@@ -540,14 +540,8 @@ export struct WikiWeaponPage {
         Grid() {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             GridItem() {
-              Column({ space: 4 }) {
-                MetaIcon({ category: 'EquipIcon', name: w.icon, iconSize: 48 })
-                Text(w.name).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .fontColor($r('app.color.text_primary'))
-              }.width('100%').height(84).padding(6).borderRadius(6)
-                .backgroundColor(this.selectedId === w.id ? $r('app.color.app_primary_bg') : Color.Transparent)
-                .accessibilitySelected(this.selectedId === w.id)
-                .focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => { this.select(w); })
+              WikiWeaponGridCell({ weapon: w, isSelected: this.selectedId === w.id,
+                onSelect: (picked: WikiWeaponMeta): void => { this.select(picked); } }).reuseId('WikiWeaponGridCell')
             }
           }, (w: WikiWeaponMeta) => `grid_${w.id}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
@@ -556,17 +550,8 @@ export struct WikiWeaponPage {
         List({ space: 2 }) {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             ListItem() {
-              Row({ space: 10 }) {
-                MetaIcon({ category: 'EquipIcon', name: w.icon, iconSize: 38 })
-                Text(w.name)
-                  .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-                  .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .width('100%').constraintSize({ minHeight: 56 })
-              .padding({ left: 10, right: 8, top: 6, bottom: 6 }).borderRadius(6)
-              .backgroundColor(this.selectedId === w.id ? $r('app.color.app_primary_bg') : Color.Transparent)
-              .accessibilitySelected(this.selectedId === w.id)
-              .focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => { this.select(w); })
+              WikiWeaponListRow({ weapon: w, isSelected: this.selectedId === w.id,
+                onSelect: (picked: WikiWeaponMeta): void => { this.select(picked); } }).reuseId('WikiWeaponListRow')
             }
           }, (w: WikiWeaponMeta) => `w_${w.id}_${this.appliedLocaleVersion}`)
         }
@@ -761,3 +746,71 @@ export struct WikiWeaponPage {
     }
   }
 }
+
+/** 武器网格格（@Reusable：离树进缓存池复用，滚动只换数据不重建节点） */
+@Reusable
+@Component
+struct WikiWeaponGridCell {
+  @Prop @Watch('onWeaponChanged') weapon: WikiWeaponMeta = new WikiWeaponMeta();
+  @Prop isSelected: boolean = false;
+  onSelect: (w: WikiWeaponMeta) => void = () => {};
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    const next: WikiWeaponMeta | undefined = params['weapon'] as WikiWeaponMeta;
+    if (next !== undefined && next !== null) { this.weapon = next; }
+    this.isSelected = params['isSelected'] === true;
+    const cb: ESObject = params['onSelect'];
+    if (typeof cb === 'function') { this.onSelect = cb as (w: WikiWeaponMeta) => void; }
+  }
+
+  private onWeaponChanged(): void {}
+
+  build() {
+    Column({ space: 4 }) {
+      MetaIcon({ category: 'EquipIcon', name: this.weapon.icon, iconSize: 48 })
+      Text(this.weapon.name).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .fontColor($r('app.color.text_primary'))
+    }.width('100%').height(84).padding(6).borderRadius(6)
+      .backgroundColor(this.isSelected ? $r('app.color.app_primary_bg') : Color.Transparent)
+      .accessibilitySelected(this.isSelected)
+      .focusable(true).hoverEffect(HoverEffect.Highlight)
+      .accessibilityText(this.weapon.name)
+      .onClick(() => { this.onSelect(this.weapon); })
+  }
+}
+
+/** 武器列表行（@Reusable，同网格格口径） */
+@Reusable
+@Component
+struct WikiWeaponListRow {
+  @Prop @Watch('onWeaponChanged') weapon: WikiWeaponMeta = new WikiWeaponMeta();
+  @Prop isSelected: boolean = false;
+  onSelect: (w: WikiWeaponMeta) => void = () => {};
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    const next: WikiWeaponMeta | undefined = params['weapon'] as WikiWeaponMeta;
+    if (next !== undefined && next !== null) { this.weapon = next; }
+    this.isSelected = params['isSelected'] === true;
+    const cb: ESObject = params['onSelect'];
+    if (typeof cb === 'function') { this.onSelect = cb as (w: WikiWeaponMeta) => void; }
+  }
+
+  private onWeaponChanged(): void {}
+
+  build() {
+    Row({ space: 10 }) {
+      MetaIcon({ category: 'EquipIcon', name: this.weapon.icon, iconSize: 38 })
+      Text(this.weapon.name)
+        .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%').constraintSize({ minHeight: 56 })
+    .padding({ left: 10, right: 8, top: 6, bottom: 6 }).borderRadius(6)
+    .backgroundColor(this.isSelected ? $r('app.color.app_primary_bg') : Color.Transparent)
+    .accessibilitySelected(this.isSelected)
+    .focusable(true).hoverEffect(HoverEffect.Highlight)
+    .accessibilityText(this.weapon.name)
+    .onClick(() => { this.onSelect(this.weapon); })
+  }
+}
+

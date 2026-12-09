@@ -24,7 +24,7 @@ function harness(){
   };
   const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{
-    State:()=>{},Prop:()=>{},Watch:()=>()=>{},
+    State:()=>{},Prop:()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},
     Stack:()=>chain,Image:source=>{rendered.push({source});return chain},ImageFit:{Contain:'Contain'},
     ForEach:(frames,render,key)=>{for(const frame of frames){assert.equal(typeof key(frame),'string');render(frame)}},
   })(name=>{assert(mocks[name],name);return mocks[name]},module,module.exports);

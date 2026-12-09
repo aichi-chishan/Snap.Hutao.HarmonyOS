@@ -18,7 +18,8 @@ function harness(kind) {
   const source=fs.readFileSync(`entry/src/main/ets/pages/Wiki${kind}Page.ets`,'utf8').replaceAll('\r\n','\n');
   const imports=Array.from(source.matchAll(/^import[\s\S]*?;\n/gm),m=>m[0]).join('');
   const first=source.indexOf(`export struct Wiki${kind}Page`),last=source.indexOf('  @Builder',first);
-  const extra=kind==='Monster'?source.slice(source.indexOf('  filtered()'),source.indexOf('  build()')):
+  const filteredAt=source.indexOf('  filtered()');
+  const extra=kind==='Monster'?source.slice(filteredAt,source.indexOf('  build()',filteredAt)):
     kind==='Avatar'?source.slice(source.indexOf('  avatarMaxLevel()'),source.indexOf('  static qualityColor')):'';
   const body=source.slice(first,last).replace(`export struct Wiki${kind}Page`,`export class Wiki${kind}Page`)+extra+'}';
   const ids=kind==='Avatar'?[10000022,10000046]:kind==='Weapon'?[11509,13509]:[10701,10702];
@@ -51,7 +52,7 @@ function harness(kind) {
       fightPropName:prop=>({20:'暴击率',22:'暴击伤害'}[prop]||'')}},
   };
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
-  const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
+  const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
   page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);

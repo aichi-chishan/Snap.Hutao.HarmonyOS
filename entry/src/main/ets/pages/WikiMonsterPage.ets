@@ -14,6 +14,74 @@ import { MetaIcon } from '../components/MetaIcon';
 import { BaseValueService, MonsterBaseValues } from '../service/BaseValueService';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
+/** 怪物网格格（@Reusable：离树进缓存池复用，滚动只换数据不重建节点） */
+@Reusable
+@Component
+struct WikiMonsterGridCell {
+  @Prop @Watch('onMonsterChanged') monster: WikiMonsterMeta = new WikiMonsterMeta();
+  @Prop isSelected: boolean = false;
+  onSelect: (m: WikiMonsterMeta) => void = () => {};
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    const next: WikiMonsterMeta | undefined = params['monster'] as WikiMonsterMeta;
+    if (next !== undefined && next !== null) { this.monster = next; }
+    this.isSelected = params['isSelected'] === true;
+    const cb: ESObject = params['onSelect'];
+    if (typeof cb === 'function') { this.onSelect = cb as (m: WikiMonsterMeta) => void; }
+  }
+
+  private onMonsterChanged(): void {}
+
+  build() {
+    Column({ space: 4 }) {
+      MetaIcon({ category: 'MonsterIcon', name: this.monster.icon, iconSize: 48 })
+      Text(this.monster.name || this.monster.title || `#${this.monster.describeId}`).fontSize(12).maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .fontColor($r('app.color.text_primary'))
+    }.width('100%').height(84).padding(6).borderRadius(6)
+      .backgroundColor(this.isSelected ? $r('app.color.app_primary_bg') : Color.Transparent)
+      .accessibilitySelected(this.isSelected)
+      .focusable(true).hoverEffect(HoverEffect.Highlight)
+      .accessibilityText(this.monster.name || this.monster.title || `#${this.monster.describeId}`)
+      .onClick(() => { this.onSelect(this.monster); })
+  }
+}
+
+/** 怪物列表行（@Reusable，同网格格口径） */
+@Reusable
+@Component
+struct WikiMonsterListRow {
+  @Prop @Watch('onMonsterChanged') monster: WikiMonsterMeta = new WikiMonsterMeta();
+  @Prop isSelected: boolean = false;
+  onSelect: (m: WikiMonsterMeta) => void = () => {};
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    const next: WikiMonsterMeta | undefined = params['monster'] as WikiMonsterMeta;
+    if (next !== undefined && next !== null) { this.monster = next; }
+    this.isSelected = params['isSelected'] === true;
+    const cb: ESObject = params['onSelect'];
+    if (typeof cb === 'function') { this.onSelect = cb as (m: WikiMonsterMeta) => void; }
+  }
+
+  private onMonsterChanged(): void {}
+
+  build() {
+    Row({ space: 10 }) {
+      MetaIcon({ category: 'MonsterIcon', name: this.monster.icon, iconSize: 40 })
+      Text(this.monster.name || this.monster.title || `#${this.monster.describeId}`)
+        .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%').constraintSize({ minHeight: 56 })
+    .padding({ left: 10, right: 8, top: 6, bottom: 6 }).borderRadius(6)
+    .backgroundColor(this.isSelected ? $r('app.color.app_primary_bg') : Color.Transparent)
+    .accessibilitySelected(this.isSelected)
+    .focusable(true).hoverEffect(HoverEffect.Highlight)
+    .accessibilityText(this.monster.name || this.monster.title || `#${this.monster.describeId}`)
+    .onClick(() => { this.onSelect(this.monster); })
+  }
+}
+
 @Entry
 @Component
 export struct WikiMonsterPage {
@@ -375,15 +443,8 @@ export struct WikiMonsterPage {
         Grid() {
           LazyForEach(this.listSource, (m: WikiMonsterMeta) => {
             GridItem() {
-              Column({ space: 4 }) {
-                MetaIcon({ category: 'MonsterIcon', name: m.icon, iconSize: 48 })
-                Text(m.name || m.title || `#${m.describeId}`).fontSize(12).maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .fontColor($r('app.color.text_primary'))
-              }.width('100%').height(84).padding(6).borderRadius(6)
-                .backgroundColor(this.selectedId === m.describeId ? $r('app.color.app_primary_bg') : Color.Transparent)
-                .accessibilitySelected(this.selectedId === m.describeId)
-                .focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => { this.select(m); })
+              WikiMonsterGridCell({ monster: m, isSelected: this.selectedId === m.describeId,
+                onSelect: (picked: WikiMonsterMeta): void => { this.select(picked); } }).reuseId('WikiMonsterGridCell')
             }
           }, (m: WikiMonsterMeta) => `grid_${m.describeId}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
@@ -392,17 +453,8 @@ export struct WikiMonsterPage {
         List({ space: 2 }) {
           LazyForEach(this.listSource, (m: WikiMonsterMeta) => {
             ListItem() {
-              Row({ space: 10 }) {
-                MetaIcon({ category: 'MonsterIcon', name: m.icon, iconSize: 40 })
-                Text(m.name || m.title || `#${m.describeId}`)
-                  .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-                  .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .width('100%').constraintSize({ minHeight: 56 })
-              .padding({ left: 10, right: 8, top: 6, bottom: 6 }).borderRadius(6)
-              .backgroundColor(this.selectedId === m.describeId ? $r('app.color.app_primary_bg') : Color.Transparent)
-              .accessibilitySelected(this.selectedId === m.describeId)
-              .focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => { this.select(m); })
+              WikiMonsterListRow({ monster: m, isSelected: this.selectedId === m.describeId,
+                onSelect: (picked: WikiMonsterMeta): void => { this.select(picked); } }).reuseId('WikiMonsterListRow')
             }
           }, (m: WikiMonsterMeta) => `m_${m.describeId}_${this.appliedLocaleVersion}`)
         }
