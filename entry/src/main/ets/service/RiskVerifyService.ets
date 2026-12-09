@@ -39,6 +39,18 @@ export class GeetestSolveResult {
   validate: string = '';
 }
 
+/** 页面级 1034 注册入参（RiskVerifier 经动态导入回读；Shape 在本文件定义，两端共用，禁结构类型跨模块） */
+export class RiskCheckInput {
+  cookie: string = '';
+  path: string = '';
+}
+
+/** 仅自定义通道静默解题入参（后台任务用：无 UI，失败即放弃） */
+export class GeetestSilentInput {
+  gt: string = '';
+  challenge: string = '';
+}
+
 /** 页面级极验提交入参（GeetestVerifyPage → RiskVerifyService，断环：Shape 在本文件定义，两端共用） */
 export class GeetestSubmitInput {
   cookie: string = '';
@@ -93,6 +105,26 @@ export class RiskVerifyService {
         gv.geetestSeccode = '';
         return loaded.RiskVerifier.verifyXrpcChallenge(input.cookie, gv, input.path);
       });
+    });
+  }
+
+  /**
+   * 仅自定义通道静默解题（后台任务专用，绝不弹窗）：未配置自定义接口或解题失败返回 undefined。
+   * 对齐 Windows CustomGeetestClient 前置尝试；后台无 UI，弹窗路径不可达。
+   */
+  async solveGtSilently(input: GeetestSilentInput): Promise<GeetestSolveResult | undefined> {
+    return this.tryCustomSolve(input.gt, input.challenge);
+  }
+
+  /**
+   * 1034 注册并换取重放 challenge（RiskVerifier.tryResolveRisk 的断环桥接）：
+   * 静态引用成环（RiskVerifier 反向导入本服务），故经动态导入调用其注册链；
+   * 自定义通道解题在 RiskVerifier 内部完成，仍失败返回 ''。
+   */
+  checkRiskChallenge(input: RiskCheckInput): Promise<string> {
+    return Promise.resolve(undefined).then((): Promise<string> => {
+      const module = import('../data/network/RiskVerifier');
+      return module.then((loaded): Promise<string> => loaded.RiskVerifier.resolveGtChallenge(input.cookie, input.path));
     });
   }
 

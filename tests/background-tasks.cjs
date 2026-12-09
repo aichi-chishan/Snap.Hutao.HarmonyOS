@@ -15,6 +15,7 @@ let journal = '';
 let failInit = false;
 let registrationError = false, getCount = 0, postCount = 0, refreshCount = 0, uiCalls = 0;
 let infoResponse, signResponse, fetchHook, noteHook, renewHook;
+let silentSolved, silentChallenge, signPosts = [], signQueue = [], silentChallengeInput;
 let webhookUrl = '', allowNotifications = false;
 const budgetTimers = new Map();
 const dailySignTimers = new Map(), signGets = [];
@@ -78,7 +79,7 @@ const mocks = new Map([
   ['data/repo/UserRepo', repos], ['service/UserService', { UserService: { getInstance: () => userService } }],
   ['data/network/HoyolabClient', { HoyolabClient: {
     fetchSignInfo: async uid => { getCount++; signGets.push(uid); if (fetchHook) await fetchHook(uid); return infoResponse; },
-    signIn: async () => { postCount++; return signResponse; },
+    signIn: async (uid, region, cookie, extra) => { postCount++; signPosts.push(extra ?? null); if (signQueue.length > 0) return signQueue.shift(); return signResponse; },
     fetchDailyNote: async (uid, region, cookie) => {
       refreshCount++; noteGets.push(uid); noteRequests.push({ uid, cookie });
       if (noteHook) await noteHook(uid, cookie);
@@ -149,6 +150,9 @@ for (const [name, value] of [
   ['data/local/FormSnapshot', { FormSnapshot: {} }],
   ['data/network/DailyNoteWebhookClient', { DailyNoteWebhookClient: { send: async (...args) => { webhookCalls.push(args); } } }],
   ['data/network/RiskVerifier', { RiskVerifier: { tryResolveRisk() { uiCalls++; } } }],
+  ['service/RiskVerifyService', { GeetestSilentInput: class {}, GeetestSolveResult: class { challenge=''; validate=''; }, RiskCheckInput: class {}, RiskVerifyService: { getInstance: () => ({ solveGtSilently: async input => silentSolved, checkRiskChallenge: async input => { silentChallengeInput = input; return silentChallenge; } }) } }],
+  ['common/RiskUiHelper', { RiskUiHelper: { riskReplayHeaders: (challenge, validate) => validate ? { 'x-rpc-challenge': challenge, 'x-rpc-validate': validate, 'x-rpc-seccode': validate + '|jordan' } : { 'x-rpc-challenge': challenge } } }],
+  ['common/HoyolabEndpoints', { HoyolabEndpoints: { signUrl: (path, region) => 'https://api-takumi.mihoyo.com/event/luna/' + path } }],
   ['service/DailyNoteReminderService', { DailyNoteReminderService: { sync: async () => {} } }],
   ['service/LocalizedGameDataService', { LocalizedGameDataService: { current: () => 'zh-Hans', readJson: async () => [] } }],
   ['data/network/CardVerifyApi', { DAILY_NOTE_PATH: '' }],
@@ -164,6 +168,7 @@ const work = kind => tasks.get(kind === K.DAILY_NOTE ? 19001 : 20001);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function setup(kind = K.SIGN_IN) {
   await Service.reset(); selected = 1; selectedUid = '100000001'; autoSign = true;
+  silentSolved = undefined; silentChallenge = ''; signPosts = []; signQueue = []; silentChallengeInput = undefined;
   infoResponse = response(0, { is_sign: false, today: Policy.day('cn_gf01').split(':')[1] });
   signResponse = response(); fetchHook = undefined; noteHook = undefined; registrationError = false; supported = true;
   await Service.setEnabled(kind, true);
@@ -224,6 +229,29 @@ async function setup(kind = K.SIGN_IN) {
   await Service.onWorkStart(work(K.SIGN_IN));
   assert.equal(postCount, signedPosts, 'server idempotency check skips already signed POST');
   assert.equal((await Service.getState(K.SIGN_IN)).status, 'already_signed');
+
+  // 静默过验：体内极验仅自定义通道解题后重放一次（对齐上游后台链路）
+  await setup();
+  signQueue = [response(0, { success: 1, gt: 'fixture-gt', challenge: 'fixture-ch' }), response()];
+  silentSolved = { challenge: 'solved-ch', validate: 'solved-val' };
+  await Service.onWorkStart(work(K.SIGN_IN));
+  assert.equal((await Service.getState(K.SIGN_IN)).status, 'success', 'silent in-body solve replays once');
+  assert.equal(signPosts.length, 2); assert.equal(signPosts[0], null);
+  assert.deepEqual(signPosts[1], { 'x-rpc-challenge': 'solved-ch', 'x-rpc-validate': 'solved-val', 'x-rpc-seccode': 'solved-val|jordan' });
+
+  // 静默过验：1034 经注册链换 challenge 后重放；换取失败仍落 captcha
+  await setup();
+  signQueue = [response(1034), response()];
+  silentChallenge = 'reg-challenge';
+  await Service.onWorkStart(work(K.SIGN_IN));
+  assert.equal((await Service.getState(K.SIGN_IN)).status, 'success', 'silent 1034 replay');
+  assert.equal(silentChallengeInput.path, 'https://api-takumi.mihoyo.com/event/luna/sign');
+  assert.deepEqual(signPosts[1], { 'x-rpc-challenge': 'reg-challenge' });
+  await setup();
+  signQueue = [response(1034)];
+  silentChallenge = '';
+  await Service.onWorkStart(work(K.SIGN_IN));
+  assert.equal((await Service.getState(K.SIGN_IN)).status, 'captcha', 'silent failure falls back to manual captcha');
 
   await setup(); signResponse = response(0, { gt: 'fixture', challenge: 'fixture' });
   await Service.onWorkStart(work(K.SIGN_IN));

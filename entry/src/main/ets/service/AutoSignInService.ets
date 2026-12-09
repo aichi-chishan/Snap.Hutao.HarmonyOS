@@ -13,6 +13,9 @@ import { User } from '../model/User';
 import { SignInInfo } from '../model/SignInInfo';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult,
   BackgroundOperation, BackgroundTaskState } from '../model/BackgroundTask';
+import { GeetestSilentInput, GeetestSolveResult, RiskCheckInput, RiskVerifyService } from './RiskVerifyService';
+import { RiskUiHelper } from '../common/RiskUiHelper';
+import { HoyolabEndpoints } from '../common/HoyolabEndpoints';
 
 class ForegroundSignInGuard implements BackgroundTaskGuard {
   private user: User;
@@ -218,7 +221,11 @@ export class AutoSignInService {
     }
     if (info.signedToday) { return BackgroundTaskResult.of('already_signed', '今日已签到', day); }
     if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
-    const signed: ApiResponse = await HoyolabClient.signIn(uid, region, user.gameRecordCookie());
+    let signed: ApiResponse = await HoyolabClient.signIn(uid, region, user.gameRecordCookie());
+    if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
+    // 静默过验一次（对齐上游后台签到链路）：体内极验仅自定义通道解题，1034 走注册链换 challenge；
+    // 任一路径无 UI 不可达仍失败 → 落 captcha 等应用内手动（保持原分类语义）
+    signed = await this.resolveSilentRisk(user, uid, region, guard, signed);
     if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
     const signBlocked: BackgroundTaskResult | undefined = BackgroundTaskPolicy.resultForResponse(signed);
     if (signBlocked !== undefined) { return signBlocked; }
@@ -227,5 +234,43 @@ export class AutoSignInService {
       return BackgroundTaskResult.of('retry', '跨日请求已结束，下次调度会先查询服务器签到状态');
     }
     return BackgroundTaskResult.of('success', '后台签到成功', day);
+  }
+
+  /**
+   * 后台静默过验（无 UI）：仅当已配置自定义极验接口时体内极验可解；
+   * 1034 经注册链换 challenge（其内部同样先试自定义通道，弹窗路径在后台不可达时快速返回 ''）。
+   * 解题/换取失败或重放仍被拦时原样返回响应，由 resultForResponse 落 captcha。
+   */
+  private async resolveSilentRisk(user: User, uid: string, region: string, guard: BackgroundTaskGuard,
+    resp: ApiResponse): Promise<ApiResponse> {
+    const cookie: string = user.gameRecordCookie();
+    // a) 体内极验：成功 HTTP 但 data 携带 gt/challenge（与前台 resolveSignRisk 同口径）
+    if (resp.success && resp.data !== undefined) {
+      const data: Record<string, Object> = resp.data as Record<string, Object>;
+      const inBodySuccess: boolean = Boolean(data['success'] ?? false);
+      const gt: string = String(data['gt'] ?? '');
+      const challenge: string = String(data['challenge'] ?? '');
+      if (inBodySuccess && gt.length > 0 && challenge.length > 0) {
+        const input: GeetestSilentInput = new GeetestSilentInput();
+        input.gt = gt;
+        input.challenge = challenge;
+        const solved: GeetestSolveResult | undefined = await RiskVerifyService.getInstance().solveGtSilently(input);
+        if (solved === undefined || !await guard.isActive()) { return resp; }
+        const replay: Record<string, string> = RiskUiHelper.riskReplayHeaders(solved.challenge, solved.validate);
+        return HoyolabClient.signIn(uid, region, cookie, replay);
+      }
+      return resp;
+    }
+    // b) retcode 1034：注册链换 challenge 后重放（签到路径同前台口径）
+    if (resp.isRiskControl()) {
+      const check: RiskCheckInput = new RiskCheckInput();
+      check.cookie = cookie;
+      check.path = HoyolabEndpoints.signUrl('sign', region);
+      const challenge: string = await RiskVerifyService.getInstance().checkRiskChallenge(check);
+      if (challenge.length === 0 || !await guard.isActive()) { return resp; }
+      const replay: Record<string, string> = RiskUiHelper.riskReplayHeaders(challenge);
+      return HoyolabClient.signIn(uid, region, cookie, replay);
+    }
+    return resp;
   }
 }
