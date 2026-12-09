@@ -498,15 +498,18 @@ export class DailyNoteService {
     } catch (e) { return empty; }
   }
 
-  /** Recheck after platform await so an in-flight old update is corrected after logout/reset. */
-  async publishCard(formId: string, tip: string = '', guard?: BackgroundTaskGuard): Promise<void> {
+  /** Recheck after platform await so an in-flight old update is corrected after logout/reset.
+   *  formDimension 为该卡片实例的尺寸枚举（'2'=2*2 / '3'=2*4）：有值才注入键（旧调用/宿主桩不带维度时不加键）。 */
+  async publishCard(formId: string, tip: string = '', guard?: BackgroundTaskGuard, formDimension: number = 0): Promise<void> {
     if (guard !== undefined && !await guard.isActive()) { return; }
     const data: Record<string, string> = await this.cardDataForCurrentOwner();
     if (guard !== undefined && !await guard.isActive()) { return; }
     data['tipText'] = tip;
+    if (formDimension > 0) { data['formDimension'] = `${formDimension}`; }
     await formProvider.updateForm(formId, formBindingData.createFormBindingData(data));
     const latest: Record<string, string> = await this.cardDataForCurrentOwner();
     latest['tipText'] = guard !== undefined && !await guard.isActive() ? '' : tip;
+    if (formDimension > 0) { latest['formDimension'] = `${formDimension}`; }
     if (JSON.stringify(latest) !== JSON.stringify(data)) {
       await formProvider.updateForm(formId, formBindingData.createFormBindingData(latest));
     }
@@ -517,7 +520,7 @@ export class DailyNoteService {
       const forms: Array<formInfo.RunningFormInfo> = await formProvider.getPublishedRunningFormInfos();
       for (const form of forms) {
         if (guard !== undefined && !await guard.isActive()) { return; }
-        if (form.formId.length > 0) { await this.publishCard(form.formId, '', guard); }
+        if (form.formId.length > 0) { await this.publishCard(form.formId, '', guard, form.dimension); }
       }
     } catch (e) {
       if (strict) { throw new Error('桌面卡片清理未完成，请重试'); }

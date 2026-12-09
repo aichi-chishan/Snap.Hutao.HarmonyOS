@@ -1,16 +1,20 @@
 /**
  * DailyNoteCard.ets — 实时便笺桌面卡片（ArkTS 卡片, rootId: DailyNoteCard）
- * 紧凑布局：树脂恢复进度（环形 + 当前/上限）+ 恢复时间 + 每日委托 + 派遣。
+ * 版面按尺寸分形态：formDimension 推送键判定宽窄（'2'=2*2 / '3'=2*4；
+ * 卡片不支持 onAreaChange，尺寸只能由提供方推送——见 DailyNoteService.publishCard）。
+ *   2*2 紧凑竖排：环居中 + 数值 + 昵称 + 恢复/每日两行（昵称与数值不再同行挤压）；
+ *   2*4 宽卡：主条目大块 + 其余追踪账号小行依次排（限额 2 条防小卡溢出）；根列 SpaceBetween 纵向撑满、底栏贴底。
  *
  * 数据链路（API 23+ V2 卡片，依据官方《卡片状态变量迁移》文档）：
- * FormExtensionAbility 通过 createFormBindingData/updateForm 推送的数据键：
  *   nickname / resin / maxResin / expeditionText / dailyText / homeCoinText
  *   / refreshText / resinRecoveryText / tipText（顶层 = 当前账号条目）
- *   entryCount + entry{1..5}_<同名键>（其余已追踪账号条目，2*4 宽卡多行渲染，2*2 只显示主条目）
+ *   entryCount + entry{1..5}_<同名键>（其余已追踪账号条目）
+ *   formDimension（卡片尺寸枚举字符串，由提供方按 RunningFormInfo.dimension 注入）
  * 手动刷新：卡片右上角 ⟳ → postCardAction(message) → FormExtensionAbility.onFormEvent。
  * 卡片侧使用 @Entry @ComponentV2（无需 LocalStorage），@Local 变量名与推送键一一对应，
  * 系统按变量名匹配注入刷新数据。注意：@ComponentV2 不支持 LocalStorage 相关能力，
  * 严禁回退为 @Entry(storage) + storage.get('formData') 的写法。
+ * @Builder 只用单参槽位（slot 为常量）+ 渲染期私有方法读 @Local，遵守多参不刷新规则。
  */
 /** 卡片 → FormExtensionAbility 的 message 事件参数（ArkTS 禁止未类型化对象字面量） */
 interface CardMessageParams {
@@ -39,6 +43,8 @@ struct DailyNoteCard {
   @Local tipText: string = '';
   /** 条目总数（含主条目，上限 6）；字符串由推送方给出，卡面解析 */
   @Local entryCount: string = '1';
+  /** 卡片尺寸枚举（'2'=2*2 / '3'=2*4），由提供方按 RunningFormInfo.dimension 注入 */
+  @Local formDimension: string = '2';
   @Local entry1_nickname: string = '';
   @Local entry1_resin: string = '';
   @Local entry1_maxResin: string = '';
@@ -80,11 +86,6 @@ struct DailyNoteCard {
   @Local entry5_refreshText: string = '';
   @Local entry5_resinRecoveryText: string = '';
 
-  private resinNum(): number {
-    const n: number = Number(this.resin);
-    return Number.isNaN(n) ? 0 : n;
-  }
-
   /** 手动刷新：message 事件 → FormExtensionAbility.onFormEvent（拉取最新便笺并回推卡片）。
    *  先本地置"刷新中…"给即时反馈，提供方回推的数据/提示会覆盖它。 */
   private requestRefresh(): void {
@@ -96,11 +97,6 @@ struct DailyNoteCard {
       params: { method: 'refresh' },
     };
     postCardAction(this, action);
-  }
-
-  private maxResinNum(): number {
-    const n: number = Number(this.maxResin);
-    return Number.isNaN(n) || n <= 0 ? 160 : n;
   }
 
   /** 条目槽位取值（渲染期读 @Local；slot 0=主条目，1..5=其余追踪账号） */
@@ -191,25 +187,35 @@ struct DailyNoteCard {
     return this.entryCountNum() > slot && this.entryField(slot, 'nickname').length > 0;
   }
 
-  /** 单条目块（槽位单参；compact=true 时压缩行高供 2*2 与宽卡多行共用） */
+  /** 宽卡判定：仅看尺寸键（卡片不支持 onAreaChange 实测） */
+  private isWideCard(): boolean {
+    return this.formDimension === '3';
+  }
+
+  /** 宽卡其余条目展示上限：手机 2*4 高约 160vp，顶栏+主块+2 小行+底栏正好撑满防溢出 */
+  private wideEntryLimit(): number {
+    return 2;
+  }
+
+  /** 宽卡小行（槽位 1..5）：小环 + 昵称/数值行 + 恢复行 + 每日·派遣行 */
   @Builder
   entryBlock(slot: number) {
     Row({ space: 8 }) {
       Progress({ value: this.entryResinNum(slot), total: this.entryMaxResinNum(slot), type: ProgressType.Ring })
-        .width(slot === 0 ? 62 : 34)
-        .height(slot === 0 ? 62 : 34)
+        .width(32)
+        .height(32)
         .color($r('app.color.app_primary'))
-        .style({ strokeWidth: slot === 0 ? 7 : 5 })
-      Column({ space: 1 }) {
+        .style({ strokeWidth: 5 })
+      Column({ space: 0 }) {
         Row() {
           Text(this.entryField(slot, 'nickname'))
-            .fontSize(slot === 0 ? 11 : 10)
+            .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
           Text(`${this.entryField(slot, 'resin')}/ ${this.entryField(slot, 'maxResin')}`)
-            .fontSize(slot === 0 ? 15 : 12)
+            .fontSize(13)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
             .maxLines(1)
@@ -230,20 +236,88 @@ struct DailyNoteCard {
     .width('100%')
   }
 
+  /** 宽卡主条目大块（slot 恒 0）：大环 + 大字号数值 + 昵称 + 恢复/每日两行 */
+  @Builder
+  heroBlock(slot: number) {
+    Row({ space: 12 }) {
+      Progress({ value: this.entryResinNum(slot), total: this.entryMaxResinNum(slot), type: ProgressType.Ring })
+        .width(60)
+        .height(60)
+        .color($r('app.color.app_primary'))
+        .style({ strokeWidth: 7 })
+      Column({ space: 2 }) {
+        Row() {
+          Text(this.entryField(slot, 'nickname'))
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          Text(`${this.entryField(slot, 'resin')}/ ${this.entryField(slot, 'maxResin')}`)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+        }.width('100%')
+        Text(this.entryField(slot, 'resinRecoveryText'))
+          .fontSize(10)
+          .fontColor($r('app.color.app_primary_text'))
+          .maxLines(1)
+        Text(`${this.entryField(slot, 'dailyText')} · ${this.entryField(slot, 'expeditionText')}`)
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+    }
+    .width('100%')
+  }
+
+  /** 2*2 紧凑竖排（slot 恒 0）：环居中 + 数值 + 昵称 + 恢复/每日两行，居中分布到标题与底栏之间 */
+  @Builder
+  compactBlock(slot: number) {
+    Column({ space: 1 }) {
+      Progress({ value: this.entryResinNum(slot), total: this.entryMaxResinNum(slot), type: ProgressType.Ring })
+        .width(40)
+        .height(40)
+        .color($r('app.color.app_primary'))
+        .style({ strokeWidth: 5 })
+      Text(`${this.entryField(slot, 'resin')}/ ${this.entryField(slot, 'maxResin')}`)
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+        .maxLines(1)
+      Text(this.entryField(slot, 'nickname'))
+        .fontSize(11)
+        .fontColor($r('app.color.text_secondary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text(this.entryField(slot, 'resinRecoveryText'))
+        .fontSize(10)
+        .fontColor($r('app.color.app_primary_text'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text(`${this.entryField(slot, 'dailyText')} · ${this.entryField(slot, 'expeditionText')}`)
+        .fontSize(10)
+        .fontColor($r('app.color.text_tertiary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .alignItems(HorizontalAlign.Center)
+    .width('100%')
+  }
+
   build() {
     Column() {
-      // 标题行
+      // 标题行（昵称已在主条目块内展示，此处只留标题与手动刷新）
       Row() {
         Text('树脂')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
         Blank()
-        Text(this.nickname)
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
         // 手动刷新按钮（对齐系统卡片交互：点击触发提供方拉取最新数据）
         Text('⟳')
           .fontSize(13)
@@ -261,17 +335,20 @@ struct DailyNoteCard {
       .width('100%')
       .height(20)
 
-      // 主条目（当前账号）大块：环形 + 数值 + 恢复时间 + 每日/派遣
-      this.entryBlock(0)
+      if (this.isWideCard()) {
+        // 宽卡：主条目大块 + 其余追踪账号小行（按实测高度限额防溢出）
+        this.heroBlock(0)
+        if (this.hasEntry(1) && this.wideEntryLimit() >= 1) { this.entryBlock(1) }
+        if (this.hasEntry(2) && this.wideEntryLimit() >= 2) { this.entryBlock(2) }
+        if (this.hasEntry(3) && this.wideEntryLimit() >= 3) { this.entryBlock(3) }
+        if (this.hasEntry(4) && this.wideEntryLimit() >= 4) { this.entryBlock(4) }
+        if (this.hasEntry(5) && this.wideEntryLimit() >= 5) { this.entryBlock(5) }
+      } else {
+        // 2*2：紧凑竖排单条目
+        this.compactBlock(0)
+      }
 
-      // 其余已追踪账号条目（宽卡多行；2*2 空间不足时仅主条目可见）
-      if (this.hasEntry(1)) { this.entryBlock(1) }
-      if (this.hasEntry(2)) { this.entryBlock(2) }
-      if (this.hasEntry(3)) { this.entryBlock(3) }
-      if (this.hasEntry(4)) { this.entryBlock(4) }
-      if (this.hasEntry(5)) { this.entryBlock(5) }
-
-      // 洞天 / 状态提示 + 更新时间
+      // 洞天 / 状态提示 + 更新时间（根列 SpaceBetween 保证贴底）
       Row() {
         if (this.tipText.length > 0) {
           Text(this.tipText)
@@ -297,7 +374,8 @@ struct DailyNoteCard {
     }
     .width('100%')
     .height('100%')
-    .padding(12)
+    .padding(10)
+    .justifyContent(FlexAlign.SpaceBetween)
     .backgroundColor($r('app.color.card_background'))
     .borderRadius(16)
   }

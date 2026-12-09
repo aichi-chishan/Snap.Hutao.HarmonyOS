@@ -13,6 +13,8 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
   private refreshing: Set<string> = new Set();
   private nextGeneration: number = 0;
   private generations: Map<string, number> = new Map();
+  /** formId → 卡片尺寸枚举（onAddForm/onUpdateForm 带维度参数时记录；手动刷新回推时复用） */
+  private dimensions: Map<string, number> = new Map();
 
   private injectContext(): void {
     try { AppContextProvider.getAppContext(); } catch (e) { AppContextProvider.init(this.context); }
@@ -23,10 +25,10 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
     await BackgroundTaskService.init(this.context);
   }
 
-  private async publishCached(formId: string): Promise<void> {
+  private async publishCached(formId: string, formDimension: number = 0): Promise<void> {
     try {
       await this.ensureRuntime();
-      await DailyNoteService.getInstance().publishCard(formId);
+      await DailyNoteService.getInstance().publishCard(formId, '', undefined, formDimension);
     } catch (e) {
       // No account/session fallback and no raw form identifier or Want logging.
     }
@@ -38,18 +40,19 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
     const generation: number = ++this.nextGeneration;
     this.generations.set(formId, generation);
     const cancelled = (): boolean => this.generations.get(formId) !== generation;
+    const formDimension: number = this.dimensions.get(formId) ?? 0;
     try {
       await this.ensureRuntime();
       if (cancelled()) { return; }
-      await DailyNoteService.getInstance().publishCard(formId, '刷新中…');
+      await DailyNoteService.getInstance().publishCard(formId, '刷新中…', undefined, formDimension);
       if (cancelled()) { return; }
       const result: BackgroundTaskResult = await BackgroundTaskService.refreshWidget(CARD_REFRESH_TIMEOUT_MS, cancelled);
       if (!cancelled()) {
-        await DailyNoteService.getInstance().publishCard(formId, result.status === 'success' ? '' : result.message);
+        await DailyNoteService.getInstance().publishCard(formId, result.status === 'success' ? '' : result.message, undefined, formDimension);
       }
     } catch (e) {
       if (!cancelled()) {
-        try { await DailyNoteService.getInstance().publishCard(formId, '刷新失败，请打开应用查看'); } catch (ignored) {}
+        try { await DailyNoteService.getInstance().publishCard(formId, '刷新失败，请打开应用查看', undefined, formDimension); } catch (ignored) {}
       }
     } finally {
       if (this.generations.get(formId) === generation) {
@@ -63,12 +66,19 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
     this.injectContext();
     // Synchronous construction cannot validate persisted ownership; return safe placeholders first.
     const formId: string = String(want.parameters?.[formInfo.FormParam.IDENTITY_KEY] ?? '');
-    if (formId.length > 0) { this.publishCached(formId); }
+    const formDimension: number = Number(want.parameters?.[formInfo.FormParam.DIMENSION_KEY] ?? 0);
+    if (formDimension > 0) { this.dimensions.set(formId, formDimension); }
+    if (formId.length > 0) { this.publishCached(formId, formDimension); }
     return formBindingData.createFormBindingData(FormSnapshot.empty());
   }
 
   onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {
-    this.publishCached(formId);
+    const dimensionValue: Object | undefined = wantParams?.[formInfo.FormParam.DIMENSION_KEY];
+    if (dimensionValue !== undefined) {
+      const formDimension: number = Number(dimensionValue);
+      if (formDimension > 0) { this.dimensions.set(formId, formDimension); }
+    }
+    this.publishCached(formId, this.dimensions.get(formId) ?? 0);
   }
 
   onFormEvent(formId: string, message: string): void {
@@ -86,5 +96,6 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
   onRemoveForm(formId: string): void {
     this.generations.delete(formId);
     this.refreshing.delete(formId);
+    this.dimensions.delete(formId);
   }
 }
