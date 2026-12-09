@@ -156,7 +156,7 @@ const animating = target => {
     'home gacha keys');
   assert.equal(GachaPoolRules.fiveStarThreshold(GachaType.WEAPON_EVENT), 80);
   assert.equal(GachaPoolRules.fiveStarThreshold(GachaType.AVATAR_EVENT), 90);
-  assert.match(home, /GachaPoolRules\.fiveStarThreshold\(summary\.gachaType\)/);
+  assert.match(home, /GachaPoolRules\.fiveStarThreshold\(slot\.summary\.gachaType\)/);
   const archive = { uid: '100000001', pools: [{ gachaType: GachaType.WEAPON_EVENT, typeName: '武器活动祈愿', totalCount: 100,
     sinceLastFive: 19, sinceLastFour: 6 }] };
   const before = HomeGachaKeys.archivePageKey(archive);
