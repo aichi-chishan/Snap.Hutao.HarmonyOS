@@ -207,7 +207,7 @@ export struct SplashArtView {
  * 数据经 @Prop avatar 传入；复用回调 aboutToReuse 接收新数据并刷新选中态。
  * 选中回调由宿主注入（点击不直接触碰页面状态）。
  */
-@Reusable('WikiAvatarGridCell')
+@Reusable
 @Component
 export struct WikiAvatarGridCell {
   @Prop @Watch('onAvatarChanged') avatar: WikiAvatarMeta = new WikiAvatarMeta();
@@ -242,7 +242,7 @@ export struct WikiAvatarGridCell {
 /**
  * 角色列表行（@Reusable，同上；与网格格子分开 reuseId 避免结构混用）。
  */
-@Reusable('WikiAvatarListRow')
+@Reusable
 @Component
 export struct WikiAvatarListRow {
   @Prop @Watch('onAvatarChanged') avatar: WikiAvatarMeta = new WikiAvatarMeta();
