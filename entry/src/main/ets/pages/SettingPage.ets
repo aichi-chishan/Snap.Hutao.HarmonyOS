@@ -12,8 +12,7 @@ import { fileIo, fileShare, picker } from '@kit.CoreFileKit';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { UserService } from '../service/UserService';
 import { DailyNoteService } from '../service/DailyNoteService';
-import { GachaRepo } from '../data/repo/GachaRepo';
-import { GachaArchive } from '../model/GachaArchive';
+import { GachaArchiveManageService, GachaArchiveRowInfo } from '../service/GachaArchiveManageService';
 import { Logger } from '../common/Logger';
 import { Motion } from '../common/Motion';
 import { PageHeader } from '../components/PageHeader';
@@ -39,13 +38,6 @@ import { CommonOutcomeText } from '../model/CommonOutcomeText';
 const TAG: string = 'SettingPage';
 const SETTING_GROUPS: string[] = ['appearance', 'storage', 'verification', 'ai', 'account', 'home', 'other'];
 const SETTING_LOCALES: string[] = ['system'].concat(LocalePolicy.locales());
-
-/** 祈愿归档行（数据管理） */
-class GachaArchiveRow {
-  id: number = 0;
-  uid: string = '';
-  count: number = 0;
-}
 
 /** 主页卡片配置行（对齐 Windows SettingHomeCardViewModel：IsPresented + Order） */
 class HomeCardRow {
@@ -190,7 +182,7 @@ export struct SettingPage {
   @State autoSignIn: boolean = true;
   @StorageProp('isLoggedIn') isLoggedIn: boolean = false;
   /** 祈愿归档（数据管理） */
-  @State gachaRows: GachaArchiveRow[] = [];
+  @State gachaRows: GachaArchiveRowInfo[] = [];
   @State gachaEmptyOverview: boolean = false;
   @State gachaEmptyHistory: boolean = false;
   @State gachaUnobtained: boolean = false;
@@ -350,23 +342,14 @@ export struct SettingPage {
   /** 载入祈愿归档与各归档记录数 */
   async loadGachaRows(): Promise<void> {
     try {
-      const archives: GachaArchive[] = await GachaRepo.getAllArchives();
-      const rows: GachaArchiveRow[] = [];
-      for (const a of archives) {
-        const row: GachaArchiveRow = new GachaArchiveRow();
-        row.id = a.id;
-        row.uid = a.uid;
-        row.count = await GachaRepo.countAll(a.id);
-        rows.push(row);
-      }
-      this.gachaRows = rows;
+      this.gachaRows = await GachaArchiveManageService.getInstance().listRows();
     } catch (e) {
       Logger.warn(TAG, `load gacha rows fail: ${(e as Error).message}`);
     }
   }
 
   /** 删除单个祈愿归档（二次确认） */
-  confirmDeleteArchive(row: GachaArchiveRow): void {
+  confirmDeleteArchive(row: GachaArchiveRowInfo): void {
     this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: $r('app.string.ui_settings_delete_wish_archive'),
       message: `UID ${row.uid} · ${row.count}`,
@@ -376,7 +359,7 @@ export struct SettingPage {
       ],
     }).then((dlg: ShowDialogSuccessResponse) => {
       if (dlg.index === 1) {
-        GachaRepo.deleteArchiveByUid(row.uid).then(() => {
+        GachaArchiveManageService.getInstance().deleteByUid(row.uid).then(() => {
           this.toast('已删除');
           this.loadGachaRows();
         });
@@ -395,15 +378,9 @@ export struct SettingPage {
       ],
     }).then((dlg: ShowDialogSuccessResponse) => {
       if (dlg.index === 1) {
-        GachaRepo.getAllArchives().then((archives: GachaArchive[]) => {
-          const tasks: Promise<void>[] = [];
-          for (const a of archives) {
-            tasks.push(GachaRepo.deleteArchive(a.id));
-          }
-          Promise.all(tasks).then(() => {
-            this.toast('已清空全部祈愿数据');
-            this.loadGachaRows();
-          });
+        GachaArchiveManageService.getInstance().clearAll().then(() => {
+          this.toast('已清空全部祈愿数据');
+          this.loadGachaRows();
         });
       }
     });
@@ -1426,7 +1403,7 @@ export struct SettingPage {
               .padding({ top: 6, bottom: 6 })
           } else {
             Column({ space: 8 }) {
-              ForEach(this.gachaRows, (row: GachaArchiveRow) => {
+              ForEach(this.gachaRows, (row: GachaArchiveRowInfo) => {
                 Row({ space: 8 }) {
                   Column({ space: 2 }) {
                     Text(`UID ${row.uid}`)
@@ -1450,7 +1427,7 @@ export struct SettingPage {
                     })
                 }
                 .width('100%')
-              }, (row: GachaArchiveRow) => `gr_${row.id}_${row.count}`)
+              }, (row: GachaArchiveRowInfo) => `gr_${row.id}_${row.count}`)
             }
             .width('100%')
             .padding(14)
