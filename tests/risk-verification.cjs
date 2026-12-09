@@ -19,7 +19,7 @@ function harness(solve, serviceMocks = {}) {
     'common/Logger': { Logger: { info() {}, warn() {}, error() {} } },
     'common/UiSurface': { UiSurface: { material: () => undefined }, SurfaceClass: {} },
     'common/Constants': { AppConstants: {}, RetCodes: { OK: 0, RISK_CONTROL: 1034 } },
-    'data/prefs/PreferencesStore': { PreferencesStore: { getString: () => '' } },
+    'data/prefs/PreferencesStore': { PreferencesStore: { getString: () => '', getDeviceFp: () => 'fixture-fp' } },
     'data/network/DsSigner': { DsSigner: { nowTimestamp: () => 1, randomNumber: () => '1',
       sortQuery: () => 'is_high=true', signGen2: async () => 'ds' } },
     'data/network/AigisSession': { AigisSession: { parse: text => JSON.parse(text),
@@ -64,7 +64,7 @@ test('custom verification checks its own code before accepting challenge and val
   let code = 0;
   const data = { challenge: 'custom-challenge', validate: 'custom-valid' };
   const h = harness(undefined, {
-    'data/prefs/PreferencesStore': { PreferencesStore: { getString: () => 'https://solver.example/?gt={0}&challenge={1}' } },
+    'data/prefs/PreferencesStore': { PreferencesStore: { getString: () => 'https://solver.example/?gt={0}&challenge={1}', getDeviceFp: () => 'fixture-fp' } },
     'data/network/ApiClient': { ApiClient: { getInstance: () => ({
       get: async () => ({ success: true, data, raw: JSON.stringify({ code, data }) }),
     }) } },
@@ -151,6 +151,8 @@ test('concurrent 1034 verification keeps each path, cookie and result together',
   assert.deepEqual(h.sent.map(row => [row.headers['x-rpc-challenge_path'], row.headers.Cookie,
     row.body.geetest_challenge, row.body.geetest_seccode]),
   [['/b', 'cookie-b', 'b-new', 'b-valid|jordan'], ['/a', 'cookie-a', 'a-new', 'a-valid|jordan']]);
+  // 子请求 fp 头（对齐上游 CardClient）：两路并发验证均携带设备指纹
+  assert.deepEqual(h.sent.map(row => row.headers['x-rpc-device_fp']), ['fixture-fp', 'fixture-fp']);
 });
 
 test('overlay loads each request after controller attachment and fits narrow windows', async () => {

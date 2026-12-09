@@ -11,6 +11,7 @@ import { ApiClient } from './ApiClient';
 import { AppConstants } from '../../common/Constants';
 import { DsSigner } from './DsSigner';
 import { RiskVerifyService, GeetestSolveResult } from '../../service/RiskVerifyService';
+import { PreferencesStore } from '../prefs/PreferencesStore';
 import { Logger } from '../../common/Logger';
 
 const TAG: string = 'RiskVerifier';
@@ -116,6 +117,9 @@ export class RiskVerifier {
       'User-Agent': AppConstants.UA_MOBILE,
       'Referer': 'https://webstatic.mihoyo.com/',
     };
+    // 对齐上游 CardClient 子请求 fp 头；未获取到指纹时不带（与常规链路一致）
+    const fp: string = PreferencesStore.getDeviceFp();
+    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
     const resp: ApiResponse = await ApiClient.getInstance().get(url, headers);
     const result: GtChallengeData = new GtChallengeData();
     if (!resp.success || resp.data === undefined) {
@@ -154,6 +158,8 @@ export class RiskVerifier {
       'User-Agent': AppConstants.UA_MOBILE,
       'Referer': 'https://webstatic.mihoyo.com/',
     };
+    const fp: string = PreferencesStore.getDeviceFp();
+    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
     const resp: ApiResponse = await ApiClient.getInstance().postJson(url, bodyJson, headers);
     if (!resp.success || resp.data === undefined) {
       Logger.warn(TAG, `verifyVerification fail retcode=${resp.retcode} msg=${resp.message}`);

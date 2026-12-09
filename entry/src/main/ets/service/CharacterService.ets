@@ -256,7 +256,7 @@ export class CharacterService {
     };
     const url: string = HoyolabEndpoints.gameRecordUrl('character/detail', request.region);
     const resp: ApiResponse = await CharacterService.withBackoff(
-      () => this.postJson(request, url, body, challenge), RETRY_TIMES, request);
+      () => this.postJson(request, url, body, challenge, HoyolabEndpoints.gameRecordUrl('character/list', request.region)), RETRY_TIMES, request);
     request.assertCurrent();
     if (!resp.success || resp.data === undefined) {
       throw new Error(resp.userFriendlyMessage());
@@ -300,7 +300,7 @@ export class CharacterService {
 
   /** POST JSON + DS Gen2/X4 + Cookie（含 1034 风控极验重放链）。
    *  @param challenge 可选：极验通过后的 x-rpc-challenge（重放头） */
-  private async postJson(request: CharacterRequest, url: string, body: Record<string, Object>, challenge?: string): Promise<ApiResponse> {
+  private async postJson(request: CharacterRequest, url: string, body: Record<string, Object>, challenge?: string, riskPath?: string): Promise<ApiResponse> {
     request.assertCurrent();
     const user: User = request.user;
     // 确保设备指纹就绪（passport token 交换需 x-rpc-device_fp；缺 fp 会补不上 cookie_token → 战绩全挂）
@@ -331,7 +331,7 @@ export class CharacterService {
     let resp: ApiResponse = resp0;
     if (resp0.isRiskControl()) {
       // 1034：自动弹统一验证窗，成功后带 challenge 服务内重放一次
-      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp0, cookie, url);
+      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp0, cookie, riskPath ?? url);
       request.assertCurrent();
       if (replayChallenge.length === 0) {
         throw new Error('人机验证未完成或被取消，请稍后再试');

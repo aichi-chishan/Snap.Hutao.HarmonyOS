@@ -51,7 +51,7 @@ export class SpiralAbyssService {
     let resp: ApiResponse = resp0;
     if (resp0.isRiskControl()) {
       // 1034：自动弹统一验证窗，成功后带 challenge 服务内重放一次
-      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp0, cookie, url);
+      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp0, cookie, HoyolabEndpoints.gameRecordUrl(API_PATH, region));
       if (replayChallenge.length === 0) {
         throw new ChallengeVerificationCancelled();
       }
