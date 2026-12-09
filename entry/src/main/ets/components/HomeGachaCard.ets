@@ -62,22 +62,34 @@ export struct HomeGachaCard {
     return `${page.uid}:${counts.join('|')}`;
   }
 
+  private pityCount(slot: PityBarSlot): number {
+    return slot.isFive ? slot.summary.sinceLastFive : slot.summary.sinceLastFour;
+  }
+
+  private pityThreshold(slot: PityBarSlot): number {
+    return slot.isFive ? GachaPoolRules.fiveStarThreshold(slot.summary.gachaType)
+      : GachaPoolRules.fourStarThreshold(slot.summary.gachaType);
+  }
+
+  private pityTint(slot: PityBarSlot): Resource {
+    return slot.isFive ? $r('app.color.five_star') : $r('app.color.four_star');
+  }
+
   @Builder
   pityBar(slot: PityBarSlot) {
-    // 渲染期按槽位现算抽数/阈值/文案/色值：summary 按引用传入，数据变化随父级重建刷新
-    const count: number = slot.isFive ? slot.summary.sinceLastFive : slot.summary.sinceLastFour;
-    const threshold: number = slot.isFive ? GachaPoolRules.fiveStarThreshold(slot.summary.gachaType)
-      : GachaPoolRules.fourStarThreshold(slot.summary.gachaType);
-    const tint: Resource = slot.isFive ? $r('app.color.five_star') : $r('app.color.four_star');
+    // 渲染期经私有方法现算抽数/阈值/色值：summary 按引用传入，数据变化随父级重建刷新
+    // （@Builder 体内禁止声明变量，见 ArkUI build 规则）
     Stack() {
-      Progress({ value: Math.min(count, threshold), total: threshold, type: ProgressType.Linear })
+      Progress({ value: Math.min(this.pityCount(slot), this.pityThreshold(slot)),
+        total: this.pityThreshold(slot), type: ProgressType.Linear })
         .width('100%').height(32).style({ strokeWidth: 32, strokeRadius: 4 })
-        .color(tint).backgroundColor(Color.Transparent).opacity(0.23)
+        .color(this.pityTint(slot)).backgroundColor(Color.Transparent).opacity(0.23)
       Row({ space: 2 }) {
         Text(slot.isFive ? $r('app.string.ui_home_pity_five') : $r('app.string.ui_home_pity_four'))
-          .fontSize(11).fontColor(tint).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .fontSize(11).fontColor(this.pityTint(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-        Text(`${count}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(tint).maxLines(1)
+        Text(`${this.pityCount(slot)}`).fontSize(12).fontWeight(FontWeight.Medium)
+          .fontColor(this.pityTint(slot)).maxLines(1)
       }.width('100%').padding({ left: 5, right: 5 })
     }.width('100%').height(32).border({ width: 1, color: $r('app.color.card_stroke'), radius: 4 })
     .clip(true).accessibilityGroup(true)

@@ -228,6 +228,10 @@ export struct AchievementPage {
     return entry === undefined ? '' : `${entry.category.name} ${AchievementPage.completionText(entry.stats)}`;
   }
 
+  private chipText(id: number): string {
+    return id < 0 ? '全部分类' : AchievementPage.chipLabel(this.categoryRows, id);
+  }
+
   private onContentAreaChange(width: number): void {
     if (!Number.isFinite(width) || width <= 0) { return; }
     this.contentWidth = width;
@@ -797,8 +801,8 @@ export struct AchievementPage {
   @Builder
   categoryChip(id: number) {
     // 文案渲染期按 id 现算：统计数字变化时随重渲染刷新（多参传可变文案会陈旧，官方规则）
-    const label: string = id < 0 ? '全部分类' : AchievementPage.chipLabel(this.categoryRows, id);
-    Button(label, { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
+    // （@Builder 体内禁止声明变量，经私有方法计算）
+    Button(this.chipText(id), { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
       .fontColor(this.categoryFilter === id ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
       .border({ width: 1, radius: 10,
