@@ -76,6 +76,10 @@ export class BackgroundTaskPolicy {
   static readonly MIN_INTERVAL_MINUTES: number = 20;
   static readonly BUDGET_MS: number = 80000;
   static readonly FAILURE_COOLDOWN_MS: number = 10 * 60 * 1000;
+  /** 登录凭据失效（login_required）长冷却：等效上游 IsCookieInvalid 持久标记——
+   *  后台调度在期内跳过该账号，不再反复用失效凭据重试；凭据刷新成功后由
+   *  BackgroundTaskRepo.clearLoginRequired 清除（见 UserService.publishTokens）。 */
+  static readonly LOGIN_REQUIRED_COOLDOWN_MS: number = 7 * 24 * 60 * 60 * 1000;
   static readonly KINDS: BackgroundTaskKind[] = [BackgroundTaskKind.DAILY_NOTE, BackgroundTaskKind.SIGN_IN];
 
   static interval(value: number): number {
@@ -126,6 +130,11 @@ export class BackgroundTaskPolicy {
     if (operation.day === day &&
       (operation.status === 'captcha' || operation.status === 'login_required' || operation.status === 'manual')) {
       return false;
+    }
+    // login_required 长冷却（凭据失效标记）跨天仍生效，直到凭据刷新后清除；
+    // 其余失败的超远期 retryAt 若无对应长冷却语义仍按时钟回拨兜底放行。
+    if (operation.status === 'login_required') {
+      return operation.retryAt <= now;
     }
     // Clock rollback must not suppress work forever. A future cooldown > one day is stale.
     return operation.retryAt <= now || operation.retryAt > now + 86400000;

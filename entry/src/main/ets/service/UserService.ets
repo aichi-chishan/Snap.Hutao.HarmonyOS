@@ -542,6 +542,12 @@ export class UserService {
   private markCookieExchanged(userId: number): void {
     try { PreferencesStore.setCookieExchangeTime(userId, Date.now()); }
     catch (e) { Logger.warn(TAG, 'cookie exchange time could not be recorded'); }
+    // 凭据已更新：清除后台任务的失效标记（login_required 长冷却），立即恢复可调度。
+    // 动态导入隔离：测试沙箱无真实 DB 时自动降级，生产环境正常执行。
+    import('../data/repo/BackgroundTaskRepo').then((module): Promise<void> =>
+      module.BackgroundTaskRepo.clearLoginRequired(userId)).catch((): void => {
+      Logger.warn(TAG, 'clear login-required background flag failed');
+    });
   }
 
   /**

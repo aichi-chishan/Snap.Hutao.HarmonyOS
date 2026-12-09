@@ -171,7 +171,10 @@ export class BackgroundTaskRepo {
     const success: boolean = result.status === 'success' || result.status === 'already_signed';
     const now: number = Date.now();
     let retryAt: number = now + BackgroundTaskPolicy.FAILURE_COOLDOWN_MS;
-    if (success) {
+    if (result.status === 'login_required') {
+      // 凭据失效持久标记：长冷却，凭据刷新成功后由 clearLoginRequired 清除
+      retryAt = now + BackgroundTaskPolicy.LOGIN_REQUIRED_COOLDOWN_MS;
+    } else if (success) {
       retryAt = op.kind === BackgroundTaskKind.DAILY_NOTE ? now + BackgroundTaskPolicy.interval(intervalMinutes) * 60000 : 0;
     }
     await BackgroundTaskRepo.db().executeSql(`UPDATE background_operations SET lease='',lease_until=0,status=?,
@@ -193,6 +196,12 @@ export class BackgroundTaskRepo {
     await BackgroundTaskRepo.db().executeSql(`UPDATE background_operations SET status='',retry_at=0,lease='',lease_until=0 WHERE
       kind=? AND user_id=? AND uid=? AND region=? AND day=? AND (lease='' OR lease_until<=? OR lease_until>?)`,
       [state.kind, state.userId, state.uid, state.region, BackgroundTaskPolicy.day(state.region), Date.now(), Date.now() + 86400000]);
+  }
+
+  /** 凭据刷新成功后清除该账号的失效标记（login_required 长冷却），仅清状态不动任务绑定 */
+  static async clearLoginRequired(userId: number): Promise<void> {
+    await BackgroundTaskRepo.db().executeSql(`UPDATE background_operations SET status='',retry_at=0
+      WHERE user_id=? AND status='login_required' AND (lease='' OR lease_until<=?)`, [userId, Date.now()]);
   }
 
   static async clearUser(userId: number): Promise<void> {
