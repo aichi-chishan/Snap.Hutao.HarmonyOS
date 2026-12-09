@@ -55,8 +55,18 @@ class RiskVerifierShape {
 }
 
 class RiskVerifierModule {
-  GeetestValidateInput: typeof GeetestValidateInputShape = GeetestValidateInputShape;
-  RiskVerifier: typeof RiskVerifierShape = RiskVerifierShape;
+  GeetestValidateInput: GeetestValidateInputCtor = GeetestValidateInputCtor;
+  RiskVerifier: RiskVerifierCtor = RiskVerifierCtor;
+}
+
+class GeetestValidateInputCtor {
+  static create(): GeetestValidateInputShape { return new GeetestValidateInputShape(); }
+}
+
+class RiskVerifierCtor {
+  static verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string> {
+    return Promise.resolve('');
+  }
 }
 
 export class RiskVerifyService {
@@ -97,7 +107,7 @@ export class RiskVerifyService {
     return Promise.resolve(undefined).then((): Promise<string> => {
       const module = import('../data/network/RiskVerifier') as Promise<RiskVerifierModule>;
       return module.then((loaded: RiskVerifierModule): Promise<string> => {
-        const input = new loaded.GeetestValidateInput();
+        const input: GeetestValidateInputShape = loaded.GeetestValidateInput.create();
         input.geetestChallenge = geetestChallenge;
         input.geetestValidate = validate;
         input.geetestSeccode = '';
