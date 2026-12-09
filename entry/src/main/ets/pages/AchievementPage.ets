@@ -223,6 +223,11 @@ export struct AchievementPage {
     return `${stats.done}/${stats.total} - ${(stats.total > 0 ? stats.done / stats.total * 100 : 0).toFixed(2)}%`;
   }
 
+  private static chipLabel(rows: CategoryStats[], id: number): string {
+    const entry: CategoryStats | undefined = rows.find((item: CategoryStats): boolean => item.category.id === id);
+    return entry === undefined ? '' : `${entry.category.name} ${AchievementPage.completionText(entry.stats)}`;
+  }
+
   private onContentAreaChange(width: number): void {
     if (!Number.isFinite(width) || width <= 0) { return; }
     this.contentWidth = width;
@@ -720,7 +725,7 @@ export struct AchievementPage {
   categoryPanel() {
     List({ space: 6 }) {
       ListItem() {
-        this.categoryChip(-1, '全部分类')
+        this.categoryChip(-1)
       }
       ForEach(this.categoryRows, (entry: CategoryStats) => {
         ListItem() {
@@ -790,7 +795,9 @@ export struct AchievementPage {
   }
 
   @Builder
-  categoryChip(id: number, label: string) {
+  categoryChip(id: number) {
+    // 文案渲染期按 id 现算：统计数字变化时随重渲染刷新（多参传可变文案会陈旧，官方规则）
+    const label: string = id < 0 ? '全部分类' : AchievementPage.chipLabel(this.categoryRows, id);
     Button(label, { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
       .fontColor(this.categoryFilter === id ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
@@ -828,9 +835,9 @@ export struct AchievementPage {
       if (!this.isWide && !this.gridMode) {
         Scroll() {
           Row({ space: 8 }) {
-            this.categoryChip(-1, '全部分类')
+            this.categoryChip(-1)
             ForEach(this.categoryRows, (entry: CategoryStats) => {
-              this.categoryChip(entry.category.id, `${entry.category.name} ${AchievementPage.completionText(entry.stats)}`)
+              this.categoryChip(entry.category.id)
             }, (entry: CategoryStats): string => `cat_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
           }
         }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)

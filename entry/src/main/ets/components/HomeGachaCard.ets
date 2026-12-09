@@ -8,6 +8,12 @@ import { Motion } from '../common/Motion';
 
 const DASHBOARD_POOLS: number[] = [GachaType.AVATAR_EVENT, GachaType.WEAPON_EVENT, GachaType.PERMANENT];
 
+/** 保底条槽位（单参数按引用传递，避免多参 Builder 不刷新——官方规则） */
+class PityBarSlot {
+  summary: HomePoolSummary = new HomePoolSummary();
+  isFive: boolean = true;
+}
+
 @Component
 export struct HomeGachaCard {
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
@@ -43,6 +49,13 @@ export struct HomeGachaCard {
     });
   }
 
+  private static pitySlot(summary: HomePoolSummary, isFive: boolean): PityBarSlot {
+    const slot: PityBarSlot = new PityBarSlot();
+    slot.summary = summary;
+    slot.isFive = isFive;
+    return slot;
+  }
+
   private static archivePageKey(page: GachaArchiveStatPage): string {
     const counts: string[] = page.pools.map((row: HomePoolSummary): string =>
       `${row.gachaType}:${row.sinceLastFive}:${row.sinceLastFour}`);
@@ -50,13 +63,19 @@ export struct HomeGachaCard {
   }
 
   @Builder
-  pityBar(label: Resource, count: number, threshold: number, tint: Resource) {
+  pityBar(slot: PityBarSlot) {
+    // 渲染期按槽位现算抽数/阈值/文案/色值：summary 按引用传入，数据变化随父级重建刷新
+    const count: number = slot.isFive ? slot.summary.sinceLastFive : slot.summary.sinceLastFour;
+    const threshold: number = slot.isFive ? GachaPoolRules.fiveStarThreshold(slot.summary.gachaType)
+      : GachaPoolRules.fourStarThreshold(slot.summary.gachaType);
+    const tint: Resource = slot.isFive ? $r('app.color.five_star') : $r('app.color.four_star');
     Stack() {
       Progress({ value: Math.min(count, threshold), total: threshold, type: ProgressType.Linear })
         .width('100%').height(32).style({ strokeWidth: 32, strokeRadius: 4 })
         .color(tint).backgroundColor(Color.Transparent).opacity(0.23)
       Row({ space: 2 }) {
-        Text(label).fontSize(11).fontColor(tint).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(slot.isFive ? $r('app.string.ui_home_pity_five') : $r('app.string.ui_home_pity_four'))
+          .fontSize(11).fontColor(tint).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
         Text(`${count}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(tint).maxLines(1)
       }.width('100%').padding({ left: 5, right: 5 })
@@ -70,10 +89,8 @@ export struct HomeGachaCard {
       Text(gachaPoolLabel(summary.gachaType)).fontSize(13).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(TextAlign.Center).width('100%')
-      this.pityBar($r('app.string.ui_home_pity_five'), summary.sinceLastFive,
-        GachaPoolRules.fiveStarThreshold(summary.gachaType), $r('app.color.five_star'))
-      this.pityBar($r('app.string.ui_home_pity_four'), summary.sinceLastFour,
-        GachaPoolRules.fourStarThreshold(summary.gachaType), $r('app.color.four_star'))
+      this.pityBar(HomeGachaCard.pitySlot(summary, true))
+      this.pityBar(HomeGachaCard.pitySlot(summary, false))
     }.layoutWeight(1).height('100%').padding(4).justifyContent(FlexAlign.End)
     .border({ width: 1, radius: 5, color: $r('app.color.card_stroke') })
   }
