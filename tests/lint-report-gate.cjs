@@ -52,7 +52,13 @@ rejects(() => fs.writeFileSync(scanPath, scan().replace('Checking completed.', '
 // Rewrite the JSON-escaped form actually present in the log (raw separators differ on Windows).
 const foreign = () => scan().replaceAll(escaped(root), escaped(path.join(temp, 'other')));
 rejects(() => fs.writeFileSync(scanPath, foreign()), /does not belong/);
-rejects(() => fs.writeFileSync(scanPath, scan() + '[ERROR] Error running file check: getDeclaringMethod\n'), /coverage is incomplete/);
+// CLT 6.0.240 已知工具缺陷豁免（与 ci/check-lint-report.cjs 的 KNOWN_TOOL_DEFECTS 对齐）：
+//   缺陷形态放行，但非缺陷形态的扫描错误仍必须判失败（门禁强度不降）。
+reset(); fs.writeFileSync(scanPath, scan() + '[ERROR] Error running file check for Probe.ets: Cannot read properties of undefined (reading \'getDeclaringMethod\')\n');
+assert.equal(verifyLint(reportPath, scanPath, markerPath).error, 0, 'Known CLT perf crash must be exempted');
+reset(); fs.writeFileSync(scanPath, scan() + '[ERROR] Invalid rule name: @security/no-unsafe-hash\n');
+assert.equal(verifyLint(reportPath, scanPath, markerPath).error, 0, 'Known CLT security-plugin defect must be exempted');
+rejects(() => fs.writeFileSync(scanPath, scan() + '[ERROR] Error running file check: some other crash\n'), /coverage is incomplete/);
 rejects(() => fs.writeFileSync(scanPath, scan() + '[ERROR] Invalid rule name: unavailable-rule\n'), /configuration errors/);
 rejects(() => fs.writeFileSync(scanPath, scan() + 'Error running file check for Probe.ets\n'), /coverage is incomplete/);
 for (const filename of [reportPath, scanPath]) rejects(() => fs.utimesSync(filename, new Date(0), new Date(0)), /Stale/);
