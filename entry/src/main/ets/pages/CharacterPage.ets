@@ -10,7 +10,7 @@ import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterVie
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
 import { CharacterListItem, CharacterDetail, Reliquary, RelicProperty, BaseProperty, Constellation } from '../model/CharacterData';
 import { ReliquaryScore } from '../common/ReliquaryScore';
-import { RiskUiHelper, RiskVerifyParams } from '../common/RiskUiHelper';
+import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { CharacterFilterBox } from '../components/CharacterFilterBox';

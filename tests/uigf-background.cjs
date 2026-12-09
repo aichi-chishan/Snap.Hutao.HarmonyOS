@@ -262,7 +262,7 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     state.wishReplies.push({success:true,data:{list:[row('81',{uid:A,item_id:'',name:'未收录的新物品',item_type:'キャラクター'})]}});
     const rejected=await wishes.importByUrl('fixture',A,()=>{},true,[301]);
     assert.equal(rejected.ok,false);
-    assert.match(rejected.message,/记录 81.*item_id=0.*未保存本页/);
+    assert.match(rejected.message,/元数据尚未更新.*未保存本页/);
     assert.deepEqual(snapshot(),before);
   });
   await test('7.2 bundled metadata resolves new avatar and weapon pages without server item IDs',async()=>{
