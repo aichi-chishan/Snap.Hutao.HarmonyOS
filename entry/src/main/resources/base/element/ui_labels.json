@@ -653,6 +653,38 @@
       "value": "配置验证请求接口"
     },
     {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "返回数据"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "接口需要返回形如上方所示的 JSON 数据，多余的数据会被忽略"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "\"code\" 为 0 时，指示验证成功，其他的值均视为验证失败"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "示例"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} 将在实际请求时替换为 gt"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} 将在实际请求时替换为 challenge"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "将会通过 GET 方式对接口发送请求"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "请输入请求接口的 URL 复合模板"
+    },
+    {
       "name": "ui_setting_home_announcement_act_is_enable_description",
       "value": "立即生效，关闭后将不再显示"
     },
