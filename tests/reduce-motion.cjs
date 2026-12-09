@@ -41,6 +41,7 @@ const curves = {
   stepsCurve: (count, end) => ({ type: 'steps', count, end }),
 };
 const logger = { info() {}, warn() {}, error() {} };
+const deferredGameDataTimers = [];
 const mocks = {
   Logger: { Logger: { ...logger, flush: async () => {} } },
   '@kit.ArkData': { preferences: { getPreferences: async () => {
@@ -65,7 +66,7 @@ const mocks = {
   BackupService: { BackupService: { getInstance: () => ({ recoverInterruptedRestore: async () => {
     if (recoveryValue !== undefined) live.set('app.reduce_motion', recoveryValue);
   } }) } },
-  GameDataService: { GameDataService: { initializeSnapshot: async () => {} } },
+  GameDataService: { GameDataService: { initializeSnapshot: async () => {}, getInstance: () => ({ autoCheckAndUpdate: async () => false }) } },
   BackgroundTaskService: { BackgroundTaskService: { init: async () => {}, reconcile: async () => {}, reset: async () => {}, stopAndInvalidate: async () => true } },
   NotificationHelper: { NotificationHelper: { init: async () => {} } },
   AppLocaleService: { AppLocaleService: { initialize() {}, onConfigurationUpdate() {} } },
@@ -83,6 +84,8 @@ function compile(text, name, resolve) {
   const mod = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, {
     AppStorage, TransitionEffect, Curve: { Friction: 'friction', Sharp: 'sharp' },
+    setTimeout: (callback, delay) => { deferredGameDataTimers.push({ callback, delay }); return deferredGameDataTimers.length; },
+    clearTimeout: () => {},
   })(resolve, mod, mod.exports);
   return mod.exports;
 }

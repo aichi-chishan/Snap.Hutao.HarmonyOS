@@ -371,6 +371,13 @@ export default class EntryAbility extends UIAbility {
     AutoSignInService.getInstance().bootstrapAutoSignIn().catch((e: Error) => {
       hilog.warn(DOMAIN, TAG, 'auto sign in fail: %{public}s', e.message);
     });
+    // 元数据自动新鲜（24h 节流在 GameDataService 内）：延迟触发避免与首帧会话刷新抢网，
+    // 有新版走现有整版校验通道，失败不阻断启动；设置页手动检查/更新保持不变。
+    setTimeout((): void => {
+      GameDataService.getInstance().autoCheckAndUpdate().catch((): void => {
+        hilog.warn(DOMAIN, TAG, 'game data auto check failed');
+      });
+    }, 3000);
     AutoSignInService.getInstance().setForeground(AppStorage.get<boolean>('appForeground') === true);
     DailyNoteService.getInstance().setForeground(AppStorage.get<boolean>('appForeground') === true);
     EntryAbility.refreshForegroundNotes();

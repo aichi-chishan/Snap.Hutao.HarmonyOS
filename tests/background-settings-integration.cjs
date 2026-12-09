@@ -40,12 +40,14 @@ function lifecycle(){
  const user={setSessionInvalidationHook:hook=>{event('hook');state.hook=hook},addSessionRevisionListener:listener=>{state.listener=listener;},isSessionTransitionPending:()=>state.transition,restoreSession:async()=>{event('restore');if(state.restoreGate)await state.restoreGate.promise;await state.hook('restore');return state.restore},getCurrentUser:()=>({id:1}),refreshSession:async()=>{event('credentials');if(state.refreshGate)await state.refreshGate.promise;}};
  const bg={init:async()=>event('background-init'),reset:async()=>{event('reset');if(state.resetError)throw Error('reset failure')},stopAndInvalidate:async()=>{event('stop');return state.stop},reconcile:async()=>event('reconcile')};
  const signIn={bootstrapAutoSignIn:async()=>event('startup-sign'),setForeground:active=>event(active?'resume-sign-schedule':'pause-sign-schedule')};
- const deps={'@kit.AbilityKit':{UIAbility:class{},ConfigurationConstant:{ColorMode:{}}},'@kit.PerformanceAnalysisKit':{hilog:{info(){},warn(){},error(){}}},'@kit.ArkUI':{},RelationalStoreHelper:{RelationalStoreHelper:{init:async()=>event('database')}},PreferencesStore:{PreferencesStore:{init:async()=>event('preferences'),bumpLaunchTimes:()=>event('launch')}},BackupService:{BackupService:{getInstance:()=>({recoverInterruptedRestore:async()=>{event('recover');assert.ok(state.hook);if(state.recoveryError)throw Error('journal recovery incomplete')}})}},UserService:{UserService:{getInstance:()=>user}},BackgroundTaskService:{BackgroundTaskService:bg},NotificationHelper:{NotificationHelper:{init:async()=>event('notification-slot')}},DailyNoteService:{DailyNoteService:{getInstance:()=>({setForeground:active=>event(active?'resume-note-schedule':'pause-note-schedule'),bootstrapAutoRefresh:async()=>event('foreground-daily'),clearCardSnapshot:async()=>event('clear-card')})}},AutoSignInService:{AutoSignInService:{getInstance:()=>signIn}},AppContext:{AppContextProvider:{init:()=>event('context')}},Motion:{Motion:{}},GameDataService:{GameDataService:{initializeSnapshot:async()=>event('metadata')}},RiskVerifyModal:{},UiSurface:{UiSurface:{publish:()=>event('material')}}};
+ const gameData={initializeSnapshot:async()=>event('metadata'),getInstance:()=>({autoCheckAndUpdate:async()=>{event('gamedata-auto-check');return false;}})};
+ const deps={'@kit.AbilityKit':{UIAbility:class{},ConfigurationConstant:{ColorMode:{}}},'@kit.PerformanceAnalysisKit':{hilog:{info(){},warn(){},error(){}}},'@kit.ArkUI':{},RelationalStoreHelper:{RelationalStoreHelper:{init:async()=>event('database')}},PreferencesStore:{PreferencesStore:{init:async()=>event('preferences'),bumpLaunchTimes:()=>event('launch')}},BackupService:{BackupService:{getInstance:()=>({recoverInterruptedRestore:async()=>{event('recover');assert.ok(state.hook);if(state.recoveryError)throw Error('journal recovery incomplete')}})}},UserService:{UserService:{getInstance:()=>user}},BackgroundTaskService:{BackgroundTaskService:bg},NotificationHelper:{NotificationHelper:{init:async()=>event('notification-slot')}},DailyNoteService:{DailyNoteService:{getInstance:()=>({setForeground:active=>event(active?'resume-note-schedule':'pause-note-schedule'),bootstrapAutoRefresh:async()=>event('foreground-daily'),clearCardSnapshot:async()=>event('clear-card')})}},AutoSignInService:{AutoSignInService:{getInstance:()=>signIn}},AppContext:{AppContextProvider:{init:()=>event('context')}},Motion:{Motion:{}},GameDataService:{GameDataService:gameData},RiskVerifyModal:{},UiSurface:{UiSurface:{publish:()=>event('material')}}};
  deps.AppLocaleService={AppLocaleService:{initialize:()=>event('locale'),onConfigurationUpdate(){}}};
  deps.Logger={Logger:{flush:async()=>{}}};
  deps.RiskVerifyService={RiskVerifyService:{getInstance:()=>({cancel(){}})}};
  const storage=new Map();
- const Ability=load('entryability/EntryAbility',deps,{AppStorage:{get:key=>storage.get(key),setOrCreate:(key,value)=>storage.set(key,value)}}).default;
+ const Ability=load('entryability/EntryAbility',deps,{AppStorage:{get:key=>storage.get(key),setOrCreate:(key,value)=>storage.set(key,value)},setTimeout:(callback,delay)=>{state.deferredTimers.push({callback,delay});return state.deferredTimers.length;},clearTimeout:()=>{}}).default;
+ state.deferredTimers=[];
  const Backup=load('entrybackupability/EntryBackupAbility',{'@kit.CoreFileKit':{BackupExtensionAbility:class{}},'@kit.PerformanceAnalysisKit':deps['@kit.PerformanceAnalysisKit'],BackgroundTaskService:{BackgroundTaskService:bg},DailyNoteService:deps.DailyNoteService}).default;
  return {state,Ability,Backup};
 }
@@ -116,10 +118,14 @@ function lifecycle(){
   assert.equal(h.state.events.includes('credentials'),false);
   assert.equal(h.state.events.includes('notification-slot'),false);
   assert.equal(h.state.events.includes('startup-sign'),false);
+  assert.equal(h.state.events.includes('gamedata-auto-check'),false,'metadata auto-check waits for the deferred timer');
   h.Ability.startDeferredServices();h.Ability.startDeferredServices();await flush();
   assert.equal(h.state.events.filter(x=>x==='credentials').length,1);
   assert.equal(h.state.events.filter(x=>x==='reconcile').length,1);
   assert.equal(h.state.events.filter(x=>x==='startup-sign').length,1);
+  assert.equal(h.state.deferredTimers.length,1);assert.equal(h.state.deferredTimers[0].delay,3000);
+  h.state.deferredTimers[0].callback();await flush();
+  assert.equal(h.state.events.filter(x=>x==='gamedata-auto-check').length,1,'deferred timer fires the throttled auto-check once');
   await h.Ability.initializeRuntime({});
   assert.equal(h.state.events.filter(x=>x==='restore').length,1);
   h.state.refreshGate.resolve();await flush();

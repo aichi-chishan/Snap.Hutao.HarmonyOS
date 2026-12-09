@@ -37,6 +37,8 @@ export class PreferencesStore {
   static readonly KEY_HOME_ACT_PREVIEW: string = 'home.act_preview_enabled';
   /** 应用启动次数（主页欢迎语文案用，对齐 Windows LaunchTimes） */
   static readonly KEY_LAUNCH_TIMES: string = 'app.launch_times';
+  /** 元数据自动检查上次触发时刻（启动自动检查节流，24h 一次） */
+  static readonly KEY_GAMEDATA_LAST_CHECK_TIME: string = 'gamedata.last_check_time';
   /** Windows AppOptions：三个祈愿显示开关均默认关闭。 */
   static readonly KEY_GACHA_EMPTY_OVERVIEW: string = 'gacha.empty_overview_visible';
   static readonly KEY_GACHA_EMPTY_HISTORY: string = 'gacha.empty_history_visible';
@@ -477,6 +479,14 @@ export class PreferencesStore {
 
   static getLaunchTimes(): number {
     return PreferencesStore.getNumber(PreferencesStore.KEY_LAUNCH_TIMES, 0);
+  }
+
+  static getGameDataLastCheckTime(): number {
+    return PreferencesStore.getNumber(PreferencesStore.KEY_GAMEDATA_LAST_CHECK_TIME, 0);
+  }
+
+  static setGameDataLastCheckTime(time: number): void {
+    PreferencesStore.setNumber(PreferencesStore.KEY_GAMEDATA_LAST_CHECK_TIME, time);
   }
 
   static setDeviceFp(fp: string): void {

@@ -7,6 +7,7 @@
 import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../common/AppContext';
 import { GameDataUpdater, UpdateProgress } from '../data/remote/GameDataUpdater';
+import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { GameDataManifestPolicy, ItemType } from '../data/remote/GameDataManifestPolicy';
 import { Logger } from '../common/Logger';
 import { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
@@ -176,6 +177,27 @@ export class GameDataService {
     } catch (e) {
       Logger.warn(TAG, `check update fail: ${(e as Error).message}`);
       return null;
+    }
+  }
+
+  /** 启动自动检查（24h 节流）：首帧后由 EntryAbility 延迟触发。
+   *  有新版才走现有校验通道全量更新（快照下次启动生效，不打扰当前会话读者）；
+   *  无更新/检查失败仅记录，下次启动再试。返回是否实际发起了下载更新。 */
+  async autoCheckAndUpdate(): Promise<boolean> {
+    const now: number = Date.now();
+    const last: number = PreferencesStore.getGameDataLastCheckTime();
+    if (last > 0 && last <= now && now - last < 24 * 60 * 60 * 1000) { return false; }
+    PreferencesStore.setGameDataLastCheckTime(now);
+    const has: boolean | null = await this.checkUpdateAvailable();
+    if (has !== true) { return false; }
+    if (GameDataService.updateStatus().settled === false) { return false; }
+    try {
+      await this.updateAll();
+      Logger.info(TAG, 'game data auto update completed');
+      return true;
+    } catch (e) {
+      Logger.warn(TAG, 'game data auto update fail');
+      return false;
     }
   }
 
