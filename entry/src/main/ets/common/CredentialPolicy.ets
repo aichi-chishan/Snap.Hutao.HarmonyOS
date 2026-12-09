@@ -8,6 +8,7 @@ export class CredentialPolicy {
     const host: string = match[1].toLowerCase();
     const chinese: string[] = [
       'passport-api.mihoyo.com', 'api-takumi.mihoyo.com', 'api-takumi-record.mihoyo.com',
+      'api-takumi.miyoushe.com',
       'bbs-api.mihoyo.com', 'bbs-api.miyoushe.com', 'hk4e-api.mihoyo.com',
     ];
     const oversea: string[] = [

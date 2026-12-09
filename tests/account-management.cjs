@@ -141,7 +141,7 @@ test('CN login fails before publication on missing SToken, failed exchange, fail
   assert.equal(h.state.requests.length, 0);
   h.state.network = async (url, headers) => (url.includes('ma-cn-session/app/exchange') && JSON.parse(headers.__body ?? '{}').dst_token_type === 4) ? expired : accepted({token:{token:'fixture',token_type:2},user_info:{aid:'22'}});
   await assert.rejects(h.service.loginWithSession('22','fixture','other-mid','name'), /完整登录凭证/);
-  h.state.network = async (url, headers) => url === 'fixture-roles-by-stoken' ? expired : defaultNetwork(url, headers);
+  h.state.network = async (url, headers) => (url === 'fixture-roles-by-stoken' || url === 'fixture-roles') ? expired : defaultNetwork(url, headers);
   await assert.rejects(h.service.loginWithSession('22','fixture','other-mid','name'), /登录态已失效/);
   h.state.network = async (url, headers) => url === 'fixture-roles-by-stoken'
     ? accepted({ list:[{ ...boundRole('800000001'), region:'os_asia' }] }) : defaultNetwork(url, headers);

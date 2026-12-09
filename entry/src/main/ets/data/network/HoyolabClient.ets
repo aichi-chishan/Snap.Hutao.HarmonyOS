@@ -247,23 +247,21 @@ export class HoyolabClient {
 
   /**
    * 国服角色单跳（对齐 Windows BindingClient2.GetUserGameRolesBySTokenAsync）：
-   * GET getUserGameRolesByStoken，SToken 三件套 Cookie + x-rpc-client_type=2 + Referer，
+   * 端点域名为 api-takumi.miyoushe.com（上游 ApiEndpoints.csv 唯一 miyoushe 特例，
+   * mihoyo.com 同路径返回 -10001）；头走 XRpc 默认配置（UA=桌面 miHoYoBBS/{CNVersion}、
+   * app_version、client_type=5、device_id、Accept）后覆写 client_type=2 + Referer(app.mihoyo.com)；
    * Gen1 K2 签名（includeChars=true → r 为字母数字）。返回 data.list 原样供调用方过滤。
    */
   static async getUserGameRolesByStoken(stokenCookie: string): Promise<ApiResponse> {
     const t: number = DsSigner.nowTimestamp();
     const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(AppConstants.DS_SALT_K2, t, r);
-    const headers: Record<string, string> = {
-      'DS': ds,
-      'Cookie': stokenCookie,
-      'x-rpc-client_type': '2',
-      'Referer': 'https://webstatic.mihoyo.com/',
-      'User-Agent': AppConstants.UA_MOBILE,
-    };
-    const fp: string = PreferencesStore.getDeviceFp();
-    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
-    return HoyolabClient.client.get('https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByStoken', headers);
+    const headers: Record<string, string> = HoyolabClient.baseHeaders();
+    headers['DS'] = ds;
+    headers['Cookie'] = stokenCookie;
+    headers['x-rpc-client_type'] = '2';
+    headers['Referer'] = 'https://app.mihoyo.com';
+    return HoyolabClient.client.get('https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken', headers);
   }
 
   /** 合并两个 header Record */

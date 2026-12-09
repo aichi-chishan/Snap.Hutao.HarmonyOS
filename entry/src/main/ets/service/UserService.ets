@@ -1004,12 +1004,33 @@ export class UserService {
   }
 
   private async fetchRoles(user: User, revision: number): Promise<UserGameRole[]> {
-    // 国服单跳（对齐 BindingClient2）：SToken 三件套 Cookie 直查角色，不再走 ticket 两跳
+    // 国服单跳（对齐 BindingClient2）：SToken 三件套 Cookie 直查角色；
+    // 单跳鉴权失败（-10001）时回退官方两跳（action_ticket → getUserGameRoles）兜底，
+    // 避免服务端域名/头策略变化直接卡死登录。两跳本身失败才按原语义抛错。
     if (user.stoken.length === 0 && user.stokenV2.length === 0) {
       throw new Error('账号缺少 SToken，请重新登录');
     }
-    const rolesResp: ApiResponse = await HoyolabClient.getUserGameRolesByStoken(user.stokenCookie());
+    let rolesResp: ApiResponse = await HoyolabClient.getUserGameRolesByStoken(user.stokenCookie());
     this.assertRevision(revision);
+    if (!rolesResp.success && UserService.isCookieAuthError(rolesResp)) {
+      Logger.warn(TAG, `getUserGameRolesByStoken auth fail retcode=${rolesResp.retcode}, fallback to action ticket`);
+      const ticketResp: ApiResponse = await HoyolabClient.getActionTicket(user.stokenCookie(),
+        user.stoken.length > 0 ? user.stoken : user.stokenV2,
+        user.stuid.length > 0 ? user.stuid : user.stuidV2);
+      this.assertRevision(revision);
+      if (ticketResp.success && ticketResp.data !== undefined) {
+        const ticketData: Record<string, Object> = ticketResp.data as Record<string, Object>;
+        const ticket: string = String(ticketData['ticket'] ?? '');
+        if (ticket.length > 0) {
+          const retryResp: ApiResponse = await HoyolabClient.getUserGameRoles(ticket);
+          this.assertRevision(revision);
+          if (retryResp.success) {
+            Logger.info(TAG, 'roles fetched via action ticket fallback');
+            rolesResp = retryResp;
+          }
+        }
+      }
+    }
     if (!rolesResp.success) {
       Logger.warn(TAG, `getUserGameRolesByStoken fail retcode=${rolesResp.retcode}`);
       if (UserService.isCookieAuthError(rolesResp)) { throw new Error('登录态已失效，请重新登录'); }
