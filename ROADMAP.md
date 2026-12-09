@@ -24,7 +24,7 @@
 
 | 项 | 说明 | 规模 |
 |---|---|---|
-| Lint 告警清零 | 现存 36 条 warning：21 处 `avoid-overusing-custom-component`（复核组件拆分是否过度）、12 处 `no-state-var-access-in-loop`（循环内读状态变量，先取快照）、3 处 `use-reusable-component`（长列表改 `@Reusable`） | M |
+| Lint 告警清零 | 快照类（hp-use-local-var/no-state-var-in-loop/reuse-date/bad-deep-clone）已全清；余 20 处 `avoid-overusing-custom-component`（共享组件靠 @Prop/@Watch 状态语义，改 @Builder 会破坏刷新，结构性保留 warn）、8 处 `use-reusable-component`（长列表 @Reusable 结构项，WikiAvatar 网格优先） | M |
 | `@Entry` + `@Prop embedMode` 编译 WARN 消除 | 目前所有内嵌页带 WARN（非阻断）。方案：内嵌页改纯 `@Component`，路由入口包一层薄 `@Entry` 壳转发参数 | M |
 | HdsSideBar 回归评估 | 真机崩溃根因：V1→V2 组件传 `@Builder` 引用丢失 `this`（编译为 `.bind(this)` 报 undefined）。待 UIDesignKit 修复后重试，或自写 `@ComponentV2` 桥接层。**回退代码保留在 cb3df76**，勿重复踩坑 | S（评估）/ M（重做） |
 | 死代码清理 | `ResourcePackService` / `StandardIconService` 已从设置页退役（素材全内置后无用武之地）；`MetaIcon.remoteFallback` 云端兜底链是否保留需决策。删除前确认无隐藏引用 | S |

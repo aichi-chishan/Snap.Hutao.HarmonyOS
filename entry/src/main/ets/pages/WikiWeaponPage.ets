@@ -19,7 +19,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { StandardIconService } from '../data/remote/StandardIconService';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface } from '../common/UiSurface';
+import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 class WikiWeaponArtFrame {
   source: string;
@@ -424,7 +424,7 @@ export struct WikiWeaponPage {
         dragBar: true,
         height: '90%',
         onDisappear: (): void => { this.draftVm.cancel(); },
-        blurStyle: BlurStyle.Regular,
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
         backgroundColor: $r('app.color.sheet_material_tint'),
       })
     }
@@ -479,7 +479,7 @@ export struct WikiWeaponPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(40).fontSize(12).onClick(() => { this.showFilters = true; })
         .bindSheet($$this.showFilters, this.filterSheet(), { title: { title: $r('app.string.ui_wi_ki_weapon_auto_suggest_box_place_holder') }, height: '80%', showClose: true,
-          systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), blurStyle: BlurStyle.Regular,
+          systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
           backgroundColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint') })
     } else {
       Text(this.current?.name ?? $r('app.string.ui_nav_wiki_weapon'))

@@ -19,7 +19,7 @@ import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface } from '../common/UiSurface';
+import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 /** shimmer 行渲染数据（单实例传入 @Builder，保证动态渲染；进度条 Max/Value） */
 class NoteRowData {
@@ -961,7 +961,7 @@ export struct DailyNotePage {
       showClose: true,
       dragBar: true,
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      blurStyle: BlurStyle.Regular,
+      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: $r('app.color.sheet_material_tint'),
     })
     .bindSheet($$this.showUidSettings, this.uidSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
@@ -969,7 +969,7 @@ export struct DailyNotePage {
       showClose: true,
       dragBar: true,
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      blurStyle: BlurStyle.Regular,
+      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: $r('app.color.sheet_material_tint'),
     })
   }

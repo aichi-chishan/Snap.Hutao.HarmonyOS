@@ -83,9 +83,10 @@ export struct CharacterFilterBox {
 
   changeText(text: string, preview?: PreviewText): void {
     if (!this.attached) { return; }
+    const composing: boolean = (preview?.value.length ?? 0) > 0;
     this.query = text;
-    this.composing = (preview?.value.length ?? 0) > 0;
-    if (!this.composing && text.length > 0) {
+    this.composing = composing;
+    if (!composing && text.length > 0) {
       this.startReplacement();
       const parts: string[] = text.split(/\s+/);
       const count: number = /\s$/.test(text) ? parts.length : parts.length - 1;

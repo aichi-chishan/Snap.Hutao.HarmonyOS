@@ -29,7 +29,7 @@ import { SkillLevelService, ResolvedAvatarSkill } from '../service/SkillLevelSer
 import { Logger } from '../common/Logger';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { BackpackScoreEdit, BackpackScoreProfile, CharacterScoreOption } from '../model/BackpackScore';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 const TAG: string = 'CharacterPage';
 const VIEW_MODE_KEY: string = 'Control.PanelSelector.AvatarPropertyPage.Summary.Avatars';
@@ -426,7 +426,7 @@ export struct CharacterPage {
       .enabled(this.isLoggedIn).hoverEffect(HoverEffect.Highlight)
       .bindMenu((): void => { this.moreMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
       .bindSheet($$this.showScoreSheet, this.scoreEditorSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        height: '80%', showClose: true, blurStyle: BlurStyle.Regular, backgroundColor: $r('app.color.sheet_material_tint') })
+        height: '80%', showClose: true, blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel), backgroundColor: $r('app.color.sheet_material_tint') })
   }
 
   @Builder
@@ -1138,7 +1138,7 @@ export struct CharacterPage {
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), {
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), title: { title: '加入养成计划' },
         showClose: true, dragBar: true, height: '90%', onDisappear: (): void => { this.draftVm.cancel(); },
-        blurStyle: BlurStyle.Regular, backgroundColor: $r('app.color.sheet_material_tint') })
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel), backgroundColor: $r('app.color.sheet_material_tint') })
     }.width('100%').height('100%')
   }
 }

@@ -81,7 +81,18 @@ export class AiSettingsViewModel {
       provider.protocol = source.protocol;
       provider.endpoint = source.endpoint;
       provider.models = source.models.map((model: AiModelProfile): AiModelProfile => {
-        const copy: AiModelProfile = JSON.parse(JSON.stringify(model)) as AiModelProfile;
+        const copy: AiModelProfile = new AiModelProfile();
+        copy.id = model.id;
+        copy.name = model.name;
+        copy.model = model.model;
+        copy.temperature = model.temperature;
+        copy.topP = model.topP;
+        copy.maxInputTokens = model.maxInputTokens;
+        copy.maxContextTokens = model.maxContextTokens;
+        copy.maxOutputTokens = model.maxOutputTokens;
+        copy.reasoningEffort = model.reasoningEffort;
+        copy.thinking = model.thinking;
+        copy.omitReasoningEffortWhenThinkingDisabled = model.omitReasoningEffortWhenThinkingDisabled;
         copy.id = AiWorkspaceService.newId();
         if (model.id === source.modelId) { provider.modelId = copy.id; }
         return copy;

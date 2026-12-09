@@ -165,21 +165,24 @@ export struct AchievementPage {
     const categoryFilter: number = this.categoryFilter;
     const dailyQuestOnly: boolean = this.dailyQuestOnly;
     const statusFilter: number = this.statusFilter;
+    const catStats: CategoryStats[] = this.catStats;
+    const records: Map<number, AchievementRecord> = this.records;
+    const currentArchiveId: number = this.currentArchiveId;
     const rows: AchievementRow[] = [];
     const categories: CategoryStats[] = [];
-    for (const group of this.catStats) {
+    for (const group of catStats) {
       const category: AchievementCategory = group.category;
       let matches: boolean = false;
       for (const entry of category.entries) {
         if (dailyQuestOnly && !entry.isDailyQuest) { continue; }
         if (!AchievementPage.matchesSearch(entry, query)) { continue; }
-        const record: AchievementRecord | undefined = this.records.get(entry.id);
+        const record: AchievementRecord | undefined = records.get(entry.id);
         const completed: boolean = AchievementRecord.isDone(record);
         if (statusFilter === 1 && !completed || statusFilter === 2 && completed) { continue; }
         matches = true;
         if (categoryFilter >= 0 && category.id !== categoryFilter) { continue; }
         const row: AchievementRow = new AchievementRow();
-        row.archiveId = this.currentArchiveId;
+        row.archiveId = currentArchiveId;
         row.entry = entry;
         row.categoryName = category.name;
         row.completed = completed;

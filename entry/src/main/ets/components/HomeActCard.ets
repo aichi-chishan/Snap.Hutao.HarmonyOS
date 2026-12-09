@@ -10,7 +10,7 @@
 import { ActCalendarEntry, ActCalendarType, ActRewardEntry } from '../model/ActCalendarEntry';
 import { NavIcon } from './NavIcon';
 import { MetaIcon } from './MetaIcon';
-import { CardSurfaceModifier, UiSurface } from '../common/UiSurface';
+import {CardSurfaceModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 @Component
 export struct HomeActCard {
@@ -167,7 +167,7 @@ export struct HomeActCard {
       dragBar: true,
       height: 420,
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      blurStyle: BlurStyle.Regular,
+      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint'),
     })
   }

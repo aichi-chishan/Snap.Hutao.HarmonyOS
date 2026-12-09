@@ -70,7 +70,7 @@
 - **@Builder 传参刷新规则（踩过：便笺卡数值不刷新）**：官方文档明确"**@Builder 按引用传递且仅传入一个参数时才触发动态渲染**"，传两个及以上参数时 @Builder 内部 UI 不随状态刷新。因此：
   - 会变的文案/图标/红点**不能作为 @Builder 参数**传入，要在渲染期用私有方法读组件状态（参考 `HomeDailyNoteCard.block(slot, wide)`、`HomeChallengeCard.slotCell(slot)`、`HomeSignInCard.awardCell(reward)`、`DailyNotePage.headerIconButton(slot)`）；
   - 参数只放**常量槽位**；`ForEach` 里用多参 @Builder 时，键值生成函数必须包含会变的字段（如 ``cd_${card.gachaType}_${card.totalCount}``），否则数据变了组件被复用、数值停留在首次渲染。
-- **风控统一链路（勿绕过）**：1034/aigis/签到体内极验一律走 `RiskVerifyService`（Promise）+ 全局浮层 `RiskVerifyModal`（EntryAbility 挂 OverlayManager）；服务层重放用 `RiskVerifier.tryResolveRisk` / `RiskUiHelper.riskReplayHeaders`（game_record 只带 challenge；签到带 challenge+validate+seccode=validate|jordan）。极验结果键名是 `geetest_*`。页面旧的 RiskVerifyDialog/GeetestVerifyPage 仅作兜底。
+- **风控统一链路（勿绕过）**：1034/aigis/签到体内极验一律走 `RiskVerifyService`（Promise）+ 全局浮层 `RiskVerifyModal`（EntryAbility 挂 OverlayManager）；服务层重放用 `RiskVerifier.tryResolveRisk` / `RiskUiHelper.riskReplayHeaders`（game_record 只带 challenge；签到带 challenge+validate+seccode=validate|jordan）。极验结果键名是 `geetest_*`。页面旧的 GeetestVerifyPage 仅作兜底（RiskVerifyDialog 已删除，勿引用）。
 - **空 UID 归档坑**：未登录时 `GachaRepo.getOrCreateArchive('')` 会建空归档覆盖默认 UID 逻辑。`HomeViewModel`/`GachaLogViewModel` 已在 uid 为空时跳过创建。改动相关逻辑必须守住这点。
 - **主题三态**：跟随系统 = `EntryAbility.onConfigurationUpdate` 监听系统 → 写 `AppStorage.isDarkMode`；设置页 `applyTheme` 需同步 `themeMode` state。三态（浅/深/跟随系统）判定别写死。
 - **`@Entry` + `@Prop embedMode`** 编译会有 WARN（非错误），可用。

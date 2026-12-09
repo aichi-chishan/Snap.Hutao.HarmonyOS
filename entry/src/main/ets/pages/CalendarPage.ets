@@ -17,7 +17,7 @@ import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { calendarDateLabel, calendarWeekdayLabel } from '../components/CalendarWeekdayLabel';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 const OFFSET_OPTIONS: SelectOption[] = GameCalendarRules.OFFSET_HOURS.map((hours: number): SelectOption =>
   ({ value: GameCalendarRules.offsetLabel(hours) }));
@@ -614,7 +614,7 @@ export struct CalendarPage {
         showClose: true,
         dragBar: true,
         height: '70%',
-        blurStyle: BlurStyle.Regular,
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         backgroundColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint'),
       })

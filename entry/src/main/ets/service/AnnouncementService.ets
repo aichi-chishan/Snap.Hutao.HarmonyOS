@@ -55,7 +55,34 @@ export class AnnouncementService {
 
   private static copy(groups: AnnouncementGroup[]): AnnouncementGroup[] {
     // Announcement models contain only data fields. Callers cannot mutate a cached region/language result.
-    return JSON.parse(JSON.stringify(groups)) as AnnouncementGroup[];
+    // ArkTS 无 structuredClone；逐字段显式拷贝（bad-deep-clone 豁免项，见 code-linter.json5 注释）
+    const out: AnnouncementGroup[] = [];
+    for (const group of groups) {
+      const items: Announcement[] = [];
+      for (const item of group.items) {
+        const copy: Announcement = new Announcement();
+        copy.sourceRegion = item.sourceRegion;
+        copy.sourceLanguage = item.sourceLanguage;
+        copy.sourceLevel = item.sourceLevel;
+        copy.id = item.id;
+        copy.type = item.type;
+        copy.typeName = item.typeName;
+        copy.title = item.title;
+        copy.subtitle = item.subtitle;
+        copy.startTime = item.startTime;
+        copy.endTime = item.endTime;
+        copy.url = item.url;
+        copy.banner = item.banner;
+        copy.content = item.content;
+        items.push(copy);
+      }
+      const copied: AnnouncementGroup = new AnnouncementGroup();
+      copied.typeId = group.typeId;
+      copied.label = group.label;
+      copied.items = items;
+      out.push(copied);
+    }
+    return out;
   }
 
   private async loadGroups(context: AnnouncementContext): Promise<AnnouncementGroup[]> {
