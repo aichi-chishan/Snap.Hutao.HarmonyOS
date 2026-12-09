@@ -317,7 +317,7 @@ async function main() {
   mock('data/network/HoyolabClient', { HoyolabClient: { fetchDailyNote: async () => ({ success: true, data: notePayload, isRiskControl: () => false }) } });
   mock('data/network/RiskVerifier', { RiskVerifier: {} });
   mock('data/network/DailyNoteWebhookClient', { DailyNoteWebhookClient: { send: async () => {} } });
-  mock('data/network/CardVerifyApi', { DAILY_NOTE_PATH: 'dailyNote' });
+  mock('common/HoyolabEndpoints', { HoyolabEndpoints: { isOverseaRegion: () => false, gameRecordUrl: (path) => 'dailyNote' } });
   mock('data/repo/DailyNoteRepo', { DailyNoteRepo: { get: async () => previous, upsert: async (id, uid, next) => { previous = { ...previous, note: next }; } } });
   mock('data/local/NotificationHelper', { NotificationHelper: { isEnabled: () => true, publish: async (...args) => notices.push(args) } });
   mock('data/local/FormSnapshot', { FormSnapshot: { save() {}, load() { return {}; }, entries: () => [], empty() { return {}; }, clear() {}, owner: () => ({ userId: 0, uid: '', epoch: -1 }), upsert() {}, remove() {} } });

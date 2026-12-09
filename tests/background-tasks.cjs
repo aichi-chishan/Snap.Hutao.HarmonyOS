@@ -154,10 +154,9 @@ for (const [name, value] of [
   ['data/network/RiskVerifier', { RiskVerifier: { tryResolveRisk() { uiCalls++; } } }],
   ['service/RiskVerifyService', { GeetestSilentInput: class {}, GeetestSolveResult: class { challenge=''; validate=''; }, RiskCheckInput: class {}, RiskVerifyService: { getInstance: () => ({ solveGtSilently: async input => silentSolved, checkRiskChallenge: async input => { silentChallengeInput = input; return silentChallenge; } }) } }],
   ['common/RiskUiHelper', { RiskUiHelper: { riskReplayHeaders: (challenge, validate) => validate ? { 'x-rpc-challenge': challenge, 'x-rpc-validate': validate, 'x-rpc-seccode': validate + '|jordan' } : { 'x-rpc-challenge': challenge } } }],
-  ['common/HoyolabEndpoints', { HoyolabEndpoints: { signUrl: (path, region) => 'https://api-takumi.mihoyo.com/event/luna/' + path } }],
+  ['common/HoyolabEndpoints', { HoyolabEndpoints: { signUrl: (path, region) => 'https://api-takumi.mihoyo.com/event/luna/' + path, gameRecordUrl: (path, region) => 'https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/' + path, isOverseaRegion: region => String(region).startsWith('os_') } }],
   ['service/DailyNoteReminderService', { DailyNoteReminderService: { sync: async () => {} } }],
   ['service/LocalizedGameDataService', { LocalizedGameDataService: { current: () => 'zh-Hans', readJson: async () => [] } }],
-  ['data/network/CardVerifyApi', { DAILY_NOTE_PATH: '' }],
 ]) mocks.set(name, value);
 const persisted = [], cards = [];
 const { DailyNoteService } = load('service/DailyNoteService');

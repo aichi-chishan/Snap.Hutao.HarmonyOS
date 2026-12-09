@@ -189,7 +189,10 @@ function fixture() {
     'data/network/DailyNoteWebhookClient': { DailyNoteWebhookClient: {
       send: async (_url, uid) => { calls.webhooks.push(uid); },
     } },
-    'data/network/CardVerifyApi': { DAILY_NOTE_PATH: '/fixture/daily-note' },
+    'common/HoyolabEndpoints': { HoyolabEndpoints: {
+      isOverseaRegion: region => String(region).startsWith('os_'),
+      gameRecordUrl: (path, region) => 'https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/' + path,
+    } },
     'data/network/RiskVerifier': { RiskVerifier: {
       async tryResolveRisk() { calls.verification.push('prompt'); return 'fixture-result'; },
     } },

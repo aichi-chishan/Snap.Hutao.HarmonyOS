@@ -20,7 +20,6 @@ import { DailyNoteRepo, DailyNoteRecord } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
 import { FormSnapshot, FormSnapshotEntry, FormSnapshotOwner } from '../data/local/FormSnapshot';
 import { DailyNote } from '../model/DailyNote';
-import { DAILY_NOTE_PATH } from '../data/network/CardVerifyApi';
 import { RiskVerifier } from '../data/network/RiskVerifier';
 import { RegionUtil, RetCodes } from '../common/Constants';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -318,7 +317,7 @@ export class DailyNoteService {
         throw new Error('请打开应用完成人机验证');
       }
       // 1034：自动弹统一验证窗，成功后带 challenge 服务内重放一次
-      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp, cookie, DAILY_NOTE_PATH);
+      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp, cookie, HoyolabEndpoints.gameRecordUrl('dailyNote', region));
       if (replayChallenge.length === 0) {
         throw new Error('人机验证未完成或被取消，请稍后再试');
       }
