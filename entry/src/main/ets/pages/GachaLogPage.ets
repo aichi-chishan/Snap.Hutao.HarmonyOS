@@ -780,25 +780,22 @@ export struct GachaLogPage {
    * 对齐关键：数值文本 layoutWeight(1) + 居中，占满剩余宽度——位数不影响布局。
    * 两个栏位在 Row 内平分宽度，垫数栏按内容确定高度。
    */
+  // @Builder 内禁局部变量声明（ArkTS）：数值经私有方法在渲染期直读，不得先取 const 再用
   @Builder
   guaranteeBar(gachaType: number, slot: number) {
-    const card: PoolCardData | undefined = this.cardOfType(gachaType);
-    const guarantee: number = card === undefined ? 0 : this.guaranteeOf(card, slot);
-    if (card !== undefined && guarantee > 0) {
-      const cur: number = this.sinceOf(card, slot);
-      const color: Resource = slot === 0 ? $r('app.color.five_star') : (slot === 1 ? $r('app.color.four_star') : $r('app.color.three_star'));
+    if (this.guaranteeBarVisible(gachaType, slot)) {
       Stack({ alignContent: Alignment.Center }) {
-        Progress({ value: Math.min(cur, guarantee), total: guarantee, type: ProgressType.Linear })
-          .width('100%').height(32).color(color).opacity(0.2).style({ strokeWidth: 32 })
+        Progress({ value: Math.min(this.sinceOfType(gachaType, slot), this.guaranteeOfType(gachaType, slot)), total: this.guaranteeOfType(gachaType, slot), type: ProgressType.Linear })
+          .width('100%').height(32).color(this.guaranteeColorOf(slot)).opacity(0.2).style({ strokeWidth: 32 })
         Row({ space: 4 }) {
-          Text(this.guaranteeLabelOf(slot)).fontSize(11).fontColor(color).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.guaranteeLabelOf(slot)).fontSize(11).fontColor(this.guaranteeColorOf(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          Text(`${cur}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(color).maxLines(1)
+          Text(`${this.sinceOfType(gachaType, slot)}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.guaranteeColorOf(slot)).maxLines(1)
         }.width('100%').padding({ left: 7, right: 7 }).alignItems(VerticalAlign.Center)
       }
       .layoutWeight(1).height(32).borderRadius(4).clip(true)
       .border({ width: 1, color: $r('app.color.card_stroke') })
-      .accessibilityText(this.guaranteeLabelOf(slot)).accessibilityDescription(this.guaranteeDescOf(card, slot))
+      .accessibilityText(this.guaranteeLabelOf(slot)).accessibilityDescription(this.guaranteeDescOfType(gachaType, slot))
     }
   }
 
@@ -832,6 +829,32 @@ export struct GachaLogPage {
     return `${cur}/${guarantee} · 累计三星 ${card.threeCount} 个`;
   }
 
+  private guaranteeBarVisible(gachaType: number, slot: number): boolean {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card !== undefined && this.guaranteeOf(card, slot) > 0;
+  }
+
+  private guaranteeOfType(gachaType: number, slot: number): number {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card === undefined ? 0 : this.guaranteeOf(card, slot);
+  }
+
+  private sinceOfType(gachaType: number, slot: number): number {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card === undefined ? 0 : this.sinceOf(card, slot);
+  }
+
+  private guaranteeColorOf(slot: number): Resource {
+    if (slot === 0) { return $r('app.color.five_star'); }
+    if (slot === 1) { return $r('app.color.four_star'); }
+    return $r('app.color.three_star');
+  }
+
+  private guaranteeDescOfType(gachaType: number, slot: number): string {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card === undefined ? '' : this.guaranteeDescOf(card, slot);
+  }
+
   /**
    * 统计格（对齐 Windows BorderShimmer 盒状格子：说明 + 大数值，固定高度保证跨卡对齐）。
    * slot：均值行 0=主均值 1=UP 均值；占比行 5/4/3/其他。数值在渲染期读卡（多参 @Builder 传可变数值内部 UI 不刷新，见 AGENTS.md）。
@@ -839,15 +862,14 @@ export struct GachaLogPage {
    */
   @Builder
   statCellBox(gachaType: number, slot: number) {
-    const card: PoolCardData | undefined = this.cardOfType(gachaType);
-    if (card !== undefined) {
+    if (this.cardOfType(gachaType) !== undefined) {
       Column({ space: 2 }) {
-        Text(this.statCaptionOf(card, slot))
+        Text(this.statCaptionOfType(gachaType, slot))
           .fontSize(11)
           .fontColor(this.statCaptionColorOf(slot))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
         Row({ space: 3 }) {
-          Text(this.statValueOf(card, slot)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.statValueColorOf(slot))
+          Text(this.statValueOfType(gachaType, slot)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.statValueColorOf(slot))
             .maxFontSize(15).minFontSize(10).maxLines(1)
           if (this.statShowUnitOf(slot)) {
             Text($r('app.string.ui_account_insights_unit_wish')).fontSize(10)
@@ -912,9 +934,8 @@ export struct GachaLogPage {
    *  slot 0=最非 1=最欧；数值在渲染期读卡 */
   @Builder
   statMiniBox(gachaType: number, slot: number) {
-    const card: PoolCardData | undefined = this.cardOfType(gachaType);
-    if (card !== undefined) {
-      Text(this.statMiniTextOf(card, slot))
+    if (this.cardOfType(gachaType) !== undefined) {
+      Text(this.statMiniTextOfType(gachaType, slot))
         .fontSize(13)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
@@ -931,6 +952,21 @@ export struct GachaLogPage {
 
   private statMiniTextOf(card: PoolCardData, slot: number): string {
     return slot === 0 ? `最非 ${card.maxOrange}` : `最欧 ${card.minOrange}`;
+  }
+
+  private statCaptionOfType(gachaType: number, slot: number): ResourceStr {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card === undefined ? '' : this.statCaptionOf(card, slot);
+  }
+
+  private statValueOfType(gachaType: number, slot: number): string {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card === undefined ? '' : this.statValueOf(card, slot);
+  }
+
+  private statMiniTextOfType(gachaType: number, slot: number): string {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    return card === undefined ? '' : this.statMiniTextOf(card, slot);
   }
 
   /** 分段器单元（对齐 Windows StatisticsSegmented：全宽二等分） */
