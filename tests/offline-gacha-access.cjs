@@ -361,9 +361,12 @@ function strictModelTypes() {
     assert.deepEqual([empty.sinceLastFive,empty.sinceLastFour,empty.sinceLastThree],[0,0,0]);
     const standard=stats.buildPool(pulls([3,4,3],301),301,[],8);
     assert.deepEqual([standard.sinceLastFive,standard.sinceLastFour],[3,1]);
-    for(const field of ['Five','Four','Three']){
-      assert.ok(pageSource.includes(`this.guaranteeBar($r('app.string.ui_gacha_card_to_${field.toLowerCase()}'), card.sinceLast${field},`));
-    }
+    // 槽位化后：垫数经 sinceOf 按槽位 0/1/2 读 card.sinceLastFive/Four/Three，标签走 guaranteeLabelOf
+    assert.match(pageSource,/sinceLastFive/);assert.match(pageSource,/sinceLastFour/);assert.match(pageSource,/sinceLastThree/);
+    assert.match(pageSource,/private sinceOf\(card: PoolCardData/);
+    assert.match(pageSource,/this\.guaranteeBar\(card\.gachaType, 0\)/);
+    assert.match(pageSource,/this\.guaranteeBar\(card\.gachaType, 1\)/);
+    assert.match(pageSource,/this\.guaranteeBar\(card\.gachaType, 2\)/);
     assert.doesNotMatch(pageSource,/PityKnown|垫数未知/);
   });
   await test('combined avatar view uses full UP cycles, keeps the newest unresolved loss, and leaves other pools alone',async()=>{
