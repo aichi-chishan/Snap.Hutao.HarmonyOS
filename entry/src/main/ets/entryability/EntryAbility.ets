@@ -143,6 +143,7 @@ export default class EntryAbility extends UIAbility {
         // 窗口根底色随主题（不透明；窗口就绪后设置，过早调用报 1300002）
         EntryAbility.applyWindowBackdrop(mainWindow);
         EntryAbility.publishAvoidAreas(mainWindow);
+        EntryAbility.publishWindowWidth(mainWindow);
       }).catch((e: Error) => {
         hilog.warn(DOMAIN, TAG, 'setWindowLayoutFullScreen fail: %{public}s', e.message);
       });
@@ -274,6 +275,17 @@ export default class EntryAbility extends UIAbility {
   }
 
   /** 读取状态栏(TOP)/底部导航指示区(BOTTOM)高度，转换为 vp 写入 AppStorage */
+  /** 发布主窗口宽度（vp）到 AppStorage，供 Index 首帧宽窄判定（窗口宽而非物理屏宽，分屏/自由窗口不误判） */
+  private static publishWindowWidth(mainWindow: window.Window): void {
+    try {
+      const widthPx: number = mainWindow.getWindowProperties().windowRect.width;
+      const widthVp: number = Math.ceil(mainWindow.getUIContext().px2vp(widthPx));
+      AppStorage.setOrCreate<number>('windowWidthVp', widthVp);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'publishWindowWidth fail: %{public}s', JSON.stringify(e));
+    }
+  }
+
   private static publishAvoidAreas(mainWindow: window.Window): void {
     try {
       const systemAvoid: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);

@@ -419,8 +419,11 @@ class DashCardSpec {
       }
     }
 
-  /** 屏幕宽度 vp（异常回退 0） */
+  /** 首帧宽度 vp：优先 AppStorage 的主窗口宽度（EntryAbility 发布，分屏/自由窗口准确）；
+   *  取不到再回退物理屏宽（旧逻辑）。后续由 onAreaChange 按窗口宽纠正。 */
   private static detectWidthVp(): number {
+    const windowWidth: number = AppStorage.get<number>('windowWidthVp') ?? 0;
+    if (windowWidth > 0) { return windowWidth; }
     try {
       const d: display.Display = display.getDefaultDisplaySync();
       const dp: number = d.densityPixels;
@@ -431,7 +434,7 @@ class DashCardSpec {
     }
   }
 
-  /** 宽屏检测：屏幕宽度 vp >= 720 视为平板/PC（壳层侧边栏阈值；页面内容区用 840，见 AGENTS.md 断点规范） */
+  /** 宽屏检测：窗口宽度 vp >= 720 视为平板/PC（壳层侧边栏阈值；页面内容区用 840，见 AGENTS.md 断点规范） */
   private static detectWideScreen(): boolean {
     return Index.detectWidthVp() >= Index.WIDE_VP;
   }
