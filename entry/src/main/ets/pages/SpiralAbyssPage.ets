@@ -170,9 +170,9 @@ export struct SpiralAbyssPage {
   overviewCard(abyss: SpiralAbyssData) {
     Column({ space: 10 }) {
       Row() {
-        this.overviewCell(`${abyss.totalStar}`, '总星数')
-        this.overviewCell(abyss.maxFloor.length > 0 ? abyss.maxFloor : '--', '最深楼层')
-        this.overviewCell(`${abyss.totalWinTimes}/${abyss.totalBattleTimes}`, '获胜/挑战')
+        this.overviewCell(0)
+        this.overviewCell(1)
+        this.overviewCell(2)
       }
       .width('100%')
       if (abyss.startTime > 0) {
@@ -189,19 +189,32 @@ export struct SpiralAbyssPage {
     .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
+  /** 槽位单参：值/标签在渲染期读状态（多参 @Builder 传可变值内部 UI 不刷新，见 AGENTS.md） */
   @Builder
-  overviewCell(value: string, label: string) {
+  overviewCell(slot: number) {
     Column({ space: 2 }) {
-      Text(value)
+      Text(this.overviewValue(slot))
         .fontSize(24)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.app_primary_text'))
-      Text(label)
+      Text(this.overviewLabel(slot))
         .fontSize(11)
         .fontColor($r('app.color.text_secondary'))
     }
     .alignItems(HorizontalAlign.Center)
     .layoutWeight(1)
+  }
+
+  private overviewValue(slot: number): string {
+    const abyss: SpiralAbyssData | undefined = this.vm.abyss;
+    if (abyss === undefined) { return ''; }
+    if (slot === 0) { return `${abyss.totalStar}`; }
+    if (slot === 1) { return abyss.maxFloor.length > 0 ? abyss.maxFloor : '--'; }
+    return `${abyss.totalWinTimes}/${abyss.totalBattleTimes}`;
+  }
+
+  private overviewLabel(slot: number): string {
+    return slot === 0 ? '总星数' : (slot === 1 ? '最深楼层' : '获胜/挑战');
   }
 
   @Builder
@@ -341,17 +354,18 @@ export struct SpiralAbyssPage {
     .alignItems(HorizontalAlign.Center)
   }
 
-  /** 单行排行：标签 + 角色头像 + 数值（对齐 Windows 统计弹层卡） */
+  /** 单行排行：标签 + 角色头像 + 数值（对齐 Windows 统计弹层卡）
+   *  槽位单参 + 渲染期读状态：多参 @Builder 传可变数组时内部 UI 不随数据刷新（见 AGENTS.md） */
   @Builder
-  rankRow(label: string, ranks: SpiralAbyssRank[]) {
-    if (ranks.length > 0) {
+  rankRow(slot: number) {
+    if (this.rankListOf(slot).length > 0) {
       Row({ space: 8 }) {
-        Text(label)
+        Text(this.rankLabelOf(slot))
           .fontSize(12)
           .fontColor($r('app.color.text_primary'))
           .width(52)
         Row({ space: 6 }) {
-          ForEach(ranks, (r: SpiralAbyssRank, ri: number) => {
+          ForEach(this.rankListOf(slot), (r: SpiralAbyssRank, ri: number) => {
             Column({ space: 2 }) {
               if (r.avatarIcon.startsWith('http')) {
                 Image(r.avatarIcon)
@@ -379,12 +393,28 @@ export struct SpiralAbyssPage {
                 .fontSize(9)
                 .fontColor($r('app.color.text_secondary'))
             }
-          }, (r: SpiralAbyssRank, ri: number) => `rank_${label}_${r.avatarId}_${ri}`)
+          }, (r: SpiralAbyssRank, ri: number) => `rank_${slot}_${r.avatarId}_${ri}_${r.value}`)
         }
       }
       .width('100%')
       .padding({ top: 4, bottom: 4 })
     }
+  }
+
+  private rankLabelOf(slot: number): string {
+    const labels: string[] = ['出战次数', '击败', '伤害', '承伤', '元素战技', '元素爆发'];
+    return labels[slot] ?? '';
+  }
+
+  private rankListOf(slot: number): SpiralAbyssRank[] {
+    const abyss: SpiralAbyssData | undefined = this.vm.abyss;
+    if (abyss === undefined) { return []; }
+    if (slot === 0) { return abyss.revealRank; }
+    if (slot === 1) { return abyss.defeatRank; }
+    if (slot === 2) { return abyss.damageRank; }
+    if (slot === 3) { return abyss.takeDamageRank; }
+    if (slot === 4) { return abyss.normalSkillRank; }
+    return abyss.energySkillRank;
   }
 
   /** 深境统计卡（本期 6 项排行；对齐 Windows 分期详情右上统计弹层） */
@@ -404,12 +434,12 @@ export struct SpiralAbyssPage {
             .fontColor($r('app.color.text_secondary'))
         }
         .width('100%')
-        this.rankRow('出战次数', abyss.revealRank)
-        this.rankRow('击败', abyss.defeatRank)
-        this.rankRow('伤害', abyss.damageRank)
-        this.rankRow('承伤', abyss.takeDamageRank)
-        this.rankRow('元素战技', abyss.normalSkillRank)
-        this.rankRow('元素爆发', abyss.energySkillRank)
+        this.rankRow(0)
+        this.rankRow(1)
+        this.rankRow(2)
+        this.rankRow(3)
+        this.rankRow(4)
+        this.rankRow(5)
       }
       .width('100%')
       .padding(14)

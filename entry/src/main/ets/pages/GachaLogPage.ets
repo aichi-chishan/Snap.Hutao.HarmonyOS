@@ -776,72 +776,161 @@ export struct GachaLogPage {
 
   /**
    * 保底进度条单元（对齐 Windows CardProgressBar：底层通栏 Progress + 上层文字块，MinHeight 32）。
-   * 对齐关键：数值文本 layoutWeight(1) + 居中，占满剩余宽度——位数不影响布局；
-   * maxFontSize/minFontSize 等价 Viewbox DownOnly（数字只缩不放）。
+   * slot：0=五星 1=四星 2=三星；数值在渲染期按 gachaType 从 poolCards 读卡（多参 @Builder 传可变数值内部 UI 不刷新，见 AGENTS.md）。
+   * 对齐关键：数值文本 layoutWeight(1) + 居中，占满剩余宽度——位数不影响布局。
    * 两个栏位在 Row 内平分宽度，垫数栏按内容确定高度。
    */
   @Builder
-  guaranteeBar(label: Resource, cur: number, guarantee: number, desc: string, color: Resource) {
-    if (guarantee > 0) {
+  guaranteeBar(gachaType: number, slot: number) {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    const guarantee: number = card === undefined ? 0 : this.guaranteeOf(card, slot);
+    if (card !== undefined && guarantee > 0) {
+      const cur: number = this.sinceOf(card, slot);
+      const color: Resource = slot === 0 ? $r('app.color.five_star') : (slot === 1 ? $r('app.color.four_star') : $r('app.color.three_star'));
       Stack({ alignContent: Alignment.Center }) {
         Progress({ value: Math.min(cur, guarantee), total: guarantee, type: ProgressType.Linear })
           .width('100%').height(32).color(color).opacity(0.2).style({ strokeWidth: 32 })
         Row({ space: 4 }) {
-          Text(label).fontSize(11).fontColor(color).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.guaranteeLabelOf(slot)).fontSize(11).fontColor(color).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
           Text(`${cur}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(color).maxLines(1)
         }.width('100%').padding({ left: 7, right: 7 }).alignItems(VerticalAlign.Center)
       }
       .layoutWeight(1).height(32).borderRadius(4).clip(true)
       .border({ width: 1, color: $r('app.color.card_stroke') })
-      .accessibilityText(label).accessibilityDescription(`${cur}/${guarantee} · ${desc}`)
+      .accessibilityText(this.guaranteeLabelOf(slot)).accessibilityDescription(this.guaranteeDescOf(card, slot))
     }
+  }
+
+  private cardOfType(gachaType: number): PoolCardData | undefined {
+    return this.poolCards.find((c: PoolCardData): boolean => c.gachaType === gachaType);
+  }
+
+  private guaranteeOf(card: PoolCardData, slot: number): number {
+    if (slot === 0) { return GachaPoolRules.fiveStarThreshold(card.gachaType); }
+    if (slot === 1) { return GachaPoolRules.fourStarThreshold(card.gachaType); }
+    return GachaPoolRules.threeStarThreshold(card.gachaType);
+  }
+
+  private sinceOf(card: PoolCardData, slot: number): number {
+    if (slot === 0) { return card.sinceLastFive; }
+    if (slot === 1) { return card.sinceLastFour; }
+    return card.sinceLastThree;
+  }
+
+  private guaranteeLabelOf(slot: number): Resource {
+    if (slot === 0) { return $r('app.string.ui_gacha_card_to_five'); }
+    if (slot === 1) { return $r('app.string.ui_gacha_card_to_four'); }
+    return $r('app.string.ui_gacha_card_to_three');
+  }
+
+  private guaranteeDescOf(card: PoolCardData, slot: number): string {
+    const guarantee: number = this.guaranteeOf(card, slot);
+    const cur: number = this.sinceOf(card, slot);
+    if (slot === 0) { return `${cur}/${guarantee} · 累计五星 ${card.fiveCount} 个`; }
+    if (slot === 1) { return `${cur}/${guarantee} · 累计四星 ${card.fourCount} 个`; }
+    return `${cur}/${guarantee} · 累计三星 ${card.threeCount} 个`;
   }
 
   /**
    * 统计格（对齐 Windows BorderShimmer 盒状格子：说明 + 大数值，固定高度保证跨卡对齐）。
+   * slot：均值行 0=主均值 1=UP 均值；占比行 5/4/3/其他。数值在渲染期读卡（多参 @Builder 传可变数值内部 UI 不刷新，见 AGENTS.md）。
    * 等分统计行的宽度，数值随可用宽度缩小。
    */
   @Builder
-  statCellBox(caption: ResourceStr, value: string, valueColor: Resource, captionColor: Resource, showUnit: boolean) {
-    Column({ space: 2 }) {
-      Text(caption)
-        .fontSize(11)
-        .fontColor(captionColor)
-        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-      Row({ space: 3 }) {
-        Text(value).fontSize(15).fontWeight(FontWeight.Medium).fontColor(valueColor)
-          .maxFontSize(15).minFontSize(10).maxLines(1)
-        if (showUnit) {
-          Text($r('app.string.ui_account_insights_unit_wish')).fontSize(10)
-            .fontColor($r('app.color.text_secondary')).maxLines(1)
-        }
-      }.width('100%')
-    }
-    .justifyContent(FlexAlign.Center)
-    .alignItems(HorizontalAlign.Start)
-    .layoutWeight(1)
-    .height(64)
-    .padding({ left: 7, right: 7 })
-    .borderRadius(4)
-    .border({ width: 1, color: $r('app.color.divider') })
-  }
-
-  /** 上下叠放半高统计格（对齐 Windows Case 0 右列：最大/最小两行各占一半）；数字只缩不放 */
-  @Builder
-  statMiniBox(text: string, color: Resource) {
-    Text(text)
-      .fontSize(13)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(color)
-      .maxFontSize(13)
-      .minFontSize(9)
-      .maxLines(1)
-      .textAlign(TextAlign.Center)
-      .width('100%')
+  statCellBox(gachaType: number, slot: number) {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    if (card !== undefined) {
+      Column({ space: 2 }) {
+        Text(this.statCaptionOf(card, slot))
+          .fontSize(11)
+          .fontColor(this.statCaptionColorOf(slot))
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        Row({ space: 3 }) {
+          Text(this.statValueOf(card, slot)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.statValueColorOf(slot))
+            .maxFontSize(15).minFontSize(10).maxLines(1)
+          if (this.statShowUnitOf(slot)) {
+            Text($r('app.string.ui_account_insights_unit_wish')).fontSize(10)
+              .fontColor($r('app.color.text_secondary')).maxLines(1)
+          }
+        }.width('100%')
+      }
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
+      .height(64)
+      .padding({ left: 7, right: 7 })
       .borderRadius(4)
       .border({ width: 1, color: $r('app.color.divider') })
+    }
+  }
+
+  private statCaptionOf(card: PoolCardData, slot: number): ResourceStr {
+    if (slot === 0) {
+      return card.gachaType === GachaType.UGC_STANDARD
+        ? $r('app.string.ui_gacha_card_four_average') : $r('app.string.ui_gacha_card_five_average');
+    }
+    if (slot === 1) { return $r('app.string.ui_gacha_card_up_average'); }
+    if (slot === 5) { return $r('app.string.ui_model_intrinsic_item_quality_orange'); }
+    if (slot === 4) { return $r('app.string.ui_model_intrinsic_item_quality_purple'); }
+    if (slot === 3) { return $r('app.string.ui_model_intrinsic_item_quality_blue'); }
+    return '其他';
+  }
+
+  private statValueOf(card: PoolCardData, slot: number): string {
+    if (slot === 0) {
+      return GachaLogPage.averageText(card.gachaType === GachaType.UGC_STANDARD ? card.avgPurple : card.avgOrange);
+    }
+    if (slot === 1) { return GachaLogPage.averageText(card.avgUpOrange); }
+    if (slot === 5) { return GachaLogPage.countText(card.fiveCount, card.totalCount); }
+    if (slot === 4) { return GachaLogPage.countText(card.fourCount, card.totalCount); }
+    if (slot === 3) { return GachaLogPage.countText(card.threeCount, card.totalCount); }
+    return GachaLogPage.countText(card.otherCount, card.totalCount);
+  }
+
+  private statValueColorOf(slot: number): Resource {
+    if (slot === 5) { return $r('app.color.five_star'); }
+    if (slot === 4) { return $r('app.color.four_star'); }
+    if (slot === 3) { return $r('app.color.three_star'); }
+    if (slot === 6) { return $r('app.color.success'); }
+    return $r('app.color.text_primary');
+  }
+
+  private statCaptionColorOf(slot: number): Resource {
+    if (slot === 5) { return $r('app.color.five_star'); }
+    if (slot === 4) { return $r('app.color.four_star'); }
+    if (slot === 3) { return $r('app.color.three_star'); }
+    if (slot === 6) { return $r('app.color.success'); }
+    return $r('app.color.text_secondary');
+  }
+
+  private statShowUnitOf(slot: number): boolean {
+    return slot === 0 || slot === 1;
+  }
+
+  /** 上下叠放半高统计格（对齐 Windows Case 0 右列：最大/最小两行各占一半）；数字只缩不放
+   *  slot 0=最非 1=最欧；数值在渲染期读卡 */
+  @Builder
+  statMiniBox(gachaType: number, slot: number) {
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    if (card !== undefined) {
+      Text(this.statMiniTextOf(card, slot))
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+        .maxFontSize(13)
+        .minFontSize(9)
+        .maxLines(1)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .layoutWeight(1)
+        .borderRadius(4)
+        .border({ width: 1, color: $r('app.color.divider') })
+    }
+  }
+
+  private statMiniTextOf(card: PoolCardData, slot: number): string {
+    return slot === 0 ? `最非 ${card.maxOrange}` : `最欧 ${card.minOrange}`;
   }
 
   /** 分段器单元（对齐 Windows StatisticsSegmented：全宽二等分） */
@@ -1108,14 +1197,11 @@ export struct GachaLogPage {
 
           Row({ space: 5 }) {
             if (card.gachaType !== GachaType.UGC_STANDARD) {
-              this.guaranteeBar($r('app.string.ui_gacha_card_to_five'), card.sinceLastFive,
-                GachaPoolRules.fiveStarThreshold(card.gachaType), `累计五星 ${card.fiveCount} 个`, $r('app.color.five_star'))
+              this.guaranteeBar(card.gachaType, 0)
             }
-            this.guaranteeBar($r('app.string.ui_gacha_card_to_four'), card.sinceLastFour,
-              GachaPoolRules.fourStarThreshold(card.gachaType), `累计四星 ${card.fourCount} 个`, $r('app.color.four_star'))
+            this.guaranteeBar(card.gachaType, 1)
             if (card.gachaType === GachaType.UGC_STANDARD) {
-              this.guaranteeBar($r('app.string.ui_gacha_card_to_three'), card.sinceLastThree,
-                GachaPoolRules.threeStarThreshold(card.gachaType), `累计三星 ${card.threeCount} 个`, $r('app.color.three_star'))
+              this.guaranteeBar(card.gachaType, 2)
             }
           }.width('100%').alignItems(VerticalAlign.Top)
 
@@ -1134,32 +1220,24 @@ export struct GachaLogPage {
 
           if (!this.showsRatio(card.gachaType)) {
             Row({ space: 4 }) {
-              this.statCellBox(card.gachaType === GachaType.UGC_STANDARD
-                ? $r('app.string.ui_gacha_card_four_average') : $r('app.string.ui_gacha_card_five_average'),
-                GachaLogPage.averageText(card.gachaType === GachaType.UGC_STANDARD ? card.avgPurple : card.avgOrange),
-                $r('app.color.text_primary'), $r('app.color.text_secondary'), true)
+              this.statCellBox(card.gachaType, 0)
               if (GachaLogPage.poolHasUp(card.gachaType)) {
-                this.statCellBox($r('app.string.ui_gacha_card_up_average'), GachaLogPage.averageText(card.avgUpOrange),
-                  $r('app.color.text_primary'), $r('app.color.text_secondary'), true)
+                this.statCellBox(card.gachaType, 1)
               }
               Column({ space: 4 }) {
-                this.statMiniBox(`最非 ${card.maxOrange}`, $r('app.color.text_primary'))
-                this.statMiniBox(`最欧 ${card.minOrange}`, $r('app.color.text_primary'))
+                this.statMiniBox(card.gachaType, 0)
+                this.statMiniBox(card.gachaType, 1)
               }.layoutWeight(1).height(64)
             }.width('100%')
           } else {
             Row({ space: 4 }) {
               if (card.gachaType !== GachaType.UGC_STANDARD) {
-                this.statCellBox($r('app.string.ui_model_intrinsic_item_quality_orange'),
-                  GachaLogPage.countText(card.fiveCount, card.totalCount), $r('app.color.five_star'), $r('app.color.five_star'), false)
+                this.statCellBox(card.gachaType, 5)
               }
-              this.statCellBox($r('app.string.ui_model_intrinsic_item_quality_purple'),
-                GachaLogPage.countText(card.fourCount, card.totalCount), $r('app.color.four_star'), $r('app.color.four_star'), false)
-              this.statCellBox($r('app.string.ui_model_intrinsic_item_quality_blue'),
-                GachaLogPage.countText(card.threeCount, card.totalCount), $r('app.color.three_star'), $r('app.color.three_star'), false)
+              this.statCellBox(card.gachaType, 4)
+              this.statCellBox(card.gachaType, 3)
               if (card.gachaType === GachaType.UGC_STANDARD) {
-                this.statCellBox('其他', GachaLogPage.countText(card.otherCount, card.totalCount),
-                  $r('app.color.success'), $r('app.color.success'), false)
+                this.statCellBox(card.gachaType, 6)
               }
             }.width('100%')
           }
