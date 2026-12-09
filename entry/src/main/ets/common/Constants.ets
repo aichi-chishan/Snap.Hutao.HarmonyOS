@@ -13,18 +13,18 @@ export class AppConstants {
   static readonly X_RPC_CLIENT_TYPE: string = '2';
   /** 语言 */
   static readonly X_RPC_LANGUAGE: string = 'zh-cn';
-  /** 战绩类接口 UA（对齐 Windows 桌面 miHoYoBBS；与 client_type=5 自洽，避免移动 UA+桌面 type 自相矛盾触发风控） */
+  /** 战绩类接口 UA（对齐 Windows 桌面 miHoYoBBS + CNVersion 模板，HoyolabOptions.UserAgent） */
   static readonly UA_GAMERECORD: string =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) miHoYoBBS/2.95.1';
-  /** User-Agent（WebView 登录页面使用） */
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) miHoYoBBS/${AppConstants.APP_VERSION}`;
+  /** User-Agent（WebView 登录页面载荷；版本段取 CNVersion 对齐上游 MobileUserAgent 画像） */
   static readonly UA_MOBILE: string =
-    'Mozilla/5.0 (Linux; Android 12; PEEM00 Build/SKQ1.211006.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Mobile Safari/537.36 miHoYoBBS/2.95.1';
-  /** 米游社 BBS 客户端 UA（passport/登录链路用，对齐参考项目 HoyolabOptions.UserAgent：桌面 miHoYoBBS + CNVersion） */
+    `Mozilla/5.0 (Linux; Android 12; PEEM00 Build/SKQ1.211006.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Mobile Safari/537.36 miHoYoBBS/${AppConstants.APP_VERSION}`;
+  /** 米游社 BBS 客户端 UA（passport/登录链路用，对齐 HoyolabOptions.UserAgent） */
   static readonly UA_BBS: string =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) miHoYoBBS/2.95.1';
-  /** BBS 移动端 UA（WebView 登录/移动端接口，对齐 MobileUserAgent） */
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) miHoYoBBS/${AppConstants.APP_VERSION}`;
+  /** BBS 移动端 UA（WebView 登录/移动端接口，对齐 HoyolabOptions.MobileUserAgent） */
   static readonly UA_MOBILE_BBS: string =
-    'Mozilla/5.0 (Linux; Android 15) Mobile miHoYoBBS/2.95.1';
+    `Mozilla/5.0 (Linux; Android 15) Mobile miHoYoBBS/${AppConstants.APP_VERSION}`;
   /** passport 系接口 app_id / client_type */
   static readonly PASSPORT_APP_ID: string = 'bll8iq97cem8';
   static readonly PASSPORT_CLIENT_TYPE: string = '2';
