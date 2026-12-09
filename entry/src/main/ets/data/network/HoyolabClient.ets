@@ -198,10 +198,10 @@ export class HoyolabClient {
     return headers;
   }
 
-  /** genAuthKey（POST，DS Gen1/LK2 + SToken Cookie；对齐 Windows BindingClient2.cs:52 用 LK2 盐） */
+  /** genAuthKey（POST，DS Gen1/LK2 + SToken Cookie；对齐 Windows BindingClient2 用 LK2 盐且 includeChars=true） */
   static async genAuthKey(bodyJson: string, cookie: string): Promise<ApiResponse> {
     const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
+    const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(AppConstants.DS_SALT_LK2, t, r);
     const url: string = 'https://api-takumi.mihoyo.com/binding/api/genAuthKey';
     const headers: Record<string, string> = {
@@ -243,6 +243,27 @@ export class HoyolabClient {
     const url: string = 'https://api-takumi.mihoyo.com/binding/api/getUserGameRoles' +
       `?action_ticket=${actionTicket}&game_biz=${AppConstants.GAME_BIZ}`;
     return HoyolabClient.client.get(url, HoyolabClient.merge(HoyolabClient.baseHeaders(), { 'Cookie': '' }));
+  }
+
+  /**
+   * 国服角色单跳（对齐 Windows BindingClient2.GetUserGameRolesBySTokenAsync）：
+   * GET getUserGameRolesByStoken，SToken 三件套 Cookie + x-rpc-client_type=2 + Referer，
+   * Gen1 K2 签名（includeChars=true → r 为字母数字）。返回 data.list 原样供调用方过滤。
+   */
+  static async getUserGameRolesByStoken(stokenCookie: string): Promise<ApiResponse> {
+    const t: number = DsSigner.nowTimestamp();
+    const r: string = DsSigner.randomLowerAlphaNumeric();
+    const ds: string = await DsSigner.signGen1(AppConstants.DS_SALT_K2, t, r);
+    const headers: Record<string, string> = {
+      'DS': ds,
+      'Cookie': stokenCookie,
+      'x-rpc-client_type': '2',
+      'Referer': 'https://webstatic.mihoyo.com/',
+      'User-Agent': AppConstants.UA_MOBILE,
+    };
+    const fp: string = PreferencesStore.getDeviceFp();
+    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
+    return HoyolabClient.client.get('https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByStoken', headers);
   }
 
   /** 合并两个 header Record */

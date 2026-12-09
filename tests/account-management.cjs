@@ -76,8 +76,9 @@ test('copied credentials keep Cookie names, IDs and v2 values and can update the
   const readded = await h.service.loginWithCookie(cookie, 'updated', 'avatar');
   assert.equal(readded.id, 1);
   assert.equal(h.state.rows.size, 1);
+  // 角色单跳以 SToken 三件套 Cookie 直查（对齐上游 BindingClient2），不再走 ticket 两跳
   assert.deepEqual(h.state.ticketRequests[0], {
-    cookie:'stoken_v2=fixture=v2; stuid_v2=11; mid=fixture-mid-1', token:'fixture=v2', uid:'11'
+    cookie:'stoken_v2=fixture=v2; stuid_v2=11; mid=fixture-mid-1'
   });
   selected(h, 1, '100000001');
 });
@@ -138,12 +139,16 @@ test('CN login fails before publication on missing SToken, failed exchange, fail
   const before = owner.fullCookie();
   await assert.rejects(h.service.loginWithCookie('account_id=21; cookie_token=fixture; ltuid=21', '', ''), /SToken/);
   assert.equal(h.state.requests.length, 0);
-  h.state.network = async url => url.includes('getCookieAccountInfo') ? expired : accepted({ ltoken:'fixture' });
+  h.state.network = async (url, headers) => (url.includes('ma-cn-session/app/exchange') && JSON.parse(headers.__body ?? '{}').dst_token_type === 4) ? expired : accepted({token:{token:'fixture',token_type:2},user_info:{aid:'22'}});
   await assert.rejects(h.service.loginWithSession('22','fixture','other-mid','name'), /完整登录凭证/);
-  h.state.network = async (url, headers) => url === 'fixture-roles' ? expired : defaultNetwork(url, headers);
+  h.state.network = async (url, headers) => url === 'fixture-roles-by-stoken' ? expired : defaultNetwork(url, headers);
   await assert.rejects(h.service.loginWithSession('22','fixture','other-mid','name'), /登录态已失效/);
-  h.state.network = async (url, headers) => url === 'fixture-roles'
+  h.state.network = async (url, headers) => url === 'fixture-roles-by-stoken'
     ? accepted({ list:[{ ...boundRole('800000001'), region:'os_asia' }] }) : defaultNetwork(url, headers);
+  // 对齐上游：原神条目被拒（region 非法）→ 角色列表无效；合法空列表见下方独立用例语义
+  await assert.rejects(h.service.loginWithSession('22','fixture','other-mid','name'), /角色列表无效/);
+  h.state.network = async (url, headers) => url === 'fixture-roles-by-stoken'
+    ? accepted({ list:[] }) : defaultNetwork(url, headers);
   await assert.rejects(h.service.loginWithSession('22','fixture','other-mid','name'), /没有绑定国服/);
   assert.equal(h.state.rows.size, 1);
   assert.equal(h.service.getCurrentUser(), owner);
@@ -155,29 +160,30 @@ test('same-MID re-add keeps wholly omitted complete groups and replaces only STo
   const h = harness();
   const previous = await h.seed();
   const exchangeTime = h.state.cookieTimes.get(1);
-  h.state.network = async url => url === 'fixture-roles' ? boundRoles() : expired;
+  h.state.network = async url => url === 'fixture-roles-by-stoken' ? boundRoles() : expired;
   const updated = await h.service.loginWithSession('11', 'fixture-replaced-stoken', 'fixture-mid-1', 'name');
   assert.equal(updated.id, 1);
   assert.equal(updated.stoken, 'fixture-replaced-stoken');
   assert.equal(updated.cookieToken, previous.cookieToken);
   assert.equal(updated.ltoken, previous.ltoken);
   assert.equal(h.state.cookieTimes.get(1), exchangeTime);
-  assert.deepEqual(h.state.requests.map(request => request.url), ['fixture-roles']);
+  assert.deepEqual(h.state.requests.map(request => request.url), ['fixture-roles-by-stoken']);
   selected(h, 1, '100000001');
 
-  await assert.rejects(h.service.loginWithSession('11', 'fixture-no-mid', '', 'name'), /完整登录凭证/);
+  // mid 缺失在会话入口明确失败（对齐上游 TryGetSToken 三件套硬校验）
+  await assert.rejects(h.service.loginWithSession('11', 'fixture-no-mid', '', 'name'), /缺少关键 token/);
   assert.equal(h.service.getCurrentUser(), updated);
   assert.equal(h.state.rows.get(1).stoken, 'fixture-replaced-stoken');
 });
 
 test('explicit partial token groups renew as a pair and never inherit a missing member', async () => {
   const cases = [
-    ['account_id=11', 'getCookieAccountInfoBySToken'],
-    ['cookie_token=fixture-partial', 'getCookieAccountInfoBySToken'],
-    ['account_id=11; cookie_token_v2=fixture-partial', 'getCookieAccountInfoBySToken'],
-    ['ltuid=77', 'getLTokenBySToken'],
-    ['ltoken=', 'getLTokenBySToken'],
-    ['ltuid=77; ltoken_v2=fixture-partial', 'getLTokenBySToken']
+    ['account_id=11', 'ma-cn-session/app/exchange'],
+    ['cookie_token=fixture-partial', 'ma-cn-session/app/exchange'],
+    ['account_id=11; cookie_token_v2=fixture-partial', 'ma-cn-session/app/exchange'],
+    ['ltuid=77', 'ma-cn-session/app/exchange'],
+    ['ltoken=', 'ma-cn-session/app/exchange'],
+    ['ltuid=77; ltoken_v2=fixture-partial', 'ma-cn-session/app/exchange']
   ];
   for (const [group, endpoint] of cases) {
     const h = harness();
@@ -211,7 +217,7 @@ test('local restore precedes deferred CookieToken renewal and preserves durable 
     assert.equal(h.state.requests.length, 0, 'first screen does not wait for token exchange');
     await h.service.refreshSession();
     assert.equal(h.state.requests.length, 1);
-    assert.ok(h.state.requests[0].url.endsWith('getCookieAccountInfoBySToken'));
+    assert.ok(h.state.requests[0].url.endsWith('ma-cn-session/app/exchange'));
     assert.equal(h.state.rows.get(1).cookieToken, 'fixture-rotated');
     assert.equal(h.state.rows.get(1).ltoken, 'fixture-ltoken-1');
     assert.ok(h.state.cookieTimes.get(1) >= start);
@@ -256,7 +262,7 @@ test('deferred startup credentials cannot overwrite a later selected account', a
   selected(h, 1, '100000001');
   assert.equal(h.service.isSessionTransitionPending(), false, 'local account is usable during renewal');
   await h.service.switchUser(2);
-  gate.resolve(accepted({ uid: '11', cookie_token: 'fixture-late-cookie' }));
+  gate.resolve(accepted({token:{token:'fixture-late-cookie',token_type:4},user_info:{aid:'11'}}));
   await assert.rejects(updating, /账号状态已变化/);
   selected(h, 2, '100000002');
   assert.notEqual(h.state.rows.get(1).cookieToken, 'fixture-late-cookie');
@@ -283,19 +289,19 @@ test('startup and ordinary completion share the selected account exchange and pu
     const revision = h.service.sessionRevision();
     const exchange = deferred();
     const saving = h.gate('cookie', 1);
-    h.state.network = (url, headers) => url.includes('getCookieAccountInfo') ? exchange.promise : defaultNetwork(url, headers);
+    h.state.network = (url, headers) => (url.includes('ma-cn-session/app/exchange') && JSON.parse(headers.__body ?? '{}').dst_token_type === 4) ? exchange.promise : defaultNetwork(url, headers);
     const first = startupFirst ? h.service.refreshSession() : h.service.completeTokenChainPublic(firstCopy);
     await flush();
     const second = startupFirst ? h.service.completeTokenChainPublic(firstCopy) : h.service.refreshSession();
     await flush();
     assert.equal(h.state.requests.length, 1);
-    assert.ok(h.state.requests[0].url.endsWith('getCookieAccountInfoBySToken'));
-    exchange.resolve(accepted({ uid: '11', cookie_token: 'fixture-shared-cookie' }));
+    assert.ok(h.state.requests[0].url.endsWith('ma-cn-session/app/exchange'));
+    exchange.resolve(accepted({token:{token:'fixture-shared-cookie',token_type:4},user_info:{aid:'11'}}));
     await flush();
     const late = h.service.completeTokenChainPublic(lateCopy);
     await flush();
     assert.equal(h.state.requests.length, 2);
-    assert.ok(h.state.requests[1].url.endsWith('getLTokenBySToken'));
+    assert.ok(h.state.requests[1].url.endsWith('ma-cn-session/app/exchange'));
     assert.equal(h.state.calls.filter(call => call === 'cookie:1').length, 1);
     saving.resolve();
     await Promise.all([first, second, late]);
@@ -324,7 +330,7 @@ test('settled shared completion permits a retry after an exchange or vault failu
     const settled = Promise.allSettled([completion, startup]);
     await flush();
     assert.equal(h.state.requests.length, 1);
-    exchange.resolve(failure === 'exchange' ? expired : accepted({ uid: '11', cookie_token: 'fixture-uncommitted' }));
+    exchange.resolve(failure === 'exchange' ? expired : accepted({token:{token:'fixture-uncommitted',token_type:4},user_info:{aid:'11'}}));
     const results = await settled;
     assert.ok(results.every(result => result.status === (failure === 'exchange' ? 'fulfilled' : 'rejected')));
     assert.equal(copy.cookieToken, '');
@@ -344,19 +350,19 @@ test('a Cookie expiry during a missing-LToken completion is rechecked after the 
   owner.ltoken = '';
   h.state.rows.get(1).ltoken = '';
   const exchange = deferred();
-  h.state.network = (url, headers) => url.includes('getLToken') ? exchange.promise : defaultNetwork(url, headers);
+  h.state.network = (url, headers) => (url.includes('ma-cn-session/app/exchange') && JSON.parse(headers.__body ?? '{}').dst_token_type === 2) ? exchange.promise : defaultNetwork(url, headers);
   const first = h.service.completeTokenChainPublic(h.copy(owner));
   await flush();
   assert.equal(h.state.requests.length, 1);
-  assert.ok(h.state.requests[0].url.endsWith('getLTokenBySToken'));
+  assert.ok(h.state.requests[0].url.endsWith('ma-cn-session/app/exchange'));
   h.state.cookieTimes.set(1, Date.now() - 25 * 60 * 60 * 1000);
   const startup = h.service.refreshSession();
   await flush();
   assert.equal(h.state.requests.length, 1);
-  exchange.resolve(accepted({ ltoken: 'fixture-new-ltoken' }));
+  exchange.resolve(accepted({token:{token:'fixture-new-ltoken',token_type:2},user_info:{aid:'11'}}));
   await Promise.all([first, startup]);
   assert.equal(h.state.requests.length, 2);
-  assert.ok(h.state.requests[1].url.endsWith('getCookieAccountInfoBySToken'));
+  assert.ok(h.state.requests[1].url.endsWith('ma-cn-session/app/exchange'));
   assert.equal(owner.cookieToken, 'fixture-rotated');
   assert.equal(owner.ltoken, 'fixture-new-ltoken');
 });
@@ -382,7 +388,7 @@ test('a late shared request from a previous revision cannot publish or clear the
   const renewed = h.service.completeTokenChainPublic(copy);
   await flush();
   assert.equal(requests, 2);
-  previous.resolve(accepted({ uid: '11', cookie_token: 'fixture-old-revision' }));
+  previous.resolve(accepted({token:{token:'fixture-old-revision',token_type:4},user_info:{aid:'11'}}));
   for (const result of await old) {
     assert.equal(result.status, 'rejected');
     assert.match(result.reason.message, /账号状态已变化/);
@@ -393,7 +399,7 @@ test('a late shared request from a previous revision cannot publish or clear the
   const joined = h.service.completeTokenChainPublic(secondCopy);
   await flush();
   assert.equal(requests, 2);
-  current.resolve(accepted({ uid: '11', cookie_token: 'fixture-current-revision' }));
+  current.resolve(accepted({token:{token:'fixture-current-revision',token_type:4},user_info:{aid:'11'}}));
   await Promise.all([renewed, joined]);
   assert.equal(copy.cookieToken, 'fixture-current-revision');
   assert.equal(secondCopy.cookieToken, 'fixture-current-revision');
@@ -530,13 +536,13 @@ for (const phase of ['network', 'vault write']) {
     const owner = await h.seed();
     const gate = phase === 'network' ? deferred() : h.gate('cookie', 10);
     if (phase === 'network') {
-      h.state.network = async (url, headers) => url === 'fixture-roles' ? gate.promise : defaultNetwork(url, headers);
+      h.state.network = async (url, headers) => url === 'fixture-roles-by-stoken' ? gate.promise : defaultNetwork(url, headers);
     }
     const pending = h.service.loginWithSession('22','fixture-stoken','other-mid','new');
     const revision = h.service.sessionRevision();
     const rejected = assert.rejects(pending, /状态已变化/);
     await flush();
-    assert.ok(phase === 'network' ? h.state.requests.some(request => request.url === 'fixture-roles') : h.state.calls.includes('cookie:10'));
+    assert.ok(phase === 'network' ? h.state.requests.some(request => request.url === 'fixture-roles-by-stoken') : h.state.calls.includes('cookie:10'));
     h.service.cancelPendingLogin(revision - 1);
     assert.equal(h.service.isSessionTransitionPending(), true);
     h.service.cancelPendingLogin(revision);
@@ -571,7 +577,7 @@ test('failed CookieToken exchange leaves the old credentials untouched and canno
   const h = harness();
   const user = await h.seed();
   const before = user.fullCookie();
-  h.state.network = async url => url.includes('getCookieAccountInfo') ? expired : accepted({ ltoken:'fixture-new-ltoken' });
+  h.state.network = async (url, headers) => (url.includes('ma-cn-session/app/exchange') && JSON.parse(headers.__body ?? '{}').dst_token_type === 4) ? expired : accepted({token:{token:'fixture-new-ltoken',token_type:2},user_info:{aid:'11'}});
   assert.equal(await h.service.refreshCookieTokenForced(user), false);
   const UserService = h.load('service/UserService').UserService;
   const result = await UserService.retryWithRefreshedCookie(user, async () => assert.fail('must not resend'));
@@ -595,7 +601,7 @@ for (const phase of ['network', 'vault write']) {
     await flush();
     assert.ok(phase === 'network' ? h.state.requests.length === 1 : h.state.calls.includes('cookie:2'));
     active = false;
-    gate.resolve(accepted({ uid:'12', cookie_token:'fixture-late' }));
+    gate.resolve(accepted({token:{token:'fixture-late',token_type:4},user_info:{aid:'12'}}));
     await rejected;
     assert.equal(h.state.rows.get(2).fullCookie(), before);
     assert.equal(user.fullCookie(), before);
@@ -624,7 +630,7 @@ test('guarded nonselected renewal saves fresh CookieToken and LToken only to its
   assert.equal(h.service.sessionRevision(), revision);
   assert.equal(h.state.rows.get(1).cookieToken, 'fixture-cookie-1');
   assert.equal(h.state.requests.length, 2);
-  assert.ok(h.state.requests.every(({ url }) => /\/account\/auth\/api\/get(CookieAccountInfo|LToken)BySToken$/.test(url)));
+  assert.ok(h.state.requests.every(({ url }) => url.endsWith('ma-cn-session/app/exchange')));;
   selected(h, 1, '100000001');
 });
 
@@ -640,7 +646,7 @@ test('guarded refresh stops without restoring a nonselected account removed duri
   await flush();
   assert.equal(h.state.requests.length, 1);
   h.state.rows.delete(2);
-  gate.resolve(accepted({ uid:'12', cookie_token:'fixture-late' }));
+  gate.resolve(accepted({token:{token:'fixture-late',token_type:4},user_info:{aid:'12'}}));
   await rejected;
   assert.equal(h.state.rows.has(2), false);
   assert.equal(h.state.calls.includes('cookie:2'), false);

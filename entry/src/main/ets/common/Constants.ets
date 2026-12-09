@@ -6,7 +6,7 @@
 
 export class AppConstants {
   /** 上报给米哈游的客户端版本号（x-rpc-app_version，对齐 Windows CNVersion；过旧易风控） */
-  static readonly APP_VERSION: string = '1.21.0';
+  static readonly APP_VERSION: string = '2.119.0';
   /** 战绩类接口（便笺/角色/深渊/日历/签到）客户端类型：5 = 桌面（对齐 Windows XRpc） */
   static readonly GAMERECORD_CLIENT_TYPE: string = '5';
   /** 客户端类型：2 = android（仅 passport/登录链路用） */
@@ -29,17 +29,17 @@ export class AppConstants {
   static readonly PASSPORT_APP_ID: string = 'bll8iq97cem8';
   static readonly PASSPORT_CLIENT_TYPE: string = '2';
   static readonly PASSPORT_GAME_BIZ: string = 'bbs_cn';
-  static readonly PASSPORT_SDK_VERSION: string = '2.16.0';
+  static readonly PASSPORT_SDK_VERSION: string = '2.44.0';
 
   /** DS Gen2 盐值（便笺/日历等战绩接口） */
   static readonly OS_APP_VERSION: string = '2.54.0';
   static readonly DS_SALT_OS_X4: string = 'h4c1d6ywfq5bsbnbhm1bzq7bxzzv6srt';
   static readonly DS_SALT_OS_LK2: string = 'rk4xg2hakoi26nljpr099fv9fck1ah10';
   static readonly DS_SALT_X4: string = 'xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs';
-  /** DS Gen1 盐值（genAuthKey/actionTicket 等接口） */
-  static readonly DS_SALT_K2: string = 'sfYPEgpxkOe1I3XVMLdwp1Lyt9ORgZsq';
-  /** DS Gen1 盐值（签到 luna 接口） */
-  static readonly DS_SALT_LK2: string = 'sidQFEglajEz7FA0Aj7HQPV88zpf17SO';
+  /** DS Gen1 盐值（国服 K2，对齐上游 SaltConstants.CNK2；角色单跳/actionTicket 用） */
+  static readonly DS_SALT_K2: string = '24cf11fb14a84f0683e7cadf7c788ba2';
+  /** DS Gen1 盐值（国服 LK2，对齐上游 SaltConstants.CNLK2；genAuthKey 用） */
+  static readonly DS_SALT_LK2: string = '8fb73233f73e200aa1f818b5705d4442';
   /** DS Gen2 盐值（passport 账号系：验证码登录/Token 交换） */
   static readonly DS_SALT_PROD: string = 'JwYDpKvLj6MrMqqYU6jTKF17KNO2PXoS';
 
@@ -60,6 +60,12 @@ export class AppConstants {
     'https://passport-api.mihoyo.com/account/ma-cn-verifier/verifier/createLoginCaptcha';
   static readonly URL_LOGIN_BY_MOBILE_CAPTCHA: string =
     'https://passport-api.mihoyo.com/account/ma-cn-passport/app/loginByMobileCaptcha';
+  /** Token 交换端点（国服，对齐上游 ma-cn-session/app/exchange） */
+  static readonly URL_ACCOUNT_EXCHANGE_TOKEN: string =
+    'https://passport-api.mihoyo.com/account/ma-cn-session/app/exchange';
+  /** 交换目标 Token 类型（对齐 PassportTokenExchange.TokenKind：LToken=2，CookieToken=4） */
+  static readonly EXCHANGE_KIND_LTOKEN: number = 2;
+  static readonly EXCHANGE_KIND_COOKIE_TOKEN: number = 4;
 
   /** 签到活动 ID / 登录落地活动 */
   static readonly SIGN_ACT_ID: string = 'e202311201442471';

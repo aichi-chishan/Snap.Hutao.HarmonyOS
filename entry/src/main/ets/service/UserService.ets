@@ -22,6 +22,12 @@ import { RetCodes } from '../common/Constants';
 const TAG: string = 'UserService';
 const COOKIE_REFRESH_INTERVAL_MS: number = 24 * 60 * 60 * 1000;
 
+/** Token 交换结果（对齐 PassportTokenExchange.Result） */
+class ExchangeTokenResult {
+  value: string = '';
+  accountId: string = '';
+}
+
 class SelectedTokenCompletion {
   readonly owner: User;
   readonly revision: number;
@@ -445,9 +451,10 @@ export class UserService {
     return u;
   }
 
-  /** 国服角色绑定需要 SToken 和账号 ID。 */
+  /** 国服校验（对齐上游 TryGetSToken：stuid+stoken+mid 三者齐全；COOKie 导入路径同样要求）。
+   *  本地放行缺 mid 会在下游 Token 交换/角色接口饿死，故在此硬校验并明确报错。 */
   static validateCookie(user: User): boolean {
-    return !user.isOversea && user.stoken.length > 0 && (user.stuid.length > 0 || user.accountId.length > 0);
+    return !user.isOversea && user.stoken.length > 0 && user.stuid.length > 0 && user.mid.length > 0;
   }
 
   /**
@@ -485,6 +492,9 @@ export class UserService {
         saved.avatar = avatar.length > 0 ? avatar : old.avatar;
       }
       if (saved.stuid.length === 0) { saved.stuid = saved.accountId; }
+      // aid 须在交换前就绪（新交换要求 stoken+mid+aid 三者齐全，对齐上游前置校验；
+      // 会话登录的 aid 即 stuid，扫码/验证码的 user_info.aid 亦落于此）
+      if (saved.aid.length === 0) { saved.aid = saved.stuid; }
       try { await this.ensureDeviceFingerprint(); }
       catch (e) { Logger.warn(TAG, 'ensure fingerprint failed'); }
       this.assertRevision(revision);
@@ -493,9 +503,12 @@ export class UserService {
       if (!saved.hasCookieToken() || !saved.hasLToken()) {
         throw new Error('未能取得完整登录凭证，请稍后重试');
       }
-      if (saved.aid.length === 0) { saved.aid = saved.stuid; }
-      saved.roles = await this.fetchRoles(saved, revision);
-      if (saved.roles.length === 0) { throw new Error('该账号没有绑定国服原神角色'); }
+      const fetchedRoles: UserGameRole[] = await this.fetchRoles(saved, revision);
+      // 对齐上游：仅新建账号拦截空角色（GameRoleNotFound）；已有账号重登录放行并保留旧角色
+      if (old === undefined && fetchedRoles.length === 0) {
+        throw new Error('该账号没有绑定国服原神角色');
+      }
+      saved.roles = fetchedRoles.length > 0 || old === undefined ? fetchedRoles : saved.roles;
       if (saved.displayName.length === 0 || saved.avatar.length === 0) {
         await this.loadUserFullInfo(saved, revision);
       }
@@ -555,7 +568,8 @@ export class UserService {
    * @param session 含 stuid/stoken/mid/accountName
    */
   async loginWithSession(stuid: string, stoken: string, mid: string, accountName: string): Promise<User> {
-    if (stuid.length === 0 || stoken.length === 0) {
+    // 对齐上游 TryGetSToken：stuid+stoken+mid 三者齐全，缺 mid 在此明确失败而非下游饿死
+    if (stuid.length === 0 || stoken.length === 0 || mid.length === 0) {
       const revision: number = this.beginChange();
       this.finishChange(revision);
       throw new Error('登录结果缺少关键 token，请重试');
@@ -563,9 +577,7 @@ export class UserService {
     const pairs: string[] = [];
     pairs.push(`stuid=${stuid}`);
     pairs.push(`stoken=${stoken}`);
-    if (mid.length > 0) {
-      pairs.push(`mid=${mid}`);
-    }
+    pairs.push(`mid=${mid}`);
     const rawCookie: string = pairs.join('; ');
     Logger.info(TAG, 'login from session');
     return this.loginWithCookie(rawCookie, accountName, '');
@@ -651,8 +663,15 @@ export class UserService {
 
   private async completeTokenChainInner(user: User, forceRefresh: boolean, revision: number,
     isActive?: () => Promise<boolean>, refreshDue: boolean = false): Promise<boolean> {
-    if (user.stoken.length === 0 && user.stokenV2.length === 0) {
+    const sToken: string = user.stoken.length > 0 ? user.stoken : user.stokenV2;
+    if (sToken.length === 0) {
       return false;
+    }
+    // aid 空缺兜底：旧账号 aid 从未落库时用 stuid/account_id 补齐（新交换三件套前置要求），
+    // 对齐登录路径 saved.aid = saved.stuid 的回退
+    if (user.aid.length === 0) {
+      user.aid = user.stuid.length > 0 ? user.stuid
+        : (user.accountId.length > 0 ? user.accountId : user.accountIdV2);
     }
     await this.assertTokenRefreshActive(isActive);
     this.assertRevision(revision);
@@ -666,80 +685,135 @@ export class UserService {
       await this.assertTokenRefreshActive(isActive);
     }
     this.assertRevision(revision);
-    const stokenCookie: string = user.stokenCookie();
-    const passportHeaders: Record<string, string> = HoyolabClient.passportHeaders();
-    const fullHeaders: Record<string, string> = HoyolabClient.merge(passportHeaders, {
-      'Cookie': stokenCookie,
-    });
     let refreshed: boolean = false;
-    // 1) 补 cookie_token（forceRefresh=true 时忽略已有值强制换新）
+    // 1) 补 cookie_token（dst=4，对齐 Windows PassportTokenExchange.TokenKind.CookieToken）
     if (forceRefresh || refreshDue || !user.hasCookieToken()) {
-      const resp: ApiResponse = await this.exchangeToken('getCookieAccountInfoBySToken', fullHeaders, revision, isActive);
+      const exchanged: ExchangeTokenResult | undefined =
+        await this.exchangeToken(user, sToken, AppConstants.EXCHANGE_KIND_COOKIE_TOKEN, revision, isActive);
       this.assertRevision(revision);
-      const data: Record<string, Object> | undefined = resp.data as Record<string, Object> | undefined;
-      const accountId: string = String(data?.['uid'] ?? data?.['account_id'] ?? '');
-      const cookieToken: string = String(data?.['cookie_token'] ?? '');
-      if (resp.success && accountId.length > 0 && cookieToken.length > 0) {
-        user.accountId = accountId;
-        user.cookieToken = cookieToken;
-        user.accountIdV2 = '';
-        user.accountMidV2 = '';
-        user.cookieTokenV2 = '';
+      if (exchanged !== undefined && exchanged.value.length > 0) {
+        // 国服落 v2 键（对齐 Cookie.FromCookieToken 国内分支）
+        user.accountIdV2 = user.aid;
+        user.accountMidV2 = user.mid;
+        user.cookieTokenV2 = exchanged.value;
+        user.accountId = exchanged.accountId.length > 0 ? exchanged.accountId : user.accountIdV2;
+        user.cookieToken = exchanged.value;
         refreshed = true;
-        if (user.aid.length === 0) { user.aid = accountId; }
+        if (user.aid.length === 0) { user.aid = exchanged.accountId; }
       } else {
-        Logger.warn(TAG, `getCookieAccountInfo failed retcode=${resp.retcode}`);
+        Logger.warn(TAG, 'exchange cookie token failed');
       }
     }
-    // 2) 补 ltoken（forceRefresh=true 时同步换新）
+    // 2) 补 ltoken（dst=2，对齐 TokenKind.LToken）
     if (forceRefresh || !user.hasLToken()) {
-      const resp: ApiResponse = await this.exchangeToken('getLTokenBySToken', fullHeaders, revision, isActive);
+      const exchanged: ExchangeTokenResult | undefined =
+        await this.exchangeToken(user, sToken, AppConstants.EXCHANGE_KIND_LTOKEN, revision, isActive);
       this.assertRevision(revision);
-      const data: Record<string, Object> | undefined = resp.data as Record<string, Object> | undefined;
-      const ltoken: string = String(data?.['ltoken'] ?? '');
-      if (resp.success && ltoken.length > 0 && ltoken !== 'undefined' && ltoken !== 'null') {
-        user.ltoken = ltoken;
-        user.ltuid = user.stuidV2 || user.stuid || user.accountId || user.aid;
-        user.ltuidV2 = '';
-        user.ltmidV2 = '';
-        user.ltokenV2 = '';
+      if (exchanged !== undefined && exchanged.value.length > 0) {
+        // 国服落 v2 键（对齐 Cookie.FromLToken 国内分支）；ltuid 以账号 ID 为准（与旧逻辑一致）
+        user.ltuidV2 = user.aid;
+        user.ltmidV2 = user.mid;
+        user.ltokenV2 = exchanged.value;
+        user.ltoken = exchanged.value;
+        user.ltuid = user.aid;
       } else {
-        Logger.warn(TAG, `getLToken failed retcode=${resp.retcode}`);
+        Logger.warn(TAG, 'exchange ltoken failed');
       }
     }
     this.assertRevision(revision);
     return refreshed;
   }
 
-  private async exchangeToken(path: string, headers: Record<string, string>, revision: number,
-    isActive?: () => Promise<boolean>): Promise<ApiResponse> {
-    let dsHeaders: Record<string, string>;
-    try { dsHeaders = await this.buildProdDsHeader(); }
-    catch (e) {
+  /**
+   * Token 交换（对齐 Windows PassportClient.ExchangeTokenAsync）：
+   * POST ma-cn-session/app/exchange，body {dst_token_type, src_token:{token,token_type:1}, mid}，
+   * 转义序列化后 Gen2 Passport 盐签名（includeChars=true），x-rpc-device_fp 转义头，
+   * 按 Matches() 校验返回体。aid/mid/token 缺失直接失败（对齐上游前置校验）。
+   * 返回 {value, accountId}，失败为 undefined（保留 revision/isActive 语义由调用方处理）。
+   */
+  private async exchangeToken(user: User, sToken: string, dstKind: number, revision: number,
+    isActive?: () => Promise<boolean>): Promise<ExchangeTokenResult | undefined> {
+    if (sToken.length === 0 || user.mid.length === 0 || user.aid.length === 0) {
+      Logger.warn(TAG, 'exchange token missing stoken/mid/aid');
+      return undefined;
+    }
+    const body: string = UserService.serializeExchangeBody(dstKind, sToken, user.mid);
+    let ds: string;
+    try {
+      const t: number = DsSigner.nowTimestamp();
+      const r: string = DsSigner.randomLowerAlphaNumeric();
+      ds = await DsSigner.signGen2(AppConstants.DS_SALT_PROD, t, r, body, '');
+    } catch (e) {
       await this.assertTokenRefreshActive(isActive);
       this.assertRevision(revision);
-      return ApiResponse.fail(-1, '登录凭证请求签名失败');
+      Logger.warn(TAG, 'exchange token sign fail');
+      return undefined;
     }
     await this.assertTokenRefreshActive(isActive);
     this.assertRevision(revision);
-    headers['DS'] = dsHeaders['DS'];
+    const headers: Record<string, string> = HoyolabClient.passportHeaders();
+    headers['DS'] = ds;
+    headers['Content-Type'] = 'application/json';
+    const fingerprint: string = PreferencesStore.getDeviceFp();
+    if (fingerprint.length > 0) {
+      headers['x-rpc-device_fp'] = encodeURIComponent(fingerprint);
+    }
     let response: ApiResponse;
     try {
-      response = await ApiClient.getInstance().get(`https://passport-api.mihoyo.com/account/auth/api/${path}`, headers);
+      response = await ApiClient.getInstance().postJson(AppConstants.URL_ACCOUNT_EXCHANGE_TOKEN, body, headers);
     } catch (e) {
       response = ApiResponse.fail(-1, '登录凭证请求失败');
     }
     await this.assertTokenRefreshActive(isActive);
-    return response;
+    this.assertRevision(revision);
+    if (!response.success || response.data === undefined) {
+      Logger.warn(TAG, `exchange token failed retcode=${response.retcode}`);
+      return undefined;
+    }
+    const result: ExchangeTokenResult | undefined =
+      UserService.parseExchangeResult(response.data, dstKind, user.aid);
+    if (result === undefined) {
+      Logger.warn(TAG, 'exchange token result mismatch');
+    }
+    return result;
   }
 
-  /** 生成 passport 接口所需 DS Gen2/PROD 头（对齐 Windows PassportClient SignDataAsync(Gen2, PROD, true)：
-   *  includeChars=true → r 为 6 位字母+数字；PROD 默认 body='{}'；GET 无 query → q 为空 */
-  private async buildProdDsHeader(): Promise<Record<string, string>> {
-    const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomLowerAlphaNumeric();
-    const ds: string = await DsSigner.signGen2(AppConstants.DS_SALT_PROD, t, r, '{}', '');
-    return { 'DS': ds };
+  /** 交换请求体转义序列化（对齐 PassportTokenExchange.SerializeBody：<>&=' 转义后签名） */
+  private static serializeExchangeBody(dstKind: number, sToken: string, mid: string): string {
+    const raw: string = JSON.stringify({
+      dst_token_type: dstKind,
+      src_token: { token: sToken, token_type: 1 },
+      mid: mid,
+    });
+    return raw.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+      .replace(/=/g, '\\u003d').replace(/'/g, '\\u0027');
+  }
+
+  /** 按上游 Matches() 校验并提取交换结果：token 非空、类型为空或等于目标、aid/uid 为空或等于本地 Aid */
+  private static parseExchangeResult(data: Object, dstKind: number, localAid: string): ExchangeTokenResult | undefined {
+    const record: Record<string, Object> = data as Record<string, Object>;
+    const tokenObj: Object | undefined = record['token'];
+    if (tokenObj === undefined || tokenObj === null || typeof tokenObj !== 'object') { return undefined; }
+    const tokenRecord: Record<string, Object> = tokenObj as Record<string, Object>;
+    const value: string = String(tokenRecord['token'] ?? '');
+    if (value.trim().length === 0) { return undefined; }
+    const kindValue: Object | undefined = tokenRecord['token_type'];
+    if (kindValue !== undefined && kindValue !== null && String(kindValue).length > 0) {
+      const kind: number = Number(kindValue);
+      if (!Number.isNaN(kind) && kind !== dstKind) { return undefined; }
+    }
+    let accountId: string = '';
+    const userInfo: Object | undefined = record['user_info'];
+    if (userInfo !== undefined && userInfo !== null && typeof userInfo === 'object') {
+      const info: Record<string, Object> = userInfo as Record<string, Object>;
+      accountId = String(info['aid'] ?? '');
+      if (accountId.length === 0) { accountId = String(info['uid'] ?? ''); }
+    }
+    if (accountId.length > 0 && accountId !== localAid) { return undefined; }
+    const result: ExchangeTokenResult = new ExchangeTokenResult();
+    result.value = value;
+    result.accountId = accountId;
+    return result;
   }
 
   /** Cookie 鉴权失效判定（Windows 同款 retcode：-100 / 10001） */
@@ -917,10 +991,14 @@ export class UserService {
   }
 
   private async fetchRoles(user: User, revision: number): Promise<UserGameRole[]> {
-    const rolesResp: ApiResponse = await this.fetchChineseRoles(user, revision);
+    // 国服单跳（对齐 BindingClient2）：SToken 三件套 Cookie 直查角色，不再走 ticket 两跳
+    if (user.stoken.length === 0 && user.stokenV2.length === 0) {
+      throw new Error('账号缺少 SToken，请重新登录');
+    }
+    const rolesResp: ApiResponse = await HoyolabClient.getUserGameRolesByStoken(user.stokenCookie());
     this.assertRevision(revision);
     if (!rolesResp.success) {
-      Logger.warn(TAG, `getUserGameRoles fail retcode=${rolesResp.retcode}`);
+      Logger.warn(TAG, `getUserGameRolesByStoken fail retcode=${rolesResp.retcode}`);
       if (UserService.isCookieAuthError(rolesResp)) { throw new Error('登录态已失效，请重新登录'); }
       if (rolesResp.retcode === RetCodes.RISK_CONTROL) { throw new Error('获取角色被风控拦截，请稍后重试'); }
       throw new Error('获取角色列表失败，请稍后重试');
@@ -930,43 +1008,29 @@ export class UserService {
     if (!Array.isArray(list)) { throw new Error('米游社返回的角色列表无效，请稍后重试'); }
     const previousDefault: string = user.roles.find((role: UserGameRole): boolean => role.isDefault)?.gameUid ?? '';
     const roles: UserGameRole[] = [];
+    let rejectedGenshinRole: boolean = false;
     for (const item of list as Object[]) {
-      if (item === null || typeof item !== 'object') { continue; }
+      if (item === null || typeof item !== 'object') { rejectedGenshinRole = true; continue; }
       const data: Record<string, Object> = item as Record<string, Object>;
+      // 对齐上游：仅保留 game_biz=hk4e_cn（该端点含其他游戏）；region 须为合法国服值
+      const gameBiz: string = String(data['game_biz'] ?? '');
+      if (gameBiz.toLowerCase() !== 'hk4e_cn') { continue; }
+      const region: string = String(data['region'] ?? '');
+      if (region !== 'cn_gf01' && region !== 'cn_qd01') { rejectedGenshinRole = true; continue; }
       const gameUid: string = String(data['game_uid'] ?? '');
-      const expectedRegion: string = RegionUtil.regionOfUid(gameUid);
-      const region: string = String(data['region'] ?? expectedRegion);
-      if (!RegionUtil.isCnUid(gameUid) || region !== expectedRegion) { continue; }
+      if (gameUid.length === 0 || !RegionUtil.isCnUid(gameUid)) { rejectedGenshinRole = true; continue; }
       const role: UserGameRole = UserGameRole.of(gameUid, region,
         String(data['nickname'] ?? ''), Number(data['level'] ?? 0));
       role.isDefault = gameUid === previousDefault;
       role.isChosen = data['is_chosen'] === true;
       roles.push(role);
     }
+    // 对齐上游：空列表且无被拒绝的原神条目 → 合法成功（空角色）；有原神条目却全被拒 → 无效响应
+    if (roles.length === 0 && rejectedGenshinRole) {
+      throw new Error('米游社返回的角色列表无效，请稍后重试');
+    }
     Logger.info(TAG, `roles fetched count=${roles.length}`);
     return roles;
-  }
-
-  private async fetchChineseRoles(user: User, revision: number): Promise<ApiResponse> {
-    if (user.stoken.length === 0) {
-      throw new Error('账号缺少 SToken，请重新登录');
-    }
-    const useV2: boolean = user.stokenV2.length > 0 && user.stuidV2.length > 0;
-    const stuid: string = useV2 ? user.stuidV2 : (user.stuid || user.aid);
-    const stoken: string = useV2 ? user.stokenV2 : user.stoken;
-    const ticketResp: ApiResponse = await HoyolabClient.getActionTicket(user.stokenCookie(), stoken, stuid);
-    this.assertRevision(revision);
-    if (!ticketResp.success || ticketResp.data === undefined) {
-      Logger.warn(TAG, `getActionTicket fail retcode=${ticketResp.retcode}`);
-      return ApiResponse.fail(ticketResp.success ? -1 : ticketResp.retcode, '无法获取角色凭证');
-    }
-    const ticketData = ticketResp.data as Record<string, Object>;
-    const ticket: string = String(ticketData['ticket'] ?? '');
-    if (ticket.length === 0) {
-      Logger.warn(TAG, 'action ticket empty');
-      return ApiResponse.fail(-1, '无法获取角色凭证');
-    }
-    return HoyolabClient.getUserGameRoles(ticket);
   }
 
   // ================= 账号管理 =================
