@@ -17,7 +17,6 @@ import { CharacterFilterBox } from '../components/CharacterFilterBox';
 import { CharacterNameCard, CharacterNameCardData, CharacterNameCardSkill,
   CharacterNameCardConstellation } from '../components/CharacterNameCard';
 import { NavIcon } from '../components/NavIcon';
-import { RiskVerifyDialog } from '../components/RiskVerifyDialog';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService, WikiAvatarMeta, MetaSkill } from '../service/WikiMetaService';
 import { LocalizedGameDataService } from '../service/LocalizedGameDataService';
@@ -57,8 +56,6 @@ export struct CharacterPage {
   @State talentsExpanded: boolean = false;
   @State relicSetNames: Map<number, string> = new Map<number, string>();
   private detailScroller: Scroller = new Scroller();
-  /** 风控验证弹窗开关（needRiskVerify 时自动弹出，对齐 Windows 验证小窗） */
-  @State showVerify: boolean = false;
   /** 当前选中角色详情（页面 @State 驱动刷新；VM 内 @Observed 深属性不触发刷新） */
   @State currentDetail: CharacterDetail | undefined = undefined;
   @State showScoreSheet: boolean = false;
@@ -119,13 +116,9 @@ export struct CharacterPage {
     this.appliedLocaleVersion = localeVersion;
   }
 
-  /** 页面显示：检测风控 → 自动弹验证窗（保持当前页上下文） */
+  /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   onPageShow(): void {
     if (this.currentDetail !== undefined) { this.vm.loadScoreOptions(this.currentDetail.id); }
-    if (this.vm.needRiskVerify && !this.showVerify) {
-      this.showVerify = true;
-      return;
-    }
     if (RiskUiHelper.hasPendingChallenge()) {
       // 用户刚完成验证：重放重载
       this.vm.resetRiskAndReload(this.currentUid);
@@ -1142,14 +1135,6 @@ export struct CharacterPage {
         if (this.isWide && !nextWide && this.currentDetail !== undefined) { this.showMobileDetail = true; }
         this.contentWidth = Number(area.width); this.isWide = nextWide;
       })
-      .bindSheet(this.showVerify, () => {
-        RiskVerifyDialog({ isShow: this.showVerify, gt: this.vm.riskGt, challenge: this.vm.riskChallenge, path: this.vm.riskPath,
-          onDone: (challenge: string) => {
-            AppStorage.setOrCreate<string>(RiskUiHelper.KEY_PENDING, challenge);
-            this.vm.resetRiskAndReload(this.currentUid);
-          } })
-      }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), height: 420,
-        backgroundColor: $r('app.color.sheet_material_tint'), showClose: false, blurStyle: BlurStyle.Regular })
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), {
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), title: { title: '加入养成计划' },
         showClose: true, dragBar: true, height: '90%', onDisappear: (): void => { this.draftVm.cancel(); },

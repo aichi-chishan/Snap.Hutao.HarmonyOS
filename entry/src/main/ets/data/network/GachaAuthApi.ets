@@ -85,7 +85,7 @@ export class GachaAuthApi {
       return undefined;
     }
     // 对齐 Windows GachaLogQueryManualInputProvider：手输链接必须带 auth_appid=webview_gacha
-    if ((q['auth_appid'] ?? '').length > 0 && q['auth_appid'] !== AppConstants.GACHA_AUTH_APPID) {
+    if (q['auth_appid'] !== AppConstants.GACHA_AUTH_APPID) {
       return undefined;
     }
     const info: GachaAuthInfo = new GachaAuthInfo();

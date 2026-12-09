@@ -189,6 +189,14 @@ export class GachaLogService {
             if (!full) { newestStoredId = await GachaLogService.readStoredWatermark(archive.id, gachaType, existingRecords); }
           }
           await GachaItemIdentityService.resolveMissing(items, authInfo.lang);
+          // 元数据尚未收录新物品时明确报错（对齐 Windows f008b42f9），不静默落库 itemId=0
+          const unresolved: GachaItem | undefined = items.find((item: GachaItem): boolean =>
+            GachaType.isStandard(GachaType.queryTypeOf(item.gachaType)) && item.itemId <= 0);
+          if (unresolved !== undefined) {
+            failure = `${poolName}：祈愿物品“${unresolved.name}”的元数据尚未更新，请稍后重试，未保存本页`;
+            Logger.warn(TAG, `wish item metadata missing pool=${gachaType} name=${unresolved.name}`);
+            break;
+          }
           let reachedWatermark: boolean = false;
           const pageItems: GachaItem[] = [];
           for (const item of items) {

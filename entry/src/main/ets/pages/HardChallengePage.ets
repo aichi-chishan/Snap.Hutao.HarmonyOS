@@ -12,7 +12,6 @@ import { PageToolbar } from '../components/PageToolbar';
 import { ChallengePeriodActions, ChallengePeriodRail, ChallengePeriodTabs } from '../components/ChallengePeriodRail';
 import { NavIcon } from '../components/NavIcon';
 import { AssetIcon } from '../components/AssetIcon';
-import { RiskVerifyDialog } from '../components/RiskVerifyDialog';
 import { WikiMetaService } from '../service/WikiMetaService';
 import { MetaIcon } from '../components/MetaIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -31,8 +30,6 @@ export struct HardChallengePage {
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
   @State vm: HardChallengeViewModel = new HardChallengeViewModel();
-  /** 风控验证弹窗开关（needRiskVerify 时自动弹出，对齐 Windows 验证小窗） */
-  @State showVerify: boolean = false;
   @State isWide: boolean = false;
   @State challengeColumns: number = 1;
   @State iconRevision: number = 0;
@@ -52,7 +49,6 @@ export struct HardChallengePage {
     if (!this.attached) { return; }
     this.vm.invalidate();
     this.vm = new HardChallengeViewModel();
-    this.showVerify = false;
     this.showPeriods();
     this.pendingPeriodId = 0;
     this.syncEntry();
@@ -72,12 +68,8 @@ export struct HardChallengePage {
     this.vm.invalidate();
   }
 
-  /** 页面显示：检测风控 → 自动弹验证窗（保持当前页上下文） */
+  /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   onPageShow(): void {
-    if (this.vm.needRiskVerify && !this.showVerify) {
-      this.showVerify = true;
-      return;
-    }
     if (RiskUiHelper.hasPendingChallenge()) {
       this.refreshData(false);
     }
@@ -123,8 +115,7 @@ export struct HardChallengePage {
     vm.load(this.currentUid).then((): void => {
       if (!this.attached || this.vm !== vm) { return; }
       this.syncEntry();
-      if (vm.needRiskVerify) { this.showVerify = true; }
-      else if (announce) { this.toast(vm.message.length > 0 ? vm.message : '已刷新'); }
+      if (announce) { this.toast(vm.message.length > 0 ? vm.message : '已刷新'); }
     });
   }
 
@@ -542,19 +533,6 @@ export struct HardChallengePage {
       .height('100%')
       .padding({ left: 12, right: 12, top: this.embedMode ? 8 : 0, bottom: 12 })
       .onAreaChange((_old: Area, area: Area): void => { this.isWide = Number(area.width) >= 840; })
-      .bindSheet(this.showVerify, () => {
-        RiskVerifyDialog({
-          isShow: this.showVerify,
-          gt: this.vm.riskGt,
-          challenge: this.vm.riskChallenge,
-          path: this.vm.riskPath,
-          onDone: (challenge: string): void => {
-            AppStorage.setOrCreate<string>(RiskUiHelper.KEY_PENDING, challenge);
-            this.refreshData(false);
-          },
-        })
-      }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), height: 420,
-        backgroundColor: $r('app.color.sheet_material_tint'), showClose: false, blurStyle: BlurStyle.Regular })
     }
     .width('100%')
     .height('100%')
