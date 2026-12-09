@@ -1,4 +1,9 @@
-/** Owner- and runtime-epoch-bound local snapshot. It contains no credentials. */
+/**
+ * Owner- and runtime-epoch-bound local snapshot. It contains no credentials.
+ * 多账号条目：_entries 数组按 userId+uid 键存储（上限 6 条，当前账号条目优先保留）；
+ * 旧单条目文件（顶层字段）读时自动迁移为单条目数组，写后统一新形态。
+ * 发布侧（DailyNoteService.cardDataForCurrentOwner）逐条校验归属后才组装推送数据。
+ */
 import { fileIo } from '@kit.CoreFileKit';
 import { AppContextProvider } from '../../common/AppContext';
 
@@ -10,17 +15,127 @@ export class FormSnapshotOwner {
   epoch: number = -1;
 }
 
+/** 单条展示数据（与推送键一一对应；归属字段不进推送数据） */
+export class FormSnapshotEntry {
+  nickname: string = '--';
+  resin: string = '--';
+  maxResin: string = '--';
+  expeditionText: string = '暂无数据';
+  dailyText: string = '刷新后展示';
+  homeCoinText: string = '--';
+  refreshText: string = '--';
+  resinRecoveryText: string = '--';
+  tipText: string = '';
+  userId: number = 0;
+  uid: string = '';
+  epoch: number = -1;
+
+  toRecord(): Record<string, string> {
+    const record: Record<string, string> = {};
+    record['nickname'] = this.nickname;
+    record['resin'] = this.resin;
+    record['maxResin'] = this.maxResin;
+    record['expeditionText'] = this.expeditionText;
+    record['dailyText'] = this.dailyText;
+    record['homeCoinText'] = this.homeCoinText;
+    record['refreshText'] = this.refreshText;
+    record['resinRecoveryText'] = this.resinRecoveryText;
+    record['tipText'] = this.tipText;
+    return record;
+  }
+}
+
 export class FormSnapshot {
+  /** 条目上限（2*4 宽卡多行渲染上限，超出按最近刷新淘汰尾部） */
+  static readonly MAX_ENTRIES: number = 6;
+
   static save(resin: string, maxResin: string, expeditionText: string,
     dailyText: string, homeCoinText: string, nickname: string, refreshMs: number,
     resinRecoveryText: string, userId: number = 0, uid: string = '', epoch: number = -1): void {
-    const snapshot: Record<string, string> = {
-      'nickname': nickname, 'resin': resin, 'maxResin': maxResin, 'expeditionText': expeditionText,
-      'dailyText': dailyText, 'homeCoinText': homeCoinText, 'refreshText': FormSnapshot.formatTime(refreshMs),
-      'resinRecoveryText': resinRecoveryText, 'tipText': '',
-      '_ownerId': String(userId), '_uid': uid, '_epoch': String(epoch),
-    };
-    FormSnapshot.write(snapshot);
+    const entry: FormSnapshotEntry = new FormSnapshotEntry();
+    entry.nickname = nickname;
+    entry.resin = resin;
+    entry.maxResin = maxResin;
+    entry.expeditionText = expeditionText;
+    entry.dailyText = dailyText;
+    entry.homeCoinText = homeCoinText;
+    entry.refreshText = FormSnapshot.formatTime(refreshMs);
+    entry.resinRecoveryText = resinRecoveryText;
+    entry.tipText = '';
+    entry.userId = userId;
+    entry.uid = uid;
+    entry.epoch = epoch;
+    FormSnapshot.upsert(entry);
+  }
+
+  /** 按 userId+uid 键 upsert 并写回多条目文件；同键刷新置顶，其余保持既有顺序 */
+  static upsert(entry: FormSnapshotEntry): void {
+    const entries: FormSnapshotEntry[] = FormSnapshot.entries().filter((e: FormSnapshotEntry): boolean =>
+      !(e.userId === entry.userId && e.uid === entry.uid && entry.userId > 0 && entry.uid.length > 0));
+    entries.unshift(entry);
+    while (entries.length > FormSnapshot.MAX_ENTRIES) { entries.pop(); }
+    FormSnapshot.write(FormSnapshot.persistRecord(entries, entry));
+  }
+
+  /** 旧单条目顶层字段（_ownerId/_uid）兼容读出 */
+  private static legacyEntry(data: Record<string, Object>): FormSnapshotEntry | undefined {
+    const ownerId: number = Number(data['_ownerId'] ?? 0);
+    const uid: string = String(data['_uid'] ?? '');
+    const epoch: number = Number(data['_epoch'] ?? -1);
+    if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || uid.length === 0 ||
+      !Number.isSafeInteger(epoch) || epoch < 0) {
+      return undefined;
+    }
+    const entry: FormSnapshotEntry = new FormSnapshotEntry();
+    entry.nickname = String(data['nickname'] ?? '--');
+    entry.resin = String(data['resin'] ?? '--');
+    entry.maxResin = String(data['maxResin'] ?? '--');
+    entry.expeditionText = String(data['expeditionText'] ?? '暂无数据');
+    entry.dailyText = String(data['dailyText'] ?? '刷新后展示');
+    entry.homeCoinText = String(data['homeCoinText'] ?? '--');
+    entry.refreshText = String(data['refreshText'] ?? '--');
+    entry.resinRecoveryText = String(data['resinRecoveryText'] ?? '--');
+    entry.tipText = String(data['tipText'] ?? '');
+    entry.userId = ownerId;
+    entry.uid = uid;
+    entry.epoch = epoch;
+    return entry;
+  }
+
+  private static persistRecord(entries: FormSnapshotEntry[], primary: FormSnapshotEntry): Record<string, Object> {
+    const list: Object[] = [];
+    for (const e of entries) {
+      const row: Record<string, Object> = {};
+      row['nickname'] = e.nickname;
+      row['resin'] = e.resin;
+      row['maxResin'] = e.maxResin;
+      row['expeditionText'] = e.expeditionText;
+      row['dailyText'] = e.dailyText;
+      row['homeCoinText'] = e.homeCoinText;
+      row['refreshText'] = e.refreshText;
+      row['resinRecoveryText'] = e.resinRecoveryText;
+      row['tipText'] = e.tipText;
+      row['_ownerId'] = String(e.userId);
+      row['_uid'] = e.uid;
+      row['_epoch'] = String(e.epoch);
+      list.push(row);
+    }
+    const root: Record<string, Object> = {};
+    root['_entries'] = list;
+    // 顶层镜像首条（旧读者兼容：owner()/load() 仍可读当前账号条目）
+    root['nickname'] = primary.nickname;
+    root['resin'] = primary.resin;
+    root['maxResin'] = primary.maxResin;
+    root['expeditionText'] = primary.expeditionText;
+    root['dailyText'] = primary.dailyText;
+    root['homeCoinText'] = primary.homeCoinText;
+    root['refreshText'] = primary.refreshText;
+    root['resinRecoveryText'] = primary.resinRecoveryText;
+    root['tipText'] = primary.tipText;
+    root['_ownerId'] = String(primary.userId);
+    root['_uid'] = primary.uid;
+    root['_epoch'] = String(primary.epoch);
+    return root;
   }
 
   static empty(tip: string = ''): Record<string, string> {
@@ -33,7 +148,37 @@ export class FormSnapshot {
 
   static clear(): void { FormSnapshot.write(FormSnapshot.empty()); }
 
-  private static write(snapshot: Record<string, string>): void {
+  /** 全部条目（新 _entries 优先；旧单条目文件迁移为单元素数组；无归属返回空） */
+  static entries(): FormSnapshotEntry[] {
+    const data: Record<string, Object> = FormSnapshot.read();
+    const raw: Object | undefined = data['_entries'];
+    if (Array.isArray(raw)) {
+      const out: FormSnapshotEntry[] = [];
+      for (const row of raw as Object[]) {
+        if (row === null || typeof row !== 'object') { continue; }
+        const entry: FormSnapshotEntry | undefined = FormSnapshot.legacyEntry(row as Record<string, Object>);
+        if (entry !== undefined) { out.push(entry); }
+      }
+      return out;
+    }
+    const legacy: FormSnapshotEntry | undefined = FormSnapshot.legacyEntry(data);
+    return legacy === undefined ? [] : [legacy];
+  }
+
+  /** 按键删除条目（账号删除/取消追踪时调用）；无变化时不写文件 */
+  static remove(userId: number, uid: string): void {
+    const entries: FormSnapshotEntry[] = FormSnapshot.entries();
+    const kept: FormSnapshotEntry[] = entries.filter((e: FormSnapshotEntry): boolean =>
+      !(e.userId === userId && e.uid === uid));
+    if (kept.length === entries.length) { return; }
+    if (kept.length === 0) {
+      FormSnapshot.write(FormSnapshot.empty());
+      return;
+    }
+    FormSnapshot.write(FormSnapshot.persistRecord(kept, kept[0]));
+  }
+
+  private static write(snapshot: Record<string, Object>): void {
     let file: fileIo.File | undefined = undefined;
     try {
       const path: string = `${AppContextProvider.getFilesDir()}/${FILE_NAME}`;

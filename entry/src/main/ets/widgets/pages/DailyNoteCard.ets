@@ -5,7 +5,8 @@
  * 数据链路（API 23+ V2 卡片，依据官方《卡片状态变量迁移》文档）：
  * FormExtensionAbility 通过 createFormBindingData/updateForm 推送的数据键：
  *   nickname / resin / maxResin / expeditionText / dailyText / homeCoinText
- *   / refreshText / resinRecoveryText / tipText
+ *   / refreshText / resinRecoveryText / tipText（顶层 = 当前账号条目）
+ *   entryCount + entry{1..5}_<同名键>（其余已追踪账号条目，2*4 宽卡多行渲染，2*2 只显示主条目）
  * 手动刷新：卡片右上角 ⟳ → postCardAction(message) → FormExtensionAbility.onFormEvent。
  * 卡片侧使用 @Entry @ComponentV2（无需 LocalStorage），@Local 变量名与推送键一一对应，
  * 系统按变量名匹配注入刷新数据。注意：@ComponentV2 不支持 LocalStorage 相关能力，
@@ -36,6 +37,48 @@ struct DailyNoteCard {
   @Local resinRecoveryText: string = '--';
   /** 卡片内状态提示（刷新中/失败原因），由提供方推送；空串表示无提示 */
   @Local tipText: string = '';
+  /** 条目总数（含主条目，上限 6）；字符串由推送方给出，卡面解析 */
+  @Local entryCount: string = '1';
+  @Local entry1_nickname: string = '';
+  @Local entry1_resin: string = '';
+  @Local entry1_maxResin: string = '';
+  @Local entry1_expeditionText: string = '';
+  @Local entry1_dailyText: string = '';
+  @Local entry1_homeCoinText: string = '';
+  @Local entry1_refreshText: string = '';
+  @Local entry1_resinRecoveryText: string = '';
+  @Local entry2_nickname: string = '';
+  @Local entry2_resin: string = '';
+  @Local entry2_maxResin: string = '';
+  @Local entry2_expeditionText: string = '';
+  @Local entry2_dailyText: string = '';
+  @Local entry2_homeCoinText: string = '';
+  @Local entry2_refreshText: string = '';
+  @Local entry2_resinRecoveryText: string = '';
+  @Local entry3_nickname: string = '';
+  @Local entry3_resin: string = '';
+  @Local entry3_maxResin: string = '';
+  @Local entry3_expeditionText: string = '';
+  @Local entry3_dailyText: string = '';
+  @Local entry3_homeCoinText: string = '';
+  @Local entry3_refreshText: string = '';
+  @Local entry3_resinRecoveryText: string = '';
+  @Local entry4_nickname: string = '';
+  @Local entry4_resin: string = '';
+  @Local entry4_maxResin: string = '';
+  @Local entry4_expeditionText: string = '';
+  @Local entry4_dailyText: string = '';
+  @Local entry4_homeCoinText: string = '';
+  @Local entry4_refreshText: string = '';
+  @Local entry4_resinRecoveryText: string = '';
+  @Local entry5_nickname: string = '';
+  @Local entry5_resin: string = '';
+  @Local entry5_maxResin: string = '';
+  @Local entry5_expeditionText: string = '';
+  @Local entry5_dailyText: string = '';
+  @Local entry5_homeCoinText: string = '';
+  @Local entry5_refreshText: string = '';
+  @Local entry5_resinRecoveryText: string = '';
 
   private resinNum(): number {
     const n: number = Number(this.resin);
@@ -58,6 +101,133 @@ struct DailyNoteCard {
   private maxResinNum(): number {
     const n: number = Number(this.maxResin);
     return Number.isNaN(n) || n <= 0 ? 160 : n;
+  }
+
+  /** 条目槽位取值（渲染期读 @Local；slot 0=主条目，1..5=其余追踪账号） */
+  private entryField(slot: number, field: string): string {
+    if (slot === 1) {
+      if (field === 'nickname') { return this.entry1_nickname; }
+      if (field === 'resin') { return this.entry1_resin; }
+      if (field === 'maxResin') { return this.entry1_maxResin; }
+      if (field === 'expeditionText') { return this.entry1_expeditionText; }
+      if (field === 'dailyText') { return this.entry1_dailyText; }
+      if (field === 'homeCoinText') { return this.entry1_homeCoinText; }
+      if (field === 'refreshText') { return this.entry1_refreshText; }
+      if (field === 'resinRecoveryText') { return this.entry1_resinRecoveryText; }
+      return '';
+    }
+    if (slot === 2) {
+      if (field === 'nickname') { return this.entry2_nickname; }
+      if (field === 'resin') { return this.entry2_resin; }
+      if (field === 'maxResin') { return this.entry2_maxResin; }
+      if (field === 'expeditionText') { return this.entry2_expeditionText; }
+      if (field === 'dailyText') { return this.entry2_dailyText; }
+      if (field === 'homeCoinText') { return this.entry2_homeCoinText; }
+      if (field === 'refreshText') { return this.entry2_refreshText; }
+      if (field === 'resinRecoveryText') { return this.entry2_resinRecoveryText; }
+      return '';
+    }
+    if (slot === 3) {
+      if (field === 'nickname') { return this.entry3_nickname; }
+      if (field === 'resin') { return this.entry3_resin; }
+      if (field === 'maxResin') { return this.entry3_maxResin; }
+      if (field === 'expeditionText') { return this.entry3_expeditionText; }
+      if (field === 'dailyText') { return this.entry3_dailyText; }
+      if (field === 'homeCoinText') { return this.entry3_homeCoinText; }
+      if (field === 'refreshText') { return this.entry3_refreshText; }
+      if (field === 'resinRecoveryText') { return this.entry3_resinRecoveryText; }
+      return '';
+    }
+    if (slot === 4) {
+      if (field === 'nickname') { return this.entry4_nickname; }
+      if (field === 'resin') { return this.entry4_resin; }
+      if (field === 'maxResin') { return this.entry4_maxResin; }
+      if (field === 'expeditionText') { return this.entry4_expeditionText; }
+      if (field === 'dailyText') { return this.entry4_dailyText; }
+      if (field === 'homeCoinText') { return this.entry4_homeCoinText; }
+      if (field === 'refreshText') { return this.entry4_refreshText; }
+      if (field === 'resinRecoveryText') { return this.entry4_resinRecoveryText; }
+      return '';
+    }
+    if (slot === 5) {
+      if (field === 'nickname') { return this.entry5_nickname; }
+      if (field === 'resin') { return this.entry5_resin; }
+      if (field === 'maxResin') { return this.entry5_maxResin; }
+      if (field === 'expeditionText') { return this.entry5_expeditionText; }
+      if (field === 'dailyText') { return this.entry5_dailyText; }
+      if (field === 'homeCoinText') { return this.entry5_homeCoinText; }
+      if (field === 'refreshText') { return this.entry5_refreshText; }
+      if (field === 'resinRecoveryText') { return this.entry5_resinRecoveryText; }
+      return '';
+    }
+    if (field === 'nickname') { return this.nickname; }
+    if (field === 'resin') { return this.resin; }
+    if (field === 'maxResin') { return this.maxResin; }
+    if (field === 'expeditionText') { return this.expeditionText; }
+    if (field === 'dailyText') { return this.dailyText; }
+    if (field === 'homeCoinText') { return this.homeCoinText; }
+    if (field === 'refreshText') { return this.refreshText; }
+    if (field === 'resinRecoveryText') { return this.resinRecoveryText; }
+    return '';
+  }
+
+  private entryResinNum(slot: number): number {
+    const n: number = Number(this.entryField(slot, 'resin'));
+    return Number.isNaN(n) ? 0 : n;
+  }
+
+  private entryMaxResinNum(slot: number): number {
+    const n: number = Number(this.entryField(slot, 'maxResin'));
+    return Number.isNaN(n) || n <= 0 ? 160 : n;
+  }
+
+  private entryCountNum(): number {
+    const n: number = Number(this.entryCount);
+    if (Number.isNaN(n)) { return 1; }
+    return Math.max(1, Math.min(6, Math.floor(n)));
+  }
+
+  private hasEntry(slot: number): boolean {
+    return this.entryCountNum() > slot && this.entryField(slot, 'nickname').length > 0;
+  }
+
+  /** 单条目块（槽位单参；compact=true 时压缩行高供 2*2 与宽卡多行共用） */
+  @Builder
+  entryBlock(slot: number) {
+    Row({ space: 8 }) {
+      Progress({ value: this.entryResinNum(slot), total: this.entryMaxResinNum(slot), type: ProgressType.Ring })
+        .width(slot === 0 ? 62 : 34)
+        .height(slot === 0 ? 62 : 34)
+        .color($r('app.color.app_primary'))
+        .style({ strokeWidth: slot === 0 ? 7 : 5 })
+      Column({ space: 1 }) {
+        Row() {
+          Text(this.entryField(slot, 'nickname'))
+            .fontSize(slot === 0 ? 11 : 10)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          Text(`${this.entryField(slot, 'resin')}/ ${this.entryField(slot, 'maxResin')}`)
+            .fontSize(slot === 0 ? 15 : 12)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+        }.width('100%')
+        Text(this.entryField(slot, 'resinRecoveryText'))
+          .fontSize(10)
+          .fontColor($r('app.color.app_primary_text'))
+          .maxLines(1)
+        Text(`${this.entryField(slot, 'dailyText')} · ${this.entryField(slot, 'expeditionText')}`)
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+    }
+    .width('100%')
   }
 
   build() {
@@ -91,57 +261,15 @@ struct DailyNoteCard {
       .width('100%')
       .height(20)
 
-      // 树脂：环形 + 数值/进度 + 恢复时间
-      Row({ space: 10 }) {
-        Progress({ value: this.resinNum(), total: this.maxResinNum(), type: ProgressType.Ring })
-          .width(62)
-          .height(62)
-          .color($r('app.color.app_primary'))
-          .style({ strokeWidth: 7 })
-        Column({ space: 2 }) {
-          Row() {
-            Text(this.resin)
-              .fontSize(26)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
-            Text(`/ ${this.maxResin}`)
-              .fontSize(16)
-              .fontColor($r('app.color.text_secondary'))
-          }
-          Text(this.resinRecoveryText)
-            .fontSize(12)
-            .fontColor($r('app.color.app_primary_text'))
-            .maxLines(1)
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-      }
-      .width('100%')
-      .height(66)
+      // 主条目（当前账号）大块：环形 + 数值 + 恢复时间 + 每日/派遣
+      this.entryBlock(0)
 
-      // 每日委托
-      Row({ space: 8 }) {
-        Text(this.dailyText)
-          .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .width('100%')
-      .height(22)
-
-      // 派遣
-      Row({ space: 8 }) {
-        Text(this.expeditionText)
-          .fontSize(12)
-          .fontColor($r('app.color.text_tertiary'))
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .width('100%')
-      .height(22)
+      // 其余已追踪账号条目（宽卡多行；2*2 空间不足时仅主条目可见）
+      if (this.hasEntry(1)) { this.entryBlock(1) }
+      if (this.hasEntry(2)) { this.entryBlock(2) }
+      if (this.hasEntry(3)) { this.entryBlock(3) }
+      if (this.hasEntry(4)) { this.entryBlock(4) }
+      if (this.hasEntry(5)) { this.entryBlock(5) }
 
       // 洞天 / 状态提示 + 更新时间
       Row() {

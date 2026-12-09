@@ -570,7 +570,7 @@ async function setup(kind = K.SIGN_IN) {
   let before = noteGets.length;
   await Service.onWorkStart(work(K.DAILY_NOTE));
   assert.deepEqual(noteGets.slice(before).sort(), ['100000001', '100000002', '500000001']);
-  assert.deepEqual(updatedCards, ['100000001'], 'another role never replaces the selected desktop card');
+  assert.deepEqual([...updatedCards].sort(), ['100000001', '100000002', '500000001'], 'tracked entries each refresh their own card slot');
   assert.deepEqual(webhookCalls.map(call => call[1]).sort(), ['100000001', '100000002', '500000001']);
   assert.ok(webhookCalls.every(call => call[0] === webhookUrl && JSON.parse(call[2]).current_resin === 190));
   assert.ok(notificationCalls.some(call => call.title.includes('UID 100000002')));

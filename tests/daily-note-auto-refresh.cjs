@@ -85,6 +85,7 @@ function fixture() {
   let selectedUser;
   let snapshot = { userId: 0, uid: '', epoch: -1 };
   let snapshotData = {};
+  let snapshotEntries = [];
 
   function record(note, previous) {
     return { note, resinNotifyThreshold: previous?.resinNotifyThreshold ?? 120,
@@ -168,12 +169,20 @@ function fixture() {
       empty: () => ({}),
       owner: () => ({ ...snapshot }),
       load: () => ({ ...snapshotData }),
+      entries: () => snapshotEntries.map(entry => ({ ...entry })),
       save(resin, _max, _expedition, _daily, _coin, _nickname, _time, _recovery, userId, uid, epoch) {
         snapshot = { userId, uid, epoch };
         snapshotData = { resin };
+        snapshotEntries = snapshotEntries.filter(entry => !(entry.userId === userId && entry.uid === uid));
+        snapshotEntries.unshift({ userId, uid, epoch, nickname: _nickname, resin, maxResin: _max,
+          expeditionText: _expedition, dailyText: _daily, homeCoinText: _coin,
+          refreshText: '', resinRecoveryText: _recovery, tipText: '',
+          toRecord() { return { nickname: this.nickname, resin: this.resin, maxResin: this.maxResin,
+            expeditionText: this.expeditionText, dailyText: this.dailyText, homeCoinText: this.homeCoinText,
+            refreshText: this.refreshText, resinRecoveryText: this.resinRecoveryText, tipText: this.tipText }; } });
         calls.snapshots.push(key(userId, uid));
       },
-      clear() { snapshot = { userId: 0, uid: '', epoch: -1 }; snapshotData = {}; },
+      clear() { snapshot = { userId: 0, uid: '', epoch: -1 }; snapshotData = {}; snapshotEntries = []; },
     } },
     'data/network/DailyNoteWebhookClient': { DailyNoteWebhookClient: {
       send: async (_url, uid) => { calls.webhooks.push(uid); },
@@ -341,7 +350,7 @@ test('foreground catch-up evaluates freshness per owner and never adds or fetche
   assert.equal(h.notes.get(`1/${SHARED}`).note.currentResin, 10, 'same UID under another owner remains untouched');
   assert.deepEqual(h.calls.trackingWrites, []);
   assert.deepEqual(h.tracked.get(1), [SHARED, OTHER]);
-  assert.deepEqual(h.calls.snapshots, [], 'neither refreshed role owns the current widget');
+  assert.deepEqual(h.calls.snapshots, ['1/' + OTHER, '2/' + SHARED], 'tracked refreshed roles each upsert their own widget slot');
   assert.equal(h.version(), 2);
   assert.equal(h.calls.notices.length, 2);
   assert.equal(h.calls.reminders.length, 2);

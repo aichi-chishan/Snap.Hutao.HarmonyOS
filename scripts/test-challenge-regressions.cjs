@@ -320,8 +320,8 @@ async function main() {
   mock('data/network/CardVerifyApi', { DAILY_NOTE_PATH: 'dailyNote' });
   mock('data/repo/DailyNoteRepo', { DailyNoteRepo: { get: async () => previous, upsert: async (id, uid, next) => { previous = { ...previous, note: next }; } } });
   mock('data/local/NotificationHelper', { NotificationHelper: { isEnabled: () => true, publish: async (...args) => notices.push(args) } });
-  mock('data/local/FormSnapshot', { FormSnapshot: { save() {}, load() { return {}; } } });
-  mock('data/prefs/PreferencesStore', { PreferencesStore: { getCurrentUid: () => 'other', getString: () => '' } });
+  mock('data/local/FormSnapshot', { FormSnapshot: { save() {}, load() { return {}; }, entries: () => [], empty() { return {}; }, clear() {}, owner: () => ({ userId: 0, uid: '', epoch: -1 }), upsert() {}, remove() {} } });
+  mock('data/prefs/PreferencesStore', { PreferencesStore: { getCurrentUid: () => 'other', getString: () => '', getTrackedUids: () => [] } });
   mocks.set('@kit.FormKit', {});
   const { DailyNoteService } = load('service/DailyNoteService');
   DailyNoteService.delay = async () => {};

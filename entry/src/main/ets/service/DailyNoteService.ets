@@ -18,7 +18,7 @@ import { ApiResponse } from '../model/ApiResponse';
 import { DailyNoteWebhookClient } from '../data/network/DailyNoteWebhookClient';
 import { DailyNoteRepo, DailyNoteRecord } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
-import { FormSnapshot, FormSnapshotOwner } from '../data/local/FormSnapshot';
+import { FormSnapshot, FormSnapshotEntry, FormSnapshotOwner } from '../data/local/FormSnapshot';
 import { DailyNote } from '../model/DailyNote';
 import { DAILY_NOTE_PATH } from '../data/network/CardVerifyApi';
 import { RiskVerifier } from '../data/network/RiskVerifier';
@@ -189,7 +189,11 @@ export class DailyNoteService {
     await DailyNoteRepo.upsert(user.id, uid, note, (): Promise<boolean> => guard.isActive());
     if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
     DailyNoteService.bumpVersion();
-    if (await UserRepo.getSelectedUserId() === user.id && (await UserRepo.getDefaultRole(user.id))?.gameUid === uid) {
+    // 多账号卡片：选中账号条目恒更新（兼容旧单卡契约）；其余条目限已追踪（发布期逐条校验归属后渲染）
+    const isTrackedEntry: boolean = PreferencesStore.getTrackedUids(user.id).includes(uid);
+    const isSelectedEntry: boolean = await UserRepo.getSelectedUserId() === user.id &&
+      (await UserRepo.getDefaultRole(user.id))?.gameUid === uid;
+    if (isTrackedEntry || isSelectedEntry) {
       await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard, true);
     }
     if (trackedEffects) {
@@ -358,12 +362,18 @@ export class DailyNoteService {
       AppStorage.setOrCreate<string>('dailyNoteChallenge', '');
     }
 
-    // 写卡片快照 + 主动更新全部桌面卡片
-    // 默认桌面卡绑定当前 UID；刷新追踪 UID 不能覆盖当前账号的卡片。
-    const currentUser = UserService.getInstance().getCurrentUser();
-    if (currentUser !== undefined && user.id === currentUser.id && uid === PreferencesStore.getCurrentUid()) {
+    // 写卡片快照 + 主动更新全部桌面卡片（多账号：已追踪条目与当前选中条目均 upsert，发布期逐条校验；
+    // 当前账号条目用 presentation 会话守卫，其余条目用来源 guard（TrackedNoteOwnerGuard 本身已含归属/追踪校验））
+    const isTrackedEntryFg: boolean = PreferencesStore.getTrackedUids(user.id).includes(uid);
+    const currentSelectedFg: User | undefined = UserService.getInstance().getCurrentUser();
+    const isSelectedEntryFg: boolean = currentSelectedFg !== undefined && currentSelectedFg.id === user.id &&
+      PreferencesStore.getCurrentUid() === uid;
+    if (isTrackedEntryFg || isSelectedEntryFg) {
+      const currentUser: User | undefined = UserService.getInstance().getCurrentUser();
+      const isCurrentEntry: boolean = currentUser !== undefined && currentUser.id === user.id &&
+        PreferencesStore.getCurrentUid() === uid && guard === undefined;
       await this.updateCardSnapshot(note, user.displayName, user.id, uid,
-        presentation);
+        isCurrentEntry ? presentation : (guard ?? presentation));
     }
 
     await this.evalAndNotify(user.id, uid, note, prev, guard);
@@ -431,25 +441,60 @@ export class DailyNoteService {
     await this.pushAllCards(undefined, true);
   }
 
-  /** Cached-only widget updates must validate the owner and operational epoch before displaying any data. */
+  /**
+   * 组装桌面卡片推送数据（多账号）：逐条校验归属后输出——
+   * 顶层主字段 = 当前账号条目（旧键契约不变）；其余条目以 entry{N}_ 前缀平铺键输出（N=1..5，2*4 宽卡多行渲染）。
+   * 校验口径：epoch 与当前调度一致；当前账号条目必须与选中用户+默认角色一致；
+   * 其余条目必须是该账号已追踪的国服角色（owns + tracked）。
+   */
   async cardDataForCurrentOwner(): Promise<Record<string, string>> {
     const empty: Record<string, string> = FormSnapshot.empty();
     try {
       if (UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0) { return empty; }
-      const owner: FormSnapshotOwner = FormSnapshot.owner();
-      if (owner.userId <= 0 || owner.uid.length === 0 || owner.epoch < 0) { return empty; }
-      if ((await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch !== owner.epoch ||
-        await UserRepo.getSelectedUserId() !== owner.userId) { return empty; }
-      const user: User | undefined = await UserRepo.getUserById(owner.userId);
-      const role: UserGameRole | undefined = await UserRepo.getDefaultRole(owner.userId);
-      if (user === undefined || role === undefined || role.gameUid !== owner.uid ||
-        !BackgroundTaskPolicy.owns(user, owner.uid, role.region)) { return empty; }
-      const currentOwner: FormSnapshotOwner = FormSnapshot.owner();
-      if (currentOwner.userId !== owner.userId || currentOwner.uid !== owner.uid || currentOwner.epoch !== owner.epoch ||
-        (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch !== owner.epoch ||
-        await UserRepo.getSelectedUserId() !== owner.userId || UserService.getInstance().isSessionTransitionPending() ||
-        PreferencesStore.getBackupJournal().length > 0) { return empty; }
-      return FormSnapshot.load();
+      const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
+      const selectedUserId: number = await UserRepo.getSelectedUserId();
+      const entries: FormSnapshotEntry[] = FormSnapshot.entries();
+      const valid: FormSnapshotEntry[] = [];
+      for (const entry of entries) {
+        if (entry.userId <= 0 || entry.uid.length === 0 || entry.epoch !== epoch) { continue; }
+        const user: User | undefined = await UserRepo.getUserById(entry.userId);
+        if (user === undefined) { continue; }
+        if (entry.userId === selectedUserId) {
+          const role: UserGameRole | undefined = await UserRepo.getDefaultRole(entry.userId);
+          if (role === undefined || role.gameUid !== entry.uid ||
+            !BackgroundTaskPolicy.owns(user, entry.uid, role.region)) { continue; }
+        } else {
+          const region: string = RegionUtil.regionOfUid(entry.uid);
+          if (!BackgroundTaskPolicy.owns(user, entry.uid, region) ||
+            !PreferencesStore.getTrackedUids(entry.userId).includes(entry.uid)) { continue; }
+        }
+        valid.push(entry);
+      }
+      if (valid.length === 0) { return empty; }
+      // 发布期复核：校验期间若会话/选中已切换或文件被改写，按新文件重新判定主条目归属
+      if (UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0 ||
+        await UserRepo.getSelectedUserId() !== selectedUserId ||
+        (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch !== epoch) { return empty; }
+      const refreshed: FormSnapshotEntry[] = FormSnapshot.entries();
+      const primary: FormSnapshotEntry | undefined = valid.find((e: FormSnapshotEntry): boolean =>
+        refreshed.some((r: FormSnapshotEntry): boolean => r.userId === e.userId && r.uid === e.uid && r.epoch === e.epoch));
+      if (primary === undefined) { return empty; }
+      const selected: FormSnapshotEntry[] = valid.filter((e: FormSnapshotEntry): boolean =>
+        refreshed.some((r: FormSnapshotEntry): boolean => r.userId === e.userId && r.uid === e.uid && r.epoch === e.epoch));
+      const current: FormSnapshotEntry | undefined = selected.find((e: FormSnapshotEntry): boolean => e.userId === selectedUserId) ?? primary;
+      const data: Record<string, string> = current.toRecord();
+      const others: FormSnapshotEntry[] = selected.filter((e: FormSnapshotEntry): boolean => e !== current);
+      let slot: number = 1;
+      for (const extra of others) {
+        const record: Record<string, string> = extra.toRecord();
+        for (const key of Object.keys(record)) {
+          data[`entry${slot}_${key}`] = record[key];
+        }
+        slot++;
+        if (slot > 5) { break; }
+      }
+      data['entryCount'] = `${Math.min(selected.length, 6)}`;
+      return data;
     } catch (e) { return empty; }
   }
 
