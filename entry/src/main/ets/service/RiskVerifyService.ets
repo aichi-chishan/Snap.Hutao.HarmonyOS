@@ -10,6 +10,7 @@
  *   verifyAigis→ 组装好的 x-rpc-aigis 重放头值（取消/失败为 ''）
  */
 import { AigisSession, AigisChallenge } from '../data/network/AigisSession';
+import { RiskVerifier, GeetestValidateInput } from '../data/network/RiskVerifier';
 import { ApiClient } from '../data/network/ApiClient';
 import { ApiResponse } from '../model/ApiResponse';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -66,6 +67,18 @@ export class RiskVerifyService {
     req.gt = gt;
     req.challenge = challenge;
     return this.show(req, (validate: string): string => validate);
+  }
+
+  /**
+   * 页面级极验页提交入口（GeetestVerifyPage 调用）：用验证结果换取重放 challenge。
+   * 页面不直连 RiskVerifier 网络层，统一经此方法；失败返回 ''。
+   */
+  async submitPageChallenge(cookie: string, geetestChallenge: string, validate: string, path: string): Promise<string> {
+    const input: GeetestValidateInput = new GeetestValidateInput();
+    input.geetestChallenge = geetestChallenge;
+    input.geetestValidate = validate;
+    input.geetestSeccode = '';
+    return RiskVerifier.verifyXrpcChallenge(cookie, input, path);
   }
 
   /**

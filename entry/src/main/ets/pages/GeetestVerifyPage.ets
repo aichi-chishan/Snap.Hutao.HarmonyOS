@@ -9,7 +9,7 @@
 import { router } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { RiskVerifier, GeetestValidateInput } from '../data/network/RiskVerifier';
+import { RiskVerifyService } from '../service/RiskVerifyService';
 import { UserService } from '../service/UserService';
 import { AppConstants } from '../common/Constants';
 import { Logger } from '../common/Logger';
@@ -158,13 +158,11 @@ initGeetest({
         this.verifying = false;
         return;
       }
-      const validate: GeetestValidateInput = new GeetestValidateInput();
-      validate.geetestChallenge = geetestChallenge;
-      validate.geetestValidate = geetestValidate;
-      validate.geetestSeccode = geetestSeccode;
       const user = UserService.getInstance().getCurrentUser();
       const cookie: string = user !== undefined ? user.gameRecordCookie() : '';
-      const challenge: string = await RiskVerifier.verifyXrpcChallenge(cookie, validate, this.challengePath);
+      // 经 RiskVerifyService 提交（页面不直连网络层）
+      const challenge: string = await RiskVerifyService.getInstance()
+        .submitPageChallenge(cookie, geetestChallenge, geetestValidate, this.challengePath);
       if (challenge.length === 0) {
         this.statusText = '验证提交失败，请重试';
         this.verifying = false;
