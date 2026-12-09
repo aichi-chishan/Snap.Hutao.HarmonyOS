@@ -397,7 +397,6 @@ struct DailyNoteCard {
     .justifyContent(FlexAlign.SpaceBetween)
     .borderRadius(16)
     .clip(true)
-      }
     }
     .width('100%')
     .height('100%')
