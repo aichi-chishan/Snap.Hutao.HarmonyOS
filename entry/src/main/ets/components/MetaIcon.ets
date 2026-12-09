@@ -1,6 +1,6 @@
 /**
  * MetaIcon.ets
- * 元数据图标（优先级：远端更新图标 → 直接图片源(URL/file://) → rawfile 沙盒缓存 → 云端资源包缓存）。
+ * 元数据图标（优先级：远端更新图标 → 直接图片源(URL/file://) → rawfile 沙盒缓存 → 静态 CDN 按需缓存）。
  * 类别：AvatarIcon / EquipIcon / MonsterIcon / Skill / Talent / ItemIcon / AchievementIcon / IconElement。
  *
  * 注意：本项目构建下 $rawfile 动态模板路径不可用（见 NavIcon.ets 注释），
@@ -9,7 +9,6 @@
  */
 import { bundleManager } from '@kit.AbilityKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { ResourcePackService } from '../data/remote/ResourcePackService';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { GameDataService } from '../service/GameDataService';
 import { AppContextProvider } from '../common/AppContext';
@@ -227,9 +226,8 @@ export struct MetaIcon {
 
   /** Raw assets absent from the package may use a static CDN when the caller enables it. */
   private async tryRemote(category: string, name: string, key: string, token: number): Promise<void> {
-    let found: string = await StandardIconService.ensure(category, name);
+    const found: string = await StandardIconService.ensure(category, name);
     if (!this.attached || token !== this.resolveToken || !this.remoteFallback) { return; }
-    if (found.length === 0) { found = await ResourcePackService.ensure(category, name); }
     if (found.length > 0 && this.attached && token === this.resolveToken && this.remoteFallback) {
       if (!RAW_CACHE.has(key)) { cachePut(key, found); }
       this.publishSource(fileUri.getUriFromPath(found));

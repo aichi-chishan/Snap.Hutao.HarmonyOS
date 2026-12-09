@@ -10,7 +10,7 @@ const compiled = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKi
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,'production build fixture must parse');
 const code = compiled.outputText;
 const deferred = () => { let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}; };
-const raws=[],cdns=[],packs=[],dirs=[],writes=[],accesses=[];
+const raws=[],cdns=[],dirs=[],writes=[],accesses=[];
 let failMkdir=false;let shortWrite=false;let stagingId=0;let remoteIcon='';let onMkdir=()=>{};const disk=new Set();
 let bundleUpdateTime=100;let bundleReads=0;
 const mocks={
@@ -27,7 +27,6 @@ const mocks={
   async rename(from,to){assert(disk.has(from));disk.delete(from);disk.add(to)},
   async rmdir(p){for(const f of disk)if(f.startsWith(p+'/'))disk.delete(f)}
  }},
- ResourcePackService:{ResourcePackService:{ensure:()=>{const d=deferred();packs.push(d);return d.promise}}},
  StandardIconService:{StandardIconService:{ensure:()=>{const d=deferred();cdns.push(d);return d.promise}}},
  GameDataService:{GameDataService:{getInstance:()=>({readIcon:()=>remoteIcon})}},
  AppContext:{AppContextProvider:{getCacheDir:()=>'/sandbox/cache',getResourceManager:()=>({getRawFileContent:()=>{const d=deferred();raws.push(d);return d.promise}})}},
@@ -66,9 +65,9 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  raws[0].reject(Error('missing'));await flush();assert.equal(cdns.length,0,'stale miss must not start CDN');
  x.aboutToDisappear();raws[1].reject(Error('missing'));await flush();assert.equal(cdns.length,0,'detached miss must not start CDN');assert.equal(x.src,'');
  x.name='third';x.aboutToAppear();await flush();raws[2].reject(Error('missing'));await flush();assert.equal(cdns.length,1);
- x.aboutToDisappear();cdns[0].resolve('');await flush();assert.equal(packs.length,0,'detached CDN must not start next fallback');
- x.name='fourth';x.aboutToAppear();await flush();raws[3].reject(Error('missing'));await flush();cdns[1].resolve('');await flush();assert.equal(packs.length,1);
- x.name='fifth';x.onMetaChanged();packs[0].resolve('/old.png');await flush();assert.equal(x.src,'','stale remote result must not overwrite new image');
+ x.aboutToDisappear();cdns[0].resolve('');await flush();assert.equal(x.src,'','detached CDN result must not publish');
+ x.name='fourth';x.aboutToAppear();await flush();raws[3].reject(Error('missing'));await flush();cdns[1].resolve('/stale.png');await flush();assert.equal(x.src,'uri:/stale.png');
+ x.name='fifth';x.onMetaChanged();await flush();assert.equal(x.src,'','a new resolution clears the previous source while loading');
  failMkdir=true;raws[4].resolve(new Uint8Array([9,1,2,3,9]).subarray(1,4));await flush();assert.equal(x.src,'uri:/sandbox/cache/rawicons/7-100/AvatarIcon/fifth.png');assert(dirs.every(p=>p.startsWith('/')),'mkdir fallback must retain absolute sandbox root');assert.equal(writes.length,1);assert.deepEqual([...new Uint8Array(writes[0].b)],[1,2,3]);
  x.name='sixth';x.onMetaChanged();await flush();raws[5].reject(Error('missing'));await flush();cdns[2].reject(Error('network'));await flush();
  const y=new C();y.category='AvatarIcon';y.name='detached-success';y.aboutToAppear();await flush();const raw=raws.at(-1);y.aboutToDisappear();raw.resolve(new Uint8Array([4]));await flush();assert.equal(writes.length,1,'detached raw success must not write');
@@ -111,7 +110,7 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  image.onMetaChanged();const retry=expectImage(image);assert.notEqual(retry.key,second.key,'same-URI retry must not reuse the failed Image node');
  second.onError();assert.equal(image.src,retry.source,'late callback from same-URI prior attempt must be ignored');
  // Layout changes must keep source resolution but replace frame identity before receiving old errors.
- const beforeResize=raws.length+cdns.length+packs.length;
+ const beforeResize=raws.length+cdns.length;
  const tokenBeforeResize=image.resolveToken;
  image.iconSize=64;image.onRenderChanged();const resized=expectImage(image);
  assert.equal(image.resolveToken,tokenBeforeResize,'layout change must not restart pending I/O');
@@ -121,7 +120,7 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  resized.onError();retry.onError();assert.equal(image.src,shrunk.source);
  image.circular=true;image.onRenderChanged();const circle=expectImage(image);
  assert.equal(circle.objectFit,'Cover');assert.equal(circle.borderRadius,16);shrunk.onError();assert.equal(image.src,circle.source);
- assert.equal(raws.length+cdns.length+packs.length,beforeResize,'size and crop changes must not read or fetch images again');
+ assert.equal(raws.length+cdns.length,beforeResize,'size and crop changes must not read or fetch images again');
  image.aboutToDisappear();circle.onError();assert.equal(image.src,circle.source,'detached callbacks must not mutate state');
  image.iconSize=48;image.onRenderChanged();assert.equal(image.frames[0].id,Number(circle.key),'detached layout watches must not publish');
  image.aboutToAppear();const remounted=expectImage(image);assert.equal(remounted.width,48);assert.notEqual(remounted.key,circle.key);
@@ -142,10 +141,9 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  }
  assert(disk.has('file://user/portrait.png'));
  remoteIcon='file://downloaded/update.png';image.name='updated_metadata';image.onMetaChanged();assert.equal(expectImage(image).source,remoteIcon);expectImage(image).onError();expectMissing(image);remoteIcon='';
- for(const usePack of [false,true]){
-  image.name=usePack?'corrupt_pack':'corrupt_cdn';image.onMetaChanged();await flush();raws.at(-1).reject(Error('missing'));await flush();
-  cdns.at(-1).resolve(usePack?'':'/remote/corrupt.png');await flush();
-  if(usePack){packs.at(-1).resolve('/pack/corrupt.png');await flush()}
+ for(const name of ['corrupt_cdn','corrupt_remote']){
+  image.name=name;image.onMetaChanged();await flush();raws.at(-1).reject(Error('missing'));await flush();
+  cdns.at(-1).resolve('/remote/corrupt.png');await flush();
   expectImage(image).onError();expectMissing(image);
  }
  // Cancel exactly at the asynchronous directory-creation boundary, before cache publication.
