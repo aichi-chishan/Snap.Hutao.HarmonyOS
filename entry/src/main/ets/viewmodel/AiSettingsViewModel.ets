@@ -64,7 +64,10 @@ export class AiSettingsViewModel {
     const provider: AiProviderProfile = new AiProviderProfile();
     provider.id = AiWorkspaceService.newId();
     provider.name = '新服务商';
-    this.settings.providers.push(provider);
+    // 整体赋值触发刷新（@Observed 下就地 push 不可靠，对齐 persistProvider 既有写法）
+    const next: AiWorkspaceSettings = this.copySettings();
+    next.providers = [...next.providers, provider];
+    this.settings = next;
     this.showProvider(provider.id);
     this.addModel();
   }
@@ -109,7 +112,8 @@ export class AiSettingsViewModel {
     if (this.busy || provider === undefined) { return; }
     const model: AiModelProfile = new AiModelProfile();
     model.id = AiWorkspaceService.newId();
-    provider.models.push(model);
+    // 整体赋值触发刷新（就地 push 在 @Observed 下不可靠）
+    provider.models = [...provider.models, model];
     this.showModel(model.id);
   }
 

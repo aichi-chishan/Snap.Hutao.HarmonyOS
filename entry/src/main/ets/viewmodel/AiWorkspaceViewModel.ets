@@ -93,8 +93,9 @@ export class AiWorkspaceViewModel {
       const settings: AiWorkspaceSettings = await this.service.loadSettings();
       if (generation !== this.generation) { return; }
       this.settings = settings;
-      this.records = this.service.loadConversations(uid);
-      if (this.records.length === 0) { this.records.push(this.createDraft()); }
+      const loaded: AiConversation[] = this.service.loadConversations(uid);
+      // 整体赋值触发刷新（就地 push 在 @Observed 下不可靠）
+      this.records = loaded.length === 0 ? [this.createDraft()] : loaded;
       this.conversationId = this.records[0].id;
       this.updateView();
     } catch (_) {
@@ -183,7 +184,8 @@ export class AiWorkspaceViewModel {
     const record: AiConversation = this.createDraft();
     try {
       this.save(this.uid, record);
-      this.records.unshift(record);
+      // 整体赋值触发刷新（就地 unshift 在 @Observed 下不可靠）
+      this.records = [record, ...this.records];
       this.selectConversation(record.id);
     } catch (_) {
       this.showError('无法保存会话');
@@ -197,8 +199,10 @@ export class AiWorkspaceViewModel {
     try {
       this.service.deleteConversation(this.uid, this.conversationId);
       this.runtimes.delete(this.conversationId);
-      this.records.splice(index, 1);
-      if (this.records.length === 0) { this.records.push(this.createDraft()); }
+      // 整体赋值触发刷新（就地 splice/push 在 @Observed 下不可靠）
+      const remaining: AiConversation[] = this.records.filter(
+        (_record: AiConversation, i: number): boolean => i !== index);
+      this.records = remaining.length === 0 ? [this.createDraft()] : remaining;
       this.selectConversation(this.records[Math.min(index, this.records.length - 1)].id);
     } catch (_) {
       this.showError('无法删除会话');
@@ -268,11 +272,12 @@ export class AiWorkspaceViewModel {
       record.providerId = this.providerId;
       record.modelId = this.modelId;
     }
-    record.messages.push(new AiConversationMessage('user', text));
+    const previousMessages: AiConversationMessage[] = record.messages;
+    record.messages = [...record.messages, new AiConversationMessage('user', text)];
     try {
       this.save(this.uid, record);
     } catch (_) {
-      record.messages.pop();
+      record.messages = previousMessages;
       record.title = oldTitle;
       record.snapshot = oldSnapshot;
       record.providerId = oldProviderId;
@@ -401,9 +406,10 @@ export class AiWorkspaceViewModel {
   }
 
   private appendReply(uid: string, record: AiConversation, reply: AiConversationMessage): void {
-    record.messages.push(reply);
+    const previous: AiConversationMessage[] = record.messages;
+    record.messages = [...record.messages, reply];
     try { this.save(uid, record); }
-    catch (error) { record.messages.pop(); throw error as Error; }
+    catch (error) { record.messages = previous; throw error as Error; }
   }
 
   private save(uid: string, record: AiConversation): void {
