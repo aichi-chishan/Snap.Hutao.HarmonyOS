@@ -39,7 +39,7 @@ export class RoleCombatService {
     const sorted: string = DsSigner.sortQuery(query);
     const t: number = DsSigner.nowTimestamp();
     const r: string = DsSigner.randomNumber();
-    const ds: string = await DsSigner.signGen2(HoyolabEndpoints.gameRecordSalt(region), t, r, '', sorted);
+    const ds: string = await DsSigner.signGen2(HoyolabEndpoints.gameRecordSalt(region, API_PATH), t, r, '', sorted);
     const url: string = `${HoyolabEndpoints.gameRecordUrl(API_PATH, region)}?${sorted}`;
     const headers: Record<string, string> = { 'DS': ds, 'Cookie': cookie };
     if (challenge !== undefined && challenge.length > 0) {
@@ -57,6 +57,9 @@ export class RoleCombatService {
         throw new Error('人机验证未完成或被取消，请稍后再试');
       }
       headers['x-rpc-challenge'] = replayChallenge;
+      // 对齐上游 RetryIf1034：重放前重新签名（旧 DS 在人工验证后已失效）
+      headers['DS'] = await DsSigner.signGen2(HoyolabEndpoints.gameRecordSalt(region, API_PATH),
+        DsSigner.nowTimestamp(), DsSigner.randomNumber(), '', sorted);
       session.assertCurrent();
       resp = await ApiClient.getInstance().get(url,
         HoyolabClient.merge(HoyolabClient.getBaseHeaders(region), headers));
@@ -66,7 +69,7 @@ export class RoleCombatService {
       resp = await UserService.retryWithRefreshedCookie(session.user, async (): Promise<ApiResponse> => {
         const retryHeaders: Record<string, string> = {
           'Cookie': session.user.gameRecordCookie(),
-          'DS': await DsSigner.signGen2(HoyolabEndpoints.gameRecordSalt(region),
+          'DS': await DsSigner.signGen2(HoyolabEndpoints.gameRecordSalt(region, API_PATH),
             DsSigner.nowTimestamp(), DsSigner.randomNumber(), '', sorted),
         };
         if (headers['x-rpc-challenge'] !== undefined) {

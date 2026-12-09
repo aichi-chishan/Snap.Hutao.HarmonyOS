@@ -41,8 +41,11 @@ export class HoyolabEndpoints {
     return `https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/${path}`;
   }
 
-  static gameRecordSalt(region: string): string {
-    return HoyolabEndpoints.isOverseaRegion(region) ? AppConstants.DS_SALT_OS_X4 : AppConstants.DS_SALT_X4;
+  /** DS 盐（路径敏感，对齐上游 GameRecordClientOversea）：海外仅 hard_challenge* 用国服 X4，
+   *  其余海外接口用 OSX4；国服用 X4。无 path 时按旧的纯区域口径（仅供无路径语义的调用）。 */
+  static gameRecordSalt(region: string, path: string = ''): string {
+    if (!HoyolabEndpoints.isOverseaRegion(region)) { return AppConstants.DS_SALT_X4; }
+    return path.startsWith('hard_challenge') ? AppConstants.DS_SALT_X4 : AppConstants.DS_SALT_OS_X4;
   }
 
   static signActId(region: string): string {

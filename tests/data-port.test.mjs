@@ -145,7 +145,9 @@ await test('offline 1 and 2 star weapons cap at level 70 and cannot overrun XP t
     const at70=counts(await offline.weaponCompute(weapon.id,1,70,0));
     const capped=counts(await offline.weaponCompute(weapon.id,1,90,0));
     assert.deepEqual(capped,at70);assert.ok(at70.get(104013)>0);
-    assert.throws(()=>offline.weaponItems({levelCurrent:1,levelTarget:90,weaponPromoteLevel:0},weapon));
+    // 对齐上游 WeaponLevelExperience：越界经验归零而非抛错（用户输入范围由上层校验拦截）
+    const over=offline.weaponItems({levelCurrent:1,levelTarget:90,weaponPromoteLevel:0},weapon);
+    assert.equal(over.find(item=>item.id===104013)?.num??0,0);
   }
   assert.deepEqual(offline.requiredAscensions(20,20,0),[0]);
   assert.deepEqual(offline.requiredAscensions(20,20,1),[]);

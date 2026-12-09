@@ -9,6 +9,7 @@ import { DsSigner } from './DsSigner';
 import { PreferencesStore } from '../prefs/PreferencesStore';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { User } from '../../model/User';
 
 const TAG: string = 'HoyolabClient';
 
@@ -121,7 +122,8 @@ export class HoyolabClient {
     const body: Record<string, string> = { 'act_id': HoyolabEndpoints.signActId(region), 'region': region, 'uid': uid };
     const bodyJson: string = JSON.stringify(body);
     const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
+    // 对齐上游 SignInClient（国服）：Gen1/LK2 includeChars=true → r 为字母数字
+    const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(HoyolabEndpoints.signSalt(region), t, r);
     const url: string = HoyolabEndpoints.signUrl('sign', region) +
       (HoyolabEndpoints.isOverseaRegion(region) ? '?lang=zh-cn' : '');
@@ -142,7 +144,7 @@ export class HoyolabClient {
     };
     const sorted: string = DsSigner.sortQuery(query);
     const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
+    const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(HoyolabEndpoints.signSalt(region), t, r);
     const url: string = `${HoyolabEndpoints.signUrl('info', region)}?${sorted}`;
     const headers: Record<string, string> = HoyolabClient.signHeaders(region, cookie, ds);
@@ -166,7 +168,7 @@ export class HoyolabClient {
     };
     const sorted: string = DsSigner.sortQuery(query);
     const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
+    const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(HoyolabEndpoints.signSalt(region), t, r);
     const url: string = `${HoyolabEndpoints.signUrl('resign_info', region)}?${sorted}`;
     const headers: Record<string, string> = HoyolabClient.signHeaders(region, cookie, ds);
@@ -180,7 +182,7 @@ export class HoyolabClient {
     const body: Record<string, string> = { 'act_id': HoyolabEndpoints.signActId(region), 'region': region, 'uid': uid };
     const bodyJson: string = JSON.stringify(body);
     const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
+    const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(HoyolabEndpoints.signSalt(region), t, r);
     const url: string = HoyolabEndpoints.signUrl('resign', region) +
       (HoyolabEndpoints.isOverseaRegion(region) ? '?lang=zh-cn' : '');
@@ -198,19 +200,18 @@ export class HoyolabClient {
     return headers;
   }
 
-  /** genAuthKey（POST，DS Gen1/LK2 + SToken Cookie；对齐 Windows BindingClient2 用 LK2 盐且 includeChars=true） */
+  /** genAuthKey（POST，DS Gen1/LK2 + SToken Cookie；对齐 Windows BindingClient2.GenerateAuthenticationKeyAsync：
+   *  XRpc 默认头 + SToken Cookie/fp + AppReferer，无 DS 之外的覆写（不发 client_type=2/bbs_cn）。 */
   static async genAuthKey(bodyJson: string, cookie: string): Promise<ApiResponse> {
     const t: number = DsSigner.nowTimestamp();
     const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(AppConstants.DS_SALT_LK2, t, r);
     const url: string = 'https://api-takumi.mihoyo.com/binding/api/genAuthKey';
-    const headers: Record<string, string> = {
-      'DS': ds,
-      'Cookie': cookie,
-      'x-rpc-client_type': '2',
-      'x-rpc-game_biz': 'bbs_cn',
-    };
-    return HoyolabClient.client.postJson(url, bodyJson, HoyolabClient.merge(HoyolabClient.baseHeaders(), headers));
+    const headers: Record<string, string> = HoyolabClient.baseHeaders();
+    headers['DS'] = ds;
+    headers['Cookie'] = cookie;
+    headers['Referer'] = 'https://app.mihoyo.com';
+    return HoyolabClient.client.postJson(url, bodyJson, headers);
   }
 
   /** getActionTicketBySToken（GET auth/api 端点，DS Gen1/K2 + SToken Cookie）。
@@ -225,7 +226,8 @@ export class HoyolabClient {
     };
     const sorted: string = DsSigner.sortQuery(query);
     const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
+    // 对齐上游 AuthClient：Gen1/K2 includeChars=true → r 为字母数字
+    const r: string = DsSigner.randomLowerAlphaNumeric();
     const ds: string = await DsSigner.signGen1(AppConstants.DS_SALT_K2, t, r);
     const url: string = `https://api-takumi.mihoyo.com/auth/api/getActionTicketBySToken?${sorted}`;
     const headers: Record<string, string> = {
@@ -238,11 +240,41 @@ export class HoyolabClient {
     return HoyolabClient.client.get(url, headers);
   }
 
-  /** getUserGameRoles（GET 绑定角色列表，需 action_ticket）。无 DS�?*/
-  static async getUserGameRoles(actionTicket: string): Promise<ApiResponse> {
+  /**
+   * 两跳第二跳（对齐上游 BindingClient.GetUserGameRolesByActionTicketAsync）：
+   * Default 配置头 + LToken Cookie（国服 v2 三件套，见 User.lTokenCookie），无 DS。
+   * 旧实现曾发空 Cookie 头，第二跳在服务端必失败；空 ticket 直接走原样请求不额外拦截。
+   */
+  static async getUserGameRoles(actionTicket: string, user: User): Promise<ApiResponse> {
     const url: string = 'https://api-takumi.mihoyo.com/binding/api/getUserGameRoles' +
       `?action_ticket=${actionTicket}&game_biz=${AppConstants.GAME_BIZ}`;
-    return HoyolabClient.client.get(url, HoyolabClient.merge(HoyolabClient.baseHeaders(), { 'Cookie': '' }));
+    const headers: Record<string, string> = {
+      'Cookie': user.lTokenCookie(),
+      'User-Agent': AppConstants.UA_MOBILE,
+    };
+    const fp: string = PreferencesStore.getDeviceFp();
+    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
+    return HoyolabClient.client.get(url, headers);
+  }
+
+  /**
+   * 当前账号完整信息（对齐上游 UserClient.GetUserFullInfoAsync，国服）：
+   * 端点 bbs-api.miyoushe.com/user/api/getUserFullInfo?uid={aid}（非旧 wapi/gids=2）；
+   * XRpc 默认头 + SToken Cookie/fp，覆写 UA 为移动端、client_type=2、Referer=bbs；
+   * DS Gen1/K2 includeChars=true。调用方须保证 aid 非空（上游空 aid 抛参）。
+   */
+  static async getUserFullInfo(user: User): Promise<ApiResponse> {
+    const t: number = DsSigner.nowTimestamp();
+    const r: string = DsSigner.randomLowerAlphaNumeric();
+    const ds: string = await DsSigner.signGen1(AppConstants.DS_SALT_K2, t, r);
+    const url: string = `https://bbs-api.miyoushe.com/user/api/getUserFullInfo?uid=${user.aid}`;
+    const headers: Record<string, string> = HoyolabClient.baseHeaders();
+    headers['DS'] = ds;
+    headers['Cookie'] = user.stokenCookie();
+    headers['User-Agent'] = AppConstants.UA_MOBILE;
+    headers['x-rpc-client_type'] = '2';
+    headers['Referer'] = 'https://bbs.mihoyo.com/';
+    return HoyolabClient.client.get(url, headers);
   }
 
   /**

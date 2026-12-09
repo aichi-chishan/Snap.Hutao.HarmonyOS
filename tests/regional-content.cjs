@@ -23,7 +23,7 @@ function harness(){
   PreferencesStore:{PreferencesStore:{getDeviceId:()=> 'fixture-device',getDeviceFp:()=> state.deviceFp,
    getString:(key,value)=>prefs.get(key)||value,setString:(key,value)=>prefs.set(key,value),
    getCookieExchangeTime:id=>prefs.get(`cookie-time:${id}`)??0,setCookieExchangeTime:(id,value)=>prefs.set(`cookie-time:${id}`,value)}},
-  DsSigner:{DsSigner:{sortQuery:query=>Object.keys(query).sort().map(key=>`${key}=${query[key]}`).join('&'),nowTimestamp:()=>++state.timestamp,randomNumber:()=>String(state.timestamp),
+  DsSigner:{DsSigner:{sortQuery:query=>Object.keys(query).sort().map(key=>`${key}=${query[key]}`).join('&'),nowTimestamp:()=>++state.timestamp,randomNumber:()=>String(state.timestamp),randomLowerAlphaNumeric:()=>String(state.timestamp),
    async signGen1(salt,time,nonce){state.signatures.push({salt,time,nonce});return`${time},${nonce},fixture-signature`;},
    async signGen2(salt,time,nonce,body,query){state.signatures.push({salt,time,nonce,body,query});if(state.signGate)await state.signGate;return`${time},${nonce},fixture-signature`;}}},
   RiskVerifier:{RiskVerifier:{async tryResolveRisk(response,cookie,path){state.risk.push({response,cookie,path});return state.riskResult();}}},

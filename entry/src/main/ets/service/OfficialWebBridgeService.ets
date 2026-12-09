@@ -243,8 +243,8 @@ export class OfficialWebBridgeService {
     const user: User = this.owner.user;
     const id: string = user.aid || user.accountId || user.stuid || user.stuidV2;
     if (!/^\d+$/.test(id)) { return new OfficialWebResult(-1, '无法读取账号资料', null); }
-    const response: ApiResponse = await ApiClient.getInstance().get(`https://bbs-api.mihoyo.com/user/wapi/getUserFullInfo?uid=${id}&gids=2`,
-      { 'Cookie': user.stokenCookie(), 'Referer': 'https://bbs.mihoyo.com/' });
+    // 对齐上游 UserClient.GetUserFullInfoAsync（端点/头/DS 见 HoyolabClient.getUserFullInfo）
+    const response: ApiResponse = await HoyolabClient.getUserFullInfo(user);
     const info: Record<string, Object> = OfficialWebBridgeService.record(OfficialWebBridgeService.record(response.data)['user_info']);
     return OfficialWebBridgeService.ok({ 'id': info['uid'] ?? id, 'gender': info['gender'] ?? 0,
       'nickname': info['nickname'] ?? user.displayName, 'introduce': info['introduce'] ?? '', 'avatar_url': info['avatar_url'] ?? user.avatar });

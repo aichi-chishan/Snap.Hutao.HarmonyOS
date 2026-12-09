@@ -26,7 +26,7 @@ export class DsSigner {
   /** 生成 6 位随机数字串（对齐 Windows includeChars=false：100000~200000，rand==100000 时特例 642367） */
   static randomNumber(): string {
     const n: number = 100000 + Math.floor(Math.random() * 100000);
-    return `${n}`;
+    return `${n === 100000 ? 642367 : n}`;
   }
 
   /** 生成 6 位随机小写字母+数字串（对齐 Windows includeChars=true：GetLowerAndNumberString(6)） */

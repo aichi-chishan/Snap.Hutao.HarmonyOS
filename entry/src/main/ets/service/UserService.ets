@@ -945,18 +945,12 @@ export class UserService {
   }
 
   private async loadUserFullInfo(user: User, revision: number): Promise<void> {
-    const id: string = user.aid.length > 0 ? user.aid
-      : (user.accountId.length > 0 ? user.accountId
-        : (user.stuid.length > 0 ? user.stuid : ''));
-    if (id.length === 0) {
+    // 对齐上游 UserClient.GetUserFullInfoAsync：uid 取 aid（AccountId）；aid 为空时无可查账号，直接跳过
+    if (user.aid.length === 0) {
       return;
     }
     try {
-      const url: string = `https://bbs-api.mihoyo.com/user/wapi/getUserFullInfo?uid=${id}&gids=2`;
-      const resp: ApiResponse = await ApiClient.getInstance().get(url, {
-        'Cookie': user.stokenCookie(),
-        'Referer': 'https://bbs.mihoyo.com/',
-      });
+      const resp: ApiResponse = await HoyolabClient.getUserFullInfo(user);
       this.assertRevision(revision);
       if (resp.success && resp.data !== undefined) {
         const data = resp.data as Record<string, Object>;
@@ -1022,7 +1016,7 @@ export class UserService {
         const ticketData: Record<string, Object> = ticketResp.data as Record<string, Object>;
         const ticket: string = String(ticketData['ticket'] ?? '');
         if (ticket.length > 0) {
-          const retryResp: ApiResponse = await HoyolabClient.getUserGameRoles(ticket);
+          const retryResp: ApiResponse = await HoyolabClient.getUserGameRoles(ticket, user);
           this.assertRevision(revision);
           if (retryResp.success) {
             Logger.info(TAG, 'roles fetched via action ticket fallback');

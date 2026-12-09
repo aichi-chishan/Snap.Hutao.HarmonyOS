@@ -33,6 +33,7 @@ function harness() {
         state.tickets.push(params);
         return { retcode: 0, success: true, data: { action_ticket: 'ticket-fixture' } };
       },
+      getUserFullInfo: async user => ({ retcode: 0, success: true, data: { user_info: { uid: user.aid || '1', nickname: 'fixture', gender: 2 } } }),
     } },
     'data/network/DsSigner': { DsSigner: {
       nowTimestamp: () => 1, randomNumber: () => '123456', randomLowerAlphaNumeric: () => 'abc123',

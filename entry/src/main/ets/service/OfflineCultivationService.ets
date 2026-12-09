@@ -17,18 +17,18 @@ export class OfflineCultivationService {
     const overall: Map<number, number> = new Map<number, number>();
     for (const delta of deltas) {
       const avatar: WikiAvatarMeta | undefined = avatars.find((item: WikiAvatarMeta): boolean => item.id === delta.avatarId);
+      // 对齐上游批处理：元数据缺失的单项跳过，不因一项毁整批
       if (avatar === undefined) {
-        throw new Error(`角色 ${delta.avatarId} 的养成元数据不可用`);
+        continue;
       }
       const consume: CalAvatarConsume = new CalAvatarConsume();
       consume.avatarConsume = OfflineCultivationService.avatarItems(delta, avatar);
       if (delta.weapon !== undefined) {
         const weaponId: number = delta.weapon.id;
         const weapon: WikiWeaponMeta | undefined = weapons.find((item: WikiWeaponMeta): boolean => item.id === weaponId);
-        if (weapon === undefined) {
-          throw new Error(`武器 ${weaponId} 的养成元数据不可用`);
+        if (weapon !== undefined) {
+          consume.weaponConsume = OfflineCultivationService.weaponItems(delta.weapon, weapon);
         }
-        consume.weaponConsume = OfflineCultivationService.weaponItems(delta.weapon, weapon);
       }
       for (const item of consume.avatarConsume.concat(consume.weaponConsume)) {
         OfflineCultivationService.decorate(item, materials);
@@ -71,9 +71,12 @@ export class OfflineCultivationService {
     if (delta.levelCurrent <= 95 && delta.levelTarget >= 100) {
       OfflineCultivationService.add(counts, 104300, 2);
     }
-    // Windows avatar XP table ends at90; higher caps consume Masterless Stella Fortuna.
-    const exp: number = OfflineCultivationService.experience(CultivationTables.AvatarExperience,
-      Math.min(delta.levelCurrent, 90), Math.min(delta.levelTarget, 90));
+    // 对齐上游 AvatarLevelExperience.CalculateTotalExperience：target>90 或 current>=target 时经验 0
+    // （95/100 级只耗命星，不计经验书）；经验表本体到 90 为止。
+    const exp: number = (delta.levelTarget > 90 || delta.levelCurrent >= delta.levelTarget)
+      ? 0
+      : OfflineCultivationService.experience(CultivationTables.AvatarExperience,
+        delta.levelCurrent, delta.levelTarget);
     const books: number = Math.ceil(exp / 20000);
     OfflineCultivationService.add(counts, 104003, books);
     OfflineCultivationService.add(counts, 202, books * 4000);
@@ -98,7 +101,12 @@ export class OfflineCultivationService {
       OfflineCultivationService.addOffset(counts, avatar.cultivationItems[3], CultivationTables.AvatarMonsterMaterialConsumption[index]);
     }
     for (const skill of delta.skills) {
-      OfflineCultivationService.validateLevel(skill.levelCurrent, skill.levelTarget, 10);
+      // 对齐上游天赋越界跳过（current>=target 或 current>=10 或 target>10 时该技能贡献 0）
+      if (!Number.isInteger(skill.levelCurrent) || !Number.isInteger(skill.levelTarget) ||
+        skill.levelCurrent >= skill.levelTarget || skill.levelCurrent >= 10 || skill.levelTarget > 10 ||
+        skill.levelCurrent < 1) {
+        continue;
+      }
       for (let level: number = skill.levelCurrent; level < skill.levelTarget; level++) {
         OfflineCultivationService.add(counts, 202, CultivationTables.TalentMoraCosts[level]);
         OfflineCultivationService.addOffset(counts, avatar.cultivationItems[4], CultivationTables.TalentBookConsumption[level]);
@@ -117,10 +125,18 @@ export class OfflineCultivationService {
     if (quality < 1 || weapon.cultivationItems.length < 3) {
       throw new Error(`${weapon.name} 的养成元数据不完整`);
     }
-    OfflineCultivationService.validateLevel(delta.levelCurrent, delta.levelTarget, quality <= 2 ? 70 : 90);
+    // 对齐上游 WeaponLevelExperience.CalculateTotalExperience：越界（current>=target、
+    // target>上限、current<1）时经验为 0 而不抛错。注意 target>上限时突破指数仍按
+    // [current,target] 计算（上游 OfflineCalculator 同样先调本表取经验、突破另行计算），
+    // 本函数不再做 validateLevel 抛错——用户输入范围由 CultivationDraft.validate 拦截。
+    const maxLevel: number = quality <= 2 ? 70 : 90;
+    const inRange: boolean = delta.levelCurrent >= 1 && delta.levelCurrent < delta.levelTarget &&
+      delta.levelTarget <= maxLevel;
     const counts: Map<number, number> = new Map<number, number>();
-    const ore: number = Math.ceil(OfflineCultivationService.experience(CultivationTables.WeaponExperience[quality],
-      delta.levelCurrent, delta.levelTarget) / 10000);
+    const ore: number = inRange
+      ? Math.ceil(OfflineCultivationService.experience(CultivationTables.WeaponExperience[quality],
+        delta.levelCurrent, delta.levelTarget) / 10000)
+      : 0;
     OfflineCultivationService.add(counts, 104013, ore);
     OfflineCultivationService.add(counts, 202, ore * 1000);
     for (const index of OfflineCultivationService.requiredAscensions(delta.levelCurrent,

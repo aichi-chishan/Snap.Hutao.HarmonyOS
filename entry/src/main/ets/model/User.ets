@@ -127,6 +127,23 @@ export class User {
     return pairs.join('; ');
   }
 
+  /** LToken 类接口所需 Cookie（对齐上游 Cookie.FromLToken）：国服优先 v2 三件套
+   *  （ltuid_v2/ltmid_v2/ltoken_v2），存在 v2 时只发 v2；无 v2 体系时发 v1 ltuid/ltoken；
+   *  海外发 v1。供 getUserGameRoles 两跳第二跳使用，不得混用 gameRecord/fullCookie。 */
+  lTokenCookie(): string {
+    if (!this.isOversea && (this.ltuidV2.length > 0 || this.ltokenV2.length > 0)) {
+      const pairs: string[] = [];
+      if (this.ltuidV2.length > 0) { pairs.push(`ltuid_v2=${this.ltuidV2}`); }
+      if (this.ltmidV2.length > 0) { pairs.push(`ltmid_v2=${this.ltmidV2}`); }
+      if (this.ltokenV2.length > 0) { pairs.push(`ltoken_v2=${this.ltokenV2}`); }
+      return pairs.join('; ');
+    }
+    const pair: string[] = [];
+    if (this.ltuid.length > 0) { pair.push(`ltuid=${this.ltuid}`); }
+    if (this.ltoken.length > 0) { pair.push(`ltoken=${this.ltoken}`); }
+    return pair.join('; ');
+  }
+
   /** 从 Cookie 字符串解析五件套并填充（返回是否解析到关键字段） */
   applyCookie(raw: string): boolean {
     const parts: string[] = raw.split(';');

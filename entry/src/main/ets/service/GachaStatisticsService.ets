@@ -55,7 +55,9 @@ export class GachaStatisticsService {
         featuredCount++;
         featuredCycle = 0;
         const previous: FiveStarDetail | undefined = pool.fiveDetails[pool.fiveDetails.length - 1];
-        detail.isGuarantee = queryType === GachaType.AVATAR_EVENT && previous?.upKnown === true && !previous.isUp;
+        // 对齐上游 CompleteAdding：上一颗五星非 UP 时的当前 UP 即大保底（每个池生效，不限角色池）；
+        // 本地保守保留 upKnown 前提——事件元数据缺失的首颗/未知不臆测。
+        detail.isGuarantee = previous?.upKnown === true && !previous.isUp;
       }
       pool.fiveDetails.push(detail);
       pool.summaryItems.push(detail);

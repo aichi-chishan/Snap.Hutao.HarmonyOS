@@ -337,6 +337,10 @@ export class CharacterService {
         throw new Error('人机验证未完成或被取消，请稍后再试');
       }
       headers['x-rpc-challenge'] = replayChallenge;
+      // 对齐上游 RetryIf1034：RecreateRequest 后重新签名（验证耗时后旧 DS 时效失效）
+      headers['DS'] = await DsSigner.signGen2(HoyolabEndpoints.gameRecordSalt(request.region),
+        DsSigner.nowTimestamp(), DsSigner.randomNumber(), bodyJson, '');
+      request.assertCurrent();
       resp = await ApiClient.getInstance().postJson(url, bodyJson,
         HoyolabClient.merge(HoyolabClient.getBaseHeaders(request.region), headers));
       request.assertCurrent();
