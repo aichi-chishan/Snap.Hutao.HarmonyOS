@@ -1,17 +1,17 @@
 /**
  * CalculateService.ets
- * 养成计算：POST batch_compute（登录 cookie + DS Gen2/X4）。
- * avatar/list 为 GET；本工程先以角色接口数据（character/list）提供输入项。
+ * 养成计算对齐上游 CalculateClient（Default 配置）：无 DS、无 1034 重试；
+ * batch_compute = CookieToken|LToken、WebStatic/ActReferer；
+ * 同步接口 = CookieToken、WebStatic/ActReferer；端点见 ApiEndpoints.csv（国服/海外分列）。
+ * 注意：与 GameRecord 的 XRpc+DS 形态不同，计算器接口禁止加 DS 与风控重放。
  */
 import { ApiClient } from '../data/network/ApiClient';
 import { ApiResponse } from '../model/ApiResponse';
-import { HoyolabClient } from '../data/network/HoyolabClient';
-import { DsSigner } from '../data/network/DsSigner';
 import { CalBatchResult, CalAvatarConsume } from '../model/Calculate';
 import { UserService } from './UserService';
-import { RiskVerifier } from '../data/network/RiskVerifier';
-import { AppConstants, RegionUtil } from '../common/Constants';
+import { RegionUtil } from '../common/Constants';
 import { Logger } from '../common/Logger';
+import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { PromoteState } from '../model/PromoteState';
 import { CharacterDetail } from '../model/CharacterData';
 import { CharacterService } from './CharacterService';
@@ -20,7 +20,13 @@ import { AvatarSkillReference } from '../model/AvatarSkillReference';
 import { WikiMetaService, WikiWeaponMeta } from './WikiMetaService';
 
 const TAG: string = 'CalculateService';
-const URL_BATCH: string = 'https://api-takumi.mihoyo.com/event/e20200928calculate/v3/batch_compute';
+
+/** 计算器端点（ApiEndpoints.csv CalculateBatchCompute 国服/海外） */
+function batchComputeUrl(isOversea: boolean): string {
+  return isOversea
+    ? 'https://sg-public-api.hoyolab.com/event/e20200928calculate/v3/batch_compute'
+    : 'https://api-takumi.mihoyo.com/event/e20200928calculate/v3/batch_compute';
+}
 
 /** 批量计算单个角色的输入（对齐 Windows AvatarPromotionDelta） */
 export class CalAvatarDelta {
@@ -69,7 +75,8 @@ export class CalculateService {
     return CalculateService.instance;
   }
 
-  /** 批量计算养成材料 */
+  /** 批量计算养成材料（对齐上游 BatchComputeAsync：Default 配置、无 DS、无 1034 分支；
+   *  CookieType.CookieToken|LToken 以 Cookie 头拼装，Referer 按区服切换） */
   async batchCompute(deltas: CalAvatarDelta[], inventoryUid: string = ''): Promise<CalBatchResult> {
     const user = UserService.getInstance().getCurrentUser();
     if (user === undefined || !user.hasCookie()) {
@@ -77,27 +84,18 @@ export class CalculateService {
     }
     if (inventoryUid.length > 0 && !RegionUtil.isCnUid(inventoryUid)) { throw new Error('请选择有效的国服 UID'); }
     const data: string = CalculateService.buildBody(deltas, inventoryUid);
-    const t: number = DsSigner.nowTimestamp();
-    const r: string = DsSigner.randomNumber();
-    const b: string = DsSigner.sortQuery({});
-    const ds: string = await DsSigner.signGen2(AppConstants.DS_SALT_X4, t, r, data, b);
+    const cookieParts: string[] = [];
+    const tokenCookie: string = user.cookieTokenCookie();
+    const ltokenCookie: string = user.lTokenCookie();
+    if (tokenCookie.length > 0) { cookieParts.push(tokenCookie); }
+    if (ltokenCookie.length > 0) { cookieParts.push(ltokenCookie); }
     const headers: Record<string, string> = {
-      'DS': ds,
-      'Cookie': user.gameRecordCookie(),
+      'Cookie': cookieParts.join('; '),
+      'Referer': user.isOversea ? 'https://act.hoyolab.com/' : 'https://webstatic.mihoyo.com/',
     };
-    const resp0: ApiResponse = await ApiClient.getInstance().postJson(URL_BATCH, data,
-      HoyolabClient.merge(HoyolabClient.getBaseHeaders(), headers));
-    let resp: ApiResponse = resp0;
-    if (resp0.isRiskControl()) {
-      // 1034：自动弹统一验证窗，成功后带 challenge 服务内重放一次
-      const replayChallenge: string = await RiskVerifier.tryResolveRisk(resp0, user.gameRecordCookie(), URL_BATCH);
-      if (replayChallenge.length === 0) {
-        throw new Error('人机验证未完成或被取消，请稍后再试');
-      }
-      headers['x-rpc-challenge'] = replayChallenge;
-      resp = await ApiClient.getInstance().postJson(URL_BATCH, data,
-        HoyolabClient.merge(HoyolabClient.getBaseHeaders(), headers));
-    }
+    const fp: string = PreferencesStore.getDeviceFp();
+    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
+    const resp: ApiResponse = await ApiClient.getInstance().postJson(batchComputeUrl(user.isOversea), data, headers);
     if (!resp.success || resp.data === undefined) {
       throw new Error(resp.userFriendlyMessage());
     }
@@ -223,6 +221,9 @@ export class CalculateService {
     delta.weapon = syncedWeapon;
   }
 
+  /** 计算器同步/目录接口（对齐上游 GetAvatarsAsync/GetAvatarDetailAsync/GetAllAvatarsAsync/
+   *  GetAllWeaponsAsync：Default 配置、CookieType.CookieToken、无 DS、无 1034 分支；
+   *  Referer 按区服切换，fp 头随 Cookie 一并发送） */
   private async requestCalculator(path: string, body?: string): Promise<Record<string, Object>> {
     const user = UserService.getInstance().getCurrentUser();
     if (user === undefined || !user.hasCookie()) {
@@ -231,21 +232,14 @@ export class CalculateService {
     const host: string = user.isOversea ? 'https://sg-public-api.hoyolab.com/event/e20200928calculate'
       : 'https://api-takumi.mihoyo.com/event/e20200928calculate';
     const url: string = host + path;
-    const headers: Record<string, string> = HoyolabClient.merge(HoyolabClient.getBaseHeaders(), {
-      'Cookie': user.gameRecordCookie(),
-      'Referer': user.isOversea ? 'https://act.hoyolab.com/' : 'https://webstatic.mihoyo.com/'
-    });
-    let response: ApiResponse = body === undefined ? await ApiClient.getInstance().get(url, headers)
+    const headers: Record<string, string> = {
+      'Cookie': user.cookieTokenCookie(),
+      'Referer': user.isOversea ? 'https://act.hoyolab.com/' : 'https://webstatic.mihoyo.com/',
+    };
+    const fp: string = PreferencesStore.getDeviceFp();
+    if (fp.length > 0) { headers['x-rpc-device_fp'] = fp; }
+    const response: ApiResponse = body === undefined ? await ApiClient.getInstance().get(url, headers)
       : await ApiClient.getInstance().postJson(url, body, headers);
-    if (response.isRiskControl()) {
-      const challenge: string = await RiskVerifier.tryResolveRisk(response, user.gameRecordCookie(), url);
-      if (challenge.length === 0) {
-        throw new Error('人机验证未完成');
-      }
-      headers['x-rpc-challenge'] = challenge;
-      response = body === undefined ? await ApiClient.getInstance().get(url, headers)
-        : await ApiClient.getInstance().postJson(url, body, headers);
-    }
     if (!response.success || response.data === undefined) {
       throw new Error(response.userFriendlyMessage());
     }

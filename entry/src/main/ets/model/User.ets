@@ -144,6 +144,24 @@ export class User {
     return pair.join('; ');
   }
 
+  /** CookieToken 类接口所需 Cookie（对齐上游 CookieExtension.TryGetCookieToken）：
+   *  国服 v2 三件套（account_id_v2/account_mid_v2/cookie_token_v2，值取解析后的归一字段，
+   *  与 applyCookie 的版本选择一致）；无 v2 token 时回退 v1（account_id/cookie_token）；
+   *  海外发 v1。供计算器同步接口使用。 */
+  cookieTokenCookie(): string {
+    if (!this.isOversea && this.cookieTokenV2.length > 0) {
+      const pairs: string[] = [];
+      if (this.accountId.length > 0) { pairs.push(`account_id_v2=${this.accountId}`); }
+      if (this.accountMidV2.length > 0) { pairs.push(`account_mid_v2=${this.accountMidV2}`); }
+      pairs.push(`cookie_token_v2=${this.cookieTokenV2}`);
+      return pairs.join('; ');
+    }
+    const pair: string[] = [];
+    if (this.accountId.length > 0) { pair.push(`account_id=${this.accountId}`); }
+    if (this.cookieToken.length > 0) { pair.push(`cookie_token=${this.cookieToken}`); }
+    return pair.join('; ');
+  }
+
   /** 从 Cookie 字符串解析五件套并填充（返回是否解析到关键字段） */
   applyCookie(raw: string): boolean {
     const parts: string[] = raw.split(';');
