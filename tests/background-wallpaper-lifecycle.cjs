@@ -31,8 +31,8 @@ function loadWallpaper({ image = {}, listFile = async () => [], getToday = async
   };
   const sandbox = {
     AppStorage: { setOrCreate: (key, value) => display.set(key, value) },
-    State() {}, Prop() {}, StorageProp: () => () => {}, Watch: () => () => {},
-    Curve: { EaseInOut: 0 },
+    State() {}, Prop() {}, StorageProp: () => () => {}, Watch: () => () => {}, Component() {},
+    Curve: { EaseInOut: 0, Friction: 0 },
     canIUse: () => true,
     setInterval(callback, delay) { assert.equal(delay, 300000); const id = nextTimer++; timerIds.add(id); return id; },
     clearInterval(id) { timerIds.delete(id); },
@@ -41,6 +41,7 @@ function loadWallpaper({ image = {}, listFile = async () => [], getToday = async
     if (id === '@kit.ImageKit') return { image };
     if (id === '@kit.CoreFileKit') return { fileIo: { listFile }, fileShare, fileUri };
     if (id.endsWith('/Logger')) return { Logger: { info() {}, warn() {} } };
+    if (id.endsWith('/Motion')) return { Motion: { easeOut: (duration) => ({ duration, curve: 0 }), isReducedMotion: () => false } };
     if (id.endsWith('/HutaoDailyImageService')) return { HutaoDailyImageService: { getInstance: () => ({ getToday }) } };
     if (id.endsWith('/BackgroundVideoLayer') || id.endsWith('/AppContext')) return {};
     throw new Error(`Unexpected dependency ${id}`);

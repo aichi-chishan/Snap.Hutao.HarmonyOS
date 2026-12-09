@@ -143,7 +143,7 @@ export struct HomeTravelersDiaryCard {
             .index(this.pageIndex).loop(false).displayArrow(true, true)
             .indicator(new DotIndicator().itemWidth(5).itemHeight(5).selectedItemWidth(7).selectedItemHeight(7)
               .color($r('app.color.text_hint')).selectedColor($r('app.color.text_secondary')).bottom(0))
-            .duration(this.reduceMotion ? 0 : 240).curve(this.reduceMotion ? Curve.Linear : Motion.springFast())
+            .curve(Motion.springFast())
             .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
             .onChange((index: number): void => this.selectPage(index))
         } else {

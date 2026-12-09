@@ -162,7 +162,7 @@ export struct HomeAchievementCard {
           .selectedItemWidth(16).selectedItemHeight(6).maxDisplayCount(7)
           .color($r('app.color.divider')).selectedColor($r('app.color.app_primary')) : false)
         .displayArrow(this.pages.length > 1, true)
-        .duration(this.reduceMotion ? 0 : 240).curve(this.reduceMotion ? Curve.Linear : Motion.springFast())
+        .curve(Motion.springFast())
         .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
         .onChange((index: number): void => this.selectPage(index))
         .width('100%').height(this.fillHeight ? undefined : (this.pages.length > 1 ? 132 : 110))

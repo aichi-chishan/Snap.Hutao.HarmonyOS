@@ -1,4 +1,4 @@
-import { AppButtonModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 /**
  * SignInPage.ets（@Entry）
  * 每日签到：奖励日历/列表、本月累计天数、签到按钮、已签状态、未登录引导。
@@ -24,6 +24,9 @@ export struct SignInPage {
   @StorageProp('officialSignInVersion') @Watch('onOfficialSignInClosed') officialSignInVersion: number = 0;
   @State vm: SignInViewModel = new SignInViewModel();
   @State todayDay: number = new Date().getDate();
+  /** 内容区宽度驱动断点：>=840 双栏（汇总+补签并排、奖励格加密列），读组件自身宽度 */
+  @State isWide: boolean = false;
+  @State contentW: number = 0;
 
   aboutToAppear(): void {
     this.loadData();
@@ -119,8 +122,8 @@ export struct SignInPage {
     .width('100%')
     .padding(14)
     .borderRadius(12)
-    .backgroundColor($r('app.color.card_background'))
-    .border({ width: 1, color: $r('app.color.divider') })
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
   /**
@@ -157,8 +160,8 @@ export struct SignInPage {
     .width('100%')
     .padding(12)
     .borderRadius(12)
-    .backgroundColor($r('app.color.card_background'))
-    .border({ width: 1, color: $r('app.color.divider') })
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
   /** 补签确认（对齐 Windows 补签确认弹窗：展示花费与剩余配额） */
@@ -224,8 +227,8 @@ export struct SignInPage {
     .width('100%')
     .padding(8)
     .borderRadius(12)
-    .backgroundColor(this.isSignedDay(reward.day) ? $r('app.color.success_bg') : $r('app.color.card_background'))
-    .border({ width: 1, color: $r('app.color.divider') })
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, !this.isSignedDay(reward.day)))
+    .border({ width: 1, color: this.isSignedDay(reward.day) ? $r('app.color.success') : $r('app.color.card_stroke') })
   }
 
   isSignedDay(day: number): boolean {
@@ -281,9 +284,31 @@ export struct SignInPage {
               .width('100%')
               .padding({ top: 60, bottom: 60 })
             } else {
-              this.summaryCard(this.vm.info)
-              if (this.vm.resign !== undefined) {
-                this.resignCard(this.vm.resign)
+              if (this.isWide) {
+                Row({ space: 12 }) {
+                  Column() { this.summaryCard(this.vm.info) }.layoutWeight(1)
+                  Column() {
+                    if (this.vm.resign !== undefined) {
+                      this.resignCard(this.vm.resign)
+                    } else {
+                      Text('本月已无漏签')
+                        .fontSize(13)
+                        .fontColor($r('app.color.text_secondary'))
+                        .width('100%')
+                        .padding(14)
+                        .borderRadius(12)
+                        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                        .border({ width: 1, color: $r('app.color.card_stroke') })
+                    }
+                  }.layoutWeight(1)
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Top)
+              } else {
+                this.summaryCard(this.vm.info)
+                if (this.vm.resign !== undefined) {
+                  this.resignCard(this.vm.resign)
+                }
               }
               Text('每日奖励')
                 .fontSize(13)
@@ -298,7 +323,7 @@ export struct SignInPage {
                   }
                 }, (reward: SignInReward) => `${reward.day}`)
               }
-              .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
+              .columnsTemplate(this.contentW >= 1200 ? '1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr' : (this.isWide ? '1fr 1fr 1fr 1fr 1fr 1fr 1fr' : '1fr 1fr 1fr 1fr 1fr'))
               .columnsGap(8)
               .rowsGap(8)
               .width('100%')
@@ -325,6 +350,11 @@ export struct SignInPage {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldA: Area, newA: Area): void => {
+      const w: number = Number(newA.width);
+      this.contentW = w;
+      this.isWide = w >= 840;
+    })
     .backgroundColor(this.embedMode ? Color.Transparent : $r('app.color.page_background'))
   }
 }

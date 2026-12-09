@@ -12,6 +12,7 @@ import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { WikiMetaService, WikiAvatarMeta, AvatarCostumeMeta, MetaSkill, MetaText, MetaMaterial } from '../service/WikiMetaService';
 import { StandardIconService } from '../data/remote/StandardIconService';
+import { Motion } from '../common/Motion';
 import { CharacterViewModel, AddPlanResult } from '../viewmodel/CharacterViewModel';
 import { CharacterDetail } from '../model/CharacterData';
 import { CultivationRepo, CultivateProject } from '../data/repo/CultivationRepo';
@@ -29,7 +30,7 @@ import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
 import { Logger } from '../common/Logger';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface } from '../common/UiSurface';
+import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 const AVATAR_PAGE_TAG: string = 'WikiAvatarPage';
 /** 立绘 CDN 类目（对齐 Windows GachaAvatarImgConverter：2048×1024 横版完整立绘） */
@@ -601,13 +602,14 @@ export struct WikiAvatarPage {
     this.keyword = value;
     // Keep a full localized name (e.g. Hu Tao) available as a single suggestion.
     const query: string = value.trim().toLocaleLowerCase();
-    if (query.includes(' ') && !this.filterCatalog.some((option: WikiAvatarToken): boolean =>
+    const catalog: WikiAvatarToken[] = this.filterCatalog;
+    if (query.includes(' ') && !catalog.some((option: WikiAvatarToken): boolean =>
       option.label.toLocaleLowerCase().startsWith(query) || option.alias.toLocaleLowerCase().startsWith(query))) {
       const words: string[] = value.trim().split(/ +/);
       this.keyword = words.pop() ?? '';
       let selected: WikiAvatarToken[] = this.filterTokens;
       for (const word of words) {
-        const token: WikiAvatarToken | undefined = WikiAvatarFilter.fromText(this.filterCatalog, word);
+        const token: WikiAvatarToken | undefined = WikiAvatarFilter.fromText(catalog, word);
         if (token !== undefined) { selected = WikiAvatarFilter.add(selected, token); }
       }
       this.filterTokens = selected;
@@ -789,7 +791,7 @@ export struct WikiAvatarPage {
       dragBar: true,
       height: '90%',
       onDisappear: (): void => { this.draftVm.cancel(); },
-      blurStyle: BlurStyle.Regular,
+      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: $r('app.color.sheet_material_tint'),
     })
     }
@@ -1106,7 +1108,7 @@ export struct WikiAvatarPage {
           .loop(false)
           .indicator(false)
           .duration(this.reduceMotion ? 0 : 240)
-          .curve(this.reduceMotion ? Curve.Linear : Curve.Ease)
+          .curve(Motion.springSoft())
           .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
           .cachedCount(1)
           .onChange((idx: number) => {

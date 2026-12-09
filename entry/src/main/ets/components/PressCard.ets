@@ -45,7 +45,7 @@ export struct PressCard {
       return;
     }
     if (type === TouchType.Down) {
-      this.getUIContext().animateTo({ duration: 90, curve: Curve.EaseOut }, () => {
+      this.getUIContext().animateTo(Motion.easeOut(90), () => {
         this.pressScale = this.pressScaleTo;
       });
     } else if (type === TouchType.Up || type === TouchType.Cancel) {
@@ -68,7 +68,7 @@ export struct PressCard {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, this.shadowEnabled))
     .scale({ x: this.reduceMotion ? 1 : this.pressScale, y: this.reduceMotion ? 1 : this.pressScale })
     .hoverEffect(HoverEffect.Highlight)
-    .animation({ duration: this.reduceMotion ? 0 : 90, curve: Curve.EaseOut })
+    .animation(Motion.easeOut(90))
     .onBlur(() => {
       this.pressScale = 1;
     })

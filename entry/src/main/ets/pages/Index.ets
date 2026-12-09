@@ -866,7 +866,7 @@ class DashCardSpec {
           .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
           .fontColor($r('app.color.text_primary'))
           .transition(this.reduceMotion ? TransitionEffect.IDENTITY.animation({ duration: 0 }) :
-            TransitionEffect.OPACITY.animation({ duration: 180, curve: Curve.EaseOut }))
+            TransitionEffect.OPACITY.animation(Motion.easeOut(180)))
       }
       Blank()
     }
@@ -919,7 +919,7 @@ class DashCardSpec {
           .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
           .fontColor($r('app.color.text_primary'))
           .transition(this.reduceMotion ? TransitionEffect.IDENTITY.animation({ duration: 0 }) :
-            TransitionEffect.OPACITY.animation({ duration: 180, curve: Curve.EaseOut }))
+            TransitionEffect.OPACITY.animation(Motion.easeOut(180)))
       }
       Blank()
     }

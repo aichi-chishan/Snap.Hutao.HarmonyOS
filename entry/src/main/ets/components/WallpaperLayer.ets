@@ -12,6 +12,7 @@ import { fileIo, fileShare, fileUri } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { HutaoDailyImage, HutaoDailyImageService } from '../service/HutaoDailyImageService';
 import { Logger } from '../common/Logger';
+import { Motion } from '../common/Motion';
 
 const TAG: string = 'WallpaperLayer';
 /** 本地图片扩展名白名单（对齐 Windows BackgroundImageService） */
@@ -160,7 +161,7 @@ export struct WallpaperLayer {
       if (this.reduceMotion) {
         this.imgOpacity = Math.min(1, Math.max(0, target));
       } else {
-        this.getUIContext().animateTo({ duration: 1000, curve: Curve.EaseInOut }, () => {
+        this.getUIContext().animateTo(Motion.easeOut(1000), () => {
           this.imgOpacity = Math.min(1, Math.max(0, target));
         });
       }

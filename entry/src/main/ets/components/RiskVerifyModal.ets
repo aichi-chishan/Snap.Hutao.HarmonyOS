@@ -18,7 +18,7 @@
  */
 import { AppButtonModifier, UiSurface, OverlaySurfaceModifier } from '../common/UiSurface';
 import { webview } from '@kit.ArkWeb';
-import { curves } from '@kit.ArkUI';
+import { Motion } from '../common/Motion';
 import { RiskVerifyService, RiskVerifyRequest, KEY_RISK_SHOW, KEY_RISK_REQ } from '../service/RiskVerifyService';
 import { Logger } from '../common/Logger';
 import { NavIcon } from './NavIcon';
@@ -383,7 +383,7 @@ export struct RiskVerifyModal {
             RiskVerifyService.getInstance().cancel(activeReq.seq);
           })
           .transition(this.reduceMotion ? TransitionEffect.IDENTITY.animation({ duration: 0 }) :
-            TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.EaseOut }))
+            TransitionEffect.OPACITY.animation(Motion.easeOut(220)))
 
         Scroll() {
         Column() {
@@ -492,11 +492,11 @@ export struct RiskVerifyModal {
           TransitionEffect.scale({ x: 0.92, y: 0.92 })
             .combine(TransitionEffect.translate({ y: 36 }))
             .combine(TransitionEffect.OPACITY)
-            .animation({ curve: curves.springMotion(0.34, 0.86) }),
+            .animation({ curve: Motion.spring() }),
           // 出场：轻收 + 渐隐
           TransitionEffect.scale({ x: 0.94, y: 0.94 })
             .combine(TransitionEffect.OPACITY)
-            .animation({ curve: curves.springMotion(0.34, 0.9) })
+            .animation({ curve: Motion.springFast() })
         ))
         }
         .width(this.panelWidth())
