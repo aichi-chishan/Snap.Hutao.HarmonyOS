@@ -42,17 +42,21 @@ export class GeetestSolveResult {
 type ValidateCallback = (validate: string) => void;
 
 /** 动态导入 RiskVerifier 的窄接口（断环：RiskVerifier 反向静态引用本服务） */
-interface RiskVerifierModule {
-  GeetestValidateInput: new () => GeetestValidateInputShape;
-  RiskVerifier: {
-    verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string>;
-  };
+class GeetestValidateInputShape {
+  geetestChallenge: string = '';
+  geetestValidate: string = '';
+  geetestSeccode: string = '';
 }
 
-interface GeetestValidateInputShape {
-  geetestChallenge: string;
-  geetestValidate: string;
-  geetestSeccode: string;
+class RiskVerifierShape {
+  static verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string> {
+    return Promise.resolve('');
+  }
+}
+
+class RiskVerifierModule {
+  GeetestValidateInput: typeof GeetestValidateInputShape = GeetestValidateInputShape;
+  RiskVerifier: typeof RiskVerifierShape = RiskVerifierShape;
 }
 
 export class RiskVerifyService {
@@ -91,7 +95,7 @@ export class RiskVerifyService {
     // 动态导入在 ArkTS 类型系统为非 Thenable（await-thenable），经 Promise.then 间接断环调用；
     // 导入为同步加载（无 await），lint 只认 Promise 链
     return Promise.resolve(undefined).then((): Promise<string> => {
-      const module = import('../data/network/RiskVerifier') as unknown as Promise<RiskVerifierModule>;
+      const module = import('../data/network/RiskVerifier') as Promise<RiskVerifierModule>;
       return module.then((loaded: RiskVerifierModule): Promise<string> => {
         const input = new loaded.GeetestValidateInput();
         input.geetestChallenge = geetestChallenge;
