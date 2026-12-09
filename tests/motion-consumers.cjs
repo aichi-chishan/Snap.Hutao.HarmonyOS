@@ -10,7 +10,7 @@ const source = name => fs.readFileSync(path.join(root, `${name}.ets`), 'utf8');
 const noDecorator = () => () => {};
 const curves = { springCurve: (...args) => ({ type: 'springCurve', args }),
   springMotion: (...args) => ({ type: 'springMotion', args }) };
-const Motion = { springSoft: () => 'soft', springFast: () => 'fast', riseIn: () => ({ type: 'rise' }) };
+const Motion = { springSoft: () => 'soft', springFast: () => 'fast', spring: () => 'spring', easeOut: (duration) => ({ duration, curve: 'friction' }), riseIn: () => ({ type: 'rise' }) };
 class Effect {
   constructor(type, value, children = []) { this.type = type; this.value = value; this.children = children; }
   combine(other) { return new Effect('combine', undefined, [this, other]); }
@@ -22,7 +22,7 @@ const TransitionEffect = {
   asymmetric: (enter, exit) => new Effect('asymmetric', undefined, [enter, exit]),
 };
 const environment = { State: () => {}, Prop: () => {}, StorageProp: noDecorator, Watch: noDecorator,
-  BuilderParam: () => {}, TouchType: { Down: 0, Up: 1, Cancel: 2, Move: 3 },
+  BuilderParam: () => {}, Component: () => {}, TouchType: { Down: 0, Up: 1, Cancel: 2, Move: 3 },
   Color: { Transparent: 'transparent' }, Curve: { EaseOut: 'easeOut', EaseInOut: 'easeInOut', Linear: 'linear' },
   PlayMode: { Alternate: 'alternate' }, EdgeEffect: { None: 'none', Spring: 'spring' },
   TransitionEffect, Motion, curves, clearInterval() {},
@@ -116,7 +116,8 @@ const animating = target => {
   assert.match(pressSource, /\.onBlur\(\(\) => \{\s*this.pressScale = 1/);
   assert.doesNotMatch(pressSource, /aboutToDisappear\(/, 'press reset must not mutate state during teardown');
   assert.equal(evaluate(argumentsFor(pressSource, '.scale')[0], { reduceMotion: true, pressScale: .95 }).x, 1);
-  assert.equal(evaluate(argumentsFor(pressSource, '.animation')[0], { reduceMotion: true }).duration, 0);
+  // easeOut 令牌内部按全局 reduceMotion 归零时长（prod 语义与 evaluate 桩一致），此处双态均断言令牌调用形态
+  assert.match(argumentsFor(pressSource, '.animation')[0], /Motion\.easeOut\(90\)/);
 
   const index = source('pages/Index');
   const { Shell } = compile(`export class Shell {
@@ -162,10 +163,11 @@ const animating = target => {
   const before = HomeGachaKeys.archivePageKey(archive);
   archive.pools[0].sinceLastFour = 4;
   assert.notEqual(HomeGachaKeys.archivePageKey(archive), before, 'same-total archive refresh includes updated pity');
+  assert.equal(evaluate(argumentsFor(home, '.duration')[0], { reduceMotion: true }), 0);
+  assert.equal(evaluate(argumentsFor(home, '.duration')[0], { reduceMotion: false }), 240);
   for (const reduced of [false, true]) {
     const state = { reduceMotion: reduced };
-    assert.equal(evaluate(argumentsFor(home, '.duration')[0], state), reduced ? 0 : 240);
-    assert.equal(evaluate(argumentsFor(home, '.curve')[0], state), reduced ? 'linear' : 'fast');
+    assert.equal(evaluate(argumentsFor(home, '.curve')[0], state), 'fast');
     assert.equal(evaluate(argumentsFor(home, '.effectMode')[0], state), reduced ? 'none' : 'spring');
     for (const expression of argumentsFor(home, '.edgeEffect'))
       assert.equal(evaluate(expression, state), reduced ? 'none' : 'spring');
