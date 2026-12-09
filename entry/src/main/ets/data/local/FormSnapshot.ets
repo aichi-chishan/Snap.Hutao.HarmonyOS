@@ -26,6 +26,8 @@ export class FormSnapshotEntry {
   refreshText: string = '--';
   resinRecoveryText: string = '--';
   tipText: string = '';
+  /** 卡面背景名片图（NameCardPic 文件名去扩展名）；空串走纯色卡面（对齐上游 TileBackground） */
+  nameCardPic: string = '';
   userId: number = 0;
   uid: string = '';
   epoch: number = -1;
@@ -41,6 +43,7 @@ export class FormSnapshotEntry {
     record['refreshText'] = this.refreshText;
     record['resinRecoveryText'] = this.resinRecoveryText;
     record['tipText'] = this.tipText;
+    record['nameCardPic'] = this.nameCardPic;
     return record;
   }
 }
@@ -51,7 +54,8 @@ export class FormSnapshot {
 
   static save(resin: string, maxResin: string, expeditionText: string,
     dailyText: string, homeCoinText: string, nickname: string, refreshMs: number,
-    resinRecoveryText: string, userId: number = 0, uid: string = '', epoch: number = -1): void {
+    resinRecoveryText: string, userId: number = 0, uid: string = '', epoch: number = -1,
+    nameCardPic: string = ''): void {
     const entry: FormSnapshotEntry = new FormSnapshotEntry();
     entry.nickname = nickname;
     entry.resin = resin;
@@ -62,6 +66,7 @@ export class FormSnapshot {
     entry.refreshText = FormSnapshot.formatTime(refreshMs);
     entry.resinRecoveryText = resinRecoveryText;
     entry.tipText = '';
+    entry.nameCardPic = nameCardPic;
     entry.userId = userId;
     entry.uid = uid;
     entry.epoch = epoch;
@@ -96,6 +101,7 @@ export class FormSnapshot {
     entry.refreshText = String(data['refreshText'] ?? '--');
     entry.resinRecoveryText = String(data['resinRecoveryText'] ?? '--');
     entry.tipText = String(data['tipText'] ?? '');
+    entry.nameCardPic = String(data['nameCardPic'] ?? '');
     entry.userId = ownerId;
     entry.uid = uid;
     entry.epoch = epoch;
@@ -115,6 +121,7 @@ export class FormSnapshot {
       row['refreshText'] = e.refreshText;
       row['resinRecoveryText'] = e.resinRecoveryText;
       row['tipText'] = e.tipText;
+      row['nameCardPic'] = e.nameCardPic;
       row['_ownerId'] = String(e.userId);
       row['_uid'] = e.uid;
       row['_epoch'] = String(e.epoch);
@@ -132,6 +139,7 @@ export class FormSnapshot {
     root['refreshText'] = primary.refreshText;
     root['resinRecoveryText'] = primary.resinRecoveryText;
     root['tipText'] = primary.tipText;
+    root['nameCardPic'] = primary.nameCardPic;
     root['_ownerId'] = String(primary.userId);
     root['_uid'] = primary.uid;
     root['_epoch'] = String(primary.epoch);
@@ -142,6 +150,7 @@ export class FormSnapshot {
     const defaults: Record<string, string> = {
       'nickname': '--', 'resin': '--', 'maxResin': '--', 'expeditionText': '暂无数据',
       'dailyText': '刷新后展示', 'homeCoinText': '--', 'refreshText': '--', 'resinRecoveryText': '--', 'tipText': tip,
+      'nameCardPic': '',
     };
     return defaults;
   }

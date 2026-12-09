@@ -45,6 +45,8 @@ struct DailyNoteCard {
   @Local entryCount: string = '1';
   /** 卡片尺寸枚举（'2'=2*2 / '3'=2*4），由提供方按 RunningFormInfo.dimension 注入 */
   @Local formDimension: string = '2';
+  /** 卡面背景名片图（NameCardPic 文件名去扩展名）；空串走纯色卡面 */
+  @Local nameCardPic: string = '';
   @Local entry1_nickname: string = '';
   @Local entry1_resin: string = '';
   @Local entry1_maxResin: string = '';
@@ -309,8 +311,25 @@ struct DailyNoteCard {
     .width('100%')
   }
 
+  /** 背景层：名片图全幅铺底 + 半透明遮罩保可读（键空/非法时不渲染，走纯色卡面） */
+  @Builder
+  backgroundLayer() {
+    if (this.nameCardPic.length > 0 && /^[A-Za-z0-9_-]+$/.test(this.nameCardPic)) {
+      Image($rawfile(`icons/NameCardPic/${this.nameCardPic}.png`))
+        .width('100%')
+        .height('100%')
+        .objectFit(ImageFit.Cover)
+      Column() {}
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('app.color.wallpaper_mask'))
+    }
+  }
+
   build() {
-    Column() {
+    Stack() {
+      this.backgroundLayer()
+      Column() {
       // 标题行（昵称已在主条目块内展示，此处只留标题与手动刷新）
       Row() {
         Text('树脂')
@@ -376,7 +395,14 @@ struct DailyNoteCard {
     .height('100%')
     .padding(10)
     .justifyContent(FlexAlign.SpaceBetween)
+    .borderRadius(16)
+    .clip(true)
+      }
+    }
+    .width('100%')
+    .height('100%')
     .backgroundColor($r('app.color.card_background'))
     .borderRadius(16)
+    .clip(true)
   }
 }

@@ -25,6 +25,7 @@ import { RiskVerifier } from '../data/network/RiskVerifier';
 import { RegionUtil, RetCodes } from '../common/Constants';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { Logger } from '../common/Logger';
+import { WikiMetaService } from './WikiMetaService';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult } from '../model/BackgroundTask';
 
 const TAG: string = 'DailyNoteService';
@@ -421,8 +422,11 @@ export class DailyNoteService {
       await BackgroundTaskRepo.init(AppContextProvider.getAppContext());
       const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
       if (!await guard.isActive()) { return; }
+      // 卡面背景：跟随该账号默认角色名片图（对齐上游 TileBackground）；无图/未命中走纯色
+      const role: UserGameRole | undefined = await UserRepo.getDefaultRole(userId);
+      const pic: string = role !== undefined ? (WikiMetaService.avatarOf(role.avatarId)?.nameCardPic ?? '') : '';
       FormSnapshot.save(`${note.currentResin}`, `${note.maxResin}`, expText, daily, homeCoin, nickname,
-        note.refreshTime, resinRecovery, userId, uid, epoch);
+        note.refreshTime, resinRecovery, userId, uid, epoch, pic);
       if (!await guard.isActive()) {
         const owner: FormSnapshotOwner = FormSnapshot.owner();
         if (owner.userId === userId && owner.uid === uid && owner.epoch === epoch) { FormSnapshot.clear(); }
@@ -488,6 +492,8 @@ export class DailyNoteService {
       for (const extra of others) {
         const record: Record<string, string> = extra.toRecord();
         for (const key of Object.keys(record)) {
+          // 全卡只一张背景（跟随主条目）：其余条目不输出背景键
+          if (key === 'nameCardPic') { continue; }
           data[`entry${slot}_${key}`] = record[key];
         }
         slot++;

@@ -100,6 +100,7 @@ function fixture() {
       },
       formBindingData: { createFormBindingData: data => ({ ...data }) },
     },
+    'service/WikiMetaService': { WikiMetaService: { avatarOf: () => undefined } },
     'common/AppContext': { AppContextProvider: { getAppContext: () => ({}) } },
     'common/Logger': { Logger: { info() {}, warn() {}, error() {} } },
     'data/prefs/PreferencesStore': { PreferencesStore: {
@@ -170,16 +171,17 @@ function fixture() {
       owner: () => ({ ...snapshot }),
       load: () => ({ ...snapshotData }),
       entries: () => snapshotEntries.map(entry => ({ ...entry })),
-      save(resin, _max, _expedition, _daily, _coin, _nickname, _time, _recovery, userId, uid, epoch) {
+      save(resin, _max, _expedition, _daily, _coin, _nickname, _time, _recovery, userId, uid, epoch, nameCardPic = '') {
         snapshot = { userId, uid, epoch };
         snapshotData = { resin };
         snapshotEntries = snapshotEntries.filter(entry => !(entry.userId === userId && entry.uid === uid));
         snapshotEntries.unshift({ userId, uid, epoch, nickname: _nickname, resin, maxResin: _max,
           expeditionText: _expedition, dailyText: _daily, homeCoinText: _coin,
-          refreshText: '', resinRecoveryText: _recovery, tipText: '',
+          refreshText: '', resinRecoveryText: _recovery, tipText: '', nameCardPic,
           toRecord() { return { nickname: this.nickname, resin: this.resin, maxResin: this.maxResin,
             expeditionText: this.expeditionText, dailyText: this.dailyText, homeCoinText: this.homeCoinText,
-            refreshText: this.refreshText, resinRecoveryText: this.resinRecoveryText, tipText: this.tipText }; } });
+            refreshText: this.refreshText, resinRecoveryText: this.resinRecoveryText, tipText: this.tipText,
+            nameCardPic: this.nameCardPic }; } });
         calls.snapshots.push(key(userId, uid));
       },
       clear() { snapshot = { userId: 0, uid: '', epoch: -1 }; snapshotData = {}; snapshotEntries = []; },
