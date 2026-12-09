@@ -74,12 +74,15 @@ export class RiskVerifyService {
    * RiskVerifier 已静态导入本服务，反向引用走动态导入断环（同 UserService 凭据清理做法）。
    */
   async submitPageChallenge(cookie: string, geetestChallenge: string, validate: string, path: string): Promise<string> {
-    const module = await import('../data/network/RiskVerifier');
-    const input = new module.GeetestValidateInput();
-    input.geetestChallenge = geetestChallenge;
-    input.geetestValidate = validate;
-    input.geetestSeccode = '';
-    return module.RiskVerifier.verifyXrpcChallenge(cookie, input, path);
+    // 动态导入在 ArkTS 类型系统为非 Thenable（await-thenable），经 Promise.then 间接断环调用
+    return Promise.resolve(undefined).then(async (): Promise<string> => {
+      const module = await import('../data/network/RiskVerifier');
+      const input = new module.GeetestValidateInput();
+      input.geetestChallenge = geetestChallenge;
+      input.geetestValidate = validate;
+      input.geetestSeccode = '';
+      return module.RiskVerifier.verifyXrpcChallenge(cookie, input, path);
+    });
   }
 
   /**
