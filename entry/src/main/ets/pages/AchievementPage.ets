@@ -637,7 +637,7 @@ export struct AchievementPage {
       this.viewButton(1)
       Text(this.isWide ? AchievementPage.completionText(this.stats) : `${this.stats.done}/${this.stats.total}`)
         .fontSize(this.isWide ? 14 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        .accessibilityText(`成就完成度 ${AchievementPage.completionText(this.stats)}`)
+        .constraintSize({ minWidth: 64 }).accessibilityText(`成就完成度 ${AchievementPage.completionText(this.stats)}`)
       if (this.isWide && this.currentArchiveId >= 0) { this.searchBox() }
     }.width('100%')
   }
@@ -668,10 +668,31 @@ export struct AchievementPage {
 
   @Builder
   viewButton(slot: number) {
-    Button(slot === 0 ? '列表' : '网格', { type: ButtonType.Normal })
+    // 对齐 Windows LayoutSwitch：图标段无文字（图自己画：列表三横线 / 网格四方块），
+    // 文案只留 accessibilityText——固定宽文字钮会把两字压成省略号。
+    Button({ type: ButtonType.Normal }) {
+      if (slot === 0) {
+        Column({ space: 3 }) {
+          Row() {}.width(14).height(2).backgroundColor(this.gridMode ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
+          Row() {}.width(14).height(2).backgroundColor(this.gridMode ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
+          Row() {}.width(14).height(2).backgroundColor(this.gridMode ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
+        }.width(14).alignItems(HorizontalAlign.Start)
+      } else {
+        Column({ space: 3 }) {
+          Row({ space: 3 }) {
+            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
+            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
+          }
+          Row({ space: 3 }) {
+            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
+            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
+          }
+        }
+      }
+    }
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.gridMode === (slot === 1)))
-      .width(44).height(44).fontSize(12).accessibilityText(slot === 0 ? '成就列表视图' : '成就分类网格视图')
-      .hoverEffect(HoverEffect.Highlight).onClick(() => { this.gridMode = slot === 1; })
+      .width(44).height(44).accessibilityText(slot === 0 ? '成就列表视图' : '成就分类网格视图')
+      .hoverEffect(HoverEffect.Highlight).accessibilityLevel('yes').onClick(() => { this.gridMode = slot === 1; })
   }
 
   @Builder
@@ -863,9 +884,11 @@ export struct AchievementPage {
   @Builder
   achievementRow(row: AchievementRow) {
     Row({ space: 8 }) {
+      // 完成标记：对齐 Windows 20px 小盒——系统小圆标 + 24 下限（便于点按），
+      // 不再显式放大到 44 占整行高；左距拉开与文本列的呼吸位
       Checkbox({ name: `achievement_${row.entry.id}` })
-        .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-        .select(row.completed).width(44).height(44).enabled(!this.busy)
+        .select(row.completed).enabled(!this.busy)
+        .constraintSize({ minWidth: 24, minHeight: 24 }).margin({ left: 8, right: 4 })
         .accessibilityText(row.entry.name)
         .hoverEffect(HoverEffect.Highlight).onChange((done: boolean) => this.setCompletion(row, done))
       Column({ space: 4 }) {

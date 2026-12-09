@@ -16,6 +16,7 @@ struct LoginPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
+  @StorageProp('windowWidthVp') windowWidthVp: number = 0;
   @State vm: LoginViewModel = new LoginViewModel();
   private controller: webview.WebviewController = new webview.WebviewController();
   private pageVisible: boolean = false;
@@ -104,16 +105,19 @@ struct LoginPage {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 2000 });
   }
 
+  /** 标题行：窗口模式「登录」居中 + 右上「关闭」；整页模式保留左上返回图标 */
   @Builder
   headerBar() {
     Row() {
-      NavIcon({ name: 'Close', iconSize: 20, symbolColor: $r('app.color.text_secondary') })
-        .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText('关闭登录页')
-        .accessibilityLevel('yes')
-        .onClick(() => {
-          this.close();
-        })
+      if (!this.isWindowMode()) {
+        NavIcon({ name: 'Close', iconSize: 20, symbolColor: $r('app.color.text_secondary') })
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText('关闭登录页')
+          .accessibilityLevel('yes')
+          .onClick(() => {
+            this.close();
+          })
+      }
       Blank()
       Text($r('app.string.page_title_login'))
         .fontSize($r('app.float.subtitle_font_size'))
@@ -130,7 +134,12 @@ struct LoginPage {
         })
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: this.topAvoidVp + 8, bottom: 8 })
+    .padding({ left: 16, right: 16, top: this.isWindowMode() ? 8 : this.topAvoidVp + 8, bottom: 8 })
+  }
+
+  /** 窗口宽 ≥720 时收成二级小窗口（壳层 720 阈值同口径）；窄屏整页 */
+  private isWindowMode(): boolean {
+    return this.windowWidthVp >= 720;
   }
 
   /** 品牌区（对齐 Windows 启动器登录入口的观感：居中 Logo + 标题 + 副标） */
@@ -155,7 +164,7 @@ struct LoginPage {
     .padding({ top: 18, bottom: 14 })
   }
 
-  /** 登录方式分段器（对齐 Windows 对话框式登录入口的页签形态） */
+  /** 登录方式分段器（对齐 Windows 登录小窗的页签形态：全宽胶囊条，选中段下方下划线贯穿） */
   @Builder
   modeTabs() {
     Row() {
@@ -166,9 +175,9 @@ struct LoginPage {
     }
     .width('100%')
     .justifyContent(FlexAlign.SpaceAround)
-    .padding({ top: 8, bottom: 8 })
+    .padding({ top: 6, bottom: 6 })
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-    .borderRadius(12)
+    .borderRadius(24)
     .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
@@ -179,18 +188,19 @@ struct LoginPage {
         .fontSize(13)
         .fontWeight(this.vm.mode === target ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.vm.mode === target ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
+        .maxLines(1)
       if (this.vm.mode === target) {
         Divider()
           .color($r('app.color.app_primary'))
           .strokeWidth(2)
-          .width('60%')
+          .width('100%')
           .margin({ top: 4 })
       } else {
         Blank()
           .height(6)
       }
     }
-    .padding({ left: 6, right: 6 })
+    .padding({ left: 8, right: 8 })
     .hoverEffect(HoverEffect.Highlight)
     .enabled(!this.vm.busy)
     .accessibilityText(`切换到${label}`)
@@ -347,57 +357,108 @@ struct LoginPage {
     .width('100%')
   }
 
+  /** 登录内容列（品牌头 + 页签条 + 状态/凭据说明）；窗口模式与整页模式共用 */
+  @Builder
+  loginColumn() {
+    Column({ space: 12 }) {
+      this.brandHeader()
+      this.modeTabs()
+
+      // 内容卡：各登录方式共享同一张卡片容器（对齐 Windows ContentDialog 卡面）
+      Column({ space: 10 }) {
+        if (this.vm.mode === LoginMode.Web) {
+          this.webPanel('320')
+        } else if (this.vm.mode === LoginMode.Qr) {
+          this.qrPanel()
+        } else if (this.vm.mode === LoginMode.MobileCaptcha) {
+          this.captchaPanel()
+        } else {
+          this.manualPanel()
+        }
+      }
+      .width('100%')
+      .padding({ left: 4, right: 4, top: 4, bottom: 14 })
+      .borderRadius($r('app.float.card_radius'))
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+      .border({ width: 1, color: $r('app.color.card_stroke') })
+
+      if (this.vm.statusText.length > 0) {
+        Text(this.vm.statusText)
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+          .padding({ left: 16, right: 16 })
+      }
+      Text('凭据仅保存在本机设备，不会上传到任何第三方服务器')
+        .fontSize(11)
+        .fontColor($r('app.color.text_secondary'))
+        .padding({ bottom: 16 })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  /** 二级小窗口体：标题行 + 内容列同框，限宽居中；超高时窗口内滚动 */
+  @Builder
+  windowBody() {
+    Column() {
+      this.headerBar()
+      Scroll() {
+        Column({ space: 0 }) {
+          this.loginColumn()
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 12 })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Auto)
+    }
+    .width('100%')
+    .constraintSize({ maxWidth: 460 })
+    .constraintSize({ maxHeight: '92%' })
+    .borderRadius(16)
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    .border({ width: 1, color: $r('app.color.card_stroke') })
+  }
+
   build() {
     Stack() {
       PageBackdrop({ embedMode: false })
-      Column() {
-        this.headerBar()
-        Scroll() {
-          Column({ space: 12 }) {
-            this.brandHeader()
-            this.modeTabs()
-
-            // 内容卡：各登录方式共享同一张卡片容器（对齐 Windows ContentDialog 卡面）
-            Column({ space: 10 }) {
-              if (this.vm.mode === LoginMode.Web) {
-                this.webPanel('320')
-              } else if (this.vm.mode === LoginMode.Qr) {
-                this.qrPanel()
-              } else if (this.vm.mode === LoginMode.MobileCaptcha) {
-                this.captchaPanel()
-              } else {
-                this.manualPanel()
-              }
-            }
-            .width('100%')
-            .padding({ left: 4, right: 4, top: 4, bottom: 14 })
-            .borderRadius($r('app.float.card_radius'))
-            .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-            .border({ width: 1, color: $r('app.color.card_stroke') })
-
-            if (this.vm.statusText.length > 0) {
-              Text(this.vm.statusText)
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-                .padding({ left: 16, right: 16 })
-            }
-            Text('凭据仅保存在本机设备，不会上传到任何第三方服务器')
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .padding({ bottom: 16 })
-          }
+      if (this.isWindowMode()) {
+        // 二级小窗口：半透明遮罩垫底（点击遮罩关闭），窗口居中限宽
+        Column() {}
           .width('100%')
-          .constraintSize({ maxWidth: 480 })
-          .alignItems(HorizontalAlign.Center)
-          .padding({ left: 16, right: 16 })
+          .height('100%')
+          .backgroundColor($r('app.color.overlay_scrim'))
+          .onClick(() => { this.close(); })
+        Column() {
+          this.windowBody()
         }
         .width('100%')
-        .align(Alignment.Top)
-        .layoutWeight(1)
-        .scrollBar(BarState.Auto)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .padding(16)
+      } else {
+        Column() {
+          this.headerBar()
+          Scroll() {
+            Column({ space: 12 }) {
+              this.loginColumn()
+            }
+            .width('100%')
+            .constraintSize({ maxWidth: 480 })
+            .alignItems(HorizontalAlign.Center)
+            .padding({ left: 16, right: 16, top: 12 })
+          }
+          .width('100%')
+          .align(Alignment.Top)
+          .layoutWeight(1)
+          .scrollBar(BarState.Auto)
+        }
+        .width('100%')
+        .height('100%')
       }
-      .width('100%')
-      .height('100%')
     }
     .width('100%')
     .height('100%')

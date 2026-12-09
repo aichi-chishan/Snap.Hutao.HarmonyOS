@@ -177,6 +177,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.match(source,/\.onAreaChange\([\s\S]*?this\.onContentAreaChange\(Number\(area\.width\)\)/);
     assert.match(source,/\.onClick\(\(\) => this\.openCategory\(entry\.category\.id\)\)/);
     assert.match(source,/Checkbox\([\s\S]*?\.onChange\(\(done: boolean\) => this\.setCompletion\(row, done\)\)/);
+    assert.doesNotMatch(source,/slot === 0 \? '列表' : '网格'/);assert.doesNotMatch(source,/\.select\(row\.completed\)\.width\(44\)/);
     assert.match(source,/MetaIcon\(\{ category: 'AchievementIcon'/);assert.match(source,/MetaIcon\(\{ category: 'ItemIcon', name: 'UI_ItemIcon_201'/);
     assert.doesNotMatch(source,/#[0-9A-Fa-f]{6,8}\b/);assert.doesNotMatch(source,/this\.statsCard\(\)|PageHeader\(/);
   });

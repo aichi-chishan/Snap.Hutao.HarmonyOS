@@ -781,22 +781,37 @@ export struct GachaLogPage {
    * 两个栏位在 Row 内平分宽度，垫数栏按内容确定高度。
    */
   // @Builder 内禁局部变量声明（ArkTS）：数值经私有方法在渲染期直读，不得先取 const 再用
+  // 对齐 Windows CardProgressBar：轨道 32 高、填充与外框同值 4 圆角（小曲率矩形），
+  // 填充自绘平铺（不用 Progress 直角端头），数值置于右半区居中。
   @Builder
   guaranteeBar(gachaType: number, slot: number) {
     if (this.guaranteeBarVisible(gachaType, slot)) {
       Stack({ alignContent: Alignment.Center }) {
-        Progress({ value: Math.min(this.sinceOfType(gachaType, slot), this.guaranteeOfType(gachaType, slot)), total: this.guaranteeOfType(gachaType, slot), type: ProgressType.Linear })
-          .width('100%').height(32).color(this.guaranteeColorOf(slot)).opacity(0.2).style({ strokeWidth: 32 })
+        Row() {
+          Blank()
+            .width(`${this.guaranteeFillPercent(gachaType, slot)}%`).height('100%')
+            .backgroundColor(this.guaranteeColorOf(slot)).opacity(0.2)
+            .borderRadius(4)
+        }.width('100%').height('100%')
         Row({ space: 4 }) {
           Text(this.guaranteeLabelOf(slot)).fontSize(11).fontColor(this.guaranteeColorOf(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-          Text(`${this.sinceOfType(gachaType, slot)}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.guaranteeColorOf(slot)).maxLines(1)
+          Row() {
+            Text(`${this.sinceOfType(gachaType, slot)}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.guaranteeColorOf(slot)).maxLines(1)
+          }.layoutWeight(1).justifyContent(FlexAlign.Center)
         }.width('100%').padding({ left: 7, right: 7 }).alignItems(VerticalAlign.Center)
       }
       .layoutWeight(1).height(32).borderRadius(4).clip(true)
       .border({ width: 1, color: $r('app.color.card_stroke') })
       .accessibilityText(this.guaranteeLabelOf(slot)).accessibilityDescription(this.guaranteeDescOfType(gachaType, slot))
     }
+  }
+
+  /** 填充占比（百分比，夹取 0..100；保底阈值为 0 时回退 0） */
+  private guaranteeFillPercent(gachaType: number, slot: number): number {
+    const total: number = this.guaranteeOfType(gachaType, slot);
+    if (total <= 0) { return 0; }
+    const value: number = Math.min(this.sinceOfType(gachaType, slot), total);
+    return Math.max(0, Math.min(100, value * 100 / total));
   }
 
   private cardOfType(gachaType: number): PoolCardData | undefined {
