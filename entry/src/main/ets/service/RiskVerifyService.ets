@@ -49,7 +49,11 @@ class GeetestValidateInputShape {
 }
 
 class RiskVerifierModule {
-  verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string> {
+  RiskVerifier: RiskVerifierShape = RiskVerifierShape;
+}
+
+class RiskVerifierShape {
+  static verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string> {
     return Promise.resolve('');
   }
 }
@@ -91,7 +95,7 @@ export class RiskVerifyService {
     // 导入为同步加载（无 await），lint 只认 Promise 链
     return Promise.resolve(undefined).then((): Promise<string> => {
       const module = import('../data/network/RiskVerifier');
-      return module.then((loaded: RiskVerifierModule): Promise<string> => {
+      return module.then((loaded): Promise<string> => {
         const input: GeetestValidateInputShape = new GeetestValidateInputShape();
         input.geetestChallenge = geetestChallenge;
         input.geetestValidate = validate;
