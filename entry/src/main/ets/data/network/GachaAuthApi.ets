@@ -26,13 +26,14 @@ export class GachaAuthApi {
     return HoyolabClient.genAuthKey(JSON.stringify(body), cookie);
   }
 
-  /** 从 genAuthKey 响应 data 解析 authkey 信息 */
+  /** 从 genAuthKey 响应 data 解析 authkey 信息（lang 强制 zh-cn，对齐 Windows 覆盖语义） */
   static parseAuthInfo(data: Object): GachaAuthInfo {
     const info: GachaAuthInfo = new GachaAuthInfo();
     const obj = data as Record<string, Object>;
     info.authkey = String(obj['authkey'] ?? '');
     info.authkeyVer = String(obj['authkey_ver'] ?? '1');
     info.signType = String(obj['sign_type'] ?? '2');
+    info.lang = 'zh-cn';
     return info;
   }
 
@@ -83,11 +84,15 @@ export class GachaAuthApi {
     if (authkey.length === 0) {
       return undefined;
     }
+    // 对齐 Windows GachaLogQueryManualInputProvider：手输链接必须带 auth_appid=webview_gacha
+    if ((q['auth_appid'] ?? '').length > 0 && q['auth_appid'] !== AppConstants.GACHA_AUTH_APPID) {
+      return undefined;
+    }
     const info: GachaAuthInfo = new GachaAuthInfo();
     info.authkey = authkey;
     info.authkeyVer = q['authkey_ver'] ?? '1';
     info.signType = q['sign_type'] ?? '2';
-    info.lang = q['lang'] ?? 'zh-cn';
+    info.lang = 'zh-cn';
     info.isOversea = match[1].toLowerCase().indexOf('hoyoverse.com') >= 0
       || (q['region'] ?? '').startsWith('os_');
     return info;

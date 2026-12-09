@@ -137,6 +137,8 @@ export class GachaLogService {
         const fresh: GachaItem[] = [];
         const fetchedRecords: Map<string, GachaItem> = new Map<string, GachaItem>();
         let endId: string = '0';
+        // 本池是否已成功取到至少一条记录（用于区分正常尾页空与首页即空）
+        let poolFetchedAny: boolean = false;
         progress.currentPoolName = poolName;
         for (let page: number = 0; page < 999; page++) {
           if (this.cancelRequested) {
@@ -159,8 +161,14 @@ export class GachaLogService {
             break;
           }
           if (items.length === 0) {
+            // 空页可能是合法空池（新号/从未抽过的池），不中断后续池；仅首页即空时告警，
+            // 最终全程 0 拉取时在汇总文案中明确提示可能的鉴权问题（不再静默报“完成”）
+            if (page === 0 && !poolFetchedAny) {
+              Logger.warn(TAG, `wish empty first page pool=${gachaType} lang=${authInfo.lang}`);
+            }
             break;
           }
+          poolFetchedAny = true;
           // 响应UID是唯一归档依据。手工URL不借用已登录账号UID。
           const pageUid: string = items[0].uid;
           if (!/^[1-9][0-9]{8,9}$/.test(pageUid)
@@ -196,8 +204,9 @@ export class GachaLogService {
               const stored: GachaItem | undefined = existingRecords.get(key);
               if (stored !== undefined) {
                 GachaItem.mergeRecord(stored, item, `UID ${pageUid}`);
-                outcome.duplicates++;
               }
+              // 库外旧记录（水位外）同样计入跳过数，避免 0 新增静默成功不可见
+              outcome.duplicates++;
               continue;
             }
             item.archiveId = archive.id;
@@ -260,12 +269,25 @@ export class GachaLogService {
     if (archive !== undefined) {
       await GachaRepo.selectArchive(archive.id);
     }
+    let totalDuplicates: number = 0;
+    for (const outcome of progress.pools) {
+      totalDuplicates += outcome.duplicates;
+    }
     const result: RefreshResult = new RefreshResult();
     result.uid = actualUid;
     result.ok = failure.length === 0;
     result.fetchedCount = totalInserted;
-    result.message = failure.length > 0 ? `已保存 ${totalInserted} 条记录；${failure}`
-      : `刷新完成：写入 ${totalInserted} 条记录`;
+    if (failure.length > 0) {
+      result.message = `已保存 ${totalInserted} 条记录；${failure}`;
+    } else if (totalInserted === 0 && totalDuplicates > 0) {
+      result.message = `刷新完成：写入 0 条，跳过 ${totalDuplicates} 条已有记录（已是最新；若刚在游戏内祈愿请确认链接为最新后重试，或切换全量刷新）`;
+    } else if (totalInserted === 0) {
+      result.message = '刷新完成：写入 0 条记录（接口未返回新数据，请确认祈愿链接/authkey 后重试）';
+    } else if (totalDuplicates > 0) {
+      result.message = `刷新完成：写入 ${totalInserted} 条记录，跳过 ${totalDuplicates} 条已有记录`;
+    } else {
+      result.message = `刷新完成：写入 ${totalInserted} 条记录`;
+    }
     progress.running = false;
     progress.done = result.ok;
     progress.error = failure;
