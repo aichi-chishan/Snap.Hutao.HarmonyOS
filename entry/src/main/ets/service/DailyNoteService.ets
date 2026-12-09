@@ -424,7 +424,7 @@ export class DailyNoteService {
       if (!await guard.isActive()) { return; }
       // 卡面背景：跟随该账号默认角色名片图（对齐上游 TileBackground）；无图/未命中走纯色
       const role: UserGameRole | undefined = await UserRepo.getDefaultRole(userId);
-      const pic: string = role !== undefined ? (WikiMetaService.avatarOf(role.avatarId)?.nameCardPic ?? '') : '';
+      const pic: string = role !== undefined ? WikiMetaService.nameCardPicOf(role.nickname) : '';
       FormSnapshot.save(`${note.currentResin}`, `${note.maxResin}`, expText, daily, homeCoin, nickname,
         note.refreshTime, resinRecovery, userId, uid, epoch, pic);
       if (!await guard.isActive()) {

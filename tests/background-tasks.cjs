@@ -148,7 +148,7 @@ for (const [name, value] of [
     isEnabled: () => allowNotifications, publish: async (title, text, id) => { notificationCalls.push({ title, text, id }); },
   } }],
   ['@kit.ArkTS', { util: {} }],
-  ['service/WikiMetaService', { WikiMetaService: { avatarOf: () => undefined } }],
+  ['service/WikiMetaService', { WikiMetaService: { avatarOf: () => undefined, nameCardPicOf: () => '' } }],
   ['data/local/FormSnapshot', { FormSnapshot: {} }],
   ['data/network/DailyNoteWebhookClient', { DailyNoteWebhookClient: { send: async (...args) => { webhookCalls.push(args); } } }],
   ['data/network/RiskVerifier', { RiskVerifier: { tryResolveRisk() { uiCalls++; } } }],

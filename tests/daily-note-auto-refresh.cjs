@@ -100,7 +100,7 @@ function fixture() {
       },
       formBindingData: { createFormBindingData: data => ({ ...data }) },
     },
-    'service/WikiMetaService': { WikiMetaService: { avatarOf: () => undefined } },
+    'service/WikiMetaService': { WikiMetaService: { avatarOf: () => undefined, nameCardPicOf: () => '' } },
     'common/AppContext': { AppContextProvider: { getAppContext: () => ({}) } },
     'common/Logger': { Logger: { info() {}, warn() {}, error() {} } },
     'data/prefs/PreferencesStore': { PreferencesStore: {
