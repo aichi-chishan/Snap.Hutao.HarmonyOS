@@ -1145,6 +1145,18 @@
       "value": "명함"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "유적"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "원래 요리"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "요리"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "특수 요리"
     },

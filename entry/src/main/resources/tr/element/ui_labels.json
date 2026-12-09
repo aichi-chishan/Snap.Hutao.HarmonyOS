@@ -1145,6 +1145,18 @@
       "value": "İsim Kartı"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "Yankılanan İzler"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "Orijinal Yemek"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "Yemek"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "Özel Yemek"
     },

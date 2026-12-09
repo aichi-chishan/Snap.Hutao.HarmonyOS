@@ -68,6 +68,17 @@ export class WikiAvatarMeta {
   body: number = 0;
   /** 服装（默认款在前；默认款无 frontIcon，用默认立绘呈现） */
   costumes: AvatarCostumeMeta[] = [];
+  /** 游迹（绘想游迹；无游迹的角色为 null，对齐上游 Avatar.TraceEffect 可空） */
+  traceEffect: TraceEffectMeta | null = null;
+}
+
+/** 绘想游迹（对齐 Snap.Metadata Avatar.TraceEffect：Id/Name/Description/Icon） */
+export class TraceEffectMeta {
+  id: number = 0;
+  name: string = '';
+  description: string = '';
+  /** 图标名（TraceEffectIcon 类目，如 UI_TraceEffectIcon_Ayaka）；旧元数据缺省为空 */
+  icon: string = '';
 }
 
 /** 角色服装（对齐 Snap.Metadata Avatar.Costumes） */
@@ -128,6 +139,10 @@ export class MetaMaterial {
   canonicalName: string = '';
   i: string = '';
   r: number = 0;
+  /** 食物描述（仅料理条目回填；对齐上游 Material.Description） */
+  d: string = '';
+  /** 食用效果（仅料理条目回填；对齐上游 Material.EffectDescription） */
+  e: string = '';
 }
 
 /** 名片条目（对齐 Snap.Metadata Namecard；Picture 与 avatar_meta.nameCardPic 同名） */
@@ -296,6 +311,15 @@ export class WikiMetaService {
           a.cultivationItems.push(Number(it));
         }
         a.cook = (o['cook'] as Record<string, number>) ?? null;
+        const te = o['traceEffect'] as Record<string, Object> | undefined;
+        if (te !== undefined && te !== null) {
+          const tm: TraceEffectMeta = new TraceEffectMeta();
+          tm.id = Number(te['id'] ?? 0);
+          tm.name = String(te['name'] ?? '');
+          tm.description = WikiMetaService.cleanText(String(te['description'] ?? ''));
+          tm.icon = String(te['icon'] ?? '');
+          a.traceEffect = tm;
+        }
         a.fetters = WikiMetaService.readTexts(o['fetters']);
         a.stories = WikiMetaService.readTexts(o['stories']);
         a.body = Number(o['body'] ?? 0);
@@ -560,6 +584,8 @@ export class WikiMetaService {
         m.canonicalName = String(o['canonicalName'] ?? m.n);
         m.i = String(o['i'] ?? '');
         m.r = Number(o['r'] ?? 0);
+        m.d = WikiMetaService.cleanText(String(o['d'] ?? ''));
+        m.e = WikiMetaService.cleanText(String(o['e'] ?? ''));
         map.set(Number(key), m);
       }
       cache.materials = map;

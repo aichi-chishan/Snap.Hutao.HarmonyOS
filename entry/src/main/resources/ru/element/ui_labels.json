@@ -1145,6 +1145,18 @@
       "value": "Визитка"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "Представленные эхо"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "Оригинальное блюдо"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "Кулинария"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "Особое блюдо"
     },

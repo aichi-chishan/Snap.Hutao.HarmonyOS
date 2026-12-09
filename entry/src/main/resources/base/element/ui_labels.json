@@ -1177,6 +1177,18 @@
       "value": "名片"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "游迹"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "原料理"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "料理"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "特殊料理"
     },

@@ -814,6 +814,18 @@ export struct WikiAvatarPage {
     return m !== undefined ? m.n : `${id}`;
   }
 
+  /** 料理食物描述（上游 Material.Description；仅 local/zh 回填，非 zh 显示空） */
+  matDesc(id: number): string {
+    const m: MetaMaterial | undefined = this.materials.get(id);
+    return m !== undefined ? m.d : '';
+  }
+
+  /** 料理食用效果（上游 Material.EffectDescription） */
+  matEffect(id: number): string {
+    const m: MetaMaterial | undefined = this.materials.get(id);
+    return m !== undefined ? m.e : '';
+  }
+
   matIcon(id: number): string {
     const m: MetaMaterial | undefined = this.materials.get(id);
     return m !== undefined ? m.i : '';
@@ -1063,6 +1075,7 @@ export struct WikiAvatarPage {
           if (this.current!.cook !== null) {
             this.cookCard()
           }
+          this.traceEffectCard()
           this.splashCard()
           this.textsCard('语音', 'fetters')
           this.textsCard('故事', 'stories')
@@ -1456,36 +1469,114 @@ export struct WikiAvatarPage {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
-  /** 料理卡（无参：读 @State current） */
+  /** 特殊料理竖卡（图标+名称，宽 80 上游口径；名称单行省略） */
+  @Builder
+  cookFoodCell(foodId: number) {
+    Column({ space: 4 }) {
+      MetaIcon({ category: 'ItemIcon', name: this.matIcon(foodId), iconSize: 44 })
+      Text(this.matName(foodId))
+        .fontSize(11)
+        .fontColor($r('app.color.text_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width(80)
+        .textAlign(TextAlign.Center)
+    }
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  /** 料理卡（对齐 Windows WikiAvatarPage 料理 Expander：特殊料理/原料理双竖卡 + 描述/效果列） */
   @Builder
   cookCard() {
     Column({ space: 8 }) {
-      Text($r('app.string.ui_wi_ki_avatar_special_food_title'))
+      Text($r('app.string.ui_wi_ki_avatar_food_header'))
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
         .width('100%')
       if (this.current !== undefined && this.current.cook !== null) {
-        Row({ space: 10 }) {
-          MetaIcon({ category: 'ItemIcon', name: this.matIcon(Number(this.current.cook!['item'])), iconSize: 36 })
-          Column({ space: 2 }) {
-            Text(this.matName(Number(this.current.cook!['item'])))
-              .fontSize(13)
-              .fontColor($r('app.color.text_primary'))
-            Text(`基于 ${this.matName(Number(this.current.cook!['origin']))} 制作`)
-              .fontSize(11)
+        Row({ space: 16 }) {
+          Column({ space: 6 }) {
+            Text($r('app.string.ui_wi_ki_avatar_special_food_title'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            this.cookFoodCell(Number(this.current.cook!['item']))
+          }
+          .alignItems(HorizontalAlign.Start)
+          Column({ space: 6 }) {
+            Text($r('app.string.ui_wi_ki_avatar_original_food_title'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            this.cookFoodCell(Number(this.current.cook!['origin']))
+          }
+          .alignItems(HorizontalAlign.Start)
+          Column({ space: 4 }) {
+            if (this.matDesc(Number(this.current.cook!['item'])).length > 0) {
+              Text(this.matDesc(Number(this.current.cook!['item'])))
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
+            }
+            if (this.matEffect(Number(this.current.cook!['item'])).length > 0) {
+              Text(this.matEffect(Number(this.current.cook!['item'])))
+                .fontSize(12)
+                .fontColor($r('app.color.text_primary'))
+                .width('100%')
+            }
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
         }
         .width('100%')
+        .alignItems(VerticalAlign.Top)
       }
     }
     .width('100%')
     .padding(14)
     .borderRadius($r('app.float.card_radius'))
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+  }
+
+  /** 游迹卡（对齐 Windows WikiAvatarPage 游迹 Expander：图标 + 名称 + 描述；无游迹不渲染整卡） */
+  @Builder
+  traceEffectCard() {
+    if (this.current !== undefined && this.current.traceEffect !== null) {
+      Column({ space: 8 }) {
+        Text($r('app.string.ui_wi_ki_avatar_trace_effect_header'))
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+          .width('100%')
+        Row({ space: 16 }) {
+          MetaIcon({ category: 'TraceEffectIcon', name: this.current.traceEffect!.icon, iconSize: 56 })
+          Column({ space: 4 }) {
+            Text(this.current.traceEffect!.name)
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+              .width('100%')
+            if (this.current.traceEffect!.description.length > 0) {
+              Text(this.current.traceEffect!.description)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Top)
+      }
+      .width('100%')
+      .padding(14)
+      .borderRadius($r('app.float.card_radius'))
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    }
   }
 
   /** 语音/故事卡（kind：'fetters'|'stories'；直接读 @State current，切换角色自动刷新） */

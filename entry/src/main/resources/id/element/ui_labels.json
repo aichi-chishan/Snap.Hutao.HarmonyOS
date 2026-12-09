@@ -1145,6 +1145,18 @@
       "value": "Name Card"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "Echo yang Dibayangkan"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "Masakan Original"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "Masakan"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "Masakan Spesial"
     },

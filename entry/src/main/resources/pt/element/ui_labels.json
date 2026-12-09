@@ -1145,6 +1145,18 @@
       "value": "Cartão de visita"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "Ecos Imaginados"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "Alimento"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "Comida"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "Alimento especial"
     },

@@ -1145,6 +1145,18 @@
       "value": "Danh thiếp"
     },
     {
+      "name": "ui_wi_ki_avatar_trace_effect_header",
+      "value": "Dấu vết du lịch"
+    },
+    {
+      "name": "ui_wi_ki_avatar_original_food_title",
+      "value": "Món ăn gốc"
+    },
+    {
+      "name": "ui_wi_ki_avatar_food_header",
+      "value": "Món ăn"
+    },
+    {
       "name": "ui_wi_ki_avatar_special_food_title",
       "value": "Món ăn đặc biệt"
     },
