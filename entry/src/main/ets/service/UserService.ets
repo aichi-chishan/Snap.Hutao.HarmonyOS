@@ -28,6 +28,18 @@ class ExchangeTokenResult {
   accountId: string = '';
 }
 
+/** 交换请求体（对齐 PassportTokenExchange.SerializeBody 入参，src_token 恒 token_type=1） */
+class ExchangeRequestBody {
+  dst_token_type: number = 0;
+  src_token: ExchangeSrcToken = new ExchangeSrcToken();
+  mid: string = '';
+}
+
+class ExchangeSrcToken {
+  token: string = '';
+  token_type: number = 1;
+}
+
 class SelectedTokenCompletion {
   readonly owner: User;
   readonly revision: number;
@@ -780,11 +792,12 @@ export class UserService {
 
   /** 交换请求体转义序列化（对齐 PassportTokenExchange.SerializeBody：<>&=' 转义后签名） */
   private static serializeExchangeBody(dstKind: number, sToken: string, mid: string): string {
-    const raw: string = JSON.stringify({
-      dst_token_type: dstKind,
-      src_token: { token: sToken, token_type: 1 },
-      mid: mid,
-    });
+    const body: ExchangeRequestBody = new ExchangeRequestBody();
+    body.dst_token_type = dstKind;
+    body.src_token.token = sToken;
+    body.src_token.token_type = 1;
+    body.mid = mid;
+    const raw: string = JSON.stringify(body);
     return raw.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
       .replace(/=/g, '\\u003d').replace(/'/g, '\\u0027');
   }

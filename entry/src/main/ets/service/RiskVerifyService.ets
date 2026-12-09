@@ -41,6 +41,20 @@ export class GeetestSolveResult {
 
 type ValidateCallback = (validate: string) => void;
 
+/** 动态导入 RiskVerifier 的窄接口（断环：RiskVerifier 反向静态引用本服务） */
+interface RiskVerifierModule {
+  GeetestValidateInput: new () => GeetestValidateInputShape;
+  RiskVerifier: {
+    verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string>;
+  };
+}
+
+interface GeetestValidateInputShape {
+  geetestChallenge: string;
+  geetestValidate: string;
+  geetestSeccode: string;
+}
+
 export class RiskVerifyService {
   private static instance: RiskVerifyService = new RiskVerifyService();
   static getInstance(): RiskVerifyService {
@@ -73,15 +87,18 @@ export class RiskVerifyService {
    * 页面不直连 RiskVerifier 网络层，统一经此方法；失败返回 ''。
    * RiskVerifier 已静态导入本服务，反向引用走动态导入断环（同 UserService 凭据清理做法）。
    */
-  async submitPageChallenge(cookie: string, geetestChallenge: string, validate: string, path: string): Promise<string> {
-    // 动态导入在 ArkTS 类型系统为非 Thenable（await-thenable），经 Promise.then 间接断环调用
-    return Promise.resolve(undefined).then(async (): Promise<string> => {
-      const module = await import('../data/network/RiskVerifier');
-      const input = new module.GeetestValidateInput();
-      input.geetestChallenge = geetestChallenge;
-      input.geetestValidate = validate;
-      input.geetestSeccode = '';
-      return module.RiskVerifier.verifyXrpcChallenge(cookie, input, path);
+  submitPageChallenge(cookie: string, geetestChallenge: string, validate: string, path: string): Promise<string> {
+    // 动态导入在 ArkTS 类型系统为非 Thenable（await-thenable），经 Promise.then 间接断环调用；
+    // 导入为同步加载（无 await），lint 只认 Promise 链
+    return Promise.resolve(undefined).then((): Promise<string> => {
+      const module = import('../data/network/RiskVerifier') as unknown as Promise<RiskVerifierModule>;
+      return module.then((loaded: RiskVerifierModule): Promise<string> => {
+        const input = new loaded.GeetestValidateInput();
+        input.geetestChallenge = geetestChallenge;
+        input.geetestValidate = validate;
+        input.geetestSeccode = '';
+        return loaded.RiskVerifier.verifyXrpcChallenge(cookie, input, path);
+      });
     });
   }
 
