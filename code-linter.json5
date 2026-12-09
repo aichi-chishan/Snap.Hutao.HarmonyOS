@@ -13,7 +13,8 @@
   ],
   "ruleSet": [
     "plugin:@performance/recommended",
-    "plugin:@typescript-eslint/recommended"
+    "plugin:@typescript-eslint/recommended",
+    "plugin:@security/recommended"
   ],
   "rules": {
     // CLT 6.0.240 crashes on class-field initializers in this matcher.
