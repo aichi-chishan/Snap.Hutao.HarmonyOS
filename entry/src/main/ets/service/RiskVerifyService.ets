@@ -49,12 +49,7 @@ class GeetestValidateInputShape {
 }
 
 class RiskVerifierModule {
-  GeetestValidateInput: GeetestValidateInputShape = new GeetestValidateInputShape();
-  RiskVerifier: RiskVerifierShape = RiskVerifierShape;
-}
-
-class RiskVerifierShape {
-  static verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string> {
+  verifyXrpcChallenge(cookie: string, input: GeetestValidateInputShape, path: string): Promise<string> {
     return Promise.resolve('');
   }
 }
@@ -95,9 +90,9 @@ export class RiskVerifyService {
     // 动态导入在 ArkTS 类型系统为非 Thenable（await-thenable），经 Promise.then 间接断环调用；
     // 导入为同步加载（无 await），lint 只认 Promise 链
     return Promise.resolve(undefined).then((): Promise<string> => {
-      const module = import('../data/network/RiskVerifier') as Promise<RiskVerifierModule>;
+      const module = import('../data/network/RiskVerifier');
       return module.then((loaded: RiskVerifierModule): Promise<string> => {
-        const input: GeetestValidateInputShape = loaded.GeetestValidateInput;
+        const input: GeetestValidateInputShape = new GeetestValidateInputShape();
         input.geetestChallenge = geetestChallenge;
         input.geetestValidate = validate;
         input.geetestSeccode = '';
