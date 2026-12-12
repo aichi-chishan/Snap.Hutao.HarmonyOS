@@ -12,7 +12,7 @@ const A = '100000001', B = '100000002';
 function load(name, deps = {}) {
   let source = fs.readFileSync(path.join(root, name + '.ets'), 'utf8');
   if (name === 'pages/SignInPage') {
-    source = source.slice(0, source.indexOf('  @Builder')).replace('export struct', 'export class') + '}';
+    source = source.slice(0, source.indexOf('  @Builder')).replace('struct SignInPage', 'export class SignInPage') + '}';
   }
   const code = ts.transpileModule(source, { reportDiagnostics: true, compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
@@ -128,6 +128,43 @@ test('a delayed quota error cannot replace a later refresh for the same UID', as
   await flush();
   assert.equal(model.canResign(), true);
   assert.equal(model.message, '');
+});
+
+test('hidden page ignores old results and reloads once when shown again', async () => {
+  const { page, model, calls, service, toasts, routes, listeners } = fixture();
+  const old = Promise.withResolvers();
+  service.sign = () => old.promise;
+  page.aboutToAppear();
+  page.onPageShow();
+  await flush();
+  assert.equal(listeners.size, 1);
+  const pending = page.signOnce();
+  page.onPageHide();
+  assert.equal(listeners.size, 0);
+  page.onOfficialSignInClosed();
+  page.onPageShow();
+  await flush();
+  old.reject(Error('hidden'));
+  await pending;
+  assert.deepEqual(calls, [['info', A], ['quote', A], ['info', A], ['quote', A]]);
+  assert.equal(model.canSign(), true);
+  assert.deepEqual(toasts, []);
+  assert.deepEqual(routes, []);
+  page.onPageHide();
+  page.aboutToDisappear();
+  assert.equal(listeners.size, 0);
+});
+
+test('a current sign-in failure still opens the official page when the toast is unavailable', async () => {
+  const { page, service, routes } = fixture();
+  const context = page.getUIContext();
+  context.getPromptAction = () => ({ showToast() { throw Error('no toast window'); } });
+  page.getUIContext = () => context;
+  service.sign = async () => { throw Error('sign failed'); };
+  page.aboutToAppear();
+  await flush();
+  await page.signOnce();
+  assert.deepEqual(routes, ['pages/OfficialWebPage']);
 });
 
 test('confirmation is bound to the original role, revision, quote and page lifetime', async () => {

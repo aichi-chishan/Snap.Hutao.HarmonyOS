@@ -37,7 +37,6 @@ import lazy { GachaLogPage } from './GachaLogPage';
 import lazy { DailyNotePage } from './DailyNotePage';
 import lazy { CharacterPage } from './CharacterPage';
 import lazy { SpiralAbyssPage } from './SpiralAbyssPage';
-import { SignInPage } from './SignInPage';
 import { CalendarPage } from './CalendarPage';
 import { AnnouncementPage } from './AnnouncementPage';
 import lazy { UserPage } from './UserPage';

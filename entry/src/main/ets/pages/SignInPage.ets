@@ -13,11 +13,9 @@ import { NavIcon } from '../components/NavIcon';
 
 @Entry
 @Component
-export struct SignInPage {
+struct SignInPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
-  /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
-  @Prop embedMode: boolean = false;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('currentUid') currentUid: string = '';
   @StorageProp('isLoggedIn') isLoggedIn: boolean = false;
@@ -27,11 +25,14 @@ export struct SignInPage {
   @State isWide: boolean = false;
   @State contentW: number = 0;
 
-  aboutToAppear(): void {
+  aboutToAppear(): void { this.activate(); }
+  onPageShow(): void { this.activate(); }
+  onPageHide(): void { this.vm.dispose(); }
+  aboutToDisappear(): void { this.vm.dispose(); }
+
+  private activate(): void {
     this.vm.activate((): void => { this.loadData(); });
   }
-
-  aboutToDisappear(): void { this.vm.dispose(); }
 
   onOfficialSignInClosed(): void { this.loadData(); }
 
@@ -77,12 +78,16 @@ export struct SignInPage {
   }
 
   toast(msg: string): void {
-    this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
+    try {
+      this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
+    } catch (e) {
+      // 窗口已不可用时，不让提示失败中断签到结果处理。
+    }
   }
 
   @Builder
   header() {
-    PageHeader({ title: '每日签到', embedMode: this.embedMode, topAvoidVp: this.topAvoidVp })
+    PageHeader({ title: $r('app.string.page_title_sign'), topAvoidVp: this.topAvoidVp })
   }
 
   @Builder
@@ -344,6 +349,6 @@ export struct SignInPage {
       this.contentW = w;
       this.isWide = w >= 840;
     })
-    .backgroundColor(this.embedMode ? Color.Transparent : $r('app.color.page_background'))
+    .backgroundColor($r('app.color.page_background'))
   }
 }
