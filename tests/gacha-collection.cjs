@@ -41,6 +41,7 @@ function harness() {
   }
   return { state, counter: load('service/GachaCollectionService').GachaCollectionService,
     stats: load('service/GachaStatisticsService').GachaStatisticsService,
+    load,
     history: load('service/GachaHistoryService').GachaHistoryService.getInstance() };
 }
 const avatar = (id, name, quality) => ({ id, name, quality, icon: 'a' + id });
@@ -154,4 +155,69 @@ test('bundled period lookup scales with wishes and preserves distinct event iden
     assert.equal(rows.filter(row=>row.type===type).length,1);
     assert.equal(rows.find(row=>row.type===type).totalCount,400);
   }
+});
+
+test('period details count each rarity, off-banner items and unresolved names without changing UP totals', async () => {
+  const h = harness();
+  h.state.avatars = [avatar(10000002, 'Featured', 5), avatar(10000003, 'Standard', 5)];
+  h.state.weapons = [weapon(11401, 'Sword', 4), weapon(11301, 'Bow', 3)];
+  h.state.events = [{ type: 301, from: Date.parse('2026-09-01T00:00:00+08:00'),
+    to: Date.parse('2026-09-01T23:59:59+08:00'), upOrange: [10000002], upPurple: [11401] }];
+  h.state.items = [item(10000003,'other',5,301), item(10000003,'other',5,301), item(11401,'sword',4,301),
+    item(11301,'bow',3,301,99), item(0,'legacy',3,301), item(11301,'bow',3,400)];
+  const [result] = await h.history.buildHistory(1);
+  assert.equal(result.totalCount,5);
+  assert.equal(result.orangeUps[0].count,0);
+  assert.equal(result.purpleUps[0].count,1);
+  assert.deepEqual(plain(result.obtained.map(row=>[row.rankType,row.name,row.count])),
+    [[5,'Standard',2],[4,'Sword',1],[3,'Bow',1],[3,'legacy',1]]);
+  const [compact] = await h.history.buildFromItems(h.state.items,h.state.events,8);
+  assert.equal(compact.obtained.length,0,'account insights do not need the full detail list');
+  assert.equal(compact.purpleUps[0].count,1);
+});
+
+function periodBrowser(h, periods) {
+  const file = path.join(root,'components/GachaPeriodBrowser.ets');
+  const source = fs.readFileSync(file,'utf8');
+  const methods = source.slice(0,source.indexOf('  @Builder'))
+    .replace('@Component','').replace('export struct GachaPeriodBrowser','export class GachaPeriodBrowser')+'}';
+  const compiled=ts.transpileModule(methods,{reportDiagnostics:true, compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true,
+  }});
+  assert.equal(compiled.diagnostics.length,0);
+  const requests=[], exports={};
+  vm.runInNewContext(compiled.outputText,{exports, State(){}, Prop(){}, Link(){}, StorageProp:()=>()=>{}, Watch:()=>()=>{},
+    require(id) {
+      if(id==='@kit.CoreFileKit')return {fileUri:{getUriFromPath:p=>'file://'+p}};
+      if(id.endsWith('/CachedImageService'))return {CachedImageService:{fetchToCache(url){
+        const pending=Promise.withResolvers();requests.push({url,...pending});return pending.promise;
+      }}};
+      return h.load(path.posix.normalize('components/'+id));
+    }});
+  const browser=Object.assign(new exports.GachaPeriodBrowser(),{periods,selectedKey:''});
+  return {browser,requests};
+}
+
+test('history rail loads only the selected banner and guards selection, locale and detach boundaries', async () => {
+  const h=harness();
+  const periods=Array.from({length:304},(_,index)=>({type:index%2?400:301,from:Date.parse('2026-09-01T16:00:00Z')+index,
+    to:Date.parse('2026-09-08T16:00:00Z'),banner:'https://example.com/'+index,obtained:[{rankType:4,count:2}]}));
+  const {browser,requests}=periodBrowser(h,periods);
+  browser.aboutToAppear();
+  assert.equal(requests.length,1);
+  assert.equal(browser.source.totalCount(),304);
+  assert.equal(browser.rankTotal(4),2);
+  assert.equal(browser.constructor.dates(periods[0]),'2026-09-02 – 2026-09-09');
+  const newer=browser.show(periods[1],true);
+  requests[1].resolve('/new.png');await newer;
+  requests[0].resolve('/old.png');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(browser.banner,'file:///new.png');
+  assert.equal(browser.firstVisible(),1);
+  browser.loadBanner=false;
+  browser.periods=[{...periods[1],name:'Translated'}];browser.syncPeriods();
+  assert.equal(browser.current.name,'Translated');
+  assert.equal(requests.length,2);
+  const pending=browser.show(periods[2],true);
+  browser.aboutToDisappear();requests[2].resolve('/late.png');await pending;
+  assert.equal(browser.banner,'');
 });

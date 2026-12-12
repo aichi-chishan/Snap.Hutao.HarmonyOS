@@ -11,7 +11,7 @@ import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
 import { GachaEventIndex } from './GachaEventIndex';
 import { GachaItem } from '../model/GachaItem';
-import { GachaHistorySnapshot } from '../model/GachaStatistics';
+import { GachaHistorySnapshot, GachaItemCount } from '../model/GachaStatistics';
 import { GachaType } from '../model/GachaType';
 import { GachaEventMeta, WikiMetaService, WikiAvatarMeta, WikiWeaponMeta } from './WikiMetaService';
 import { Logger } from '../common/Logger';
@@ -43,6 +43,8 @@ export class HistoryWishView {
   banner: string = '';
   orangeUps: HistoryUpItem[] = [];
   purpleUps: HistoryUpItem[] = [];
+  /** 实际获得的物品，包含非 UP 和三星。与 UP 列表分开，以保留未抽中的 UP。 */
+  obtained: GachaItemCount[] = [];
 }
 
 export class GachaHistoryService {
@@ -92,17 +94,17 @@ export class GachaHistoryService {
       return [];
     }
     if (snapshot !== undefined && snapshot.archiveId === archiveId && snapshot.allItems !== undefined) {
-      return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty);
+      return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty, true);
     }
     const archive: GachaArchive | undefined = (await GachaRepo.getAllArchives())
       .find((entry: GachaArchive): boolean => entry.id === archiveId);
     const timezone: number = UigfService.timezoneOfUid(archive?.uid ?? '');
     const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(await GachaRepo.getItemsByArchive(archiveId));
-    return await this.buildFromItems(items, events, timezone, showEmpty);
+    return await this.buildFromItems(items, events, timezone, showEmpty, true);
   }
 
   async buildFromItems(items: GachaItem[], events: GachaEventMeta[], timezone: number,
-    showEmpty: boolean = false): Promise<HistoryWishView[]> {
+    showEmpty: boolean = false, includeObtained: boolean = false): Promise<HistoryWishView[]> {
     if (items.length === 0 && !showEmpty) {
       return [];
     }
@@ -161,6 +163,7 @@ export class GachaHistoryService {
       for (const id of ev.upPurple) {
         registerUp(id, view.purpleUps);
       }
+      const obtained: Map<string, GachaItemCount> = new Map<string, GachaItemCount>();
       for (const it of bucket) {
         view.totalCount++;
         // item_id 优先（服务端新数据），0 时按名称兜底（老记录/UIGF v3.x 导入）
@@ -170,7 +173,13 @@ export class GachaHistoryService {
         if (up !== undefined) {
           up.count++;
         }
+        // 账号洞察只消费期次和 UP 统计，无需构造明细或携带本地物品名。
+        if (includeObtained) {
+          GachaHistoryService.countDrop(obtained, it, metaMap.get(it.itemId) ?? up);
+        }
       }
+      view.obtained = Array.from(obtained.values()).sort((a: GachaItemCount, b: GachaItemCount): number =>
+        b.rankType - a.rankType || b.count - a.count);
       if (view.totalCount > 0 || showEmpty) {
         views.push(view);
       }
@@ -180,5 +189,23 @@ export class GachaHistoryService {
       b.from - a.from || order.indexOf(a.type) - order.indexOf(b.type));
     Logger.info(TAG, `history wishes built: ${views.length}`);
     return views;
+  }
+
+  private static countDrop(obtained: Map<string, GachaItemCount>, item: GachaItem,
+    meta: HistoryUpItem | undefined): void {
+    const id: number = meta?.itemId ?? item.itemId;
+    const avatar: boolean = id > 0 ? id >= 10000000 : item.itemType === '角色' || item.itemType === 'Character';
+    const key: string = id > 0 ? `${item.rankType}:${id}` : `${item.rankType}:${avatar}:${item.name}`;
+    let row: GachaItemCount | undefined = obtained.get(key);
+    if (row === undefined) {
+      row = new GachaItemCount();
+      row.itemId = id;
+      row.name = meta?.name ?? item.name;
+      row.icon = meta?.icon ?? '';
+      row.rankType = item.rankType;
+      row.itemType = avatar ? '角色' : '武器';
+      obtained.set(key, row);
+    }
+    row.count++;
   }
 }

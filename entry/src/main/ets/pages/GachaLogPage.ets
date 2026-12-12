@@ -29,8 +29,8 @@ import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as Item
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { UigfService } from '../service/UigfService';
 import { WikiMetaService } from '../service/WikiMetaService';
-import { GachaHistoryService, HistoryWishView, HistoryUpItem } from '../service/GachaHistoryService';
-import { CachedImageService } from '../service/CachedImageService';
+import { GachaHistoryService, HistoryWishView } from '../service/GachaHistoryService';
+import { GachaPeriodBrowser } from '../components/GachaPeriodBrowser';
 import { Loading } from '../components/Loading';
 import { MetaIcon } from '../components/MetaIcon';
 import { NavIcon } from '../components/NavIcon';
@@ -89,11 +89,7 @@ class PoolCardData {
   key: string = '';
 }
 
-/** 期次横幅图缓存命中（url → 沙盒本地路径） */
-class GachaBannerPath {
-  url: string = '';
-  path: string = '';
-}
+/** 祈愿记录和颂愿统计，期次详情由 GachaPeriodBrowser 按需渲染。 */
 
 @Component
 export struct GachaLogPage {
@@ -128,10 +124,9 @@ export struct GachaLogPage {
   @State showCombinedAvatarPulls: boolean = false;
   /** 期次汇总（对齐 Windows PivotHistory，懒构建：首次切到历史页签时构建） */
   @State historyWishes: HistoryWishView[] = [];
-  /** 深色模式（横幅遮罩用；浅色不叠遮罩，对齐 Windows DarkOnlyOverlayMask） */
-  @StorageProp('isDarkMode') isDark: boolean = false;
-  /** 期次横幅图缓存命中表（url → 本地路径；整体 push 后需重赋值触发刷新） */
-  @State bannerPaths: GachaBannerPath[] = [];
+  @State private historySelection: string = '';
+  @State private allowHistoryBanner: boolean = true;
+  @State private historyError: string = '';
   @State private historyLoading: boolean = false;
   private historyLoadedFor: number = -1;
   /** 刷新进度快照 */
@@ -230,6 +225,8 @@ export struct GachaLogPage {
     this.historyLoading = false;
     this.historyLoadedFor = -1;
     this.historyWishes = [];
+    this.historySelection = '';
+    this.historyError = '';
     this.poolCards = [];
     this.charCounts = [];
     this.weaponCounts = [];
@@ -1987,8 +1984,7 @@ export struct GachaLogPage {
             Column({ space: 10 }) {
               this.transferPanels()
 
-              // 总览在宽屏同时展示所有池，历史的抽卡明细始终按所选池展示。
-              if (this.vm.currentArchiveId > 0 && (this.pivotIndex === 1 || (!this.isWide && this.pivotIndex === 0))) {
+              if (this.vm.currentArchiveId > 0 && !this.isWide && this.pivotIndex === 0) {
                 this.poolTabs()
               }
 
@@ -1996,6 +1992,7 @@ export struct GachaLogPage {
                 this.poolCardsArea()
               } else if (this.pivotIndex === 1) {
                 this.historyWishSection()
+                if (this.vm.currentArchiveId > 0) { this.poolTabs() }
                 this.recentSection()
               } else if (this.pivotIndex === 2) {
                 this.avatarSection(true)
@@ -2057,6 +2054,7 @@ export struct GachaLogPage {
       return;
     }
     this.historyLoading = true;
+    this.historyError = '';
     const epoch: number = this.pageEpoch;
     const generation: number = ++this.historyGeneration;
     const archiveId: number = this.vm.currentArchiveId;
@@ -2065,124 +2063,16 @@ export struct GachaLogPage {
         .buildHistory(archiveId,
         PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false), this.vm.historySnapshot);
       if (!this.pageActive || epoch !== this.pageEpoch || generation !== this.historyGeneration || archiveId !== this.vm.currentArchiveId) { return; }
+      this.allowHistoryBanner = preloadBanners;
       this.historyWishes = views;
       this.historyLoadedFor = archiveId;
-      if (preloadBanners) { this.preloadHistoryBanners(views); }
     } catch (e) {
       if (this.pageActive && epoch === this.pageEpoch && generation === this.historyGeneration && archiveId === this.vm.currentArchiveId) {
-        this.toast(`祈愿历史加载失败：${(e as Error).message}`);
+        this.historyError = '祈愿历史加载失败，请重试';
       }
     } finally {
       if (generation === this.historyGeneration) { this.historyLoading = false; }
     }
-  }
-
-  /**
-   * 预载期次横幅图到沙盒缓存（对齐 Windows HistoryWish.BannerImage）：
-   * 下载完成整体替换 @State 数组触发卡片补绘横幅；失败留空，卡片不渲染横幅。
-   */
-  private preloadHistoryBanners(views: HistoryWishView[]): void {
-    const epoch: number = this.pageEpoch;
-    const archiveId: number = this.vm.currentArchiveId;
-    // 循环外快照已命中的 URL（避免循环内反复读 @State）
-    const known: Set<string> = new Set<string>();
-    for (const k of this.bannerPaths) {
-      known.add(k.url);
-    }
-    const jobs: Promise<GachaBannerPath | undefined>[] = [];
-    for (const v of views) {
-      if (v.banner.length === 0 || known.has(v.banner)) {
-        continue;
-      }
-      known.add(v.banner);
-      const url: string = v.banner;
-      // 循环内不触碰 @State：只收集异步结果（lint: 避免循环内反复访问状态变量）
-      jobs.push(CachedImageService.fetchToCache(url).then((p: string): GachaBannerPath | undefined => {
-        if (!this.pageActive || epoch !== this.pageEpoch || archiveId !== this.vm.currentArchiveId || p.length === 0) {
-          return undefined;
-        }
-        const hit: GachaBannerPath = new GachaBannerPath();
-        hit.url = url;
-        hit.path = p;
-        return hit;
-      }));
-    }
-    if (jobs.length > 0) {
-      // 全部下载收敛后一次性重赋值 @State（@State 数组 push 不触发深层级刷新）
-      Promise.all(jobs).then((loaded: (GachaBannerPath | undefined)[]) => {
-        const snapshot: GachaBannerPath[] = this.bannerPaths.slice();
-        let added: number = 0;
-        for (const item of loaded) {
-          if (item !== undefined) {
-            snapshot.push(item);
-            added++;
-          }
-        }
-        if (added === 0) { return; }
-        this.bannerPaths = snapshot;
-      }).catch(() => {
-      });
-    }
-  }
-
-  /** 横幅 URL → 本地缓存路径（未命中返回空串） */
-  private bannerPathOf(url: string): string {
-    for (let i = 0; i < this.bannerPaths.length; i++) {
-      if (this.bannerPaths[i].url === url) {
-        return this.bannerPaths[i].path;
-      }
-    }
-    return '';
-  }
-
-  /** 期次横幅高度：按 1080:533 比例随卡宽走（对齐 Windows ConstrainedBox），限幅防超长 */
-  private historyBannerHeight(): number {
-    const byRatio: number = Math.max(0, this.areaWidth - 72) * (533 / 1080);
-    return Math.round(Math.min(260, Math.max(120, byRatio)));
-  }
-
-  /** 期次卡头时间跨度文案（对齐 FormattedTimeSpan：yyyy/MM/dd - yyyy/MM/dd） */
-  private static wishSpanText(view: HistoryWishView): string {
-    if (view.from <= 0 || view.to <= 0) {
-      return '';
-    }
-    return `${GachaLogPage.wishDay(view.from)} - ${GachaLogPage.wishDay(view.to)}`;
-  }
-
-  private static historyWishKey(view: HistoryWishView): string {
-    const items: string[] = view.orangeUps.concat(view.purpleUps).map((item: HistoryUpItem): string =>
-      `${item.itemId}:${item.name}:${item.icon}:${item.category}:${item.count}`);
-    return `history_${view.type}_${view.from}_${view.to}_${view.version}_${view.name}_${view.banner}_${view.totalCount}_${items.join('|')}`;
-  }
-
-  private static wishDay(ms: number): string {
-    const d: Date = new Date(ms);
-    const m: string = `${d.getMonth() + 1}`.padStart(2, '0');
-    const day: string = `${d.getDate()}`.padStart(2, '0');
-    return `${d.getFullYear()}/${m}/${day}`;
-  }
-
-  /** 期次 UP 条目（图标 + 获取数；对齐 HistoryWishItemTemplate：上图标下计数） */
-  @Builder
-  wishUpCell(up: HistoryUpItem) {
-    Column({ space: 2 }) {
-      if (up.icon.length > 0) {
-        MetaIcon({ category: up.category, name: up.icon, iconSize: 40 })
-      } else {
-        Text(up.name)
-          .fontSize(9)
-          .fontColor($r('app.color.text_secondary'))
-          .width(40)
-          .height(40)
-          .textAlign(TextAlign.Center)
-      }
-      Text(`${up.count}`)
-        .fontSize(11)
-        .fontColor($r('app.color.text_primary'))
-        .maxLines(1)
-    }
-    .width(44)
-    .alignItems(HorizontalAlign.Center)
   }
 
   @Builder
@@ -2205,6 +2095,10 @@ export struct GachaLogPage {
 
       if (this.historyLoading) {
         Loading()
+      } else if (this.historyError.length > 0) {
+        Button(this.historyError, { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+          .onClick((): void => { this.loadHistoryWishes(); })
       } else if (this.historyWishes.length === 0) {
         Text(this.vm.currentArchiveId > 0
           ? '暂无期次记录（需常规池抽卡数据）'
@@ -2215,83 +2109,10 @@ export struct GachaLogPage {
           .padding({ top: 6, bottom: 6 })
           .textAlign(TextAlign.Center)
       } else {
-        ForEach(this.historyWishes, (view: HistoryWishView) => {
-          Column({ space: 8 }) {
-            // 卡池横幅图（对齐 Windows PivotHistory：1080:533 比例 UniformToFill，深色叠暗遮罩）
-            if (view.banner.length > 0 && this.bannerPathOf(view.banner).length > 0) {
-              Stack() {
-                Image(`file://${this.bannerPathOf(view.banner)}`)
-                  .width('100%')
-                  .height(this.historyBannerHeight())
-                  .objectFit(ImageFit.Cover)
-                  .borderRadius(8)
-                if (this.isDark) {
-                  Column()
-                    .width('100%')
-                    .height(this.historyBannerHeight())
-                    .borderRadius(8)
-                    .backgroundColor($r('app.color.wallpaper_mask'))
-                }
-              }
-              .width('100%')
-            }
-            Row({ space: 6 }) {
-              Text(view.version.length > 0 ? `${view.version} · ${view.name}` : view.name)
-                .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_primary'))
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(`${view.totalCount} 抽`)
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .width('100%')
-
-            if (view.orangeUps.length > 0) {
-              Flex({
-                wrap: FlexWrap.Wrap,
-                justifyContent: FlexAlign.Start,
-                space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-              }) {
-                ForEach(view.orangeUps, (up: HistoryUpItem) => {
-                  this.wishUpCell(up)
-                }, (up: HistoryUpItem) => `o_${view.from}_${up.itemId}_${up.count}`)
-              }
-              .width('100%')
-            }
-            if (view.purpleUps.length > 0) {
-              Flex({
-                wrap: FlexWrap.Wrap,
-                justifyContent: FlexAlign.Start,
-                space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-              }) {
-                ForEach(view.purpleUps, (up: HistoryUpItem) => {
-                  this.wishUpCell(up)
-                }, (up: HistoryUpItem) => `p_${view.from}_${up.itemId}_${up.count}`)
-              }
-              .width('100%')
-            }
-
-            if (GachaLogPage.wishSpanText(view).length > 0) {
-              Text(GachaLogPage.wishSpanText(view))
-                .fontSize(10)
-                .opacity(0.6)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
-            }
-          }
-          .width('100%')
-          .padding(12)
-          .borderRadius(12)
-          .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          .alignItems(HorizontalAlign.Start)
-        }, (view: HistoryWishView) => GachaLogPage.historyWishKey(view))
+        GachaPeriodBrowser({ periods: this.historyWishes, selectedKey: this.historySelection,
+          wide: this.isWide, loadBanner: this.allowHistoryBanner })
       }
-    }
-    .width('100%')
+    }.width('100%')
   }
 
   /**
