@@ -101,6 +101,7 @@ export struct GachaLogPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('gachaDisplayVersion') @Watch('onDisplaySettingsChanged') displaySettingsVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('onDisplaySettingsChanged') restoreVersion: number = 0;
   @StorageLink('isLoggedIn') @Watch('onLoginStateChanged') isLoggedIn: boolean = false;
   @StorageLink('currentUid') @Watch('onUidChanged') currentUid: string = '';
   private pageActive: boolean = false;
@@ -131,7 +132,7 @@ export struct GachaLogPage {
   @StorageProp('isDarkMode') isDark: boolean = false;
   /** 期次横幅图缓存命中表（url → 本地路径；整体 push 后需重赋值触发刷新） */
   @State bannerPaths: GachaBannerPath[] = [];
-  private historyLoading: boolean = false;
+  @State private historyLoading: boolean = false;
   private historyLoadedFor: number = -1;
   /** 刷新进度快照 */
   @State progressText: string = '';
@@ -1379,6 +1380,7 @@ export struct GachaLogPage {
     .onClick(() => {
       this.showItemDetail(item);
     })
+    .hoverEffect(HoverEffect.Highlight)
   }
 
   @Builder
@@ -1434,7 +1436,7 @@ export struct GachaLogPage {
           LazyForEach(this.historySource, (item: GachaItem) => {
             ListItem() { this.itemRow(item) }
           }, (item: GachaItem): string =>
-            `${item.gachaId || `${item.time}_${item.name}`}_${this.appliedLocaleVersion}`)
+            `${item.archiveId}_${item.gachaType}_${item.gachaId}_${item.time}_${item.itemId}_${item.name}_${item.rankType}_${item.itemType}_${this.appliedLocaleVersion}`)
         }.width('100%').height(420).cachedCount(5).scrollBar(BarState.Auto)
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
@@ -2044,7 +2046,6 @@ export struct GachaLogPage {
   private selectPivot(index: number): void {
     this.pivotIndex = index;
     if (index === 1) { this.loadHistoryWishes(); }
-    this.syncAll();
   }
 
   /** 期次汇总（对齐 Windows PivotHistory：版本+池名+UP 五星/四星获取数+时间跨度） */
@@ -2052,7 +2053,7 @@ export struct GachaLogPage {
     if (!this.pageActive || this.vm.currentArchiveId <= 0 || this.historyLoading) {
       return;
     }
-    if (this.historyLoadedFor === this.vm.currentArchiveId && this.historyWishes.length > 0) {
+    if (this.historyLoadedFor === this.vm.currentArchiveId) {
       return;
     }
     this.historyLoading = true;
@@ -2062,7 +2063,7 @@ export struct GachaLogPage {
     try {
       const views: HistoryWishView[] = await GachaHistoryService.getInstance()
         .buildHistory(archiveId,
-        PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false));
+        PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false), this.vm.historySnapshot);
       if (!this.pageActive || epoch !== this.pageEpoch || generation !== this.historyGeneration || archiveId !== this.vm.currentArchiveId) { return; }
       this.historyWishes = views;
       this.historyLoadedFor = archiveId;

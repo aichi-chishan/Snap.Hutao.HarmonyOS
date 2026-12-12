@@ -11,6 +11,7 @@ import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
 import { GachaEventIndex } from './GachaEventIndex';
 import { GachaItem } from '../model/GachaItem';
+import { GachaHistorySnapshot } from '../model/GachaStatistics';
 import { GachaType } from '../model/GachaType';
 import { GachaEventMeta, WikiMetaService, WikiAvatarMeta, WikiWeaponMeta } from './WikiMetaService';
 import { Logger } from '../common/Logger';
@@ -81,13 +82,17 @@ export class GachaHistoryService {
    * 构建全部期次汇总（常规池 301/400/302/500；按开始时间倒序返回）。
    * 无归档数据时返回空数组。
    */
-  async buildHistory(archiveId: number, showEmpty: boolean = false): Promise<HistoryWishView[]> {
+  async buildHistory(archiveId: number, showEmpty: boolean = false,
+    snapshot?: GachaHistorySnapshot): Promise<HistoryWishView[]> {
     if (archiveId <= 0) {
       return [];
     }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
     if (events.length === 0) {
       return [];
+    }
+    if (snapshot !== undefined && snapshot.archiveId === archiveId && snapshot.allItems !== undefined) {
+      return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty);
     }
     const archive: GachaArchive | undefined = (await GachaRepo.getAllArchives())
       .find((entry: GachaArchive): boolean => entry.id === archiveId);

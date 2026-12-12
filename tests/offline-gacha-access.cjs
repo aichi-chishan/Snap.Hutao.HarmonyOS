@@ -192,7 +192,9 @@ function strictModelTypes() {
   await test('late loads and stale item/stat reads cannot overwrite a newer archive context',async()=>{
     const {state,model}=harness();const old=deferred();state.nextArchives=old;const pending=model.load(A);await model.load('');old.resolve([{id:9,uid:C,isSelected:true}]);await pending;
     assert.equal(model.currentUid,B);assert.equal(model.gameAccountUid,'');
-    const items=deferred();state.nextItems=items;const late=model.reloadItems();await model.selectArchive(1);items.resolve([{name:'stale'}]);await late;assert.equal(model.currentUid,A);assert.equal(model.items.length,0);
+    model.invalidateRequests();
+    const items=deferred();state.nextItems=items;const late=model.reloadItems();assert.equal(state.nextItems,undefined);
+    await model.selectArchive(1);items.resolve([{name:'stale'}]);await late;assert.equal(model.currentUid,A);assert.equal(model.items.length,0);
     const stats=deferred();state.nextArchiveItems=stats;
     const oldStats=model.reloadStats();await model.selectArchive(2);
     stats.resolve(pulls([3,4,5],301).map(item=>({...item,archiveId:1})));
@@ -205,6 +207,9 @@ function strictModelTypes() {
     assert.deepEqual(state.detailReads,[['archive',1]]);
     const previousStats=model.stats;
     state.detailReads=[];
+    await model.selectPool(302);
+    assert.deepEqual(state.detailReads,[],'even an empty pool is cached');
+    model.invalidateRequests();
     const poolRead=deferred();state.nextItems=poolRead;
     const oldSelection=model.selectPool(302);
     assert.equal(model.stats,previousStats);

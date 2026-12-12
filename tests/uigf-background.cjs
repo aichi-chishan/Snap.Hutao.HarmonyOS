@@ -219,7 +219,7 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     state.readIds=[];
     const stats=model.stats;
     await model.selectPool(2000);
-    assert.deepEqual(state.readIds,[archive.id]);
+    assert.deepEqual(state.readIds,[],'switching to grouped Beyond records must reuse the current projection');
     assert.equal(state.wishEventReads,1);
     assert.equal(model.stats,stats);
     assert.deepEqual(plain(model.items),plain(expectedBeyond));

@@ -88,6 +88,34 @@ export class GachaStatistics {
   weapons: GachaItemCount[] = [];
 }
 
+/** 当前档案的逻辑记录。期次汇总只接受完整数据，切池缓存按明细上限共同分配。 */
+export class GachaHistorySnapshot {
+  readonly archiveId: number;
+  readonly uid: string;
+  readonly allItems: GachaItem[] | undefined;
+  private readonly pools: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
+  private readonly limit: number;
+  private remaining: number;
+
+  constructor(archiveId: number, uid: string, ordered: GachaItem[], limit: number) {
+    this.archiveId = archiveId;
+    this.uid = uid;
+    this.allItems = ordered.length <= limit ? ordered : undefined;
+    this.limit = limit;
+    this.remaining = limit;
+  }
+
+  /** Repo 已按精确游标升序排列，分组保持原序。只反转副本，避免改变统计和期次输入。 */
+  cachePool(type: number, ordered: GachaItem[]): void {
+    const count: number = Math.min(ordered.length, this.limit);
+    if (this.pools.has(type) || count > this.remaining) { return; }
+    this.pools.set(type, ordered.slice(ordered.length - count).reverse());
+    this.remaining -= count;
+  }
+
+  itemsFor(type: number): GachaItem[] | undefined { return this.pools.get(type); }
+}
+
 /** 当前归档全部常规池的物品计数，不受当前查看的池影响。 */
 export class GachaItemCount {
   itemId: number = 0;

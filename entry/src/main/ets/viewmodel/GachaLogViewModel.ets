@@ -7,7 +7,7 @@ import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaType } from '../model/GachaType';
 import { GachaArchive } from '../model/GachaArchive';
 import { GachaItem } from '../model/GachaItem';
-import { GachaStatistics, PoolStatistics } from '../model/GachaStatistics';
+import { GachaHistorySnapshot, GachaStatistics, PoolStatistics } from '../model/GachaStatistics';
 import { GachaStatisticsService } from '../service/GachaStatisticsService';
 import { GachaItemIdentityService } from '../service/GachaItemIdentityService';
 import { RefreshProgress } from '../model/RefreshProgress';
@@ -45,6 +45,7 @@ export class GachaLogViewModel {
   /** 当前池 */
   currentPoolType: number = GachaType.AVATAR_EVENT;
   stats: GachaStatistics = new GachaStatistics();
+  historySnapshot: GachaHistorySnapshot | undefined = undefined;
   /** 当前池历史列表（倒序） */
   items: GachaItem[] = [];
   progress: RefreshProgress = new RefreshProgress();
@@ -62,6 +63,7 @@ export class GachaLogViewModel {
 
   /** 使旧页面/账号读取失效；网络任务仍占用忙碌锁，直到底层调用结束。 */
   invalidateRequests(): void {
+    this.historySnapshot = undefined;
     this.clearImport();
     this.exportUids = [];
     this.loadGeneration++;
@@ -81,6 +83,7 @@ export class GachaLogViewModel {
     const accountUid: string = /^[1-9][0-9]{8,9}$/.test(uid) ? uid : '';
     if (accountUid !== this.gameAccountUid) { this.invalidateRequests(); }
     this.gameAccountUid = accountUid;
+    this.historySnapshot = undefined;
     const generation: number = ++this.loadGeneration;
     this.statsGeneration++;
     this.itemsGeneration++;
@@ -101,7 +104,7 @@ export class GachaLogViewModel {
       selected = this.archives.find((archive: GachaArchive): boolean => archive.uid === accountUid);
     }
     if (selected === undefined && this.archives.length > 0) { selected = this.archives[0]; }
-    if (this.currentArchiveId !== (selected?.id ?? 0)) {
+    if (this.currentArchiveId !== (selected?.id ?? 0) || this.currentUid !== (selected?.uid ?? '')) {
       this.stats = new GachaStatistics();
       this.items = [];
     }
@@ -210,6 +213,7 @@ export class GachaLogViewModel {
 
   /** 统计、收藏和当前池历史使用同一次归档读取。 */
   async reloadStats(): Promise<void> {
+    this.historySnapshot = undefined;
     const generation: number = ++this.statsGeneration;
     const itemsGeneration: number = ++this.itemsGeneration;
     const archiveId: number = this.currentArchiveId;
@@ -227,6 +231,7 @@ export class GachaLogViewModel {
     const allItems: GachaItem[] = await GachaItemIdentityService.resolveMissing(stored);
     if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
+    if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
     const collection: GachaCollection = GachaCollectionService.count(allItems,
       await WikiMetaService.getAvatars(), await WikiMetaService.getWeapons(), events,
       PreferencesStore.getBool(PreferencesStore.KEY_GACHA_UNOBTAINED, false));
@@ -252,23 +257,18 @@ export class GachaLogViewModel {
     }
     stats.avatars = collection.avatars;
     stats.weapons = collection.weapons;
-    Logger.info(TAG, `reloadStats archive=${archiveId} total=${stats.totalPulls} pools=${stats.pools.length}`);
+    const snapshot: GachaHistorySnapshot = new GachaHistorySnapshot(archiveId, stats.uid, allItems, HISTORY_ITEM_LIMIT);
+    const history: GachaItem[] = grouped.get(selectedPool) ?? (GachaType.queryTypeOf(selectedPool) === selectedPool
+      ? [] : allItems.filter((item: GachaItem): boolean => item.gachaType === selectedPool));
+    snapshot.cachePool(selectedPool, history);
     for (const pool of stats.pools) {
-      Logger.info(TAG, `summary pool ${pool.typeName}: total=${pool.totalCount} ` +
-        `5star=${pool.fiveStarCount} 4star=${pool.fourStarCount} since=${pool.sinceLastFive} ` +
-        `avg=${pool.averageOrangePull} min=${pool.minOrangePull} max=${pool.maxOrangePull} date=[${pool.startDate}~${pool.endDate}]`);
+      snapshot.cachePool(pool.gachaType, grouped.get(pool.gachaType) ?? []);
     }
+    this.historySnapshot = snapshot;
     this.stats = stats;
-    if (!this.ownsHistoryRead(itemsGeneration, archiveId, selectedPool)) { return; }
-    const history: GachaItem[] = grouped.get(selectedPool) ?? allItems.filter(
-      (item: GachaItem): boolean => item.gachaType === selectedPool);
-    // 上限作用于去重后的逻辑记录，并与本次统计共享同一快照。
-    const items: GachaItem[] = history.slice(-HISTORY_ITEM_LIMIT).sort((left: GachaItem, right: GachaItem): number => {
-        const order: number = GachaItem.compareIds(right.gachaId, left.gachaId);
-        if (order !== 0 || left.time === right.time) { return order; }
-        return left.time < right.time ? 1 : -1;
-      });
-    if (this.ownsHistoryRead(itemsGeneration, archiveId, selectedPool)) { this.items = items; }
+    if (this.ownsHistoryRead(itemsGeneration, archiveId, selectedPool)) {
+      this.items = snapshot.itemsFor(selectedPool) ?? [];
+    }
   }
 
   private static emptyPool(gachaType: number): PoolStatistics {
@@ -292,6 +292,13 @@ export class GachaLogViewModel {
     const generation: number = ++this.itemsGeneration;
     const archiveId: number = this.currentArchiveId;
     const pool: number = this.currentPoolType;
+    const snapshot: GachaHistorySnapshot | undefined = this.historySnapshot;
+    const cached: GachaItem[] | undefined = snapshot?.archiveId === archiveId ? snapshot.itemsFor(pool) : undefined;
+    if (cached !== undefined) {
+      this.items = cached;
+      return;
+    }
+    this.items = [];
     const items: GachaItem[] = await GachaLogViewModel.readPoolItems(archiveId, pool);
     if (this.ownsHistoryRead(generation, archiveId, pool)) { this.items = items; }
   }

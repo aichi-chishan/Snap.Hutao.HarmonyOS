@@ -50,8 +50,13 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.equal(home.gachaTotal,1601);assert.equal(home.gachaPools.find(pool=>pool.gachaType===301).totalCount,1094);
     const homePages=home.gachaPages;
     assert.equal(homePages.find(page=>page.uid===A).totalCount(),1601);assert.equal(homePages.find(page=>page.uid===B).totalCount(),0);
-    const history=await load('service/GachaHistoryService').GachaHistoryService.getInstance().buildHistory(archive.id);
+    const histories=load('service/GachaHistoryService').GachaHistoryService.getInstance();
+    state.readIds=[];
+    const history=await histories.buildHistory(archive.id,false,model.historySnapshot);
+    assert.deepEqual(state.readIds,[],'the current archive snapshot already owns every logical record');
     assert.deepEqual(plain(history.map(period=>[period.type,period.totalCount,period.orangeUps[0].count])),[[301,547,547],[400,547,547]]);
+    assert.equal((await histories.buildHistory(otherArchive.id,false,model.historySnapshot)).length,0);
+    assert.deepEqual(state.readIds,[otherArchive.id],'a snapshot cannot cross archive boundaries');
     const newest=String(base+1308n),page=await repo.getItems(archive.id,301,7,3);
     assert.equal(page.length,7);assert.equal(page[0].gachaId,String(BigInt(newest)-3n));assert.equal(new Set(page.map(item=>item.gachaId)).size,7);
     const text=await service.buildExportJson([A]),output=JSON.parse(text),prepared=service.prepareImport(text);
@@ -135,6 +140,8 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.deepEqual(state.readIds,[archive.id]);assert.equal(model.stats.totalPulls,100006);assert.equal(model.items.length,100000);
     assert.equal(model.items[0].gachaId,newest);assert.equal(model.items.at(-1).gachaId,oldestVisible);
     await model.selectPool(200);assert.equal(model.items.length,0);await model.selectPool(301);assert.equal(model.items.length,100000);
+    assert.deepEqual(state.readIds,[archive.id],'return to the capped pool without scanning the SQLite rows again');
+    assert.equal(model.historySnapshot.allItems,undefined,'never expose a truncated snapshot as complete period data');
     assert.equal(model.items[0].gachaId,newest);assert.equal(model.stats.totalPulls,100006);assert.equal(state.resultSets,state.closedSets);db.close();
   });
   await test('watermark includes stored 400 rows and canonical IDs, repeat refreshes are idempotent and overlap conflicts are visible',async()=>{
