@@ -34,6 +34,7 @@ function harness(kind) {
     BODY_TYPES:['少年','少女'],associationName:value=>['','蒙德','璃月'][value]};
   const readItems=()=>{state.itemsReads++;return state.itemsGates.length?state.itemsGates.shift().promise:state.items;};
   const mocks={
+    '../model/WikiNameSearch':loadPure('entry/src/main/ets/model/WikiNameSearch.ets'),
     '../model/CharacterData':{CharacterDetail:class {}},
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
     '../viewmodel/CultivationDraftViewModel':{CultivationDraftViewModel:class {cancel(){state.cancelled++;}}},
@@ -244,6 +245,70 @@ function harness(kind) {
     assert.equal(page.skillItems.length,0);assert.equal(page.selectedSkillId,0);
   });
   for(const kind of ['Weapon','Monster']) {
+    await test(`${kind}: suggested names select exact IDs, persist across languages and reject stale clicks`, async () => {
+      const {page,state,ids}=harness(kind);
+      state.params={};
+      state.items=state.items.map((item,index)=>({...item,name:'Twin',canonicalName:'同名',
+        id:kind==='Monster'?0:item.id,title:'Title '+index}));
+      page.aboutToAppear();await flush();
+      page.setKeyword('同名');
+      assert.deepEqual(Array.from(page.suggestions, item=>item.id),ids);
+      page.pickName(ids[1]);
+      assert.equal(page.keyword,'');
+      assert.equal(page.visibleCount,1);
+      assert.equal(page.selectedId,ids[1]);
+      assert.equal(page.nameTokens[0].id,ids[1]);
+      page.pickName(ids[0]);
+      assert.equal(page.nameTokens.length,1);
+      state.items=state.items.map((item,index)=>({...item,name:'別名'+index}));
+      await page.load(true);
+      assert.equal(page.nameTokens[0].label,'別名1');
+      assert.equal(page.visibleCount,1);
+      assert.equal(page.selectedId,ids[1]);
+      page.setKeyword(kind==='Monster'?'title 0':'別名');
+      assert.deepEqual(Array.from(page.suggestions,item=>item.id),[ids[0]]);
+      page.pickName(ids[0]);
+      assert.equal(page.visibleCount,2);
+      page.removeName(page.nameTokens[0].key);
+      assert.equal(page.visibleCount,1);
+      assert.equal(page.selectedId,ids[0]);
+      page.setKeyword('#'+ids[1]);
+      assert.deepEqual(Array.from(page.suggestions,item=>item.id),[ids[1]]);
+      page.setKeyword('同名');
+      page.aboutToDisappear();page.pickName(ids[1]);
+      assert.equal(page.nameTokens.length,1);
+    });
+    await test(`${kind}: suggestions stay bounded and respect the active facets and five-token budget`,async()=>{
+      const {page,state}=harness(kind);state.params={};
+      state.items=Array.from({length:24},(_,i)=>({...state.items[0],id:101+i,describeId:101+i,name:'item '+i,
+        rankLevel:i%2===0?4:5}));
+      page.aboutToAppear();await flush();
+      if(kind==='Weapon')page.updateFilterGroup(0,['四星']);
+      page.setKeyword('ITEM');
+      assert.equal(page.suggestions.length,8);
+      assert.equal(page.visibleCount,kind==='Weapon'?12:24);
+      if(kind==='Weapon')assert.ok(page.suggestions.every(t=>t.id%2===1));
+      for(let n=0;n<(kind==='Weapon'?4:5);n++){
+        page.setKeyword('item');
+        page.pickName(page.suggestions[0].id);
+      }
+      page.setKeyword('item');
+      assert.equal(page.suggestions.length,0);
+      assert.equal(page.keyword,'');
+      assert.equal(page.visibleCount,kind==='Weapon'?4:5);
+    });
+    await test(`${kind}: empty or failed metadata can be retried without an endless spinner`,async()=>{
+      const {page,state}=harness(kind);state.params={};
+      const gate=deferred();state.itemsGates.push(gate);
+      page.aboutToAppear();gate.reject(Error('read failed'));await flush();
+      assert.equal(page.loading,false);
+      assert.equal(page.visibleCount,0);
+      const empty=deferred();state.itemsGates.push(empty);empty.resolve([]);
+      await page.load();
+      assert.equal(page.loading,false);
+      assert.equal(page.visibleCount,0);
+      await page.load();assert.equal(page.visibleCount,2);
+    });
     await test(`${kind}: source sort is explicit and never mutates cached metadata`,async()=>{
       const {page,state}=harness(kind);state.params={};page.isWide=true;
       state.items=[{...state.items[0],id:3,describeId:3,sort:10},{...state.items[0],id:1,describeId:1,sort:30},

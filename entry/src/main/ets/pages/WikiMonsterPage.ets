@@ -1,4 +1,6 @@
 import { router } from '@kit.ArkUI';
+import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
+import { WikiNameBar } from '../components/WikiNameBar';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from '../common/UiSurface';
 /**
  * WikiMonsterPage.ets（@Entry）
@@ -98,7 +100,9 @@ export struct WikiMonsterPage {
   /** 当前详情对象（页面 @State 显式赋值驱动刷新） */
   @State current: WikiMonsterMeta | undefined = undefined;
   @State keyword: string = '';
-  @State nameTokens: string[] = [];
+  @State nameTokens: WikiNameToken[] = [];
+  @State suggestions: WikiNameToken[] = [];
+  private nameIndex: WikiNameIndex = new WikiNameIndex();
   @State gridMode: boolean = false;
   @State isWide: boolean = false;
   private detailScroller: Scroller = new Scroller();
@@ -144,28 +148,48 @@ export struct WikiMonsterPage {
     const sequence: number = ++this.loadSequence;
     const restoreSelection: boolean = preserveSelection && !this.loading;
     if (!restoreSelection) { this.loading = true; }
-    const monsters: WikiMonsterMeta[] = await WikiMetaService.getMonsters();
-    const materials: Map<number, MetaMaterial> = await WikiMetaService.getMonsterDrops();
-    if (!this.active || sequence !== this.loadSequence) { return; }
-    this.monsters = monsters.slice().sort((left: WikiMonsterMeta, right: WikiMonsterMeta): number =>
-      left.describeId - right.describeId);
-    this.materials = materials;
-    const filtered: WikiMonsterMeta[] = this.filtered();
-    this.visibleCount = filtered.length;
-    this.appliedLocaleVersion = this.localeVersion;
-    this.listSource.notifyDataReload(filtered);
-    if (restoreSelection) {
-      const previousId: number = this.selectedId;
-      this.current = monsters.find((monster: WikiMonsterMeta): boolean => monster.describeId === previousId);
-      this.selectedId = this.current?.describeId ?? 0;
-      this.showDetail = this.showDetail && this.current !== undefined;
-      if (this.current !== undefined) { this.calcMonsterBase(); }
-    } else if (this.isWide) { this.setCurrent(filtered[0]); }
-    this.loading = false;
+    try {
+      const monsters: WikiMonsterMeta[] = await WikiMetaService.getMonsters();
+      if (!this.active || sequence !== this.loadSequence) { return; }
+      if (monsters.length === 0) { throw new Error('怪物资料不可用'); }
+      const materials: Map<number, MetaMaterial> = await WikiMetaService.getMonsterDrops();
+      if (!this.active || sequence !== this.loadSequence) { return; }
+      this.monsters = monsters.slice().sort((left: WikiMonsterMeta, right: WikiMonsterMeta): number =>
+        left.describeId - right.describeId);
+      this.materials = materials;
+      this.nameIndex = new WikiNameIndex();
+      for (const item of this.monsters) {
+        this.nameIndex.add(new WikiNameToken(item.name, item.describeId, item.icon, item.canonicalName, item.title));
+      }
+      this.nameTokens = this.nameIndex.relabel(this.nameTokens);
+      const filtered: WikiMonsterMeta[] = this.filtered();
+      this.visibleCount = filtered.length;
+      this.appliedLocaleVersion = this.localeVersion;
+      this.listSource.notifyDataReload(filtered);
+      if (restoreSelection) {
+        const previousId: number = this.selectedId;
+        this.current = monsters.find((monster: WikiMonsterMeta): boolean => monster.describeId === previousId);
+        this.selectedId = this.current?.describeId ?? 0;
+        this.showDetail = this.showDetail && this.current !== undefined;
+        if (this.current !== undefined) { this.calcMonsterBase(); }
+      } else if (this.isWide) { this.setCurrent(filtered[0]); }
+    } catch (_) {
+      if (!this.active || sequence !== this.loadSequence || restoreSelection) { return; }
+      this.current = undefined;
+      this.selectedId = 0;
+      this.showDetail = false;
+      this.monsters = [];
+      this.suggestions = [];
+      this.visibleCount = 0;
+      this.listSource.notifyDataReload([]);
+    } finally {
+      if (this.active && sequence === this.loadSequence) { this.loading = false; }
+    }
   }
 
   /** 点击列表行：显式赋值页面 @State */
   select(m: WikiMonsterMeta): void {
+    if (!this.active) { return; }
     this.showDetail = true;
     this.setCurrent(m);
   }
@@ -272,12 +296,11 @@ export struct WikiMonsterPage {
   }
 
   filtered(): WikiMonsterMeta[] {
-    const keyword: string = this.keyword.trim().toLowerCase();
-    const names: string[] = this.nameTokens.map((name: string): string => name.toLowerCase());
-    if (keyword.length > 0 && !names.includes(keyword)) { names.push(keyword); }
-    return this.monsters.filter((monster: WikiMonsterMeta): boolean =>
-      names.length === 0 || names.some((name: string): boolean => monster.name.toLowerCase().includes(name) ||
-        monster.title.toLowerCase().includes(name) || (monster.canonicalName || monster.name).toLowerCase().includes(name)));
+    const query: WikiNameQuery = this.nameIndex.query(this.nameTokens, this.keyword);
+    const filtered: WikiMonsterMeta[] = this.monsters.filter((monster: WikiMonsterMeta): boolean =>
+      query.matches(monster.describeId));
+    this.suggestions = query.suggestions;
+    return filtered;
   }
 
   private setKeyword(keyword: string): void {
@@ -289,11 +312,25 @@ export struct WikiMonsterPage {
   private commitKeyword(): void {
     const keyword: string = this.keyword.trim();
     if (keyword.length === 0) { return; }
-    if (!this.nameTokens.some((name: string): boolean => name.toLowerCase() === keyword.toLowerCase())) {
-      if (this.nameTokens.length >= 5) { return; }
-      this.nameTokens = this.nameTokens.concat(keyword);
+    this.addName(new WikiNameToken(keyword));
+  }
+
+  private pickName(id: number): void {
+    const item: WikiNameToken | undefined = this.suggestions.find((token: WikiNameToken): boolean => token.id === id);
+    if (item !== undefined) { this.addName(item); }
+  }
+
+  private addName(item: WikiNameToken): void {
+    if (!this.active || this.nameTokens.length >= 5) { return; }
+    if (!this.nameTokens.some((token: WikiNameToken): boolean => token.key === item.key)) {
+      this.nameTokens = this.nameTokens.concat(item);
     }
     this.keyword = '';
+    this.applyFilter();
+  }
+
+  private removeName(key: string): void {
+    this.nameTokens = this.nameTokens.filter((item: WikiNameToken): boolean => item.key !== key);
     this.applyFilter();
   }
 
@@ -370,20 +407,10 @@ export struct WikiMonsterPage {
   header() {
     Column() {
       PageToolbar({ embedMode: true, leading: (): void => { this.toolbarLeading(); } })
-      if ((this.isWide || !this.showDetail) && this.nameTokens.length > 0) {
-        Scroll() {
-          Row({ space: 6 }) {
-            ForEach(this.nameTokens, (name: string) => {
-              Button(`${name} ×`, { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-                .height(44).fontSize(12)
-                .onClick(() => {
-                  this.nameTokens = this.nameTokens.filter((token: string): boolean => token !== name);
-                  this.applyFilter();
-                })
-            }, (name: string): string => name)
-          }
-        }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).margin({ top: 6 })
+      if ((this.isWide || !this.showDetail) && (this.nameTokens.length > 0 || this.suggestions.length > 0)) {
+        WikiNameBar({ category: 'MonsterIcon', tokens: this.nameTokens, suggestions: this.suggestions,
+          onRemove: (key: string): void => { this.removeName(key); },
+          onPick: (id: number): void => { this.pickName(id); } })
       }
     }
     .width('100%').padding({ top: (this.embedMode ? 0 : this.topAvoidVp) + 8, bottom: 10 })
@@ -437,7 +464,12 @@ export struct WikiMonsterPage {
   @Builder
   listPanel() {
     Column() {
-      if (this.visibleCount === 0) {
+      if (this.monsters.length === 0) {
+        Text('无法读取怪物资料').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+          .onClick(() => { this.load(); })
+      } else if (this.visibleCount === 0) {
         Text('没有匹配的怪物').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
         Grid() {
