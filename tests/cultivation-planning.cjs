@@ -353,6 +353,12 @@ test('SQLite batch insert persists each input/result atomically and repeated sav
   const report=await h.service.save(1,prepared,false);assert.equal(report.added,2);assert.equal(h.rows('cultivate_entries').length,2);
   const read=await h.repo.getEntries(1);assert.equal(read.length,2);for(const entry of read){assert.equal(h.Draft.decode(entry.inputJson).itemId,entry.avatarId);assert.ok(entry.items.length>0);}
   const before=h.snapshot();const again=await h.service.save(1,prepared,false);assert.equal(again.added,0);assert.equal(again.skipped,2);assert.equal(h.snapshot(),before);
+  assert.equal(h.storage.get('cultivationDataVersion'), 1, 'skipping unchanged targets does not reload both calendars');
+  await h.service.removeEntry(read[0].id);
+  assert.equal(h.storage.get('cultivationDataVersion'), 2);
+  await assert.rejects(h.service.removeEntry(read[0].id));
+  assert.equal(h.storage.get('cultivationDataVersion'), 2, 'rolled back deletes cannot publish a new plan');
+  await h.service.save(1, prepared, false);
   await h.service.save(2,[prepared[0]],false);assert.equal(h.rows('cultivate_entries').length,3);h.close();
 });
 test('SQLite edit preserves stable ID and only unchanged-count completion; stale editor never overwrites',async()=>{

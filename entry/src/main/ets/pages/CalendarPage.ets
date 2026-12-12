@@ -17,6 +17,7 @@ import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { calendarDateLabel, calendarWeekdayLabel } from '../components/CalendarWeekdayLabel';
+import { openCalendarWiki } from '../components/CalendarWikiNavigation';
 import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 const OFFSET_OPTIONS: SelectOption[] = GameCalendarRules.OFFSET_HOURS.map((hours: number): SelectOption =>
@@ -34,6 +35,7 @@ export struct CalendarPage {
   @StorageProp('currentUserId') @Watch('onOwnerChanged') currentUserId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
   @StorageProp('calendarSettingsVersion') @Watch('onCalendarSettingsChanged') calendarVersion: number = 0;
+  @StorageProp('cultivationDataVersion') @Watch('onCalendarSettingsChanged') cultivationVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('onCalendarSettingsChanged') localeVersion: number = 0;
   @State vm: CalendarViewModel = new CalendarViewModel();
   @State now: number = Date.now();
@@ -60,6 +62,7 @@ export struct CalendarPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.closeMaterial();
     clearInterval(this.clockTimer);
     this.vm.dispose();
   }
@@ -78,9 +81,40 @@ export struct CalendarPage {
     this.loadData();
   }
 
-  loadWeek(): void {
+  async loadWeek(): Promise<void> {
     this.now = Date.now();
-    this.vm.loadWeek(this.now);
+    await this.vm.loadWeek(this.now);
+    if (!this.attached || !this.showMatSheet || this.selectedMat === undefined) { return; }
+    const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(this.selectedMat.id);
+    if (material === undefined || this.vm.weekMessage.length > 0) { this.closeMaterial(); }
+    else { this.selectedMat = material; }
+  }
+
+  private openMaterial(id: number): void {
+    const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(id);
+    if (!this.attached || material === undefined) { return; }
+    this.selectedMat = material;
+    this.showMatSheet = true;
+  }
+
+  private closeMaterial(): void {
+    this.showMatSheet = false;
+    this.selectedMat = undefined;
+  }
+
+  private async openBirthday(id: number): Promise<void> {
+    if (!this.attached || !this.vm.selectedDay()?.hasBirthday(id)) { return; }
+    await openCalendarWiki(this.getUIContext(), id, true, (): boolean => this.attached);
+  }
+
+  private async openConsumer(consumer: CalendarMaterialConsumer): Promise<void> {
+    if (!this.attached || !this.showMatSheet || this.selectedMat === undefined) { return; }
+    const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(this.selectedMat.id);
+    if (material === undefined ||
+      !material.consumers.some((item: CalendarMaterialConsumer): boolean =>
+        item.id === consumer.id && item.category === consumer.category)) { return; }
+    this.closeMaterial();
+    await openCalendarWiki(this.getUIContext(), consumer.id, material.isTalent, (): boolean => this.attached);
   }
 
   loadData(): void {
@@ -266,6 +300,7 @@ export struct CalendarPage {
     Column({ space: 2 }) {
       if (b.icon.length > 0) {
         MetaIcon({ category: 'AvatarIcon', name: b.icon, iconSize: 36, remoteFallback: true })
+          .border({ width: 1.5, color: CalendarPage.matColor(b.quality), radius: 18 })
           .borderRadius(18)
           .clip(true)
       } else {
@@ -288,6 +323,10 @@ export struct CalendarPage {
     .padding(4)
     .borderRadius(10)
     .backgroundColor($r('app.color.cultivate_highlight'))
+    .focusable(true)
+    .accessibilityText(b.name)
+    .hoverEffect(HoverEffect.Highlight)
+    .onClick(() => { this.openBirthday(b.id); })
   }
 
   /** 品质描边色（对齐 Windows ItemIcon Quality：金/紫/灰） */
@@ -299,15 +338,6 @@ export struct CalendarPage {
       return $r('app.color.four_star');
     }
     return $r('app.color.text_secondary');
-  }
-
-  private openMaterial(id: number): void {
-    const day: CalendarWeekDay | undefined = this.vm.selectedDay();
-    const material: CalendarWeekMaterial | undefined = day?.talentMats.find((item: CalendarWeekMaterial): boolean => item.id === id)
-      ?? day?.weaponMats.find((item: CalendarWeekMaterial): boolean => item.id === id);
-    if (material === undefined) { return; }
-    this.selectedMat = material;
-    this.showMatSheet = true;
   }
 
   /** 材料图标格（品质描边 + 名称；养成计划命中加高亮底色，对齐 Windows CalendarMaterial.Highlight） */
@@ -341,13 +371,13 @@ export struct CalendarPage {
 
   /** 材料图标网格（一类材料一段） */
   @Builder
-  matGrid(mats: CalendarWeekMaterial[]) {
+  matGrid(talent: boolean) {
     Flex({
       wrap: FlexWrap.Wrap,
       justifyContent: FlexAlign.Start,
       space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) }
     }) {
-      ForEach(mats, (mat: CalendarWeekMaterial) => {
+      ForEach((talent ? this.vm.selectedDay()?.talentMats : this.vm.selectedDay()?.weaponMats) ?? [], (mat: CalendarWeekMaterial) => {
         this.matCell(mat)
       }, (mat: CalendarWeekMaterial) => `m_${mat.id}_${mat.name}_${mat.icon}_${mat.highlighted}_${mat.rank}`)
     }
@@ -423,8 +453,12 @@ export struct CalendarPage {
                   .textAlign(TextAlign.Center)
               }
               .width(60)
-              .opacity(c.highlighted ? 1 : 0.3)
-            }, (c: CalendarMaterialConsumer) => `cs_${c.id}_${c.highlighted}`)
+              .opacity(c.highlighted || !this.selectedMat?.highlighted ? 1 : 0.6)
+              .focusable(true)
+              .accessibilityText(c.name)
+              .hoverEffect(HoverEffect.Highlight)
+              .onClick(() => { this.openConsumer(c); })
+            }, (c: CalendarMaterialConsumer) => `cs_${c.category}_${c.id}_${c.name}_${c.icon}_${c.quality}_${c.highlighted}`)
         }
         .width('100%')
       }
@@ -461,7 +495,7 @@ export struct CalendarPage {
           Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
             ForEach(this.vm.selectedDay()?.birthdays ?? [], (b: CalendarBirthday) => {
               this.birthdayCell(b)
-            }, (b: CalendarBirthday) => `bd_${b.name}_${b.icon}`)
+            }, (b: CalendarBirthday) => `bd_${b.id}_${b.name}_${b.icon}_${b.quality}`)
           }
           .width('100%')
         }
@@ -480,12 +514,12 @@ export struct CalendarPage {
         } else {
           if ((this.vm.selectedDay()?.talentMats.length ?? 0) > 0) {
             Text('天赋书').fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-            this.matGrid(this.vm.selectedDay()?.talentMats ?? [])
+            this.matGrid(true)
           }
           if ((this.vm.selectedDay()?.weaponMats.length ?? 0) > 0) {
             Text($r('app.string.ui_model_metadata_material_weapon_ascension_material'))
               .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-            this.matGrid(this.vm.selectedDay()?.weaponMats ?? [])
+            this.matGrid(false)
           }
         }
       }

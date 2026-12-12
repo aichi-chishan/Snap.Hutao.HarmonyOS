@@ -11,7 +11,7 @@ import { CalendarWeekService, CalendarWeekData, CalendarWeekDay, CalendarWeekMat
   CalendarBirthday, CalendarMaterialConsumer } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { AppButtonModifier, SurfaceClass, UiSurface } from '../common/UiSurface';
-import { WishHistoryWikiParams } from '../model/WishHistory';
+import { openCalendarWiki } from './CalendarWikiNavigation';
 
 @Component
 export struct HomeCalendarCard {
@@ -28,6 +28,7 @@ export struct HomeCalendarCard {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('calendarSettingsVersion') @Watch('loadWeek') calendarVersion: number = 0;
+  @StorageProp('cultivationDataVersion') @Watch('loadWeek') cultivationVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('loadWeek') localeVersion: number = 0;
   private sequence: number = 0;
   private attached: boolean = false;
@@ -93,9 +94,7 @@ export struct HomeCalendarCard {
   }
 
   private materialOnDay(id: number): CalendarWeekMaterial | undefined {
-    const day: CalendarWeekDay | undefined = this.selectedDay();
-    return day?.talentMats.find((item: CalendarWeekMaterial): boolean => item.id === id) ??
-      day?.weaponMats.find((item: CalendarWeekMaterial): boolean => item.id === id);
+    return this.selectedDay()?.material(id);
   }
 
   private openMaterial(id: number): void {
@@ -112,16 +111,13 @@ export struct HomeCalendarCard {
     const listed: boolean = material.consumers.some((item: CalendarMaterialConsumer): boolean =>
       item.id === consumer.id && item.category === consumer.category);
     if (!listed) { return; }
-    const params: WishHistoryWikiParams = { itemId: consumer.id };
-    const url: string = material.isTalent ? 'pages/WikiAvatarPage' : 'pages/WikiWeaponPage';
     this.popupMaterial = undefined;
-    try {
-      await this.getUIContext().getRouter().pushUrl({ url: url, params: params });
-    } catch (_) {
-      if (this.attached) {
-        this.getUIContext().getPromptAction().showToast({ message: '无法打开图鉴，请稍后重试', systemMaterial: UiSurface.dialogMaterial() });
-      }
-    }
+    await openCalendarWiki(this.getUIContext(), consumer.id, material.isTalent, (): boolean => this.attached);
+  }
+
+  private async openBirthday(id: number): Promise<void> {
+    if (!this.attached || !this.selectedDay()?.hasBirthday(id)) { return; }
+    await openCalendarWiki(this.getUIContext(), id, true, (): boolean => this.attached);
   }
 
   private qualityColor(rank: number): Resource {
@@ -243,12 +239,17 @@ export struct HomeCalendarCard {
                     ForEach(this.selectedDay()?.birthdays ?? [], (b: CalendarBirthday) => {
                       Row({ space: 3 }) {
                         MetaIcon({ category: 'AvatarIcon', name: b.icon, iconSize: 22, circular: true })
+                          .border({ width: 1, color: this.qualityColor(b.quality), radius: 11 })
                         Text(b.name)
                           .fontSize(12)
                           .fontColor($r('app.color.text_primary'))
                           .maxLines(1)
                       }
-                    }, (b: CalendarBirthday) => `bd_${b.name}_${b.icon}`)
+                      .focusable(true)
+                      .accessibilityText(b.name)
+                      .hoverEffect(HoverEffect.Highlight)
+                      .onClick(() => { this.openBirthday(b.id); })
+                    }, (b: CalendarBirthday) => `bd_${b.id}_${b.name}_${b.icon}_${b.quality}`)
                   }
                 }
                 .scrollable(ScrollDirection.Horizontal)

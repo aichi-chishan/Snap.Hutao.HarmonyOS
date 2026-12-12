@@ -245,8 +245,6 @@ export class CultivationDraftViewModel {
       const report: CultivationSaveReport = await CultivationService.save(this.projectId, this.preview,
         this.saveMode === CultivationSaveMode.Overwrite, this.saveMode === CultivationSaveMode.CreateNew);
       this.saved = true;
-      const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
-      AppStorage.setOrCreate<number>('cultivationDataVersion', version + 1);
       this.message = `新增 ${report.added} · 更新 ${report.updated} · 跳过 ${report.skipped}\n${report.details.join('\n')}`;
       if (this.batchSkipped > 0) { this.message += `\n另有 ${this.batchSkipped} 个角色缺少准确进度，未纳入本批`; }
       return true;

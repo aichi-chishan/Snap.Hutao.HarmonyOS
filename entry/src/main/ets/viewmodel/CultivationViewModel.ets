@@ -590,7 +590,7 @@ export class CultivationViewModel {
 
   async removeEntry(entry: CultivateEntry): Promise<string> {
     return this.writePlan(entry.projectId, async (): Promise<string> => {
-      await CultivationRepo.removeEntry(entry.id);
+      await CultivationService.removeEntry(entry.id);
       return '已移除培养目标';
     });
   }

@@ -18,6 +18,8 @@ const FIRST_DAY_OF_WEEK_KEY: string = 'calendar.first_day_of_week';
 
 /** 生日角色条目 */
 export class CalendarBirthday {
+  id: number = 0;
+  quality: number = 0;
   name: string = '';
   /** AvatarIcon 图标名（rawfile） */
   icon: string = '';
@@ -73,6 +75,15 @@ export class CalendarWeekDay {
   talentMats: CalendarWeekMaterial[] = [];
   /** 当日可刷武器材料 */
   weaponMats: CalendarWeekMaterial[] = [];
+
+  material(id: number): CalendarWeekMaterial | undefined {
+    return this.talentMats.find((item: CalendarWeekMaterial): boolean => item.id === id) ??
+      this.weaponMats.find((item: CalendarWeekMaterial): boolean => item.id === id);
+  }
+
+  hasBirthday(id: number): boolean {
+    return id > 0 && this.birthdays.some((avatar: CalendarBirthday): boolean => avatar.id === id);
+  }
 }
 
 /** 周视图数据 */
@@ -210,6 +221,8 @@ export class CalendarWeekService {
       const key: string = `${month}/${day}`;
       const entries: CalendarBirthday[] = birthdays.get(key) ?? [];
       const birthday: CalendarBirthday = new CalendarBirthday();
+      birthday.id = avatar.id;
+      birthday.quality = avatar.quality;
       birthday.name = avatar.name;
       birthday.icon = avatar.icon;
       entries.push(birthday);

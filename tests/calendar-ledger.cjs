@@ -352,6 +352,77 @@ test('home material popup uses the picked day and opens exact character and weap
   card.aboutToDisappear();
 });
 
+test('birthday links use the selected day and stable avatar IDs in both calendar views', async () => {
+  const { load } = createFixture();
+  const page = new (load('pages/CalendarPage').CalendarPage)();
+  const card = new (load('components/HomeCalendarCard').HomeCalendarCard)();
+  for (const view of [card, page]) {
+    const routes = [];
+    view.getUIContext = () => ({ getRouter: () => ({ pushUrl: async route => routes.push(route) }) });
+    view.aboutToAppear();
+    await new Promise(resolve => setImmediate(resolve));
+    const model = view.vm ?? view;
+    const birthday = model.selectedDay().birthdays[0];
+    assert.equal(birthday.quality, 4);
+    await view.openBirthday(birthday.id);
+    model.selectedDateMs = model.week.days[1].dateMs;
+    await view.openBirthday(birthday.id);
+    await view.openBirthday(2);
+    view.aboutToDisappear();
+    await view.openBirthday(2);
+    assert.deepEqual(JSON.parse(JSON.stringify(routes)), [
+      { url: 'pages/WikiAvatarPage', params: { itemId: 1 } },
+      { url: 'pages/WikiAvatarPage', params: { itemId: 2 } },
+    ]);
+  }
+});
+
+test('plan changes rebind open material details and only valid consumers can navigate', async () => {
+  const { fixture, load } = createFixture();
+  fixture.projects = [{ id: 7, serverTimeZoneOffset: 8 }];
+  for (const pathName of ['pages/CalendarPage', 'components/HomeCalendarCard']) {
+    const view = new (load(pathName)[path.basename(pathName)])();
+    const routes = [];
+    view.getUIContext = () => ({ getRouter: () => ({ pushUrl: async route => routes.push(route) }) });
+    fixture.entries.set(7, [planned(1, 104365)]);
+    view.aboutToAppear();
+    await new Promise(resolve => setImmediate(resolve));
+    const detail = () => view.selectedMat ?? view.popupMaterial;
+    view.openMaterial(104367);
+    assert.equal(detail().consumers[0].highlighted, false);
+    fixture.entries.set(7, [planned(2, 104366)]);
+    const source = fs.readFileSync(path.resolve(root, pathName + '.ets'), 'utf8');
+    const handler = source.match(/@StorageProp\('cultivationDataVersion'\)\s+@Watch\('([^']+)'\)/)?.[1];
+    assert.ok(handler, pathName);
+    await view[handler]();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(detail().consumers[0].highlighted, true);
+    assert.equal(detail().consumers[1].highlighted, false);
+    if (view.vm) {
+      const weapon = view.vm.selectedDay().material(114088).consumers[0];
+      await view.openConsumer(weapon);
+      assert.equal(routes.length, 0);
+      const avatar = detail().consumers[0];
+      await view.openConsumer(avatar);
+      await view.openConsumer(avatar);
+      assert.equal(view.showMatSheet, false);
+      view.openMaterial(114088);
+      await view.openConsumer(weapon);
+      assert.deepEqual(JSON.parse(JSON.stringify(routes)), [
+        { url: 'pages/WikiAvatarPage', params: { itemId: 2 } },
+        { url: 'pages/WikiWeaponPage', params: { itemId: 3 } },
+      ]);
+      view.openMaterial(104367);
+      fixture.events = [{ type: 301, from: fixture.now }];
+      await view.loadWeek();
+      assert.equal(view.showMatSheet, false);
+      assert.equal(view.selectedMat, undefined);
+      fixture.events = [];
+    }
+    view.aboutToDisappear();
+  }
+});
+
 test('home material selection follows refreshed data and clears when its day or card changes', async () => {
   const { load } = createFixture();
   const card = new (load('components/HomeCalendarCard').HomeCalendarCard)();

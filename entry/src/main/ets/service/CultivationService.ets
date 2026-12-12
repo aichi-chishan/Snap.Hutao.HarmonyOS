@@ -395,6 +395,19 @@ export class CultivationService {
 
   static async save(projectId: number, prepared: CultivationPreparedEntry[], overwrite: boolean,
     createNew: boolean = false): Promise<CultivationSaveReport> {
-    return CultivationRepo.saveDrafts(projectId, prepared, overwrite, createNew);
+    const report: CultivationSaveReport = await CultivationRepo.saveDrafts(projectId, prepared, overwrite, createNew);
+    if (report.added + report.updated > 0) { CultivationService.notifyEntriesChanged(); }
+    return report;
+  }
+
+  static async removeEntry(entryId: number): Promise<void> {
+    await CultivationRepo.removeEntry(entryId);
+    CultivationService.notifyEntriesChanged();
+  }
+
+  /** 目标和材料清单提交后，通知养成页及两处周历刷新。 */
+  private static notifyEntriesChanged(): void {
+    const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
+    AppStorage.setOrCreate<number>('cultivationDataVersion', version + 1);
   }
 }
