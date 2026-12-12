@@ -62,7 +62,7 @@ import { Logger } from '../common/Logger';
 import { SignInService, SignInResult } from '../service/SignInService';
 import { ChallengeSession } from '../service/ChallengeSession';
 import { ActCalendarEntry, ActCalendarType } from '../model/ActCalendarEntry';
-import { GachaHomeStatService, GachaArchiveStatPage, HomePoolSummary } from '../service/GachaHomeStatService';
+import { HomePoolSummary } from '../service/GachaHomeStatService';
 
 /** 主页仪表板卡片规格（设置页可隐藏/重排，对齐 Windows SettingHomeCardViewModel） */
 class DashCardSpec {
@@ -109,7 +109,6 @@ class DashCardSpec {
     /** 主页数据在途加载标记（reloadHome 防抖） */
     private homeReloading: boolean = false;
     private homeRequestSequence: number = 0;
-    private gachaPagesSequence: number = 0;
     private stopWatchingHomeSession: (() => void) | undefined = undefined;
     /** 系统三键区（最小化/全屏/关闭）占位宽度 vp（PC 自定义窗口装饰；0=无系统三键） */
     @StorageProp('titleBtnWidthVp') titleBtnWidthVp: number = 0;
@@ -128,8 +127,6 @@ class DashCardSpec {
     @State greeting: ResourceStr = $r('app.string.ui_home_greeting');
     /** 前瞻直播兑换码弹层（对齐 Windows 主页兑换码 Flyout） */
     @State showHomeCodes: boolean = false;
-    /** 祈愿多归档翻页数据（归档数 >= 2 才填充；单归档卡片走原单 UID 路径） */
-    @State gachaPages: GachaArchiveStatPage[] = [];
     @State homeCodes: MiyoliveCode[] = [];
     @State homeCodesLoading: boolean = false;
     /** 是否正在通过自绘 TitleBar 拖拽窗口（避免重复触发 startMoving） */
@@ -159,7 +156,6 @@ class DashCardSpec {
       this.stopWatchingHomeSession = undefined;
       this.homeVm.invalidate();
       this.homeRequestSequence++;
-      this.gachaPagesSequence++;
       this.homeReloading = false;
     }
 
@@ -341,10 +337,9 @@ class DashCardSpec {
       const sequence: number = ++this.homeRequestSequence;
       this.homeReloading = true;
       this.todayDay = new Date().getDate();
-      this.loadGachaPages();
       this.homeVm.load(uid).then((accepted: boolean): void => {
-        if (!accepted || sequence !== this.homeRequestSequence) { return; }
-        Logger.info('Index', 'home data loaded');
+        if (sequence !== this.homeRequestSequence) { return; }
+        if (accepted) { Logger.info('Index', 'home data loaded'); }
         this.homeRefreshing = false;
         this.homeReloading = false;
       }).catch(() => {
@@ -354,24 +349,10 @@ class DashCardSpec {
       });
     }
 
-    /** 祈愿多归档翻页数据重载（仅读本地库；归档数 >= 2 才启用翻页） */
-    loadGachaPages(): void {
-      const sequence: number = ++this.gachaPagesSequence;
-      GachaHomeStatService.loadArchivePages().then((pages: GachaArchiveStatPage[]) => {
-        if (sequence === this.gachaPagesSequence) { this.gachaPages = pages.length >= 2 ? pages : []; }
-      }).catch((e: Error) => {
-        if (sequence !== this.gachaPagesSequence) { return; }
-        Logger.warn('Index', `load gacha pages fail: ${e.message}`);
-        this.gachaPages = [];
-      });
-    }
-
     /** 祈愿页刷新成功：主页祈愿卡重读本地库 */
     onGachaDataChanged(): void {
       const uid: string = AppStorage.get<string>('currentUid') ?? '';
-      this.homeVm.reloadGacha(uid).then(() => {
-      });
-      this.loadGachaPages();
+      this.homeVm.reloadGacha(uid);
     }
 
     /** 便笺刷新成功：主页便笺卡重读本地库（不触发其他数据源网络请求） */
@@ -1067,7 +1048,7 @@ class DashCardSpec {
                   uid: this.homeVm.gachaUid,
                   pools: this.homeVm.gachaPools,
                   loaded: this.homeVm.gachaLoaded,
-                  pages: this.gachaPages,
+                  pages: this.homeVm.gachaPages,
                   onTap: () => {
                     if (this.isWide) { this.switchTo(1); } else { this.switchPhoneTab(1); }
                   },

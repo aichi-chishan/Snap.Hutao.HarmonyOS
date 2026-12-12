@@ -3,10 +3,7 @@
  * 主页仪表盘数据聚合：祈愿统计（本地缓存）/ 实时便笺（本地缓存）/ 签到信息 / 活动日历 / 公告预览。
  * 各数据源独立加载，互不阻塞；失败只标记对应状态，不拖垮整个主页。
  */
-import { GachaRepo } from '../data/repo/GachaRepo';
-import { GachaArchive } from '../model/GachaArchive';
-import { GachaHomeStatService, HomePoolSummary } from '../service/GachaHomeStatService';
-import { GachaItem } from '../model/GachaItem';
+import { GachaArchiveStatPage, GachaHomeStatService, HomePoolSummary } from '../service/GachaHomeStatService';
 import { DailyNote } from '../model/DailyNote';
 import { DailyNoteService, DailyNoteTrackedEntry, DailyNoteRefreshSummary } from '../service/DailyNoteService';
 import { SignInInfo } from '../model/SignInInfo';
@@ -66,6 +63,8 @@ export class HomeNoteEntry {
 export class HomeViewModel {
   /** 祈愿池摘要（有数据的池） */
   gachaPools: HomePoolSummary[] = [];
+  gachaPages: GachaArchiveStatPage[] = [];
+  private gachaLoadRevision: number = 0;
   gachaTotal: number = 0;
   gachaUid: string = '';
   gachaLoaded: boolean = false;
@@ -126,6 +125,7 @@ export class HomeViewModel {
       this.ownerUser = owner;
       this.currentUid = uid;
       this.gachaPools = [];
+      this.gachaPages = [];
       this.gachaUid = '';
       this.gachaTotal = 0;
       this.noteEntries = [];
@@ -168,21 +168,22 @@ export class HomeViewModel {
 
   /** 祈愿统计：本地缓存直接算（不触发网络拉取，主页展示缓存） */
   private async loadGacha(uid: string, generation: number): Promise<void> {
+    const revision: number = ++this.gachaLoadRevision;
+    const current: () => boolean = (): boolean =>
+      generation === this.loadGeneration && revision === this.gachaLoadRevision;
     try {
-      const archives: GachaArchive[] = (await GachaRepo.getAllArchives()).filter((archive: GachaArchive): boolean =>
-        archive.id > 0 && /^[1-9][0-9]{8,9}$/.test(archive.uid));
-      if (generation !== this.loadGeneration) { return; }
-      const archive: GachaArchive | undefined = archives.find((item: GachaArchive): boolean => item.uid === uid)
-        ?? archives.find((item: GachaArchive): boolean => item.isSelected) ?? archives[0];
-      const records: GachaItem[] = archive === undefined ? [] : await GachaRepo.getItemsByArchive(archive.id);
-      if (generation !== this.loadGeneration) { return; }
-      const pools: HomePoolSummary[] = GachaHomeStatService.summarize(records);
-      this.gachaPools = pools;
-      this.gachaTotal = pools.reduce((total: number, pool: HomePoolSummary): number => total + pool.totalCount, 0);
-      this.gachaUid = archive?.uid ?? '';
-      this.gachaLoaded = true;
+      const pages: GachaArchiveStatPage[] = await GachaHomeStatService.loadArchivePages(uid, current,
+        (primary: GachaArchiveStatPage): void => {
+          if (!current()) { return; }
+          this.gachaUid = primary.uid;
+          this.gachaPools = primary.pools;
+          this.gachaTotal = primary.totalCount();
+          this.gachaLoaded = true;
+        });
+      if (current()) { this.gachaPages = pages; }
     } catch (e) {
-      if (generation !== this.loadGeneration) { return; }
+      if (!current()) { return; }
+      this.gachaPages = [];
       Logger.warn(TAG, `loadGacha fail: ${(e as Error).message}`);
       this.gachaLoaded = true;
     }

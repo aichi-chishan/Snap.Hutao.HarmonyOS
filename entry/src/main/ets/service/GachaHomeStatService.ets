@@ -36,27 +36,36 @@ export class GachaArchiveStatPage {
 }
 
 export class GachaHomeStatService {
-  /**
-   * 全部归档统计页（归档 id 升序；空 uid 跳过；无任何归档返回空数组）。
-   * Index 仅在归档数 >= 2 时把结果交给主页祈愿卡翻页，单归档维持原单 UID 展示。
-   */
-  static async loadArchivePages(): Promise<GachaArchiveStatPage[]> {
+  /** 先发布当前角色的摘要，再按原有归档顺序补齐翻页。每个有效档案只读一次。 */
+  static async loadArchivePages(uid: string, isCurrent: () => boolean,
+    publishPrimary: (page: GachaArchiveStatPage) => void): Promise<GachaArchiveStatPage[]> {
     const archives: GachaArchive[] = (await GachaRepo.getAllArchives())
-      .filter((archive: GachaArchive): boolean => archive.uid.length > 0);
-    // 单归档直接使用主页已有统计，不为不会显示的翻页再扫描一次记录。
+      .filter((archive: GachaArchive): boolean => archive.id > 0 && /^[1-9][0-9]{8,9}$/.test(archive.uid));
+    if (!isCurrent()) { return []; }
+    const selected: GachaArchive | undefined = archives.find((item: GachaArchive): boolean => item.uid === uid)
+      ?? archives.find((item: GachaArchive): boolean => item.isSelected) ?? archives[0];
+    if (selected === undefined) {
+      publishPrimary(new GachaArchiveStatPage());
+      return [];
+    }
+    const primary: GachaArchiveStatPage = await GachaHomeStatService.buildPage(selected, isCurrent);
+    if (!isCurrent()) { return []; }
+    publishPrimary(primary);
     if (archives.length < 2) { return []; }
     const pages: GachaArchiveStatPage[] = [];
-    for (let i = 0; i < archives.length; i++) {
-      pages.push(await GachaHomeStatService.buildPage(archives[i]));
+    for (const archive of archives) {
+      if (!isCurrent()) { return []; }
+      pages.push(archive.id === selected.id ? primary : await GachaHomeStatService.buildPage(archive, isCurrent));
     }
     return pages;
   }
 
   /** 单归档页构建：常规池顺序（QUERY_ORDER）逐池统计，仅保留有数据的池 */
-  private static async buildPage(archive: GachaArchive): Promise<GachaArchiveStatPage> {
+  private static async buildPage(archive: GachaArchive, isCurrent: () => boolean): Promise<GachaArchiveStatPage> {
+    const records: GachaItem[] = await GachaRepo.getItemsByArchive(archive.id);
     const page: GachaArchiveStatPage = new GachaArchiveStatPage();
     page.uid = archive.uid;
-    page.pools = GachaHomeStatService.summarize(await GachaRepo.getItemsByArchive(archive.id));
+    if (isCurrent()) { page.pools = GachaHomeStatService.summarize(records); }
     return page;
   }
 

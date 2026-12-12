@@ -48,7 +48,7 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.equal(model.items.length,1094);assert.equal(total(model.stats.avatars)+total(model.stats.weapons),1601);
     const Home=load('viewmodel/HomeViewModel').HomeViewModel,home=new Home();await home.reloadGacha(A);
     assert.equal(home.gachaTotal,1601);assert.equal(home.gachaPools.find(pool=>pool.gachaType===301).totalCount,1094);
-    const homePages=await load('service/GachaHomeStatService').GachaHomeStatService.loadArchivePages();
+    const homePages=home.gachaPages;
     assert.equal(homePages.find(page=>page.uid===A).totalCount(),1601);assert.equal(homePages.find(page=>page.uid===B).totalCount(),0);
     const history=await load('service/GachaHistoryService').GachaHistoryService.getInstance().buildHistory(archive.id);
     assert.deepEqual(plain(history.map(period=>[period.type,period.totalCount,period.orangeUps[0].count])),[[301,547,547],[400,547,547]]);

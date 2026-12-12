@@ -10,7 +10,7 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 
 function harness() {
   const state = { owner: 1, pending: false, listeners: new Set(), uid: '100000001',
-    archives: [{ id: 1, uid: '100000001', isSelected: true }], reads: [], calls: [], logs: [] };
+    archives: [{ id: 1, uid: '100000001', isSelected: true }], archiveReads: 0, reads: [], calls: [], logs: [] };
   const owners = new Map([[1, { id: 1, mid: 'initial' }], [2, { id: 2, mid: 'second' }]]);
   const records = [
     { gachaType: 301, rankType: 5, time: '2026-01-01 00:00:00' },
@@ -21,6 +21,7 @@ function harness() {
   ];
   const repo = {
     getAllArchives: async () => {
+      state.archiveReads++;
       const snapshot = state.archives.slice();
       if (state.archiveGate) await state.archiveGate.promise;
       return snapshot;
@@ -64,14 +65,13 @@ function harness() {
     return module.exports;
   }
   const home = new (load('viewmodel/HomeViewModel').HomeViewModel)();
-  const pages = load('service/GachaHomeStatService').GachaHomeStatService;
-  return { state, repo, home, pages, index: () => loadIndex(home, pages, state), replaceOwner: user => owners.set(user.id, user),
+  return { state, repo, home, index: () => loadIndex(home, state), replaceOwner: user => owners.set(user.id, user),
     publishSession: () => { for (const listener of [...state.listeners]) listener(); } };
 }
 
-function loadIndex(home, pages, state) {
+function loadIndex(home, state) {
   const source = fs.readFileSync(path.join(root, 'pages/Index.ets'), 'utf8');
-  const methods = ['aboutToAppear', 'aboutToDisappear', 'reloadHome', 'loadGachaPages'].map(name => {
+  const methods = ['aboutToAppear', 'aboutToDisappear', 'reloadHome', 'onGachaDataChanged'].map(name => {
     const start = source.indexOf(`    ${name}(`);
     const end = source.indexOf('\n    }', start);
     assert.ok(start >= 0 && end > start, name);
@@ -86,12 +86,11 @@ function loadIndex(home, pages, state) {
     AppLocaleService: { initialize() {} }, AppUpdateService: { skippedTag: () => '', startupCheck() {} },
     PreferencesStore: { getBackgroundImageType: () => 'none', getHomeActCalendar: () => true,
       getHomeActPreview: () => false, getBackgroundFolderPath: () => '' },
-    GachaHomeStatService: pages, Logger: { info: (_, message) => state.logs.push(message), warn() {} },
+    Logger: { info: (_, message) => state.logs.push(message), warn() {} },
     result: undefined,
   };
   vm.runInNewContext(code, globals);
-  return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, gachaPagesSequence: 0,
-    homeReloading: false, gachaPages: [] });
+  return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, homeReloading: false });
 }
 
 test('Home publishes local statistics while network is pending and requests only displayed remote domains', async () => {
@@ -131,17 +130,76 @@ test('returning to Home keeps current cards until refreshed and clears them imme
   assert.equal(h.home.signInfo.isSign, true);
 });
 
-test('Home archive pager skips a single archive and reads each displayed archive only once', async () => {
+test('Index shares primary and pager reads, prioritizes the active UID and keeps archive order', async () => {
   const h = harness();
-  assert.equal((await h.pages.loadArchivePages()).length, 0);
-  assert.deepEqual(h.state.reads, []);
-  h.state.archives.push({ id: 2, uid: '100000002' }, { id: 3, uid: '' });
+  const index = h.index();
+  h.state.uid = '100000002';
+  h.state.archives.push({ id: 2, uid: h.state.uid }, { id: 3, uid: '' }, { id: 4, uid: 'oops' }, { id: 0, uid: '100000003' });
   h.repo.getOrCreateArchive = () => assert.fail('archive pager is read-only');
-  const pages = await h.pages.loadArchivePages();
-  assert.deepEqual(h.state.reads, [1, 2]);
+  const second = deferred(), read = h.repo.getItemsByArchive;
+  h.repo.getItemsByArchive = async id => {
+    const rows = await read(id);
+    if (id === 1) await second.promise;
+    return rows;
+  };
+  index.aboutToAppear();
+  await flush();
+  assert.equal(h.home.gachaUid, h.state.uid);
+  assert.equal(h.home.gachaTotal, 4);
+  assert.equal(h.home.gachaPages.length, 0);
+  second.resolve();
+  await flush();
+  const pages = h.home.gachaPages;
+  assert.equal(h.state.archiveReads, 1);
+  assert.deepEqual(h.state.reads, [2, 1]);
+  assert.deepEqual(Array.from(pages, p => p.uid), ['100000001', h.state.uid]);
+  assert.equal(pages[1].pools, h.home.gachaPools);
   assert.equal(pages.length, 2); assert.equal(pages[0].totalCount(), 4);
   const character = pages[0].pools.find(pool => pool.gachaType === 301);
   assert.equal(character.totalCount, 3); assert.equal(character.sinceLastFive, 2); assert.equal(character.sinceLastFour, 1);
+  h.state.archives = h.state.archives.slice(0, 1);
+  index.onGachaDataChanged();
+  await flush();
+  assert.equal(h.home.gachaPages.length, 0);
+  assert.equal(h.home.gachaUid, '100000001');
+  assert.deepEqual(h.state.reads, [2, 1, 1]);
+  assert.equal(h.state.archiveReads, 2);
+  index.aboutToDisappear();
+});
+
+test('same-owner refresh supersedes late records and stops obsolete secondary archive reads', async () => {
+  const h = harness(), old = deferred();
+  h.state.archives.push({ id: 2, uid: '100000002' });
+  const read = h.repo.getItemsByArchive;
+  h.repo.getItemsByArchive = async id => {
+    const rows = await read(id);
+    if (h.state.reads.length === 1) return old.promise;
+    return rows;
+  };
+  const initial = h.home.load(h.state.uid);
+  await flush();
+  await h.home.reloadGacha(h.state.uid);
+  old.resolve([]);
+  await initial;
+  assert.deepEqual(h.state.reads, [1, 1, 2]);
+  assert.equal(h.home.gachaTotal, 4);
+  assert.equal(h.home.gachaPages[0].totalCount(), 4);
+});
+
+test('a failed secondary archive cannot discard the current summary or leave stale pages', async () => {
+  const h = harness();
+  h.state.archives.push({ id: 2, uid: '100000002' });
+  await h.home.reloadGacha(h.state.uid);
+  assert.equal(h.home.gachaPages.length, 2);
+  const read = h.repo.getItemsByArchive;
+  h.repo.getItemsByArchive = async id => {
+    if (id === 2) throw Error('failed secondary read');
+    return (await read(id)).slice(0, 1);
+  };
+  await h.home.reloadGacha(h.state.uid);
+  assert.equal(h.home.gachaTotal, 1);
+  assert.equal(h.home.gachaPages.length, 0);
+  assert.equal(h.home.gachaLoaded, true);
 });
 
 test('Index waits for committed identity and reloads the same UID even while the prior account is in flight', async () => {
@@ -184,19 +242,19 @@ test('Index detach rejects old callbacks and an older archive pager read cannot 
   h.state.archives.push({ id: 2, uid: '100000002' });
   index.aboutToAppear();
   await flush();
-  assert.equal(index.gachaPages.length, 2);
+  assert.equal(h.home.gachaPages.length, 2);
 
   const oldArchive = deferred();
   h.state.archiveGate = oldArchive;
-  index.loadGachaPages();
+  index.onGachaDataChanged();
   h.state.archives.pop();
   h.state.archiveGate = undefined;
-  index.loadGachaPages();
+  index.onGachaDataChanged();
   await flush();
-  assert.equal(index.gachaPages.length, 0);
+  assert.equal(h.home.gachaPages.length, 0);
   oldArchive.resolve();
   await flush();
-  assert.equal(index.gachaPages.length, 0);
+  assert.equal(h.home.gachaPages.length, 0);
 
   h.state.archives.push({ id: 2, uid: '100000002' });
   h.state.archiveGate = deferred();
@@ -211,7 +269,7 @@ test('Index detach rejects old callbacks and an older archive pager read cannot 
   await flush();
   assert.equal(h.state.listeners.size, 0);
   assert.equal(h.state.calls.length, loads);
-  assert.equal(index.gachaPages.length, 0);
+  assert.equal(h.home.gachaPages.length, 0);
   assert.deepEqual(h.state.logs, ['home data loaded']);
 });
 
