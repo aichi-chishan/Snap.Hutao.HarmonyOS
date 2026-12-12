@@ -520,7 +520,10 @@ function strictModelTypes() {
   });
   await test('page exposes local controls without a login branch and binds refresh to the separate account',()=>{
     assert.doesNotMatch(pageSource,/loginGuide\(/);
-    const build=method('build');assert.match(build,/PageToolbar\(\{ leading: \(\): void => this\.toolbarLeading\(\), trailing:/);
+    const rootView=method('build');
+    assert.match(rootView,/if \(this\.transferOnly\)\s*\{\s*this\.transferContent\(\)\s*\} else \{\s*this\.gachaContent\(\)/);
+    assert.doesNotMatch(rootView + method('transferContent'),/if \(!this\.isLoggedIn\)/);
+    const build=method('gachaContent');assert.match(build,/PageToolbar\(\{ leading: \(\): void => this\.toolbarLeading\(\), trailing:/);
     assert.match(build,/PageToolbar\(\{ leading: \(\): void => this\.compactToolbar\(\)/);
     assert.doesNotMatch(build,/if \(!this\.isLoggedIn\)|localArchiveControls/);
     assert.match(method('toolbarActions'),/\.enabled\(this\.isLoggedIn && this\.vm\.gameAccountUid\.length > 0/);
@@ -529,7 +532,8 @@ function strictModelTypes() {
     assert.match(picker,/\.font\(\{ size: 13 \}\)\.borderRadius\(6\)/);
     assert.match(picker,/\.value\(this\.vm\.currentUid\)/);
     assert.match(picker,/\.accessibilityDescription\(this\.vm\.currentUid\)/);
-    assert.match(method('uigfImport'),/await this\.vm\.prepareImportFile\(uris\[0\]\)/);assert.match(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/this\.load\(this\.gameAccountUid, result\.uid\)/);
+    assert.match(method('uigfImport'),/await this\.vm\.prepareImportFile\(uris\[0\]\)/);
+    assert.match(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/this\.load\(this\.gameAccountUid, result\.uid, includeStats\)/);
     assert.doesNotMatch(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/getOrCreateArchive/);
   });
   await test('toolbar menu keeps offline import and export enabled and ratio tabs are per-pool',async()=>{
