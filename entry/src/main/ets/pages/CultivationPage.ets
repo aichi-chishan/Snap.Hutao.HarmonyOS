@@ -776,11 +776,12 @@ export struct CultivationPage {
     this.materialQuery = '';
     this.inventoryEditId = 0;
     this.inventoryCountText = '';
-    this.refreshMaterials();
     this.showInventory = true;
+    this.refreshMaterials();
   }
 
   private refreshMaterials(): void {
+    if (!this.attached || !this.showInventory) { return; }
     const query: string = this.materialQuery.trim().toLocaleLowerCase();
     const rows: InventoryMaterialView[] = this.vm.inventoryRows.filter((row: InventoryMaterialView): boolean =>
       (this.editInventory || row.planned > 0) &&

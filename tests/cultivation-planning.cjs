@@ -21,6 +21,12 @@ function harness() {
   class Pred {
     constructor(table){this.table=table;this.terms=[];this.values=[];this.order='';}
     equalTo(key,value){this.terms.push(`${key}=?`);this.values.push(value);return this;}
+    in(key,values){
+      assert.ok(values.length > 0 && values.length <= 500);
+      this.terms.push(`${key} IN (${values.map(() => '?').join(',')})`);
+      this.values.push(...values);
+      return this;
+    }
     and(){return this;}
     orderByAsc(key){this.order=` ORDER BY ${key} ASC`;return this;}
     orderByDesc(key){this.order=` ORDER BY ${key} DESC`;return this;}
@@ -76,6 +82,74 @@ function harness() {
   const close=()=>{assert.equal(state.open,state.closed);db.close();};
   return {db,state,Draft,repo,service,Editor,calculator,rows,snapshot,close,load,settings,storage,wiki};
 }
+
+test('material reads are bounded by batches and preserve per-entry order, empty targets and project isolation', async () => {
+  const h = harness();
+  const entry = h.db.prepare('INSERT INTO cultivate_entries(id,project_id,avatar_id,created_at) VALUES(?,?,?,?)');
+  const item = h.db.prepare('INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(?,?,?,?,?,?)');
+  entry.run(2000, 2, 42, 2000);
+  item.run(2000, 42, 'other', '', 1, 0);
+  let inserted = 0;
+  for (const count of [0, 1, 500, 501, 1001]) {
+    while (inserted < count) {
+      const id = ++inserted;
+      entry.run(id, 1, 10000000 + id, id);
+      if (id % 3 !== 0) {
+        item.run(id, 99, 'first', 'icon', id, 1);
+        item.run(id, 11, 'second', '', 1, 0);
+      }
+    }
+    const before = h.state.open;
+    const rows = await h.repo.getEntries(1);
+    assert.equal(h.state.open - before, 1 + Math.ceil(count / 500));
+    assert.equal(rows.length, count);
+    for (const [index, row] of rows.entries()) {
+      assert.equal(row.id, count - index);
+      assert.deepEqual(plain(row.items.map(x => [x.itemId, x.count, x.finished])),
+        row.id % 3 === 0 ? [] : [[99, row.id, true], [11, 1, false]]);
+    }
+  }
+  h.close();
+});
+
+test('a late project failure never replaces the newly selected plan or starts obsolete inventory work', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  const gate = defer();
+  const original = h.repo.getEntries;
+  h.repo.getEntries = async id => {
+    if (id !== 1) return original(id);
+    await gate.promise;
+    throw Error('obsolete');
+  };
+  const previous = model.reloadEntries();
+  await model.selectProject(2);
+  const before = h.state.open;
+  gate.resolve();
+  await previous;
+  assert.equal(model.currentProjectId, 2);
+  assert.equal(model.planMessage, '');
+  assert.equal(model.planLoading, false);
+  assert.equal(h.state.open, before);
+  await model.selectProject(1);
+  assert.match(model.planMessage, /obsolete/, 'a failure for the current project remains visible');
+  h.close();
+});
+
+test('inventory computes a single rotation snapshot for all rows', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const model = new CultivationViewModel();
+  let snapshots = 0;
+  model.materialWeekday = () => { snapshots++; return 0; };
+  await model.loadPlan();
+  assert.equal(snapshots, 1);
+  assert.equal(model.inventoryRows.find(row => row.itemId === 104303).availableToday, true);
+  assert.equal(model.inventoryRows.find(row => row.itemId === 104003).availableToday, false);
+  h.close();
+});
 
 test('versioned input roundtrip preserves independent targets, current progress and source ownership',async()=>{
   const h=harness();const d=await h.service.offlineAvatar(10000002);d.sourceUid=h.state.uid;d.sourceAt=123;d.entryId=41;d.expectedInput='old';

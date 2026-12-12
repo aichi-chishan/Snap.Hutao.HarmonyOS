@@ -157,27 +157,25 @@ export class CultivationRepo {
     } finally {
       rs.close();
     }
-    const all: Map<number, CultivateEntryItem[]> = await CultivationRepo.itemsOfEntries(entries);
-    for (const e of entries) {
-      e.items = all.get(e.id) ?? [];
-    }
+    await CultivationRepo.attachItems(entries);
     return entries;
   }
 
-  private static async itemsOfEntries(entries: CultivateEntry[]): Promise<Map<number, CultivateEntryItem[]>> {
-    const map: Map<number, CultivateEntryItem[]> = new Map<number, CultivateEntryItem[]>();
-    if (entries.length === 0) {
-      return map;
-    }
-    // 无 IN 查询封装：按条目逐条查询（条目数量通常个位数，可接受）
-    for (const e of entries) {
+  /** 仅查询当前项目的条目，分批限制绑定参数数量。每个条目的材料仍按 id 升序。 */
+  private static async attachItems(entries: CultivateEntry[]): Promise<void> {
+    const batchSize: number = 500;
+    for (let start: number = 0; start < entries.length; start += batchSize) {
+      const batch: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
+      for (const entry of entries.slice(start, start + batchSize)) { batch.set(entry.id, entry); }
       const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
-      pred.equalTo('entry_id', e.id);
+      pred.in('entry_id', Array.from(batch.keys()));
       pred.orderByAsc('id');
       const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
-      const list: CultivateEntryItem[] = [];
       try {
+        const entryColumn: number = rs.getColumnIndex('entry_id');
         while (rs.goToNextRow()) {
+          const entry: CultivateEntry | undefined = batch.get(rs.getLong(entryColumn));
+          if (entry === undefined) { continue; }
           const it: CultivateEntryItem = new CultivateEntryItem();
           it.id = rs.getLong(rs.getColumnIndex('id'));
           it.itemId = rs.getLong(rs.getColumnIndex('item_id'));
@@ -185,14 +183,12 @@ export class CultivationRepo {
           it.icon = rs.getString(rs.getColumnIndex('icon'));
           it.count = rs.getLong(rs.getColumnIndex('count'));
           it.finished = rs.getLong(rs.getColumnIndex('finished')) === 1;
-          list.push(it);
+          entry.items.push(it);
         }
       } finally {
         rs.close();
       }
-      map.set(e.id, list);
     }
-    return map;
   }
 
   /**

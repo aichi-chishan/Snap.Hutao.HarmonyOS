@@ -303,7 +303,9 @@ export class CultivationViewModel {
         ? preferred : (projects[0]?.id ?? 0);
       this.setActiveProject(current);
       await this.reloadEntries();
-    } catch (e) { this.planMessage = `读取计划失败：${(e as Error).message}`; }
+    } catch (e) {
+      if (request === this.projectListRequest) { this.planMessage = `读取计划失败：${(e as Error).message}`; }
+    }
   }
 
   private setActiveProject(id: number): void {
@@ -327,12 +329,17 @@ export class CultivationViewModel {
     return current?.serverTimeZoneOffset ?? GameCalendarRules.DEFAULT_OFFSET_HOURS;
   }
 
-  isTodayItem(itemId: number): boolean {
+  /** 周日及活动全开时沿用周日规则，非轮换材料仍不标记。 */
+  private materialWeekday(): number {
     const offset: number = this.currentProjectOffset();
     const now: number = Date.now();
     const weekday: number = new Date(now + (offset - 4) * 3600000).getUTCDay();
-    return ResinStatisticsService.isItemOfToday(itemId, weekday)
-      || (ResinStatisticsService.dayPairOf(itemId) !== 0 && GameCalendarRules.allMaterialsOpen(now, this.bannerEvents, offset));
+    return weekday === 0 || GameCalendarRules.allMaterialsOpen(now, this.bannerEvents, offset) ? 0 : weekday;
+  }
+
+  isTodayItem(itemId: number): boolean {
+    if (ResinStatisticsService.dayPairOf(itemId) === 0) { return false; }
+    return ResinStatisticsService.isItemOfToday(itemId, this.materialWeekday());
   }
 
   async reloadEntries(): Promise<void> {
@@ -342,9 +349,12 @@ export class CultivationViewModel {
     if (projectId <= 0) { return; }
     try {
       const entries: CultivateEntry[] = await CultivationRepo.getEntries(projectId);
+      if (request !== this.entryRequest) { return; }
       const counts: Map<number, number> = await InventoryRepo.getInventory(projectId);
+      if (request !== this.entryRequest) { return; }
       const dist: ResinDropDistribution = ResinStatisticsService.distributionOf(this.resinWorldLevel);
       const stats: ResinStatisticsResult = await ResinStatisticsService.compute(entries, dist, counts);
+      if (request !== this.entryRequest) { return; }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
       const catalog: Map<number, MetaMaterial> = await BackpackService.cultivationMaterialMetadata()
         .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
@@ -381,19 +391,22 @@ export class CultivationViewModel {
           if (!item.finished) { row.required += item.count; }
         }
       }
+      const weekday: number = this.materialWeekday();
+      const names: Map<number, string> = new Map<number, string>();
       for (const row of rows.values()) {
         row.known = counts.has(row.itemId);
         row.current = counts.get(row.itemId) ?? 0;
         row.shortfall = stats.materialShortfalls.get(row.itemId) ?? 0;
-        row.availableToday = this.isTodayItem(row.itemId);
+        row.availableToday = ResinStatisticsService.isItemOfToday(row.itemId, weekday);
+        names.set(row.itemId, row.name);
       }
-      const names: Map<number, string> = new Map<number, string>();
-      for (const row of rows.values()) { names.set(row.itemId, row.name); }
       this.materialNames = names;
       this.planEntries = entries;
       this.inventoryRows = Array.from(rows.values());
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
+    } catch (e) {
+      if (request === this.entryRequest) { throw new Error((e as Error).message); }
     } finally { if (request === this.entryRequest) { this.planLoading = false; } }
   }
 
