@@ -13,11 +13,9 @@ type Curves = Map<number, Map<number, number>>; // level -> (curveType -> 系数
 type Promotes = Map<number, Map<number, Map<number, number>>>; // promoteId -> (promoteLevel -> (fightProp -> 值))
 
 export class BaseValueService {
-  private static weaponCurves: Curves | undefined = undefined;
-  private static weaponPromotes: Promotes | undefined = undefined;
-  private static avatarCurves: Curves | undefined = undefined;
-  private static avatarPromotes: Promotes | undefined = undefined;
-  private static monsterCurves: Curves | undefined = undefined;
+  // 数值表与进程内的数据快照一致，和显示语言无关。滑条首次连续触发时也只解析一次。
+  private static readonly curves: Map<string, Promise<Curves>> = new Map<string, Promise<Curves>>();
+  private static readonly promotes: Map<string, Promise<Promotes>> = new Map<string, Promise<Promotes>>();
 
   /** 角色品质 → 最大等级（4/5 星 100；对齐 Windows Avatar.GetMaxLevel，6.x 起上限 100） */
   static avatarMaxLevel(quality: number): number {
@@ -72,16 +70,18 @@ export class BaseValueService {
   static async avatarBaseValues(info: AvatarGrowInfo, level: number, promoted: boolean): Promise<AvatarBaseValues> {
     const out: AvatarBaseValues = new AvatarBaseValues();
     out.maxLevel = BaseValueService.avatarMaxLevel(5);
-    const curves: Curves = await BaseValueService.getAvatarCurves();
-    const promotes: Promotes = await BaseValueService.getAvatarPromotes();
+    const curves: Curves = await BaseValueService.getCurves('AvatarCurve.json');
+    const promotes: Promotes = await BaseValueService.getPromotes('AvatarPromote.json');
     const pl: number = BaseValueService.promoteLevel(level, out.maxLevel, promoted);
     const curveLevel: Map<number, number> | undefined = curves.get(level);
+    if (curveLevel === undefined) { throw new Error('角色等级曲线缺失'); }
     const pMap: Map<number, Map<number, number>> | undefined = promotes.get(info.promoteId);
-    const pLevelMap: Map<number, number> | undefined = pMap !== undefined ? pMap.get(pl) : undefined;
+    const pLevelMap: Map<number, number> | undefined = pMap?.get(pl);
+    if (pLevelMap === undefined) { throw new Error('角色突破属性缺失'); }
 
     for (const g of info.growCurves) {
-      const co: number = (curveLevel !== undefined ? curveLevel.get(g.v) : undefined) ?? 0;
-      const add: number = (pLevelMap !== undefined ? pLevelMap.get(g.t) : undefined) ?? 0;
+      const co: number = curveLevel.get(g.v) ?? 0;
+      const add: number = pLevelMap.get(g.t) ?? 0;
       if (g.t === 1) {
         out.hp = Math.round(info.hpBase * co + add);
       } else if (g.t === 4) {
@@ -91,17 +91,15 @@ export class BaseValueService {
       }
     }
     // 突破加成属性：非 1/4/7 的最大值项（暴击/暴伤/充能/治疗/元素伤等）
-    if (pLevelMap !== undefined) {
-      pLevelMap.forEach((v: number, t: number) => {
-        if (t === 1 || t === 4 || t === 7) {
-          return;
-        }
-        if (v > out.bonusValue) {
-          out.bonusType = t;
-          out.bonusValue = v;
-        }
-      });
-    }
+    pLevelMap.forEach((v: number, t: number) => {
+      if (t === 1 || t === 4 || t === 7) {
+        return;
+      }
+      if (v > out.bonusValue) {
+        out.bonusType = t;
+        out.bonusValue = v;
+      }
+    });
     return out;
   }
 
@@ -111,10 +109,11 @@ export class BaseValueService {
   static async monsterBaseValues(growCurves: Curve3[], hpBase: number, attackBase: number, defenseBase: number,
     level: number): Promise<MonsterBaseValues> {
     const out: MonsterBaseValues = new MonsterBaseValues();
-    const curves: Curves = await BaseValueService.getMonsterCurves();
+    const curves: Curves = await BaseValueService.getCurves('MonsterCurve.json');
     const curveLevel: Map<number, number> | undefined = curves.get(level);
+    if (curveLevel === undefined) { throw new Error('怪物等级曲线缺失'); }
     for (const g of growCurves) {
-      const co: number = (curveLevel !== undefined ? curveLevel.get(g.v) : undefined) ?? 0;
+      const co: number = curveLevel.get(g.v) ?? 0;
       if (g.t === 1) {
         out.hp = Math.round(hpBase * co);
       } else if (g.t === 4) {
@@ -126,16 +125,25 @@ export class BaseValueService {
     return out;
   }
 
-  private static async getMonsterCurves(): Promise<Curves> {
-    if (BaseValueService.monsterCurves !== undefined) {
-      return BaseValueService.monsterCurves;
+  private static getCurves(file: string): Promise<Curves> {
+    let request: Promise<Curves> | undefined = BaseValueService.curves.get(file);
+    if (request === undefined) {
+      request = BaseValueService.readCurves(file).catch((error: Error): Curves => {
+        BaseValueService.curves.delete(file);
+        throw error;
+      });
+      BaseValueService.curves.set(file, request);
     }
-    const raw = JSON.parse(await GameDataService.readMetadataFile('MonsterCurve.json')) as Object[];
-    const map: Curves = new Map();
+    return request;
+  }
+
+  private static async readCurves(file: string): Promise<Curves> {
+    const raw = JSON.parse(await GameDataService.readMetadataFile(file)) as Object[];
+    const map: Curves = new Map<number, Map<number, number>>();
     for (const levelRow of raw) {
       const ro = levelRow as Record<string, Object>;
       const level = Number(ro['Level'] ?? 0);
-      const inner: Map<number, number> = new Map();
+      const inner: Map<number, number> = new Map<number, number>();
       const curvesArr = (ro['Curves'] as Object[]) ?? [];
       for (const c of curvesArr) {
         const co = c as Record<string, Object>;
@@ -143,49 +151,36 @@ export class BaseValueService {
       }
       map.set(level, inner);
     }
-    BaseValueService.monsterCurves = map;
-    Logger.info(TAG, `monsterCurves: ${map.size} levels`);
+    if (map.size === 0) { throw new Error('等级曲线为空'); }
+    Logger.info(TAG, `${file}: ${map.size} levels`);
     return map;
   }
 
-  private static async getAvatarCurves(): Promise<Curves> {
-    if (BaseValueService.avatarCurves !== undefined) {
-      return BaseValueService.avatarCurves;
+  private static getPromotes(file: string): Promise<Promotes> {
+    let request: Promise<Promotes> | undefined = BaseValueService.promotes.get(file);
+    if (request === undefined) {
+      request = BaseValueService.readPromotes(file).catch((error: Error): Promotes => {
+        BaseValueService.promotes.delete(file);
+        throw error;
+      });
+      BaseValueService.promotes.set(file, request);
     }
-    const raw = JSON.parse(await GameDataService.readMetadataFile('AvatarCurve.json')) as Object[];
-    const map: Curves = new Map();
-    for (const levelRow of raw) {
-      const ro = levelRow as Record<string, Object>;
-      const level = Number(ro['Level'] ?? 0);
-      const inner: Map<number, number> = new Map();
-      const curvesArr = (ro['Curves'] as Object[]) ?? [];
-      for (const c of curvesArr) {
-        const co = c as Record<string, Object>;
-        inner.set(Number(co['Type'] ?? 0), Number(co['Value'] ?? 0));
-      }
-      map.set(level, inner);
-    }
-    BaseValueService.avatarCurves = map;
-    Logger.info(TAG, `avatarCurves: ${map.size} levels`);
-    return map;
+    return request;
   }
 
-  private static async getAvatarPromotes(): Promise<Promotes> {
-    if (BaseValueService.avatarPromotes !== undefined) {
-      return BaseValueService.avatarPromotes;
-    }
-    const raw = JSON.parse(await GameDataService.readMetadataFile('AvatarPromote.json')) as Object[];
-    const map: Promotes = new Map();
+  private static async readPromotes(file: string): Promise<Promotes> {
+    const raw = JSON.parse(await GameDataService.readMetadataFile(file)) as Object[];
+    const map: Promotes = new Map<number, Map<number, Map<number, number>>>();
     for (const row of raw) {
       const ro = row as Record<string, Object>;
       const promoteId = Number(ro['Id'] ?? 0);
       const level = Number(ro['Level'] ?? 0);
       let idMap: Map<number, Map<number, number>> | undefined = map.get(promoteId);
       if (idMap === undefined) {
-        idMap = new Map();
+        idMap = new Map<number, Map<number, number>>();
         map.set(promoteId, idMap);
       }
-      const props: Map<number, number> = new Map();
+      const props: Map<number, number> = new Map<number, number>();
       const adds = (ro['AddProperties'] as Object[]) ?? [];
       for (const add of adds) {
         const ao = add as Record<string, Object>;
@@ -193,8 +188,8 @@ export class BaseValueService {
       }
       idMap.set(level, props);
     }
-    BaseValueService.avatarPromotes = map;
-    Logger.info(TAG, `avatarPromotes: ${map.size} ids`);
+    if (map.size === 0) { throw new Error('突破属性为空'); }
+    Logger.info(TAG, `${file}: ${map.size} ids`);
     return map;
   }
 
@@ -227,14 +222,15 @@ export class BaseValueService {
   /** 计算已载入的武器攻击力与副属性。 */
   static async weaponBaseValues(growCurves: Curve3[], promoteId: number, maxLevel: number,
     level: number, promoted: boolean): Promise<WeaponBaseValues> {
-    const curves: Curves = await BaseValueService.getWeaponCurves();
-    const promotes: Promotes = await BaseValueService.getWeaponPromotes();
+    const curves: Curves = await BaseValueService.getCurves('WeaponCurve.json');
+    const promotes: Promotes = await BaseValueService.getPromotes('WeaponPromote.json');
     const pLevel: number = BaseValueService.promoteLevel(level, maxLevel, promoted);
     const curveLevel: Map<number, number> | undefined = curves.get(level);
     const added: Map<number, number> | undefined = promotes.get(promoteId)?.get(pLevel);
+    if (curveLevel === undefined || added === undefined) { throw new Error('武器等级曲线或突破属性缺失'); }
     const result: WeaponBaseValues = new WeaponBaseValues();
     for (const curve of growCurves) {
-      const value: number = curve.i * (curveLevel?.get(curve.v) ?? 0) + (added?.get(curve.t) ?? 0);
+      const value: number = curve.i * (curveLevel.get(curve.v) ?? 0) + (added.get(curve.t) ?? 0);
       if (curve.t === 4) {
         result.attack = Math.round(value);
       } else {
@@ -244,55 +240,6 @@ export class BaseValueService {
     return result;
   }
 
-  private static async getWeaponCurves(): Promise<Curves> {
-    if (BaseValueService.weaponCurves !== undefined) {
-      return BaseValueService.weaponCurves;
-    }
-    const raw = JSON.parse(await GameDataService.readMetadataFile('WeaponCurve.json')) as Object[];
-    const map: Curves = new Map();
-    for (const levelRow of raw) {
-      const ro = levelRow as Record<string, Object>;
-      const level = Number(ro['Level'] ?? 0);
-      const inner: Map<number, number> = new Map();
-      const curvesArr = (ro['Curves'] as Object[]) ?? [];
-      for (const c of curvesArr) {
-        const co = c as Record<string, Object>;
-        inner.set(Number(co['Type'] ?? 0), Number(co['Value'] ?? 0));
-      }
-      map.set(level, inner);
-    }
-    BaseValueService.weaponCurves = map;
-    Logger.info(TAG, `weaponCurves: ${map.size} levels`);
-    return map;
-  }
-
-  private static async getWeaponPromotes(): Promise<Promotes> {
-    if (BaseValueService.weaponPromotes !== undefined) {
-      return BaseValueService.weaponPromotes;
-    }
-    const raw = JSON.parse(await GameDataService.readMetadataFile('WeaponPromote.json')) as Object[];
-    const map: Promotes = new Map();
-    for (const row of raw) {
-      const ro = row as Record<string, Object>;
-      const promoteId = Number(ro['Id'] ?? 0);
-      const level = Number(ro['Level'] ?? 0);
-      let idMap: Map<number, Map<number, number>> | undefined = map.get(promoteId);
-      if (idMap === undefined) {
-        idMap = new Map();
-        map.set(promoteId, idMap);
-      }
-      const props: Map<number, number> = new Map();
-      const adds = (ro['AddProperties'] as Object[]) ?? [];
-      for (const add of adds) {
-        const ao = add as Record<string, Object>;
-        props.set(Number(ao['Type'] ?? 0), Number(ao['Value'] ?? 0));
-      }
-      idMap.set(level, props);
-    }
-    BaseValueService.weaponPromotes = map;
-    Logger.info(TAG, `weaponPromotes: ${map.size} ids`);
-    return map;
-  }
 }
 
 /** 武器曲线项（供等级滑条计算） */

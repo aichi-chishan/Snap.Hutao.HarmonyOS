@@ -109,6 +109,7 @@ export struct WikiWeaponPage {
   @State curPromoted: boolean = false;
   @State curAttack: number = 0;
   @State curSecondary: string = '';
+  @State baseLoadFailed: boolean = false;
   @State statsExpanded: boolean = true;
   @State refinementIndex: number = 0;
   private valueSequence: number = 0;
@@ -208,7 +209,7 @@ export struct WikiWeaponPage {
       this.selectedId = 0;
       this.showDetail = false;
       this.visibleCount = 0;
-      this.routeMessage = '无法读取本地武器资料，请重新进入后重试';
+      this.routeMessage = '无法读取本地武器资料';
       this.listSource.notifyDataReload([]);
     } finally {
       if (this.ownsLoad(sequence)) { this.loading = false; }
@@ -243,11 +244,18 @@ export struct WikiWeaponPage {
     if (this.curLevel > maxLv) {
       this.curLevel = maxLv;
     }
-    const values: WeaponBaseValues = await BaseValueService.weaponBaseValues(weapon.growCurves, weapon.promoteId,
-      maxLv, this.curLevel, this.curPromoted);
-    if (this.active && sequence === this.valueSequence) {
+    this.baseLoadFailed = false;
+    try {
+      const values: WeaponBaseValues = await BaseValueService.weaponBaseValues(weapon.growCurves, weapon.promoteId,
+        maxLv, this.curLevel, this.curPromoted);
+      if (!this.active || sequence !== this.valueSequence || this.current?.id !== weapon.id) { return; }
       this.curAttack = values.attack;
       this.curSecondary = values.secondary;
+    } catch (_) {
+      if (!this.active || sequence !== this.valueSequence || this.current?.id !== weapon.id) { return; }
+      this.baseLoadFailed = true;
+      this.curAttack = 0;
+      this.curSecondary = '';
     }
   }
 
@@ -724,7 +732,11 @@ export struct WikiWeaponPage {
             .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         }
         .width('100%').constraintSize({ minHeight: 38 }).padding({ left: 12, right: 12 })
-        if (this.curSecondary.length > 0) {
+        if (this.baseLoadFailed) {
+          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+            .onClick(() => { this.calcWeaponBase(); })
+        } else if (this.curSecondary.length > 0) {
           Divider().color($r('app.color.divider'))
           Row({ space: 8 }) {
             Text(this.secondaryLabel()).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
@@ -745,7 +757,9 @@ export struct WikiWeaponPage {
       .width('100%').blockColor($r('app.color.app_primary')).selectedColor($r('app.color.app_primary'))
       .accessibilityText($r('app.string.ui_base_value_slider_level'))
       .onChange((level: number) => {
-        this.curLevel = Math.round(level);
+        const next: number = Math.round(level);
+        if (next === this.curLevel) { return; }
+        this.curLevel = next;
         this.calcWeaponBase();
       })
   }

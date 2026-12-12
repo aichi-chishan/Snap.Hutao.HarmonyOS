@@ -674,6 +674,47 @@ const specialPlaceholders = {
     assert.equal(fallback.get(202).n,'Mora');assert.equal(fallback.has(400089),false);
     assert.equal((await missing.wiki.getMaterials()).has(400089),false);
   });
+  await test('rapid slider changes share the five base-value tables and preserve promotion boundaries', async () => {
+    const h = harness('zh-Hans');
+    const service = h.load('service/BaseValueService').BaseValueService;
+    const avatar = (await h.wiki.getAvatars()).find(row => row.id === 10000046);
+    const weapon = (await h.wiki.getWeapons()).find(row => row.id === 11302);
+    const monster = (await h.wiki.getMonsters()).find(row => row.describeId === 101);
+    const results = await Promise.all(Array.from({length: 24}, (_, index) => {
+      const level = 20 + Math.floor(index / 2);
+      const promoted = index % 2 === 1;
+      return Promise.all([
+        service.avatarBaseValues(avatar, level, promoted),
+        service.weaponBaseValues(weapon.growCurves, weapon.promoteId, 90, level, promoted),
+        service.monsterBaseValues(monster.growCurves, monster.hpBase, monster.attackBase, monster.defenseBase, level),
+      ]);
+    }));
+    assert.ok(results[1][0].hp > results[0][0].hp);
+    assert.ok(results[1][1].attack > results[0][1].attack);
+    assert.equal(results[0][2].hp, results[1][2].hp);
+    assert.deepEqual(results[2], results[3], 'promotion has no extra effect at level 21');
+    assert.equal(service.promoteLevel(70, 70, true), 4);
+    for (const table of ['AvatarCurve', 'AvatarPromote', 'WeaponCurve', 'WeaponPromote', 'MonsterCurve']) {
+      assert.equal(h.state.reads.filter(name => name === 'metadata/' + table + '.json').length, 1, table);
+    }
+  });
+  await test('failed curve and promotion reads do not poison later requests', async () => {
+    const h = harness('zh-Hans');
+    const service = h.load('service/BaseValueService').BaseValueService;
+    const weapon = (await h.wiki.getWeapons()).find(row => row.id === 11302);
+    const calculate = () => service.weaponBaseValues(weapon.growCurves, weapon.promoteId, 90, 90, true);
+    h.state.missing.add('metadata/WeaponCurve.json');
+    const errors = await Promise.allSettled([calculate(), calculate()]);
+    assert.ok(errors.every(result => result.status === 'rejected'));
+    h.state.missing.clear();
+    h.state.remote.set('metadata/WeaponPromote.json', '[]');
+    await assert.rejects(calculate(), /突破属性为空/);
+    h.state.remote.clear();
+    assert.equal((await calculate()).attack, 401);
+    for (const file of ['WeaponPromote.json', 'WeaponCurve.json']) {
+      assert.equal(h.state.reads.filter(name => name === 'metadata/' + file).length, file === 'WeaponCurve.json' ? 2 : 1);
+    }
+  });
   await test('monster level 110 uses the packaged curve and reproduces the reference slime stats', async () => {
     const h=harness('zh-Hans');const monster=(await h.wiki.getMonsters()).find(row=>row.describeId===101);
     const values=await h.load('service/BaseValueService').BaseValueService.monsterBaseValues(

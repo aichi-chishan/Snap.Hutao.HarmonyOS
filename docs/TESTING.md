@@ -19,7 +19,7 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 3. 在无签名构建环境执行 `python ci/check-hap.py entry/build/default/outputs/default/entry-default-unsigned.hap`，校验包完整性、最低/目标 API 与设备类型。
 4. 原生 ArkTS 本地用例见 [entry/src/test](../entry/src/test)，设备侧用例见 [entry/src/ohosTest](../entry/src/ohosTest)。在 DevEco Studio 选择对应测试运行配置。
 
-[CI](../.github/workflows/ci.yml) 在推送到 main 或提交 PR 时运行主机测试和仓库检查。配置了 `DEVECO_CLT_URL` 的仓库还会运行原生 lint 和无签名 HAP 构建。工具源及摘要固定在 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)，lint 验收使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 的完整扫描报告。
+[CI](../.github/workflows/ci.yml) 在推送到 main 或提交 PR 时运行主机测试和仓库检查。独立分支可用 `gh workflow run ci.yml --ref <分支名>` 手动触发，核对运行的提交 SHA 与分支最新提交一致。配置了 `DEVECO_CLT_URL` 的仓库还会运行原生 lint 和无签名 HAP 构建。工具源及摘要固定在 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)，lint 验收使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 的完整扫描报告。
 
 ### 2026-11-16 验证记录
 
@@ -37,7 +37,9 @@ GitHub 上的 Linux 回归、仓库检查和无签名 HAP 构建通过。原生 
 | 成就、养成与背包 | 切换档案、同类多选/跨类筛选、编辑与取消、既有数据导入及再次导出。对破坏性操作使用专用测试档 |
 | 实时便笺 | 核对所追踪角色、阈值、树脂和派遣数值、刷新时间。开启自动刷新后退后台再回来，只补过期项 |
 | 每日签到 | 用测试账号核对补签确认框的 UID、米游币消耗和剩余次数，验证取消和返回。切换角色后检查旧数据立即清空，官方页返回后按当前角色刷新。补签信息不可用时应能单独查看签到状态并重试。涉及扣币、过期确认和请求乱序的用例由 [离线回归](../tests/sign-in-session.cjs) 用替身验证 |
-| 挑战和图鉴 | 切换期次、层/间、阵容和统计，比较已记录战绩与公告数据。图鉴检查属性等级、突破前后、技能与掉落 |
+| 周历和图鉴跳转 | 在首页及日历页选择非今天的日期，点击生日角色、天赋书或武器材料的使用者，核对图鉴目标。增删培养目标后复查周历高亮，切换语言后核对打开的材料详情 |
+| 挑战和图鉴 | 切换期次、层/间、阵容和统计，比较已记录战绩与公告数据。图鉴检查属性等级、突破前后、技能与掉落。快速拖动等级滑条并切换对象，验证最后一次选择生效。连续切换角色和服装，检查横版立绘缺失时的竖版回退 |
+| 图鉴搜索 | 用中文原名、当前语言名称和怪物头衔查找。对比点选候选和回车提交关键词，核对同名怪物、五项上限、移除筛选、切换语言和窄窗返回列表 |
 | 备份和资源 | 在专用测试账号验证备份恢复及中断重试，比较实际记录和偏好。验证素材更新成功后的下次启动与回滚 |
 
 性能对照的采样口径和已有结果见[维护者交接](HANDOFF.md)。

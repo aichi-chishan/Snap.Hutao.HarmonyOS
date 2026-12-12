@@ -91,7 +91,7 @@ oh-package*.json5                 工程依赖与锁定文件
 | 成就：侧栏成就管理/首页卡片 | `AchievementPage` 页面状态、`AchievementService` | `AchievementRepo` 保存多归档、状态/进度/时间；目录来自元数据。UIAF 文件/剪贴板导入导出在本地执行 |
 | 实时便笺：侧栏/手机便笺/首页卡片 | `DailyNotePage`、`HomeDailyNoteCard`；`DailyNoteViewModel`、`DailyNoteService`、`DailyNoteReminderService` | `DailyNoteRepo` 按本地账号 ID + UID 保存；偏好保存各账号追踪 UID、刷新间隔、逐 UID 阈值及通知/Webhook 选项；首页与完整页共享追踪记录 |
 | 每日签到：首页签到卡/入口 | `SignInPage`、`SignInViewModel`、`SignInService`、`AutoSignInService` | 手动链路捕获账号上下文并支持验证；前台开关、每日运行标记在偏好中，系统任务结果/租约在后台库；官方签到页作为手动兜底 |
-| 活动与周历：首页活动/卡池/日历卡 | `CalendarPage`、`CalendarViewModel`；`CalendarService`、`CalendarWeekService`、`GameCalendarRules` | 活动由当前国服角色接口读取；周历结合本地材料轮换/生日与所选服务器时间。页面持有日期选择，周起始日/显示选项存偏好 |
+| 活动与周历：首页活动/卡池/日历卡 | `CalendarPage`、`CalendarViewModel`、`CalendarService`、`CalendarWeekService`、`GameCalendarRules` | 活动由当前国服角色接口读取。周历按项目时区和周起始日展示轮换材料与生日，点击生日角色或材料使用者可按 ID 打开图鉴。目标变更提交后，首页与日历页通过 `cultivationDataVersion` 同步养成高亮 |
 | 公告：首页三分类/公告入口 | `HomeAnnouncementCard`、`AnnouncementPage/DetailPage`、`AnnouncementViewModel`、`AnnouncementService` | 服务按区服/语言/等级缓存列表与正文；详情携带条目自身上下文，不依赖打开详情时的另一个账号 |
 | 旅行札记：首页札记卡 | `LedgerPage`、`LedgerViewModel`、`LedgerService` | 国服米游社月度接口；页面持有选中月份及结果 |
 | 我的角色：侧栏/首页工具入口 | `CharacterPage`、`CharacterViewModel`、`CharacterFilter`；`CharacterService`、`SkillLevelService`、`common/ReliquaryScore`、`CharacterExportService` | 米游社列表/分批详情，按 UID 缓存到 `PreferencesStore`；本地计算属性和评分，支持筛选、比较、UGC 卡片与数据导出 |
@@ -123,7 +123,9 @@ oh-package*.json5                 工程依赖与锁定文件
 
 [GameDataService](../entry/src/main/ets/service/GameDataService.ets) 统一读取当前进程固定的元数据快照，缺少可选表时回退随包文件；`GameDataUpdater`、`GameDataManifestPolicy`、`GameDataSnapshotStore/Worker` 管可信仓库清单、不可变提交、校验、暂存、取消和发布。当前进程保持已选快照，新发布版本在后续启动选择，避免一次计算混用两代基础表。
 
-`MetaIcon` 以 `category/name` 解析图标，先读已更新图标，再读随包 rawfile 并缓存到沙盒；缺图时可显式走静态 CDN。`StandardIconService` 管公共 PNG 缓存与固定来源，`CachedImageService` 管远程横幅图片；大立绘由相应图鉴组件按真实类别读取。`HutaoDailyImageService`、`BackgroundMediaService`、`WallpaperLayer` 管每日壁纸、本地图片/视频和背景生命周期，清理由 `MediaCacheService` 的固定目录白名单执行。
+`WikiMetaService` 在同一语言内合并并发读取，角色、武器与颂愿物品按 ID 和名称索引。武器和怪物的 `WikiNameSearch` 以 ID 记录点选的候选，怪物使用 `describeId`。键盘提交保留文本匹配。`BaseValueService` 按文件共享等级曲线与突破表，读取失败后可重新请求。
+
+`MetaIcon` 以 `category/name` 解析图标，先读已更新图标，缺失或解码失败时可回退到随包 rawfile。`BundledIconCache` 按安装版本异步缓存随包图标和角色立绘，同一图只写一次。静态 CDN 由 `StandardIconService` 单独管理，普通图标须显式启用 `remoteFallback`。`CachedImageService` 管远程横幅图片。`HutaoDailyImageService`、`BackgroundMediaService`、`WallpaperLayer` 管每日壁纸、本地图片/视频和背景生命周期，清理由 `MediaCacheService` 的固定目录白名单执行。
 
 生成链在 `scripts/`：`update-compact-metadata.py` 投影基础数据及怪物 DisplayItem 掉落，`generate-game-locales.py` 生成游戏语言叠加，技能、背包/评分和角色攻略参考各有对应生成脚本，`fetch-metadata-icons.py` 获取真实素材。生成输入是经核实的本地 Snap.Metadata 快照；`tools/help-locales/*.json` 与 `tools/render-help-locales.cjs` 维护离线帮助。资源来源/许可证随专用资源保留，例如 `rawfile/wiki/weapon` 和 `rawfile/wiki/monster`。
 

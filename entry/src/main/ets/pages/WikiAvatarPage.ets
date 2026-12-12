@@ -29,10 +29,8 @@ import { WikiAvatarFilter, WikiAvatarToken, WikiAvatarTokenKind } from '../servi
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
-import { Logger } from '../common/Logger';
 import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
-const AVATAR_PAGE_TAG: string = 'WikiAvatarPage';
 /** 立绘 CDN 类目（对齐 Windows GachaAvatarImgConverter：2048×1024 横版完整立绘） */
 const SPLASH_IMG_CATEGORY: string = 'GachaAvatarImg';
 /** 角色抠图类目（320×1024 竖版；完整立绘缺失时回退，包内已预打包） */
@@ -295,6 +293,7 @@ export struct WikiAvatarPage {
   private calcSeq: number = 0;
   /** 该角色无基础属性元数据（旅行者等，官方数据不含其成长曲线） */
   @State baseDataMissing: boolean = false;
+  @State baseLoadFailed: boolean = false;
   /** 养成计划加入动作（复用 CharacterViewModel.addAvatarToPlan，对齐 Windows WikiAvatarPage CultivateCommand） */
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
   /** 养成计划选择半窗（多项目时让用户选，逻辑与 CharacterPage 同款） */
@@ -360,6 +359,7 @@ export struct WikiAvatarPage {
     try {
       const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
       if (!this.ownsLoad(sequence)) { return; }
+      if (avatars.length === 0) { throw new Error('角色资料不可用'); }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
       if (!this.ownsLoad(sequence)) { return; }
       // Windows Wiki uses the real Avatar array; WithPlayers belongs to identity/icon lookup contexts.
@@ -410,7 +410,7 @@ export struct WikiAvatarPage {
       this.selectedId = 0;
       this.showDetail = false;
       this.visibleCount = 0;
-      this.routeMessage = '无法读取本地角色资料，请重新进入后重试';
+      this.routeMessage = '无法读取本地角色资料';
       this.listSource.notifyDataReload([]);
       this.splashSource.notifyDataReload([]);
     } finally {
@@ -458,6 +458,10 @@ export struct WikiAvatarPage {
   onAvatarSelected(): void {
     this.curLevel = this.avatarMaxLevel();
     this.curPromoted = false;
+    this.curHp = 0;
+    this.curAtk = 0;
+    this.curDef = 0;
+    this.curBonusText = '';
     this.costumeIdx = 0;
     this.calcAvatarBase();
     this.loadNameCardInfo();
@@ -703,9 +707,9 @@ export struct WikiAvatarPage {
     if (!this.active) { return; }
     const seq: number = ++this.calcSeq;
     const cur: WikiAvatarMeta | undefined = this.current;
+    this.baseLoadFailed = false;
     if (cur === undefined || cur.growCurves.length === 0) {
       this.baseDataMissing = true;
-      Logger.warn(AVATAR_PAGE_TAG, `calc skip: cur=${cur?.name ?? 'undefined'} growCurves=${cur?.growCurves.length ?? -1}`);
       this.curHp = 0;
       this.curAtk = 0;
       this.curDef = 0;
@@ -731,7 +735,6 @@ export struct WikiAvatarPage {
         return;
       }
       if (this.current !== undefined && this.current.id === cur.id) {
-        Logger.info(AVATAR_PAGE_TAG, `calc applied lv=${reqLevel} pro=${reqPromoted} hp=${v.hp} atk=${v.atk} def=${v.def}`);
         this.baseDataMissing = false;
         this.curHp = v.hp;
         this.curAtk = v.atk;
@@ -741,6 +744,12 @@ export struct WikiAvatarPage {
           : '';
       }
     }).catch(() => {
+      if (!this.active || seq !== this.calcSeq || this.current?.id !== cur.id) { return; }
+      this.baseLoadFailed = true;
+      this.curHp = 0;
+      this.curAtk = 0;
+      this.curDef = 0;
+      this.curBonusText = '';
     });
   }
 
@@ -968,7 +977,11 @@ export struct WikiAvatarPage {
   @Builder
   listPanel() {
     Column({ space: 8 }) {
-      if (this.visibleCount === 0) {
+      if (this.avatars.length === 0) {
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+          .onClick(() => { this.load(); })
+      } else if (this.visibleCount === 0) {
         Text('没有匹配的角色').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
         Grid() {
@@ -1174,7 +1187,12 @@ export struct WikiAvatarPage {
         Slider({ value: this.curLevel, min: 1, max: this.avatarMaxLevel(), step: 1, style: SliderStyle.OutSet })
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .layoutWeight(1).blockColor($r('app.color.app_primary')).selectedColor($r('app.color.app_primary'))
-          .onChange((level: number) => { this.curLevel = Math.round(level); this.calcAvatarBase(); })
+          .onChange((level: number) => {
+            const next: number = Math.round(level);
+            if (next === this.curLevel) { return; }
+            this.curLevel = next;
+            this.calcAvatarBase();
+          })
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph(this.baseExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
             .fontSize(14).fontColor([$r('app.color.text_secondary')])
@@ -1190,7 +1208,11 @@ export struct WikiAvatarPage {
           Text(this.curBonusText).fontSize(12).fontColor($r('app.color.app_primary_text'))
             .width('100%').padding({ left: 12, right: 12, top: 8, bottom: 8 })
         }
-        if (this.baseDataMissing) {
+        if (this.baseLoadFailed) {
+          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+            .onClick(() => { this.calcAvatarBase(); })
+        } else if (this.baseDataMissing) {
           Text('该角色的基础属性与元素相关，当前资料未提供对应数值。')
             .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').padding(12)
         }
@@ -1203,7 +1225,7 @@ export struct WikiAvatarPage {
     Row() {
       Text('基础' + label).fontSize(13).fontColor($r('app.color.text_primary'))
       Blank()
-      Text(this.baseDataMissing ? '—' : String(this.propValueOf(label)))
+      Text(this.baseDataMissing || this.curHp === 0 ? '—' : String(this.propValueOf(label)))
         .fontSize(13).fontColor($r('app.color.text_primary'))
     }.width('100%').padding({ left: 12, right: 12, top: 9, bottom: 9 })
       .border({ width: { top: 1 }, color: $r('app.color.divider') })

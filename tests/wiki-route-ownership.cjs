@@ -20,7 +20,7 @@ function harness(kind) {
   const first=source.indexOf(`export struct Wiki${kind}Page`),last=source.indexOf('  @Builder',first);
   const filteredAt=source.indexOf('  filtered()');
   const extra=kind==='Monster'?source.slice(filteredAt,source.indexOf('  build()',filteredAt)):
-    kind==='Avatar'?source.slice(source.indexOf('  avatarMaxLevel()'),source.indexOf('  static qualityColor')):'';
+    kind==='Avatar'?source.slice(source.indexOf('  calcAvatarBase()'),source.indexOf('  static qualityColor')):'';
   const body=source.slice(first,last).replace(`export struct Wiki${kind}Page`,`export class Wiki${kind}Page`)+extra+'}';
   const ids=kind==='Avatar'?[10000022,10000046]:kind==='Weapon'?[11509,13509]:[10701,10702];
   const items=ids.map((id,index)=>({id,describeId:id,name:`item_${id}`,canonicalName:`item_${id}`,title:'',rankLevel:5-index,quality:5-index,
@@ -49,9 +49,11 @@ function harness(kind) {
     '../common/UiSurface':{UiSurface:{dialogMaterial:()=>undefined},CardSurfaceModifier:class {},ControlMaterialModifier:class {}},
     '../data/prefs/PreferencesStore':{PreferencesStore:{getBool:(_key,fallback)=>fallback}},
     '../components/SimpleDataSource':{SimpleDataSource:class {constructor(items){this.items=items;this.reloads=0;}getItems(){return this.items;}notifyDataReload(items){this.items=items;this.reloads++;}}},
-    '../service/BaseValueService':{BaseValueService:{avatarMaxLevel:()=>100,weaponMaxLevel:()=>90,weaponBaseValues:async()=>{const gate=deferred();state.attacks.push(gate);return gate.promise;},
+    '../service/BaseValueService':{AvatarGrowInfo:class {},BaseValueService:{avatarMaxLevel:()=>100,weaponMaxLevel:()=>90,
+      weaponBaseValues:queueStat, avatarBaseValues:queueStat, monsterBaseValues:queueStat,
       fightPropName:prop=>({20:'暴击率',22:'暴击伤害'}[prop]||'')}},
   };
+  function queueStat(){const gate=deferred();state.attacks.push(gate);return gate.promise;}
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
   const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
@@ -122,6 +124,32 @@ function harness(kind) {
     });
   }
   for(const kind of ['Avatar','Weapon','Monster']) {
+    await test(`${kind}: failed curve loads can retry and old failures cannot clobber another level`,async()=>{
+      const {page,state}=harness(kind);
+      page.active=true;
+      page.current={...state.items[0],growCurves:[{t:4,v:1}]};
+      const calculate=()=>Object.getPrototypeOf(page)[`calc${kind}Base`].call(page);
+      const stat=()=>kind==='Weapon'?page.curAttack:page.curHp;
+      const failed=calculate();
+      state.attacks[0].reject(Error('offline'));
+      await failed;await flush();
+      assert.equal(page.baseLoadFailed,true);
+      const old=calculate();
+      page.curLevel=20;
+      const current=calculate();
+      state.attacks[2].resolve({hp:123,atk:25,def:45,attack:123,secondary:'',bonusType:0});
+      await current;await flush();
+      state.attacks[1].reject(Error('obsolete'));
+      await old;await flush();
+      assert.equal(page.baseLoadFailed,false);
+      assert.equal(stat(),123);
+      const detached=calculate();
+      page.aboutToDisappear();
+      state.attacks[3].reject(Error('detached'));
+      await detached;await flush();
+      assert.equal(page.baseLoadFailed,false);
+      assert.equal(stat(),123);
+    });
     await test(`${kind}: changing identity resets detail scroll but locale reload retains its position`, async()=>{
       const {page,state}=harness(kind);page.aboutToAppear();await flush();
       page.select(state.items[0]);state.scrolls=[];

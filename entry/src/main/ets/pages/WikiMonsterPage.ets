@@ -116,6 +116,7 @@ export struct WikiMonsterPage {
   @State curHp: number = 0;
   @State curAtk: number = 0;
   @State curDef: number = 0;
+  @State baseLoadFailed: boolean = false;
   @State statsExpanded: boolean = true;
   private valueSequence: number = 0;
   /** 列表懒加载数据源 */
@@ -216,6 +217,8 @@ export struct WikiMonsterPage {
 
   /** 依据当前怪物+等级重算 生命/攻击/防御（无突破，曲线最高 110 级取数值区间） */
   calcMonsterBase(): void {
+    if (!this.active) { return; }
+    this.baseLoadFailed = false;
     const sequence: number = ++this.valueSequence;
     const cur: WikiMonsterMeta | undefined = this.current;
     if (cur === undefined || cur.growCurves.length === 0) {
@@ -226,12 +229,14 @@ export struct WikiMonsterPage {
     }
     BaseValueService.monsterBaseValues(cur.growCurves, cur.hpBase, cur.attackBase, cur.defenseBase,
       this.curLevel).then((v: MonsterBaseValues) => {
-      if (sequence === this.valueSequence && this.current?.describeId === cur.describeId) {
+      if (this.active && sequence === this.valueSequence && this.current?.describeId === cur.describeId) {
         this.curHp = v.hp;
         this.curAtk = v.atk;
         this.curDef = v.def;
       }
     }).catch(() => {
+      if (!this.active || sequence !== this.valueSequence || this.current?.describeId !== cur.describeId) { return; }
+      this.baseLoadFailed = true;
     });
   }
 
@@ -260,9 +265,15 @@ export struct WikiMonsterPage {
         if (!this.isWide && (this.current?.growCurves.length ?? 0) > 0) {
           Column() { this.levelSlider() }.width('100%').padding({ left: 12, right: 12, bottom: 4 })
         }
-        this.monStat('生命值')
-        this.monStat('攻击力')
-        this.monStat('防御力')
+        if (this.baseLoadFailed) {
+          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+            .onClick(() => { this.calcMonsterBase(); })
+        } else {
+          this.monStat('生命值')
+          this.monStat('攻击力')
+          this.monStat('防御力')
+        }
       }
     }
     .width('100%').borderRadius(8)
@@ -276,7 +287,9 @@ export struct WikiMonsterPage {
       .width('100%').blockColor($r('app.color.app_primary')).selectedColor($r('app.color.app_primary'))
       .accessibilityText($r('app.string.ui_base_value_slider_level'))
       .onChange((level: number) => {
-        this.curLevel = Math.round(level);
+        const next: number = Math.round(level);
+        if (next === this.curLevel) { return; }
+        this.curLevel = next;
         this.calcMonsterBase();
       })
   }
