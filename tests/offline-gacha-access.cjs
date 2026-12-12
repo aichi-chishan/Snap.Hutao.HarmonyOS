@@ -8,6 +8,31 @@ const pageSource = fs.readFileSync(path.join(root, 'pages/GachaLogPage.ets'), 'u
 const A = '100000001', B = '700000002', C = '600000003';
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a;reject=b; });return { promise,resolve,reject }; };
 const flush = async () => { for(let index=0;index<200;index++)await Promise.resolve(); };
+test('settings ignores duplicate, cancelled, hidden and superseded deletion confirmations',async()=>{
+  const source=fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
+  const methods=source.slice(source.indexOf('  async loadGachaRows('),source.indexOf('  toast(msg: ResourceStr)'));
+  const hide=source.match(/  onPageHide\(\): void \{[^}]*\}/)[0];
+  const compiled=ts.transpileModule(`class Page { ${methods} ${hide} } result = Page;`,
+    {reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022}});
+  assert.equal(compiled.diagnostics.length,0);
+  const dialogs=[],writes=[],rows=[{id:1,uid:A,count:3}];
+  const service={listRows:async()=>rows.slice(),deleteReviewed:(targets,all)=>writes.push([targets[0].uid,all])};
+  const scope={result:undefined,UiSurface:{dialogMaterial(){}},$r:key=>key,GachaArchiveManageService:{getInstance:()=>service}};
+  vm.runInNewContext(compiled.outputText,scope);
+  const page=Object.assign(new scope.result(),{dataViewActive:true,backgroundControlsActive:true,gachaRead:0,gachaReview:0,
+    toast(){}, getUIContext:()=>({getPromptAction:()=>({showDialog(){const gate=deferred();dialogs.push(gate);return gate.promise;}})})});
+  await page.loadGachaRows();
+  const cancelled=page.confirmGachaRemoval();
+  await page.confirmGachaRemoval();assert.equal(dialogs.length,1);
+  dialogs[0].resolve({index:0});await cancelled;
+  const hidden=page.confirmGachaRemoval(rows[0]);page.onPageHide();page.backgroundControlsActive=true;
+  dialogs[1].resolve({index:1});await hidden;
+  const stale=page.confirmGachaRemoval();await page.loadGachaRows();
+  dialogs[2].resolve({index:1});await stale;
+  assert.equal(writes.length,0);
+  const valid=page.confirmGachaRemoval(rows[0]);dialogs[3].resolve({index:1});await valid;
+  assert.deepEqual(writes,[[A,false]]);
+});
 const plain = value => JSON.parse(JSON.stringify(value));
 function method(name) {
   const expression = new RegExp('^  (?:private )?(?:static )?(?:async )?' + name + '\\([^\\n]*\\)(?:: [^{\\n]+)? \\{', 'm');
@@ -135,9 +160,9 @@ function strictModelTypes() {
       async refreshByStoken(uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[]):Promise<RefreshResult>{return new RefreshResult();}
       async importByUrl(url:string,uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[]):Promise<RefreshResult>{return new RefreshResult();}}`);
   put('data/repo/GachaRepo',`import {GachaArchive} from '../../model/GachaArchive';import {GachaItem} from '../../model/GachaItem';export class GachaRepo{
-    static async getAllArchives():Promise<GachaArchive[]>{return [];}static async selectArchive(id:number):Promise<void>{}
+    static async getAllArchives():Promise<GachaArchive[]>{return [];}static async selectArchive(id:number,uid:string):Promise<void>{}
     static async getItems(id:number,pool:number,limit:number,offset:number):Promise<GachaItem[]>{return [];}
-    static async getItemsByType(id:number,pool:number):Promise<GachaItem[]>{return [];}static async getItemsByArchive(id:number):Promise<GachaItem[]>{return [];}static async deleteArchive(id:number):Promise<void>{}}`);
+    static async getItemsByType(id:number,pool:number):Promise<GachaItem[]>{return [];}static async getItemsByArchive(id:number):Promise<GachaItem[]>{return [];}static async deleteArchive(id:number,uid:string):Promise<void>{}}`);
   put('globals',`declare function Observed(target:Function):void;declare namespace AppStorage{function setOrCreate<T>(key:string,value:T):void;}`);
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true,skipLibCheck:true};
   const host=ts.createCompilerHost(options),base={fileExists:host.fileExists,readFile:host.readFile,getSourceFile:host.getSourceFile,directoryExists:host.directoryExists};

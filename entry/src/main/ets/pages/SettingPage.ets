@@ -183,6 +183,12 @@ export struct SettingPage {
   @StorageProp('isLoggedIn') isLoggedIn: boolean = false;
   /** 祈愿归档（数据管理） */
   @State gachaRows: GachaArchiveRowInfo[] = [];
+  @StorageProp('gachaDataVersion') @Watch('loadGachaRows') gachaVersion: number = 0;
+  @State gachaActionBusy: boolean = false;
+  @State gachaReadFailed: boolean = false;
+  @State gachaReading: boolean = false;
+  private gachaRead: number = 0;
+  private gachaReview: number = 0;
   @State gachaEmptyOverview: boolean = false;
   @State gachaEmptyHistory: boolean = false;
   @State gachaUnobtained: boolean = false;
@@ -201,6 +207,7 @@ export struct SettingPage {
     this.mediaCacheBusy = this.mediaCachePending;
     this.refreshMediaCacheSize();
     this.loadAppVersion();
+    this.gachaActionBusy = false;
     this.loadGachaRows();
   }
 
@@ -339,51 +346,56 @@ export struct SettingPage {
     this.toast(template.length > 0 ? '已保存，触发人机验证时优先尝试自动过验' : '已清除，恢复弹窗验证');
   }
 
-  /** 载入祈愿归档与各归档记录数 */
+  /** 只发布最后一次读取。数据或页面变化后旧弹窗不再有权删除。 */
   async loadGachaRows(): Promise<void> {
+    if (!this.dataViewActive) { return; }
+    const request: number = ++this.gachaRead;
+    this.gachaReading = true;
+    this.gachaReadFailed = false;
     try {
-      this.gachaRows = await GachaArchiveManageService.getInstance().listRows();
+      const rows: GachaArchiveRowInfo[] = await GachaArchiveManageService.getInstance().listRows();
+      if (this.dataViewActive && request === this.gachaRead) { this.gachaRows = rows; }
     } catch (e) {
-      Logger.warn(TAG, `load gacha rows fail: ${(e as Error).message}`);
+      if (!this.dataViewActive || request !== this.gachaRead) { return; }
+      this.gachaRows = [];
+      this.gachaReadFailed = true;
+      Logger.warn(TAG, 'load gacha rows failed');
+    } finally {
+      if (this.dataViewActive && request === this.gachaRead) { this.gachaReading = false; }
     }
   }
 
-  /** 删除单个祈愿归档（二次确认） */
-  confirmDeleteArchive(row: GachaArchiveRowInfo): void {
-    this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: $r('app.string.ui_settings_delete_wish_archive'),
-      message: `UID ${row.uid} · ${row.count}`,
-      buttons: [
-        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
-        { text: $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
-      ],
-    }).then((dlg: ShowDialogSuccessResponse) => {
-      if (dlg.index === 1) {
-        GachaArchiveManageService.getInstance().deleteByUid(row.uid).then(() => {
-          this.toast('已删除');
-          this.loadGachaRows();
-        });
+  private async confirmGachaRemoval(row?: GachaArchiveRowInfo): Promise<void> {
+    if (!this.dataViewActive || !this.backgroundControlsActive || this.gachaActionBusy ||
+      this.gachaReadFailed || this.gachaReading) { return; }
+    const all: boolean = row === undefined;
+    const targets: GachaArchiveRowInfo[] = row === undefined ? this.gachaRows.slice() : [row];
+    if (targets.length === 0) { return; }
+    const review: number = ++this.gachaReview;
+    const read: number = this.gachaRead;
+    this.gachaActionBusy = true;
+    try {
+      const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+        systemMaterial: UiSurface.dialogMaterial(),
+        title: all ? $r('app.string.ui_settings_delete_wish') : $r('app.string.ui_settings_delete_wish_archive'),
+        message: row === undefined ? $r('app.string.ui_settings_delete_wish_confirm') : `UID ${row.uid} · ${row.count} 条记录`,
+        buttons: [
+          { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+          { text: all ? $r('app.string.ui_action_clear') : $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
+        ],
+      }).catch((): undefined => undefined);
+      if (choice?.index !== 1 || !this.dataViewActive || !this.backgroundControlsActive ||
+        review !== this.gachaReview || read !== this.gachaRead) { return; }
+      GachaArchiveManageService.getInstance().deleteReviewed(targets, all);
+      this.toast(all ? '已清空全部祈愿数据' : '已删除');
+    } catch (_) {
+      if (this.dataViewActive && review === this.gachaReview) {
+        this.toast('无法删除祈愿归档，请刷新后重新确认');
+        this.loadGachaRows();
       }
-    });
-  }
-
-  /** 清空全部祈愿数据（二次确认） */
-  confirmClearAllGacha(): void {
-    this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: $r('app.string.ui_settings_delete_wish'),
-      message: $r('app.string.ui_settings_delete_wish_confirm'),
-      buttons: [
-        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
-        { text: $r('app.string.ui_action_clear'), color: $r('app.color.danger') },
-      ],
-    }).then((dlg: ShowDialogSuccessResponse) => {
-      if (dlg.index === 1) {
-        GachaArchiveManageService.getInstance().clearAll().then(() => {
-          this.toast('已清空全部祈愿数据');
-          this.loadGachaRows();
-        });
-      }
-    });
+    } finally {
+      if (this.dataViewActive && review === this.gachaReview) { this.gachaActionBusy = false; }
+    }
   }
 
   toast(msg: ResourceStr): void {
@@ -747,9 +759,11 @@ export struct SettingPage {
   /** Detach observation without cancelling foreground work or writing torn-down State. */
   onPageShow(): void { this.backgroundControlsActive = true; }
 
-  onPageHide(): void { this.backgroundControlsActive = false; }
+  onPageHide(): void { this.backgroundControlsActive = false; this.gachaReview++; this.gachaActionBusy = false; }
 
   aboutToDisappear(): void {
+    this.gachaReview++;
+    this.gachaRead++;
     this.backgroundControlsActive = false;
     this.dataViewActive = false; this.dataGeneration++;
     this.dataUnsubscribe?.(); this.dataUnsubscribe = undefined;
@@ -1395,7 +1409,13 @@ export struct SettingPage {
           this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_HISTORY)
           this.gachaDisplayOption(PreferencesStore.KEY_GACHA_UNOBTAINED)
           this.sectionTitle($r('app.string.ui_section_wish_data'))
-          if (this.gachaRows.length === 0) {
+          if (this.gachaReading) {
+            Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
+          } else if (this.gachaReadFailed) {
+            Button($r('app.string.common_error'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).height(44)
+              .onClick(() => { this.loadGachaRows(); })
+          } else if (this.gachaRows.length === 0) {
             Text($r('app.string.ui_settings_no_wish_archives'))
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
@@ -1422,12 +1442,11 @@ export struct SettingPage {
                     .borderRadius(10)
                     .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
                     .border({ width: 1, color: $r('app.color.card_stroke') })
-                    .onClick(() => {
-                      this.confirmDeleteArchive(row);
-                    })
+                    .enabled(!this.gachaActionBusy).hoverEffect(HoverEffect.Highlight)
+                    .onClick(() => { this.confirmGachaRemoval(row); })
                 }
                 .width('100%')
-              }, (row: GachaArchiveRowInfo) => `gr_${row.id}_${row.count}`)
+              }, (row: GachaArchiveRowInfo) => `gr_${row.id}_${row.uid}_${row.count}`)
             }
             .width('100%')
             .padding(14)
@@ -1452,9 +1471,9 @@ export struct SettingPage {
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .borderRadius(10)
               .border({ width: 1, color: $r('app.color.danger') })
-              .onClick(() => {
-                this.confirmClearAllGacha();
-              })
+              .enabled(this.gachaRows.length > 0 && !this.gachaActionBusy && !this.gachaReadFailed && !this.gachaReading)
+              .hoverEffect(HoverEffect.Highlight)
+              .onClick(() => { this.confirmGachaRemoval(); })
           }
           .width('100%')
           .padding(14)

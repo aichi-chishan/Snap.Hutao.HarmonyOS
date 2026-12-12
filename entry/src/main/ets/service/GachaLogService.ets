@@ -275,7 +275,7 @@ export class GachaLogService {
       }
     }
     if (archive !== undefined) {
-      await GachaRepo.selectArchive(archive.id);
+      await GachaRepo.selectArchive(archive.id, archive.uid);
     }
     let totalDuplicates: number = 0;
     for (const outcome of progress.pools) {

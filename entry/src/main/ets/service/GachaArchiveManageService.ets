@@ -7,9 +7,7 @@ import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaArchive } from '../model/GachaArchive';
 
 /** 归档行（含记录数，供设置页展示） */
-export class GachaArchiveRowInfo {
-  id: number = 0;
-  uid: string = '';
+export class GachaArchiveRowInfo extends GachaArchive {
   count: number = 0;
 }
 
@@ -34,18 +32,8 @@ export class GachaArchiveManageService {
     return rows;
   }
 
-  /** 按 UID 删除单个归档 */
-  async deleteByUid(uid: string): Promise<void> {
-    await GachaRepo.deleteArchiveByUid(uid);
-  }
-
-  /** 清空全部祈愿归档 */
-  async clearAll(): Promise<void> {
-    const archives: GachaArchive[] = await GachaRepo.getAllArchives();
-    const tasks: Promise<void>[] = [];
-    for (const archive of archives) {
-      tasks.push(GachaRepo.deleteArchive(archive.id));
-    }
-    await Promise.all(tasks);
+  deleteReviewed(rows: GachaArchiveRowInfo[], all: boolean): void {
+    GachaRepo.deleteArchives(rows, all);
+    AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
   }
 }

@@ -16,6 +16,50 @@ const total=entries=>entries.reduce((sum,entry)=>sum+entry.count,0);
 const success=list=>({success:true,data:{list}});
 const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request failed ${retcode}`});
 (async()=>{
+  await test('archive selection and deletion reject replaced identities without losing the previous selection', async()=>{
+    const h=harness(), first=await h.repo.getOrCreateArchive(A), second=await h.repo.getOrCreateArchive(B);
+    seedItems(h.db,[regular(h,first,'1'),regular(h,second,'2')]);
+    await h.repo.selectArchive(first.id,A);
+    const before=h.snapshot();
+    await assert.rejects(h.repo.selectArchive(second.id,A),/已变更/);
+    await assert.rejects(h.repo.selectArchive(999,B),/已变更/);
+    await assert.rejects(h.repo.deleteArchive(second.id,A),/已变更/);
+    assert.deepEqual(h.snapshot(),before);
+    const manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
+    const rows=await manager.listRows();
+    await h.repo.deleteArchive(first.id,A);
+    const replacement=await h.repo.getOrCreateArchive(A);
+    assert.notEqual(replacement.id,first.id);
+    const newer=h.snapshot();
+    assert.throws(()=>manager.deleteReviewed([rows[0]],false),/已变更/);
+    assert.deepEqual(h.snapshot(),newer);
+    assert.equal(h.state.changes.length,0);
+    assert.equal(h.state.resultSets,h.state.closedSets);
+    h.db.close();
+  });
+  await test('clear-all is bound to the reviewed set and a partial delete rolls back details and headers together',async()=>{
+    const h=harness(),first=await h.repo.getOrCreateArchive(A);
+    const manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
+    seedItems(h.db,[regular(h,first,'1')]);
+    const one=await manager.listRows();
+    const second=await h.repo.getOrCreateArchive(B);
+    seedItems(h.db,[regular(h,second,'2')]);
+    const before=h.snapshot();
+    assert.throws(()=>manager.deleteReviewed(one,true),/已变更/);
+    const both=await manager.listRows();
+    for(const table of ['gacha_items','gacha_archives']){
+      h.db.exec(`CREATE TRIGGER partial BEFORE DELETE ON ${table} WHEN OLD.id=2 BEGIN SELECT RAISE(IGNORE); END;`);
+      assert.throws(()=>manager.deleteReviewed(both,true),/未全部删除/);
+      assert.deepEqual(h.snapshot(),before);
+      assert.equal(h.state.changes.length,0);
+      h.db.exec('DROP TRIGGER partial');
+    }
+    manager.deleteReviewed(both,true);
+    assert.deepEqual(h.snapshot(),{archives:[],items:[]});
+    assert.deepEqual(h.state.changes.map(change=>change[0]),['gachaDataVersion']);
+    assert.equal(h.state.resultSets,h.state.closedSets);
+    h.db.close();
+  });
   await test('device ratio 2559 physical / 1616 logical agrees across homepage, overview, history, collection, paging and UIGF',async()=>{
     const h=harness(),{repo,db,state,service,Model,snapshot,load}=h;
     const archive=await repo.getOrCreateArchive(A),otherArchive=await repo.getOrCreateArchive(B);

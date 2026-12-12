@@ -66,35 +66,72 @@ export class GachaRepo {
     return list;
   }
 
-  static async selectArchive(id: number): Promise<void> {
-    const clearValues: relationalStore.ValuesBucket = { 'is_selected': 0 };
-    const clearPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
-    await RelationalStoreHelper.update('gacha_archives', clearValues, clearPred);
-    const values: relationalStore.ValuesBucket = { 'is_selected': 1 };
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
-    pred.equalTo('id', id);
-    await RelationalStoreHelper.update('gacha_archives', values, pred);
+  static async selectArchive(id: number, uid: string): Promise<void> {
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    try {
+      const clear: relationalStore.ValuesBucket = { 'is_selected': 0 };
+      const select: relationalStore.ValuesBucket = { 'is_selected': 1 };
+      store.updateSync(clear, new relationalStore.RdbPredicates('gacha_archives').equalTo('is_selected', 1));
+      const target: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
+      target.equalTo('id', id).equalTo('uid', uid);
+      if (store.updateSync(select, target) !== 1) { throw new Error('祈愿归档已变更，请重新选择'); }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error(error instanceof Error ? error.message : '选择祈愿归档失败');
+    }
   }
 
-  static async deleteArchive(id: number): Promise<void> {
-    // 删除明细
-    const itemPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
-    itemPred.equalTo('archive_id', id);
-    await RelationalStoreHelper.delete('gacha_items', itemPred);
-    // 删除归档
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
-    pred.equalTo('id', id);
-    await RelationalStoreHelper.delete('gacha_archives', pred);
-    Logger.info(TAG, `deleted archive ${id}`);
+  static async deleteArchive(id: number, uid: string): Promise<void> {
+    const target: GachaArchive = new GachaArchive();
+    target.id = id;
+    target.uid = uid;
+    GachaRepo.deleteArchives([target], false);
   }
 
-  /** 删除某 uid 的整套归档（清空祈愿） */
-  static async deleteArchiveByUid(uid: string): Promise<void> {
-    const archives: GachaArchive[] = await GachaRepo.getAllArchives();
-    for (let i = 0; i < archives.length; i++) {
-      if (archives[i].uid === uid) {
-        await GachaRepo.deleteArchive(archives[i].id);
+  /** 在同一事务内核对用户看过的归档集合并删除。清空操作不能接纳弹窗打开后新增的归档。 */
+  static deleteArchives(targets: GachaArchive[], all: boolean): void {
+    if (targets.length === 0) { throw new Error('未选择要删除的祈愿归档'); }
+    const expected: Map<number, string> = new Map<number, string>();
+    for (const target of targets) {
+      if (!Number.isSafeInteger(target.id) || target.id <= 0 || expected.has(target.id)) {
+        throw new Error('祈愿归档无效，请刷新后重试');
       }
+      expected.set(target.id, target.uid);
+    }
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    try {
+      const rs: relationalStore.ResultSet = store.querySync(new relationalStore.RdbPredicates('gacha_archives'));
+      try {
+        let matches: number = 0;
+        while (rs.goToNextRow()) {
+          const id: number = rs.getLong(rs.getColumnIndex('id'));
+          if (expected.get(id) === rs.getString(rs.getColumnIndex('uid'))) { matches++; }
+          else if (all || expected.has(id)) { throw new Error('祈愿归档已变更，请重新确认'); }
+        }
+        if (matches !== expected.size) { throw new Error('祈愿归档已变更，请重新确认'); }
+      } finally { rs.close(); }
+
+      const ids: number[] = Array.from(expected.keys());
+      for (let offset: number = 0; offset < ids.length; offset += 500) {
+        const batch: number[] = ids.slice(offset, offset + 500);
+        const details: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
+        details.in('archive_id', batch);
+        store.deleteSync(details);
+        const remaining: relationalStore.ResultSet = store.querySync(details.limitAs(1));
+        try {
+          if (remaining.goToFirstRow()) { throw new Error('祈愿明细未全部删除'); }
+        } finally { remaining.close(); }
+        const archives: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
+        archives.in('id', batch);
+        if (store.deleteSync(archives) !== batch.length) { throw new Error('祈愿归档未全部删除'); }
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error(error instanceof Error ? error.message : '删除祈愿归档失败，已回滚');
     }
   }
 

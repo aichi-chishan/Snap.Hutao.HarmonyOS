@@ -98,6 +98,7 @@ export struct GachaLogPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('gachaDisplayVersion') @Watch('onDisplaySettingsChanged') displaySettingsVersion: number = 0;
   @StorageProp('restoredPreferencesVersion') @Watch('onDisplaySettingsChanged') restoreVersion: number = 0;
+  @StorageProp('gachaDataVersion') @Watch('onArchiveDataChanged') dataVersion: number = 0;
   @StorageLink('isLoggedIn') @Watch('onLoginStateChanged') isLoggedIn: boolean = false;
   @StorageLink('currentUid') @Watch('onUidChanged') currentUid: string = '';
   private pageActive: boolean = false;
@@ -174,6 +175,11 @@ export struct GachaLogPage {
 
   onDisplaySettingsChanged(): void {
     if (this.pageActive) { this.reloadData(); }
+  }
+
+  onArchiveDataChanged(): void {
+    // 本页的导入、删除和网络刷新都会在提交后自行重读。
+    if (this.pageActive && !this.vm.isRefreshing && !this.vm.isTransferring) { this.reloadData(); }
   }
 
   private onLocaleChanged(): void { this.loadDisplayMetadata(true); }

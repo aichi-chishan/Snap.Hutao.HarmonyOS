@@ -126,7 +126,7 @@ export class GachaLogViewModel {
     this.statsGeneration++;
     this.itemsGeneration++;
     try {
-      await GachaRepo.selectArchive(id);
+      await GachaRepo.selectArchive(id, archive.uid);
       if (generation !== this.loadGeneration) { return; }
       await this.load(this.gameAccountUid, archive.uid);
     } finally { this.isTransferring = false; }
@@ -368,7 +368,7 @@ export class GachaLogViewModel {
     const operation: number = ++this.operationGeneration;
     this.isTransferring = true;
     try {
-      await GachaRepo.deleteArchive(archiveId);
+      await GachaRepo.deleteArchive(archiveId, this.currentUid);
       AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
       if (operation !== this.operationGeneration) { return; }
       await this.load(this.gameAccountUid);
