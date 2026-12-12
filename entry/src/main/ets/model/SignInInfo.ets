@@ -39,6 +39,13 @@ export class SignInInfo {
     return info;
   }
 
+  /** 手动与后台签到使用同一组明确的状态值，缺失或异常时不按未签处理。 */
+  static hasSignStatus(data: Object): boolean {
+    const obj: Record<string, Object> = data as Record<string, Object>;
+    const flag: Object = obj['is_sign'];
+    return flag === true || flag === false || flag === 0 || flag === 1 || flag === 'true' || flag === 'false';
+  }
+
   /** 从 luna/info 响应 data 解析（is_sign/total_sign_day） */
   static fromInfo(data: Object): SignInInfo {
     const obj = data as Record<string, Object>;

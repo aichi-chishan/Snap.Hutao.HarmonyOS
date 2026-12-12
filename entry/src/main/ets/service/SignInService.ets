@@ -11,7 +11,7 @@ import { RiskVerifier } from '../data/network/RiskVerifier';
 import { ApiResponse } from '../model/ApiResponse';
 import { SignInInfo } from '../model/SignInInfo';
 import { RiskUiHelper } from '../common/RiskUiHelper';
-import { RegionUtil, RetCodes } from '../common/Constants';
+import { RetCodes } from '../common/Constants';
 import { Logger } from '../common/Logger';
 
 const TAG: string = 'SignInService';
@@ -39,6 +39,27 @@ export class ResignInfo {
   /** 每次补签花费（米游币） */
   coinCost: number = 0;
 
+  /** 只有服务端明确返回 0 才能展示免费补签。 */
+  private static readCount(raw: Object | undefined): number {
+    if (typeof raw !== 'number' && (typeof raw !== 'string' || !/^[0-9]+$/.test(raw))) {
+      throw new Error('补签信息不完整，请重试');
+    }
+    const count: number = Number(raw);
+    if (!Number.isSafeInteger(count) || count < 0) { throw new Error('补签信息异常，请重试'); }
+    return count;
+  }
+
+  static fromJson(data: Object): ResignInfo {
+    const d: Record<string, Object> = data as Record<string, Object>;
+    const info: ResignInfo = new ResignInfo();
+    info.missedDays = ResignInfo.readCount(d['sign_cnt_missed']);
+    info.usedCount = ResignInfo.readCount(d['resign_cnt_monthly']);
+    info.limitCount = ResignInfo.readCount(d['resign_limit_monthly']);
+    info.coinCount = ResignInfo.readCount(d['coin_cnt']);
+    info.coinCost = ResignInfo.readCount(d['coin_cost']);
+    return info;
+  }
+
   /** 剩余补签次数 */
   leftCount(): number {
     return Math.max(0, this.limitCount - this.usedCount);
@@ -59,38 +80,31 @@ export class SignInService {
 
   /** 拉取奖励列表与本月签到状态（luna/home + luna/info） */
   async fetchInfo(uid: string): Promise<SignInInfo> {
-    const user = UserService.getInstance().getCurrentUser();
-    if (user === undefined || !user.hasCookie()) {
-      throw new Error('请先登录');
-    }
-    // 缺 cookie_token/ltoken 时先用 SToken 补齐
-    if (user.cookieToken.length === 0 || user.ltoken.length === 0) {
-      await UserService.getInstance().completeTokenChainPublic(user);
-    }
-    const region: string = RegionUtil.regionOfUid(uid);
-    const cookie: string = user.gameRecordCookie();
-    // 奖励列表（luna/home），失败也保留错误消息继续拿状态
-    const homeResp: ApiResponse = await HoyolabClient.fetchSignHome(region, cookie);
-    const info: SignInInfo = new SignInInfo();
-    if (homeResp.success && homeResp.data !== undefined) {
-      info.merge(SignInInfo.fromHome(homeResp.data));
-    } else {
-      info.message = homeResp.userFriendlyMessage();
-    }
-    // 已签状态（luna/info）
+    const owner: ChallengeSession = ChallengeSession.require(uid);
+    const cookie: string = await owner.gameRecordCookie();
+    owner.assertCurrent();
+    // 奖励列表可降级，签到状态失败时不能把默认值当作「今日未签」。
+    let home: SignInInfo = new SignInInfo();
     try {
-      const infoResp: ApiResponse = await HoyolabClient.fetchSignInfo(uid, region, cookie);
-      if (infoResp.success && infoResp.data !== undefined) {
-        const state: SignInInfo = SignInInfo.fromInfo(infoResp.data);
-        info.signedDays = state.signedDays;
-        info.signedToday = state.signedToday;
-        info.serverDate = state.serverDate;
-      } else if (info.message.length === 0) {
-        info.message = infoResp.userFriendlyMessage();
+      const homeResp: ApiResponse = await HoyolabClient.fetchSignHome(owner.region, cookie);
+      if (homeResp.success && homeResp.data !== undefined) {
+        home = SignInInfo.fromHome(homeResp.data);
+      } else {
+        home.message = homeResp.success ? '签到奖励加载失败' : homeResp.userFriendlyMessage();
       }
     } catch (e) {
-      Logger.warn(TAG, `fetch sign info fail ${(e as Error).message}`);
+      home.message = '签到奖励加载失败';
     }
+    owner.assertCurrent();
+    const infoResp: ApiResponse = await HoyolabClient.fetchSignInfo(uid, owner.region, cookie);
+    owner.assertCurrent();
+    if (!infoResp.success) { throw new Error(infoResp.userFriendlyMessage()); }
+    if (infoResp.data === undefined || !SignInInfo.hasSignStatus(infoResp.data)) {
+      throw new Error('无法确认今日签到状态，请重试');
+    }
+    const info: SignInInfo = SignInInfo.fromInfo(infoResp.data);
+    info.merge(home);
+    info.message = home.message;
     Logger.info(TAG, `sign info signedDays=${info.signedDays} rewards=${info.rewards.length}`);
     return info;
   }
@@ -106,13 +120,10 @@ export class SignInService {
     }
     const user = owner.user;
     const region: string = owner.region;
-    // 缺 cookie_token/ltoken 时先补齐
-    if (user.cookieToken.length === 0 || user.ltoken.length === 0) {
-      await UserService.getInstance().completeTokenChainPublic(user);
-    }
+    const cookie: string = await owner.gameRecordCookie();
     owner.assertCurrent();
-    const cookie: string = user.gameRecordCookie();
     let resp: ApiResponse = await HoyolabClient.signIn(uid, region, cookie);
+    owner.assertCurrent();
     if (!resp.success && UserService.isCookieAuthError(resp)) {
       resp = await UserService.retryWithRefreshedCookie(user, (): Promise<ApiResponse> => {
         return HoyolabClient.signIn(uid, region, user.gameRecordCookie());
@@ -122,6 +133,7 @@ export class SignInService {
       (u: string, reg: string, ck: string, extra?: Record<string, string>): Promise<ApiResponse> => {
         return HoyolabClient.signIn(u, reg, ck, extra);
       });
+    owner.assertCurrent();
     const result: SignInResult = new SignInResult();
     if (resp.retcode === RetCodes.ALREADY_SIGNED) {
       result.ok = false;
@@ -137,6 +149,7 @@ export class SignInService {
       result.ok = true;
       result.message = '签到成功';
       result.rewardText = await SignInService.awardTextOfNewestDay(uid);
+      owner.assertCurrent();
       return result;
     }
     if (resp.isRiskControl()) {
@@ -152,27 +165,14 @@ export class SignInService {
 
   /** 拉取补签信息（漏签/配额/米游币；失败抛错由调用方提示） */
   async fetchResignInfo(uid: string): Promise<ResignInfo> {
-    const user = UserService.getInstance().getCurrentUser();
-    if (user === undefined || !user.hasCookie()) {
-      throw new Error('请先登录');
-    }
-    if (user.cookieToken.length === 0 || user.ltoken.length === 0) {
-      await UserService.getInstance().completeTokenChainPublic(user);
-    }
-    const region: string = RegionUtil.regionOfUid(uid);
-    const cookie: string = user.gameRecordCookie();
-    const resp: ApiResponse = await HoyolabClient.fetchResignInfo(uid, region, cookie);
-    if (!resp.success || resp.data === undefined) {
-      throw new Error(resp.userFriendlyMessage());
-    }
-    const d = resp.data as Record<string, Object>;
-    const info: ResignInfo = new ResignInfo();
-    info.missedDays = Number(d['sign_cnt_missed'] ?? 0);
-    info.usedCount = Number(d['resign_cnt_monthly'] ?? 0);
-    info.limitCount = Number(d['resign_limit_monthly'] ?? 0);
-    info.coinCount = Number(d['coin_cnt'] ?? 0);
-    info.coinCost = Number(d['coin_cost'] ?? 0);
-    return info;
+    const owner: ChallengeSession = ChallengeSession.require(uid);
+    const cookie: string = await owner.gameRecordCookie();
+    owner.assertCurrent();
+    const resp: ApiResponse = await HoyolabClient.fetchResignInfo(uid, owner.region, cookie);
+    owner.assertCurrent();
+    if (!resp.success) { throw new Error(resp.userFriendlyMessage()); }
+    if (resp.data === undefined) { throw new Error('补签信息加载失败'); }
+    return ResignInfo.fromJson(resp.data);
   }
 
   /** 执行补签（服务端自动补最近漏签日；风控/返回码处理对齐 Windows ClaimResignInRewardAsync） */
@@ -186,12 +186,10 @@ export class SignInService {
     }
     const user = owner.user;
     const region: string = owner.region;
-    if (user.cookieToken.length === 0 || user.ltoken.length === 0) {
-      await UserService.getInstance().completeTokenChainPublic(user);
-    }
+    const cookie: string = await owner.gameRecordCookie();
     owner.assertCurrent();
-    const cookie: string = user.gameRecordCookie();
     let resp: ApiResponse = await HoyolabClient.resignSign(uid, region, cookie);
+    owner.assertCurrent();
     if (!resp.success && UserService.isCookieAuthError(resp)) {
       resp = await UserService.retryWithRefreshedCookie(user, (): Promise<ApiResponse> => {
         return HoyolabClient.resignSign(uid, region, user.gameRecordCookie());
@@ -201,6 +199,7 @@ export class SignInService {
       (u: string, reg: string, ck: string, extra?: Record<string, string>): Promise<ApiResponse> => {
         return HoyolabClient.resignSign(u, reg, ck, extra);
       });
+    owner.assertCurrent();
     const result: SignInResult = new SignInResult();
     if (resp.success && SignInService.hasPendingCaptcha(resp)) {
       result.message = '人机验证尚未通过，请重试';
@@ -210,6 +209,7 @@ export class SignInService {
       result.ok = true;
       result.message = '补签成功';
       result.rewardText = await SignInService.awardTextOfNewestDay(uid);
+      owner.assertCurrent();
       return result;
     }
     switch (resp.retcode) {

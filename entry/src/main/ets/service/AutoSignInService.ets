@@ -208,10 +208,7 @@ export class AutoSignInService {
     const blocked: BackgroundTaskResult | undefined = BackgroundTaskPolicy.resultForResponse(response);
     if (blocked !== undefined) { return blocked; }
     if (response.data === undefined) { return BackgroundTaskResult.of('retry', '未取得签到状态，稍后再试'); }
-    const data: Record<string, Object> = response.data as Record<string, Object>;
-    const signedFlag: Object = data['is_sign'];
-    if (signedFlag !== true && signedFlag !== false && signedFlag !== 0 && signedFlag !== 1 &&
-      signedFlag !== 'true' && signedFlag !== 'false') {
+    if (!SignInInfo.hasSignStatus(response.data)) {
       return BackgroundTaskResult.of('retry', '签到状态格式异常，本次未提交签到');
     }
     const info: SignInInfo = SignInInfo.fromInfo(response.data);

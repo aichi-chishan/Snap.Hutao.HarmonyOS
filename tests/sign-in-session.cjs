@@ -33,31 +33,40 @@ function load(name, deps = {}) {
 
 const Constants = load('common/Constants');
 const SignInInfo = load('model/SignInInfo');
+const ApiResponse = load('model/ApiResponse', { Constants });
+const response = (data, retcode = 0) => ApiResponse.ApiResponse.fromJson(JSON.stringify({ data, retcode }));
 
-function fixture() {
+function fixture(client) {
   const listeners = new Set(), calls = [], dialogs = [], toasts = [], routes = [];
   const state = { uid: A, revision: 1, pending: false, user: {
     roles: [A, B].map(gameUid => ({ gameUid, region: 'cn_gf01' })),
+    hasCookie: () => true, cookieToken: 'fixture', ltoken: 'fixture', gameRecordCookie: () => 'fixture',
   } };
   const users = {
     getCurrentUser: () => state.user, sessionRevision: () => state.revision,
     isSessionTransitionPending: () => state.pending,
     addSessionRevisionListener(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
-  const UserService = { UserService: { getInstance: () => users } };
+  const UserService = { UserService: {
+    getInstance: () => users, isCookieAuthError: resp => resp.isAuthExpired(),
+    retryWithRefreshedCookie: async (_, retry) => { calls.push(['refresh']); return retry(); },
+  } };
   const ChallengeSession = load('service/ChallengeSession', { Constants, UserService,
     PreferencesStore: { PreferencesStore: { getCurrentUid: () => state.uid } } });
   const SignInService = load('service/SignInService', { Constants, UserService, ChallengeSession, SignInInfo,
-    ApiResponse: {}, HoyolabClient: {}, RiskUiHelper: {}, RiskVerifier: {}, RiskVerifyService: {}, Logger: {} });
+    ApiResponse, HoyolabClient: { HoyolabClient: client }, RiskUiHelper: {}, RiskVerifier: {}, RiskVerifyService: {},
+    Logger: { Logger: { info() {}, warn() {} } } });
   const service = SignInService.SignInService.getInstance();
   const quote = () => Object.assign(new SignInService.ResignInfo(), {
     missedDays: 1, limitCount: 3, usedCount: 1, coinCount: 200, coinCost: 50,
   });
   const result = () => Object.assign(new SignInService.SignInResult(), { ok: true, message: '成功', rewardText: '获得奖励' });
-  service.fetchInfo = async uid => { calls.push(['info', uid]); return Object.assign(new SignInInfo.SignInInfo(), { uid }); };
-  service.fetchResignInfo = async uid => { calls.push(['quote', uid]); return quote(); };
-  service.sign = async uid => { calls.push(['sign', uid]); return result(); };
-  service.resign = async uid => { calls.push(['resign', uid]); return result(); };
+  if (!client) {
+    service.fetchInfo = async uid => { calls.push(['info', uid]); return Object.assign(new SignInInfo.SignInInfo(), { uid }); };
+    service.fetchResignInfo = async uid => { calls.push(['quote', uid]); return quote(); };
+    service.sign = async uid => { calls.push(['sign', uid]); return result(); };
+    service.resign = async uid => { calls.push(['resign', uid]); return result(); };
+  }
   const SignInViewModel = load('viewmodel/SignInViewModel', { SignInService, UserService, ChallengeSession, SignInInfo });
   const { SignInPage } = load('pages/SignInPage', { SignInViewModel, UiSurface: { UiSurface: { dialogMaterial() {} } } });
   const page = new SignInPage();
@@ -187,17 +196,84 @@ test('late sign failure cannot refresh, navigate or unlock a new role’s sign-i
 });
 
 test('partial failure keeps sign-in available, refresh failure revokes the previous quote', async () => {
-  const { page, model, service } = fixture();
+  const { page, model, service, quote } = fixture();
   service.fetchResignInfo = async () => { throw Error('quota'); };
   page.aboutToAppear();
   await flush();
   assert.equal(model.canSign(), true);
   assert.equal(model.canResign(), false);
   assert.match(model.message, /补签/);
+  service.fetchResignInfo = async () => quote();
+  await model.load(A);
+  assert.equal(model.canResign(), true);
   service.fetchInfo = async () => { throw Error('offline'); };
   await page.signOnce();
   assert.equal(model.message, 'offline');
   assert.equal(model.loading, false);
   assert.equal(model.info, undefined);
   assert.equal(model.resign, undefined);
+});
+
+test('a stale home response cannot start the status request, even after switching back', async () => {
+  const home = Promise.withResolvers();
+  let requests = 0;
+  const { service, change } = fixture({
+    fetchSignHome: () => home.promise,
+    fetchSignInfo: async () => { requests++; return response({ is_sign: true }); },
+  });
+  const pending = service.fetchInfo(A);
+  await flush();
+  change(B);
+  change(A);
+  home.resolve(response({ awards: [] }));
+  await assert.rejects(pending, /已切换/);
+  assert.equal(requests, 0);
+});
+
+test('stale sign and resign responses never trigger a credential refresh or retry', async () => {
+  for (const action of ['sign', 'resign']) {
+    const pending = Promise.withResolvers();
+    const send = uid => { calls.push([action, uid]); return pending.promise; };
+    const { service, change, calls } = fixture({ signIn: send, resignSign: send });
+    const request = service[action](A);
+    await flush();
+    change(B);
+    pending.resolve(response(undefined, Constants.RetCodes.COOKIE_EXPIRED));
+    await assert.rejects(request, /已切换/);
+    assert.deepEqual(calls, [[action, A]]);
+  }
+});
+
+test('an unavailable reward list preserves status, an unknown status never enables sign-in', async () => {
+  let status = response({ is_sign: true, total_sign_day: 9 });
+  const { page, model, service } = fixture({
+    fetchSignHome: async () => { throw Error('offline'); },
+    fetchSignInfo: async () => status,
+    fetchResignInfo: async () => response(undefined),
+  });
+  const info = await service.fetchInfo(A);
+  assert.equal(info.signedToday, true);
+  assert.equal(info.signedDays, 9);
+  assert.match(info.message, /奖励/);
+  status = response({ total_sign_day: 0 });
+  page.aboutToAppear();
+  await flush();
+  assert.equal(model.canSign(), false);
+  assert.equal(model.info, undefined);
+  assert.match(model.message, /签到状态/);
+});
+
+test('only an explicit valid quote can enable a free or paid resign', async () => {
+  const data = { sign_cnt_missed: 1, resign_cnt_monthly: 0, resign_limit_monthly: 3, coin_cnt: '50' };
+  const { service } = fixture({ fetchResignInfo: async () => response(data) });
+  for (const invalid of [undefined, null, '', false, -1, 0.5, 'abc', Number.MAX_SAFE_INTEGER + 1]) {
+    data.coin_cost = invalid;
+    await assert.rejects(service.fetchResignInfo(A), /补签信息/);
+  }
+  for (const cost of [0, '50', 51]) {
+    data.coin_cost = cost;
+    const quote = await service.fetchResignInfo(A);
+    assert.equal(quote.coinCost, Number(cost));
+    assert.equal(quote.canResign(), Number(cost) <= 50);
+  }
 });
