@@ -143,11 +143,37 @@ function strictTypes() {
   const gate=deferred();h.state.queue.push(gate);const pending=page.vm.check();page.onPageHide();page.aboutToDisappear();gate.resolve(response([row('v99.0')]));await pending;assert.equal(page.vm.result.status,'cancelled');assert.equal(h.state.requests[0].handle.destroyed,1);
   const source=read('pages/UpdatePage');assert.match(source,/Number\(area.width\) >= 840/);assert(!/installBundle|startAbility|request\.agent|browser_download_url/.test(source));assert.match(source,/hoverEffect/);
  });
+ await test('manual history stays on the selected channel and browsing an older tag does not change the update candidate',async()=>{
+  const h=harness(),page=h.page();
+  const releases=[row('v1.9.0',{body:'old notes'}),row('v2.0.0-beta.1',{prerelease:true}),row('v1.10.0'),
+    row('v1.10.0'),row('v8.0.0',{draft:true}),row('v9.0.0',{html_url:'https://example.invalid/untrusted'}),row('nightly')];
+  page.aboutToAppear();
+  h.state.queue.push(response(releases));
+  await page.vm.check();
+  assert.deepEqual(Array.from(page.vm.result.history,item=>item.tag),['v1.10.0','v1.9.0']);
+  assert.equal(page.vm.historyIndex,0);
+  page.vm.selectHistory(1);
+  for(const invalid of [-1,2,0.5,NaN])page.vm.selectHistory(invalid);
+  assert.equal(page.releaseTag(),'v1.9.0');
+  assert.equal(page.releaseNotes(),'old notes');
+  assert.equal(page.vm.result.release.tag,'v1.10.0');
+  assert.equal(h.state.requests.length,1);
+  assert.equal(h.state.links.length,0);
+  await page.vm.open(h.context);
+  assert.deepEqual(h.state.links,[releases[0].html_url]);
+  page.vm.setChannel(h.UpdateChannel.Preview);
+  assert.equal(page.vm.historyIndex,0);assert.equal(page.vm.viewedRelease(),undefined);
+  h.state.queue.push(response(releases));await page.vm.check();
+  assert.deepEqual(Array.from(page.vm.result.history,item=>item.tag),['v2.0.0-beta.1','v1.10.0','v1.9.0']);
+  page.aboutToDisappear();page.vm.selectHistory(1);assert.equal(page.vm.historyIndex,0);
+  assert.match(read('pages/UpdatePage'),/this\.vm\.historyIndex === 0 && this\.vm\.result\.status === UpdateStatus\.Newer/);
+ });
  await test('startup reads the stable release once and shares the persisted skip with the manual page',async()=>{
   const h=harness();
   h.state.queue.push(response([row('v1.22.0'),row('v1.23.0-beta.1',{prerelease:true})]));
   const first=h.AppUpdateService.startupCheck(),second=h.AppUpdateService.startupCheck();
   assert.equal(first,second);
+  assert.equal((await first).history.length,0,'startup must not retain the full release history');
   const release=h.AppUpdateService.releaseForNotice(await first);
   assert.equal(release.tag,'v1.22.0');assert.equal(h.state.requests.length,1);assert.equal(h.state.links.length,0);
   h.AppUpdateService.setSkippedTag(release.tag);

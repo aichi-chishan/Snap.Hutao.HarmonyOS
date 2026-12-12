@@ -45,7 +45,7 @@ export struct UpdatePage {
       case UpdateStatus.Checking: return $r('app.string.ui_update_checking');
       case UpdateStatus.Newer: return this.releaseSkipped()
         ? $r('app.string.ui_update_skipped', this.skippedTag)
-        : $r('app.string.ui_update_available', this.releaseTag());
+        : $r('app.string.ui_update_available', this.vm.result.release?.tag ?? '');
       case UpdateStatus.Equal: return $r('app.string.ui_update_current');
       case UpdateStatus.LocalNewer: return $r('app.string.ui_update_local_newer');
       case UpdateStatus.NoRelease:
@@ -60,7 +60,13 @@ export struct UpdatePage {
       default: return '';
     }
   }
-  private release(): AppRelease | undefined { return this.vm.result.release; }
+  private release(): AppRelease | undefined { return this.vm.viewedRelease(); }
+  private historyOptions(): SelectOption[] {
+    return this.vm.result.history.map((release: AppRelease): SelectOption => {
+      const option: SelectOption = { value: release.tag };
+      return option;
+    });
+  }
   private releaseTitle(): string { const release: AppRelease | undefined = this.release(); return release === undefined ? '' : release.name; }
   private releaseNotes(): ResourceStr {
     const release: AppRelease | undefined = this.release();
@@ -134,6 +140,17 @@ export struct UpdatePage {
   releasePanel() {
     Column({ space: 14 }) {
       if (this.vm.result.release !== undefined) {
+        if (this.vm.result.history.length > 1) {
+          Row({ space: 10 }) {
+            Text('版本历史').fontSize(14).fontColor($r('app.color.text_primary'))
+            Select(this.historyOptions())
+              .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+              .selected(this.vm.historyIndex).value(this.releaseTag())
+              .layoutWeight(1).height(44).enabled(!this.vm.busy && !this.vm.opening)
+              .accessibilityText('选择版本查看发布说明').hoverEffect(HoverEffect.Highlight)
+              .onSelect((index: number): void => { this.vm.selectHistory(index); })
+          }.width('100%')
+        }
         Text(this.releaseTitle()).fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
         Text(this.releaseTag()).fontSize(14).fontColor($r('app.color.text_secondary'))
         Text(this.apiAdvice()).fontSize(14).fontColor($r('app.color.text_primary'))
@@ -142,7 +159,7 @@ export struct UpdatePage {
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).enabled(!this.vm.busy && !this.vm.opening)
           .onClick(() => { this.open(false); })
-        if (this.vm.result.status === UpdateStatus.Newer) {
+        if (this.vm.historyIndex === 0 && this.vm.result.status === UpdateStatus.Newer) {
           if (this.releaseSkipped()) {
             Button($r('app.string.ui_update_unskip'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -157,7 +174,7 @@ export struct UpdatePage {
               .height(44).enabled(!this.vm.busy)
               .accessibilityText($r('app.string.ui_update_skip'))
               .onClick(() => {
-                const release: AppRelease | undefined = this.release();
+                const release: AppRelease | undefined = this.vm.result.release;
                 this.skippedTag = release !== undefined ? release.tag : '';
                 AppUpdateService.setSkippedTag(this.skippedTag);
               })

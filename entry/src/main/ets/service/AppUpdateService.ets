@@ -17,7 +17,7 @@ export class AppUpdateRequest {
   private result(status: UpdateStatus): AppUpdateResult {
     const result: AppUpdateResult = new AppUpdateResult(); result.status = status; result.checkedAt = Date.now(); return result;
   }
-  async run(client: UpdateClient, channel: UpdateChannel): Promise<AppUpdateResult> {
+  async run(client: UpdateClient, channel: UpdateChannel, includeHistory: boolean = false): Promise<AppUpdateResult> {
     if (this.cancelled) { return this.result(UpdateStatus.Cancelled); }
     if (this.started) { return this.result(UpdateStatus.Cancelled); }
     this.started = true;
@@ -51,7 +51,7 @@ export class AppUpdateRequest {
         if (parsed.complete) { catalog.complete = true; break; }
       }
       if (this.cancelled) { return this.result(UpdateStatus.Cancelled); }
-      const result: AppUpdateResult = AppUpdatePolicy.evaluate(catalog, client, channel);
+      const result: AppUpdateResult = AppUpdatePolicy.evaluate(catalog, client, channel, includeHistory);
       result.checkedAt = Date.now(); return result;
     } catch (_) {
       return this.result(this.cancelled ? UpdateStatus.Cancelled : UpdateStatus.NetworkError);

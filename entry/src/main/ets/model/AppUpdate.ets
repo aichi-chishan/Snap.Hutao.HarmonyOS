@@ -39,6 +39,8 @@ export class UpdateCatalog {
 export class AppUpdateResult {
   status: UpdateStatus = UpdateStatus.Idle;
   release: AppRelease | undefined = undefined;
+  /** 仅手动检查保留历史说明，首页启动提示只持有最新候选。 */
+  history: AppRelease[] = [];
   checkedAt: number = 0;
   complete: boolean = true;
   unknownVersions: number = 0;
@@ -180,15 +182,18 @@ export class AppUpdatePolicy {
     }
     return catalog;
   }
-  static evaluate(catalog: UpdateCatalog, client: UpdateClient, channel: UpdateChannel): AppUpdateResult {
+  static evaluate(catalog: UpdateCatalog, client: UpdateClient, channel: UpdateChannel,
+    includeHistory: boolean = false): AppUpdateResult {
     const result: AppUpdateResult = new AppUpdateResult();
     result.complete = catalog.complete; result.unknownVersions = catalog.invalid;
     let selected: AppRelease | undefined = undefined;
     let candidates: number = 0;
+    const versions: Map<string, AppRelease> = new Map<string, AppRelease>();
     for (const release of catalog.releases) {
       if (channel === UpdateChannel.Stable && release.prerelease) { continue; }
       candidates++;
       if (AppUpdatePolicy.parseVersion(release.tag) === undefined) { result.unknownVersions++; continue; }
+      if (includeHistory && !versions.has(release.tag)) { versions.set(release.tag, release); }
       const relation: number | undefined = selected === undefined ? 1 : AppUpdatePolicy.compare(release.tag, selected.tag);
       if (selected === undefined || relation === 1 || (relation === 0 && release.manifest !== undefined &&
         (selected.manifest === undefined || release.manifest.versionCode > selected.manifest.versionCode))) { selected = release; }
@@ -199,6 +204,13 @@ export class AppUpdatePolicy {
       return result;
     }
     result.release = selected;
+    if (includeHistory) {
+      // 翻页时发布列表可能变化。相同标签只展示一次，首项始终与比较结果一致。
+      versions.delete(selected.tag);
+      const previous: AppRelease[] = Array.from(versions.values());
+      previous.sort((a: AppRelease, b: AppRelease): number => AppUpdatePolicy.compare(b.tag, a.tag) ?? 0);
+      result.history = [selected].concat(previous);
+    }
     let comparison: number | undefined = AppUpdatePolicy.compare(selected.tag, client.versionName);
     if (selected.manifest !== undefined && client.bundleName === AppUpdatePolicy.BUNDLE_NAME) {
       if (Number.isSafeInteger(client.api) && client.api > 0) {

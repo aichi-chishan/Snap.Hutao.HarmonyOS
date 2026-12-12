@@ -7,6 +7,7 @@ export class UpdateViewModel {
   client: UpdateClient = new UpdateClient();
   channel: UpdateChannel = UpdateChannel.Stable;
   result: AppUpdateResult = new AppUpdateResult();
+  historyIndex: number = 0;
   busy: boolean = false;
   opening: boolean = false;
   openFailed: boolean = false;
@@ -19,7 +20,10 @@ export class UpdateViewModel {
     if (this.attached) { return; }
     const client: UpdateClient = AppUpdateService.readClient();
     if (client.versionName !== this.client.versionName || client.versionCode !== this.client.versionCode ||
-      client.bundleName !== this.client.bundleName || client.api !== this.client.api) { this.result = new AppUpdateResult(); }
+      client.bundleName !== this.client.bundleName || client.api !== this.client.api) {
+      this.historyIndex = 0;
+      this.result = new AppUpdateResult();
+    }
     this.attached = true; this.client = client; this.opening = this.linkInFlight;
   }
   invalidate(): void { this.attached = false; this.cancel(); this.openFailed = false; }
@@ -32,7 +36,8 @@ export class UpdateViewModel {
   }
   setChannel(channel: UpdateChannel): void {
     if (!this.attached || channel === this.channel || (channel !== UpdateChannel.Stable && channel !== UpdateChannel.Preview)) { return; }
-    this.cancel(); this.channel = channel; this.result = new AppUpdateResult(); this.openFailed = false;
+    this.cancel(); this.channel = channel; this.historyIndex = 0;
+    this.result = new AppUpdateResult(); this.openFailed = false;
   }
   private current(sequence: number): boolean { return this.attached && sequence === this.sequence; }
   async check(): Promise<void> {
@@ -40,9 +45,10 @@ export class UpdateViewModel {
     const sequence: number = ++this.sequence;
     const request: AppUpdateRequest = new AppUpdateRequest(); this.request = request;
     this.client = AppUpdateService.readClient(); this.busy = true; this.openFailed = false;
+    this.historyIndex = 0;
     this.result = new AppUpdateResult(); this.result.status = UpdateStatus.Checking;
     try {
-      const result: AppUpdateResult = await request.run(this.client, this.channel);
+      const result: AppUpdateResult = await request.run(this.client, this.channel, true);
       if (this.current(sequence) && this.request === request) { this.result = result; }
     } catch (_) {
       if (this.current(sequence)) { this.result = new AppUpdateResult(); this.result.status = UpdateStatus.NetworkError; }
@@ -50,9 +56,20 @@ export class UpdateViewModel {
       if (this.current(sequence) && this.request === request) { this.request = undefined; this.busy = false; }
     }
   }
+  viewedRelease(): AppRelease | undefined {
+    return this.result.history[this.historyIndex] ?? this.result.release;
+  }
+
+  selectHistory(index: number): void {
+    if (!this.attached || this.busy || this.linkInFlight || !Number.isInteger(index) ||
+      index < 0 || index >= this.result.history.length) { return; }
+    this.historyIndex = index;
+    this.openFailed = false;
+  }
+
   async open(context: common.UIAbilityContext, project: boolean = false): Promise<void> {
     if (!this.attached || this.linkInFlight || this.busy) { return; }
-    const release: AppRelease | undefined = this.result.release;
+    const release: AppRelease | undefined = this.viewedRelease();
     if (!project && release === undefined) { return; }
     const sequence: number = this.sequence;
     this.opening = true; this.linkInFlight = true; this.openFailed = false;
