@@ -1,6 +1,6 @@
 import { router } from '@kit.ArkUI';
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
-import { WikiNameBar } from '../components/WikiNameBar';
+import { wikiNameBar } from '../components/WikiNameBar';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from '../common/UiSurface';
 /**
  * WikiMonsterPage.ets（@Entry）
@@ -421,7 +421,8 @@ export struct WikiMonsterPage {
     Column() {
       PageToolbar({ embedMode: true, leading: (): void => { this.toolbarLeading(); } })
       if ((this.isWide || !this.showDetail) && (this.nameTokens.length > 0 || this.suggestions.length > 0)) {
-        WikiNameBar({ category: 'MonsterIcon', tokens: this.nameTokens, suggestions: this.suggestions,
+        wikiNameBar({ surfaceMode: this.surfaceMode, surfaceLevel: this.surfaceLevel,
+          category: 'MonsterIcon', tokens: this.nameTokens, suggestions: this.suggestions,
           onRemove: (key: string): void => { this.removeName(key); },
           onPick: (id: number): void => { this.pickName(id); } })
       }

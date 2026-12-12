@@ -631,23 +631,24 @@ export struct WikiAvatarPage {
   }
 
   private editFilterText(value: string): void {
-    this.keyword = value;
+    let draft: string = value;
     // Keep a full localized name (e.g. Hu Tao) available as a single suggestion.
     const query: string = value.trim().toLocaleLowerCase();
     const catalog: WikiAvatarToken[] = this.filterCatalog;
     if (query.includes(' ') && !catalog.some((option: WikiAvatarToken): boolean =>
       option.label.toLocaleLowerCase().startsWith(query) || option.alias.toLocaleLowerCase().startsWith(query))) {
       const words: string[] = value.trim().split(/ +/);
-      this.keyword = words.pop() ?? '';
+      draft = words.pop() ?? '';
       let selected: WikiAvatarToken[] = this.filterTokens;
       for (const word of words) {
         const token: WikiAvatarToken | undefined = WikiAvatarFilter.fromText(catalog, word);
         if (token !== undefined) { selected = WikiAvatarFilter.add(selected, token); }
       }
       this.filterTokens = selected;
-      if (selected.length === WikiAvatarFilter.LIMIT) { this.keyword = ''; }
+      if (selected.length === WikiAvatarFilter.LIMIT) { draft = ''; }
       this.applyFilter();
     }
+    this.keyword = draft;
     this.showSuggestions();
   }
 
@@ -965,7 +966,7 @@ export struct WikiAvatarPage {
                 .onClick((): void => { this.addFilter(token); })
             }
           }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}`)
-        }.width('100%').height(Math.min(4, this.suggestionCount) * 44).scrollBar(BarState.Auto)
+        }.width('100%').height(Math.min(4, this.suggestionCount) * 44).cachedCount(1).scrollBar(BarState.Auto)
       } else {
         Text($r('app.string.common_empty')).fontSize(12).fontColor($r('app.color.text_secondary')).padding(12)
       }

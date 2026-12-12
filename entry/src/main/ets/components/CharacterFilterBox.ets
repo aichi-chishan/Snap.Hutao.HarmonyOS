@@ -84,23 +84,24 @@ export struct CharacterFilterBox {
   changeText(text: string, preview?: PreviewText): void {
     if (!this.attached) { return; }
     const composing: boolean = (preview?.value.length ?? 0) > 0;
-    this.query = text;
+    let draft: string = text;
     this.composing = composing;
     if (!composing && text.length > 0) {
       this.startReplacement();
       const parts: string[] = text.split(/\s+/);
-      const count: number = /\s$/.test(text) ? parts.length : parts.length - 1;
+      const complete: boolean = /\s$/.test(text);
+      const count: number = complete ? parts.length : parts.length - 1;
+      draft = complete ? '' : parts[parts.length - 1];
       for (let index: number = 0; index < count; index++) {
         if (parts[index].length === 0) { continue; }
         const token: CharacterFilterToken | undefined = CharacterFilterToken.fromText(parts[index]);
         if (token !== undefined && !this.commitToken(token)) {
-          this.query = parts.slice(index).join(' ').trim();
-          this.refreshSuggestions();
-          return;
+          draft = parts.slice(index).join(' ').trim();
+          break;
         }
       }
-      this.query = /\s$/.test(text) ? '' : parts[parts.length - 1];
     }
+    this.query = draft;
     this.refreshSuggestions();
   }
 

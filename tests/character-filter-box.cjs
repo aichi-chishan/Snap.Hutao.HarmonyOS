@@ -126,7 +126,13 @@ test('suggestion clicks and free-name submission commit one new parent array eac
 test('space-delimited input commits complete words and keeps the final word as a draft', () => {
   const h = harness();
   h.box.focusInput();
+  const drafts = [];
+  Object.defineProperty(h.box, 'query', {
+    get: () => drafts.at(-1) ?? '',
+    set: value => drafts.push(value),
+  });
   h.box.changeText('  四星 火 胡');
+  assert.deepEqual(drafts, ['胡'], 'do not publish intermediate text while parsing complete words');
   assert.deepEqual(h.labels(), ['四星', '火']);
   assert.equal(h.box.query, '胡');
   h.box.changeText('胡桃 ');

@@ -1,6 +1,6 @@
 import { router } from '@kit.ArkUI';
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
-import { WikiNameBar } from '../components/WikiNameBar';
+import { wikiNameBar } from '../components/WikiNameBar';
 import { fileUri } from '@kit.CoreFileKit';
 import { WishHistoryWikiParams } from '../model/WishHistory';
 import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewModel';
@@ -470,7 +470,8 @@ export struct WikiWeaponPage {
       PageToolbar({ embedMode: true,
         leading: (): void => { this.toolbarLeading(); }, trailing: (): void => { this.toolbarTrailing(); } })
       if ((this.isWide || !this.showDetail) && (this.nameTokens.length > 0 || this.suggestions.length > 0)) {
-        WikiNameBar({ category: 'EquipIcon', tokens: this.nameTokens, suggestions: this.suggestions,
+        wikiNameBar({ surfaceMode: this.surfaceMode, surfaceLevel: this.surfaceLevel,
+          category: 'EquipIcon', tokens: this.nameTokens, suggestions: this.suggestions,
           onRemove: (key: string): void => { this.removeName(key); },
           onPick: (id: number): void => { this.pickName(id); } })
       }

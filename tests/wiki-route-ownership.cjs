@@ -198,7 +198,11 @@ function harness(kind) {
     page.editFilterText('五星');assert.equal(page.visibleCount,2);assert.equal(page.filterTokens.length,0);
     assert.equal(page.showFilters,true);assert.ok(page.suggestionSource.items.some(item=>item.label==='五星'));
     page.commitFilterText();assert.equal(page.filterTokens.length,1);assert.equal(page.visibleCount,1);
-    page.editFilterText('火 单手剑 蒙德');page.commitFilterText();assert.equal(page.filterTokens.length,4);
+    const drafts=[];
+    Object.defineProperty(page,'keyword',{get:()=>drafts.at(-1)??'',set:value=>drafts.push(value)});
+    page.editFilterText('火 单手剑 蒙德');
+    assert.deepEqual(drafts,['蒙德'],'publish only the remaining draft');
+    page.commitFilterText();assert.equal(page.filterTokens.length,4);
     page.editFilterText('五星');page.commitFilterText();assert.equal(page.filterTokens.length,4);
     page.editFilterText('少男');page.addFilter(page.suggestionSource.items.find(item=>item.label==='少男'));
     assert.equal(page.filterTokens.length,5);assert.equal(page.showFilters,false);
