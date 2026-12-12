@@ -22,7 +22,7 @@ function strictGraphTypes(){
     type ValuesBucket=Record<string,string|number|boolean|Uint8Array|null>;
     class RdbPredicates{constructor(table:string);equalTo(key:string,value:string|number):RdbPredicates;in(key:string,values:Array<string|number>):RdbPredicates;orderByAsc(key:string):RdbPredicates;orderByDesc(key:string):RdbPredicates;limitAs(value:number):RdbPredicates;offsetAs(value:number):RdbPredicates;}
     interface ResultSet{goToFirstRow():boolean;goToNextRow():boolean;getColumnIndex(key:string):number;getLong(index:number):number;getString(index:number):string;close():void;}
-    interface RdbStore{beginTransaction():void;commit():void;rollBack():void;querySync(pred:RdbPredicates):ResultSet;insertSync(table:string,value:ValuesBucket):number;batchInsertSync(table:string,rows:ValuesBucket[]):number;deleteSync(pred:RdbPredicates):number;}
+    interface RdbStore{beginTransaction():void;commit():void;rollBack():void;querySync(pred:RdbPredicates):ResultSet;insertSync(table:string,value:ValuesBucket):number;batchInsertSync(table:string,rows:ValuesBucket[]):number;updateSync(values:ValuesBucket,pred:RdbPredicates):number;deleteSync(pred:RdbPredicates):number;}
   }}`);
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,skipLibCheck:true};
   const host=ts.createCompilerHost(options),base={fileExists:host.fileExists,readFile:host.readFile,getSourceFile:host.getSourceFile,directoryExists:host.directoryExists};
