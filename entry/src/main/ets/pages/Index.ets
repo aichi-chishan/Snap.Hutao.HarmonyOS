@@ -17,6 +17,7 @@ import { UiSurface, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier
 import { LoginStatusBar } from '../components/LoginStatusBar';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 import { HomeHeroBanner } from '../components/HomeHeroBanner';
+import { HomeGameDataNotice } from '../components/HomeGameDataNotice';
 import { HomeUpdateNotice } from '../components/HomeUpdateNotice';
 import { AppUpdateService } from '../service/AppUpdateService';
 import { AppLocaleService } from '../service/AppLocaleService';
@@ -1130,6 +1131,7 @@ class DashCardSpec {
           LoginStatusBar()
 
           HomeUpdateNotice()
+          HomeGameDataNotice()
 
           ForEach(this.dashCards, (spec: DashCardSpec) => {
             this.dashboardCard(spec.key)
@@ -1301,6 +1303,7 @@ class DashCardSpec {
         HomeHeroBanner({ title: this.greeting })
 
         HomeUpdateNotice()
+        HomeGameDataNotice()
 
         // Windows 的活动区开关同时控制卡池与活动；内容在限高面板内滚动。
         if (this.homeActCalendarShown) {

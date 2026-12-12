@@ -63,6 +63,46 @@ function harness() {
 let count = 0;
 async function test(name, run) { await run(); console.log(`PASS ${++count}: ${name}`); }
 (async () => {
+  await test('Home exposes one retry after a drained failure and ignores stale callbacks after detach', async () => {
+    const file=fs.readFileSync('entry/src/main/ets/components/HomeGameDataNotice.ets','utf8');
+    const text=file.slice(0,file.indexOf('  build() {')).replace('@Component','')
+      .replace('export struct HomeGameDataNotice','export class HomeGameDataNotice')+'}';
+    const result=ts.transpileModule(text,{reportDiagnostics:true,compilerOptions:{
+      target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true}});
+    assert.equal(result.diagnostics.length,0);
+    let status=idle(), next='none', listener, retries=0;
+    const cancellations=[], exports={}, gate=deferred();
+    const emit=changes=>{status={...status,...changes};listener?.(status);};
+    const updater={
+      subscribeUpdate(fn){listener=fn;fn(status);return ()=>{listener=undefined;};},
+      updateStatus:()=>status,
+      cancelUpdate:async id=>{cancellations.push(id);emit({state:'cancelling',canCancel:false});},
+      getInstance:()=>({pendingState:()=>next,updateAll:async()=>{
+        retries++;emit({state:'preparing',id:status.id+1,settled:false,canCancel:true});return gate.promise;
+      }}),
+    };
+    vm.runInNewContext(result.outputText,{exports,State(){},StorageLink:()=>()=>{},StorageProp:()=>()=>{},
+      require:()=>({GameDataService:updater})});
+    const notice=new exports.HomeGameDataNotice();
+    notice.aboutToAppear();
+    assert.equal(notice.message,'');
+    emit({state:'failed',settled:false,id:1,error:'private path'});
+    await notice.retry();assert.equal(retries,0);
+    emit({settled:true});assert.equal(notice.canRetry,true);
+    assert.doesNotMatch(notice.message,/private path/);
+    const pending=notice.retry();await notice.retry();
+    assert.equal(retries,1);assert.equal(notice.operation,2);
+    emit({state:'downloading',done:500,total:1000});assert.match(notice.message,/50%/);
+    await notice.cancel();await notice.cancel();assert.deepEqual(cancellations,[2]);
+    emit({state:'cancelled',settled:true});gate.reject(Error('cancelled'));await pending;
+    assert.equal(notice.message,'');
+    next='bundled';emit({state:'failed',id:3});await notice.retry();assert.equal(retries,1);
+    next='remote';emit({state:'completed',id:4});assert.match(notice.message,/下次启动/);
+    const stale=listener;notice.aboutToDisappear();assert.equal(listener,undefined);
+    stale({...status,state:'failed',id:5});assert.equal(notice.operation,4);
+    const index=fs.readFileSync('entry/src/main/ets/pages/Index.ets','utf8');
+    assert.equal((index.match(/HomeGameDataNotice\(\)/g)??[]).length,2);
+  });
   await test('duplicate actions stay blocked and whole-update success is restart-only', async () => {
     const h = harness(), pending = h.page.updateGameData(); await h.page.updateGameData(); await h.page.checkDataUpdate();
     assert.equal(h.state.updates, 1); assert.equal(h.state.checks, 0);

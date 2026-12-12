@@ -188,7 +188,9 @@ function environment() {
     '@kit.NetworkKit': { http },
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() { const hash = crypto.createHash('sha256'); return { updateSync(blob) { hash.update(blob.data); }, digestSync() { return { data: hash.digest() }; }, async update(blob) { if (state.hashGate) await state.hashGate; hash.update(blob.data); }, async digest() { return { data: hash.digest() }; } }; } } },
     AppContext: { AppContextProvider: { getFilesDir: () => directory, getResourceManager: () => ({ async getRawFileContent(name) { return Uint8Array.from(state.bundledMetadata.get(name) ?? fs.readFileSync(path.join(root, 'entry/src/main/resources/rawfile', name))); } }) } },
-    PreferencesStore: { PreferencesStore: { getString: (key, fallback) => state.prefs.get(key) ?? fallback, setString: (key, value) => state.prefs.set(key, value) } },
+    PreferencesStore: { PreferencesStore: { getString: (key, fallback) => state.prefs.get(key) ?? fallback,
+      setString: (key, value) => state.prefs.set(key, value), getGameDataLastCheckTime: () => state.lastCheck ?? 0,
+      setGameDataLastCheckTime: time => { state.lastCheck = time; } } },
     Logger: { Logger: { info() {}, warn() {} } },
   };
   state.runtime = () => loader(boundaries);
@@ -441,6 +443,56 @@ function environment() {
     assert.equal(await service.readMetadataFile('avatar_meta.json'), raw.get('metadata/avatar_meta.json').toString());
     await assert.rejects(service.readMetadataFile('../other.json'), /未知|不安全/);
     assert.equal(service.getInstance().remoteVersion(), '');
+  });
+  await test('automatic updates acquire one trusted manifest, coalesce startup triggers and honor successful checks', async () => {
+    const env = environment();
+    const factory = () => env.runtime()('../../service/GameDataService').GameDataService.getInstance();
+    const first = factory();
+    const results = await Promise.all([first.autoCheckAndUpdate(), first.autoCheckAndUpdate()]);
+    assert.deepEqual(results.sort(), [false,true]);
+    assert.equal(env.requests.filter(url => url.endsWith('manifest-hutao.json')).length, 1);
+    assert.equal(env.requests.filter(url => url.startsWith('https://api.github.com/')).length, 1);
+    assert.equal(first.remoteVersion(), '');
+    assert.equal(first.pendingVersion(), 'one');
+    const before = env.requests.length;
+    assert.ok(env.lastCheck > 0);
+    assert.equal(await factory().autoCheckAndUpdate(), false);
+    assert.equal(env.requests.length,before);
+    env.lastCheck = Date.now() - 86400001;
+    const next = factory();
+    assert.equal(await next.autoCheckAndUpdate(),false);
+    assert.equal(next.remoteVersion(),'one');
+    assert.equal(env.requests.length,before+2,'unchanged revision needs only a branch lookup and manifest');
+    assert.ok(env.lastCheck > Date.now() - 60000);
+  });
+  await test('a failed automatic check stays retryable, and only explicit retry can publish the next snapshot',async()=>{
+    const env=environment(), load=env.runtime();
+    const facade=load('../../service/GameDataService').GameDataService, svc=facade.getInstance();
+    env.failUrl='manifest-hutao.json';
+    assert.equal(await svc.autoCheckAndUpdate(),false);
+    assert.equal(facade.updateStatus().state,'failed');
+    assert.equal(env.lastCheck,undefined);
+    assert.equal(svc.pendingState(),'none');
+    const before=env.requests.length;
+    env.failUrl='';
+    assert.equal(await svc.autoCheckAndUpdate(),false,'no automatic retry loop in the same process');
+    assert.equal(env.requests.length,before);
+    assert.equal(await svc.updateAll(),'one');
+    assert.equal(facade.updateStatus().state,'completed');
+    assert.equal(svc.pendingState(),'remote');
+    assert.equal(svc.remoteVersion(),'');
+  });
+  await test('manual reset takes precedence over the deferred automatic check',async()=>{
+    const env=environment(), updater=await env.updater();
+    await updater.update();
+    const facade=env.runtime()('../../service/GameDataService').GameDataService;
+    await facade.initializeSnapshot();
+    facade.clearRemote();
+    const before=env.requests.length;
+    env.lastCheck=0;
+    assert.equal(await facade.getInstance().autoCheckAndUpdate(),false);
+    assert.equal(facade.getInstance().pendingState(),'bundled');
+    assert.equal(env.requests.length,before);
   });
   await test('optional metadata loads through GameDataService with the bundled or an older remote snapshot', async () => {
     const env = environment();

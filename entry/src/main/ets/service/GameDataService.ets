@@ -37,12 +37,22 @@ export class GameDataService {
   static subscribeUpdate(listener: (status: GameDataUpdateStatus) => void): () => void {
     return GameDataUpdater.subscribeUpdate(listener);
   }
-  static cancelUpdate(expectedId?: number): Promise<GameDataUpdateStatus> { return GameDataUpdater.cancelUpdate(expectedId); }
+  static async cancelUpdate(expectedId?: number): Promise<GameDataUpdateStatus> {
+    const status: GameDataUpdateStatus = await GameDataUpdater.cancelUpdate(expectedId);
+    if (status.state === 'cancelled' && (expectedId === undefined || expectedId === status.id)) {
+      GameDataService.markChecked();
+    }
+    return status;
+  }
 
   pendingVersion(): string { return GameDataUpdater.pendingVersion(); }
   pendingState(): string { return GameDataUpdater.pendingState(); }
   canRollback(): boolean { return GameDataUpdater.canRollback(); }
-  static rollbackRemote(): Promise<boolean> { return GameDataUpdater.rollback(); }
+  static async rollbackRemote(): Promise<boolean> {
+    const changed: boolean = await GameDataUpdater.rollback();
+    if (changed) { GameDataService.markChecked(); }
+    return changed;
+  }
 
   /** 该域对应 rawfile 内置文件名（回退源；与远端同名，远端成功后覆盖语义） */
   private static rawfileOf(domain: GameDataDomain): string {
@@ -165,7 +175,13 @@ export class GameDataService {
         onProgress(p.done, p.total, p.current);
       }
     });
+    GameDataService.markChecked();
     return manifest.channelVersion;
+  }
+
+  private static markChecked(): void {
+    try { PreferencesStore.setGameDataLastCheckTime(Date.now()); }
+    catch (_) { Logger.warn(TAG, 'game data check time unavailable'); }
   }
 
   /** 检查是否有更新可用（清单可拉取；失败返回 null 表示网络/地址问题） */
@@ -180,21 +196,18 @@ export class GameDataService {
     }
   }
 
-  /** 启动自动检查（24h 节流）：首帧后由 EntryAbility 延迟触发。
-   *  有新版才走现有校验通道全量更新（快照下次启动生效，不打扰当前会话读者）；
-   *  无更新/检查失败仅记录，下次启动再试。返回是否实际发起了下载更新。 */
+  /** 启动时复用更新器在锁内完成的版本检查，避免分支和清单重复拉取。
+   *  成功或主动取消才开始冷却。已有操作或待生效的切换先于启动任务。 */
   async autoCheckAndUpdate(): Promise<boolean> {
     const now: number = Date.now();
     const last: number = PreferencesStore.getGameDataLastCheckTime();
     if (last > 0 && last <= now && now - last < 24 * 60 * 60 * 1000) { return false; }
-    PreferencesStore.setGameDataLastCheckTime(now);
-    const has: boolean | null = await this.checkUpdateAvailable();
-    if (has !== true) { return false; }
-    if (GameDataService.updateStatus().settled === false) { return false; }
+    await GameDataService.initializeSnapshot();
+    const status: GameDataUpdateStatus = GameDataService.updateStatus();
+    if (status.id !== 0 || !status.settled || this.pendingState() !== 'none') { return false; }
     try {
       await this.updateAll();
-      Logger.info(TAG, 'game data auto update completed');
-      return true;
+      return this.pendingState() === 'remote';
     } catch (e) {
       Logger.warn(TAG, 'game data auto update fail');
       return false;
@@ -204,5 +217,6 @@ export class GameDataService {
   /** 下次启动回退整版内置数据；保留当前读者和既有文件。 */
   static clearRemote(): void {
     GameDataUpdater.clearAll();
+    GameDataService.markChecked();
   }
 }
