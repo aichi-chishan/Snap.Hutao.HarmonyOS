@@ -13,6 +13,7 @@ import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { UserService } from '../service/UserService';
 import { DailyNoteService } from '../service/DailyNoteService';
 import { GachaArchiveManageService, GachaArchiveRowInfo } from '../service/GachaArchiveManageService';
+import lazy { GachaLogPage } from './GachaLogPage';
 import { Logger } from '../common/Logger';
 import { Motion } from '../common/Motion';
 import { PageHeader } from '../components/PageHeader';
@@ -22,7 +23,7 @@ import { GameDataService, GameDataUpdateStatus } from '../service/GameDataServic
 import { GameDataUpdater } from '../data/remote/GameDataUpdater';
 import { RiskVerifyService } from '../service/RiskVerifyService';
 import { AiSettings } from '../components/AiSettings';
-import { AppButtonModifier, UiSurface, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass } from '../common/UiSurface';
 import { BackupService } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
@@ -183,6 +184,7 @@ export struct SettingPage {
   @StorageProp('isLoggedIn') isLoggedIn: boolean = false;
   /** 祈愿归档（数据管理） */
   @State gachaRows: GachaArchiveRowInfo[] = [];
+  @State showUigfTransfer: boolean = false;
   @StorageProp('gachaDataVersion') @Watch('loadGachaRows') gachaVersion: number = 0;
   @State gachaActionBusy: boolean = false;
   @State gachaReadFailed: boolean = false;
@@ -716,6 +718,11 @@ export struct SettingPage {
     if (key === PreferencesStore.KEY_GACHA_EMPTY_OVERVIEW) { return this.gachaEmptyOverview; }
     if (key === PreferencesStore.KEY_GACHA_EMPTY_HISTORY) { return this.gachaEmptyHistory; }
     return this.gachaUnobtained;
+  }
+
+  @Builder
+  uigfTransferSheet() {
+    GachaLogPage({ transferOnly: true })
   }
 
   @Builder
@@ -1409,6 +1416,16 @@ export struct SettingPage {
           this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_HISTORY)
           this.gachaDisplayOption(PreferencesStore.KEY_GACHA_UNOBTAINED)
           this.sectionTitle($r('app.string.ui_section_wish_data'))
+          Button('UIGF 导入与导出', { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+            .width('100%').height(44).enabled(!this.gachaActionBusy)
+            .onClick((): void => { this.showUigfTransfer = true; })
+            .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
+              title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
+              systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+              blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
+              backgroundColor: $r('app.color.sheet_material_tint'),
+            })
           if (this.gachaReading) {
             Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
           } else if (this.gachaReadFailed) {

@@ -105,7 +105,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const {GachaStatisticsService}=load('service/GachaStatisticsService');
   const model=new Model();
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
-  names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType');
+  names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
     'onPoolAreaChange','widePoolCardWidth');
@@ -117,7 +117,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const compiled=ts.transpileModule(`${breakpoints.join('\n')}\n${dataClasses.join('\n')}\nclass GachaLogPage {\n${names.map(method).join('\n')}\n}\nexport { GachaLogPage as Page };`,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0,'page methods');
   const pageModule={exports:{}};
-  vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,UigfService,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
+  const UIGF_EXPORT_OPTIONS=load('service/UigfCodec').UigfCodec.VERSIONS.slice().reverse().map(value=>({value}));
+  vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
     Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({buildHistory:async()=>state.nextHistory ? state.nextHistory.promise : []})},
     picker:{DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
       async select(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
@@ -474,6 +475,33 @@ function strictModelTypes() {
     assert.ok(routes.src.includes('pages/WishHistoryPage'));
   });
   await test('production view-model and model graph pass strict host types with explicit service/platform doubles',strictModelTypes);
+  await test('Settings uses the same offline UIGF review and versioned export without loading pool details',async()=>{
+    const settings=fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
+    assert.match(settings,/GachaLogPage\(\{ transferOnly: true \}\)/);
+    assert.match(settings,/\.bindSheet\(\$\$this\.showUigfTransfer/);
+    const {state,model,page,metadata}=harness([]);
+    const {target}=page();target.transferOnly=true;
+    metadata.ensureIconMaps=async()=>assert.fail('file panel cannot preload icon metadata');
+    model.reloadStats=async()=>assert.fail('file panel cannot rebuild pool statistics');
+    target.aboutToAppear();await flush();
+    assert.equal(target.initialized,true);assert.deepEqual(state.detailReads,[]);
+    target.onLocaleChanged();await flush();
+    state.text=uigfFile(C);
+    await target.uigfImport();assert.equal(target.showImportPreview,true);
+    assert.equal(state.created.length,0);
+    await target.confirmUigfImport();
+    assert.deepEqual(state.created,[C]);assert.equal(target.showImportPreview,false);
+    assert.equal(model.archives[0].uid,C);
+    target.prepareUigfExport();
+    target.chooseExportVersion(1);assert.equal(model.exportVersion,'v4.1');
+    for(const bad of [-1,0.5,7,NaN])target.chooseExportVersion(bad);
+    assert.equal(model.exportVersion,'v4.1');
+    target.chooseExportVersion(0);await target.uigfExport();
+    assert.equal(String(JSON.parse(state.writes[0]).hk4e[0].uid),C);
+    assert.equal(state.refreshCalls.length+state.urlCalls.length,0);
+    assert.equal(target.syncs,0);
+    target.aboutToDisappear();
+  });
   await test('page UID checkboxes require confirmation and selected v4.2 export includes only checked archives',async()=>{
     const {state,model,page}=harness([]);const {target}=page();const source=JSON.parse(uigfFile(A));source.hk4e.push(JSON.parse(uigfFile(B)).hk4e[0]);state.text=JSON.stringify(source);
     await target.uigfImport();assert.equal(state.created.length,0);assert.equal(state.opens,state.closes,'preview does not retain an open input handle');target.changeUigfSelection(A,false,true);

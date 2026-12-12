@@ -79,7 +79,7 @@ export class GachaLogViewModel {
   }
 
   /** 只读装载本地归档；登录/默认角色变更不会覆盖用户当前的离线选档。 */
-  async load(uid: string, preferredArchiveUid: string = ''): Promise<void> {
+  async load(uid: string, preferredArchiveUid: string = '', includeStats: boolean = true): Promise<void> {
     const accountUid: string = /^[1-9][0-9]{8,9}$/.test(uid) ? uid : '';
     if (accountUid !== this.gameAccountUid) { this.invalidateRequests(); }
     this.gameAccountUid = accountUid;
@@ -110,7 +110,7 @@ export class GachaLogViewModel {
     }
     this.currentArchiveId = selected?.id ?? 0;
     this.currentUid = selected?.uid ?? '';
-    await this.reloadStats();
+    if (includeStats) { await this.reloadStats(); }
     if (generation === this.loadGeneration) { this.loaded = true; }
   }
 
@@ -176,7 +176,7 @@ export class GachaLogViewModel {
     this.importUids = [];
   }
 
-  async confirmImport(fillGaps: boolean = false): Promise<UigfImportResult> {
+  async confirmImport(fillGaps: boolean = false, includeStats: boolean = true): Promise<UigfImportResult> {
     if (this.isRefreshing || this.isTransferring) { throw new Error('请等待当前操作完成'); }
     const prepared: UigfImportPreparation | undefined = this.preparedImport;
     if (prepared === undefined) { throw new Error('请先选择并预览 UIGF 文件'); }
@@ -194,7 +194,7 @@ export class GachaLogViewModel {
         AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
         if (generation !== this.importGeneration || operation !== this.operationGeneration) { return result; }
         this.clearImport();
-        try { await this.load(this.gameAccountUid, result.uid); }
+        try { await this.load(this.gameAccountUid, result.uid, includeStats); }
         catch (e) {
           Logger.warn(TAG, `import committed; view reload failed: ${(e as Error).message}`);
           result.message += '；请重新打开页面刷新本地视图';

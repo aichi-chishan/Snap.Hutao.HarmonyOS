@@ -28,6 +28,7 @@ import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshP
 import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { UigfService } from '../service/UigfService';
+import { UigfCodec } from '../service/UigfCodec';
 import { WikiMetaService } from '../service/WikiMetaService';
 import { GachaHistoryService, HistoryWishView } from '../service/GachaHistoryService';
 import { GachaPeriodBrowser } from '../components/GachaPeriodBrowser';
@@ -43,6 +44,8 @@ import { WishHistoryPage } from './WishHistoryPage';
 
 const GACHA_TAG: string = 'GachaLogPage';
 const UIGF_MAX_BYTES: number = 32 * 1024 * 1024;
+const UIGF_EXPORT_OPTIONS: SelectOption[] = UigfCodec.VERSIONS.slice().reverse()
+  .map((version: string): SelectOption => ({ value: version }));
 const COMBINED_MODE_LABEL: string = '合并显示限定金总抽数';
 
 
@@ -93,6 +96,8 @@ class PoolCardData {
 
 @Component
 export struct GachaLogPage {
+  /** 设置页只挂载文件互通面板，不拉取账号数据或构建祈愿统计。 */
+  @Prop transferOnly: boolean = false;
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
@@ -110,6 +115,7 @@ export struct GachaLogPage {
   @State showExportOptions: boolean = false;
   @State urlInput: string = '';
   @State initialized: boolean = false;
+  @State private loadFailed: boolean = false;
   private poolSelectionRequest: number = 0;
   /** 池卡片快照（整体替换驱动渲染） */
   @State poolCards: PoolCardData[] = [];
@@ -153,6 +159,7 @@ export struct GachaLogPage {
 
   aboutToAppear(): void {
     this.pageActive = true;
+    if (this.transferOnly) { this.reloadData(); return; }
     this.loadPoolViewModes();
     this.vm.onProgressChanged = () => {
       if (this.pageActive) { this.syncProgress(); }
@@ -182,7 +189,9 @@ export struct GachaLogPage {
     if (this.pageActive && !this.vm.isRefreshing && !this.vm.isTransferring) { this.reloadData(); }
   }
 
-  private onLocaleChanged(): void { this.loadDisplayMetadata(true); }
+  private onLocaleChanged(): void {
+    if (!this.transferOnly) { this.loadDisplayMetadata(true); }
+  }
 
   private async loadDisplayMetadata(reloadStats: boolean = false): Promise<void> {
     if (!this.pageActive) { return; }
@@ -242,14 +251,20 @@ export struct GachaLogPage {
   /** 无论是否登录都装载本地；退出登录不能把旧的存储 UID 当作刷新凭据。 */
   reloadData(): void {
     const epoch: number = ++this.pageEpoch;
+    this.loadFailed = false;
+    if (this.transferOnly) { this.initialized = false; }
     this.resetLocalView();
-    this.vm.load(this.isLoggedIn ? this.currentUid : '').then(() => {
+    this.vm.load(this.isLoggedIn ? this.currentUid : '', '', !this.transferOnly).then(() => {
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       this.initialized = true;
+      if (this.transferOnly) { return; }
       this.syncAll();
       if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
     }).catch((e: Error) => {
-      if (this.pageActive && epoch === this.pageEpoch) { this.toast(`加载失败：${e.message}`); }
+      if (this.pageActive && epoch === this.pageEpoch) {
+        this.loadFailed = true;
+        this.toast(`加载失败：${e.message}`);
+      }
     });
   }
 
@@ -1721,11 +1736,12 @@ export struct GachaLogPage {
     if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     const epoch: number = this.pageEpoch;
     try {
-      const result = await this.vm.confirmImport(fillGaps);
+      const result = await this.vm.confirmImport(fillGaps, !this.transferOnly);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       this.toast(result.message);
       if (result.ok) {
         this.showImportPreview = false;
+        if (this.transferOnly) { return; }
         this.resetLocalView();
         this.syncAll();
         if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
@@ -1741,6 +1757,11 @@ export struct GachaLogPage {
     this.showImportPreview = false;
     this.vm.exportUids = this.vm.archives.map((archive: GachaArchive): string => archive.uid);
     this.showExportOptions = true;
+  }
+
+  private chooseExportVersion(index: number): void {
+    if (this.vm.isTransferring || !Number.isInteger(index) || index < 0 || index >= UIGF_EXPORT_OPTIONS.length) { return; }
+    this.vm.exportVersion = String(UIGF_EXPORT_OPTIONS[index].value);
   }
 
   private changeUigfSelection(uid: string, selected: boolean, importing: boolean): void {
@@ -1785,9 +1806,10 @@ export struct GachaLogPage {
   exportOptionsPanel() {
     Column({ space: 8 }) {
       Text(`选择导出 UID · UIGF ${this.vm.exportVersion}`).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Select([{ value: 'v4.2' }, { value: 'v4.1' }, { value: 'v4.0' }, { value: 'v3.0' }, { value: 'v2.4' }, { value: 'v2.3' }, { value: 'v2.2' }]).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+      Select(UIGF_EXPORT_OPTIONS).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .selected(UIGF_EXPORT_OPTIONS.findIndex((option: SelectOption): boolean => option.value === this.vm.exportVersion))
         .value(this.vm.exportVersion).constraintSize({ minHeight: 44 }).accessibilityText('UIGF 导出版本')
-        .enabled(!this.vm.isTransferring).onSelect((index: number, value: string) => { this.vm.exportVersion = value; })
+        .enabled(!this.vm.isTransferring).onSelect((index: number) => { this.chooseExportVersion(index); })
       Text('选择需要导出的归档。颂愿使用 v4.2，集录使用 v3.0 及以上版本；v2.x 和 v3.0 每次导出一个 UID。')
         .fontSize(12).fontColor($r('app.color.text_secondary'))
       ForEach(this.vm.archives, (archive: GachaArchive) => {
@@ -1953,7 +1975,51 @@ export struct GachaLogPage {
     if (this.showUrlInput) { this.urlInputPanel() }
   }
 
+  @Builder
+  transferContent() {
+    Scroll() {
+      Column({ space: 12 }) {
+        Text('从 JSON 文件预览并导入祈愿记录，或选择本地档案和 UIGF 版本导出。')
+          .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+        if (this.loadFailed) {
+          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+            .onClick((): void => { this.reloadData(); })
+        } else if (!this.initialized) {
+          Loading()
+        } else {
+          Row({ space: 8 }) {
+            Button('导入 UIGF', { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+              .layoutWeight(1).height(44).enabled(!this.vm.isTransferring)
+              .onClick((): void => { this.uigfImport(); })
+            Button('导出 UIGF', { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .layoutWeight(1).height(44).enabled(!this.vm.isTransferring && this.vm.archives.length > 0)
+              .onClick((): void => { this.prepareUigfExport(); })
+          }.width('100%')
+          if (this.vm.archives.length === 0) {
+            Text($r('app.string.ui_settings_no_wish_archives')).fontSize(12)
+              .fontColor($r('app.color.text_secondary')).width('100%')
+          }
+          this.transferPanels()
+        }
+      }.width('100%').padding(16)
+    }.width('100%').height('100%').align(Alignment.Top)
+  }
+
   build() {
+    Stack() {
+      if (this.transferOnly) {
+        this.transferContent()
+      } else {
+        this.gachaContent()
+      }
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  gachaContent() {
     Stack() {
       // 壁纸衬底：本页恒为 Index 壳层内嵌（壳层已铺壁纸），PageBackdrop 渲染为空仅透传
       PageBackdrop({ embedMode: true })
