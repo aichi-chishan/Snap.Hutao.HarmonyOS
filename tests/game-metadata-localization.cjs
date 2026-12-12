@@ -319,19 +319,89 @@ const specialPlaceholders = {
     assert.equal(h.wiki.nameOfAvatarId(baseAvatar.id), 'Hu Tao');
   });
 
-  await test('concurrent Wiki metadata reads share one parse and array per locale', async () => {
+  await test('concurrent Wiki metadata reads share one parse and result per locale', async () => {
     const h = harness('en');
     const loads = [
       ['avatar_meta.json', () => h.wiki.getAvatars()],
       ['weapon_meta.json', () => h.wiki.getWeapons()],
       ['monster_meta.json', () => h.wiki.getMonsters()],
+      ['material_meta.json', () => h.wiki.getMaterials()],
+      ['monster_drop_meta.json', () => h.wiki.getMonsterDrops()],
+      ['NameCard.json', () => h.wiki.getNameCards()],
+      ['GachaEvent.json', () => h.wiki.getGachaEvents()],
+      ['RoleCombatSchedule.json', () => h.wiki.getRoleCombatSchedules()],
     ];
     for (const [file, load] of loads) {
       const rows = await Promise.all(Array.from({ length: 8 }, load));
-      assert.ok(rows[0].length > 0, file);
+      assert.ok((rows[0].length ?? rows[0].size) > 0, file);
       assert.ok(rows.every(row => row === rows[0]), file);
       assert.equal(h.state.reads.filter(name => name === `metadata/${file}`).length, 1, file);
     }
+    await Promise.all(Array.from({ length: 8 }, () => h.wiki.ensureBeyondItemMaps()));
+    assert.equal(h.state.reads.filter(name => name === 'metadata/BeyondItem.json').length, 1);
+  });
+
+  await test('failed shared metadata loads retry and do not pin incomplete drops or partial icons', async () => {
+    const h = harness('en');
+    h.state.missing.add('metadata/material_meta.json');
+    h.state.missing.add('metadata/weapon_meta.json');
+    const [materials, drops] = await Promise.all([h.wiki.getMaterials(), h.wiki.getMonsterDrops(), h.wiki.ensureIconMaps()]);
+    assert.equal(materials.size, 0);
+    assert.equal(drops.size, 0);
+    assert.equal(h.wiki.iconOfWeapon(baseWeapon.id), '');
+    h.state.missing.clear();
+    await h.wiki.ensureIconMaps();
+    const complete = await h.wiki.getMonsterDrops();
+    assert.ok(complete.has(202));
+    assert.ok(complete.has(400089));
+    assert.equal(h.wiki.iconOfWeapon(baseWeapon.id), baseWeapon.icon);
+    for (const file of ['material_meta.json', 'weapon_meta.json']) {
+      assert.equal(h.state.reads.filter(name => name === 'metadata/' + file).length, 2, file);
+    }
+    assert.equal(h.state.reads.filter(name => name === 'metadata/avatar_meta.json').length, 1);
+  });
+
+  await test('late material reads follow the current language and cannot overwrite a newer drop index', async () => {
+    const h = harness('en');
+    const started = Promise.withResolvers(), release = Promise.withResolvers();
+    let first = true;
+    h.state.beforeRead = async name => {
+      if (name === 'metadata/material_meta.json' && first) {
+        first = false;
+        started.resolve();
+        await release.promise;
+      }
+    };
+    const older = h.wiki.getMonsterDrops();
+    await started.promise;
+    h.state.locale = 'ja';
+    const active = await h.wiki.getMonsterDrops();
+    release.resolve();
+    assert.equal(await older, active);
+    assert.equal(await h.wiki.getMonsterDrops(), active);
+    assert.equal(h.state.reads.filter(name => name === 'metadata/monster_drop_meta.json').length, 1);
+  });
+
+  await test('wish display and skill lookup reuse indexed objects without scanning the loaded arrays', async () => {
+    const h = harness('en');
+    const avatars = await h.wiki.getAvatars(), weapons = await h.wiki.getWeapons();
+    const traveler = avatars.find(avatar => avatar.canonicalName === '旅行者');
+    const original = avatars.find(avatar => avatar.id === baseAvatar.id);
+    const weapon = weapons.find(item => item.id === baseWeapon.id);
+    let scans = 0;
+    for (const rows of [avatars, weapons]) {
+      const find = rows.find.bind(rows);
+      rows.find = predicate => { scans++; return find(predicate); };
+    }
+    for (let i = 0; i < 1000; i++) {
+      assert.equal(h.wiki.avatarOf(baseAvatar.id), original);
+      assert.equal(h.wiki.weaponOf(baseWeapon.id), weapon);
+      assert.equal(h.wiki.displayNameOfItem(0, '胡桃', '角色'), original.name);
+      assert.equal(h.wiki.displayNameOfItem(baseWeapon.id, '', '武器'), weapon.name);
+      assert.equal(h.wiki.displayNameOfItem(0, '未知', '角色'), '未知');
+    }
+    assert.equal(scans, 0);
+    assert.equal(h.wiki.skillsOfAvatar('旅行者'), traveler.skills);
   });
 
   await test('late catalog from a previous EN visit cannot replace active placeholder tokens', async () => {

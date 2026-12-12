@@ -201,28 +201,36 @@ export class RoleCombatScheduleMeta {
 class WikiMetadataCache {
   locale: string;
   avatars: WikiAvatarMeta[] | undefined = undefined;
-  avatarsLoading: Promise<void> | undefined = undefined;
   weapons: WikiWeaponMeta[] | undefined = undefined;
-  weaponsLoading: Promise<void> | undefined = undefined;
   monsters: WikiMonsterMeta[] | undefined = undefined;
-  monstersLoading: Promise<void> | undefined = undefined;
   materials: Map<number, MetaMaterial> | undefined = undefined;
   monsterDrops: Map<number, MetaMaterial> | undefined = undefined;
   nameCards: NameCardMeta[] | undefined = undefined;
   nameCardByPic: Map<string, NameCardMeta> = new Map<string, NameCardMeta>();
   gachaEvents: GachaEventMeta[] | undefined = undefined;
   roleCombatSchedules: RoleCombatScheduleMeta[] | undefined = undefined;
-  beyondItems: BeyondItemMeta[] | undefined = undefined;
+  beyondLoaded: boolean = false;
+  beyondDisplayName: Map<string, string> = new Map<string, string>();
   beyondIconByName: Map<string, string> = new Map<string, string>();
-  beyondNameById: Map<number, string> = new Map<number, string>();
-  beyondIconById: Map<number, string> = new Map<number, string>();
-  avatarIconMap: Map<number, string> = new Map<number, string>();
-  avatarSideIconMap: Map<number, string> = new Map<number, string>();
-  weaponIconMap: Map<number, string> = new Map<number, string>();
+  beyondById: Map<number, BeyondItemMeta> = new Map<number, BeyondItemMeta>();
+  avatarById: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
+  weaponById: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
+  avatarByName: Map<string, WikiAvatarMeta> = new Map<string, WikiAvatarMeta>();
+  weaponByName: Map<string, WikiWeaponMeta> = new Map<string, WikiWeaponMeta>();
   avatarNameMap: Map<string, string> = new Map<string, string>();
   weaponNameMap: Map<string, string> = new Map<string, string>();
   monsterNameMap: Map<string, string> = new Map<string, string>();
   avatarNameCardPicMap: Map<string, string> = new Map<string, string>();
+  private pending: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+
+  /** 同一语言快照共享正在执行的读取。加载失败后释放任务，让下次访问可重试。 */
+  loadOnce(key: string, load: (cache: WikiMetadataCache) => Promise<void>): Promise<void> {
+    const pending: Promise<void> | undefined = this.pending.get(key);
+    if (pending !== undefined) { return pending; }
+    const request: Promise<void> = load(this).finally((): void => { this.pending.delete(key); });
+    this.pending.set(key, request);
+    return request;
+  }
 
   constructor(locale: string) { this.locale = locale; }
 }
@@ -252,9 +260,7 @@ export class WikiMetaService {
   static async getAvatars(): Promise<WikiAvatarMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
     if (cache.avatars === undefined) {
-      if (cache.avatarsLoading === undefined) { cache.avatarsLoading = WikiMetaService.loadAvatars(cache); }
-      const loading: Promise<void> = cache.avatarsLoading;
-      await loading;
+      await cache.loadOnce('avatars', WikiMetaService.loadAvatars);
     }
     return cache === WikiMetaService.cache() ? cache.avatars ?? [] : WikiMetaService.getAvatars();
   }
@@ -338,17 +344,21 @@ export class WikiMetaService {
         // 默认款在前、皮肤按 id 升序（对齐 Windows CostumesView 默认页居首）
         a.costumes.sort((x: AvatarCostumeMeta, y: AvatarCostumeMeta): number =>
           (Number(x.isDefault === true) - Number(y.isDefault === true)) * -1 || x.id - y.id);
-        if (a.nameCardPic.length > 0) {
-          cache.avatarNameCardPicMap.set(a.name, a.nameCardPic);
-          cache.avatarNameCardPicMap.set(a.canonicalName, a.nameCardPic);
-        }
         list.push(a);
+      }
+      for (const avatar of list) {
+        cache.avatarById.set(avatar.id, avatar);
+        for (const name of [avatar.name, avatar.canonicalName]) {
+          // 同名旅行者：显示名和技能沿用原先首个匹配，图标仍以最后一项为准。
+          if (!cache.avatarByName.has(name)) { cache.avatarByName.set(name, avatar); }
+          cache.avatarNameMap.set(name, avatar.icon);
+          if (avatar.nameCardPic.length > 0) { cache.avatarNameCardPicMap.set(name, avatar.nameCardPic); }
+        }
       }
       cache.avatars = list;
       Logger.info(TAG, `avatars loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load avatars fail: ${(e as Error).message}`);
-      cache.avatars = [];
     }
   }
 
@@ -447,9 +457,7 @@ export class WikiMetaService {
   static async getWeapons(): Promise<WikiWeaponMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
     if (cache.weapons === undefined) {
-      if (cache.weaponsLoading === undefined) { cache.weaponsLoading = WikiMetaService.loadWeapons(cache); }
-      const loading: Promise<void> = cache.weaponsLoading;
-      await loading;
+      await cache.loadOnce('weapons', WikiMetaService.loadWeapons);
     }
     return cache === WikiMetaService.cache() ? cache.weapons ?? [] : WikiMetaService.getWeapons();
   }
@@ -492,11 +500,17 @@ export class WikiMetaService {
         }
         list.push(w);
       }
+      for (const weapon of list) {
+        cache.weaponById.set(weapon.id, weapon);
+        for (const name of [weapon.name, weapon.canonicalName]) {
+          if (!cache.weaponByName.has(name)) { cache.weaponByName.set(name, weapon); }
+          cache.weaponNameMap.set(name, weapon.icon);
+        }
+      }
       cache.weapons = list;
       Logger.info(TAG, `weapons loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load weapons fail: ${(e as Error).message}`);
-      cache.weapons = [];
     }
   }
 
@@ -504,9 +518,7 @@ export class WikiMetaService {
   static async getMonsters(): Promise<WikiMonsterMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
     if (cache.monsters === undefined) {
-      if (cache.monstersLoading === undefined) { cache.monstersLoading = WikiMetaService.loadMonsters(cache); }
-      const loading: Promise<void> = cache.monstersLoading;
-      await loading;
+      await cache.loadOnce('monsters', WikiMetaService.loadMonsters);
     }
     return cache === WikiMetaService.cache() ? cache.monsters ?? [] : WikiMetaService.getMonsters();
   }
@@ -563,16 +575,19 @@ export class WikiMetaService {
       Logger.info(TAG, `monsters loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load monsters fail: ${(e as Error).message}`);
-      cache.monsters = [];
     }
   }
 
   /** 材料表（id → 名称/图标/品质） */
   static async getMaterials(): Promise<Map<number, MetaMaterial>> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.materials !== undefined) {
-      return cache.materials;
+    if (cache.materials === undefined) {
+      await cache.loadOnce('materials', WikiMetaService.loadMaterials);
     }
+    return cache === WikiMetaService.cache() ? cache.materials ?? new Map<number, MetaMaterial>() : WikiMetaService.getMaterials();
+  }
+
+  private static async loadMaterials(cache: WikiMetadataCache): Promise<void> {
     try {
       const root = await WikiMetaService.readRawJson('material_meta.json', cache.locale) as Record<string, Object>;
       const map: Map<number, MetaMaterial> = new Map<number, MetaMaterial>();
@@ -592,16 +607,23 @@ export class WikiMetaService {
       Logger.info(TAG, `materials loaded: ${map.size}`);
     } catch (e) {
       Logger.warn(TAG, `load materials fail: ${(e as Error).message}`);
-      cache.materials = new Map();
     }
-    return cache === WikiMetaService.cache() ? cache.materials : WikiMetaService.getMaterials();
   }
 
   /** Monster drops also include DisplayItem relic sets; keep these out of the material catalog. */
   static async getMonsterDrops(): Promise<Map<number, MetaMaterial>> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.monsterDrops !== undefined) { return cache.monsterDrops; }
-    const map: Map<number, MetaMaterial> = new Map<number, MetaMaterial>(await WikiMetaService.getMaterials());
+    if (cache.monsterDrops === undefined) {
+      await cache.loadOnce('monsterDrops', WikiMetaService.loadMonsterDrops);
+    }
+    if (cache !== WikiMetaService.cache()) { return WikiMetaService.getMonsterDrops(); }
+    return cache.monsterDrops ?? new Map<number, MetaMaterial>(cache.materials);
+  }
+
+  private static async loadMonsterDrops(cache: WikiMetadataCache): Promise<void> {
+    await WikiMetaService.getMaterials();
+    if (cache !== WikiMetaService.cache() || cache.materials === undefined) { return; }
+    const map: Map<number, MetaMaterial> = new Map<number, MetaMaterial>(cache.materials);
     try {
       const rows: Object[] = await WikiMetaService.readRawJson('monster_drop_meta.json', cache.locale) as Object[];
       const names: Map<number, string> = await LocalizedGameDataService.names('ReliquarySet.json', cache.locale);
@@ -616,12 +638,10 @@ export class WikiMetaService {
         item.r = Number(row['RankLevel'] ?? 0);
         map.set(id, item);
       }
+      cache.monsterDrops = map;
     } catch (error) {
       Logger.warn(TAG, `monster display items unavailable: ${(error as Error).message}`);
     }
-    if (cache !== WikiMetaService.cache()) { return WikiMetaService.getMonsterDrops(); }
-    cache.monsterDrops = map;
-    return map;
   }
 
   /** 武器类型数字 → 中文 */
@@ -655,46 +675,28 @@ export class WikiMetaService {
   /** 预载 id→icon 映射（轻量，页面 aboutToAppear 调用一次） */
   static async ensureIconMaps(): Promise<void> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.avatarIconMap.size > 0 && cache.weaponIconMap.size > 0) {
-      return;
-    }
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
-    const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
-    if (cache !== WikiMetaService.cache()) { return WikiMetaService.ensureIconMaps(); }
-    for (const a of avatars) {
-      cache.avatarIconMap.set(a.id, a.icon);
-      cache.avatarSideIconMap.set(a.id, a.sideIcon);
-      cache.avatarNameMap.set(a.name, a.icon);
-      cache.avatarNameMap.set(a.canonicalName, a.icon);
-      if (a.nameCardPic.length > 0) {
-        cache.avatarNameCardPicMap.set(a.name, a.nameCardPic);
-        cache.avatarNameCardPicMap.set(a.canonicalName, a.nameCardPic);
-      }
-    }
-    for (const w of weapons) {
-      cache.weaponIconMap.set(w.id, w.icon);
-      cache.weaponNameMap.set(w.name, w.icon);
-      cache.weaponNameMap.set(w.canonicalName, w.icon);
-    }
-    Logger.info(TAG, `icon maps: ${cache.avatarIconMap.size} avatars, ${cache.weaponIconMap.size} weapons`);
+    if (cache.avatars !== undefined && cache.weapons !== undefined) { return; }
+    await Promise.all([WikiMetaService.getAvatars(), WikiMetaService.getWeapons()]);
+    if (cache !== WikiMetaService.cache()) { await WikiMetaService.ensureIconMaps(); }
   }
 
   /** 角色 item_id(avatarId) → 头像图标名（未命中返回空）。
    *  兼容 item_id 风格（如 1015=七七）与 Enka avatarId 风格（10000035）：低位数字 id + 1e7 换算 */
   static iconOfAvatar(id: number): string {
-    let n: string | undefined = WikiMetaService.cache().avatarIconMap.get(id);
+    const avatars: Map<number, WikiAvatarMeta> = WikiMetaService.cache().avatarById;
+    let n: string | undefined = avatars.get(id)?.icon;
     if (n === undefined && id > 0 && id < 1000000) {
-      n = WikiMetaService.cache().avatarIconMap.get(id + 10000000);
+      n = avatars.get(id + 10000000)?.icon;
     }
     if (n === undefined && id > 1000) {
-      n = WikiMetaService.cache().avatarIconMap.get(id - 10000000);
+      n = avatars.get(id - 10000000)?.icon;
     }
     return n !== undefined ? n : '';
   }
 
   /** 角色 item_id(avatarId) → 侧脸图标名（未命中返回空；幽境/剧诗最强一击等用） */
   static sideIconOfAvatar(id: number): string {
-    const n: string | undefined = WikiMetaService.cache().avatarSideIconMap.get(id);
+    const n: string | undefined = WikiMetaService.cache().avatarById.get(id)?.sideIcon;
     return n !== undefined ? n : '';
   }
 
@@ -704,12 +706,12 @@ export class WikiMetaService {
   }
 
   static avatarOf(id: number): WikiAvatarMeta | undefined {
-    return WikiMetaService.cache().avatars?.find((avatar: WikiAvatarMeta): boolean => avatar.id === id);
+    return WikiMetaService.cache().avatarById.get(id);
   }
 
   /** 武器 item_id → 图标名（未命中返回空） */
   static iconOfWeapon(id: number): string {
-    const n: string | undefined = WikiMetaService.cache().weaponIconMap.get(id);
+    const n: string | undefined = WikiMetaService.cache().weaponById.get(id)?.icon;
     return n !== undefined ? n : '';
   }
 
@@ -767,24 +769,19 @@ export class WikiMetaService {
 
   /** 角色名 → 天赋/技能列表（我的角色详情天赋区用；未命中返回空数组） */
   static skillsOfAvatar(name: string): MetaSkill[] {
-    // 遍历缓存的角色列表（getAvatars 已缓存，不重复解析）
-    const avatars = WikiMetaService.cache().avatars;
-    if (avatars !== undefined) {
-      for (const a of avatars) {
-        if (a.name === name || a.canonicalName === name) {
-          return a.skills;
-        }
-      }
-    }
-    return [];
+    return WikiMetaService.cache().avatarByName.get(name)?.skills ?? [];
   }
 
   /** 名片列表（懒加载 metadata/NameCard.json；description 经富文本清洗） */
   static async getNameCards(): Promise<NameCardMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.nameCards !== undefined) {
-      return cache.nameCards;
+    if (cache.nameCards === undefined) {
+      await cache.loadOnce('nameCards', WikiMetaService.loadNameCards);
     }
+    return cache === WikiMetaService.cache() ? cache.nameCards ?? [] : WikiMetaService.getNameCards();
+  }
+
+  private static async loadNameCards(cache: WikiMetadataCache): Promise<void> {
     try {
       const arr = await WikiMetaService.readRawJson('NameCard.json', cache.locale) as Object[];
       const list: NameCardMeta[] = [];
@@ -796,18 +793,16 @@ export class WikiMetaService {
         c.description = WikiMetaService.cleanText(String(o['Description'] ?? ''));
         c.icon = String(o['Icon'] ?? '');
         c.picture = String(o['Picture'] ?? '');
-        if (c.picture.length > 0) {
-          cache.nameCardByPic.set(c.picture, c);
-        }
         list.push(c);
+      }
+      for (const card of list) {
+        if (card.picture.length > 0) { cache.nameCardByPic.set(card.picture, card); }
       }
       cache.nameCards = list;
       Logger.info(TAG, `namecards loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load namecards fail: ${(e as Error).message}`);
-      cache.nameCards = [];
     }
-    return cache === WikiMetaService.cache() ? cache.nameCards : WikiMetaService.getNameCards();
   }
 
   /** 名片大图名 → 名片条目（名称/描述/图标；未命中返回 undefined） */
@@ -822,9 +817,13 @@ export class WikiMetaService {
   /** 祈愿卡池期次列表（懒加载 metadata/GachaEvent.json，按开始时间升序） */
   static async getGachaEvents(): Promise<GachaEventMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.gachaEvents !== undefined) {
-      return cache.gachaEvents;
+    if (cache.gachaEvents === undefined) {
+      await cache.loadOnce('gachaEvents', WikiMetaService.loadGachaEvents);
     }
+    return cache === WikiMetaService.cache() ? cache.gachaEvents ?? [] : WikiMetaService.getGachaEvents();
+  }
+
+  private static async loadGachaEvents(cache: WikiMetadataCache): Promise<void> {
     try {
       const arr = await WikiMetaService.readRawJson('GachaEvent.json', cache.locale) as Object[];
       const list: GachaEventMeta[] = [];
@@ -857,17 +856,17 @@ export class WikiMetaService {
       Logger.info(TAG, `gacha events loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load gacha events fail: ${(e as Error).message}`);
-      cache.gachaEvents = [];
     }
-    return cache === WikiMetaService.cache() ? cache.gachaEvents : WikiMetaService.getGachaEvents();
   }
 
   /** 千星奇域专属物品映射（懒加载 metadata/BeyondItem.json；祈愿颂愿模式渲染前调用） */
   static async ensureBeyondItemMaps(): Promise<void> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.beyondItems !== undefined) {
-      return;
-    }
+    if (!cache.beyondLoaded) { await cache.loadOnce('beyond', WikiMetaService.loadBeyondItems); }
+    if (cache !== WikiMetaService.cache()) { await WikiMetaService.ensureBeyondItemMaps(); }
+  }
+
+  private static async loadBeyondItems(cache: WikiMetadataCache): Promise<void> {
     try {
       const arr = await WikiMetaService.readRawJson('BeyondItem.json', cache.locale) as Object[];
       const list: BeyondItemMeta[] = [];
@@ -884,18 +883,19 @@ export class WikiMetaService {
           continue;
         }
         list.push(b);
-        cache.beyondIconByName.set(b.name, b.icon);
-        cache.beyondIconByName.set(b.canonicalName, b.icon);
-        cache.beyondNameById.set(b.id, b.name);
-        cache.beyondIconById.set(b.id, b.icon);
       }
-      cache.beyondItems = list;
+      for (const item of list) {
+        cache.beyondById.set(item.id, item);
+        for (const name of [item.name, item.canonicalName]) {
+          cache.beyondIconByName.set(name, item.icon);
+          if (!cache.beyondDisplayName.has(name)) { cache.beyondDisplayName.set(name, item.name); }
+        }
+      }
+      cache.beyondLoaded = true;
       Logger.info(TAG, `beyond items loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load beyond items fail: ${(e as Error).message}`);
-      cache.beyondItems = [];
     }
-    if (cache !== WikiMetaService.cache()) { await WikiMetaService.ensureBeyondItemMaps(); }
   }
 
   /** 千星奇域专属物品名 → 图标名（未命中返回空；与角色/武器名空间互斥） */
@@ -912,13 +912,13 @@ export class WikiMetaService {
 
   /** 千星奇域专属物品 id → 名称（未命中返回空） */
   static nameOfBeyondId(id: number): string {
-    const n: string | undefined = WikiMetaService.cache().beyondNameById.get(id);
+    const n: string | undefined = WikiMetaService.cache().beyondById.get(id)?.name;
     return n !== undefined ? n : '';
   }
 
   /** 千星奇域专属物品 id → 图标名（未命中返回空） */
   static iconOfBeyondId(id: number): string {
-    const n: string | undefined = WikiMetaService.cache().beyondIconById.get(id);
+    const n: string | undefined = WikiMetaService.cache().beyondById.get(id)?.icon;
     return n !== undefined ? n : '';
   }
 
@@ -944,28 +944,25 @@ export class WikiMetaService {
   }
 
   static weaponOf(id: number): WikiWeaponMeta | undefined {
-    return WikiMetaService.cache().weapons?.find((weapon: WikiWeaponMeta): boolean => weapon.id === id);
+    return WikiMetaService.cache().weaponById.get(id);
   }
 
   /** Display projection for saved CN wish records. Never change GachaItem.name or its export shape. */
   static displayNameOfItem(id: number, originalName: string, itemType: string): string {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    const beyond: string | undefined = cache.beyondNameById.get(id);
+    const beyond: string | undefined = cache.beyondById.get(id)?.name;
     if (beyond !== undefined) { return beyond; }
     if (id > 0) {
-      return WikiMetaService.weaponOf(id)?.name ?? WikiMetaService.avatarOf(id)?.name ?? originalName;
+      return cache.weaponById.get(id)?.name ?? cache.avatarById.get(id)?.name ?? originalName;
     }
-    const weapon: WikiWeaponMeta | undefined = cache.weapons?.find((entry: WikiWeaponMeta): boolean =>
-      entry.canonicalName === originalName || entry.name === originalName);
-    const avatar: WikiAvatarMeta | undefined = cache.avatars?.find((entry: WikiAvatarMeta): boolean =>
-      entry.canonicalName === originalName || entry.name === originalName);
+    const weapon: WikiWeaponMeta | undefined = cache.weaponByName.get(originalName);
+    const avatar: WikiAvatarMeta | undefined = cache.avatarByName.get(originalName);
     if (itemType === '武器') {
       if (weapon !== undefined) { return weapon.name; }
     }
     if (avatar !== undefined) { return avatar.name; }
     if (weapon !== undefined) { return weapon.name; }
-    return cache.beyondItems?.find((entry: BeyondItemMeta): boolean =>
-      entry.canonicalName === originalName || entry.name === originalName)?.name ?? originalName;
+    return cache.beyondDisplayName.get(originalName) ?? originalName;
   }
 
   /**
@@ -1023,9 +1020,13 @@ export class WikiMetaService {
   /** 幻想真境剧诗期次元数据（懒加载 metadata/RoleCombatSchedule.json，按 Id 匹配 API scheduleId） */
   static async getRoleCombatSchedules(): Promise<RoleCombatScheduleMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
-    if (cache.roleCombatSchedules !== undefined) {
-      return cache.roleCombatSchedules;
+    if (cache.roleCombatSchedules === undefined) {
+      await cache.loadOnce('roleCombatSchedules', WikiMetaService.loadRoleCombatSchedules);
     }
+    return cache === WikiMetaService.cache() ? cache.roleCombatSchedules ?? [] : WikiMetaService.getRoleCombatSchedules();
+  }
+
+  private static async loadRoleCombatSchedules(cache: WikiMetadataCache): Promise<void> {
     try {
       const arr = await WikiMetaService.readRawJson('RoleCombatSchedule.json', cache.locale) as Object[];
       const list: RoleCombatScheduleMeta[] = [];
@@ -1053,9 +1054,7 @@ export class WikiMetaService {
       Logger.info(TAG, `role combat schedules loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load role combat schedules fail: ${(e as Error).message}`);
-      cache.roleCombatSchedules = [];
     }
-    return cache === WikiMetaService.cache() ? cache.roleCombatSchedules : WikiMetaService.getRoleCombatSchedules();
   }
 
   /** 剧期限定元素数字 → 元素中文名（对齐 Windows ElementType 枚举） */
