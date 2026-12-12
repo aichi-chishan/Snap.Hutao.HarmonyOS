@@ -208,7 +208,7 @@ export struct DailyNotePage {
   // ==================== 顶部 CommandBar 操作卡 ====================
 
   private barLabel(slot: number): string {
-    if (slot === DailyNotePage.BAR_BACKGROUND) { return '卡片背景'; }
+    if (slot === DailyNotePage.BAR_BACKGROUND) { return '桌面卡片'; }
     if (slot === DailyNotePage.BAR_REFRESH) {
       return this.vm.isRefreshing || this.vm.trackedBusy ? '刷新中...' : '立即刷新';
     }
@@ -223,7 +223,6 @@ export struct DailyNotePage {
 
   /** 顶栏图标：返回 NavIcon 可识别的系统符号名（替代 emoji，随主题色且不随字体漂移） */
   private barGlyph(slot: number): string {
-    if (slot === DailyNotePage.BAR_BACKGROUND) { return 'WikiAvatar'; }
     if (slot === DailyNotePage.BAR_VERIFY) {
       return 'Check';
     }
@@ -275,6 +274,8 @@ export struct DailyNotePage {
           Text('⟳').fontSize(20).fontColor($r('app.color.text_secondary'))
         } else if (slot === DailyNotePage.BAR_ADD) {
           Text('+').fontSize(22).fontColor($r('app.color.text_secondary'))
+        } else if (slot === DailyNotePage.BAR_BACKGROUND) {
+          SymbolGlyph($r('sys.symbol.square_grid_2x2')).fontSize(16).fontColor([$r('app.color.text_secondary')])
         } else {
           NavIcon({ name: this.barGlyph(slot), iconSize: 15, symbolColor: $r('app.color.text_secondary') })
         }
@@ -973,7 +974,7 @@ export struct DailyNotePage {
     .height('100%')
     // Windows 风格：设置均以半屏小窗呈现（不覆盖全屏）
     .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
-      title: { title: '桌面卡片背景' }, showClose: true, dragBar: true, height: '85%',
+      title: { title: '实时便笺桌面卡片' }, showClose: true, dragBar: true, height: '85%',
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
       blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: $r('app.color.sheet_material_tint'),

@@ -6,6 +6,7 @@ export class DailyCardBackgroundViewModel {
   selected: string = '';
   query: string = '';
   loading: boolean = false;
+  loadFailed: boolean = false;
   saving: boolean = false;
   message: string = '';
   private rows: DailyCardBackground[] = [];
@@ -23,6 +24,7 @@ export class DailyCardBackgroundViewModel {
     if (!this.active) { return false; }
     const revision: number = ++this.revision;
     this.loading = true;
+    this.loadFailed = false;
     this.message = '';
     try {
       const rows: DailyCardBackground[] = await DailyCardBackgroundService.choices();
@@ -33,6 +35,7 @@ export class DailyCardBackgroundViewModel {
     } catch (_) {
       if (!this.active || revision !== this.revision) { return false; }
       this.rows = [];
+      this.loadFailed = true;
       this.message = '无法读取随包名片，请重试';
     } finally {
       if (this.active && revision === this.revision) { this.loading = false; }

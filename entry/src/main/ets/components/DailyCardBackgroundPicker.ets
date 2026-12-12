@@ -1,3 +1,5 @@
+import { bundleManager, Want } from '@kit.AbilityKit';
+import { formInfo, formProvider } from '@kit.FormKit';
 import { DailyCardBackgroundViewModel } from '../viewmodel/DailyCardBackgroundViewModel';
 import { DailyCardBackground } from '../service/DailyCardBackgroundService';
 import { AppButtonModifier } from '../common/UiSurface';
@@ -12,6 +14,7 @@ export struct DailyCardBackgroundPicker {
   @StorageProp('helpLocaleVersion') @Watch('reload') localeVersion: number = 0;
   @State vm: DailyCardBackgroundViewModel = new DailyCardBackgroundViewModel();
   @State private count: number = 0;
+  @State private managerUnavailable: boolean = false;
   private source: SimpleDataSource<DailyCardBackground> = new SimpleDataSource<DailyCardBackground>([]);
 
   aboutToAppear(): void {
@@ -29,6 +32,24 @@ export struct DailyCardBackgroundPicker {
     const rows: DailyCardBackground[] = this.vm.visible();
     this.count = rows.length;
     this.source.notifyDataReload(rows);
+  }
+
+  /** 仅打开系统卡片管理页。由桌面确认添加，不在 Want 中传入账户或便笺数据。 */
+  private openManager(wide: boolean): void {
+    this.managerUnavailable = false;
+    try {
+      const bundle: bundleManager.BundleInfo = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      const parameters: Record<string, Object> = {};
+      parameters[formInfo.FormParam.NAME_KEY] = 'DailyNoteCard';
+      parameters[formInfo.FormParam.MODULE_NAME_KEY] = 'entry';
+      parameters[formInfo.FormParam.DIMENSION_KEY] = wide
+        ? formInfo.FormDimension.Dimension_2_4 : formInfo.FormDimension.Dimension_2_2;
+      const request: Want = { bundleName: bundle.name, abilityName: 'DailyNoteFormExtensionAbility', parameters: parameters };
+      formProvider.openFormManager(request);
+    } catch (_) {
+      this.managerUnavailable = true;
+    }
   }
 
   @Builder
@@ -52,8 +73,25 @@ export struct DailyCardBackgroundPicker {
     .onClick((): void => { this.vm.select(item.picture); })
   }
 
-  build() {
+  @Builder
+  controls() {
     Column({ space: 10 }) {
+      Text('添加到桌面').fontSize(15).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary')).width('100%')
+      Row({ space: 8 }) {
+        Button('2×2 紧凑卡片', { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).layoutWeight(1).onClick((): void => { this.openManager(false); })
+        Button('2×4 宽卡片', { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).layoutWeight(1).onClick((): void => { this.openManager(true); })
+      }.width('100%')
+      if (this.managerUnavailable) {
+        Text('无法打开系统卡片管理，可尝试从桌面添加「实时便笺」。')
+          .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }
+      Text('名片背景').fontSize(15).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary')).width('100%')
       Text('所有实时便笺桌面卡片共用一张背景，无需拥有对应角色。')
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       TextInput({ text: this.vm.query, placeholder: '输入角色名、英文代号或 ID' })
@@ -70,20 +108,26 @@ export struct DailyCardBackgroundPicker {
       if (this.vm.loading) {
         LoadingProgress().width(32).height(32).color($r('app.color.app_primary'))
       } else if (this.count === 0) {
-        if (this.vm.query.trim().length > 0) {
+        if (!this.vm.loadFailed && this.vm.query.trim().length > 0) {
           Text('没有匹配的角色').fontSize(13).fontColor($r('app.color.text_secondary'))
         } else {
           Button($r('app.string.common_retry'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
             .onClick((): void => { this.reload(); })
         }
-      } else {
-        List({ space: 4 }) {
-          LazyForEach(this.source, (item: DailyCardBackground) => {
-            ListItem() { this.pictureRow(item) }
-          }, (item: DailyCardBackground): string => `${item.avatarId}:${item.name}:${item.icon}:${item.picture}`)
-        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(2)
       }
-    }.width('100%').height('100%').padding({ left: 16, right: 16, bottom: 12 })
+    }.width('100%').padding({ bottom: 6 })
+  }
+
+  build() {
+    List({ space: 4 }) {
+      ListItem() { this.controls() }
+      if (!this.vm.loading && this.count > 0) {
+        LazyForEach(this.source, (item: DailyCardBackground) => {
+          ListItem() { this.pictureRow(item) }
+        }, (item: DailyCardBackground): string => `${item.avatarId}:${item.name}:${item.icon}:${item.picture}`)
+      }
+    }.width('100%').height('100%').scrollBar(BarState.Auto).cachedCount(2)
+      .padding({ left: 16, right: 16, bottom: 12 })
   }
 }

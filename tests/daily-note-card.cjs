@@ -39,6 +39,30 @@ function page() {
   }`).DailyNotePage;
 }
 
+test('the system card manager receives only the registered form, app identity and selected dimension', () => {
+  const source=fs.readFileSync(path.join(root,'components/DailyCardBackgroundPicker.ets'),'utf8');
+  const method=source.slice(source.indexOf('  private openManager('),source.indexOf('  @Builder'));
+  const calls=[];
+  const {Manager}=compile(`import { bundleManager } from '@kit.AbilityKit';
+    import { formInfo, formProvider } from '@kit.FormKit';
+    export class Manager { ${method} }`,{
+    '@kit.AbilityKit':{bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},getBundleInfoForSelfSync:()=>({name:'test.bundle'})}},
+    '@kit.FormKit':{formInfo:{FormParam:{NAME_KEY:'name',MODULE_NAME_KEY:'module',DIMENSION_KEY:'dimension'},
+      FormDimension:{Dimension_2_2:2,Dimension_2_4:3}},formProvider:{openFormManager:want=>{
+        if (calls.length===2) throw Error('unavailable');
+        calls.push(JSON.parse(JSON.stringify(want)));
+      }}},
+  });
+  const manager=new Manager();
+  assert.equal(calls.length,0);
+  manager.openManager(false);manager.openManager(true);
+  const profile=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/base/profile/form_config.json'),'utf8')).forms[0];
+  assert.deepEqual(profile.supportDimensions,['2*2','2*4']);
+  assert.deepEqual(calls,[2,3].map(dimension=>({bundleName:'test.bundle',abilityName:'DailyNoteFormExtensionAbility',
+    parameters:{name:profile.name,module:'entry',dimension}})));
+  manager.openManager(false);assert.equal(manager.managerUnavailable,true);
+});
+
 test('desktop backgrounds use installed pictures and local metadata, with a searchable selection and clear action', async () => {
   const metadata = JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/metadata/avatar_meta.json'), 'utf8'));
   const files = fs.readdirSync(path.resolve(root, '../resources/rawfile/icons/NameCardPic'));
