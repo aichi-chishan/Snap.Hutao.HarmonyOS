@@ -75,6 +75,7 @@ class DashCardSpec {
   struct Index {
     /** 主页仪表盘数据容器 */
     @State homeVm: HomeViewModel = new HomeViewModel();
+    @State private requestedArchiveUid: string = '';
     @State homeSigning: boolean = false;
     @State todayDay: number = new Date().getDate();
     @StorageProp('officialSignInVersion') @Watch('onOfficialSignInClosed') officialSignInVersion: number = 0;
@@ -1049,7 +1050,8 @@ class DashCardSpec {
                   pools: this.homeVm.gachaPools,
                   loaded: this.homeVm.gachaLoaded,
                   pages: this.homeVm.gachaPages,
-                  onTap: () => {
+                  onTap: (uid: string): void => {
+                    this.requestedArchiveUid = uid;
                     if (this.isWide) { this.switchTo(1); } else { this.switchPhoneTab(1); }
                   },
                 })
@@ -1689,7 +1691,10 @@ class DashCardSpec {
   @Builder
   gachaTab() {
     Column() {
-      GachaLogPage()
+      GachaLogPage({ requestedArchiveUid: this.requestedArchiveUid,
+        onArchiveOpened: (uid: string): void => {
+          if (uid === this.requestedArchiveUid) { this.requestedArchiveUid = ''; }
+        } })
     }
     .width('100%')
     .height('100%')

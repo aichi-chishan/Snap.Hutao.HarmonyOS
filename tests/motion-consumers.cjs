@@ -151,6 +151,19 @@ const animating = target => {
   }
 
   const home = source('components/HomeGachaCard');
+  const { Pager } = compile(`export class Pager {
+    ${method(home, 'onPagesChanged(): void')}
+    ${method(home, 'private visibleUid()')}
+  }`, 'home pager selection');
+  const pager = Object.assign(new Pager(), { uid: 'A', viewedUid: '', preferredUid: '', pages: [{uid:'B'},{uid:'A'}] });
+  pager.onPagesChanged(); assert.equal(pager.visibleUid(), 'A');
+  pager.pageIndex = 0; pager.viewedUid = 'B';
+  pager.pages.reverse(); pager.onPagesChanged();
+  assert.equal(pager.visibleUid(), 'B', 'reordering archives preserves the displayed page');
+  pager.pages.push({uid:'C'}); pager.uid = 'C'; pager.onPagesChanged();
+  assert.equal(pager.visibleUid(), 'C', 'a changed primary UID takes precedence over an old swipe');
+  pager.pages = []; pager.onPagesChanged(); assert.equal(pager.visibleUid(), 'C');
+  assert.match(home, /this\.onTap\(this\.visibleUid\(\)\)/);
   const { GachaType } = compile(source('model/GachaType'), 'gacha types');
   const { GachaPoolRules } = compile(source('model/GachaPoolRules'), 'gacha pool rules');
   const { HomeGachaKeys } = compile(`export class HomeGachaKeys { ${method(home, 'private static archivePageKey')} }`,

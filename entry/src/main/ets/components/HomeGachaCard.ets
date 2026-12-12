@@ -19,23 +19,30 @@ export struct HomeGachaCard {
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
   @StorageProp('helpLocaleVersion') localeVersion: number = 0;
   @Prop fillHeight: boolean = false;
-  @Prop uid: string = '';
+  @Prop @Watch('onPagesChanged') uid: string = '';
   @Prop pools: HomePoolSummary[] = [];
   @Prop loaded: boolean = false;
   @Prop @Watch('onPagesChanged') pages: GachaArchiveStatPage[] = [];
   @State pageIndex: number = 0;
   private viewedUid: string = '';
-  onTap: () => void = () => {};
+  private preferredUid: string = '';
+  onTap: (uid: string) => void = () => {};
 
   aboutToAppear(): void {
     this.onPagesChanged();
   }
 
   onPagesChanged(): void {
-    const previous: number = this.pages.findIndex((page: GachaArchiveStatPage): boolean => page.uid === this.viewedUid);
+    const previous: number = this.preferredUid === this.uid
+      ? this.pages.findIndex((page: GachaArchiveStatPage): boolean => page.uid === this.viewedUid) : -1;
     const preferred: number = this.pages.findIndex((page: GachaArchiveStatPage): boolean => page.uid === this.uid);
+    this.preferredUid = this.uid;
     this.pageIndex = previous >= 0 ? previous : Math.max(0, preferred);
     this.viewedUid = this.pages[this.pageIndex]?.uid ?? '';
+  }
+
+  private visibleUid(): string {
+    return this.pages[this.pageIndex]?.uid ?? this.uid;
   }
 
   /** GachaStatisticsSlim 固定展示角色、武器和常驻三池；已有归档的空池从零计数。 */
@@ -108,9 +115,9 @@ export struct HomeGachaCard {
   }
 
   @Builder
-  poolRow(rows: HomePoolSummary[]) {
+  poolRow(rows?: HomePoolSummary[]) {
     Row({ space: 6 }) {
-      ForEach(HomeGachaCard.dashboardPools(rows), (summary: HomePoolSummary) => {
+      ForEach(HomeGachaCard.dashboardPools(rows ?? this.pools), (summary: HomePoolSummary) => {
         this.poolPanel(summary)
       }, (summary: HomePoolSummary): string =>
         `${summary.gachaType}_${summary.sinceLastFive}_${summary.sinceLastFour}_${this.localeVersion}`)
@@ -118,13 +125,13 @@ export struct HomeGachaCard {
   }
 
   build() {
-    PressCard({ fillHeight: this.fillHeight, radius: 8, onTap: this.onTap }) {
+    PressCard({ fillHeight: this.fillHeight, radius: 8, onTap: (): void => { this.onTap(this.visibleUid()); } }) {
       Column({ space: 6 }) {
         Row({ space: 6 }) {
           NavIcon({ name: 'GachaLog', iconSize: 20 })
           Text($r('app.string.ui_home_pity_title')).fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).maxLines(1).layoutWeight(1)
-          Text(this.pages[this.pageIndex]?.uid ?? this.uid).fontSize(12)
+          Text(this.visibleUid()).fontSize(12)
             .fontColor($r('app.color.text_primary')).maxLines(1)
         }.width('100%').height(44).padding({ left: 7, right: 7 })
         .border({ width: 1, radius: 5, color: $r('app.color.card_stroke') })
@@ -148,7 +155,7 @@ export struct HomeGachaCard {
           Column() { LoadingProgress().width(24).height(24).color($r('app.color.app_primary')) }
             .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         } else if (this.uid.length > 0) {
-          Column() { this.poolRow(this.pools) }.width('100%').layoutWeight(1)
+          Column() { this.poolRow() }.width('100%').layoutWeight(1)
         } else {
           Column({ space: 4 }) {
             NavIcon({ name: 'GachaLog', iconSize: 40 })

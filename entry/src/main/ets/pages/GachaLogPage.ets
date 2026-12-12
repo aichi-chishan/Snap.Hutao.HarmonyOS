@@ -98,6 +98,8 @@ class PoolCardData {
 export struct GachaLogPage {
   /** 设置页只挂载文件互通面板，不拉取账号数据或构建祈愿统计。 */
   @Prop transferOnly: boolean = false;
+  @Prop @Watch('onArchiveRequested') requestedArchiveUid: string = '';
+  onArchiveOpened: (uid: string) => void = () => {};
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
@@ -184,6 +186,17 @@ export struct GachaLogPage {
     if (this.pageActive) { this.reloadData(); }
   }
 
+  /** 手机页签可能已挂载。来自首页的选档只影响当前浏览，不改写默认档案和登录账号。 */
+  onArchiveRequested(): void {
+    if (!this.pageActive || this.transferOnly || this.requestedArchiveUid.length === 0) { return; }
+    if (this.vm.isRefreshing || this.vm.isTransferring || this.showImportPreview || this.showExportOptions) {
+      this.onArchiveOpened(this.requestedArchiveUid);
+      this.toast('请先完成当前祈愿操作，再切换档案');
+      return;
+    }
+    this.reloadData();
+  }
+
   onArchiveDataChanged(): void {
     // 本页的导入、删除和网络刷新都会在提交后自行重读。
     if (this.pageActive && !this.vm.isRefreshing && !this.vm.isTransferring) { this.reloadData(); }
@@ -251,17 +264,29 @@ export struct GachaLogPage {
   /** 无论是否登录都装载本地；退出登录不能把旧的存储 UID 当作刷新凭据。 */
   reloadData(): void {
     const epoch: number = ++this.pageEpoch;
+    const requested: string = this.transferOnly ? '' : this.requestedArchiveUid;
+    if (requested.length > 0) {
+      this.beyondMode = false;
+      this.pivotIndex = 0;
+      this.vm.currentPoolType = GachaType.AVATAR_EVENT;
+      this.refreshResult = undefined;
+    }
     this.loadFailed = false;
     if (this.transferOnly) { this.initialized = false; }
     this.resetLocalView();
-    this.vm.load(this.isLoggedIn ? this.currentUid : '', '', !this.transferOnly).then(() => {
+    this.vm.load(this.isLoggedIn ? this.currentUid : '', requested, !this.transferOnly).then(() => {
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+      if (requested.length > 0) {
+        this.onArchiveOpened(requested);
+        if (this.vm.currentUid !== requested) { this.toast('该档案已移除，已显示其他可用档案'); }
+      }
       this.initialized = true;
       if (this.transferOnly) { return; }
       this.syncAll();
       if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
     }).catch((e: Error) => {
       if (this.pageActive && epoch === this.pageEpoch) {
+        if (requested.length > 0) { this.onArchiveOpened(requested); }
         this.loadFailed = true;
         this.toast(`加载失败：${e.message}`);
       }

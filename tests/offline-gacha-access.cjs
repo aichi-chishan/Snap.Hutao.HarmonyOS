@@ -106,6 +106,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const model=new Model();
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
   names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
+  names.push('onArchiveRequested');
   names.push('syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
     'onPoolAreaChange','widePoolCardWidth');
@@ -128,7 +129,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     util:{TextDecoder:{create:()=>({decodeToString:bytes=>Buffer.from(bytes).toString('utf8')})},TextEncoder:{create:()=>({encodeInto:text=>new Uint8Array(Buffer.from(text,'utf8'))})}}
   })(pageModule,pageModule.exports);
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
-    vm:model,isLoggedIn:false,currentUid:A,pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,
+    vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,
     historyWishes:[],poolCards:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
     metadataSequence:0,localeVersion:0,appliedLocaleVersion:0,bannerPreloads:0,beyondMode:false,areaWidth:0,areaHeight:0,showCombinedAvatarPulls:false,ratioPools:[],
     toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},syncProgress(){},
@@ -225,6 +226,23 @@ function strictModelTypes() {
     const oldStats=model.reloadStats();await model.selectArchive(2);
     stats.resolve(pulls([3,4,5],301).map(item=>({...item,archiveId:1})));
     await oldStats;assert.equal(model.stats.uid,B);assert.equal(model.stats.totalPulls,0);assert.equal(model.items.length,0);
+  });
+  await test('a Home card opens its visible archive once, without selecting it in storage or changing credentials',async()=>{
+    const {state,model,page}=harness();const {target,toasts}=page();
+    const opened=[];
+    target.onArchiveOpened=uid=>{opened.push(uid);target.requestedArchiveUid='';};
+    target.isLoggedIn=true;target.currentUid=A;target.requestedArchiveUid=A;
+    target.aboutToAppear();await flush();
+    assert.equal(model.currentUid,A);assert.equal(model.gameAccountUid,A);
+    target.beyondMode=true;target.pivotIndex=3;target.requestedArchiveUid=B;
+    target.onArchiveRequested();await flush();
+    assert.equal(model.currentUid,B);assert.equal(model.gameAccountUid,A);
+    assert.equal(target.beyondMode,false);assert.equal(target.pivotIndex,0);
+    assert.deepEqual(opened,[A,B]);assert.deepEqual(state.selected,[]);assert.deepEqual(state.created,[]);
+    target.showImportPreview=true;target.requestedArchiveUid=A;
+    target.onArchiveRequested();await flush();
+    assert.equal(model.currentUid,B);assert.equal(target.showImportPreview,true);
+    assert.match(toasts.at(-1),/当前祈愿操作/);
   });
   await test('refresh reloads one fresh archive snapshot and a late pool read cannot overwrite it',async()=>{
     const {state,model}=harness();
