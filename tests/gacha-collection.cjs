@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '../entry/src/main/ets');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function harness() {
-  const state = { items: [], events: [], avatars: [], weapons: [] };
+  const state = { items: [], events: [], avatars: [], weapons: [], normalized: 0 };
   const modules = new Map();
   function load(name) {
     if (modules.has(name)) return modules.get(name);
@@ -24,7 +24,10 @@ function harness() {
     if (name === 'common/Logger') return { Logger: { info() {} } };
     if (name === 'service/UigfService') return { UigfService: {
       timezoneOfUid: () => 8,
-      normalizeTime: time => new Date(time.replace(' ', 'T') + '+08:00').toISOString().slice(0, 19).replace('T', ' '),
+      normalizeTime: time => {
+        state.normalized++;
+        return new Date(time.replace(' ', 'T') + '+08:00').toISOString().slice(0, 19).replace('T', ' ');
+      },
     } };
     const source = fs.readFileSync(path.join(root, name + '.ets'), 'utf8');
     const result = ts.transpileModule(source, { reportDiagnostics: true,
@@ -37,6 +40,7 @@ function harness() {
     return module.exports;
   }
   return { state, counter: load('service/GachaCollectionService').GachaCollectionService,
+    stats: load('service/GachaStatisticsService').GachaStatisticsService,
     history: load('service/GachaHistoryService').GachaHistoryService.getInstance() };
 }
 const avatar = (id, name, quality) => ({ id, name, quality, icon: 'a' + id });
@@ -110,4 +114,44 @@ test('empty history switch preserves separate 301/400 periods and Windows orderi
   const nonempty = await h.history.buildHistory(1);
   assert.deepEqual(plain(nonempty.map(x => [x.type, x.totalCount, x.orangeUps[0].count])), [[400, 1, 1]]);
   assert.deepEqual(plain((await h.history.buildHistory(1, true)).map(x => x.totalCount)), [0, 1, 0]);
+});
+
+test('overlapping and nested periods count a pull once, including shared endpoints and raw 400', async () => {
+  const h = harness();
+  const base = Date.parse('2026-04-25T18:00:00+08:00');
+  const event = (type, name, start, end, up) => ({type, name, from:base + start * 1000,
+    to:base + end * 1000, upOrange:[up], upPurple:[]});
+  h.state.events = [
+    event(301,'later',10,20,10000003),event(301,'nested',2,3,10000003),
+    event(301,'first',0,10,10000002),event(400,'parallel',0,20,10000003),
+    event(301,'future',30,40,10000002),
+  ];
+  const at = (second, type=301) => ({...item(10000002,'甲',5,type),
+    time:'2026-04-25 18:00:'+String(second).padStart(2,'0')});
+  h.state.items=[at(10),at(3),at(0),at(20),at(25),at(10,400),{...at(0),time:'broken'}];
+  const before=JSON.stringify(h.state.events);
+  const history=await h.history.buildHistory(1);
+  assert.deepEqual(plain(history.map(row=>[row.name,row.totalCount,row.orangeUps[0].count])),
+    [['later',1,0],['first',3,3],['parallel',1,0]]);
+  assert.equal(h.state.normalized,7,'one time conversion per matching pool record');
+  const pool=h.stats.buildPool(h.state.items,301,h.state.events,8);
+  assert.equal(pool.totalCount,7,'unmatched records remain visible in the archive');
+  assert.equal(pool.fiveDetails.filter(row=>row.upKnown).length,5);
+  assert.equal(pool.fiveDetails.filter(row=>row.isUp).length,3);
+  assert.equal(JSON.stringify(h.state.events),before);
+});
+
+test('bundled period lookup scales with wishes and preserves distinct event identities', async () => {
+  const h = harness();
+  const raw = JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata/GachaEvent.json'),'utf8'));
+  h.state.events=raw.map(e=>({type:e.Type, name:e.Name, from:Date.parse(e.From), to:Date.parse(e.To),
+    upOrange:e.UpOrangeList??[], upPurple:e.UpPurpleList??[]}));
+  h.state.items=Array.from({length:1200},(_,i)=>({...item(11301,'剑',3,[301,400,302][i%3]),time:'2026-04-26 12:00:00'}));
+  const rows=await h.history.buildHistory(1);
+  assert.equal(h.state.normalized,1200);
+  assert.equal(rows.reduce((sum,row)=>sum+row.totalCount,0),1200);
+  for (const type of [301,400,302]) {
+    assert.equal(rows.filter(row=>row.type===type).length,1);
+    assert.equal(rows.find(row=>row.type===type).totalCount,400);
+  }
 });

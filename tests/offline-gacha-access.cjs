@@ -118,7 +118,7 @@ function strictModelTypes() {
   // In-memory TypeScript host: validates the production VM/model graph, not HarmonyOS SDK declarations.
   const virtualRoot='/offline-gacha-types',files=new Map();
   const put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
-  for(const name of ['viewmodel/GachaLogViewModel','service/GachaCollectionService','service/GachaStatisticsService','model/GachaArchive','model/GachaItem','model/GachaType','model/GachaPoolRules','model/GachaStatistics','model/RefreshProgress','model/UigfImportPreparation','model/UigfError'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
+  for(const name of ['viewmodel/GachaLogViewModel','service/GachaCollectionService','service/GachaStatisticsService','service/GachaEventIndex','model/GachaArchive','model/GachaItem','model/GachaType','model/GachaPoolRules','model/GachaStatistics','model/RefreshProgress','model/UigfImportPreparation','model/UigfError'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
   put('service/GachaItemIdentityService',`import {GachaItem} from '../model/GachaItem';export class GachaItemIdentityService{
     static async resolveMissing(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);

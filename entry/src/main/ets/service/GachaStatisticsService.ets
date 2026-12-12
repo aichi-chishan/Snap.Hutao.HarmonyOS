@@ -1,7 +1,7 @@
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { FiveStarDetail, PoolStatistics, WishSummaryItem } from '../model/GachaStatistics';
-import { UigfService } from './UigfService';
+import { GachaEventIndex } from './GachaEventIndex';
 import { GachaEventMeta } from './WikiMetaService';
 
 export class GachaStatisticsService {
@@ -15,6 +15,7 @@ export class GachaStatisticsService {
     pool.startDate = GachaStatisticsService.date(items[0].time);
     pool.endDate = GachaStatisticsService.date(items[items.length - 1].time);
     const queryType: number = GachaType.queryTypeOf(gachaType);
+    const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
     const summarizePurple: boolean = GachaType.isBeyond(queryType);
     const summarizeBlue: boolean = queryType === GachaType.UGC_STANDARD;
     let featuredCycle: number = 0;
@@ -45,7 +46,7 @@ export class GachaStatisticsService {
       pool.minOrangePull = pool.minOrangePull === 0 ? span : Math.min(pool.minOrangePull, span);
       pool.sinceLastFive = 0;
 
-      const featured: boolean | undefined = GachaStatisticsService.featured(item, events, timezone);
+      const featured: boolean | undefined = item.itemId > 0 ? schedule.find(item)?.upOrange.includes(item.itemId) : undefined;
       const detail: FiveStarDetail = new FiveStarDetail(item, span);
       detail.isUp = featured === true;
       detail.upKnown = featured !== undefined;
@@ -78,21 +79,5 @@ export class GachaStatisticsService {
 
   private static date(time: string): string {
     return time.length < 10 ? time : time.substring(0, 10).replace(/-/g, '.');
-  }
-
-  private static featured(item: GachaItem, events: GachaEventMeta[], timezone: number): boolean | undefined {
-    if (item.itemId <= 0) { return undefined; }
-    let timestamp: number;
-    try {
-      timestamp = Date.parse(UigfService.normalizeTime(item.time, timezone, 0).replace(' ', 'T') + 'Z');
-    } catch (_) {
-      return undefined;
-    }
-    for (const event of events) {
-      if (event.type === item.gachaType && timestamp >= event.from && timestamp <= event.to) {
-        return event.upOrange.includes(item.itemId);
-      }
-    }
-    return undefined;
   }
 }

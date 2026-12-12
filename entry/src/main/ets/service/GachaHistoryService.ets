@@ -9,6 +9,7 @@ import { UigfService } from './UigfService';
 import { GachaArchive } from '../model/GachaArchive';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
+import { GachaEventIndex } from './GachaEventIndex';
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { GachaEventMeta, WikiMetaService, WikiAvatarMeta, WikiWeaponMeta } from './WikiMetaService';
@@ -100,26 +101,28 @@ export class GachaHistoryService {
     if (items.length === 0 && !showEmpty) {
       return [];
     }
-    // 按池类型分桶（只参与常规祈愿期次；新手/常驻无期次元数据）
-    const buckets: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
+    // 只解析一次每条祈愿时间，按原始池号定位唯一的期次。
+    const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
+    const buckets: Map<GachaEventMeta, GachaItem[]> = new Map<GachaEventMeta, GachaItem[]>();
     for (const it of items) {
       const t: number = it.gachaType;
       if (t === GachaType.AVATAR_EVENT || t === 400 || t === GachaType.WEAPON_EVENT ||
         t === GachaType.CHRONICLE) {
-        const arr: GachaItem[] | undefined = buckets.get(t);
+        const event: GachaEventMeta | undefined = schedule.find(it);
+        if (event === undefined) { continue; }
+        const arr: GachaItem[] | undefined = buckets.get(event);
         if (arr === undefined) {
-          buckets.set(t, [it]);
+          buckets.set(event, [it]);
         } else {
           arr.push(it);
         }
       }
     }
+    if (buckets.size === 0 && !showEmpty) { return []; }
     const metaMap: Map<number, HistoryUpItem> = await this.metaLookupMaps();
-    // 期次时间字符串 → ms 已在元数据加载完成；条目时间为 "yyyy-MM-dd HH:mm:ss"（服务器时区=东八）
     const views: HistoryWishView[] = [];
     for (const ev of events) {
-      // 400 期次匹配 gachaType=400 的条目；UIGF 导入合并为 301 的部分由 301 期次按时间兜住
-      const bucket: GachaItem[] = buckets.get(ev.type) ?? [];
+      const bucket: GachaItem[] = buckets.get(ev) ?? [];
       if (bucket.length === 0 && !showEmpty) {
         continue;
       }
@@ -154,10 +157,6 @@ export class GachaHistoryService {
         registerUp(id, view.purpleUps);
       }
       for (const it of bucket) {
-        const t: number = GachaHistoryService.itemTimeMs(it.time, timezone);
-        if (t < ev.from || t > ev.to) {
-          continue;
-        }
         view.totalCount++;
         // item_id 优先（服务端新数据），0 时按名称兜底（老记录/UIGF v3.x 导入）
         const up: HistoryUpItem | undefined = it.itemId > 0
@@ -176,18 +175,5 @@ export class GachaHistoryService {
       b.from - a.from || order.indexOf(a.type) - order.indexOf(b.type));
     Logger.info(TAG, `history wishes built: ${views.length}`);
     return views;
-  }
-
-  /** "yyyy-MM-dd HH:mm:ss" → epoch ms（按东八区，与服务器口径一致） */
-  private static itemTimeMs(time: string, timezone: number): number {
-    if (time.length < 19) {
-      return 0;
-    }
-    // Date.parse("yyyy-MM-ddTHH:mm:ss+08:00")
-    try {
-      return Date.parse(UigfService.normalizeTime(time, timezone, 0).replace(' ', 'T') + 'Z');
-    } catch (e) {
-      return 0;
-    }
   }
 }
