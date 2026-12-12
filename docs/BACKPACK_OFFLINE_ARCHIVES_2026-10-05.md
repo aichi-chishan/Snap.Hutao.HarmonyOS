@@ -50,6 +50,8 @@
 
 合并文件：rawfile/backpack/reference.json，1265694 字节，SHA-256 4173427e185ee984008e119d17710facf7fac05510c8848ae28f182f4055d8b3。上游 MIT LICENSE 原文保存在同目录 LICENSE.txt，Copyright (c) 2022 DGP Studio。
 
+2026-12-13 更新。默认分类排序对照 Remastered `ae39e13cf` 的 `BackpackViewModel.ApplyDefaultSort`。武器按品质、等级降序，圣遗物按等级降序再按 `SortOrder` 升序，其他分类按品质降序。总览保留物品 ID 顺序。自定义规则优先。圣遗物同一图标跨星级复用，因此 [筛选表生成器](../scripts/generate-backpack-filter-reference.cjs) 按套装 ID 和星级保存 `relicOrder`，0 为有效顺序。新增字段来自 Snap.Metadata `fb3e2692579495c6b181403da01fde1e5b8f9193` 的 `Genshin/CHS/Reliquary.json`，SHA-256 为 `4ea54ed6c76abf82976dca3a3ed4dcd5d40a8c25da5a2e9b9fca0b73ed7cc264`。该字段仅供显示，不写入 UIIF。
+
 这是应用随包参考数据，直接由 resourceManager 读取；**不属于远程游戏数据更新器的 17 文件 cohort，也未改变其生产者/清单契约**。武器名称沿用现有 WikiMetaService。未匹配 ID 保留原始内容并显示 #ID；材料分类按[固定 Windows 规则](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/3f0d1f363a8226cccd76f0f66f599e729b0f214c/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Entity/BackpackItemCategoryExtension.cs)，包括上游明确的 ID 区间规则。没有类型映射且不匹配该规则时显示“未分类”。
 
 图片使用已有随包资源，remoteFallback=false；未随包提供的家具/新物品图标显示统一占位，不阻止名称、数量、原始数据的离线访问。没有把文字可用误称为全量图片已下载。

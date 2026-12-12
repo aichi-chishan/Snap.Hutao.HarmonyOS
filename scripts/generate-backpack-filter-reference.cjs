@@ -8,12 +8,20 @@ const read = (name) => JSON.parse(readFileSync(join(root, `${name}.json`), 'utf8
 
 const setNames = new Map(read('ReliquarySet').map((set) => [set.SetId, set.Name]));
 const reliquaries = {};
+const relicOrder = {};
 for (const item of read('Reliquary')) {
   const previous = reliquaries[item.Icon];
   if (previous && (previous.equipType !== item.EquipType || previous.setId !== item.SetId)) {
     throw new Error(`Conflicting relic metadata: ${item.Icon}`);
   }
   reliquaries[item.Icon] = { equipType: item.EquipType, setId: item.SetId, setName: setNames.get(item.SetId) ?? '' };
+  // Different rarities share icons. SortOrder belongs to the set and rarity pair.
+  const key = `${item.SetId}:${item.RankLevel}`;
+  if (!Number.isSafeInteger(item.SortOrder) || item.SortOrder < 0 ||
+      (Object.hasOwn(relicOrder, key) && relicOrder[key] !== item.SortOrder)) {
+    throw new Error(`Invalid or conflicting relic sort order: ${key}`);
+  }
+  relicOrder[key] = item.SortOrder;
 }
 
 const food = {};
@@ -25,4 +33,4 @@ for (const recipe of read('CookRecipe')) {
 }
 
 const output = resolve(__dirname, '../entry/src/main/resources/rawfile/backpack/filters.json');
-writeFileSync(output, `${JSON.stringify({ reliquaries, food })}\n`);
+writeFileSync(output, `${JSON.stringify({ reliquaries, food, relicOrder })}\n`);

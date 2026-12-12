@@ -47,12 +47,13 @@ const store={
   batchInsertSync(table,rows){rows.forEach(row=>this.insertSync(table,row));return rows.length;},
   async insert(table,row){return this.insertSync(table,row);}
 };
+const testWeapon={id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1};
 const mocks={
   '@kit.ArkData':{relationalStore:{getRdbStore:async()=>store,SecurityLevel:{S1:1},RdbPredicates:Pred}},
   '@kit.ArkTS':{util:{TextDecoder:{create:()=>({decodeToString:bytes=>new TextDecoder().decode(bytes)})}}},
   Logger:{info(){},warn(){},debug(){}},
   AppContextProvider:{getResourceManager:()=>({getRawFileContent:async name=>new Uint8Array(fs.readFileSync(path.join(rawRoot,name)))})},
-  WikiMetaService:{getWeapons:async()=>[{id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1}],
+  WikiMetaService:{getWeapons:async()=>[testWeapon],weaponOf:id=>id===testWeapon.id?testWeapon:undefined,
     getAvatars:async()=>{
       const names=displayLocale==='en-US' ? localizedNames.get('avatar_meta.json') : undefined;
       loadedAvatars=[{id:10000046,name:names?.get(10000046)??'胡桃',sideIcon:'UI_AvatarIcon_Side_Hutao',icon:'UI_AvatarIcon_Hutao'},
@@ -165,6 +166,39 @@ test('search, stable sorting and known-lock filtering never assign missing lock 
   filter.keyword='';filter.lockedOnly=false;filter.category=Category.Reliquary;assert.equal(Catalog.filter(records,filter).length,1);
   filter.category=-1;filter.sort='level';assert.deepEqual(Catalog.filter(records,filter).map(record=>record.instanceId).join(','),'local:1,local:2,local:4,local:3');
   assert.match(Catalog.detail(records[3]),/^\+20/);assert.match(Catalog.detail(records[0]),/5 阶/);
+});
+
+test('category defaults match weapon quality and level, relic level and set order, and material quality',()=>{
+  const create=(itemId,category,rarity,level,relicOrder)=>Object.assign(new BackpackItem(),
+    {itemId,category,rarity,level,relicOrder,instanceId:'item:'+itemId});
+  const items=[
+    create(1,Category.Weapon,4,90),create(3,Category.Weapon,5,20),create(2,Category.Weapon,5,1),
+    create(4,Category.Reliquary,5,21,58),create(5,Category.Reliquary,4,21,0),
+    create(6,Category.Reliquary,5,20,1),create(7,Category.Reliquary,5,21,undefined),
+    create(8,Category.Material,1,0),create(9,Category.Material,4,0),
+  ];
+  const filter=new BackpackFilter();
+  const ids=category=>{filter.category=category;return Array.from(Catalog.filter(items,filter),item=>item.itemId);};
+  assert.deepEqual(ids(Category.Weapon),[3,2,1]);
+  assert.deepEqual(ids(Category.Reliquary),[5,4,7,6]);
+  assert.deepEqual(ids(Category.Material),[9,8]);
+  assert.deepEqual(ids(-1),[1,2,3,4,5,6,7,8,9]);
+  filter.sortRules=[new BackpackSortRule('id',false)];
+  assert.deepEqual(ids(Category.Weapon),[1,2,3]);
+  filter.sortRules=[];
+  assert.deepEqual(ids(Category.Weapon),[3,2,1]);
+});
+
+test('all bundled relic references have a rarity-specific sort order, including valid zeroes',()=>{
+  const {reliquaries,relicOrder}=JSON.parse(fs.readFileSync(path.join(rawRoot,'backpack/filters.json'),'utf8'));
+  const reference=JSON.parse(fs.readFileSync(path.join(rawRoot,'backpack/reference.json'),'utf8'));
+  for(const item of reference.filter(row=>row.kind==='reliquary')){
+    const order=relicOrder[`${reliquaries[item.icon].setId}:${item.rank}`];
+    assert.ok(Number.isSafeInteger(order)&&order>=0,item.icon);
+  }
+  assert.equal(relicOrder['15001:3'],0);
+  assert.equal(relicOrder['15001:4'],42);
+  assert.equal(relicOrder['15001:5'],58);
 });
 test('offline status filters distinguish explicit false, true and unknown, keeping optional raw extensions intact',()=>{
   const equipped='{"itemId":75544,"equippedAvatarId":10000002,"isMarked":true,"equip":{"reliquary":{"level":21,"mainPropId":15001,"appendPropIdList":[501201],"purchasedAppendPropIdList":[501201]}}}';
@@ -298,12 +332,29 @@ test('pinned item metadata supplies weapon type, artifact set and slot, and reci
   const rows=await Service.getItems(archive);
   const loadedWeapon=rows.find(item=>item.kind==='weapon'); assert.equal(loadedWeapon.weaponType,1);
   const loadedRelic=rows.find(item=>item.kind==='reliquary'); assert.ok(loadedRelic.setId>0); assert.ok(loadedRelic.equipType>0);
+  assert.equal(loadedRelic.relicOrder,58);
   assert.ok(loadedRelic.setName.length>0);
   const food=rows.find(item=>item.category===Category.Food); assert.equal(food.foodType,1); assert.equal(food.foodQuality,0);
   const filter=new BackpackFilter(); filter.category=Category.Food;
   filter.choices=[new BackpackFilterChoice(FilterKind.FoodType,1,''),new BackpackFilterChoice(FilterKind.FoodQuality,0,'')];
   assert.deepEqual(clone(Catalog.filter(rows,filter).map(item=>item.itemId)),[108011]);
   await Repo.deleteArchive(archive);
+});
+
+test('the accepted display generation scores each artifact exactly once',async()=>{
+  const archive=await Service.createArchive('单次评分','100000001');
+  const {BackpackScoring}=load('model/BackpackScore');
+  const calculate=BackpackScoring.calculate;
+  let calls=0;
+  try{
+    await Service.importSnapshot(archive,await Service.prepareImport(uiif([relic,relic,material])));
+    BackpackScoring.calculate=(...args)=>{calls++;return calculate(...args);};
+    const model=new ViewModel();await model.load(archive);
+    assert.equal(model.allItems.length,3);
+    assert.equal(calls,2);
+    model.applyFilter();assert.equal(calls,2);
+    await model.refreshDisplay();assert.equal(calls,4);
+  }finally{BackpackScoring.calculate=calculate;await Repo.deleteArchive(archive);}
 });
 
 test('same-millisecond archive writes invalidate prepared imports and deleting the selection persists a fallback',async()=>{
@@ -370,6 +421,10 @@ test('locale reload overlays item and set names and keeps prepared archive and s
     assert.equal(model.currentId,archive);
     const translated=model.allItems.find(item=>item.kind==='reliquary');
     assert.equal(translated.name,'Test Circlet'); assert.equal(translated.setName,'Test Set');
+    for(const keyword of [baseline.name,baseline.setName,translated.name,translated.setName]){
+      const filter=new BackpackFilter();filter.keyword=keyword;
+      assert.equal(Catalog.filter(model.allItems,filter)[0].instanceId,translated.instanceId);
+    }
     assert.equal(translated.instanceId,baseline.instanceId); assert.equal(translated.setId,baseline.setId);
     assert.equal(translated.equipType,baseline.equipType); assert.equal(translated.icon,baseline.icon);
     assert.equal(model.equippedAvatarLabel(translated.equippedAvatarId),'已装备 · Hu Tao');

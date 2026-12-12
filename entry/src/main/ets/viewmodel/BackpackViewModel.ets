@@ -39,9 +39,8 @@ export class BackpackViewModel {
       this.archives = archives;
       this.projects = projects;
       this.currentId = selected?.id ?? 0;
-      this.allItems = items;
       this.scoreSettings = BackpackScoreService.load();
-      this.recalculateScores();
+      this.recalculateScores(items);
     } catch (e) {
       if (generation === this.generation) { this.message = (e as Error).message; }
     } finally { if (generation === this.generation) { this.loading = false; } }
@@ -56,8 +55,7 @@ export class BackpackViewModel {
     try {
       const items: BackpackItem[] = await BackpackService.getItems(id);
       if (request !== this.displayRequest || generation !== this.generation || id !== this.currentId) { return false; }
-      this.allItems = items;
-      this.recalculateScores();
+      this.recalculateScores(items);
       return true;
     } catch (e) { return false; }
   }
@@ -76,7 +74,7 @@ export class BackpackViewModel {
   saveScore(edit: BackpackScoreEdit, profile: BackpackScoreProfile, deletedIds: string[] = []): void {
     this.verifyScoreOwner(edit);
     this.scoreSettings = BackpackScoreService.save(profile, edit.settingsRevision, deletedIds);
-    this.recalculateScores();
+    this.recalculateScores(this.allItems.slice());
   }
 
   private verifyScoreOwner(edit: BackpackScoreEdit): void {
@@ -85,12 +83,12 @@ export class BackpackViewModel {
     }
   }
 
-  private recalculateScores(): void {
+  private recalculateScores(items: BackpackItem[]): void {
     const profile: BackpackScoreProfile = BackpackScoreService.active(this.scoreSettings);
-    for (const item of this.allItems) {
+    for (const item of items) {
       if (item.kind === 'reliquary') { item.score = BackpackScoring.calculate(item.appendPropIds, profile); }
     }
-    this.allItems = this.allItems.slice();
+    this.allItems = items;
     this.applyFilter();
   }
 

@@ -46,23 +46,40 @@ export class BackpackCatalog {
     const result: BackpackItem[] = items.filter((item: BackpackItem): boolean => {
       return (filter.category < 0 || filter.category === item.category) && (!filter.lockedOnly || item.isLocked === true)
         && BackpackCatalog.matchesChoices(item, choices)
-        && (keyword.length === 0 || `${item.name} ${item.setName} ${item.itemId} ${item.guid} ${item.instanceId}`.toLocaleLowerCase().includes(keyword));
+        && (keyword.length === 0 || `${item.name} ${item.setName} ${item.itemId} ${item.guid} ${item.instanceId}`.toLocaleLowerCase().includes(keyword)
+          || item.canonicalName.toLocaleLowerCase().includes(keyword) || item.canonicalSetName.toLocaleLowerCase().includes(keyword));
     });
     const legacy: boolean = filter.sortRules.length === 0;
     const sort: string = filter.sort === 'score-ascending' ? 'score' : filter.sort;
-    const rules: BackpackSortRule[] = legacy
-      ? [new BackpackSortRule(sort, filter.sort !== 'score-ascending' && sort !== 'name' && sort !== 'id')]
-      : filter.sortRules;
+    const rules: BackpackSortRule[] = legacy && sort !== 'default'
+      ? [new BackpackSortRule(sort, filter.sort !== 'score-ascending' && sort !== 'name' && sort !== 'id')] : filter.sortRules;
     result.sort((left: BackpackItem, right: BackpackItem): number => {
       for (const rule of rules) {
         const difference: number = BackpackCatalog.compare(left, right, rule);
         if (difference !== 0) { return difference; }
       }
       if (legacy && sort === 'score' && left.level !== right.level) { return right.level - left.level; }
+      if (sort === 'default' || !legacy) {
+        const difference: number = BackpackCatalog.categoryOrder(left, right, filter.category);
+        if (difference !== 0) { return difference; }
+      }
       if (left.itemId !== right.itemId) { return left.itemId - right.itemId; }
       return left.instanceId.localeCompare(right.instanceId);
     });
     return result;
+  }
+
+  /** Windows ApplyDefaultSort。跨分类总览仍按 ID，显式排序优先于分类默认顺序。 */
+  private static categoryOrder(left: BackpackItem, right: BackpackItem, category: number): number {
+    if (category < 0) { return 0; }
+    if (category === BackpackCategory.Reliquary) {
+      return right.level - left.level ||
+        (left.relicOrder ?? Number.MAX_SAFE_INTEGER) - (right.relicOrder ?? Number.MAX_SAFE_INTEGER);
+    }
+    if (category === BackpackCategory.Weapon) {
+      return right.rarity - left.rarity || right.level - left.level;
+    }
+    return right.rarity - left.rarity;
   }
 
   /** Windows combines selections within the same filter with OR and across filters with AND. */

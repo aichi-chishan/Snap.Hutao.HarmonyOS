@@ -5,8 +5,6 @@ import { CultivateProject, CultivationRepo } from '../data/repo/CultivationRepo'
 import { UIIFService } from './UIIFService';
 import { AppContextProvider } from '../common/AppContext';
 import { util } from '@kit.ArkTS';
-import { BackpackScoring, BackpackScoreProfile } from '../model/BackpackScore';
-import { BackpackScoreService } from './BackpackScoreService';
 import { MetaMaterial, WikiAvatarMeta, WikiMetaService, WikiWeaponMeta } from './WikiMetaService';
 import { InventoryMaterialReference } from '../model/InventoryMaterialReference';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
@@ -34,17 +32,27 @@ class BackpackFoodFilterMeta {
 
 class BackpackFilterMetadata {
   reliquaries: Record<string, BackpackRelicFilterMeta> = {};
+  relicOrder: Record<string, number> = {};
   food: Record<string, BackpackFoodFilterMeta> = {};
 }
 
 /** Offline consumption only. No injection, game process, online inventory or account dependency. */
 export class BackpackService {
-  private static references: Map<string, BackpackReference> | undefined = undefined;
-  private static filterMetadata: BackpackFilterMetadata | undefined = undefined;
+  private static references: Promise<Map<string, BackpackReference>> | undefined = undefined;
+  private static filterMetadata: Promise<BackpackFilterMetadata> | undefined = undefined;
 
   /** Fixed application reference data, deliberately outside the exact 17-file update cohort. */
-  private static async catalog(): Promise<Map<string, BackpackReference>> {
-    if (BackpackService.references !== undefined) { return BackpackService.references; }
+  private static catalog(): Promise<Map<string, BackpackReference>> {
+    if (BackpackService.references === undefined) {
+      BackpackService.references = BackpackService.readCatalog().catch((error: Error): Map<string, BackpackReference> => {
+        BackpackService.references = undefined;
+        throw error;
+      });
+    }
+    return BackpackService.references;
+  }
+
+  private static async readCatalog(): Promise<Map<string, BackpackReference>> {
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('backpack/reference.json');
     const rows: BackpackReference[] = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as BackpackReference[];
     const references: Map<string, BackpackReference> = new Map<string, BackpackReference>();
@@ -60,7 +68,6 @@ export class BackpackService {
         references.set(key, row);
       }
     }
-    BackpackService.references = references;
     return references;
   }
 
@@ -87,6 +94,8 @@ export class BackpackService {
   }
 
   private static async classify(items: BackpackItem[]): Promise<void> {
+    if (!items.some((item: BackpackItem): boolean =>
+      item.kind === 'material' && item.category === BackpackCategory.Unknown)) { return; }
     const references: Map<string, BackpackReference> = await BackpackService.catalog();
     for (const item of items) {
       if (item.kind === 'material' && item.category === BackpackCategory.Unknown) {
@@ -97,48 +106,57 @@ export class BackpackService {
 
   static async getItems(id: number): Promise<BackpackItem[]> {
     const items: BackpackItem[] = await BackpackRepo.getItems(id);
+    if (items.length === 0) { return items; }
     await BackpackService.classify(items);
-    const references: Map<string, BackpackReference> = await BackpackService.catalog();
-    const filters: BackpackFilterMetadata = await BackpackService.getFilterMetadata();
+    const kinds: Set<string> = new Set<string>(items.map((item: BackpackItem): string => item.kind));
+    const onlyWeapons: boolean = kinds.size === 1 && kinds.has('weapon');
+    const references: Map<string, BackpackReference> | undefined = onlyWeapons ? undefined : await BackpackService.catalog();
+    const filters: BackpackFilterMetadata | undefined = kinds.has('reliquary') || kinds.has('material')
+      ? await BackpackService.getFilterMetadata() : undefined;
     const locale: string = LocalizedGameDataService.current();
-    const materialNames: Map<number, string> = await LocalizedGameDataService.names('material_meta.json', locale);
-    const relicNames: Map<number, string> = await LocalizedGameDataService.names('Reliquary.json', locale);
-    const setNames: Map<number, string> = await LocalizedGameDataService.names('ReliquarySet.json', locale);
-    const furnitureNames: Map<number, string> = await LocalizedGameDataService.names('Furniture.json', locale);
-    const weapons: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
-    for (const weapon of await WikiMetaService.getWeapons()) { weapons.set(weapon.id, weapon); }
+    const materialNames: Map<number, string> | undefined = kinds.has('material')
+      ? await LocalizedGameDataService.names('material_meta.json', locale) : undefined;
+    const relicNames: Map<number, string> | undefined = kinds.has('reliquary')
+      ? await LocalizedGameDataService.names('Reliquary.json', locale) : undefined;
+    const setNames: Map<number, string> | undefined = kinds.has('reliquary')
+      ? await LocalizedGameDataService.names('ReliquarySet.json', locale) : undefined;
+    const furnitureNames: Map<number, string> | undefined = kinds.has('furniture')
+      ? await LocalizedGameDataService.names('Furniture.json', locale) : undefined;
+    if (kinds.has('weapon')) { await WikiMetaService.getWeapons(); }
     if (items.some((item: BackpackItem): boolean => (item.equippedAvatarId ?? 0) > 0)) {
       await WikiMetaService.getAvatars();
     }
-    const profile: BackpackScoreProfile = BackpackScoreService.active(BackpackScoreService.load());
     for (const item of items) {
-      if (item.kind === 'reliquary') { item.score = BackpackScoring.calculate(item.appendPropIds, profile); }
       item.name = `${BackpackCatalog.CATEGORY_NAMES[item.category]} #${item.itemId}`;
       if (item.kind === 'weapon') {
-        const weapon: WikiWeaponMeta | undefined = weapons.get(item.itemId);
+        const weapon: WikiWeaponMeta | undefined = WikiMetaService.weaponOf(item.itemId);
         if (weapon !== undefined) {
+          item.canonicalName = weapon.canonicalName || weapon.name;
           item.name = weapon.name; item.icon = weapon.icon; item.rarity = weapon.rankLevel; item.iconCategory = 'EquipIcon';
           item.weaponType = weapon.weaponType;
         }
       } else {
-        const reference: BackpackReference | undefined = references.get(`${item.kind}:${item.itemId}`);
+        const reference: BackpackReference | undefined = references?.get(`${item.kind}:${item.itemId}`);
         if (reference !== undefined) {
+          item.canonicalName = reference.name;
           item.name = reference.name; item.icon = reference.icon; item.rarity = reference.rank;
           item.iconCategory = item.kind === 'reliquary' ? 'RelicIcon' : 'ItemIcon';
         }
         if (item.kind === 'reliquary') {
-          const relic: BackpackRelicFilterMeta | undefined = filters.reliquaries[item.icon];
-          item.name = relicNames.get(item.itemId) ?? item.name;
+          const relic: BackpackRelicFilterMeta | undefined = filters?.reliquaries[item.icon];
+          item.name = relicNames?.get(item.itemId) ?? item.name;
           if (relic !== undefined) {
             item.equipType = relic.equipType; item.setId = relic.setId;
-            item.setName = setNames.get(relic.setId) ?? relic.setName;
+            item.relicOrder = filters?.relicOrder[`${relic.setId}:${item.rarity}`];
+            item.canonicalSetName = relic.setName;
+            item.setName = setNames?.get(relic.setId) ?? relic.setName;
           }
         } else if (item.kind === 'furniture') {
-          item.name = furnitureNames.get(item.itemId) ?? item.name;
+          item.name = furnitureNames?.get(item.itemId) ?? item.name;
         } else {
-          item.name = materialNames.get(item.itemId) ?? item.name;
+          item.name = materialNames?.get(item.itemId) ?? item.name;
           if (item.category === BackpackCategory.Food) {
-            const food: BackpackFoodFilterMeta | undefined = filters.food[String(item.itemId)];
+            const food: BackpackFoodFilterMeta | undefined = filters?.food[String(item.itemId)];
             if (food !== undefined) { item.foodType = food.type; item.foodQuality = food.quality; }
           }
         }
@@ -162,11 +180,19 @@ export class BackpackService {
     return labels;
   }
 
-  private static async getFilterMetadata(): Promise<BackpackFilterMetadata> {
-    if (BackpackService.filterMetadata !== undefined) { return BackpackService.filterMetadata; }
+  private static getFilterMetadata(): Promise<BackpackFilterMetadata> {
+    if (BackpackService.filterMetadata === undefined) {
+      BackpackService.filterMetadata = BackpackService.readFilters().catch((error: Error): BackpackFilterMetadata => {
+        BackpackService.filterMetadata = undefined;
+        throw error;
+      });
+    }
+    return BackpackService.filterMetadata;
+  }
+
+  private static async readFilters(): Promise<BackpackFilterMetadata> {
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('backpack/filters.json');
     const data: BackpackFilterMetadata = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as BackpackFilterMetadata;
-    BackpackService.filterMetadata = data;
     return data;
   }
 

@@ -39,6 +39,8 @@ export class BackpackItem {
   equippedAvatarId: number | undefined = undefined;
   purchasedAppendPropIds: number[] | undefined = undefined;
   name: string = '';
+  canonicalName: string = '';
+  canonicalSetName: string = '';
   icon: string = '';
   iconCategory: string = 'ItemIcon';
   rarity: number = 0;
@@ -46,6 +48,8 @@ export class BackpackItem {
   equipType: number = 0;
   setId: number = 0;
   setName: string = '';
+  /** 仅用于展示排序，不改写 UIIF。上游的 0 是有效顺序。 */
+  relicOrder: number | undefined = undefined;
   foodType: number = 0;
   foodQuality: number = -1;
 }
@@ -75,7 +79,7 @@ export class BackpackFilter {
   keyword: string = '';
   category: number = -1;
   lockedOnly: boolean = false;
-  sort: string = 'id';
+  sort: string = 'default';
   choices: BackpackFilterChoice[] = [];
   sortRules: BackpackSortRule[] = [];
 }
