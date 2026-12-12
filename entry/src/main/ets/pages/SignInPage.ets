@@ -3,9 +3,9 @@ import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiS
  * SignInPage.ets（@Entry）
  * 每日签到：奖励日历/列表、本月累计天数、签到按钮、已签状态、未登录引导。
  */
-import { router, ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { SignInViewModel } from '../viewmodel/SignInViewModel';
-import { SignInInfo, SignInReward } from '../model/SignInInfo';
+import { SignInReward } from '../model/SignInInfo';
 import { SignInResult, ResignInfo } from '../service/SignInService';
 import { ChallengeSession } from '../service/ChallengeSession';
 import { PageHeader } from '../components/PageHeader';
@@ -19,40 +19,61 @@ export struct SignInPage {
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
-  @StorageLink('currentUid') currentUid: string = '';
-  @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
+  @StorageProp('currentUid') currentUid: string = '';
+  @StorageProp('isLoggedIn') isLoggedIn: boolean = false;
   @StorageProp('officialSignInVersion') @Watch('onOfficialSignInClosed') officialSignInVersion: number = 0;
   @State vm: SignInViewModel = new SignInViewModel();
-  @State todayDay: number = new Date().getDate();
   /** 内容区宽度驱动断点：>=840 双栏（汇总+补签并排、奖励格加密列），读组件自身宽度 */
   @State isWide: boolean = false;
   @State contentW: number = 0;
 
   aboutToAppear(): void {
-    this.loadData();
+    this.vm.activate((): void => { this.loadData(); });
   }
+
+  aboutToDisappear(): void { this.vm.dispose(); }
 
   onOfficialSignInClosed(): void { this.loadData(); }
 
   private async signOnce(): Promise<void> {
-    const owner: ChallengeSession | undefined = ChallengeSession.capture(this.currentUid);
+    const owner: ChallengeSession | undefined = this.vm.currentSession();
     if (owner === undefined) { return; }
-    const result: SignInResult = await this.vm.doSign(owner.uid);
-    if (!owner.isCurrent()) { return; }
+    const result: SignInResult | undefined = await this.vm.doSign(owner);
+    if (result === undefined || !this.vm.owns(owner)) { return; }
     const reward: string = result.rewardText.length > 0 ? `，${result.rewardText}` : '';
     this.toast(result.alreadySigned ? '今日已签到' : `${result.message}${reward}`);
     if (result.shouldOpenOfficialPage()) {
-      router.pushUrl({ url: 'pages/OfficialWebPage', params: { kind: 'sign-in' } }).catch(() => {
-        this.toast('无法打开米游社官方签到');
+      this.getUIContext().getRouter().pushUrl({ url: 'pages/OfficialWebPage', params: { kind: 'sign-in' } }).catch(() => {
+        if (this.vm.owns(owner)) { this.toast('无法打开米游社官方签到'); }
       });
     }
   }
 
   loadData(): void {
-    if (this.isLoggedIn && this.currentUid.length > 0) {
-      this.vm.load(this.currentUid).then(() => {
+    this.vm.load(this.isLoggedIn ? this.currentUid : '');
+  }
+
+  private async confirmResign(): Promise<void> {
+    const owner: ChallengeSession | undefined = this.vm.currentSession();
+    const resign: ResignInfo | undefined = this.vm.resign;
+    if (owner === undefined || resign === undefined || !this.vm.canResign()) { return; }
+    let dlg: ShowDialogSuccessResponse;
+    try {
+      dlg = await this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
+        title: '确认补签',
+        message: `将为 UID ${owner.uid} 补签最近漏签的一天，消耗 ${resign.coinCost} 米游币（剩余补签次数 ${resign.leftCount()}）。是否继续？`,
+        buttons: [
+          { text: '取消', color: $r('app.color.text_secondary') },
+          { text: '补签', color: $r('app.color.app_primary') },
+        ],
       });
+    } catch (e) {
+      return;
     }
+    if (dlg.index !== 1) { return; }
+    const result: SignInResult | undefined = await this.vm.doResign(owner, resign);
+    if (result === undefined || !this.vm.owns(owner)) { return; }
+    this.toast(result.rewardText.length > 0 ? `${result.message}，${result.rewardText}` : result.message);
   }
 
   toast(msg: string): void {
@@ -75,7 +96,7 @@ export struct SignInPage {
       Button('去登录', { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')
@@ -83,10 +104,10 @@ export struct SignInPage {
   }
 
   @Builder
-  summaryCard(info: SignInInfo) {
+  summaryCard() {
     Row() {
       Column({ space: 2 }) {
-        Text(`${info.signedDays}`)
+        Text(`${this.vm.info?.signedDays ?? 0}`)
           .fontSize(34)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.app_primary_text'))
@@ -97,7 +118,7 @@ export struct SignInPage {
       .alignItems(HorizontalAlign.Center)
       .layoutWeight(1)
       Column({ space: 2 }) {
-        Text(`${info.rewards.length}`)
+        Text(`${this.vm.info?.rewards.length ?? 0}`)
           .fontSize(34)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
@@ -108,10 +129,10 @@ export struct SignInPage {
       .alignItems(HorizontalAlign.Center)
       .layoutWeight(1)
       Column({ space: 2 }) {
-        Text(info.isTodaySigned(this.todayDay) ? '已签' : '未签')
+        Text(this.vm.info?.signedToday ? '已签' : '未签')
           .fontSize(34)
           .fontWeight(FontWeight.Bold)
-          .fontColor(info.isTodaySigned(this.todayDay) ? $r('app.color.success') : $r('app.color.notice_on'))
+          .fontColor(this.vm.info?.signedToday ? $r('app.color.success') : $r('app.color.notice_on'))
         Text('今日状态')
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
@@ -131,7 +152,7 @@ export struct SignInPage {
    * 服务端自动补最近漏签日，无需选日期）。信息拉取失败时不显示。
    */
   @Builder
-  resignCard(resign: ResignInfo) {
+  resignCard() {
     Column({ space: 8 }) {
       Row({ space: 6 }) {
         Text('补签')
@@ -139,12 +160,12 @@ export struct SignInPage {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
         Blank()
-        Text(`本月漏签 ${resign.missedDays} 天 · 配额 ${resign.usedCount}/${resign.limitCount}`)
+        Text(`本月漏签 ${this.vm.resign?.missedDays} 天 · 配额 ${this.vm.resign?.usedCount}/${this.vm.resign?.limitCount}`)
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
       }
       .width('100%')
-      Text(`每次补签消耗 米游币 ${resign.coinCost}（当前 ${resign.coinCount}），自动补最近漏签的一天`)
+      Text(`每次补签消耗 米游币 ${this.vm.resign?.coinCost}（当前 ${this.vm.resign?.coinCount}），自动补最近漏签的一天`)
         .fontSize(11)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
@@ -152,9 +173,9 @@ export struct SignInPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .width('100%')
         .height(44)
-        .enabled(resign.canResign() && !this.vm.resigning)
+        .enabled(this.vm.canResign())
         .onClick(() => {
-          this.confirmResign(resign);
+          this.confirmResign();
         })
     }
     .width('100%')
@@ -162,25 +183,6 @@ export struct SignInPage {
     .borderRadius(12)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .border({ width: 1, color: $r('app.color.card_stroke') })
-  }
-
-  /** 补签确认（对齐 Windows 补签确认弹窗：展示花费与剩余配额） */
-  confirmResign(resign: ResignInfo): void {
-    this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: '确认补签',
-      message: `将消耗 米游币 ${resign.coinCost}（剩余补签次数 ${resign.leftCount()}），补签最近漏签的一天。是否继续？`,
-      buttons: [
-        { text: '取消', color: $r('app.color.text_secondary') },
-        { text: '补签', color: $r('app.color.app_primary') },
-      ],
-    }).then((dlg: ShowDialogSuccessResponse) => {
-      if (dlg.index !== 1) {
-        return;
-      }
-      this.vm.doResign(this.currentUid).then((r: SignInResult) => {
-        this.toast(r.rewardText.length > 0 ? `${r.message}，${r.rewardText}` : r.message);
-      });
-    });
   }
 
   @Builder
@@ -251,7 +253,7 @@ export struct SignInPage {
           Button('前往', { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
             .onClick(() => {
-              router.pushUrl({ url: 'pages/UserPage' });
+              this.getUIContext().getRouter().pushUrl({ url: 'pages/UserPage' });
             })
         }
         .width('100%')
@@ -260,54 +262,41 @@ export struct SignInPage {
       } else {
         Scroll() {
           Column({ space: 12 }) {
-            if (this.vm.info === undefined) {
+            if (this.vm.loading || this.vm.message.length > 0) {
               Column({ space: 12 }) {
-                LoadingProgress()
-                  .width(40)
-                  .height(40)
-                  .color($r('app.color.app_primary'))
-                Text('加载中...')
-                  .fontSize(13)
-                  .fontColor($r('app.color.text_secondary'))
-                if (this.vm.message.length > 0) {
+                if (this.vm.loading) {
+                  LoadingProgress()
+                    .width(40)
+                    .height(40)
+                    .color($r('app.color.app_primary'))
+                  Text($r('app.string.common_loading'))
+                    .fontSize(13)
+                    .fontColor($r('app.color.text_secondary'))
+                } else {
                   Text(this.vm.message)
                     .fontSize(13)
                     .fontColor($r('app.color.danger'))
+                  Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+                    .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
+                    .fontSize(13)
+                    .onClick(() => { this.loadData(); })
                 }
-                Button('重试', { type: ButtonType.Normal })
-                  .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
-                  .fontSize(13)
-                  .onClick(() => {
-                    this.loadData();
-                  })
               }
               .width('100%')
-              .padding({ top: 60, bottom: 60 })
-            } else {
-              if (this.isWide) {
+              .padding({ top: this.vm.info === undefined ? 60 : 8, bottom: 8 })
+            }
+            if (this.vm.info !== undefined) {
+              if (this.isWide && this.vm.resign !== undefined) {
                 Row({ space: 12 }) {
-                  Column() { this.summaryCard(this.vm.info) }.layoutWeight(1)
-                  Column() {
-                    if (this.vm.resign !== undefined) {
-                      this.resignCard(this.vm.resign)
-                    } else {
-                      Text('本月已无漏签')
-                        .fontSize(13)
-                        .fontColor($r('app.color.text_secondary'))
-                        .width('100%')
-                        .padding(14)
-                        .borderRadius(12)
-                        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-                        .border({ width: 1, color: $r('app.color.card_stroke') })
-                    }
-                  }.layoutWeight(1)
+                  Column() { this.summaryCard() }.layoutWeight(1)
+                  Column() { this.resignCard() }.layoutWeight(1)
                 }
                 .width('100%')
                 .alignItems(VerticalAlign.Top)
               } else {
-                this.summaryCard(this.vm.info)
+                this.summaryCard()
                 if (this.vm.resign !== undefined) {
-                  this.resignCard(this.vm.resign)
+                  this.resignCard()
                 }
               }
               Text('每日奖励')
@@ -321,21 +310,21 @@ export struct SignInPage {
                   GridItem() {
                     this.rewardCell(reward)
                   }
-                }, (reward: SignInReward) => `${reward.day}`)
+                }, (reward: SignInReward): string => `${reward.day}:${reward.name}:${reward.count}:${reward.icon}`)
               }
               .columnsTemplate(this.contentW >= 1200 ? '1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr' : (this.isWide ? '1fr 1fr 1fr 1fr 1fr 1fr 1fr' : '1fr 1fr 1fr 1fr 1fr'))
               .columnsGap(8)
               .rowsGap(8)
               .width('100%')
 
-              Button(this.vm.info.isTodaySigned(this.todayDay) ? '今日已签到' : (this.vm.signing ? '签到中...' : '立即签到'),
+              Button(this.vm.info.signedToday ? '今日已签到' : (this.vm.signing ? '签到中...' : '立即签到'),
                 { type: ButtonType.Normal })
                 .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel,
-                  !this.vm.info.isTodaySigned(this.todayDay)))
+                  !this.vm.info.signedToday))
                 .width('100%')
                 .height(46)
                 .fontWeight(FontWeight.Medium)
-                .enabled(!this.vm.info.isTodaySigned(this.todayDay) && !this.vm.signing)
+                .enabled(this.vm.canSign())
                 .onClick(() => { this.signOnce(); })
             }
           }
