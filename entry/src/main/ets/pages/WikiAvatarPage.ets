@@ -16,8 +16,8 @@ import { Motion } from '../common/Motion';
 import { CharacterViewModel, AddPlanResult } from '../viewmodel/CharacterViewModel';
 import { CharacterDetail } from '../model/CharacterData';
 import { CultivationRepo, CultivateProject } from '../data/repo/CultivationRepo';
-import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { AppContextProvider } from '../common/AppContext';
+import { fileUri } from '@kit.CoreFileKit';
+import { BundledIconCache } from '../data/local/BundledIconCache';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -40,6 +40,18 @@ const SPLASH_ICON_CATEGORY: string = 'GachaAvatarIcon';
 /** 皮肤立绘类目（对齐 Windows CostumeConverter：官方静态 CDN Costumes 全身立绘） */
 const COSTUME_ART_CATEGORY: string = 'Costume';
 
+class SplashArtFrame {
+  readonly token: number;
+  readonly source: string;
+  readonly portraitSuffix: string;
+
+  constructor(token: number, source: string, portraitSuffix: string = '') {
+    this.token = token;
+    this.source = source;
+    this.portraitSuffix = portraitSuffix;
+  }
+}
+
 /**
  * 单张角色立绘（按需拉取 + 沙盒缓存）：
  * 首选 GachaAvatarImg（UI_Gacha_AvatarImg_{icon 去掉 UI_AvatarIcon_ 前缀}，对齐 Windows
@@ -53,7 +65,7 @@ export struct SplashArtView {
   @Prop @Watch('onIconChanged') icon: string = '';
   /** 皮肤立绘覆盖（非默认服装的 FrontIcon；空串=默认立绘） */
   @Prop @Watch('onIconChanged') costumeFrontIcon: string = '';
-  @State src: string = '';
+  @State private frames: SplashArtFrame[] = [];
   private resolveToken: number = 0;
   private active: boolean = false;
 
@@ -74,116 +86,58 @@ export struct SplashArtView {
     const token: number = ++this.resolveToken;
     if (!this.active) { return; }
     // A replaced avatar must not display the previous identity while its image is loading.
-    this.src = '';
+    this.frames = [];
     if (/^UI_AvatarIcon_[A-Za-z0-9_-]+$/.test(this.costumeFrontIcon)) {
-      // 皮肤立绘（Costume 类目，包内不预打包；缓存 → rawfile → CDN 三级解析）
-      const artName: string = `UI_Costume_${this.costumeFrontIcon.substring('UI_AvatarIcon_'.length)}`;
-      const artPath: string = await this.cachedOrFetch(COSTUME_ART_CATEGORY, artName, token);
-      if (this.current(token)) {
-        this.src = artPath;
-      }
+      const artName: string = WikiMetaService.costumeArtName(this.costumeFrontIcon);
+      const path: string = await this.cachedOrFetch(COSTUME_ART_CATEGORY, artName, token);
+      if (this.current(token) && path.length > 0) { this.frames = [new SplashArtFrame(token, path)]; }
       return;
     }
     if (!/^UI_AvatarIcon_[A-Za-z0-9_-]+$/.test(this.icon)) { return; }
     const suffix: string = this.icon.substring('UI_AvatarIcon_'.length);
-    // 1) 完整立绘（GachaAvatarImg，未预打包，走缓存→CDN）
-    const imgPath: string = await this.cachedOrFetch(SPLASH_IMG_CATEGORY,
-      `UI_Gacha_AvatarImg_${suffix}`, token);
+    const path: string = await this.cachedOrFetch(SPLASH_IMG_CATEGORY, `UI_Gacha_AvatarImg_${suffix}`, token);
     if (!this.current(token)) { return; }
-    if (imgPath.length > 0) {
-      this.src = imgPath;
-      return;
-    }
-    // 2) 竖版抠图兜底（GachaAvatarIcon，包内预打包 + CDN）
-    const iconPath: string = await this.cachedOrFetch(SPLASH_ICON_CATEGORY,
-      `UI_Gacha_AvatarIcon_${suffix}`, token);
-    if (this.current(token)) {
-      this.src = iconPath;
+    if (path.length > 0) {
+      this.frames = [new SplashArtFrame(token, path, suffix)];
+    } else {
+      await this.loadPortrait(suffix, token);
     }
   }
 
-  /** 单类目三级解析：沙盒缓存 → rawfile 预打包 → 静态 CDN（StandardIconService） */
+  private async loadPortrait(suffix: string, token: number): Promise<void> {
+    const path: string = await this.cachedOrFetch(SPLASH_ICON_CATEGORY, `UI_Gacha_AvatarIcon_${suffix}`, token);
+    if (this.current(token) && path.length > 0) { this.frames = [new SplashArtFrame(token, path)]; }
+  }
+
+  private onImageError(frame: SplashArtFrame): void {
+    if (!this.current(frame.token) || this.frames[0]?.token !== frame.token) { return; }
+    this.frames = [];
+    // 文件存在并不保证能解码。仅默认横版图可再试竖版，皮肤不能误用默认造型。
+    if (frame.portraitSuffix.length > 0) { this.loadPortrait(frame.portraitSuffix, ++this.resolveToken); }
+  }
+
   private async cachedOrFetch(category: string, name: string, token: number): Promise<string> {
     if (!this.current(token)) { return ''; }
-    const dir: string = `${AppContextProvider.getCacheDir()}/rawicons/${category}`;
-    const dest: string = `${dir}/${name}.png`;
-    // 1) 沙盒缓存命中（含已从 rawfile 落盘过的）
     try {
-      if (fileIo.accessSync(dest)) {
-        return fileUri.getUriFromPath(dest);
-      }
-    } catch (e) {
-      // 未缓存，继续
-    }
-    // 2) rawfile 预打包（离线可用）→ 落盘缓存
-    try {
-      const raw: Uint8Array = await AppContextProvider.getResourceManager()
-        .getRawFileContent(`icons/${category}/${name}.png`);
-      if (!this.current(token)) { return ''; }
-      SplashArtView.ensureDir(dir);
-      SplashArtView.writeCache(dest, raw);
-      return fileUri.getUriFromPath(dest);
-    } catch (e) {
-      // 包内无该图，继续
-    }
-    // 3) 静态 CDN 按需拉取
-    if (!this.current(token)) { return ''; }
-    try {
-      const path: string = await StandardIconService.ensure(category, name);
+      let path: string = await BundledIconCache.resolve(category, name, (): boolean => this.current(token));
+      if (this.current(token) && path.length === 0) { path = await StandardIconService.ensure(category, name); }
       return this.current(token) && path.length > 0 ? fileUri.getUriFromPath(path) : '';
     } catch (e) {
       return '';
     }
   }
 
-  /** 逐级创建目录（fileIo.mkdirSync 非递归） */
-  private static ensureDir(full: string): void {
-    try {
-      fileIo.mkdirSync(full);
-      return;
-    } catch (e) {
-      // 已存在或父目录缺失：逐级创建
-    }
-    const segs: string[] = full.split('/');
-    let cur: string = full.startsWith('/') ? '/' : '';
-    for (const seg of segs) {
-      if (seg.length === 0) {
-        continue;
-      }
-      cur += cur.length > 0 && cur !== '/' ? `/${seg}` : seg;
-      try {
-        fileIo.mkdirSync(cur);
-      } catch (e) {
-        // 已存在
-      }
-    }
-  }
-
-  /** Publish only a complete, closed write from an OS-unique staging directory. */
-  private static writeCache(dest: string, raw: Uint8Array): void {
-    const staging: string = fileIo.mkdtempSync(`${dest}.stage-XXXXXX`);
-    const temporary: string = `${staging}/image.png`;
-    try {
-      const file = fileIo.openSync(temporary, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
-      try {
-        const buffer: ArrayBuffer = new Uint8Array(raw).buffer as ArrayBuffer;
-        if (fileIo.writeSync(file.fd, buffer) !== buffer.byteLength) { throw new Error('Incomplete icon cache write'); }
-      } finally { fileIo.closeSync(file); }
-      fileIo.renameSync(temporary, dest);
-    } finally {
-      // The OS returned this directory to this operation; never remove the shared cache parent.
-      try { fileIo.rmdirSync(staging); } catch (_) { /* Cache cleanup is best effort. */ }
-    }
-  }
-
   build() {
     Stack() {
-      if (this.src.length > 0) {
-        Image(this.src)
-          .width('100%')
-          .height('100%')
-          .objectFit(ImageFit.Contain)
-          .draggable(false)
+      if (this.frames.length > 0) {
+        ForEach(this.frames, (frame: SplashArtFrame) => {
+          Image(frame.source)
+            .width('100%')
+            .height('100%')
+            .objectFit(ImageFit.Contain)
+            .draggable(false)
+            .onError(() => { this.onImageError(frame); })
+        }, (frame: SplashArtFrame): string => `${frame.token}`)
       } else {
         Column() {
           Text('暂无立绘')

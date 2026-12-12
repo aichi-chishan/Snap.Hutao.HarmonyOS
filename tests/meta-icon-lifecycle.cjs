@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const loadCache = require('./helpers/bundled-icon-cache.cjs');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const original = fs.readFileSync('entry/src/main/ets/components/MetaIcon.ets', 'utf8');
 let source = original.replace('@Component\n', '').replace('export struct MetaIcon', 'export class MetaIcon');
@@ -45,12 +46,13 @@ const makeNode=(kind,source)=>{
 };
 function loadComponent(){
  const m={exports:{}};
+ const cache=loadCache(mocks);
  vm.runInNewContext(`(function(require,module,exports){${code}\n})`,{
   Prop:()=>{},State:()=>{},Watch:()=>()=>{},
   Image:src=>makeNode('Image',src),Column:()=>makeNode('Column'),$r:name=>name,
   ImageFit:{Cover:'Cover',Contain:'Contain'},
   ForEach:(frames,render,key)=>{for(const frame of frames){nodeKey=key(frame);render(frame)}nodeKey=undefined}
- })(n=>mocks[n]||mocks[n.split('/').pop()],m,m.exports);
+ })(n=>n.endsWith('/BundledIconCache')?cache:mocks[n]||mocks[n.split('/').pop()],m,m.exports);
  return m.exports.MetaIcon;
 }
 const C=loadComponent();
@@ -99,7 +101,7 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  assert.equal(upgraded.src,'uri:/sandbox/cache/rawicons/7-200/AvatarIcon/race.png');
  assert.ok(disk.has(racePath),'an upgrade leaves earlier cache paths for OS eviction');
 
- const preserved='/sandbox/cache/rawicons/7-100/AvatarIcon/existing.png';disk.add(preserved);shortWrite=true;await assert.rejects(C.writeCache(preserved,new Uint8Array([1,2,3]),()=>true),/Incomplete/);assert(disk.has(preserved));assert(![...disk].some(p=>p.includes('.stage-')),'owned temporary files cleaned');shortWrite=false;
+ const preserved='/sandbox/cache/rawicons/7-100/AvatarIcon/existing.png';disk.add(preserved);shortWrite=true;await assert.rejects(loadCache(mocks).BundledIconCache.writeCache(preserved,new Uint8Array([1,2,3]),()=>true),/Incomplete/);assert(disk.has(preserved));assert(![...disk].some(p=>p.includes('.stage-')),'owned temporary files cleaned');shortWrite=false;
  // Execute the actual build closure, not a test-only copy of the ownership guard.
  const image=new C();image.name='file://user/portrait.png';disk.add(image.name);image.aboutToAppear();
  const first=expectImage(image);assert.equal(first.width,32);assert.equal(first.height,32);assert.equal(first.objectFit,'Contain');
@@ -140,12 +142,27 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
   image.name=name;image.onMetaChanged();expectImage(image).onError();expectMissing(image);
  }
  assert(disk.has('file://user/portrait.png'));
- remoteIcon='file://downloaded/update.png';image.name='updated_metadata';image.onMetaChanged();assert.equal(expectImage(image).source,remoteIcon);expectImage(image).onError();expectMissing(image);remoteIcon='';
+ remoteIcon='file://downloaded/update.png';image.name='updated_metadata';image.onMetaChanged();
+ const updated=expectImage(image);assert.equal(updated.source,remoteIcon);
+ const beforeFallback=raws.length;
+ updated.onError();updated.onError();expectMissing(image);await flush();
+ assert.equal(raws.length,beforeFallback+1,'a broken update tries its bundled icon exactly once');
+ raws.at(-1).resolve(new Uint8Array([1,2,3]));await flush();
+ const fallback=expectImage(image);assert.match(fallback.source,/rawicons\/7-100\/ItemIcon\/updated_metadata\.png$/);
+ updated.onError();assert.equal(image.src,fallback.source);
+ fallback.onError();await flush();expectMissing(image);assert.equal(raws.length,beforeFallback+1);
+ remoteIcon='';
  for(const name of ['corrupt_cdn','corrupt_remote']){
   image.name=name;image.onMetaChanged();await flush();raws.at(-1).reject(Error('missing'));await flush();
   cdns.at(-1).resolve('/remote/corrupt.png');await flush();
   expectImage(image).onError();expectMissing(image);
  }
+ // A previous CDN success must not appear as a bundled asset to a local-only caller.
+ disk.add('/remote/corrupt.png');
+ const offline = new C(); offline.name='corrupt_remote';offline.aboutToAppear();await flush();
+ const beforeOffline=cdns.length;
+ raws.at(-1).reject(Error('not bundled'));await flush();
+ expectMissing(offline);assert.equal(cdns.length,beforeOffline);
  // Cancel exactly at the asynchronous directory-creation boundary, before cache publication.
  const cancelled=new C();cancelled.name='cancel_during_directory';cancelled.aboutToAppear();await flush();const writesBeforeCancel=writes.length;
  onMkdir=()=>cancelled.aboutToDisappear();raws.at(-1).resolve(new Uint8Array([7,8]));await flush();onMkdir=()=>{};
