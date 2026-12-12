@@ -17,6 +17,7 @@ import { GeetestVerifyParams } from './GeetestVerifyPage';
 import { DateUtil } from '../common/DateUtil';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
+import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
@@ -56,6 +57,7 @@ export struct DailyNotePage {
   @State allowNotify: boolean = false;
   /** 顶栏「通知设置」半窗：自动刷新开关 + 间隔 */
   @State showNoteSettings: boolean = false;
+  @State showCardBackground: boolean = false;
   /** 每卡「通知设置」半窗：每 UID 开关位 + 树脂/宝钱阈值 */
   @State showUidSettings: boolean = false;
   @State noteAutoRefresh: boolean = PreferencesStore.getAutoRefreshEnabled();
@@ -67,6 +69,7 @@ export struct DailyNotePage {
   @StorageLink('dailyNoteLastError') lastNoteError: string = '';
   /** 内容区 >=840 使用独立卡轨；卡内保留两列派遣所需宽度。 */
   @State isWide: boolean = false;
+  @State compactActions: boolean = true;
   /** 派遣 Grid 自身宽度（onAreaChange 读取；列数按 MinItemWidth=140 推导，不读屏幕宽） */
   @State expGridW: number = 0;
 
@@ -75,6 +78,7 @@ export struct DailyNotePage {
   private static readonly BAR_VERIFY: number = 1;
   private static readonly BAR_ADD: number = 2;
   private static readonly BAR_NOTIFY: number = 3;
+  private static readonly BAR_BACKGROUND: number = 4;
   /** 派遣网格：对齐 Windows UniformPanel MinItemWidth=140 / Spacing=6 */
   private static readonly EXP_MIN_ITEM: number = 140;
   private static readonly EXP_GAP: number = 6;
@@ -87,6 +91,7 @@ export struct DailyNotePage {
   private ownerTimer: number = -1;
 
   onOwnerChanged(): void {
+    this.showCardBackground = false;
     clearTimeout(this.ownerTimer);
     this.ownerTimer = setTimeout((): void => { this.vm.reloadFromCache(this.currentUid); }, 0);
   }
@@ -203,6 +208,7 @@ export struct DailyNotePage {
   // ==================== 顶部 CommandBar 操作卡 ====================
 
   private barLabel(slot: number): string {
+    if (slot === DailyNotePage.BAR_BACKGROUND) { return '卡片背景'; }
     if (slot === DailyNotePage.BAR_REFRESH) {
       return this.vm.isRefreshing || this.vm.trackedBusy ? '刷新中...' : '立即刷新';
     }
@@ -217,6 +223,7 @@ export struct DailyNotePage {
 
   /** 顶栏图标：返回 NavIcon 可识别的系统符号名（替代 emoji，随主题色且不随字体漂移） */
   private barGlyph(slot: number): string {
+    if (slot === DailyNotePage.BAR_BACKGROUND) { return 'WikiAvatar'; }
     if (slot === DailyNotePage.BAR_VERIFY) {
       return 'Check';
     }
@@ -227,6 +234,7 @@ export struct DailyNotePage {
   }
 
   private onBarAction(slot: number): void {
+    if (slot === DailyNotePage.BAR_BACKGROUND) { this.showCardBackground = true; return; }
     if (slot === DailyNotePage.BAR_REFRESH) {
       this.vm.refreshTracked().then((summary: DailyNoteRefreshSummary): void => {
         if (summary.total === 0) {
@@ -270,7 +278,7 @@ export struct DailyNotePage {
         } else {
           NavIcon({ name: this.barGlyph(slot), iconSize: 15, symbolColor: $r('app.color.text_secondary') })
         }
-        if (this.isWide || slot === DailyNotePage.BAR_REFRESH) {
+        if (this.isWide || (!this.compactActions && slot === DailyNotePage.BAR_REFRESH)) {
           Text(this.barLabel(slot))
             .fontSize(13)
             .fontColor($r('app.color.text_primary'))
@@ -300,6 +308,7 @@ export struct DailyNotePage {
       this.barButton(DailyNotePage.BAR_REFRESH)
       this.barButton(DailyNotePage.BAR_VERIFY)
       this.barButton(DailyNotePage.BAR_ADD)
+      this.barButton(DailyNotePage.BAR_BACKGROUND)
       this.barButton(DailyNotePage.BAR_NOTIFY)
     }
   }
@@ -664,6 +673,7 @@ export struct DailyNotePage {
       }, (entry: NoteCardEntry) => this.cardKey(entry))
     }
     .columnsTemplate(this.isWide ? `repeat(auto-fill,${DailyNotePage.CARD_WIDTH}vp)` : '1fr')
+    .cachedCount(2)
     .columnsGap(12)
     .rowsGap(12)
     .width('100%')
@@ -673,6 +683,11 @@ export struct DailyNotePage {
   }
 
   // ==================== 半窗设置 ====================
+
+  @Builder
+  cardBackgroundSheet() {
+    DailyCardBackgroundPicker()
+  }
 
   @Builder
   flagToggle(label: string, flag: number) {
@@ -946,6 +961,7 @@ export struct DailyNotePage {
           .layoutWeight(1)
           .onAreaChange((oldValue: Area, newValue: Area) => {
             this.isWide = (newValue.width as number) >= 840;
+            this.compactActions = Number(newValue.width) < 360;
           })
         }
       }
@@ -956,6 +972,12 @@ export struct DailyNotePage {
     .width('100%')
     .height('100%')
     // Windows 风格：设置均以半屏小窗呈现（不覆盖全屏）
+    .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
+      title: { title: '桌面卡片背景' }, showClose: true, dragBar: true, height: '85%',
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+      backgroundColor: $r('app.color.sheet_material_tint'),
+    })
     .bindSheet($$this.showNoteSettings, this.noteSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
       title: { title: '刷新与通知' },
       showClose: true,

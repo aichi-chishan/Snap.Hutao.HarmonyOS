@@ -39,6 +39,60 @@ function page() {
   }`).DailyNotePage;
 }
 
+test('desktop backgrounds use installed pictures and local metadata, with a searchable selection and clear action', async () => {
+  const metadata = JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/metadata/avatar_meta.json'), 'utf8'));
+  const files = fs.readdirSync(path.resolve(root, '../resources/rawfile/icons/NameCardPic'));
+  const read = name => fs.readFileSync(path.join(root, name+'.ets'), 'utf8');
+  let selected = '../invalid', reads = 0, saves = 0, fail = true;
+  const preferences = {
+    getString: () => selected,
+    saveDailyCardBackground: async picture => { selected = picture; saves++; },
+  };
+  const background = compile(read('service/DailyCardBackgroundService'), {
+    PreferencesStore: { PreferencesStore: preferences },
+    AppContext: { AppContextProvider: { getResourceManager: () => ({ getRawFileList: async dir => {
+      reads++; assert.equal(dir, 'icons/NameCardPic');
+      if (fail) throw Error('unavailable');
+      return files;
+    } }) } },
+    WikiMetaService: { WikiMetaService: { getAvatars: async () => metadata.map(row =>
+      ({...row,canonicalName:row.name,name:row.id === 10000046 ? 'Hu Tao' : row.name})) } },
+  });
+  const service = background.DailyCardBackgroundService;
+  assert.equal(await service.current(), '');
+  fail = false;
+  const { DailyCardBackgroundViewModel: Model } = compile(read('viewmodel/DailyCardBackgroundViewModel'), {
+    DailyCardBackgroundService: background,
+    DailyNoteService: { DailyNoteService: { getInstance: () => ({
+      setCardBackground: async picture => { await service.save(picture); return true; },
+    }) } },
+  });
+  const model = new Model();
+  model.activate();
+  assert.equal(await model.load(), true);
+  assert.equal(model.visible().length, metadata.filter(row => files.includes(row.nameCardPic + '.png')).length);
+  assert.ok(model.visible().every(row => row.picture && files.includes(row.picture + '.png')));
+  for (const query of ['胡桃', 'HU TAO', 'hutao', '10000046']) {
+    model.query = query;
+    assert.equal(model.visible()[0].avatarId, 10000046, query);
+  }
+  const picture = model.visible()[0].picture;
+  await Promise.all([model.select(picture), model.select('')]);
+  assert.equal(model.selected, picture);
+  assert.equal(await service.current(), picture);
+  assert.equal(saves, 1);
+  assert.equal(reads, 2, 'retry a failed listing, then reuse the valid package directory');
+  await assert.rejects(service.save('UI_NameCardPic_NotBundled_P'), /不可用/);
+  await assert.rejects(service.save('../unsafe'), /不可用/);
+  assert.equal(selected, picture);
+  model.query = 'no matches';
+  await model.select('');
+  assert.equal(selected, '');
+  model.dispose();
+  await model.select(picture);
+  assert.equal(saves, 2);
+});
+
 test('current and other-account cards project each game role without crossing equal UIDs', () => {
   const { DailyNoteViewModel } = compile(fs.readFileSync(path.join(root, 'viewmodel/DailyNoteViewModel.ets'), 'utf8'), {
     DailyNoteService: { NotifyFlags: { ALL: 31 } },

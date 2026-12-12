@@ -24,7 +24,7 @@ import { RiskVerifier } from '../data/network/RiskVerifier';
 import { RegionUtil, RetCodes } from '../common/Constants';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { Logger } from '../common/Logger';
-import { WikiMetaService } from './WikiMetaService';
+import { DailyCardBackgroundService } from './DailyCardBackgroundService';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult } from '../model/BackgroundTask';
 
 const TAG: string = 'DailyNoteService';
@@ -421,11 +421,8 @@ export class DailyNoteService {
       await BackgroundTaskRepo.init(AppContextProvider.getAppContext());
       const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
       if (!await guard.isActive()) { return; }
-      // 卡面背景：跟随该账号默认角色名片图（对齐上游 TileBackground）；无图/未命中走纯色
-      const role: UserGameRole | undefined = await UserRepo.getDefaultRole(userId);
-      const pic: string = role !== undefined ? WikiMetaService.nameCardPicOf(role.nickname) : '';
       FormSnapshot.save(`${note.currentResin}`, `${note.maxResin}`, expText, daily, homeCoin, nickname,
-        note.refreshTime, resinRecovery, userId, uid, epoch, pic);
+        note.refreshTime, resinRecovery, userId, uid, epoch);
       if (!await guard.isActive()) {
         const owner: FormSnapshotOwner = FormSnapshot.owner();
         if (owner.userId === userId && owner.uid === uid && owner.epoch === epoch) { FormSnapshot.clear(); }
@@ -474,18 +471,18 @@ export class DailyNoteService {
         valid.push(entry);
       }
       if (valid.length === 0) { return empty; }
+      const picture: string = await DailyCardBackgroundService.current();
       // 发布期复核：校验期间若会话/选中已切换或文件被改写，按新文件重新判定主条目归属
       if (UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0 ||
         await UserRepo.getSelectedUserId() !== selectedUserId ||
         (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch !== epoch) { return empty; }
       const refreshed: FormSnapshotEntry[] = FormSnapshot.entries();
-      const primary: FormSnapshotEntry | undefined = valid.find((e: FormSnapshotEntry): boolean =>
-        refreshed.some((r: FormSnapshotEntry): boolean => r.userId === e.userId && r.uid === e.uid && r.epoch === e.epoch));
-      if (primary === undefined) { return empty; }
-      const selected: FormSnapshotEntry[] = valid.filter((e: FormSnapshotEntry): boolean =>
-        refreshed.some((r: FormSnapshotEntry): boolean => r.userId === e.userId && r.uid === e.uid && r.epoch === e.epoch));
-      const current: FormSnapshotEntry | undefined = selected.find((e: FormSnapshotEntry): boolean => e.userId === selectedUserId) ?? primary;
+      const selected: FormSnapshotEntry[] = refreshed.filter((e: FormSnapshotEntry): boolean =>
+        valid.some((r: FormSnapshotEntry): boolean => r.userId === e.userId && r.uid === e.uid && r.epoch === e.epoch));
+      if (selected.length === 0) { return empty; }
+      const current: FormSnapshotEntry = selected.find((e: FormSnapshotEntry): boolean => e.userId === selectedUserId) ?? selected[0];
       const data: Record<string, string> = current.toRecord();
+      data['nameCardPic'] = picture;
       const others: FormSnapshotEntry[] = selected.filter((e: FormSnapshotEntry): boolean => e !== current);
       let slot: number = 1;
       for (const extra of others) {
@@ -520,13 +517,26 @@ export class DailyNoteService {
     }
   }
 
+  /** 背景独立于便笺快照，设置后只重发本地数据，不刷新账号或触发网络。 */
+  async setCardBackground(picture: string): Promise<boolean> {
+    await DailyCardBackgroundService.save(picture);
+    try {
+      await this.pushAllCards(undefined, true);
+      return true;
+    } catch (_) { return false; }
+  }
+
   private async pushAllCards(guard?: BackgroundTaskGuard, strict: boolean = false): Promise<void> {
     try {
       const forms: Array<formInfo.RunningFormInfo> = await formProvider.getPublishedRunningFormInfos();
+      let failed: boolean = false;
       for (const form of forms) {
         if (guard !== undefined && !await guard.isActive()) { return; }
-        if (form.formId.length > 0) { await this.publishCard(form.formId, '', guard, form.dimension); }
+        if (form.formId.length === 0) { continue; }
+        try { await this.publishCard(form.formId, '', guard, form.dimension); }
+        catch (_) { failed = true; }
       }
+      if (failed) { throw new Error('部分桌面卡片未更新'); }
     } catch (e) {
       if (strict) { throw new Error('桌面卡片清理未完成，请重试'); }
       Logger.warn(TAG, 'card update unavailable');

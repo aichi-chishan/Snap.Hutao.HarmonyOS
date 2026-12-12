@@ -10,6 +10,7 @@ import { BackupSnapshotValidator } from '../../model/BackupSnapshot';
 const TAG: string = 'Prefs';
 
 export class PreferencesStore {
+  static readonly KEY_DAILY_CARD_BACKGROUND: string = 'dailynote.card_background_pic';
   static readonly PREFS_NAME: string = 'snap_hutao_prefs';
 
   // ---- keys ----
@@ -220,6 +221,22 @@ export class PreferencesStore {
       store.putSync(key, previous);
       await store.flush().catch((): void => { Logger.warn(TAG, 'user order rollback failed'); });
       throw new Error('账号顺序保存失败，请稍后重试');
+    }
+  }
+
+  static async saveDailyCardBackground(picture: string): Promise<void> {
+    const store: preferences.Preferences = PreferencesStore.getStore();
+    const key: string = PreferencesStore.KEY_DAILY_CARD_BACKGROUND;
+    const previous: string = PreferencesStore.getString(key, '');
+    store.putSync(key, picture);
+    try {
+      await store.flush();
+    } catch (_) {
+      if (PreferencesStore.getString(key, '') === picture) {
+        store.putSync(key, previous);
+        await store.flush().catch((): void => { Logger.warn(TAG, 'card background rollback failed'); });
+      }
+      throw new Error('桌面卡片背景保存失败，请重试');
     }
   }
 

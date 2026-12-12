@@ -445,6 +445,34 @@ async function setup(kind = K.SIGN_IN) {
   assert.equal((await Service.refreshWidget()).status, 'success');
   assert.equal((await DailyNoteService.getInstance().cardDataForCurrentOwner()).resin, '80');
   assert.equal(published.at(-1)._uid, undefined, 'local ownership metadata is never sent in form display data');
+  const prefs = mocks.get('data/prefs/PreferencesStore').PreferencesStore;
+  const oldGetString = prefs.getString;
+  const picture = 'UI_NameCardPic_Hutao_P';
+  let background = '';
+  prefs.KEY_DAILY_CARD_BACKGROUND = 'dailynote.card_background_pic';
+  prefs.getString = (key, fallback) => key === prefs.KEY_DAILY_CARD_BACKGROUND ? background : oldGetString(key, fallback);
+  prefs.saveDailyCardBackground = async value => { background = value; };
+  mocks.get('common/AppContext').AppContextProvider.getResourceManager = () => ({
+    getRawFileList: async dir => { assert.equal(dir, 'icons/NameCardPic'); return [picture + '.png']; },
+  });
+  const beforeBackground = refreshCount;
+  assert.equal(await DailyNoteService.getInstance().setCardBackground(picture), true);
+  assert.equal(published.at(-1).nameCardPic, picture);
+  assert.equal(published.at(-1).resin, '80');
+  const running = kit.formProvider.getPublishedRunningFormInfos;
+  const publish = kit.formProvider.updateForm;
+  kit.formProvider.getPublishedRunningFormInfos = async () => [{formId:'failed'}, {formId:'fixture-form', dimension:3}];
+  kit.formProvider.updateForm = async (id, data) => {
+    if (id === 'failed') throw Error('removed form');
+    return publish(id, data);
+  };
+  assert.equal(await DailyNoteService.getInstance().setCardBackground(''), false);
+  assert.equal(background, '');
+  assert.equal(published.at(-1).nameCardPic, '', 'clearing repaints other forms even if one OS form is gone');
+  assert.equal(published.at(-1).formDimension, '3');
+  assert.equal(refreshCount, beforeBackground, 'background changes do not fetch account data');
+  kit.formProvider.getPublishedRunningFormInfos = running;
+  kit.formProvider.updateForm = publish;
   const owner = Snapshot.owner(); assert.equal(owner.userId, 1); assert.equal(owner.uid, selectedUid);
   delayFirstPublish = true;
   const latePublish = DailyNoteService.getInstance().publishCard('fixture-form');
