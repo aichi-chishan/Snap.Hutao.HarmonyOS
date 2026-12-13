@@ -2,7 +2,8 @@ import { relationalStore } from '@kit.ArkData';
 import { RegionUtil } from '../../common/Constants';
 import { UigfBounds } from '../../model/UigfBounds';
 import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsCatalog,
-  WindowsField, WindowsImportError, WindowsImportIssue } from '../../model/WindowsArchive';
+  WindowsField, WindowsImportError, WindowsImportIssue, WindowsPeriod } from '../../model/WindowsArchive';
+import { WindowsChallengeRepo } from './WindowsChallengeRepo';
 import { WindowsProject } from '../../model/WindowsProject';
 import { WindowsProjectRepo } from './WindowsProjectRepo';
 import { WindowsBackpack } from '../../model/WindowsBackpack';
@@ -33,6 +34,7 @@ export class WindowsArchiveRepo {
     if (kind === WindowsArchiveKind.Achievements) { return WindowsArchiveRepo.ACHIEVEMENTS; }
     if (kind === WindowsArchiveKind.Cultivation) { return WindowsArchiveRepo.PROJECTS; }
     if (kind === WindowsArchiveKind.Backpack) { return WindowsArchiveRepo.BACKPACKS; }
+    if (WindowsArchive.isChallenge(kind)) { return WindowsChallengeRepo.summaries(kind); }
     throw new WindowsImportError(WindowsImportIssue.Data);
   }
 
@@ -48,6 +50,10 @@ export class WindowsArchiveRepo {
       if (schema >= WindowsSchema.BACKPACK) {
         WindowsDatabase.check(current);
         await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Backpack);
+      }
+      for (const kind of [WindowsArchiveKind.Abyss, WindowsArchiveKind.Theater, WindowsArchiveKind.HardChallenge]) {
+        WindowsDatabase.check(current);
+        await WindowsArchiveRepo.summaries(store, catalog, kind);
       }
     });
     return catalog;
@@ -67,7 +73,7 @@ export class WindowsArchiveRepo {
         if (seen.has(archive.id)) { throw new WindowsImportError(WindowsImportIssue.Data); }
         seen.add(archive.id);
         if (archive.count + archive.extra === 0 ||
-          (kind === WindowsArchiveKind.Wishes && !RegionUtil.isCnUid(archive.title))) {
+          ((kind === WindowsArchiveKind.Wishes || WindowsArchive.isChallenge(kind)) && !RegionUtil.isCnUid(archive.title))) {
           catalog.skipped++;
           continue;
         }
@@ -87,9 +93,11 @@ export class WindowsArchiveRepo {
       archive.timezone = WindowsField.timezone(rs.getString(4));
       archive.materials = rs.getLong(5);
     }
-    if (!WindowsField.guid(archive.id) || !Number.isSafeInteger(archive.materials) || archive.materials < 0 ||
+    const isChallenge: boolean = WindowsArchive.isChallenge(kind);
+    if ((!isChallenge && !WindowsField.guid(archive.id)) || (isChallenge && archive.id !== archive.title) ||
+      !Number.isSafeInteger(archive.materials) || archive.materials < 0 ||
       archive.title.length > 128 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(archive.title) ||
-      (kind !== WindowsArchiveKind.Wishes && archive.title.length === 0) ||
+      (!isChallenge && kind !== WindowsArchiveKind.Wishes && archive.title.length === 0) ||
       !Number.isSafeInteger(archive.count) || archive.count < 0 ||
       !Number.isSafeInteger(archive.extra) || archive.extra < 0) { throw new WindowsImportError(WindowsImportIssue.Data); }
     return archive;
@@ -102,6 +110,18 @@ export class WindowsArchiveRepo {
       if (!selected.goToNextRow() || !archive.matches(WindowsArchiveRepo.summary(selected, archive.kind)) ||
         selected.goToNextRow()) { throw new WindowsImportError(WindowsImportIssue.Changed); }
     } finally { selected.close(); }
+  }
+
+  static async challenge(uri: string, stamp: string, archive: WindowsArchive,
+    current: () => boolean): Promise<WindowsPeriod[]> {
+    if (!stamp || !WindowsArchive.isChallenge(archive.kind) || archive.id !== archive.title ||
+      !RegionUtil.isCnUid(archive.title) || archive.count < 1) { throw new WindowsImportError(WindowsImportIssue.Data); }
+    let result: WindowsPeriod[] = [];
+    await WindowsDatabase.read(uri, stamp, current, async (store: relationalStore.RdbStore): Promise<void> => {
+      await WindowsArchiveRepo.verifySelection(store, archive);
+      result = await WindowsChallengeRepo.read(store, archive, current);
+    });
+    return result;
   }
 
   static async backpack(uri: string, stamp: string, archive: WindowsArchive, bag: WindowsBackpack,

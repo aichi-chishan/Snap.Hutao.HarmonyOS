@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "win_challenge_merge",
+      "value": "Añade las temporadas que falten para este UID sin cambiar los registros existentes. Selecciona el personaje para verlos."
+    },
+    {
+      "name": "win_seasons",
+      "value": "Temporadas registradas · %d"
+    }
+  ]
+}

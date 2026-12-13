@@ -62,7 +62,8 @@ export class WindowsSchema {
     const tables: relationalStore.ResultSet = await store.querySql(
       `SELECT name, type, substr(ltrim(sql), 1, 32) FROM sqlite_master WHERE name IN
         ('__EFMigrationsHistory','gacha_archives','gacha_items','beyond_gacha_items','achievement_archives','achievements',
-         'cultivate_projects','cultivate_entries','cultivate_entry_level_informations','cultivate_items','inventory_items')`);
+         'cultivate_projects','cultivate_entries','cultivate_entry_level_informations','cultivate_items','inventory_items',
+         'spiral_abysses','role_combats','hard_challenges')`);
     let found: number = 0;
     try {
       while (tables.goToNextRow()) {
@@ -72,7 +73,7 @@ export class WindowsSchema {
         found++;
       }
     } finally { tables.close(); }
-    if (found !== 11) { throw new WindowsImportError(WindowsImportIssue.Schema); }
+    if (found !== 14) { throw new WindowsImportError(WindowsImportIssue.Schema); }
 
     const migrations: relationalStore.ResultSet = await store.querySql(
       'SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId COLLATE BINARY LIMIT 100');

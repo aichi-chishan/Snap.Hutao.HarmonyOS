@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "win_challenge_merge",
+      "value": "Tambahkan musim yang belum ada untuk UID ini. Catatan lama tetap sama. Pilih karakter terkait untuk melihatnya."
+    },
+    {
+      "name": "win_seasons",
+      "value": "Musim tercatat · %d"
+    }
+  ]
+}

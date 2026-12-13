@@ -42,6 +42,9 @@ function make() {
       WeaponLevelFrom INTEGER,WeaponLevelTo INTEGER,WeaponIsPromoting INTEGER);
     CREATE TABLE cultivate_items(InnerId TEXT PRIMARY KEY,EntryId TEXT,ItemId INTEGER,Count INTEGER,IsFinished INTEGER);
     CREATE TABLE inventory_items(InnerId TEXT PRIMARY KEY,ProjectId TEXT,ItemId INTEGER,Count INTEGER);
+    CREATE TABLE spiral_abysses(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,SpiralAbyss TEXT);
+    CREATE TABLE role_combats(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,RoleCombatData TEXT);
+    CREATE TABLE hard_challenges(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,HardChallengeData TEXT);
     CREATE TABLE backpack_archives(InnerId TEXT PRIMARY KEY,Name TEXT,IsSelected INTEGER DEFAULT 0);
     CREATE TABLE backpack_items(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,ItemId INTEGER,Guid INTEGER,Count INTEGER,
       Level INTEGER,PromoteLevel INTEGER,RefinementRank INTEGER,MainPropId INTEGER,AppendPropIdListJson TEXT,
@@ -60,6 +63,8 @@ function make() {
     CREATE TABLE cultivate_items(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER,item_id INTEGER,
       name TEXT,icon TEXT,count INTEGER,finished INTEGER);
     CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
+    CREATE TABLE challenge_records(kind TEXT,uid TEXT,region TEXT,schedule_id INTEGER,start_time INTEGER,end_time INTEGER,
+      raw_json TEXT,record_time INTEGER,total_star INTEGER DEFAULT 0,PRIMARY KEY(kind,uid,region,schedule_id));
     CREATE TABLE backpack_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,uid TEXT,is_selected INTEGER,
       created_at INTEGER,updated_at INTEGER,source TEXT,document_json TEXT);
     CREATE TABLE backpack_items(archive_id INTEGER,instance_id TEXT,item_id INTEGER,
@@ -98,9 +103,10 @@ function make() {
         };
         return {
           async query(pred,columns) {
-            const records=h.db.prepare('SELECT '+columns.join(',')+' FROM '+pred.table).all();
+            const where=pred.keys.length?' WHERE '+pred.keys.map(key=>key+'=?').join(' AND '):'';
+            const records=h.db.prepare('SELECT '+columns.join(',')+' FROM '+pred.table+where).all(...pred.values);
             let index=-1;state.sets++;
-            return { getColumnIndex:n=>n,getString:n=>records[index][n],goToNextRow:()=>++index<records.length,
+            return { getColumnIndex:n=>n,getString:n=>records[index][n],getLong:n=>Number(records[index][n]),goToNextRow:()=>++index<records.length,
               close(){state.setsClosed++;} };
           },
           async insert(table,values){return insert(table,values);},
@@ -131,7 +137,10 @@ function make() {
       },
     },
     '@kit.ArkData': {relationalStore: {SecurityLevel: {S3: 3}, TransactionType:{IMMEDIATE:1},
-      RdbPredicates:class{constructor(table){this.table=table;}},getRdbStore: async (context, config) => {
+      RdbPredicates:class {
+        constructor(table){this.table=table;this.keys=[];this.values=[];}
+        equalTo(key,value){this.keys.push(key);this.values.push(value);return this;}
+      },getRdbStore: async (context, config) => {
       assert.equal(context, state);
       assert.deepEqual({...config}, {name:'Userdata.db', rootDir:'/storage/Users/currentUser/Download',
         isReadOnly:true, encrypt:false, allowRebuild:false, securityLevel:3});

@@ -20,6 +20,11 @@ function WindowsArchiveCounts(archive: WindowsArchive) {
       Text(`UTC${archive.timezone >= 0 ? '+' : ''}${archive.timezone}`).fontSize(13).fontColor($r('app.color.text_secondary'))
     } else if (archive.kind === WindowsArchiveKind.Backpack) {
       Text($r('app.string.win_bag_items', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if (WindowsArchive.isChallenge(archive.kind)) {
+      Text(archive.kind === WindowsArchiveKind.Abyss ? $r('app.string.ui_nav_abyss') :
+        archive.kind === WindowsArchiveKind.Theater ? $r('app.string.ui_nav_theater') : $r('app.string.ui_nav_challenge'))
+        .fontSize(14).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.win_seasons', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     } else {
       Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     }
@@ -143,11 +148,13 @@ export struct WindowsImportPanel {
     Column({ space: 12 }) {
       if (this.vm.selected !== undefined) {
         WindowsArchiveCounts(this.vm.selected)
-        if (this.vm.selected.kind === WindowsArchiveKind.Wishes) {
+        if (this.vm.selected.kind === WindowsArchiveKind.Wishes || WindowsArchive.isChallenge(this.vm.selected.kind)) {
           if (this.vm.duplicates > 0) {
             Text($r('app.string.win_duplicates', this.vm.duplicates)).fontSize(13).fontColor($r('app.color.text_secondary'))
           }
-          Text($r('app.string.win_merge')).fontSize(14).fontColor($r('app.color.text_primary'))
+          Text(this.vm.selected.kind === WindowsArchiveKind.Wishes ?
+            $r('app.string.win_merge') : $r('app.string.win_challenge_merge'))
+            .fontSize(14).fontColor($r('app.color.text_primary'))
         } else {
           if (this.vm.selected.kind === WindowsArchiveKind.Backpack) {
             Text($r('app.string.win_bag_weapons', this.vm.weapons)).fontSize(13).fontColor($r('app.color.text_secondary'))

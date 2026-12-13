@@ -123,6 +123,77 @@ test('achievement import preserves progress, status, epoch and the year-1 sentin
   assert.deepEqual([...w.observed.keys()],['achievementDataVersion']);h.close();
 });
 
+const season=(id,extra={})=>({schedule_id:id,start_time:'1793500800',end_time:1796092799,...extra});
+const abyssPeriod=id=>({...season(id),max_floor:'12-3',total_star:36,is_unlock:true,floors:[]});
+const theaterPeriod=id=>({schedule:season(id),has_data:true,has_detail_data:true,
+  stat:{medal_num:8,max_round_id:10},detail:{rounds_data:[{round_id:1,is_get_medal:true}]}});
+const hardPeriod=id=>({schedule:season(id,{name:'挑战'}),single:{has_data:true,best:{difficulty:5,second:68}},
+  mp:{has_data:true,best:{difficulty:4,second:81}},blings:[]});
+const choosePeriod=(h,kind,owner=uid)=>h.model.prepare(h.model.archives.find(a=>a.title===owner && a.kind===kind).key());
+
+test('Windows histories preserve period identity, raw details and owner boundaries and never replace a local result',async()=>{
+  const h=make(),{source,db,model:m,K,I}=h;
+  const abyss=source.prepare('INSERT INTO spiral_abysses VALUES(?,?,?,?)');
+  for(const id of [34,35])abyss.run(guid(900+id),uid,id,JSON.stringify(abyssPeriod(id)));
+  abyss.run(guid(999),uid,35,JSON.stringify(abyssPeriod(35)));
+  abyss.run(guid(1000),'700000001',34,JSON.stringify(abyssPeriod(34)));
+  source.prepare('INSERT INTO role_combats VALUES(?,?,?,?)').run(guid(1001),uid,34,JSON.stringify(theaterPeriod(34)));
+  source.prepare('INSERT INTO hard_challenges VALUES(?,?,?,?)').run(guid(1002),'1500000001',34,JSON.stringify(hardPeriod(34)));
+  const prior=db.prepare('INSERT INTO challenge_records(kind,uid,region,schedule_id,raw_json) VALUES(?,?,?,?,?)');
+  prior.run('abyss',uid,'cn_gf01',34,'original');prior.run('abyss','100000004','cn_gf01',35,'other owner');
+  prior.run('hard_challenge','1500000001','cn_gf01',34,'other region');
+  await h.choose();assert.equal(m.issue,I.None);assert.equal(m.archives.length,3);assert.equal(m.skipped,1);
+  assert.equal(new Set(m.archives.map(a=>a.key())).size,3);
+  await choosePeriod(h,K.Abyss);assert.equal(m.selected.count,3);assert.equal(m.duplicates,1);assert.equal(h.state.begins,0);
+  await m.confirm();assert.equal(m.issue,I.None);assert.equal(m.result.inserted,1);assert.equal(m.result.skipped,2);
+  const repo=h.load('data/repo/SpiralAbyssRepo').SpiralAbyssRepo;
+  const rows=await repo.listHistory(uid,'cn_gf01');
+  assert.equal(rows.length,2);assert.equal(rows[0].scheduleId,35);assert.equal(rows[0].totalStar,36);
+  assert.equal(rows[0].startTime,1793500800000);assert.equal(rows[0].endTime,1796092799000);
+  assert.equal(rows[0].recordTime,0);assert.deepEqual(JSON.parse(rows[0].rawJson),abyssPeriod(35));
+  assert.equal(rows[1].rawJson,'original');assert.equal(await repo.getRawJson('100000004','cn_gf01',35),'other owner');
+  await choosePeriod(h,K.Theater);await m.confirm();assert.equal(m.result.inserted,1);
+  const theaterRaw=await h.load('data/repo/RoleCombatRepo').RoleCombatRepo.getRawJson(uid,'cn_gf01',34);
+  const theater=h.load('model/RoleCombat').RoleCombatRoot.dataItemFromJson(JSON.parse(theaterRaw));
+  assert.equal(theater.stat.medalNumber,8);assert.equal(theater.detail.roundsData[0].roundId,1);
+  await choosePeriod(h,K.HardChallenge,'1500000001');await m.confirm();assert.equal(m.result.inserted,1);
+  const hardRepo=h.load('data/repo/HardChallengeRepo').HardChallengeRepo;
+  const raw=await hardRepo.getRawJson('1500000001','cn_qd01',34);
+  assert.equal(await hardRepo.getRawJson('1500000001','cn_gf01',34),'other region');
+  const hard=h.load('model/HardChallenge').HardChallengeRoot.fromJson(JSON.parse(raw));
+  assert.equal(hard.data.single.best.second,68);assert.equal(hard.data.mp.best.second,81);
+  assert.equal(hard.data.schedule[0].scheduleId,34);assert.equal(hard.periods.length,1);
+  const published=h.w.observed.get('challengeDataVersion');
+  await h.choose();await choosePeriod(h,K.Theater);await m.confirm();assert.equal(m.result.inserted,0);
+  assert.equal(h.w.observed.get('challengeDataVersion'),published);assert.equal(h.state.wishRequests.length,0);
+  h.close();
+});
+
+test('bad ownership, out-of-range dates, conflicting seasons and oversized challenge data fail before writes',async()=>{
+  const h=make(),{source,db,model:m,K,I}=h;
+  const put=source.prepare('INSERT INTO spiral_abysses VALUES(?,?,?,?)');
+  put.run(guid(1010),uid,34,JSON.stringify(abyssPeriod(34)));
+  await h.choose();
+  for(const value of ['broken',JSON.stringify(abyssPeriod(35)),...[
+    {uid:'100000003'},{region:'cn_qd01'},{end_time:1793500799},{start_time:'1793500800000'},
+    {floors:{length:90000000}},{floors:[{length:5000000}]},{floors:[] ,cookie:'not a score'},{total_star:-1},
+  ].map(extra=>JSON.stringify({...abyssPeriod(34),...extra}))]){
+    source.prepare('UPDATE spiral_abysses SET SpiralAbyss=?').run(value);
+    await choosePeriod(h,K.Abyss);assert.equal(m.issue,I.Data);assert.equal(m.selected,undefined);
+  }
+  source.prepare('UPDATE spiral_abysses SET SpiralAbyss=?').run('汉'.repeat(180000));
+  await choosePeriod(h,K.Abyss);assert.equal(m.issue,I.TooLarge);
+  source.prepare('UPDATE spiral_abysses SET SpiralAbyss=?').run(JSON.stringify(abyssPeriod(34)));
+  put.run(guid(1011),uid,34,JSON.stringify({...abyssPeriod(34),total_star:12}));
+  await h.choose();await choosePeriod(h,K.Abyss);assert.equal(m.issue,I.Conflict);assert.equal(h.state.begins,0);
+  source.prepare('DELETE FROM spiral_abysses WHERE InnerId=?').run(guid(1011));
+  for(let i=1;i<=16;i++)put.run(guid(1100+i),uid,i,JSON.stringify(abyssPeriod(i)));
+  await h.choose();await choosePeriod(h,K.Abyss);h.state.shortBatch=2;await m.confirm();
+  assert.equal(m.issue,I.Write);assert.equal(h.state.rollbacks,1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM challenge_records').get().n,0);
+  await m.confirm();assert.equal(m.result.inserted,17);h.close();
+});
+
 function seedBackpack(h) {
   const db=h.source;db.prepare('INSERT INTO backpack_archives VALUES(?,?,?)').run(guid(400),'同名档案',1);
   const put=db.prepare('INSERT INTO backpack_items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');

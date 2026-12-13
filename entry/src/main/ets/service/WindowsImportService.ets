@@ -2,6 +2,7 @@ import { RegionUtil } from '../common/Constants';
 import { AchievementRepo } from '../data/repo/AchievementRepo';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { WindowsArchiveRepo } from '../data/repo/WindowsArchiveRepo';
+import { WindowsChallengeRepo } from '../data/repo/WindowsChallengeRepo';
 import { WindowsProjectRepo } from '../data/repo/WindowsProjectRepo';
 import { WindowsBackpackRepo } from '../data/repo/WindowsBackpackRepo';
 import { WindowsBackpack } from '../model/WindowsBackpack';
@@ -19,6 +20,12 @@ export class WindowsImportService {
   }
 
   static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
+    if (WindowsArchive.isChallenge(archive.kind)) {
+      const preview: WindowsPreview = new WindowsPreview(archive);
+      preview.periods = await WindowsArchiveRepo.challenge(uri, stamp, archive, current);
+      preview.duplicates = archive.count - preview.periods.length;
+      return preview;
+    }
     if (archive.kind === WindowsArchiveKind.Backpack) {
       const version: string = GameDataService.getInstance().remoteVersion();
       let lookup: BackpackKindLookup;
@@ -68,6 +75,9 @@ export class WindowsImportService {
       } else if (archive.kind === WindowsArchiveKind.Backpack && preview.backpack !== undefined && RegionUtil.isCnUid(backpackUid)) {
         result.title = await WindowsBackpackRepo.insert(archive, backpackUid, preview.backpack);
         result.inserted = archive.count;
+      } else if (WindowsArchive.isChallenge(archive.kind)) {
+        result.inserted = await WindowsChallengeRepo.insert(archive, preview.periods);
+        result.skipped = archive.count - result.inserted;
       } else { throw new WindowsImportError(WindowsImportIssue.Data); }
     } catch (error) {
       if (error instanceof WindowsImportError) { throw error; }
@@ -76,7 +86,8 @@ export class WindowsImportService {
     if (result.inserted > 0) {
       const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' :
         archive.kind === WindowsArchiveKind.Cultivation ? 'cultivationDataVersion' :
-          archive.kind === WindowsArchiveKind.Backpack ? 'backpackDataVersion' : 'achievementDataVersion';
+          archive.kind === WindowsArchiveKind.Backpack ? 'backpackDataVersion' :
+            WindowsArchive.isChallenge(archive.kind) ? 'challengeDataVersion' : 'achievementDataVersion';
       AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
     }
     return result;

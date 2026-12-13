@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "win_challenge_merge",
+      "value": "Nur fehlende Saisons dieser UID ergänzen. Vorhandene Daten bleiben erhalten. Wähle die passende Figur zum Ansehen."
+    },
+    {
+      "name": "win_seasons",
+      "value": "Erfasste Saisons · %d"
+    }
+  ]
+}

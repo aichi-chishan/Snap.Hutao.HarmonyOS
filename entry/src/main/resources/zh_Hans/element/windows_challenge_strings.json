@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "win_challenge_merge",
+      "value": "仅补齐此 UID 缺少的期次，已有战绩保持不变。选择对应角色即可回看。"
+    },
+    {
+      "name": "win_seasons",
+      "value": "战绩期数 · %d"
+    }
+  ]
+}

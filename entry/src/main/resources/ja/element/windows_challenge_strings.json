@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "win_challenge_merge",
+      "value": "この UID の未登録シーズンだけを追加します。既存の戦績は維持されます。該当キャラクターを選択して確認できます。"
+    },
+    {
+      "name": "win_seasons",
+      "value": "記録シーズン数 · %d"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "win_challenge_merge",
+      "value": "이 UID에서 누락된 시즌만 추가하고 기존 전적은 유지합니다. 해당 캐릭터를 선택해 확인하세요."
+    },
+    {
+      "name": "win_seasons",
+      "value": "기록된 시즌 · %d"
+    }
+  ]
+}

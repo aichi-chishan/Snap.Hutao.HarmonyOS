@@ -3,7 +3,7 @@ import { GachaItem } from './GachaItem';
 import { WindowsProject } from './WindowsProject';
 import { BackpackImport } from './BackpackData';
 
-export enum WindowsArchiveKind { Wishes, Achievements, Cultivation, Backpack }
+export enum WindowsArchiveKind { Wishes, Achievements, Cultivation, Backpack, Abyss, Theater, HardChallenge }
 
 export enum WindowsImportIssue {
   None, File, Schema, Changed, Data, TooLarge, Metadata, Conflict, Write, Cancelled, Empty
@@ -29,6 +29,17 @@ export class WindowsArchive {
 
   key(): string { return this.kind.toString() + ':' + this.id; }
 
+  static isChallenge(kind: WindowsArchiveKind): boolean {
+    return kind === WindowsArchiveKind.Abyss || kind === WindowsArchiveKind.Theater || kind === WindowsArchiveKind.HardChallenge;
+  }
+
+  challengeKind(): string {
+    if (this.kind === WindowsArchiveKind.Abyss) { return 'abyss'; }
+    if (this.kind === WindowsArchiveKind.Theater) { return 'role_combat'; }
+    if (this.kind === WindowsArchiveKind.HardChallenge) { return 'hard_challenge'; }
+    throw new WindowsImportError(WindowsImportIssue.Data);
+  }
+
   matches(other: WindowsArchive): boolean {
     return this.key() === other.key() && this.title === other.title && this.count === other.count &&
       this.extra === other.extra && this.timezone === other.timezone && this.materials === other.materials;
@@ -41,12 +52,21 @@ export class WindowsCatalog {
   skipped: number = 0;
 }
 
+export class WindowsPeriod {
+  scheduleId: number = 0;
+  startTime: number = 0;
+  endTime: number = 0;
+  stars: number = 0;
+  json: string = '';
+}
+
 export class WindowsPreview {
   archive: WindowsArchive;
   wishes: GachaItem[] = [];
   achievements: AchievementRecord[] = [];
   project: WindowsProject | undefined = undefined;
   backpack: BackpackImport | undefined = undefined;
+  periods: WindowsPeriod[] = [];
   completed: number = 0;
   duplicates: number = 0;
 
