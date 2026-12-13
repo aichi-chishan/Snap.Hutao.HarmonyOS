@@ -13,7 +13,7 @@
 
 | 场景 | 现状及验收重点 |
 | --- | --- |
-| 首页与窗口 | [首页](../entry/src/main/ets/pages/Index.ets) 有七种可配置卡片、资源状态和应用更新提醒。核对卡片排序、显示的 UID 到目标页的交接，以及窗口 720、内容 840 和 1200 vp 边界。 |
+| 首页与窗口 | [首页](../entry/src/main/ets/pages/Index.ets) 有七种可配置卡片、资源状态和应用更新提醒。核对卡片排序、显示的 UID 到目标页的交接，以及窗口 720、内容 840 和 1200 vp 边界。[键盘导航](../entry/src/main/ets/common/DesktopNavigation.ets)支持上下移动、F6 切换区域和首页、便笺内的 F5 或 Ctrl+R 刷新。 |
 | 日历和旅行札记 | [周历](../entry/src/main/ets/service/CalendarWeekService.ets) 读取全局时区和项目时区，展示生日和轮换材料。[旅行札记](../entry/src/main/ets/pages/LedgerPage.ets) 按月查看。核对跨日、切换角色和弱网。 |
 | 后台和桌面卡 | [后台调度](../entry/src/main/ets/service/BackgroundTaskService.ets) 与前台刷新共享角色归属约束。跟踪、自动签到、通知、桌面卡展示分别验证。[系统卡片管理](https://developer.huawei.com/consumer/cn/doc/harmonyOS-references/js-apis-app-form-formprovider/) 仍需实机核对两种尺寸和无支持环境的回退。 |
 | 统计与交换 | 祈愿总览和历史共用 [活动期次索引](../entry/src/main/ets/service/GachaEventIndex.ets)。重叠时按原始池型取最早开始的匹配期次，每条只计一次。核对大档、离线归档、空 UID、UIGF、UIAF、UIIF 和备份恢复，见 [数据与交换](DATA_AND_INTERCHANGE.md)。 |

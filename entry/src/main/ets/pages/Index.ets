@@ -12,6 +12,7 @@ import { MiyoliveCode } from '../model/MiyoliveCode';
 import { MiyoliveService } from '../service/MiyoliveService';
 import { HdsTabs, HdsTabsController, hdsMaterial, SystemMaterialParams } from '@kit.UIDesignKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { DesktopNavigation } from '../common/DesktopNavigation';
 import { Motion } from '../common/Motion';
 import { UiSurface, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
 import { LoginStatusBar } from '../components/LoginStatusBar';
@@ -93,7 +94,7 @@ class DashCardSpec {
     @State currentIndex: number = 0;
     /** 手机底部页签索引（0=首页 1=祈愿 2=便笺 3=我的）；与 currentIndex 分离，避免跨 720vp 断点时错页 */
     @State phoneTab: number = 0;
-    /** 宽屏侧边栏（>=840vp 平板/PC 显示） */
+    /** 宽屏侧边栏（窗口宽度 >=720vp） */
     @State isWide: boolean = false;
     /** 界面材质模式/级别（UiSurface 令牌层发布；设置页变更即时联动壳层——修复旧级别设置不生效） */
     @StorageProp('materialMode') materialModeNum: number = 0;
@@ -107,6 +108,7 @@ class DashCardSpec {
     @StorageProp('isDarkMode') isDarkMode: boolean = false;
     /** 侧边栏折叠（仅图标），对齐 Windows CompactPaneLength=45 */
     @State sidebarFold: boolean = false;
+    private shellWidth: number = 0;
     /** 首页下拉刷新状态 */
     @State homeRefreshing: boolean = false;
     /** 主页数据在途加载标记（reloadHome 防抖） */
@@ -511,6 +513,7 @@ class DashCardSpec {
   /** 内容切换（统一入口）：animateTo 驱动 geometryTransition 指示条与页面转场 */
   private switchTo(index: number, noteUid: string = ''): void {
     this.launchNoteUid = index === 14 ? noteUid : '';
+    if (index !== 0) { this.showHomeCodes = false; }
     if (this.reduceMotion) {
       this.currentIndex = index;
     } else {
@@ -538,6 +541,47 @@ class DashCardSpec {
     if (mapped === 0) {
       this.reloadHome();
     }
+  }
+
+  private updateShellWidth(width: number): void {
+    if (!Number.isFinite(width) || width <= 0 || width === this.shellWidth) { return; }
+    // 只在进入紧凑侧栏区间时自动折叠。壳重建、同区间缩放和高度变化保留用户操作。
+    if (width >= Index.WIDE_VP && width < 840 && (this.shellWidth < Index.WIDE_VP || this.shellWidth >= 840)) {
+      this.sidebarFold = true;
+    }
+    this.shellWidth = width;
+    const wide: boolean = width >= Index.WIDE_VP;
+    if (this.isWide !== wide) {
+      this.isWide = wide;
+      this.syncPhoneTabForCurrentPage();
+    }
+  }
+
+  private onPaneKey(event: KeyEvent, inContent: boolean): void {
+    if (!this.isWide) { return; }
+    if (inContent && this.currentIndex === 0) { this.onHomeKey(event); }
+    if (!DesktopNavigation.isPaneChange(event) || (this.currentIndex === 0 && this.showHomeCodes)) { return; }
+    const target: string = inContent ? DesktopNavigation.id(this.currentIndex) : DesktopNavigation.CONTENT;
+    try {
+      this.getUIContext().getFocusController().requestFocus(target);
+      event.stopPropagation();
+    } catch (_) {
+      // 切换壳层时旧节点可能已卸载，交回系统焦点导航。
+    }
+  }
+
+  private onHomeKey(event: KeyEvent): void {
+    if (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0) { return; }
+    if (this.showHomeCodes) {
+      if (DesktopNavigation.isEscape(event)) {
+        event.stopPropagation();
+        this.showHomeCodes = false;
+      }
+      return;
+    }
+    if (!DesktopNavigation.isRefresh(event)) { return; }
+    event.stopPropagation();
+    if (!this.homeReloading && !this.homeSigning) { this.reloadHome(); }
   }
 
   private toggleSidebar(): void {
@@ -596,6 +640,7 @@ class DashCardSpec {
         // 手机页签索引独立记录；同时把 canonical 索引映射为对应业务页面，
         // 保证切回宽屏时仍是同一个业务页面（此前两者共用一个数字导致跨断点错页）
         this.phoneTab = index;
+        if (index !== 0) { this.showHomeCodes = false; }
         // 「我的」是手机独有页签，无宽屏对应页：此时保留上一个业务页面，
         // 避免把 canonical 索引置为无效值导致切回宽屏后落到错误页面。
         const mapped: number = Index.phoneTabToIndex(index);
@@ -619,19 +664,7 @@ class DashCardSpec {
       .width('100%')
       .height('100%')
       .backgroundColor(Color.Transparent)
-      .onAreaChange((oldValue: Area, newValue: Area) => {
-        const w: number = newValue.width as number;
-        const wasWide: boolean = this.isWide;
-        this.isWide = w >= Index.WIDE_VP;
-        if (wasWide !== this.isWide) {
-          this.syncPhoneTabForCurrentPage();
-        }
-        // 窗口不足平板宽（<840）时自动折叠侧栏（图标态）给内容让位；用户此后可手动展开，
-        // 仅在宽度变化跨越时触发，不与手动操作打架
-        if (w > 0 && w < 840) {
-          this.sidebarFold = true;
-        }
-      })
+      .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
     }
     .width('100%')
     .height('100%')
@@ -657,6 +690,9 @@ class DashCardSpec {
           Column() {
             this.wideContent()
           }
+          .id(DesktopNavigation.CONTENT)
+          .focusable(true)
+          .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, true))
           .layoutWeight(1)
           .height('100%')
         }
@@ -673,20 +709,7 @@ class DashCardSpec {
     }
     .width('100%')
     .height('100%')
-    .onAreaChange((oldValue: Area, newValue: Area) => {
-      // 与 phoneShell 同阈值：窗口缩到 <720vp 时切回窄屏（2in1 旋转/缩放）
-      const w: number = newValue.width as number;
-      const wasWide: boolean = this.isWide;
-      this.isWide = w >= Index.WIDE_VP;
-      if (wasWide !== this.isWide) {
-        this.syncPhoneTabForCurrentPage();
-      }
-      // 窗口不足平板宽（<840）时自动折叠侧栏（图标态）给内容让位；用户此后可手动展开，
-      // 仅在宽度变化跨越时触发，不与手动操作打架
-      if (w > 0 && w < 840) {
-        this.sidebarFold = true;
-      }
-    })
+    .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
   }
 
   /** 顶部与侧栏共用连续的轻磨砂，两块背景不相叠；前景只负责布局和交互。 */
@@ -719,11 +742,12 @@ class DashCardSpec {
   topBar() {
     Row({ space: 4 }) {
       // 返回按钮（全局返回上一步）
-      Stack({ alignContent: Alignment.Center }) {
+      Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
         Text('‹')
           .fontSize(20)
           .fontColor($r('app.color.text_primary'))
       }
+      .padding(0)
       .width(36)
       .height(36)
       .borderRadius(8)
@@ -743,9 +767,10 @@ class DashCardSpec {
       })
 
       // 三条杠（折叠侧栏：仅图标 / 图标+文字）；用系统符号替代 emoji，跟随主题色
-      Stack({ alignContent: Alignment.Center }) {
+      Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
         NavIcon({ name: 'Menu', iconSize: 22, symbolColor: $r('app.color.text_primary') })
       }
+      .padding(0)
       .width(36)
       .height(36)
       .borderRadius(8)
@@ -776,6 +801,7 @@ class DashCardSpec {
     .padding({ left: 6, right: 0 })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(Color.Transparent)
+    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
     .onTouch((event: TouchEvent) => {
       // 拖拽移动窗口：接管被隐藏系统标题栏的拖拽（点击按钮不受影响）
       if (event.type === TouchType.Move) {
@@ -832,38 +858,13 @@ class DashCardSpec {
     .width(this.navPaneWidth())
     .height('100%')
     .backgroundColor(Color.Transparent)
+    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
   }
 
   /** 主页导航项（置顶，Windows Announcement 彩色图标；选中态=左侧强调色指示条） */
   @Builder
   navItemHome(index: number) {
-    Row({ space: this.sidebarFold ? 3 : 10 }) {
-      Column()
-        .width(3)
-        .height(18)
-        .borderRadius(2)
-        .backgroundColor(this.currentIndex === index ? $r('app.color.app_primary') : Color.Transparent)
-        .geometryTransition(!this.reduceMotion && this.currentIndex === index ? 'navIndicator' : '')
-      NavIcon({ name: 'Announcement', iconSize: 24 })
-      if (!this.sidebarFold) {
-        Text($r('app.string.page_title_home'))
-          .fontSize(15)
-          .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
-          .fontColor($r('app.color.text_primary'))
-          .transition(this.reduceMotion ? TransitionEffect.IDENTITY.animation({ duration: 0 }) :
-            TransitionEffect.OPACITY.animation(Motion.easeOut(180)))
-      }
-      Blank()
-    }
-    .width('100%')
-    .padding({ left: 4, right: this.sidebarFold ? 4 : 10, top: 10, bottom: 10 })
-    .borderRadius(10)
-    .backgroundColor(this.currentIndex === index ? $r('app.color.nav_selected') : Color.Transparent)
-    .hoverEffect(HoverEffect.Highlight)
-    .animation(this.reduceMotion ? { duration: 0 } : { curve: Motion.springFast() })
-    .onClick(() => {
-      this.switchTo(index);
-    })
+    this.navItem(index, 'Announcement', $r('app.string.page_title_home'))
   }
 
   @Builder
@@ -880,43 +881,38 @@ class DashCardSpec {
   }
 
   @Builder
-  navItem(index: number, icon: string, label: ResourceStr) {
-    Row({ space: this.sidebarFold ? 3 : 10 }) {
-      // 左侧强调色指示条（对齐 Windows NavigationView 选中态；geometryTransition 弹性形变滑动）
-      Column()
-        .width(3)
-        .height(18)
-        .borderRadius(2)
-        .backgroundColor(this.currentIndex === index ? $r('app.color.app_primary') : Color.Transparent)
-        .geometryTransition(!this.reduceMotion && this.currentIndex === index ? 'navIndicator' : '')
-      if (Index.isEmoji(icon)) {
-        Text(icon)
-          .fontSize(18)
-          .width(24)
-          .textAlign(TextAlign.Center)
-      } else {
+  navItem(index: number, icon: string, label: Resource) {
+    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Row({ space: this.sidebarFold ? 3 : 10 }) {
+        Column()
+          .width(3)
+          .height(18)
+          .borderRadius(2)
+          .backgroundColor(this.currentIndex === index ? $r('app.color.app_primary') : Color.Transparent)
+          .geometryTransition(!this.reduceMotion && this.currentIndex === index ? 'navIndicator' : '')
         NavIcon({ name: icon, iconSize: 24 })
-      }
-      if (!this.sidebarFold) {
-        Text(label)
-          .fontSize(15)
-          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
-          .fontColor($r('app.color.text_primary'))
-          .transition(this.reduceMotion ? TransitionEffect.IDENTITY.animation({ duration: 0 }) :
-            TransitionEffect.OPACITY.animation(Motion.easeOut(180)))
-      }
-      Blank()
+        if (!this.sidebarFold) {
+          Text(label)
+            .fontSize(15)
+            .layoutWeight(1)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
+            .fontColor($r('app.color.text_primary'))
+            .transition(this.reduceMotion ? TransitionEffect.IDENTITY.animation({ duration: 0 }) :
+              TransitionEffect.OPACITY.animation(Motion.easeOut(180)))
+        }
+      }.width('100%')
     }
-    .width('100%')
-    .padding({ left: 4, right: this.sidebarFold ? 4 : 10, top: 10, bottom: 10 })
+    .id(DesktopNavigation.id(index))
+    .nextFocus(DesktopNavigation.movement(index))
+    .width('100%').height(44)
+    .padding({ left: 4, right: this.sidebarFold ? 4 : 10 })
     .borderRadius(10)
     .backgroundColor(this.currentIndex === index ? $r('app.color.nav_selected') : Color.Transparent)
     .hoverEffect(HoverEffect.Highlight)
+    .accessibilityGroup(true).accessibilityText(label).accessibilitySelected(this.currentIndex === index)
     .animation(this.reduceMotion ? { duration: 0 } : { curve: Motion.springFast() })
-    .onClick(() => {
-      this.switchTo(index);
-    })
+    .onClick(() => { this.switchTo(index); })
   }
 
   /** icon 参数是否为 emoji（emoji 走 Text，否则走 rawfile 图） */
@@ -1286,6 +1282,7 @@ class DashCardSpec {
       // 前瞻直播兑换码弹层（覆盖全页）
       this.homeCodeSheet()
     }
+    .onKeyEvent((event: KeyEvent): void => this.onHomeKey(event))
     .width('100%')
     .height('100%')
   }
@@ -1710,7 +1707,7 @@ class DashCardSpec {
   @Builder
   noteTab() {
     Column() {
-      DailyNotePage({ onOpenLaunch: (uid: string): void => {
+      DailyNotePage({ active: this.isWide ? this.currentIndex === 3 : this.phoneTab === 2, onOpenLaunch: (uid: string): void => {
         if (this.isWide) { this.switchTo(14, uid); return; }
         const params: NoteLaunchParams = new NoteLaunchParams(uid);
         this.getUIContext().getRouter().pushUrl({ url: 'pages/LaunchGamePage', params: params })

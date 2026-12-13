@@ -1,4 +1,5 @@
 import { RegionUtil } from '../common/Constants';
+import { DesktopNavigation } from '../common/DesktopNavigation';
 import { SurfaceClass, UiSurface } from '../common/UiSurface';
 import { UserAccountItem, UserRoleItem, UserViewModel } from '../viewmodel/UserViewModel';
 import { MetaIcon } from './MetaIcon';
@@ -318,10 +319,11 @@ export struct SidebarAccountSwitcher {
         }
       }.width('100%')
     }
+    .id(DesktopNavigation.id(12)).nextFocus(DesktopNavigation.movement(12))
     .width('100%').constraintSize({ minHeight: 52 })
     .padding({ left: this.compact ? 3 : 6, right: this.compact ? 3 : 6, top: 8, bottom: 8 })
     .borderRadius(8).backgroundColor(this.popupVisible ? $r('app.color.card_inner_tint') : Color.Transparent)
-    .accessibilityText('切换账号与角色').accessibilityGroup(true).hoverEffect(HoverEffect.Highlight)
+    .accessibilityText($r('app.string.ui_desc_account')).accessibilityGroup(true).hoverEffect(HoverEffect.Highlight)
     .onClick(() => this.open())
     .bindPopup(this.popupVisible, {
       builder: (): void => { this.panel(); },

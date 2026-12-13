@@ -134,14 +134,16 @@ const animating = target => {
     assert.equal(navigation.length - before, reduced ? 0 : 5);
   }
   assert.equal(refreshes, 4, 'returning home retains its existing refresh behavior in both modes');
-  const indexTransitions = argumentsFor(index, '.transition'); assert.equal(indexTransitions.length, 3);
+  // Home and the remaining destinations share one native navigation button.
+  assert.match(index, /navItemHome\(index: number\) \{\s*this\.navItem\(index, 'Announcement',/);
+  const indexTransitions = argumentsFor(index, '.transition'); assert.equal(indexTransitions.length, 2);
   for (const expression of indexTransitions) {
     const reduced = evaluate(expression, { reduceMotion: true });
     assert.equal(reduced.type, 'identity'); assert.equal(reduced.options.duration, 0);
     assert.notEqual(evaluate(expression, { reduceMotion: false }).type, 'identity');
   }
   const indexAnimations = argumentsFor(index, '.animation').filter(expression => expression.includes('this.reduceMotion'));
-  assert.equal(indexAnimations.length, 3);
+  assert.equal(indexAnimations.length, 2);
   for (const expression of indexAnimations) {
     assert.equal(evaluate(expression, { reduceMotion: true }).duration, 0);
     assert.equal(evaluate(expression, { reduceMotion: false }).curve, 'fast');

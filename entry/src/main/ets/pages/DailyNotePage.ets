@@ -15,6 +15,7 @@ import { DailyNoteReminderService } from '../service/DailyNoteReminderService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { GeetestVerifyParams } from './GeetestVerifyPage';
 import { DateUtil } from '../common/DateUtil';
+import { DesktopNavigation } from '../common/DesktopNavigation';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
@@ -46,6 +47,7 @@ class ExpRowData {
 
 @Component
 export struct DailyNotePage {
+  @Prop active: boolean = true;
   onOpenLaunch: (uid: string) => void = () => {};
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
@@ -231,6 +233,15 @@ export struct DailyNotePage {
       return 'Setting';
     }
     return 'Setting';
+  }
+
+  private onNoteKey(event: KeyEvent): void {
+    if (!this.active || !this.isLoggedIn || this.currentUid.length === 0 || this.showNoteSettings ||
+      this.showCardBackground || this.showUidSettings || !DesktopNavigation.isRefresh(event)) { return; }
+    event.stopPropagation();
+    if (this.vm.loaded && !this.vm.isRefreshing && !this.vm.trackedBusy) {
+      this.onBarAction(DailyNotePage.BAR_REFRESH);
+    }
   }
 
   private onBarAction(slot: number): void {
@@ -983,6 +994,7 @@ export struct DailyNotePage {
       .width('100%')
       .height('100%')
       .backgroundColor(Color.Transparent)
+      .onKeyEvent((event: KeyEvent): void => this.onNoteKey(event))
     }
     .width('100%')
     .height('100%')
