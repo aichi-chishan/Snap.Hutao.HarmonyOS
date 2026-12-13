@@ -1,5 +1,6 @@
 /** Portable, explicitly versioned database snapshot. No device identity or signing material. */
 import { BackpackItem } from './BackpackData';
+import { CharacterArchiveCodec } from './CharacterArchive';
 import { UIIFCodec } from './UIIFCodec';
 
 export type BackupCell = string | number | null;
@@ -44,12 +45,14 @@ export class BackupSnapshotValidator {
     'act_calendar_entries', 'announcements', 'abyss_history',
     'role_combat_history', 'hard_challenge_history', 'challenge_records',
     'backpack_archives', 'backpack_items',
+    'character_archives', 'character_archive_items',
   ];
 
-  /** Old snapshots have no Backpack section and must never replace the local archives. */
+  /** Earlier backups cannot replace local data sections they did not contain. */
   static tablesForSchema(schemaVersion: number): string[] {
     return BackupSnapshotValidator.TABLES.filter((name: string): boolean =>
-      schemaVersion >= 7 || (name !== 'backpack_archives' && name !== 'backpack_items'));
+      (schemaVersion >= 7 || (name !== 'backpack_archives' && name !== 'backpack_items')) &&
+      (schemaVersion >= 10 || (name !== 'character_archives' && name !== 'character_archive_items')));
   }
 
   private static integer(value: BackupCell, min: number, max: number = Number.MAX_SAFE_INTEGER): boolean {
@@ -137,6 +140,44 @@ export class BackupSnapshotValidator {
     'ai.provider',
   ]);
 
+  private static validateCharacters(snapshot: BackupSnapshot): void {
+    const owners: Map<number, string> = new Map<number, string>();
+    const avatars: Map<number, Set<number>> = new Map<number, Set<number>>();
+    const totals: Map<number, number> = new Map<number, number>();
+    for (const table of snapshot.tables) {
+      if (table.name !== 'character_archives') { continue; }
+      for (const row of table.rows) {
+        const id: number = row['id'] as number;
+        const uid: BackupCell = row['uid'];
+        if (!BackupSnapshotValidator.integer(id, 1) || owners.has(id) || typeof uid !== 'string' ||
+          !CharacterArchiveCodec.cnUid(uid) || !BackupSnapshotValidator.integer(row['created_at'], 1, 253402300799999) ||
+          (row['source'] !== 'windows' && row['source'] !== 'local')) { throw new Error('角色快照归属或时间无效'); }
+        owners.set(id, uid);
+        avatars.set(id, new Set<number>());
+      }
+    }
+    for (const table of snapshot.tables) {
+      if (table.name !== 'character_archive_items') { continue; }
+      for (const row of table.rows) {
+        const id: number = row['archive_id'] as number;
+        const key: number = row['avatar_id'] as number;
+        const uid: string | undefined = owners.get(id);
+        const seen: Set<number> | undefined = avatars.get(id);
+        const json: BackupCell = row['raw_json'];
+        if (uid === undefined || seen === undefined || !BackupSnapshotValidator.integer(key, 1) ||
+          seen.has(key) || seen.size >= CharacterArchiveCodec.MAX_ROWS || typeof json !== 'string') {
+          throw new Error('角色快照明细无效或重复');
+        }
+        CharacterArchiveCodec.detail(json, uid, key);
+        const total: number = (totals.get(id) ?? 0) + CharacterArchiveCodec.byteLength(json);
+        if (total > CharacterArchiveCodec.MAX_BYTES) { throw new Error('角色快照过大'); }
+        totals.set(id, total);
+        seen.add(key);
+      }
+    }
+    if (owners.size !== totals.size) { throw new Error('角色快照不能为空'); }
+  }
+
   static portableKey(key: string): boolean {
     if (/device|cookie|token|secret|password|authkey|formId|form_id/i.test(key)) {
       return false;
@@ -214,6 +255,7 @@ export class BackupSnapshotValidator {
       }
     }
     if (snapshot.schemaVersion >= 7) { BackupSnapshotValidator.validateBackpack(snapshot); }
+    if (snapshot.schemaVersion >= 10) { BackupSnapshotValidator.validateCharacters(snapshot); }
     const credentials: Set<number> = new Set<number>();
     for (const credential of snapshot.credentials) {
       if (credential === null || !users.has(credential.userId) || credentials.has(credential.userId) ||

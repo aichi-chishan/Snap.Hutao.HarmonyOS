@@ -129,6 +129,9 @@ export class BackupService {
     if (snapshot.schemaVersion >= 7) {
       this.checkReference(snapshot, 'backpack_items', 'archive_id', 'backpack_archives');
     }
+    if (snapshot.schemaVersion >= 10) {
+      this.checkReference(snapshot, 'character_archive_items', 'archive_id', 'character_archives');
+    }
     for (const row of this.table(snapshot, 'challenge_records').rows) {
       if (!/^\d{9,10}$/.test(String(row['uid'])) ||
         ['cn_gf01', 'cn_qd01', 'os_usa', 'os_euro', 'os_asia', 'os_cht'].indexOf(String(row['region'])) < 0 ||
@@ -305,7 +308,8 @@ export class BackupService {
       AppStorage.setOrCreate<number>('achievementDataVersion', achievementVersion + 1);
       result.ok = true;
       result.message = legacy ? '旧版备份已还原；已有养成、挑战历史和背包存档保留，请重启应用' :
-        (snapshot.schemaVersion < 7 ? '备份已还原；已有背包存档保留，请重启应用' : '全部本地数据已还原，请重启应用');
+        (snapshot.schemaVersion < 7 ? '备份已还原，已有背包和离线角色快照保留，请重启应用' :
+          snapshot.schemaVersion < 10 ? '备份已还原，已有离线角色快照保留，请重启应用' : '全部本地数据已还原，请重启应用');
     } catch (e) {
       // A committed replacement with unfinished vault cleanup must retain its journal.
       let recovered: boolean = !committed || !journalSaved;

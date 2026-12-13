@@ -260,7 +260,7 @@ export class RelationalStoreHelper {
   }
 
   /** 当前数据库结构版本（每次结构变更 +1，并在 MIGRATIONS 末尾追加对应迁移） */
-  private static readonly DB_VERSION: number = 9;
+  private static readonly DB_VERSION: number = 10;
 
   /**
    * 有序迁移列表：MIGRATIONS[i] 把版本 i+1 升到 i+2。
@@ -378,6 +378,22 @@ export class RelationalStoreHelper {
     [
       // v8 → v9：每个养成项目独立选择服务器时区，已有项目沿用国服 UTC+8。
       'ALTER TABLE cultivate_projects ADD COLUMN server_timezone_offset INTEGER NOT NULL DEFAULT 8 CHECK (server_timezone_offset IN (-5, 1, 8))',
+    ],
+    [
+      // v9 → v10：离线角色快照与在线会话缓存分离，每份快照有独立主键。
+      `CREATE TABLE IF NOT EXISTS character_archives (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uid TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('windows','local'))
+      )`,
+      `CREATE TABLE IF NOT EXISTS character_archive_items (
+        archive_id INTEGER NOT NULL,
+        avatar_id INTEGER NOT NULL,
+        raw_json TEXT NOT NULL,
+        PRIMARY KEY (archive_id, avatar_id),
+        FOREIGN KEY (archive_id) REFERENCES character_archives(id) ON DELETE CASCADE
+      )`,
     ],
   ];
 

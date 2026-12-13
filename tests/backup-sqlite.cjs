@@ -147,7 +147,7 @@ test('form role projection uses one parameterized SQLite query and excludes unre
 
 function strictModelTypes() {
   const virtualRoot='/backup-model-types', files=new Map();
-  for(const name of ['BackupSnapshot','LegacyBackup','BackpackData','BackpackScore','ReliquaryAffixReference','UIIFCodec']) {
+  for(const name of ['BackupSnapshot','LegacyBackup','CharacterArchive','BackpackData','BackpackScore','ReliquaryAffixReference','UIIFCodec']) {
     files.set(`${virtualRoot}/${name}.ts`,fs.readFileSync(path.join(root,'model',name+'.ets'),'utf8'));
   }
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,skipLibCheck:true};
@@ -161,8 +161,8 @@ function strictModelTypes() {
 }
 
 (async()=>{
-  await test('fresh production migration creates v9 tables and a real foreign key without orphans',async()=>{
-    const h=harness(); await h.init(); assert.equal(h.store.version,9);
+  await test('fresh production migration creates v10 tables and a real foreign key without orphans',async()=>{
+    const h=harness(); await h.init(); assert.equal(h.store.version,10);
     const input=h.db.prepare('PRAGMA table_info(cultivate_entries)').all().find(column=>column.name==='input_json');
     assert.equal(input.type,'TEXT'); assert.equal(input.notnull,1); assert.equal(input.dflt_value,"''");
     const offset=h.db.prepare('PRAGMA table_info(cultivate_projects)').all().find(column=>column.name==='server_timezone_offset');
@@ -184,7 +184,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('backpack_archives','backpack_items')").get().n,0);
       assert.equal(h.rows('challenge_records')[0].raw_json,'keep history');
       h.state.failSql=''; h.state.failVersion=0; h.state.failCommit=false;
-      await h.init(); assert.equal(h.store.version,9); assert.equal(h.helper.isReady(),true); h.close();
+      await h.init(); assert.equal(h.store.version,10); assert.equal(h.helper.isReady(),true); h.close();
     }
   });
   await test('v8 ALTER, version-stamp and commit failures roll back the new column and retry from v7',async()=>{
@@ -202,7 +202,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare('PRAGMA table_info(cultivate_entries)').all().some(column=>column.name==='input_json'),false);
       assert.deepEqual(h.all(),before,mode);
       h.state.failSql=''; h.state.failVersion=0; h.state.failCommit=false;
-      await h.init(); assert.equal(h.store.version,9); assert.equal(h.helper.isReady(),true);
+      await h.init(); assert.equal(h.store.version,10); assert.equal(h.helper.isReady(),true);
       const after=h.all(); assert.equal(after.cultivate_entries[0].input_json,'');
       delete after.cultivate_entries[0].input_json; assert.deepEqual(after,before,mode); h.close();
     }
@@ -210,7 +210,59 @@ function strictModelTypes() {
   await test('v8 retry tolerates an already existing input column without changing draft bytes',async()=>{
     const h=harness(); await h.init(); h.seed(); const before=h.all();
     h.db.exec('PRAGMA user_version=7'); h.helper.rdbStore=undefined;
-    await h.init(); assert.equal(h.store.version,9); assert.deepEqual(h.all(),before); h.close();
+    await h.init(); assert.equal(h.store.version,10); assert.deepEqual(h.all(),before); h.close();
+  });
+  await test('v10 snapshot schema failures leave v9 data intact, including on retry',async()=>{
+    for(const mode of ['create','version','commit']){
+      const h=harness();await h.init();h.seed();const before=h.backpack();
+      h.db.exec('DROP TABLE character_archive_items;DROP TABLE character_archives;PRAGMA user_version=9');
+      h.helper.rdbStore=undefined;
+      if(mode==='create')h.state.failSql='CREATE TABLE IF NOT EXISTS character_archive_items';
+      if(mode==='version')h.state.failVersion=10;
+      if(mode==='commit')h.state.failCommit=true;
+      await assert.rejects(h.helper.init({}),/数据库升级 v9 失败/);
+      assert.equal(h.store.version,9);assert.equal(h.helper.isReady(),false);
+      assert.equal(h.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('character_archives','character_archive_items')").get().n,0);
+      assert.deepEqual(h.backpack(),before);
+      h.state.failSql='';h.state.failVersion=0;h.state.failCommit=false;
+      await h.init();assert.equal(h.store.version,10);assert.deepEqual(h.backpack(),before);
+      assert.equal(h.db.prepare('PRAGMA foreign_key_list(character_archive_items)').all()[0].table,'character_archives');
+      assert.throws(()=>h.db.exec("INSERT INTO character_archive_items VALUES(30,10000003,'{}')"),/FOREIGN KEY/);
+      h.close();
+    }
+  });
+  await test('offline character archives survive full v10 backup, earlier backups, and failed or invalid restores',async()=>{
+    const h=harness();await h.init();h.seed();
+    const raw=JSON.stringify({base:{id:10000003,level:80,name:'琴'},skills:[],weapon:null,relics:[]});
+    h.db.exec("INSERT INTO character_archives VALUES(42,'100000001',1734000000000,'windows')");
+    h.db.prepare('INSERT INTO character_archive_items VALUES(?,?,?)').run(42,10000003,raw);
+    const preserved=()=>[h.rows('character_archives'),h.rows('character_archive_items')];
+    const initial=preserved(),backup=JSON.parse(await h.service.buildBackupJson());
+    for(const mutation of [
+      s=>table(s,'character_archives').rows[0].uid='700000001',
+      s=>table(s,'character_archives').rows[0].source='other',
+      s=>table(s,'character_archive_items').rows[0].archive_id=41,
+      s=>table(s,'character_archive_items').rows[0].avatar_id=10000002,
+      s=>table(s,'character_archive_items').rows.push(table(s,'character_archive_items').rows[0]),
+      s=>table(s,'character_archive_items').rows.length=0,
+      s=>table(s,'character_archive_items').rows[0].raw_json=raw.replace('80','999'),
+      s=>table(s,'character_archive_items').rows[0].raw_json=raw.replace('"skills":[]','"skills":[null]'),
+      s=>table(s,'character_archive_items').rows[0].raw_json=raw.replace('"skills":[]','"cookie":"private"'),
+      s=>table(s,'character_archive_items').rows[0].raw_json=raw.replace('琴','汉'.repeat(180000)),
+    ]){
+      const malformed=clone(backup);mutation(malformed);const prior=h.state.begins;
+      const result=await h.service.restoreFromText(JSON.stringify(malformed));
+      assert.equal(result.ok,false);assert.deepEqual(preserved(),initial);assert.equal(h.state.begins,prior);
+    }
+    h.db.exec('DELETE FROM character_archives');assert.deepEqual(preserved(),[[],[]]);
+    backup.tables.reverse();
+    const valid=await h.service.restoreFromText(JSON.stringify(backup));assert.equal(valid.ok,true,valid.message);
+    assert.deepEqual(preserved(),initial);
+    const v9=clone(backup);v9.schemaVersion=9;v9.tables=v9.tables.filter(t=>!t.name.startsWith('character_archive'));
+    assert.equal((await h.service.restoreFromText(JSON.stringify(v9))).ok,true);assert.deepEqual(preserved(),initial);
+    h.state.failInsert='character_archive_items';
+    assert.equal((await h.service.restoreFromText(JSON.stringify(backup))).ok,false);assert.deepEqual(preserved(),initial);
+    h.close();
   });
   await test('v9 migration backfills UTC+8 and rolls back cleanly before retry',async()=>{
     const h=harness(); await h.init(); h.seed();
@@ -219,7 +271,7 @@ function strictModelTypes() {
     await assert.rejects(h.helper.init({}),/数据库升级 v8 失败/);
     assert.equal(h.store.version,8); assert.deepEqual(h.all(),before);
     h.state.failCommit=false;
-    await h.init(); assert.equal(h.store.version,9);
+    await h.init(); assert.equal(h.store.version,10);
     const after=h.all(); assert.equal(after.cultivate_projects[0].server_timezone_offset,8);
     delete after.cultivate_projects[0].server_timezone_offset; assert.deepEqual(after,before); h.close();
   });
@@ -251,13 +303,13 @@ function strictModelTypes() {
     }
     h.close();
   });
-  await test('v9 production capture/restore is lossless with reversed table order and foreign keys enabled',async()=>{
+  await test('v10 production capture/restore is lossless with reversed table order and foreign keys enabled',async()=>{
     const h=harness(); await h.init(); h.seed(); const before=h.backpack();
     h.db.exec('UPDATE cultivate_projects SET server_timezone_offset=-5');
     h.state.prefs['calendar.first_day_of_week']=0;
     h.state.prefs['app.calendar_server_time_zone_offset']=1;
     h.state.storage.set('achievementDataVersion',7);
-    const snapshot=JSON.parse(await h.service.buildBackupJson()); assert.equal(snapshot.schemaVersion,9); assert.equal(snapshot.tables.length,20);
+    const snapshot=JSON.parse(await h.service.buildBackupJson()); assert.equal(snapshot.schemaVersion,10); assert.equal(snapshot.tables.length,22);
     assert.equal(table(snapshot,'cultivate_projects').rows[0].server_timezone_offset,-5);
     h.db.exec('UPDATE cultivate_projects SET server_timezone_offset=8');
     snapshot.tables.reverse(); h.db.exec("UPDATE backpack_archives SET name='replace me'; DELETE FROM backpack_items WHERE archive_id=1");
@@ -315,6 +367,7 @@ function strictModelTypes() {
     for(let schemaVersion=1;schemaVersion<=8;schemaVersion++) {
       const h=harness(); await h.init(); h.seed(); const before=h.backpack();
       const old=JSON.parse(await h.service.buildBackupJson()); old.schemaVersion=schemaVersion;
+      old.tables=old.tables.filter(value=>!value.name.startsWith('character_archive'));
       if(schemaVersion<7)old.tables=old.tables.filter(value=>!value.name.startsWith('backpack_'));
       if(schemaVersion<8)for(const row of table(old,'cultivate_entries').rows)delete row.input_json;
       for(const row of table(old,'cultivate_projects').rows)delete row.server_timezone_offset;
@@ -456,5 +509,5 @@ function strictModelTypes() {
     await assert.rejects(h.service.buildBackupJson(),/存档归属/); h.close();
   });
   await test('production backup/UIIF/legacy pure model graph passes strict host types',strictModelTypes);
-  console.log('backup-sqlite: PASS (production v7–v9 migration/rollback, lossless UIIF/draft/project time zone roundtrip, schema1–8 and legacy preservation)');
+  console.log('backup-sqlite: PASS (production v7–v10 migration/rollback, lossless UIIF/draft/project time zone roundtrip, schema1–9 and legacy preservation)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
