@@ -1,0 +1,96 @@
+import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
+import { AppButtonModifier } from '../common/UiSurface';
+
+/** The cells retain only presentation values and the current activation callback, never a metadata tree. */
+@Reusable
+@Component
+export struct WikiCatalogTile {
+  @StorageProp('materialMode') mode: number = 0;
+  @StorageProp('materialLevel') level: number = -1;
+  @Prop label: string = '';
+  @Prop category: string = '';
+  @Prop @Watch('changeIcon') icon: string = '';
+  @Prop size: number = 40;
+  @Prop selected: boolean = false;
+  onChoose: () => void = (): void => {};
+  @State private frames: MetaIconFrame[] = [];
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+
+  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.size, false, false); }
+  aboutToDisappear(): void { this.source.detach(); }
+  aboutToRecycle(): void { this.source.detach(); }
+  private changeIcon(): void { this.source.change(this.category, this.icon, false); }
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.label = params['label'] as string;
+    this.category = params['category'] as string;
+    this.icon = params['icon'] as string;
+    this.size = params['size'] as number;
+    this.selected = params['selected'] === true;
+    this.onChoose = params['onChoose'] as () => void;
+    this.source.attach(this.category, this.icon, this.size, false, false);
+  }
+
+  build() {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 4 }) {
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.size })
+        Text(this.label).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .fontColor($r('app.color.text_primary'))
+      }.width('100%')
+    }
+    .attributeModifier(new AppButtonModifier(this.mode, this.level))
+    .height(this.size === 56 ? 98 : 84).padding(6)
+    .width('100%').borderRadius(8)
+    .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
+    .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
+    .hoverEffect(HoverEffect.Highlight)
+    .onClick((): void => this.onChoose())
+  }
+}
+
+/** Native list buttons preserve focus, hover and keyboard activation when reused. */
+@Reusable
+@Component
+export struct WikiCatalogRow {
+  @Prop label: string = '';
+  @Prop category: string = '';
+  @Prop @Watch('changeIcon') icon: string = '';
+  @Prop size: number = 40;
+  @Prop selected: boolean = false;
+  onChoose: () => void = (): void => {};
+  @State private frames: MetaIconFrame[] = [];
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+
+  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.size, false, false); }
+  aboutToDisappear(): void { this.source.detach(); }
+  aboutToRecycle(): void { this.source.detach(); }
+  private changeIcon(): void { this.source.change(this.category, this.icon, false); }
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.label = params['label'] as string;
+    this.category = params['category'] as string;
+    this.icon = params['icon'] as string;
+    this.size = params['size'] as number;
+    this.selected = params['selected'] === true;
+    this.onChoose = params['onChoose'] as () => void;
+    this.source.attach(this.category, this.icon, this.size, false, false);
+  }
+
+  build() {
+    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Row({ space: 10 }) {
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.size })
+        Text(this.label).fontSize(14).fontWeight(this.selected ? FontWeight.Medium : FontWeight.Normal)
+          .fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+      }.width('100%')
+    }
+    .constraintSize({ minHeight: 56 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
+    .width('100%').borderRadius(8)
+    .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
+    .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
+    .hoverEffect(HoverEffect.Highlight)
+    .onClick((): void => this.onChoose())
+  }
+}

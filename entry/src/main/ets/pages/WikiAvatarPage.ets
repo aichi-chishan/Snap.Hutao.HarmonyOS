@@ -24,6 +24,7 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
+import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarToken, WikiAvatarTokenKind } from '../service/WikiAvatarFilter';
@@ -155,80 +156,6 @@ export struct SplashArtView {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.card_inner_tint'))
-  }
-}
-
-/**
- * 角色网格格子（@Reusable：140+ 项懒加载滚动时复用同一组件实例，避免反复创建销毁）。
- * 数据经 @Prop avatar 传入；复用回调 aboutToReuse 接收新数据并刷新选中态。
- * 选中回调由宿主注入（点击不直接触碰页面状态）。
- */
-@Reusable
-@Component
-export struct WikiAvatarGridCell {
-  @Prop @Watch('onAvatarChanged') avatar: WikiAvatarMeta = new WikiAvatarMeta();
-  @Prop isSelected: boolean = false;
-  onSelect: (a: WikiAvatarMeta) => void = () => {};
-
-  aboutToReuse(params: Record<string, ESObject>): void {
-    const next: WikiAvatarMeta | undefined = params['avatar'] as WikiAvatarMeta;
-    if (next !== undefined && next !== null) { this.avatar = next; }
-    this.isSelected = params['isSelected'] === true;
-    const cb: ESObject = params['onSelect'];
-    if (typeof cb === 'function') { this.onSelect = cb as (a: WikiAvatarMeta) => void; }
-  }
-
-  private onAvatarChanged(): void {
-    // @Prop 变化已驱动重渲；保留钩子位以便未来扩展（当前无副作用）
-  }
-
-  build() {
-    Column({ space: 6 }) {
-      MetaIcon({ category: 'AvatarIcon', name: this.avatar.icon, iconSize: 56 })
-      Text(this.avatar.name).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        .fontColor($r('app.color.text_primary'))
-    }.width('100%').height(98).padding(8).borderRadius(10)
-      .backgroundColor(this.isSelected ? $r('app.color.app_primary_bg') : $r('app.color.card_surface'))
-      .focusable(true).hoverEffect(HoverEffect.Highlight)
-      .accessibilityText(this.avatar.name)
-      .onClick(() => { this.onSelect(this.avatar); })
-  }
-}
-
-/**
- * 角色列表行（@Reusable，同上；与网格格子分开 reuseId 避免结构混用）。
- */
-@Reusable
-@Component
-export struct WikiAvatarListRow {
-  @Prop @Watch('onAvatarChanged') avatar: WikiAvatarMeta = new WikiAvatarMeta();
-  @Prop isSelected: boolean = false;
-  onSelect: (a: WikiAvatarMeta) => void = () => {};
-
-  aboutToReuse(params: Record<string, ESObject>): void {
-    const next: WikiAvatarMeta | undefined = params['avatar'] as WikiAvatarMeta;
-    if (next !== undefined && next !== null) { this.avatar = next; }
-    this.isSelected = params['isSelected'] === true;
-    const cb: ESObject = params['onSelect'];
-    if (typeof cb === 'function') { this.onSelect = cb as (a: WikiAvatarMeta) => void; }
-  }
-
-  private onAvatarChanged(): void {
-  }
-
-  build() {
-    Row({ space: 10 }) {
-      MetaIcon({ category: 'AvatarIcon', name: this.avatar.sideIcon || this.avatar.icon, iconSize: 36 })
-      Text(this.avatar.name).fontSize(14).fontWeight(this.isSelected ? FontWeight.Medium : FontWeight.Normal)
-        .fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%').constraintSize({ minHeight: 56 }).padding({ left: 10, right: 10, top: 6, bottom: 6 })
-    .borderRadius(6)
-    .backgroundColor(this.isSelected ? $r('app.color.app_primary_bg') : Color.Transparent)
-    .focusable(true).hoverEffect(HoverEffect.Highlight)
-    .accessibilityText(this.avatar.name)
-    .onClick(() => { this.onSelect(this.avatar); })
   }
 }
 
@@ -1002,8 +929,9 @@ export struct WikiAvatarPage {
         Grid() {
           LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
             GridItem() {
-              WikiAvatarGridCell({ avatar: a, isSelected: this.selectedId === a.id, onSelect: (picked: WikiAvatarMeta): void => { this.select(picked); } })
-                .reuseId('WikiAvatarGridCell')
+              WikiCatalogTile({ label: a.name, category: 'AvatarIcon',
+                icon: a.icon, size: 56, selected: this.selectedId === a.id,
+                onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarGridCell')
             }
           }, (a: WikiAvatarMeta) => `grid_${a.id}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
@@ -1012,8 +940,9 @@ export struct WikiAvatarPage {
       List({ space: 4 }) {
         LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
           ListItem() {
-            WikiAvatarListRow({ avatar: a, isSelected: this.selectedId === a.id, onSelect: (picked: WikiAvatarMeta): void => { this.select(picked); } })
-              .reuseId('WikiAvatarListRow')
+            WikiCatalogRow({ label: a.name, category: 'AvatarIcon',
+              icon: a.sideIcon || a.icon, size: 36, selected: this.selectedId === a.id,
+              onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarListRow')
           }
         }, (a: WikiAvatarMeta) => `a_${a.id}_${this.appliedLocaleVersion}`)
       }

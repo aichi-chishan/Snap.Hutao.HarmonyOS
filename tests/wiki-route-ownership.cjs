@@ -64,6 +64,44 @@ function harness(kind) {
   return{page,state,ids,source};
 }
 (async()=>{
+  await test('shared catalog tiles and rows release old image requests and invoke the rebound selection only',()=>{
+    const source=fs.readFileSync('entry/src/main/ets/components/WikiCatalogCells.ets','utf8').replaceAll('\r\n','\n');
+    const code=source.replaceAll('@Reusable\n@Component\nexport struct','export class')
+      .replace(/  build\(\) \{[\s\S]*?\n  \}\n\}/g,'}');
+    const out=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{
+      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+    assert.equal(out.diagnostics.length,0);const exports={};
+    class Source {
+      constructor(publish){this.publish=publish;this.pending=[];}
+      attach(category,icon,size,circular,remote){
+        const token=this.token=(this.token||0)+1;this.publish([]);
+        this.pending.push({category,icon,size,circular,remote,resolve:()=>{if(token===this.token)this.publish([icon]);}});
+      }
+      detach(){this.token++;}
+      change(category,icon,remote){this.attach(category,icon,36,false,remote);}
+    }
+    vm.runInNewContext(out.outputText,{exports,require:()=>({MetaIconSource:Source}),State(){},Prop(){},
+      Watch:()=>()=>{},StorageProp:()=>()=>{}});
+    for(const Component of [exports.WikiCatalogTile,exports.WikiCatalogRow]){
+      const cell=new Component(),calls=[];
+      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',size:56,selected:true,onChoose:()=>calls.push(1)});
+      cell.aboutToAppear();cell.aboutToRecycle();
+      cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',size:40,selected:false,onChoose:()=>calls.push(2)});
+      const [old,current]=cell.source.pending;
+      assert.equal(current.category,'MonsterIcon');assert.equal(current.size,40);assert.equal(current.remote,false);
+      current.resolve();old.resolve();assert.deepEqual(cell.frames,['second']);
+      assert.equal(cell.selected,false);assert.equal(cell.label,'new');cell.onChoose();assert.deepEqual(calls,[2]);
+      cell.icon='third';cell.changeIcon();cell.aboutToDisappear();cell.source.pending.at(-1).resolve();
+      assert.deepEqual(cell.frames,[]);
+    }
+    assert.equal((source.match(/\.accessibilitySelected\(this\.selected\)/g)||[]).length,2);
+    for(const kind of ['Avatar','Weapon','Monster']){
+      const page=fs.readFileSync('entry/src/main/ets/pages/Wiki'+kind+'Page.ets','utf8');
+      assert.match(page,/WikiCatalogTile\(\{/);assert.match(page,/WikiCatalogRow\(\{/);
+      if(kind==='Avatar')assert.ok(page.includes('icon: a.sideIcon || a.icon'));
+      if(kind==='Monster')assert.ok(page.includes('selected: this.selectedId === m.describeId'));
+    }
+  });
   await test('character detail never publishes an unavailable card or late art from an earlier selection',async()=>{
     const source=fs.readFileSync('entry/src/main/ets/components/CharacterNameCard.ets','utf8').replaceAll('\r\n','\n');
     const body=source.slice(0,source.indexOf('  private displayHeight('))
