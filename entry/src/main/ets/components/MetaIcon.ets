@@ -156,6 +156,7 @@ export struct MetaIcon {
           // ArkUI derives the decode size from layout/density and fit, preserving non-square sources.
           .autoResize(true)
           .draggable(false)
+          .copyOption(frame.source.startsWith('file://') ? CopyOptions.LocalDevice : CopyOptions.None)
           .onError(() => { this.onImageError(frame); })
       }, (frame: MetaIconFrame) => `${frame.id}`)
     } else {

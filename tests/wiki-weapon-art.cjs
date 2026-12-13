@@ -16,7 +16,8 @@ const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);re
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function harness(){
   const requests=[],rendered=[],fallbacks=[];
-  const chain={width(){return this},height(){return this},objectFit(){return this},onError(callback){rendered.at(-1).onError=callback;return this}};
+  const chain={width(){return this},height(){return this},objectFit(){return this},draggable(value){assert.equal(value,false);return this},
+    copyOption(value){rendered.at(-1).copy=value;return this},onError(callback){rendered.at(-1).onError=callback;return this}};
   const mocks={
     '@kit.CoreFileKit':{fileUri:{getUriFromPath:path=>'file://'+path}},
     '../data/remote/StandardIconService':{StandardIconService:{ensure(category,name){const gate=deferred();requests.push({category,name,...gate});return gate.promise;}}},
@@ -25,7 +26,7 @@ function harness(){
   const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{
     State:()=>{},Prop:()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},
-    Stack:()=>chain,Image:source=>{rendered.push({source});return chain},ImageFit:{Contain:'Contain'},
+    Stack:()=>chain,Image:source=>{rendered.push({source});return chain},ImageFit:{Contain:'Contain'},CopyOptions:{LocalDevice:2},
     ForEach:(frames,render,key)=>{for(const frame of frames){assert.equal(typeof key(frame),'string');render(frame)}},
   })(name=>{assert(mocks[name],name);return mocks[name]},module,module.exports);
   return{art:new module.exports.WikiWeaponArt(),requests,rendered,fallbacks};
@@ -39,6 +40,7 @@ function harness(){
     art.icon='UI_EquipIcon_Sword_Dvalin';const next=art.resolve();
     requests[0].resolve('/cache/bow.png');await flush();assert.equal(art.sources.length,0);
     requests[1].resolve('/cache/sword.png');await next;art.build();assert.equal(rendered[0].source,'file:///cache/sword.png');
+    assert.equal(rendered[0].copy,2);
     const pending=art.resolve();art.aboutToDisappear();requests[2].resolve('/cache/detached.png');await pending;
     assert.equal(art.sources.length,0);
   });

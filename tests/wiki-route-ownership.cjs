@@ -39,6 +39,7 @@ function harness(kind) {
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
     '../viewmodel/CultivationDraftViewModel':{CultivationDraftViewModel:class {cancel(){state.cancelled++;}}},
     '../service/WikiMetaService':{WikiMetaService:metadata},
+    '../service/NameCardPictureService':{NameCardPictureService:{resolve:async pic=>state.noPicture?'':pic}},
     '../service/AppLocaleService':{AppLocaleService:{current:()=>state.locale}},
     '../service/WikiAvatarFilter':loadPure('entry/src/main/ets/service/WikiAvatarFilter.ets'),
     '../service/WikiAvatarGuide':loadPure('entry/src/main/ets/service/WikiAvatarGuide.ets'),
@@ -63,6 +64,38 @@ function harness(kind) {
   return{page,state,ids,source};
 }
 (async()=>{
+  await test('character detail never publishes an unavailable card or late art from an earlier selection',async()=>{
+    const source=fs.readFileSync('entry/src/main/ets/components/CharacterNameCard.ets','utf8').replaceAll('\r\n','\n');
+    const body=source.slice(0,source.indexOf('  private displayHeight('))
+      .replace('@Component\nexport struct CharacterNameCard','export class CharacterNameCard')+'}';
+    const code=ts.transpileModule(body,{reportDiagnostics:true,compilerOptions:{
+      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+    assert.equal(code.diagnostics.length,0);
+    const pending=[],exports={};
+    vm.runInNewContext(code.outputText,{exports,State:()=>{},Prop:()=>{},Watch:()=>()=>{},StorageProp:()=>()=>{},
+      require:()=>({NameCardPictureService:{resolve:name=>{const gate=deferred();pending.push({name,...gate});return gate.promise;}}})});
+    const card=new exports.CharacterNameCard();
+    card.data.nameCardPic='first';card.aboutToAppear();
+    card.data.nameCardPic='missing';const changed=card.syncPicture();
+    pending[1].resolve('');await changed;pending[0].resolve('first');await flush();assert.equal(card.picture,'');
+    card.data.nameCardPic='next';const next=card.syncPicture();pending[2].resolve('next');await next;
+    assert.equal(card.picture,'next');await card.syncPicture();assert.equal(pending.length,3);
+    card.data.nameCardPic='late';const late=card.syncPicture();card.aboutToDisappear();pending[3].resolve('late');await late;
+    assert.equal(card.picture,'');assert.doesNotMatch(source,/NameCardPic\/\$\{this\.data\.nameCardPic/);
+  });
+  await test('avatar card accepts the latest request only and preserves its text when art is unavailable',async()=>{
+    const {page,state,source}=harness('Avatar');page.aboutToAppear();await flush();
+    const first=page.loadNameCardInfo();await flush();
+    page.current=state.items[0];const other=page.loadNameCardInfo();await flush();
+    page.current=state.items[1];state.noPicture=true;const latest=page.loadNameCardInfo();
+    state.nameGates[2].resolve({name:'current',description:'available without art'});await latest;
+    state.nameGates[0].resolve({name:'old',description:'old'});state.nameGates[1].resolve({name:'other'});await Promise.all([first,other]);
+    assert.equal(page.ncName,'current');assert.equal(page.ncDesc,'available without art');assert.equal(page.ncPicture,'');
+    state.noPicture=false;const retry=page.loadNameCardInfo();state.nameGates[3].reject(Error('metadata'));await retry;
+    assert.equal(page.ncPicture,state.items[1].nameCardPic);assert.equal(page.ncName,'');
+    assert.doesNotMatch(source,/icons\/NameCardPic\/\$\{this\.current/);
+    assert.match(source,/Image\(frame\.source\)[\s\S]*?\.copyOption\(CopyOptions\.LocalDevice\)/);
+  });
   for(const kind of ['Avatar','Weapon']) {
     await test(`${kind}: known route selects the exact item on narrow and wide pages`,async()=>{
       for(const wide of [false,true]){const {page,state,ids}=harness(kind);page.isWide=wide;page.aboutToAppear();await flush();assert.equal(page.selectedId,ids[1]);assert.equal(page.current.id,ids[1]);assert.equal(page.loading,false);assert.equal(page.routeMessage,'');assert.deepEqual(state.selected,[ids[1]]);assert.equal(state.paramsReads,1);assert.equal(page.listSource.items.length,2);}

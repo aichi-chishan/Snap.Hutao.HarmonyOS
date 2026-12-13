@@ -72,13 +72,16 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
     getString: () => selected,
     saveDailyCardBackground: async picture => { selected = picture; saves++; },
   };
-  const background = compile(read('service/DailyCardBackgroundService'), {
-    PreferencesStore: { PreferencesStore: preferences },
+  const pictures = compile(read('service/NameCardPictureService'), {
     AppContext: { AppContextProvider: { getResourceManager: () => ({ getRawFileList: async dir => {
       reads++; assert.equal(dir, 'icons/NameCardPic');
       if (fail) throw Error('unavailable');
       return files;
     } }) } },
+  });
+  const background = compile(read('service/DailyCardBackgroundService'), {
+    PreferencesStore: { PreferencesStore: preferences },
+    NameCardPictureService: pictures,
     WikiMetaService: { WikiMetaService: { getAvatars: async () => metadata.map(row =>
       ({...row,canonicalName:row.name,name:row.id === 10000046 ? 'Hu Tao' : row.name})) } },
   });
@@ -101,6 +104,10 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
     assert.equal(model.visible()[0].avatarId, 10000046, query);
   }
   const picture = model.visible()[0].picture;
+  assert.equal(await pictures.NameCardPictureService.resolve(picture), picture);
+  for (const invalid of ['UI_NameCardPicrune_P','../file','UI_NameCardPic_NotBundled_P','']) {
+    assert.equal(await pictures.NameCardPictureService.resolve(invalid), '');
+  }
   await Promise.all([model.select(picture), model.select('')]);
   assert.equal(model.selected, picture);
   assert.equal(await service.current(), picture);

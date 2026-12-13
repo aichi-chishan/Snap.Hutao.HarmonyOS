@@ -38,7 +38,7 @@ let nodeKey;
 const makeNode=(kind,source)=>{
  const node={kind,source,key:nodeKey};
  const chain={};
- for(const method of ['width','height','objectFit','borderRadius','autoResize','draggable','onError','backgroundColor']){
+ for(const method of ['width','height','objectFit','borderRadius','autoResize','draggable','copyOption','onError','backgroundColor']){
   chain[method]=value=>{node[method]=value;return chain};
  }
  rendered.push(node);
@@ -51,6 +51,7 @@ function loadComponent(){
   Prop:()=>{},State:()=>{},Watch:()=>()=>{},
   Image:src=>makeNode('Image',src),Column:()=>makeNode('Column'),$r:name=>name,
   ImageFit:{Cover:'Cover',Contain:'Contain'},
+  CopyOptions:{None:0,LocalDevice:2},
   ForEach:(frames,render,key)=>{for(const frame of frames){nodeKey=key(frame);render(frame)}nodeKey=undefined}
  })(n=>n.endsWith('/BundledIconCache')?cache:mocks[n]||mocks[n.split('/').pop()],m,m.exports);
  return m.exports.MetaIcon;
@@ -139,11 +140,14 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  image.name='';image.onMetaChanged();cachedRetry.onError();expectMissing(image);
  // Both direct URI families and updated metadata sources reach the existing missing placeholder.
  for(const name of ['file://user/portrait.png','https://example.com/corrupt.png','http://example.com/corrupt.png']){
-  image.name=name;image.onMetaChanged();expectImage(image).onError();expectMissing(image);
+  image.name=name;image.onMetaChanged();const frame=expectImage(image);
+  assert.equal(frame.copyOption,name.startsWith('file://')?2:0);
+  frame.onError();expectMissing(image);
  }
  assert(disk.has('file://user/portrait.png'));
  remoteIcon='file://downloaded/update.png';image.name='updated_metadata';image.onMetaChanged();
  const updated=expectImage(image);assert.equal(updated.source,remoteIcon);
+ assert.equal(updated.copyOption,2);
  const beforeFallback=raws.length;
  updated.onError();updated.onError();expectMissing(image);await flush();
  assert.equal(raws.length,beforeFallback+1,'a broken update tries its bundled icon exactly once');

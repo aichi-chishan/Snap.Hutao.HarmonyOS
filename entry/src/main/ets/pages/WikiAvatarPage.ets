@@ -10,7 +10,7 @@ import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
-import { WikiMetaService, WikiAvatarMeta, AvatarCostumeMeta, MetaSkill, MetaText, MetaMaterial } from '../service/WikiMetaService';
+import { WikiMetaService, WikiAvatarMeta, AvatarCostumeMeta, MetaSkill, MetaText, MetaMaterial, NameCardMeta } from '../service/WikiMetaService';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { Motion } from '../common/Motion';
 import { CharacterViewModel, AddPlanResult } from '../viewmodel/CharacterViewModel';
@@ -27,6 +27,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarToken, WikiAvatarTokenKind } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
+import { NameCardPictureService } from '../service/NameCardPictureService';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
 import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
@@ -134,6 +135,7 @@ export struct SplashArtView {
             .height('100%')
             .objectFit(ImageFit.Contain)
             .draggable(false)
+            .copyOption(CopyOptions.LocalDevice)
             .onError(() => { this.onImageError(frame); })
         }, (frame: SplashArtFrame): string => `${frame.token}`)
       } else {
@@ -285,6 +287,8 @@ export struct WikiAvatarPage {
   /** 名片名称/描述（NameCard.json 懒加载，跟随 current 异步刷新） */
   @State ncName: string = '';
   @State ncDesc: string = '';
+  @State ncPicture: string = '';
+  private nameCardRequest: number = 0;
   /** 当前角色在列表中的位置（立绘 Swiper 翻页联动） */
   @State curIdx: number = 0;
   /** 当前角色的服装选择（0=默认款；对齐 Windows CostumesView 翻页，切换角色时复位） */
@@ -535,15 +539,23 @@ export struct WikiAvatarPage {
   async loadNameCardInfo(): Promise<void> {
     if (!this.active) { return; }
     const sequence: number = this.loadSequence;
+    const request: number = ++this.nameCardRequest;
     const avatar: WikiAvatarMeta | undefined = this.current;
     this.ncName = '';
     this.ncDesc = '';
+    this.ncPicture = '';
     if (avatar === undefined || avatar.nameCardPic.length === 0) {
       return;
     }
-    const info = await WikiMetaService.getNameCardByPic(avatar.nameCardPic);
-    // 异步返回时用户可能已切到其他角色，仅在接受者仍是当前角色时应用
-    if (this.ownsLoad(sequence) && info !== undefined && this.current?.id === avatar.id) {
+    const current = (): boolean => this.ownsLoad(sequence) && request === this.nameCardRequest &&
+      this.current?.id === avatar.id && this.current?.nameCardPic === avatar.nameCardPic;
+    const details: Promise<NameCardMeta | undefined> = WikiMetaService.getNameCardByPic(avatar.nameCardPic)
+      .catch((): undefined => undefined);
+    const picture: string = await NameCardPictureService.resolve(avatar.nameCardPic);
+    if (!current()) { return; }
+    this.ncPicture = picture;
+    const info: NameCardMeta | undefined = await details;
+    if (current() && info !== undefined) {
       this.ncName = info.name;
       this.ncDesc = info.description;
     }
@@ -1596,48 +1608,52 @@ export struct WikiAvatarPage {
   /** 名片区块（对齐 Windows WikiAvatarPage NameCard Expander：胶囊横幅 + 大图卡） */
   @Builder
   nameCardBlock() {
-    if (this.current !== undefined && this.current.nameCardPic.length > 0) {
+    if (this.current !== undefined && (this.current.nameCardPic.length > 0 || this.current.nameCardIcon.length > 0)) {
       Column({ space: 8 }) {
         Text($r('app.string.ui_wi_ki_avatar_name_card_header'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .width('100%')
-        // 胶囊横幅：右侧大图 + 左侧头像圆框（对齐 Windows 90 高圆角 45 布局）
-        Stack({ alignContent: Alignment.Start }) {
-          Image($rawfile(`icons/NameCardPic/${this.current.nameCardPic}.png`))
-            .height(90)
-            .width('100%')
-            .objectFit(ImageFit.Cover)
-          Row() {
-            MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: 56 })
+        if (this.ncPicture.length > 0) {
+          // 胶囊横幅：右侧大图 + 左侧头像圆框（对齐 Windows 90 高圆角 45 布局）
+          Stack({ alignContent: Alignment.Start }) {
+            Image($rawfile(`icons/NameCardPic/${this.ncPicture}.png`))
+              .height(90)
+              .width('100%')
+              .objectFit(ImageFit.Cover).draggable(false).copyOption(CopyOptions.LocalDevice)
+            Row() {
+              MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: 56 })
+            }
+            .margin({ left: 12 })
           }
-          .margin({ left: 12 })
+          .width('100%')
+          .height(90)
+          .borderRadius(45)
+          .clip(true)
+          .backgroundColor($r('app.color.page_background'))
         }
-        .width('100%')
-        .height(90)
-        .borderRadius(45)
-        .clip(true)
-        .backgroundColor($r('app.color.page_background'))
         // 大图卡：全幅名片 + 左下角图标/名称/描述浮层（对齐 Windows AcrylicSecondaryGridCardStyle）
         Stack({ alignContent: Alignment.BottomStart }) {
-          Image($rawfile(`icons/NameCardPic/${this.current.nameCardPic}.png`))
-            .width('100%')
-            .objectFit(ImageFit.Cover)
-            .borderRadius(12)
+          if (this.ncPicture.length > 0) {
+            Image($rawfile(`icons/NameCardPic/${this.ncPicture}.png`))
+              .width('100%')
+              .objectFit(ImageFit.Cover).draggable(false).copyOption(CopyOptions.LocalDevice)
+              .borderRadius(12)
+          }
           Row({ space: 12 }) {
             MetaIcon({ category: 'NameCardIcon', name: this.current.nameCardIcon, iconSize: 52 })
             Column({ space: 4 }) {
               Text(this.ncName.length > 0 ? this.ncName : `${this.current.name}的名片`)
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(Color.White)
+                .fontColor(this.ncPicture ? $r('app.color.image_foreground') : $r('app.color.text_primary'))
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
               if (this.ncDesc.length > 0) {
                 Text(this.ncDesc)
                   .fontSize(10)
-                  .fontColor(Color.White)
+                  .fontColor(this.ncPicture ? $r('app.color.image_foreground') : $r('app.color.text_secondary'))
                   .opacity(0.85)
                   .maxLines(3)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1648,6 +1664,7 @@ export struct WikiAvatarPage {
           }
           .alignItems(VerticalAlign.Bottom)
           .padding(12)
+          .backgroundColor(this.ncPicture ? $r('app.color.image_scrim_soft') : Color.Transparent)
         }
         .width('100%')
         .borderRadius(12)

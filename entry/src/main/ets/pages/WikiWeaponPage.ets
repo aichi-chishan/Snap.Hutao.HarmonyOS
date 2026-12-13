@@ -56,6 +56,7 @@ struct WikiWeaponArt {
       if (this.sources.length > 0) {
         ForEach(this.sources, (frame: WikiWeaponArtFrame) => {
           Image(frame.source).width('100%').height('100%').objectFit(ImageFit.Contain)
+            .draggable(false).copyOption(CopyOptions.LocalDevice)
             .onError(() => {
               if (this.sources[0] === frame) { this.sources = []; }
             })

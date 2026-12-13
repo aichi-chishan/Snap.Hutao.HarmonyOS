@@ -1,5 +1,6 @@
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { MetaIcon } from './MetaIcon';
+import { NameCardPictureService } from '../service/NameCardPictureService';
 
 const SKILL_SLOTS: number[] = [0, 1, 2];
 const SKILL_LETTERS: string[] = ['A', 'E', 'Q'];
@@ -46,7 +47,10 @@ export class CharacterNameCardData {
 
 @Component
 export struct CharacterNameCard {
-  @Prop data: CharacterNameCardData = new CharacterNameCardData();
+  @Prop @Watch('syncPicture') data: CharacterNameCardData = new CharacterNameCardData();
+  @State private picture: string = '';
+  private pictureRequest: number = 0;
+  private active: boolean = false;
   @Prop compact: boolean = false;
   @Prop cardHeight: number = 320;
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -54,6 +58,22 @@ export struct CharacterNameCard {
   onSkill: ((skill: CharacterNameCardSkill) => void) | undefined = undefined;
   onConstellation: ((constellation: CharacterNameCardConstellation) => void) | undefined = undefined;
   @State private measuredWidth: number = 0;
+
+  aboutToAppear(): void {
+    this.active = true;
+    this.syncPicture();
+  }
+
+  aboutToDisappear(): void { this.active = false; this.pictureRequest++; }
+
+  private async syncPicture(): Promise<void> {
+    const request: number = ++this.pictureRequest;
+    const name: string = this.data.nameCardPic;
+    if (!this.active || this.picture === name) { return; }
+    this.picture = '';
+    const resolved: string = await NameCardPictureService.resolve(name);
+    if (this.active && request === this.pictureRequest && this.data.nameCardPic === name) { this.picture = resolved; }
+  }
 
   private displayHeight(): number {
     const reserved: number = this.compact ? 20 : 44 + WIDE_SKILL_WIDTH;
@@ -306,8 +326,8 @@ export struct CharacterNameCard {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (/^[A-Za-z0-9_-]+$/.test(this.data.nameCardPic)) {
-        Image($rawfile(`icons/NameCardPic/${this.data.nameCardPic}.png`))
+      if (this.picture.length > 0 && this.picture === this.data.nameCardPic) {
+        Image($rawfile(`icons/NameCardPic/${this.picture}.png`))
           .width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false).accessibilityLevel('no')
       }
       Column().width('100%').height('100%').backgroundColor($r('app.color.image_scrim'))

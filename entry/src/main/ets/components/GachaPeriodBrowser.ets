@@ -182,7 +182,11 @@ export struct GachaPeriodBrowser {
         if (this.banner.length > 0) {
           Stack() {
             Image(this.banner).width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
-            if (this.isDark) { Column().width('100%').height('100%').backgroundColor($r('app.color.wallpaper_mask')) }
+              .copyOption(CopyOptions.LocalDevice)
+            if (this.isDark) {
+              Column().width('100%').height('100%').backgroundColor($r('app.color.wallpaper_mask'))
+                .hitTestBehavior(HitTestMode.None)
+            }
           }.width('100%').aspectRatio(1080 / 533).constraintSize({ maxHeight: 260 }).borderRadius(8).clip(true)
         }
         Text(`${this.current.version} · ${this.current.name} · ${this.current.totalCount} 抽`)
