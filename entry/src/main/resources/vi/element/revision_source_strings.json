@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "Sau khi sửa"
+    },
+    {
+      "name": "revision_before",
+      "value": "Trước khi sửa"
+    },
+    {
+      "name": "revision_context",
+      "value": "Khác biệt trong ngữ cảnh"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "Tệp trống"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Xem toàn bộ văn bản"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "Tệp quá lớn hoặc không được hỗ trợ. Hãy xem trên GitHub."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Đoạn thay đổi"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Không thể tải tệp. Hãy thử lại."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Không thể xác minh mọi khác biệt. Hãy xem riêng từng phiên bản."
+    }
+  ]
+}

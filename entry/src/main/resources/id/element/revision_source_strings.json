@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "Sesudah"
+    },
+    {
+      "name": "revision_before",
+      "value": "Sebelum"
+    },
+    {
+      "name": "revision_context",
+      "value": "Perubahan dalam konteks"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "Berkas kosong"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Lihat teks lengkap"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "Berkas terlalu besar atau tidak didukung. Buka di GitHub."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Cuplikan perubahan"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Gagal memuat isi berkas. Coba lagi."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Perbedaan lengkap tidak dapat diverifikasi. Lihat tiap versi secara terpisah."
+    }
+  ]
+}

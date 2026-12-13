@@ -2,7 +2,8 @@ import { AppUpdatePolicy } from './AppUpdate';
 
 export enum RevisionMode { Compare, Build, Release, SincePrevious, Previous }
 export enum RevisionMessage {
-  None, Missing, Cancelled, Unavailable, Invalid, RangeChanged, Diverged, Behind, Identical, Limit, OpenFailed, RateLimited
+  None, Missing, Cancelled, Unavailable, Invalid, RangeChanged, Diverged, Behind, Identical, Limit, OpenFailed, RateLimited,
+  NoText, TextFailed
 }
 export enum RevisionStage { Commits, Files, Patch }
 
@@ -39,12 +40,13 @@ export class RevisionCommitPage {
 }
 
 export class RevisionFilePage {
+  parentSha: string = '';
   rows: RevisionFile[] = [];
   more: boolean = false;
   clipped: boolean = false;
 }
 
-/** Paths and patch text are display data only. Links are reconstructed from the fixed project and checked refs. */
+/** Links are reconstructed from the fixed project, checked refs and individually encoded path segments. */
 export class RevisionHistory {
   static readonly API: string = `https://api.github.com/repos/${AppUpdatePolicy.REPOSITORY}`;
   static readonly WEB: string = `https://github.com/${AppUpdatePolicy.REPOSITORY}`;
@@ -54,6 +56,7 @@ export class RevisionHistory {
   static readonly MAX_PAGES: number = 30;
   static readonly MAX_PATCH: number = 256 * 1024;
   static readonly PATCH_BUDGET: number = 1024 * 1024;
+  static readonly MAX_SOURCE_BYTES: number = 256 * 1024;
 
   static sha(value: string): boolean { return /^[a-f0-9]{40}$/.test(value); }
   static ref(value: string): boolean {
@@ -73,6 +76,15 @@ export class RevisionHistory {
   static filesUrl(sha: string, page: number): string {
     return RevisionHistory.sha(sha) && RevisionHistory.page(page)
       ? `${RevisionHistory.API}/commits/${sha}?per_page=${RevisionHistory.FILE_PAGE_SIZE}&page=${page}` : '';
+  }
+
+  static contentUrl(sha: string, path: string): string {
+    if (!RevisionHistory.sha(sha)) { return ''; }
+    try {
+      const encoded: string = RevisionHistory.filePath(path).split('/')
+        .map((part: string): string => encodeURIComponent(part)).join('/');
+      return `${RevisionHistory.API}/contents/${encoded}?ref=${sha}`;
+    } catch (_) { return ''; }
   }
 
   static webUrl(head: string, base: string, sha: string): string {
@@ -157,6 +169,14 @@ export class RevisionHistory {
     const rows: Object = response['files'];
     if (RevisionHistory.identity(response['sha']) !== sha || !Array.isArray(rows) || rows.length > RevisionHistory.FILE_PAGE_SIZE) {
       throw new Error('Unexpected file list');
+    }
+    const parents: Object = response['parents'];
+    if (parents !== undefined) {
+      if (!Array.isArray(parents)) { throw new Error('Invalid parents'); }
+      if (parents.length > 0) {
+        result.parentSha = RevisionHistory.identity(RevisionHistory.record((parents as Object[])[0])['sha']);
+        if (result.parentSha === sha) { throw new Error('Invalid parent commit'); }
+      }
     }
     for (const value of rows as Object[]) {
       const row: Record<string, Object> = RevisionHistory.record(value);

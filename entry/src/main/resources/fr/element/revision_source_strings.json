@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "Après"
+    },
+    {
+      "name": "revision_before",
+      "value": "Avant"
+    },
+    {
+      "name": "revision_context",
+      "value": "Différences en contexte"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "Fichier vide"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Voir le texte intégral"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "Fichier trop volumineux ou incompatible. Consultez-le sur GitHub."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Extrait des modifications"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Impossible de charger le contenu du fichier. Réessayez."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Comparaison complète non vérifiable. Consultez les versions séparément."
+    }
+  ]
+}

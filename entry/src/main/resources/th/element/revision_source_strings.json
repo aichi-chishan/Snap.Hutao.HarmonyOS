@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "หลังแก้ไข"
+    },
+    {
+      "name": "revision_before",
+      "value": "ก่อนแก้ไข"
+    },
+    {
+      "name": "revision_context",
+      "value": "เปรียบเทียบพร้อมบริบท"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "ไฟล์ว่าง"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "ดูข้อความทั้งหมด"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "ไฟล์ใหญ่เกินไปหรือไม่รองรับ โปรดดูใน GitHub"
+    },
+    {
+      "name": "revision_patch",
+      "value": "ส่วนที่เปลี่ยนแปลง"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "โหลดไฟล์ไม่ได้ โปรดลองอีกครั้ง"
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "ยืนยันความแตกต่างทั้งหมดไม่ได้ โปรดดูแต่ละเวอร์ชันแยกกัน"
+    }
+  ]
+}

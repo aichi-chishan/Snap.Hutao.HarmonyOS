@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppButtonModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { RevisionView } from '../model/RevisionText';
 import { RevisionCommit, RevisionFolderItem, RevisionMessage, RevisionMode, RevisionStage } from '../model/RevisionHistory';
 import { RevisionCommitRow, RevisionPathRow, RevisionPatchLine } from './RevisionRows';
 import { RevisionHistoryViewModel } from '../viewmodel/RevisionHistoryViewModel';
@@ -17,6 +18,7 @@ export struct RevisionHistoryPanel {
   private display: number = 0;
   private commits: SimpleDataSource<RevisionCommit> = new SimpleDataSource<RevisionCommit>([]);
   private entries: SimpleDataSource<RevisionFolderItem> = new SimpleDataSource<RevisionFolderItem>([]);
+  private lineScroller: Scroller = new Scroller();
   private lines: SimpleDataSource<string> = new SimpleDataSource<string>([]);
 
   aboutToAppear(): void { this.attached = true; this.loadTag(); }
@@ -27,10 +29,15 @@ export struct RevisionHistoryPanel {
   }
 
   private refreshSources(): void {
-    this.commits.notifyDataReload(this.vm.commits);
-    this.entries.notifyDataReload(this.vm.entries);
-    const patch: string = this.vm.file?.patch ?? '';
-    this.lines.notifyDataReload(patch.length > 0 ? patch.split('\n', 5001) : []);
+    if (this.commits.getItems() !== this.vm.commits) { this.commits.notifyDataReload(this.vm.commits); }
+    if (this.entries.getItems() !== this.vm.entries) { this.entries.notifyDataReload(this.vm.entries); }
+    if (this.lines.getItems() !== this.vm.lines) {
+      const mounted: boolean = this.lines.totalCount() > 0 && this.vm.lines.length > 0;
+      this.lines.notifyDataReload(this.vm.lines);
+      if (mounted) {
+        try { this.lineScroller.scrollToIndex(0, false, ScrollAlign.START); } catch (_) {}
+      }
+    }
   }
 
   private async sync(pending: Promise<void>): Promise<void> {
@@ -86,6 +93,8 @@ export struct RevisionHistoryPanel {
 
   private statusLabel(code: RevisionMessage): ResourceStr {
     switch (code) {
+      case RevisionMessage.NoText: return $r('app.string.revision_no_text');
+      case RevisionMessage.TextFailed: return $r('app.string.revision_text_failed');
       case RevisionMessage.Missing: return $r('app.string.revision_unavailable');
       case RevisionMessage.Cancelled: return $r('app.string.ui_update_cancelled');
       case RevisionMessage.Unavailable: return $r('app.string.revision_load_failed');
@@ -161,6 +170,53 @@ export struct RevisionHistoryPanel {
     }.width('100%').layoutWeight(1).cachedCount(4)
   }
 
+  private viewTitle(view: RevisionView): Resource {
+    if (view === RevisionView.Before) { return $r('app.string.revision_before'); }
+    if (view === RevisionView.After) { return $r('app.string.revision_after'); }
+    if (view === RevisionView.Context) { return $r('app.string.revision_context'); }
+    return $r('app.string.revision_patch');
+  }
+
+  private views(): SelectOption[] {
+    const views: RevisionView[] = this.vm.source?.views ?? [];
+    return views.map((view: RevisionView): SelectOption => {
+      const option: SelectOption = { value: this.viewTitle(view) };
+      return option;
+    });
+  }
+
+  private selectView(index: number): void {
+    const views: RevisionView[] = this.vm.source?.views ?? [];
+    if (!Number.isInteger(index) || index < 0 || index >= views.length || views[index] === this.vm.view) { return; }
+    this.vm.changeView(views[index]);
+    this.refreshSources();
+  }
+
+  @Builder
+  textToolbar() {
+    if (this.vm.source !== undefined) {
+      Select(this.views())
+        .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .selected(this.vm.source.views.indexOf(this.vm.view)).value(this.viewTitle(this.vm.view))
+        .width('100%').height(44).hoverEffect(HoverEffect.Highlight)
+        .onSelect((index: number): void => this.selectView(index))
+      if (this.vm.source.views.includes(RevisionView.Before) && this.vm.source.views.includes(RevisionView.After) &&
+        !this.vm.source.views.includes(RevisionView.Context)) {
+        Text($r('app.string.revision_unaligned')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }
+    } else if (this.vm.canReadText()) {
+      if (this.vm.textMessage !== RevisionMessage.NoText) {
+        Button($r('app.string.revision_load_text'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).enabled(!this.vm.busy && !this.vm.opening)
+          .onClick((): void => { this.sync(this.vm.loadText()); })
+      }
+      if (this.vm.textMessage !== RevisionMessage.None) {
+        Text(this.statusLabel(this.vm.textMessage)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      }
+    }
+  }
+
   @Builder
   patch() {
     Column({ space: 8 }) {
@@ -171,14 +227,18 @@ export struct RevisionHistoryPanel {
           Text($r('app.string.revision_previous', this.vm.file.previous))
             .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
         }
-        if (this.vm.file.patch.length > 0) {
-          List() {
+        this.textToolbar()
+        if (this.vm.lines.length > 0) {
+          List({ scroller: this.lineScroller }) {
             LazyForEach(this.lines, (line: string, index: number) => {
               ListItem() {
-                RevisionPatchLine({ line: line, limited: index === 5000 })
+                RevisionPatchLine({ line: line, view: this.vm.view,
+                  limited: this.vm.view === RevisionView.Patch && index === 5000 })
               }
-            }, (_line: string, index: number): string => `${this.vm.selected?.sha}:${this.vm.file?.path}:${index}`)
+            }, (_line: string, index: number): string => `${this.vm.selected?.sha}:${this.vm.file?.path}:${this.vm.view}:${index}`)
           }.width('100%').layoutWeight(1).cachedCount(10)
+        } else if (this.vm.view !== RevisionView.Patch) {
+          Text($r('app.string.revision_empty_file')).fontSize(14).fontColor($r('app.color.text_secondary'))
         } else {
           Text(this.vm.file.clipped ? $r('app.string.revision_limit') : $r('app.string.revision_no_diff'))
             .fontSize(14).fontColor($r('app.color.text_secondary'))

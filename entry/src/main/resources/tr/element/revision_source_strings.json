@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "Sonra"
+    },
+    {
+      "name": "revision_before",
+      "value": "Önce"
+    },
+    {
+      "name": "revision_context",
+      "value": "Bağlamlı farklar"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "Boş dosya"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Tam metni göster"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "Dosya çok büyük veya desteklenmiyor. GitHub'da görüntüleyin."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Değişiklikler"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Dosya yüklenemedi. Tekrar deneyin."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Farkların tamamı doğrulanamadı. Sürümleri ayrı ayrı görüntüleyin."
+    }
+  ]
+}

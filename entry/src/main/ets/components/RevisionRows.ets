@@ -1,4 +1,5 @@
 import { RevisionCommit, RevisionFile, RevisionFolderItem } from '../model/RevisionHistory';
+import { RevisionView } from '../model/RevisionText';
 
 @Reusable
 @Component
@@ -70,13 +71,16 @@ export struct RevisionPathRow {
 export struct RevisionPatchLine {
   @Prop line: string = '';
   @Prop limited: boolean = false;
+  @Prop view: RevisionView = RevisionView.Patch;
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.line = params['line'] as string;
     this.limited = params['limited'] === true;
+    this.view = params['view'] as RevisionView;
   }
 
   private color(line: string): Resource {
+    if (this.view === RevisionView.Before || this.view === RevisionView.After) { return $r('app.color.text_primary'); }
     if (line.startsWith('+')) { return $r('app.color.success'); }
     if (line.startsWith('-')) { return $r('app.color.danger'); }
     if (line.startsWith('@@')) { return $r('app.color.app_primary_text'); }
@@ -85,7 +89,7 @@ export struct RevisionPatchLine {
 
   build() {
     Text(this.limited ? $r('app.string.revision_limit') :
-      (this.line.length > 2048 ? this.line.slice(0, 2048) + '…' : this.line || ' '))
+      (this.view === RevisionView.Patch && this.line.length > 2048 ? this.line.slice(0, 2048) + '…' : this.line || ' '))
       .fontSize(12).fontFamily('monospace').fontColor(this.color(this.line))
       .width('100%').padding({ left: 5, right: 5, top: 2, bottom: 2 })
       .copyOption(CopyOptions.LocalDevice)

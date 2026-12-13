@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "Nachher"
+    },
+    {
+      "name": "revision_before",
+      "value": "Vorher"
+    },
+    {
+      "name": "revision_context",
+      "value": "Änderungen im Kontext"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "Leere Datei"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Volltext anzeigen"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "Datei zu groß oder nicht unterstützt. Auf GitHub ansehen."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Änderungsausschnitt"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Dateiinhalt konnte nicht geladen werden. Erneut versuchen."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Vollständiger Vergleich nicht möglich. Versionen einzeln ansehen."
+    }
+  ]
+}

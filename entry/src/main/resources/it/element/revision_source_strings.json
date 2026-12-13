@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "Dopo"
+    },
+    {
+      "name": "revision_before",
+      "value": "Prima"
+    },
+    {
+      "name": "revision_context",
+      "value": "Differenze nel contesto"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "File vuoto"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Mostra testo completo"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "File troppo grande o non supportato. Aprilo su GitHub."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Modifiche"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Impossibile caricare il file. Riprova."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Confronto completo non verificabile. Visualizza le versioni separatamente."
+    }
+  ]
+}

@@ -2,7 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { AppUpdatePolicy } from '../model/AppUpdate';
 import { RevisionCommit, RevisionCommitPage, RevisionFile, RevisionFilePage, RevisionFolderItem,
   RevisionHistory, RevisionMessage, RevisionMode, RevisionStage } from '../model/RevisionHistory';
-import { RevisionHistoryRequest, RevisionHistoryService } from '../service/RevisionHistoryService';
+import { RevisionText, RevisionView } from '../model/RevisionText';
+import { RevisionHistoryRequest, RevisionHistoryService, RevisionTextRequest } from '../service/RevisionHistoryService';
 
 @Observed
 export class RevisionHistoryViewModel {
@@ -15,6 +16,13 @@ export class RevisionHistoryViewModel {
   entries: RevisionFolderItem[] = [];
   selected: RevisionCommit | undefined = undefined;
   file: RevisionFile | undefined = undefined;
+  source: RevisionText | undefined = undefined;
+  view: RevisionView = RevisionView.Patch;
+  lines: string[] = [];
+  textMessage: RevisionMessage = RevisionMessage.None;
+  private parentSha: string = '';
+  private patchRows: string[] = [];
+  private textRequest: RevisionTextRequest | undefined = undefined;
   directory: string = '';
   busy: boolean = false;
   opening: boolean = false;
@@ -74,7 +82,11 @@ export class RevisionHistoryViewModel {
     this.sequence++;
     this.request?.cancel();
     this.request = undefined;
-    if (this.busy && this.attached) { this.message = RevisionMessage.Cancelled; }
+    if (this.textRequest !== undefined) {
+      this.textRequest.cancel();
+      this.textRequest = undefined;
+      if (this.attached) { this.textMessage = RevisionMessage.Cancelled; }
+    } else if (this.busy && this.attached) { this.message = RevisionMessage.Cancelled; }
     this.busy = false;
     this.opening = false;
   }
@@ -123,6 +135,7 @@ export class RevisionHistoryViewModel {
     this.cancel();
     this.stage = RevisionStage.Files;
     this.selected = commit;
+    this.parentSha = '';
     this.files = [];
     this.directory = '';
     this.entries = [];
@@ -137,7 +150,8 @@ export class RevisionHistoryViewModel {
   private returnToCommits(): void {
     this.stage = RevisionStage.Commits;
     this.selected = undefined;
-    this.file = undefined;
+    this.resetFile();
+    this.parentSha = '';
     this.files = [];
     this.entries = [];
     this.directory = '';
@@ -196,6 +210,11 @@ export class RevisionHistoryViewModel {
   }
 
   private appendFiles(result: RevisionFilePage): void {
+    if (this.nextFilePage > 1 && this.parentSha !== result.parentSha) {
+      this.message = RevisionMessage.RangeChanged;
+      return;
+    }
+    this.parentSha = result.parentSha;
     const seen: Set<string> = new Set<string>(this.files.map((f: RevisionFile): string => f.path));
     const unique: RevisionFile[] = [];
     for (const file of result.rows) {
@@ -211,15 +230,62 @@ export class RevisionHistoryViewModel {
     if (result.clipped || (result.more && !this.more)) { this.notice = RevisionMessage.Limit; }
   }
 
+  canReadText(): boolean {
+    return this.file !== undefined && RevisionText.supported(this.file, this.parentSha);
+  }
+
+  private resetFile(): void {
+    this.file = undefined;
+    this.source = undefined;
+    this.textMessage = RevisionMessage.None;
+    this.view = RevisionView.Patch;
+    this.patchRows = [];
+    this.lines = this.patchRows;
+  }
+
+  changeView(view: RevisionView): void {
+    if (!this.attached || this.source === undefined || !this.source.views.includes(view)) { return; }
+    this.view = view;
+    if (view === RevisionView.Context) { this.lines = this.source.context; }
+    else if (view === RevisionView.Before) { this.lines = this.source.before; }
+    else if (view === RevisionView.After) { this.lines = this.source.after; }
+    else { this.lines = this.patchRows; }
+  }
+
+  async loadText(): Promise<void> {
+    if (!this.attached || this.busy || this.opening || this.stage !== RevisionStage.Patch ||
+      this.file === undefined || this.selected === undefined || this.source !== undefined || !this.canReadText()) { return; }
+    const sequence: number = ++this.sequence;
+    const request: RevisionTextRequest = new RevisionTextRequest();
+    this.textRequest = request;
+    this.textMessage = RevisionMessage.None;
+    this.busy = true;
+    try {
+      const source: RevisionText | undefined = await request.load(this.selected.sha, this.parentSha, this.file);
+      if (!this.current(sequence)) { return; }
+      if (source === undefined) { this.textMessage = request.message; return; }
+      this.source = source;
+      this.changeView(source.views[1]);
+    } catch (_) {
+      if (this.current(sequence)) { this.textMessage = RevisionMessage.TextFailed; }
+    } finally {
+      if (this.current(sequence)) { this.textRequest = undefined; this.busy = false; }
+    }
+  }
+
   enter(path: string): void {
-    if (!this.attached || this.busy || this.stage === RevisionStage.Commits) { return; }
+    if (!this.attached || this.opening || (this.busy && this.textRequest === undefined) ||
+      this.stage === RevisionStage.Commits) { return; }
     const entry: RevisionFolderItem | undefined = this.entries.find((row: RevisionFolderItem): boolean => row.path === path);
-    if (entry === undefined) { return; }
+    if (entry === undefined || this.file?.path === path) { return; }
+    this.cancel();
+    this.resetFile();
     if (entry.file !== undefined) {
       this.file = entry.file;
+      this.patchRows = entry.file.patch ? entry.file.patch.split('\n', 5001) : [];
+      this.lines = this.patchRows;
       this.stage = RevisionStage.Patch;
     } else {
-      this.file = undefined;
       this.stage = RevisionStage.Files;
       this.directory = entry.path;
       this.entries = RevisionHistory.children(this.files, this.directory);
@@ -231,7 +297,7 @@ export class RevisionHistoryViewModel {
     this.cancel();
     this.message = RevisionMessage.None;
     if (this.stage === RevisionStage.Patch) {
-      this.file = undefined;
+      this.resetFile();
       this.stage = RevisionStage.Files;
     } else if (this.directory.length > 0) {
       const parent: string = this.directory.slice(0, -1);

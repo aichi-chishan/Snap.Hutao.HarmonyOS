@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "После"
+    },
+    {
+      "name": "revision_before",
+      "value": "До"
+    },
+    {
+      "name": "revision_context",
+      "value": "Изменения в контексте"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "Пустой файл"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "Показать полный текст"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "Файл слишком большой или неподдерживаемого формата. Откройте его на GitHub."
+    },
+    {
+      "name": "revision_patch",
+      "value": "Фрагмент изменений"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "Не удалось загрузить файл. Повторите попытку."
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "Не удалось проверить все изменения. Посмотрите версии по отдельности."
+    }
+  ]
+}

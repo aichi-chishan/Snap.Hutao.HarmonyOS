@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "修改後"
+    },
+    {
+      "name": "revision_before",
+      "value": "修改前"
+    },
+    {
+      "name": "revision_context",
+      "value": "含上下文的差異"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "空白檔案"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "檢視完整文字"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "檔案過大或格式不支援，可在 GitHub 檢視"
+    },
+    {
+      "name": "revision_patch",
+      "value": "變更片段"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "無法載入檔案內容，請重試"
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "無法核對完整差異，可分別檢視修改前後的檔案"
+    }
+  ]
+}

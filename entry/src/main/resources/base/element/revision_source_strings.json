@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "修改后"
+    },
+    {
+      "name": "revision_before",
+      "value": "修改前"
+    },
+    {
+      "name": "revision_context",
+      "value": "含上下文的差异"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "空文件"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "查看完整文本"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "文件过大或格式不支持，可在 GitHub 查看"
+    },
+    {
+      "name": "revision_patch",
+      "value": "变更片段"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "无法加载文件内容，请重试"
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "无法核对完整差异，可分别查看修改前后的文件"
+    }
+  ]
+}

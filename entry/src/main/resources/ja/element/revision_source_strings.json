@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "revision_after",
+      "value": "変更後"
+    },
+    {
+      "name": "revision_before",
+      "value": "変更前"
+    },
+    {
+      "name": "revision_context",
+      "value": "全文の差分"
+    },
+    {
+      "name": "revision_empty_file",
+      "value": "空のファイル"
+    },
+    {
+      "name": "revision_load_text",
+      "value": "全文を表示"
+    },
+    {
+      "name": "revision_no_text",
+      "value": "サイズまたは形式が非対応です。GitHub でご確認ください。"
+    },
+    {
+      "name": "revision_patch",
+      "value": "変更箇所"
+    },
+    {
+      "name": "revision_text_failed",
+      "value": "ファイルを読み込めませんでした。再試行してください。"
+    },
+    {
+      "name": "revision_unaligned",
+      "value": "差分を検証できません。変更前と変更後を個別に確認できます。"
+    }
+  ]
+}

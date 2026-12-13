@@ -19,7 +19,11 @@ function harness(){
     if(!state.revision)throw Error('no stamp');
     return new TextEncoder().encode(state.revision);
   }})}},
-  '@kit.NetworkKit':{http:{RequestMethod:{GET:'GET'},HttpDataType:{STRING:'STRING'},createHttp:()=>{
+  '@kit.ArkTS':{util:{TextDecoder:{create:(encoding,options)=>{
+   assert.equal(encoding,'utf-8');assert.equal(options.fatal,true);
+   const decoder=new TextDecoder(encoding,options);return {decodeToString:value=>decoder.decode(value)};
+  }}}},
+  '@kit.NetworkKit':{http:{RequestMethod:{GET:'GET'},HttpDataType:{STRING:'STRING',ARRAY_BUFFER:'ARRAY_BUFFER'},createHttp:()=>{
    const handle={destroyed:0,destroy(){this.destroyed++;},async request(url,options){state.requests.push({url,options,handle});const next=state.queue.shift();if(next instanceof Error)throw next;if(next?.promise)return next.promise;return next||{responseCode:200,result:'[]'};}};return handle;
   }}},
   '@kit.AbilityKit':{bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},getBundleInfoForSelfSync:()=>{state.reads++;return state.client;}}},
@@ -34,7 +38,7 @@ function harness(){
   let source=read(name);if(name==='pages/UpdatePage')source=source.slice(0,source.indexOf('  @Builder'))+'}';source=source.replace('export struct UpdatePage','export class UpdatePage');
   const out=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true}});assert.equal(out.diagnostics.length,0,name);
   const module={exports:{}};vm.runInNewContext(`(function(require,module,exports){${out.outputText}\n})`,{
-   Observed:v=>v,Entry:v=>v,Component:v=>v,Prop:()=>{},State:()=>{},StorageProp:()=>()=>{},
+   ArrayBuffer,Observed:v=>v,Entry:v=>v,Component:v=>v,Prop:()=>{},State:()=>{},StorageProp:()=>()=>{},
    AppStorage:{setOrCreate:(key,value)=>state.appStorage.set(key,value)},
    setTimeout:(callback,delay)=>{state.timer={callback,delay};return 1;},clearTimeout:()=>{state.timer=undefined;}
   })(id=>load(id.startsWith('@')?id:path.posix.normalize(path.posix.join(path.posix.dirname(name),id))),module,module.exports);cache.set(name,module.exports);return module.exports;
@@ -49,7 +53,7 @@ const compare=(h,rows,channel=h.UpdateChannel.Stable)=>h.AppUpdatePolicy.evaluat
 function strictTypes() {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-update-types-'));
  const names=['model/AppUpdate','service/AppUpdateService','viewmodel/UpdateViewModel',
-   'model/RevisionHistory','service/RevisionHistoryService','viewmodel/RevisionHistoryViewModel'];
+   'model/RevisionHistory','model/RevisionText','service/RevisionHistoryService','viewmodel/RevisionHistoryViewModel'];
  for(const name of names){const filename=path.join(dir,name+'.ts');fs.mkdirSync(path.dirname(filename),{recursive:true});fs.writeFileSync(filename,read(name));}
  const prefs=path.join(dir,'data/prefs/PreferencesStore.ts');fs.mkdirSync(path.dirname(prefs),{recursive:true});
  fs.writeFileSync(prefs,'export class PreferencesStore {static getString(key:string,fallback:string):string{return fallback;}static setString(key:string,value:string):void{}}');
@@ -59,7 +63,8 @@ function strictTypes() {
  declare const AppStorage:{setOrCreate<T>(key:string,value:T):void};
  declare module '@kit.AbilityKit' {export namespace common {interface UIAbilityContext {openLink(url:string):Promise<void>}};export namespace bundleManager {interface BundleInfo {name:string;versionName:string;versionCode:number};enum BundleFlag {GET_BUNDLE_INFO_DEFAULT};function getBundleInfoForSelfSync(flag:BundleFlag):BundleInfo}}
  declare module '@kit.BasicServicesKit' {export const deviceInfo:{sdkApiVersion:number};}
- declare module '@kit.NetworkKit' {export namespace http {interface HttpResponse {responseCode:number;result:string|Object|ArrayBuffer};interface HttpRequest {destroy():void;request(url:string,options:{method:RequestMethod;header:Record<string,string>;connectTimeout:number;readTimeout:number;expectDataType:HttpDataType;maxLimit:number;maxRedirects:number;usingCache:boolean}):Promise<HttpResponse>};enum RequestMethod {GET};enum HttpDataType {STRING};function createHttp():HttpRequest;}}`);
+ declare module '@kit.ArkTS' {export namespace util {class TextDecoder {static create(encoding:string,options:{fatal:boolean}):TextDecoder;decodeToString(value:Uint8Array):string;}}}
+ declare module '@kit.NetworkKit' {export namespace http {interface HttpResponse {responseCode:number;result:string|Object|ArrayBuffer};interface HttpRequest {destroy():void;request(url:string,options:{method:RequestMethod;header:Record<string,string>;connectTimeout:number;readTimeout:number;expectDataType:HttpDataType;maxLimit:number;maxRedirects:number;usingCache:boolean}):Promise<HttpResponse>};enum RequestMethod {GET};enum HttpDataType {STRING, ARRAY_BUFFER};function createHttp():HttpRequest;}}`);
  const program=ts.createProgram([...names.map(name=>path.join(dir,name+'.ts')),path.join(dir,'globals.d.ts')],{strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true,skipLibCheck:true});
  const errors=ts.getPreEmitDiagnostics(program).filter(d=>d.category===ts.DiagnosticCategory.Error);
  assert.equal(errors.length,0,ts.formatDiagnosticsWithColorAndContext(errors,{getCurrentDirectory:()=>dir,getCanonicalFileName:x=>x,getNewLine:()=> '\n'}));
@@ -78,7 +83,7 @@ function strictTypes() {
    const out=ts.transpileModule(plain,{reportDiagnostics:true,compilerOptions:{
      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
    assert.equal(out.diagnostics.length,0);
-   const rows={};vm.runInNewContext(out.outputText,{exports:rows,Prop(){},require:()=>h.load('model/RevisionHistory'),$r:key=>key});
+   const rows={};vm.runInNewContext(out.outputText,{exports:rows,Prop(){},require:id=>h.load('model/'+id.split('/').at(-1)),$r:key=>key});
    const commit=new rows.RevisionCommitRow(),entry=new rows.RevisionPathRow(),line=new rows.RevisionPatchLine();
    const chosen=[];const wrong=()=>assert.fail('retained a previous handler');
    commit.aboutToReuse({commit:{sha:'old'},onChoose:wrong});
@@ -86,8 +91,10 @@ function strictTypes() {
    commit.aboutToReuse({commit:{sha:digest(22)},onChoose:value=>chosen.push(value)});
    entry.aboutToReuse({entry:{path:'src/next.ets'},onChoose:value=>chosen.push(value)});
    commit.choose();entry.choose();assert.deepEqual(chosen,[digest(22),'src/next.ets']);
-   line.aboutToReuse({line:'+added',limited:true});assert.equal(line.limited,true);
-   line.aboutToReuse({line:'-removed',limited:false});assert.equal(line.limited,false);
+   const {RevisionView:View}=h.load('model/RevisionText');
+   line.aboutToReuse({line:'+literal',view:View.Before,limited:false});assert.equal(line.color(line.line),'app.color.text_primary');
+   line.aboutToReuse({line:'+added',view:View.Context,limited:true});assert.equal(line.limited,true);
+   line.aboutToReuse({line:'-removed',view:View.Patch,limited:false});assert.equal(line.limited,false);
    assert.equal(line.color(line.line),'app.color.danger');assert.equal(line.color('@@'),'app.color.app_primary_text');
    assert.equal((source.match(/\.onClick\(\(\): void => this\.choose\(\)\)/g)||[]).length,2);
  });
@@ -173,6 +180,129 @@ function strictTypes() {
    page.aboutToAppear();page.onPageHide();h.state.buildGate.resolve();await flush();
    assert.equal(page.vm.build,'');assert.equal(h.state.requests.length,0);
    page.onPageShow();await flush();assert.equal(page.vm.build,digest(42));assert.equal(h.state.prefs.size,0);
+ });
+ const raw=text=>({responseCode:200,result:new TextEncoder().encode(text).buffer});
+ async function openFiles(h,files,parents=[{sha:digest(80)}]){
+   const v=revisions(h);
+   h.state.queue.push(response([gitCommit(81)]),response({sha:digest(81),parents,files}));
+   await v.activate('v2.0.1.0');await v.selectCommit(digest(81));return v;
+ }
+ await test('full text is explicitly requested at the first parent and selected SHA, with escaped rename paths and no response links',async()=>{
+   const h=harness(),{RevisionHistory:R}=h.load('model/RevisionHistory');
+   const {RevisionView:View}=h.load('model/RevisionText');
+   const file=gitFile('a b#%?.ets',{status:'renamed',previous_filename:'src/示例.ets',
+     patch:'@@ -2 +2 @@ title\n-old\n+new\n@@ -5,0 +6 @@\n+extra',raw_url:'https://outside.invalid'});
+   const v=await openFiles(h,[file],[{sha:digest(80)},{sha:digest(79)}]);
+   v.enter(file.filename);assert.equal(v.canReadText(),true);assert.equal(h.state.requests.length,2);
+   assert.deepEqual(Array.from(v.lines),file.patch.split('\n'));
+   h.state.queue.push(raw('first\r\nold\r\na\r\nb\r\nc\r\nend\r\n'),raw('first\nnew\na\nb\nc\nextra\nend\n'));
+   await Promise.all([v.loadText(),v.loadText()]);
+   assert.equal(h.state.requests.length,4);assert.equal(v.view,View.Context);
+   assert.deepEqual(Array.from(v.lines),[' first','-old','+new',' a',' b',' c','+extra',' end']);
+   assert.equal(h.state.requests[2].url,R.API+'/contents/src/%E7%A4%BA%E4%BE%8B.ets?ref='+digest(80));
+   assert.equal(h.state.requests[3].url,R.API+'/contents/a%20b%23%25%3F.ets?ref='+digest(81));
+   for(const {options,handle} of h.state.requests.slice(2)){
+     assert.equal(options.expectDataType,'ARRAY_BUFFER');assert.equal(options.maxLimit,262144);
+     assert.equal(options.header.Accept,'application/vnd.github.raw+json');assert.equal(options.maxRedirects,0);
+     assert.equal(options.usingCache,false);assert.equal(handle.destroyed,1);
+     assert.equal(Object.keys(options.header).some(k=>/cookie|auth/i.test(k)),false);
+   }
+   for(const bad of ['','./a','../a','foo/..','/a','a//b','a\\b','foo\nbar','a\u202e','\ud800']){
+     assert.equal(R.contentUrl(digest(81),bad),'');
+   }
+   assert.equal(R.contentUrl('main','README.md'),'');assert.equal(R.contentUrl('v2.0.1.0','README.md'),'');
+   v.changeView(View.Before);assert.deepEqual(Array.from(v.lines),['first','old','a','b','c','end']);
+   v.changeView(View.After);assert.equal(v.lines[1],'new');
+   v.changeView(View.Patch);assert.equal(v.lines[0],'@@ -2 +2 @@ title');
+   await v.loadText();assert.equal(h.state.requests.length,4);
+   v.back();assert.equal(v.source,undefined);assert.equal(v.lines.length,0);assert.equal(v.file,undefined);
+ });
+ await test('unified expansion rejects inconsistent hunks and never invents unchanged context',()=>{
+   const h=harness(),{RevisionText:T,RevisionView:V}=h.load('model/RevisionText');
+   const merge=(patch,left=['a','b','c'],right=['a','d','c'])=>T.from(gitFile('a',{patch}),left,right);
+   const good='@@ -1,3 +1,3 @@\n a\n-b\n+d\n c';
+   assert.deepEqual(Array.from(merge(good).context),[' a','-b','+d',' c']);
+   for(const bad of [good.replace('-b','-x'),good.replace('+d','+z'),good.replace(' a',' e'),good.slice(0,-3),
+     '@@ -1 +2 @@\n-b\n+d','@@ -2 +2 @@\n-b\n+d\n@@ -2 +2 @@\n-b\n+d',
+     '@@ -2 +2 @@\n-b\n+d\n+extra','@@ -8 +2 @@\n-b\n+d','@@ -2 +2 @@\n-b\n+d\nnot a marker',
+     '@@ -1,3 +1,300 @@\n a\n-b\n+d\n c','@@ invalid','']){
+     const result=merge(bad);assert.equal(result.views.includes(V.Context),false,bad);
+     assert.deepEqual(Array.from(result.after),['a','d','c']);
+   }
+   assert.equal(merge('@@ -2 +2 @@\n-b\n+d',['a','b','c'],['a','d','extra']).context.length,0);
+   assert.deepEqual(Array.from(merge('@@ -1 +0,0 @@\n-x',['x','y'],['y']).context),['-x',' y']);
+   assert.deepEqual(Array.from(merge('@@ -0,0 +1 @@\n+x',['y'],['x','y']).context),['+x',' y']);
+   const marker='\\ No newline at end of file';
+   assert.deepEqual(Array.from(merge('@@ -1 +1 @@\n-x\n'+marker+'\n+y',['x'],['y']).context),['-x',marker,'+y']);
+   const lines=Array.from({length:12000},(_,i)=>String(i));
+   const after=lines.slice();after[6000]='new';
+   const large=merge('@@ -6001 +6001 @@\n-6000\n+new',lines,after);
+   assert.equal(large.context.length,12001);assert.equal(large.context.at(-1),' 11999');
+   assert.equal(T.parse(lines.join('\n')+'\n').length,12000);
+   assert.equal(T.parse('\n'.repeat(12001)),undefined);assert.equal(T.parse('a'.repeat(8193)),undefined);
+ });
+ await test('one-sided changes, empty files, unsupported patches and strict byte and UTF-8 bounds',async()=>{
+   const h=harness(),{RevisionHistory:R,RevisionMessage:Msg}=h.load('model/RevisionHistory');
+   const {RevisionView:View}=h.load('model/RevisionText');
+   const v=await openFiles(h,[gitFile('first',{status:'added'}),gitFile('gone',{status:'removed'}),
+     gitFile('binary',{patch:undefined}),gitFile('rename',{status:'renamed'}),gitFile('unknown',{status:'other'})]);
+   v.enter('first');h.state.queue.push(raw(''));await v.loadText();
+   assert.equal(v.view,View.After);assert.equal(v.lines.length,0);assert.equal(h.state.requests.length,3);
+   assert.ok(h.state.requests.at(-1).url.endsWith('/contents/first?ref='+digest(81)));
+   assert.deepEqual(Array.from(v.source.views),[View.Patch,View.After]);
+   v.enter('gone');h.state.queue.push(raw('old'));await v.loadText();
+   assert.equal(v.view,View.Before);assert.equal(v.lines[0],'old');assert.equal(h.state.requests.length,4);
+   assert.ok(h.state.requests.at(-1).url.endsWith('/contents/gone?ref='+digest(80)));
+   for(const name of ['binary','rename','unknown']){
+     v.enter(name);assert.equal(v.canReadText(),false);await v.loadText();
+     assert.equal(v.source,undefined);assert.equal(v.view,View.Patch);
+   }
+   assert.equal(h.state.requests.length,4);
+   v.enter('first');
+   for(const reply of [raw('a\0b'),raw('a\u202eb'),raw('a\n'.repeat(131073)),
+     {responseCode:200,result:new Uint8Array([0xff,0xfe,0x00,0x00]).buffer},{responseCode:200,result:'binary'}]){
+     h.state.queue.push(reply);await v.loadText();assert.equal(v.textMessage,Msg.NoText);assert.equal(v.source,undefined);
+   }
+   for(const reply of [{responseCode:429},{responseCode:404},{responseCode:302},Error('sensitive')]){
+     h.state.queue.push(reply);await v.loadText();assert.equal(v.textMessage,reply.responseCode===429?Msg.RateLimited:Msg.TextFailed);
+     assert.equal(v.view,View.Patch);assert.equal(v.lines[1],'-old');
+   }
+   const exact=('a'.repeat(63)+'\n').repeat(4096);
+   assert.equal(exact.length,R.MAX_SOURCE_BYTES);
+   h.state.queue.push(raw(exact));await v.loadText();assert.equal(v.lines.length,4096);
+   for(const parents of [[{sha:'bad'}],[{sha:digest(81)}],{},null]){
+     assert.throws(()=>R.files(JSON.stringify({sha:digest(81),parents,files:[]}),digest(81),100));
+   }
+   const initial=await openFiles(h,[gitFile('root',{status:'added'}),gitFile('no-parent')],[]);
+   initial.enter('no-parent');assert.equal(initial.canReadText(),false);
+   initial.enter('root');assert.equal(initial.canReadText(),true);
+ });
+ await test('both source requests are cancelled on switch, back and detach without clobbering a new selection',async()=>{
+   const h=harness(),v=await openFiles(h,[gitFile('one'),gitFile('two')]);
+   const {RevisionMessage:Msg}=h.load('model/RevisionHistory');
+   const pending=()=>{
+     const old=deferred(),fresh=deferred();
+     h.state.queue.push(old,fresh);const task=v.loadText();
+     assert.equal(v.busy,true);
+     return async()=>{ old.resolve(raw('old'));fresh.resolve(raw('new'));await task; };
+   };
+   v.enter('one');const late=pending();v.enter('two');assert.equal(v.busy,false);
+   const fresh=pending();await late();assert.equal(v.file.path,'two');assert.equal(v.busy,true);assert.equal(v.source,undefined);
+   v.cancel();v.cancel();await fresh();assert.equal(v.textMessage,Msg.Cancelled);
+   assert.equal(v.lines[1],'-old');assert.equal(v.source,undefined);
+   const back=pending();v.back();await back();assert.equal(v.lines.length,0);assert.equal(v.source,undefined);
+   v.enter('one');const exit=pending();v.detach();await exit();assert.equal(v.source,undefined);
+   assert.ok(h.state.requests.every(r=>r.handle.destroyed===1));assert.equal(h.state.prefs.size,0);
+   assert.equal(h.state.links.length,0);
+ });
+ await test('a file page from a different parent never changes the first-parent comparison',async()=>{
+   const h=harness(),v=await openFiles(h,Array.from({length:100},(_,i)=>gitFile('item-'+i)));
+   const {RevisionMessage:Msg}=h.load('model/RevisionHistory');
+   h.state.queue.push(response({sha:digest(81),parents:[{sha:digest(40)}],files:[gitFile('unexpected')]}));
+   await v.next();assert.equal(v.message,Msg.RangeChanged);assert.equal(v.entries.length,100);assert.equal(v.more,true);
+   v.enter('item-1');h.state.queue.push(raw('left'),raw('right'));await v.loadText();
+   assert.ok(h.state.requests.at(-2).url.endsWith('?ref='+digest(80)));
+   assert.equal(v.source.context.length,0);assert.equal(v.lines[0],'right');
  });
  await test('revision history compares release to CI head, browses a commit tree and preserves selection across back steps',async()=>{
    const h=harness(),v=revisions(h),{RevisionStage:S}=h.load('model/RevisionHistory');

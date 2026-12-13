@@ -1,8 +1,10 @@
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { http } from '@kit.NetworkKit';
 import { AppContextProvider } from '../common/AppContext';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { RevisionCommitPage, RevisionFilePage, RevisionHistory, RevisionMessage } from '../model/RevisionHistory';
+import { RevisionText } from '../model/RevisionText';
+import { RevisionCommitPage, RevisionFile, RevisionFilePage, RevisionHistory, RevisionMessage } from '../model/RevisionHistory';
 
 /** One cancellable public GitHub request. Never use the game client, cookies or a response-supplied URL. */
 export class RevisionHistoryRequest {
@@ -19,7 +21,7 @@ export class RevisionHistoryRequest {
   }
 
   async commits(head: string, base: string, page: number): Promise<RevisionCommitPage | undefined> {
-    const text: string = await this.get(RevisionHistory.commitUrl(head, base, page));
+    const text: string | undefined = await this.get(RevisionHistory.commitUrl(head, base, page));
     if (!text || this.cancelled) { return undefined; }
     try {
       const result: RevisionCommitPage = RevisionHistory.commits(text, base.length > 0, page);
@@ -29,30 +31,51 @@ export class RevisionHistoryRequest {
   }
 
   async files(sha: string, page: number, budget: number): Promise<RevisionFilePage | undefined> {
-    const text: string = await this.get(RevisionHistory.filesUrl(sha, page));
+    const text: string | undefined = await this.get(RevisionHistory.filesUrl(sha, page));
     if (!text || this.cancelled) { return undefined; }
     try { return RevisionHistory.files(text, sha, budget); }
     catch (_) { this.message = RevisionMessage.Invalid; return undefined; }
   }
 
-  private async get(url: string): Promise<string> {
-    if (this.cancelled || this.started) { return ''; }
+  async source(sha: string, path: string): Promise<string[] | undefined> {
+    const text: string | undefined = await this.get(RevisionHistory.contentUrl(sha, path), true);
+    if (text === undefined || this.cancelled) { return undefined; }
+    const rows: string[] | undefined = RevisionText.parse(text);
+    if (rows === undefined) { this.message = RevisionMessage.NoText; }
+    return rows;
+  }
+
+  private decodeSource(value: string | Object | ArrayBuffer): string | undefined {
+    if (!(value instanceof ArrayBuffer) || value.byteLength > RevisionHistory.MAX_SOURCE_BYTES) {
+      this.message = RevisionMessage.NoText;
+      return undefined;
+    }
+    try { return util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(value)); }
+    catch (_) { this.message = RevisionMessage.NoText; return undefined; }
+  }
+
+  private async get(url: string, raw: boolean = false): Promise<string | undefined> {
+    if (this.cancelled || this.started) { return undefined; }
     this.started = true;
-    if (!url) { this.message = RevisionMessage.Missing; return ''; }
+    if (!url) { this.message = RevisionMessage.Missing; return undefined; }
     try {
       const handle: http.HttpRequest = http.createHttp();
       this.handle = handle;
       const response: http.HttpResponse = await handle.request(url, {
         method: http.RequestMethod.GET,
-        header: { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Snap.Hutao.HarmonyOS' },
-        connectTimeout: 15000, readTimeout: 15000, expectDataType: http.HttpDataType.STRING,
-        maxLimit: 6 * 1024 * 1024, maxRedirects: 0, usingCache: false
+        header: { 'Accept': raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Snap.Hutao.HarmonyOS' },
+        connectTimeout: 15000, readTimeout: 15000,
+        expectDataType: raw ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
+        maxLimit: raw ? RevisionHistory.MAX_SOURCE_BYTES : 6 * 1024 * 1024, maxRedirects: 0, usingCache: false
       });
-      if (this.cancelled) { return ''; }
+      if (this.cancelled) { return undefined; }
       if (response.responseCode === 403 || response.responseCode === 429) {
         this.message = RevisionMessage.RateLimited;
       } else if (response.responseCode === 404) {
         this.message = RevisionMessage.Missing;
+      } else if (response.responseCode === 200 && raw) {
+        return this.decodeSource(response.result);
       } else if (response.responseCode === 200 && typeof response.result === 'string' && response.result.length > 0) {
         return response.result;
       } else { this.message = RevisionMessage.Invalid; }
@@ -63,7 +86,37 @@ export class RevisionHistoryRequest {
       this.handle = undefined;
       if (active !== undefined) { try { active.destroy(); } catch (_) {} }
     }
-    return '';
+    return undefined;
+  }
+}
+
+/** The before/after snapshots have independent handles and share the selected file's lifetime. */
+export class RevisionTextRequest {
+  private before: RevisionHistoryRequest = new RevisionHistoryRequest();
+  private after: RevisionHistoryRequest = new RevisionHistoryRequest();
+  message: RevisionMessage = RevisionMessage.None;
+
+  cancel(): void { this.before.cancel(); this.after.cancel(); }
+
+  async load(sha: string, parent: string, file: RevisionFile): Promise<RevisionText | undefined> {
+    if (!RevisionHistory.sha(sha) || !RevisionText.supported(file, parent)) {
+      this.message = RevisionMessage.NoText;
+      return undefined;
+    }
+    const left: Promise<string[] | undefined> = file.status === 'added'
+      ? Promise.resolve<string[]>([]) : this.before.source(parent, file.previous || file.path);
+    const right: Promise<string[] | undefined> = file.status === 'removed'
+      ? Promise.resolve<string[]>([]) : this.after.source(sha, file.path);
+    const pair: (string[] | undefined)[] = await Promise.all([left, right]);
+    const oldRows: string[] | undefined = pair[0];
+    const newRows: string[] | undefined = pair[1];
+    if (oldRows === undefined || newRows === undefined) {
+      const reason: RevisionMessage = oldRows === undefined ? this.before.message : this.after.message;
+      this.message = reason === RevisionMessage.RateLimited || reason === RevisionMessage.NoText
+        ? reason : RevisionMessage.TextFailed;
+      return undefined;
+    }
+    return RevisionText.from(file, oldRows, newRows);
   }
 }
 
