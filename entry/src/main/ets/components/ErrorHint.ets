@@ -8,17 +8,21 @@ import { AppButtonModifier } from '../common/UiSurface';
 export struct ErrorHint {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
-  @Prop text: string = '';
+  @Prop text: ResourceStr = '';
   @Prop icon: string = '⚠️';
   onRetry: () => void = () => {
   };
+
+  private displayText(): ResourceStr {
+    return typeof this.text === 'string' && this.text.length === 0 ? $r('app.string.common_error') : this.text;
+  }
 
   build() {
     Column({ space: 10 }) {
       Text(this.icon)
         .fontSize(44)
         .accessibilityLevel('no')
-      Text(this.text.length > 0 ? this.text : $r('app.string.common_error'))
+      Text(this.displayText())
         .fontSize(13)
         .fontColor($r('app.color.danger'))
         .textAlign(TextAlign.Center)

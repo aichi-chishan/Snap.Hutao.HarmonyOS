@@ -4,7 +4,11 @@
  */
 @Component
 export struct Loading {
-  @Prop text: string = '';
+  @Prop text: ResourceStr = '';
+
+  private displayText(): ResourceStr {
+    return typeof this.text === 'string' && this.text.length === 0 ? $r('app.string.common_loading') : this.text;
+  }
 
   build() {
     Column({ space: 10 }) {
@@ -13,7 +17,7 @@ export struct Loading {
         .height(40)
         .color($r('app.color.app_primary'))
         .accessibilityLevel('no')
-      Text(this.text.length > 0 ? this.text : $r('app.string.common_loading'))
+      Text(this.displayText())
         .fontSize(13)
         .fontColor($r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)

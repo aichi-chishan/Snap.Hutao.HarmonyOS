@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const root = path.resolve(__dirname, '../entry/src/main');
-const source = name => fs.readFileSync(path.join(root, 'ets/components', `${name}.ets`), 'utf8');
+const source = name => fs.readFileSync(path.join(root, 'ets/components', `${name}.ets`), 'utf8').replaceAll('\r\n','\n');
 const routes = [];
 let backs = 0;
 const decoratorFactory = () => () => {};
@@ -169,8 +169,17 @@ assert.match(tapSource, /\.accessibilityText\(this.accessibilityLabel\(\)\)/);
 assert.doesNotMatch(tapSource, /\.animation\(/, 'no implicit animation may delay disabled/reduced-motion reset');
 
 for (const [name, key] of [['Loading', 'common_loading'], ['EmptyState', 'common_empty'], ['ErrorHint', 'common_error']]) {
-  assert.ok(source(name).includes(`this.text.length > 0 ? this.text : $r('app.string.${key}')`),
-    `${name} must preserve caller text and use native fallback resources`);
+  const Control = component(name);
+  const control = new Control();
+  assert.equal(control.displayText().key, 'app.string.' + key);
+  control.text = 'caller text';
+  assert.equal(control.displayText(), 'caller text');
+  const resource = { id: 1337, type: 10003, params: [17] };
+  control.text = resource;
+  assert.equal(control.displayText(), resource, name + ' must forward the native resource and its arguments');
+  control.text = '';
+  assert.equal(control.displayText().key, 'app.string.' + key);
+  assert.match(source(name), /Text\(this\.displayText\(\)\)/);
   assert.match(source(name), /\.textAlign\(TextAlign.Center\)/);
   assert.match(source(name), /\.width\('100%'\)/);
 }

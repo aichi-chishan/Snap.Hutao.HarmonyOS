@@ -7,12 +7,16 @@ export struct EmptyState {
   @Prop icon: string = '📭';
   @Prop text: ResourceStr = '';
 
+  private displayText(): ResourceStr {
+    return typeof this.text === 'string' && this.text.length === 0 ? $r('app.string.common_empty') : this.text;
+  }
+
   build() {
     Column({ space: 10 }) {
       Text(this.icon)
         .fontSize(52)
         .accessibilityLevel('no')
-      Text(typeof this.text === 'string' && !this.text ? $r('app.string.common_empty') : this.text)
+      Text(this.displayText())
         .fontSize(14)
         .fontColor($r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)
