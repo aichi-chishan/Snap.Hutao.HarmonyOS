@@ -91,7 +91,7 @@ export class UIIFCodec {
   static readonly MAX_FILE_BYTES: number = 16 * 1024 * 1024;
   static readonly MAX_ITEMS: number = 50000;
 
-  private static withinByteLimit(text: string): boolean {
+  static byteLength(text: string): number {
     let bytes: number = 0;
     for (let i: number = 0; i < text.length; i++) {
       const code: number = text.charCodeAt(i);
@@ -100,9 +100,8 @@ export class UIIFCodec {
       else if (code >= 55296 && code <= 56319 && i + 1 < text.length &&
         text.charCodeAt(i + 1) >= 56320 && text.charCodeAt(i + 1) <= 57343) { bytes += 4; i++; }
       else { bytes += 3; }
-      if (bytes > UIIFCodec.MAX_FILE_BYTES) { return false; }
     }
-    return true;
+    return bytes;
   }
 
   static validateUid(uid: string): void {
@@ -231,7 +230,7 @@ export class UIIFCodec {
   }
 
   static parse(text: string): BackpackImport {
-    if (text.length === 0 || text.length > UIIFCodec.MAX_FILE_BYTES || !UIIFCodec.withinByteLimit(text)) {
+    if (text.length === 0 || text.length > UIIFCodec.MAX_FILE_BYTES || UIIFCodec.byteLength(text) > UIIFCodec.MAX_FILE_BYTES) {
       throw new Error('UIIF 文件为空或超过 16 MiB');
     }
     BackpackJson.validate(text);

@@ -1,4 +1,4 @@
-import { BackpackArchive, BackpackArchiveSnapshot, BackpackCategory, BackpackImport, BackpackItem,
+import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackCategory, BackpackImport, BackpackItem,
   BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackRepo } from '../data/repo/BackpackRepo';
@@ -132,7 +132,10 @@ export class BackpackService {
   }
 
   static async getItems(id: number): Promise<BackpackItem[]> {
-    const items: BackpackItem[] = await BackpackRepo.getItems(id);
+    return BackpackService.displayItems(await BackpackRepo.getItems(id));
+  }
+
+  private static async displayItems(items: BackpackItem[]): Promise<BackpackItem[]> {
     if (items.length === 0) { return items; }
     await BackpackService.classify(items);
     const kinds: Set<string> = new Set<string>(items.map((item: BackpackItem): string => item.kind));
@@ -238,11 +241,11 @@ export class BackpackService {
 
   static importSnapshot(id: number, parsed: BackpackImport): Promise<void> { return BackpackRepo.replaceSnapshot(id, parsed); }
   static async addManual(id: number, input: BackpackManualInput, expected?: BackpackArchive,
-    isCurrent?: () => boolean): Promise<void> {
+    isCurrent?: () => boolean): Promise<BackpackChange> {
     const item: BackpackItem = UIIFService.manual(input);
     await BackpackService.classify([item]);
     if (isCurrent !== undefined && !isCurrent()) { throw new Error('档案选择已改变，请重新添加'); }
-    await BackpackRepo.addManual(id, item, expected);
+    return BackpackRepo.addManual(id, item, expected);
   }
   static async exportArchive(id: number): Promise<string> {
     const snapshot: BackpackArchiveSnapshot = BackpackRepo.readSnapshot(id);
@@ -254,13 +257,20 @@ export class BackpackService {
     expectedArchive?: BackpackArchive, expectedProject?: CultivateProject): Promise<number> {
     return BackpackRepo.syncMaterials(id, projectId, replace, expectedArchive, expectedProject);
   }
-  static categorize(id: number, instanceId: string, category: number, expectedRawJson?: string): Promise<void> {
-    return BackpackRepo.categorize(id, instanceId, category, expectedRawJson);
+  static async displayChange(item: BackpackItem): Promise<void> {
+    await BackpackService.displayItems([item]);
   }
-  static updateCount(id: number, instanceId: string, count: string, expectedRawJson?: string): Promise<void> {
-    return BackpackRepo.updateCount(id, instanceId, count, expectedRawJson);
+
+  static categorize(id: number, instanceId: string, category: number, expectedRawJson?: string,
+    expected?: BackpackArchive): Promise<BackpackChange> {
+    return BackpackRepo.categorize(id, instanceId, category, expectedRawJson, expected);
   }
-  static removeItem(id: number, instanceId: string, expectedRawJson?: string): Promise<void> {
-    return BackpackRepo.removeItem(id, instanceId, expectedRawJson);
+  static updateCount(id: number, instanceId: string, count: string, expectedRawJson?: string,
+    expected?: BackpackArchive): Promise<BackpackChange> {
+    return BackpackRepo.updateCount(id, instanceId, count, expectedRawJson, expected);
+  }
+  static removeItem(id: number, instanceId: string, expectedRawJson?: string,
+    expected?: BackpackArchive): Promise<BackpackChange> {
+    return BackpackRepo.removeItem(id, instanceId, expectedRawJson, expected);
   }
 }

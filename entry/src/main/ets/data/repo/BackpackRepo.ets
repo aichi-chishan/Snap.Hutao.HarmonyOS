@@ -1,11 +1,11 @@
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { BackpackArchive, BackpackArchiveSnapshot, BackpackItem, BackpackImport } from '../../model/BackpackData';
+import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackItem, BackpackImport } from '../../model/BackpackData';
 import { UIIFCodec as UIIFService } from '../../model/UIIFCodec';
 import { InventoryMaterialReference } from '../../model/InventoryMaterialReference';
 import { CultivateProject } from './CultivationRepo';
 
-/** A whole snapshot is validated before a write. All mutating transactions are synchronous. */
+/** Imports validate full snapshots. Edits keep other instances untouched in a synchronous transaction. */
 export class BackpackRepo {
   private static id(id: number): void {
     if (!Number.isSafeInteger(id) || id < 1) { throw new Error('请选择背包档案'); }
@@ -147,8 +147,6 @@ export class BackpackRepo {
 
   private static writeSnapshot(archive: BackpackArchive, documentJson: string, items: BackpackItem[], source: string): void {
     const id: number = archive.id;
-    const updatedAt: number = Math.max(Date.now(), archive.updatedAt + 1);
-    if (!Number.isSafeInteger(updatedAt)) { throw new Error('背包档案版本无效'); }
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     const rows: relationalStore.ValuesBucket[] = items.map((item: BackpackItem): relationalStore.ValuesBucket => {
       const row: relationalStore.ValuesBucket = {
@@ -162,10 +160,7 @@ export class BackpackRepo {
       const chunk: relationalStore.ValuesBucket[] = rows.slice(i, i + 500);
       if (store.batchInsertSync('backpack_items', chunk) !== chunk.length) { throw new Error('背包写入不完整'); }
     }
-    const values: relationalStore.ValuesBucket = {
-      'document_json': documentJson, 'updated_at': updatedAt, 'source': source.substring(0, 200),
-    };
-    if (store.updateSync(values, BackpackRepo.archivePredicate(id)) !== 1) { throw new Error('背包档案已改变'); }
+    BackpackRepo.advance(archive, source, documentJson);
   }
 
   static async replaceSnapshot(id: number, prepared: BackpackImport): Promise<void> {
@@ -184,66 +179,123 @@ export class BackpackRepo {
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }
 
-  static async addManual(id: number, item: BackpackItem, expected?: BackpackArchive): Promise<void> {
+  private static advance(archive: BackpackArchive, source: string, documentJson?: string): void {
+    const updatedAt: number = Math.max(Date.now(), archive.updatedAt + 1);
+    if (!Number.isSafeInteger(updatedAt)) { throw new Error('背包档案版本无效'); }
+    const values: relationalStore.ValuesBucket = { 'updated_at': updatedAt, 'source': source.substring(0, 200) };
+    if (documentJson !== undefined) { values['document_json'] = documentJson; }
+    const pred: relationalStore.RdbPredicates = BackpackRepo.archivePredicate(archive.id)
+      .and().equalTo('updated_at', archive.updatedAt).and().equalTo('created_at', archive.createdAt);
+    if (RelationalStoreHelper.getStore().updateSync(values, pred) !== 1) { throw new Error('背包档案已改变'); }
+    archive.updatedAt = updatedAt;
+    archive.source = source.substring(0, 200);
+    if (documentJson !== undefined) { archive.documentJson = documentJson; }
+  }
+
+  private static single(id: number, instanceId: string): relationalStore.RdbPredicates {
+    return BackpackRepo.itemPredicate(id).and().equalTo('instance_id', instanceId);
+  }
+
+  /** The validated one-item document already includes its header and brackets. Every sibling adds one comma. */
+  private static checkCapacity(store: relationalStore.RdbStore, archive: BackpackArchive, item: BackpackItem): void {
+    const single: string = UIIFService.validateSnapshot(archive.uid, archive.documentJson, [item]);
+    const rs: relationalStore.ResultSet = store.querySqlSync(
+      'SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(raw_json AS BLOB))), 0), ' +
+      'COALESCE(SUM(CASE WHEN kind=? AND item_id=? THEN 1 ELSE 0 END), 0) ' +
+      'FROM backpack_items WHERE archive_id=? AND instance_id<>?', [item.kind, item.itemId, archive.id, item.instanceId]);
+    try {
+      if (!rs.goToFirstRow()) { throw new Error('无法检查背包容量'); }
+      const siblings: number = rs.getLong(0);
+      if (siblings >= UIIFService.MAX_ITEMS) { throw new Error('背包条目超过 50000 项'); }
+      if (rs.getLong(1) + siblings + UIIFService.byteLength(single) > UIIFService.MAX_FILE_BYTES) {
+        throw new Error('背包内容超过 16 MiB');
+      }
+      if ((item.kind === 'material' || item.kind === 'furniture') && rs.getLong(2) > 0) {
+        throw new Error('重复堆叠物品，请直接修改数量');
+      }
+    } finally { rs.close(); }
+  }
+
+  private static nextManualId(store: relationalStore.RdbStore, id: number): string {
+    const used: Set<string> = new Set<string>();
+    const rs: relationalStore.ResultSet = store.querySqlSync(
+      "SELECT instance_id FROM backpack_items WHERE archive_id=? AND instance_id LIKE 'manual:%'", [id]);
+    try { while (rs.goToNextRow()) { used.add(rs.getString(0)); } } finally { rs.close(); }
+    let serial: number = 1;
+    while (used.has(`manual:${serial}`)) { serial++; }
+    return `manual:${serial}`;
+  }
+
+  static async addManual(id: number, item: BackpackItem, expected?: BackpackArchive): Promise<BackpackChange> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
-      let serial: number = 1;
-      const used: Set<string> = new Set<string>(items.map((entry: BackpackItem): string => entry.instanceId));
-      while (used.has(`manual:${serial}`)) { serial++; }
-      item.instanceId = `manual:${serial}`;
-      items.push(item);
-      UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
-      BackpackRepo.writeSnapshot(archive, archive.documentJson, items, '手动编辑');
+      item.instanceId = BackpackRepo.nextManualId(store, id);
+      item.archiveId = id;
+      BackpackRepo.checkCapacity(store, archive, item);
+      const values: relationalStore.ValuesBucket = {
+        'archive_id': id, 'instance_id': item.instanceId, 'item_id': item.itemId,
+        'kind': item.kind, 'category': item.category, 'raw_json': item.rawJson,
+      };
+      if (store.insertSync('backpack_items', values) < 1) { throw new Error('背包写入不完整'); }
+      BackpackRepo.advance(archive, '手动编辑');
       store.commit();
+      return new BackpackChange(archive, item);
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }
 
-  private static editableItemIndex(items: BackpackItem[], instanceId: string, expectedRawJson?: string): number {
-    const index: number = items.findIndex((item: BackpackItem): boolean => item.instanceId === instanceId);
-    if (index < 0 || (expectedRawJson !== undefined && items[index].rawJson !== expectedRawJson)) {
-      throw new Error('此物品已被删除或替换，请重新选择');
-    }
-    return index;
-  }
-
-  static async categorize(id: number, instanceId: string, category: number, expectedRawJson?: string): Promise<void> {
+  /** Validate only the row being edited. The composite key and immutable item ID prevent cross-instance writes. */
+  private static editItem(action: string, id: number, instanceId: string, expectedRawJson?: string,
+    expected?: BackpackArchive, count?: string, category?: number): BackpackChange {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      const archive: BackpackArchive = BackpackRepo.archiveSync(id);
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
-      const item: BackpackItem = items[BackpackRepo.editableItemIndex(items, instanceId, expectedRawJson)];
-      if (!UIIFService.validCategory(item.kind, category)) { throw new Error('物品分类无效'); }
-      item.category = category;
-      UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
-      BackpackRepo.writeSnapshot(archive, archive.documentJson, items, archive.source);
+      const pred: relationalStore.RdbPredicates = BackpackRepo.single(id, instanceId);
+      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(pred));
+      if (items.length !== 1 || (expectedRawJson !== undefined && items[0].rawJson !== expectedRawJson)) {
+        throw new Error('此物品已被删除或替换，请重新选择');
+      }
+      const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
+      const item: BackpackItem = items[0];
+      let changed: BackpackItem | undefined = undefined;
+      let rows: number = 0;
+      if (action === 'categorize' && category !== undefined) {
+        if (!UIIFService.validCategory(item.kind, category)) { throw new Error('物品分类无效'); }
+        item.category = category;
+        UIIFService.validateSnapshot(archive.uid, archive.documentJson, [item]);
+        rows = store.updateSync({ 'category': category }, pred);
+        changed = item;
+      } else if (action === 'count' && count !== undefined) {
+        changed = UIIFService.changeCount(item, count);
+        BackpackRepo.checkCapacity(store, archive, changed);
+        rows = store.updateSync({ 'raw_json': changed.rawJson }, pred);
+      } else if (action === 'remove') {
+        UIIFService.validateSnapshot(archive.uid, archive.documentJson, [item]);
+        rows = store.deleteSync(pred);
+      } else { throw new Error('不支持的编辑操作'); }
+      if (rows !== 1) { throw new Error('背包物品已改变'); }
+      BackpackRepo.advance(archive, category === undefined ? '手动编辑' : archive.source);
       store.commit();
+      return new BackpackChange(archive, changed);
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }
 
-  private static editItem(id: number, instanceId: string, count: string | undefined, expectedRawJson?: string): void {
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
-    try {
-      const archive: BackpackArchive = BackpackRepo.archiveSync(id);
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
-      const index: number = BackpackRepo.editableItemIndex(items, instanceId, expectedRawJson);
-      if (count === undefined) { items.splice(index, 1); }
-      else { items[index] = UIIFService.changeCount(items[index], count); }
-      UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
-      BackpackRepo.writeSnapshot(archive, archive.documentJson, items, '手动编辑');
-      store.commit();
-    } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
+  static async categorize(id: number, instanceId: string, category: number, expectedRawJson?: string,
+    expected?: BackpackArchive): Promise<BackpackChange> {
+    if (!Number.isInteger(category)) { throw new Error('物品分类无效'); }
+    return BackpackRepo.editItem('categorize', id, instanceId, expectedRawJson, expected, undefined, category);
   }
 
-  static async updateCount(id: number, instanceId: string, count: string, expectedRawJson?: string): Promise<void> {
-    BackpackRepo.editItem(id, instanceId, count, expectedRawJson);
+  static async updateCount(id: number, instanceId: string, count: string, expectedRawJson?: string,
+    expected?: BackpackArchive): Promise<BackpackChange> {
+    if (typeof count !== 'string') { throw new Error('物品数量无效'); }
+    return BackpackRepo.editItem('count', id, instanceId, expectedRawJson, expected, count);
   }
-  static async removeItem(id: number, instanceId: string, expectedRawJson?: string): Promise<void> {
-    BackpackRepo.editItem(id, instanceId, undefined, expectedRawJson);
+
+  static async removeItem(id: number, instanceId: string, expectedRawJson?: string,
+    expected?: BackpackArchive): Promise<BackpackChange> {
+    return BackpackRepo.editItem('remove', id, instanceId, expectedRawJson, expected);
   }
 
   /** Read the chosen archive and project within one transaction; no login/account inference. */

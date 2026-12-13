@@ -20,6 +20,7 @@ export class BackpackArchive {
 export class BackpackItem {
   /** Derived view only; never written into the original UIIF item. */
   score: BackpackScoreResult = new BackpackScoreResult();
+  displayVersion: number = 0;
   archiveId: number = 0;
   /** Local identity, never a rounded number or the shared itemId of duplicate equipment. */
   instanceId: string = '';
@@ -58,6 +59,17 @@ export class BackpackItem {
   relicOrder: number | undefined = undefined;
   foodType: number = 0;
   foodQuality: number = -1;
+}
+
+/** Result of a committed single-row transaction. No metadata or revision fields enter UIIF. */
+export class BackpackChange {
+  archive: BackpackArchive;
+  item: BackpackItem | undefined;
+
+  constructor(archive: BackpackArchive, item?: BackpackItem) {
+    this.archive = archive;
+    this.item = item;
+  }
 }
 
 export class BackpackItemDetails {

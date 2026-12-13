@@ -39,9 +39,10 @@ const store={
   async executeSql(sql){db.exec(sql);},
   beginTransaction(){db.exec('BEGIN');},commit(){db.exec('COMMIT');},rollBack(){db.exec('ROLLBACK');},
   querySync(pred){return resultSet(`SELECT * FROM ${pred.table}${pred.where()}${pred.order}`,pred.values);},
+  querySqlSync(sql,args){return resultSet(sql,args);},
   async query(pred){return this.querySync(pred);},async querySql(sql){return resultSet(sql);},
   deleteSync(pred){writes++;return Number(db.prepare(`DELETE FROM ${pred.table}${pred.where()}`).run(...pred.values).changes);},
-  updateSync(row,pred){writes++;return Number(db.prepare(`UPDATE ${pred.table} SET ${Object.keys(row).map(key=>`${key}=?`).join(',')}${pred.where()}`).run(...Object.values(row),...pred.values).changes);},
+  updateSync(row,pred){writes++;if(pred.table===failTable)throw Error('injected storage failure');return Number(db.prepare(`UPDATE ${pred.table} SET ${Object.keys(row).map(key=>`${key}=?`).join(',')}${pred.where()}`).run(...Object.values(row),...pred.values).changes);},
   insertSync(table,row){writes++;if(table===failTable)throw Error('injected storage failure');const keys=Object.keys(row);
     return Number(db.prepare(`INSERT INTO ${table} (${keys}) VALUES (${keys.map(()=>'?')})`).run(...Object.values(row)).lastInsertRowid);},
   batchInsertSync(table,rows){rows.forEach(row=>this.insertSync(table,row));return rows.length;},
@@ -597,6 +598,89 @@ test('stale item detail cannot edit, categorize or remove a replacement with the
     await view.updateCount(view.allItems[0],'12');
     assert.equal((await Repo.getItems(archive))[0].count,12);
   } finally { await Repo.deleteArchive(archive); }
+});
+
+test('a 50,000-item archive edits one row and its version without decoding or rewriting the other instances',async()=>{
+  const id=await Service.createArchive('大档案','100000001');
+  const parse=Codec.parseItem;let parsed=0;
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material])));
+    db.prepare("WITH RECURSIVE nums(n) AS (VALUES (2) UNION ALL SELECT n+1 FROM nums WHERE n<50000) "+
+      "INSERT INTO backpack_items(archive_id,instance_id,item_id,kind,category,raw_json) "+
+      "SELECT ?,'local:'||n,11501,'weapon',0,? FROM nums").run(id,weapon);
+    const last=()=>db.prepare("SELECT rowid,raw_json FROM backpack_items WHERE archive_id=? AND instance_id='local:50000'").get(id);
+    const baseline=last(),expected=await Repo.getArchive(id);
+    const manual=new BackpackManualInput();manual.itemId='104002';manual.count='8';
+    await assert.rejects(Service.addManual(id,manual),/50000/);
+    const baseWrites=writes;
+    Codec.parseItem=(...args)=>{parsed++;return parse(...args);};
+    await Service.updateCount(id,'local:1','4294967295',material,expected);
+    assert.equal(writes-baseWrites,2);assert.ok(parsed<6,'decoded '+parsed+' items');
+    assert.deepEqual(last(),baseline);
+    const saved=await Repo.getArchive(id);assert.ok(saved.updatedAt>expected.updatedAt);
+    const row=()=>db.prepare("SELECT raw_json,category FROM backpack_items WHERE archive_id=? AND instance_id='local:1'").get(id);
+    const current=row();assert.equal(JSON.parse(current.raw_json).material.count,4294967295);
+    await assert.rejects(Service.categorize(id,'local:1',Category.PreciousItem,current.raw_json,expected),/变更/);
+    await assert.rejects(Service.categorize(id,'local:1',undefined));await assert.rejects(Service.updateCount(id,'local:1',undefined));
+    assert.equal(writes-baseWrites,2);
+    failTable='backpack_archives';
+    await assert.rejects(Service.removeItem(id,'local:1',current.raw_json,saved),/injected/);
+    await assert.rejects(Service.updateCount(id,'local:1','0',current.raw_json,saved),/injected/);
+    failTable='';assert.deepEqual(row(),current);assert.equal((await Repo.getArchive(id)).updatedAt,saved.updatedAt);
+    await Service.removeItem(id,'local:2');
+    await Service.addManual(id,manual);
+    assert.deepEqual(last(),baseline);assert.equal(db.prepare('SELECT COUNT(*) n FROM backpack_items WHERE archive_id=?').get(id).n,50000);
+    assert.ok(parsed<24);assert.equal(opened,closed);
+  }finally{failTable='';Codec.parseItem=parse;await Repo.deleteArchive(id);}
+});
+
+test('the UTF-8 byte budget accounts for header, commas and multibyte extensions before changing quantity',async()=>{
+  const id=await Service.createArchive('容量检查','100000001');
+  const old=Codec.MAX_FILE_BYTES;
+  try{
+    const extension=weapon.replace('"itemId"', '"extension":"胡桃🌸","itemId"');
+    const json=uiif([extension,material]);
+    await Service.importSnapshot(id,await Service.prepareImport(json));
+    const before=await Service.exportArchive(id),size=Buffer.byteLength(before);
+    assert.equal(Codec.byteLength(before),size);
+    Codec.MAX_FILE_BYTES=size;
+    const oldWrites=writes;
+    await assert.rejects(Service.updateCount(id,'local:2','10',material),/16 MiB/);assert.equal(writes,oldWrites);
+    Codec.MAX_FILE_BYTES=size+1;
+    await Service.updateCount(id,'local:2','10',material);
+    assert.equal(Buffer.byteLength(await Service.exportArchive(id)),size+1);
+  }finally{Codec.MAX_FILE_BYTES=old;await Repo.deleteArchive(id);}
+});
+
+test('editing an item retains unrelated metadata, score objects, search entries and render keys',async()=>{
+  const archive=await Service.createArchive('保留列表','100000001');
+  const {BackpackScoring}=load('model/BackpackScore');
+  const original=Service.getItems,calculate=BackpackScoring.calculate;let loads=0,scores=0;
+  try{
+    await Service.importSnapshot(archive,await Service.prepareImport(uiif([material,relic,weapon,furniture])));
+    const view=new ViewModel();await view.load(archive);
+    view.filter.keyword='75544';view.applyFilter();
+    const artifact=view.allItems[1],artifactKey=view.itemKey(artifact),artifactScore=artifact.score;
+    const keyword=view.searchIndex.get(artifact),choices=view.setChoices;
+    const first=view.allItems[0],firstKey=view.itemKey(first);
+    Service.getItems=(...args)=>{loads++;return original(...args);};
+    BackpackScoring.calculate=(...args)=>{scores++;return calculate(...args);};
+    await view.updateCount(first,'158');
+    assert.equal(view.allItems[0].count,158);assert.notEqual(view.itemKey(view.allItems[0]),firstKey);
+    assert.equal(view.searchIndex.has(first),false);
+    await view.categorize(view.allItems[0],Category.PreciousItem);
+    assert.equal(view.allItems[0].category,Category.PreciousItem);
+    const manual=new BackpackManualInput();manual.itemId='104002';manual.count='11';
+    await view.addManual(manual);assert.equal(view.allItems.length,5);
+    assert.equal(view.allItems.at(-1).category,Category.UpgradeItem);
+    assert.equal(view.items.length,1);assert.equal(view.items[0],artifact);assert.equal(view.itemKey(artifact),artifactKey);
+    assert.equal(view.searchIndex.get(artifact),keyword);assert.equal(view.setChoices,choices);
+    assert.equal(artifact.score,artifactScore);assert.equal(scores,0);assert.equal(loads,0);
+    await view.removeItem(artifact);assert.equal(view.items.length,0);assert.equal(view.setChoices.length,0);
+    assert.equal(view.searchIndex.has(artifact),false);assert.equal(loads,0);
+    assert.equal(view.currentArchive().updatedAt,(await Repo.getArchive(archive)).updatedAt);
+    assert.deepEqual(Array.from(view.allItems,x=>x.rawJson),Array.from(await Repo.getItems(archive),x=>x.rawJson));
+  }finally{Service.getItems=original;BackpackScoring.calculate=calculate;await Repo.deleteArchive(archive);}
 });
 
 test('locale reload overlays item and set names and keeps prepared archive and score edits valid',async()=>{

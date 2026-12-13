@@ -1,4 +1,4 @@
-import { BackpackArchive, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
+import { BackpackArchive, BackpackChange, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
   BackpackItem, BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackService } from '../service/BackpackService';
@@ -23,6 +23,7 @@ export class BackpackViewModel {
   scoreSettings: BackpackScoreSettings = new BackpackScoreSettings();
   private generation: number = 0;
   private displayRequest: number = 0;
+  private displayPending: number = 0;
   private displayRevision: number = 0;
   private readonly searchIndex: Map<BackpackItem, string> = new Map<BackpackItem, string>();
   private active: boolean = true;
@@ -58,12 +59,14 @@ export class BackpackViewModel {
     const generation: number = this.generation;
     const id: number = this.currentId;
     if (!this.active || id <= 0) { return false; }
+    this.displayPending++;
     try {
       const items: BackpackItem[] = await BackpackService.getItems(id);
       if (request !== this.displayRequest || generation !== this.generation || id !== this.currentId) { return false; }
       this.recalculateScores(items);
       return true;
     } catch (e) { return false; }
+    finally { this.displayPending--; }
   }
 
   beginScoreEdit(): BackpackScoreEdit {
@@ -91,24 +94,30 @@ export class BackpackViewModel {
 
   private recalculateScores(items: BackpackItem[]): void {
     const profile: BackpackScoreProfile = BackpackScoreService.active(this.scoreSettings);
-    const sets: Map<number, string> = new Map<number, string>();
     for (const item of items) {
       if (item.kind === 'reliquary') {
         item.score = BackpackScoring.calculate(item.appendPropIds, profile, item.definiteAppendPropIds);
       }
-      if (item.setId > 0 && item.setName.length > 0) { sets.set(item.setId, item.setName); }
     }
-    this.setChoices = Array.from(sets.keys()).sort((left: number, right: number): number => left - right)
-      .map((id: number): BackpackFilterChoice => new BackpackFilterChoice(BackpackFilterKind.Set, id, sets.get(id) ?? ''));
+    this.refreshSetChoices(items);
     this.displayRevision++;
     this.searchIndex.clear();
     this.allItems = items;
     this.applyFilter();
   }
 
+  private refreshSetChoices(items: BackpackItem[]): void {
+    const sets: Map<number, string> = new Map<number, string>();
+    for (const item of items) {
+      if (item.setId > 0 && item.setName.length > 0) { sets.set(item.setId, item.setName); }
+    }
+    this.setChoices = Array.from(sets.keys()).sort((left: number, right: number): number => left - right)
+      .map((id: number): BackpackFilterChoice => new BackpackFilterChoice(BackpackFilterKind.Set, id, sets.get(id) ?? ''));
+  }
+
   /** Replacement snapshots can reuse an instance ID while changing lock, affixes or other details. */
   itemKey(item: BackpackItem): string {
-    return `${this.displayRevision}:${item.archiveId}:${item.instanceId}`;
+    return `${this.displayRevision}:${item.archiveId}:${item.instanceId}:${item.displayVersion}`;
   }
 
   async inspect(item: BackpackItem | undefined): Promise<void> {
@@ -199,37 +208,83 @@ export class BackpackViewModel {
     const archive: BackpackArchive | undefined = this.currentArchive();
     if (!this.active || this.loading || archive === undefined) { throw new Error('请选择背包档案'); }
     const id: number = archive.id;
-    await BackpackService.addManual(id, input, archive,
+    const change: BackpackChange = await BackpackService.addManual(id, input, archive,
       (): boolean => this.active && this.generation === generation && id === this.currentId);
-    await this.reloadAfter(generation, id);
+    await this.publishChange(generation, change);
   }
   exportArchive(id: number): Promise<string> { return BackpackService.exportArchive(id); }
   async syncMaterials(archive: BackpackArchive, project: CultivateProject, replace: boolean): Promise<number> {
     if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }
     return BackpackService.syncMaterials(archive.id, project.id, replace, archive, project);
   }
-  private requireItemArchive(item: BackpackItem): number {
-    if (!this.active || this.loading || item.archiveId !== this.currentId) {
+  private requireItemArchive(item: BackpackItem): BackpackArchive {
+    const archive: BackpackArchive | undefined = this.currentArchive();
+    if (!this.active || this.loading || archive === undefined || item.archiveId !== archive.id) {
       throw new Error('背包档案已改变，请重新选择物品');
     }
-    return item.archiveId;
+    return archive;
   }
+
+  /** A single-row edit preserves the other display objects, cached keywords and list keys. */
+  private async publishChange(generation: number, change: BackpackChange, previous?: BackpackItem): Promise<void> {
+    const id: number = change.archive.id;
+    if (!this.active || generation !== this.generation || id !== this.currentId) { return; }
+    const request: number = this.displayRequest;
+    const revision: number = this.displayRevision;
+    const item: BackpackItem | undefined = change.item;
+    if (item !== undefined) {
+      try { await BackpackService.displayChange(item); }
+      catch (_) { await this.reloadAfter(generation, id); return; }
+    }
+    if (!this.active || generation !== this.generation || id !== this.currentId) { return; }
+    if (this.displayPending > 0 || request !== this.displayRequest || revision !== this.displayRevision ||
+      (item === undefined && previous === undefined)) {
+      await this.reloadAfter(generation, id);
+      return;
+    }
+    const rows: BackpackItem[] = this.allItems.slice();
+    const instanceId: string = previous?.instanceId ?? item?.instanceId ?? '';
+    const index: number = rows.findIndex((entry: BackpackItem): boolean => entry.instanceId === instanceId);
+    if (previous === undefined ? index >= 0 : index < 0 || rows[index].rawJson !== previous.rawJson) {
+      await this.reloadAfter(generation, id);
+      return;
+    }
+    this.generation++;
+    this.detailRequest++;
+    if (index >= 0) { this.searchIndex.delete(rows[index]); }
+    if (item === undefined) {
+      rows.splice(index, 1);
+    } else {
+      item.displayVersion = change.archive.updatedAt;
+      if (item.kind === 'reliquary') {
+        item.score = BackpackScoring.calculate(item.appendPropIds, BackpackScoreService.active(this.scoreSettings),
+          item.definiteAppendPropIds);
+      }
+      if (index >= 0) { rows[index] = item; } else { rows.push(item); }
+    }
+    if (item?.kind === 'reliquary' || previous?.kind === 'reliquary') { this.refreshSetChoices(rows); }
+    this.archives = this.archives.map((archive: BackpackArchive): BackpackArchive =>
+      archive.id === id ? change.archive : archive);
+    this.allItems = rows;
+    this.applyFilter();
+  }
+
   async categorize(item: BackpackItem, category: number): Promise<void> {
-    const id: number = this.requireItemArchive(item);
+    const archive: BackpackArchive = this.requireItemArchive(item);
     const generation: number = this.generation;
-    await BackpackService.categorize(id, item.instanceId, category, item.rawJson);
-    await this.reloadAfter(generation, id);
+    const change: BackpackChange = await BackpackService.categorize(archive.id, item.instanceId, category, item.rawJson, archive);
+    await this.publishChange(generation, change, item);
   }
   async updateCount(item: BackpackItem, count: string): Promise<void> {
-    const id: number = this.requireItemArchive(item);
+    const archive: BackpackArchive = this.requireItemArchive(item);
     const generation: number = this.generation;
-    await BackpackService.updateCount(id, item.instanceId, count, item.rawJson);
-    await this.reloadAfter(generation, id);
+    const change: BackpackChange = await BackpackService.updateCount(archive.id, item.instanceId, count, item.rawJson, archive);
+    await this.publishChange(generation, change, item);
   }
   async removeItem(item: BackpackItem): Promise<void> {
-    const id: number = this.requireItemArchive(item);
+    const archive: BackpackArchive = this.requireItemArchive(item);
     const generation: number = this.generation;
-    await BackpackService.removeItem(id, item.instanceId, item.rawJson);
-    await this.reloadAfter(generation, id);
+    const change: BackpackChange = await BackpackService.removeItem(archive.id, item.instanceId, item.rawJson, archive);
+    await this.publishChange(generation, change, item);
   }
 }
