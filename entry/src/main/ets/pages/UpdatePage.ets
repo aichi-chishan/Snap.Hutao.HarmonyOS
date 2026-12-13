@@ -132,12 +132,29 @@ export struct UpdatePage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(44).enabled(!this.vm.busy && !this.vm.opening)
         .onClick(() => { this.open(true); })
+      if (this.vm.result.release === undefined && this.vm.build.length > 0) {
+        Text($r('app.string.revision_build', this.vm.build.slice(0, 8)))
+          .fontSize(13).fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice)
+        this.revisionButton()
+      }
       if (this.vm.openFailed) {
         Text($r('app.string.ui_update_notes_error')).fontSize(13).fontColor($r('app.color.text_secondary'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(14)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
+  @Builder
+  revisionButton() {
+    Button($r('app.string.revision_changes'), { type: ButtonType.Normal })
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+      .height(44).enabled(!this.vm.busy && !this.vm.opening)
+      .onClick((): void => { this.showRevisions = true; })
+      .bindSheet($this.showRevisions, this.revisionPanel(), {
+        title: { title: $r('app.string.revision_changes') }, height: '90%', showClose: true, dragBar: true,
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
+      })
+  }
+
   @Builder
   revisionPanel() {
     RevisionHistoryPanel({ tag: this.releaseTag() })
@@ -166,14 +183,7 @@ export struct UpdatePage {
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).enabled(!this.vm.busy && !this.vm.opening)
           .onClick(() => { this.open(false); })
-        Button($r('app.string.revision_changes'), { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .height(44).enabled(!this.vm.busy && !this.vm.opening)
-          .onClick((): void => { this.showRevisions = true; })
-          .bindSheet($$this.showRevisions, this.revisionPanel(), {
-            title: { title: $r('app.string.revision_changes') }, height: '90%', showClose: true, dragBar: true,
-            systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
-          })
+        this.revisionButton()
         if (this.vm.historyIndex === 0 && this.vm.result.status === UpdateStatus.Newer) {
           if (this.releaseSkipped()) {
             Button($r('app.string.ui_update_unskip'), { type: ButtonType.Normal })

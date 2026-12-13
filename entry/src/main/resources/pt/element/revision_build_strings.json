@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "revision_last_build",
+      "value": "Compilação anterior · %s"
+    },
+    {
+      "name": "revision_since_last",
+      "value": "Compilação anterior → atual"
+    }
+  ]
+}

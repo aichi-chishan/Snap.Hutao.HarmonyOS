@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "revision_last_build",
+      "value": "บิลด์ก่อนหน้า · %s"
+    },
+    {
+      "name": "revision_since_last",
+      "value": "บิลด์ก่อนหน้า → บิลด์ปัจจุบัน"
+    }
+  ]
+}

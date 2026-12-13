@@ -18,7 +18,7 @@
 | 后台和桌面卡 | [后台调度](../entry/src/main/ets/service/BackgroundTaskService.ets) 与前台刷新共享角色归属约束。跟踪、自动签到、通知、桌面卡展示分别验证。[系统卡片管理](https://developer.huawei.com/consumer/cn/doc/harmonyOS-references/js-apis-app-form-formprovider/) 仍需实机核对两种尺寸和无支持环境的回退。 |
 | 统计与交换 | 祈愿总览和历史共用 [活动期次索引](../entry/src/main/ets/service/GachaEventIndex.ets)。重叠时按原始池型取最早开始的匹配期次，每条只计一次。核对大档、离线归档、空 UID、UIGF、UIAF、UIIF 和备份恢复，见 [数据与交换](DATA_AND_INTERCHANGE.md)。 |
 | 语言与媒体 | 继续清查硬编码界面文本、跨语言搜索、缺图占位及竖横屏播放行为。用户选择的背景文件、私有导入副本、可再生缓存各有独立生命周期。 |
-| 更新和分发 | 应用发布记录与游戏数据版本独立。更新页的[提交与文件变更](../entry/src/main/ets/components/RevisionHistoryPanel.ets)支持单个发布标签、当前 CI 构建及双方比较。文件树按目录浏览，逐行展示 GitHub 提供的补丁。未记录上一次安装的构建号，也未拉取修改前后的完整源文件。Windows 安装器、提权及 Microsoft Store 分发不适用。 |
+| 更新和分发 | 应用发布记录与游戏数据版本独立。更新页的[提交与文件变更](../entry/src/main/ets/components/RevisionHistoryPanel.ets)支持发布标签、当前和上次启动的不同 CI 构建及两种范围比较。本机只保存最近两次不同的有效构建号。文件树按目录浏览，逐行展示 GitHub 提供的补丁。尚未拉取修改前后的完整源文件。Windows 安装器、提权及 Microsoft Store 分发不适用。 |
 
 ## 命令核对
 

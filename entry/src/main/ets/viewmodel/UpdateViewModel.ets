@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppRelease, AppUpdateResult, UpdateChannel, UpdateClient, UpdateStatus } from '../model/AppUpdate';
 import { AppUpdateRequest, AppUpdateService } from '../service/AppUpdateService';
+import { RevisionHistoryService } from '../service/RevisionHistoryService';
 
 @Observed
 export class UpdateViewModel {
@@ -8,10 +9,12 @@ export class UpdateViewModel {
   channel: UpdateChannel = UpdateChannel.Stable;
   result: AppUpdateResult = new AppUpdateResult();
   historyIndex: number = 0;
+  build: string = '';
   busy: boolean = false;
   opening: boolean = false;
   openFailed: boolean = false;
   private attached: boolean = false;
+  private activation: number = 0;
   private sequence: number = 0;
   private request: AppUpdateRequest | undefined = undefined;
   private linkInFlight: boolean = false;
@@ -25,6 +28,10 @@ export class UpdateViewModel {
       this.result = new AppUpdateResult();
     }
     this.attached = true; this.client = client; this.opening = this.linkInFlight;
+    const activation: number = ++this.activation;
+    RevisionHistoryService.currentBuild().then((build: string): void => {
+      if (this.attached && activation === this.activation) { this.build = build; }
+    });
   }
   invalidate(): void { this.attached = false; this.cancel(); this.openFailed = false; }
   cancel(): void {

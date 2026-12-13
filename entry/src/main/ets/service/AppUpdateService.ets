@@ -3,6 +3,7 @@ import { bundleManager, common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { AppRelease, AppUpdatePolicy, AppUpdateResult, UpdateCatalog, UpdateChannel, UpdateClient, UpdateStatus } from '../model/AppUpdate';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
+import { RevisionHistoryService } from './RevisionHistoryService';
 
 /** One caller-owned read-only release check. */
 export class AppUpdateRequest {
@@ -63,7 +64,10 @@ export class AppUpdateService {
   private static startup?: Promise<AppUpdateResult>;
 
   static startupCheck(): Promise<AppUpdateResult> {
-    if (AppUpdateService.startup === undefined) { AppUpdateService.startup = AppUpdateService.checkStableAtStartup(); }
+    if (AppUpdateService.startup === undefined) {
+      RevisionHistoryService.observeLaunch();
+      AppUpdateService.startup = AppUpdateService.checkStableAtStartup();
+    }
     return AppUpdateService.startup;
   }
 

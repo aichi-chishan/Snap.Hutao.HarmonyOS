@@ -8,6 +8,7 @@ import { RevisionHistoryRequest, RevisionHistoryService } from '../service/Revis
 export class RevisionHistoryViewModel {
   tag: string = '';
   build: string = '';
+  previous: string = '';
   mode: RevisionMode = RevisionMode.Release;
   stage: RevisionStage = RevisionStage.Commits;
   commits: RevisionCommit[] = [];
@@ -40,8 +41,9 @@ export class RevisionHistoryViewModel {
     this.returnToCommits();
     this.tag = '';
     this.build = '';
+    this.previous = '';
     this.total = 0;
-    if (AppUpdatePolicy.parseVersion(tag) === undefined) { this.message = RevisionMessage.Missing; return; }
+    if (tag && AppUpdatePolicy.parseVersion(tag) === undefined) { this.message = RevisionMessage.Missing; return; }
     this.attached = true;
     this.tag = tag;
     this.mode = RevisionMode.Release;
@@ -52,10 +54,18 @@ export class RevisionHistoryViewModel {
     this.message = RevisionMessage.None;
     this.busy = true;
     const sequence: number = this.sequence;
-    const revision: string = await RevisionHistoryService.buildRevision();
+    const revision: string = await RevisionHistoryService.currentBuild();
     if (!this.current(sequence)) { return; }
     this.build = revision;
-    await this.choose(revision ? RevisionMode.Compare : RevisionMode.Release);
+    this.previous = RevisionHistoryService.previousBuild(revision);
+    const available: RevisionMode[] = this.modes();
+    if (available.length === 0) {
+      this.busy = false;
+      this.more = false;
+      this.message = RevisionMessage.Missing;
+      return;
+    }
+    await this.choose(available[0]);
   }
 
   detach(): void { this.attached = false; this.cancel(); }
@@ -70,12 +80,30 @@ export class RevisionHistoryViewModel {
   }
 
   private current(sequence: number): boolean { return this.attached && sequence === this.sequence; }
-  private head(): string { return this.mode === RevisionMode.Release ? this.tag : this.build; }
-  private base(): string { return this.mode === RevisionMode.Compare ? this.tag : ''; }
+  isComparison(): boolean { return this.mode === RevisionMode.Compare || this.mode === RevisionMode.SincePrevious; }
+
+  modes(): RevisionMode[] {
+    const available: RevisionMode[] = [];
+    if (this.tag && this.build) { available.push(RevisionMode.Compare); }
+    if (this.build && this.previous) { available.push(RevisionMode.SincePrevious); }
+    if (this.build) { available.push(RevisionMode.Build); }
+    if (this.previous) { available.push(RevisionMode.Previous); }
+    if (this.tag) { available.push(RevisionMode.Release); }
+    return available;
+  }
+
+  private head(): string {
+    if (this.mode === RevisionMode.Release) { return this.tag; }
+    return this.mode === RevisionMode.Previous ? this.previous : this.build;
+  }
+
+  private base(): string {
+    if (this.mode === RevisionMode.Compare) { return this.tag; }
+    return this.mode === RevisionMode.SincePrevious ? this.previous : '';
+  }
 
   async choose(mode: RevisionMode): Promise<void> {
-    if (!this.attached || (mode !== RevisionMode.Release && (!this.build ||
-      (mode !== RevisionMode.Build && mode !== RevisionMode.Compare)))) { return; }
+    if (!this.attached || !this.modes().includes(mode)) { return; }
     this.cancel();
     this.mode = mode;
     this.commits = [];
@@ -156,7 +184,7 @@ export class RevisionHistoryViewModel {
     for (const row of result.rows) {
       if (!seen.has(row.sha)) { unique.push(row); seen.add(row.sha); }
     }
-    this.commits = this.mode === RevisionMode.Compare ? unique.concat(this.commits) : this.commits.concat(unique);
+    this.commits = this.isComparison() ? unique.concat(this.commits) : this.commits.concat(unique);
     this.nextCommitPage++;
     this.moreCommits = result.more && this.nextCommitPage <= RevisionHistory.MAX_PAGES;
     this.more = this.moreCommits;

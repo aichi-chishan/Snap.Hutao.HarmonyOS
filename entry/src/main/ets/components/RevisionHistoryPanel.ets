@@ -51,22 +51,37 @@ export struct RevisionHistoryPanel {
     this.refreshSources();
   }
 
+  private modeLabel(mode: RevisionMode): ResourceStr {
+    if (mode === RevisionMode.Compare) { return `${this.vm.tag} → ${this.vm.build.slice(0, 8)}`; }
+    if (mode === RevisionMode.SincePrevious) { return $r('app.string.revision_since_last'); }
+    if (mode === RevisionMode.Previous) { return $r('app.string.revision_last_build', this.vm.previous.slice(0, 8)); }
+    if (mode === RevisionMode.Build) { return $r('app.string.revision_build', this.vm.build.slice(0, 8)); }
+    return $r('app.string.revision_release', this.vm.tag);
+  }
+
   private modes(): SelectOption[] {
-    const options: SelectOption[] = [
-      { value: `${this.vm.tag} → ${this.vm.build.slice(0, 8)}` },
-      { value: $r('app.string.revision_build', this.vm.build.slice(0, 8)) },
-      { value: $r('app.string.revision_release', this.vm.tag) }
-    ];
-    return options;
+    return this.vm.modes().map((mode: RevisionMode): SelectOption => {
+      const option: SelectOption = { value: this.modeLabel(mode) };
+      return option;
+    });
+  }
+
+  private selectMode(index: number): void {
+    const modes: RevisionMode[] = this.vm.modes();
+    if (Number.isInteger(index) && index >= 0 && index < modes.length && this.vm.mode !== modes[index]) {
+      this.sync(this.vm.choose(modes[index]));
+    }
   }
 
   private summary(): ResourceStr {
     if (this.vm.stage !== RevisionStage.Commits) {
       return `${this.vm.selected?.sha.slice(0, 8) ?? ''} · ${this.vm.selected?.title ?? ''}`;
     }
-    const count: string = this.vm.mode === RevisionMode.Compare ? `${this.vm.commits.length} / ${this.vm.total}` :
+    const count: string = this.vm.isComparison() ? `${this.vm.commits.length} / ${this.vm.total}` :
       String(this.vm.commits.length);
-    return $r('app.string.revision_count', count);
+    const range: string = this.vm.mode === RevisionMode.SincePrevious
+      ? ` · ${this.vm.previous.slice(0, 8)} → ${this.vm.build.slice(0, 8)}` : '';
+    return $r('app.string.revision_count', count + range);
   }
 
   private statusLabel(code: RevisionMessage): ResourceStr {
@@ -97,16 +112,14 @@ export struct RevisionHistoryPanel {
       if (this.vm.stage !== RevisionStage.Commits) {
         AppBackButton({ onBack: (): void => this.back(), accessibilityLabel: $r('app.string.revision_parent') })
       }
-      if (this.vm.build.length > 0 && this.vm.stage === RevisionStage.Commits) {
+      if (this.vm.modes().length > 1 && this.vm.stage === RevisionStage.Commits) {
         Select(this.modes())
           .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-          .selected(this.vm.mode).value(this.modes()[this.vm.mode].value).layoutWeight(1)
+          .selected(this.vm.modes().indexOf(this.vm.mode)).value(this.modeLabel(this.vm.mode)).layoutWeight(1)
           .hoverEffect(HoverEffect.Highlight)
-          .onSelect((index: number): void => {
-            if (index !== this.vm.mode && index >= 0 && index <= 2) { this.sync(this.vm.choose(index as RevisionMode)); }
-          })
+          .onSelect((index: number): void => this.selectMode(index))
       } else {
-        Text(this.vm.stage === RevisionStage.Commits ? this.tag : this.vm.directory || $r('app.string.revision_files'))
+        Text(this.vm.stage === RevisionStage.Commits ? this.modeLabel(this.vm.mode) : this.vm.directory || $r('app.string.revision_files'))
           .layoutWeight(1).fontSize(14).fontColor($r('app.color.text_primary'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
       }

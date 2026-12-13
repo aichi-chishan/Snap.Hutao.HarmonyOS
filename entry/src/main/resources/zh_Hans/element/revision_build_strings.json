@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "revision_last_build",
+      "value": "上次构建 · %s"
+    },
+    {
+      "name": "revision_since_last",
+      "value": "上次构建 → 当前构建"
+    }
+  ]
+}

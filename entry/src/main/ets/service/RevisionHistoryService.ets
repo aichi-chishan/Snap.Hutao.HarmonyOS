@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { http } from '@kit.NetworkKit';
 import { AppContextProvider } from '../common/AppContext';
+import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { RevisionCommitPage, RevisionFilePage, RevisionHistory, RevisionMessage } from '../model/RevisionHistory';
 
 /** One cancellable public GitHub request. Never use the game client, cookies or a response-supplied URL. */
@@ -67,6 +68,46 @@ export class RevisionHistoryRequest {
 }
 
 export class RevisionHistoryService {
+  private static readonly RANGE_KEY: string = 'app.update.launched_builds_v1';
+  private static launch: Promise<string> | undefined = undefined;
+
+  // Store the pair together. Relaunching the same binary preserves the previous distinct build.
+  static observeLaunch(): void {
+    if (RevisionHistoryService.launch === undefined) {
+      RevisionHistoryService.launch = RevisionHistoryService.recordLaunch();
+    }
+  }
+
+  static currentBuild(): Promise<string> {
+    return RevisionHistoryService.launch ?? RevisionHistoryService.buildRevision();
+  }
+
+  private static savedRange(): string[] {
+    try {
+      const value: string = PreferencesStore.getString(RevisionHistoryService.RANGE_KEY, '');
+      const pair: string[] = value.split(':');
+      if (pair.length === 2 && RevisionHistory.sha(pair[0]) &&
+        (!pair[1] || (RevisionHistory.sha(pair[1]) && pair[1] !== pair[0]))) { return pair; }
+    } catch (_) {}
+    return ['', ''];
+  }
+
+  private static async recordLaunch(): Promise<string> {
+    const build: string = await RevisionHistoryService.buildRevision();
+    if (!build) { return ''; }
+    const previous: string = RevisionHistoryService.savedRange()[0];
+    if (previous !== build) {
+      try { PreferencesStore.setString(RevisionHistoryService.RANGE_KEY, build + ':' + previous); }
+      catch (_) { /* An unavailable preference store cannot block update checks. */ }
+    }
+    return build;
+  }
+
+  static previousBuild(build: string): string {
+    const pair: string[] = RevisionHistoryService.savedRange();
+    return pair[0] === build ? pair[1] : '';
+  }
+
   /** Missing in a locally signed build without the CI stamp. A release tag remains usable on its own. */
   static async buildRevision(): Promise<string> {
     try {

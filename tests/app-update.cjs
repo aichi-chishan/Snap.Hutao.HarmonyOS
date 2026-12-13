@@ -119,6 +119,61 @@ function strictTypes() {
    assert.equal(limited.rows[0].clipped,false);assert.equal(limited.rows[1].clipped,true);
    assert.equal(limited.rows[2].patch,'+yes');assert.equal(limited.rows[3].patch,'');assert.equal(limited.clipped,true);
  });
+ await test('only distinct stamped launches advance the local pair, without waiting for releases or retaining account data', async()=>{
+   const key='app.update.launched_builds_v1';
+   async function launch(previous,current){
+     const h=harness(),svc=h.load('service/RevisionHistoryService').RevisionHistoryService;
+     if(previous!==undefined)h.state.prefs.set(key,previous);
+     h.state.revision=current;h.state.buildGate=deferred();
+     h.state.queue.push({responseCode:403,result:''});
+     const run=h.AppUpdateService.startupCheck();
+     assert.equal(h.AppUpdateService.startupCheck(),run);
+     assert.equal((await run).status,'rate-limited');
+     assert.equal(h.state.requests.length,1);assert.equal(h.state.prefs.get(key),previous);
+     h.state.buildGate.resolve();
+     const build=await svc.currentBuild();
+     assert.equal(h.state.requests.length,1);
+     return {h,build,baseline:svc.previousBuild(build),stored:h.state.prefs.get(key)};
+   }
+   const a=digest(70),b=digest(80);
+   const first=await launch(undefined,a+'\n');assert.equal(first.stored,a+':');assert.equal(first.baseline,'');
+   const change=await launch(first.stored,b+'\n');assert.equal(change.baseline,a);assert.equal(change.stored,b+':'+a);
+   const same=await launch(change.stored,b+'\n');assert.equal(same.baseline,a);assert.equal(same.stored,change.stored);
+   const missing=await launch(same.stored,'broken\n');assert.equal(missing.stored,same.stored);assert.equal(missing.baseline,'');
+   const downgrade=await launch(missing.stored,a+'\n');assert.equal(downgrade.baseline,b);assert.equal(downgrade.stored,a+':'+b);
+   for(const bad of [b+':'+b,b+':other',a+':'+b+':'+a,'main:'+b,'',42]){
+     const reset=await launch(bad,b+'\n');assert.equal(reset.baseline,'');assert.equal(reset.stored,b+':');
+   }
+   const page=same.h.page();page.aboutToAppear();await flush();
+   assert.equal(page.vm.build,b);assert.equal(page.releaseTag(),'');assert.equal(same.h.state.requests.length,1);
+   const v=revisions(same.h),{RevisionMode:M,RevisionMessage:Msg}=same.h.load('model/RevisionHistory');
+   same.h.state.queue.push(response(comparePage([gitCommit(79),gitCommit(80)],{base_commit:{sha:a}})));
+   await v.activate('');assert.equal(v.mode,M.SincePrevious);assert.equal(v.previous,a);
+   assert.deepEqual(Array.from(v.modes()),[M.SincePrevious,M.Build,M.Previous]);
+   assert.deepEqual(Array.from(v.commits,x=>x.sha),[b,digest(79)]);
+   assert.ok(same.h.state.requests.at(-1).url.includes('/compare/'+a+'...'+b+'?'));
+   await v.open(same.h.context);assert.ok(same.h.state.links[0].endsWith('/compare/'+a+'...'+b));
+   await v.choose(M.Compare);await v.choose(M.Release);await v.choose(999);assert.equal(same.h.state.requests.length,2);
+   same.h.state.queue.push(response([gitCommit(70)]));await v.choose(M.Previous);
+   assert.ok(same.h.state.requests.at(-1).url.includes('/commits?sha='+a+'&'));
+   assert.equal(v.commits[0].sha,a);
+   same.h.state.queue.push(response(comparePage([gitCommit(80)])));await v.choose(M.SincePrevious);
+   assert.equal(v.message,Msg.Invalid);assert.equal(v.commits.length,0);
+   same.h.state.queue.push(response(comparePage([gitCommit(80)])));await v.activate('v2.0.1.0');
+   assert.equal(v.mode,M.Compare);assert.equal(v.modes().length,5);
+   assert.equal(same.h.state.prefs.get(key),b+':'+a);assert.equal(same.h.state.prefs.size,1);
+   const noStamp=revisions(missing.h);await noStamp.activate('');
+   assert.equal(noStamp.message,Msg.Missing);assert.equal(noStamp.busy,false);assert.equal(noStamp.more,false);
+   first.h.state.queue.push(response([gitCommit(70)]));
+   const only=revisions(first.h);await only.activate('');assert.equal(only.mode,M.Build);
+   assert.deepEqual(Array.from(only.modes()),[M.Build]);
+ });
+ await test('a late stamp cannot repopulate a detached update page',async()=>{
+   const h=harness(),page=h.page();h.state.revision=digest(42)+'\n';h.state.buildGate=deferred();
+   page.aboutToAppear();page.onPageHide();h.state.buildGate.resolve();await flush();
+   assert.equal(page.vm.build,'');assert.equal(h.state.requests.length,0);
+   page.onPageShow();await flush();assert.equal(page.vm.build,digest(42));assert.equal(h.state.prefs.size,0);
+ });
  await test('revision history compares release to CI head, browses a commit tree and preserves selection across back steps',async()=>{
    const h=harness(),v=revisions(h),{RevisionStage:S}=h.load('model/RevisionHistory');
    const root='https://api.github.com/repos/aichi-chishan/Snap.Hutao.HarmonyOS';

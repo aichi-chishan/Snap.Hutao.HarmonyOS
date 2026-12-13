@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "revision_last_build",
+      "value": "Bản dựng trước · %s"
+    },
+    {
+      "name": "revision_since_last",
+      "value": "Bản dựng trước → hiện tại"
+    }
+  ]
+}

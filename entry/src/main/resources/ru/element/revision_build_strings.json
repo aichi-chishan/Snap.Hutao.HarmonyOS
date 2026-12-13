@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "revision_last_build",
+      "value": "Предыдущая сборка · %s"
+    },
+    {
+      "name": "revision_since_last",
+      "value": "Предыдущая сборка → текущая"
+    }
+  ]
+}
