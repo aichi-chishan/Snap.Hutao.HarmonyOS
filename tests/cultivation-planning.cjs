@@ -43,7 +43,13 @@ function harness() {
     updateSync(row,pred){const names=Object.keys(row);return Number(db.prepare(`UPDATE ${pred.table} SET ${names.map(name=>name+'=?')}${pred.where()}`).run(...Object.values(row),...pred.values).changes);},
     deleteSync(pred){if(state.shortDelete)return -1;return Number(db.prepare(`DELETE FROM ${pred.table}${pred.where()}`).run(...pred.values).changes);},
     executeSync(sql,args){return Number(db.prepare(sql).run(...args).changes);},
-    batchInsertSync(table,rows){for(const row of rows)this.insertSync(table,row);return rows.length;},
+    batchInsertSync(table,rows){
+      if(table==='cultivate_inventory') {
+        const statement=db.prepare('INSERT OR REPLACE INTO cultivate_inventory(project_id,item_id,count) VALUES(?,?,?)');
+        for(const row of rows)statement.run(row.project_id,row.item_id,row.count);
+      } else { for(const row of rows)this.insertSync(table,row); }
+      return rows.length;
+    },
   };
   const avatarMeta=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata/avatar_meta.json'),'utf8'));
   const weaponMeta=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata/weapon_meta.json'),'utf8'));
@@ -239,6 +245,23 @@ test('stale project outcomes and callbacks cannot change an editor or a remounte
   page.attached=true;page.confirmClearInventory();page.vm.currentProjectId=2;dialogs[2].secondaryButton.action();
   assert.deepEqual(writes,[]);page.confirmDeleteProject();dialogs[3].secondaryButton.action();dialogs[3].secondaryButton.action();
   assert.deepEqual(writes,['project']);h.close();
+});
+
+test('the displayed inventory fences manual writes, replacement projects and clear actions',async()=>{
+  const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  const model=new CultivationViewModel();await model.loadPlan();
+  const current=()=>h.db.prepare('SELECT count FROM cultivate_inventory WHERE project_id=1 AND item_id=104003').get()?.count;
+  await model.setInventoryCount(1,104003,12);await model.setInventoryCount(1,104003,0);
+  assert.equal(current(),0);
+  h.db.exec('UPDATE cultivate_inventory SET count=30 WHERE project_id=1 AND item_id=104003');
+  assert.match(await model.setInventoryCount(1,104003,90),/库存已更改/);
+  assert.match(await model.clearInventory(1),/库存已更改/);assert.equal(current(),30);
+  await model.loadPlan();
+  h.db.exec('UPDATE cultivate_projects SET created_at=2 WHERE id=1');
+  assert.match(await model.clearInventory(1),/项目已删除或变更/);
+  assert.match(await model.setInventoryCount(1,104003,18),/项目已删除或变更/);
+  assert.equal(current(),30);
+  await model.loadPlan();await model.clearInventory(1);assert.equal(current(),undefined);h.close();
 });
 
 test('project time zone persists, stale inventory actions reject and deletion is scoped to one project',async()=>{

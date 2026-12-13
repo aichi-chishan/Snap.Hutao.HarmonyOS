@@ -53,6 +53,7 @@ export struct CultivationPage {
   @State materialRowCount: number = 0;
   @State incompleteFirst: boolean = false;
   @State inventoryEditId: number = 0;
+  private editRevision: number = 0;
   @State inventoryCountText: string = '';
   @State showCreateProject: boolean = false;
   @State projectName: string = '';
@@ -829,12 +830,20 @@ export struct CultivationPage {
 
   private finishPlanAction(message: string): void {
     if (!this.attached || !message) { return; }
+    if (this.editRevision !== this.vm.inventoryRevision) {
+      this.inventoryEditId = 0;
+      this.inventoryCountText = '';
+    }
     this.refreshMaterials();
     this.toast(message);
   }
 
   private async saveInventoryCount(): Promise<void> {
     if (!this.attached || !this.showInventory || !this.editInventory || this.editingProject !== this.vm.currentProjectId) { return; }
+    if (this.editRevision !== this.vm.inventoryRevision || this.inventoryEditId <= 0) {
+      this.toast('库存已刷新，请重新选择材料');
+      return;
+    }
     if (!/^\d+$/.test(this.inventoryCountText.trim())) { this.toast('请输入非负整数数量'); return; }
     const message: string = await this.vm.setInventoryCount(
       this.editingProject, this.inventoryEditId, Number(this.inventoryCountText));
@@ -896,6 +905,7 @@ export struct CultivationPage {
     .hoverEffect(this.editInventory ? HoverEffect.Highlight : HoverEffect.None)
     .onClick(() => {
       if (this.editInventory && !this.vm.planBusy) {
+        this.editRevision = this.vm.inventoryRevision;
         this.inventoryEditId = row.itemId;
         this.inventoryCountText = row.known ? String(row.current) : '';
       }
@@ -981,12 +991,13 @@ export struct CultivationPage {
 
   private confirmClearInventory(): void {
     const projectId: number = this.vm.currentProjectId;
+    const version: number = this.vm.inventoryRevision;
     const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: '清空项目库存', message: '清空当前项目的所有材料库存？',
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_action_clear'), action: (): void => {
-        if (this.acceptReview(review, projectId)) {
+        if (this.showInventory && this.editInventory && version === this.vm.inventoryRevision && this.acceptReview(review, projectId)) {
           this.vm.clearInventory(projectId).then((message: string) => this.finishPlanAction(message));
         }
       } }
@@ -995,14 +1006,15 @@ export struct CultivationPage {
 
   private async chooseInventoryBackpack(): Promise<void> {
     const projectId: number = this.vm.currentProjectId;
+    const version: number = this.vm.inventoryRevision;
     const review: number = ++this.review;
     try {
       const archives: BackpackArchive[] = await this.vm.getBackpackArchives();
-      if (!this.attached || this.review !== review || projectId !== this.vm.currentProjectId) { return; }
+      if (!this.ownsInventoryRead(review, projectId) || version !== this.vm.inventoryRevision) { return; }
       if (archives.length === 0) { this.toast('请先创建背包档案'); return; }
       const sheets: SheetInfo[] = archives.map((archive: BackpackArchive): SheetInfo => {
         const sheet: SheetInfo = { title: `${archive.name} · ${archive.uid}`, action: (): void => {
-          if (this.acceptReview(review, projectId)) {
+          if (this.showInventory && this.editInventory && version === this.vm.inventoryRevision && this.acceptReview(review, projectId)) {
             this.vm.syncBackpackInventory(archive.id, projectId, archive).then((message: string) => this.finishPlanAction(message));
           }
         } };

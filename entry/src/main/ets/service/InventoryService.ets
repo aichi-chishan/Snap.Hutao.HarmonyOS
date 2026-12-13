@@ -1,9 +1,9 @@
 /** 非注入材料库存：手动数量、明确文件导入、官方养成计算器差额。 */
-import { InventoryRepo } from '../data/repo/InventoryRepo';
+import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { CalBatchResult } from '../model/Calculate';
 
 export class InventoryService {
-  static clear(projectId: number): Promise<void> { return InventoryRepo.clear(projectId); }
+  static clear(projectId: number, expected?: InventorySnapshot): Promise<void> { return InventoryRepo.clear(projectId, expected); }
 
   private static object(value: Object, label: string): Record<string, Object> {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -62,15 +62,15 @@ export class InventoryService {
   }
 
   /** 默认仅更新文件中出现的材料，未提供的数量仍保持未知或既有值。 */
-  static async importInventory(projectId: number, text: string, replace: boolean = false): Promise<number> {
+  static async importInventory(projectId: number, text: string, replace: boolean = false, expected?: InventorySnapshot): Promise<number> {
     const incoming: Map<number, number> = InventoryService.parseInventory(text);
-    if (replace) { await InventoryRepo.replaceInventory(projectId, incoming); }
-    else { await InventoryRepo.mergeInventory(projectId, incoming); }
+    if (replace) { await InventoryRepo.replaceInventory(projectId, incoming, expected); }
+    else { await InventoryRepo.mergeInventory(projectId, incoming, expected); }
     return incoming.size;
   }
 
   /** 数据缺失拒绝同步，绝不把缺失的 lack_num 当成 0；只更新响应中的材料。 */
-  static async syncFromCalculator(projectId: number, result: CalBatchResult): Promise<number> {
+  static async syncFromCalculator(projectId: number, result: CalBatchResult, expected?: InventorySnapshot): Promise<number> {
     if (!result.hasUserInfo || result.overallConsume.length === 0) {
       throw new Error('计算器未返回账号库存，现有库存未改变');
     }
@@ -87,7 +87,7 @@ export class InventoryService {
       }
       incoming.set(item.id, count);
     }
-    await InventoryRepo.mergeInventory(projectId, incoming);
+    await InventoryRepo.mergeInventory(projectId, incoming, expected);
     return incoming.size;
   }
 }

@@ -2,6 +2,23 @@
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 
+/** Project and quantities presented to the user. An absent entry is distinct from an explicit zero. */
+export class InventorySnapshot {
+  readonly id: number;
+  readonly name: string;
+  readonly createdAt: number;
+  readonly offset: number;
+  readonly counts: Map<number, number>;
+
+  constructor(id: number, name: string, createdAt: number, offset: number, counts: Map<number, number>) {
+    this.id = id;
+    this.name = name;
+    this.createdAt = createdAt;
+    this.offset = offset;
+    this.counts = counts;
+  }
+}
+
 export class InventoryRepo {
   static validateProject(projectId: number): void {
     if (!Number.isSafeInteger(projectId) || projectId <= 0) {
@@ -23,75 +40,99 @@ export class InventoryRepo {
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     const inventory: Map<number, number> = new Map<number, number>();
     try {
-      while (rs.goToNextRow()) {
-        inventory.set(rs.getLong(rs.getColumnIndex('item_id')), rs.getLong(rs.getColumnIndex('count')));
-      }
+      const itemColumn: number = rs.getColumnIndex('item_id');
+      const countColumn: number = rs.getColumnIndex('count');
+      while (rs.goToNextRow()) { inventory.set(rs.getLong(itemColumn), rs.getLong(countColumn)); }
     } finally {
       rs.close();
     }
     return inventory;
   }
 
-  static async setCount(projectId: number, itemId: number, count: number): Promise<void> {
+  static async setCount(projectId: number, itemId: number, count: number, expected?: InventorySnapshot): Promise<void> {
     const inventory: Map<number, number> = new Map<number, number>();
     inventory.set(itemId, count);
-    await InventoryRepo.mergeInventory(projectId, inventory);
+    await InventoryRepo.mergeInventory(projectId, inventory, expected);
   }
 
-  /** 只更新提供的材料，避免读整表再替换时覆盖同时保存的其他材料。 */
-  static async mergeInventory(projectId: number, inventory: Map<number, number>): Promise<void> {
+  static async mergeInventory(projectId: number, inventory: Map<number, number>, expected?: InventorySnapshot): Promise<void> {
+    InventoryRepo.write(projectId, inventory, false, expected);
+  }
+
+  static async replaceInventory(projectId: number, inventory: Map<number, number>, expected?: InventorySnapshot): Promise<void> {
+    InventoryRepo.write(projectId, inventory, true, expected);
+  }
+
+  static async clear(projectId: number, expected?: InventorySnapshot): Promise<void> {
+    await InventoryRepo.replaceInventory(projectId, new Map<number, number>(), expected);
+  }
+
+  private static requireProject(store: relationalStore.RdbStore, projectId: number, expected?: InventorySnapshot): void {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects').equalTo('id', projectId);
+    if (expected !== undefined) {
+      if (expected.id !== projectId) { throw new Error('养成项目已变更，请重新选择项目'); }
+      pred.and().equalTo('name', expected.name).and().equalTo('created_at', expected.createdAt)
+        .and().equalTo('server_timezone_offset', expected.offset);
+    }
+    const rows: relationalStore.ResultSet = store.querySync(pred, ['id']);
+    try {
+      if (!rows.goToFirstRow()) { throw new Error('养成项目已删除或变更，请重新选择项目'); }
+    } finally { rows.close(); }
+  }
+
+  /** Merges compare only touched keys, while a clear or replacement must still match the whole inventory. */
+  private static checkCounts(store: relationalStore.RdbStore, expected: InventorySnapshot,
+    incoming: Map<number, number>, replace: boolean): void {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory')
+      .equalTo('project_id', expected.id);
+    let expectedRows: number = expected.counts.size;
+    if (!replace) {
+      expectedRows = 0;
+      for (const key of incoming.keys()) {
+        if (expected.counts.has(key)) { expectedRows++; }
+        if (incoming.size === 1) { pred.and().equalTo('item_id', key); }
+      }
+    }
+    const rs: relationalStore.ResultSet = store.querySync(pred, ['item_id', 'count']);
+    try {
+      const itemColumn: number = rs.getColumnIndex('item_id');
+      const countColumn: number = rs.getColumnIndex('count');
+      let matched: number = 0;
+      while (rs.goToNextRow()) {
+        const id: number = rs.getLong(itemColumn);
+        if (!replace && !incoming.has(id)) { continue; }
+        if (expected.counts.get(id) !== rs.getLong(countColumn)) { throw new Error('库存已更改，请刷新后重新确认'); }
+        matched++;
+      }
+      if (matched !== expectedRows) { throw new Error('库存已更改，请刷新后重新确认'); }
+    } finally { rs.close(); }
+  }
+
+  private static write(projectId: number, inventory: Map<number, number>, replace: boolean,
+    expected?: InventorySnapshot): void {
     InventoryRepo.validateProject(projectId);
     inventory.forEach((count: number, itemId: number) => InventoryRepo.validateCount(itemId, count));
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      InventoryRepo.requireProject(store, projectId);
-      inventory.forEach((count: number, itemId: number) => {
-        const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory');
-        pred.equalTo('project_id', projectId).and().equalTo('item_id', itemId);
-        const update: relationalStore.ValuesBucket = { 'count': count };
-        if (store.updateSync(update, pred) === 0) {
-          const values: relationalStore.ValuesBucket = { 'project_id': projectId, 'item_id': itemId, 'count': count };
-          if (store.insertSync('cultivate_inventory', values) <= 0) { throw new Error('库存写入不完整'); }
-        }
-      });
-      store.commit();
-    } catch (e) {
-      store.rollBack();
-      throw new Error(e instanceof Error ? e.message : '库存写入失败，已回滚');
-    }
-  }
-
-  private static requireProject(store: relationalStore.RdbStore, projectId: number): void {
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects').equalTo('id', projectId);
-    const rows: relationalStore.ResultSet = store.querySync(pred, ['id']);
-    try {
-      if (!rows.goToFirstRow()) { throw new Error('养成项目已删除，请重新选择项目'); }
-    } finally { rows.close(); }
-  }
-
-  /** 在任何写入前验证全部值，单事务替换；同步事务内不穿插其他异步业务。 */
-  static async replaceInventory(projectId: number, inventory: Map<number, number>): Promise<void> {
-    InventoryRepo.validateProject(projectId);
-    const rows: relationalStore.ValuesBucket[] = [];
-    inventory.forEach((count: number, itemId: number) => {
-      InventoryRepo.validateCount(itemId, count);
-      const values: relationalStore.ValuesBucket = { 'project_id': projectId, 'item_id': itemId, 'count': count };
-      rows.push(values);
-    });
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory');
-    pred.equalTo('project_id', projectId);
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
-    try {
-      InventoryRepo.requireProject(store, projectId);
-      store.deleteSync(pred);
-      for (let i: number = 0; i < rows.length; i += 500) {
-        const chunk: relationalStore.ValuesBucket[] = rows.slice(i, i + 500);
-        if (store.batchInsertSync('cultivate_inventory', chunk) !== chunk.length) {
-          throw new Error('库存写入不完整，操作已回滚');
+      InventoryRepo.requireProject(store, projectId, expected);
+      if (expected !== undefined) { InventoryRepo.checkCounts(store, expected, inventory, replace); }
+      if (replace) {
+        const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory')
+          .equalTo('project_id', projectId);
+        if (store.deleteSync(pred) < 0) { throw new Error('无法清空项目库存'); }
+      }
+      // The composite primary key is (project_id, item_id). Each supplied key is intentionally replaced.
+      let batch: relationalStore.ValuesBucket[] = [];
+      for (const itemId of inventory.keys()) {
+        const values: relationalStore.ValuesBucket = { 'project_id': projectId, 'item_id': itemId, 'count': inventory.get(itemId)! };
+        batch.push(values);
+        if (batch.length === 500) {
+          InventoryRepo.insert(store, batch);
+          batch = [];
         }
       }
+      if (batch.length > 0) { InventoryRepo.insert(store, batch); }
       store.commit();
     } catch (e) {
       store.rollBack();
@@ -99,7 +140,9 @@ export class InventoryRepo {
     }
   }
 
-  static async clear(projectId: number): Promise<void> {
-    await InventoryRepo.replaceInventory(projectId, new Map<number, number>());
+  private static insert(store: relationalStore.RdbStore, batch: relationalStore.ValuesBucket[]): void {
+    if (store.batchInsertSync('cultivate_inventory', batch) !== batch.length) {
+      throw new Error('库存写入不完整，操作已回滚');
+    }
   }
 }

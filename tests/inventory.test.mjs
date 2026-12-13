@@ -14,9 +14,10 @@ async function ets(path, imports={}) {
 }
 const db = new DatabaseSync(':memory:');
 db.exec('CREATE TABLE cultivate_inventory (project_id INTEGER, item_id INTEGER, count INTEGER, PRIMARY KEY(project_id,item_id))');
-db.exec('CREATE TABLE cultivate_projects (id INTEGER PRIMARY KEY); INSERT INTO cultivate_projects VALUES (1), (2)');
+db.exec("CREATE TABLE cultivate_projects (id INTEGER PRIMARY KEY,name TEXT,created_at INTEGER,server_timezone_offset INTEGER);"+
+  "INSERT INTO cultivate_projects VALUES (1,'A',11,8),(2,'B',22,1)");
 let failInsert=false;
-let writes=0;
+let writes=0,batches=0,shortBatch=0;
 class Pred {
   constructor(table){this.table=table;this.fields=[];this.values=[];}
   equalTo(key,value){this.fields.push(`${key}=?`);this.values.push(value);return this;}
@@ -28,10 +29,18 @@ const store={
   deleteSync(pred){return db.prepare(`DELETE FROM ${pred.table}${pred.where()}`).run(...pred.values).changes;},
   insertSync(table, values){if(failInsert)throw new Error('simulated storage failure');return db.prepare(`INSERT INTO ${table} (${Object.keys(values).join(',')}) VALUES (${Object.keys(values).map(()=>'?')})`).run(...Object.values(values)).lastInsertRowid;},
   updateSync(values,pred){return Number(db.prepare(`UPDATE ${pred.table} SET ${Object.keys(values).map(k=>`${k}=?`).join(',')}${pred.where()}`).run(...Object.values(values),...pred.values).changes);},
-  batchInsertSync(table,values){if(failInsert)throw new Error('simulated storage failure');values.forEach(value=>this.insertSync(table,value));return values.length;},
+  batchInsertSync(table,values){
+    if(failInsert)throw new Error('simulated storage failure');
+    assert.equal(table,'cultivate_inventory');assert.ok(values.length<=500);
+    const stmt=db.prepare('INSERT OR REPLACE INTO cultivate_inventory(project_id,item_id,count) VALUES(?,?,?)');
+    for(const row of values)stmt.run(row.project_id,row.item_id,row.count);
+    return ++batches===shortBatch?values.length-1:values.length;
+  },
   querySync(pred){
     const rows=db.prepare(`SELECT * FROM ${pred.table}${pred.where()}`).all(...pred.values);
-    return {goToFirstRow:()=>rows.length>0,close(){}};
+    let index=-1;
+    return {goToFirstRow:()=>rows.length>0,goToNextRow:()=>++index<rows.length,getColumnIndex:name=>name,
+      getLong:name=>rows[index][name],close(){}};
   },
 };
 const helper={getStore:()=>store,async query(pred){
@@ -44,7 +53,7 @@ const repoUrl=await ets('data/repo/InventoryRepo.ets',{
   '../db/RelationalStoreHelper':url('export const RelationalStoreHelper=globalThis.__inventoryTest.helper;'),
 });
 const modelUrl=await ets('model/Calculate.ets');
-const {InventoryRepo}=await import(repoUrl);
+const {InventoryRepo,InventorySnapshot}=await import(repoUrl);
 const {CalBatchResult}=await import(modelUrl);
 const {InventoryService}=await import(await ets('service/InventoryService.ets',{
   '../data/repo/InventoryRepo':repoUrl,'../model/Calculate':modelUrl,
@@ -104,4 +113,42 @@ await test('a partial merge rolls back and deleted projects cannot regain invent
   await assert.rejects(InventoryRepo.setCount(999,10,1),/项目已删除/);
   await assert.rejects(InventoryRepo.replaceInventory(999,new Map([[10,1]])),/项目已删除/);
   assert.equal((await InventoryRepo.getInventory(999)).size,0);
+});
+await test('reviewed merges preserve other edits but distinguish absent, changed and explicitly zero counts',async()=>{
+  const before=await InventoryRepo.getInventory(1);
+  const empty=new InventorySnapshot(1,'A',11,8,before);
+  await InventoryRepo.setCount(1,42,0);
+  await assert.rejects(InventoryRepo.setCount(1,42,15,empty),/库存已更改/);
+  await assert.rejects(InventoryRepo.clear(1,empty),/库存已更改/);
+  await InventoryRepo.setCount(1,10,3,empty);
+  const shown=new InventorySnapshot(1,'A',11,8,await InventoryRepo.getInventory(1));
+  assert.deepEqual([...shown.counts],[[10,3],[42,0]]);
+  await InventoryRepo.setCount(1,42,5);
+  await assert.rejects(InventoryRepo.mergeInventory(1,new Map([[10,4],[42,10]]),shown),/库存已更改/);
+  assert.equal((await InventoryRepo.getInventory(1)).get(10),3);
+  await InventoryRepo.setCount(1,10,4,shown);
+  assert.equal((await InventoryRepo.getInventory(1)).get(42),5);
+  db.exec('DELETE FROM cultivate_inventory WHERE project_id=1 AND item_id=42');
+  await assert.rejects(InventoryRepo.setCount(1,42,9,shown),/库存已更改/);
+  const latest=new InventorySnapshot(1,'A',11,8,await InventoryRepo.getInventory(1));
+  for(const field of ['name','created_at','server_timezone_offset']){
+    const old=db.prepare('SELECT '+field+' AS val FROM cultivate_projects WHERE id=1').get().val;
+    db.prepare('UPDATE cultivate_projects SET '+field+'=? WHERE id=1').run(33);
+    await assert.rejects(InventoryRepo.clear(1,latest),/项目已删除或变更/);
+    await assert.rejects(InventoryRepo.setCount(1,10,6,latest),/项目已删除或变更/);
+    db.prepare('UPDATE cultivate_projects SET '+field+'=? WHERE id=1').run(old);
+  }
+  await InventoryRepo.clear(1,latest);
+  assert.equal((await InventoryRepo.getInventory(1)).size,0);
+});
+await test('bulk merges update supplied keys in 500-row groups and roll back a short second batch',async()=>{
+  const incoming=new Map(Array.from({length:1201},(_,i)=>[i+1,i+50]));
+  await InventoryRepo.setCount(1,1,0);await InventoryRepo.setCount(1,5000,0);
+  batches=0;shortBatch=2;
+  await assert.rejects(InventoryRepo.mergeInventory(1,incoming),/不完整/);
+  assert.deepEqual([...await InventoryRepo.getInventory(1)],[[1,0],[5000,0]]);
+  batches=0;shortBatch=0;
+  await InventoryRepo.mergeInventory(1,incoming);assert.equal(batches,3);
+  const result=await InventoryRepo.getInventory(1);assert.equal(result.size,1202);
+  assert.equal(result.get(1),50);assert.equal(result.get(5000),0);
 });

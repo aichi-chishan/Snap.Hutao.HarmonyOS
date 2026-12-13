@@ -16,7 +16,7 @@ import { CalBatchResult } from '../model/Calculate';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { CultivationRepo, CultivateProject, CultivateEntry, CultivateEntryItem } from '../data/repo/CultivationRepo';
 import { ResinStatisticsService, ResinStatisticsResult, ResinDropDistribution } from '../service/ResinStatisticsService';
-import { InventoryRepo } from '../data/repo/InventoryRepo';
+import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryService } from '../service/InventoryService';
 import { BackpackService } from '../service/BackpackService';
 import { BackpackArchive } from '../model/BackpackData';
@@ -88,6 +88,8 @@ export class CultivationViewModel {
   planMessage: string = '';
   materialLabelVersion: number = 0;
   inventoryRows: InventoryMaterialView[] = [];
+  private inventorySnapshot: InventorySnapshot | undefined = undefined;
+  inventoryRevision: number = 0;
   private entryRequest: number = 0;
   private projectListRequest: number = 0;
   private bannerEvents: GachaEventMeta[] = [];
@@ -323,6 +325,8 @@ export class CultivationViewModel {
       this.currentProjectId = id;
       this.planEntries = [];
       this.inventoryRows = [];
+      this.inventorySnapshot = undefined;
+      this.inventoryRevision++;
       this.materialNames = new Map<number, string>();
       this.resinStats = undefined;
       this.planMessage = '';
@@ -418,6 +422,10 @@ export class CultivationViewModel {
         entry.presentationRevision = old !== undefined && entry.sameContent(old) ? old.presentationRevision : request;
       }
       this.planEntries = entries;
+      const project: CultivateProject | undefined = this.projects.find((value: CultivateProject): boolean => value.id === projectId);
+      this.inventorySnapshot = project === undefined ? undefined :
+        new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts);
+      this.inventoryRevision++;
       this.inventoryRows = Array.from(rows.values());
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
@@ -484,9 +492,15 @@ export class CultivationViewModel {
     return owner === this.revision ? this.planMessage : '';
   }
 
+  private reviewedInventory(projectId: number): InventorySnapshot {
+    const snapshot: InventorySnapshot | undefined = this.inventorySnapshot;
+    if (snapshot === undefined || snapshot.id !== projectId) { throw new Error('养成项目已变更，请刷新后重试'); }
+    return snapshot;
+  }
+
   async setInventoryCount(projectId: number, itemId: number, count: number): Promise<string> {
     return this.writePlan(projectId, async (): Promise<string> => {
-      await InventoryRepo.setCount(projectId, itemId, count);
+      await InventoryRepo.setCount(projectId, itemId, count, this.reviewedInventory(projectId));
       return '已更新库存';
     });
   }
@@ -495,7 +509,7 @@ export class CultivationViewModel {
 
   async clearInventory(projectId: number): Promise<string> {
     return this.writePlan(projectId, async (): Promise<string> => {
-      await InventoryService.clear(projectId);
+      await InventoryService.clear(projectId, this.reviewedInventory(projectId));
       return '已清空项目库存';
     });
   }
@@ -511,7 +525,7 @@ export class CultivationViewModel {
 
   async importInventoryText(projectId: number, text: string): Promise<string> {
     return this.writePlan(projectId, async (): Promise<string> => {
-      const count: number = await InventoryService.importInventory(projectId, text);
+      const count: number = await InventoryService.importInventory(projectId, text, false, this.reviewedInventory(projectId));
       return `已合并导入 ${count} 种材料`;
     });
   }
@@ -529,13 +543,14 @@ export class CultivationViewModel {
     const accountId: number = UserService.getInstance().getCurrentUser()?.id ?? 0;
     return this.writePlan(projectId, async (): Promise<string> => {
       if (uid.length === 0) { throw new Error('请先登录并选择游戏 UID'); }
+      const expected: InventorySnapshot = this.reviewedInventory(projectId);
       const calculator: CalculateService = CalculateService.getInstance();
       const catalog: CalculateInventoryCatalog = await calculator.fetchInventoryCatalog();
       const deltas: CalAvatarDelta[] = await CultivationService.inventoryCalculatorInputs(catalog);
       this.requireAccount(revision, accountId);
       const result: CalBatchResult = await calculator.batchCompute(deltas, uid);
       this.requireAccount(revision, accountId);
-      const count: number = await InventoryService.syncFromCalculator(projectId, result);
+      const count: number = await InventoryService.syncFromCalculator(projectId, result, expected);
       return `已同步计算器返回的 ${count} 种材料库存`;
     });
   }
