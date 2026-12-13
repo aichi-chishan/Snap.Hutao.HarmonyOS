@@ -210,7 +210,7 @@ test('history rail loads only the visible selected banner and guards selection, 
   assert.equal(browser.source.totalCount(),304);assert.equal(browser.rankTotal(4),2);
   assert.equal(browser.constructor.dates(periods[0]),'2026-09-02 – 2026-09-09');
   banner.url=browser.current.banner;banner.aboutToAppear();assert.equal(requests.length,0);
-  banner.visibility(0.2);banner.visibility(1);assert.equal(requests.length,1);assert.equal(requests[0].url,periods[0].banner);
+  banner.updateVisibleArea(0.2);banner.updateVisibleArea(1);assert.equal(requests.length,1);assert.equal(requests[0].url,periods[0].banner);
   browser.show(periods[1],true);banner.url=browser.current.banner;banner.sourceChanged();
   assert.equal(requests[0].wanted(),false);assert.equal(requests[1].wanted(),true);
   requests[1].resolve('/new file.png');requests[0].resolve('/old.png');await new Promise(resolve=>setImmediate(resolve));
@@ -227,9 +227,9 @@ test('history rail loads only the visible selected banner and guards selection, 
 test('offscreen rows release demand, stale errors cannot replace new frames, and a bad image retries just once',async()=>{
   const {banner,requests}=periodBrowser(harness(),[]);
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
-  banner.url='https://example.test/a.jpg';banner.aboutToAppear();banner.visibility(1);banner.visibility(0);
+  banner.url='https://example.test/a.jpg';banner.aboutToAppear();banner.updateVisibleArea(1);banner.updateVisibleArea(0);
   assert.equal(requests[0].wanted(),false);requests[0].resolve('/a.jpg');await flush();assert.equal(banner.frames.length,0);
-  banner.visibility(1);requests[1].resolve('/a.jpg');await flush();
+  banner.updateVisibleArea(1);requests[1].resolve('/a.jpg');await flush();
   const old=banner.frames[0];banner.decodeFailed(old);banner.decodeFailed(old);
   assert.equal(requests.length,3);assert.equal(requests[2].repair,true);
   requests[2].resolve('/a.jpg');await flush();banner.decodeFailed(old);assert.equal(banner.frames.length,1);

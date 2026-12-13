@@ -49,7 +49,7 @@ export struct WishBannerImage {
     this.failed = true;
   }
 
-  private visibility(ratio: number): void {
+  private updateVisibleArea(ratio: number): void {
     if (!this.attached || this.visible === (ratio > 0)) { return; }
     this.visible = ratio > 0;
     if (!this.visible) {
@@ -113,6 +113,6 @@ export struct WishBannerImage {
     .width('100%').aspectRatio(1080 / 533)
     .constraintSize({ minHeight: this.compact ? 118 : 44, maxHeight: this.compact ? 118 : 260 })
     .borderRadius(8).clip(true)
-    .onVisibleAreaChange([0, 1], (_visible: boolean, ratio: number): void => this.visibility(ratio))
+    .onVisibleAreaChange([0, 1], (_visible: boolean, ratio: number): void => this.updateVisibleArea(ratio))
   }
 }

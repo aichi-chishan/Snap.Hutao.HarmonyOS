@@ -160,8 +160,51 @@ function strictTypes() {
     target.aboutToAppear();target.onPageShow();assert.equal(pending.length,1);assert.equal(state.timers.size,1);state.timers.values().next().value();assert.equal(pending.length,1,'timer does not interrupt loading');
     target.onPageHide();assert.equal(state.timers.size,0);target.onPageShow();assert.equal(pending.length,2);const before=target.source.reloads;
     pending[0].resolve(S.build([event()],[],[],NOW));await flush();assert.equal(target.source.reloads,before);assert.equal(target.vm.loading,true);
-    pending[1].resolve(S.build([event()],[],[],NOW));await flush();assert.equal(target.source.reloads,before+1);state.timers.values().next().value();assert.equal(pending.length,3);
+    pending[1].resolve(S.build([event(),event({from:NOW+1000,to:NOW+DAY})],[],[],NOW));await flush();
+    assert.equal(target.source.reloads,before+1);target.tick(NOW+999);assert.equal(pending.length,2);
+    target.tick(NOW+1000);assert.equal(pending.length,3);
     target.aboutToDisappear();pending[2].reject(Error('late'));await flush();assert.equal(target.source.reloads,before+1);assert.equal(state.timers.size,0);
+  });
+  await test('clock ticks skip metadata and history rerenders until an actual event, including future start and rollback',async()=>{
+    const {service:S,state,page}=harness();const target=page();
+    const source=[
+      event({from:NOW-DAY,to:NOW+DAY+1000}),
+      event({from:NOW+3*DAY,to:NOW+5*DAY}),
+      event({from:NOW+4*DAY,to:NOW+6*DAY}),
+      event({from:NOW+10,to:NOW+5}), // Invalid interval cannot schedule a reload.
+    ];
+    let calls=0;
+    S.load=async now=>S.build(source,[meta(10000022)],[],++calls===1?NOW:now);
+    target.aboutToAppear();await flush();target.select(target.vm.items[0]);
+    const rows=target.source.reloads,history=target.historySource.reloads;
+    assert.equal(target.vm.snapshot.nextStart,NOW+3*DAY);
+    for(let i=0;i<=1000;i++)target.tick(NOW+i);
+    assert.equal(calls,1);assert.equal(target.source.reloads,rows);
+    assert.match(S.countdown(target.selected,target.vm.displayTime),/剩余 1 天/);
+    target.tick(NOW+1001);assert.equal(target.source.reloads,rows+1);
+    assert.match(S.countdown(target.selected,target.vm.displayTime),/剩余不足 1 天/);
+    target.tick(NOW+DAY+1000);assert.match(S.countdown(target.selected,target.vm.displayTime),/结束不足 1 天/);
+    target.tick(NOW+2*DAY+1000);assert.match(S.countdown(target.selected,target.vm.displayTime),/结束 1 天/);
+    target.tick(NOW+1000);assert.match(S.countdown(target.selected,target.vm.displayTime),/剩余 1 天/);
+    assert.equal(target.historySource.reloads,history);assert.equal(calls,1);
+    target.tick(NOW+3*DAY);await flush();assert.equal(calls,2);assert.equal(target.selected.histories.length,2);
+    assert.equal(target.vm.snapshot.nextStart,NOW+4*DAY);
+    target.tick(NOW-1);await flush();assert.equal(calls,3);assert.equal(target.selected.histories.length,1);
+    target.aboutToDisappear();target.tick(NOW+4*DAY);assert.equal(calls,3);assert.equal(state.timers.size,0);
+  });
+  await test('next visible label boundary agrees with full recomputation for overlaps and repeated items',async()=>{
+    const {service:S}=harness();
+    const events=[event({from:NOW-2*DAY,to:NOW+2*DAY}),event({from:NOW-DAY,to:NOW+10})];
+    const rows=S.build(events,[],[],NOW).items;
+    assert.equal(S.nextLabelChange(rows,NOW),NOW+1);
+    assert.equal(S.nextLabelChange(rows,NOW+1),NOW+DAY+1);
+    assert.equal(S.nextLabelChange(rows,NOW+DAY+1),NOW+2*DAY);
+    const many=Array.from({length:2048},(_,i)=>event({from:NOW-(i+2)*DAY,to:NOW-(i+1)*DAY}));
+    const item=S.build([...many,...many].reverse(),[],[],NOW).items[0];
+    assert.equal(item.histories.length,2048);
+    assert.ok(item.histories.every(row=>row.pools.length===1));
+    assert.equal(item.lastTime,NOW-DAY);
+    assert.equal(S.nextLabelChange([item],NOW),NOW+DAY);
   });
   await test('page Wiki navigation carries only verified known item identity',async()=>{
     const {service:S,state,page}=harness();const target=page();S.load=async()=>S.build([event({upOrange:[10000022,10000029,11509]})],[meta(10000022)],[meta(11509)],NOW);

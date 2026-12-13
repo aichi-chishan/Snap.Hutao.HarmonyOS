@@ -10,6 +10,8 @@ export class WishHistoryViewModel {
   selectedId: number = 0;
   loading: boolean = false;
   loaded: boolean = false;
+  displayTime: number = 0;
+  private nextChange: number = 0;
   message: string = '';
   private attached: boolean = false;
   private sequence: number = 0;
@@ -26,6 +28,8 @@ export class WishHistoryViewModel {
       const result: WishHistorySnapshot = await WishHistoryService.load(now);
       if (!this.current(sequence)) { return false; }
       this.snapshot = result;
+      this.displayTime = result.asOf;
+      this.nextChange = WishHistoryService.nextLabelChange(result.items, result.asOf);
       this.applyFilter(true);
       if (!result.metadataAvailable) {
         this.message = '本地祈愿元数据为空或无法读取，请在设置中检查游戏数据后重启应用';
@@ -35,6 +39,8 @@ export class WishHistoryViewModel {
     } catch (error) {
       if (!this.current(sequence)) { return false; }
       this.snapshot = new WishHistorySnapshot();
+      this.displayTime = 0;
+      this.nextChange = 0;
       this.items = [];
       this.selectedId = 0;
       this.message = '无法读取本地祈愿元数据，请重试';
@@ -43,6 +49,19 @@ export class WishHistoryViewModel {
     } finally {
       if (this.current(sequence)) { this.loading = false; }
     }
+  }
+
+  needsReload(now: number): boolean {
+    return !this.loaded || !this.snapshot.metadataAvailable || now < this.snapshot.asOf ||
+      (this.snapshot.nextStart > 0 && now >= this.snapshot.nextStart);
+  }
+
+  updateClock(now: number): boolean {
+    if (!this.attached || this.loading || this.needsReload(now) ||
+      (now >= this.displayTime && now < this.nextChange)) { return false; }
+    this.displayTime = now;
+    this.nextChange = WishHistoryService.nextLabelChange(this.snapshot.items, now);
+    return true;
   }
 
   setFilter(category: WishHistoryCategory, keyword: string): void {

@@ -36,7 +36,11 @@ export class WishHistoryService {
         result.ignoredInvalidEvents++;
         continue;
       }
-      if (event.from > now) { result.ignoredFutureEvents++; continue; }
+      if (event.from > now) {
+        result.ignoredFutureEvents++;
+        result.nextStart = result.nextStart === 0 ? event.from : Math.min(event.from, result.nextStart);
+        continue;
+      }
       sorted.push(event);
       result.earliestFrom = result.earliestFrom === 0 ? event.from : Math.min(result.earliestFrom, event.from);
       result.latestTo = Math.max(result.latestTo, event.to);
@@ -93,9 +97,9 @@ export class WishHistoryService {
         item.lastTime = event.to;
         items.set(id, item);
       }
-      let occurrence: WishHistoryOccurrence | undefined = item.histories.find((history: WishHistoryOccurrence): boolean =>
-        history.from === event.from && history.to === event.to);
-      if (occurrence === undefined) {
+      // Events are sorted by start then end. Matching periods for an item are contiguous.
+      let occurrence: WishHistoryOccurrence | undefined = item.histories[item.histories.length - 1];
+      if (occurrence === undefined || occurrence.from !== event.from || occurrence.to !== event.to) {
         occurrence = new WishHistoryOccurrence();
         occurrence.from = event.from;
         occurrence.to = event.to;
@@ -127,15 +131,37 @@ export class WishHistoryService {
     return item.histories.some((history: WishHistoryOccurrence): boolean => history.from <= now && now < history.to);
   }
 
+  private static activeEnd(item: WishHistoryItem, now: number): number {
+    // A later-started, shorter occurrence may have already ended while the first is still active.
+    let end: number = 0;
+    for (const history of item.histories) {
+      if (history.from <= now && now < history.to) { end = Math.max(end, history.to); }
+    }
+    return end;
+  }
+
+  /** Earliest millisecond at which a displayed day count or ongoing status can change. */
+  static nextLabelChange(items: WishHistoryItem[], now: number): number {
+    const day: number = WishHistoryService.DAY_MS;
+    let next: number = Number.MAX_SAFE_INTEGER;
+    for (const item of items) {
+      const end: number = WishHistoryService.activeEnd(item, now);
+      if (end > now) {
+        const days: number = Math.floor((end - now) / day);
+        // At exactly N days remaining the label is still N, changing one millisecond later.
+        next = Math.min(next, days > 0 ? end - days * day + 1 : end);
+      } else if (item.lastTime > 0) {
+        const days: number = Math.max(0, Math.floor((now - item.lastTime) / day));
+        next = Math.min(next, item.lastTime + (days + 1) * day);
+      }
+    }
+    return next;
+  }
+
   static countdown(item: WishHistoryItem, now: number): string {
     if (!WishHistoryService.validTime(now) || item.lastTime <= 0) { return '时间不可用'; }
-    if (WishHistoryService.ongoing(item, now)) {
-      // Overlapping pools need the end of the active occurrence, even if a later-started
-      // shorter occurrence has already ended. Histories still retain Windows LastTime.
-      let activeTo: number = 0;
-      for (const history of item.histories) {
-        if (history.from <= now && now < history.to) { activeTo = Math.max(activeTo, history.to); }
-      }
+    const activeTo: number = WishHistoryService.activeEnd(item, now);
+    if (activeTo > 0) {
       const days: number = Math.floor((activeTo - now) / WishHistoryService.DAY_MS);
       return days > 0 ? `正在 UP · 剩余 ${days} 天` : '正在 UP · 剩余不足 1 天';
     }

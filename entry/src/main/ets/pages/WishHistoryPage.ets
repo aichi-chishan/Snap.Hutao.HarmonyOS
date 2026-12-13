@@ -44,10 +44,13 @@ export struct WishHistoryPage {
     this.attached = true;
     this.vm.activate();
     this.reload();
-    // Rebuild against the current clock so starts/ends change without navigation or networking.
-    this.refreshTimer = setInterval(() => {
-      if (this.attached && !this.vm.loading) { this.reload(); }
-    }, 60000);
+    this.refreshTimer = setInterval((): void => this.tick(Date.now()), 60000);
+  }
+
+  private tick(now: number): void {
+    if (!this.attached || this.vm.loading) { return; }
+    if (this.vm.needsReload(now)) { this.reload(true, now); }
+    else if (this.vm.updateClock(now)) { this.source.notifyDataReload(this.vm.items); }
   }
 
   private detach(): void {
@@ -59,10 +62,10 @@ export struct WishHistoryPage {
 
   private onLocaleChanged(): void { this.reload(false); }
 
-  private async reload(allowDownloads: boolean = true): Promise<void> {
+  private async reload(allowDownloads: boolean = true, now: number = Date.now()): Promise<void> {
     if (!this.attached) { return; }
     const sequence: number = ++this.pageSequence;
-    const accepted: boolean = await this.vm.load();
+    const accepted: boolean = await this.vm.load(now);
     if (accepted && this.attached && sequence === this.pageSequence) {
       this.appliedLocaleVersion = this.localeVersion;
       this.syncSources(allowDownloads);
@@ -157,9 +160,9 @@ export struct WishHistoryPage {
         Column({ space: 5 }) {
           Text(item.name).fontSize(16).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).maxLines(2)
-          Text(WishHistoryService.countdown(item, this.vm.snapshot.asOf))
+          Text(WishHistoryService.countdown(item, this.vm.displayTime))
             .fontSize(13)
-            .fontColor(WishHistoryService.ongoing(item, this.vm.snapshot.asOf)
+            .fontColor(WishHistoryService.ongoing(item, this.vm.displayTime)
               ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
           Text(`${this.latestPeriod(item)} · ${item.histories.length} 次 UP`)
             .fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -174,7 +177,7 @@ export struct WishHistoryPage {
     .border({ width: 1, color: this.vm.selectedId === item.id ? $r('app.color.app_primary') : $r('app.color.card_stroke'), radius: 12 })
     .borderRadius(12)
     .hoverEffect(HoverEffect.Highlight)
-    .accessibilityText(`${item.name}，${WishHistoryService.countdown(item, this.vm.snapshot.asOf)}，查看 ${item.histories.length} 次 UP 历史`)
+    .accessibilityText(`${item.name}，${WishHistoryService.countdown(item, this.vm.displayTime)}，查看 ${item.histories.length} 次 UP 历史`)
     .onClick(() => { this.select(item); })
   }
 
@@ -188,7 +191,7 @@ export struct WishHistoryPage {
         List({ space: 8 }) {
           LazyForEach(this.source, (item: WishHistoryItem) => {
             ListItem() { this.itemRow(item) }
-          }, (item: WishHistoryItem): string => `${item.id}_${this.vm.snapshot.asOf}_${this.appliedLocaleVersion}_${this.vm.selectedId === item.id}`)
+          }, (item: WishHistoryItem): string => `${item.id}_${this.vm.snapshot.asOf}_${this.appliedLocaleVersion}_${this.vm.selectedId === item.id}_${WishHistoryService.countdown(item, this.vm.displayTime)}`)
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(5)
       }
     }.width('100%').height('100%')
@@ -234,7 +237,7 @@ export struct WishHistoryPage {
           Text(this.selected.name).fontSize(20).fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(2)
         }.width('100%')
-        Text(WishHistoryService.countdown(this.selected, this.vm.snapshot.asOf))
+        Text(WishHistoryService.countdown(this.selected, this.vm.displayTime))
           .fontSize(14).fontColor($r('app.color.app_primary_text')).width('100%')
         Text(`${this.selected.histories.length} 次 UP · 相同物品在相同起止日期的卡池合并计数`)
           .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')

@@ -47,6 +47,8 @@ export class WishHistorySnapshot {
   startedEventCount: number = 0;
   ignoredInvalidEvents: number = 0;
   ignoredFutureEvents: number = 0;
+  /** Next valid pool start that can change the result set. Zero means none is known. */
+  nextStart: number = 0;
   ignoredItemIds: number = 0;
   unknownItemCount: number = 0;
   earliestFrom: number = 0;
