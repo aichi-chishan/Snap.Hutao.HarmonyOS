@@ -149,6 +149,20 @@ test('Ctrl+F reaches only the selected visible embedded catalog from either pane
     assert.ok(shell.includes('Wiki'+name+'Page({ embedMode: true, findRequest: this.wikiFindRequests['+index+'] })'));
   }
 });
+test('Ctrl+F targets the current achievements pane and leaves other tabs and modified chords untouched',()=>{
+  const page=Object.assign(new Index(),{isWide:true,homeRouteVisible:true,currentIndex:2,achievementFindRequest:0,wikiFindRequests:[0,0,0]});
+  for(const content of [true,false]){
+    const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,content);assert.equal(e.stopped(),1);
+    const chord=event(key.KEYCODE_F,['Ctrl','Shift']);page.onPaneKey(chord,content);assert.equal(chord.stopped(),0);
+  }
+  for(const [visible,wide]of [[false,true],[true,false]]){
+    page.homeRouteVisible=visible;page.isWide=wide;
+    const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,false);assert.equal(e.stopped(),0);
+  }
+  assert.equal(page.achievementFindRequest,2);
+  assert.deepEqual(page.wikiFindRequests,[0,0,0]);
+  assert.ok(shell.includes('AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })'));
+});
 test('the wide outer Stack handles focus left there after touch navigation',()=>{
   const body=shell.slice(shell.indexOf('  wideShell() {'),shell.indexOf('  shellBackdrop() {'));
   assert.equal((body.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);

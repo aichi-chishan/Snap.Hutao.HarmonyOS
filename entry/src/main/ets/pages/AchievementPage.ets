@@ -1,7 +1,7 @@
 /**
  * AchievementPage.ets（@Entry）
  * 成就系统：多档案管理 + 完成度统计 + 分类/状态/搜索筛选 + 手动勾选 + UIAF v1.1 导入导出。
- * 元数据：本地 rawfile（paimon-moe 社区数据集，无胡桃云依赖），对齐 Windows 版成就页。
+ * 元数据优先使用 Snap.Metadata，缺失时使用社区数据集。
  */
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -9,11 +9,11 @@ import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { common } from '@kit.AbilityKit';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
+import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { AchievementFilters, AchievementListViewModel, AchievementResults, AchievementRow } from '../viewmodel/AchievementListViewModel';
 import { AchievementImportViewModel } from '../viewmodel/AchievementImportViewModel';
 import {
   AchievementArchive,
-  AchievementCategory,
-  AchievementEntry,
   AchievementRecord,
   AchievementStats,
   CategoryStats,
@@ -30,16 +30,6 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, Select
 
 const UIAF_MAX_BYTES: number = 32 * 1024 * 1024;
 
-/** 同名的每个阶段都使用自己的成就 ID 和完成状态。 */
-class AchievementRow {
-  archiveId: number = -1;
-  entry: AchievementEntry = new AchievementEntry();
-  categoryName: string = '';
-  completed: boolean = false;
-  timestamp: number = 0;
-  progress: number = -1;
-}
-
 @Entry
 @Component
 export struct AchievementPage {
@@ -48,6 +38,7 @@ export struct AchievementPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让 */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onFindRequested') findRequest: number = 0;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   @State isWide: boolean = false;
@@ -57,7 +48,6 @@ export struct AchievementPage {
   @State archives: AchievementArchive[] = [];
   @State currentArchiveId: number = -1;
   @State stats: AchievementStats = new AchievementStats();
-  @State catStats: CategoryStats[] = [];
   @State categoryRows: CategoryStats[] = [];
   /** 长列表数据源（LazyForEach：1000+ 成就全量渲染卡顿，懒加载只画可视区） */
   private entrySource: SimpleDataSource<AchievementRow> = new SimpleDataSource([]);
@@ -80,8 +70,13 @@ export struct AchievementPage {
   @State showFilters: boolean = false;
   @State dailyQuestOnly: boolean = false;
   @State dailyQuestCount: number = 0;
-  private records: Map<number, AchievementRecord> = new Map();
-  /** 搜索防抖定时器（每键击全量重建列表会卡死 UI） */
+  private listVm: AchievementListViewModel | undefined = undefined;
+  private loadedArchive: number = -1;
+  private listRevision: number = 0;
+  private readonly entriesScroller: Scroller = new Scroller();
+  private readonly groupsScroller: Scroller = new Scroller();
+  private readonly findFocus: SearchFocus = new SearchFocus();
+  private composing: boolean = false;
   private searchTimer: number = -1;
   private attached: boolean = false;
   private dataSequence: number = 0;
@@ -102,12 +97,14 @@ export struct AchievementPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.findFocus.cancel();
+    this.composing = false;
     this.importVm.cancel();
     this.finishUiafReview();
     this.pageEpoch++;
     this.archiveSequence++;
     this.dataSequence++;
-    if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); }
+    this.cancelSearchTimer();
   }
 
   private onLocaleChanged(): void {
@@ -139,99 +136,52 @@ export struct AchievementPage {
   async refreshData(): Promise<void> {
     const sequence: number = ++this.dataSequence;
     const archiveId: number = this.currentArchiveId;
-    if (archiveId < 0) {
-      this.records = new Map<number, AchievementRecord>();
-      this.catStats = [];
+    if (archiveId < 0 || this.loadedArchive !== archiveId) {
+      this.listVm = undefined;
+      this.loadedArchive = -1;
       this.categoryRows = [];
       this.stats = new AchievementStats();
       this.visibleCount = 0;
+      this.dailyQuestCount = 0;
       this.entrySource.notifyDataReload([]);
-      return;
+      if (archiveId < 0) {
+        this.clearFilters();
+        return;
+      }
     }
     const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId);
-    const categoryStats: CategoryStats[] = await AchievementService.getCategoryStats(archiveId, records);
     if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
-    this.records = records;
-    this.catStats = categoryStats;
-    let dailyQuestCount: number = 0;
-    for (const cs of this.catStats) {
-      dailyQuestCount += cs.category.entries.filter((entry: AchievementEntry) => entry.isDailyQuest).length;
-    }
-    this.dailyQuestCount = dailyQuestCount;
-    if (dailyQuestCount === 0) {
-      this.dailyQuestOnly = false;
-    }
-    const stats: AchievementStats = new AchievementStats();
-    for (const cs of this.catStats) {
-      stats.total += cs.stats.total;
-      stats.done += cs.stats.done;
-      stats.primogemsTotal += cs.stats.primogemsTotal;
-      stats.primogemsEarned += cs.stats.primogemsEarned;
-    }
-    this.stats = stats;
+    const groups: CategoryStats[] = await AchievementService.getCategoryStats(archiveId, records);
+    if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
+    const snapshot: AchievementListViewModel = new AchievementListViewModel(archiveId, groups, records);
+    this.listVm = snapshot;
+    this.loadedArchive = archiveId;
+    this.listRevision++;
+    this.stats = snapshot.stats;
+    this.dailyQuestCount = snapshot.dailyCount;
+    if (snapshot.dailyCount === 0) { this.dailyQuestOnly = false; }
+    if (this.categoryFilter >= 0 && !snapshot.hasCategory(this.categoryFilter)) { this.categoryFilter = -1; }
     this.rebuildEntries();
   }
 
-  private rebuildEntries(): void {
-    const query: string = this.keyword.trim().toLowerCase();
-    const categoryFilter: number = this.categoryFilter;
-    const dailyQuestOnly: boolean = this.dailyQuestOnly;
-    const statusFilter: number = this.statusFilter;
-    const catStats: CategoryStats[] = this.catStats;
-    const records: Map<number, AchievementRecord> = this.records;
-    const currentArchiveId: number = this.currentArchiveId;
-    const rows: AchievementRow[] = [];
-    const categories: CategoryStats[] = [];
-    for (const group of catStats) {
-      const category: AchievementCategory = group.category;
-      let matches: boolean = false;
-      for (const entry of category.entries) {
-        if (dailyQuestOnly && !entry.isDailyQuest) { continue; }
-        if (!AchievementPage.matchesSearch(entry, query)) { continue; }
-        const record: AchievementRecord | undefined = records.get(entry.id);
-        const completed: boolean = AchievementRecord.isDone(record);
-        if (statusFilter === 1 && !completed || statusFilter === 2 && completed) { continue; }
-        matches = true;
-        if (categoryFilter >= 0 && category.id !== categoryFilter) { continue; }
-        const row: AchievementRow = new AchievementRow();
-        row.archiveId = currentArchiveId;
-        row.entry = entry;
-        row.categoryName = category.name;
-        row.completed = completed;
-        row.timestamp = completed && record !== undefined && record.timestamp < 253402271999 ? record.timestamp : 0;
-        row.progress = !completed && record !== undefined ? record.current : -1;
-        rows.push(row);
-      }
-      if (matches || query.length === 0 && !dailyQuestOnly && statusFilter === 0) { categories.push(group); }
+  private rebuildEntries(resetPosition: boolean = false): void {
+    if (!this.listVm || this.loadedArchive !== this.currentArchiveId) { return; }
+    const filters: AchievementFilters = new AchievementFilters();
+    filters.query = this.keyword;
+    filters.status = this.statusFilter;
+    filters.category = this.categoryFilter;
+    filters.daily = this.dailyQuestOnly;
+    filters.unfinishedFirst = this.uncompletedFirst;
+    const result: AchievementResults = this.listVm.filter(filters);
+    this.categoryRows = result.categories;
+    this.visibleCount = result.rows.length;
+    this.entrySource.notifyDataReload(result.rows);
+    if (resetPosition) {
+      try {
+        if (this.gridMode && result.categories.length > 0) { this.groupsScroller.scrollToIndex(0); }
+        else if (!this.gridMode && result.rows.length > 0) { this.entriesScroller.scrollToIndex(0); }
+      } catch (_) { /* A list may still be mounting while switching views. */ }
     }
-    const uncompletedFirst: boolean = this.uncompletedFirst;
-    if (uncompletedFirst) {
-      // 同完成率保持元数据分类顺序；不改服务返回的统计快照。
-      categories.sort((left: CategoryStats, right: CategoryStats): number =>
-        left.stats.done / Math.max(1, left.stats.total) - right.stats.done / Math.max(1, right.stats.total));
-    }
-    this.categoryRows = categories;
-    rows.sort((left: AchievementRow, right: AchievementRow): number => {
-      if (uncompletedFirst) {
-        const difference: number = Number(left.completed) - Number(right.completed) || right.timestamp - left.timestamp;
-        if (difference !== 0) { return difference; }
-      }
-      return left.entry.order - right.entry.order;
-    });
-    this.visibleCount = rows.length;
-    this.entrySource.notifyDataReload(rows);
-  }
-
-  private static matchesSearch(entry: AchievementEntry, query: string): boolean {
-    if (query.length === 0) { return true; }
-    if (/^\d+$/.test(query)) { return entry.id === Number(query); }
-    if (/^\d+\.\d+$/.test(query)) { return entry.ver.toLowerCase() === query; }
-    const name: string = entry.name.toLowerCase();
-    const canonicalName: string = entry.canonicalName.toLowerCase();
-    const description: string = entry.desc.toLowerCase();
-    return name.includes(query) || description.includes(query) ||
-      canonicalName.includes(query) || canonicalName.replace(/\p{P}/gu, '').includes(query) ||
-      name.replace(/\p{P}/gu, '').includes(query) || description.replace(/\p{P}/gu, '').includes(query);
   }
 
   private static completionText(stats: AchievementStats): string {
@@ -256,7 +206,7 @@ export struct AchievementPage {
 
   private toggleSort(): void {
     this.uncompletedFirst = !this.uncompletedFirst;
-    this.rebuildEntries();
+    this.rebuildEntries(true);
   }
 
   private openCategory(id: number): void {
@@ -313,7 +263,7 @@ export struct AchievementPage {
 
   private async setCompletion(row: AchievementRow, completed: boolean): Promise<void> {
     if (!this.attached || this.busy || this.currentArchiveId < 0 || row.archiveId !== this.currentArchiveId ||
-      row.completed === completed) { return; }
+      !this.listVm?.contains(row) || row.completed === completed) { return; }
     this.busy = true;
     const archiveId: number = this.currentArchiveId;
     const epoch: number = this.pageEpoch;
@@ -574,23 +524,81 @@ export struct AchievementPage {
       { value: this.uncompletedFirst ? '恢复默认顺序' : '优先未完成', enabled: enabled, action: () => { this.toggleSort(); } },
       { value: this.showFilters ? '收起状态筛选' : '展开状态筛选', enabled: enabled, action: () => { this.showFilters = !this.showFilters; } },
       { value: this.dailyQuestOnly ? '显示全部成就' : '仅每日委托', enabled: enabled && this.dailyQuestCount > 0,
-        action: () => { this.dailyQuestOnly = !this.dailyQuestOnly; this.categoryFilter = -1; this.rebuildEntries(); } },
+        action: () => { this.toggleDaily(); } },
     ];
   }
 
-  private chooseCategory(id: number): void {
-    this.categoryFilter = id;
-    this.keyword = '';
+  private cancelSearchTimer(): void {
     if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); }
-    this.rebuildEntries();
+    this.searchTimer = -1;
   }
 
-  private search(value: string): void {
-    if (this.keyword === value) { return; }
+  private chooseCategory(id: number): void {
+    this.cancelSearchTimer();
+    this.categoryFilter = id;
+    this.keyword = '';
+    this.rebuildEntries(true);
+  }
+
+  private toggleDaily(): void {
+    this.dailyQuestOnly = !this.dailyQuestOnly;
+    this.categoryFilter = -1;
+    this.rebuildEntries(true);
+  }
+
+  private clearFilters(): void {
+    this.cancelSearchTimer();
+    this.keyword = '';
+    this.categoryFilter = -1;
+    this.statusFilter = 0;
+    this.dailyQuestOnly = false;
+    this.rebuildEntries(true);
+  }
+
+  private search(value: string, preview?: PreviewText): void {
+    if (!this.attached) { return; }
+    const wasComposing: boolean = this.composing;
+    this.composing = (preview?.value.length ?? 0) > 0;
+    if (this.composing) { this.cancelSearchTimer(); return; }
+    if (!wasComposing && this.keyword === value) { return; }
+    this.cancelSearchTimer();
     this.keyword = value;
     this.categoryFilter = -1;
-    if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); }
-    this.searchTimer = setTimeout(() => this.rebuildEntries(), 300);
+    if (value.length === 0) { this.rebuildEntries(true); return; }
+    const epoch: number = this.pageEpoch;
+    this.searchTimer = setTimeout((): void => {
+      if (this.attached && this.pageEpoch === epoch && this.keyword === value) {
+        this.searchTimer = -1;
+        this.rebuildEntries(true);
+      }
+    }, 160);
+  }
+
+  private submitSearch(): void {
+    if (this.composing || !this.attached) { return; }
+    this.cancelSearchTimer();
+    this.rebuildEntries(true);
+  }
+
+  private onFindRequested(): void {
+    if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0 || this.composing) { return; }
+    this.findFocus.request((): void => {
+      if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0 || this.composing) { return; }
+      try { this.getUIContext().getFocusController().requestFocus('achievement-search'); }
+      catch (_) { /* The archive or window can close before the input receives focus. */ }
+    });
+  }
+
+  private onSearchKey(event: KeyEvent): boolean {
+    if (!this.attached || this.busy || this.loading || this.composing || this.currentArchiveId < 0) { return false; }
+    if (!this.embedMode && DesktopNavigation.isFind(event)) {
+      this.onFindRequested();
+    } else if (DesktopNavigation.isEscape(event) && !this.showCreate && this.keyword.length > 0) {
+      this.findFocus.cancel();
+      this.search('');
+    } else { return false; }
+    event.stopPropagation();
+    return true;
   }
 
   build() {
@@ -623,6 +631,7 @@ export struct AchievementPage {
         this.onContentAreaChange(Number(area.width));
       })
     }.width('100%').height('100%')
+      .onKeyEvent((event: KeyEvent): void => { this.onSearchKey(event); })
       .bindSheet($$this.showUiafReview, this.uiafSheet(), {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
@@ -766,7 +775,10 @@ export struct AchievementPage {
     TextInput({ text: this.keyword, placeholder: '搜索成就名称、描述、版本或编号' }).fontSize(13).height(44)
       .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
       .layoutWeight(1).accessibilityText('搜索成就名称、描述、版本或编号')
-      .enterKeyType(EnterKeyType.Search).onChange((value: string) => this.search(value))
+      .id('achievement-search').cancelButton({ style: CancelButtonStyle.INPUT })
+      .enterKeyType(EnterKeyType.Search).onSubmit((): void => { this.submitSearch(); })
+      .onChange((value: string, preview?: PreviewText): void => { this.search(value, preview); })
+      .onKeyPreIme((event: KeyEvent): boolean => this.onSearchKey(event))
   }
 
   @Builder
@@ -786,7 +798,7 @@ export struct AchievementPage {
 
   @Builder
   entryList() {
-    List({ space: 8 }) {
+    List({ space: 8, scroller: this.entriesScroller }) {
       if (this.visibleCount === 0) {
         ListItem() {
           Text('没有符合条件的成就').fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -796,7 +808,7 @@ export struct AchievementPage {
         LazyForEach(this.entrySource, (row: AchievementRow) => {
           ListItem() { this.achievementRow(row) }
         }, (row: AchievementRow): string =>
-          `achievement_${this.currentArchiveId}_${row.entry.id}_${row.entry.name}_${row.entry.desc}_${row.completed}_${row.timestamp}_${row.progress}`)
+          `achievement_${row.archiveId}_${this.listRevision}_${row.entry.id}`)
       }
     }.layoutWeight(1).height('100%').cachedCount(5).scrollBar(BarState.Auto)
       .padding({ left: this.isWide ? 0 : 16, right: 16, bottom: 16 })
@@ -835,7 +847,7 @@ export struct AchievementPage {
         Text('没有符合条件的成就分类').fontSize(13).fontColor($r('app.color.text_secondary'))
       }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
     } else {
-      Grid() {
+      Grid(this.groupsScroller) {
         ForEach(this.categoryRows, (entry: CategoryStats) => {
           GridItem() {
             Column({ space: 8 }) {
@@ -872,7 +884,7 @@ export struct AchievementPage {
       .border({ width: 1, radius: 10,
         color: this.statusFilter === value ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
       .margin({ right: 6, bottom: 6 }).hoverEffect(HoverEffect.Highlight)
-      .onClick(() => { this.statusFilter = value; this.rebuildEntries(); })
+      .onClick(() => { this.statusFilter = value; this.rebuildEntries(true); })
   }
 
   @Builder
@@ -890,6 +902,15 @@ export struct AchievementPage {
   @Builder
   filterRow() {
     Column({ space: 8 }) {
+      if (this.keyword.trim().length > 0 || this.statusFilter !== 0 || this.dailyQuestOnly || this.categoryFilter >= 0) {
+        Row({ space: 8 }) {
+          Text($r('app.string.wiki_results', this.visibleCount)).fontSize(12)
+            .fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .fontSize(12).height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.clearFilters(); })
+        }.width('100%')
+      }
       if (this.showFilters) {
         Flex({ wrap: FlexWrap.Wrap }) {
           this.statusChip('全部', 0)
@@ -909,7 +930,7 @@ export struct AchievementPage {
               .border({ width: 1, radius: 10,
                 color: this.dailyQuestOnly ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
               .margin({ right: 6, bottom: 6 }).hoverEffect(HoverEffect.Highlight)
-              .onClick(() => { this.dailyQuestOnly = !this.dailyQuestOnly; this.rebuildEntries(); })
+              .onClick(() => { this.toggleDaily(); })
           }
         }.width('100%')
       }

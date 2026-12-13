@@ -182,6 +182,9 @@ function loadComponentState(name, scope, firstDeclaration = 'export struct') {
   let achievementName = 'A Friend';
   const achievementPage = loadComponentState('pages/AchievementPage', {
     ...achievementModel,
+    ...load('viewmodel/AchievementListViewModel'),
+    Scroller: class { scrollToIndex() {} },
+    SearchFocus: class { cancel() {} },
     AchievementImportViewModel: class { cancel() { canceledImports++; } },
     SimpleDataSource: class {
       notifyDataReload(rows) { this.rows = rows; }
@@ -196,7 +199,7 @@ function loadComponentState(name, scope, firstDeclaration = 'export struct') {
         Object.assign(new achievementModel.AchievementEntry(), { id, name: achievementName, canonicalName: '一位朋友' })) },
       stats: { total: 2, done: 1, primogemsTotal: 10, primogemsEarned: 5 } }],
     },
-  }, 'class AchievementRow');
+  });
   achievementPage.categoryFilter = 5;
   achievementPage.statusFilter = 1;
   achievementPage.keyword = '一位朋友';

@@ -8,7 +8,7 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 function harness(){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
-    calls:[],toasts:[],dialogs:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
+    calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
     input:'',clipboard:'',choice:1,readCount:0};
   const modules=new Map();
   const pool={Task:class{
@@ -24,7 +24,8 @@ function harness(){
     const raw=fs.readFileSync(path.join(root,file+'.ets'),'utf8').replace(/^@Concurrent\s*$/gm,'');
     const compiled=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
     assert.equal(compiled.diagnostics.length,0,file);const exports={};
-    vm.runInNewContext(compiled.outputText,{exports,Float64Array,ArrayBuffer,setTimeout,clearTimeout,Error,require:id=>{
+    vm.runInNewContext(compiled.outputText,{exports,Float64Array,ArrayBuffer,setTimeout,clearTimeout,Error,KeyType:{Down:0},require:id=>{
+      if(id==='@kit.InputKit')return {KeyCode:{KEYCODE_ESCAPE:2070,KEYCODE_F:2022}};
       if(id==='@kit.ArkTS')return {taskpool:pool};
       if(id.endsWith('/AchievementService'))return {AchievementService:service};
       assert.ok(id.startsWith('.'));return logicModule(path.posix.normalize(path.posix.join(path.posix.dirname(file),id)));
@@ -66,11 +67,14 @@ function harness(){
   const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{
+    Scroller:class{scrollToIndex(index){state.scrolls.push(index);}},
     State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:id=>({id}),Error,Date,
     setTimeout(fn){const id=++state.timerId;state.timers.set(id,fn);return id;},clearTimeout(id){state.timers.delete(id);},
     ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},
   })(id=>{
     if(id.endsWith('/AchievementData'))return model;
+    if(id.endsWith('/DesktopNavigation'))return logicModule('common/DesktopNavigation');
+    if(id.endsWith('/AchievementListViewModel'))return logicModule('viewmodel/AchievementListViewModel');
     if(id.endsWith('/AchievementImportViewModel'))return logicModule('viewmodel/AchievementImportViewModel');
     if(id.endsWith('/AchievementService'))return {AchievementService:service};
     if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}}};
@@ -89,7 +93,7 @@ function harness(){
     if(!state.manualReview){page.dismissUiafReview(state.strategy);page.finishUiafReview();}
     return promise;
   };
-  page.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
+  page.getUIContext=()=>({getFocusController:()=>({requestFocus:id=>state.focus.push(id)}),getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
   const entry=(id,name,desc,ver,order,daily=false)=>Object.assign(new model.AchievementEntry(),{id,name,canonicalName:name,desc,ver,order,reward:5,isDailyQuest:daily});
   state.groups=[Object.assign(new model.AchievementCategory(),{id:1,name:'第一类',entries:[entry(101,'动物园大亨','捕捉30只动物','1.0',1),entry(102,'动物园大亨','捕捉300只动物','1.0',2)]}),
     Object.assign(new model.AchievementCategory(),{id:2,name:'第二类',entries:[entry(201,'「你好，朋友！」','完成每日委托','2.0',3,true),entry(202,'Adventure','Visit Mondstadt','3.3',4)]}),
@@ -122,6 +126,72 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     page.search('no match');page.search('7.2');assert.equal(h.state.timers.size,1);h.flushSearch();assert.equal(page.categoryFilter,-1);assert.equal(page.visibleCount,1);
     page.statusFilter=2;page.search('');h.flushSearch();assert.deepEqual(Array.from(page.categoryRows,group=>group.category.id),[2,1]);
     page.dailyQuestOnly=true;page.rebuildEntries();assert.deepEqual(Array.from(page.entrySource.rows,row=>row.entry.id),[201]);
+  });
+  await test('the bundled catalog reuses rows, sort order and normalized descriptions until the snapshot changes',async()=>{
+    const h=harness(),{page,state,model}=h;
+    const file=path.resolve(root,'../resources/rawfile/metadata/Achievement.json');
+    const entries=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+    assert.ok(entries.length>1000);
+    const groups=new Map();let descriptions=0,orders=0;
+    for(const src of entries){
+      if(!groups.has(src.Goal))groups.set(src.Goal,Object.assign(new model.AchievementCategory(),{id:src.Goal,name:String(src.Goal)}));
+      const entry=Object.assign(new model.AchievementEntry(),{id:src.Id,name:src.Title,ver:src.Version,canonicalName:src.Title});
+      Object.defineProperty(entry,'desc',{get(){descriptions++;return src.Description??'';}});
+      Object.defineProperty(entry,'order',{get(){orders++;return src.Order||0;}});
+      groups.get(src.Goal).entries.push(entry);
+    }
+    state.groups=[...groups.values()];await page.reload();
+    const initial=page.entrySource.rows,orderReads=orders;
+    assert.equal(initial.length,entries.length);assert.equal(descriptions,0);assert.ok(orderReads>0);
+    const selected=initial[initial.length-1];
+    page.search(String(selected.entry.id));h.flushSearch();
+    assert.equal(page.entrySource.rows[0],selected);assert.equal(descriptions,0);assert.equal(orders,orderReads);
+    page.search('nonexistent-first');h.flushSearch();
+    assert.equal(descriptions,entries.length);
+    for(const query of ['another-query','神','宝箱','a','朋友','5.0','66','']){
+      page.search(query);h.flushSearch();
+    }
+    assert.equal(descriptions,entries.length);assert.equal(orders,orderReads);
+    assert.equal(page.entrySource.rows,initial);
+    page.toggleSort();assert.ok(orders>orderReads);const both=orders;
+    page.toggleSort();page.toggleSort();assert.equal(orders,both);
+    assert.equal(state.calls.filter(call=>call[0]==='read').length,1);
+    await page.refreshData();await page.setCompletion(selected,true);
+    assert.equal(state.calls.filter(call=>call[0]==='complete').length,0,'a stale checkbox cannot change a refreshed archive');
+  });
+  await test('IME preedit, submit, Ctrl+F, Escape and detach keep searches scoped to the mounted archive',async()=>{
+    const h=harness(),{page,state}=h;await page.reload();
+    let stopped=0;
+    const key=(keyCode,ctrl=false)=>({type:0,keyCode,metaKey:0,
+      getModifierKeyState:keys=>keys[0]==='Ctrl'&&ctrl,stopPropagation:()=>{stopped++;}});
+    page.search('ni',{value:'ni'});page.submitSearch();
+    assert.equal(page.keyword,'');assert.equal(page.visibleCount,5);assert.equal(state.timers.size,0);
+    assert.equal(page.onSearchKey(key(2070)),false);assert.equal(stopped,0);
+    page.search('你好,朋友',{value:''});assert.equal(state.timers.size,1);
+    page.submitSearch();assert.equal(state.timers.size,0);
+    assert.equal(page.visibleCount,1);assert.equal(page.entrySource.rows[0].entry.id,201);
+    assert.equal(page.onSearchKey(key(2070)),true);assert.equal(page.keyword,'');assert.equal(page.visibleCount,5);
+    assert.equal(page.onSearchKey(key(2070)),false);
+    assert.equal(page.onSearchKey(key(2022,true)),true);
+    await new Promise(resolve=>setTimeout(resolve,10));assert.deepEqual(state.focus,['achievement-search']);
+    page.embedMode=true;assert.equal(page.onSearchKey(key(2022,true)),false);
+    page.busy=true;page.onFindRequested();page.busy=false;page.onFindRequested();
+    page.search('Adventure');page.aboutToDisappear();assert.equal(state.timers.size,0);
+    await new Promise(resolve=>setTimeout(resolve,10));assert.deepEqual(state.focus,['achievement-search']);
+    assert.equal(stopped,2);assert.ok(state.scrolls.length>0);
+  });
+  await test('selected empty categories remain reachable, completion sentinels sort last and archive switches hide old rows',async()=>{
+    const h=harness(),{page,state}=h;state.records.get(11).get(101).timestamp=-62135596800;await page.reload();
+    assert.equal(page.entrySource.rows.at(-1).timestamp,0);
+    page.statusFilter=2;page.chooseCategory(1);assert.equal(page.visibleCount,1);
+    await page.setCompletion(page.entrySource.rows[0],true);
+    assert.equal(page.visibleCount,0);assert.ok(page.categoryRows.some(group=>group.category.id===1));
+    page.clearFilters();assert.equal(page.visibleCount,5);assert.equal(page.categoryFilter,-1);
+    const gate=state.recordGate=deferred();const switching=page.switchArchive(22);await turn();
+    assert.equal(page.entrySource.rows.length,0);assert.equal(page.stats.total,0);
+    gate.resolve();await switching;assert.equal(page.entrySource.rows.length,5);assert.equal(page.stats.done,0);
+    page.search('not present');h.flushSearch();assert.equal(page.visibleCount,0);
+    page.search('');assert.equal(page.visibleCount,5);assert.equal(state.timers.size,0);
   });
   await test('component widths switch list split and category grid density in both directions and opening a grid category reveals its list',async()=>{
     const {page}=harness();await page.reload();

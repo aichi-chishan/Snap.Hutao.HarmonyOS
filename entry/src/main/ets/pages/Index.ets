@@ -79,6 +79,7 @@ class DashCardSpec {
     @State homeVm: HomeViewModel = new HomeViewModel();
     @State private homeRouteVisible: boolean = true;
     @State private wikiFindRequests: number[] = [0, 0, 0];
+    @State private achievementFindRequest: number = 0;
     @StorageProp('helpLocaleVersion') @Watch('onAnnouncementLanguageChanged') languageVersion: number = 0;
     @State private requestedArchiveUid: string = '';
     @State private launchNoteUid: string = '';
@@ -572,6 +573,11 @@ class DashCardSpec {
   private onPaneKey(event: KeyEvent, inContent: boolean): void {
     if (!this.isWide) { return; }
     if (inContent && this.currentIndex === 0) { this.onHomeKey(event); }
+    if (this.homeRouteVisible && this.currentIndex === 2 && DesktopNavigation.isFind(event)) {
+      this.achievementFindRequest++;
+      event.stopPropagation();
+      return;
+    }
     if (this.homeRouteVisible && this.currentIndex >= 9 && this.currentIndex <= 11 && DesktopNavigation.isFind(event)) {
       const changes: number[] = this.wikiFindRequests.slice();
       changes[this.currentIndex - 9]++;
@@ -961,7 +967,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 2) {
         PageContainer() {
-          AchievementPage({ embedMode: true })
+          AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })
           }
       } else if (this.currentIndex === 3) {
         PageContainer() {
