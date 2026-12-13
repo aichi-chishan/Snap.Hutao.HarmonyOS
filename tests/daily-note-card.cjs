@@ -63,6 +63,41 @@ test('the system card manager receives only the registered form, app identity an
   manager.openManager(false);assert.equal(manager.managerUnavailable,true);
 });
 
+test('the native V2 card pages all five extra slots locally, clamps stale state and requests only explicit refreshes',()=>{
+  const source=fs.readFileSync(path.join(root,'widgets/pages/DailyNoteCard.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=source.slice(0,source.indexOf('  @Builder'))
+    .replace('@Entry\n@ComponentV2\nstruct DailyNoteCard','export class DailyNoteCard').replaceAll('@Local ','')+'}';
+  const out=ts.transpileModule(methods,{reportDiagnostics:true,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.equal(out.diagnostics.length,0);
+  const exports={},messages=[];
+  vm.runInNewContext(out.outputText,{exports,$r:(key,value)=>({key,value}),postCardAction:(_card,action)=>messages.push(action)});
+  const card=new exports.DailyNoteCard();card.entryCount='6';
+  for(let slot=1;slot<6;slot++){
+    card['entry'+slot+'_resin']=String(slot*10);card['entry'+slot+'_dailyText']='每日 '+slot+'/6 ✔';
+    card['entry'+slot+'_expeditionText']='派遣 2/5';
+    assert.equal(card.quantity(slot,'dailyText'),slot+'/6 ✔');assert.equal(card.quantity(slot,'expeditionText'),'2/5');
+    assert.equal(card.hasEntry(slot),true,'blank nickname should not hide a real snapshot');
+    assert.ok(source.includes('this.entryBlock('+slot+')'));
+  }
+  card.nextEntries();assert.equal(card.pageIndex(),0,'compact form never pages through other accounts');
+  card.formDimension='3';assert.equal(card.pageCount(),3);
+  card.nextEntries();assert.equal(card.pageIndex(),1);card.nextEntries();assert.equal(card.pageIndex(),2);
+  card.nextEntries();assert.equal(card.pageIndex(),0);assert.equal(messages.length,0);
+  for(const [count,pages] of [[0,1],[1,1],[2,1],[3,1],[4,2],[5,2],[6,3],[40,3]]){
+    card.entryCount=String(count);assert.equal(card.pageCount(),pages);
+  }
+  card.extraPage='2';card.entryCount='2';assert.equal(card.pageIndex(),0);
+  card.extraPage='NaN';assert.equal(card.pageIndex(),0);
+  card.homeCoinText='洞天宝钱 1200/2400';assert.equal(card.quantity(0,'homeCoinText'),'1200/2400');
+  card.resinRecoveryText='回满 12.13 15:30';assert.equal(card.recoveryLabel(0).value,'12.13 15:30');
+  card.resinRecoveryText='legacy';assert.equal(card.recoveryLabel(0),'legacy');
+  card.requestRefresh();assert.equal(messages.length,1);assert.equal(messages[0].params.method,'refresh');
+  const snapshot=fs.readFileSync(path.join(root,'data/local/FormSnapshot.ets'),'utf8');
+  assert.match(snapshot,/'extraPage': '0'/);assert.doesNotMatch(source,/wideEntryLimit/);
+  assert.match(source,/@Entry\n@ComponentV2\nstruct DailyNoteCard/);
+});
+
 test('desktop backgrounds use installed pictures and local metadata, with a searchable selection and clear action', async () => {
   const metadata = JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/metadata/avatar_meta.json'), 'utf8'));
   const files = fs.readdirSync(path.resolve(root, '../resources/rawfile/icons/NameCardPic'));

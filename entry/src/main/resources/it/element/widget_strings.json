@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Forse piena. Aggiorna."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Monete del Regno %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Giorn. %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Sped. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Resina al massimo"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Piena alle %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Mostra i prossimi personaggi"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Resina originaria"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Agg. %s"
+    }
+  ]
+}

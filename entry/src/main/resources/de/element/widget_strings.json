@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Vermutlich voll. Aktualisieren."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Reichs-Mora %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Auftr. %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Exp. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Harz voll"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Voll um %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Nächste Figuren anzeigen"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Ursprüngliches Harz"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Stand %s"
+    }
+  ]
+}

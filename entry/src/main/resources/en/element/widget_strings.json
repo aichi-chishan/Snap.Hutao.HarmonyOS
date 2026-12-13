@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Likely full. Refresh."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Realm Currency %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Daily %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Exp. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Resin full"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Full at %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Show next characters"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Original Resin"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Updated %s"
+    }
+  ]
+}

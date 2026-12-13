@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "预计已满，请刷新"
+    },
+    {
+      "name": "widget_currency",
+      "value": "洞天宝钱 %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "每日 %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "派遣 %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "树脂已满"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "回满 %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "切换到下一组角色"
+    },
+    {
+      "name": "widget_resin",
+      "value": "原粹树脂"
+    },
+    {
+      "name": "widget_updated",
+      "value": "更新 %s"
+    }
+  ]
+}

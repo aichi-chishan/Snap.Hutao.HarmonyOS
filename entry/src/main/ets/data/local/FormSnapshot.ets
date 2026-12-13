@@ -160,7 +160,7 @@ export class FormSnapshot {
     const defaults: Record<string, string> = {
       'nickname': '--', 'resin': '--', 'maxResin': '--', 'expeditionText': '暂无数据',
       'dailyText': '刷新后展示', 'homeCoinText': '--', 'refreshText': '--', 'resinRecoveryText': '--', 'tipText': tip,
-      'nameCardPic': '', 'entryCount': '0',
+      'nameCardPic': '', 'entryCount': '0', 'extraPage': '0',
     };
     // The launcher may merge form updates. Explicitly erase every field from previously visible slots.
     const fields: string[] = ['nickname', 'resin', 'maxResin', 'expeditionText', 'dailyText',

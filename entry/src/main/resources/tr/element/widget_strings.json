@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Dolmuş olabilir. Yenileyin."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Diyarın Para Birimi %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Günlük %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Keşif %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Reçine dolu"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Dolum %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Sonraki karakterleri göster"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Orijinal Reçine"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Son %s"
+    }
+  ]
+}

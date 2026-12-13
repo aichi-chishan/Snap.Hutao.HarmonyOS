@@ -3,7 +3,7 @@
  * 版面按尺寸分形态：formDimension 推送键判定宽窄（'2'=2*2 / '3'=2*4；
  * 卡片不支持 onAreaChange，尺寸只能由提供方推送——见 DailyNoteService.publishCard）。
  *   2*2 紧凑竖排：环居中 + 数值 + 昵称 + 恢复/每日两行（昵称与数值不再同行挤压）；
- *   2*4 宽卡：主条目大块 + 其余追踪账号小行依次排（限额 2 条防小卡溢出）；根列 SpaceBetween 纵向撑满、底栏贴底。
+ *   2*4 宽卡：主角色固定，右侧每页最多两个附加角色。翻页不请求数据。
  *
  * 数据链路（API 23+ V2 卡片，依据官方《卡片状态变量迁移》文档）：
  *   nickname / resin / maxResin / expeditionText / dailyText / homeCoinText
@@ -43,6 +43,8 @@ struct DailyNoteCard {
   @Local tipText: string = '';
   /** 条目总数（含主条目，上限 6）；字符串由推送方给出，卡面解析 */
   @Local entryCount: string = '1';
+  /** Fresh pushes start on the most recently updated secondary roles. */
+  @Local extraPage: string = '0';
   /** 卡片尺寸枚举（'2'=2*2 / '3'=2*4），由提供方按 RunningFormInfo.dimension 注入 */
   @Local formDimension: string = '2';
   /** 卡面背景名片图（NameCardPic 文件名去扩展名）；空串走纯色卡面 */
@@ -186,7 +188,7 @@ struct DailyNoteCard {
   }
 
   private hasEntry(slot: number): boolean {
-    return this.entryCountNum() > slot && this.entryField(slot, 'nickname').length > 0;
+    return this.entryCountNum() > slot && this.entryField(slot, 'resin').length > 0;
   }
 
   /** 宽卡判定：仅看尺寸键（卡片不支持 onAreaChange 实测） */
@@ -194,9 +196,44 @@ struct DailyNoteCard {
     return this.formDimension === '3';
   }
 
-  /** 宽卡其余条目展示上限：手机 2*4 高约 160vp，顶栏+主块+2 小行+底栏正好撑满防溢出 */
-  private wideEntryLimit(): number {
-    return 2;
+  private pageCount(): number {
+    return Math.max(1, Math.ceil((this.entryCountNum() - 1) / 2));
+  }
+
+  private pageIndex(): number {
+    const page: number = Number(this.extraPage);
+    return Number.isInteger(page) && page >= 0 && page < this.pageCount() ? page : 0;
+  }
+
+  private nextEntries(): void {
+    if (this.isWideCard()) { this.extraPage = String((this.pageIndex() + 1) % this.pageCount()); }
+  }
+
+  private recoveryLabel(slot: number): ResourceStr {
+    const text: string = this.entryField(slot, 'resinRecoveryText');
+    if (text === '树脂已满') { return $r('app.string.widget_full'); }
+    if (text === '预计已回满，请刷新') { return $r('app.string.widget_check'); }
+    if (text.startsWith('回满 ')) { return $r('app.string.widget_full_at', text.slice(3)); }
+    return text || '--';
+  }
+
+  private quantity(slot: number, field: string): string {
+    const text: string = this.entryField(slot, field);
+    const value: string = text.replace(/^(每日|派遣|洞天宝钱) /, '');
+    return /^\d+\/\d+( ✔)?$/.test(value) ? value : '--';
+  }
+
+  @Builder
+  activityLine(slot: number) {
+    Row({ space: 3 }) {
+      Text($r('app.string.widget_daily', this.quantity(slot, 'dailyText')))
+        .fontSize(10).fontColor($r('app.color.text_tertiary')).maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+      Text('·').fontSize(10).fontColor($r('app.color.text_tertiary'))
+      Text($r('app.string.widget_expedition', this.quantity(slot, 'expeditionText')))
+        .fontSize(10).fontColor($r('app.color.text_tertiary')).maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+    }
   }
 
   /** 宽卡小行（槽位 1..5）：小环 + 昵称/数值行 + 恢复行 + 每日·派遣行 */
@@ -222,15 +259,11 @@ struct DailyNoteCard {
             .fontColor($r('app.color.text_primary'))
             .maxLines(1)
         }.width('100%')
-        Text(this.entryField(slot, 'resinRecoveryText'))
+        Text(this.recoveryLabel(slot))
           .fontSize(10)
           .fontColor($r('app.color.app_primary_text'))
           .maxLines(1)
-        Text(`${this.entryField(slot, 'dailyText')} · ${this.entryField(slot, 'expeditionText')}`)
-          .fontSize(10)
-          .fontColor($r('app.color.text_tertiary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        this.activityLine(slot)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -261,15 +294,11 @@ struct DailyNoteCard {
             .fontColor($r('app.color.text_primary'))
             .maxLines(1)
         }.width('100%')
-        Text(this.entryField(slot, 'resinRecoveryText'))
+        Text(this.recoveryLabel(slot))
           .fontSize(10)
           .fontColor($r('app.color.app_primary_text'))
           .maxLines(1)
-        Text(`${this.entryField(slot, 'dailyText')} · ${this.entryField(slot, 'expeditionText')}`)
-          .fontSize(10)
-          .fontColor($r('app.color.text_tertiary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        this.activityLine(slot)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -296,16 +325,12 @@ struct DailyNoteCard {
         .fontColor($r('app.color.text_secondary'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(this.entryField(slot, 'resinRecoveryText'))
+      Text(this.recoveryLabel(slot))
         .fontSize(10)
         .fontColor($r('app.color.app_primary_text'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(`${this.entryField(slot, 'dailyText')} · ${this.entryField(slot, 'expeditionText')}`)
-        .fontSize(10)
-        .fontColor($r('app.color.text_tertiary'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      this.activityLine(slot)
     }
     .alignItems(HorizontalAlign.Center)
     .width('100%')
@@ -332,36 +357,55 @@ struct DailyNoteCard {
       Column() {
       // 标题行（昵称已在主条目块内展示，此处只留标题与手动刷新）
       Row() {
-        Text('树脂')
+        Text($r('app.string.widget_resin'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
-        Blank()
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        if (this.isWideCard() && this.pageCount() > 1) {
+          Text(`${this.pageIndex() + 1}/${this.pageCount()}  ›`)
+            .fontSize(12).fontColor($r('app.color.app_primary_text'))
+            .width(54).height(24).textAlign(TextAlign.Center).borderRadius(12)
+            .backgroundColor($r('app.color.app_primary_bg')).hoverEffect(HoverEffect.Highlight)
+            .accessibilityText($r('app.string.widget_next'))
+            .onClick((): void => this.nextEntries())
+        }
         // 手动刷新按钮（对齐系统卡片交互：点击触发提供方拉取最新数据）
         Text('⟳')
           .fontSize(13)
           .fontColor($r('app.color.app_primary_text'))
-          .width(22)
-          .height(22)
+          .width(32)
+          .height(24)
           .textAlign(TextAlign.Center)
           .borderRadius(11)
           .backgroundColor($r('app.color.app_primary_bg'))
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.ui_daily_note_refresh'))
           .margin({ left: 6 })
           .onClick(() => {
             this.requestRefresh();
           })
       }
       .width('100%')
-      .height(20)
+      .height(24)
 
-      if (this.isWideCard()) {
-        // 宽卡：主条目大块 + 其余追踪账号小行（按实测高度限额防溢出）
+      if (this.isWideCard() && this.hasEntry(1)) {
+        Row({ space: 8 }) {
+          Column() { this.compactBlock(0) }.layoutWeight(9)
+          Column({ space: 6 }) {
+            if (this.pageIndex() === 0) {
+              this.entryBlock(1)
+              if (this.hasEntry(2)) { this.entryBlock(2) }
+            } else if (this.pageIndex() === 1) {
+              if (this.hasEntry(3)) { this.entryBlock(3) }
+              if (this.hasEntry(4)) { this.entryBlock(4) }
+            } else if (this.hasEntry(5)) {
+              this.entryBlock(5)
+            }
+          }.layoutWeight(11)
+        }.width('100%').layoutWeight(1)
+      } else if (this.isWideCard()) {
         this.heroBlock(0)
-        if (this.hasEntry(1) && this.wideEntryLimit() >= 1) { this.entryBlock(1) }
-        if (this.hasEntry(2) && this.wideEntryLimit() >= 2) { this.entryBlock(2) }
-        if (this.hasEntry(3) && this.wideEntryLimit() >= 3) { this.entryBlock(3) }
-        if (this.hasEntry(4) && this.wideEntryLimit() >= 4) { this.entryBlock(4) }
-        if (this.hasEntry(5) && this.wideEntryLimit() >= 5) { this.entryBlock(5) }
       } else {
         // 2*2：紧凑竖排单条目
         this.compactBlock(0)
@@ -370,30 +414,31 @@ struct DailyNoteCard {
       // 洞天 / 状态提示 + 更新时间（根列 SpaceBetween 保证贴底）
       Row() {
         if (this.tipText.length > 0) {
-          Text(this.tipText)
+          Text(this.tipText === '刷新中…' ? $r('app.string.ui_common_loading') : this.tipText)
             .fontSize(11)
             .fontColor($r('app.color.app_primary_text'))
             .layoutWeight(1)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         } else {
-          Text(this.homeCoinText && this.homeCoinText !== '--' ? this.homeCoinText : '洞天宝钱 --')
+          Text($r('app.string.widget_currency', this.quantity(0, 'homeCoinText')))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
             .layoutWeight(1)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
-        Text(`更新 ${this.refreshText}`)
+        Text($r('app.string.widget_updated', this.refreshText))
           .fontSize(11)
           .fontColor($r('app.color.text_hint'))
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '52%' })
       }
       .width('100%')
       .height(18)
     }
     .width('100%')
     .height('100%')
-    .padding(10)
+    .padding(8)
     .justifyContent(FlexAlign.SpaceBetween)
     .borderRadius(16)
     .clip(true)

@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Có thể đã đầy. Hãy làm mới."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Tiền động tiên %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Hằng ngày %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Thám hiểm %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Nhựa đã đầy"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Đầy lúc %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Xem nhóm nhân vật tiếp theo"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Nhựa nguyên chất"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Cập nhật %s"
+    }
+  ]
+}

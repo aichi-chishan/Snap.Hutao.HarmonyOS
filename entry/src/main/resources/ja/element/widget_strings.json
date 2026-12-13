@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "全回復の見込み。更新してください"
+    },
+    {
+      "name": "widget_currency",
+      "value": "洞天宝銭 %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "任務 %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "派遣 %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "樹脂が全回復"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "全回復 %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "次のキャラクターを表示"
+    },
+    {
+      "name": "widget_resin",
+      "value": "天然樹脂"
+    },
+    {
+      "name": "widget_updated",
+      "value": "更新 %s"
+    }
+  ]
+}

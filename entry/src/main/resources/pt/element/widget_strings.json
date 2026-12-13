@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Talvez cheia. Atualize."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Moeda do Paraíso %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Diárias %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Exp. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Resina cheia"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Completa em %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Mostrar próximos personagens"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Resina original"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Atualizado %s"
+    }
+  ]
+}

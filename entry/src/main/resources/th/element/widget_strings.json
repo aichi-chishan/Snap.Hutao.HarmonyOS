@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "คาดว่าเต็มแล้ว โปรดรีเฟรช"
+    },
+    {
+      "name": "widget_currency",
+      "value": "เงินใน Serenitea Pot %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "รายวัน %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "สำรวจ %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "เรซินเต็ม"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "เต็ม %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "แสดงตัวละครชุดถัดไป"
+    },
+    {
+      "name": "widget_resin",
+      "value": "เรซินดั้งเดิม"
+    },
+    {
+      "name": "widget_updated",
+      "value": "อัปเดต %s"
+    }
+  ]
+}

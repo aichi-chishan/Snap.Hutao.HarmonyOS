@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "충전 예상 완료. 새로고침하세요"
+    },
+    {
+      "name": "widget_currency",
+      "value": "선계 화폐 %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "일일 %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "파견 %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "레진 가득 참"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "충전 완료 %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "다음 캐릭터 표시"
+    },
+    {
+      "name": "widget_resin",
+      "value": "퓨어 레진"
+    },
+    {
+      "name": "widget_updated",
+      "value": "갱신 %s"
+    }
+  ]
+}

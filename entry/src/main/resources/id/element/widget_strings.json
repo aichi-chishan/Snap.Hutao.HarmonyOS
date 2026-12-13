@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Mungkin penuh. Segarkan."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Realm Currency %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Harian %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Eksp. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Resin penuh"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Penuh %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Lihat karakter berikutnya"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Original Resin"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Diperbarui %s"
+    }
+  ]
+}

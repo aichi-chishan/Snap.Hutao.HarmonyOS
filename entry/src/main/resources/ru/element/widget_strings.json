@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Вероятно, полна. Обновите."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Сокровища обители %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Задания %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Эксп. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Смола полна"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Макс. %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Показать следующих персонажей"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Первородная смола"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Обновлено %s"
+    }
+  ]
+}

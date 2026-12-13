@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "widget_check",
+      "value": "Probablement pleine. Actualisez."
+    },
+    {
+      "name": "widget_currency",
+      "value": "Monnaie du royaume %s"
+    },
+    {
+      "name": "widget_daily",
+      "value": "Jour %s"
+    },
+    {
+      "name": "widget_expedition",
+      "value": "Exp. %s"
+    },
+    {
+      "name": "widget_full",
+      "value": "Résine au maximum"
+    },
+    {
+      "name": "widget_full_at",
+      "value": "Pleine à %s"
+    },
+    {
+      "name": "widget_next",
+      "value": "Afficher les personnages suivants"
+    },
+    {
+      "name": "widget_resin",
+      "value": "Résine originelle"
+    },
+    {
+      "name": "widget_updated",
+      "value": "Màj %s"
+    }
+  ]
+}
