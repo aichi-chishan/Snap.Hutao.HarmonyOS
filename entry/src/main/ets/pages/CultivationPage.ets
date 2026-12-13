@@ -774,9 +774,16 @@ export struct CultivationPage {
     .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
+  private ownsInventoryRead(review: number, projectId: number): boolean {
+    return this.attached && this.showInventory && this.editInventory && this.editingProject === projectId &&
+      this.review === review && projectId > 0 && this.vm.currentProjectId === projectId;
+  }
+
   private async importInventoryFile(): Promise<void> {
     const projectId: number = this.vm.currentProjectId;
     const review: number = ++this.review;
+    const current = (): boolean => this.ownsInventoryRead(review, projectId);
+    if (!current()) { return; }
     try {
       const context: common.Context | undefined = this.getUIContext().getHostContext();
       if (context === undefined) { throw new Error('页面尚未就绪'); }
@@ -785,15 +792,15 @@ export struct CultivationPage {
       options.maxSelectNumber = 1;
       options.fileSuffixFilters = ['JSON|.json'];
       const files: string[] = await documentPicker.select(options);
-      if (files.length === 0 || !this.acceptReview(review, projectId)) { return; }
-      const text: string = await JsonDocument.read(files[0], 16 * 1024 * 1024,
-        (): boolean => this.acceptReview(review, projectId));
-      if (!this.acceptReview(review, projectId)) { return; }
+      if (files.length !== 1 || !current()) { return; }
+      const text: string = await JsonDocument.read(files[0], 16 * 1024 * 1024, current);
+      if (!current() || !this.acceptReview(review, projectId)) { return; }
       this.finishPlanAction(await this.vm.importInventoryText(projectId, text));
-    } catch (e) { if (this.acceptReview(review, projectId)) { this.toast((e as Error).message); } }
+    } catch (e) { if (current()) { this.toast((e as Error).message); } }
   }
 
   private openMaterialSheet(editable: boolean): void {
+    this.review++;
     this.editingProject = this.vm.currentProjectId;
     this.editInventory = editable;
     this.materialQuery = '';
