@@ -122,8 +122,9 @@ export struct GachaLogPage {
   private historyGeneration: number = 0;
   @State vm: GachaLogViewModel = new GachaLogViewModel();
   @State showUrlInput: boolean = false;
-  @State showImportPreview: boolean = false;
-  @State showExportOptions: boolean = false;
+  @State @Watch('onTransferPanelChanged') showImportPreview: boolean = false;
+  @State @Watch('onTransferPanelChanged') showExportOptions: boolean = false;
+  @State private showUigfSheet: boolean = false;
   @State urlInput: string = '';
   @State initialized: boolean = false;
   @State private loadFailed: boolean = false;
@@ -1698,6 +1699,25 @@ export struct GachaLogPage {
     this.vm.chooseUigfUid(uid, selected, importing);
   }
 
+  private onTransferPanelChanged(): void {
+    // Settings already owns a modal sheet. The normal wish page presents its own review over the current pivot.
+    this.showUigfSheet = this.pageActive && !this.transferOnly && (this.showImportPreview || this.showExportOptions);
+  }
+
+  private cancelUigfReview(): void {
+    if (this.vm.isTransferring || this.vm.isRefreshing) { return; }
+    if (this.showImportPreview) { this.vm.clearImport(); }
+    if (this.showExportOptions) { this.vm.exportUids = []; }
+    this.showImportPreview = false;
+    this.showExportOptions = false;
+  }
+
+  private dismissUigfSheet(action: DismissSheetAction): void {
+    if (this.vm.isTransferring || this.vm.isRefreshing) { return; }
+    this.cancelUigfReview();
+    action.dismiss();
+  }
+
   private uidCount(importing: boolean): number {
     return importing ? this.vm.importPreview.archiveCount : this.vm.archives.length;
   }
@@ -1720,9 +1740,6 @@ export struct GachaLogPage {
           .onClick((): void => { this.vm.setAllUids(importing, this.selectedUidCount(importing) !== this.uidCount(importing)); })
       }
     }.width('100%')
-    UigfArchiveList({ vm: this.vm, importing: importing, selectUid: (uid: string, checked: boolean): void => {
-      this.changeUigfSelection(uid, checked, importing);
-    } })
   }
 
   @Builder
@@ -1734,19 +1751,7 @@ export struct GachaLogPage {
       Text($r('app.string.uigf_merge_hint')).fontSize(12).fontColor($r('app.color.text_secondary'))
       Text($r('app.string.uigf_select')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       this.archiveChecks(true)
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Button($r('app.string.common_cancel')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(!this.vm.isTransferring).hoverEffect(HoverEffect.Highlight)
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .onClick(() => { this.vm.clearImport(); this.showImportPreview = false; })
-        Button($r('app.string.uigf_confirm')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-          .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport())
-        Button($r('app.string.uigf_fill')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport(true))
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
-      .borderRadius($r('app.float.card_radius')).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -1762,16 +1767,52 @@ export struct GachaLogPage {
         Text($r('app.string.uigf_legacy_one')).fontSize(12).fontColor($r('app.color.app_primary_text'))
       }
       this.archiveChecks(false)
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Button($r('app.string.common_cancel')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(!this.vm.isTransferring).hoverEffect(HoverEffect.Highlight)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  transferReview() {
+    Column({ space: 8 }) {
+      Scroll() {
+        if (this.showImportPreview) {
+          this.importPreviewPanel()
+        } else if (this.showExportOptions) {
+          this.exportOptionsPanel()
+        }
+      }.width('100%').constraintSize({ maxHeight: '48%' }).align(Alignment.Top).scrollBar(BarState.Auto)
+      Column() {
+        if (this.showImportPreview || this.showExportOptions) {
+          UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, selectUid: (uid: string, checked: boolean): void => {
+            this.changeUigfSelection(uid, checked, this.showImportPreview);
+          } })
+        }
+      }.width('100%').layoutWeight(1)
+      Row({ space: 8 }) {
+        Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .onClick(() => { this.vm.exportUids = []; this.showExportOptions = false; })
-        Button($r('app.string.uigf_export_action')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.exportUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-          .hoverEffect(HoverEffect.Highlight).onClick(() => this.uigfExport())
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
-      .borderRadius($r('app.float.card_radius')).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .height(48).layoutWeight(1).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
+          .enabled(!this.vm.isTransferring && !this.vm.isRefreshing).hoverEffect(HoverEffect.Highlight)
+          .onClick((): void => { this.cancelUigfReview(); })
+        if (this.showImportPreview) {
+          Button($r('app.string.uigf_confirm'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+            .height(48).layoutWeight(1.4).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
+            .enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+            .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport())
+          Button($r('app.string.uigf_fill'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .height(48).layoutWeight(1.4).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
+            .enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+            .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport(true))
+        } else if (this.showExportOptions) {
+          Button($r('app.string.uigf_export_action'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+            .height(48).layoutWeight(1.4).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
+            .enabled(this.vm.exportUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+            .hoverEffect(HoverEffect.Highlight).onClick(() => this.uigfExport())
+        }
+      }.width('100%')
+    }.width('100%').height('100%').padding({ left: 16, right: 16, top: 4, bottom: 16 })
   }
 
   @Builder
@@ -1900,15 +1941,12 @@ export struct GachaLogPage {
   }
 
   private hasTransferPanels(): boolean {
-    return this.vm.isPreparingImport || this.showImportPreview || this.showExportOptions ||
-      this.vm.isRefreshing || this.showRefreshResult() || this.showUrlInput;
+    return this.vm.isPreparingImport || this.vm.isRefreshing || this.showRefreshResult() || this.showUrlInput;
   }
 
   @Builder
   transferPanels() {
     if (this.vm.isPreparingImport) { this.importBusyNotice() }
-    if (this.showImportPreview) { this.importPreviewPanel() }
-    if (this.showExportOptions) { this.exportOptionsPanel() }
     if (this.vm.isRefreshing) {
       this.progressPanel()
     } else if (this.showRefreshResult()) {
@@ -1919,6 +1957,15 @@ export struct GachaLogPage {
 
   @Builder
   transferContent() {
+    if (this.showImportPreview || this.showExportOptions) {
+      this.transferReview()
+    } else {
+      this.transferLanding()
+    }
+  }
+
+  @Builder
+  transferLanding() {
     Scroll() {
       Column({ space: 12 }) {
         Text($r('app.string.uigf_help'))
@@ -1958,6 +2005,14 @@ export struct GachaLogPage {
         this.gachaContent()
       }
     }.width('100%').height('100%')
+      .bindSheet($$this.showUigfSheet, this.transferReview(), {
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
+        title: { title: this.showExportOptions ? $r('app.string.uigf_export') : $r('app.string.uigf_import') },
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: $r('app.color.sheet_material_tint'),
+        onWillDismiss: (action: DismissSheetAction): void => { this.dismissUigfSheet(action); },
+      })
   }
 
   @Builder
@@ -1998,7 +2053,7 @@ export struct GachaLogPage {
           }.width('100%').layoutWeight(1)
             .padding({ left: POOL_VIEW_INSET, right: POOL_VIEW_INSET, bottom: 16 })
         } else if (!this.beyondMode && this.pivotIndex === 4 && !this.vm.isPreparingImport && !this.vm.isRefreshing &&
-          !this.showImportPreview && !this.showExportOptions && !this.showUrlInput) {
+          !this.showUrlInput) {
           Column() {
             WishHistoryPage({ embedMode: true, showHeader: false })
           }.width('100%').layoutWeight(1)

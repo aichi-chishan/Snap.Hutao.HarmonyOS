@@ -106,7 +106,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const model=new Model();
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
   names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
-  names.push('onArchiveRequested');
+  names.push('onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('summaryColumns','summaryHeight','cellData','isPoolListView','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
     'onPoolAreaChange','widePoolCardWidth');
@@ -639,6 +639,24 @@ function strictModelTypes() {
     model.setAllUids(false,true);assert.deepEqual(Array.from(model.exportUids),[A,B]);
     model.setAllUids(false,false);assert.equal(model.exportUids.length,0);
     assert.equal(state.pickerCalls,0);assert.equal(state.importCalls,0);
+  });
+  await test('wish toolbar and Settings share one review, busy dismissals wait and native close releases the preparation',async()=>{
+    for(const settings of [false,true]){
+      const {model,page,state}=harness();await model.load('');const {target}=page();target.transferOnly=settings;
+      state.text=uigfFile(A);await target.uigfImport();target.onTransferPanelChanged();
+      assert.equal(target.showImportPreview,true);assert.equal(target.showUigfSheet,!settings);
+      const retained=model.preparedImport;let dismissed=0;const close={dismiss(){dismissed++;}};
+      model.isTransferring=true;target.dismissUigfSheet(close);assert.equal(dismissed,0);assert.equal(model.preparedImport,retained);
+      model.isTransferring=false;
+      if(settings)target.cancelUigfReview();else target.dismissUigfSheet(close);
+      target.onTransferPanelChanged();
+      assert.equal(dismissed,settings?0:1);assert.equal(target.showUigfSheet,false);assert.equal(target.showImportPreview,false);
+      assert.equal(model.preparedImport,undefined);assert.equal(retained.archives.size,0);
+      target.prepareUigfExport();target.onTransferPanelChanged();assert.equal(target.showUigfSheet,!settings);
+      target.cancelUigfReview();target.onTransferPanelChanged();
+      assert.equal(model.exportUids.length,0);assert.equal(target.showExportOptions,false);
+      assert.equal(state.importCalls,0);assert.equal(state.writes.length,0);
+    }
   });
   await test('Settings uses the same offline UIGF review and versioned export without loading pool details',async()=>{
     const settings=fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');

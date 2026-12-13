@@ -11,7 +11,7 @@ const { make } = require('./helpers/windows-archive.cjs');
 test('regenerate the synthetic tablet files and preview all six business archives without any writes',async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-synthetic-'));
   const directory=path.join(root,'samples');
-  const {database,inventory,achievements}=createDeviceSamples(directory);
+  const {database,inventory,achievements,wishes}=createDeviceSamples(directory);
   const digest=()=>createHash('sha256').update(fs.readFileSync(database)).digest('hex');
   const before=digest();
   const h=make(new DatabaseSync(database,{readOnly:true}));
@@ -54,8 +54,20 @@ test('regenerate the synthetic tablet files and preview all six business archive
     counts.project(UiafImportStrategy.Lazy,result);
     assert.equal(result.added,6001);assert.equal(result.unknownCount,6001);
     assert.equal(result.visibleDone,0);assert.equal(result.mergedDone,4000);
+    const uigf=fs.readFileSync(wishes);
+    assert.equal(uigf.length,2041);
+    assert.equal(createHash('sha256').update(uigf).digest('hex'),'606b10a06ce1f64bf45572620c24a2d29388f3f30ff2e1ef76fda5293a5af62c');
+    const {UigfCodec}=h.load('service/UigfCodec');
+    const prepared=new UigfCodec().prepareImport(uigf.toString('utf8'));
+    const preview=prepared.preview();
+    assert.equal(preview.archiveCount,8);assert.equal(preview.totalCount,9);
+    assert.equal(preview.archives[0].beyondCount,1);assert.equal(preview.archives[0].standardCount,1);
+    assert.equal(preview.source.app,'Port Sample');assert.equal(preview.source.version,'v4.2');
+    assert.deepEqual(Array.from(prepared.select([preview.uids[0]]).values(),list=>list.length),[2]);
+    prepared.dispose();assert.equal(h.state.begins,0);
   }finally{
     h.close();
+    fs.unlinkSync(wishes);
     fs.unlinkSync(achievements);
     fs.unlinkSync(inventory);fs.unlinkSync(database);
     fs.rmdirSync(directory);fs.rmdirSync(root);

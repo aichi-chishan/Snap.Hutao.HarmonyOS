@@ -82,7 +82,18 @@ function createDeviceSamples(directory) {
     id:4294967295-i,current:i,status:i%3+1,timestamp:1767225600-i,
   }));
   fs.writeFileSync(achievements, JSON.stringify({info,list}), {flag:'wx'});
-  return {database, inventory, achievements};
+  // Distinct namespaces may use the same wish ID. Eight archives also exercise off-screen UID selection.
+  const wishes = path.join(directory, 'PortWishes.json');
+  const app = {version:'v4.2',export_app:'Port Sample',export_app_version:'2.0.1.0',export_timestamp:1767225600};
+  const common = '8000000000000000001';
+  const hk4e = Array.from({length:8}, (_, i) => ({
+    uid:String(199900001+i),timezone:8,list:[{id:common,gacha_type:'400',uigf_gacha_type:'301',item_id:'10000046',
+      count:'1',rank_type:'5',time:'2026-01-01 08:00:00',name:'Port Sample'}],
+  }));
+  const hk4e_ugc = [{uid,timezone:8,list:[{id:common,op_gacha_type:'1000',item_id:'10001',rank_type:'4',schedule_id:'7',
+    time:'2026-01-01 08:00:00',item_name:'Sample UGC'}]}];
+  fs.writeFileSync(wishes, JSON.stringify({info:app,hk4e,hk4e_ugc}), {flag:'wx'});
+  return {database, inventory, achievements, wishes};
 }
 
 if (require.main === module) {

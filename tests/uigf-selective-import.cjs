@@ -149,13 +149,39 @@ function strictGraphTypes(){
     assert.match(panels,/InterchangeSourceFields\(\{ source: this\.vm\.importPreview\.source/);
     assert.doesNotMatch(panels,/ForEach\(this\.vm\.(?:archives|importPreview)/);
     assert.match(list,/LazyForEach\(this\.rows/);
-    assert.match(list,/accessibilityText\(this\.label\(archive\)\)/);
+    assert.match(list,/accessibilityText\(this\.label\(\)\)/);
     assert.match(list,/\.width\(44\)\.height\(44\)/);assert.match(list,/minHeight: 44/);
-    assert.doesNotMatch(list,/\.height\(32\)/);assert.match(panels,/Flex\(\{ wrap: FlexWrap\.Wrap \}\)/);
-    assert.match(list,/uigf_import_counts', archive\.uid, archive\.totalCount, archive\.beyondCount/);
-    assert.match(list,/uigf_import_uid', archive\.uid, archive\.totalCount/);
-    assert.match(list,/uigf_export_uid', archive\.uid/);
-    assert.match(list,/Math\.min\(this\.rows\.totalCount\(\), 4\)/);
+    assert.doesNotMatch(list,/\.height\(32\)/);
+    assert.match(list,/uigf_import_counts', this\.archive\.uid, this\.archive\.totalCount,\s*this\.archive\.beyondCount/);
+    assert.match(list,/uigf_import_uid', this\.archive\.uid, this\.archive\.totalCount/);
+    assert.match(list,/uigf_export_uid', this\.archive\.uid/);
+    assert.match(list,/\.height\('100%'\)\.cachedCount\(2\)/);
+    assert.match(page,/\.bindSheet\(\$\$this\.showUigfSheet, this\.transferReview\(\)/);
+    assert.match(panels,/UigfArchiveList\([\s\S]+\.layoutWeight\(1\)\s*Row\(\{ space: 8 \}\) \{\s*Button\(\$r\('app\.string\.common_cancel'\)/);
+    assert.match(panels,/confirmUigfImport\(true\)/);assert.match(panels,/maxHeight: '48%'/);
+    assert.match(page,/transferContent\(\) \{\s*if \(this\.showImportPreview \|\| this\.showExportOptions\) \{\s*this\.transferReview\(\)/);
+    assert.doesNotMatch(page.slice(page.indexOf('  transferPanels()'),page.indexOf('  transferContent()')),/importPreviewPanel|exportOptionsPanel/);
+  });
+  await test('recycled UID checkboxes rebind their owner, mode, label, checked state and busy guard',()=>{
+    const file=fs.readFileSync(path.join(root,'components/UigfArchiveList.ets'),'utf8');
+    const start=file.indexOf('export struct UigfArchiveRow');
+    const body=file.slice(start,file.indexOf('  build() {',start)).replace('export struct','export class')+'}';
+    const compiled=ts.transpileModule(body,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+      experimentalDecorators:true},reportDiagnostics:true});
+    assert.equal(compiled.diagnostics.length,0);
+    const exports={};const changes=[];
+    require('node:vm').runInNewContext(compiled.outputText,{exports,Prop(){},UigfArchivePreview:class{},$r:(id,...args)=>[id,...args]});
+    const cell=new exports.UigfArchiveRow();
+    cell.aboutToReuse({archive:{uid:A,totalCount:32},importing:true,disabled:false,checked:false,
+      selectUid:(uid,value)=>changes.push(['old',uid,value])});
+    assert.deepEqual(Array.from(cell.label()),['app.string.uigf_import_uid',A,32]);
+    cell.select(true);cell.select(false);
+    cell.aboutToReuse({archive:{uid:B,totalCount:0},importing:false,disabled:true,checked:true,
+      selectUid:(uid,value)=>changes.push(['new',uid,value])});
+    cell.select(false);assert.equal(changes.length,1);
+    assert.deepEqual(Array.from(cell.label()),['app.string.uigf_export_uid',B]);
+    cell.disabled=false;cell.select(false);cell.select(true);
+    assert.deepEqual(changes,[['old',A,true],['new',B,false]]);
   });
   await test('all 1024 UIDs can be selected, cleared or narrowed without authorizing a different UID',async()=>{
     const {state,Model}=harness(),model=new Model();
