@@ -98,7 +98,7 @@ struct SignInPage {
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
@@ -160,7 +160,7 @@ struct SignInPage {
   resignCard() {
     Column({ space: 8 }) {
       Row({ space: 6 }) {
-        Text('补签')
+        Text($r('app.string.ui_card_sign_in_claim_re_sign_in_action'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
@@ -255,7 +255,7 @@ struct SignInPage {
           Text('请先在「账号与数据」选择默认 UID')
             .fontSize(15)
             .fontColor($r('app.color.text_secondary'))
-          Button('前往', { type: ButtonType.Normal })
+          Button($r('app.string.ui_cultivation_navigate_action'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
             .onClick(() => {
               this.getUIContext().getRouter().pushUrl({ url: 'pages/UserPage' });

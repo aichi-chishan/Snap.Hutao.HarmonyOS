@@ -131,7 +131,7 @@ export struct LedgerPage {
           .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
         Row({ space: 12 }) {
           Column({ space: 4 }) {
-            Text('原石').fontSize(12).fontColor($r('app.color.app_primary_text'))
+            Text($r('app.string.ui_travelers_diary_primogems')).fontSize(12).fontColor($r('app.color.app_primary_text'))
             Text(LedgerPage.fmt(this.vm.ledger?.monthData.currentPrimogems ?? 0))
               .fontSize(24).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
             Text(`上月 ${LedgerPage.fmt(this.vm.ledger?.monthData.lastPrimogems ?? 0)}`)
@@ -141,7 +141,7 @@ export struct LedgerPage {
           }
           .alignItems(HorizontalAlign.Start).layoutWeight(1)
           Column({ space: 4 }) {
-            Text('摩拉').fontSize(12).fontColor($r('app.color.text_primary'))
+            Text($r('app.string.ui_travelers_diary_mora')).fontSize(12).fontColor($r('app.color.text_primary'))
             Text(LedgerPage.fmt(this.vm.ledger?.monthData.currentMora ?? 0))
               .fontSize(24).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
             Text(`上月 ${LedgerPage.fmt(this.vm.ledger?.monthData.lastMora ?? 0)}`)

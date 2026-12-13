@@ -216,12 +216,12 @@ test('the clipboard menu exports the current role or the complete sorted filter 
   h.page.charSort = 1;
   h.page.exportMenu();
   assert.deepEqual(h.state.clipboard, [], 'opening the menu must wait for an explicit export choice');
-  assert.equal(h.state.menu.get('导出当前角色').available, true);
-  await h.state.menu.get('导出当前角色').action();
-  await h.state.menu.get('导出所有角色').action();
+  assert.equal(h.state.menu.get('app.string.ui_character_export_to_text').available, true);
+  await h.state.menu.get('app.string.ui_character_export_to_text').action();
+  await h.state.menu.get('app.string.ui_character_export_all_to_text').action();
   assert.deepEqual(h.state.clipboard, ['Alpha', 'Alpha Prime\n\nAlpha']);
   h.page.vm.detailMap.delete(another.id);
-  await h.state.menu.get('导出所有角色').action();
+  await h.state.menu.get('app.string.ui_character_export_all_to_text').action();
   assert.equal(h.state.clipboard.length, 2, 'incomplete visible details must not replace the previous clipboard');
   assert.match(h.state.messages.at(-1), /缺少详情/);
 });
@@ -240,13 +240,13 @@ test('the cultivation menu offers the current pair, a manual selection, and the 
   h.page.charTokens = [{ kind: 0, value: 'Beta', label: 'Beta' }];
   h.page.selectedId = h.page.vm.items[1].id;
   h.page.cultivationMenu();
-  h.state.menu.get('当前角色与武器').action();
+  h.state.menu.get('app.string.ui_character_calculate_current').action();
   assert.equal(h.calls[0][0], 'combined');
   assert.equal(h.calls[0][2].id, h.page.selectedId);
-  h.state.menu.get('部分角色与武器').action();
+  h.state.menu.get('app.string.ui_character_calculate_part').action();
   assert.equal(h.page.selectingForPlan, true);
   assert.equal(h.page.planSelectedIds.length, 0);
-  h.state.menu.get('所有角色与武器').action();
+  h.state.menu.get('app.string.ui_character_calculate_all').action();
   assert.deepEqual(Array.from(h.calls.at(-1)[2], item => item.id), h.page.vm.items.map(item => item.id));
 });
 
@@ -257,15 +257,15 @@ test('confirming a partial plan opens one editable draft for exactly the checked
   h.page.vm.items.push(c);
   h.page.selectedId = b.id;
   h.page.cultivationMenu();
-  const partial = h.state.menu.get('部分角色与武器');
+  const partial = h.state.menu.get('app.string.ui_character_calculate_part');
   partial.action();
   h.page.planSelectionActions();
-  assert.equal(h.state.menu.get('规划所选角色').available, false);
+  assert.equal(h.state.menu.get('app.string.ui_character_plan_selected').available, false);
   h.page.activateRosterItem(a);
   h.page.activateRosterItem(c);
   h.page.charTokens = [{ kind: 0, value: 'Gamma', label: 'Gamma' }];
   h.page.planSelectionActions();
-  const confirm = h.state.menu.get('规划所选角色');
+  const confirm = h.state.menu.get('app.string.ui_character_plan_selected');
   assert.equal(confirm.available, true);
   confirm.action();
   assert.equal(h.calls.length, 1);
@@ -291,13 +291,41 @@ test('the row menu prepares the clicked role, its weapon or both, independently 
   const [inspected, clicked] = h.page.vm.items;
   h.page.selectedId = inspected.id;
   h.page.rosterActions(clicked);
-  h.state.menu.get('添加角色到养成计划').action();
-  h.state.menu.get('添加武器到养成计划').action();
-  h.state.menu.get('添加角色与武器到养成计划').action();
+  h.state.menu.get('app.string.ui_character_add_avatar_to_plan').action();
+  h.state.menu.get('app.string.ui_character_add_weapon_to_plan').action();
+  h.state.menu.get('app.string.ui_character_add_both_to_plan').action();
   assert.deepEqual(h.calls.map(call => call[0]), ['single', 'single', 'combined']);
   assert.deepEqual(h.calls.slice(0, 2).map(call => [call[2][0].id, call[3]]),
     [[clicked.id, false], [clicked.id, true]]);
   assert.equal(h.calls[2][2].id, clicked.id);
   assert.equal(h.page.selectedId, inspected.id);
   assert.equal(h.page.showPlanSheet, true);
+});
+
+test('property rows, export text, score presets and sorting share native labels without translating a user profile',()=>{
+  const statStart=source.indexOf('  static relicPropLabel(');
+  const logic=source.slice(source.indexOf('const SORT_LABELS:'),source.indexOf('\n@Entry',source.indexOf('const SORT_LABELS:')))+
+    '\nclass CharacterPage {\n'+method('propertyText')+'\n'+method('scoreLabel')+'\n'+
+    source.slice(statStart,source.indexOf('  @Builder',statStart))+'}\nresult=CharacterPage;labels=SORT_LABELS;';
+  const output=ts.transpileModule(logic,{compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(output.diagnostics.length,0);
+  const context={result:undefined,labels:undefined,$r:id=>({id:id.slice('app.string.'.length)})};
+  vm.runInNewContext(output.outputText,context);
+  const Component=context.result, page=new Component();
+  const strings=locale=>Object.fromEntries(JSON.parse(fs.readFileSync('entry/src/main/resources/'+locale+
+    '/element/character_and_record_labels.json','utf8')).string.map(({name,value})=>[name,value]));
+  let dictionary=strings('en');
+  page.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>dictionary[id]}})});
+  assert.equal(page.propertyText('20'),'CRIT Rate');
+  assert.equal(page.propertyText('FIGHT_PROP_CRITICAL_HURT'),'CRIT DMG');
+  assert.equal(page.propertyText('2000'),'Max HP');
+  assert.equal(Component.relicPropLabel('2').id,'ui_stat_hp');
+  assert.equal(Component.propLabel('2').id,'ui_stat_max_hp');
+  assert.equal(page.propertyText('unlisted-property'),'unlisted-property');
+  assert.equal(page.scoreLabel({key:'custom:123',label:'My score 评分'}),'My score 评分');
+  assert.equal(page.scoreLabel({key:'recommend',label:'stored'}).id,'ui_character_score_algorithm_hoyolab_recommend');
+  assert.equal(context.labels.length,9);
+  assert.deepEqual(Array.from(context.labels.slice(-4),label=>label.id),['ui_stat_max_hp','ui_stat_atk','ui_stat_def','ui_stat_em']);
+  dictionary=strings('zh_Hans');assert.equal(page.propertyText('20'),'暴击率');
+  assert.equal(page.propertyText('FIGHT_PROP_CRITICAL_HURT'),'暴击伤害');
 });

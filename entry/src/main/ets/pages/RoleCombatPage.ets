@@ -210,7 +210,7 @@ export struct RoleCombatPage {
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           router.pushUrl({ url: 'pages/LoginPage' });
@@ -780,7 +780,7 @@ export struct RoleCombatPage {
   @Builder
   medalStrip(cur: RoleCombatDataItem) {
     Row({ space: 6 }) {
-      Text('挑战星章').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.ui_role_combat_medal_round')).fontSize(12).fontColor($r('app.color.text_secondary'))
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
         ForEach(cur.detail.roundsData, (round: RoleCombatRoundData, index: number) => {
           AssetIcon({ name: RoleCombatPage.medalIcon(round), iconSize: 20 })

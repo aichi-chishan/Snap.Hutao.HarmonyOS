@@ -457,7 +457,7 @@ export struct WikiWeaponPage {
       .width('100%').height('100%')
       .padding({ left: 12, right: 12, bottom: 12 })
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        title: { title: '加入养成计划' },
+        title: { title: $r('app.string.ui_add_to_plan') },
         showClose: true,
         dragBar: true,
         height: '90%',
@@ -534,10 +534,10 @@ export struct WikiWeaponPage {
   @Builder
   toolbarTrailing() {
     if (this.current !== undefined && (this.isWide || this.showDetail) && !this.loading) {
-      Button(this.isWide ? '加入养成计划' : '＋', { type: ButtonType.Normal })
+      Button(this.isWide ? $r('app.string.ui_add_to_plan') : '＋', { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(40).width(this.isWide ? 144 : 40).fontSize(this.isWide ? 13 : 20)
-        .accessibilityText('加入养成计划')
+        .accessibilityText($r('app.string.ui_add_to_plan'))
         .enabled(!this.draftVm.busy).onClick(() => this.confirmAddPlan())
     }
   }
@@ -654,7 +654,7 @@ export struct WikiWeaponPage {
     Column({ space: 2 }) {
       MetaIcon({ category: 'EquipIcon', name: awakened ? this.current!.awakenIcon : this.current!.icon,
         iconSize: this.isWide ? 72 : 48, remoteFallback: true })
-      Text(awakened ? '突破后' : '突破前').fontSize(11).fontColor($r('app.color.text_primary'))
+      Text(awakened ? $r('app.string.ui_after_ascension') : $r('app.string.ui_before_ascension')).fontSize(11).fontColor($r('app.color.text_primary'))
     }
     .width('100%').padding(2).borderRadius(6).backgroundColor($r('app.color.card_inner_tint'))
     .border({ width: 0.5, color: $r('app.color.card_stroke'), radius: 6 })
@@ -736,7 +736,7 @@ export struct WikiWeaponPage {
         }
         Divider().color($r('app.color.divider'))
         Row() {
-          Text('基础攻击力').fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Text($r('app.string.ui_stat_base_atk')).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
           Text(this.curAttack > 0 ? `${this.curAttack}` : '—')
             .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         }
@@ -778,12 +778,12 @@ export struct WikiWeaponPage {
     Row() {
       Toggle({ type: ToggleType.Checkbox, isOn: this.curPromoted })
         .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-        .width(36).height(36).accessibilityText('突破后')
+        .width(36).height(36).accessibilityText($r('app.string.ui_after_ascension'))
         .onChange((promoted: boolean) => {
           this.curPromoted = promoted;
           this.calcWeaponBase();
         })
-      Text('突破后').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.ui_after_ascension')).fontSize(12).fontColor($r('app.color.text_secondary'))
     }
   }
 }

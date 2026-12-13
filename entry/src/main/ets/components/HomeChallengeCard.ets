@@ -37,7 +37,7 @@ export struct HomeChallengeCard {
         .width('100%')
 
         if (!this.data.loaded) {
-          Text('加载中...')
+          Text($r('app.string.common_loading'))
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')

@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "Classificar por incompleto"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "Remover"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "Adicionar ao planejamento"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "Após a ascensão"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "Antes da ascensão"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "Adicionar personagem ao planejamento"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "Adicionar personagem e arma ao planejamento"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "Adicionar arma ao planejamento"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "Voltar aos personagens"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "Todos os personagens e armas"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "Personagem e arma atuais"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "Alguns personagens e armas"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "Configuração de pontuação"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "Constelação"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "Ordem Padrão"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "Exportar todos os personagens"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "Exportar personagem atual"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "Exportar texto para a área de transferência"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "Amizade"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "Atributos do personagem"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "Ocultar talentos e constelações"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "Entre para ver os personagens"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "Mais ações do personagem"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "Nenhum dado de personagem foi obtido"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "Planejar personagens selecionados"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "Recomendação de propriedade adicional"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "Recomendação de propriedade principal do Circlet of Logos"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "Recomendação de propriedade principal do Goblet of Eonothem"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "Recomendação de propriedade principal de Sands of Eon"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "Atributos recomendados pelo HoYoLAB"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "Selecione um personagem para ver detalhes"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "Ordenar personagens"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "Sincronizar dados de personagem"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "Talentos e constelações"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "Planejamento"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "Estatísticas de materiais"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "Tempo de batalha"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "Ferramentas oficiais"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "Estelas do Desafio Estelar"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "Fuso horário do servidor"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "Formação"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "Estatísticas"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "ATQ"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "ATQ Básico"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "DEF Básica"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "Vida Básica"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "Dano Crítico"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "Recarga de Energia"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "Taxa Crítica"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "Vida atual"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "Bônus de Dano Electro"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "Bônus de Dano Pyro"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "Bônus de Dano Dendro"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "Bônus de Dano Cryo"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "Bônus de Dano Físico"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "Bônus de Dano Geo"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "Bônus de Dano Hydro"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "Bônus de Dano Anemo"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "DEF"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "Proficiência Elemental"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "Bônus de Cura"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "Bônus de Cura Recebida"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "Vida"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "Vida Máxima"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "Velocidade de Movimento"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "RES Electro"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "RES Pyro"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "RES Dendro"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "RES Cryo"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "RES Física"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "RES Geo"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "RES Hydro"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "RES Anemo"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "Redução do Tempo de Recarga"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "Usuário atual"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "Usuário"
+    }
+  ]
+}

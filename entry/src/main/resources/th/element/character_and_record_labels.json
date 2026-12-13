@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "ลำดับความสำคัญที่ยังไม่เสร็จสิ้น"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "นำออก"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "เพิ่มไปยังแผนการพัฒนา"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "หลังการเลื่อนขั้น"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "ก่อนการเลื่อนขั้น"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "添加角色到养成计划"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "添加角色与武器到养成计划"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "添加武器到养成计划"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "กลับไปที่ตัวละคร"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "ตัวละครและอาวุธทั้งหมด"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "ตัวละครและอาวุธปัจจุบัน"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "ตัวละครและอาวุธบางส่วน"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "การตั้งค่าคะแนน"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "กลุ่มดาว"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "ลำดับเริ่มต้น"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "导出所有角色"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "导出当前角色"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "ส่งออกข้อความไปยังคลิปบอร์ด"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "ความสัมพันธ์"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "คุณสมบัติตัวละคร"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "ซ่อนพรสวรรค์และกลุ่มดาว"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "เข้าสู่ระบบเพื่อดูตัวละคร"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "การดำเนินการอื่นของตัวละคร"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "ยังไม่ได้ดึงข้อมูลตัวละคร"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "วางแผนตัวละครที่เลือก"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "คำแนะนำคุณสมบัติเพิ่มเติม"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "คำแนะนำคุณสมบัติหลักมงกุฎแห่งปัญญา"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "คำแนะนำคุณสมบัติหลักจอกแห่งความว่างเปล่า"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "คำแนะนำคุณสมบัติหลักนาฬิกาทรายแห่งกาลเวลา"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "คุณสมบัติที่ HoYoLAB แนะนำ"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "เลือกตัวละครเพื่อดูรายละเอียด"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "จัดเรียงตัวละคร"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "ซิงค์ข้อมูลตัวละคร"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "พรสวรรค์และกลุ่มดาว"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "คำนวณการพัฒนา"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "สถิติวัสดุ"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "เวลาในการต่อสู้"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "เครื่องมือทางการ"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "เหรียญตราท้าทายดวงดาว"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "เขตเวลาเซิร์ฟเวอร์"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "ตัวละครที่เข้าร่วม"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "สถิติ"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "พลังโจมตี"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "พลังโจมตีพื้นฐาน"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "พลังป้องกันพื้นฐาน"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "พลังชีวิตพื้นฐาน"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "ความเสียหายคริติคอล"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "ประสิทธิภาพการฟื้นฟูพลังงาน"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "อัตราคริติคอล"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "พลังชีวิตปัจจุบัน"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "โบนัสความเสียหายไฟฟ้า"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "โบนัสความเสียหายไฟ"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "โบนัสความเสียหายไม้"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "โบนัสความเสียหายน้ำแข็ง"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "โบนัสความเสียหายกายภาพ"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "โบนัสความเสียหายจากธาตุหิน"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "โบนัสความเสียหายจากธาตุน้ำ"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "โบนัสความเสียหายจากธาตุลม"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "พลังป้องกัน"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "ความชำนาญธาตุ"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "โบนัสการรักษา"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "โบนัสการรักษาที่ได้รับ"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "พลังชีวิต"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "พลังชีวิตสูงสุด"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "ความเร็วในการเคลื่อนที่"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "ความต้านทานไฟฟ้า"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "ความต้านทานไฟ"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "ความต้านทานไม้"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "ความต้านทานน้ำแข็ง"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "ความต้านทานกายภาพ"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "ความต้านทานหิน"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "ความต้านทานน้ำ"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "ความต้านทานลม"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "ลดคูลดาวน์"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "ผู้ใช้ปัจจุบัน"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "ผู้ใช้"
+    }
+  ]
+}

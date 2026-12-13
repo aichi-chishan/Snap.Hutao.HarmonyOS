@@ -36,7 +36,11 @@ import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurfac
 const TAG: string = 'CharacterPage';
 const VIEW_MODE_KEY: string = 'Control.PanelSelector.AvatarPropertyPage.Summary.Avatars';
 const SORT_KEY: string = 'Snap::Hutao::AvatarProperty::SortDescriptionKind';
-const SORT_LABELS: string[] = ['默认顺序', '等级', '品质', '命座', '好感度', '生命值上限', '攻击力', '防御力', '元素精通'];
+const SORT_LABELS: Resource[] = [
+  $r('app.string.ui_character_default_sort'), $r('app.string.ui_base_value_slider_level'), $r('app.string.ui_backpack_sort_quality'),
+  $r('app.string.ui_character_constellation'), $r('app.string.ui_character_friendship'), $r('app.string.ui_stat_max_hp'),
+  $r('app.string.ui_stat_atk'), $r('app.string.ui_stat_def'), $r('app.string.ui_stat_em'),
+];
 
 @Entry
 @Component
@@ -312,7 +316,7 @@ export struct CharacterPage {
   }
 
   private characterSortOptions(): SelectOption[] {
-    return SORT_LABELS.map((label: string): SelectOption => ({ value: label }));
+    return SORT_LABELS.map((label: Resource): SelectOption => ({ value: label }));
   }
 
   @Builder
@@ -330,7 +334,7 @@ export struct CharacterPage {
     }
     .width(40).height(34).padding(0).borderWidth(0).borderRadius(4)
     .backgroundColor(this.showGrid === grid ? $r('app.color.nav_selected') : Color.Transparent)
-    .accessibilityText(grid ? '网格视图' : '列表视图').accessibilitySelected(this.showGrid === grid)
+    .accessibilityText(grid ? $r('app.string.ui_grid_view') : $r('app.string.ui_list_view')).accessibilitySelected(this.showGrid === grid)
     .hoverEffect(HoverEffect.Highlight).onClick(() => this.selectView(grid))
   }
 
@@ -347,7 +351,7 @@ export struct CharacterPage {
   sortSelect() {
     Select(this.characterSortOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
       .font({ size: 13 }).selected(this.charSort).value(SORT_LABELS[this.charSort]).width(108).height(36)
-      .accessibilityDescription('角色排序').hoverEffect(HoverEffect.Highlight)
+      .accessibilityDescription($r('app.string.ui_character_sort')).hoverEffect(HoverEffect.Highlight)
       .onSelect((index: number): void => this.selectSort(index))
   }
 
@@ -355,7 +359,7 @@ export struct CharacterPage {
   scoreSelect() {
     Select(this.scoreSelectOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
       .font({ size: 13 }).selected(this.vm.scoreOptionIndex)
-      .value(this.vm.scoreOptions[this.vm.scoreOptionIndex]?.label ?? '米游社推荐属性')
+      .value(this.scoreLabel(this.vm.scoreOptions[this.vm.scoreOptionIndex]))
       .width(this.isWide ? 148 : undefined).layoutWeight(this.isWide ? 0 : 1).height(36)
       .enabled(this.currentDetail !== undefined).accessibilityDescription($r('app.string.ui_avatar_property_score_algorithm'))
       .hoverEffect(HoverEffect.Highlight).onSelect((index: number): void => this.setScoreOption(index))
@@ -366,13 +370,13 @@ export struct CharacterPage {
     Button({ type: ButtonType.Normal }) {
       SymbolGlyph($r('sys.symbol.info_circle')).fontSize(16).fontColor([$r('app.color.text_primary')])
     }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).width(36).height(36).padding(0)
-      .accessibilityText('评分配置').enabled(this.currentDetail !== undefined).onClick(() => this.openScoreEditor())
+      .accessibilityText($r('app.string.ui_character_configure_score')).enabled(this.currentDetail !== undefined).onClick(() => this.openScoreEditor())
   }
 
   @Builder
   toolbarLeading() {
     if (!this.isWide && this.showMobileDetail) {
-      Button('返回角色', { type: ButtonType.Normal })
+      Button($r('app.string.ui_character_back'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(44).onClick(() => { this.showMobileDetail = false; })
       Text(this.currentDetail !== undefined ? this.avatarName(this.currentDetail.id, this.currentDetail.name) : $r('app.string.ui_nav_character'))
@@ -395,9 +399,9 @@ export struct CharacterPage {
   @Builder
   exportMenu() {
     Menu() {
-      MenuItem({ content: '导出当前角色' }).enabled(this.currentDetail !== undefined)
+      MenuItem({ content: $r('app.string.ui_character_export_to_text') }).enabled(this.currentDetail !== undefined)
         .onClick(() => this.exportDetailText())
-      MenuItem({ content: '导出所有角色' }).enabled(this.filteredItems().length > 0)
+      MenuItem({ content: $r('app.string.ui_character_export_all_to_text') }).enabled(this.filteredItems().length > 0)
         .onClick(() => this.exportAllText())
     }
   }
@@ -405,11 +409,11 @@ export struct CharacterPage {
   @Builder
   cultivationMenu() {
     Menu() {
-      MenuItem({ content: '当前角色与武器' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: $r('app.string.ui_character_calculate_current') }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentWithWeapon())
-      MenuItem({ content: '部分角色与武器' }).enabled(this.vm.items.length > 0 && !this.draftVm.busy)
+      MenuItem({ content: $r('app.string.ui_character_calculate_part') }).enabled(this.vm.items.length > 0 && !this.draftVm.busy)
         .onClick(() => { this.planSelectedIds = []; this.selectingForPlan = true; this.showMobileDetail = false; })
-      MenuItem({ content: '所有角色与武器' }).enabled(this.vm.items.length > 0 && !this.draftVm.busy)
+      MenuItem({ content: $r('app.string.ui_character_calculate_all') }).enabled(this.vm.items.length > 0 && !this.draftVm.busy)
         .onClick(() => this.openBatchCharacterDraft(this.vm.items))
     }
   }
@@ -418,18 +422,18 @@ export struct CharacterPage {
   moreMenu() {
     Menu() {
       if (!this.isWide) {
-        MenuItem({ content: '导出文本到剪贴板', builder: (): void => { this.exportMenu(); } })
+        MenuItem({ content: $r('app.string.ui_character_export_to_text_label'), builder: (): void => { this.exportMenu(); } })
       }
       if (this.contentWidth < 1200) {
-        MenuItem({ content: '养成计算', builder: (): void => { this.cultivationMenu(); } })
+        MenuItem({ content: $r('app.string.ui_cultivate_calculate'), builder: (): void => { this.cultivationMenu(); } })
         if (!this.vm.archiveId) {
-          MenuItem({ content: '同步角色信息' }).enabled(!this.vm.loading).onClick(() => this.reload())
+          MenuItem({ content: $r('app.string.ui_character_sync') }).enabled(!this.vm.loading).onClick(() => this.reload())
         }
       }
       // 触屏上同样可对选中角色执行列表右键菜单里的单项操作。
-      MenuItem({ content: '添加角色到养成计划' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: $r('app.string.ui_character_add_avatar_to_plan') }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentToPlan())
-      MenuItem({ content: '添加武器到养成计划' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: $r('app.string.ui_character_add_weapon_to_plan') }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentToPlan(true))
       MenuItem({ content: '米游社攻略' }).enabled(this.currentDetail !== undefined).onClick(() => this.openStrategy('mys'))
       MenuItem({ content: 'B站攻略' }).enabled(this.currentDetail !== undefined).onClick(() => this.openStrategy('bili'))
@@ -466,26 +470,26 @@ export struct CharacterPage {
       Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
         Row({ space: 5 }) {
           SymbolGlyph($r('sys.symbol.arrow_right_to_line')).fontSize(15).fontColor([$r('app.color.text_primary')])
-          Text('导出文本到剪贴板').fontSize(13).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_character_export_to_text_label')).fontSize(13).fontColor($r('app.color.text_primary'))
         }
       }.height(36).padding({ left: 8, right: 8 }).borderRadius(6).backgroundColor(Color.Transparent)
         .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
         .bindMenu((): void => { this.exportMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     }
     if (this.contentWidth >= 1200) {
-      Button('养成计算', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+      Button($r('app.string.ui_cultivate_calculate'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(36).borderRadius(6).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
         .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
         .bindMenu((): void => { this.cultivationMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
       if (!this.vm.archiveId) {
-        Button('同步角色信息', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+        Button($r('app.string.ui_character_sync'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .height(36).borderRadius(6).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
           .enabled(this.isLoggedIn && !this.vm.loading).hoverEffect(HoverEffect.Highlight).onClick(() => this.reload())
       }
     }
     Button('···', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
       .width(40).height(36).padding(0).borderRadius(6).fontSize(22).fontWeight(FontWeight.Bold)
-      .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText('更多角色操作')
+      .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText($r('app.string.ui_character_more'))
       .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
       .bindMenu((): void => { this.moreMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
       .bindSheet($$this.showScoreSheet, this.scoreEditorSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
@@ -528,11 +532,11 @@ export struct CharacterPage {
   loginGuide() {
     Column({ space: 14 }) {
       NavIcon({ name: 'AvatarProperty', iconSize: 60 })
-      Text('需登录后查看角色')
+      Text($r('app.string.ui_character_login'))
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           router.pushUrl({ url: 'pages/LoginPage' });
@@ -556,9 +560,9 @@ export struct CharacterPage {
   @Builder
   rosterActions(item: CharacterListItem) {
     Menu() {
-      MenuItem({ content: '添加角色到养成计划' }).onClick(() => this.openCharacterDraft([item]))
-      MenuItem({ content: '添加武器到养成计划' }).onClick(() => this.openCharacterDraft([item], true))
-      MenuItem({ content: '添加角色与武器到养成计划' }).onClick(() => this.addCurrentWithWeapon(item))
+      MenuItem({ content: $r('app.string.ui_character_add_avatar_to_plan') }).onClick(() => this.openCharacterDraft([item]))
+      MenuItem({ content: $r('app.string.ui_character_add_weapon_to_plan') }).onClick(() => this.openCharacterDraft([item], true))
+      MenuItem({ content: $r('app.string.ui_character_add_both_to_plan') }).onClick(() => this.addCurrentWithWeapon(item))
     }.enabled(!this.draftVm.busy)
   }
 
@@ -620,7 +624,7 @@ export struct CharacterPage {
     Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontSize(12).height(44)
       .onClick(() => { this.selectingForPlan = false; this.planSelectedIds = []; })
-    Button('规划所选角色', { type: ButtonType.Normal })
+    Button($r('app.string.ui_character_plan_selected'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).fontSize(12).height(44)
       .enabled(this.planSelectedIds.length > 0 && !this.draftVm.busy)
       .onClick(() => this.planSelectedCharacters())
@@ -663,7 +667,7 @@ export struct CharacterPage {
     Column({ space: 0 }) {
       Button({ type: ButtonType.Normal }) {
         Row() {
-          Text('角色属性').fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text($r('app.string.ui_character_header')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
           SymbolGlyph(this.propertiesExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
             .fontSize(14).fontColor([$r('app.color.text_secondary')])
         }.width('100%').padding({ left: 14, right: 14 })
@@ -695,7 +699,7 @@ export struct CharacterPage {
     else if (slot === 2) { properties = detail.recommend.circletMainProperties; }
     const labels: string[] = [];
     for (const property of properties) {
-      const label: string = CharacterPage.propLabel(property);
+      const label: string = this.propertyText(property);
       if (!labels.includes(label)) { labels.push(label); }
     }
     return labels.length > 0 ? labels.join(' · ') : '未提供推荐';
@@ -704,7 +708,12 @@ export struct CharacterPage {
   @Builder
   recommendationTile(slot: number) {
     Column({ space: 10 }) {
-      Text(['时之沙主属性推荐', '空之杯主属性推荐', '理之冠主属性推荐', '追加属性推荐'][slot])
+      Text([
+        $r('app.string.ui_character_recommended_sand_properties'),
+        $r('app.string.ui_character_recommended_goblet_properties'),
+        $r('app.string.ui_character_recommended_circlet_properties'),
+        $r('app.string.ui_character_recommended_append_properties'),
+      ][slot])
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       Row({ space: 8 }) {
         Text(this.recommendation(slot)).fontSize(14).fontColor($r('app.color.text_primary'))
@@ -783,7 +792,7 @@ export struct CharacterPage {
   @Builder
   additionalDetails() {
     Column({ space: 0 }) {
-      Button(this.talentsExpanded ? '收起天赋与命座详情' : '天赋与命座详情', { type: ButtonType.Normal })
+      Button(this.talentsExpanded ? $r('app.string.ui_character_hide_talents') : $r('app.string.ui_character_talents'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .width('100%').height(44).onClick(() => { this.talentsExpanded = !this.talentsExpanded; })
       if (this.talentsExpanded && this.currentDetail !== undefined) {
@@ -890,7 +899,7 @@ export struct CharacterPage {
       return;
     }
     const text: string = CharacterExportService.buildExportText(d,
-      (t: string): string => CharacterPage.propLabel(t), this.vm.scoreWeights(d.id));
+      (t: string): string => this.propertyText(t), this.vm.scoreWeights(d.id));
     const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     pasteboard.getSystemPasteboard().setData(data).then(() => {
       this.toast('已复制');
@@ -910,7 +919,7 @@ export struct CharacterPage {
         return;
       }
       texts.push(CharacterExportService.buildExportText(detail,
-        (type: string): string => CharacterPage.propLabel(type), this.vm.scoreWeights(detail.id)));
+        (type: string): string => this.propertyText(type), this.vm.scoreWeights(detail.id)));
     }
     try {
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, texts.join('\n\n')));
@@ -1038,8 +1047,13 @@ export struct CharacterPage {
     return detail === undefined ? 0 : ReliquaryScore.totalForCharacter(detail, this.vm.scoreWeights(detail.id));
   }
 
+  private scoreLabel(option: CharacterScoreOption | undefined): ResourceStr {
+    return option === undefined || option.key === 'recommend'
+      ? $r('app.string.ui_character_score_algorithm_hoyolab_recommend') : option.label;
+  }
+
   private scoreSelectOptions(): SelectOption[] {
-    return this.vm.scoreOptions.map((option: CharacterScoreOption): SelectOption => ({ value: option.label }));
+    return this.vm.scoreOptions.map((option: CharacterScoreOption): SelectOption => ({ value: this.scoreLabel(option) }));
   }
 
   private setScoreOption(index: number): void {
@@ -1079,93 +1093,99 @@ export struct CharacterPage {
     }.width('100%').height('100%')
   }
 
-  static relicPropLabel(type: string): string {
-    if (type === '2' || type === 'FIGHT_PROP_HP') { return '生命值'; }
-    if (type === '5' || type === 'FIGHT_PROP_ATTACK') { return '攻击力'; }
-    if (type === '8' || type === 'FIGHT_PROP_DEFENSE') { return '防御力'; }
+  private propertyText(type: string): string {
+    const label: ResourceStr = CharacterPage.propLabel(type);
+    if (typeof label === 'string') { return label; }
+    return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? type;
+  }
+
+  static relicPropLabel(type: string): ResourceStr {
+    if (type === '2' || type === 'FIGHT_PROP_HP') { return $r('app.string.ui_stat_hp'); }
+    if (type === '5' || type === 'FIGHT_PROP_ATTACK') { return $r('app.string.ui_stat_atk'); }
+    if (type === '8' || type === 'FIGHT_PROP_DEFENSE') { return $r('app.string.ui_stat_def'); }
     return CharacterPage.propLabel(type);
   }
 
-  /** 属性类型 → 中文标签（兼容：字符串 FIGHT_PROP_* 与数字 FightProperty 枚举） */
-  static propLabel(type: string): string {
+  /** 属性类型 → 界面语言标签（兼容：字符串 FIGHT_PROP_* 与数字 FightProperty 枚举） */
+  static propLabel(type: string): ResourceStr {
     switch (type) {
       case '2':
       case 'FIGHT_PROP_HP':
       case 'FIGHT_PROP_MAX_HP':
-      case '2000': return '生命值上限';
+      case '2000': return $r('app.string.ui_stat_max_hp');
       case '5':
       case 'FIGHT_PROP_ATTACK':
       case 'FIGHT_PROP_CUR_ATTACK':
-      case '2001': return '攻击力';
+      case '2001': return $r('app.string.ui_stat_atk');
       case '8':
       case 'FIGHT_PROP_DEFENSE':
       case 'FIGHT_PROP_CUR_DEFENSE':
-      case '2002': return '防御力';
+      case '2002': return $r('app.string.ui_stat_def');
       case 'FIGHT_PROP_HP_PERCENT':
       case '3':
-      case '3.0': return '生命值';
+      case '3.0': return $r('app.string.ui_stat_hp');
       case 'FIGHT_PROP_ATTACK_PERCENT':
       case '6':
-      case '6.0': return '攻击力';
+      case '6.0': return $r('app.string.ui_stat_atk');
       case 'FIGHT_PROP_DEFENSE_PERCENT':
       case '9':
-      case '9.0': return '防御力';
+      case '9.0': return $r('app.string.ui_stat_def');
       case 'FIGHT_PROP_BASE_HP':
-      case '1': return '基础生命值';
+      case '1': return $r('app.string.ui_stat_base_hp');
       case 'FIGHT_PROP_BASE_ATTACK':
-      case '4': return '基础攻击力';
+      case '4': return $r('app.string.ui_stat_base_atk');
       case 'FIGHT_PROP_BASE_DEFENSE':
-      case '7': return '基础防御力';
+      case '7': return $r('app.string.ui_stat_base_def');
       case 'FIGHT_PROP_CRITICAL':
-      case '20': return '暴击率';
+      case '20': return $r('app.string.ui_stat_cr');
       case 'FIGHT_PROP_CRITICAL_HURT':
-      case '22': return '暴击伤害';
+      case '22': return $r('app.string.ui_stat_c_dmg');
       case 'FIGHT_PROP_ELEMENT_MASTERY':
-      case '28': return '元素精通';
+      case '28': return $r('app.string.ui_stat_em');
       case 'FIGHT_PROP_CHARGE_EFFICIENCY':
-      case '23': return '元素充能效率';
+      case '23': return $r('app.string.ui_stat_ce');
       case 'FIGHT_PROP_HEAL_ADD':
-      case '26': return '治疗加成';
+      case '26': return $r('app.string.ui_stat_hb');
       case 'FIGHT_PROP_HEALED_ADD':
-      case '27': return '受治疗加成';
+      case '27': return $r('app.string.ui_stat_hdb');
       case 'FIGHT_PROP_FIRE_ADD_HURT':
-      case '40': return '火元素伤害加成';
+      case '40': return $r('app.string.ui_stat_db_fire');
       case 'FIGHT_PROP_WATER_ADD_HURT':
-      case '42': return '水元素伤害加成';
+      case '42': return $r('app.string.ui_stat_db_water');
       case 'FIGHT_PROP_GRASS_ADD_HURT':
-      case '43': return '草元素伤害加成';
+      case '43': return $r('app.string.ui_stat_db_grass');
       case 'FIGHT_PROP_ELEC_ADD_HURT':
-      case '41': return '雷元素伤害加成';
+      case '41': return $r('app.string.ui_stat_db_elec');
       case 'FIGHT_PROP_ICE_ADD_HURT':
-      case '46': return '冰元素伤害加成';
+      case '46': return $r('app.string.ui_stat_db_ice');
       case 'FIGHT_PROP_WIND_ADD_HURT':
-      case '44': return '风元素伤害加成';
+      case '44': return $r('app.string.ui_stat_db_wind');
       case 'FIGHT_PROP_ROCK_ADD_HURT':
-      case '45': return '岩元素伤害加成';
+      case '45': return $r('app.string.ui_stat_db_rock');
       case 'FIGHT_PROP_PHYSICAL_ADD_HURT':
-      case '30': return '物理伤害加成';
+      case '30': return $r('app.string.ui_stat_db_physical');
       case 'FIGHT_PROP_FIRE_SUB_HURT':
-      case '50': return '火元素抗性';
+      case '50': return $r('app.string.ui_stat_res_fire');
       case 'FIGHT_PROP_WATER_SUB_HURT':
-      case '52': return '水元素抗性';
+      case '52': return $r('app.string.ui_stat_res_water');
       case 'FIGHT_PROP_GRASS_SUB_HURT':
-      case '53': return '草元素抗性';
+      case '53': return $r('app.string.ui_stat_res_grass');
       case 'FIGHT_PROP_ELEC_SUB_HURT':
-      case '51': return '雷元素抗性';
+      case '51': return $r('app.string.ui_stat_res_elec');
       case 'FIGHT_PROP_ICE_SUB_HURT':
-      case '56': return '冰元素抗性';
+      case '56': return $r('app.string.ui_stat_res_ice');
       case 'FIGHT_PROP_WIND_SUB_HURT':
-      case '54': return '风元素抗性';
+      case '54': return $r('app.string.ui_stat_res_wind');
       case 'FIGHT_PROP_ROCK_SUB_HURT':
-      case '55': return '岩元素抗性';
+      case '55': return $r('app.string.ui_stat_res_rock');
       case 'FIGHT_PROP_PHYSICAL_SUB_HURT':
-      case '29': return '物理抗性';
+      case '29': return $r('app.string.ui_stat_res_physical');
       case 'FIGHT_PROP_SPEED_PERCENT':
-      case '11': return '移动速度';
+      case '11': return $r('app.string.ui_stat_movement_speed');
       case 'FIGHT_PROP_SKILL_CD_MINUS_RATIO':
-      case '80': return '冷却缩减';
+      case '80': return $r('app.string.ui_stat_skill_cd_reduce');
       case 'FIGHT_PROP_CUR_HP':
-      case '1010': return '当前生命值';
+      case '1010': return $r('app.string.ui_stat_current_hp');
       default: return type;
     }
   }
@@ -1180,7 +1200,7 @@ export struct CharacterPage {
           LoadingProgress().width(36).height(36).color($r('app.color.app_primary'))
           Text('加载详情中...').fontSize(13).fontColor($r('app.color.text_secondary'))
         } else {
-          Text('选择角色查看详情').fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.ui_character_select_detail')).fontSize(13).fontColor($r('app.color.text_secondary'))
         }
       }.width('100%').padding({ bottom: 16, right: this.isWide ? 4 : 0 })
     }.width('100%').height('100%').scrollBar(BarState.Auto)
@@ -1201,7 +1221,7 @@ export struct CharacterPage {
             }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
           }
           if (this.vm.items.length === 0 && !this.vm.loading) {
-            Text('暂无角色数据').fontSize(14).fontColor($r('app.color.text_secondary')).padding(24)
+            Text($r('app.string.ui_character_no_data')).fontSize(14).fontColor($r('app.color.text_secondary')).padding(24)
           } else if (this.isWide) {
             Row({ space: 12 }) {
               this.rosterPanel()

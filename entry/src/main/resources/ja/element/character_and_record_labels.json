@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "未達成に優先"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "削除"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "育成計画に追加"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "突破後"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "突破前"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "育成計画にキャラクターを追加"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "育成計画にキャラクターと武器を追加"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "育成計画に武器を追加"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "キャラクター一覧に戻る"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "すべてのキャラクターと武器"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "現在のキャラクターと武器"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "一部のキャラクターと武器"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "スコア設定"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "命ノ星座"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "デフォルト順"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "すべてのキャラクターをエクスポート"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "現在のキャラクターをエクスポート"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "テキストをクリップボードにコピー"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "好感度"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "ステータス情報"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "天賦と命ノ星座の詳細を閉じる"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "ログインしてキャラクターを表示"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "その他のキャラクター操作"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "旅人の仲間の情報がまだ無いぞ！"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "選択したキャラの育成計画"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "追加ステータス推奨"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "理の冠メインステ推奨"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "空の杯メインステ推奨"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "時の砂メインステ推奨"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "HoYoLAB おすすめステータス"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "キャラクターを選択して詳細を表示"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "キャラクターの並べ替え"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "キャラクター情報を同期する"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "天賦と命ノ星座の詳細"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "育成計算"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "素材情報"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "戦闘時間"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "旅行ツール"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "スター挑戦星章"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "サーバー時間帯"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "編成"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "統計データ"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "攻撃力"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "基礎攻撃力"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "基礎防御力"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "基礎HP"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "会心ダメージ"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "元素チャージ効率"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "会心率"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "現在のHP"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "雷元素ダメージ"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "炎元素ダメージ"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "草元素ダメージ"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "氷元素ダメージ"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "物理ダメージ"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "岩元素ダメージ"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "水元素ダメージ"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "風元素ダメージ"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "防御力"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "元素熟知"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "与える治療効果"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "受ける治療効果"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "HP上限"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "移動速度"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "雷元素耐性"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "炎元素耐性"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "草元素耐性"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "氷元素耐性"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "物理耐性"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "岩元素耐性"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "水元素耐性"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "風元素耐性"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "クールダウン短縮"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "現在のユーザー"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "ユーザー"
+    }
+  ]
+}

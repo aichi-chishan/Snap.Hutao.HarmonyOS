@@ -185,7 +185,7 @@ export struct HomeSignInCard {
       Row({ space: 8 }) {
         NavIcon({ name: 'CheckIn', iconSize: 20 })
         Column({ space: 0 }) {
-          Text('每日签到').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.page_title_sign')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           if (this.info !== undefined) {
             Text(`本月已签 ${this.info.signedDays} 天`).fontSize(12).fontColor($r('app.color.text_secondary'))
           }
@@ -224,7 +224,7 @@ export struct HomeSignInCard {
             .fontSize(13).height(44).layoutWeight(1)
             .enabled(!this.info.isTodaySigned(this.todayDay) && !this.signing)
             .onClick(() => this.onSignIn())
-          Button('补签', { type: ButtonType.Normal })
+          Button($r('app.string.ui_card_sign_in_claim_re_sign_in_action'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .fontSize(13).height(44).layoutWeight(1)
             .onClick(() => this.onResignIn())

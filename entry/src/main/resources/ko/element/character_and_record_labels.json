@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "미완성 우선"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "제거"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "현재 육성 계획에 추가"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "돌파 후"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "돌파 전"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "육성 계획에 캐릭터 추가"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "캐릭터와 무기를 육성 계획에 추가"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "육성 계획에 무기 추가"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "캐릭터 목록으로"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "모든 캐릭터 및 무기"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "현재 캐릭터 및 무기"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "일부 캐릭터와 무기"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "점수 설정"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "운명의 자리"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "기본 순서"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "모든 캐릭터 내보내기"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "현재 캐릭터 내보내기"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "클립보드로 텍스트 내보내기"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "호감도"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "캐릭터 속성"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "특성과 운명의 자리 접기"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "캐릭터를 보려면 로그인하세요"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "캐릭터 작업 더 보기"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "캐릭터 정보를 가져오지 못했습니다"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "선택한 캐릭터 육성 계획"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "추가 속성 추천"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "이성의 왕관 주 속성 추천"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "공간의 성배 주 속성 추천"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "시간의 모래 주 속성 추천"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "HoYoLAB 추천 속성"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "캐릭터를 선택해 상세 정보 확인"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "캐릭터 정렬"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "캐릭터 정보 동기화"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "특성과 운명의 자리 상세"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "육성 계산"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "재료 통계"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "전투 소요 시간"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "여행 도구"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "도전 별장"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "서버 시간대"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "상장 캐릭터"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "통계 데이터"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "공격력"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "기초 공격력"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "기초 방어력"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "기초 HP 최대치"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "치명타 피해"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "원소 충전 효율"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "치명타 확률"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "현재 HP"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "번개 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "불 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "풀 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "얼음 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "물리 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "바위 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "물 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "바람 원소 피해 보너스"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "방어력"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "원소 마스터리"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "치유 보너스"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "받는 치유 보너스"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP 최대치"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "HP 최대치"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "이동 속도"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "번개 원소 저항"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "불 원소 저항"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "풀 원소 저항"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "얼음 원소 저항"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "물리 저항"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "바위 원소 저항"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "물 원소 저항"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "바람 원소 저항"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "재사용 대기시간 감소"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "현재 사용자"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "사용자"
+    }
+  ]
+}

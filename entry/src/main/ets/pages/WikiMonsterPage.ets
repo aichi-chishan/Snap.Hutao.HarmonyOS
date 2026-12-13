@@ -203,9 +203,9 @@ export struct WikiMonsterPage {
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
             .onClick(() => { this.calcMonsterBase(); })
         } else {
-          this.monStat('生命值')
-          this.monStat('攻击力')
-          this.monStat('防御力')
+          this.monStat(0)
+          this.monStat(1)
+          this.monStat(2)
         }
       }
     }
@@ -544,20 +544,21 @@ export struct WikiMonsterPage {
   }
 
   @Builder
-  monStat(label: string) {
+  monStat(slot: number) {
     Divider().color($r('app.color.divider'))
     Row() {
-      Text(`基础${label}`).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Text(`${this.monStatValueOf(label)}`).fontSize(13)
+      Text(slot === 0 ? $r('app.string.ui_stat_base_hp') :
+        slot === 1 ? $r('app.string.ui_stat_base_atk') : $r('app.string.ui_stat_base_def')).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Text(`${this.monStatValueOf(slot)}`).fontSize(13)
         .fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
     }
     .width('100%').constraintSize({ minHeight: 38 }).padding({ left: 12, right: 12 })
   }
 
   /** Read calculated state in the builder so level changes update the visible rows. */
-  private monStatValueOf(label: string): number {
-    if (label === '生命值') { return this.curHp; }
-    if (label === '攻击力') { return this.curAtk; }
+  private monStatValueOf(slot: number): number {
+    if (slot === 0) { return this.curHp; }
+    if (slot === 1) { return this.curAtk; }
     return this.curDef;
   }
 }

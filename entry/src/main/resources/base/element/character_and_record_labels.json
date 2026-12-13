@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "优先未完成"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "移除"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "添加到养成计划"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "突破后"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "突破前"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "添加角色到养成计划"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "添加角色与武器到养成计划"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "添加武器到养成计划"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "返回角色"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "所有角色与武器"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "当前角色与武器"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "部分角色与武器"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "评分配置"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "命之座"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "默认顺序"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "导出所有角色"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "导出当前角色"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "导出文本到剪贴板"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "好感度"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "角色属性"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "收起天赋与命座详情"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "需登录后查看角色"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "更多角色操作"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "尚未获取任何角色信息"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "规划所选角色"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "追加属性推荐"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "理之冠主属性推荐"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "空之杯主属性推荐"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "时之沙主属性推荐"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "米游社推荐属性"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "选择角色查看详情"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "角色排序"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "同步角色信息"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "天赋与命座详情"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "养成计算"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "材料统计"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "战斗用时"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "旅行工具"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "挑战星章"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "服务器时区"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "上场角色"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "统计数据"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "攻击力"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "基础攻击力"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "基础防御力"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "基础生命值"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "暴击伤害"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "元素充能效率"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "暴击率"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "当前生命值"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "雷元素伤害加成"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "火元素伤害加成"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "草元素伤害加成"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "冰元素伤害加成"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "物理伤害加成"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "岩元素伤害加成"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "水元素伤害加成"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "风元素伤害加成"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "防御力"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "元素精通"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "治疗加成"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "受治疗加成"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "生命值"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "生命值上限"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "移动速度"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "雷元素抗性"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "火元素抗性"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "草元素抗性"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "冰元素抗性"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "物理抗性"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "岩元素抗性"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "水元素抗性"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "风元素抗性"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "冷却缩减"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "当前用户"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "用户"
+    }
+  ]
+}

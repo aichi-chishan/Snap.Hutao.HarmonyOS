@@ -72,7 +72,7 @@ export struct LoginStatusBar {
           .borderRadius(20)
           .backgroundColor($r('app.color.app_primary_bg'))
           Column({ space: 2 }) {
-            Text('未登录')
+            Text($r('app.string.ui_settings_not_logged_in'))
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))

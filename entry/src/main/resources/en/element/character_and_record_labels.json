@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "Prefer Incomplete"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "Remove"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "Add to Dev Plan"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "After Ascension"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "Before Ascension"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "Add character to Development Plan"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "Add character and weapon to Development Plan"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "Add weapon to Development Plan"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "Back to characters"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "All characters and weapons"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "Current character and weapon"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "Some characters and weapons"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "Score Config"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "Constellation"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "Default Order"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "Export all characters"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "Export current character"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "Export text to clipboard"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "Friendship"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "Character Attributes"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "Hide talents and constellations"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "Sign in to view characters"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "More character actions"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "No Character Data Fetched"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "Plan selected characters"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "Additional Property Recommendation"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "Circlet of Logos Property Recommendation"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "Goblet of Eonothem Property Recommendation"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "Sands of Eon Property Recommendation"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "HoYoLAB Recommended Stats"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "Select a character for details"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "Sort characters"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "Synchronize Character Data"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "Talents and constellations"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "Development Plan"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "Material Statistics"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "Battle time"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "Official Tools"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "Star Challenge Stellas"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "Server time zone"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "Lineup"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "Statistics"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "ATK"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "Base ATK"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "Base DEF"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "Base HP"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "CRIT DMG"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "Energy Recharge"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "CRIT Rate"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "Current HP"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "Electro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "Pyro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "Dendro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "Cryo DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "Physical DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "Geo DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "Hydro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "Anemo DMG Bonus"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "DEF"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "Elemental Mastery"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "Healing Bonus"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "Incoming Healing Bonus"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "Max HP"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "Movement Speed"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "Electro RES"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "Pyro RES"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "Dendro RES"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "Cryo RES"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "Physical RES"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "Geo RES"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "Hydro RES"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "Anemo RES"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "CD Reduction"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "Current user"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "User"
+    }
+  ]
+}

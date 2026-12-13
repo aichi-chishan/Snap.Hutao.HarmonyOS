@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "Приоритет незавершенным"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "Убрать"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "Добавить в план развития"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "После возвышения"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "До возвышения"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "Добавить персонажа в план развития"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "Добавить персонажа и оружие в план развития"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "Добавить оружие в план развития"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "К персонажам"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "Все персонажи и оружие"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "Текущий персонаж и оружие"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "Некоторые персонажи и оружие"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "Настройка оценки"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "Созвездие"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "Порядок по умолчанию"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "Экспортировать всех персонажей"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "Экспортировать текущего персонажа"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "Экспорт текста в буфер обмена"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "Дружба"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "Характеристики персонажа"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "Скрыть таланты и созвездия"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "Войдите для просмотра персонажей"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "Другие действия с персонажем"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "Нет данных о персонаже"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "План для выбранных персонажей"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "Рекомендуемые дополнительные характеристики"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "Рекомендуемое основное свойство Короны разума"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "Рекомендуемое основное свойство Кубка Эонотема"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "Рекомендуемое основное свойство Песков Эона"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "Рекомендуемые характеристики HoYoLAB"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "Выберите персонажа для просмотра"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "Сортировка персонажей"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "Синхронизировать данные персонажей"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "Таланты и созвездия"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "План разработки"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "Статистика материалов"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "Время боя"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "Официальные инструменты"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "Звёзды испытания"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "Часовой пояс сервера"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "Состав отряда"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "Статистика"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "Сила атаки"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "Базовая сила атаки"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "Базовая защита"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "Базовое HP"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "Крит. урон"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "Восст. энергии"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "Шанс крит. попадания"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "Текущее HP"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "Бонус Электро урона"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "Бонус Пиро урона"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "Бонус Дендро урона"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "Бонус Крио урона"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "Бонус физ. урона"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "Бонус Гео урона"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "Бонус Гидро урона"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "Бонус Анемо урона"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "Защита"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "Мастерство стихий"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "Бонус лечения"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "Бонус получаемого лечения"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "Макс. HP"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "Скорость передвижения"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "Электро сопротивление"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "Пиро сопротивление"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "Дендро сопротивление"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "Крио сопротивление"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "Физ. сопротивление"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "Гео сопротивление"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "Гидро сопротивление"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "Анемо сопротивление"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "Сокращение перезарядки"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "Текущий пользователь"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "Пользователи"
+    }
+  ]
+}

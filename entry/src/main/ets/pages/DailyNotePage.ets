@@ -197,7 +197,7 @@ export struct DailyNotePage {
       Text('登录并绑定 UID 后，可查看树脂/派遣/洞天宝钱等实时数据')
         .fontSize(13)
         .fontColor($r('app.color.text_secondary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           router.pushUrl({ url: 'pages/LoginPage' });
@@ -337,7 +337,7 @@ export struct DailyNotePage {
         .fontColor($r('app.color.danger'))
         .layoutWeight(1)
         .maxLines(2)
-      Text('立即刷新')
+      Text($r('app.string.ui_daily_note_refresh'))
         .fontSize(11)
         .fontColor($r('app.color.app_primary_text'))
         .hoverEffect(HoverEffect.Highlight)
@@ -838,7 +838,7 @@ export struct DailyNotePage {
   noteSettingsSheet() {
     Column({ space: 12 }) {
       Row() {
-        Text('自动刷新')
+        Text($r('app.string.ui_daily_note_setting_auto_refresh'))
           .fontSize(15)
           .fontColor($r('app.color.text_primary'))
         Blank()

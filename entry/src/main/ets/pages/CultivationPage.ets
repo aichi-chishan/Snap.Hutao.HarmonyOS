@@ -237,7 +237,7 @@ export struct CultivationPage {
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           router.pushUrl({ url: 'pages/LoginPage' });
@@ -482,7 +482,7 @@ export struct CultivationPage {
         TextInput({ text: this.projectName, placeholder: '项目名称' }).maxLength(80)
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .onChange((value: string) => this.projectName = value)
-        Text('服务器时区').fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.ui_server_time_zone')).fontSize(13).fontColor($r('app.color.text_secondary'))
         Select(this.selectOptions(GameCalendarRules.OFFSET_HOURS.map((offset: number): string => GameCalendarRules.offsetLabel(offset))))
           .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .selected(this.projectOffsetIndex).value(GameCalendarRules.offsetLabel(GameCalendarRules.OFFSET_HOURS[this.projectOffsetIndex]))
@@ -837,7 +837,7 @@ export struct CultivationPage {
   @Builder
   inventorySection() {
     Flex({ wrap: FlexWrap.Wrap }) {
-      Button('材料统计', { type: ButtonType.Normal })
+      Button($r('app.string.ui_cultivation_material_statistics'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
         .enabled(this.vm.currentProjectId > 0 && !this.vm.planLoading && !this.vm.planBusy)
@@ -848,7 +848,7 @@ export struct CultivationPage {
         .enabled(this.vm.currentProjectId > 0 && !this.vm.planLoading && !this.vm.planBusy)
         .onClick(() => this.openMaterialSheet(true))
       if (this.isLoggedIn && this.vm.planEntries.length > 0) {
-        Button('同步角色信息', { type: ButtonType.Normal })
+        Button($r('app.string.ui_character_sync'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .fontSize(12).height(44).margin({ bottom: 4 })
           .enabled(this.currentUid.length > 0 && !this.vm.planLoading && !this.vm.planBusy)

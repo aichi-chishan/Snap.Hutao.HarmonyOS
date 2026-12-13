@@ -590,7 +590,7 @@ export struct AchievementPage {
       if (this.currentArchiveId >= 0 && this.contentWidth < 1200) {
         Row({ space: 8 }) {
           this.archiveSelector()
-          Button('新建', { type: ButtonType.Normal })
+          Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
             .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
           this.importButton()
@@ -650,14 +650,14 @@ export struct AchievementPage {
       Button('创建档案', { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
         .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
-      Button('删除', { type: ButtonType.Normal })
+      Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
         .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteCurrentArchive())
       this.importButton()
       this.exportButton()
     }
     if (this.isWide && this.currentArchiveId >= 0) {
-      Button('优先未完成', { type: ButtonType.Normal })
+      Button($r('app.string.ui_achievement_incomplete_first'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.uncompletedFirst))
         .height(44).fontSize(12).enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.toggleSort())
     }
@@ -719,7 +719,7 @@ export struct AchievementPage {
 
   @Builder
   importButton() {
-    Button('导入', { type: ButtonType.Normal })
+    Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
       .enabled(!this.busy).hoverEffect(HoverEffect.Highlight)
       .bindMenu(this.importActions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
@@ -727,7 +727,7 @@ export struct AchievementPage {
 
   @Builder
   exportButton() {
-    Button('导出', { type: ButtonType.Normal })
+    Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
       .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.exportUiaf())
   }

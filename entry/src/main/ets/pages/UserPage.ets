@@ -287,7 +287,7 @@ export struct UserPage {
               return count > 0 ? `已同步 ${count} 个角色` : '该账号暂无绑定的国服角色';
             });
           })
-        Button('旅行工具', { type: ButtonType.Normal })
+        Button($r('app.string.ui_official_tools'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .fontSize(12)
           .height(44).margin({ bottom: 6 })

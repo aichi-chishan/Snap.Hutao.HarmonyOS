@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "Ưu tiên chưa hoàn thành"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "Gỡ"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "Thêm vào kế hoạch phát triển"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "Sau đột phá"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "Trước đột phá"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "Thêm nhân vật vào kế hoạch bồi dưỡng"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "Thêm nhân vật và vũ khí vào kế hoạch bồi dưỡng"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "Thêm vũ khí vào kế hoạch bồi dưỡng"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "Quay lại nhân vật"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "Tất cả nhân vật và vũ khí"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "Nhân vật và vũ khí hiện tại"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "Một số nhân vật và vũ khí"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "Cấu hình đánh giá"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "Cung Mệnh"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "Thứ tự mặc định"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "Xuất tất cả nhân vật"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "Xuất nhân vật hiện tại"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "Xuất văn bản vào clipboard"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "Yêu thích"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "Thuộc tính nhân vật"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "Ẩn thiên phú và cung mệnh"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "Đăng nhập để xem nhân vật"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "Thao tác nhân vật khác"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "Chưa có thông tin nhân vật nào được tải"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "Lập kế hoạch cho nhân vật đã chọn"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "Đề xuất thuộc tính bổ sung"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "Đề xuất thuộc tính chính của Vương Miện Lý Trí"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "Đề xuất thuộc tính chính của Chén Không Gian"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "Đề xuất thuộc tính chính của Đồng Hồ Cát"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "Thuộc tính đề xuất từ HoYoLAB"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "Chọn nhân vật để xem chi tiết"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "Sắp xếp nhân vật"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "Đồng bộ hóa dữ liệu nhân vật"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "Thiên phú và cung mệnh"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "Tính toán bồi dưỡng"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "Thống kê nguyên liệu"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "Thời gian chiến đấu"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "Công cụ du hành"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "Huy chương thử thách"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "Múi giờ máy chủ"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "Tài khoản xuất trận"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "Số liệu thống kê"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "Tấn công"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "Tấn công cơ bản"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "Phòng ngự cơ bản"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "HP cơ bản"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "ST bạo kích"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "Hiệu quả nạp nguyên tố"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "Tỉ lệ bạo kích"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "HP hiện tại"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "Tăng ST Nguyên Tố Lôi"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "Tăng ST Nguyên Tố Lôi"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "Tăng ST nguyên tố thảo"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "Tăng ST nguyên tố băng"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "Tăng ST vật lí"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "Tăng ST nguyên tố nham"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "Tăng ST nguyên tố thủy"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "Tăng ST nguyên tố phong"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "Phòng ngự"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "Tinh thông nguyên tố"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "Thưởng trị liệu"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "Tăng trị liệu"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "Giới Hạn HP"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "Tốc Độ Di Chuyển"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "Kháng nguyên tố Lôi"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "Kháng nguyên tố Hỏa"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "Kháng nguyên tố Thảo"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "Kháng nguyên tố Băng"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "Kháng vật lý"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "Kháng nguyên tố nham"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "Kháng nguyên tố thuỷ"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "Kháng nguyên tố phong"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "Giảm thời gian hồi chiêu"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "Người dùng hiện tại"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "Tài khoản"
+    }
+  ]
+}

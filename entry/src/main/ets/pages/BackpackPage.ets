@@ -579,7 +579,7 @@ export struct BackpackPage {
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).fontSize(12)
             .onClick(() => this.changeSortRule(rule.key, false))
-          Button('移除', { type: ButtonType.Normal })
+          Button($r('app.string.ui_action_remove'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).fontSize(12)
             .onClick(() => this.changeSortRule(rule.key, true))
@@ -792,7 +792,7 @@ export struct BackpackPage {
         this.header()
         if (this.vm.message.length > 0) {
           Text(this.vm.message).fontColor($r('app.color.danger')).padding(12)
-          Button('重试', { type: ButtonType.Normal })
+          Button($r('app.string.common_retry'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).enabled(this.available()).onClick(() => this.reload())
         }

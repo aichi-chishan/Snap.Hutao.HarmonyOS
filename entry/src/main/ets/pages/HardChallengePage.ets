@@ -238,7 +238,7 @@ export struct HardChallengePage {
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           router.pushUrl({ url: 'pages/LoginPage' });
@@ -334,7 +334,7 @@ export struct HardChallengePage {
       .accessibilityDescription('点击查看强敌机制').onClick(() => this.showMonsterDetails(challenge))
 
       Row() {
-        Text('战斗用时').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.ui_hard_challenge_time')).fontSize(12).fontColor($r('app.color.text_secondary'))
         Blank()
         Text(HardChallengePage.formatSeconds(challenge.second)).fontSize(13).fontColor($r('app.color.text_primary'))
       }

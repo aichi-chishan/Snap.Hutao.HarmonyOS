@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "Önce Tamamlanmamış Olanlar"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "Kaldır"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "Geliştirme Planına Ekle"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "Yükseliş Sonrası"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "Yükseliş Öncesi"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "Karakteri Geliştirme Planına Ekle"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "Karakteri ve Silahı Geliştirme Planına Ekle"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "Silahı Geliştirme Planına Ekle"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "Karakterlere dön"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "Tüm Karakterler ve Silahlar"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "Mevcut Karakter ve Silah"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "Bazı karakterler ve silahlar"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "Puanlama yapılandırması"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "Burç"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "Varsayılan Sıralama"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "Tüm Karakterleri Dışa Aktar"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "Geçerli Karakteri Dışa Aktar"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "Metni panoya aktar"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "Dostluk"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "Karakter Özellikleri"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "Yetenekleri ve Takımyıldızları gizle"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "Karakterleri görmek için giriş yapın"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "Diğer karakter işlemleri"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "Henüz herhangi bir karakter bilgisi alınmadı"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "Seçilen karakterleri planla"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "Ek Özellik Tavsiyesi"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "Taç Ana Özellik Tavsiyesi"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "Kadeh Ana Özellik Tavsiyesi"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "Kum Ana Özellik Tavsiyesi"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "HoYoLAB önerilen özellikler"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "Ayrıntılar için bir karakter seçin"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "Karakterleri sırala"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "Karakter Bilgilerini Senkronize Et"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "Yetenekler ve Takımyıldızlar"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "Geliştirme Planı"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "Materyal İstatistikleri"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "Savaş süresi"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "Resmi Araçlar"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "Yıldız Meydan Okuma Nişanları"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "Sunucu saat dilimi"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "Mevcut Karakterler"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "İstatistikler"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "Saldırı Gücü"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "Temel Saldırı Gücü"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "Temel Savunma"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "Temel Can"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "Kritik Hasar"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "Element Enerjisi Yüklemesi"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "Kritik Oranı"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "Mevcut Can"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "Elektro Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "Pyro Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "Dendro Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "Cryo Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "Fiziksel Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "Geo Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "Hidro Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "Anemo Hasar Bonusu"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "SAV"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "Element Ustalığı"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "İyileştirme Bonusu"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "İyileştirme Bonusu"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "Maks. Can"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "Hareket Hızı"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "Elektro Direnci"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "Pyro Direnci"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "Dendro Direnci"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "Cryo Direnci"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "Fiziksel Direnç"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "Geo Direnci"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "Hidro Direnci"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "Anemo Direnci"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "Bekleme Süresi Azaltma"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "Mevcut kullanıcı"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "Kullanıcı"
+    }
+  ]
+}

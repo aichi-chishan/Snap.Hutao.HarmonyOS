@@ -156,7 +156,7 @@ export struct SpiralAbyssPage {
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
-      Button('去登录', { type: ButtonType.Normal })
+      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
           router.pushUrl({ url: 'pages/LoginPage' });
@@ -294,7 +294,7 @@ export struct SpiralAbyssPage {
       Text(half === 1 ? '上半' : '下半').fontSize(12).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
       if ((this.battleOf(level, half)?.avatars.length ?? 0) > 0) {
-        Text('上场角色').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        Text($r('app.string.ui_spiral_abyss_record_battle_avatars')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.battleOf(level, half)?.avatars ?? [], (avatar: SpiralAbyssAvatar) => {
             this.avatarChip(avatar)
@@ -581,7 +581,7 @@ export struct SpiralAbyssPage {
           Text(this.abyssBuff().name).fontSize(19).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).layoutWeight(1)
           if (!this.vm.publishedOnly && this.vm.abyss?.isUnlock === true) {
-            Button('统计数据', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+            Button($r('app.string.ui_spiral_abyss_statistics'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
               .height(44).fontSize(12).fontColor($r('app.color.app_primary_text'))
               .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
               .onClick(() => { this.showPeriodStats = !this.showPeriodStats; })

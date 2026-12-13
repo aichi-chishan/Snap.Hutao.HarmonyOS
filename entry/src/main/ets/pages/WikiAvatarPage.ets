@@ -821,7 +821,7 @@ export struct WikiAvatarPage {
     .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
     // 养成计划选择半窗（多项目时让用户选目标计划；$$ 双向同步下滑关闭）
     .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      title: { title: '加入养成计划' },
+      title: { title: $r('app.string.ui_add_to_plan') },
       showClose: true,
       dragBar: true,
       height: '90%',
@@ -900,10 +900,10 @@ export struct WikiAvatarPage {
 
   @Builder
   toolbarTrailing() {
-    Button(this.isWide ? (this.addingPlan ? '加入中...' : '加入养成计划') : '＋', { type: ButtonType.Normal })
+    Button(this.isWide ? (this.addingPlan ? '加入中...' : $r('app.string.ui_add_to_plan')) : '＋', { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
       .height(40).fontSize(this.isWide ? 13 : 20).width(this.isWide ? 144 : 40)
-      .accessibilityText('加入养成计划').enabled(this.current !== undefined && !this.addingPlan)
+      .accessibilityText($r('app.string.ui_add_to_plan')).enabled(this.current !== undefined && !this.addingPlan)
       .onClick(() => { this.confirmAddPlan(); })
   }
 
@@ -1151,14 +1151,14 @@ export struct WikiAvatarPage {
   baseValueCard() {
     Column({ space: 0 }) {
       Row({ space: 8 }) {
-        Text('等级').fontSize(13).fontColor($r('app.color.text_primary'))
+        Text($r('app.string.ui_base_value_slider_level')).fontSize(13).fontColor($r('app.color.text_primary'))
         Text('Lv. ' + this.curLevel).fontSize(13).fontColor($r('app.color.text_primary')).width(58)
         if (this.isWide) {
-          Text('突破后').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.ui_after_ascension')).fontSize(12).fontColor($r('app.color.text_secondary'))
         }
         Toggle({ type: ToggleType.Switch, isOn: this.curPromoted })
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-          .accessibilityText('突破后')
+          .accessibilityText($r('app.string.ui_after_ascension'))
           .onChange((isOn: boolean) => { this.curPromoted = isOn; this.calcAvatarBase(); })
         Slider({ value: this.curLevel, min: 1, max: this.avatarMaxLevel(), step: 1, style: SliderStyle.OutSet })
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
@@ -1177,9 +1177,9 @@ export struct WikiAvatarPage {
           .onClick(() => { this.baseExpanded = !this.baseExpanded; })
       }.width('100%').padding({ left: 12, right: 8, top: 4, bottom: 4 })
       if (this.baseExpanded) {
-        this.propCell('生命值')
-        this.propCell('攻击力')
-        this.propCell('防御力')
+        this.propCell(0)
+        this.propCell(1)
+        this.propCell(2)
         if (this.curBonusText.length > 0) {
           Text(this.curBonusText).fontSize(12).fontColor($r('app.color.app_primary_text'))
             .width('100%').padding({ left: 12, right: 12, top: 8, bottom: 8 })
@@ -1197,19 +1197,20 @@ export struct WikiAvatarPage {
   }
 
   @Builder
-  propCell(label: string) {
+  propCell(slot: number) {
     Row() {
-      Text('基础' + label).fontSize(13).fontColor($r('app.color.text_primary'))
+      Text(slot === 0 ? $r('app.string.ui_stat_base_hp') :
+        slot === 1 ? $r('app.string.ui_stat_base_atk') : $r('app.string.ui_stat_base_def')).fontSize(13).fontColor($r('app.color.text_primary'))
       Blank()
-      Text(this.baseDataMissing || this.curHp === 0 ? '—' : String(this.propValueOf(label)))
+      Text(this.baseDataMissing || this.curHp === 0 ? '—' : String(this.propValueOf(slot)))
         .fontSize(13).fontColor($r('app.color.text_primary'))
     }.width('100%').padding({ left: 12, right: 12, top: 9, bottom: 9 })
       .border({ width: { top: 1 }, color: $r('app.color.divider') })
   }
 
-  private propValueOf(label: string): number {
-    if (label === '生命值') { return this.curHp; }
-    if (label === '攻击力') { return this.curAtk; }
+  private propValueOf(slot: number): number {
+    if (slot === 0) { return this.curHp; }
+    if (slot === 1) { return this.curAtk; }
     return this.curDef;
   }
 
@@ -1339,7 +1340,7 @@ export struct WikiAvatarPage {
   skillParameters() {
     Column() {
       Row({ space: 6 }) {
-        Text('等级').fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text($r('app.string.ui_base_value_slider_level')).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Select(this.skillLevelOptions()).selected(this.skillLevelIndex()).value('Lv. ' + this.selectedSkillLevel)
           .font({ size: 13 }).fontColor($r('app.color.text_primary'))
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))

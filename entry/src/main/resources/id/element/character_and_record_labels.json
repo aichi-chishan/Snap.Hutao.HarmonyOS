@@ -1,0 +1,308 @@
+{
+  "string": [
+    {
+      "name": "ui_achievement_incomplete_first",
+      "value": "Lebih memilih yang tidak lengkap"
+    },
+    {
+      "name": "ui_action_remove",
+      "value": "Hapus"
+    },
+    {
+      "name": "ui_add_to_plan",
+      "value": "Tambahkan ke Plan Pengembang"
+    },
+    {
+      "name": "ui_after_ascension",
+      "value": "Setelah Ascension"
+    },
+    {
+      "name": "ui_before_ascension",
+      "value": "Sebelum Ascension"
+    },
+    {
+      "name": "ui_character_add_avatar_to_plan",
+      "value": "Tambahkan karakter ke rencana pengembangan"
+    },
+    {
+      "name": "ui_character_add_both_to_plan",
+      "value": "Tambahkan karakter dan senjata ke rencana pengembangan"
+    },
+    {
+      "name": "ui_character_add_weapon_to_plan",
+      "value": "Tambahkan senjata ke rencana pengembangan"
+    },
+    {
+      "name": "ui_character_back",
+      "value": "Kembali ke Karakter"
+    },
+    {
+      "name": "ui_character_calculate_all",
+      "value": "Semua karakter dan senjata"
+    },
+    {
+      "name": "ui_character_calculate_current",
+      "value": "Karakter dan senjata saat ini"
+    },
+    {
+      "name": "ui_character_calculate_part",
+      "value": "Beberapa karakter dan senjata"
+    },
+    {
+      "name": "ui_character_configure_score",
+      "value": "Konfigurasi Penilaian"
+    },
+    {
+      "name": "ui_character_constellation",
+      "value": "Konstelasi"
+    },
+    {
+      "name": "ui_character_default_sort",
+      "value": "Urutan Default"
+    },
+    {
+      "name": "ui_character_export_all_to_text",
+      "value": "Ekspor semua karakter"
+    },
+    {
+      "name": "ui_character_export_to_text",
+      "value": "Ekspor karakter saat ini"
+    },
+    {
+      "name": "ui_character_export_to_text_label",
+      "value": "Ekspor teks ke clipboard"
+    },
+    {
+      "name": "ui_character_friendship",
+      "value": "Persahabatan"
+    },
+    {
+      "name": "ui_character_header",
+      "value": "Atribut Karakter"
+    },
+    {
+      "name": "ui_character_hide_talents",
+      "value": "Sembunyikan Talenta dan Konstelasi"
+    },
+    {
+      "name": "ui_character_login",
+      "value": "Masuk untuk melihat karakter"
+    },
+    {
+      "name": "ui_character_more",
+      "value": "Tindakan karakter lainnya"
+    },
+    {
+      "name": "ui_character_no_data",
+      "value": "Tidak ada data karakter yang diambil"
+    },
+    {
+      "name": "ui_character_plan_selected",
+      "value": "Rencanakan karakter terpilih"
+    },
+    {
+      "name": "ui_character_recommended_append_properties",
+      "value": "Rekomendasi tambahan properti"
+    },
+    {
+      "name": "ui_character_recommended_circlet_properties",
+      "value": "Rekomendasi properti utama Circlet of Logos"
+    },
+    {
+      "name": "ui_character_recommended_goblet_properties",
+      "value": "Rekomendasi Properti Utama Goblet"
+    },
+    {
+      "name": "ui_character_recommended_sand_properties",
+      "value": "Rekomendasi Properti Utama Sands"
+    },
+    {
+      "name": "ui_character_score_algorithm_hoyolab_recommend",
+      "value": "Atribut Rekomendasi HoYoLAB"
+    },
+    {
+      "name": "ui_character_select_detail",
+      "value": "Pilih karakter untuk melihat detail"
+    },
+    {
+      "name": "ui_character_sort",
+      "value": "Urutkan Karakter"
+    },
+    {
+      "name": "ui_character_sync",
+      "value": "Sinkronisasi Data Karakter"
+    },
+    {
+      "name": "ui_character_talents",
+      "value": "Talenta dan Konstelasi"
+    },
+    {
+      "name": "ui_cultivate_calculate",
+      "value": "Rencana Pengembang"
+    },
+    {
+      "name": "ui_cultivation_material_statistics",
+      "value": "Statistik Material"
+    },
+    {
+      "name": "ui_hard_challenge_time",
+      "value": "Waktu pertempuran"
+    },
+    {
+      "name": "ui_official_tools",
+      "value": "Official Tools"
+    },
+    {
+      "name": "ui_role_combat_medal_round",
+      "value": "Medali Tantangan"
+    },
+    {
+      "name": "ui_server_time_zone",
+      "value": "Zona waktu server"
+    },
+    {
+      "name": "ui_spiral_abyss_record_battle_avatars",
+      "value": "Lineup"
+    },
+    {
+      "name": "ui_spiral_abyss_statistics",
+      "value": "Statistik"
+    },
+    {
+      "name": "ui_stat_atk",
+      "value": "ATK"
+    },
+    {
+      "name": "ui_stat_base_atk",
+      "value": "Base ATK"
+    },
+    {
+      "name": "ui_stat_base_def",
+      "value": "Base DEF"
+    },
+    {
+      "name": "ui_stat_base_hp",
+      "value": "Base HP"
+    },
+    {
+      "name": "ui_stat_c_dmg",
+      "value": "CRIT DMG"
+    },
+    {
+      "name": "ui_stat_ce",
+      "value": "Energy Recharge"
+    },
+    {
+      "name": "ui_stat_cr",
+      "value": "CRIT Rate"
+    },
+    {
+      "name": "ui_stat_current_hp",
+      "value": "HP saat ini"
+    },
+    {
+      "name": "ui_stat_db_elec",
+      "value": "Electro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_fire",
+      "value": "Pyro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_grass",
+      "value": "Dendro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_ice",
+      "value": "Cryo DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_physical",
+      "value": "Physical DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_rock",
+      "value": "Geo DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_water",
+      "value": "Hydro DMG Bonus"
+    },
+    {
+      "name": "ui_stat_db_wind",
+      "value": "Anemo DMG Bonus"
+    },
+    {
+      "name": "ui_stat_def",
+      "value": "DEF"
+    },
+    {
+      "name": "ui_stat_em",
+      "value": "Elemental Mastery"
+    },
+    {
+      "name": "ui_stat_hb",
+      "value": "Healing Bonus"
+    },
+    {
+      "name": "ui_stat_hdb",
+      "value": "Bonus penyembuhan"
+    },
+    {
+      "name": "ui_stat_hp",
+      "value": "HP"
+    },
+    {
+      "name": "ui_stat_max_hp",
+      "value": "Max HP"
+    },
+    {
+      "name": "ui_stat_movement_speed",
+      "value": "Kecepatan Gerak"
+    },
+    {
+      "name": "ui_stat_res_elec",
+      "value": "Electro RES"
+    },
+    {
+      "name": "ui_stat_res_fire",
+      "value": "Pyro RES"
+    },
+    {
+      "name": "ui_stat_res_grass",
+      "value": "Dendro RES"
+    },
+    {
+      "name": "ui_stat_res_ice",
+      "value": "Cryo RES"
+    },
+    {
+      "name": "ui_stat_res_physical",
+      "value": "Physical RES"
+    },
+    {
+      "name": "ui_stat_res_rock",
+      "value": "Geo RES"
+    },
+    {
+      "name": "ui_stat_res_water",
+      "value": "Hydro RES"
+    },
+    {
+      "name": "ui_stat_res_wind",
+      "value": "Anemo RES"
+    },
+    {
+      "name": "ui_stat_skill_cd_reduce",
+      "value": "Pengurangan CD"
+    },
+    {
+      "name": "ui_user_current",
+      "value": "Pengguna saat ini"
+    },
+    {
+      "name": "ui_user_label",
+      "value": "Pengguna"
+    }
+  ]
+}

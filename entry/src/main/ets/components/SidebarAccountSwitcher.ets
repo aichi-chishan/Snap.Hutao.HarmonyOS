@@ -276,7 +276,7 @@ export struct SidebarAccountSwitcher {
         Column({ space: 2 }) {
           this.actionButton(0)
           Divider().color($r('app.color.divider'))
-          Text('当前用户').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).padding(6)
+          Text($r('app.string.ui_user_current')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).padding(6)
           this.actionButton(1)
           this.actionButton(2)
           Divider().color($r('app.color.divider'))
@@ -293,7 +293,7 @@ export struct SidebarAccountSwitcher {
               .fontColor($r('app.color.text_primary')).width('100%').padding({ top: 2, bottom: 4 })
             ForEach(this.roles(), (role: UserRoleItem) => { this.roleRow(role) }, (role: UserRoleItem): string => role.key())
           }
-          Text('用户').fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_user_label')).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             .width('100%').padding({ top: 8, bottom: 4 })
           if (!this.loading && this.vm.users.length === 0) {
             Text('暂无本地账号').fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding(8)
