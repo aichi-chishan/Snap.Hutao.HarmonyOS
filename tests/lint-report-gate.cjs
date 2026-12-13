@@ -140,8 +140,9 @@ if (!hasPython3) {
   assert.equal(checked.status,0);assert.equal(JSON.parse(checked.stdout).sourceRevision,revision);
   assert.notEqual(checkHap('b'.repeat(40)).status,0,'A stale HAP from a different checkout fails');
   makeHap(manifest,'bad\n');assert.notEqual(checkHap('bad').status,0,'Malformed revision rejected even if it matches');
-  assert.match(workflow,/git rev-parse HEAD > entry\/src\/main\/resources\/rawfile\/build-revision\.txt/);
-  assert.match(workflow,/ci\/check-hap\.py .+\.hap "\$GITHUB_SHA"/);
+  const buildJob=workflow.split(/^  build:\s*$/m)[1]?.split(/^  [\w-]+:\s*$/m)[0]??'';
+  assert.match(buildJob,/git rev-parse HEAD > entry\/src\/main\/resources\/rawfile\/build-revision\.txt[\s\S]+hvigorw assembleHap[\s\S]+ci\/check-hap\.py .+\.hap "\$GITHUB_SHA"/);
+  assert.equal((workflow.match(/git rev-parse HEAD >/g)??[]).length,1);
   makeHap({...manifest,app:{...manifest.app,minAPIVersion:60101024}});assert.notEqual(checkHap().status,0,'Lowered minimum API fails');
   makeHap({...manifest,module:{deviceTypes:['phone']}});assert.notEqual(checkHap().status,0,'Dropped devices fail');
 }
