@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "Chỉ xóa các bản tải xuống giống hệt biểu tượng tích hợp."
+    },
+    {
+      "name": "media_comparing",
+      "value": "Đang so sánh và dọn dẹp bộ nhớ đệm hình ảnh trùng lặp…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "Dọn dẹp bộ nhớ đệm hình ảnh trùng lặp"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "Không nhập được video. Kiểm tra tệp và dung lượng trống."
+    },
+    {
+      "name": "media_imported",
+      "value": "Video đã nhập · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "Ngừng dùng thư mục này làm hình nền. Ảnh trong thư mục vẫn được giữ lại."
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "Ngừng dùng danh sách này. Video gốc và bản sao đã nhập sẽ được giữ lại."
+    },
+    {
+      "name": "media_play_count",
+      "value": "Video cục bộ · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "Ảnh đã xóa · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "Bỏ chọn thư mục hình nền"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "Xóa danh sách video cục bộ"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "Không lưu được cài đặt nền. Hãy thử lại."
+    },
+    {
+      "name": "media_unchecked",
+      "value": "Mục chưa kiểm tra được · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "Đã thêm"
+    },
+    {
+      "name": "revision_behind",
+      "value": "Bản dựng này cũ hơn phiên bản đã chọn."
+    },
+    {
+      "name": "revision_build",
+      "value": "Bản dựng hiện tại · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "Đã sửa"
+    },
+    {
+      "name": "revision_changes",
+      "value": "Commit và thay đổi tệp"
+    },
+    {
+      "name": "revision_copied",
+      "value": "Đã sao chép"
+    },
+    {
+      "name": "revision_count",
+      "value": "Commit đã hiển thị · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "Lịch sử đã phân nhánh. Chỉ hiển thị commit riêng của bản dựng này."
+    },
+    {
+      "name": "revision_empty",
+      "value": "Không có thay đổi để hiển thị"
+    },
+    {
+      "name": "revision_files",
+      "value": "Tệp đã thay đổi"
+    },
+    {
+      "name": "revision_history",
+      "value": "Lịch sử phiên bản"
+    },
+    {
+      "name": "revision_identical",
+      "value": "Cả hai phiên bản đều trỏ đến cùng một commit."
+    },
+    {
+      "name": "revision_invalid",
+      "value": "Phản hồi không đầy đủ hoặc không khớp với commit đã chọn."
+    },
+    {
+      "name": "revision_limit",
+      "value": "Đã đạt giới hạn xem trước. Xem đầy đủ trên GitHub."
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "Không tải được lịch sử commit. Hãy thử lại."
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "Tải thêm commit"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "Tải thêm tệp"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "Không có khác biệt văn bản để xem trước cho tệp này."
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "Không mở được GitHub"
+    },
+    {
+      "name": "revision_parent",
+      "value": "Lên một cấp"
+    },
+    {
+      "name": "revision_pick",
+      "value": "Chọn tệp để xem thay đổi"
+    },
+    {
+      "name": "revision_previous",
+      "value": "Đường dẫn cũ · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "Phạm vi so sánh đã thay đổi. Hãy chọn lại phiên bản."
+    },
+    {
+      "name": "revision_release",
+      "value": "Bản phát hành · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "Đã xóa"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "Đã đổi tên"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "Chọn phiên bản để xem ghi chú phát hành"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "Không tìm thấy bản phát hành hoặc commit"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "Phiên bản bị bỏ qua do không thể so sánh · %d"
+    }
+  ]
+}

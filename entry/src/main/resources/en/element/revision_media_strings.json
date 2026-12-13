@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "Only downloaded copies identical to bundled icons are removed."
+    },
+    {
+      "name": "media_comparing",
+      "value": "Comparing and removing duplicate cached images…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "Remove duplicate cached images"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "Video import failed. Check the files and available space."
+    },
+    {
+      "name": "media_imported",
+      "value": "Videos imported · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "Stop using this folder for wallpaper. Its images will be kept."
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "Stop using this playlist. Original videos and imported copies will be kept."
+    },
+    {
+      "name": "media_play_count",
+      "value": "Local videos · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "Images removed · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "Forget wallpaper folder"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "Clear local video list"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "Couldn’t save background settings. Try again."
+    },
+    {
+      "name": "media_unchecked",
+      "value": "Items not checked · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "Added"
+    },
+    {
+      "name": "revision_behind",
+      "value": "This build predates the selected release."
+    },
+    {
+      "name": "revision_build",
+      "value": "Current build · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "Modified"
+    },
+    {
+      "name": "revision_changes",
+      "value": "Commits and file changes"
+    },
+    {
+      "name": "revision_copied",
+      "value": "Copied"
+    },
+    {
+      "name": "revision_count",
+      "value": "Commits shown · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "Histories diverged. Showing commits unique to this build."
+    },
+    {
+      "name": "revision_empty",
+      "value": "No changes to display"
+    },
+    {
+      "name": "revision_files",
+      "value": "Changed files"
+    },
+    {
+      "name": "revision_history",
+      "value": "Version history"
+    },
+    {
+      "name": "revision_identical",
+      "value": "Both versions point to the same commit."
+    },
+    {
+      "name": "revision_invalid",
+      "value": "The response is incomplete or doesn’t match the selected commit."
+    },
+    {
+      "name": "revision_limit",
+      "value": "Preview limit reached. View the full change on GitHub."
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "Couldn’t load commit history. Try again."
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "Load more commits"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "Load more files"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "No text diff is available for this file."
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "Couldn’t open GitHub"
+    },
+    {
+      "name": "revision_parent",
+      "value": "Go up one level"
+    },
+    {
+      "name": "revision_pick",
+      "value": "Select a file to view changes"
+    },
+    {
+      "name": "revision_previous",
+      "value": "Previous path · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "The comparison changed. Select the version again."
+    },
+    {
+      "name": "revision_release",
+      "value": "Release · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "Removed"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "Renamed"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "Choose a version to read its release notes"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "Release or commit not found"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "Uncomparable versions skipped · %d"
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "Yalnızca yerleşik simgelerle birebir aynı olan indirilen kopyalar silinir."
+    },
+    {
+      "name": "media_comparing",
+      "value": "Yinelenen görsel önbellekleri karşılaştırılıyor ve temizleniyor…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "Yinelenen görsel önbelleğini temizle"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "Video içe aktarılamadı. Dosyaları ve boş alanı kontrol edin."
+    },
+    {
+      "name": "media_imported",
+      "value": "İçe aktarılan videolar · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "Bu klasörü duvar kâğıdı için kullanmayı bırakın. Görseller korunur."
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "Bu listeyi kullanmayı bırakın. Asıl videolar ve içe aktarılan kopyalar korunur."
+    },
+    {
+      "name": "media_play_count",
+      "value": "Yerel videolar · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "Silinen görseller · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "Duvar kâğıdı klasörü seçimini kaldır"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "Yerel video listesini temizle"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "Arka plan ayarları kaydedilemedi. Tekrar deneyin."
+    },
+    {
+      "name": "media_unchecked",
+      "value": "Denetlenemeyen öğeler · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "Eklendi"
+    },
+    {
+      "name": "revision_behind",
+      "value": "Bu derleme seçilen sürümden daha eski."
+    },
+    {
+      "name": "revision_build",
+      "value": "Geçerli derleme · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "Değiştirildi"
+    },
+    {
+      "name": "revision_changes",
+      "value": "İşlemeler ve dosya değişiklikleri"
+    },
+    {
+      "name": "revision_copied",
+      "value": "Kopyalandı"
+    },
+    {
+      "name": "revision_count",
+      "value": "Gösterilen işlemeler · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "Geçmişler ayrıldı. Yalnızca bu derlemeye özgü işlemeler gösteriliyor."
+    },
+    {
+      "name": "revision_empty",
+      "value": "Gösterilecek değişiklik yok"
+    },
+    {
+      "name": "revision_files",
+      "value": "Değiştirilen dosyalar"
+    },
+    {
+      "name": "revision_history",
+      "value": "Sürüm geçmişi"
+    },
+    {
+      "name": "revision_identical",
+      "value": "Her iki sürüm de aynı işlemeye işaret ediyor."
+    },
+    {
+      "name": "revision_invalid",
+      "value": "Yanıt eksik veya seçilen işlemeyle eşleşmiyor."
+    },
+    {
+      "name": "revision_limit",
+      "value": "Ön izleme sınırına ulaşıldı. Tamamını GitHub’da görüntüleyin."
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "İşleme geçmişi yüklenemedi. Tekrar deneyin."
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "Daha fazla işleme yükle"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "Daha fazla dosya yükle"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "Bu dosya için metin farkı gösterilemiyor."
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "GitHub açılamadı"
+    },
+    {
+      "name": "revision_parent",
+      "value": "Bir üst düzeye dön"
+    },
+    {
+      "name": "revision_pick",
+      "value": "Değişiklikleri görmek için dosya seçin"
+    },
+    {
+      "name": "revision_previous",
+      "value": "Önceki yol · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "Karşılaştırma değişti. Sürümü yeniden seçin."
+    },
+    {
+      "name": "revision_release",
+      "value": "Sürüm · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "Kaldırıldı"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "Yeniden adlandırıldı"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "Sürüm notlarını görmek için bir sürüm seçin"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "Sürüm veya işleme bulunamadı"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "Karşılaştırılamayan sürümler atlandı · %d"
+    }
+  ]
+}

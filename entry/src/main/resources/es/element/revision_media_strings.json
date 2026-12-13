@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "Solo se eliminan las copias descargadas idénticas a los iconos incluidos."
+    },
+    {
+      "name": "media_comparing",
+      "value": "Comparando y limpiando la caché de imágenes duplicadas…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "Limpiar caché de imágenes duplicadas"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "No se pudieron importar los vídeos. Comprueba los archivos y el espacio libre."
+    },
+    {
+      "name": "media_imported",
+      "value": "Vídeos importados · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "Dejar de usar esta carpeta de fondos. Las imágenes se conservarán."
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "Dejar de usar esta lista. Se conservarán los vídeos originales y las copias importadas."
+    },
+    {
+      "name": "media_play_count",
+      "value": "Vídeos locales · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "Imágenes eliminadas · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "Olvidar carpeta de fondos"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "Vaciar la lista de vídeos locales"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "No se pudo guardar la configuración del fondo. Inténtalo de nuevo."
+    },
+    {
+      "name": "media_unchecked",
+      "value": "Elementos sin comprobar · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "Añadido"
+    },
+    {
+      "name": "revision_behind",
+      "value": "Esta compilación es anterior a la versión seleccionada."
+    },
+    {
+      "name": "revision_build",
+      "value": "Compilación actual · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "Modificado"
+    },
+    {
+      "name": "revision_changes",
+      "value": "Commits y cambios en archivos"
+    },
+    {
+      "name": "revision_copied",
+      "value": "Copiado"
+    },
+    {
+      "name": "revision_count",
+      "value": "Commits mostrados · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "Los historiales divergen. Se muestran solo los commits exclusivos de esta compilación."
+    },
+    {
+      "name": "revision_empty",
+      "value": "No hay cambios para mostrar"
+    },
+    {
+      "name": "revision_files",
+      "value": "Archivos modificados"
+    },
+    {
+      "name": "revision_history",
+      "value": "Historial de versiones"
+    },
+    {
+      "name": "revision_identical",
+      "value": "Ambas versiones apuntan al mismo commit."
+    },
+    {
+      "name": "revision_invalid",
+      "value": "La respuesta está incompleta o no coincide con el commit seleccionado."
+    },
+    {
+      "name": "revision_limit",
+      "value": "Límite de vista previa alcanzado. Consulta el cambio completo en GitHub."
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "No se pudo cargar el historial de commits. Inténtalo de nuevo."
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "Cargar más commits"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "Cargar más archivos"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "No hay diferencias de texto disponibles para este archivo."
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "No se pudo abrir GitHub"
+    },
+    {
+      "name": "revision_parent",
+      "value": "Subir un nivel"
+    },
+    {
+      "name": "revision_pick",
+      "value": "Selecciona un archivo para ver los cambios"
+    },
+    {
+      "name": "revision_previous",
+      "value": "Ruta anterior · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "La comparación cambió. Vuelve a seleccionar la versión."
+    },
+    {
+      "name": "revision_release",
+      "value": "Versión · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "Eliminado"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "Renombrado"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "Elige una versión para ver sus notas"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "No se encontró la versión o el commit"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "Versiones no comparables omitidas · %d"
+    }
+  ]
+}

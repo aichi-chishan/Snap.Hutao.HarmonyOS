@@ -20,7 +20,7 @@ function component(name) {
   });
   assert.equal(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error).length, 0, name);
   const module = { exports: {} };
-  const environment = { Prop: () => {}, State: () => {}, StorageProp: decoratorFactory,
+  const environment = { Prop: () => {}, State: () => {}, StorageProp: decoratorFactory, $r: key => ({ key }),
     Watch: decoratorFactory, TouchType: { Down: 0, Up: 1, Cancel: 2, Move: 3 } };
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, environment)(id => {
     if (id.endsWith('/Motion')) return { Motion: {
@@ -115,6 +115,7 @@ button.resetPress();
 
 const BackButton = component('AppBackButton');
 const backButton = new BackButton();
+assert.equal(backButton.accessibilityLabel.key, 'app.string.ui_plugin_setting_back_button');
 backButton.onBack();
 assert.equal(backs, 1);
 backButton.onBack = () => { taps++; };

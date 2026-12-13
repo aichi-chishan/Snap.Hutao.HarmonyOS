@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "ลบเฉพาะไฟล์ที่ดาวน์โหลดมาซึ่งเหมือนกับไอคอนในแอปทุกประการ"
+    },
+    {
+      "name": "media_comparing",
+      "value": "กำลังเปรียบเทียบและล้างแคชรูปภาพซ้ำ…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "ล้างแคชรูปภาพซ้ำ"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "นำเข้าวิดีโอไม่สำเร็จ โปรดตรวจสอบไฟล์และพื้นที่ว่าง"
+    },
+    {
+      "name": "media_imported",
+      "value": "วิดีโอที่นำเข้า · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "หยุดใช้โฟลเดอร์นี้เป็นแหล่งวอลเปเปอร์ รูปภาพจะยังคงอยู่"
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "หยุดใช้รายการนี้ โดยเก็บวิดีโอต้นฉบับและสำเนาที่นำเข้าไว้"
+    },
+    {
+      "name": "media_play_count",
+      "value": "วิดีโอในเครื่อง · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "รูปที่ลบ · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "ยกเลิกการเลือกโฟลเดอร์วอลเปเปอร์"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "ล้างรายการวิดีโอในเครื่อง"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "บันทึกการตั้งค่าพื้นหลังไม่สำเร็จ โปรดลองอีกครั้ง"
+    },
+    {
+      "name": "media_unchecked",
+      "value": "รายการที่ตรวจสอบไม่ได้ · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "เพิ่ม"
+    },
+    {
+      "name": "revision_behind",
+      "value": "บิลด์นี้เก่ากว่ารุ่นที่เลือก"
+    },
+    {
+      "name": "revision_build",
+      "value": "บิลด์ปัจจุบัน · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "แก้ไข"
+    },
+    {
+      "name": "revision_changes",
+      "value": "คอมมิตและการเปลี่ยนแปลงไฟล์"
+    },
+    {
+      "name": "revision_copied",
+      "value": "คัดลอก"
+    },
+    {
+      "name": "revision_count",
+      "value": "คอมมิตที่แสดง · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "ประวัติแยกสาขาแล้ว แสดงเฉพาะคอมมิตของบิลด์นี้"
+    },
+    {
+      "name": "revision_empty",
+      "value": "ไม่มีการเปลี่ยนแปลงให้แสดง"
+    },
+    {
+      "name": "revision_files",
+      "value": "ไฟล์ที่เปลี่ยนแปลง"
+    },
+    {
+      "name": "revision_history",
+      "value": "ประวัติเวอร์ชัน"
+    },
+    {
+      "name": "revision_identical",
+      "value": "ทั้งสองเวอร์ชันอ้างถึงคอมมิตเดียวกัน"
+    },
+    {
+      "name": "revision_invalid",
+      "value": "ข้อมูลที่ได้รับไม่ครบหรือไม่ตรงกับคอมมิตที่เลือก"
+    },
+    {
+      "name": "revision_limit",
+      "value": "ถึงขีดจำกัดการแสดงตัวอย่างแล้ว ดูข้อมูลทั้งหมดบน GitHub"
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "โหลดประวัติคอมมิตไม่สำเร็จ โปรดลองอีกครั้ง"
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "โหลดคอมมิตเพิ่มเติม"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "โหลดไฟล์เพิ่มเติม"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "ไม่มีความแตกต่างของข้อความให้แสดงสำหรับไฟล์นี้"
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "เปิด GitHub ไม่ได้"
+    },
+    {
+      "name": "revision_parent",
+      "value": "ย้อนขึ้นหนึ่งระดับ"
+    },
+    {
+      "name": "revision_pick",
+      "value": "เลือกไฟล์เพื่อดูการเปลี่ยนแปลง"
+    },
+    {
+      "name": "revision_previous",
+      "value": "พาธเดิม · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "ช่วงการเปรียบเทียบเปลี่ยนไป โปรดเลือกเวอร์ชันอีกครั้ง"
+    },
+    {
+      "name": "revision_release",
+      "value": "รุ่นที่เผยแพร่ · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "ลบ"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "เปลี่ยนชื่อ"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "เลือกเวอร์ชันเพื่อดูบันทึกประจำรุ่น"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "ไม่พบรุ่นหรือคอมมิต"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "เวอร์ชันที่ข้ามเพราะเปรียบเทียบไม่ได้ · %d"
+    }
+  ]
+}

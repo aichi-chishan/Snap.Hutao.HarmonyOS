@@ -39,12 +39,12 @@ export struct RevisionPathRow {
 
   private choose(): void { this.onChoose(this.entry.path); }
 
-  private status(file: RevisionFile): string {
-    if (file.status === 'added') { return '新增'; }
-    if (file.status === 'removed') { return '删除'; }
-    if (file.status === 'renamed') { return '重命名'; }
-    if (file.status === 'copied') { return '复制'; }
-    return '修改';
+  private status(file: RevisionFile): Resource {
+    if (file.status === 'added') { return $r('app.string.revision_added'); }
+    if (file.status === 'removed') { return $r('app.string.revision_removed'); }
+    if (file.status === 'renamed') { return $r('app.string.revision_renamed'); }
+    if (file.status === 'copied') { return $r('app.string.revision_copied'); }
+    return $r('app.string.revision_changed');
   }
 
   build() {
@@ -84,7 +84,7 @@ export struct RevisionPatchLine {
   }
 
   build() {
-    Text(this.limited ? '仅展示前 5000 行，可在 GitHub 查看完整提交' :
+    Text(this.limited ? $r('app.string.revision_limit') :
       (this.line.length > 2048 ? this.line.slice(0, 2048) + '…' : this.line || ' '))
       .fontSize(12).fontFamily('monospace').fontColor(this.color(this.line))
       .width('100%').padding({ left: 5, right: 5, top: 2, bottom: 2 })

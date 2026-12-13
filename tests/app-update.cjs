@@ -152,20 +152,20 @@ function strictTypes() {
  });
  await test('release-only and comparison pagination retain order and keep previous data on failure',async()=>{
    const h=harness(),v=revisions(h);
-   const {RevisionMode:M,RevisionStage:S}=h.load('model/RevisionHistory');
+   const {RevisionMode:M,RevisionStage:S,RevisionMessage:Message}=h.load('model/RevisionHistory');
    const first=Array.from({length:30},(_,index)=>gitCommit(100-index));
    h.state.queue.push(response(first));await v.activate('v2.0.1.0');
    assert.equal(v.mode,M.Release);assert.equal(v.more,true);assert.equal(v.build,'');
    await v.choose(M.Build);assert.equal(h.state.requests.length,1);
    h.state.queue.push({responseCode:429,result:'private failure text'});await v.next();
-   assert.match(v.message,/限制/);assert.equal(v.commits.length,30);assert.equal(v.more,true);
+   assert.equal(v.message,Message.RateLimited);assert.equal(v.commits.length,30);assert.equal(v.more,true);
    h.state.queue.push(response([gitCommit(71),gitCommit(70)]));await v.next();
    assert.equal(v.commits.length,31);assert.equal(v.more,false);assert.equal(v.commits.at(-1).sha,digest(70));
    assert.equal(h.state.requests[1].url,h.state.requests[2].url);assert.ok(h.state.requests[2].url.endsWith('per_page=30&page=2'));
    const files=Array.from({length:100},(_,i)=>gitFile('src/'+i+'.txt'));
    h.state.queue.push(response({sha:digest(70),files}));await v.selectCommit(digest(70));v.enter('src/');
    assert.equal(v.more,true);assert.equal(v.entries.length,100);
-   h.state.queue.push(response({sha:digest(71),files:[]}));await v.next();assert.equal(v.entries.length,100);assert.match(v.message,/不匹配/);
+   h.state.queue.push(response({sha:digest(71),files:[]}));await v.next();assert.equal(v.entries.length,100);assert.equal(v.message,Message.Invalid);
    h.state.queue.push(response({sha:digest(70),files:[gitFile('src/b.txt')]}));await v.next();
    assert.equal(v.entries.length,101);assert.equal(v.directory,'src/');assert.equal(v.more,false);
    v.back();v.back();assert.equal(v.stage,S.Commits);
@@ -173,13 +173,13 @@ function strictTypes() {
    h.state.queue.push(response(comparePage(Array.from({length:100},(_,i)=>gitCommit(i+1)),{total_commits:101})));
    await v.activate('v2.0.1.0');assert.equal(v.more,true);assert.equal(v.commits[0].sha,digest(100));
    h.state.queue.push(response(comparePage([gitCommit(101)],{total_commits:101,base_commit:{sha:digest(55)}})));
-   await v.next();assert.match(v.message,/范围已变化/);assert.equal(v.commits.length,100);
+   await v.next();assert.equal(v.message,Message.RangeChanged);assert.equal(v.commits.length,100);
    h.state.queue.push(response(comparePage([gitCommit(101)],{total_commits:101})));await v.next();
    assert.equal(v.commits.length,101);assert.equal(v.commits[0].sha,digest(101));assert.equal(v.more,false);
-   h.state.queue.push(response(comparePage([],{status:'identical'})));await v.choose(M.Compare);assert.match(v.notice,/同一/);
+   h.state.queue.push(response(comparePage([],{status:'identical'})));await v.choose(M.Compare);assert.equal(v.notice,Message.Identical);
  });
  await test('changing history range, cancellation and closing invalidate every pending response and only destroy once',async()=>{
-   const h=harness(),v=revisions(h),{RevisionMode:M}=h.load('model/RevisionHistory');
+   const h=harness(),v=revisions(h),{RevisionMode:M,RevisionMessage:Message}=h.load('model/RevisionHistory');
    h.state.buildGate=deferred();const early=v.activate('v2.0.1.0');v.detach();h.state.buildGate.resolve();await early;
    assert.equal(h.state.requests.length,0);h.state.revision=digest(12)+'\n';
    const old=deferred();h.state.queue.push(old);const pending=v.activate('v2.0.1.0');await flush();
@@ -190,8 +190,8 @@ function strictTypes() {
    v.back();stale.resolve(response({sha:digest(10),files:[gitFile('late')]}));await file;
    assert.equal(v.entries.length,0);assert.equal(v.selected,undefined);
    const cancel=deferred();h.state.queue.push(cancel);const request=v.choose(M.Build);v.cancel();v.cancel();
-   cancel.reject(Error('private failure text'));await request;assert.match(v.message,/取消/);assert.equal(v.busy,false);
-   h.state.queue.push({responseCode:404,result:'ignored'});await v.next();assert.match(v.message,/找不到/);
+   cancel.reject(Error('private failure text'));await request;assert.equal(v.message,Message.Cancelled);assert.equal(v.busy,false);
+   h.state.queue.push({responseCode:404,result:'ignored'});await v.next();assert.equal(v.message,Message.Missing);
    const detached=deferred();h.state.queue.push(detached);const closing=v.next();v.detach();detached.resolve(response([gitCommit(10)]));await closing;
    assert.equal(v.commits.length,0);assert.equal(v.busy,false);assert.ok(h.state.requests.every(item=>item.handle.destroyed===1));
    const count=h.state.requests.length;await v.activate('../main');assert.equal(h.state.requests.length,count);

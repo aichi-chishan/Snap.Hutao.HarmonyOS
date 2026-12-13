@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppButtonModifier, SelectMaterialModifier } from '../common/UiSurface';
-import { RevisionCommit, RevisionFolderItem, RevisionMode, RevisionStage } from '../model/RevisionHistory';
+import { RevisionCommit, RevisionFolderItem, RevisionMessage, RevisionMode, RevisionStage } from '../model/RevisionHistory';
 import { RevisionCommitRow, RevisionPathRow, RevisionPatchLine } from './RevisionRows';
 import { RevisionHistoryViewModel } from '../viewmodel/RevisionHistoryViewModel';
 import { SimpleDataSource } from './SimpleDataSource';
@@ -53,19 +53,37 @@ export struct RevisionHistoryPanel {
 
   private modes(): SelectOption[] {
     const options: SelectOption[] = [
-      { value: `从 ${this.vm.tag} 到构建 ${this.vm.build.slice(0, 8)}` },
-      { value: `当前构建 · ${this.vm.build.slice(0, 8)}` },
-      { value: `发布版 · ${this.vm.tag}` }
+      { value: `${this.vm.tag} → ${this.vm.build.slice(0, 8)}` },
+      { value: $r('app.string.revision_build', this.vm.build.slice(0, 8)) },
+      { value: $r('app.string.revision_release', this.vm.tag) }
     ];
     return options;
   }
 
-  private summary(): string {
+  private summary(): ResourceStr {
     if (this.vm.stage !== RevisionStage.Commits) {
       return `${this.vm.selected?.sha.slice(0, 8) ?? ''} · ${this.vm.selected?.title ?? ''}`;
     }
-    return this.vm.mode === RevisionMode.Compare ? `已显示 ${this.vm.commits.length} / ${this.vm.total} 个提交` :
-      `已显示 ${this.vm.commits.length} 个提交`;
+    const count: string = this.vm.mode === RevisionMode.Compare ? `${this.vm.commits.length} / ${this.vm.total}` :
+      String(this.vm.commits.length);
+    return $r('app.string.revision_count', count);
+  }
+
+  private statusLabel(code: RevisionMessage): ResourceStr {
+    switch (code) {
+      case RevisionMessage.Missing: return $r('app.string.revision_unavailable');
+      case RevisionMessage.Cancelled: return $r('app.string.ui_update_cancelled');
+      case RevisionMessage.Unavailable: return $r('app.string.revision_load_failed');
+      case RevisionMessage.Invalid: return $r('app.string.revision_invalid');
+      case RevisionMessage.RangeChanged: return $r('app.string.revision_range_changed');
+      case RevisionMessage.Diverged: return $r('app.string.revision_diverged');
+      case RevisionMessage.Behind: return $r('app.string.revision_behind');
+      case RevisionMessage.Identical: return $r('app.string.revision_identical');
+      case RevisionMessage.Limit: return $r('app.string.revision_limit');
+      case RevisionMessage.OpenFailed: return $r('app.string.revision_open_failed');
+      case RevisionMessage.RateLimited: return $r('app.string.ui_update_rate_limit');
+      default: return '';
+    }
   }
 
   private github(): void {
@@ -77,7 +95,7 @@ export struct RevisionHistoryPanel {
   revisionToolbar() {
     Row({ space: 8 }) {
       if (this.vm.stage !== RevisionStage.Commits) {
-        AppBackButton({ onBack: (): void => this.back(), accessibilityLabel: '返回上一级' })
+        AppBackButton({ onBack: (): void => this.back(), accessibilityLabel: $r('app.string.revision_parent') })
       }
       if (this.vm.build.length > 0 && this.vm.stage === RevisionStage.Commits) {
         Select(this.modes())
@@ -88,7 +106,7 @@ export struct RevisionHistoryPanel {
             if (index !== this.vm.mode && index >= 0 && index <= 2) { this.sync(this.vm.choose(index as RevisionMode)); }
           })
       } else {
-        Text(this.vm.stage === RevisionStage.Commits ? this.tag : this.vm.directory || '变更文件')
+        Text(this.vm.stage === RevisionStage.Commits ? this.tag : this.vm.directory || $r('app.string.revision_files'))
           .layoutWeight(1).fontSize(14).fontColor($r('app.color.text_primary'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -98,8 +116,11 @@ export struct RevisionHistoryPanel {
     }.width('100%')
     Text(this.summary()).fontSize(13).fontColor($r('app.color.text_secondary'))
       .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-    if (this.vm.notice.length > 0) {
-      Text(this.vm.notice).fontSize(13).fontColor($r('app.color.text_secondary'))
+    if (this.vm.notice !== RevisionMessage.None) {
+      Text(this.statusLabel(this.vm.notice)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if (!this.vm.busy && this.vm.message === RevisionMessage.None &&
+      (this.vm.stage === RevisionStage.Commits ? this.vm.commits.length === 0 : this.vm.entries.length === 0)) {
+      Text($r('app.string.revision_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
     }
   }
 
@@ -134,7 +155,8 @@ export struct RevisionHistoryPanel {
         Text(this.vm.file.path).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .copyOption(CopyOptions.LocalDevice).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.vm.file.previous.length > 0) {
-          Text(`原路径 · ${this.vm.file.previous}`).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
+          Text($r('app.string.revision_previous', this.vm.file.previous))
+            .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
         }
         if (this.vm.file.patch.length > 0) {
           List() {
@@ -145,20 +167,19 @@ export struct RevisionHistoryPanel {
             }, (_line: string, index: number): string => `${this.vm.selected?.sha}:${this.vm.file?.path}:${index}`)
           }.width('100%').layoutWeight(1).cachedCount(10)
         } else {
-          Text(this.vm.file.clipped ? '补丁过大，可在 GitHub 查看完整提交' :
-            '没有可预览的文本差异。二进制文件、仅重命名或 GitHub 未提供补丁时会出现此情况。')
+          Text(this.vm.file.clipped ? $r('app.string.revision_limit') : $r('app.string.revision_no_diff'))
             .fontSize(14).fontColor($r('app.color.text_secondary'))
         }
       } else {
-        Text('选择一个文件查看差异').fontSize(14).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.revision_pick')).fontSize(14).fontColor($r('app.color.text_secondary'))
       }
     }.height('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   actions() {
-    if (this.vm.message.length > 0) {
-      Text(this.vm.message).fontSize(13).fontColor($r('app.color.danger'))
+    if (this.vm.message !== RevisionMessage.None) {
+      Text(this.statusLabel(this.vm.message)).fontSize(13).fontColor($r('app.color.danger'))
     }
     if (this.vm.busy) {
       Row({ space: 8 }) {
@@ -168,8 +189,9 @@ export struct RevisionHistoryPanel {
           .height(44).onClick((): void => { this.vm.cancel(); })
       }
     } else if (this.vm.more && (this.wide || this.vm.stage !== RevisionStage.Patch)) {
-      Button(this.vm.message.length > 0 ? $r('app.string.common_retry') :
-        this.vm.stage === RevisionStage.Commits ? '加载更多提交' : '加载更多文件', { type: ButtonType.Normal })
+      Button(this.vm.message !== RevisionMessage.None ? $r('app.string.common_retry') :
+        this.vm.stage === RevisionStage.Commits ? $r('app.string.revision_more_commits') :
+          $r('app.string.revision_more_files'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(44).enabled(!this.vm.opening).onClick((): void => { this.sync(this.vm.next()); })
     }

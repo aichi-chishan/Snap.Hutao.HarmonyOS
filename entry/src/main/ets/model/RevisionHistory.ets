@@ -1,6 +1,9 @@
 import { AppUpdatePolicy } from './AppUpdate';
 
 export enum RevisionMode { Compare, Build, Release }
+export enum RevisionMessage {
+  None, Missing, Cancelled, Unavailable, Invalid, RangeChanged, Diverged, Behind, Identical, Limit, OpenFailed, RateLimited
+}
 export enum RevisionStage { Commits, Files, Patch }
 
 export class RevisionCommit {

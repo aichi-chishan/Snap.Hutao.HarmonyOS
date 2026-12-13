@@ -11,7 +11,7 @@ export struct AppBackButton {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 图标按钮必须提供可读名称；调用方可传入自己的本地化文案。 */
-  @Prop accessibilityLabel: string = '返回';
+  @Prop accessibilityLabel: ResourceStr = $r('app.string.ui_plugin_setting_back_button');
   /** 自定义返回动作（默认 router.back） */
   onBack: (() => void) = () => {
     router.back();

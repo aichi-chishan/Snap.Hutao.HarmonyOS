@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppUpdatePolicy } from '../model/AppUpdate';
 import { RevisionCommit, RevisionCommitPage, RevisionFile, RevisionFilePage, RevisionFolderItem,
-  RevisionHistory, RevisionMode, RevisionStage } from '../model/RevisionHistory';
+  RevisionHistory, RevisionMessage, RevisionMode, RevisionStage } from '../model/RevisionHistory';
 import { RevisionHistoryRequest, RevisionHistoryService } from '../service/RevisionHistoryService';
 
 @Observed
@@ -17,8 +17,8 @@ export class RevisionHistoryViewModel {
   directory: string = '';
   busy: boolean = false;
   opening: boolean = false;
-  message: string = '';
-  notice: string = '';
+  message: RevisionMessage = RevisionMessage.None;
+  notice: RevisionMessage = RevisionMessage.None;
   more: boolean = false;
   total: number = 0;
   private files: RevisionFile[] = [];
@@ -26,7 +26,7 @@ export class RevisionHistoryViewModel {
   private nextCommitPage: number = 1;
   private nextFilePage: number = 1;
   private moreCommits: boolean = false;
-  private commitNotice: string = '';
+  private commitNotice: RevisionMessage = RevisionMessage.None;
   private budget: number = RevisionHistory.PATCH_BUDGET;
   private sequence: number = 0;
   private attached: boolean = false;
@@ -36,12 +36,12 @@ export class RevisionHistoryViewModel {
     this.detach();
     this.commits = [];
     this.moreCommits = false;
-    this.commitNotice = '';
+    this.commitNotice = RevisionMessage.None;
     this.returnToCommits();
     this.tag = '';
     this.build = '';
     this.total = 0;
-    if (AppUpdatePolicy.parseVersion(tag) === undefined) { this.message = '没有可用的发布标签'; return; }
+    if (AppUpdatePolicy.parseVersion(tag) === undefined) { this.message = RevisionMessage.Missing; return; }
     this.attached = true;
     this.tag = tag;
     this.mode = RevisionMode.Release;
@@ -49,7 +49,7 @@ export class RevisionHistoryViewModel {
     this.moreCommits = true;
     this.more = true;
     this.baseSha = '';
-    this.message = '';
+    this.message = RevisionMessage.None;
     this.busy = true;
     const sequence: number = this.sequence;
     const revision: string = await RevisionHistoryService.buildRevision();
@@ -64,7 +64,7 @@ export class RevisionHistoryViewModel {
     this.sequence++;
     this.request?.cancel();
     this.request = undefined;
-    if (this.busy && this.attached) { this.message = '已取消加载'; }
+    if (this.busy && this.attached) { this.message = RevisionMessage.Cancelled; }
     this.busy = false;
     this.opening = false;
   }
@@ -83,7 +83,7 @@ export class RevisionHistoryViewModel {
     this.baseSha = '';
     this.nextCommitPage = 1;
     this.moreCommits = true;
-    this.commitNotice = '';
+    this.commitNotice = RevisionMessage.None;
     this.returnToCommits();
     await this.next();
   }
@@ -100,8 +100,8 @@ export class RevisionHistoryViewModel {
     this.entries = [];
     this.nextFilePage = 1;
     this.more = true;
-    this.message = '';
-    this.notice = '';
+    this.message = RevisionMessage.None;
+    this.notice = RevisionMessage.None;
     this.budget = RevisionHistory.PATCH_BUDGET;
     await this.next();
   }
@@ -114,7 +114,7 @@ export class RevisionHistoryViewModel {
     this.entries = [];
     this.directory = '';
     this.more = this.moreCommits;
-    this.message = '';
+    this.message = RevisionMessage.None;
     this.notice = this.commitNotice;
   }
 
@@ -124,7 +124,7 @@ export class RevisionHistoryViewModel {
     const request: RevisionHistoryRequest = new RevisionHistoryRequest();
     this.request = request;
     this.busy = true;
-    this.message = '';
+    this.message = RevisionMessage.None;
     try {
       if (this.selected !== undefined) {
         const result: RevisionFilePage | undefined = await request.files(this.selected.sha, this.nextFilePage, this.budget);
@@ -138,7 +138,7 @@ export class RevisionHistoryViewModel {
         this.appendCommits(result);
       }
     } catch (_) {
-      if (this.current(sequence)) { this.message = '无法读取版本历史，请重试'; }
+      if (this.current(sequence)) { this.message = RevisionMessage.Unavailable; }
     } finally {
       if (this.current(sequence)) { this.request = undefined; this.busy = false; }
     }
@@ -146,7 +146,7 @@ export class RevisionHistoryViewModel {
 
   private appendCommits(result: RevisionCommitPage): void {
     if (this.baseSha && (this.baseSha !== result.baseSha || this.total !== result.total)) {
-      this.message = '比较范围已变化，请重新选择版本';
+      this.message = RevisionMessage.RangeChanged;
       return;
     }
     this.baseSha = result.baseSha;
@@ -160,10 +160,10 @@ export class RevisionHistoryViewModel {
     this.nextCommitPage++;
     this.moreCommits = result.more && this.nextCommitPage <= RevisionHistory.MAX_PAGES;
     this.more = this.moreCommits;
-    this.commitNotice = result.relation === 'diverged' ? '两个版本已分叉，展示构建侧独有的提交' :
-      result.relation === 'behind' ? '当前构建早于所选版本' :
-      result.relation === 'identical' ? '两个版本指向同一次提交' : '';
-    if (result.more && !this.more) { this.commitNotice = '已达到展示上限，可在 GitHub 查看更多提交'; }
+    this.commitNotice = result.relation === 'diverged' ? RevisionMessage.Diverged :
+      result.relation === 'behind' ? RevisionMessage.Behind :
+      result.relation === 'identical' ? RevisionMessage.Identical : RevisionMessage.None;
+    if (result.more && !this.more) { this.commitNotice = RevisionMessage.Limit; }
     this.notice = this.commitNotice;
   }
 
@@ -180,8 +180,7 @@ export class RevisionHistoryViewModel {
     this.entries = RevisionHistory.children(this.files, this.directory);
     this.nextFilePage++;
     this.more = result.more && this.nextFilePage <= RevisionHistory.MAX_PAGES;
-    if (result.clipped) { this.notice = '部分补丁过大，可在 GitHub 查看'; }
-    if (result.more && !this.more) { this.notice = '已达到文件列表上限，可在 GitHub 查看完整提交'; }
+    if (result.clipped || (result.more && !this.more)) { this.notice = RevisionMessage.Limit; }
   }
 
   enter(path: string): void {
@@ -202,7 +201,7 @@ export class RevisionHistoryViewModel {
   back(): void {
     if (!this.attached || this.stage === RevisionStage.Commits) { return; }
     this.cancel();
-    this.message = '';
+    this.message = RevisionMessage.None;
     if (this.stage === RevisionStage.Patch) {
       this.file = undefined;
       this.stage = RevisionStage.Files;
@@ -220,7 +219,7 @@ export class RevisionHistoryViewModel {
     try {
       await RevisionHistoryService.open(context, this.head(), this.base(), this.selected?.sha ?? '');
     } catch (_) {
-      if (this.current(sequence)) { this.message = '无法打开 GitHub'; }
+      if (this.current(sequence)) { this.message = RevisionMessage.OpenFailed; }
     } finally { if (this.current(sequence)) { this.opening = false; } }
   }
 }

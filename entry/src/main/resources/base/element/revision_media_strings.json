@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "只清理与内置图标内容完全相同的下载副本。"
+    },
+    {
+      "name": "media_comparing",
+      "value": "正在比较并清理重复图片缓存…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "清理重复图片缓存"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "视频导入失败，请检查文件和存储空间"
+    },
+    {
+      "name": "media_imported",
+      "value": "已导入视频 · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "取消壁纸目录选择，文件夹中的图片会保留。"
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "停止使用这组视频。原视频和已导入的副本都会保留。"
+    },
+    {
+      "name": "media_play_count",
+      "value": "本地视频 · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "已清理图片 · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "清除壁纸目录选择"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "清空本地视频列表"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "背景设置保存失败，请重试"
+    },
+    {
+      "name": "media_unchecked",
+      "value": "未能检查的项目 · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "新增"
+    },
+    {
+      "name": "revision_behind",
+      "value": "当前构建早于所选版本"
+    },
+    {
+      "name": "revision_build",
+      "value": "当前构建 · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "修改"
+    },
+    {
+      "name": "revision_changes",
+      "value": "提交与文件变更"
+    },
+    {
+      "name": "revision_copied",
+      "value": "复制"
+    },
+    {
+      "name": "revision_count",
+      "value": "已显示提交 · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "版本已分叉，仅显示构建侧独有的提交"
+    },
+    {
+      "name": "revision_empty",
+      "value": "没有可显示的变更"
+    },
+    {
+      "name": "revision_files",
+      "value": "变更文件"
+    },
+    {
+      "name": "revision_history",
+      "value": "版本历史"
+    },
+    {
+      "name": "revision_identical",
+      "value": "两个版本指向同一次提交"
+    },
+    {
+      "name": "revision_invalid",
+      "value": "返回的记录不完整或与所选提交不匹配"
+    },
+    {
+      "name": "revision_limit",
+      "value": "已达预览上限，可在 GitHub 查看完整内容"
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "无法读取提交历史，请重试"
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "加载更多提交"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "加载更多文件"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "此文件没有可预览的文本差异"
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "无法打开 GitHub"
+    },
+    {
+      "name": "revision_parent",
+      "value": "返回上一级"
+    },
+    {
+      "name": "revision_pick",
+      "value": "选择一个文件查看差异"
+    },
+    {
+      "name": "revision_previous",
+      "value": "原路径 · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "比较范围已变化，请重新选择版本"
+    },
+    {
+      "name": "revision_release",
+      "value": "发布版 · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "删除"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "重命名"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "选择版本查看发布说明"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "找不到该版本或提交"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "无法比较的记录未计入更新 · %d"
+    }
+  ]
+}

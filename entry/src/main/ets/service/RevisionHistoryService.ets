@@ -1,14 +1,14 @@
 import { common } from '@kit.AbilityKit';
 import { http } from '@kit.NetworkKit';
 import { AppContextProvider } from '../common/AppContext';
-import { RevisionCommitPage, RevisionFilePage, RevisionHistory } from '../model/RevisionHistory';
+import { RevisionCommitPage, RevisionFilePage, RevisionHistory, RevisionMessage } from '../model/RevisionHistory';
 
 /** One cancellable public GitHub request. Never use the game client, cookies or a response-supplied URL. */
 export class RevisionHistoryRequest {
   private handle: http.HttpRequest | undefined = undefined;
   private cancelled: boolean = false;
   private started: boolean = false;
-  message: string = '';
+  message: RevisionMessage = RevisionMessage.None;
 
   cancel(): void {
     this.cancelled = true;
@@ -24,20 +24,20 @@ export class RevisionHistoryRequest {
       const result: RevisionCommitPage = RevisionHistory.commits(text, base.length > 0, page);
       if (RevisionHistory.sha(base) && base !== result.baseSha) { throw new Error('Unexpected comparison'); }
       return result;
-    } catch (_) { this.message = '提交列表不完整或格式不正确'; return undefined; }
+    } catch (_) { this.message = RevisionMessage.Invalid; return undefined; }
   }
 
   async files(sha: string, page: number, budget: number): Promise<RevisionFilePage | undefined> {
     const text: string = await this.get(RevisionHistory.filesUrl(sha, page));
     if (!text || this.cancelled) { return undefined; }
     try { return RevisionHistory.files(text, sha, budget); }
-    catch (_) { this.message = '文件列表与所选提交不匹配或格式不正确'; return undefined; }
+    catch (_) { this.message = RevisionMessage.Invalid; return undefined; }
   }
 
   private async get(url: string): Promise<string> {
     if (this.cancelled || this.started) { return ''; }
     this.started = true;
-    if (!url) { this.message = '版本或提交号无效'; return ''; }
+    if (!url) { this.message = RevisionMessage.Missing; return ''; }
     try {
       const handle: http.HttpRequest = http.createHttp();
       this.handle = handle;
@@ -49,14 +49,14 @@ export class RevisionHistoryRequest {
       });
       if (this.cancelled) { return ''; }
       if (response.responseCode === 403 || response.responseCode === 429) {
-        this.message = 'GitHub 暂时限制了请求，请稍后重试';
+        this.message = RevisionMessage.RateLimited;
       } else if (response.responseCode === 404) {
-        this.message = '公开仓库中找不到该版本或提交';
+        this.message = RevisionMessage.Missing;
       } else if (response.responseCode === 200 && typeof response.result === 'string' && response.result.length > 0) {
         return response.result;
-      } else { this.message = 'GitHub 返回了无效的历史记录'; }
+      } else { this.message = RevisionMessage.Invalid; }
     } catch (_) {
-      if (!this.cancelled) { this.message = '读取提交历史失败，可重试或前往 GitHub 查看'; }
+      if (!this.cancelled) { this.message = RevisionMessage.Unavailable; }
     } finally {
       const active: http.HttpRequest | undefined = this.handle;
       this.handle = undefined;

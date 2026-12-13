@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "Удаляются только загруженные копии, полностью совпадающие со встроенными значками."
+    },
+    {
+      "name": "media_comparing",
+      "value": "Сравнение и очистка дублирующего кэша изображений…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "Очистка дублирующего кэша изображений"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "Не удалось импортировать видео. Проверьте файлы и свободное место."
+    },
+    {
+      "name": "media_imported",
+      "value": "Импортировано видео · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "Больше не использовать папку для обоев. Файлы изображений сохранятся."
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "Прекратить использование списка. Исходные видео и импортированные копии сохранятся."
+    },
+    {
+      "name": "media_play_count",
+      "value": "Локальные видео · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "Удалено изображений · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "Сбросить выбор папки обоев"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "Очистить список локальных видео"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "Не удалось сохранить настройки фона. Повторите попытку."
+    },
+    {
+      "name": "media_unchecked",
+      "value": "Не проверено элементов · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "Добавлен"
+    },
+    {
+      "name": "revision_behind",
+      "value": "Эта сборка старше выбранного релиза."
+    },
+    {
+      "name": "revision_build",
+      "value": "Текущая сборка · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "Изменён"
+    },
+    {
+      "name": "revision_changes",
+      "value": "Коммиты и изменения файлов"
+    },
+    {
+      "name": "revision_copied",
+      "value": "Скопирован"
+    },
+    {
+      "name": "revision_count",
+      "value": "Показано коммитов · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "Истории разошлись. Показаны только коммиты этой сборки."
+    },
+    {
+      "name": "revision_empty",
+      "value": "Нет изменений для отображения"
+    },
+    {
+      "name": "revision_files",
+      "value": "Изменённые файлы"
+    },
+    {
+      "name": "revision_history",
+      "value": "История версий"
+    },
+    {
+      "name": "revision_identical",
+      "value": "Обе версии указывают на один коммит."
+    },
+    {
+      "name": "revision_invalid",
+      "value": "Ответ неполный или не соответствует выбранному коммиту."
+    },
+    {
+      "name": "revision_limit",
+      "value": "Достигнут предел предпросмотра. Полные изменения доступны на GitHub."
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "Не удалось загрузить историю коммитов. Повторите попытку."
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "Загрузить ещё коммиты"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "Загрузить ещё файлы"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "Для этого файла нет текстовых изменений для просмотра."
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "Не удалось открыть GitHub"
+    },
+    {
+      "name": "revision_parent",
+      "value": "На уровень выше"
+    },
+    {
+      "name": "revision_pick",
+      "value": "Выберите файл для просмотра изменений"
+    },
+    {
+      "name": "revision_previous",
+      "value": "Прежний путь · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "Диапазон сравнения изменился. Выберите версию заново."
+    },
+    {
+      "name": "revision_release",
+      "value": "Релиз · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "Удалён"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "Переименован"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "Выберите версию для просмотра примечаний"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "Релиз или коммит не найден"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "Пропущено несопоставимых версий · %d"
+    }
+  ]
+}

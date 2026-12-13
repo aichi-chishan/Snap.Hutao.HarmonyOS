@@ -205,7 +205,7 @@ export struct SettingPage {
   private mediaCachePending: boolean = false;
   @State private checkingIcons: boolean = false;
   @State private cancelIconCheck: boolean = false;
-  @State private iconCleanupSummary: string = '';
+  @State private iconCleanupSummary: IconCleanupResult | undefined = undefined;
   private mediaCacheRead: number = 0;
 
   aboutToAppear(): void {
@@ -847,15 +847,13 @@ export struct SettingPage {
     this.mediaCacheBusy = true;
     this.checkingIcons = duplicatesOnly;
     this.cancelIconCheck = false;
-    this.iconCleanupSummary = '';
+    this.iconCleanupSummary = undefined;
     try {
       if (duplicatesOnly) {
         const result: IconCleanupResult = await BundledIconCleanup.removeDuplicates((): boolean =>
           this.dataViewActive && this.backgroundControlsActive && generation === this.dataGeneration && !this.cancelIconCheck);
         if (this.dataViewActive && generation === this.dataGeneration) {
-          const status: string = result.cancelled ? '已停止。' : '';
-          const failed: string = result.errors > 0 ? ` · ${result.errors} 项无法检查` : '';
-          this.iconCleanupSummary = `${status}已清理 ${result.removed} 张 · ${MediaCacheService.formatSize(result.bytes)}${failed}`;
+          this.iconCleanupSummary = result;
         }
         return;
       }
@@ -1026,7 +1024,7 @@ export struct SettingPage {
     try {
       await BackgroundMediaService.selectType(this.mediaTypes[index]);
     } catch (_) {
-      if (this.dataViewActive) { this.syncMediaSettings(); this.toast('视频来源保存失败，请重试'); }
+      if (this.dataViewActive) { this.syncMediaSettings(); this.toast($r('app.string.media_save_failed')); }
     } finally { this.importingVideo = false; }
   }
 
@@ -1039,8 +1037,8 @@ export struct SettingPage {
     try {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
-        title: video ? '清空本地视频列表' : '清除壁纸目录',
-        message: video ? '停止使用这组视频。原视频和已导入的副本都会保留。' : '取消壁纸目录选择，文件夹中的图片会保留。',
+        title: video ? $r('app.string.media_reset_videos') : $r('app.string.media_reset_folder'),
+        message: video ? $r('app.string.media_keep_videos') : $r('app.string.media_keep_images'),
         buttons: [
           { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
           { text: $r('app.string.ui_action_clear'), color: $r('app.color.app_primary_text') }
@@ -1056,7 +1054,7 @@ export struct SettingPage {
         await WallpaperFolderService.select('');
       }
     } catch (_) {
-      if (this.dataViewActive && generation === this.dataGeneration) { this.toast('背景设置保存失败，请重试'); }
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast($r('app.string.media_save_failed')); }
     } finally {
       if (video) { this.importingVideo = false; } else { this.bgFolderPicking = false; }
     }
@@ -1073,9 +1071,9 @@ export struct SettingPage {
       const uris: string[] = await new picker.DocumentViewPicker().select(options);
       if (uris.length === 0 || !this.dataViewActive || generation !== this.dataGeneration) { return; }
       const count: number = await BackgroundMediaService.importVideos(uris);
-      if (this.dataViewActive && generation === this.dataGeneration) { this.toast(`已导入 ${count} 个视频`); }
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast($r('app.string.media_imported', count)); }
     } catch (_) {
-      if (this.dataViewActive && generation === this.dataGeneration) { this.toast('视频导入失败，请检查文件和存储空间'); }
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast($r('app.string.media_import_failed')); }
     } finally {
       this.importingVideo = false;
     }
@@ -1097,10 +1095,11 @@ export struct SettingPage {
       }
       if (this.selectedVideos > 0) {
         Row({ space: 8 }) {
-          Text(`本地视频 · ${this.selectedVideos}`).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Text($r('app.string.media_play_count', this.selectedVideos))
+            .fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
           Button($r('app.string.ui_action_clear'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).constraintSize({ minHeight: 44 })
-            .enabled(!this.importingVideo).accessibilityText('清空本地视频列表')
+            .enabled(!this.importingVideo).accessibilityText($r('app.string.media_reset_videos'))
             .onClick(() => { this.resetBackgroundSelection(true); })
         }.width('100%')
       }
@@ -1337,7 +1336,7 @@ export struct SettingPage {
                   Button($r('app.string.ui_action_clear'), { type: ButtonType.Normal })
                     .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
                     .fontSize(12).constraintSize({ minHeight: 44 }).margin({ right: 6 })
-                    .enabled(!this.bgFolderPicking).accessibilityText('清除壁纸目录')
+                    .enabled(!this.bgFolderPicking).accessibilityText($r('app.string.media_reset_folder'))
                     .onClick(() => { this.resetBackgroundSelection(false); })
                 }
                 Button($r('app.string.ui_action_choose'), { type: ButtonType.Normal })
@@ -1593,26 +1592,38 @@ export struct SettingPage {
           .borderRadius(12)
           .border({ width: 1, color: $r('app.color.card_stroke') })
 
-          Row({ space: 10 }) {
-            Column({ space: 4 }) {
-              Text('重复图片').fontSize(15).fontColor($r('app.color.text_primary'))
-              Text('只清理与内置图标内容完全相同的下载副本。')
-                .fontSize(12).fontColor($r('app.color.text_secondary'))
-              if (this.checkingIcons || this.iconCleanupSummary.length > 0) {
-                Text(this.checkingIcons ? '正在比对图标…' : this.iconCleanupSummary)
-                  .fontSize(12).fontColor($r('app.color.app_primary_text'))
+          Column({ space: 8 }) {
+            Text($r('app.string.media_check_scope')).fontSize(13).fontColor($r('app.color.text_secondary'))
+            if (this.checkingIcons) {
+              Text($r('app.string.media_comparing')).fontSize(12).fontColor($r('app.color.app_primary_text'))
+            } else if (this.iconCleanupSummary !== undefined) {
+              if (this.iconCleanupSummary.cancelled) {
+                Text($r('app.string.ui_update_cancelled')).fontSize(12).fontColor($r('app.color.text_secondary'))
               }
-            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-            Button(this.checkingIcons ? $r('app.string.common_cancel') : '清理重复图片', { type: ButtonType.Normal })
+              Flex({ wrap: FlexWrap.Wrap }) {
+                Text($r('app.string.media_removed', this.iconCleanupSummary.removed))
+                  .fontSize(13).fontColor($r('app.color.app_primary_text')).margin({ right: 10 })
+                Text(MediaCacheService.formatSize(this.iconCleanupSummary.bytes))
+                  .fontSize(13).fontColor($r('app.color.text_secondary'))
+              }
+              if (this.iconCleanupSummary.errors > 0) {
+                Text($r('app.string.media_unchecked', this.iconCleanupSummary.errors))
+                  .fontSize(12).fontColor($r('app.color.danger'))
+              }
+            }
+            Button({ type: ButtonType.Normal }) {
+              Text(this.checkingIcons ? $r('app.string.common_cancel') : $r('app.string.media_duplicates'))
+                .fontSize(13).fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
+            }
               .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .fontSize(12).constraintSize({ minHeight: 44 })
+              .constraintSize({ minHeight: 44 }).width('100%').padding(8)
               .enabled(this.checkingIcons ? !this.cancelIconCheck : !this.mediaCacheBusy)
               .onClick((): void => {
                 if (this.checkingIcons) { this.cancelIconCheck = true; }
                 else { this.clearMediaCache(true); }
               })
           }
-          .width('100%').padding(14)
+          .width('100%').padding(14).alignItems(HorizontalAlign.Start)
           .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
           .borderRadius(12)
           .border({ width: 1, color: $r('app.color.card_stroke') })

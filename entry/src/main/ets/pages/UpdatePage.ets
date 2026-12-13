@@ -125,7 +125,7 @@ export struct UpdatePage {
           .fontSize(12).fontColor($r('app.color.text_secondary'))
       }
       if (this.vm.result.unknownVersions > 0) {
-        Text(`有 ${this.vm.result.unknownVersions} 条记录无法安全比较，未将它们认定为更新`)
+        Text($r('app.string.revision_unknown', this.vm.result.unknownVersions))
           .fontSize(12).fontColor($r('app.color.text_secondary'))
       }
       Button($r('app.string.ui_update_project_releases'), { type: ButtonType.Normal })
@@ -149,12 +149,12 @@ export struct UpdatePage {
       if (this.vm.result.release !== undefined) {
         if (this.vm.result.history.length > 1) {
           Row({ space: 10 }) {
-            Text('版本历史').fontSize(14).fontColor($r('app.color.text_primary'))
+            Text($r('app.string.revision_history')).fontSize(14).fontColor($r('app.color.text_primary'))
             Select(this.historyOptions())
               .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
               .selected(this.vm.historyIndex).value(this.releaseTag())
               .layoutWeight(1).height(44).enabled(!this.vm.busy && !this.vm.opening)
-              .accessibilityText('选择版本查看发布说明').hoverEffect(HoverEffect.Highlight)
+              .accessibilityText($r('app.string.revision_select_release')).hoverEffect(HoverEffect.Highlight)
               .onSelect((index: number): void => { this.vm.selectHistory(index); })
           }.width('100%')
         }
@@ -166,12 +166,12 @@ export struct UpdatePage {
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).enabled(!this.vm.busy && !this.vm.opening)
           .onClick(() => { this.open(false); })
-        Button('提交与文件变更', { type: ButtonType.Normal })
+        Button($r('app.string.revision_changes'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).enabled(!this.vm.busy && !this.vm.opening)
           .onClick((): void => { this.showRevisions = true; })
           .bindSheet($$this.showRevisions, this.revisionPanel(), {
-            title: { title: '版本变更' }, height: '90%', showClose: true, dragBar: true,
+            title: { title: $r('app.string.revision_changes') }, height: '90%', showClose: true, dragBar: true,
             systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
           })
         if (this.vm.historyIndex === 0 && this.vm.result.status === UpdateStatus.Newer) {

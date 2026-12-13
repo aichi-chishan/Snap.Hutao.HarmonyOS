@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "media_check_scope",
+      "value": "只清理與內建圖示內容完全相同的下載副本。"
+    },
+    {
+      "name": "media_comparing",
+      "value": "正在比較並清理重複圖片快取…"
+    },
+    {
+      "name": "media_duplicates",
+      "value": "清理重複圖片快取"
+    },
+    {
+      "name": "media_import_failed",
+      "value": "影片匯入失敗，請檢查檔案與儲存空間"
+    },
+    {
+      "name": "media_imported",
+      "value": "已匯入影片 · %d"
+    },
+    {
+      "name": "media_keep_images",
+      "value": "取消桌布資料夾選擇，資料夾中的圖片會保留。"
+    },
+    {
+      "name": "media_keep_videos",
+      "value": "停止使用這組影片。原始影片和已匯入的副本都會保留。"
+    },
+    {
+      "name": "media_play_count",
+      "value": "本機影片 · %d"
+    },
+    {
+      "name": "media_removed",
+      "value": "已清理圖片 · %d"
+    },
+    {
+      "name": "media_reset_folder",
+      "value": "清除桌布資料夾選擇"
+    },
+    {
+      "name": "media_reset_videos",
+      "value": "清空本機影片清單"
+    },
+    {
+      "name": "media_save_failed",
+      "value": "背景設定儲存失敗，請重試"
+    },
+    {
+      "name": "media_unchecked",
+      "value": "無法檢查的項目 · %d"
+    },
+    {
+      "name": "revision_added",
+      "value": "新增"
+    },
+    {
+      "name": "revision_behind",
+      "value": "目前建置早於所選版本"
+    },
+    {
+      "name": "revision_build",
+      "value": "目前建置 · %s"
+    },
+    {
+      "name": "revision_changed",
+      "value": "修改"
+    },
+    {
+      "name": "revision_changes",
+      "value": "提交與檔案變更"
+    },
+    {
+      "name": "revision_copied",
+      "value": "複製"
+    },
+    {
+      "name": "revision_count",
+      "value": "已顯示提交 · %s"
+    },
+    {
+      "name": "revision_diverged",
+      "value": "版本已分岔，僅顯示此建置獨有的提交"
+    },
+    {
+      "name": "revision_empty",
+      "value": "沒有可顯示的變更"
+    },
+    {
+      "name": "revision_files",
+      "value": "變更檔案"
+    },
+    {
+      "name": "revision_history",
+      "value": "版本歷史"
+    },
+    {
+      "name": "revision_identical",
+      "value": "兩個版本指向同一次提交"
+    },
+    {
+      "name": "revision_invalid",
+      "value": "傳回的紀錄不完整或與所選提交不符"
+    },
+    {
+      "name": "revision_limit",
+      "value": "已達預覽上限，可前往 GitHub 查看完整內容"
+    },
+    {
+      "name": "revision_load_failed",
+      "value": "無法讀取提交歷史，請重試"
+    },
+    {
+      "name": "revision_more_commits",
+      "value": "載入更多提交"
+    },
+    {
+      "name": "revision_more_files",
+      "value": "載入更多檔案"
+    },
+    {
+      "name": "revision_no_diff",
+      "value": "此檔案沒有可預覽的文字差異"
+    },
+    {
+      "name": "revision_open_failed",
+      "value": "無法開啟 GitHub"
+    },
+    {
+      "name": "revision_parent",
+      "value": "返回上一層"
+    },
+    {
+      "name": "revision_pick",
+      "value": "選擇檔案以查看差異"
+    },
+    {
+      "name": "revision_previous",
+      "value": "原始路徑 · %s"
+    },
+    {
+      "name": "revision_range_changed",
+      "value": "比較範圍已變更，請重新選擇版本"
+    },
+    {
+      "name": "revision_release",
+      "value": "發行版 · %s"
+    },
+    {
+      "name": "revision_removed",
+      "value": "刪除"
+    },
+    {
+      "name": "revision_renamed",
+      "value": "重新命名"
+    },
+    {
+      "name": "revision_select_release",
+      "value": "選擇版本以查看發行說明"
+    },
+    {
+      "name": "revision_unavailable",
+      "value": "找不到此版本或提交"
+    },
+    {
+      "name": "revision_unknown",
+      "value": "無法比較的紀錄未計入更新 · %d"
+    }
+  ]
+}
