@@ -114,3 +114,50 @@ test('changing accounts during the initial request cannot add a tracking prefere
   assert.deepEqual(state.tracked, []);
   assert.deepEqual(state.events, ['fetch']);
 });
+
+test('a deleted current cache and a same-millisecond payload replacement cannot leave stale card data',async()=>{
+  const {state,model}=harness();state.tracked=[state.uid];const published=[];
+  model.onCardsChanged=items=>published.push(items);
+  const note=resin=>({note:{refreshTime:11,currentResin:resin,rawJson:JSON.stringify({current_resin:resin})}});
+  state.record=note(12);await model.load(state.uid);
+  const version=model.cards[0].renderVersion;
+  state.record=note(12);await model.reloadFromCache(state.uid);
+  assert.equal(model.cards[0].renderVersion,version);
+  state.record=note(19);await model.reloadFromCache(state.uid);
+  assert.notEqual(model.cards[0].renderVersion,version);
+  assert.equal(published.at(-1)[0].note.currentResin,19);
+  state.record=undefined;await model.reloadFromCache(state.uid);
+  assert.equal(model.note,undefined);assert.equal(model.lastRefreshAt,0);
+  assert.equal(published.at(-1)[0].note,undefined);
+  model.invalidate();assert.equal(published.at(-1).length,0);
+});
+test('completion of a detached or superseded refresh cannot change another owner or end a newer refresh',async()=>{
+  for(const fail of [false,true]){
+    const {model,state}=harness();await model.load(state.uid);
+    let finishOld,finishNew;
+    state.wait=new Promise(resolve=>{finishOld=resolve;});
+    const old=model.refresh(state.uid);assert.equal(model.isRefreshing,true);
+    state.user={id:2};state.uid='200000002';await model.load(state.uid);
+    state.wait=new Promise(resolve=>{finishNew=resolve;});
+    const fresh=model.refresh(state.uid);assert.equal(model.isRefreshing,true);
+    state.fail=fail;finishOld();assert.equal(await old,false);
+    assert.equal(model.isRefreshing,true);assert.equal(model.message,'');assert.equal(model.note,undefined);
+    model.invalidate();state.fail=false;finishNew();assert.equal(await fresh,false);
+    assert.equal(model.isRefreshing,false);assert.equal(model.loaded,false);assert.equal(model.note,undefined);
+  }
+});
+test('track requests that finish after detach cannot change tracking preferences',async()=>{
+  const {model,state}=harness();await model.load(state.uid);let finish;
+  state.wait=new Promise(resolve=>{finish=resolve;});
+  const pending=model.trackCurrent();model.invalidate();finish();
+  assert.equal(await pending,false);assert.deepEqual(state.tracked,[]);assert.deepEqual(state.events,['fetch']);
+});
+test('card publications and foreground requests no longer use the abandoned global polling key',()=>{
+  const page=fs.readFileSync(path.resolve(__dirname,'../entry/src/main/ets/pages/DailyNotePage.ets'),'utf8');
+  const service=fs.readFileSync(path.resolve(__dirname,'../entry/src/main/ets/service/DailyNoteService.ets'),'utf8');
+  assert.doesNotMatch(page+service,/dailyNoteChallenge|NeedGeetestError|goGeetest\(/);
+  assert.match(page,/LazyForEach\(this\.cardSource/);
+  assert.match(page,/this\.vm\.invalidate\(\)/);
+  assert.match(page,/this\.cardSource\.notifyDataReload\(cards\)/);
+  assert.equal((service.match(/RiskVerifier\.tryResolveRisk\(/g)||[]).length,1);
+});

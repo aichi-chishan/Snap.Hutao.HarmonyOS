@@ -14,7 +14,7 @@ let revision = 0, transitionPending = false;
 let journal = '';
 let failInit = false;
 let registrationError = false, getCount = 0, postCount = 0, refreshCount = 0, uiCalls = 0;
-let infoResponse, signResponse, fetchHook, noteHook, renewHook;
+let infoResponse, signResponse, fetchHook, noteHook, renewHook, noteVerification;
 let silentSolved, silentChallenge, signPosts = [], signQueue = [], silentChallengeInput;
 let webhookUrl = '', allowNotifications = false;
 const budgetTimers = new Map();
@@ -82,8 +82,8 @@ const mocks = new Map([
   ['data/network/HoyolabClient', { HoyolabClient: {
     fetchSignInfo: async uid => { getCount++; signGets.push(uid); if (fetchHook) await fetchHook(uid); return infoResponse; },
     signIn: async (uid, region, cookie, extra) => { postCount++; signPosts.push(extra ?? null); if (signQueue.length > 0) return signQueue.shift(); return signResponse; },
-    fetchDailyNote: async (uid, region, cookie) => {
-      refreshCount++; noteGets.push(uid); noteRequests.push({ uid, cookie });
+    fetchDailyNote: async (uid, region, cookie, headers) => {
+      refreshCount++; noteGets.push(uid); noteRequests.push({ uid, cookie, headers:{...headers} });
       if (noteHook) await noteHook(uid, cookie);
       return infoResponse;
     },
@@ -158,7 +158,7 @@ for (const [name, value] of [
   ['service/WikiMetaService', { WikiMetaService: { avatarOf: () => undefined, nameCardPicOf: () => '' } }],
   ['data/local/FormSnapshot', { FormSnapshot: {} }],
   ['data/network/DailyNoteWebhookClient', { DailyNoteWebhookClient: { send: async (...args) => { webhookCalls.push(args); } } }],
-  ['data/network/RiskVerifier', { RiskVerifier: { tryResolveRisk() { uiCalls++; } } }],
+  ['data/network/RiskVerifier', { RiskVerifier: { tryResolveRisk() { uiCalls++;return noteVerification?.(); } } }],
   ['service/RiskVerifyService', { GeetestSilentInput: class {}, GeetestSolveResult: class { challenge=''; validate=''; }, RiskCheckInput: class {}, RiskVerifyService: { getInstance: () => ({ solveGtSilently: async input => silentSolved, checkRiskChallenge: async input => { silentChallengeInput = input; return silentChallenge; } }) } }],
   ['common/RiskUiHelper', { RiskUiHelper: { riskReplayHeaders: (challenge, validate) => validate ? { 'x-rpc-challenge': challenge, 'x-rpc-validate': validate, 'x-rpc-seccode': validate + '|jordan' } : { 'x-rpc-challenge': challenge } } }],
   ['common/HoyolabEndpoints', { HoyolabEndpoints: { signUrl: (path, region) => 'https://api-takumi.mihoyo.com/event/luna/' + path, gameRecordUrl: (path, region) => 'https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/' + path, isOverseaRegion: region => String(region).startsWith('os_') } }],
@@ -815,6 +815,18 @@ async function setup(kind = K.SIGN_IN) {
   noteHook = undefined;
   await daily.refresh(selectedUid);
   assert.equal(persisted.at(-1).id,1);assert.equal(persisted.at(-1).uid,selectedUid);
+  const requested=noteRequests.length,priorUi=uiCalls;
+  noteVerification=async()=>{infoResponse=response(0,{current_resin:75,max_resin:200,max_home_coin:2400});return 'fixture-resolution';};
+  infoResponse=response(1034);await daily.refresh(selectedUid);
+  assert.equal(uiCalls,priorUi+1);assert.equal(noteRequests.length,requested+2);
+  assert.deepEqual(noteRequests.at(-2).headers,{});
+  assert.deepEqual(noteRequests.at(-1).headers,{'x-rpc-challenge':'fixture-resolution'});
+  infoResponse=response(1034);
+  noteVerification=async()=>{selected=2;revision++;return 'late-resolution';};
+  await assert.rejects(daily.refresh(selectedUid),/已变化|切换/);
+  assert.equal(noteRequests.length,requested+3,'old verification must not retry in the next account');
+  selected=1;revision++;noteVerification=undefined;
+  infoResponse=response(0,{current_resin:75,max_resin:200,max_home_coin:2400});
   noteHook = async () => { selected = 2; revision++; };
   await daily.refreshTrackedEntry(1, selectedUid);
   assert.equal(persisted.at(-1).id, 1, 'switching accounts mid-request retains the originating cache owner');

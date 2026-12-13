@@ -13,7 +13,7 @@ import { DailyNoteRefreshSummary, NotifyFlags } from '../service/DailyNoteServic
 import { DailyNoteService } from '../service/DailyNoteService';
 import { DailyNoteReminderService } from '../service/DailyNoteReminderService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { GeetestVerifyParams } from './GeetestVerifyPage';
+import { SimpleDataSource } from '../components/SimpleDataSource';
 import { DateUtil } from '../common/DateUtil';
 import { DesktopNavigation } from '../common/DesktopNavigation';
 import { NavIcon } from '../components/NavIcon';
@@ -92,26 +92,63 @@ export struct DailyNotePage {
   /** 参变仪进度条上限：7 天秒数（对齐 Windows Maximum=604800） */
   private static readonly TRANSFORMER_MAX: number = 604800;
   private ownerTimer: number = -1;
+  private attached: boolean = false;
+  private viewer: number = 0;
+  private cardSource: SimpleDataSource<NoteCardEntry> = new SimpleDataSource<NoteCardEntry>([]);
+
+  private ownsViewer(viewer: number): boolean { return this.attached && this.viewer === viewer; }
 
   onOwnerChanged(): void {
+    if (!this.attached) { return; }
+    const viewer: number = ++this.viewer;
     this.showCardBackground = false;
+    this.showUidSettings = false;
+    this.showNoteSettings = false;
+    this.vm.invalidate();
     clearTimeout(this.ownerTimer);
-    this.ownerTimer = setTimeout((): void => { this.vm.reloadFromCache(this.currentUid); }, 0);
+    // The owner ID and UID are published separately. Wait for both notifications to settle.
+    this.ownerTimer = setTimeout((): void => {
+      if (this.ownsViewer(viewer)) { this.readCache(viewer, false); }
+    }, 0);
   }
 
-  aboutToDisappear(): void { clearTimeout(this.ownerTimer); }
+  aboutToDisappear(): void {
+    this.attached = false;
+    this.viewer++;
+    clearTimeout(this.ownerTimer);
+    this.vm.onCardsChanged = undefined;
+    this.vm.invalidate();
+  }
 
   onLocaleChanged(): void {
-    this.vm.loadTracked().catch((error: Error): void => { this.toast(error.message); });
+    if (!this.attached) { return; }
+    const viewer: number = this.viewer;
+    this.vm.loadTracked().catch((error: Error): void => {
+      if (this.ownsViewer(viewer)) { this.toast(error.message); }
+    });
   }
 
-  /** 服务层刷新成功（自动刷新定时器 / 桌面卡片手动刷新）→ 重读本地缓存，界面数值即时同步 */
   onNoteVersion(): void {
-    if (!this.isLoggedIn || this.currentUid.length === 0) {
-      return;
+    if (this.attached && this.isLoggedIn && this.currentUid.length > 0 && !this.vm.isRefreshing && !this.vm.trackedBusy) {
+      this.readCache(this.viewer, false);
     }
-    this.vm.reloadFromCache(this.currentUid).then(() => {
-    });
+  }
+
+  private async readCache(viewer: number, refreshMissing: boolean): Promise<void> {
+    const uid: string = this.currentUid;
+    try {
+      await this.vm.reloadFromCache(uid);
+      if (!this.ownsViewer(viewer) || !refreshMissing || !this.active || !this.isLoggedIn || !uid ||
+        this.currentUid !== uid || this.vm.note !== undefined || !this.vm.cards.some((entry: NoteCardEntry): boolean =>
+          entry.userId === this.ownerId && entry.uid === uid)) { return; }
+      const ok: boolean = await this.vm.refresh(uid);
+      if (!ok && this.ownsViewer(viewer)) { this.toast(this.vm.message); }
+    } catch (_) {
+      if (this.ownsViewer(viewer)) {
+        this.vm.loaded = true;
+        this.toast('无法读取便笺，请重试');
+      }
+    }
   }
 
   private async toggleSystemReminders(enabled: boolean): Promise<void> {
@@ -142,48 +179,19 @@ export struct DailyNotePage {
   }
 
   aboutToAppear(): void {
+    this.attached = true;
+    const viewer: number = ++this.viewer;
+    this.vm.onCardsChanged = (cards: NoteCardEntry[]): void => {
+      if (this.attached) { this.cardSource.notifyDataReload(cards); }
+    };
     this.vm.syncAutoRefresh();
     this.allowNotify = NotificationHelper.isEnabled();
-    this.vm.load(this.currentUid).then(() => {
-      // 无缓存且已登录 → 自动拉一次
-      if (this.isLoggedIn && this.currentUid.length > 0 && this.vm.note === undefined &&
-        this.currentEntries().some((entry: NoteCardEntry): boolean => entry.userId === this.ownerId && entry.uid === this.currentUid)) {
-        this.vm.refresh(this.currentUid).then((ok: boolean) => {
-          if (!ok) {
-            this.toast(this.vm.message);
-          }
-        });
-      }
-    });
+    this.readCache(viewer, true);
   }
 
   toast(msg: string): void {
+    if (!this.attached || !this.active || !msg) { return; }
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
-  }
-
-  /** 跳转极验人机验证页，返回后轮询 challenge 并自动重放（顶栏「验证」入口） */
-  goGeetest(): void {
-    const params: GeetestVerifyParams = {
-      gt: this.vm.geetestGt,
-      challenge: this.vm.geetestChallenge,
-    };
-    // 清掉旧的 challenge，避免误用
-    AppStorage.setOrCreate<string>('dailyNoteChallenge', '');
-    router.pushUrl({ url: 'pages/GeetestVerifyPage', params: params });
-    // 轮询：验证页完成后写入 dailyNoteChallenge 并返回，此处检测到即重放
-    const poll = setInterval(() => {
-      const challenge: string = AppStorage.get<string>('dailyNoteChallenge') ?? '';
-      if (challenge.length > 0) {
-        clearInterval(poll);
-        this.vm.refresh(this.currentUid, challenge).then((ok: boolean) => {
-          this.toast(ok ? '验证通过，已刷新' : this.vm.message);
-        });
-      }
-    }, 800);
-    // 安全上限：2 分钟内未完成则停止轮询
-    setTimeout(() => {
-      clearInterval(poll);
-    }, 120000);
   }
 
   @Builder
@@ -245,16 +253,18 @@ export struct DailyNotePage {
   }
 
   private onBarAction(slot: number): void {
+    const viewer: number = this.viewer;
     if (slot === DailyNotePage.BAR_BACKGROUND) { this.showCardBackground = true; return; }
     if (slot === DailyNotePage.BAR_REFRESH) {
       this.vm.refreshTracked().then((summary: DailyNoteRefreshSummary): void => {
+        if (!this.ownsViewer(viewer)) { return; }
         if (summary.total === 0) {
           this.toast(summary.firstError || '暂无已追踪角色，请先添加实时便笺');
         } else {
           const progress: string = `已刷新 ${summary.succeeded}/${summary.total} 个角色`;
           this.toast(summary.firstError.length > 0 ? `${progress}，${summary.firstError}` : progress);
         }
-      }).catch((error: Error): void => { this.toast(error.message); });
+      }).catch((error: Error): void => { if (this.ownsViewer(viewer)) { this.toast(error.message); } });
       return;
     }
     if (slot === DailyNotePage.BAR_VERIFY) {
@@ -267,8 +277,9 @@ export struct DailyNotePage {
     }
     if (slot === DailyNotePage.BAR_ADD) {
       this.vm.trackCurrent().then((added: boolean) => {
+        if (!this.ownsViewer(viewer)) { return; }
         this.toast(added ? (this.vm.message.length > 0 ? `已添加便笺，${this.vm.message}` : '已追踪当前 UID') : this.vm.message);
-      }).catch((error: Error): void => { this.toast(error.message); });
+      }).catch((error: Error): void => { if (this.ownsViewer(viewer)) { this.toast(error.message); } });
       return;
     }
     // 通知设置：Windows 顶栏 Flyout（自动刷新开关 + 间隔）
@@ -342,8 +353,9 @@ export struct DailyNotePage {
         .fontColor($r('app.color.app_primary_text'))
         .hoverEffect(HoverEffect.Highlight)
         .onClick(() => {
+          const viewer: number = this.viewer;
           this.vm.refresh(this.currentUid).then((ok: boolean) => {
-            this.toast(ok ? '已刷新' : this.vm.message);
+            if (this.ownsViewer(viewer)) { this.toast(ok ? '已刷新' : this.vm.message); }
           });
         })
     }
@@ -365,18 +377,6 @@ export struct DailyNotePage {
         .fontSize(13)
         .fontColor(this.vm.message.length > 0 ? $r('app.color.danger') : $r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)
-      if (this.vm.needGeetest) {
-        Button('去完成人机验证', { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-          .fontSize(14)
-          .height(44)
-          .onClick(() => {
-            this.goGeetest();
-          })
-        Text('验证完成后返回本页会自动重试拉取')
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-      }
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 32, bottom: 24 })
@@ -591,10 +591,12 @@ export struct DailyNotePage {
   }
 
   private onCardNotify(entry: NoteCardEntry): void {
+    const viewer: number = this.viewer;
     this.vm.openUidSettings(entry.userId, entry.uid).then((ready: boolean): void => {
+      if (!this.ownsViewer(viewer)) { return; }
       if (ready) { this.showUidSettings = true; }
       else { this.toast('请先刷新该角色的便笺'); }
-    });
+    }).catch((): void => { if (this.ownsViewer(viewer)) { this.toast('无法读取通知设置'); } });
   }
 
   private onCardLaunch(entry: NoteCardEntry): void {
@@ -676,13 +678,9 @@ export struct DailyNotePage {
     .alignItems(HorizontalAlign.Start)
   }
 
-  private currentEntries(): NoteCardEntry[] {
-    return this.vm.buildCardEntries();
-  }
-
   private cardKey(entry: NoteCardEntry): string {
     const rt: number = entry.note !== undefined ? entry.note.refreshTime : 0;
-    return `card_${entry.userId}_${entry.uid}_${entry.nickname}_${entry.region}_${entry.level}_` +
+    return `card_${entry.renderVersion}_${entry.userId}_${entry.uid}_${entry.nickname}_${entry.region}_${entry.level}_` +
       `${entry.isCurrent ? 1 : 0}_${entry.tracked ? 1 : 0}_${rt}_` +
       `${entry.archonProgress}_${entry.archonTotal}_${entry.archonChapterText}`;
   }
@@ -691,7 +689,7 @@ export struct DailyNotePage {
   @Builder
   noteWaterfall() {
     WaterFlow() {
-      ForEach(this.currentEntries(), (entry: NoteCardEntry) => {
+      LazyForEach(this.cardSource, (entry: NoteCardEntry) => {
         FlowItem() {
           this.noteCard(entry)
         }
@@ -969,10 +967,10 @@ export struct DailyNotePage {
             if (this.lastNoteError.length > 0) {
               this.errorBanner()
             }
-            if (!this.vm.loaded || (this.vm.isRefreshing && this.currentEntries().length === 0)) {
+            if (!this.vm.loaded || (this.vm.isRefreshing && this.vm.cards.length === 0)) {
               this.loadingBlock()
             }
-            if (this.currentEntries().length > 0) {
+            if (this.vm.cards.length > 0) {
               this.noteWaterfall()
             } else if (this.vm.loaded && !this.vm.isRefreshing) {
               Text('点顶部「添加实时便笺」把当前 UID 加入追踪')

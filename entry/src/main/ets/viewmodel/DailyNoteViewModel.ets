@@ -3,7 +3,7 @@
  * 实时便笺页状态容器：数据状态、手动刷新命令、阈值设置、自动刷新开关、上次刷新时间。
  */
 import { DailyNote, ArchonQuestChapter, DailyNoteChapterMetadata } from '../model/DailyNote';
-import { DailyNoteService, DailyNoteTrackedEntry, DailyNoteRefreshSummary, NotifyFlags, NeedGeetestError,
+import { DailyNoteService, DailyNoteTrackedEntry, DailyNoteRefreshSummary, NotifyFlags,
   KEY_NOTE_VERSION } from '../service/DailyNoteService';
 import { DailyNoteRepo, DailyNoteRecord } from '../data/repo/DailyNoteRepo';
 import { UserRepo } from '../data/repo/UserRepo';
@@ -32,6 +32,7 @@ export class NoteCardEntry {
   archonProgress: number = -1;
   archonTotal: number = 0;
   archonChapterText: string = '';
+  renderVersion: number = 0;
 }
 
 /** 兼容旧版本保存在 prefs 的魔神任务列表。 */
@@ -45,6 +46,10 @@ export class DailyNoteViewModel {
   private currentUserId: number = 0;
   private loadVersion: number = 0;
   private trackedVersion: number = 0;
+  private ownerVersion: number = 0;
+  private cardVersion: number = 0;
+  cards: NoteCardEntry[] = [];
+  onCardsChanged: ((cards: NoteCardEntry[]) => void) | undefined = undefined;
   private chapters: DailyNoteChapterMetadata[] = [];
   private settingsVersion: number = 0;
   private settingsUserId: number = 0;
@@ -65,36 +70,51 @@ export class DailyNoteViewModel {
   message: string = '';
   loaded: boolean = false;
   lastRefreshAt: number = 0;
-  /** 需要人机验证（极验）：gt/challenge 供跳转验证页 */
-  needGeetest: boolean = false;
-  geetestGt: string = '';
-  geetestChallenge: string = '';
   /** 追踪列表（对齐 Windows 多 UID 追踪：uid + 本地缓存快照） */
   trackedEntries: DailyNoteTrackedEntry[] = [];
   trackedBusy: boolean = false;
 
+  invalidate(): void {
+    this.ownerVersion++;
+    this.loadVersion++;
+    this.trackedVersion++;
+    this.settingsVersion++;
+    this.currentUserId = 0;
+    this.currentUid = '';
+    this.note = undefined;
+    this.lastRefreshAt = 0;
+    this.resinThreshold = 120;
+    this.homeThreshold = 1800;
+    this.notifyFlags = NotifyFlags.ALL;
+    this.message = '';
+    this.loaded = false;
+    this.isRefreshing = false;
+    this.trackedBusy = false;
+    this.settingsUserId = 0;
+    this.settingsUid = '';
+    this.trackedEntries = [];
+    this.cards = [];
+    this.onCardsChanged?.(this.cards);
+  }
+
   /** 从本地缓存装载 */
   async load(uid: string): Promise<void> {
-    const version: number = ++this.loadVersion;
     const user: User | undefined = UserService.getInstance().getCurrentUser();
     const userId: number = user?.id ?? 0;
-    if (this.currentUid !== uid || this.currentUserId !== userId) {
-      this.note = undefined;
-      this.lastRefreshAt = 0;
-    }
+    if (this.currentUid !== uid || this.currentUserId !== userId) { this.invalidate(); }
+    const version: number = ++this.loadVersion;
+    this.trackedVersion++;
     this.currentUid = uid;
     this.currentUserId = userId;
     if (user !== undefined && uid.length > 0) {
       const rec: DailyNoteRecord | undefined = await DailyNoteRepo.get(user.id, uid);
       if (version !== this.loadVersion || UserService.getInstance().getCurrentUser()?.id !== userId) { return; }
-      if (rec !== undefined) {
-        this.note = rec.note;
-        this.resinThreshold = rec.resinNotifyThreshold;
-        this.homeThreshold = rec.homeCoinNotifyThreshold;
-        this.notifyFlags = rec.notifyFlags;
-        this.lastRefreshAt = rec.note.refreshTime;
-        this.attachArchonFromPrefs(user.id, uid, rec.note);
-      }
+      if (rec !== undefined) { this.attachArchonFromPrefs(user.id, uid, rec.note); }
+      this.note = rec?.note;
+      this.resinThreshold = rec?.resinNotifyThreshold ?? 120;
+      this.homeThreshold = rec?.homeCoinNotifyThreshold ?? 1800;
+      this.notifyFlags = rec?.notifyFlags ?? NotifyFlags.ALL;
+      this.lastRefreshAt = rec?.note.refreshTime ?? 0;
     }
     this.isAutoRunning = DailyNoteService.getInstance().isTimerRunning();
     await this.loadTracked();
@@ -118,6 +138,7 @@ export class DailyNoteViewModel {
     const version: number = ++this.trackedVersion;
     const locale: string = LocalizedGameDataService.current();
     const entries: DailyNoteTrackedEntry[] = await DailyNoteService.getInstance().trackedEntries();
+    if (version !== this.trackedVersion || locale !== LocalizedGameDataService.current()) { return; }
     let chapters: DailyNoteChapterMetadata[] = [];
     try {
       chapters = DailyNoteChapterMetadata.fromJson(await LocalizedGameDataService.readJson('Chapter.json', locale));
@@ -130,6 +151,24 @@ export class DailyNoteViewModel {
     }
     this.chapters = chapters;
     this.trackedEntries = entries;
+    this.publishCards();
+  }
+
+  private publishCards(): void {
+    const previous: Map<string, NoteCardEntry> = new Map<string, NoteCardEntry>();
+    for (const entry of this.cards) { previous.set(`${entry.userId}:${entry.uid}`, entry); }
+    const next: NoteCardEntry[] = this.buildCardEntries();
+    let revision: number = this.cardVersion;
+    for (const row of next) {
+      const old: NoteCardEntry | undefined = previous.get(`${row.userId}:${row.uid}`);
+      const same: boolean = old !== undefined && (old.note === row.note ||
+        (old.note !== undefined && row.note !== undefined && row.note.rawJson.length > 0 &&
+          old.note.refreshTime === row.note.refreshTime && old.note.rawJson === row.note.rawJson));
+      row.renderVersion = same && old !== undefined ? old.renderVersion : ++revision;
+    }
+    this.cardVersion = revision;
+    this.cards = next;
+    this.onCardsChanged?.(next);
   }
 
   /** 追踪当前 UID（已存在则跳过） */
@@ -141,6 +180,7 @@ export class DailyNoteViewModel {
       this.message = '请先绑定 UID';
       return false;
     }
+    const owner: number = this.ownerVersion;
     const uids: string[] = PreferencesStore.getTrackedUids(user.id);
     if (uids.includes(uid)) {
       this.message = '当前 UID 已在追踪列表';
@@ -149,6 +189,7 @@ export class DailyNoteViewModel {
     this.message = '';
     // Windows 添加便笺时先请求当前数据；请求失败仍保留追踪条目供后续刷新。
     await this.refresh(uid);
+    if (owner !== this.ownerVersion) { return false; }
     if (UserService.getInstance().getCurrentUser() !== user || PreferencesStore.getCurrentUid() !== uid) {
       this.message = '当前账号或角色已切换';
       return false;
@@ -185,12 +226,14 @@ export class DailyNoteViewModel {
       return result;
     }
     this.trackedBusy = true;
+    const owner: number = this.ownerVersion;
     try {
-      const result: DailyNoteRefreshSummary = await DailyNoteService.getInstance().refreshTrackedList();
-      await this.load(PreferencesStore.getCurrentUid());
+      const result: DailyNoteRefreshSummary = await DailyNoteService.getInstance().refreshTrackedList(true, 0,
+        (): boolean => owner === this.ownerVersion);
+      if (owner === this.ownerVersion) { await this.load(PreferencesStore.getCurrentUid()); }
       return result;
     } finally {
-      this.trackedBusy = false;
+      if (owner === this.ownerVersion) { this.trackedBusy = false; }
     }
   }
 
@@ -339,40 +382,30 @@ export class DailyNoteViewModel {
     await this.saveUidSettings();
   }
 
-  /** 手动刷新（可携带风控验证后 challenge 重放） */
-  async refresh(uid: string, challenge?: string): Promise<boolean> {
-    if (this.isRefreshing) {
-      return false;
-    }
-    this.currentUid = uid;
-    this.isRefreshing = true;
-    this.needGeetest = false;
+  /** The service owns all interactive verification and scoped retries. */
+  async refresh(uid: string): Promise<boolean> {
+    if (this.isRefreshing || !uid || uid !== this.currentUid) { return false; }
+    const owner: number = this.ownerVersion;
     const user: User | undefined = UserService.getInstance().getCurrentUser();
+    if (user === undefined || user.id !== this.currentUserId || PreferencesStore.getCurrentUid() !== uid) { return false; }
+    const current = (): boolean => owner === this.ownerVersion && this.currentUid === uid &&
+      user === UserService.getInstance().getCurrentUser() && PreferencesStore.getCurrentUid() === uid;
+    this.isRefreshing = true;
+    this.message = '';
     try {
-      const note: DailyNote = await DailyNoteService.getInstance().refresh(uid, challenge);
-      if (user === undefined || UserService.getInstance().getCurrentUser() !== user || PreferencesStore.getCurrentUid() !== uid) {
-        return false;
-      }
+      const note: DailyNote = await DailyNoteService.getInstance().refresh(uid);
+      if (!current()) { return false; }
       this.note = note;
-      this.lastRefreshAt = Date.now();
-      // 重新读阈值（可能被服务端缓存后新增行）
+      this.lastRefreshAt = note.refreshTime;
       await this.load(uid);
-      return true;
+      return current();
     } catch (e) {
-      const err: Error = e as Error;
-      if (err.name === 'NeedGeetestError') {
-        const need: NeedGeetestError = err as NeedGeetestError;
-        this.needGeetest = true;
-        this.geetestGt = need.gt;
-        this.geetestChallenge = need.challenge;
-        this.message = '当前账号触发风控，需要完成人机验证';
-      } else {
-        this.message = err.message;
-      }
-      Logger.warn(TAG, `refresh fail ${this.message}`);
+      if (!current()) { return false; }
+      this.message = (e as Error).message;
+      Logger.warn(TAG, 'daily note refresh failed');
       return false;
     } finally {
-      this.isRefreshing = false;
+      if (owner === this.ownerVersion) { this.isRefreshing = false; }
     }
   }
 

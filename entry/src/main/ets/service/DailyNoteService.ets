@@ -31,19 +31,6 @@ export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 
 const TAG: string = 'DailyNoteService';
 
-/** 需要人机验证（极验）的错误：携带 gt/challenge 供跳转验证页 */
-export class NeedGeetestError extends Error {
-  gt: string = '';
-  challenge: string = '';
-
-  constructor(gt: string, challenge: string) {
-    super('风控拦截：需要人机验证');
-    this.name = 'NeedGeetestError';
-    this.gt = gt;
-    this.challenge = challenge;
-  }
-}
-
 /** 通知 ID 常量（固定，跨账号复用） */
 export class NotifyIds {
   static readonly RESIN: number = 10001;
@@ -152,10 +139,8 @@ export class DailyNoteService {
     PreferencesStore.setString(DailyNoteService.WEBHOOK_KEY, target);
   }
 
-  /** 手动/自动刷新便笺（重入保护：同一时刻仅一次在途请求）。
-   * @param challenge 可选：极验通过后从 verifyVerification 换得的 challenge（重放头）
-   */
-  async refresh(uid: string, challenge?: string, interactive: boolean = true): Promise<DailyNote> {
+  /** User-requested refresh. Interactive verification and its single retry stay in this service. */
+  async refresh(uid: string): Promise<DailyNote> {
     if (this.refreshInFlight !== undefined) {
       throw new Error('正在刷新中，请稍候');
     }
@@ -168,7 +153,7 @@ export class DailyNoteService {
       UserService.getInstance().sessionRevision());
     return this.runRefresh<DailyNote>(async (): Promise<DailyNote> => {
       if (!await owner.isActive()) { throw new Error('当前角色已切换'); }
-      return this.doRefresh(uid, challenge, interactive, user, owner);
+      return this.doRefresh(uid, true, user, owner);
     });
   }
 
@@ -279,9 +264,9 @@ export class DailyNoteService {
     const selected: User | undefined = UserService.getInstance().getCurrentUser();
     if (selected !== undefined && selected.id === user.id &&
       BackgroundTaskPolicy.identity(selected) === BackgroundTaskPolicy.identity(user) && PreferencesStore.getCurrentUid() === uid) {
-      return this.doRefresh(uid, undefined, allowInteractive, selected, guard);
+      return this.doRefresh(uid, allowInteractive, selected, guard);
     }
-    return this.doRefresh(uid, undefined, false, user, guard);
+    return this.doRefresh(uid, false, user, guard);
   }
 
   private async assertTrackedActive(guard?: BackgroundTaskGuard): Promise<void> {
@@ -289,11 +274,10 @@ export class DailyNoteService {
   }
 
   /** 实际刷新流程：网络拉取 → 落库 → 广播版本戳 → 卡片快照 → 阈值通知 */
-  private async doRefresh(uid: string, challenge?: string, interactive: boolean = true, account?: User,
-    guard?: BackgroundTaskGuard): Promise<DailyNote> {
+  private async doRefresh(uid: string, interactive: boolean, user: User,
+    guard: BackgroundTaskGuard): Promise<DailyNote> {
     const revision: number = UserService.getInstance().sessionRevision();
-    const user: User | undefined = account ?? UserService.getInstance().getCurrentUser();
-    if (user === undefined || !user.hasCookie()) {
+    if (!user.hasCookie()) {
       throw new Error('请先登录');
     }
     const presentation: ForegroundNotePresentationGuard = new ForegroundNotePresentationGuard(user, uid, revision, guard);
@@ -312,16 +296,11 @@ export class DailyNoteService {
     await DailyNoteService.delay(600 + Math.floor(Math.random() * 600));
     await this.assertTrackedActive(guard);
 
-    // 重放头（风控验证后）
     const extra: Record<string, string> = {};
-    if (challenge !== undefined && challenge.length > 0) {
-      extra['x-rpc-challenge'] = challenge;
-    }
-
     // 拉取
     let resp: ApiResponse = await HoyolabClient.fetchDailyNote(uid, region, cookie, extra);
     if (resp.isRiskControl()) {
-      if (!interactive || HoyolabEndpoints.isOverseaRegion(region) || (guard !== undefined && !await presentation.isActive())) {
+      if (!interactive || HoyolabEndpoints.isOverseaRegion(region) || !await presentation.isActive()) {
         throw new Error('请打开应用完成人机验证');
       }
       // 1034：自动弹统一验证窗，成功后带 challenge 服务内重放一次
@@ -331,12 +310,12 @@ export class DailyNoteService {
       }
       await this.assertTrackedActive(guard);
       extra['x-rpc-challenge'] = replayChallenge;
-      if (guard !== undefined && !await presentation.isActive()) { throw new Error('当前角色已切换'); }
+      if (!await presentation.isActive()) { throw new Error('当前角色已切换'); }
       resp = await HoyolabClient.fetchDailyNote(uid, region, cookie, extra);
     }
     // Cookie 鉴权失效（-100/10001）：强制换新凭证后重试一次（对齐 Windows CookieToken 刷新）
     if (!resp.success && UserService.isCookieAuthError(resp)) {
-      if (!interactive || (guard !== undefined && !await presentation.isActive())) { throw new Error('请打开应用重新登录'); }
+      if (!interactive || !await presentation.isActive()) { throw new Error('请打开应用重新登录'); }
       resp = await UserService.retryWithRefreshedCookie(user, async (): Promise<ApiResponse> => {
         await this.assertTrackedActive(guard);
         const retryExtra: Record<string, string> = {};
@@ -357,7 +336,7 @@ export class DailyNoteService {
     note.refreshTime = Date.now();
     const prev: DailyNoteRecord | undefined = await DailyNoteRepo.get(user.id, uid);
     await this.assertTrackedActive(guard);
-    await DailyNoteRepo.upsert(user.id, uid, note, guard === undefined ? undefined : (): Promise<boolean> => guard.isActive());
+    await DailyNoteRepo.upsert(user.id, uid, note, (): Promise<boolean> => guard.isActive());
     await this.assertTrackedActive(guard);
 
     // 广播：本地缓存已更新（服务层自动刷新 / 桌面卡片刷新 / 页面手动刷新都会走到这里），
@@ -365,31 +344,15 @@ export class DailyNoteService {
     DailyNoteService.bumpVersion();
     DailyNoteService.clearError();
 
-    // 验证通过后清掉暂存的 challenge
-    if (challenge !== undefined && challenge.length > 0) {
-      AppStorage.setOrCreate<string>('dailyNoteChallenge', '');
-    }
-
-    // 写卡片快照 + 主动更新全部桌面卡片（多账号：已追踪条目与当前选中条目均 upsert，发布期逐条校验；
-    // 当前账号条目用 presentation 会话守卫，其余条目用来源 guard（TrackedNoteOwnerGuard 本身已含归属/追踪校验））
-    const isTrackedEntryFg: boolean = PreferencesStore.getTrackedUids(user.id).includes(uid);
-    const currentSelectedFg: User | undefined = UserService.getInstance().getCurrentUser();
-    const isSelectedEntryFg: boolean = currentSelectedFg !== undefined && currentSelectedFg.id === user.id &&
-      PreferencesStore.getCurrentUid() === uid;
-    if (isTrackedEntryFg || isSelectedEntryFg) {
-      const currentUser: User | undefined = UserService.getInstance().getCurrentUser();
-      const isCurrentEntry: boolean = currentUser !== undefined && currentUser.id === user.id &&
-        PreferencesStore.getCurrentUid() === uid && guard === undefined;
-      await this.updateCardSnapshot(note, user.displayName, user.id, uid,
-        isCurrentEntry ? presentation : (guard ?? presentation));
-    }
+    // Foreground work follows its presenting session. A tracked background role follows its own binding.
+    await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard);
 
     await this.evalAndNotify(user.id, uid, note, prev, guard);
     await this.assertTrackedActive(guard);
     try {
       await DailyNoteReminderService.sync(user.id, uid, note, prev);
     } catch (e) {
-      if (guard === undefined || await guard.isActive()) {
+      if (await guard.isActive()) {
         AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, (e as Error).message);
         Logger.warn(TAG, `agent reminder failed: ${(e as Error).message}`);
       }
