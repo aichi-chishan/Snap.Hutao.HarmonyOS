@@ -6,7 +6,7 @@
  */
 import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../common/AppContext';
-import { AchievementMerge, AchievementRepo } from '../data/repo/AchievementRepo';
+import { AchievementRepo } from '../data/repo/AchievementRepo';
 import { WikiMetaService } from './WikiMetaService';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import {
@@ -16,6 +16,7 @@ import {
   AchievementRecord,
   AchievementStats,
   CategoryStats,
+  UiafChanges,
   UiafCodec,
   UiafImportStrategy,
 } from '../model/AchievementData';
@@ -26,13 +27,7 @@ import { AppConstants } from '../common/Constants';
 const TAG: string = 'AchievementService';
 
 /** UIAF 导入结果 */
-export class UiafImportResult {
-  fileCount: number = 0;
-  mergedDone: number = 0;
-  mergedTotal: number = 0;
-  added: number = 0;
-  updated: number = 0;
-  removed: number = 0;
+export class UiafImportResult extends UiafChanges {
   ok: boolean = false;
   message: string = '';
 }
@@ -470,25 +465,17 @@ export class AchievementService {
       result.message = '请先选择成就档案';
       return result;
     }
-    const merged: AchievementMerge = await AchievementRepo.importRecords(archiveId, incoming, strategy, expected);
-    const existing: Map<number, AchievementRecord> = merged.existing;
-    const records: AchievementRecord[] = merged.records;
-    AchievementService.publishDataChange();
+    return AchievementService.commitUiaf(archiveId, incoming, strategy, expected);
+  }
+
+  static async commitUiaf(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
+    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>): Promise<UiafImportResult> {
+    const existing: Map<number, AchievementRecord> =
+      await AchievementRepo.importRecords(archiveId, incoming, strategy, expected, reviewed);
+    const result: UiafImportResult = new UiafImportResult();
+    result.describe(existing, incoming, strategy);
+    if (result.added > 0 || result.updated > 0 || result.removed > 0) { AchievementService.publishDataChange(); }
     result.ok = true;
-    result.fileCount = incoming.length;
-    result.mergedTotal = records.length;
-    result.mergedDone = records.filter((record: AchievementRecord) => AchievementRecord.isDone(record)).length;
-    // 摘要对齐 Windows ServiceAchievementImportSummary：新增/更新/移除
-    const kept: Set<number> = new Set<number>();
-    for (const record of records) { kept.add(record.achId); }
-    existing.forEach((prev: AchievementRecord): void => {
-      if (!kept.has(prev.achId)) { result.removed++; }
-    });
-    for (const record of records) {
-      const prev: AchievementRecord | undefined = existing.get(record.achId);
-      if (prev === undefined) { result.added++; }
-      else if (prev.current !== record.current || prev.status !== record.status || prev.timestamp !== record.timestamp) { result.updated++; }
-    }
     result.message = `当前存档已完成 ${result.mergedDone} 项成就。导入记录：新增 ${result.added}，更新 ${result.updated}，移除 ${result.removed}`;
     Logger.info(TAG, `import uiaf: file=${result.fileCount} total=${result.mergedTotal} done=${result.mergedDone} add=${result.added} upd=${result.updated} del=${result.removed}`);
     return result;

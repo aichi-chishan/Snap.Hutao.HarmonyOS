@@ -190,7 +190,7 @@ test('tracked-note projection reads 100 roles in one query, preserving distinct 
 
 function strictModelTypes() {
   const virtualRoot='/backup-model-types', files=new Map();
-  for(const name of ['BackupSnapshot','LegacyBackup','CharacterArchive','BackpackData','BackpackScore','ReliquaryAffixReference','UIIFCodec']) {
+  for(const name of ['BackupSnapshot','LegacyBackup','CharacterArchive','BackpackData','BackpackScore','ReliquaryAffixReference','UIIFCodec','InterchangeJson']) {
     files.set(`${virtualRoot}/${name}.ts`,fs.readFileSync(path.join(root,'model',name+'.ets'),'utf8'));
   }
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,skipLibCheck:true};

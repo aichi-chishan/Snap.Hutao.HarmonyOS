@@ -1,3 +1,5 @@
+import { InterchangeJson } from './InterchangeJson';
+
 /**
  * AchievementData.ets
  * 成就系统数据模型（对齐 Windows 版成就页 + UIAF v1.1 互通格式）。
@@ -92,14 +94,57 @@ export class UiafExportRoot {
   list: UiafItem[] = [];
 }
 
+/** Counts only. Neither the archive snapshot nor imported records cross the confirmation dialog. */
+export class UiafChanges {
+  fileCount: number = 0;
+  mergedDone: number = 0;
+  mergedTotal: number = 0;
+  added: number = 0;
+  updated: number = 0;
+  removed: number = 0;
+  regressed: number = 0;
+
+  static equal(a: AchievementRecord | undefined, b: AchievementRecord | undefined): boolean {
+    if (a === undefined || b === undefined) { return a === b; }
+    return a.achId === b.achId && a.current === b.current && a.timestamp === b.timestamp && a.status === b.status;
+  }
+
+  describe(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[], strategy: UiafImportStrategy): void {
+    this.fileCount = incoming.length;
+    this.added = 0;
+    this.updated = 0;
+    this.removed = 0;
+    this.regressed = 0;
+    this.mergedDone = 0;
+    existing.forEach((row: AchievementRecord): void => {
+      if (AchievementRecord.isDone(row)) { this.mergedDone++; }
+    });
+    let completedInFile: number = 0;
+    for (const next of incoming) {
+      const old: AchievementRecord | undefined = existing.get(next.achId);
+      const done: boolean = AchievementRecord.isDone(next);
+      if (done) { completedInFile++; }
+      if (old === undefined) {
+        this.added++;
+        if (done) { this.mergedDone++; }
+      } else if (strategy !== UiafImportStrategy.Lazy && !UiafChanges.equal(old, next)) {
+        this.updated++;
+        const prior: boolean = AchievementRecord.isDone(old);
+        if (prior && !done) { this.regressed++; this.mergedDone--; }
+        else if (!prior && done) { this.mergedDone++; }
+      }
+    }
+    if (strategy === UiafImportStrategy.Overwrite) {
+      this.removed = existing.size + this.added - incoming.length;
+      this.mergedDone = completedInFile;
+    }
+    this.mergedTotal = existing.size + this.added - this.removed;
+  }
+}
+
 /** 无平台依赖的 UIAF 编解码，完整验证后才允许写入数据库。 */
 export class UiafCodec {
-  private static object(value: Object, label: string): Record<string, Object> {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      throw new Error(`${label} 必须是对象`);
-    }
-    return value as Record<string, Object>;
-  }
+  static readonly MAX_BYTES: number = 32 * 1024 * 1024;
 
   private static integer(value: Object, label: string, min: number, max: number, allowString: boolean = false): number {
     const numeric: Object = allowString && typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
@@ -109,44 +154,72 @@ export class UiafCodec {
     return numeric;
   }
 
-  static parse(text: string, archiveId: number): AchievementRecord[] {
-    const root: Record<string, Object> = UiafCodec.object(JSON.parse(text) as Object, 'UIAF');
-    const info: Record<string, Object> = UiafCodec.object(root['info'], 'info');
-    if (info['uiaf_version'] !== 'v1.1') {
-      throw new Error('仅支持 UIAF v1.1，请先转换文件版本');
+  private static field(raw: string | undefined, label: string, min: number, max: number,
+    allowString: boolean = true): number {
+    if (raw !== undefined) {
+      if (/^-?\d+$/.test(raw)) { return UiafCodec.integer(Number(raw), label, min, max); }
+      if (allowString && raw.startsWith('"')) {
+        return UiafCodec.integer(JSON.parse(raw) as Object, label, min, max, true);
+      }
     }
+    throw new Error(`${label} 必须是整数`);
+  }
+
+  static parse(text: string, archiveId: number, check?: () => void): AchievementRecord[] {
+    if (!text || text.length > UiafCodec.MAX_BYTES || InterchangeJson.byteLength(text) > UiafCodec.MAX_BYTES) {
+      throw new Error('UIAF 文件为空或超过 32 MiB');
+    }
+    check?.();
+    try { JSON.parse(text); } catch (_) { throw new Error('UIAF JSON 语法无效'); }
+    // Reject duplicate list, ID and progress fields before any destructive action is presented.
+    const root: Map<string, string> = InterchangeJson.fields(text);
+    const info: Map<string, string> = InterchangeJson.fields(root.get('info') ?? '');
+    const version: string = info.get('uiaf_version') ?? '';
+    if (!version || JSON.parse(version) !== 'v1.1') { throw new Error('仅支持 UIAF v1.1，请先转换文件版本'); }
     for (const key of ['export_app', 'export_app_version']) {
-      const value: Object = info[key];
-      if (value !== undefined && value !== null && typeof value !== 'string') {
+      const value: string | undefined = info.get(key);
+      if (value !== undefined && value !== 'null' && !value.startsWith('"')) {
         throw new Error(`info.${key} 必须是字符串`);
       }
     }
-    if (info['export_timestamp'] !== undefined && info['export_timestamp'] !== null) {
-      UiafCodec.integer(info['export_timestamp'], 'info.export_timestamp', -62135596800, 253402300799, true);
+    const exported: string | undefined = info.get('export_timestamp');
+    if (exported !== undefined && exported !== 'null') {
+      UiafCodec.field(exported, 'info.export_timestamp', -62135596800, 253402300799);
     }
-    if (!Array.isArray(root['list'])) {
-      throw new Error('list 必须是数组');
-    }
-    const rawList: Object[] = root['list'] as Object[];
     const records: AchievementRecord[] = [];
     const ids: Set<number> = new Set<number>();
-    for (let i: number = 0; i < rawList.length; i++) {
+    InterchangeJson.forEachElement(root.get('list') ?? '', (raw: string, i: number): void => {
+      if (i % 256 === 0) { check?.(); }
       const label: string = `list[${i}]`;
-      const item: Record<string, Object> = UiafCodec.object(rawList[i], label);
+      const item: Map<string, string> = InterchangeJson.fields(raw);
       const record: AchievementRecord = new AchievementRecord();
       record.archiveId = archiveId;
-      record.achId = UiafCodec.integer(item['id'], `${label}.id`, 1, 4294967295, true);
-      record.current = UiafCodec.integer(item['current'], `${label}.current`, 0, 4294967295, true);
-      record.status = UiafCodec.integer(item['status'], `${label}.status`, -1, 3);
-      // 保留秒级值及未知时间哨兵；毫秒时间不再猜测性转换，避免改写原始数据。
-      record.timestamp = UiafCodec.integer(item['timestamp'], `${label}.timestamp`, -62135596800, 253402300799, true);
-      if (ids.has(record.achId)) {
-        throw new Error(`文件包含重复成就 ID：${record.achId}`);
-      }
+      record.achId = UiafCodec.field(item.get('id'), `${label}.id`, 1, 4294967295);
+      record.current = UiafCodec.field(item.get('current'), `${label}.current`, 0, 4294967295);
+      record.status = UiafCodec.field(item.get('status'), `${label}.status`, -1, 3, false);
+      record.timestamp = UiafCodec.field(item.get('timestamp'), `${label}.timestamp`, -62135596800, 253402300799);
+      if (ids.has(record.achId)) { throw new Error(`文件包含重复成就 ID：${record.achId}`); }
       ids.add(record.achId);
       records.push(record);
-    }
+    });
+    check?.();
     return records;
+  }
+
+  static validateRecords(archiveId: number, records: AchievementRecord[], strategy: UiafImportStrategy): void {
+    if (!Number.isSafeInteger(archiveId) || archiveId <= 0 ||
+      ![UiafImportStrategy.Lazy, UiafImportStrategy.Aggressive, UiafImportStrategy.Overwrite].includes(strategy)) {
+      throw new Error('成就目标或导入策略无效');
+    }
+    const seen: Set<number> = new Set<number>();
+    for (const record of records) {
+      if (record.archiveId !== archiveId || seen.has(record.achId)) { throw new Error('成就记录重复或归属无效'); }
+      UiafCodec.integer(record.achId, 'id', 1, 4294967295);
+      UiafCodec.integer(record.current, 'current', 0, 4294967295);
+      UiafCodec.integer(record.status, 'status', -1, 3);
+      UiafCodec.integer(record.timestamp, 'timestamp', -62135596800, 253402300799);
+      seen.add(record.achId);
+    }
   }
 
   static merge(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[],

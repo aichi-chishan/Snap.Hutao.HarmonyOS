@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Completati dopo l’importazione"
+    },
+    {
+      "name": "ach_file",
+      "value": "Voci nel file"
+    },
+    {
+      "name": "ach_new",
+      "value": "Aggiunti"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Anteprima sostituzione archivio"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Anteprima unione obiettivi"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Da completati a incompleti"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Rimossi"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Sostituisci archivio"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Sostituisce l’intero archivio. Le voci assenti dal file verranno rimosse."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Aggiorna gli ID corrispondenti e mantieni le altre voci."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Aggiornati"
+    }
+  ]
+}

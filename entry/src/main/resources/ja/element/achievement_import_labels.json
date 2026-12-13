@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "インポート後の達成数"
+    },
+    {
+      "name": "ach_file",
+      "value": "ファイル内の記録"
+    },
+    {
+      "name": "ach_new",
+      "value": "追加"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "アーカイブの上書きを確認"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "アチーブメントの統合を確認"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "達成済みから未達成へ"
+    },
+    {
+      "name": "ach_removed",
+      "value": "削除"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "上書き"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "アーカイブ全体を上書きし、ファイルにない記録を削除します。"
+    },
+    {
+      "name": "ach_update_info",
+      "value": "同じ ID の記録を更新し、他の記録は保持します。"
+    },
+    {
+      "name": "ach_updates",
+      "value": "更新"
+    }
+  ]
+}

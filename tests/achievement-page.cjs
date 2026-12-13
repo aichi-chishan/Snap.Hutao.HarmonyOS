@@ -11,10 +11,27 @@ function harness(){
     calls:[],toasts:[],dialogs:[],opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
     input:'',clipboard:'',choice:1,readCount:0};
   const modules=new Map();
-  const modelResult=ts.transpileModule(fs.readFileSync(path.join(root,'model/AchievementData.ets'),'utf8'),{
-    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
-  assert.equal(modelResult.diagnostics.length,0);const modelModule={exports:{}};
-  vm.runInNewContext(modelResult.outputText,{module:modelModule,exports:modelModule.exports});const model=modelModule.exports;
+  const pool={Task:class{
+    constructor(run,...args){this.run=run;this.args=args;}
+    static isCanceled(){return false;}
+  },async execute(task){
+    state.workerCalls=(state.workerCalls||0)+1;
+    if(state.workerGate)await state.workerGate.promise;
+    return state.workerOutput??task.run(...task.args);
+  },cancel(){state.cancelled=(state.cancelled||0)+1;}};
+  const logicModule=file=>{
+    if(modules.has(file))return modules.get(file);
+    const raw=fs.readFileSync(path.join(root,file+'.ets'),'utf8').replace(/^@Concurrent\s*$/gm,'');
+    const compiled=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+    assert.equal(compiled.diagnostics.length,0,file);const exports={};
+    vm.runInNewContext(compiled.outputText,{exports,Float64Array,ArrayBuffer,setTimeout,clearTimeout,Error,require:id=>{
+      if(id==='@kit.ArkTS')return {taskpool:pool};
+      if(id.endsWith('/AchievementService'))return {AchievementService:service};
+      assert.ok(id.startsWith('.'));return logicModule(path.posix.normalize(path.posix.join(path.posix.dirname(file),id)));
+    }});
+    modules.set(file,exports);return exports;
+  };
+  const model=logicModule('model/AchievementData');
   const service={
     async getArchives(){const snapshot=state.archives.map(archive=>({...archive}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
     async getRecords(id){state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
@@ -23,7 +40,13 @@ function harness(){
     async createArchive(name){state.calls.push(['create',name]);if(state.archives.some(archive=>archive.name===name))throw Error('已存在同名档案');const id=Math.max(0,...state.archives.map(archive=>archive.id))+1;state.archives.push({id,name,isSelected:false});await service.selectArchive(id);},
     async deleteArchive(id){state.calls.push(['delete',id]);state.archives=state.archives.filter(archive=>archive.id!==id);state.records.delete(id);if(state.archives.length)state.archives[0].isSelected=true;},
     async setCompleted(id,achId,done){state.calls.push(['complete',id,achId,done]);if(state.completionGate)await state.completionGate.promise;const records=new Map(state.records.get(id)??[]);const record=new model.AchievementRecord();Object.assign(record,{archiveId:id,achId,status:done?3:1,timestamp:done?1700000100:0});records.set(achId,record);state.records.set(id,records);},
-    async importUiaf(id,text,strategy){state.calls.push(['import',id,strategy,state.closes]);try{const incoming=model.UiafCodec.parse(text,id);const records=model.UiafCodec.merge(state.records.get(id)??new Map(),incoming,strategy);state.records.set(id,new Map(records.map(record=>[record.achId,record])));return {ok:true,message:'导入完成'};}catch(error){return {ok:false,message:error.message};}},
+    async commitUiaf(id,incoming,strategy,archive,reviewed){
+      assert.equal(archive.id,id);if(strategy!==0)assert.ok(reviewed);
+      state.calls.push(['import',id,strategy,state.closes]);
+      const rows=model.UiafCodec.merge(state.records.get(id)??new Map(),incoming,strategy);
+      state.records.set(id,new Map(rows.map(record=>[record.achId,record])));
+      return {ok:true,message:'导入完成'};
+    },
     async exportUiaf(id){state.calls.push(['export',id]);return state.exportText??model.UiafCodec.export([...(state.records.get(id)??new Map()).values()],'page-host',1700000000);},
   };
   const picker={DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
@@ -42,11 +65,12 @@ function harness(){
   const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{
-    State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:id=>id,Error,Date,
+    State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:id=>({id}),Error,Date,
     setTimeout(fn){const id=++state.timerId;state.timers.set(id,fn);return id;},clearTimeout(id){state.timers.delete(id);},
     ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},
   })(id=>{
     if(id.endsWith('/AchievementData'))return model;
+    if(id.endsWith('/AchievementImportViewModel'))return logicModule('viewmodel/AchievementImportViewModel');
     if(id.endsWith('/AchievementService'))return {AchievementService:service};
     if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}}};
     if(id.endsWith('/UiSurface'))return {UiSurface:{dialogMaterial:()=>undefined}};
@@ -56,7 +80,7 @@ function harness(){
     throw Error('Unexpected runtime dependency '+id);
   },module,module.exports);
   const page=new module.exports.AchievementPage();page.attached=true;
-  page.getUIContext=()=>({getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
+  page.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
   const entry=(id,name,desc,ver,order,daily=false)=>Object.assign(new model.AchievementEntry(),{id,name,canonicalName:name,desc,ver,order,reward:5,isDailyQuest:daily});
   state.groups=[Object.assign(new model.AchievementCategory(),{id:1,name:'第一类',entries:[entry(101,'动物园大亨','捕捉30只动物','1.0',1),entry(102,'动物园大亨','捕捉300只动物','1.0',2)]}),
     Object.assign(new model.AchievementCategory(),{id:2,name:'第二类',entries:[entry(201,'「你好，朋友！」','完成每日委托','2.0',3,true),entry(202,'Adventure','Visit Mondstadt','3.3',4)]}),
@@ -124,12 +148,45 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       await page.importUiaf();assert.equal(state.closes,1);assert.equal(state.records.get(11).get(101).status,strategy===0?3:1);
       assert.equal(state.records.get(11).has(301),strategy!==2);assert.equal(state.records.get(11).get(999).current,4);
       assert.deepEqual(state.calls.find(call=>call[0]==='import'),['import',11,strategy,1]);
-      assert.equal(state.dialogs.length,strategy===2?1:0);assert.equal(page.busy,false);
+      assert.equal(state.dialogs.length,strategy===0?0:1);assert.equal(page.busy,false);
+      if(strategy!==0){
+        const text=state.dialogs[0].message;
+        for(const pair of ['ach_file · 2','ach_new · 1','ach_updates · 1','ach_regressed · 1',
+          'ach_removed · '+(strategy===2?2:0),'ach_done_after · '+(strategy===2?'1/2':'2/4')])assert.ok(text.includes(pair),pair);
+      }
       state.clipboard=uiaf([{id:102,current:300,status:3,timestamp:1700000002}]);page.importStrategy=1;await page.importUiafFromClipboard();
       assert.equal(state.records.get(11).get(102).status,3);assert.equal(page.stats.done,3-strategy);
     }
     const {page,state}=harness();await page.reload();page.importStrategy=2;state.choice=0;state.input=uiaf([]);
     await page.importUiaf();assert.equal(state.calls.filter(call=>call[0]==='import').length,0);assert.equal(state.records.get(11).size,3);
+  });
+  await test('invalid files and an interrupted worker cannot open destructive confirmation or commit',async()=>{
+    for(const fault of ['duplicate','fraction','partial','bad-value','leave','change-strategy']){
+      const {page,state}=harness();await page.reload();page.importStrategy=2;
+      state.input=uiaf([{id:1,current:7,status:1,timestamp:0}]);
+      if(fault==='duplicate')state.input=state.input.replace('"list":','"list":[],"list":');
+      if(fault==='fraction')state.input=state.input.replace('"current":7','"current":7.000000000000000001');
+      if(fault==='partial')state.workerOutput=new Float64Array([1]).buffer;
+      if(fault==='bad-value')state.workerOutput=new Float64Array([1,1,2,7,0]).buffer;
+      if(fault==='leave'||fault==='change-strategy')state.workerGate=deferred();
+      const pending=page.importUiaf();await turn();
+      if(fault==='leave'){page.aboutToDisappear();assert.equal(state.cancelled,1);}
+      if(fault==='change-strategy')page.importStrategy=0;
+      state.workerGate?.resolve();await pending;
+      assert.equal(state.workerCalls,1);assert.equal(state.dialogs.length,0);
+      assert.equal(state.calls.filter(row=>row[0]==='import').length,0);assert.equal(state.records.get(11).size,3);
+    }
+  });
+  await test('multi-chunk imports preserve the entire integer and timestamp ranges and ignore late dialog approvals',async()=>{
+    const {page,state}=harness();await page.reload();
+    state.input=uiaf(Array.from({length:2049},(_,index)=>({id:4294967295-index,current:4294967295,status:-1,timestamp:-62135596800})));
+    await page.importUiaf();
+    assert.equal(state.records.get(11).size,2052);
+    const first=state.records.get(11).get(4294967295);assert.equal(first.current,4294967295);assert.equal(first.timestamp,-62135596800);
+    page.importStrategy=1;state.input=uiaf([{id:101,current:1,status:0,timestamp:0}]);
+    const gate=state.dialogGate=deferred();const pending=page.importUiaf();await turn();
+    assert.equal(state.dialogs.length,1);page.aboutToDisappear();gate.resolve({index:1});await pending;
+    assert.equal(state.records.get(11).get(101).status,3);
   });
   await test('bounded file reads reject size, partial data, changing size and malformed UTF8 before import',async()=>{
     for(const fault of ['empty','huge','fraction','short','changed','utf8']){

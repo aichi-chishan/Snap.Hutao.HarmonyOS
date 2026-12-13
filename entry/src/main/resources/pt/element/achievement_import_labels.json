@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Concluídas após importar"
+    },
+    {
+      "name": "ach_file",
+      "value": "Registros no arquivo"
+    },
+    {
+      "name": "ach_new",
+      "value": "Adicionados"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Prévia de substituição do arquivo"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Prévia da mesclagem de conquistas"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "De concluídas para pendentes"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Removidos"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Substituir arquivo"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Substitui todo o arquivo e remove registros ausentes dos dados importados."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Atualiza os IDs correspondentes e mantém os outros registros."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Atualizados"
+    }
+  ]
+}

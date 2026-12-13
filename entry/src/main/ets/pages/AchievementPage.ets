@@ -9,6 +9,7 @@ import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { common } from '@kit.AbilityKit';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
+import { AchievementImportViewModel } from '../viewmodel/AchievementImportViewModel';
 import {
   AchievementArchive,
   AchievementCategory,
@@ -17,6 +18,7 @@ import {
   AchievementStats,
   CategoryStats,
   UiafImportStrategy,
+  UiafChanges,
 } from '../model/AchievementData';
 import { PageToolbar } from '../components/PageToolbar';
 import { MetaIcon } from '../components/MetaIcon';
@@ -80,6 +82,7 @@ export struct AchievementPage {
   private dataSequence: number = 0;
   private archiveSequence: number = 0;
   private pageEpoch: number = 0;
+  private readonly importVm: AchievementImportViewModel = new AchievementImportViewModel();
 
   aboutToAppear(): void {
     this.attached = true;
@@ -93,6 +96,7 @@ export struct AchievementPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.importVm.cancel();
     this.pageEpoch++;
     this.archiveSequence++;
     this.dataSequence++;
@@ -449,28 +453,44 @@ export struct AchievementPage {
     }
   }
 
+  private async confirmUiaf(archive: AchievementArchive, strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> {
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    if (!context) { return false; }
+    const label = (resource: Resource): string => context.resourceManager.getStringSync(resource.id);
+    const count = (resource: Resource, value: number): string => label(resource) + ' · ' + value;
+    const replace: boolean = strategy === UiafImportStrategy.Overwrite;
+    const lines: string[] = [
+      archive.name,
+      count($r('app.string.ach_file'), summary.fileCount),
+      count($r('app.string.ach_new'), summary.added),
+      count($r('app.string.ach_updates'), summary.updated),
+      count($r('app.string.ach_removed'), summary.removed),
+      count($r('app.string.ach_regressed'), summary.regressed),
+      count($r('app.string.ach_done_after'), summary.mergedDone) + '/' + summary.mergedTotal,
+      label(replace ? $r('app.string.ach_replace_info') : $r('app.string.ach_update_info')),
+    ];
+    const dialog: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+      systemMaterial: UiSurface.dialogMaterial(),
+      title: replace ? $r('app.string.ach_preview_replace') : $r('app.string.ach_preview_update'),
+      message: lines.join('\n'),
+      buttons: [
+        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+        { text: replace ? $r('app.string.ach_replace_action') : $r('app.string.ui_action_import'),
+          color: replace || summary.regressed > 0 ? $r('app.color.danger') : $r('app.color.app_primary') },
+      ],
+    }).catch((): undefined => undefined);
+    return dialog?.index === 1;
+  }
+
   private async applyUiaf(text: string, archiveId: number, epoch: number, expected: AchievementArchive): Promise<void> {
     if (!this.ownsArchive(epoch, archiveId)) { return; }
     const strategy: UiafImportStrategy = this.importStrategy;
-    if (strategy === UiafImportStrategy.Overwrite) {
-      const dialog: ShowDialogSuccessResponse = await this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-        title: '覆盖成就档案',
-        message: `文件将替换「${this.currentName()}」的全部记录；文件中没有的成就记录会被移除。是否继续？`,
-        buttons: [
-          { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
-          { text: '覆盖导入', color: $r('app.color.danger') },
-        ],
-      });
-      if (dialog.index !== 1 || !this.ownsArchive(epoch, archiveId)) {
-        return;
-      }
-    }
-    const result: UiafImportResult = await AchievementService.importUiaf(archiveId, text, strategy, expected);
-    if (!this.ownsArchive(epoch, archiveId)) { return; }
+    const owns = (): boolean => this.ownsArchive(epoch, archiveId) && strategy === this.importStrategy;
+    const result: UiafImportResult | undefined = await this.importVm.importText(text, expected, strategy, owns,
+      (summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary));
+    if (!result || !owns()) { return; }
     this.toast(result.ok ? result.message : `导入失败：${result.message}`);
-    if (result.ok && this.currentArchiveId === archiveId) {
-      await this.refreshData();
-    }
+    if (result.ok) { await this.refreshData(); }
   }
 
   private importStrategyLabel(): string {

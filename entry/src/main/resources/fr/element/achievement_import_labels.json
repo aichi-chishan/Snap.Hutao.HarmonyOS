@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Terminés après import"
+    },
+    {
+      "name": "ach_file",
+      "value": "Entrées du fichier"
+    },
+    {
+      "name": "ach_new",
+      "value": "Ajouts"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Vérifier le remplacement du profil"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Vérifier la fusion des succès"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "De terminés à non terminés"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Suppressions"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Remplacer le profil"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Remplace tout le profil et supprime les entrées absentes du fichier."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Actualiser les ID correspondants et conserver les autres entrées."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Modifications"
+    }
+  ]
+}

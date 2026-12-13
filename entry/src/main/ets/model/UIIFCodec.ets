@@ -1,109 +1,13 @@
 import { BackpackCategory, BackpackImport, BackpackItem, BackpackManualInput } from './BackpackData';
 
-/**
- * Keep raw JSON values, including unknown extension numbers, losslessly. Parsing a ulong
- * with JSON.parse and re-stringifying it would silently destroy its final digits.
- * Syntax is checked first; the bounded structural walk also rejects duplicate keys.
- */
-export class BackpackJson {
-  static fields(text: string): Map<string, string> {
-    const raw: string = text.trim();
-    if (raw[0] !== '{' || raw[raw.length - 1] !== '}') { throw new Error('应为 JSON 对象'); }
-    const result: Map<string, string> = new Map<string, string>();
-    let pos: number = 1;
-    while (pos < raw.length - 1) {
-      while (/\s/.test(raw[pos])) { pos++; }
-      if (raw[pos] === '}') { break; }
-      const keyEnd: number = BackpackJson.stringEnd(raw, pos);
-      const key: string = JSON.parse(raw.substring(pos, keyEnd)) as string;
-      if (result.has(key)) { throw new Error(`JSON 字段重复：${key}`); }
-      pos = keyEnd;
-      while (/\s/.test(raw[pos])) { pos++; }
-      if (raw[pos++] !== ':') { throw new Error('JSON 字段缺少冒号'); }
-      const end: number = BackpackJson.valueEnd(raw, pos);
-      result.set(key, raw.substring(pos, end).trim());
-      pos = end;
-      if (raw[pos] === ',') { pos++; }
-    }
-    return result;
-  }
-
-  static elements(text: string, limit: number = Number.MAX_SAFE_INTEGER): string[] {
-    const raw: string = text.trim();
-    if (raw[0] !== '[' || raw[raw.length - 1] !== ']') { throw new Error('应为 JSON 数组'); }
-    const result: string[] = [];
-    let pos: number = 1;
-    while (pos < raw.length - 1) {
-      while (/\s/.test(raw[pos])) { pos++; }
-      if (raw[pos] === ']') { break; }
-      if (result.length >= limit) { throw new Error(`文件条目超过 ${limit} 项`); }
-      const end: number = BackpackJson.valueEnd(raw, pos);
-      result.push(raw.substring(pos, end).trim());
-      pos = end;
-      if (raw[pos] === ',') { pos++; }
-    }
-    return result;
-  }
-
-  static object(fields: Map<string, string>): string {
-    const pairs: string[] = [];
-    fields.forEach((value: string, key: string) => pairs.push(`${JSON.stringify(key)}:${value}`));
-    return `{${pairs.join(',')}}`;
-  }
-
-  static validate(text: string, depth: number = 0): void {
-    if (depth > 64) { throw new Error('JSON 嵌套超过 64 层'); }
-    if (depth === 0) { JSON.parse(text); }
-    const raw: string = text.trim();
-    if (raw[0] === '{') {
-      BackpackJson.fields(raw).forEach((value: string) => BackpackJson.validate(value, depth + 1));
-    } else if (raw[0] === '[') {
-      for (const value of BackpackJson.elements(raw)) { BackpackJson.validate(value, depth + 1); }
-    }
-  }
-
-  private static stringEnd(text: string, start: number): number {
-    if (text[start] !== '"') { throw new Error('JSON 字段名应为字符串'); }
-    let pos: number = start + 1;
-    while (pos < text.length) {
-      if (text[pos] === '\\') { pos += 2; continue; }
-      if (text[pos++] === '"') { return pos; }
-    }
-    throw new Error('JSON 字符串未结束');
-  }
-
-  private static valueEnd(text: string, start: number): number {
-    let depth: number = 0;
-    for (let pos: number = start; pos < text.length; pos++) {
-      const char: string = text[pos];
-      if (char === '"') { pos = BackpackJson.stringEnd(text, pos) - 1; continue; }
-      if (char === '{' || char === '[') { depth++; }
-      if (char === '}' || char === ']') {
-        if (depth === 0) { return pos; }
-        depth--;
-      }
-      if (char === ',' && depth === 0) { return pos; }
-    }
-    throw new Error('JSON 数据未结束');
-  }
-}
+import { InterchangeJson as BackpackJson } from './InterchangeJson';
+export { InterchangeJson as BackpackJson } from './InterchangeJson';
 
 export class UIIFCodec {
   static readonly MAX_FILE_BYTES: number = 16 * 1024 * 1024;
   static readonly MAX_ITEMS: number = 50000;
 
-  static byteLength(text: string): number {
-    let bytes: number = 0;
-    for (let i: number = 0; i < text.length; i++) {
-      const code: number = text.charCodeAt(i);
-      if (code < 128) { bytes++; }
-      else if (code < 2048) { bytes += 2; }
-      else if (code >= 55296 && code <= 56319 && i + 1 < text.length &&
-        text.charCodeAt(i + 1) >= 56320 && text.charCodeAt(i + 1) <= 57343) { bytes += 4; i++; }
-      else { bytes += 3; }
-    }
-    return bytes;
-  }
+  static byteLength(text: string): number { return BackpackJson.byteLength(text); }
 
   static validateUid(uid: string): void {
     if (!/^[1-9]\d{8,9}$/.test(uid)) { throw new Error('UID 必须为 9 或 10 位数字'); }

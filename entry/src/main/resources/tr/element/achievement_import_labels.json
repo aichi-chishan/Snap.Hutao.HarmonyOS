@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "İçe aktarımdan sonra tamamlanan"
+    },
+    {
+      "name": "ach_file",
+      "value": "Dosyadaki kayıtlar"
+    },
+    {
+      "name": "ach_new",
+      "value": "Yeni"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Arşiv değiştirme önizlemesi"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Başarım birleştirme önizlemesi"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Tamamlanmıştan eksik duruma"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Kaldırılan"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Arşivi değiştir"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Arşiv tamamen değişir. Dosyada bulunmayan kayıtlar silinir."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Eşleşen kimlikleri güncelle, diğer kayıtları koru."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Güncellenen"
+    }
+  ]
+}

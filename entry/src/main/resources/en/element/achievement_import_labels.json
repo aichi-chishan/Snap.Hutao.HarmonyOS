@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Completed after import"
+    },
+    {
+      "name": "ach_file",
+      "value": "Records in file"
+    },
+    {
+      "name": "ach_new",
+      "value": "Added"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Preview archive replacement"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Preview achievement merge"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Completed to incomplete"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Removed"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Replace archive"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Replace the entire archive. Records absent from the file will be removed."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Update matching IDs and keep other records."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Updated"
+    }
+  ]
+}

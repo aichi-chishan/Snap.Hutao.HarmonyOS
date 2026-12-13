@@ -4,12 +4,7 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { AchievementArchive, AchievementRecord, UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
-
-export class AchievementMerge {
-  existing: Map<number, AchievementRecord> = new Map<number, AchievementRecord>();
-  records: AchievementRecord[] = [];
-}
+import { AchievementArchive, AchievementRecord, UiafChanges, UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
 
 export class AchievementRepo {
   // ================= 档案 =================
@@ -152,21 +147,26 @@ export class AchievementRepo {
     return pred;
   }
 
-  private static readRecords(archiveId: number, rs: relationalStore.ResultSet): Map<number, AchievementRecord> {
+  private static readRecords(archiveId: number, rs: relationalStore.ResultSet,
+    rowIds?: Map<number, number>): Map<number, AchievementRecord> {
     const map: Map<number, AchievementRecord> = new Map();
     try {
+      const id: number = rs.getColumnIndex('id');
+      const achievement: number = rs.getColumnIndex('ach_id');
+      const progress: number = rs.getColumnIndex('current');
+      const status: number = rs.getColumnIndex('status');
+      const stamp: number = rs.getColumnIndex('timestamp');
       while (rs.goToNextRow()) {
         const r: AchievementRecord = new AchievementRecord();
         r.archiveId = archiveId;
-        r.achId = rs.getLong(rs.getColumnIndex('ach_id'));
-        r.current = rs.getLong(rs.getColumnIndex('current'));
-        r.status = rs.getLong(rs.getColumnIndex('status'));
-        r.timestamp = rs.getLong(rs.getColumnIndex('timestamp'));
+        r.achId = rs.getLong(achievement);
+        r.current = rs.getLong(progress);
+        r.status = rs.getLong(status);
+        r.timestamp = rs.getLong(stamp);
         map.set(r.achId, r);
+        rowIds?.set(r.achId, rs.getLong(id));
       }
-    } finally {
-      rs.close();
-    }
+    } finally { rs.close(); }
     return map;
   }
 
@@ -240,20 +240,27 @@ export class AchievementRepo {
     });
   }
 
-  private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[]): number {
+  private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[],
+    rowIds?: Map<number, number>): number {
     let inserted: number = 0;
     const CHUNK: number = 500;
     for (let i: number = 0; i < records.length; i += CHUNK) {
       const end: number = Math.min(i + CHUNK, records.length);
       const batch: Array<relationalStore.ValuesBucket> = [];
       for (let j: number = i; j < end; j++) {
-        batch.push({
+        const values: relationalStore.ValuesBucket = {
           'archive_id': archiveId,
           'ach_id': records[j].achId,
           'current': records[j].current,
           'status': records[j].status,
           'timestamp': records[j].timestamp,
-        });
+        };
+        if (rowIds !== undefined) {
+          const rowId: number | undefined = rowIds.get(records[j].achId);
+          if (rowId === undefined || !Number.isSafeInteger(rowId) || rowId <= 0) { throw new Error('成就记录标识无效'); }
+          values['id'] = rowId;
+        }
+        batch.push(values);
       }
       const count: number = store.batchInsertSync('achievement_entries', batch);
       if (count !== batch.length) {
@@ -278,16 +285,47 @@ export class AchievementRepo {
     });
   }
 
-  /** Read and merge inside the transaction, including progress changed since the picker opened. */
+  private static assertReviewed(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[],
+    strategy: UiafImportStrategy, reviewed?: Map<number, AchievementRecord>): void {
+    if (reviewed === undefined || strategy === UiafImportStrategy.Lazy) { return; }
+    const stale: string = '成就进度已变化，请重新预览后导入';
+    if (strategy === UiafImportStrategy.Overwrite) {
+      if (existing.size !== reviewed.size) { throw new Error(stale); }
+      for (const row of existing.values()) {
+        if (!UiafChanges.equal(row, reviewed.get(row.achId))) { throw new Error(stale); }
+      }
+    } else {
+      for (const row of incoming) {
+        if (!UiafChanges.equal(existing.get(row.achId), reviewed.get(row.achId))) { throw new Error(stale); }
+      }
+    }
+  }
+
+  /** The last physical row for a repeated ID is the visible one. Never take local row IDs from a file. */
   static async importRecords(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
-    expected?: AchievementArchive): Promise<AchievementMerge> {
-    return AchievementRepo.write<AchievementMerge>((store: relationalStore.RdbStore): AchievementMerge => {
+    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>): Promise<Map<number, AchievementRecord>> {
+    UiafCodec.validateRecords(archiveId, incoming, strategy);
+    return AchievementRepo.write<Map<number, AchievementRecord>>((store: relationalStore.RdbStore): Map<number, AchievementRecord> => {
       AchievementRepo.assertArchive(store, archiveId, expected);
-      const result: AchievementMerge = new AchievementMerge();
-      result.existing = AchievementRepo.readRecords(archiveId, store.querySync(AchievementRepo.entriesFor(archiveId)));
-      result.records = UiafCodec.merge(result.existing, incoming, strategy);
-      AchievementRepo.replace(store, archiveId, result.records);
-      return result;
+      const rowIds: Map<number, number> = new Map<number, number>();
+      const existing: Map<number, AchievementRecord> = AchievementRepo.readRecords(archiveId,
+        store.querySync(AchievementRepo.entriesFor(archiveId)), strategy === UiafImportStrategy.Aggressive ? rowIds : undefined);
+      AchievementRepo.assertReviewed(existing, incoming, strategy, reviewed);
+      if (strategy === UiafImportStrategy.Overwrite) {
+        AchievementRepo.replace(store, archiveId, incoming);
+        return existing;
+      }
+      const additions: AchievementRecord[] = [];
+      const updates: AchievementRecord[] = [];
+      for (const row of incoming) {
+        const prior: AchievementRecord | undefined = existing.get(row.achId);
+        if (prior === undefined) { additions.push(row); }
+        else if (strategy === UiafImportStrategy.Aggressive && !UiafChanges.equal(prior, row)) { updates.push(row); }
+      }
+      // Keep explicit-ID replacements separate from auto-incrementing insertions.
+      AchievementRepo.writeRecords(store, archiveId, updates, rowIds);
+      AchievementRepo.writeRecords(store, archiveId, additions);
+      return existing;
     });
   }
 }

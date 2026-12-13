@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Nach dem Import abgeschlossen"
+    },
+    {
+      "name": "ach_file",
+      "value": "Einträge in der Datei"
+    },
+    {
+      "name": "ach_new",
+      "value": "Neu"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Ersetzen des Archivs prüfen"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Zusammenführung prüfen"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Von abgeschlossen zu offen"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Entfernt"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Archiv ersetzen"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Ersetzt das gesamte Archiv. Einträge, die in der Datei fehlen, werden entfernt."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Gleiche IDs aktualisieren und andere Einträge behalten."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Geändert"
+    }
+  ]
+}

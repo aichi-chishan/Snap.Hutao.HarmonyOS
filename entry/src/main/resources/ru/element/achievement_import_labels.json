@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Выполнено после импорта"
+    },
+    {
+      "name": "ach_file",
+      "value": "Записей в файле"
+    },
+    {
+      "name": "ach_new",
+      "value": "Новых"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Проверка замены архива"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Проверка объединения достижений"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Из выполненных в невыполненные"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Удалений"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Заменить архив"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Архив будет заменён целиком. Записи, которых нет в файле, будут удалены."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Обновить совпадающие ID и сохранить прочие записи."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Обновлений"
+    }
+  ]
+}

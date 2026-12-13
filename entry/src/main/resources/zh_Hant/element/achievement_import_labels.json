@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "匯入後完成數"
+    },
+    {
+      "name": "ach_file",
+      "value": "檔案紀錄"
+    },
+    {
+      "name": "ach_new",
+      "value": "新增"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "預覽成就存檔覆寫"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "預覽成就合併"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "從已完成變為未完成"
+    },
+    {
+      "name": "ach_removed",
+      "value": "移除"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "覆寫匯入"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "取代整份存檔，檔案中沒有的成就紀錄會被移除。"
+    },
+    {
+      "name": "ach_update_info",
+      "value": "更新相同編號的成就，保留其他紀錄。"
+    },
+    {
+      "name": "ach_updates",
+      "value": "更新"
+    }
+  ]
+}

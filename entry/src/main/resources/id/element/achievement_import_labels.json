@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Selesai setelah impor"
+    },
+    {
+      "name": "ach_file",
+      "value": "Entri dalam berkas"
+    },
+    {
+      "name": "ach_new",
+      "value": "Baru"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Pratinjau penggantian arsip"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Pratinjau penggabungan pencapaian"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Dari selesai menjadi belum selesai"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Dihapus"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Ganti arsip"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Mengganti seluruh arsip. Entri yang tidak ada di berkas akan dihapus."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Perbarui ID yang cocok dan simpan entri lainnya."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Diperbarui"
+    }
+  ]
+}

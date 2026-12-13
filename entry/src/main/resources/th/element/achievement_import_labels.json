@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "สำเร็จหลังนำเข้า"
+    },
+    {
+      "name": "ach_file",
+      "value": "รายการในไฟล์"
+    },
+    {
+      "name": "ach_new",
+      "value": "เพิ่ม"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "ตรวจสอบการเขียนทับข้อมูลความสำเร็จ"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "ตรวจสอบการรวมความสำเร็จ"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "เปลี่ยนจากสำเร็จเป็นยังไม่สำเร็จ"
+    },
+    {
+      "name": "ach_removed",
+      "value": "นำออก"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "เขียนทับ"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "แทนที่ข้อมูลทั้งหมดและลบรายการที่ไม่มีในไฟล์"
+    },
+    {
+      "name": "ach_update_info",
+      "value": "อัปเดต ID ที่ตรงกันและเก็บรายการอื่นไว้"
+    },
+    {
+      "name": "ach_updates",
+      "value": "อัปเดต"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "导入后完成数"
+    },
+    {
+      "name": "ach_file",
+      "value": "文件记录"
+    },
+    {
+      "name": "ach_new",
+      "value": "新增"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "预览成就档案覆盖"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "预览成就合并"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "从已完成变为未完成"
+    },
+    {
+      "name": "ach_removed",
+      "value": "移除"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "覆盖导入"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "替换整个档案，文件中没有的成就记录会被移除。"
+    },
+    {
+      "name": "ach_update_info",
+      "value": "更新相同编号的成就，保留其他记录。"
+    },
+    {
+      "name": "ach_updates",
+      "value": "更新"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Completados tras importar"
+    },
+    {
+      "name": "ach_file",
+      "value": "Registros del archivo"
+    },
+    {
+      "name": "ach_new",
+      "value": "Nuevos"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Revisar reemplazo del archivo"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Revisar combinación de logros"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "De completados a pendientes"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Eliminados"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Reemplazar archivo"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Reemplaza todo el archivo y elimina los registros que falten en el fichero."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Actualiza los ID coincidentes y conserva los demás registros."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Actualizados"
+    }
+  ]
+}

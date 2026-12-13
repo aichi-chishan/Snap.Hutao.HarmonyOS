@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "ach_done_after",
+      "value": "Đã hoàn thành sau khi nhập"
+    },
+    {
+      "name": "ach_file",
+      "value": "Bản ghi trong tệp"
+    },
+    {
+      "name": "ach_new",
+      "value": "Thêm mới"
+    },
+    {
+      "name": "ach_preview_replace",
+      "value": "Xem trước khi ghi đè hồ sơ"
+    },
+    {
+      "name": "ach_preview_update",
+      "value": "Xem trước khi gộp thành tựu"
+    },
+    {
+      "name": "ach_regressed",
+      "value": "Đã hoàn thành thành chưa hoàn thành"
+    },
+    {
+      "name": "ach_removed",
+      "value": "Xóa"
+    },
+    {
+      "name": "ach_replace_action",
+      "value": "Ghi đè hồ sơ"
+    },
+    {
+      "name": "ach_replace_info",
+      "value": "Thay toàn bộ hồ sơ. Các bản ghi không có trong tệp sẽ bị xóa."
+    },
+    {
+      "name": "ach_update_info",
+      "value": "Cập nhật ID trùng và giữ lại các bản ghi khác."
+    },
+    {
+      "name": "ach_updates",
+      "value": "Cập nhật"
+    }
+  ]
+}

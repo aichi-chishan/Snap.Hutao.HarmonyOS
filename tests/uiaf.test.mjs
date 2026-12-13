@@ -16,8 +16,9 @@ async function etsUrl(path, imports = {}) {
   });
   return moduleUrl(stripTypeScriptTypes(code, { mode: 'transform' }));
 }
-const modelUrl = await etsUrl('model/AchievementData.ets');
-const { AchievementRecord, UiafCodec, UiafImportStrategy } = await import(modelUrl);
+const slicesUrl = await etsUrl('model/InterchangeJson.ets');
+const modelUrl = await etsUrl('model/AchievementData.ets', {'./InterchangeJson':slicesUrl});
+const { AchievementRecord, UiafCodec, UiafImportStrategy, UiafChanges } = await import(modelUrl);
 
 const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE achievement_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, archive_id INTEGER, ach_id INTEGER, current INTEGER, status INTEGER, timestamp INTEGER)`);
@@ -26,7 +27,7 @@ db.exec('CREATE INDEX idx_achievement_entries_archive ON achievement_entries(arc
 let queries=0,closedStreams=0,lastScan='';
 const appStorage = new Map();
 globalThis.AppStorage = { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) };
-let batchCalls = 0;
+let batchCalls = 0, batchRows = 0, deletedRows = 0;
 let failAtBatch = 0;
 let transactionCount = 0;
 class Predicates {
@@ -59,11 +60,19 @@ const store = {
   beginTransaction() { transactionCount++; batchCalls = 0; db.exec('BEGIN'); },
   commit() { db.exec('COMMIT'); },
   rollBack() { db.exec('ROLLBACK'); },
-  deleteSync(pred) { return Number(db.prepare(`DELETE FROM ${pred.table}${pred.where()}`).run(...pred.values).changes); },
+  deleteSync(pred) {
+    const changed=Number(db.prepare(`DELETE FROM ${pred.table}${pred.where()}`).run(...pred.values).changes);
+    if(pred.table==='achievement_entries')deletedRows+=changed;
+    return changed;
+  },
   batchInsertSync(table, values) {
     batchCalls++;
     if (batchCalls === failAtBatch) throw new Error('injected disk failure');
-    values.forEach(value => insert(value, table));
+    for(const value of values){
+      batchRows++;
+      const columns=Object.keys(value);
+      db.prepare(`INSERT OR REPLACE INTO ${table} (${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`).run(...Object.values(value));
+    }
     return values.length;
   },
   insertSync(table, values) { return Number(insert(values,table).lastInsertRowid); },
@@ -114,6 +123,73 @@ function clearDb(seed=true) {
   db.exec('DELETE FROM achievement_entries;DELETE FROM achievement_archives');failAtBatch=0;
   if(seed)db.exec("INSERT INTO achievement_archives VALUES(7,'fixture',1,100)");
 }
+
+await test('duplicate UIAF keys, duplicate lists and precision-losing numeric tokens never start replacement',async()=>{
+  clearDb();const start=transactionCount;
+  const original=json([item(11,2,17,110)]);
+  const invalid=[
+    original.replace('"id":11','"id":91,"\\u0069d":11'),
+    original.replace('"current":17','"current":17,"current":0'),
+    original.replace('"list":','"list":[],"list":'),
+    original.replace('"uiaf_version":','"uiaf_version":"v1.0","uiaf_version":'),
+    original.replace('"current":17','"current":17.000000000000001'),
+    original.replace('"timestamp":110','"timestamp":1.10e2'),
+  ];
+  for(const text of invalid){
+    assert.notEqual(text,original);const result=await AchievementService.importUiaf(7,text,UiafImportStrategy.Overwrite);
+    assert.equal(result.ok,false);
+  }
+  assert.equal(transactionCount,start);
+});
+
+await test('review counts match actual changes and preserve the identities of unrelated achievement records',async()=>{
+  clearDb();
+  const original=Array.from({length:2000},(_,i)=>item(i+1,3,i+1,1700000000+i));
+  await AchievementService.importUiaf(7,json(original));batchRows=deletedRows=0;
+  const row=id=>db.prepare('SELECT * FROM achievement_entries WHERE ach_id=? ORDER BY id DESC LIMIT 1').get(id);
+  const keep=row(1),edited=row(77);
+  const preview=await AchievementRepo.getRecords(7);
+  const incoming=parse([item(77,1,9,0),item(2001,2,0,100)]);
+  const update=new UiafChanges();update.describe(preview,incoming,UiafImportStrategy.Aggressive);
+  assert.deepEqual([update.added,update.updated,update.removed,update.regressed,update.mergedDone,update.mergedTotal],
+    [1,1,0,1,2000,2001]);
+  incoming[0].id=keep.id;incoming[1].id=keep.id;
+  const actual=await AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Aggressive,undefined,preview);
+  for(const key of ['added','updated','removed','regressed','mergedDone','mergedTotal'])assert.equal(actual[key],update[key]);
+  assert.equal(batchRows,2);assert.equal(deletedRows,0);assert.deepEqual(row(1),keep);assert.equal(row(77).id,edited.id);
+  assert.equal(row(77).status,1);assert.equal(row(2001).status,2);
+  const revision=appStorage.get('achievementDataVersion');
+  await AchievementService.importUiaf(7,json([item(1,0,0)]),UiafImportStrategy.Lazy);
+  assert.equal(batchRows,2);assert.equal(deletedRows,0);assert.equal(appStorage.get('achievementDataVersion'),revision);
+  await AchievementService.importUiaf(7,json([item(3001,1,7)]),UiafImportStrategy.Lazy);
+  assert.equal(batchRows,3);assert.equal(deletedRows,0);assert.deepEqual(row(1),keep);
+  assert.equal(row(3001).current,7);
+});
+
+await test('stale reviewed merges reject changes only in their write set and a failed second batch restores the first',async()=>{
+  clearDb();await AchievementRepo.replaceRecords(7,parse([item(2,2,5),item(3,1,2)]));
+  const before=await AchievementRepo.getRecords(7);
+  const incoming=parse([item(2,3,9),item(4,1,2)]);
+  await AchievementService.setCompleted(7,3,true);
+  await assert.rejects(AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Overwrite,undefined,before),/进度已变化/);
+  const successful=await AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Aggressive,undefined,before);
+  assert.equal(successful.ok,true);assert.equal((await AchievementRepo.getRecords(7)).get(3).status,3);
+  await assert.rejects(AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Aggressive,undefined,before),/进度已变化/);
+  const fresh=await AchievementRepo.getRecords(7);
+  const changes=parse([item(2,0,4),item(66,1,0)]);
+  failAtBatch=2;
+  try {await assert.rejects(AchievementService.commitUiaf(7,changes,UiafImportStrategy.Aggressive,undefined,fresh),/disk failure/);}
+  finally{failAtBatch=0;}
+  assert.deepEqual(await AchievementRepo.getRecords(7),fresh);
+  await AchievementService.importUiaf(7,json([item(66,1,1)]));
+  await assert.rejects(AchievementService.commitUiaf(7,changes,UiafImportStrategy.Aggressive,undefined,fresh),/进度已变化/);
+  await assert.rejects(AchievementService.commitUiaf(7,changes,UiafImportStrategy.Overwrite,undefined,fresh),/进度已变化/);
+  const all=await AchievementRepo.getRecords(7);
+  const summary=new UiafChanges();summary.describe(all,[],UiafImportStrategy.Overwrite);
+  assert.equal(summary.removed,4);assert.equal(summary.mergedTotal,0);
+  const wrong=parse([item(1)]);wrong[0].archiveId=8;
+  await assert.rejects(AchievementService.commitUiaf(7,wrong,UiafImportStrategy.Lazy),/归属/);
+});
 
 await test('completion depends on status, including completed records with unknown progress', () => {
   const values = parse([item(1, 1, 30), item(2, 2, 0), item(3, 3, 0), item(4, 0, 90)]);

@@ -69,7 +69,9 @@
 
 ### UIAF 与 UIIF
 
-UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成就 ID、`current`、`status` 和秒级时间，包括未知成就 ID、未完成记录及未知时间哨兵。`status` 为 2/3 才算完成，汇总只统计当前元数据中的成就。Lazy 保留已有 ID，Aggressive 更新同 ID 并保留其他记录，Overwrite 替换选中档案且页面二次确认。重复 ID、坏字段或不支持版本在写入前拒绝。成就页面文件读写上限为 32 MiB，校验完整读写并防止离页后的文件选择结果写入。
+UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成就 ID、`current`、`status` 和秒级时间，包括未知成就 ID、未完成记录及未知时间哨兵。`status` 为 2/3 才算完成，汇总只统计当前元数据中的成就。Lazy 保留已有 ID，Aggressive 更新同 ID 并保留其他记录，Overwrite 替换选中档案且页面二次确认。文件和剪贴板均按 UTF-8 字节数限制为 32 MiB。重复的结构字段、重复成就 ID、非整数字面量和未知版本在确认前拒绝。
+
+[解析任务](../entry/src/main/ets/data/taskpool/UiafImportWorker.ets)只处理文件文本，返回记录数和四个数值字段。归档 ID 来自本机。[导入状态](../entry/src/main/ets/viewmodel/AchievementImportViewModel.ets)在积极合并会修改现有记录或覆盖导入时显示增删改数量、已完成退回未完成的数量及预计完成数。确认后，事务复核档案身份和相关记录。覆盖时复核整个档案，积极合并只核对涉及的 ID。惰性合并只追加本机没有的 ID，重复导入不重写已有记录。页面离开后旧解析和旧确认结果均失效。
 
 UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。
 
