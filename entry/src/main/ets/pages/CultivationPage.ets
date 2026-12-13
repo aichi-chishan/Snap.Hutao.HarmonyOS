@@ -910,7 +910,10 @@ export struct CultivationPage {
       }
     }
     .width('100%')
-    .bindSheet($$this.showInventory, this.materialSheet(), { height: '85%', showClose: true, dragBar: true,
+    .bindSheet($$this.showInventory, this.materialSheet(), {
+      preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+      width: this.isWide ? 680 : undefined, height: '85%', showClose: true, dragBar: true,
+      title: { title: this.editInventory ? $r('app.string.stock_title') : $r('app.string.ui_cultivation_material_statistics') },
       backgroundColor: $r('app.color.sheet_material_tint'), systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
@@ -953,8 +956,6 @@ export struct CultivationPage {
   @Builder
   materialSheet() {
     Column({ space: 10 }) {
-      Text(this.editInventory ? $r('app.string.stock_title') : $r('app.string.ui_cultivation_material_statistics'))
-        .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
       if (this.editInventory) {
         Flex({ wrap: FlexWrap.Wrap }) {
           Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })

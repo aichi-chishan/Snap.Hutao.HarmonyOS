@@ -39,6 +39,13 @@ function harness() {
   });
   page.openMaterialSheet(true);return {state,page};
 }
+test('stock uses a native title outside the scrolling page and avoids the wide anchor popup',()=>{
+  const sheet=source.slice(source.indexOf('.bindSheet($$this.showInventory'),source.indexOf('  inventoryMaterialRow('));
+  assert.ok(sheet.includes('preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM'));
+  assert.ok(sheet.includes('title: { title: this.editInventory ?'));
+  assert.ok(sheet.includes('app.string.stock_title'));assert.ok(sheet.includes('app.string.ui_cultivation_material_statistics'));
+  assert.doesNotMatch(source,/Text\(this\.editInventory \? \$r\('app.string.stock_title'/);
+});
 test('inventory import retains its review through all reads and commits once',async()=>{
   const {page,state}=harness();await page.importInventoryFile();
   assert.equal(state.reads,3);assert.equal(state.closes,1);
