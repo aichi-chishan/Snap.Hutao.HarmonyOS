@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Ajouter les nouveaux succès et conserver toutes les entrées existantes."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Mode d'importation"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Importer depuis le presse-papiers"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Importer un fichier UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Importation des succès en cours"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Importer des succès"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Ajouter uniquement"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Remplacer"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Fusionner"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Aucun changement"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Application source"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Heure d'exportation"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "Version UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Version de l’application"
+    },
+    {
+      "name": "ach_target",
+      "value": "Profil de destination"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ID absents du catalogue local · %d"
+    }
+  ]
+}

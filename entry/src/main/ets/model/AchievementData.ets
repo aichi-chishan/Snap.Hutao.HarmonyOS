@@ -94,11 +94,21 @@ export class UiafExportRoot {
   list: UiafItem[] = [];
 }
 
-/** Counts only. Neither the archive snapshot nor imported records cross the confirmation dialog. */
+/** Short, display-only source fields. Do not accept an archive identifier from the document. */
+export class UiafSource {
+  app: string = '';
+  appVersion: string = '';
+  exportedAt: number | undefined = undefined;
+  version: string = 'v1.1';
+}
+
 export class UiafChanges {
   fileCount: number = 0;
   mergedDone: number = 0;
   mergedTotal: number = 0;
+  visibleDone: number = 0;
+  visibleTotal: number = 0;
+  unknownCount: number = 0;
   added: number = 0;
   updated: number = 0;
   removed: number = 0;
@@ -109,36 +119,97 @@ export class UiafChanges {
     return a.achId === b.achId && a.current === b.current && a.timestamp === b.timestamp && a.status === b.status;
   }
 
-  describe(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[], strategy: UiafImportStrategy): void {
-    this.fileCount = incoming.length;
-    this.added = 0;
-    this.updated = 0;
-    this.removed = 0;
-    this.regressed = 0;
-    this.mergedDone = 0;
+  describe(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[], strategy: UiafImportStrategy,
+    known?: Set<number>): void {
+    const counts: UiafCounts = new UiafCounts(existing, known);
+    for (const row of incoming) { counts.add(row); }
+    counts.project(strategy, this);
+  }
+}
+
+/** Count the file once. Switching strategies never reparses the document or rereads the archive. */
+export class UiafCounts {
+  private existing: Map<number, AchievementRecord>;
+  private known: Set<number> | undefined;
+  private fileCount: number = 0;
+  private unknown: number = 0;
+  private added: number = 0;
+  private updated: number = 0;
+  private regressed: number = 0;
+  private existingDone: number = 0;
+  private existingVisible: number = 0;
+  private addedDone: number = 0;
+  private addedVisible: number = 0;
+  private fileDone: number = 0;
+  private fileVisible: number = 0;
+  private delta: number = 0;
+  private visibleDelta: number = 0;
+
+  constructor(existing: Map<number, AchievementRecord>, known?: Set<number>) {
+    this.existing = existing;
+    this.known = known;
     existing.forEach((row: AchievementRecord): void => {
-      if (AchievementRecord.isDone(row)) { this.mergedDone++; }
-    });
-    let completedInFile: number = 0;
-    for (const next of incoming) {
-      const old: AchievementRecord | undefined = existing.get(next.achId);
-      const done: boolean = AchievementRecord.isDone(next);
-      if (done) { completedInFile++; }
-      if (old === undefined) {
-        this.added++;
-        if (done) { this.mergedDone++; }
-      } else if (strategy !== UiafImportStrategy.Lazy && !UiafChanges.equal(old, next)) {
-        this.updated++;
-        const prior: boolean = AchievementRecord.isDone(old);
-        if (prior && !done) { this.regressed++; this.mergedDone--; }
-        else if (!prior && done) { this.mergedDone++; }
+      if (AchievementRecord.isDone(row)) {
+        this.existingDone++;
+        if (!known || known.has(row.achId)) { this.existingVisible++; }
       }
+    });
+  }
+
+  add(row: AchievementRecord): void {
+    this.fileCount++;
+    const visible: boolean = !this.known || this.known.has(row.achId);
+    if (!visible) { this.unknown++; }
+    const done: boolean = AchievementRecord.isDone(row);
+    if (done) {
+      this.fileDone++;
+      if (visible) { this.fileVisible++; }
     }
-    if (strategy === UiafImportStrategy.Overwrite) {
-      this.removed = existing.size + this.added - incoming.length;
-      this.mergedDone = completedInFile;
+    const old: AchievementRecord | undefined = this.existing.get(row.achId);
+    if (!old) {
+      this.added++;
+      if (done) {
+        this.addedDone++;
+        if (visible) { this.addedVisible++; }
+      }
+    } else if (!UiafChanges.equal(old, row)) {
+      this.updated++;
+      const change: number = Number(done) - Number(AchievementRecord.isDone(old));
+      if (change < 0) { this.regressed++; }
+      this.delta += change;
+      if (visible) { this.visibleDelta += change; }
     }
-    this.mergedTotal = existing.size + this.added - this.removed;
+  }
+
+  project(strategy: UiafImportStrategy, result: UiafChanges): void {
+    const lazy: boolean = strategy === UiafImportStrategy.Lazy;
+    const replace: boolean = strategy === UiafImportStrategy.Overwrite;
+    result.fileCount = this.fileCount;
+    result.unknownCount = this.unknown;
+    result.added = this.added;
+    result.updated = lazy ? 0 : this.updated;
+    result.removed = replace ? this.existing.size + this.added - this.fileCount : 0;
+    result.regressed = lazy ? 0 : this.regressed;
+    result.mergedTotal = this.existing.size + this.added - result.removed;
+    result.mergedDone = replace ? this.fileDone : this.existingDone + this.addedDone + (lazy ? 0 : this.delta);
+    result.visibleTotal = this.known?.size ?? result.mergedTotal;
+    result.visibleDone = replace ? this.fileVisible : this.existingVisible + this.addedVisible + (lazy ? 0 : this.visibleDelta);
+  }
+}
+
+/** Only source labels and counters reach ArkUI. */
+export class UiafReview {
+  source: UiafSource = new UiafSource();
+  archiveName: string = '';
+  lazy: UiafChanges = new UiafChanges();
+  aggressive: UiafChanges = new UiafChanges();
+  overwrite: UiafChanges = new UiafChanges();
+
+  forStrategy(strategy: UiafImportStrategy): UiafChanges {
+    if (strategy === UiafImportStrategy.Lazy) { return this.lazy; }
+    if (strategy === UiafImportStrategy.Aggressive) { return this.aggressive; }
+    if (strategy === UiafImportStrategy.Overwrite) { return this.overwrite; }
+    throw new Error('未知导入策略');
   }
 }
 
@@ -165,7 +236,15 @@ export class UiafCodec {
     throw new Error(`${label} 必须是整数`);
   }
 
-  static parse(text: string, archiveId: number, check?: () => void): AchievementRecord[] {
+  private static displayField(value: string | undefined): string {
+    if (value === undefined || value === 'null') { return ''; }
+    // Bound the displayed author field and remove control and bidi-override characters.
+    const label: string = (JSON.parse(value) as string).slice(0, 256)
+      .replace(/[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/g, ' ').trim();
+    return Array.from(label).slice(0, 80).join('');
+  }
+
+  static parse(text: string, archiveId: number, check?: () => void, source?: UiafSource): AchievementRecord[] {
     if (!text || text.length > UiafCodec.MAX_BYTES || InterchangeJson.byteLength(text) > UiafCodec.MAX_BYTES) {
       throw new Error('UIAF 文件为空或超过 32 MiB');
     }
@@ -183,8 +262,13 @@ export class UiafCodec {
       }
     }
     const exported: string | undefined = info.get('export_timestamp');
-    if (exported !== undefined && exported !== 'null') {
-      UiafCodec.field(exported, 'info.export_timestamp', -62135596800, 253402300799);
+    const timestamp: number | undefined = exported === undefined || exported === 'null'
+      ? undefined : UiafCodec.field(exported, 'info.export_timestamp', -62135596800, 253402300799);
+    if (source !== undefined) {
+      source.app = UiafCodec.displayField(info.get('export_app'));
+      source.appVersion = UiafCodec.displayField(info.get('export_app_version'));
+      source.exportedAt = timestamp;
+      source.version = 'v1.1';
     }
     const records: AchievementRecord[] = [];
     const ids: Set<number> = new Set<number>();

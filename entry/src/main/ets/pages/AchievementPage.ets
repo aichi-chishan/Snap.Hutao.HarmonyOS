@@ -19,7 +19,9 @@ import {
   CategoryStats,
   UiafImportStrategy,
   UiafChanges,
+  UiafReview,
 } from '../model/AchievementData';
+import { UiafImportPanel } from '../components/UiafImportPanel';
 import { PageToolbar } from '../components/PageToolbar';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
@@ -70,8 +72,11 @@ export struct AchievementPage {
   @State showCreate: boolean = false;
   @State newName: string = '';
   @State busy: boolean = false;
-  @State importStrategy: UiafImportStrategy = UiafImportStrategy.Lazy;
-  @State showImportOptions: boolean = false;
+  @State importing: boolean = false;
+  @State showUiafReview: boolean = false;
+  private review: UiafReview = new UiafReview();
+  private reviewChoice: UiafImportStrategy | undefined = undefined;
+  private resolveReview: ((strategy?: UiafImportStrategy) => void) | undefined = undefined;
   @State showFilters: boolean = false;
   @State dailyQuestOnly: boolean = false;
   @State dailyQuestCount: number = 0;
@@ -87,6 +92,7 @@ export struct AchievementPage {
   aboutToAppear(): void {
     this.attached = true;
     this.busy = false;
+    this.importing = false;
     this.pageEpoch++;
     const epoch: number = this.pageEpoch;
     this.reload().catch((e: Error): void => {
@@ -97,6 +103,7 @@ export struct AchievementPage {
   aboutToDisappear(): void {
     this.attached = false;
     this.importVm.cancel();
+    this.finishUiafReview();
     this.pageEpoch++;
     this.archiveSequence++;
     this.dataSequence++;
@@ -268,7 +275,7 @@ export struct AchievementPage {
   }
 
   private endOperation(epoch: number): void {
-    if (epoch === this.pageEpoch || !this.attached) { this.busy = false; }
+    if (epoch === this.pageEpoch || !this.attached) { this.busy = false; this.importing = false; }
   }
 
   private ownsArchive(epoch: number, archiveId: number): boolean {
@@ -453,6 +460,33 @@ export struct AchievementPage {
     }
   }
 
+  private selectUiafStrategy(review: UiafReview): Promise<UiafImportStrategy | undefined> {
+    if (!this.attached || this.resolveReview !== undefined) { return Promise.resolve(undefined); }
+    this.review = review;
+    this.reviewChoice = undefined;
+    return new Promise<UiafImportStrategy | undefined>((resolve): void => {
+      this.resolveReview = resolve;
+      this.showUiafReview = true;
+    });
+  }
+
+  private dismissUiafReview(choice?: UiafImportStrategy): void {
+    if (!this.showUiafReview || !this.attached || !this.resolveReview) { return; }
+    this.reviewChoice = choice;
+    this.showUiafReview = false;
+  }
+
+  /** Native close, swipe and Back have no choice. Wait for dismissal before opening a second dialog. */
+  private finishUiafReview(): void {
+    const resolve: ((strategy?: UiafImportStrategy) => void) | undefined = this.resolveReview;
+    const choice: UiafImportStrategy | undefined = this.attached ? this.reviewChoice : undefined;
+    this.resolveReview = undefined;
+    this.reviewChoice = undefined;
+    this.showUiafReview = false;
+    this.review = new UiafReview();
+    resolve?.(choice);
+  }
+
   private async confirmUiaf(archive: AchievementArchive, strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> {
     const context: common.Context | undefined = this.getUIContext().getHostContext();
     if (!context) { return false; }
@@ -466,7 +500,7 @@ export struct AchievementPage {
       count($r('app.string.ach_updates'), summary.updated),
       count($r('app.string.ach_removed'), summary.removed),
       count($r('app.string.ach_regressed'), summary.regressed),
-      count($r('app.string.ach_done_after'), summary.mergedDone) + '/' + summary.mergedTotal,
+      count($r('app.string.ach_done_after'), summary.visibleDone) + '/' + summary.visibleTotal,
       label(replace ? $r('app.string.ach_replace_info') : $r('app.string.ach_update_info')),
     ];
     const dialog: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
@@ -484,23 +518,14 @@ export struct AchievementPage {
 
   private async applyUiaf(text: string, archiveId: number, epoch: number, expected: AchievementArchive): Promise<void> {
     if (!this.ownsArchive(epoch, archiveId)) { return; }
-    const strategy: UiafImportStrategy = this.importStrategy;
-    const owns = (): boolean => this.ownsArchive(epoch, archiveId) && strategy === this.importStrategy;
-    const result: UiafImportResult | undefined = await this.importVm.importText(text, expected, strategy, owns,
-      (summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary));
+    this.importing = true;
+    const owns = (): boolean => this.ownsArchive(epoch, archiveId);
+    const result: UiafImportResult | undefined = await this.importVm.importText(text, expected, owns,
+      (preview: UiafReview): Promise<UiafImportStrategy | undefined> => this.selectUiafStrategy(preview),
+      (strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary));
     if (!result || !owns()) { return; }
     this.toast(result.ok ? result.message : `导入失败：${result.message}`);
     if (result.ok) { await this.refreshData(); }
-  }
-
-  private importStrategyLabel(): string {
-    if (this.importStrategy === UiafImportStrategy.Aggressive) {
-      return '积极合并：更新同 ID 的记录，保留其他记录';
-    }
-    if (this.importStrategy === UiafImportStrategy.Overwrite) {
-      return '覆盖：档案完全以导入文件为准';
-    }
-    return '惰性合并：仅添加新成就，保留已有记录';
   }
 
   /** 导出 UIAF 到用户选择的文件 */
@@ -533,8 +558,8 @@ export struct AchievementPage {
   private importActions(): MenuElement[] {
     const enabled: boolean = !this.busy && this.currentArchiveId >= 0;
     return [
-      { value: '从剪贴板导入 UIAF', enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
-      { value: '从文件导入 UIAF', enabled: enabled, action: () => { this.importUiaf(); } },
+      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
+      { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
     ];
   }
 
@@ -543,15 +568,13 @@ export struct AchievementPage {
     return [
       { value: '创建新档案', enabled: !this.busy, action: () => { this.showCreate = !this.showCreate; } },
       { value: '删除当前档案', enabled: enabled, action: () => { this.deleteCurrentArchive(); } },
-      { value: '从文件导入 UIAF', enabled: enabled, action: () => { this.importUiaf(); } },
-      { value: '从剪贴板导入 UIAF', enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
+      { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
+      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
       { value: '导出 UIAF', enabled: enabled, action: () => { this.exportUiaf(); } },
       { value: this.uncompletedFirst ? '恢复默认顺序' : '优先未完成', enabled: enabled, action: () => { this.toggleSort(); } },
       { value: this.showFilters ? '收起状态筛选' : '展开状态筛选', enabled: enabled, action: () => { this.showFilters = !this.showFilters; } },
       { value: this.dailyQuestOnly ? '显示全部成就' : '仅每日委托', enabled: enabled && this.dailyQuestCount > 0,
         action: () => { this.dailyQuestOnly = !this.dailyQuestOnly; this.categoryFilter = -1; this.rebuildEntries(); } },
-      { value: this.showImportOptions ? '收起导入策略' : 'UIAF 导入策略', enabled: enabled,
-        action: () => { this.showImportOptions = !this.showImportOptions; } },
     ];
   }
 
@@ -600,6 +623,20 @@ export struct AchievementPage {
         this.onContentAreaChange(Number(area.width));
       })
     }.width('100%').height('100%')
+      .bindSheet($$this.showUiafReview, this.uiafSheet(), {
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
+        title: { title: $r('app.string.ach_import_title') },
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: $r('app.color.sheet_material_tint'),
+        onDisappear: (): void => { this.finishUiafReview(); },
+      })
+  }
+
+  @Builder
+  uiafSheet() {
+    UiafImportPanel({ review: this.review,
+      finish: (strategy?: UiafImportStrategy): void => { this.dismissUiafReview(strategy); } })
   }
 
   @Builder
@@ -636,15 +673,10 @@ export struct AchievementPage {
             .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.createArchive())
         }.width('100%')
       }
-      if (this.currentArchiveId >= 0 && this.showImportOptions) {
+      if (this.importing && !this.showUiafReview) {
         Row({ space: 8 }) {
-          Select([{ value: '惰性合并' }, { value: '积极合并' }, { value: '覆盖档案' }])
-            .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.importStrategy)
-            .value(this.importStrategy === UiafImportStrategy.Lazy ? '惰性合并' :
-              (this.importStrategy === UiafImportStrategy.Aggressive ? '积极合并' : '覆盖档案'))
-            .font({ size: 12 }).accessibilityText('UIAF 导入策略').enabled(!this.busy).hoverEffect(HoverEffect.Highlight)
-            .onSelect((index: number) => { this.importStrategy = index as UiafImportStrategy; })
-          Text(this.importStrategyLabel()).fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          LoadingProgress().width(20).height(20).color($r('app.color.app_primary'))
+          Text($r('app.string.ach_import_progress')).fontSize(13).fontColor($r('app.color.text_secondary'))
         }.width('100%')
       }
       if (this.currentArchiveId >= 0) { this.filterRow() }

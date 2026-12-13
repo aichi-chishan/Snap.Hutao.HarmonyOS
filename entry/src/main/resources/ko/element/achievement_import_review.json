@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "새 업적만 추가하고 기존 기록을 모두 유지합니다."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "가져오기 모드"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "클립보드에서 가져오기"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "UIAF 파일에서 가져오기"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "업적 가져오기"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "업적 가져오기"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "추가만"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "덮어쓰기"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "병합"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "변경 사항 없음"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "원본 앱"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "내보내기 시간"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAF 버전"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "앱 버전"
+    },
+    {
+      "name": "ach_target",
+      "value": "대상 기록"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "로컬 도감에 없는 ID · %d"
+    }
+  ]
+}

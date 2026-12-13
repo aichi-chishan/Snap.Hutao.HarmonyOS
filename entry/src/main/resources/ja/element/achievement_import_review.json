@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "新しいアチーブメントのみを追加し、既存の記録はすべて保持します。"
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "インポートモード"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "クリップボードからインポート"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "UIAF ファイルからインポート"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "アチーブメントをインポート中"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "アチーブメントのインポート"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "新規のみ"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "上書き"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "統合"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "変更なし"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "エクスポート元"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "エクスポート時間"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAFバージョン"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "アプリのバージョン"
+    },
+    {
+      "name": "ach_target",
+      "value": "インポート先"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ローカル図鑑にない ID · %d"
+    }
+  ]
+}

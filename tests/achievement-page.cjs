@@ -8,7 +8,7 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 function harness(){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
-    calls:[],toasts:[],dialogs:[],opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
+    calls:[],toasts:[],dialogs:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
     input:'',clipboard:'',choice:1,readCount:0};
   const modules=new Map();
   const pool={Task:class{
@@ -35,13 +35,14 @@ function harness(){
   const service={
     async getArchives(){const snapshot=state.archives.map(archive=>({...archive}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
     async getRecords(id){state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
+    async knownAchievementIds(){return new Set(state.groups.flatMap(group=>group.entries.map(row=>row.id)));},
     async getCategoryStats(id,records){return state.groups.map(category=>{const stats=new model.AchievementStats();for(const entry of category.entries){stats.total++;stats.primogemsTotal+=entry.reward;if(model.AchievementRecord.isDone(records.get(entry.id))){stats.done++;stats.primogemsEarned+=entry.reward;}}return {category,stats};});},
     async selectArchive(id){state.calls.push(['select',id]);if(state.selectionGate)await state.selectionGate.promise;state.archives=state.archives.map(archive=>({...archive,isSelected:archive.id===id}));},
     async createArchive(name){state.calls.push(['create',name]);if(state.archives.some(archive=>archive.name===name))throw Error('已存在同名档案');const id=Math.max(0,...state.archives.map(archive=>archive.id))+1;state.archives.push({id,name,isSelected:false});await service.selectArchive(id);},
     async deleteArchive(id){state.calls.push(['delete',id]);state.archives=state.archives.filter(archive=>archive.id!==id);state.records.delete(id);if(state.archives.length)state.archives[0].isSelected=true;},
     async setCompleted(id,achId,done){state.calls.push(['complete',id,achId,done]);if(state.completionGate)await state.completionGate.promise;const records=new Map(state.records.get(id)??[]);const record=new model.AchievementRecord();Object.assign(record,{archiveId:id,achId,status:done?3:1,timestamp:done?1700000100:0});records.set(achId,record);state.records.set(id,records);},
-    async commitUiaf(id,incoming,strategy,archive,reviewed){
-      assert.equal(archive.id,id);if(strategy!==0)assert.ok(reviewed);
+    async commitUiaf(id,incoming,strategy,archive,reviewed,known){
+      assert.equal(archive.id,id);assert.ok(reviewed);assert.equal(known.size,5);
       state.calls.push(['import',id,strategy,state.closes]);
       const rows=model.UiafCodec.merge(state.records.get(id)??new Map(),incoming,strategy);
       state.records.set(id,new Map(rows.map(record=>[record.achId,record])));
@@ -80,6 +81,14 @@ function harness(){
     throw Error('Unexpected runtime dependency '+id);
   },module,module.exports);
   const page=new module.exports.AchievementPage();page.attached=true;
+  const selectMode=page.selectUiafStrategy.bind(page);
+  page.selectUiafStrategy=review=>{
+    assert.equal(state.closes,state.opens.length,'review holds no file descriptor');
+    state.reviews.push(review);
+    const promise=selectMode(review);
+    if(!state.manualReview){page.dismissUiafReview(state.strategy);page.finishUiafReview();}
+    return promise;
+  };
   page.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
   const entry=(id,name,desc,ver,order,daily=false)=>Object.assign(new model.AchievementEntry(),{id,name,canonicalName:name,desc,ver,order,reward:5,isDailyQuest:daily});
   state.groups=[Object.assign(new model.AchievementCategory(),{id:1,name:'第一类',entries:[entry(101,'动物园大亨','捕捉30只动物','1.0',1),entry(102,'动物园大亨','捕捉300只动物','1.0',2)]}),
@@ -130,7 +139,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     const before=state.calls.length;await page.switchArchive(999);assert.equal(state.calls.length,before);
     state.archives=[];await page.reload();assert.equal(page.currentArchiveId,-1);assert.equal(page.entrySource.rows.length,0);assert.equal(page.categoryRows.length,0);
     assert.equal(page.pageActions().find(action=>action.value==='创建新档案').enabled,true);
-    assert.equal(page.pageActions().find(action=>action.value==='从文件导入 UIAF').enabled,false);
+    assert.equal(page.pageActions().find(action=>action.value.id==='app.string.ach_import_file').enabled,false);
   });
   await test('delete confirmation names and removes only its captured archive, and cancellation or leaving cannot delete',async()=>{
     for(const decision of ['delete','cancel','leave']){
@@ -143,7 +152,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
   });
   await test('file and clipboard imports keep all three UIAF strategies and close the input before overwrite confirmation',async()=>{
     for(const strategy of [0,1,2]){
-      const {page,state}=harness();await page.reload();page.importStrategy=strategy;
+      const {page,state}=harness();await page.reload();state.strategy=strategy;
       state.input=uiaf([{id:101,current:7,status:1,timestamp:0},{id:999,current:4,status:2,timestamp:1700000001}]);
       await page.importUiaf();assert.equal(state.closes,1);assert.equal(state.records.get(11).get(101).status,strategy===0?3:1);
       assert.equal(state.records.get(11).has(301),strategy!==2);assert.equal(state.records.get(11).get(999).current,4);
@@ -152,28 +161,61 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       if(strategy!==0){
         const text=state.dialogs[0].message;
         for(const pair of ['ach_file · 2','ach_new · 1','ach_updates · 1','ach_regressed · 1',
-          'ach_removed · '+(strategy===2?2:0),'ach_done_after · '+(strategy===2?'1/2':'2/4')])assert.ok(text.includes(pair),pair);
+          'ach_removed · '+(strategy===2?2:0),'ach_done_after · '+(strategy===2?'0/5':'1/5')])assert.ok(text.includes(pair),pair);
       }
-      state.clipboard=uiaf([{id:102,current:300,status:3,timestamp:1700000002}]);page.importStrategy=1;await page.importUiafFromClipboard();
+      state.clipboard=uiaf([{id:102,current:300,status:3,timestamp:1700000002}]);state.strategy=1;await page.importUiafFromClipboard();
       assert.equal(state.records.get(11).get(102).status,3);assert.equal(page.stats.done,3-strategy);
     }
-    const {page,state}=harness();await page.reload();page.importStrategy=2;state.choice=0;state.input=uiaf([]);
+    const {page,state}=harness();await page.reload();state.strategy=2;state.choice=0;state.input=uiaf([]);
     await page.importUiaf();assert.equal(state.calls.filter(call=>call[0]==='import').length,0);assert.equal(state.records.get(11).size,3);
   });
+  await test('all modes are compared once before any write, and dismissing, detaching or switching archives cancels the review',async()=>{
+    for(const operation of ['cancel','swipe','leave','change-archive','leave-after-choice','approve','double-click']){
+      const {page,state}=harness();await page.reload();state.manualReview=true;
+      state.input=JSON.stringify({info:{uiaf_version:'v1.1',export_app:'  Test\u202ELab\n',export_app_version:'a'.repeat(111),
+        export_timestamp:'1700000000'},list:[{id:101,current:2,status:1,timestamp:0},{id:999,current:0,status:2,timestamp:1700000000}]});
+      const work=page.importUiaf();await turn();
+      assert.equal(page.showUiafReview,true);assert.equal(page.busy,true);assert.equal(state.reviews.length,1);
+      assert.equal(state.closes,1);assert.equal(state.calls.filter(call=>call[0]==='import').length,0);
+      const preview=state.reviews[0];
+      assert.equal(preview.source.app,'Test Lab');assert.equal(preview.source.exportedAt,1700000000);
+      assert.equal(preview.source.appVersion.length,80);assert.equal(preview.archiveName,'主档案');
+      for(const [strategy,expected] of [[0,[1,0,0,0,3,2]],[1,[1,1,0,1,2,1]],[2,[1,1,2,1,1,0]]]){
+        const counts=preview.forStrategy(strategy);
+        assert.deepEqual([counts.added,counts.updated,counts.removed,counts.regressed,counts.mergedDone,counts.visibleDone],expected);
+        assert.equal(counts.visibleTotal,5);assert.equal(counts.unknownCount,1);
+      }
+      assert.equal(state.workerCalls,1);assert.equal(state.calls.filter(call=>call[0]==='read').length,2);
+      if(operation==='leave')page.aboutToDisappear();
+      if(operation==='change-archive')page.currentArchiveId=22;
+      if(operation!=='swipe')page.dismissUiafReview(operation==='cancel'?undefined:0);
+      if(operation==='double-click')page.dismissUiafReview(2);
+      if(operation==='leave-after-choice')page.aboutToDisappear();
+      assert.equal(state.calls.filter(call=>call[0]==='import').length,0);
+      page.finishUiafReview();page.finishUiafReview();await work;
+      assert.equal(page.showUiafReview,false);assert.equal(page.busy,false);assert.equal(page.importing,false);
+      const writes=state.calls.filter(call=>call[0]==='import');
+      assert.deepEqual(writes,operation==='approve'||operation==='double-click'?[['import',11,0,1]]:[]);
+      assert.equal(state.dialogs.length,0);
+    }
+  });
   await test('invalid files and an interrupted worker cannot open destructive confirmation or commit',async()=>{
-    for(const fault of ['duplicate','fraction','partial','bad-value','leave','change-strategy']){
-      const {page,state}=harness();await page.reload();page.importStrategy=2;
+    for(const fault of ['duplicate','fraction','partial','bad-value','bad-source','leave','change-archive']){
+      const {page,state}=harness();await page.reload();state.strategy=2;
       state.input=uiaf([{id:1,current:7,status:1,timestamp:0}]);
       if(fault==='duplicate')state.input=state.input.replace('"list":','"list":[],"list":');
       if(fault==='fraction')state.input=state.input.replace('"current":7','"current":7.000000000000000001');
-      if(fault==='partial')state.workerOutput=new Float64Array([1]).buffer;
-      if(fault==='bad-value')state.workerOutput=new Float64Array([1,1,2,7,0]).buffer;
-      if(fault==='leave'||fault==='change-strategy')state.workerGate=deferred();
+      if(['partial','bad-value','bad-source'].includes(fault)){
+        state.workerOutput={source:{version:'v1.1',app:'',appVersion:''},
+          rows:new Float64Array(fault==='partial'?[1]:[1,1,2,fault==='bad-value'?7:1,0]).buffer};
+        if(fault==='bad-source')state.workerOutput.source.app='x'.repeat(161);
+      }
+      if(fault==='leave'||fault==='change-archive')state.workerGate=deferred();
       const pending=page.importUiaf();await turn();
       if(fault==='leave'){page.aboutToDisappear();assert.equal(state.cancelled,1);}
-      if(fault==='change-strategy')page.importStrategy=0;
+      if(fault==='change-archive')page.currentArchiveId=22;
       state.workerGate?.resolve();await pending;
-      assert.equal(state.workerCalls,1);assert.equal(state.dialogs.length,0);
+      assert.equal(state.workerCalls,1);assert.equal(state.dialogs.length,0);assert.equal(state.reviews.length,0);
       assert.equal(state.calls.filter(row=>row[0]==='import').length,0);assert.equal(state.records.get(11).size,3);
     }
   });
@@ -183,7 +225,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     await page.importUiaf();
     assert.equal(state.records.get(11).size,2052);
     const first=state.records.get(11).get(4294967295);assert.equal(first.current,4294967295);assert.equal(first.timestamp,-62135596800);
-    page.importStrategy=1;state.input=uiaf([{id:101,current:1,status:0,timestamp:0}]);
+    state.strategy=1;state.input=uiaf([{id:101,current:1,status:0,timestamp:0}]);
     const gate=state.dialogGate=deferred();const pending=page.importUiaf();await turn();
     assert.equal(state.dialogs.length,1);page.aboutToDisappear();gate.resolve({index:1});await pending;
     assert.equal(state.records.get(11).get(101).status,3);
@@ -201,7 +243,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     for(const operation of ['file','clipboard','overwrite']){
       const {page,state}=harness();await page.reload();const gate=deferred();state.input=uiaf([]);state.clipboard=state.input;
       if(operation==='file')state.selectGate=gate;if(operation==='clipboard')state.clipboardGate=gate;
-      if(operation==='overwrite'){page.importStrategy=2;state.dialogGate=gate;}
+      if(operation==='overwrite'){state.strategy=2;state.dialogGate=gate;}
       const pending=operation==='clipboard'?page.importUiafFromClipboard():page.importUiaf();await turn();page.aboutToDisappear();
       gate.resolve(operation==='file'?['/picked.json']:{index:1});await pending;
       assert.equal(state.calls.filter(call=>call[0]==='import').length,0);assert.equal(page.busy,false);
@@ -243,6 +285,8 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.equal(captured.id,11);assert.equal(captured.name,'主档案');
   });
   await test('native layout binds both views, all archive actions, split viewport and themed category/reward icons',()=>{
+    assert.match(source,/\.bindSheet\(\$\$this\.showUiafReview/);
+    assert.match(source,/onDisappear: \(\): void => \{ this\.finishUiafReview\(\); \}/);
     assert.match(source,/PageToolbar\(\{ embedMode: this\.embedMode/);assert.match(source,/else if \(this\.gridMode\) \{\s*this\.categoryGrid\(\)/);
     assert.match(source,/if \(this\.isWide\) \{ this\.categoryPanel\(\) \}\s*this\.entryList\(\)/);
     assert.match(source,/\.onAreaChange\([\s\S]*?this\.onContentAreaChange\(Number\(area\.width\)\)/);

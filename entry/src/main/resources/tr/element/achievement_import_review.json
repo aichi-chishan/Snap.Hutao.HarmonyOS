@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Yeni başarımları ekleyip mevcut kayıtları korur."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "İçe aktarma modu"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Panodan İçe Aktar"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "UIAF dosyasından içe aktar"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Başarımlar içe aktarılıyor"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Başarımları içe aktar"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Sadece ekle"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Değiştir"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Birleştir"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Değişiklik yok"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Kaynak uygulama"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Dışa Aktarma Zamanı"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAF Sürümü"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Uygulama sürümü"
+    },
+    {
+      "name": "ach_target",
+      "value": "Hedef arşiv"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "Yerel katalogda olmayan kimlikler · %d"
+    }
+  ]
+}

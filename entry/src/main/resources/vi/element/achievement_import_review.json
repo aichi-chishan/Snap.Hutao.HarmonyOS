@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Chỉ thêm thành tựu mới và giữ tất cả bản ghi hiện có."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Chế độ nhập"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Nhập từ clipboard"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Nhập từ tệp UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Đang nhập thành tựu"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Nhập thành tựu"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Chỉ thêm"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Ghi đè"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Gộp"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Không có thay đổi"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Ứng dụng nguồn"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Thời gian xuất"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "Phiên bản UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Phiên bản ứng dụng"
+    },
+    {
+      "name": "ach_target",
+      "value": "Hồ sơ đích"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ID chưa có trong danh mục cục bộ · %d"
+    }
+  ]
+}

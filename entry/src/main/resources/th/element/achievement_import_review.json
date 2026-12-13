@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "เพิ่มเฉพาะความสำเร็จใหม่และเก็บบันทึกเดิมทั้งหมดไว้"
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "โหมดนำเข้า"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "นำเข้าจากคลิปบอร์ด"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "นำเข้าจากไฟล์ UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "กำลังนำเข้าความสำเร็จ"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "นำเข้าความสำเร็จ"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "เพิ่มเท่านั้น"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "เขียนทับ"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "รวม"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "ไม่มีการเปลี่ยนแปลง"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "แอปต้นทาง"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "เวลาส่งออก"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "เวอร์ชัน UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "เวอร์ชันแอป"
+    },
+    {
+      "name": "ach_target",
+      "value": "ข้อมูลปลายทาง"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ID ที่ไม่มีในรายการบนอุปกรณ์ · %d"
+    }
+  ]
+}

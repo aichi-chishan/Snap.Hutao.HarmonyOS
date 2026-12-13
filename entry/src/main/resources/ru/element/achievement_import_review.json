@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Добавить новые достижения и сохранить все имеющиеся записи."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Режим импорта"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Вставить из буфера обмена"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Импортировать из файла UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Импорт достижений"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Импорт достижений"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Добавить"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Заменить"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Объединить"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Без изменений"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Исходное приложение"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Время экспорта"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "Версия UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Версия приложения"
+    },
+    {
+      "name": "ach_target",
+      "value": "Целевой архив"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "Нет в локальном справочнике · %d"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "只添加新的成就，保留所有已有记录。"
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "导入模式"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "从剪贴板导入 UIAF"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "从 UIAF 文件导入"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "导入成就中"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "导入成就"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "仅新增"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "覆盖档案"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "合并更新"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "记录没有变化"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "来源应用"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "导出时间"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAF 版本"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "应用版本"
+    },
+    {
+      "name": "ach_target",
+      "value": "目标档案"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "本机图鉴未收录 · %d"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Aggiungi nuovi obiettivi e mantieni tutti i dati esistenti."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Modalità di importazione"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Importa dagli appunti"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Importa da file UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Importazione degli obiettivi in corso"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Importa obiettivi"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Solo aggiunte"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Sostituisci"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Unisci"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Nessuna modifica"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "App di origine"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Ora di esportazione"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "Versione UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Versione dell’app"
+    },
+    {
+      "name": "ach_target",
+      "value": "Archivio di destinazione"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ID assenti dal catalogo locale · %d"
+    }
+  ]
+}

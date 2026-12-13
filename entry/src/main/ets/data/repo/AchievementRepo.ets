@@ -287,7 +287,7 @@ export class AchievementRepo {
 
   private static assertReviewed(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[],
     strategy: UiafImportStrategy, reviewed?: Map<number, AchievementRecord>): void {
-    if (reviewed === undefined || strategy === UiafImportStrategy.Lazy) { return; }
+    if (reviewed === undefined) { return; }
     const stale: string = '成就进度已变化，请重新预览后导入';
     if (strategy === UiafImportStrategy.Overwrite) {
       if (existing.size !== reviewed.size) { throw new Error(stale); }

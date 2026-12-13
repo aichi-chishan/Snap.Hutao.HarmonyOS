@@ -37,7 +37,7 @@
 | 格式 | 实际页面与服务入口 | 版本与范围 |
 | --- | --- | --- |
 | UIGF | 祈愿记录工具栏；`GachaLogViewModel.prepareImportFile/confirmImport`、`UigfService.buildExportJson` | 导入 v2.0–v2.4、v3.0、v4.0–v4.2；导出 v2.2–v2.4、v3.0、v4.0–v4.2，默认 v4.2。 |
-| UIAF | 成就管理的文件/剪贴板导入与导出；`AchievementService.importUiaf/exportUiaf` | v1.1，写入选定成就档案。 |
+| UIAF | 成就管理的文件与剪贴板导入、文件导出，入口为 `AchievementImportViewModel.importText` 和 `AchievementService.exportUiaf` | v1.1，写入选定成就档案。 |
 | UIIF | 背包物品的导入预览、确认替换与导出；`BackpackViewModel` → `BackpackService` → `UIIFService` | v1.0，武器、圣遗物、材料、摆设。`UIIFService` 是纯 `UIIFCodec` 的导出别名。 |
 | Windows 数据库 | 设置 → 备份 → 从 Windows 胡桃导入，见 [WindowsImportPanel](../entry/src/main/ets/components/WindowsImportPanel.ets) | 单个完整的 Userdata.db，逐档只读预览和确认。 |
 | 应用完整备份 | 设置的备份/还原，见 `BackupService.buildBackupJson/restoreFromText` | 应用自有 JSON v2，兼容本应用旧 v1。 |
@@ -71,7 +71,9 @@
 
 UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成就 ID、`current`、`status` 和秒级时间，包括未知成就 ID、未完成记录及未知时间哨兵。`status` 为 2/3 才算完成，汇总只统计当前元数据中的成就。Lazy 保留已有 ID，Aggressive 更新同 ID 并保留其他记录，Overwrite 替换选中档案且页面二次确认。文件和剪贴板均按 UTF-8 字节数限制为 32 MiB。重复的结构字段、重复成就 ID、非整数字面量和未知版本在确认前拒绝。
 
-[解析任务](../entry/src/main/ets/data/taskpool/UiafImportWorker.ets)只处理文件文本，返回记录数和四个数值字段。归档 ID 来自本机。[导入状态](../entry/src/main/ets/viewmodel/AchievementImportViewModel.ets)在积极合并会修改现有记录或覆盖导入时显示增删改数量、已完成退回未完成的数量及预计完成数。确认后，事务复核档案身份和相关记录。覆盖时复核整个档案，积极合并只核对涉及的 ID。惰性合并只追加本机没有的 ID，重复导入不重写已有记录。页面离开后旧解析和旧确认结果均失效。
+[解析任务](../entry/src/main/ets/data/taskpool/UiafImportWorker.ets)只处理文件文本，返回精简的来源信息、记录数和每行四个数值字段。档案 ID 来自本机。[导入预览](../entry/src/main/ets/components/UiafImportPanel.ets)对照 Windows 的 [AchievementImportDialog](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Dialog/AchievementImportDialog.xaml)，展示来源应用及版本、导出时间、UIAF 版本、目标档案和记录数。鸿蒙版默认选「仅新增」。切换策略时共用一次差异计算，显示增删改数量、已完成退回未完成的数量和导入后页面完成数。图鉴未收录的 ID 单独计数，照常参与合并与导出。
+
+文件和剪贴板都先显示预览。取消、滑动关闭和返回均放弃写入。积极合并会更新已有进度或选择覆盖档案时再确认一次。确认后，事务复核档案身份和相关记录。覆盖时复核整个档案，两种合并只核对文件涉及的 ID。惰性合并只追加本机没有的 ID，重复导入不重写已有记录。页面离开后旧解析和旧确认结果均失效。
 
 UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。
 

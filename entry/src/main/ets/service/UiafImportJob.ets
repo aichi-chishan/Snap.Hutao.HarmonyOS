@@ -1,10 +1,11 @@
 import { taskpool } from '@kit.ArkTS';
-import { readUiaf } from '../data/taskpool/UiafImportWorker';
-import { AchievementRecord, UiafCodec, UiafImportStrategy } from '../model/AchievementData';
+import { readUiaf, UiafTransfer } from '../data/taskpool/UiafImportWorker';
+import { AchievementRecord, UiafCodec, UiafImportStrategy, UiafSource } from '../model/AchievementData';
 
 /** Hold a single slot until the native job finishes. File and clipboard paths share the same decoder. */
 export class UiafImportJob {
   private static occupied: boolean = false;
+  source: UiafSource = new UiafSource();
   private task: taskpool.Task | undefined = undefined;
   private cancelled: boolean = false;
 
@@ -15,7 +16,7 @@ export class UiafImportJob {
     }
   }
 
-  async prepare(text: string, id: number, strategy: UiafImportStrategy, current: () => boolean): Promise<AchievementRecord[]> {
+  async prepare(text: string, id: number, current: () => boolean): Promise<AchievementRecord[]> {
     if (!text || text.length > UiafCodec.MAX_BYTES) { throw new Error('UIAF 文件为空或超过限制'); }
     if (UiafImportJob.occupied) { throw new Error('正在解析成就档案，请稍候'); }
     const check = (): void => {
@@ -25,8 +26,16 @@ export class UiafImportJob {
     UiafImportJob.occupied = true;
     try {
       this.task = new taskpool.Task(readUiaf, text);
-      const bytes: ArrayBuffer = await taskpool.execute(this.task) as ArrayBuffer;
+      const result: UiafTransfer = await taskpool.execute(this.task) as UiafTransfer;
       check();
+      const source: UiafSource = result.source;
+      if (!source || source.version !== 'v1.1' || typeof source.app !== 'string' || source.app.length > 160 ||
+        typeof source.appVersion !== 'string' || source.appVersion.length > 160 ||
+        (source.exportedAt !== undefined && (!Number.isSafeInteger(source.exportedAt) ||
+          source.exportedAt < -62135596800 || source.exportedAt > 253402300799))) {
+        throw new Error('成就文件信息不完整');
+      }
+      const bytes: ArrayBuffer = result.rows;
       if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > UiafCodec.MAX_BYTES || bytes.byteLength < 8 || (bytes.byteLength - 8) % 32 !== 0) {
         throw new Error('成就解析结果不完整');
       }
@@ -46,7 +55,8 @@ export class UiafImportJob {
         row.timestamp = values[i + 3];
         incoming.push(row);
       }
-      UiafCodec.validateRecords(id, incoming, strategy);
+      UiafCodec.validateRecords(id, incoming, UiafImportStrategy.Lazy);
+      this.source = source;
       return incoming;
     } catch (error) {
       const message: string = (error as Error).message ?? '';

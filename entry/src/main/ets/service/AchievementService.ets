@@ -468,15 +468,25 @@ export class AchievementService {
     return AchievementService.commitUiaf(archiveId, incoming, strategy, expected);
   }
 
+  static async knownAchievementIds(): Promise<Set<number>> {
+    const known: Set<number> = new Set<number>();
+    const categories: AchievementCategory[] = await AchievementService.getCategories();
+    for (const category of categories) {
+      for (const entry of category.entries) { known.add(entry.id); }
+    }
+    return known;
+  }
+
   static async commitUiaf(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
-    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>): Promise<UiafImportResult> {
+    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>, known?: Set<number>): Promise<UiafImportResult> {
+    const ids: Set<number> = known ?? await AchievementService.knownAchievementIds();
     const existing: Map<number, AchievementRecord> =
       await AchievementRepo.importRecords(archiveId, incoming, strategy, expected, reviewed);
     const result: UiafImportResult = new UiafImportResult();
-    result.describe(existing, incoming, strategy);
+    result.describe(existing, incoming, strategy, ids);
     if (result.added > 0 || result.updated > 0 || result.removed > 0) { AchievementService.publishDataChange(); }
     result.ok = true;
-    result.message = `当前存档已完成 ${result.mergedDone} 项成就。导入记录：新增 ${result.added}，更新 ${result.updated}，移除 ${result.removed}`;
+    result.message = `当前存档已完成 ${result.visibleDone} 项成就。导入记录：新增 ${result.added}，更新 ${result.updated}，移除 ${result.removed}`;
     Logger.info(TAG, `import uiaf: file=${result.fileCount} total=${result.mergedTotal} done=${result.mergedDone} add=${result.added} upd=${result.updated} del=${result.removed}`);
     return result;
   }

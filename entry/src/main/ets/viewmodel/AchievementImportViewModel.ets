@@ -1,4 +1,4 @@
-import { AchievementArchive, AchievementRecord, UiafChanges, UiafImportStrategy } from '../model/AchievementData';
+import { AchievementArchive, AchievementRecord, UiafChanges, UiafCounts, UiafImportStrategy, UiafReview } from '../model/AchievementData';
 import { UiafImportJob } from '../service/UiafImportJob';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
 
@@ -14,28 +14,42 @@ export class AchievementImportViewModel {
     this.job = undefined;
   }
 
-  async importText(text: string, archive: AchievementArchive, strategy: UiafImportStrategy,
-    current: () => boolean, confirm: (summary: UiafChanges) => Promise<boolean>): Promise<UiafImportResult | undefined> {
+  async importText(text: string, archive: AchievementArchive, current: () => boolean,
+    review: (preview: UiafReview) => Promise<UiafImportStrategy | undefined>,
+    confirm: (strategy: UiafImportStrategy, summary: UiafChanges) => Promise<boolean>): Promise<UiafImportResult | undefined> {
     const sequence: number = ++this.sequence;
     const owns = (): boolean => sequence === this.sequence && current();
     if (!owns()) { return undefined; }
     const job: UiafImportJob = new UiafImportJob();
     this.job = job;
     let incoming: AchievementRecord[];
-    try { incoming = await job.prepare(text, archive.id, strategy, owns); }
+    try { incoming = await job.prepare(text, archive.id, owns); }
     finally { if (this.job === job) { this.job = undefined; } }
     if (!owns()) { return undefined; }
-    let reviewed: Map<number, AchievementRecord> | undefined = undefined;
-    if (strategy !== UiafImportStrategy.Lazy) {
-      reviewed = await AchievementService.getRecords(archive.id);
-      if (!owns()) { return undefined; }
-      const summary: UiafChanges = new UiafChanges();
-      summary.describe(reviewed, incoming, strategy);
-      if (strategy === UiafImportStrategy.Overwrite || summary.updated > 0) {
-        if (!await confirm(summary) || !owns()) { return undefined; }
-      }
-    }
+    const reviewed: Map<number, AchievementRecord> = await AchievementService.getRecords(archive.id);
     if (!owns()) { return undefined; }
-    return AchievementService.commitUiaf(archive.id, incoming, strategy, archive, reviewed);
+    const known: Set<number> = await AchievementService.knownAchievementIds();
+    if (!owns()) { return undefined; }
+    const preview: UiafReview = new UiafReview();
+    preview.archiveName = archive.name;
+    preview.source = job.source;
+    const counts: UiafCounts = new UiafCounts(reviewed, known);
+    for (let index: number = 0; index < incoming.length; index++) {
+      if (index > 0 && index % 4096 === 0) {
+        await new Promise<void>((resolve): void => { setTimeout(resolve, 0); });
+        if (!owns()) { return undefined; }
+      }
+      counts.add(incoming[index]);
+    }
+    counts.project(UiafImportStrategy.Lazy, preview.lazy);
+    counts.project(UiafImportStrategy.Aggressive, preview.aggressive);
+    counts.project(UiafImportStrategy.Overwrite, preview.overwrite);
+    const strategy: UiafImportStrategy | undefined = await review(preview);
+    if (strategy === undefined || !owns()) { return undefined; }
+    const summary: UiafChanges = preview.forStrategy(strategy);
+    if (strategy === UiafImportStrategy.Overwrite || summary.updated > 0) {
+      if (!await confirm(strategy, summary) || !owns()) { return undefined; }
+    }
+    return AchievementService.commitUiaf(archive.id, incoming, strategy, archive, reviewed, known);
   }
 }

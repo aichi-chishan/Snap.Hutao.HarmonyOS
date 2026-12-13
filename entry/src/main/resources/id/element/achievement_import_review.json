@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Tambahkan pencapaian baru dan pertahankan semua catatan yang ada."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Mode impor"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Impor dari Papan Klip"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Impor dari berkas UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Mengimpor pencapaian"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Impor pencapaian"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Hanya tambah"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Ganti"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Gabung"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Tidak ada perubahan"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Aplikasi sumber"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Waktu Ekspor"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "Versi UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Versi aplikasi"
+    },
+    {
+      "name": "ach_target",
+      "value": "Arsip tujuan"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ID di luar katalog lokal · %d"
+    }
+  ]
+}

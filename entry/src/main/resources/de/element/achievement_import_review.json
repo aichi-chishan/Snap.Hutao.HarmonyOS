@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Neue Erfolge hinzufügen und alle vorhandenen Einträge behalten."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Importmodus"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Aus Zwischenablage importieren"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Aus UIAF-Datei importieren"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Erfolge werden importiert"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Erfolge importieren"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Nur hinzufügen"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Ersetzen"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Zusammenführen"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Keine Änderungen"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Quell-App"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Exportzeit"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAF-Version"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "App-Version"
+    },
+    {
+      "name": "ach_target",
+      "value": "Zielarchiv"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "Lokal unbekannte IDs · %d"
+    }
+  ]
+}

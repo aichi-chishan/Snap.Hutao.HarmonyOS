@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "只新增成就，保留所有現有紀錄。"
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "匯入模式"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "從剪貼簿匯入 UIAF"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "從 UIAF 檔案匯入"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "匯入成就中"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "匯入成就"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "僅新增"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "覆寫存檔"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "合併更新"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "紀錄沒有變更"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "來源應用程式"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "匯出時間"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAF 版本"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "應用程式版本"
+    },
+    {
+      "name": "ach_target",
+      "value": "目標存檔"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "本機圖鑑未收錄 · %d"
+    }
+  ]
+}

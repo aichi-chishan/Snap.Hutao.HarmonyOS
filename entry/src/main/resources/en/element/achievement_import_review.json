@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Add new achievements and keep all existing records."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Import mode"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Import UIAF from clipboard"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Import from UIAF file"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Importing achievements"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Import achievements"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Add only"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Replace"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Merge"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "No changes"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Source app"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Exported at"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "UIAF version"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "App version"
+    },
+    {
+      "name": "ach_target",
+      "value": "Target archive"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "IDs outside the local catalog · %d"
+    }
+  ]
+}

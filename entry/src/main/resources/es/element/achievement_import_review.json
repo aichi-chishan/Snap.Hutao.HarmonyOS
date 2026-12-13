@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "ach_add_info",
+      "value": "Añade logros nuevos y conserva todos los registros existentes."
+    },
+    {
+      "name": "ach_choose_mode",
+      "value": "Modo de importación"
+    },
+    {
+      "name": "ach_import_clipboard",
+      "value": "Importar desde el portapapeles"
+    },
+    {
+      "name": "ach_import_file",
+      "value": "Importar desde archivo UIAF"
+    },
+    {
+      "name": "ach_import_progress",
+      "value": "Importando logros"
+    },
+    {
+      "name": "ach_import_title",
+      "value": "Importar logros"
+    },
+    {
+      "name": "ach_mode_add",
+      "value": "Solo añadir"
+    },
+    {
+      "name": "ach_mode_replace",
+      "value": "Reemplazar"
+    },
+    {
+      "name": "ach_mode_update",
+      "value": "Combinar"
+    },
+    {
+      "name": "ach_no_changes",
+      "value": "Sin cambios"
+    },
+    {
+      "name": "ach_source_app",
+      "value": "Aplicación de origen"
+    },
+    {
+      "name": "ach_source_time",
+      "value": "Hora de exportación"
+    },
+    {
+      "name": "ach_source_ui_version",
+      "value": "Versión de UIAF"
+    },
+    {
+      "name": "ach_source_ver",
+      "value": "Versión de la aplicación"
+    },
+    {
+      "name": "ach_target",
+      "value": "Archivo de destino"
+    },
+    {
+      "name": "ach_unlisted",
+      "value": "ID fuera del catálogo local · %d"
+    }
+  ]
+}

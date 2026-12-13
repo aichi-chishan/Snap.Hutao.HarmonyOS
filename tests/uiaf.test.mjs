@@ -184,6 +184,7 @@ await test('stale reviewed merges reject changes only in their write set and a f
   await AchievementService.importUiaf(7,json([item(66,1,1)]));
   await assert.rejects(AchievementService.commitUiaf(7,changes,UiafImportStrategy.Aggressive,undefined,fresh),/进度已变化/);
   await assert.rejects(AchievementService.commitUiaf(7,changes,UiafImportStrategy.Overwrite,undefined,fresh),/进度已变化/);
+  await assert.rejects(AchievementService.commitUiaf(7,changes,UiafImportStrategy.Lazy,undefined,fresh),/进度已变化/);
   const all=await AchievementRepo.getRecords(7);
   const summary=new UiafChanges();summary.describe(all,[],UiafImportStrategy.Overwrite);
   assert.equal(summary.removed,4);assert.equal(summary.mergedTotal,0);
@@ -246,6 +247,25 @@ await test('service import/export and repository retain unfinished progress, sta
   const stats = await AchievementService.getOverallStats(7);
   assert.equal(stats.done,2); assert.equal(stats.total,3); assert.equal(stats.primogemsEarned,10);
   assert.equal((await AchievementService.getCategoryStats(7))[0].stats.done,2);
+});
+await test('project known completions without dropping unknown records on any UIAF import path',async()=>{
+  for(const strategy of [0,1,2]){
+    clearDb();
+    const initial=[item(1,2),item(2,1),item(3,3),item(9999,2)];
+    const incoming=[item(1,0),item(2,2),item(8888,3)];
+    await AchievementRepo.replaceRecords(7,parse(initial));
+    const expected=UiafCodec.merge(records(initial),parse(incoming),strategy);
+    const result=await AchievementService.importUiaf(7,json(incoming),strategy);
+    const page=await AchievementService.getOverallStats(7);
+    assert.equal(result.visibleDone,page.done);assert.equal(result.visibleTotal,page.total);
+    assert.equal(result.visibleDone,strategy===2?1:2);
+    assert.equal(result.unknownCount,1);
+    assert.equal(result.mergedDone,expected.filter(row=>row.status>=2).length);
+    assert.ok(result.message.includes('已完成 '+page.done+' 项'));
+    const persisted=JSON.parse(await AchievementService.exportUiaf(7)).list;
+    assert.deepEqual(persisted.map(row=>row.id),expected.map(row=>row.achId));
+    assert.equal(persisted.find(row=>row.id===8888).status,3);
+  }
 });
 await test('invalid import never starts a database write and leaves the archive intact', async () => {
   clearDb(); await AchievementRepo.replaceRecords(7,parse([item(1,3,40,100)]));
