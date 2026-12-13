@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
-import { BackpackArchive, BackpackCategory, BackpackFilterChoice, BackpackFilterKind, BackpackImport, BackpackItem,
+import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport, BackpackItem,
   BackpackManualInput, BackpackSortRule } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackViewModel } from '../viewmodel/BackpackViewModel';
@@ -45,6 +45,7 @@ export struct BackpackPage {
   @State busy: boolean = false;
   @State isWide: boolean = false;
   @State keyword: string = '';
+  @State searchNames: string[] = [];
   @State categoryIndex: number = 0;
   @State filterChoices: BackpackFilterChoice[] = [];
   @State sortRules: BackpackSortRule[] = [];
@@ -74,7 +75,7 @@ export struct BackpackPage {
   aboutToDisappear(): void {
     this.attached = false;
     this.vm.invalidate();
-    if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); this.searchTimer = -1; }
+    this.cancelSearchTimer();
   }
 
   private toast(message: string): void { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: message, duration: 2400 }); }
@@ -90,12 +91,12 @@ export struct BackpackPage {
     if (!refreshed || !this.attached) { return; }
     const selected: BackpackItem | undefined = this.selected;
     if (selected !== undefined) {
-      this.selected = this.vm.allItems.find((item: BackpackItem): boolean =>
+      this.selected = this.vm.items.find((item: BackpackItem): boolean =>
         item.archiveId === selected.archiveId && item.instanceId === selected.instanceId && item.rawJson === selected.rawJson);
       if (this.selected === undefined && this.sheetMode === 'details') { this.showSheet = false; }
     }
     const sets: Map<number, string> = new Map<number, string>();
-    for (const item of this.vm.allItems) { if (item.setId > 0) { sets.set(item.setId, item.setName); } }
+    for (const choice of this.vm.setChoices) { sets.set(choice.code, choice.label); }
     this.filterChoices = this.filterChoices.map((choice: BackpackFilterChoice): BackpackFilterChoice =>
       choice.kind === BackpackFilterKind.Set ? new BackpackFilterChoice(choice.kind, choice.code, sets.get(choice.code) ?? choice.label) : choice);
     this.vm.filter.choices = this.filterChoices;
@@ -173,14 +174,6 @@ export struct BackpackPage {
     return labels;
   }
 
-  private setOptions(): BackpackItem[] {
-    const sets: Map<number, BackpackItem> = new Map<number, BackpackItem>();
-    for (const item of this.vm.allItems) {
-      if (item.setId > 0 && item.setName.length > 0) { sets.set(item.setId, item); }
-    }
-    return Array.from(sets.values()).sort((left: BackpackItem, right: BackpackItem): number => left.setId - right.setId);
-  }
-
   private numberedFilterChoices(kind: BackpackFilterKind, labels: string[], firstCode: number = 0): BackpackFilterChoice[] {
     return labels.map((label: string, index: number): BackpackFilterChoice => new BackpackFilterChoice(kind, firstCode + index, label));
   }
@@ -192,8 +185,7 @@ export struct BackpackPage {
         return BackpackCatalog.WEAPON_TYPES.slice(1).map((type: number): BackpackFilterChoice =>
           new BackpackFilterChoice(kind, type, WikiMetaService.weaponTypeName(type)));
       case BackpackFilterKind.EquipType: return this.numberedFilterChoices(kind, BackpackCatalog.RELIC_SLOTS.slice(1), 1);
-      case BackpackFilterKind.Set:
-        return this.setOptions().map((item: BackpackItem): BackpackFilterChoice => new BackpackFilterChoice(kind, item.setId, item.setName));
+      case BackpackFilterKind.Set: return this.vm.setChoices;
       case BackpackFilterKind.FoodType: return this.numberedFilterChoices(kind, ['恢复类', '攻击类', '冒险类', '防御类'], 1);
       case BackpackFilterKind.FoodQuality: return this.numberedFilterChoices(kind, ['奇怪的', '普通', '美味的']);
       case BackpackFilterKind.Lock: return this.numberedFilterChoices(kind, ['未锁定', '已锁定', '锁定未知']);
@@ -260,7 +252,9 @@ export struct BackpackPage {
   }
 
   private applyFilters(): void {
+    this.cancelSearchTimer();
     this.vm.filter.keyword = this.keyword;
+    this.vm.filter.names = this.searchNames;
     this.vm.filter.category = this.categoryIndex - 1;
     this.vm.filter.choices = this.filterChoices;
     this.vm.filter.sortRules = this.sortRules;
@@ -271,10 +265,29 @@ export struct BackpackPage {
     }
     this.source.notifyDataReload(this.vm.items);
   }
+  private cancelSearchTimer(): void {
+    if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); this.searchTimer = -1; }
+  }
   private search(value: string): void {
     this.keyword = value;
-    if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); }
+    this.cancelSearchTimer();
     this.searchTimer = setTimeout(() => { this.searchTimer = -1; this.applyFilters(); }, 180);
+  }
+  private submitSearch(value: string): void {
+    this.searchNames = BackpackFilter.withName(this.searchNames, value);
+    this.keyword = '';
+    this.applyFilters();
+  }
+  private removeSearchName(name: string): void {
+    this.searchNames = this.searchNames.filter((value: string): boolean => value !== name);
+    this.applyFilters();
+  }
+  private resetFilters(): void {
+    this.keyword = '';
+    this.searchNames = [];
+    this.filterChoices = [];
+    this.sortRules = [];
+    this.applyFilters();
   }
   private async confirm(title: string, message: string, action: string): Promise<boolean> {
     if (!this.attached) { return false; }
@@ -460,12 +473,36 @@ export struct BackpackPage {
     Column({ space: 8 }) {
       Search({ value: this.keyword, placeholder: '搜索名称、物品 ID 或实例 ID' })
         .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .enabled(this.searchNames.length < BackpackFilter.MAX_NAMES)
+        .searchButton($r('app.string.ui_settings_page_label_add_profile'),
+          { fontSize: 13, fontColor: $r('app.color.app_primary_text') })
         .onChange((value: string) => this.search(value))
+        .onSubmit((value: string): void => this.submitSearch(value))
+      if (this.searchNames.length > 0) {
+        Scroll() {
+          Row({ space: 6 }) {
+            ForEach(this.searchNames, (name: string) => {
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 6 }) {
+                  Text(name).fontSize(12).fontColor($r('app.color.text_primary'))
+                    .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+                  Text('×').fontSize(13).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+                }
+              }
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).constraintSize({ maxWidth: 224 })
+              .accessibilityGroup(true).accessibilityDescription('移除此搜索词')
+              .onClick(() => this.removeSearchName(name))
+            }, (name: string): string => name)
+          }
+        }.width('100%').height(44).align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+      }
       Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
         Select(this.options(this.categoryLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.categoryIndex)
           .value(this.categoryLabel(this.categoryIndex - 1))
           .margin({ right: 8, bottom: 6 }).onSelect((index: number) => this.selectCategory(index))
-        Button('筛选与排序', { type: ButtonType.Normal })
+        Button(this.filterChoices.length > 0 ? $r('app.string.ui_filter_count', this.filterChoices.length) :
+          '筛选与排序', { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).margin({ bottom: 6 })
           .enabled(this.available()).onClick(() => this.openSheet('filters'))
@@ -546,9 +583,7 @@ export struct BackpackPage {
       }
       Button('重置筛选与排序', { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .height(44).onClick(() => {
-        this.filterChoices = []; this.sortRules = []; this.applyFilters();
-      })
+        .height(44).onClick(() => this.resetFilters())
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -743,7 +778,7 @@ export struct BackpackPage {
             } else {
               List({ space: 8 }) {
                 LazyForEach(this.source, (item: BackpackItem) => { ListItem() { this.itemRow(item) } },
-                  (item: BackpackItem): string => `${this.vm.currentId}:${item.instanceId}:${item.count}:${item.level}:${item.category}:${item.score.available}:${item.score.value}:${this.vm.scoreSettings.revision}:${item.name}`)
+                  (item: BackpackItem): string => this.vm.itemKey(item))
               }.layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
             }
             if (this.isWide) {

@@ -35,8 +35,9 @@ export class BackpackCatalog {
     return BackpackCategory.Material;
   }
 
-  static filter(items: BackpackItem[], filter: BackpackFilter): BackpackItem[] {
-    const keyword: string = filter.keyword.trim().toLocaleLowerCase();
+  static filter(items: BackpackItem[], filter: BackpackFilter, searchIndex?: Map<BackpackItem, string>): BackpackItem[] {
+    const names: string[] = BackpackFilter.withName(filter.names, filter.keyword)
+      .map((name: string): string => name.toLowerCase());
     const choices: Map<BackpackFilterKind, Set<number>> = new Map<BackpackFilterKind, Set<number>>();
     for (const choice of filter.choices) {
       const values: Set<number> = choices.get(choice.kind) ?? new Set<number>();
@@ -46,8 +47,7 @@ export class BackpackCatalog {
     const result: BackpackItem[] = items.filter((item: BackpackItem): boolean => {
       return (filter.category < 0 || filter.category === item.category) && (!filter.lockedOnly || item.isLocked === true)
         && BackpackCatalog.matchesChoices(item, choices)
-        && (keyword.length === 0 || `${item.name} ${item.setName} ${item.itemId} ${item.guid} ${item.instanceId}`.toLocaleLowerCase().includes(keyword)
-          || item.canonicalName.toLocaleLowerCase().includes(keyword) || item.canonicalSetName.toLocaleLowerCase().includes(keyword));
+        && (names.length === 0 || BackpackCatalog.matchesName(item, names, searchIndex));
     });
     const legacy: boolean = filter.sortRules.length === 0;
     const sort: string = filter.sort === 'score-ascending' ? 'score' : filter.sort;
@@ -67,6 +67,20 @@ export class BackpackCatalog {
       return left.instanceId.localeCompare(right.instanceId);
     });
     return result;
+  }
+
+  /** Build once for each visible item in this display generation, never in the UIIF document. */
+  private static matchesName(item: BackpackItem, names: string[], searchIndex?: Map<BackpackItem, string>): boolean {
+    let text: string | undefined = searchIndex?.get(item);
+    if (text === undefined) {
+      text = [item.name, item.setName, item.canonicalName, item.canonicalSetName, String(item.itemId),
+        item.guid, item.instanceId].join('\u0000').toLowerCase();
+      searchIndex?.set(item, text);
+    }
+    for (const name of names) {
+      if (text.includes(name)) { return true; }
+    }
+    return false;
   }
 
   /** Windows ApplyDefaultSort。跨分类总览仍按 ID，显式排序优先于分类默认顺序。 */

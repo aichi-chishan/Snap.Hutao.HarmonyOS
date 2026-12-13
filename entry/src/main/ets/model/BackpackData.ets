@@ -76,12 +76,22 @@ export class BackpackArchiveSnapshot {
 }
 
 export class BackpackFilter {
+  static readonly MAX_NAMES: number = 5;
+  names: string[] = [];
   keyword: string = '';
   category: number = -1;
   lockedOnly: boolean = false;
   sort: string = 'default';
   choices: BackpackFilterChoice[] = [];
   sortRules: BackpackSortRule[] = [];
+
+  /** Keep multi-word names intact. The live search field previews the next alternative. */
+  static withName(names: string[], draft: string): string[] {
+    const name: string = draft.trim();
+    if (!name || names.length >= BackpackFilter.MAX_NAMES) { return names; }
+    const key: string = name.toLowerCase();
+    return names.some((value: string): boolean => value.toLowerCase() === key) ? names : names.concat([name]);
+  }
 }
 
 export enum BackpackFilterKind {

@@ -168,6 +168,34 @@ test('search, stable sorting and known-lock filtering never assign missing lock 
   assert.match(Catalog.detail(records[3]),/^\+20/);assert.match(Catalog.detail(records[0]),/5 阶/);
 });
 
+test('backpack names are complete OR alternatives combined with facets, draft preview and exact instance lookup',()=>{
+  const rows=Codec.parse(uiif([weapon,weapon,material,relic])).items;
+  Object.assign(rows[0],{name:'Skyward Blade',canonicalName:'天空之刃',rarity:5});
+  Object.assign(rows[1],{name:'Wind',guid:'18446744073709551615',rarity:4});
+  Object.assign(rows[3],{setName:'Test Set',canonicalSetName:'如雷的盛怒',rarity:5});
+  const filter=new BackpackFilter(),index=new Map();
+  const results=()=>Array.from(Catalog.filter(rows,filter,index),r=>r.instanceId).sort();
+  assert.equal(results().length,4);assert.equal(index.size,0);
+  filter.names=BackpackFilter.withName([], '  Skyward BLADE  ');
+  filter.names=BackpackFilter.withName(filter.names,'Skyward Blade');
+  filter.names=BackpackFilter.withName(filter.names,'   ');
+  assert.deepEqual(clone(filter.names),['Skyward BLADE']);
+  filter.keyword='如雷';assert.deepEqual(results(),['local:1','local:4']);assert.equal(index.size,4);
+  filter.names=BackpackFilter.withName(filter.names,filter.keyword);
+  filter.keyword='18446744073709551615';assert.deepEqual(results(),['local:1','local:2','local:4']);
+  filter.choices=[new BackpackFilterChoice(FilterKind.Rarity,5,'五星')];
+  assert.deepEqual(results(),['local:1','local:4']);
+  filter.category=Category.Weapon;assert.deepEqual(results(),['local:1']);
+  filter.category=-1;filter.choices=[];filter.keyword='local:3';assert.deepEqual(results(),['local:1','local:3','local:4']);
+  filter.names=['天空','Test Set','11501','Wind','104003'];
+  assert.equal(BackpackFilter.withName(filter.names,'extra'),filter.names);
+  assert.deepEqual(results(),['local:1','local:2','local:3','local:4']);
+  assert.equal(index.size,4);
+  const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
+  assert.match(page,/\.onSubmit\(\(value: string\): void => this\.submitSearch\(value\)\)/);
+  assert.match(page,/this\.removeSearchName\(name\)/);assert.match(page,/this\.vm\.itemKey\(item\)/);
+});
+
 test('category defaults match weapon quality and level, relic level and set order, and material quality',()=>{
   const create=(itemId,category,rarity,level,relicOrder)=>Object.assign(new BackpackItem(),
     {itemId,category,rarity,level,relicOrder,instanceId:'item:'+itemId});
@@ -341,6 +369,28 @@ test('pinned item metadata supplies weapon type, artifact set and slot, and reci
   await Repo.deleteArchive(archive);
 });
 
+test('same-slot equipment replacements invalidate row bindings and search text, but refiltering preserves both',async()=>{
+  const archive=await Service.createArchive('装备替换','100000001');
+  try{
+    await Service.importSnapshot(archive,await Service.prepareImport(uiif([weapon,relic,relic])));
+    const model=new ViewModel();await model.load(archive);
+    const item=model.allItems.find(row=>row.kind==='weapon'),key=model.itemKey(item);
+    assert.equal(model.setChoices.length,1);
+    const choices=model.setChoices;
+    model.filter.keyword='11501';model.applyFilter();
+    assert.equal(model.items.length,1);assert.equal(model.itemKey(model.items[0]),key);
+    const indexed=model.searchIndex.get(item);assert.ok(indexed.includes('11501'));
+    model.filter.names=['不存在'];model.applyFilter();
+    assert.equal(model.searchIndex.get(item),indexed);assert.equal(model.setChoices,choices);
+    const locked=weapon.replace('"equip":','"isLocked":true,"equip":');
+    await model.importSnapshot(archive,await model.prepare(uiif([locked])));
+    assert.equal(model.items[0].instanceId,item.instanceId);assert.equal(model.items[0].isLocked,true);
+    assert.notEqual(model.itemKey(model.items[0]),key);assert.equal(model.setChoices.length,0);
+    assert.equal(model.searchIndex.has(item),false);assert.equal(model.searchIndex.size,1);
+    model.invalidate();assert.equal(model.searchIndex.size,0);
+  }finally{await Repo.deleteArchive(archive);}
+});
+
 test('the accepted display generation scores each artifact exactly once',async()=>{
   const archive=await Service.createArchive('单次评分','100000001');
   const {BackpackScoring}=load('model/BackpackScore');
@@ -407,6 +457,8 @@ test('locale reload overlays item and set names and keeps prepared archive and s
     await Service.importSnapshot(archive,await Service.prepareImport(text));
     const model=new ViewModel(); await model.load(archive);
     const baseline=model.allItems.find(item=>item.kind==='reliquary');
+    model.filter.names=['Test Set',"Hero's Wit"];model.applyFilter();
+    assert.equal(model.items.length,0);assert.equal(model.searchIndex.size,3);
     assert.equal(model.equippedAvatarLabel(baseline.equippedAvatarId),'已装备 · 胡桃');
     const initial=await Service.exportArchive(archive);
     const scoreEdit=model.beginScoreEdit();
@@ -418,6 +470,8 @@ test('locale reload overlays item and set names and keeps prepared archive and s
     localizedNames.set('avatar_meta.json',new Map([[10000046,'Hu Tao']]));
     displayLocale='en-US';
     assert.equal(await model.refreshDisplay(),true);
+    assert.equal(model.items.length,2);assert.equal(model.setChoices[0].label,'Test Set');
+    assert.equal(model.searchIndex.has(baseline),false);
     assert.equal(model.currentId,archive);
     const translated=model.allItems.find(item=>item.kind==='reliquary');
     assert.equal(translated.name,'Test Circlet'); assert.equal(translated.setName,'Test Set');

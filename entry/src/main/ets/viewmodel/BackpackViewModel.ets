@@ -1,4 +1,5 @@
-import { BackpackArchive, BackpackFilter, BackpackImport, BackpackItem, BackpackManualInput } from '../model/BackpackData';
+import { BackpackArchive, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
+  BackpackItem, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackService } from '../service/BackpackService';
 import { CultivateProject } from '../data/repo/CultivationRepo';
@@ -13,16 +14,19 @@ export class BackpackViewModel {
   currentId: number = 0;
   allItems: BackpackItem[] = [];
   items: BackpackItem[] = [];
+  setChoices: BackpackFilterChoice[] = [];
   loading: boolean = false;
   message: string = '';
   filter: BackpackFilter = new BackpackFilter();
   scoreSettings: BackpackScoreSettings = new BackpackScoreSettings();
   private generation: number = 0;
   private displayRequest: number = 0;
+  private displayRevision: number = 0;
+  private readonly searchIndex: Map<BackpackItem, string> = new Map<BackpackItem, string>();
   private active: boolean = true;
 
   activate(): void { this.active = true; }
-  invalidate(): void { this.active = false; this.generation++; this.loading = false; }
+  invalidate(): void { this.active = false; this.generation++; this.loading = false; this.searchIndex.clear(); }
 
   async load(preferredId: number = 0): Promise<void> {
     if (!this.active) { return; }
@@ -85,11 +89,22 @@ export class BackpackViewModel {
 
   private recalculateScores(items: BackpackItem[]): void {
     const profile: BackpackScoreProfile = BackpackScoreService.active(this.scoreSettings);
+    const sets: Map<number, string> = new Map<number, string>();
     for (const item of items) {
       if (item.kind === 'reliquary') { item.score = BackpackScoring.calculate(item.appendPropIds, profile); }
+      if (item.setId > 0 && item.setName.length > 0) { sets.set(item.setId, item.setName); }
     }
+    this.setChoices = Array.from(sets.keys()).sort((left: number, right: number): number => left - right)
+      .map((id: number): BackpackFilterChoice => new BackpackFilterChoice(BackpackFilterKind.Set, id, sets.get(id) ?? ''));
+    this.displayRevision++;
+    this.searchIndex.clear();
     this.allItems = items;
     this.applyFilter();
+  }
+
+  /** Replacement snapshots can reuse an instance ID while changing lock, affixes or other details. */
+  itemKey(item: BackpackItem): string {
+    return `${this.displayRevision}:${item.archiveId}:${item.instanceId}`;
   }
 
   currentArchive(): BackpackArchive | undefined {
@@ -113,7 +128,7 @@ export class BackpackViewModel {
     return BackpackService.purchasedStatNames(ids);
   }
 
-  applyFilter(): void { this.items = BackpackCatalog.filter(this.allItems, this.filter); }
+  applyFilter(): void { this.items = BackpackCatalog.filter(this.allItems, this.filter, this.searchIndex); }
   async select(id: number): Promise<void> { await BackpackService.selectArchive(id); await this.load(id); }
   async create(name: string, uid: string): Promise<void> { await this.load(await BackpackService.createArchive(name, uid)); }
   async remove(id: number): Promise<void> { await BackpackService.deleteArchive(id); await this.load(); }
