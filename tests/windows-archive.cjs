@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const vm = require('node:vm');
+const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const { make, uid, guid, uri, cursor, date, ids, read } = require('./helpers/windows-archive.cjs');
 const defer = () => { let resolve; const promise=new Promise(done=>{resolve=done;});return {resolve,promise}; };
 const select = (h,n) => h.model.prepare(h.model.archives.find(a=>a.id===guid(n)).key());
@@ -12,10 +14,29 @@ test('the settings sheet owns one temporary picker grant and separates review fr
   assert.match(panel,/options\.fileSuffixFilters = \['SQLite\|\.db'\]/);
   assert.match(panel,/Number\(area\.width\) >= 840/);
   assert.match(panel,/LazyForEach\(this\.rows/);
-  assert.match(panel,/this\.vm\.prepare\(archive\.key\(\)\)/);
+  assert.match(panel,/this\.vm\.prepare\(key\)/);
   assert.match(panel,/this\.vm\.confirm\(\)/);
   assert.match(panel,/aboutToDisappear\(\): void \{[^}]*this\.vm\.detach\(\)/);
   assert.doesNotMatch(panel,/relationalStore|http\.|\.querySql|fileIo\.|\.persistPermission/);
+});
+
+test('a recycled picker row presents the new archive and invokes only the new owner',()=>{
+  const h=make(),panel=read('components/WindowsImportPanel');
+  const begin=panel.indexOf('export struct WindowsArchiveRow');
+  const end=panel.indexOf('  build() {',begin);
+  assert.ok(begin>=0 && end>begin);
+  const row=panel.slice(begin,end).replace('export struct','export class')+'}';
+  const output=ts.transpileModule(row,{reportDiagnostics:true,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+  assert.equal(output.diagnostics.length,0);
+  const exports={};
+  vm.runInNewContext(output.outputText,{exports,StorageProp:()=>()=>{},Prop(){},WindowsArchive:h.WindowsArchive});
+  const component=new exports.WindowsArchiveRow(), activations=[];
+  component.aboutToReuse({archive:Object.assign(new h.WindowsArchive(),{id:guid(1)}),onChoose:()=>assert.fail('stale callback')});
+  const next=Object.assign(new h.WindowsArchive(),{kind:h.K.Achievements,id:guid(6),title:'new',count:205});
+  component.aboutToReuse({archive:next,onChoose:key=>activations.push(key)});
+  component.choose();assert.equal(component.archive.count,205);assert.equal(component.archive.title,'new');
+  assert.deepEqual(activations,[next.key()]);h.close();
 });
 
 test('read-only Windows picker and guarded catalog reject foreign, partial, unsupported or modified sources',async()=>{

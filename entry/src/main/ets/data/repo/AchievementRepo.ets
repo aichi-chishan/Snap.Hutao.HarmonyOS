@@ -170,6 +170,38 @@ export class AchievementRepo {
     return map;
   }
 
+  /** One ordered scan of four scalar columns. Only the current archive's completion map is live. */
+  static async visitCompletions(current: () => boolean,
+    visit: (archiveId: number, completed: Map<number, number>) => void): Promise<void> {
+    if (!current()) { return; }
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(
+      'SELECT archive_id, ach_id, status, timestamp FROM achievement_entries ORDER BY archive_id, id');
+    const completed: Map<number, number> = new Map<number, number>();
+    let archiveId: number = 0;
+    let count: number = 0;
+    try {
+      if (!current()) { return; }
+      while (rs.goToNextRow()) {
+        const owner: number = rs.getLong(0);
+        if (owner !== archiveId) {
+          if (!current()) { return; }
+          if (archiveId > 0) { visit(archiveId, completed); }
+          completed.clear();
+          archiveId = owner;
+        }
+        // Match the detail page's last-row-wins rule for old databases with duplicate IDs.
+        const id: number = rs.getLong(1);
+        if (rs.getLong(2) >= 2) { completed.set(id, rs.getLong(3)); }
+        else { completed.delete(id); }
+        if (++count % 2048 === 0) {
+          await new Promise<void>((resolve): void => { setTimeout((): void => resolve(), 0); });
+          if (!current()) { return; }
+        }
+      }
+      if (archiveId > 0 && current()) { visit(archiveId, completed); }
+    } finally { rs.close(); }
+  }
+
   /** 手动勾选只更新完成状态及时间，保留原始进度（对齐 Windows AchievementView）。 */
   static async setRecord(archiveId: number, achId: number, done: boolean, timestampSec: number,
     expected?: AchievementArchive): Promise<void> {

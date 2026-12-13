@@ -5,6 +5,48 @@ import { WindowsArchive, WindowsArchiveKind, WindowsImportIssue } from '../model
 import { WindowsImportViewModel } from '../viewmodel/WindowsImportViewModel';
 import { SimpleDataSource } from './SimpleDataSource';
 
+@Builder
+function WindowsArchiveCounts(archive: WindowsArchive) {
+  Column({ space: 5 }) {
+    Text(archive.title).fontSize(16).fontWeight(FontWeight.Medium)
+      .fontColor($r('app.color.text_primary')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+    if (archive.kind === WindowsArchiveKind.Wishes) {
+      Text($r('app.string.win_wishes', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_beyond', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else {
+      Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    }
+  }.alignItems(HorizontalAlign.Start).width('100%')
+}
+
+@Reusable
+@Component
+export struct WindowsArchiveRow {
+  @StorageProp('materialMode') mode: number = 0;
+  @StorageProp('materialLevel') level: number = -1;
+  @Prop archive: WindowsArchive = new WindowsArchive();
+  onChoose: (key: string) => void = (_key: string): void => {};
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.archive = params['archive'] as WindowsArchive;
+    this.onChoose = params['onChoose'] as (key: string) => void;
+  }
+
+  private choose(): void { this.onChoose(this.archive.key()); }
+
+  build() {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 8 }) {
+        Column() { WindowsArchiveCounts(this.archive) }.layoutWeight(1)
+        Text('›').fontSize(20).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+      }.width('100%')
+    }
+    .attributeModifier(new AppButtonModifier(this.mode, this.level))
+    .padding(14).width('100%').constraintSize({ minHeight: 70 }).accessibilityGroup(true)
+    .onClick((): void => this.choose())
+  }
+}
+
 @Component
 export struct WindowsImportPanel {
   @StorageProp('materialMode') mode: number = 0;
@@ -90,24 +132,10 @@ export struct WindowsImportPanel {
   }
 
   @Builder
-  counts(archive: WindowsArchive) {
-    Column({ space: 5 }) {
-      Text(archive.title).fontSize(16).fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (archive.kind === WindowsArchiveKind.Wishes) {
-        Text($r('app.string.win_wishes', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-        Text($r('app.string.win_beyond', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      } else {
-        Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      }
-    }.alignItems(HorizontalAlign.Start).width('100%')
-  }
-
-  @Builder
   preview() {
     Column({ space: 12 }) {
       if (this.vm.selected !== undefined) {
-        this.counts(this.vm.selected)
+        WindowsArchiveCounts(this.vm.selected)
         if (this.vm.selected.kind === WindowsArchiveKind.Wishes) {
           if (this.vm.duplicates > 0) {
             Text($r('app.string.win_duplicates', this.vm.duplicates)).fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -170,15 +198,9 @@ export struct WindowsImportPanel {
         }
         LazyForEach(this.rows, (archive: WindowsArchive) => {
           ListItem() {
-            Button({ type: ButtonType.Normal }) {
-              Row({ space: 8 }) {
-                Column() { this.counts(archive) }.layoutWeight(1)
-                Text('›').fontSize(20).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
-              }.width('100%')
-            }
-            .attributeModifier(new AppButtonModifier(this.mode, this.level))
-            .padding(14).width('100%').constraintSize({ minHeight: 70 }).accessibilityGroup(true)
-            .onClick((): void => { this.sync(this.vm.prepare(archive.key())); })
+            WindowsArchiveRow({
+              archive: archive, onChoose: (key: string): void => { this.sync(this.vm.prepare(key)); }
+            }).reuseId(archive.kind.toString())
           }
         }, (archive: WindowsArchive): string => `${archive.key()}:${archive.title}:${archive.count}:${archive.extra}`)
       }

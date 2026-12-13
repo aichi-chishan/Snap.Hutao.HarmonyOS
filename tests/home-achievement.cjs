@@ -80,6 +80,15 @@ function harness() {
       if (gate) { await gate.promise; }
       return snapshot;
     },
+    async visitCompletions(current,visit) {
+      state.recordReads.push('one scan');
+      for(const [archiveId,records] of state.records) {
+        if(!current())return;
+        const completed=new Map();
+        for(const record of records.values())if(record.status>=2)completed.set(record.achId,record.timestamp);
+        visit(archiveId,completed);
+      }
+    },
     async getRecords(archiveId) {
       state.recordReads.push(archiveId);
       return new Map(Array.from(state.records.get(archiveId) ?? [], ([id, record]) => [id, { ...record }]));
@@ -207,7 +216,7 @@ test('archive summaries count known completions and rewards once per archive and
   ]));
 
   const summaries = await h.service.getArchiveSummaries();
-  assert.deepEqual(h.state.recordReads, [11, 22, 33]);
+  assert.deepEqual(h.state.recordReads, ['one scan']);
   assert.deepEqual(Array.from(summaries, page => page.archive.id), [11, 22, 33]);
   assert.equal(summaries[0].stats.total, 7);
   assert.equal(summaries[0].stats.done, 5);
@@ -224,7 +233,7 @@ test('archive summaries count known completions and rewards once per archive and
   const stats = await h.service.getOverallStats(11, snapshot);
   assert.equal(stats.done, 1);
   assert.equal(stats.primogemsEarned, 5);
-  assert.deepEqual(h.state.recordReads, [11, 22, 33], 'the supplied record snapshot avoids another database read');
+  assert.deepEqual(h.state.recordReads, ['one scan'], 'the supplied record snapshot avoids another database read');
 });
 
 test('empty, single and same-name multi-archive cards load without selecting an archive while paging', async () => {

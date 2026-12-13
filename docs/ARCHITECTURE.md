@@ -88,7 +88,7 @@ oh-package*.json5                 工程依赖与锁定文件
 | 祈愿/颂愿：侧栏祈愿记录/手机祈愿 | `GachaLogPage`、`GachaLogViewModel`、`GachaPeriodBrowser`、`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录，URL/账号凭据刷新经 `GachaAuthApi`。总览和历史共用 `GachaEventIndex` 的匹配规则。当前归档通过 `GachaHistorySnapshot` 复用记录，超过上限的历史重读全量。首页由 `GachaHomeStatService` 合并多归档读取。 |
 | 祈愿文件互通：祈愿工具菜单和设置 | `GachaLogPage`、`GachaLogViewModel`、`UigfService`、`UigfCodec`、`UigfExportCodec`、`UigfImportJob/Transfer` | 两个入口共用版本、文件、预览和归档选择。设置使用 `transferOnly` 模式跳过统计。用户确认后写 `GachaRepo`，大文件由 `UigfImportWorker` 处理。 |
 | 历史 UP：祈愿菜单 | `WishHistoryPage`、`WishHistoryViewModel`、`WishHistoryService` | 读取 `GachaEvent`、角色/武器本地元数据，查询轮次与历史间隔；与个人祈愿归档分开 |
-| 成就：侧栏成就管理/首页卡片 | `AchievementPage` 页面状态、`AchievementService` | `AchievementRepo` 保存多归档、状态/进度/时间；目录来自元数据。UIAF 文件/剪贴板导入导出在本地执行 |
+| 成就：侧栏成就管理/首页卡片 | `AchievementPage` 页面状态、`AchievementService` | `AchievementRepo` 在事务内核对档案身份、切换和删除档案、合并 UIAF。首页先查档案，再按档案与行号扫描一次进度，每档只选最近两项。可导入 Windows 成就档案副本 |
 | 实时便笺：侧栏/手机便笺/首页卡片 | `DailyNotePage`、`HomeDailyNoteCard`；`DailyNoteViewModel`、`DailyNoteService`、`DailyNoteReminderService` | `DailyNoteRepo` 按本地账号 ID + UID 保存；偏好保存各账号追踪 UID、刷新间隔、逐 UID 阈值及通知/Webhook 选项；首页与完整页共享追踪记录 |
 | 每日签到：首页签到卡/入口 | `SignInPage`、`SignInViewModel`、`SignInService`、`AutoSignInService` | 手动链路捕获账号上下文并支持验证；前台开关、每日运行标记在偏好中，系统任务结果/租约在后台库；官方签到页作为手动兜底 |
 | 活动与周历：首页活动/卡池/日历卡 | `CalendarPage`、`CalendarViewModel`、`CalendarService`、`CalendarWeekService`、`GameCalendarRules` | 活动由当前国服角色接口读取。周历按项目时区和周起始日展示轮换材料与生日，点击生日角色或材料使用者可按 ID 打开图鉴。目标变更提交后，首页与日历页通过 `cultivationDataVersion` 同步养成高亮 |

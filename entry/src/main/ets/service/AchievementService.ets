@@ -44,7 +44,11 @@ export class AchievementRecentCompletion {
 
   constructor(entry: AchievementEntry, timestamp: number) {
     this.entry = entry;
-    this.timestamp = timestamp > 0 && timestamp < 253402271999 ? timestamp : 0;
+    this.timestamp = AchievementRecentCompletion.displayTime(timestamp);
+  }
+
+  static displayTime(timestamp: number): number {
+    return timestamp > 0 && timestamp < 253402271999 ? timestamp : 0;
   }
 }
 
@@ -358,34 +362,56 @@ export class AchievementService {
     return stats;
   }
 
-  /** 所有档案的完成度和最近两项成就共享每档一次记录读取。 */
+  /** One archive lookup and one completion scan for the entire carousel. */
   static async getArchiveSummaries(isCurrent: () => boolean = (): boolean => true): Promise<AchievementArchiveSummary[]> {
     const archives: AchievementArchive[] = await AchievementService.getArchives();
     if (archives.length === 0 || !isCurrent()) { return []; }
     const categories: AchievementCategory[] = await AchievementService.getCategories();
+    if (!isCurrent()) { return []; }
     const entries: Map<number, AchievementEntry> = new Map<number, AchievementEntry>();
+    let totalReward: number = 0;
     for (const category of categories) {
-      for (const entry of category.entries) { entries.set(entry.id, entry); }
+      for (const entry of category.entries) { entries.set(entry.id, entry); totalReward += entry.reward; }
     }
-    const summaries: AchievementArchiveSummary[] = [];
+    const summaries: Map<number, AchievementArchiveSummary> = new Map<number, AchievementArchiveSummary>();
     for (const archive of archives) {
-      if (!isCurrent()) { return []; }
-      const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archive.id);
       const summary: AchievementArchiveSummary = new AchievementArchiveSummary();
       summary.archive = archive;
-      summary.stats = await AchievementService.getOverallStats(archive.id, records, categories);
-      const recent: AchievementRecentCompletion[] = [];
-      for (const record of records.values()) {
-        const entry: AchievementEntry | undefined = entries.get(record.achId);
-        if (entry === undefined || !AchievementRecord.isDone(record)) { continue; }
-        recent.push(new AchievementRecentCompletion(entry, record.timestamp));
-      }
-      recent.sort((left: AchievementRecentCompletion, right: AchievementRecentCompletion): number =>
-        right.timestamp - left.timestamp || left.entry.id - right.entry.id);
-      summary.recent = recent.slice(0, 2);
-      summaries.push(summary);
+      summary.stats.total = entries.size;
+      summary.stats.primogemsTotal = totalReward;
+      summaries.set(archive.id, summary);
     }
-    return summaries;
+    await AchievementRepo.visitCompletions(isCurrent, (id: number, completed: Map<number, number>): void => {
+      const summary: AchievementArchiveSummary | undefined = summaries.get(id);
+      if (summary !== undefined) { AchievementService.summarize(summary, completed, entries); }
+    });
+    return isCurrent() ? Array.from(summaries.values()) : [];
+  }
+
+  private static summarize(summary: AchievementArchiveSummary, completed: Map<number, number>,
+    entries: Map<number, AchievementEntry>): void {
+    let first: AchievementEntry | undefined = undefined;
+    let second: AchievementEntry | undefined = undefined;
+    let firstTime: number = 0;
+    let secondTime: number = 0;
+    for (const id of completed.keys()) {
+      const entry: AchievementEntry | undefined = entries.get(id);
+      if (entry === undefined) { continue; }
+      summary.stats.done++;
+      summary.stats.primogemsEarned += entry.reward;
+      const time: number = AchievementRecentCompletion.displayTime(completed.get(id) ?? 0);
+      if (first === undefined || time > firstTime || (time === firstTime && id < first.id)) {
+        second = first;
+        secondTime = firstTime;
+        first = entry;
+        firstTime = time;
+      } else if (second === undefined || time > secondTime || (time === secondTime && id < second.id)) {
+        second = entry;
+        secondTime = time;
+      }
+    }
+    if (first !== undefined) { summary.recent.push(new AchievementRecentCompletion(first, firstTime)); }
+    if (second !== undefined) { summary.recent.push(new AchievementRecentCompletion(second, secondTime)); }
   }
 
   /** 分类维度统计 */

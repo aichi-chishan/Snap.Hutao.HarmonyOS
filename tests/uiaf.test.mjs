@@ -22,6 +22,8 @@ const { AchievementRecord, UiafCodec, UiafImportStrategy } = await import(modelU
 const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE achievement_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, archive_id INTEGER, ach_id INTEGER, current INTEGER, status INTEGER, timestamp INTEGER)`);
 db.exec(`CREATE TABLE achievement_archives (id INTEGER PRIMARY KEY, name TEXT, is_selected INTEGER, created_at INTEGER)`);
+db.exec('CREATE INDEX idx_achievement_entries_archive ON achievement_entries(archive_id)');
+let queries=0,closedStreams=0,lastScan='';
 const appStorage = new Map();
 globalThis.AppStorage = { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) };
 let batchCalls = 0;
@@ -40,7 +42,15 @@ function insert(values, table = 'achievement_entries') {
   return db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...Object.values(values));
 }
 const store = {
+  async querySql(sql) {
+    queries++;lastScan=sql;
+    const result=db.prepare(sql);result.setReturnArrays(true);
+    const rows=result.all();let index=-1,closed=false;
+    return {goToNextRow(){assert.equal(closed,false);return ++index<rows.length;},
+      getLong:i=>rows[index][i],close(){assert.equal(closed,false);closed=true;closedStreams++;}};
+  },
   querySync(pred) {
+    queries++;
     const rows=db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order ?? ''}${pred.limit ?? ''}`).all(...pred.values);
     let index=-1;
     return { goToNextRow:()=>++index<rows.length,getColumnIndex:name=>name,
@@ -265,4 +275,37 @@ await test('concurrent UIAF merges cannot overwrite each other or two matching a
   const created=await Promise.allSettled([AchievementService.createArchive('same'),AchievementService.createArchive('same')]);
   assert.deepEqual(created.map(r=>r.status),['fulfilled','rejected']);
   assert.equal((await AchievementService.getArchives()).filter(a=>a.name==='same').length,1);
+});
+await test('home reads 100 archives in two queries, matches detail status and keeps only two recent known entries',async()=>{
+  clearDb(false);
+  const archive=db.prepare('INSERT INTO achievement_archives VALUES(?,?,?,?)');
+  const add=db.prepare('INSERT INTO achievement_entries(archive_id,ach_id,current,status,timestamp) VALUES (?,?,0,?,?)');
+  db.exec('BEGIN');
+  for(let id=1;id<=100;id++){
+    archive.run(id,'entry '+id,id===3?1:0,id);
+    if(id===99) continue;
+    for(let k=0;k<100;k++)add.run(id,k+10,3,10000+k);
+    add.run(id,3,3,253402300799);add.run(id,2,2,100);add.run(id,1,3,100);
+    if(id===1)add.run(id,1,0,0);
+  }
+  db.exec('COMMIT');
+  const before=queries, released=closedStreams;
+  const pages=await AchievementService.getArchiveSummaries();
+  assert.equal(queries-before,2);assert.equal(closedStreams-released,1);
+  assert.equal(pages.length,100);assert.equal(pages[2].archive.isSelected,true);
+  assert.equal(pages[0].stats.done,2);assert.equal(pages[0].stats.primogemsEarned,10);
+  assert.deepEqual(pages[0].recent.map(row=>[row.entry.id,row.timestamp]),[[2,100],[3,0]]);
+  assert.deepEqual(pages[1].recent.map(row=>[row.entry.id,row.timestamp]),[[1,100],[2,100]]);
+  assert.equal(pages[98].stats.total,3);assert.equal(pages[98].stats.done,0);
+  assert.equal(pages[98].recent.length,0);assert.equal(pages[99].stats.done,3);
+  for(const page of [pages[0],pages[1],pages[98],pages[99]]){
+    const detail=await AchievementService.getOverallStats(page.archive.id);
+    assert.deepEqual(page.stats,detail);
+  }
+  assert.ok(db.prepare('EXPLAIN QUERY PLAN '+lastScan).all().every(row=>!row.detail.includes('TEMP B-TREE')));
+  const visits=[];
+  await AchievementRepo.visitCompletions(()=>visits.length<2,(id)=>visits.push(id));
+  assert.deepEqual(visits,[1,2]);assert.equal(closedStreams-released,2);
+  await assert.rejects(AchievementRepo.visitCompletions(()=>true,()=>{throw Error('render discarded');}),/discarded/);
+  assert.equal(closedStreams-released,3);
 });
