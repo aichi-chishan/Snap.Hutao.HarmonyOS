@@ -122,6 +122,21 @@ function harness() {
 const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 function deferred() { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; }
 
+test('equal-level replacements refresh the visible roster, context-menu weapon, source UID and selection markers',()=>{
+  const {page}=harness();
+  const row={...page.vm.items[0],fetter:8,rarity:5,icon:'icon-a',element:'Cryo',
+    weapon:{id:11501,level:70,type:1,rarity:5,affixLevel:2}};
+  const key=page.rosterKey(row);
+  for(const changes of [{name:'renamed'},{icon:'other'},{element:'Pyro'},{weapon:{...row.weapon,id:11502}},
+    {weapon:{...row.weapon,level:80}},{weapon:{...row.weapon,affixLevel:4}}]){
+    assert.notEqual(page.rosterKey({...row,...changes}),key);
+  }
+  page.selectingForPlan=true;assert.notEqual(page.rosterKey(row),key);page.selectingForPlan=false;
+  page.vm.archiveId=10;assert.notEqual(page.rosterKey(row),key);
+  const archived=page.rosterKey(row);page.vm.archiveId=11;assert.notEqual(page.rosterKey(row),archived);
+  assert.match(source,/this\.detailRevision\+\+/);assert.doesNotMatch(source,/JSON\.stringify\(relic\.subProperties\)/);
+});
+
 test('page subscribes before loading and publishes cached detail without waiting for network completion', async () => {
   const h = harness(); h.state.networkGate = deferred();
   h.page.aboutToAppear();

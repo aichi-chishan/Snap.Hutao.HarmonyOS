@@ -50,6 +50,7 @@ export struct CharacterPage {
   @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
   @State vm: CharacterViewModel = new CharacterViewModel();
   @State private showArchives: boolean = false;
+  @State private detailRevision: number = 0;
   @State isWide: boolean = false;
   @State contentWidth: number = 0;
   @State showGrid: boolean = false;
@@ -119,6 +120,7 @@ export struct CharacterPage {
     if (!this.attached || sequence !== this.metadataSequence) { return; }
     this.relicNames = names; this.relicSetNames = setNames;
     this.appliedLocaleVersion = localeVersion;
+    this.keepFilteredSelection();
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
@@ -147,7 +149,9 @@ export struct CharacterPage {
   syncDetail(): void {
     const previousId: number = this.currentDetail?.id ?? 0;
     this.selectedId = this.vm.selectedId;
-    this.currentDetail = this.vm.detailOfSelected();
+    const detail: CharacterDetail | undefined = this.vm.detailOfSelected();
+    if (this.currentDetail !== detail) { this.detailRevision++; }
+    this.currentDetail = detail;
     if (this.currentDetail !== undefined && this.currentDetail.id !== previousId) {
       this.vm.loadScoreOptions(this.currentDetail.id);
     }
@@ -199,7 +203,8 @@ export struct CharacterPage {
   }
 
   private filteredItems(): CharacterListItem[] {
-    return this.vm.filteredItems(this.charTokens, this.charSort, this.appliedLocaleVersion === this.localeVersion);
+    return this.vm.filteredItems(this.charTokens, this.charSort, this.appliedLocaleVersion === this.localeVersion,
+      this.appliedLocaleVersion);
   }
 
   private displayAvatar(id: number): WikiAvatarMeta | undefined {
@@ -256,8 +261,11 @@ export struct CharacterPage {
   private rosterKey(item: CharacterListItem): string {
     const fields: string[] = [String(item.id), String(item.level), String(item.rarity), String(item.fetter),
       String(item.activedConstellationNum), String(this.selectedId === item.id),
-      String(this.planSelectedIds.includes(item.id)), String(this.appliedLocaleVersion)];
-    return fields.join('_');
+      String(this.selectingForPlan), String(this.planSelectedIds.includes(item.id)), String(this.appliedLocaleVersion),
+      this.vm.archiveUid || this.currentUid, String(this.vm.archiveId), item.name, item.icon, item.element,
+      String(item.weaponType), String(item.weapon.id), String(item.weapon.type), String(item.weapon.level),
+      String(item.weapon.rarity), String(item.weapon.affixLevel)];
+    return JSON.stringify(fields);
   }
 
   private togglePlanSelection(id: number): void {
@@ -727,9 +735,8 @@ export struct CharacterPage {
   }
 
   private relicKey(relic: Reliquary): string {
-    return String(this.selectedId) + '_' + relic.id + '_' + relic.pos + '_' + relic.level + '_' +
-      this.vm.scoreOptionIndex + '_' + this.vm.scoreSettings.revision + '_' + this.appliedLocaleVersion + '_' +
-      relic.mainProperty.value + '_' + JSON.stringify(relic.subProperties);
+    return `${this.detailRevision}:${this.selectedId}:${relic.id}:${relic.pos}:${this.vm.scoreOptionIndex}:` +
+      `${this.vm.scoreSettings.revision}:${this.appliedLocaleVersion}`;
   }
 
   @Builder
@@ -797,7 +804,7 @@ export struct CharacterPage {
             Text(WikiMetaService.cleanText(this.constellationMeta(entry)?.d || entry.effect)).fontSize(12)
               .fontColor($r('app.color.text_secondary')).width('100%')
           }.width('100%').padding(12)
-        }, (entry: Constellation): string => String(this.selectedId) + '_' + entry.id + '_' + this.appliedLocaleVersion)
+        }, (entry: Constellation): string => `${this.detailRevision}:${this.selectedId}:${entry.id}:${this.appliedLocaleVersion}`)
       }
     }.width('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
   }

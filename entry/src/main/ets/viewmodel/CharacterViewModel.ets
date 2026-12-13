@@ -9,7 +9,7 @@ import { UserService } from '../service/UserService';
 import { BaseProperty, CharacterListItem, CharacterDetail, Constellation, DetailedWeapon } from '../model/CharacterData';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoreSettings, CharacterScoreOption } from '../model/BackpackScore';
 import { BackpackScoreService } from '../service/BackpackScoreService';
-import { WikiMetaService } from '../service/WikiMetaService';
+import { WikiAvatarMeta, WikiMetaService } from '../service/WikiMetaService';
 import { RiskControlError } from '../data/network/RiskVerifier';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { Logger } from '../common/Logger';
@@ -36,8 +36,33 @@ export class AddPlanResult {
   message: string = '';
 }
 
+/** Metadata and stat projections are computed once per character, outside the sort comparator. */
+class CharacterOrderRow {
+  item: CharacterListItem;
+  quality: number;
+  element: number;
+  weapon: number;
+  value: number;
+
+  constructor(item: CharacterListItem, quality: number, weapon: number, value: number) {
+    this.item = item;
+    this.quality = quality;
+    this.element = ELEMENT_ORDER.indexOf(item.element);
+    this.weapon = weapon;
+    this.value = value;
+  }
+}
+
+class CharacterFilterSnapshot {
+  items: CharacterListItem[] | undefined = undefined;
+  details: Map<number, CharacterDetail> | undefined = undefined;
+  key: string = '';
+  rows: CharacterListItem[] = [];
+}
+
 @Observed
 export class CharacterViewModel {
+  private readonly filterSnapshot: CharacterFilterSnapshot = new CharacterFilterSnapshot();
   archiveId: number = 0;
   archiveUid: string = '';
   archivedAt: number = 0;
@@ -240,8 +265,16 @@ export class CharacterViewModel {
     return this.detailMap.get(this.selectedId);
   }
 
+  /** The page publishes new roster and detail references on each accepted batch. Other callers can omit
+   * localeRevision to request an uncached projection, e.g. while assembling an editable list. */
   filteredItems(tokens: CharacterFilterToken[], sort: CharacterSortKind,
-    useLocalizedNames: boolean = true): CharacterListItem[] {
+    useLocalizedNames: boolean = true, localeRevision?: number): CharacterListItem[] {
+    const cache: CharacterFilterSnapshot = this.filterSnapshot;
+    const roster: CharacterListItem[] = this.items;
+    const details: Map<number, CharacterDetail> = this.detailMap;
+    const key: string = localeRevision === undefined ? '' :
+      `${localeRevision}:${useLocalizedNames}:${sort}:${JSON.stringify(tokens)}`;
+    if (key && cache.items === roster && cache.details === details && cache.key === key) { return cache.rows; }
     const names: string[] = [];
     const elements: string[] = [];
     const weapons: string[] = [];
@@ -254,33 +287,42 @@ export class CharacterViewModel {
         case CharacterFilterKind.Quality: qualities.push(token.value); break;
       }
     }
-    const filtered: CharacterListItem[] = this.items.filter((item: CharacterListItem): boolean => {
+    const rows: CharacterOrderRow[] = [];
+    for (const item of roster) {
+      if (elements.length > 0 && !elements.includes(item.element)) { continue; }
+      const meta: WikiAvatarMeta | undefined = WikiMetaService.avatarOf(item.id);
+      const quality: number = meta?.quality || item.rarity;
+      if (qualities.length > 0 && !qualities.includes(String(quality))) { continue; }
       if (names.length > 0) {
         const original: string = item.name.toLowerCase();
-        const localized: string = useLocalizedNames ? (WikiMetaService.avatarOf(item.id)?.name ?? '').toLowerCase() : '';
-        const canonical: string = useLocalizedNames ? (WikiMetaService.avatarOf(item.id)?.canonicalName ?? '').toLowerCase() : '';
-        if (!names.some((name: string): boolean => original.includes(name) || localized.includes(name) || canonical.includes(name))) {
-          return false;
-        }
+        const localized: string = useLocalizedNames ? (meta?.name ?? '').toLowerCase() : '';
+        const canonical: string = useLocalizedNames ? (meta?.canonicalName ?? '').toLowerCase() : '';
+        if (!names.some((name: string): boolean => original.includes(name) || localized.includes(name) ||
+          canonical.includes(name))) { continue; }
       }
-      if (elements.length > 0 && !elements.includes(item.element)) { return false; }
-      if (weapons.length > 0 && !weapons.includes(String(this.weaponType(item)))) { return false; }
-      return qualities.length === 0 || qualities.includes(String(CharacterViewModel.quality(item)));
-    });
-    filtered.sort((left: CharacterListItem, right: CharacterListItem): number => {
-      const quality: number = CharacterViewModel.quality(right) - CharacterViewModel.quality(left);
-      const level: number = right.level - left.level;
-      const element: number = ELEMENT_ORDER.indexOf(left.element) - ELEMENT_ORDER.indexOf(right.element);
+      const weapon: number = weapons.length > 0 || sort === CharacterSortKind.Default ? this.weaponType(item) : 0;
+      if (weapons.length > 0 && !weapons.includes(String(weapon))) { continue; }
+      const value: number = sort === CharacterSortKind.Quality ? quality :
+        sort === CharacterSortKind.Default ? 0 : this.sortValue(item, sort);
+      rows.push(new CharacterOrderRow(item, quality, weapon, value));
+    }
+    rows.sort((left: CharacterOrderRow, right: CharacterOrderRow): number => {
+      const quality: number = right.quality - left.quality;
+      const level: number = right.item.level - left.item.level;
+      const element: number = left.element - right.element;
       if (sort === CharacterSortKind.Default) {
-        return quality || level || element || this.weaponType(left) - this.weaponType(right) || right.fetter - left.fetter;
+        return quality || level || element || left.weapon - right.weapon || right.item.fetter - left.item.fetter;
       }
-      return this.sortValue(right, sort) - this.sortValue(left, sort) || level || quality || -element || right.id - left.id;
+      return right.value - left.value || level || quality || -element || right.item.id - left.item.id;
     });
-    return filtered;
-  }
-
-  private static quality(item: CharacterListItem): number {
-    return WikiMetaService.avatarOf(item.id)?.quality || item.rarity;
+    const result: CharacterListItem[] = rows.map((row: CharacterOrderRow): CharacterListItem => row.item);
+    if (key) {
+      cache.items = roster;
+      cache.details = details;
+      cache.key = key;
+      cache.rows = result;
+    }
+    return result;
   }
 
   private weaponType(item: CharacterListItem): number {
@@ -293,7 +335,6 @@ export class CharacterViewModel {
     const detail: CharacterDetail | undefined = this.detailMap.get(item.id);
     switch (sort) {
       case CharacterSortKind.Level: return item.level;
-      case CharacterSortKind.Quality: return CharacterViewModel.quality(item);
       case CharacterSortKind.Constellations:
         if (detail !== undefined && detail.constellations.length > 0) {
           return detail.constellations.filter((constellation: Constellation): boolean => constellation.isActived).length;

@@ -308,6 +308,34 @@ test('character name tokens match localized display and canonical names while ra
     assert.deepEqual(model.filteredItems([CharacterFilterToken.fromText('神里')], CharacterSortKind.Default, false), [ayaka]);
   } finally { wiki.avatarOf = avatarOf; }
 });
+test('roster projection looks up metadata at most once per role and invalidates by list, details, filters and language',()=>{
+  const model=new CharacterViewModel(),size=120;
+  const avatar=wiki.avatarOf,weapon=wiki.weaponOf;
+  let avatars=0,weapons=0,label='old';
+  try {
+    wiki.avatarOf=id=>{avatars++;return {quality:4,name:label+id,canonicalName:'角色'+id};};
+    wiki.weaponOf=id=>{weapons++;return {weaponType:id%5};};
+    model.items=Array.from({length:size},(_,index)=>{
+      const role=Object.assign(new CharacterListItem(),{id:10000001+index,name:'row'+index,rarity:4,level:90});
+      role.weapon.id=11000+index;return role;
+    });
+    const full=model.filteredItems([],CharacterSortKind.Default,true,1);
+    assert.equal(full.length,size);assert.equal(avatars,size);assert.equal(weapons,size);
+    for(let i=0;i<10;i++)assert.equal(model.filteredItems([],CharacterSortKind.Default,true,1),full);
+    assert.equal(avatars,size);assert.equal(weapons,size);
+    const filter=[CharacterFilterToken.fromText('old')];
+    assert.equal(model.filteredItems(filter,CharacterSortKind.Default,true,1).length,size);
+    label='new';assert.equal(model.filteredItems(filter,CharacterSortKind.Default,true,2).length,0);
+    filter[0]=CharacterFilterToken.fromText('new');
+    const names=model.filteredItems(filter,CharacterSortKind.Default,true,2);assert.equal(names.length,size);
+    model.items=model.items.slice(0,2);assert.equal(model.filteredItems(filter,CharacterSortKind.Default,true,2).length,2);
+    assert.equal(model.filteredItems([],CharacterSortKind.Attack,true,2)[0].id,10000002);
+    model.detailMap=new Map([[10000001,parse({base:{id:10000001},selected_properties:[{property_type:'2001',final:'1100'}]})]]);
+    assert.equal(model.filteredItems([],CharacterSortKind.Attack,true,2)[0].id,10000001);
+    assert.equal(model.filteredItems(filter,CharacterSortKind.Default,false,2).length,0);
+  } finally {wiki.avatarOf=avatar;wiki.weaponOf=weapon;}
+});
+
 test('default sorting uses ascending element and weapon type, then descending friendship without an ID tiebreak', () => {
   const model = new CharacterViewModel();
   const row = (id, element, weaponType, fetter, level = 80, rarity = 4) =>
