@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const zlib = require('node:zlib');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const root = path.resolve(__dirname, '..');
 const ets = path.join(root, 'entry/src/main/ets');
@@ -10,17 +11,29 @@ const rawfile = path.join(root, 'entry/src/main/resources/rawfile');
 const json = name => JSON.parse(fs.readFileSync(path.join(rawfile, 'metadata', name), 'utf8'));
 const compiled = new Map();
 
-function harness(locale = 'en') {
+function harness(locale = 'en', packed = false) {
   const state = { locale, remote: new Map(), missing: new Set(), reads: [], beforeRead: null, beforeRemote: null, records: new Map() };
   const modules = new Map();
   const storage = new Map();
   const boundaries = {
     'service/AppLocaleService': { AppLocaleService: { current: () => state.locale } },
     'common/Logger': { Logger: { info() {}, warn() {} } },
-    'common/AppContext': { AppContextProvider: { getResourceManager: () => ({ async getRawFileContent(name) {
+    'common/AppContext': { AppContextProvider: { getResourceManager: () => ({
+      async getRawFileList(dir) {
+        if(!packed)return [];
+        const prefix=dir==='metadata'?'locale_':'';
+        return locales.map(locale=>prefix+locale+'.json.z');
+      },
+      async getRawFileContent(name) {
       state.reads.push(name);
       if (state.beforeRead) await state.beforeRead(name);
       if (state.missing.has(name)) throw Error('missing fixture');
+      if(packed && (name.startsWith('metadata/locale_') || name.startsWith('backpack/materials/'))){
+        if(!name.endsWith('.json.z'))throw Error('plain file absent in CI package');
+        const data=fs.readFileSync(path.join(rawfile,name.slice(0,-2)));
+        const header=Buffer.alloc(4);header.writeUInt32LE(data.length);
+        return Uint8Array.from(Buffer.concat([header,zlib.deflateSync(data,{level:1})]));
+      }
       return Uint8Array.from(fs.readFileSync(path.join(rawfile, name)));
     } }) } },
     'data/remote/GameDataUpdater': { GameDataUpdater: {
@@ -41,7 +54,14 @@ function harness(locale = 'en') {
     'service/ChallengeSession': { ChallengeSession: {} },
     'common/HoyolabEndpoints': { HoyolabEndpoints: {} },
     '@kit.ArkTS': { util: { TextDecoder: { create: () => ({ decodeToString: bytes => new TextDecoder().decode(bytes) }) } } },
-    '@kit.BasicServicesKit': {},
+    '@kit.BasicServicesKit': { zlib:{ReturnStatus:{OK:0},async createZip(){
+      return {async uncompress2(out,source,length){
+        assert.equal(length,source.byteLength);
+        const {buffer,engine}=zlib.inflateSync(Buffer.from(source),{info:true,maxOutputLength:out.byteLength});
+        new Uint8Array(out).set(buffer);
+        return {status:0,sourceLength:engine.bytesWritten,destLength:buffer.length};
+      }};
+    }} },
     'data/prefs/PreferencesStore': { PreferencesStore: { getGameDataLastCheckTime: () => 0, setGameDataLastCheckTime: () => {} } },
   };
   function load(name) {
@@ -192,6 +212,28 @@ const specialPlaceholders = {
     assert.ok(h.state.reads.includes('metadata/locale_en.json'));
   });
 
+  await test('CI package layout reaches actual Wiki and backpack display paths, without packing skills or remote overlays',async()=>{
+    const h=harness('en',true);
+    const detail=h.load('service/BackpackDetailService').BackpackDetailService;
+    h.state.remote.set('metadata/locale_en.json',JSON.stringify({schema:1,locale:'en',
+      files:{'avatar_meta.json':[{id:baseAvatar.id,name:'Remote name'}]}}));
+    const avatars=await h.wiki.getAvatars();
+    assert.equal(avatars.find(item=>item.id===baseAvatar.id).name,'Remote name');
+    assert.equal(avatars.find(item=>item.id===10000003).name,'Jean');
+    assert.equal((await h.wiki.getWeapons()).find(item=>item.id===baseWeapon.id).name,'Staff of Homa');
+    assert.equal(h.state.reads.filter(name=>name.startsWith('backpack/materials/')).length,0);
+    const material=await detail.describe({kind:'material',itemId:104003},'en');
+    assert.match(material.description,/20,000/);
+    const relic=await detail.describe({kind:'reliquary',itemId:75544,setId:15001,equipType:1},'en');
+    assert.equal(relic.type,'Flower of Life');assert.equal(relic.setEffects.length,2);
+    assert.ok((await h.data.readMetadataFile('avatar_skill_en.json')).length>100);
+    assert.equal(h.state.reads.filter(name=>name==='metadata/locale_en.json.z').length,1);
+    assert.ok(h.state.reads.includes('metadata/avatar_skill_en.json'));assert.ok(h.state.reads.includes('backpack/materials/en.json.z'));
+    h.state.locale='zh-Hans';
+    assert.equal((await h.wiki.getAvatars()).find(item=>item.id===baseAvatar.id).name,'胡桃');
+    assert.match((await detail.describe({kind:'material',itemId:104003},'zh-Hans')).description,/20000/);
+    assert.ok(h.state.reads.includes('metadata/locale_zh-Hans.json.z'));assert.ok(h.state.reads.includes('backpack/materials/zh-Hans.json.z'));
+  });
   await test('sparse remote locale keeps bundled rows, fields, tokens and name tables', async () => {
     const h = harness('en');
     const pack = json('locale_en.json');

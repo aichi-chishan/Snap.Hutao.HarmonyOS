@@ -37,11 +37,11 @@ export class BundledText {
     const manager = AppContextProvider.getResourceManager();
     let packed: boolean = false;
     try { packed = (await BundledText.files(directory)).has(name); }
-    catch (_) {
+    catch (_) { /* A directory lookup can fail even when direct asset access is available. */ }
+    if (!packed) {
       try { return await manager.getRawFileContent(path); }
-      catch (_) { packed = true; }
+      catch (_) { /* An incomplete listing must not hide the packed variant. */ }
     }
-    if (!packed) { return manager.getRawFileContent(path); }
     const frame: Uint8Array = await manager.getRawFileContent(path + '.z');
     return BundledText.unpack(frame);
   }

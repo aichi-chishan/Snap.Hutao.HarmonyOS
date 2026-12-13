@@ -68,6 +68,10 @@ test('plain and packed files coexist, concurrent directory probes coalesce, offs
   const pair=await Promise.all(['en','ja'].map(l=>h.reader.read('metadata/locale_'+l+'.json')));
   assert.ok(pair.every(v=>Buffer.from(v).equals(raw)));assert.equal(h.scans.length,1);
   assert.equal(h.state.created,1);
+  h.files.set('metadata/locale_de.json.z',frame);
+  assert.ok(Buffer.from(await h.reader.read('metadata/locale_de.json')).equals(raw),
+    'a stale directory result cannot hide an accessible packed file');
+  assert.equal(h.scans.length,1);
   const other=harness();other.state.fail=true;other.files.set('metadata/locale_en.json.z',frame);
   assert.ok(Buffer.from(await other.reader.read('metadata/locale_en.json')).equals(raw));
   other.state.fail=false;await other.reader.read('metadata/locale_en.json');
