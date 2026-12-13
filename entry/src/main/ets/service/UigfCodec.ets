@@ -1,3 +1,4 @@
+import { InterchangeSource } from '../model/InterchangeJson';
 import { UigfError } from '../model/UigfError';
 /** Pure UIGF parsing. No UI, storage, SDK singleton or account state. */
 import { GachaItem } from '../model/GachaItem';
@@ -57,7 +58,23 @@ export class UigfCodec {
     for (const uid of pending.keys()) {
       pending.set(uid, Array.from((indexes.get(uid) ?? new Map<string, GachaItem>()).values()));
     }
-    return new UigfImportPreparation(version, pending);
+    const source: InterchangeSource = new InterchangeSource();
+    source.app = InterchangeSource.label(info['export_app']);
+    source.appVersion = InterchangeSource.label(info['export_app_version']);
+    const timestamp: Object | undefined = info['export_timestamp'];
+    if (timestamp !== undefined && timestamp !== null && timestamp !== '') {
+      const seconds: number = UigfCodec.number(timestamp, '导出时间');
+      if (seconds > 0 && seconds < 253402271999) { source.exportedAt = seconds; }
+    }
+    if (source.exportedAt === undefined && !version.startsWith('v4.')) {
+      // Legacy exporters can supply a wall-clock label without an offset. Preserve it without guessing a zone.
+      const label: string = InterchangeSource.label(info['export_time']);
+      if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(label)) {
+        try { source.exportTime = UigfCodec.normalizeTime(label, 0, 0); }
+        catch (_) { /* Unknown optional source metadata does not invalidate the recorded wishes. */ }
+      }
+    }
+    return new UigfImportPreparation(version, pending, undefined, source);
   }
 
   private parseSections(raw: Object | undefined, isUgc: boolean,

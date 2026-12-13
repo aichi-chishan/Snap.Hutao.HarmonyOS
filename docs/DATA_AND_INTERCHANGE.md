@@ -62,8 +62,10 @@
 - 原生预览由 [UigfImportJob](../entry/src/main/ets/service/UigfImportJob.ets) 启动 TaskPool：文件读取、UTF-8 解码、全 UID 校验、时间规范化和重复检查在 worker 中完成。主线程分批恢复已验证记录；确认只选择 UID 并提交保留的 preparation，不重新解析文件。所选 UID 在一次同步事务中导入，任一批次失败全部回滚。
 - 默认导入仅追加早于各查询池本地最旧 ID 的记录；“补齐缺失记录”可追加其他未见 ID，不覆盖同 ID 冲突。显式空选择或未知 UID 不会退回“全部导入”。
 - v2/v3 只能导出单 UID；v4.0/v4.1 不支持颂愿，v4.2 分为 `hk4e` 与 `hk4e_ugc`。仅有颂愿的 UID 仍写 `hk4e` 空列表供 Windows 选择。不能表示的版本、字段或 Windows 数值范围会明确拒绝导出。
-- [UigfBounds](../entry/src/main/ets/model/UigfBounds.ets)：文件 32 MiB、文本 32 Mi 字符、原始记录 262144 条、1024 个 UID、32 层嵌套、字段 4096 字符、后台传输 48 Mi 字符、等待 30 秒。原始行上限在去重前检查。
-- 时间按文件时区换算为 UID 对应服务器时间；不是保留原时间字符串。导入只保存已支持的原神记录字段，不保存源导出器元信息、其他游戏分区或任意扩展。v4.2 的非单位颂愿 `count` 作为扩展保留，其他消费者可能忽略它。
+- [UigfBounds](../entry/src/main/ets/model/UigfBounds.ets)：文件和直接文本均以 UTF-8 计算 32 MiB 上限、原始记录 262144 条、1024 个 UID、32 层嵌套、字段 4096 字符、后台传输 48 Mi 字符、等待 30 秒。原始行上限在去重前检查。解析前检查原神分区的重复键和整数字面量，避免 JSON 解析覆盖同名字段或把小数舍入成整数。
+- 时间按文件时区换算为 UID 对应服务器时间。预览会显示来源应用、版本、导出时间和 UIGF 版本。旧版仅有导出时间文本时按文件原有钟点显示。导入只保存已支持的原神记录字段，不保存源导出器元信息、其他游戏分区或任意扩展。v4.2 的非单位颂愿 `count` 作为扩展保留，其他消费者可能忽略它。
+
+- 选择器按可见范围加载 UID。现代格式可全选或取消全选，切换到仅支持单 UID 的旧格式时会清除多选。已有单选会保留。UIGF 和 UIAF 导出达到 4096 条时直接生成紧凑 JSON。较小文件保留缩进，如果缩进后超过字节上限，会用紧凑形式复核大小。
 
 实现定位：[UigfCodec](../entry/src/main/ets/service/UigfCodec.ets)、[UigfExportCodec](../entry/src/main/ets/service/UigfExportCodec.ets)、[UigfService](../entry/src/main/ets/service/UigfService.ets)。历史协议对照见 [Windows 文件交换](FILE_INTEROP_2026-11-11.md) 与 [后台预检设计](UIGF_BACKGROUND_AND_VERSIONS_2026-10-05.md)。
 

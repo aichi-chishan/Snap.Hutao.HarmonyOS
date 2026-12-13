@@ -1,4 +1,5 @@
 /** Version-aware projection of local records. Unsupported semantics cause an explicit refusal. */
+import { InterchangeJson } from '../model/InterchangeJson';
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { UigfBounds } from '../model/UigfBounds';
@@ -135,12 +136,12 @@ export class UigfExportCodec {
         'region_time_zone': single.timezone
       };
       const legacyRoot: Record<string, Object> = { 'info': info, 'list': single.list };
-      return UigfExportCodec.stringify(legacyRoot);
+      return InterchangeJson.stringify(legacyRoot, total, UigfBounds.MAX_BYTES, 'UIGF');
     }
     // hk4e_ugc is a v4.2 field even if its array is empty.
     const modernRoot: Record<string, Object> = { 'info': root.info, 'hk4e': root.hk4e };
     if (version === 'v4.2') { modernRoot['hk4e_ugc'] = root.hk4e_ugc; }
-    return UigfExportCodec.stringify(modernRoot);
+    return InterchangeJson.stringify(modernRoot, total, UigfBounds.MAX_BYTES, 'UIGF');
   }
 
   private static checkRepresentable(item: GachaItem, version: string): void {
@@ -164,11 +165,5 @@ export class UigfExportCodec {
     for (const key of Object.keys(item)) {
       if (allowed.indexOf(key) < 0) { throw new Error('记录包含未支持字段，无法保证无损导出'); }
     }
-  }
-
-  private static stringify(root: Record<string, Object>): string {
-    const text: string = JSON.stringify(root, null, 2);
-    if (text.length > UigfBounds.MAX_TEXT_UNITS) { throw new Error('UIGF 导出超过 32 Mi 字符限制'); }
-    return text;
   }
 }

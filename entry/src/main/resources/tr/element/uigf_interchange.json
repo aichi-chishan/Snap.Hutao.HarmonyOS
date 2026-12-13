@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Seçili UID’leri içe aktar"
+    },
+    {
+      "name": "uigf_export",
+      "value": "UIGF dışa aktar"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Seçili UID’leri dışa aktar"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Miliastra dilekleri v4.2, kronik dilekler v3.0 veya üstünü gerektirir."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Kaydı dışa aktarmak için UID seçin"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "UID %s dışa aktar"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Eksik kayıtları tamamla"
+    },
+    {
+      "name": "uigf_help",
+      "value": "JSON dosyasındaki dilekleri inceleyin veya dışa aktarılacak yerel arşivleri ve UIGF sürümünü seçin."
+    },
+    {
+      "name": "uigf_import",
+      "value": "UIGF içe aktar"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d kayıt (Miliastra dilekleri %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "UID %1$s içe aktar, %2$d kayıt"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "Bu sürüm her seferinde bir UID dışa aktarır"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "Her etkinlik için varsayılan olarak yerel geçmişten eski dilekler eklenir. Eksik kayıtları tamamlama seçeneği aradaki boşlukları da doldurur."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Seçili %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Kaydı içe aktarmak için UID seçin"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Tümünü seç"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Seçimi kaldır"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Benzersiz kayıt · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "UIGF Sürümü"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { InterchangeField, InterchangeSourceFields } from './InterchangeSourceFields';
 import { UiafChanges, UiafImportStrategy, UiafReview } from '../model/AchievementData';
 import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
 
@@ -19,17 +20,6 @@ export struct UiafImportPanel {
     return changes.added + changes.updated + changes.removed > 0;
   }
 
-  private exported(): ResourceStr {
-    const seconds: number | undefined = this.review.source.exportedAt;
-    if (seconds === undefined || seconds <= 0 || seconds >= 253402271999) {
-      return $r('app.string.ui_update_unknown');
-    }
-    const date: Date = new Date(seconds * 1000);
-    const pad = (value: number): string => value.toString().padStart(2, '0');
-    return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ` +
-      `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-  }
-
   private modeLabel(mode: UiafImportStrategy): Resource {
     if (mode === UiafImportStrategy.Lazy) { return $r('app.string.ach_mode_add'); }
     if (mode === UiafImportStrategy.Aggressive) { return $r('app.string.ach_mode_update'); }
@@ -46,15 +36,6 @@ export struct UiafImportPanel {
     if (!this.changed()) { return $r('app.string.ach_no_changes'); }
     if (this.strategy === UiafImportStrategy.Overwrite) { return $r('app.string.ach_replace_action'); }
     return $r('app.string.ui_action_import');
-  }
-
-  @Builder
-  info(label: Resource, value: ResourceStr) {
-    Column({ space: 2 }) {
-      Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      Text(value).fontSize(14).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium)
-        .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-    }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -87,17 +68,10 @@ export struct UiafImportPanel {
   sourceInfo() {
     Column({ space: 10 }) {
       Row({ space: 12 }) {
-        this.info($r('app.string.ach_target'), this.review.archiveName)
-        this.info($r('app.string.ach_file'), this.review.lazy.fileCount.toString())
+        InterchangeField({ title: $r('app.string.ach_target'), value: this.review.archiveName })
+        InterchangeField({ title: $r('app.string.ach_file'), value: this.review.lazy.fileCount.toString() })
       }.width('100%').alignItems(VerticalAlign.Top)
-      Row({ space: 12 }) {
-        this.info($r('app.string.ach_source_app'), this.review.source.app || $r('app.string.ui_update_unknown'))
-        this.info($r('app.string.ach_source_ver'), this.review.source.appVersion || $r('app.string.ui_update_unknown'))
-      }.width('100%').alignItems(VerticalAlign.Top)
-      Row({ space: 12 }) {
-        this.info($r('app.string.ach_source_time'), this.exported())
-        this.info($r('app.string.ach_source_ui_version'), this.review.source.version)
-      }.width('100%').alignItems(VerticalAlign.Top)
+      InterchangeSourceFields({ source: this.review.source, versionLabel: $r('app.string.ach_source_ui_version') })
       if (this.review.lazy.unknownCount > 0) {
         Text($r('app.string.ach_unlisted', this.review.lazy.unknownCount)).fontSize(12)
           .fontColor($r('app.color.text_secondary')).width('100%')

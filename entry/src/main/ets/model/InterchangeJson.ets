@@ -1,9 +1,48 @@
+/** Bounded, untrusted display fields. They never determine the destination or local archive identity. */
+export class InterchangeSource {
+  app: string = '';
+  appVersion: string = '';
+  exportedAt: number | undefined = undefined;
+  exportTime: string = '';
+  version: string = '';
+
+  static label(value: Object | undefined): string {
+    if (typeof value !== 'string') { return ''; }
+    const label: string = value.slice(0, 256)
+      .replace(/[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/g, ' ').trim();
+    return Array.from(label).slice(0, 80).join('').trim();
+  }
+
+  static copy(source: InterchangeSource): InterchangeSource {
+    const result: InterchangeSource = new InterchangeSource();
+    result.app = source.app;
+    result.appVersion = source.appVersion;
+    result.exportedAt = source.exportedAt;
+    result.exportTime = source.exportTime;
+    result.version = source.version;
+    return result;
+  }
+}
+
 /**
  * Keep raw JSON values, including unknown extension numbers, losslessly. Parsing a ulong
  * with JSON.parse and re-stringifying it would silently destroy its final digits.
  * Syntax is checked first; the bounded structural walk also rejects duplicate keys.
  */
 export class InterchangeJson {
+  /** Keep small files readable and avoid constructing a large indented intermediate for bulk exports. */
+  static stringify(root: Object, count: number, limit: number, format: string): string {
+    const compact: boolean = count >= 4096;
+    let text: string = compact ? JSON.stringify(root) : JSON.stringify(root, null, 2);
+    if (!compact && text.length * 3 > limit && (text.length > limit || InterchangeJson.byteLength(text) > limit)) {
+      text = JSON.stringify(root);
+    }
+    if (text.length > limit || (text.length * 3 > limit && InterchangeJson.byteLength(text) > limit)) {
+      throw new Error(format + ' 导出超过 32 MiB 限制');
+    }
+    return text;
+  }
+
   static byteLength(text: string): number {
     let bytes: number = 0;
     for (let i: number = 0; i < text.length; i++) {

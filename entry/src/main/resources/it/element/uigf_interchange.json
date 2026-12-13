@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Importa UID selezionati"
+    },
+    {
+      "name": "uigf_export",
+      "value": "Esporta UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Esporta UID selezionati"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "I desideri di Miliastra richiedono v4.2, quelli delle cronache v3.0 o successiva."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Seleziona l'UID di cui esportare la cronologia"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "Esporta UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Completa le voci mancanti"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Visualizza i desideri di un file JSON o scegli gli archivi locali e la versione UIGF da esportare."
+    },
+    {
+      "name": "uigf_import",
+      "value": "Importa UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d voci (Desideri di Miliastra %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "Importa UID %1$s, %2$d voci"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "Questa versione esporta un solo UID alla volta"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "Per ogni banner vengono aggiunti solo i desideri precedenti allo storico locale. Puoi anche completare le voci mancanti."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Selezionati %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Seleziona l'UID di cui importare la cronologia"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Seleziona tutto"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Deseleziona tutto"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Voci univoche · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "Versione UIGF"
+    }
+  ]
+}

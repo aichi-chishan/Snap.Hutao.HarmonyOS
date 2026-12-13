@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Import selected UIDs"
+    },
+    {
+      "name": "uigf_export",
+      "value": "Export UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Export selected UIDs"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Miliastra wishes require v4.2. Chronicled Wish requires v3.0 or later."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Choose UIDs to export"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "Export UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Fill missing records"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Preview wishes from a JSON file or choose local archives and a UIGF version to export."
+    },
+    {
+      "name": "uigf_import",
+      "value": "Import UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d records (Miliastra wishes %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "Import UID %1$s, %2$d records"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "This version exports one UID at a time"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "By default, each banner imports only wishes older than its local history. Fill missing records also adds gaps within that history."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Selected %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Choose UIDs to import"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Select all"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Deselect all"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Unique records · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "UIGF version"
+    }
+  ]
+}

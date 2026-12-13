@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "导入所选 UID"
+    },
+    {
+      "name": "uigf_export",
+      "value": "导出 UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "导出所选 UID"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "颂愿需要 v4.2，集录祈愿需要 v3.0 或更高版本。"
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "选择要导出记录的 UID"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "导出 UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "补齐缺失记录"
+    },
+    {
+      "name": "uigf_help",
+      "value": "可预览 JSON 文件中的祈愿记录，或选择本地档案和 UIGF 版本导出。"
+    },
+    {
+      "name": "uigf_import",
+      "value": "导入 UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d 条（颂愿 %3$d）"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "导入 UID %1$s，共 %2$d 条记录"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "此版本每次只能导出一个 UID"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "默认只追加各卡池中比本机记录更早的祈愿。选择“补齐缺失记录”可添加其他遗漏的记录。"
+    },
+    {
+      "name": "uigf_picked",
+      "value": "已选 %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "选择要导入记录的 UID"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "全选"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "取消全选"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "去重后记录 · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "UIGF 版本"
+    }
+  ]
+}

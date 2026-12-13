@@ -158,7 +158,7 @@ function strictModelTypes() {
   // In-memory TypeScript host: validates the production VM/model graph, not HarmonyOS SDK declarations.
   const virtualRoot='/offline-gacha-types',files=new Map();
   const put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
-  for(const name of ['viewmodel/GachaLogViewModel','service/GachaCollectionService','service/GachaStatisticsService','service/GachaEventIndex','model/GachaArchive','model/GachaItem','model/GachaType','model/GachaPoolRules','model/GachaStatistics','model/RefreshProgress','model/UigfImportPreparation','model/UigfError'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
+  for(const name of ['viewmodel/GachaLogViewModel','service/GachaCollectionService','service/GachaStatisticsService','service/GachaEventIndex','model/GachaArchive','model/GachaItem','model/GachaType','model/GachaPoolRules','model/GachaStatistics','model/RefreshProgress','model/UigfImportPreparation','model/InterchangeJson','model/UigfError'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
   put('service/GachaItemIdentityService',`import {GachaItem} from '../model/GachaItem';export class GachaItemIdentityService{
     static async resolveMissing(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
@@ -625,6 +625,21 @@ function strictModelTypes() {
     assert.ok(routes.src.includes('pages/WishHistoryPage'));
   });
   await test('production view-model and model graph pass strict host types with explicit service/platform doubles',strictModelTypes);
+  await test('legacy UIGF exports need one explicit UID and repeated selection or account changes never expand it',async()=>{
+    const {page,model,state}=harness();await model.load('');const {target}=page();
+    target.prepareUigfExport();assert.deepEqual(Array.from(model.exportUids),[A,B]);
+    target.chooseExportVersion(3);assert.equal(model.exportVersion,'v3.0');assert.deepEqual(Array.from(model.exportUids),[]);
+    target.changeUigfSelection(C,true,false);assert.equal(model.exportUids.length,0);
+    target.changeUigfSelection(A,true,false);target.changeUigfSelection(B,true,false);
+    assert.deepEqual(Array.from(model.exportUids),[B]);
+    target.chooseExportVersion(6);assert.equal(model.exportVersion,'v2.2');assert.deepEqual(Array.from(model.exportUids),[B]);
+    model.isTransferring=true;target.chooseExportVersion(0);target.changeUigfSelection(B,false,false);
+    assert.equal(model.exportVersion,'v2.2');assert.deepEqual(Array.from(model.exportUids),[B]);
+    model.isTransferring=false;target.chooseExportVersion(0);assert.deepEqual(Array.from(model.exportUids),[B]);
+    model.setAllUids(false,true);assert.deepEqual(Array.from(model.exportUids),[A,B]);
+    model.setAllUids(false,false);assert.equal(model.exportUids.length,0);
+    assert.equal(state.pickerCalls,0);assert.equal(state.importCalls,0);
+  });
   await test('Settings uses the same offline UIGF review and versioned export without loading pool details',async()=>{
     const settings=fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
     assert.match(settings,/GachaLogPage\(\{ transferOnly: true \}\)/);
@@ -692,8 +707,8 @@ function strictModelTypes() {
     const {target}=page();
     assert.equal(target.isLoggedIn,false);
     const menu=target.archiveActions();
-    assert.equal(menu.find(action=>action.value==='导入 UIGF').enabled,true);
-    assert.equal(menu.find(action=>action.value==='导出 UIGF').enabled,true);
+    assert.equal(menu.find(action=>action.value==='app.string.uigf_import').enabled,true);
+    assert.equal(menu.find(action=>action.value==='app.string.uigf_export').enabled,true);
     target.setRatio(301,true);
     assert.equal(target.showsRatio(301),true);
     assert.equal(target.showsRatio(302),false);

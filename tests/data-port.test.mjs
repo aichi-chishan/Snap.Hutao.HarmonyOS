@@ -37,10 +37,11 @@ globalThis.__dataPort={gachaRepo};
 const gachaTypeUrl=await ets('model/GachaType.ets');
 const gachaItemUrl=await ets('model/GachaItem.ets',{'./GachaType':gachaTypeUrl});
 const uigfErrorUrl=await ets('model/UigfError.ets');
-const preparationUrl=await ets('model/UigfImportPreparation.ets',{'./GachaItem':gachaItemUrl,'./GachaType':gachaTypeUrl,'./UigfError':uigfErrorUrl});
+const interopUrl=await ets('model/InterchangeJson.ets');
+const preparationUrl=await ets('model/UigfImportPreparation.ets',{'./InterchangeJson':interopUrl,'./GachaItem':gachaItemUrl,'./GachaType':gachaTypeUrl,'./UigfError':uigfErrorUrl});
 const uigfBoundsUrl=await ets('model/UigfBounds.ets',{'./UigfError':uigfErrorUrl});
-const uigfCodecUrl=await ets('service/UigfCodec.ets',{'../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfImportPreparation':preparationUrl,'../model/UigfBounds':uigfBoundsUrl,'../model/UigfError':uigfErrorUrl});
-const uigfExportUrl=await ets('service/UigfExportCodec.ets',{'../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfBounds':uigfBoundsUrl,'./UigfCodec':uigfCodecUrl});
+const uigfCodecUrl=await ets('service/UigfCodec.ets',{'../model/InterchangeJson':interopUrl,'../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfImportPreparation':preparationUrl,'../model/UigfBounds':uigfBoundsUrl,'../model/UigfError':uigfErrorUrl});
+const uigfExportUrl=await ets('service/UigfExportCodec.ets',{'../model/InterchangeJson':interopUrl,'../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfBounds':uigfBoundsUrl,'./UigfCodec':uigfCodecUrl});
 const gachaIdentityUrl=await ets('service/GachaItemIdentityService.ets',{
   '../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/LocalePolicy':await ets('model/LocalePolicy.ets'),
   './GameDataService':url("export const GameDataService={getInstance:()=>({remoteVersion:()=>''})};"),

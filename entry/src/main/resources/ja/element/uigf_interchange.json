@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "選択した UID をインポート"
+    },
+    {
+      "name": "uigf_export",
+      "value": "UIGF をエクスポート"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "選択した UID をエクスポート"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "ミリアストラの祈願には v4.2、集録祈願には v3.0 以降が必要です。"
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "記録をエクスポートする UID を選択してください"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "UID %s をエクスポート"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "不足した記録を補完"
+    },
+    {
+      "name": "uigf_help",
+      "value": "JSON ファイルの祈願記録を確認するか、ローカルデータと UIGF バージョンを選んでエクスポートできます。"
+    },
+    {
+      "name": "uigf_import",
+      "value": "UIGF をインポート"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d 件（ミリアストラの祈願 %3$d 件）"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "UID %1$s の記録を %2$d 件インポート"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "このバージョンでは一度に 1 件の UID のみエクスポートできます"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "通常は各祈願のローカル履歴より古い記録のみ追加します。「不足した記録を補完」では途中の抜けも追加できます。"
+    },
+    {
+      "name": "uigf_picked",
+      "value": "選択中 %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "記録をインポートする UID を選択してください"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "すべて選択"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "すべて解除"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "重複を除く記録 · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "UIGF バージョン"
+    }
+  ]
+}

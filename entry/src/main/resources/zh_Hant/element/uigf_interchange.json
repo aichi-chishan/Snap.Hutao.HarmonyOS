@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "匯入所選 UID"
+    },
+    {
+      "name": "uigf_export",
+      "value": "匯出 UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "匯出所選 UID"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "頌願需要 v4.2，集錄祈願需要 v3.0 或更新版本。"
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "選擇要匯出記錄的 UID"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "匯出 UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "補齊遺失紀錄"
+    },
+    {
+      "name": "uigf_help",
+      "value": "可預覽 JSON 檔案中的祈願紀錄，或選擇本機存檔與 UIGF 版本匯出。"
+    },
+    {
+      "name": "uigf_import",
+      "value": "匯入 UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d 筆（頌願 %3$d）"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "匯入 UID %1$s，共 %2$d 筆紀錄"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "此版本每次只能匯出一個 UID"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "預設只新增各卡池中比本機紀錄更早的祈願。選擇「補齊遺失紀錄」可加入其他遺漏的紀錄。"
+    },
+    {
+      "name": "uigf_picked",
+      "value": "已選 %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "選擇要匯入記錄的 UID"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "全選"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "取消全選"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "去重後紀錄 · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "UIGF 版本"
+    }
+  ]
+}

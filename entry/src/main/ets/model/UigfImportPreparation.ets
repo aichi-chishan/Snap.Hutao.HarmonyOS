@@ -1,3 +1,4 @@
+import { InterchangeSource } from './InterchangeJson';
 import { UigfError } from './UigfError';
 /** Pure, owned preparation for the confirmation screen; no database or account dependencies. */
 import { GachaItem } from './GachaItem';
@@ -11,6 +12,7 @@ export class UigfArchivePreview {
 }
 
 export class UigfImportPreview {
+  source: InterchangeSource = new InterchangeSource();
   version: string = '';
   archiveCount: number = 0;
   totalCount: number = 0;
@@ -22,16 +24,23 @@ export class UigfImportPreparation {
   static readonly MAX_TEXT_CODE_UNITS: number = 32 * 1024 * 1024;
   static readonly MAX_ARCHIVES: number = 1024;
   private archives: Map<string, GachaItem[]>;
-  private version: string;
+  private readonly source: InterchangeSource;
   private disposed: boolean = false;
   private cachedPreview: UigfImportPreview | undefined = undefined;
 
-  constructor(version: string, archives: Map<string, GachaItem[]>, preview?: UigfImportPreview) {
+  constructor(version: string, archives: Map<string, GachaItem[]>, preview?: UigfImportPreview, source?: InterchangeSource) {
     if (archives.size === 0) { throw new UigfError('UIGF 没有可导入的原神归档'); }
     if (archives.size > UigfImportPreparation.MAX_ARCHIVES) { throw new UigfError('UIGF 最多预览 1024 个归档，请拆分文件'); }
-    this.version = version;
+    this.source = InterchangeSource.copy(source ?? preview?.source ?? new InterchangeSource());
+    this.source.version = version;
     this.archives = archives;
     this.cachedPreview = preview;
+  }
+
+  /** The worker needs only the header. Counting every row again here would duplicate the hydration pass. */
+  header(): InterchangeSource {
+    this.checkActive();
+    return InterchangeSource.copy(this.source);
   }
 
   /** Fresh summaries cannot mutate the prepared records or expand the selected UID set. */
@@ -39,7 +48,7 @@ export class UigfImportPreparation {
     this.checkActive();
     if (this.cachedPreview !== undefined) { return this.copyPreview(this.cachedPreview); }
     const result: UigfImportPreview = new UigfImportPreview();
-    result.version = this.version;
+    result.version = this.source.version;
     for (const uid of this.archives.keys()) {
       const archive: UigfArchivePreview = new UigfArchivePreview();
       archive.uid = uid;
@@ -58,7 +67,8 @@ export class UigfImportPreparation {
 
   private copyPreview(source: UigfImportPreview): UigfImportPreview {
     const result: UigfImportPreview = new UigfImportPreview();
-    result.version = source.version;
+    result.version = this.source.version;
+    result.source = this.header();
     result.totalCount = source.totalCount;
     result.archiveCount = source.archiveCount;
     result.uids = source.uids.slice();
@@ -96,11 +106,12 @@ export class UigfImportPreparation {
   static selectedUids(available: string[], selectedUids?: string[]): string[] {
     const source: string[] = selectedUids === undefined ? available : selectedUids;
     if (source.length === 0) { throw new UigfError('请至少选择一个 UID'); }
-    const selected: string[] = [];
+    const valid: Set<string> = new Set<string>(available);
+    const selected: Set<string> = new Set<string>();
     for (const uid of source) {
-      if (!/^[1-9][0-9]{8,9}$/.test(uid) || available.indexOf(uid) < 0) { throw new UigfError(`未找到有效的所选 UID：${uid}`); }
-      if (selected.indexOf(uid) < 0) { selected.push(uid); }
+      if (!/^[1-9][0-9]{8,9}$/.test(uid) || !valid.has(uid)) { throw new UigfError(`未找到有效的所选 UID：${uid}`); }
+      selected.add(uid);
     }
-    return selected;
+    return Array.from(selected);
   }
 }

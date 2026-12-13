@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Импортировать выбранные UID"
+    },
+    {
+      "name": "uigf_export",
+      "value": "Экспорт UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Экспортировать выбранные UID"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Для молитв Миллиастры нужна v4.2, для Молитвы хроник — v3.0 или новее."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Выберите UID для экспорта записей"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "Экспорт UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Заполнить пропуски"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Проверьте молитвы из файла JSON или выберите локальные архивы и версию UIGF для экспорта."
+    },
+    {
+      "name": "uigf_import",
+      "value": "Импорт UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d записей (Молитвы Миллиастры %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "Импорт UID %1$s, записей %2$d"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "В этой версии можно экспортировать только один UID за раз"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "По умолчанию добавляются только молитвы до начала местной истории каждого баннера. Можно также заполнить пропуски внутри истории."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Выбрано %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Выберите UID для импорта записей"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Выбрать все"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Снять выбор"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Уникальных записей · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "Версия UIGF"
+    }
+  ]
+}

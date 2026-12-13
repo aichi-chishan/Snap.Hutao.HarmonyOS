@@ -115,11 +115,49 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
   await test('primitive envelope rejects malformed headers, unknown versions, invalid numbers and duplicate UIDs/rows',async()=>{
     const {service,load}=harness();const Transfer=load('service/UigfImportTransfer').UigfImportTransfer;
     const wire=Transfer.encode(service.prepareImport(file()),()=>{});assert.ok(wire.every(x=>typeof x==='string'));
-    const invalid=[[],['uigf-error-2',42],['uigf-error-2','x'.repeat(513)],[...wire,'extra'],['wrong',...wire.slice(1)],wire.map((x,i)=>i===1?'v9.0':x),wire.map((x,i)=>i===2?'01':x),wire.map((x,i)=>i===7?'0':x),wire.map((x,i)=>i===9?'2026-02-30 10:00:00':x)];
+    const invalid=[[],['uigf-error-2',42],['uigf-error-2','x'.repeat(513)],[...wire,'extra'],['wrong',...wire.slice(1)],wire.map((x,i)=>i===1?'v9.0':x),wire.map((x,i)=>i===2?'01':x),wire.map((x,i)=>i===11?'0':x),wire.map((x,i)=>i===13?'2026-02-30 10:00:00':x)];
     for(const value of invalid)await assert.rejects(Transfer.adopt(value,()=>{}));
-    const duplicateUid=[...wire];duplicateUid[2]='2';duplicateUid.push(...wire.slice(3));await assert.rejects(Transfer.adopt(duplicateUid,()=>{}),/后台结果/);
-    const duplicateRow=[...wire];duplicateRow[4]='2';duplicateRow.push(...wire.slice(5));await assert.rejects(Transfer.adopt(duplicateRow,()=>{}),/重复记录/);
+    const duplicateUid=[...wire];duplicateUid[2]='2';duplicateUid.push(...wire.slice(7));await assert.rejects(Transfer.adopt(duplicateUid,()=>{}),/后台结果/);
+    const duplicateRow=[...wire];duplicateRow[8]='2';duplicateRow.push(...wire.slice(9));await assert.rejects(Transfer.adopt(duplicateRow,()=>{}),/重复记录/);
     const restored=await Transfer.adopt(wire,()=>{});assert.equal(restored.preview().totalCount,1);assert.equal(restored.select().get(A)[0].rankStars(),'★★★★★');
+  });
+  await test('the worker carries bounded source labels without counting rows a second time or retaining the input',async()=>{
+    const {service,state,load,Model}=harness(),Transfer=load('service/UigfImportTransfer').UigfImportTransfer;
+    const input=JSON.stringify({info:{version:'v4.2',export_app:' Test\u202e Tool\n',export_app_version:'a'.repeat(110),
+      export_timestamp:'1767225600',private_marker:'not-on-wire'},hk4e:[section(A,[row()])]});
+    const prepared=service.prepareImport(input),before=prepared.preview();
+    assert.equal(before.source.app,'Test  Tool');assert.equal(before.source.appVersion.length,80);
+    assert.equal(before.source.exportedAt,1767225600);assert.equal(before.source.exportTime,'');
+    before.source.app='changed';assert.equal(prepared.preview().source.app,'Test  Tool');
+    prepared.preview=()=>{throw Error('no row recount in worker');};
+    const wire=Transfer.encode(prepared,()=>{});assert.equal(wire[0],'uigf-records-3');
+    assert.ok(wire.every(field=>!field.includes('not-on-wire')));
+    const adopted=await Transfer.adopt(wire,()=>{});assert.deepEqual(plain(adopted.header()),plain(prepared.header()));
+    const reissued=adopted.preview();reissued.source.app='changed';assert.equal(adopted.preview().source.app,'Test  Tool');
+    for(const [slot,value]of [[3,'bad\nname'],[4,'x'.repeat(81)],[5,'01'],[5,'253402300800'],[6,'2026-01-01 00:00:00']]){
+      const invalid=wire.slice();invalid[slot]=value;await assert.rejects(Transfer.adopt(invalid,()=>{}));
+    }
+    const model=new Model();const calls=state.parseCalls;
+    assert.equal(await model.prepareImport(input),true);assert.equal(model.importPreview.source.exportedAt,1767225600);
+    assert.equal(state.parseCalls,calls+1);model.clearImport();assert.equal(model.importPreview.source.app,'');
+    assert.equal(state.begins,0);
+    const legacy=JSON.stringify({info:{uid:A,uigf_version:'v2.2',export_time:'2026-01-01 08:00:00'},list:[row()]});
+    assert.equal(await model.prepareImport(legacy),true);assert.equal(model.importPreview.source.exportTime,'2026-01-01 08:00:00');
+    assert.equal(model.importPreview.source.exportedAt,undefined);
+  });
+  await test('compact UIGF output keeps all records and respects the real UTF-8 byte limit',()=>{
+    const {load,service}=harness(),Bounds=load('model/UigfBounds').UigfBounds,Export=load('service/UigfExportCodec').UigfExportCodec;
+    const rows=Array.from({length:4096},(_,i)=>row(String(i+1),{name:'示例🌸'}));
+    const records=service.prepareImport(file([section(A,rows)])).select();
+    const output=Export.build(records,'v4.2','test');assert.ok(!output.includes('\n'));
+    assert.equal(service.prepareImport(output).preview().totalCount,rows.length);
+    const decoded=JSON.parse(output),pretty=JSON.stringify(decoded,null,2);
+    assert.ok(Buffer.byteLength(output)<Buffer.byteLength(pretty));
+    const limit=Bounds.MAX_BYTES;
+    try{
+      Bounds.MAX_BYTES=Buffer.byteLength(output);assert.equal(Buffer.byteLength(Export.build(records,'v4.2','test')),Bounds.MAX_BYTES);
+      Bounds.MAX_BYTES--;assert.throws(()=>Export.build(records,'v4.2','test'),/32 MiB/);
+    }finally{Bounds.MAX_BYTES=limit;}
   });
   await test('wire budget and owner checks apply again during hydration without a second JSON parse',async()=>{
     const {service,load,state}=harness(),Transfer=load('service/UigfImportTransfer').UigfImportTransfer,Bounds=load('model/UigfBounds').UigfBounds;

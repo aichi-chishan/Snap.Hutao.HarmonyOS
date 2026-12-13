@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Impor UID terpilih"
+    },
+    {
+      "name": "uigf_export",
+      "value": "Ekspor UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Ekspor UID terpilih"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Permohonan Miliastra memerlukan v4.2 dan permohonan kronik memerlukan v3.0 atau lebih baru."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Pilih UID untuk mengekspor catatan"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "Ekspor UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Lengkapi catatan yang hilang"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Tinjau permohonan dari berkas JSON atau pilih arsip lokal dan versi UIGF untuk diekspor."
+    },
+    {
+      "name": "uigf_import",
+      "value": "Impor UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d catatan (Permohonan Miliastra %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "Impor UID %1$s, %2$d catatan"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "Versi ini hanya mengekspor satu UID per proses"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "Secara default hanya permohonan lama sebelum riwayat lokal setiap banner yang diimpor. Anda juga dapat melengkapi catatan yang hilang."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Dipilih %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Pilih UID untuk mengimpor catatan"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Pilih semua"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Batalkan semua"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Catatan unik · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "Versi UIGF"
+    }
+  ]
+}

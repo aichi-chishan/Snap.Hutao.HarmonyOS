@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Importer la sélection"
+    },
+    {
+      "name": "uigf_export",
+      "value": "Exporter en UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Exporter la sélection"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Les vœux de Miliastra nécessitent la v4.2 et les vœux nostalgiques la v3.0 ou ultérieure."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Sélectionnez l'UID pour exporter les enregistrements"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "Exporter l’UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Compléter les entrées manquantes"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Vérifiez les vœux d’un fichier JSON ou choisissez les profils locaux et la version UIGF à exporter."
+    },
+    {
+      "name": "uigf_import",
+      "value": "Importer un fichier UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d entrées (Vœux de Miliastra %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "Importer l’UID %1$s, %2$d entrées"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "Cette version exporte un seul UID à la fois"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "Seuls les vœux antérieurs à l’historique local de chaque bannière sont ajoutés par défaut. Vous pouvez aussi compléter les entrées manquantes."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Sélection %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Sélectionnez l'UID pour importer les enregistrements"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Tout sélectionner"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Tout désélectionner"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Entrées distinctes · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "Version UIGF"
+    }
+  ]
+}

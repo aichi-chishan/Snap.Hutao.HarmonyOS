@@ -23,7 +23,8 @@ import { GachaPoolRules } from '../model/GachaPoolRules';
 import { gachaPoolLabel } from '../common/GachaPoolLabel';
 import { GachaItem } from '../model/GachaItem';
 import { GachaArchive } from '../model/GachaArchive';
-import { UigfArchivePreview } from '../model/UigfImportPreparation';
+import { InterchangeSourceFields } from '../components/InterchangeSourceFields';
+import { UigfArchiveList } from '../components/UigfArchiveList';
 import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
 import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
 import { GachaSummaryCell, GachaSummaryCellData } from '../components/GachaSummaryCell';
@@ -382,8 +383,8 @@ export struct GachaLogPage {
   private archiveActions(): MenuElement[] {
     const idle: boolean = !this.vm.isRefreshing && !this.vm.isTransferring;
     const actions: MenuElement[] = [
-      { value: '导入 UIGF', enabled: idle, action: () => { this.uigfImport(); } },
-      { value: '导出 UIGF', enabled: idle && this.vm.archives.length > 0, action: () => { this.prepareUigfExport(); } },
+      { value: $r('app.string.uigf_import'), enabled: idle, action: () => { this.uigfImport(); } },
+      { value: $r('app.string.uigf_export'), enabled: idle && this.vm.archives.length > 0, action: () => { this.prepareUigfExport(); } },
       { value: '输入祈愿链接', enabled: idle, action: () => { this.showUrlInput = !this.showUrlInput; } },
       { value: '粘贴祈愿链接', enabled: idle, action: () => { this.importFromClipboard(); } },
       { value: this.vm.fullRefresh ? $r('app.string.ui_gacha_full_refresh_selected') : $r('app.string.ui_gacha_full_refresh'),
@@ -1683,46 +1684,64 @@ export struct GachaLogPage {
     if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     this.vm.clearImport();
     this.showImportPreview = false;
-    this.vm.exportUids = this.vm.archives.map((archive: GachaArchive): string => archive.uid);
+    this.vm.setAllUids(false, true);
     this.showExportOptions = true;
   }
 
   private chooseExportVersion(index: number): void {
     if (this.vm.isTransferring || !Number.isInteger(index) || index < 0 || index >= UIGF_EXPORT_OPTIONS.length) { return; }
-    this.vm.exportVersion = String(UIGF_EXPORT_OPTIONS[index].value);
+    this.vm.changeExportVersion(String(UIGF_EXPORT_OPTIONS[index].value));
   }
 
   private changeUigfSelection(uid: string, selected: boolean, importing: boolean): void {
     if (this.vm.isTransferring || this.vm.isRefreshing) { return; }
-    const source: string[] = importing ? this.vm.importUids : this.vm.exportUids;
-    const next: string[] = source.filter((value: string): boolean => value !== uid);
-    if (selected) { next.push(uid); }
-    if (importing) { this.vm.importUids = next; } else { this.vm.exportUids = next; }
+    this.vm.chooseUigfUid(uid, selected, importing);
+  }
+
+  private uidCount(importing: boolean): number {
+    return importing ? this.vm.importPreview.archiveCount : this.vm.archives.length;
+  }
+
+  private selectedUidCount(importing: boolean): number {
+    return importing ? this.vm.importUids.length : this.vm.exportUids.length;
+  }
+
+  @Builder
+  archiveChecks(importing: boolean) {
+    Row({ space: 8 }) {
+      Text($r('app.string.uigf_picked', this.selectedUidCount(importing), this.uidCount(importing)))
+        .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      if (this.uidCount(importing) > 1 && (importing || !this.vm.singleExport())) {
+        Button(this.selectedUidCount(importing) === this.uidCount(importing)
+          ? $r('app.string.uigf_select_none') : $r('app.string.uigf_select_all'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).fontSize(12).enabled(!this.vm.isTransferring && !this.vm.isRefreshing)
+          .hoverEffect(HoverEffect.Highlight)
+          .onClick((): void => { this.vm.setAllUids(importing, this.selectedUidCount(importing) !== this.uidCount(importing)); })
+      }
+    }.width('100%')
+    UigfArchiveList({ vm: this.vm, importing: importing, selectUid: (uid: string, checked: boolean): void => {
+      this.changeUigfSelection(uid, checked, importing);
+    } })
   }
 
   @Builder
   importPreviewPanel() {
     Column({ space: 8 }) {
-      Text(`UIGF ${this.vm.importPreview.version} · ${this.vm.importPreview.totalCount} 条唯一记录`)
+      Text($r('app.string.uigf_unique', this.vm.importPreview.totalCount))
         .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('默认追加早于各池最旧记录的历史。也可以补齐文件中所有缺失记录。')
-        .fontSize(12).fontColor($r('app.color.text_secondary'))
-      ForEach(this.vm.importPreview.archives, (archive: UigfArchivePreview) => {
-        Row({ space: 8 }) {
-          Checkbox({ name: `uigf_import_${archive.uid}` }).select(this.vm.importUids.indexOf(archive.uid) >= 0)
-            .width(44).height(44).accessibilityText(`导入 UID ${archive.uid}，${archive.totalCount} 条记录`)
-            .enabled(!this.vm.isTransferring).onChange((selected: boolean) => this.changeUigfSelection(archive.uid, selected, true))
-          Text(`${archive.uid} · ${archive.totalCount} 条（颂愿 ${archive.beyondCount}）`).fontSize(12).fontColor($r('app.color.text_primary'))
-        }.width('100%').constraintSize({ minHeight: 44 })
-      }, (archive: UigfArchivePreview) => archive.uid)
+      InterchangeSourceFields({ source: this.vm.importPreview.source, versionLabel: $r('app.string.uigf_version') })
+      Text($r('app.string.uigf_merge_hint')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.uigf_select')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      this.archiveChecks(true)
       Flex({ wrap: FlexWrap.Wrap }) {
         Button($r('app.string.common_cancel')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(!this.vm.isTransferring).hoverEffect(HoverEffect.Highlight)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .onClick(() => { this.vm.clearImport(); this.showImportPreview = false; })
-        Button('确认导入所选 UID').constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+        Button($r('app.string.uigf_confirm')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
           .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport())
-        Button('补齐缺失记录').constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+        Button($r('app.string.uigf_fill')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport(true))
       }
@@ -1733,26 +1752,21 @@ export struct GachaLogPage {
   @Builder
   exportOptionsPanel() {
     Column({ space: 8 }) {
-      Text(`选择导出 UID · UIGF ${this.vm.exportVersion}`).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.uigf_export_to')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Select(UIGF_EXPORT_OPTIONS).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
         .selected(UIGF_EXPORT_OPTIONS.findIndex((option: SelectOption): boolean => option.value === this.vm.exportVersion))
-        .value(this.vm.exportVersion).constraintSize({ minHeight: 44 }).accessibilityText('UIGF 导出版本')
+        .value(this.vm.exportVersion).constraintSize({ minHeight: 44 }).accessibilityText($r('app.string.uigf_version')).hoverEffect(HoverEffect.Highlight)
         .enabled(!this.vm.isTransferring).onSelect((index: number) => { this.chooseExportVersion(index); })
-      Text('选择需要导出的归档。颂愿使用 v4.2，集录使用 v3.0 及以上版本；v2.x 和 v3.0 每次导出一个 UID。')
-        .fontSize(12).fontColor($r('app.color.text_secondary'))
-      ForEach(this.vm.archives, (archive: GachaArchive) => {
-        Row({ space: 8 }) {
-          Checkbox({ name: `uigf_export_${archive.uid}` }).select(this.vm.exportUids.indexOf(archive.uid) >= 0)
-            .width(44).height(44).accessibilityText(`导出 UID ${archive.uid}`)
-            .enabled(!this.vm.isTransferring).onChange((selected: boolean) => this.changeUigfSelection(archive.uid, selected, false))
-          Text(archive.uid).fontSize(12).fontColor($r('app.color.text_primary'))
-        }.width('100%').constraintSize({ minHeight: 44 })
-      }, (archive: GachaArchive) => archive.uid)
+      Text($r('app.string.uigf_export_hint')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (this.vm.singleExport()) {
+        Text($r('app.string.uigf_legacy_one')).fontSize(12).fontColor($r('app.color.app_primary_text'))
+      }
+      this.archiveChecks(false)
       Flex({ wrap: FlexWrap.Wrap }) {
         Button($r('app.string.common_cancel')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(!this.vm.isTransferring).hoverEffect(HoverEffect.Highlight)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .onClick(() => { this.vm.exportUids = []; this.showExportOptions = false; })
-        Button('导出所选 UID').constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.exportUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+        Button($r('app.string.uigf_export_action')).constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 }).enabled(this.vm.exportUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
           .hoverEffect(HoverEffect.Highlight).onClick(() => this.uigfExport())
       }
@@ -1907,7 +1921,7 @@ export struct GachaLogPage {
   transferContent() {
     Scroll() {
       Column({ space: 12 }) {
-        Text('从 JSON 文件预览并导入祈愿记录，或选择本地档案和 UIGF 版本导出。')
+        Text($r('app.string.uigf_help'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
         if (this.loadFailed) {
           Button($r('app.string.common_error'), { type: ButtonType.Normal })
@@ -1917,13 +1931,13 @@ export struct GachaLogPage {
           Loading()
         } else {
           Row({ space: 8 }) {
-            Button('导入 UIGF', { type: ButtonType.Normal })
+            Button($r('app.string.uigf_import'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .layoutWeight(1).height(44).enabled(!this.vm.isTransferring)
+              .layoutWeight(1).height(44).enabled(!this.vm.isTransferring).hoverEffect(HoverEffect.Highlight)
               .onClick((): void => { this.uigfImport(); })
-            Button('导出 UIGF', { type: ButtonType.Normal })
+            Button($r('app.string.uigf_export'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .layoutWeight(1).height(44).enabled(!this.vm.isTransferring && this.vm.archives.length > 0)
+              .layoutWeight(1).height(44).hoverEffect(HoverEffect.Highlight).enabled(!this.vm.isTransferring && this.vm.archives.length > 0)
               .onClick((): void => { this.prepareUigfExport(); })
           }.width('100%')
           if (this.vm.archives.length === 0) {

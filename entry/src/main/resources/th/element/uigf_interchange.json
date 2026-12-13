@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "นำเข้า UID ที่เลือก"
+    },
+    {
+      "name": "uigf_export",
+      "value": "ส่งออก UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "ส่งออก UID ที่เลือก"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "อธิษฐาน Miliastra ต้องใช้ v4.2 และอธิษฐานบันทึกต้องใช้ v3.0 ขึ้นไป"
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "เลือก UID ที่จะส่งออกบันทึก"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "ส่งออก UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "เติมรายการที่ขาด"
+    },
+    {
+      "name": "uigf_help",
+      "value": "ดูตัวอย่างประวัติอธิษฐานจากไฟล์ JSON หรือเลือกข้อมูลในเครื่องและเวอร์ชัน UIGF เพื่อส่งออก"
+    },
+    {
+      "name": "uigf_import",
+      "value": "นำเข้า UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d รายการ (อธิษฐาน Miliastra %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "นำเข้า UID %1$s จำนวน %2$d รายการ"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "เวอร์ชันนี้ส่งออกได้ครั้งละหนึ่ง UID"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "ตามค่าเริ่มต้น แต่ละตู้จะนำเข้าเฉพาะรายการที่เก่ากว่าประวัติในเครื่อง และสามารถเลือกเติมรายการที่ขาดไปได้"
+    },
+    {
+      "name": "uigf_picked",
+      "value": "เลือก %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "เลือก UID ที่จะนำเข้าบันทึก"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "เลือกทั้งหมด"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "ยกเลิกทั้งหมด"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "รายการที่ไม่ซ้ำ · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "เวอร์ชัน UIGF"
+    }
+  ]
+}

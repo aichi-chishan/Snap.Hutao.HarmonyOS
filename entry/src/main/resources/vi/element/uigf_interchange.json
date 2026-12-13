@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Nhập UID đã chọn"
+    },
+    {
+      "name": "uigf_export",
+      "value": "Xuất UIGF"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Xuất UID đã chọn"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Cầu nguyện Miliastra yêu cầu v4.2, cầu nguyện tập lục yêu cầu từ v3.0 trở lên."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Chọn UID để xuất bản ghi"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "Xuất UID %s"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Bổ sung bản ghi còn thiếu"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Xem trước lịch sử cầu nguyện trong tệp JSON hoặc chọn hồ sơ cục bộ và phiên bản UIGF để xuất."
+    },
+    {
+      "name": "uigf_import",
+      "value": "Nhập UIGF"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d bản ghi (Cầu nguyện Miliastra %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "Nhập UID %1$s, %2$d bản ghi"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "Phiên bản này chỉ xuất một UID mỗi lần"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "Mặc định chỉ thêm các lượt cầu nguyện cũ hơn lịch sử cục bộ của từng banner. Bạn cũng có thể bổ sung các bản ghi còn thiếu."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Đã chọn %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Chọn UID để nhập bản ghi"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Chọn tất cả"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Bỏ chọn tất cả"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Bản ghi không trùng · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "Phiên bản UIGF"
+    }
+  ]
+}

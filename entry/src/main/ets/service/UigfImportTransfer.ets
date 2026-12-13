@@ -1,3 +1,4 @@
+import { InterchangeSource } from '../model/InterchangeJson';
 import { UigfError } from '../model/UigfError';
 /** Versioned primitive-only worker envelope; never carries JSON text, handles, or account state. */
 import { GachaItem } from '../model/GachaItem';
@@ -7,19 +8,23 @@ import { UigfBounds } from '../model/UigfBounds';
 import { UigfCodec } from './UigfCodec';
 
 export class UigfImportTransfer {
-  static readonly FORMAT: string = 'uigf-records-2';
+  static readonly FORMAT: string = 'uigf-records-3';
   static readonly ERROR: string = 'uigf-error-2';
+  private static readonly HEADER_FIELDS: number = 7;
   private static readonly ROW_FIELDS: number = 9;
 
   static encode(prepared: UigfImportPreparation, checkpoint: () => void): string[] {
     const archives: Map<string, GachaItem[]> = prepared.select();
-    const wire: string[] = [UigfImportTransfer.FORMAT, prepared.preview().version, String(archives.size)];
-    let units: number = 64;
+    const source: InterchangeSource = prepared.header();
+    const wire: string[] = [UigfImportTransfer.FORMAT, source.version, String(archives.size), source.app,
+      source.appVersion, source.exportedAt?.toString() ?? '', source.exportTime];
+    let units: number = 64 + source.app.length + source.appVersion.length + source.exportTime.length;
     let rows: number = 0;
     for (const uid of archives.keys()) {
       const items: GachaItem[] = archives.get(uid) ?? [];
       wire.push(uid, String(items.length));
       units += uid.length + 16;
+      if (units > UigfBounds.MAX_WIRE_UNITS) { throw new UigfError('UIGF 后台传输超过限制'); }
       for (const item of items) {
         if (++rows > UigfBounds.MAX_ROWS) { throw new UigfError('UIGF 记录超过 262144 条限制'); }
         if (rows % 256 === 0) { checkpoint(); }
@@ -45,15 +50,28 @@ export class UigfImportTransfer {
       if (wire.length !== 2 || typeof wire[1] !== 'string' || wire[1].length > 512) { throw new UigfError('UIGF 后台结果无效'); }
       throw new UigfError(wire[1]);
     }
-    if (wire.length < 5 || wire.length > 3 + 2 * UigfBounds.MAX_ARCHIVES + UigfImportTransfer.ROW_FIELDS * UigfBounds.MAX_ROWS ||
+    if (wire.length < UigfImportTransfer.HEADER_FIELDS + 2 || wire.length > UigfImportTransfer.HEADER_FIELDS +
+      2 * UigfBounds.MAX_ARCHIVES + UigfImportTransfer.ROW_FIELDS * UigfBounds.MAX_ROWS ||
       wire[0] !== UigfImportTransfer.FORMAT || !UigfCodec.supportsImportVersion(wire[1])) { throw new UigfError('UIGF 后台结果无效'); }
     const archiveCount: number = UigfImportTransfer.integer(wire[2], 1, UigfBounds.MAX_ARCHIVES);
     const archives: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
     const preview: UigfImportPreview = new UigfImportPreview();
     preview.version = wire[1];
-    let cursor: number = 3;
+    const source: InterchangeSource = preview.source;
+    source.version = preview.version;
+    source.app = UigfImportTransfer.label(wire[3]);
+    source.appVersion = UigfImportTransfer.label(wire[4]);
+    if (wire[5] !== '') { source.exportedAt = UigfImportTransfer.integer(wire[5], 1, 253402271998); }
+    if (wire[6] !== '') {
+      if (typeof wire[6] !== 'string' || source.exportedAt !== undefined || source.version.startsWith('v4.') ||
+        !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(wire[6]) || UigfCodec.normalizeTime(wire[6], 0, 0) !== wire[6]) {
+        throw new UigfError('UIGF 后台来源时间无效');
+      }
+      source.exportTime = wire[6];
+    }
+    let cursor: number = UigfImportTransfer.HEADER_FIELDS;
     let total: number = 0;
-    let units: number = 64;
+    let units: number = 64 + source.app.length + source.appVersion.length + source.exportTime.length;
     let sliceUnits: number = 0;
     try {
       for (let archive: number = 0; archive < archiveCount; archive++) {
@@ -62,6 +80,7 @@ export class UigfImportTransfer {
         if (typeof uid !== 'string' || !/^[1-9][0-9]{8,9}$/.test(uid) || archives.has(uid)) { throw new UigfError('UIGF 后台结果无效'); }
         const count: number = UigfImportTransfer.integer(wire[cursor++], 0, UigfBounds.MAX_ROWS);
         units += uid.length + 16;
+        if (units > UigfBounds.MAX_WIRE_UNITS) { throw new UigfError('UIGF 后台结果超过传输限制'); }
         if (total + count > UigfBounds.MAX_ROWS || cursor + count * UigfImportTransfer.ROW_FIELDS > wire.length) { throw new UigfError('UIGF 后台结果无效'); }
         const summary: UigfArchivePreview = new UigfArchivePreview();
         summary.uid = uid;
@@ -119,6 +138,13 @@ export class UigfImportTransfer {
       if (e instanceof Error) { throw e; }
       throw new Error('UIGF 处理失败，请重新选择文件');
     }
+  }
+
+  private static label(value: string): string {
+    if (typeof value !== 'string' || value.length > 160 || InterchangeSource.label(value) !== value) {
+      throw new UigfError('UIGF 后台来源无效');
+    }
+    return value;
   }
 
   private static integer(value: string, min: number, max: number): number {

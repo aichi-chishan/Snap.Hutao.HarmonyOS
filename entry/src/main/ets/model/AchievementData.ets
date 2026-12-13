@@ -1,4 +1,4 @@
-import { InterchangeJson } from './InterchangeJson';
+import { InterchangeJson, InterchangeSource } from './InterchangeJson';
 
 /**
  * AchievementData.ets
@@ -95,11 +95,11 @@ export class UiafExportRoot {
 }
 
 /** Short, display-only source fields. Do not accept an archive identifier from the document. */
-export class UiafSource {
-  app: string = '';
-  appVersion: string = '';
-  exportedAt: number | undefined = undefined;
-  version: string = 'v1.1';
+export class UiafSource extends InterchangeSource {
+  constructor() {
+    super();
+    this.version = 'v1.1';
+  }
 }
 
 /** Native taskpool transfers simple fields and a flat buffer. No local archive identifiers. */
@@ -244,10 +244,7 @@ export class UiafCodec {
 
   private static displayField(value: string | undefined): string {
     if (value === undefined || value === 'null') { return ''; }
-    // Bound the displayed author field and remove control and bidi-override characters.
-    const label: string = (JSON.parse(value) as string).slice(0, 256)
-      .replace(/[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/g, ' ').trim();
-    return Array.from(label).slice(0, 80).join('');
+    return InterchangeSource.label(JSON.parse(value) as Object);
   }
 
   static parse(text: string, archiveId: number, check?: () => void, source?: UiafSource): AchievementRecord[] {
@@ -342,7 +339,7 @@ export class UiafCodec {
       item.timestamp = record.timestamp;
       root.list.push(item);
     }
-    return JSON.stringify(root, null, 2);
+    return InterchangeJson.stringify(root, root.list.length, UiafCodec.MAX_BYTES, 'UIAF');
   }
 }
 

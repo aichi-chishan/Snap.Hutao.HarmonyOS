@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'../entry/src/main/ets');
 const {harness,A,B,C,big,row,section,file,plain}=require('./helpers/uigf-harness.cjs');
 function strictGraphTypes(){
   const virtualRoot='/uigf-selection-types',files=new Map(),put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
-  for(const name of ['service/UigfService','service/UigfCodec','service/UigfExportCodec','service/GachaItemIdentityService','model/LocalePolicy','model/UigfBounds','model/UigfError','data/repo/GachaRepo','model/GachaItem','model/GachaType','model/GachaArchive','model/UigfImportPreparation'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
+  for(const name of ['service/UigfService','service/UigfCodec','service/UigfExportCodec','service/GachaItemIdentityService','model/LocalePolicy','model/UigfBounds','model/InterchangeJson','model/UigfError','data/repo/GachaRepo','model/GachaItem','model/GachaType','model/GachaArchive','model/UigfImportPreparation'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
   put('common/Constants',`export class AppConstants{static APP_VERSION:string='host';}`);
   put('service/GameDataService',`export class GameDataService{static getInstance():GameDataService{return new GameDataService();}remoteVersion():string{return '';}}`);
@@ -144,11 +144,34 @@ function strictGraphTypes(){
   await test('service/model/repository graph passes strict host types with explicit RDB declarations',strictGraphTypes);
   await test('new UID controls expose readable names, visible counts and minimum44vp target constraints',()=>{
     const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');const panels=page.slice(page.indexOf('  importPreviewPanel()'),page.indexOf('  archivePicker()'));
-    assert.match(panels,/accessibilityText\(`导入 UID \$\{archive\.uid\}，\$\{archive\.totalCount\} 条记录`\)/);
-    assert.match(panels,/accessibilityText\(`导出 UID \$\{archive\.uid\}`\)/);
-    assert.equal((panels.match(/\.width\(44\)\.height\(44\)/g)||[]).length,2);
-    assert.doesNotMatch(panels,/\.height\(32\)/);assert.match(panels,/Flex\(\{ wrap: FlexWrap\.Wrap \}\)/);
-    assert.match(panels,/\$\{archive\.totalCount\} 条（颂愿 \$\{archive\.beyondCount\}）/);
+    const list=fs.readFileSync(path.join(root,'components/UigfArchiveList.ets'),'utf8');
+    assert.match(panels,/this\.archiveChecks\(true\)/);assert.match(panels,/this\.archiveChecks\(false\)/);
+    assert.match(panels,/InterchangeSourceFields\(\{ source: this\.vm\.importPreview\.source/);
+    assert.doesNotMatch(panels,/ForEach\(this\.vm\.(?:archives|importPreview)/);
+    assert.match(list,/LazyForEach\(this\.rows/);
+    assert.match(list,/accessibilityText\(this\.label\(archive\)\)/);
+    assert.match(list,/\.width\(44\)\.height\(44\)/);assert.match(list,/minHeight: 44/);
+    assert.doesNotMatch(list,/\.height\(32\)/);assert.match(panels,/Flex\(\{ wrap: FlexWrap\.Wrap \}\)/);
+    assert.match(list,/uigf_import_counts', archive\.uid, archive\.totalCount, archive\.beyondCount/);
+    assert.match(list,/uigf_import_uid', archive\.uid, archive\.totalCount/);
+    assert.match(list,/uigf_export_uid', archive\.uid/);
+    assert.match(list,/Math\.min\(this\.rows\.totalCount\(\), 4\)/);
+  });
+  await test('all 1024 UIDs can be selected, cleared or narrowed without authorizing a different UID',async()=>{
+    const {state,Model}=harness(),model=new Model();
+    const archives=Array.from({length:1024},(_,i)=>section(String(101000000+i),[row(String(i+1))]));
+    assert.equal(await model.prepareImport(file(archives)),true);
+    assert.equal(model.importUids.length,1024);
+    model.setAllUids(true,false);assert.equal(model.importUids.length,0);
+    const first=archives[0].uid,last=archives.at(-1).uid;
+    model.chooseUigfUid(A,true,true);assert.equal(model.importUids.length,0);
+    model.chooseUigfUid(first,true,true);model.chooseUigfUid(last,true,true);
+    model.chooseUigfUid(first,true,true);assert.deepEqual(Array.from(model.importUids),[first,last]);
+    model.isRefreshing=true;model.setAllUids(true,true);model.chooseUigfUid(last,false,true);
+    assert.deepEqual(Array.from(model.importUids),[first,last]);model.isRefreshing=false;
+    model.setAllUids(true,true);assert.equal(model.importUids.length,1024);
+    model.chooseUigfUid(first,false,true);assert.equal(model.importPreview.uids.length,1024);
+    model.clearImport();assert.equal(model.importUids.length,0);assert.equal(state.begins,0);
   });
   await test('confirmation source has no reparse and repository transaction contains no await',()=>{
     const service=fs.readFileSync(path.join(root,'service/UigfService.ets'),'utf8');const method=service.slice(service.indexOf('  async importPrepared('),service.indexOf('  /** Backwards-compatible'));

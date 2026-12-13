@@ -133,6 +133,41 @@ export class GachaLogViewModel {
     } finally { this.isTransferring = false; }
   }
 
+  singleExport(): boolean {
+    return !this.exportVersion.startsWith('v4.');
+  }
+
+  changeExportVersion(version: string): void {
+    if (this.isTransferring || this.isRefreshing || version === this.exportVersion) { return; }
+    this.exportVersion = version;
+    // Legacy formats have exactly one archive. Do not silently choose a role for the user.
+    if (this.singleExport() && this.exportUids.length > 1) { this.exportUids = []; }
+  }
+
+  setAllUids(importing: boolean, checked: boolean): void {
+    if (this.isTransferring || this.isRefreshing) { return; }
+    if (importing) {
+      this.importUids = checked ? this.importPreview.uids.slice() : [];
+    } else {
+      this.exportUids = checked && (!this.singleExport() || this.archives.length === 1)
+        ? this.archives.map((archive: GachaArchive): string => archive.uid) : [];
+    }
+  }
+
+  chooseUigfUid(uid: string, checked: boolean, importing: boolean): void {
+    if (this.isTransferring || this.isRefreshing) { return; }
+    const available: boolean = importing ? this.importPreview.uids.includes(uid)
+      : this.archives.some((archive: GachaArchive): boolean => archive.uid === uid);
+    const current: string[] = importing ? this.importUids : this.exportUids;
+    if (!available || current.includes(uid) === checked) { return; }
+    if (!importing && checked && this.singleExport()) {
+      this.exportUids = [uid];
+      return;
+    }
+    const next: string[] = checked ? current.concat([uid]) : current.filter((value: string): boolean => value !== uid);
+    if (importing) { this.importUids = next; } else { this.exportUids = next; }
+  }
+
   /** Native preparation is cancellable and never adopts a stale owner's worker result. */
   async prepareImport(text: string): Promise<boolean> { return await this.prepareImportSource(text, false); }
 

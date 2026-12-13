@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "uigf_confirm",
+      "value": "Auswahl importieren"
+    },
+    {
+      "name": "uigf_export",
+      "value": "UIGF exportieren"
+    },
+    {
+      "name": "uigf_export_action",
+      "value": "Auswahl exportieren"
+    },
+    {
+      "name": "uigf_export_hint",
+      "value": "Miliastra-Gebete erfordern v4.2, Chronikgebete v3.0 oder höher."
+    },
+    {
+      "name": "uigf_export_to",
+      "value": "Wählen Sie die UID zum Exportieren von Aufzeichnungen"
+    },
+    {
+      "name": "uigf_export_uid",
+      "value": "UID %s exportieren"
+    },
+    {
+      "name": "uigf_fill",
+      "value": "Lücken ergänzen"
+    },
+    {
+      "name": "uigf_help",
+      "value": "Gebete aus einer JSON-Datei prüfen oder lokale Archive und eine UIGF-Version für den Export wählen."
+    },
+    {
+      "name": "uigf_import",
+      "value": "UIGF importieren"
+    },
+    {
+      "name": "uigf_import_counts",
+      "value": "%1$s · %2$d Einträge (Miliastra-Gebete %3$d)"
+    },
+    {
+      "name": "uigf_import_uid",
+      "value": "UID %1$s mit %2$d Einträgen importieren"
+    },
+    {
+      "name": "uigf_legacy_one",
+      "value": "Diese Version exportiert nur eine UID auf einmal"
+    },
+    {
+      "name": "uigf_merge_hint",
+      "value": "Standardmäßig werden je Banner nur ältere Gebete ergänzt. „Lücken ergänzen“ übernimmt auch fehlende Einträge im Verlauf."
+    },
+    {
+      "name": "uigf_picked",
+      "value": "Ausgewählt %1$d / %2$d"
+    },
+    {
+      "name": "uigf_select",
+      "value": "Wählen Sie die UID zum Importieren von Aufzeichnungen"
+    },
+    {
+      "name": "uigf_select_all",
+      "value": "Alle auswählen"
+    },
+    {
+      "name": "uigf_select_none",
+      "value": "Alle abwählen"
+    },
+    {
+      "name": "uigf_unique",
+      "value": "Eindeutige Einträge · %d"
+    },
+    {
+      "name": "uigf_version",
+      "value": "UIGF-Version"
+    }
+  ]
+}
