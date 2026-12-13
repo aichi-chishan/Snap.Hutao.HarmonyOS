@@ -66,19 +66,64 @@ export class BackgroundMediaService {
     return '';
   }
 
-  private static async localSource(): Promise<string> {
+  private static localPaths(): string[] {
     const filesDir: string = AppContextProvider.getFilesDir();
-    if (filesDir.length === 0) { return ''; }
+    if (filesDir.length === 0) { return []; }
     const root: string = `${filesDir}/background-video/`;
     const paths: string[] = PreferencesStore.getString(BackgroundMediaService.FILES_KEY, '').split('\n');
-    const available: string[] = [];
+    const available: Set<string> = new Set<string>();
     for (const path of paths) {
       if (!path.startsWith(root)) { continue; }
       const name: string = path.substring(root.length);
       if (!/^[a-z0-9_-]+\.[a-z0-9]+$/i.test(name) || BackgroundMediaService.extension(name).length === 0) { continue; }
-      if (await MediaCacheService.hasFile(path)) { available.push(path); }
+      available.add(path);
     }
-    return available.length > 0 ? fileUri.getUriFromPath(available[Math.floor(Math.random() * available.length)]) : '';
+    return Array.from(available);
+  }
+
+  static localCount(): number { return BackgroundMediaService.localPaths().length; }
+
+  private static async localSource(): Promise<string> {
+    const paths: string[] = BackgroundMediaService.localPaths();
+    // Random sampling without replacement avoids probing the entire playlist on every appearance.
+    while (paths.length > 0) {
+      const index: number = Math.floor(Math.random() * paths.length);
+      const path: string = paths[index];
+      paths[index] = paths[paths.length - 1];
+      paths.pop();
+      if (await MediaCacheService.hasFile(path)) { return fileUri.getUriFromPath(path); }
+    }
+    return '';
+  }
+
+  static async selectType(type: string): Promise<void> {
+    if (!['none', 'local', 'official'].includes(type)) { throw new Error('无效的视频来源'); }
+    if (BackgroundMediaService.importing) { throw new Error('视频设置正在保存'); }
+    BackgroundMediaService.importing = true;
+    try {
+      const settings: Record<string, string> = {};
+      settings[BackgroundMediaService.TYPE_KEY] = type;
+      await PreferencesStore.saveBackgroundSelection(settings);
+      BackgroundMediaService.changed();
+    } finally { BackgroundMediaService.importing = false; }
+  }
+
+  /** Forget the local playlist without deleting source files or changing another selected source. */
+  static async resetLocal(): Promise<void> {
+    if (BackgroundMediaService.importing) { throw new Error('视频设置正在保存'); }
+    BackgroundMediaService.importing = true;
+    try {
+      const type: string = PreferencesStore.getString(BackgroundMediaService.TYPE_KEY, 'none');
+      await BackgroundMediaService.publish([], type === 'local' ? 'none' : type);
+      BackgroundMediaService.changed();
+    } finally { BackgroundMediaService.importing = false; }
+  }
+
+  private static async publish(paths: string[], type: string): Promise<void> {
+    const settings: Record<string, string> = {};
+    settings[BackgroundMediaService.FILES_KEY] = paths.join('\n');
+    settings[BackgroundMediaService.TYPE_KEY] = type;
+    await PreferencesStore.saveBackgroundSelection(settings);
   }
 
   private static async officialSource(): Promise<string> {
@@ -140,13 +185,14 @@ export class BackgroundMediaService {
           const dest: string = `${dir}/${batch}_${paths.length}${suffix}`;
           paths.push(dest);
           await fileIo.copyFile(source.fd, dest);
+          const copy: fileIo.Stat = await fileIo.lstat(dest);
+          if (!copy.isFile() || copy.size !== stat.size) { throw new Error('视频复制不完整'); }
         } finally {
           await fileIo.close(source);
         }
       }
-      PreferencesStore.setString(BackgroundMediaService.FILES_KEY, paths.join('\n'));
+      await BackgroundMediaService.publish(paths, 'local');
       published = true;
-      PreferencesStore.setString(BackgroundMediaService.TYPE_KEY, 'local');
       BackgroundMediaService.changed();
       return paths.length;
     } finally {

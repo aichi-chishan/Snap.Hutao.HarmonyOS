@@ -43,7 +43,7 @@ export struct WallpaperLayer {
 
   aboutToAppear(): void {
     this.attached = true;
-    Logger.info(TAG, `aboutToAppear bgType=${this.bgType} folder=${this.folderPath} isDark=${this.isDark}`);
+    Logger.info(TAG, `aboutToAppear bgType=${this.bgType} isDark=${this.isDark}`);
     this.onBgChanged();
   }
 
@@ -128,22 +128,26 @@ export struct WallpaperLayer {
     if (this.bgType !== 'local' || this.folderPath.length === 0) { return; }
     const sequence: number = ++this.imageSequence;
     if (this.localPool.length === 0) {
-      let paths: string[] = await WallpaperLayer.scanImages(this.folderPath);
+      const paths: string[] = await WallpaperLayer.scanImages(this.folderPath);
       if (sequence !== this.imageSequence) { return; }
-      // Windows 每轮取出后移除，耗尽再扫描；新一轮也不紧接着重复上一张。
-      if (paths.length > 1) {
-        paths = paths.filter((path: string): boolean => path !== this.currentLocalPath);
-      }
       this.localPool = paths;
     }
     if (this.localPool.length === 0) {
       // 目录无图片：与 none 一致（主题纯色底）
+      this.currentLocalPath = '';
       this.hasImage = false;
       this.imgSrc = '';
       return;
     }
-    const idx: number = Math.floor(Math.random() * this.localPool.length);
-    const path: string = this.localPool.splice(idx, 1)[0];
+    // Avoid an immediate repeat across cycles without dropping that picture from the next cycle.
+    const count: number = this.localPool.length;
+    let idx: number = Math.floor(Math.random() * count);
+    if (count > 1 && this.localPool[idx] === this.currentLocalPath) {
+      idx = (idx + 1 + Math.floor(Math.random() * (count - 1))) % count;
+    }
+    const path: string = this.localPool[idx];
+    this.localPool[idx] = this.localPool[count - 1];
+    this.localPool.pop();
     if (path === this.currentLocalPath) { return; }
     this.currentLocalPath = path;
     this.applyImage(path);
@@ -196,10 +200,10 @@ export struct WallpaperLayer {
         b += bytes[i * 4 + 2];
       }
       const lum: number = (0.2126 * (r / px) + 0.7152 * (g / px) + 0.0722 * (b / px)) / 255;
-      Logger.info(TAG, `luminance ${path.substring(path.lastIndexOf('/') + 1)} -> ${lum.toFixed(3)}`);
+      Logger.info(TAG, `luminance ${lum.toFixed(3)}`);
       return lum;
     } catch (e) {
-      Logger.warn(TAG, `luminance fail: ${(e as Error).message}`);
+      Logger.warn(TAG, 'luminance failed');
       return 0.5;
     } finally {
       // 两个对象分别释放，PixelMap 释放失败也不能跳过 ImageSource。
@@ -223,13 +227,13 @@ export struct WallpaperLayer {
           if (persisted[0]) { await fileShare.activatePermission([policy]); }
         } catch (e) {
           // 仍可使用本次 Picker 给的临时授权；不能因持久授权失败而阻断当前选择。
-          Logger.warn(TAG, `activate folder permission fail: ${(e as Error).message}`);
+          Logger.warn(TAG, 'activate folder permission failed');
         }
       }
       try {
         realDir = new fileUri.FileUri(dir).path;
       } catch (e) {
-        Logger.warn(TAG, `uri convert fail: ${(e as Error).message}`);
+        Logger.warn(TAG, 'wallpaper URI conversion failed');
         return [];
       }
     }
@@ -248,9 +252,9 @@ export struct WallpaperLayer {
         }
       }
     } catch (e) {
-      Logger.warn(TAG, `scan ${realDir} fail: ${(e as Error).message}`);
+      Logger.warn(TAG, 'wallpaper folder scan failed');
     }
-    Logger.info(TAG, `scan ${realDir}: ${out.length} images`);
+    Logger.info(TAG, `wallpaper scan found ${out.length} images`);
     return out;
   }
 

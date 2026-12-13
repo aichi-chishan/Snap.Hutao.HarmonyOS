@@ -8,7 +8,7 @@ import { ConfigurationConstant } from '@kit.AbilityKit';
 import { bundleManager } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { window } from '@kit.ArkUI';
-import { fileIo, fileShare, picker } from '@kit.CoreFileKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { UserService } from '../service/UserService';
 import { DailyNoteService } from '../service/DailyNoteService';
@@ -27,6 +27,7 @@ import { AppButtonModifier, UiSurface, MaterialMode, MaterialLevel, CardSurfaceM
 import { BackupService } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
+import { WallpaperFolderService } from '../service/WallpaperFolderService';
 import { BackgroundTaskSettings } from '../components/BackgroundTaskSettings';
 import { MediaCacheService } from '../service/MediaCacheService';
 import { AppLocaleService } from '../service/AppLocaleService';
@@ -66,6 +67,8 @@ export struct SettingPage {
   @State mediaMuted: boolean = true;
   @State mediaLoop: boolean = true;
   @State importingVideo: boolean = false;
+  @State selectedVideos: number = 0;
+  @StorageProp('backgroundMediaVersion') @Watch('syncMediaSettings') mediaVersion: number = 0;
   @State firstWeekday: number = 1;
   @State webShareMode: OfficialWebShareMode = OfficialWebShareMode.Copy;
   @StorageProp('backgroundMediaStatus') mediaStatus: string = '';
@@ -218,9 +221,7 @@ export struct SettingPage {
     this.gachaEmptyOverview = PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_OVERVIEW, false);
     this.gachaEmptyHistory = PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false);
     this.gachaUnobtained = PreferencesStore.getBool(PreferencesStore.KEY_GACHA_UNOBTAINED, false);
-    this.mediaIndex = Math.max(0, this.mediaTypes.indexOf(PreferencesStore.getString(BackgroundMediaService.TYPE_KEY, 'none')));
-    this.mediaMuted = PreferencesStore.getBool(BackgroundMediaService.MUTED_KEY, true);
-    this.mediaLoop = PreferencesStore.getBool(BackgroundMediaService.LOOP_KEY, true);
+    this.syncMediaSettings();
     this.firstWeekday = CalendarWeekService.firstDayOfWeek();
     this.themeMode = PreferencesStore.getThemeMode();
     this.webShareMode = OfficialWebShareService.shareMode();
@@ -972,7 +973,8 @@ export struct SettingPage {
 
   /** 选择本地背景图片文件夹（FOLDER 模式） */
   async pickBgFolder(): Promise<void> {
-    if (this.bgFolderPicking) { return; }
+    if (this.bgFolderPicking || !this.dataViewActive) { return; }
+    const generation: number = this.dataGeneration;
     this.bgFolderPicking = true;
     try {
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
@@ -980,44 +982,81 @@ export struct SettingPage {
       opts.maxSelectNumber = 1;
       opts.selectMode = picker.DocumentSelectMode.FOLDER;
       const uris: string[] = await docPicker.select(opts);
-      if (uris.length === 0) {
-        return;
+      if (uris.length === 0 || !uris[0] || !this.dataViewActive || generation !== this.dataGeneration) { return; }
+      const persisted: boolean = await WallpaperFolderService.select(uris[0]);
+      if (this.dataViewActive && generation === this.dataGeneration) {
+        this.toast(persisted ? $r('app.string.ui_bg_folder_saved') : $r('app.string.ui_bg_folder_temporary'));
       }
-      const uri: string = uris[0];
-      let persisted: boolean = false;
-      if (canIUse('SystemCapability.FileManagement.AppFileService.FolderAuthorization')) {
-        const policy: fileShare.PolicyInfo = { uri: uri, operationMode: fileShare.OperationMode.READ_MODE };
-        try {
-          await fileShare.persistPermission([policy]);
-          persisted = true;
-        } catch (_) {
-          Logger.warn(TAG, 'persist background folder read permission failed');
-        }
-      }
-      if (persisted) { PreferencesStore.setBackgroundFolderPath(uri); }
-      AppStorage.setOrCreate<string>('bgFolderPath', uri);
-      this.toast(persisted ? $r('app.string.ui_bg_folder_saved') : $r('app.string.ui_bg_folder_temporary'));
     } catch (_) {
-      this.toast($r('app.string.ui_bg_folder_picker_failed'));
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast($r('app.string.ui_bg_folder_picker_failed')); }
     } finally {
       this.bgFolderPicking = false;
     }
   }
 
+  private syncMediaSettings(): void {
+    this.mediaIndex = Math.max(0, this.mediaTypes.indexOf(PreferencesStore.getString(BackgroundMediaService.TYPE_KEY, 'none')));
+    this.mediaMuted = PreferencesStore.getBool(BackgroundMediaService.MUTED_KEY, true);
+    this.mediaLoop = PreferencesStore.getBool(BackgroundMediaService.LOOP_KEY, true);
+    this.selectedVideos = BackgroundMediaService.localCount();
+  }
+
+  private async chooseVideoType(index: number): Promise<void> {
+    if (this.importingVideo || !this.dataViewActive || index === this.mediaIndex || !this.mediaTypes[index]) { return; }
+    this.importingVideo = true;
+    try {
+      await BackgroundMediaService.selectType(this.mediaTypes[index]);
+    } catch (_) {
+      if (this.dataViewActive) { this.syncMediaSettings(); this.toast('视频来源保存失败，请重试'); }
+    } finally { this.importingVideo = false; }
+  }
+
+  private async resetBackgroundSelection(video: boolean): Promise<void> {
+    if (!this.dataViewActive || (video ? this.importingVideo : this.bgFolderPicking)) { return; }
+    const generation: number = this.dataGeneration;
+    const previous: string = video ? PreferencesStore.getString(BackgroundMediaService.FILES_KEY, '') : this.bgFolderPath;
+    if (!previous) { return; }
+    if (video) { this.importingVideo = true; } else { this.bgFolderPicking = true; }
+    try {
+      const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+        systemMaterial: UiSurface.dialogMaterial(),
+        title: video ? '清空本地视频列表' : '清除壁纸目录',
+        message: video ? '停止使用这组视频。原视频和已导入的副本都会保留。' : '取消壁纸目录选择，文件夹中的图片会保留。',
+        buttons: [
+          { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+          { text: $r('app.string.ui_action_clear'), color: $r('app.color.app_primary_text') }
+        ]
+      }).catch((): undefined => undefined);
+      if (choice?.index !== 1 || !this.dataViewActive || !this.backgroundControlsActive || generation !== this.dataGeneration) {
+        return;
+      }
+      if (video) {
+        if (previous !== PreferencesStore.getString(BackgroundMediaService.FILES_KEY, '')) { return; }
+        await BackgroundMediaService.resetLocal();
+      } else if (previous === this.bgFolderPath) {
+        await WallpaperFolderService.select('');
+      }
+    } catch (_) {
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast('背景设置保存失败，请重试'); }
+    } finally {
+      if (video) { this.importingVideo = false; } else { this.bgFolderPicking = false; }
+    }
+  }
+
   async importBackgroundVideos(): Promise<void> {
-    if (this.importingVideo) { return; }
+    if (this.importingVideo || !this.dataViewActive) { return; }
+    const generation: number = this.dataGeneration;
     this.importingVideo = true;
     try {
       const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 10;
-      options.fileSuffixFilters = ['视频|.mp4,.mov,.webm,.mkv,.m4v'];
+      options.fileSuffixFilters = [`视频|${BackgroundMediaService.VIDEO_EXTENSIONS.join(',')}`];
       const uris: string[] = await new picker.DocumentViewPicker().select(options);
-      if (uris.length === 0) { return; }
+      if (uris.length === 0 || !this.dataViewActive || generation !== this.dataGeneration) { return; }
       const count: number = await BackgroundMediaService.importVideos(uris);
-      this.mediaIndex = 1;
-      this.toast(`已导入 ${count} 个视频`);
-    } catch (error) {
-      this.toast(`视频导入失败：${(error as Error).message}`);
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast(`已导入 ${count} 个视频`); }
+    } catch (_) {
+      if (this.dataViewActive && generation === this.dataGeneration) { this.toast('视频导入失败，请检查文件和存储空间'); }
     } finally {
       this.importingVideo = false;
     }
@@ -1028,17 +1067,23 @@ export struct SettingPage {
     this.sectionTitle($r('app.string.ui_section_background_video'))
     Column({ space: 12 }) {
       Select(this.mediaOptions).attributeModifier(new SelectMaterialModifier(this.materialModeNum, this.materialLevelNum)).selected(this.mediaIndex).value(this.mediaOptions[this.mediaIndex].value)
-        .onSelect((index: number) => {
-          this.mediaIndex = index;
-          PreferencesStore.setString(BackgroundMediaService.TYPE_KEY, this.mediaTypes[index]);
-          BackgroundMediaService.changed();
-        }).hoverEffect(HoverEffect.Highlight)
+        .enabled(!this.importingVideo)
+        .onSelect((index: number) => { this.chooseVideoType(index); }).hoverEffect(HoverEffect.Highlight)
       if (this.mediaIndex === 1) {
         Button(this.importingVideo ? $r('app.string.ui_common_loading') : $r('app.string.ui_settings_choose_video'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).constraintSize({ minHeight: 44 })
           .enabled(!this.importingVideo)
           .onClick(() => { this.importBackgroundVideos(); })
         Text($r('app.string.ui_settings_random_video')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }
+      if (this.selectedVideos > 0) {
+        Row({ space: 8 }) {
+          Text(`本地视频 · ${this.selectedVideos}`).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Button($r('app.string.ui_action_clear'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).constraintSize({ minHeight: 44 })
+            .enabled(!this.importingVideo).accessibilityText('清空本地视频列表')
+            .onClick(() => { this.resetBackgroundSelection(true); })
+        }.width('100%')
       }
       Row({ space: 12 }) {
         Text($r('app.string.ui_setting_background_video_is_muted_header')).fontColor($r('app.color.text_primary'))
@@ -1269,13 +1314,16 @@ export struct SettingPage {
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
-                Text($r('app.string.ui_action_choose'))
-                  .fontSize(12)
-                  .enabled(!this.bgFolderPicking)
-                  .fontColor($r('app.color.app_primary_text'))
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .borderRadius(10)
-                  .backgroundColor($r('app.color.app_primary_bg'))
+                if (this.bgFolderPath.length > 0) {
+                  Button($r('app.string.ui_action_clear'), { type: ButtonType.Normal })
+                    .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+                    .fontSize(12).constraintSize({ minHeight: 44 }).margin({ right: 6 })
+                    .enabled(!this.bgFolderPicking).accessibilityText('清除壁纸目录')
+                    .onClick(() => { this.resetBackgroundSelection(false); })
+                }
+                Button($r('app.string.ui_action_choose'), { type: ButtonType.Normal })
+                  .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+                  .fontSize(12).constraintSize({ minHeight: 44 }).enabled(!this.bgFolderPicking)
                   .onClick(() => {
                     this.pickBgFolder();
                   })

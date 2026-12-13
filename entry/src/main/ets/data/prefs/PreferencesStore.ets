@@ -380,8 +380,28 @@ export class PreferencesStore {
     return PreferencesStore.getString(PreferencesStore.KEY_BG_FOLDER_PATH, '');
   }
 
-  static setBackgroundFolderPath(v: string): void {
-    PreferencesStore.setString(PreferencesStore.KEY_BG_FOLDER_PATH, v);
+  /** Publish media paths only after all the related preferences have flushed successfully. */
+  static async saveBackgroundSelection(values: Record<string, string>): Promise<void> {
+    const store: preferences.Preferences = PreferencesStore.getStore();
+    const before: Map<string, string> = new Map<string, string>();
+    const written: string[] = [];
+    try {
+      for (const key of Object.keys(values)) {
+        if (store.hasSync(key)) { before.set(key, PreferencesStore.getString(key, '')); }
+        store.putSync(key, values[key]);
+        written.push(key);
+      }
+      await store.flush();
+    } catch (_) {
+      for (const key of written) {
+        if (store.getSync(key, '') !== values[key]) { continue; }
+        const original: string | undefined = before.get(key);
+        if (original === undefined) { store.deleteSync(key); }
+        else { store.putSync(key, original); }
+      }
+      await store.flush().catch((): void => { Logger.warn(TAG, 'background selection rollback failed'); });
+      throw new Error('背景设置保存失败，请重试');
+    }
   }
 
   // ---- 设备指纹（device_fp，降风控）----

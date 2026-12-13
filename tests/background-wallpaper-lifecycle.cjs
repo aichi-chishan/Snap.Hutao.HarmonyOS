@@ -102,8 +102,23 @@ test('local rotation consumes a cycle without repeats and keeps one five-minute 
   assert.equal(seen.size, 3);
   const previous = layer.imgSrc;
   await layer.pickLocalRandom(); await flush(); assert.notEqual(layer.imgSrc, previous);
+  const second = new Set([layer.imgSrc]);
+  assert.equal(layer.localPool.length, 2, 'the previous image stays eligible later in the new cycle');
+  for (let i = 0; i < 2; i++) { await layer.pickLocalRandom(); await flush(); second.add(layer.imgSrc); }
+  assert.deepEqual(second, seen);
   layer.onBgChanged(); await flush(); assert.equal(timerIds.size, 1);
   layer.aboutToDisappear(); assert.equal(timerIds.size, 0);
+});
+
+test('a one-file wallpaper can return at the same path after an empty or unavailable scan', async () => {
+  let files = ['/one.jpg'];
+  const { WallpaperLayer, layer } = loadWallpaper({ listFile: async () => files });
+  WallpaperLayer.luminance = async () => .5;
+  layer.bgType = 'local'; layer.folderPath = '/images';
+  await layer.loadImage(); const first = layer.imgSrc; assert.ok(first);
+  files = []; await layer.pickLocalRandom(); assert.equal(layer.hasImage, false);
+  files = ['/one.jpg']; await layer.pickLocalRandom();
+  assert.equal(layer.hasImage, true); assert.equal(layer.imgSrc, first);
 });
 
 test('late remote results cannot replace a local wallpaper or a disabled background', async () => {

@@ -179,21 +179,27 @@ function lifecycle(){
   const source=read('pages/SettingPage');
   const start=source.indexOf('  async pickBgFolder(');
   const end=source.indexOf('\n  }',start)+'\n  }'.length;
-  const code=ts.transpileModule(`class FolderPicker {bgFolderPicking=false;${source.slice(start,end)}}\nmodule.exports=FolderPicker;`,{
+  const code=ts.transpileModule(`class FolderPicker {bgFolderPicking=false;dataViewActive=true;dataGeneration=1;${source.slice(start,end)}}\nmodule.exports=FolderPicker;`,{
    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
   });
   const uri='file://docs/storage/Users/currentUser/Pictures';
   const gate=deferred(),calls=[],stored=[],published=[],messages=[];
   let selection=[uri],supported=true,persistence=gate.promise;
   const module={exports:{}};
-  vm.runInNewContext(code.outputText,{module,$r:key=>key,canIUse:capability=>{
-   assert.equal(capability,'SystemCapability.FileManagement.AppFileService.FolderAuthorization');return supported;
-  },picker:{DocumentSelectOptions:class{},DocumentSelectMode:{FOLDER:1},DocumentViewPicker:class{
-   async select(options){assert.equal(options.selectMode,1);calls.push('select');return selection;}
-  }},fileShare:{OperationMode:{READ_MODE:1},async persistPermission(policies){
+  const fileShare={OperationMode:{READ_MODE:1},async persistPermission(policies){
    assert.deepEqual(JSON.parse(JSON.stringify(policies)),[{uri,operationMode:1}]);calls.push('persist');await persistence;
-  }},PreferencesStore:{setBackgroundFolderPath:path=>stored.push(path)},
-  AppStorage:{setOrCreate:(key,path)=>published.push([key,path])},Logger:{warn(){}},TAG:'fixture'});
+  }};
+  const preferences={KEY_BG_FOLDER_PATH:'folder',getBackgroundFolderPath:()=>stored.at(-1)??'',
+   saveBackgroundSelection:async values=>stored.push(values.folder)};
+  const {WallpaperFolderService}=load('service/WallpaperFolderService',{'@kit.CoreFileKit':{fileShare},
+   PreferencesStore:{PreferencesStore:preferences},Logger:{Logger:{warn(){}}}},{
+   AppStorage:{setOrCreate:(key,path)=>published.push([key,path])},canIUse:capability=>{
+    assert.equal(capability,'SystemCapability.FileManagement.AppFileService.FolderAuthorization');return supported;
+   }});
+  vm.runInNewContext(code.outputText,{module,$r:key=>key,WallpaperFolderService,
+   picker:{DocumentSelectOptions:class{},DocumentSelectMode:{FOLDER:1},DocumentViewPicker:class{
+    async select(options){assert.equal(options.selectMode,1);calls.push('select');return selection;}
+   }}});
   const target=new module.exports();target.toast=message=>messages.push(message);
   const pending=target.pickBgFolder();await flush();await target.pickBgFolder();
   assert.deepEqual(calls,['select','persist']);assert.deepEqual(stored,[]);assert.deepEqual(published,[]);
@@ -205,6 +211,31 @@ function lifecycle(){
   assert.equal(messages.at(-1),'app.string.ui_bg_folder_temporary');
   supported=false;await target.pickBgFolder();assert.deepEqual(stored,[uri]);assert.equal(published.length,3);
   selection=[];await target.pickBgFolder();assert.equal(published.length,3);
+  const late=deferred();selection=late.promise;const old=target.pickBgFolder();
+  target.dataGeneration++;late.resolve([uri]);await old;assert.equal(published.length,3);
+ });
+
+ await test('replacing and clearing wallpaper grants affect only the previous read grant after a successful save',async()=>{
+  const first='file://docs/first',second='file://docs/second';
+  let saved=first,fail=false;const events=[],grants=new Set([first]);
+  const fileShare={OperationMode:{READ_MODE:1},async persistPermission([policy]){
+    assert.equal(policy.operationMode,1);grants.add(policy.uri);
+   },async checkPersistentPermission([p]){return [grants.has(p.uri)]},
+   async deactivatePermission([p]){events.push(['deactivate',p.uri]);throw Error('not active');},
+   async revokePermission([p]){events.push(['revoke',p.uri]);grants.delete(p.uri);}};
+  const preferences={KEY_BG_FOLDER_PATH:'folder',getBackgroundFolderPath:()=>saved,
+   saveBackgroundSelection:async value=>{if(fail)throw Error('disk');saved=value.folder;events.push(['save',saved]);}};
+  const {WallpaperFolderService:service}=load('service/WallpaperFolderService',{'@kit.CoreFileKit':{fileShare},
+   PreferencesStore:{PreferencesStore:preferences},Logger:{Logger:{warn(){}}}},{
+   AppStorage:{setOrCreate:(key,value)=>events.push([key,value])},canIUse:()=>true});
+  fail=true;await assert.rejects(service.select(second),/disk/);assert.equal(saved,first);
+  assert.deepEqual([...grants],[first]);assert.deepEqual(events,[['deactivate',second],['revoke',second]]);
+  fail=false;events.length=0;await service.select(second);
+  assert.deepEqual(events,[['save',second],['bgFolderPath',second],['deactivate',first],['revoke',first]]);
+  events.length=0;await service.select(second);assert.deepEqual([...grants],[second]);assert.equal(events.length,2);
+  fail=true;await assert.rejects(service.select(''),/disk/);assert.deepEqual([...grants],[second]);
+  assert.equal(saved,second);fail=false;await service.select('');assert.equal(saved,'');assert.equal(grants.size,0);
+  assert.ok(read('pages/SettingPage').includes('this.resetBackgroundSelection(false)'));
  });
  await test('production route/resources/backup/privacy contracts are exact and Settings retains help/cancel update',()=>{
   const pages=JSON.parse(fs.readFileSync(path.join(root,'../resources/base/profile/main_pages.json'),'utf8')).src;assert.equal(pages.filter(x=>x==='pages/UpdatePage').length,1);assert.match(read('pages/UpdatePage'),/export struct UpdatePage[\s\S]*@Prop embedMode/);

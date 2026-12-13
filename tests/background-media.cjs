@@ -5,6 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
+const preferencesCode = ts.transpileModule(fs.readFileSync(path.join(__dirname,
+  '../entry/src/main/ets/data/prefs/PreferencesStore.ets'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
 const webm = 'https://launcher-webstatic.mihoyo.com/launcher-public/2026/08/05/8e1c78aaa6e33ed60b88e12a461f8ee5_6759941859929004894.webm';
 const mapped = 'https://static.snaphutaorp.org/static/launcher/20260812.mp4';
@@ -26,6 +29,11 @@ function harness() {
   const selected = new Map();
   const open = new Map();
   const prefs = new Map();
+  const storage = { hasSync: key => prefs.has(key), getSync: (key, fallback) => prefs.get(key) ?? fallback,
+    putSync: (key, value) => prefs.set(key, value), deleteSync: key => prefs.delete(key), flush: async () => {} };
+  const preferences = {};
+  vm.runInNewContext(preferencesCode, { exports: preferences, require: () => ({ Logger: { warn() {} } }) });
+  preferences.PreferencesStore.prefs = storage;
   const changed = [];
   const requests = [];
   const downloads = [];
@@ -65,7 +73,7 @@ function harness() {
     async readText(name) { return files.get(name).toString(); },
     async copyFile(fd, dest) {
       const source = selected.get(open.get(fd));
-      files.set(dest, Buffer.alloc(source.size));
+      files.set(dest, Buffer.alloc(source.short ? source.size - 1 : source.size));
       if (source.failed) { throw nativeError(13900025); }
     },
     async unlink(name) { if (!files.delete(name)) { throw nativeError(13900002); } },
@@ -113,8 +121,7 @@ function harness() {
       requests.push({ url, headers });
       return network.metadata(url);
     } }) } },
-    '../data/prefs/PreferencesStore': { PreferencesStore: { getString: (key, fallback) => prefs.get(key) ?? fallback,
-      setString: (key, value) => prefs.set(key, value) } },
+    '../data/prefs/PreferencesStore': preferences,
   };
   const modules = new Map();
   function load(name) {
@@ -130,7 +137,7 @@ function harness() {
     modules.set(name, module.exports);
     return module.exports;
   }
-  return { files, directories, selected, open, prefs, changed, requests, downloads, closed, network,
+  return { files, directories, selected, open, prefs, storage, changed, requests, downloads, closed, network,
     media: load('BackgroundMediaService').BackgroundMediaService,
     daily: load('HutaoDailyImageService').HutaoDailyImageService,
     images: load('CachedImageService').CachedImageService,
@@ -219,6 +226,55 @@ test('local imports preserve the video format, validate sandbox paths and roll b
   assert.equal(await h.media.source(), `file://app${tsVideo}`);
   assert.equal(await h.cache.clear(), true);
   assert.ok(h.files.has(tsVideo), 'cache clear preserves copies of imported user files');
+});
+
+test('playlist reset, selection and failed flushes preserve the right files and previously saved settings', async () => {
+  const h = harness();
+  const one = 'file://docs/movie.mp4', two = 'file://docs/short.ts';
+  h.selected.set(one, { name:'movie.mp4', size:11 });
+  h.selected.set(two, { name:'short.ts', size:33, short:true });
+  await assert.rejects(h.media.importVideos([one,two]), /复制不完整/);
+  assert.equal(h.files.size,0);assert.equal(h.open.size,0);assert.equal(h.changed.length,0);
+  const original = h.storage.flush;
+  h.storage.flush = async () => { throw Error('disk'); };
+  await assert.rejects(h.media.importVideos([one]), /保存失败/);
+  assert.equal(h.prefs.size,0);assert.equal(h.files.size,0);assert.equal(h.changed.length,0);
+  h.storage.flush = original; await h.media.importVideos([one]);
+  const path = h.prefs.get(h.media.FILES_KEY);
+  assert.equal(h.media.localCount(),1);assert.equal(h.changed.length,1);
+  h.storage.flush = async () => { throw Error('disk'); };
+  await assert.rejects(h.media.resetLocal(), /保存失败/);
+  assert.equal(h.prefs.get(h.media.FILES_KEY),path);assert.equal(h.prefs.get(h.media.TYPE_KEY),'local');
+  await assert.rejects(h.media.importVideos([one]), /保存失败/);
+  assert.deepEqual([...h.files.keys()],[path]);assert.equal(h.changed.length,1);
+  h.storage.flush = original;
+  await h.media.selectType('official');await h.media.resetLocal();
+  assert.equal(h.prefs.get(h.media.TYPE_KEY),'official');assert.equal(h.media.localCount(),0);
+  assert.ok(h.files.has(path));assert.equal(h.selected.size,2);
+  await h.media.importVideos([one]);await h.media.resetLocal();
+  assert.equal(h.prefs.get(h.media.TYPE_KEY),'none');assert.equal(await h.media.source(),'');
+  assert.equal(h.files.size,2,'reset preserves originals and imported copies');
+});
+
+test('local playback checks just one available candidate and pending imports fence source/reset changes',async()=>{
+  const h=harness();
+  const list=Array.from({length:10},(_,i)=>'file://docs/clip'+i+'.mp4');
+  list.forEach(uri=>h.selected.set(uri,{name:'clip.mp4',size:42}));
+  const wait=deferred(),arrived=deferred();
+  h.storage.flush=async()=>{arrived.resolve();await wait.promise;};
+  const importing=h.media.importVideos(list);
+  await Promise.race([arrived.promise,importing.then(()=>assert.fail('expected a flush'))]);
+  await assert.rejects(h.media.resetLocal(),/保存/);
+  await assert.rejects(h.media.selectType('official'),/保存/);
+  assert.equal(h.changed.length,0);wait.resolve();await importing;
+  assert.equal(h.media.localCount(),10);
+  let probes=0;
+  const has=h.cache.hasFile;
+  h.cache.hasFile=async file=>{probes++;return has(file);};
+  assert.ok((await h.media.source()).endsWith('.mp4'));assert.equal(probes,1);
+  const ui=fs.readFileSync(path.join(__dirname,'../entry/src/main/ets/pages/SettingPage.ets'),'utf8');
+  assert.ok(ui.includes("BackgroundMediaService.VIDEO_EXTENSIONS.join(',')"));
+  assert.ok(ui.includes('this.resetBackgroundSelection(true)'));
 });
 
 test('daily image deduplicates settings and backdrop callers and retains attribution across instances', async () => {
