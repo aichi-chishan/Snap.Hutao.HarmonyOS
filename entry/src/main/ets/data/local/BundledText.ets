@@ -16,6 +16,17 @@ export class BundledText {
     return names;
   }
 
+  private static files(directory: string): Promise<Set<string>> {
+    const cached: Promise<Set<string>> | undefined = BundledText.directories.get(directory);
+    if (cached !== undefined) { return cached; }
+    const request: Promise<Set<string>> = BundledText.index(directory).catch((error: Error): Set<string> => {
+      if (BundledText.directories.get(directory) === request) { BundledText.directories.delete(directory); }
+      throw error;
+    });
+    BundledText.directories.set(directory, request);
+    return request;
+  }
+
   static async read(path: string): Promise<Uint8Array> {
     if (!/^(metadata\/locale_|backpack\/materials\/)([a-z]{2}|zh-Han[st])\.json$/.test(path)) {
       throw new Error('Unknown language resource');
@@ -24,15 +35,9 @@ export class BundledText {
     const directory: string = path.slice(0, slash);
     const name: string = path.slice(slash + 1) + '.z';
     const manager = AppContextProvider.getResourceManager();
-    let lookup: Promise<Set<string>> | undefined = BundledText.directories.get(directory);
-    if (lookup === undefined) {
-      lookup = BundledText.index(directory);
-      BundledText.directories.set(directory, lookup);
-    }
     let packed: boolean = false;
-    try { packed = (await lookup).has(name); }
+    try { packed = (await BundledText.files(directory)).has(name); }
     catch (_) {
-      if (BundledText.directories.get(directory) === lookup) { BundledText.directories.delete(directory); }
       try { return await manager.getRawFileContent(path); }
       catch (_) { packed = true; }
     }
