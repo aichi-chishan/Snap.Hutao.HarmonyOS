@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Criar novo arquivo"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Crie um novo arquivo para continuar"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Todas as categorias"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "O arquivo foi alterado. Atualize e tente novamente."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Sem dados UIAF na área de transferência"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Conclusão"
+    },
+    {
+      "name": "ach_current",
+      "value": "Progresso · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Apenas conquistas de comissão diária"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Ordem Padrão"
+    },
+    {
+      "name": "ach_done",
+      "value": "Concluídas"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Excluir arquivo atual"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Essa operação é irreversível. O arquivo de conquistas será perdido."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Remover filtro de comissões"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Ocultar filtros de status"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Mostrar filtros de status"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Ir para HoYoLAB pesquisar"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Ir para MiYouShe pesquisar"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "ID de conquista copiado com sucesso"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Concluídas %1$d · Novas %2$d · Atualizadas %3$d · Removidas %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Digite o nome do arquivo"
+    },
+    {
+      "name": "ach_more",
+      "value": "Arquivo e filtros"
+    },
+    {
+      "name": "ach_name",
+      "value": "Defina o nome do arquivo de conquistas"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Nenhuma categoria correspondente"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Nenhuma conquista correspondente"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Mostrar conquistas desta categoria"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Pendentes"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Gemas Essenciais"
+    },
+    {
+      "name": "ach_search",
+      "value": "Nome, descrição, versão ou ID"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Selecionar arquivo de conquistas"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "O arquivo UIAF ultrapassa 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Mais"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Falha ao copiar"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Copiar ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Falha ao criar"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Falha ao excluir"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Falha na exportação"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Exportado com sucesso"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Falha na importação"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Falha ao abrir"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Falha na leitura"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Falha ao salvar"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Falha ao trocar"
+    }
+  ]
+}

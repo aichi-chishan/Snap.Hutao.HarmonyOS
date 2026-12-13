@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "새 아카이브 생성"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "계속하려면 새 아카이브를 만드세요"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "전체 분류"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "기록이 변경되었습니다. 새로 고친 후 다시 시도하세요."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "클립보드에 UIAF 데이터가 없습니다"
+    },
+    {
+      "name": "ach_completion",
+      "value": "달성률"
+    },
+    {
+      "name": "ach_current",
+      "value": "진행도 · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "의뢰 업적만"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "기본 순서"
+    },
+    {
+      "name": "ach_done",
+      "value": "달성"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "현재 아카이브 삭제"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "이 작업은 되돌릴 수 없습니다. 아카이브와 모든 업적 상태가 삭제됩니다"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "의뢰 필터 해제"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "상태 필터 숨기기"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "상태 필터 표시"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "HoYoLAB에서 검색하기"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "미유소에서 검색하기"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "업적 ID 복사 성공"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "완료 %1$d · 추가 %2$d · 변경 %3$d · 삭제 %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "기록 이름을 입력하세요"
+    },
+    {
+      "name": "ach_more",
+      "value": "기록 및 필터"
+    },
+    {
+      "name": "ach_name",
+      "value": "업적 아카이브 이름 설정"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "일치하는 분류가 없습니다"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "일치하는 업적이 없습니다"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "이 분류의 업적 보기"
+    },
+    {
+      "name": "ach_pending",
+      "value": "미달성"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · 원석 %2$d개"
+    },
+    {
+      "name": "ach_search",
+      "value": "업적 이름, 설명, 버전 또는 번호 검색"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "업적 기록 선택"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF 파일이 32 MiB를 초과합니다"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "더 보기"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "복사 실패"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "ID %s 복사"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "생성 실패"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "삭제 실패"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "내보내기 실패"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "내보내기 성공"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "가져오기 실패"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "열기 실패"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "읽기 실패"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "저장 실패"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "전환 실패"
+    }
+  ]
+}

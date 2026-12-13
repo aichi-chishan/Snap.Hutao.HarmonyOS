@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Tạo lưu trữ mới"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Tạo lưu trữ mới để tiếp tục"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Tất cả danh mục"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Hồ sơ đã thay đổi. Hãy làm mới rồi thử lại."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Không có dữ liệu UIAF trong bộ nhớ tạm"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Tỷ lệ hoàn thành"
+    },
+    {
+      "name": "ach_current",
+      "value": "Tiến độ · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Chỉ ủy thác thành tựu"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Thứ tự mặc định"
+    },
+    {
+      "name": "ach_done",
+      "value": "Đã hoàn thành"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Xóa lưu trữ hiện tại"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Thao tác này không thể đảo ngược, kho lưu trữ này và tất cả trạng thái thành tựu trong đó sẽ bị mất"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Bỏ lọc ủy thác"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Ẩn bộ lọc trạng thái"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Hiện bộ lọc trạng thái"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Tìm kiếm trên HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Tìm kiếm trên MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "Sao chép ID thành tích thành công"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Hoàn thành %1$d · Thêm %2$d · Cập nhật %3$d · Xóa %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Nhập tên hồ sơ"
+    },
+    {
+      "name": "ach_more",
+      "value": "Hồ sơ và bộ lọc"
+    },
+    {
+      "name": "ach_name",
+      "value": "Đặt tên cho kho lưu trữ thành tựu"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Không có danh mục phù hợp"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Không có thành tựu phù hợp"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Hiện thành tựu trong danh mục này"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Chưa hoàn thành"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Nguyên Thạch"
+    },
+    {
+      "name": "ach_search",
+      "value": "Tìm kiếm tên, mô tả, phiên bản hoặc ID thành tựu"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Chọn hồ sơ thành tựu"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "Tệp UIAF vượt quá 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Thêm"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Không thể sao chép"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Sao chép ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Không thể tạo"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Không thể xóa"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Xuất thất bại"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Xuất thành công"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Nhập thất bại"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Không thể mở"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Không thể đọc"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Không thể lưu"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Không thể chuyển"
+    }
+  ]
+}

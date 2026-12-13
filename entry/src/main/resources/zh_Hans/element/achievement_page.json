@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "创建新档案"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "创建成就档案以继续"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "全部分类"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "成就档案已变更，请刷新后重试"
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "剪贴板中没有 UIAF 数据"
+    },
+    {
+      "name": "ach_completion",
+      "value": "成就完成度"
+    },
+    {
+      "name": "ach_current",
+      "value": "当前进度 · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "仅每日委托"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "默认顺序"
+    },
+    {
+      "name": "ach_done",
+      "value": "已完成"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "删除当前档案"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "删除后无法恢复，档案内的全部成就记录都会丢失。"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "取消委托筛选"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "收起状态筛选"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "展开状态筛选"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "在 HoYoLAB 搜索"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "在米游社搜索"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "已复制成就 ID"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "已完成 %1$d 项 · 新增 %2$d · 更新 %3$d · 移除 %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "请输入档案名称"
+    },
+    {
+      "name": "ach_more",
+      "value": "档案与筛选"
+    },
+    {
+      "name": "ach_name",
+      "value": "成就档案名称"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "没有符合条件的成就分类"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "没有符合条件的成就"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "打开此分类的成就列表"
+    },
+    {
+      "name": "ach_pending",
+      "value": "未完成"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d 原石"
+    },
+    {
+      "name": "ach_search",
+      "value": "搜索成就名称、描述、版本或编号"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "选择成就档案"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF 文件超过 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "更多"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "复制失败"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "复制 ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "创建失败"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "删除失败"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "导出失败"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "导出成功"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "导入失败"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "打开失败"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "读取失败"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "保存失败"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "切换失败"
+    }
+  ]
+}

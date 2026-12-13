@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "สร้างไฟล์บันทึกใหม่"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "สร้างไฟล์บันทึกใหม่เพื่อดำเนินการต่อ"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "ทุกหมวดหมู่"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "ข้อมูลเปลี่ยนไป โปรดรีเฟรชแล้วลองอีกครั้ง"
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "ไม่พบข้อมูล UIAF ในคลิปบอร์ด"
+    },
+    {
+      "name": "ach_completion",
+      "value": "ความคืบหน้า"
+    },
+    {
+      "name": "ach_current",
+      "value": "ความคืบหน้า · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "เฉพาะความสำเร็จของภารกิจประจำวัน"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "ลำดับเริ่มต้น"
+    },
+    {
+      "name": "ach_done",
+      "value": "สำเร็จแล้ว"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "ลบไฟล์บันทึกปัจจุบัน"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "การลบนี้จะลบข้อมูลและบันทึกความสำเร็จทั้งหมดในนั้นอย่างถาวร"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "ล้างตัวกรองภารกิจประจำวัน"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "ซ่อนตัวกรองสถานะ"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "แสดงตัวกรองสถานะ"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "ไปค้นหาใน HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "ไปค้นหาใน MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "คัดลอก ID ความสำเร็จสำเร็จ"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "สำเร็จ %1$d · เพิ่ม %2$d · อัปเดต %3$d · ลบ %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "ป้อนชื่อข้อมูล"
+    },
+    {
+      "name": "ach_more",
+      "value": "ข้อมูลและตัวกรอง"
+    },
+    {
+      "name": "ach_name",
+      "value": "ตั้งชื่อที่เก็บถาวรความสำเร็จ"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "ไม่พบหมวดหมู่ที่ตรงกัน"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "ไม่พบความสำเร็จที่ตรงกัน"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "แสดงความสำเร็จในหมวดหมู่นี้"
+    },
+    {
+      "name": "ach_pending",
+      "value": "ยังไม่สำเร็จ"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · Primogem %2$d"
+    },
+    {
+      "name": "ach_search",
+      "value": "ค้นหาชื่อความสำเร็จ คำอธิบาย เวอร์ชัน หรือ ID"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "เลือกข้อมูลความสำเร็จ"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "ไฟล์ UIAF ใหญ่กว่า 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "เพิ่มเติม"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "คัดลอกไม่สำเร็จ"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "คัดลอก ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "สร้างไม่สำเร็จ"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "ลบไม่สำเร็จ"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "ส่งออกไม่สำเร็จ"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "ส่งออกสำเร็จ"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "นำเข้าล้มเหลว"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "เปิดไม่สำเร็จ"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "อ่านข้อมูลไม่สำเร็จ"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "บันทึกไม่สำเร็จ"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "สลับไม่สำเร็จ"
+    }
+  ]
+}

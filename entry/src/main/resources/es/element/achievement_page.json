@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Crear nuevo archivo"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Crea un nuevo archivo para continuar"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Todas las categorías"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "El archivo ha cambiado. Actualiza e inténtalo de nuevo."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "El portapapeles no contiene datos UIAF"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Progreso"
+    },
+    {
+      "name": "ach_current",
+      "value": "Progreso · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Solo logros de encargo"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Orden predeterminado"
+    },
+    {
+      "name": "ach_done",
+      "value": "Completados"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Eliminar archivo actual"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Esta operación es irreversible. El archivo de logros y todos sus estados se perderán."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Quitar filtro de encargos"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Ocultar filtros de estado"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Mostrar filtros de estado"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Buscar en HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Buscar en MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "ID de logro copiado con éxito"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Completados %1$d · Nuevos %2$d · Actualizados %3$d · Eliminados %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Escribe un nombre de archivo"
+    },
+    {
+      "name": "ach_more",
+      "value": "Archivo y filtros"
+    },
+    {
+      "name": "ach_name",
+      "value": "Establecer el nombre del archivo de logros"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "No hay categorías que coincidan"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "No hay logros que coincidan"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Ver logros de esta categoría"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Pendientes"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Protogemas"
+    },
+    {
+      "name": "ach_search",
+      "value": "Buscar nombre de logro, descripción, versión o ID"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Elegir archivo de logros"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "El archivo UIAF supera los 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Más"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Error al copiar"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Copiar ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Error al crear"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Error al eliminar"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Error al exportar"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Exportado correctamente"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Error al importar"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Error al abrir"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Error al leer"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Error al guardar"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Error al cambiar"
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "建立新存檔"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "建立成就存檔以繼續"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "所有分類"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "成就存檔已變更，請重新整理後再試"
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "剪貼簿中沒有 UIAF 資料"
+    },
+    {
+      "name": "ach_completion",
+      "value": "成就完成度"
+    },
+    {
+      "name": "ach_current",
+      "value": "目前進度 · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "僅每日委託"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "預設順序"
+    },
+    {
+      "name": "ach_done",
+      "value": "已完成"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "刪除目前存檔"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "刪除後無法復原，存檔內的所有成就紀錄都會遺失。"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "取消委託篩選"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "收合狀態篩選"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "展開狀態篩選"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "在 HoYoLAB 搜尋"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "在米遊社搜尋"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "已複製成就 ID"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "已完成 %1$d 項 · 新增 %2$d · 更新 %3$d · 移除 %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "請輸入存檔名稱"
+    },
+    {
+      "name": "ach_more",
+      "value": "存檔與篩選"
+    },
+    {
+      "name": "ach_name",
+      "value": "成就存檔名稱"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "沒有符合條件的成就分類"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "沒有符合條件的成就"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "開啟此分類的成就清單"
+    },
+    {
+      "name": "ach_pending",
+      "value": "未完成"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d 原石"
+    },
+    {
+      "name": "ach_search",
+      "value": "搜尋成就名稱、描述、版本或編號"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "選擇成就存檔"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF 檔案超過 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "更多"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "複製失敗"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "複製 ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "建立失敗"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "刪除失敗"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "匯出失敗"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "匯出成功"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "匯入失敗"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "開啟失敗"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "讀取失敗"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "儲存失敗"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "切換失敗"
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Создать новый архив"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Создать новый архив, чтобы продолжить"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Все категории"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Архив изменился. Обновите и повторите попытку."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "В буфере обмена нет данных UIAF"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Выполнение"
+    },
+    {
+      "name": "ach_current",
+      "value": "Прогресс · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Только достижения поручений"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Порядок по умолчанию"
+    },
+    {
+      "name": "ach_done",
+      "value": "Выполнено"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Удалить текущую историю молитв"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Эта операция необратима, этот архив и все его статусы достижений будут потеряны"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Снять фильтр поручений"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Скрыть фильтры состояния"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Показать фильтры состояния"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Перейти к поиску в HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Перейти к поиску в MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "ID достижения успешно скопирован"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Выполнено %1$d · Добавлено %2$d · Обновлено %3$d · Удалено %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Введите название архива"
+    },
+    {
+      "name": "ach_more",
+      "value": "Архив и фильтры"
+    },
+    {
+      "name": "ach_name",
+      "value": "Укажите имя архива достижений"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Нет подходящих категорий"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Нет подходящих достижений"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Открыть достижения категории"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Не выполнено"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · Камни Истока × %2$d"
+    },
+    {
+      "name": "ach_search",
+      "value": "Поиск по названию, описанию, версии или ID достижения"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Выбрать архив достижений"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "Файл UIAF больше 32 МиБ"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Ещё"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Ошибка копирования"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Копировать ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Ошибка создания"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Ошибка удаления"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Экспорт не удался"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Экспорт успешен"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Ошибка загрузки"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Ошибка открытия"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Ошибка чтения"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Ошибка сохранения"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Ошибка переключения"
+    }
+  ]
+}

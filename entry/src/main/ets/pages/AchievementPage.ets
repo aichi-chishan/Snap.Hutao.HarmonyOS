@@ -91,7 +91,7 @@ export struct AchievementPage {
     this.pageEpoch++;
     const epoch: number = this.pageEpoch;
     this.reload().catch((e: Error): void => {
-      if (this.attached && epoch === this.pageEpoch) { this.toast(`读取失败：${e.message}`); }
+      if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_read_failed'), e.message); }
     });
   }
 
@@ -112,7 +112,7 @@ export struct AchievementPage {
     const epoch: number = this.pageEpoch;
     const sequence: number = this.dataSequence + 1;
     this.refreshData().catch((e: Error): void => {
-      if (this.attached && epoch === this.pageEpoch && sequence === this.dataSequence) { this.toast(`读取失败：${e.message}`); }
+      if (this.attached && epoch === this.pageEpoch && sequence === this.dataSequence) { this.failure($r('app.string.ui_read_failed'), e.message); }
     });
   }
 
@@ -193,8 +193,8 @@ export struct AchievementPage {
     return entry === undefined ? '' : `${entry.category.name} ${AchievementPage.completionText(entry.stats)}`;
   }
 
-  private chipText(id: number): string {
-    return id < 0 ? '全部分类' : AchievementPage.chipLabel(this.categoryRows, id);
+  private chipText(id: number): ResourceStr {
+    return id < 0 ? $r('app.string.ach_all_categories') : AchievementPage.chipLabel(this.categoryRows, id);
   }
 
   private onContentAreaChange(width: number): void {
@@ -216,7 +216,7 @@ export struct AchievementPage {
 
   private archiveSnapshot(id: number): AchievementArchive {
     const archive: AchievementArchive | undefined = this.archives.find((item: AchievementArchive): boolean => item.id === id);
-    if (archive === undefined) { throw new Error('成就档案已变更，请刷新后重试'); }
+    if (archive === undefined) { throw new Error(this.label($r('app.string.ach_archive_changed'))); }
     const snapshot: AchievementArchive = new AchievementArchive();
     snapshot.id = archive.id;
     snapshot.name = archive.name;
@@ -238,7 +238,16 @@ export struct AchievementPage {
       + `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   }
 
-  toast(msg: string): void {
+  private label(resource: Resource): string {
+    return this.getUIContext().getHostContext()?.resourceManager.getStringSync(resource.id) ?? '';
+  }
+
+  private failure(resource: Resource, detail: string): void {
+    const action: string = this.label(resource);
+    this.toast(detail ? action + ' · ' + detail : action);
+  }
+
+  toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 2000 });
   }
 
@@ -246,9 +255,9 @@ export struct AchievementPage {
     try {
       const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, String(id));
       await pasteboard.getSystemPasteboard().setData(data);
-      this.toast('已复制成就 ID');
+      this.toast($r('app.string.ach_id_copied'));
     } catch (e) {
-      this.toast(`复制失败：${(e as Error).message}`);
+      this.failure($r('app.string.ui_copy_failed'), (e as Error).message);
     }
   }
 
@@ -257,7 +266,7 @@ export struct AchievementPage {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await context.openLink(AchievementService.guideUrl(name, hoyolab));
     } catch (e) {
-      this.toast(`打开失败：${(e as Error).message}`);
+      this.failure($r('app.string.ui_open_failed'), (e as Error).message);
     }
   }
 
@@ -271,7 +280,7 @@ export struct AchievementPage {
       await AchievementService.setCompleted(archiveId, row.entry.id, completed, this.archiveSnapshot(archiveId));
       if (this.ownsArchive(epoch, archiveId)) { await this.refreshData(); }
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.toast(`保存失败：${(e as Error).message}`); }
+      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_save_failed'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -290,7 +299,7 @@ export struct AchievementPage {
       this.currentArchiveId = id;
       await this.refreshData();
     } catch (e) {
-      if (this.attached && epoch === this.pageEpoch) { this.toast(`切换失败：${(e as Error).message}`); }
+      if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_switch_failed'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -300,7 +309,7 @@ export struct AchievementPage {
     if (!this.attached || this.busy) { return; }
     const name: string = this.newName.trim();
     if (name.length === 0) {
-      this.toast('请输入档案名称');
+      this.toast($r('app.string.ach_invalid_name'));
       return;
     }
     this.busy = true;
@@ -312,7 +321,7 @@ export struct AchievementPage {
       this.newName = '';
       await this.reload();
     } catch (e) {
-      if (this.attached && epoch === this.pageEpoch) { this.toast(`创建失败：${(e as Error).message}`); }
+      if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_create_failed'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -339,8 +348,8 @@ export struct AchievementPage {
       const expected: AchievementArchive = this.archiveSnapshot(archiveId);
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
-        title: '删除档案',
-        message: `确定删除「${this.currentName()}」及其全部记录？`,
+        title: $r('app.string.ach_drop_archive'),
+        message: expected.name + '\n' + this.label($r('app.string.ach_drop_warning')),
         buttons: [
           { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
           { text: $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
@@ -350,7 +359,7 @@ export struct AchievementPage {
       await AchievementService.deleteArchive(archiveId, expected);
       if (this.ownsArchive(epoch, archiveId)) { await this.reload(); }
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.toast(`删除失败：${(e as Error).message}`); }
+      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_delete_failed'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -369,14 +378,14 @@ export struct AchievementPage {
       const pd: pasteboard.PasteData = await pasteboard.getSystemPasteboard().getData();
       if (!this.ownsArchive(epoch, archiveId)) { return; }
       const text: string = pd.getPrimaryText();
-      if (text.length > UIAF_MAX_BYTES) { throw new Error('UIAF 文件超过 32 Mi 字符限制'); }
+      if (text.length > UIAF_MAX_BYTES) { throw new Error(this.label($r('app.string.ach_too_large'))); }
       if (text.length === 0 || !text.includes('uiaf_version')) {
-        this.toast('剪贴板中没有 UIAF 数据');
+        this.toast($r('app.string.ach_bad_clipboard'));
         return;
       }
       await this.applyUiaf(text, archiveId, epoch, expected);
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.toast(`导入失败：${(e as Error).message}`); }
+      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -404,7 +413,7 @@ export struct AchievementPage {
         (): boolean => this.ownsArchive(epoch, archiveId));
       if (this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch, expected); }
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.toast(`导入失败：${(e as Error).message}`); }
+      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -438,10 +447,8 @@ export struct AchievementPage {
   }
 
   private async confirmUiaf(archive: AchievementArchive, strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> {
-    const context: common.Context | undefined = this.getUIContext().getHostContext();
-    if (!context) { return false; }
-    const label = (resource: Resource): string => context.resourceManager.getStringSync(resource.id);
-    const count = (resource: Resource, value: number): string => label(resource) + ' · ' + value;
+    if (!this.getUIContext().getHostContext()) { return false; }
+    const count = (resource: Resource, value: number): string => this.label(resource) + ' · ' + value;
     const replace: boolean = strategy === UiafImportStrategy.Overwrite;
     const lines: string[] = [
       archive.name,
@@ -451,7 +458,7 @@ export struct AchievementPage {
       count($r('app.string.ach_removed'), summary.removed),
       count($r('app.string.ach_regressed'), summary.regressed),
       count($r('app.string.ach_done_after'), summary.visibleDone) + '/' + summary.visibleTotal,
-      label(replace ? $r('app.string.ach_replace_info') : $r('app.string.ach_update_info')),
+      this.label(replace ? $r('app.string.ach_replace_info') : $r('app.string.ach_update_info')),
     ];
     const dialog: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
       systemMaterial: UiSurface.dialogMaterial(),
@@ -474,8 +481,9 @@ export struct AchievementPage {
       (preview: UiafReview): Promise<UiafImportStrategy | undefined> => this.selectUiafStrategy(preview),
       (strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary));
     if (!result || !owns()) { return; }
-    this.toast(result.ok ? result.message : `导入失败：${result.message}`);
-    if (result.ok) { await this.refreshData(); }
+    if (!result.ok) { this.failure($r('app.string.ui_file_import_error'), result.message); return; }
+    this.toast($r('app.string.ach_import_summary', result.visibleDone, result.added, result.updated, result.removed));
+    await this.refreshData();
   }
 
   /** 导出 UIAF 到用户选择的文件 */
@@ -499,9 +507,9 @@ export struct AchievementPage {
       }
       await document.write(uris[0], (): boolean => this.ownsArchive(epoch, archiveId));
       if (!this.ownsArchive(epoch, archiveId)) { return; }
-      this.toast('导出成功（UIAF v1.1）');
+      this.toast(this.label($r('app.string.ui_file_export_ok')) + ' · UIAF v1.1');
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.toast(`导出失败：${(e as Error).message}`); }
+      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_export_error'), (e as Error).message); }
     } finally { this.endOperation(epoch); }
   }
 
@@ -516,14 +524,14 @@ export struct AchievementPage {
   private pageActions(): MenuElement[] {
     const enabled: boolean = !this.busy && this.currentArchiveId >= 0;
     return [
-      { value: '创建新档案', enabled: !this.busy, action: () => { this.showCreate = !this.showCreate; } },
-      { value: '删除当前档案', enabled: enabled, action: () => { this.deleteCurrentArchive(); } },
+      { value: $r('app.string.ach_add_archive'), enabled: !this.busy, action: () => { this.showCreate = !this.showCreate; } },
+      { value: $r('app.string.ach_drop_archive'), enabled: enabled, action: () => { this.deleteCurrentArchive(); } },
       { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
       { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
-      { value: '导出 UIAF', enabled: enabled, action: () => { this.exportUiaf(); } },
-      { value: this.uncompletedFirst ? '恢复默认顺序' : '优先未完成', enabled: enabled, action: () => { this.toggleSort(); } },
-      { value: this.showFilters ? '收起状态筛选' : '展开状态筛选', enabled: enabled, action: () => { this.showFilters = !this.showFilters; } },
-      { value: this.dailyQuestOnly ? '显示全部成就' : '仅每日委托', enabled: enabled && this.dailyQuestCount > 0,
+      { value: this.label($r('app.string.ui_action_export')) + ' UIAF', enabled: enabled, action: () => { this.exportUiaf(); } },
+      { value: this.uncompletedFirst ? $r('app.string.ach_default_order') : $r('app.string.ui_achievement_incomplete_first'), enabled: enabled, action: () => { this.toggleSort(); } },
+      { value: this.showFilters ? $r('app.string.ach_filter_hide') : $r('app.string.ach_filter_show'), enabled: enabled, action: () => { this.showFilters = !this.showFilters; } },
+      { value: this.dailyQuestOnly ? $r('app.string.ach_every_quest') : $r('app.string.ach_daily'), enabled: enabled && this.dailyQuestCount > 0,
         action: () => { this.toggleDaily(); } },
     ];
   }
@@ -609,12 +617,12 @@ export struct AchievementPage {
         if (this.loading) {
           Column({ space: 10 }) {
             LoadingProgress().width(36).height(36).color($r('app.color.app_primary'))
-            Text('正在读取成就档案').fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.ui_common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         } else if (this.currentArchiveId < 0) {
           Column({ space: 12 }) {
-            Text('暂无成就档案').fontSize(15).fontColor($r('app.color.text_secondary'))
-            Button('新建档案', { type: ButtonType.Normal })
+            Text($r('app.string.ach_add_hint')).fontSize(15).fontColor($r('app.color.text_secondary'))
+            Button($r('app.string.ach_add_archive'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
               .height(44).hoverEffect(HoverEffect.Highlight)
               .onClick(() => { this.showCreate = true; })
@@ -667,17 +675,17 @@ export struct AchievementPage {
         Row({ space: 8 }) {
           this.searchBox()
           Text(`${(this.stats.total > 0 ? this.stats.done / this.stats.total * 100 : 0).toFixed(2)}%`)
-            .fontSize(12).fontColor($r('app.color.text_secondary')).accessibilityText('成就完成比率')
+            .fontSize(12).fontColor($r('app.color.text_secondary')).accessibilityText($r('app.string.ach_completion'))
         }.width('100%').height(44)
       }
       if (this.showCreate) {
         Row({ space: 8 }) {
-          TextInput({ text: this.newName, placeholder: '成就档案名称' }).fontSize(13).height(44).layoutWeight(1)
+          TextInput({ text: this.newName, placeholder: $r('app.string.ach_name') }).fontSize(13).height(44).layoutWeight(1)
             .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
             .enabled(!this.busy)
             .enterKeyType(EnterKeyType.Done).onChange((value: string) => { this.newName = value; })
             .onSubmit(() => this.createArchive())
-          Button('创建档案', { type: ButtonType.Normal })
+          Button($r('app.string.common_confirm'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
             .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.createArchive())
         }.width('100%')
@@ -699,7 +707,7 @@ export struct AchievementPage {
       this.viewButton(1)
       Text(this.isWide ? AchievementPage.completionText(this.stats) : `${this.stats.done}/${this.stats.total}`)
         .fontSize(this.isWide ? 14 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        .constraintSize({ minWidth: 64 }).accessibilityText(`成就完成度 ${AchievementPage.completionText(this.stats)}`)
+        .constraintSize({ minWidth: 64 }).accessibilityText(this.label($r('app.string.ach_completion')) + ' ' + AchievementPage.completionText(this.stats))
       if (this.isWide && this.currentArchiveId >= 0) { this.searchBox() }
     }.width('100%')
   }
@@ -708,7 +716,7 @@ export struct AchievementPage {
   toolbarActions() {
     if (this.contentWidth >= 1200 && this.currentArchiveId >= 0) {
       Row({ space: 4 }) { this.archiveSelector() }.width(140)
-      Button('创建档案', { type: ButtonType.Normal })
+      Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
         .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
       Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
@@ -722,9 +730,9 @@ export struct AchievementPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.uncompletedFirst))
         .height(44).fontSize(12).enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.toggleSort())
     }
-    Button('更多', { type: ButtonType.Normal })
+    Button($r('app.string.ui_action_more'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-      .accessibilityText('成就档案与筛选操作').hoverEffect(HoverEffect.Highlight)
+      .accessibilityText($r('app.string.ach_more')).hoverEffect(HoverEffect.Highlight)
       .bindMenu(this.pageActions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
@@ -753,7 +761,7 @@ export struct AchievementPage {
       }
     }
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.gridMode === (slot === 1)))
-      .width(44).height(44).accessibilityText(slot === 0 ? '成就列表视图' : '成就分类网格视图')
+      .width(44).height(44).accessibilityText(slot === 0 ? $r('app.string.ui_list_view') : $r('app.string.ui_grid_view'))
       .hoverEffect(HoverEffect.Highlight).accessibilityLevel('yes').onClick(() => { this.gridMode = slot === 1; })
   }
 
@@ -763,7 +771,7 @@ export struct AchievementPage {
       .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
       .selected(this.archives.findIndex((archive: AchievementArchive): boolean => archive.id === this.currentArchiveId))
       .value(this.currentName()).layoutWeight(1).constraintSize({ minHeight: 44 }).font({ size: 12 })
-      .accessibilityText('选择成就档案').enabled(!this.busy).hoverEffect(HoverEffect.Highlight)
+      .accessibilityText($r('app.string.ach_select_archive')).enabled(!this.busy).hoverEffect(HoverEffect.Highlight)
       .onSelect((index: number) => {
         const archive: AchievementArchive | undefined = this.archives[index];
         if (archive !== undefined) { this.switchArchive(archive.id); }
@@ -772,9 +780,9 @@ export struct AchievementPage {
 
   @Builder
   searchBox() {
-    TextInput({ text: this.keyword, placeholder: '搜索成就名称、描述、版本或编号' }).fontSize(13).height(44)
+    TextInput({ text: this.keyword, placeholder: $r('app.string.ach_search') }).fontSize(13).height(44)
       .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-      .layoutWeight(1).accessibilityText('搜索成就名称、描述、版本或编号')
+      .layoutWeight(1).accessibilityText($r('app.string.ach_search'))
       .id('achievement-search').cancelButton({ style: CancelButtonStyle.INPUT })
       .enterKeyType(EnterKeyType.Search).onSubmit((): void => { this.submitSearch(); })
       .onChange((value: string, preview?: PreviewText): void => { this.search(value, preview); })
@@ -801,7 +809,7 @@ export struct AchievementPage {
     List({ space: 8, scroller: this.entriesScroller }) {
       if (this.visibleCount === 0) {
         ListItem() {
-          Text('没有符合条件的成就').fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.ach_no_results')).fontSize(13).fontColor($r('app.color.text_secondary'))
             .width('100%').padding(24).textAlign(TextAlign.Center)
         }
       } else {
@@ -844,7 +852,7 @@ export struct AchievementPage {
   categoryGrid() {
     if (this.categoryRows.length === 0) {
       Column() {
-        Text('没有符合条件的成就分类').fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.ach_no_categories')).fontSize(13).fontColor($r('app.color.text_secondary'))
       }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
     } else {
       Grid(this.groupsScroller) {
@@ -868,7 +876,7 @@ export struct AchievementPage {
               .border({ width: 1, color: this.categoryFilter === entry.category.id ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
               .focusable(true).hoverEffect(HoverEffect.Highlight)
               .accessibilityText(`${entry.category.name}，${AchievementPage.completionText(entry.stats)}`)
-              .accessibilityDescription('打开此分类的成就列表').onClick(() => this.openCategory(entry.category.id))
+              .accessibilityDescription($r('app.string.ach_open_category')).onClick(() => this.openCategory(entry.category.id))
           }
         }, (entry: CategoryStats): string => `grid_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
       }.columnsTemplate(`repeat(${this.categoryColumns}, 1fr)`).columnsGap(12).rowsGap(12)
@@ -877,7 +885,7 @@ export struct AchievementPage {
   }
 
   @Builder
-  statusChip(label: string, value: number) {
+  statusChip(label: Resource, value: number) {
     Button(label, { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
       .fontColor(this.statusFilter === value ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
@@ -913,10 +921,10 @@ export struct AchievementPage {
       }
       if (this.showFilters) {
         Flex({ wrap: FlexWrap.Wrap }) {
-          this.statusChip('全部', 0)
-          this.statusChip('已完成', 1)
-          this.statusChip('未完成', 2)
-          Button('未完成优先', { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
+          this.statusChip($r('app.string.common_all'), 0)
+          this.statusChip($r('app.string.ach_done'), 1)
+          this.statusChip($r('app.string.ach_pending'), 2)
+          Button($r('app.string.ui_achievement_incomplete_first'), { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
             .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
             .fontColor($r('app.color.text_primary'))
             .border({ width: 1, radius: 10,
@@ -924,7 +932,7 @@ export struct AchievementPage {
             .margin({ right: 6, bottom: 6 }).hoverEffect(HoverEffect.Highlight)
             .onClick(() => this.toggleSort())
           if (this.dailyQuestCount > 0) {
-            Button('仅每日委托', { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
+            Button($r('app.string.ach_daily'), { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
               .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
               .fontColor($r('app.color.text_primary'))
               .border({ width: 1, radius: 10,
@@ -949,9 +957,9 @@ export struct AchievementPage {
 
   private achievementActions(row: AchievementRow): MenuElement[] {
     return [
-      { value: `复制 ID ${row.entry.id}`, action: () => { this.copyAchievementId(row.entry.id); } },
-      { value: '米游社攻略', action: () => { this.openAchievementGuide(row.entry.canonicalName || row.entry.name, false); } },
-      { value: 'HoYoLAB 攻略', action: () => { this.openAchievementGuide(row.entry.name, true); } },
+      { value: $r('app.string.ui_copy_id', String(row.entry.id)), action: () => { this.copyAchievementId(row.entry.id); } },
+      { value: $r('app.string.ach_guide_mys'), action: () => { this.openAchievementGuide(row.entry.canonicalName || row.entry.name, false); } },
+      { value: $r('app.string.ach_guide_hoyo'), action: () => { this.openAchievementGuide(row.entry.name, true); } },
     ];
   }
 
@@ -974,10 +982,10 @@ export struct AchievementPage {
           }
         }.width('100%')
         Text(row.entry.desc).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-        Text(this.isWide ? row.categoryName : `${row.categoryName} · ${row.entry.reward} 原石`)
+        Text(this.isWide ? row.categoryName : $r('app.string.ach_reward', row.categoryName, row.entry.reward))
           .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
         if (row.progress >= 0) {
-          Text(`当前进度 ${row.progress}`).fontSize(11).fontColor($r('app.color.app_primary_text')).width('100%')
+          Text($r('app.string.ach_current', String(row.progress))).fontSize(11).fontColor($r('app.color.app_primary_text')).width('100%')
         }
         if (row.timestamp > 0) {
           Text(AchievementPage.formatStamp(row.timestamp)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
@@ -989,10 +997,10 @@ export struct AchievementPage {
           Text(String(row.entry.reward)).fontSize(14).fontColor($r('app.color.text_primary'))
         }.width(64).justifyContent(FlexAlign.End)
       }
-      Button('更多', { type: ButtonType.Normal })
+      Button('…', { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .width(44).height(44).fontSize(12).hoverEffect(HoverEffect.Highlight)
-        .accessibilityDescription(`${row.entry.name}的成就操作`)
+        .width(44).height(44).fontSize(18).hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.ui_action_more')).accessibilityDescription(row.entry.name)
         .bindMenu(this.achievementActions(row), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     }.width('100%').padding(12).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))

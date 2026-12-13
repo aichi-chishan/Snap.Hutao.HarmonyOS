@@ -6,6 +6,17 @@ const source=fs.readFileSync(path.join(root,'pages/AchievementPage.ets'),'utf8')
 const plain=value=>JSON.parse(JSON.stringify(value));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
+const strings=new Map();
+const base=path.join(root,'../resources/base/element');
+for(const name of fs.readdirSync(base).filter(name=>name.endsWith('.json'))){
+  const file=JSON.parse(fs.readFileSync(path.join(base,name),'utf8').replace(/^\uFEFF/,''));
+  for(const row of file.string??[])strings.set('app.string.'+row.name,row.value);
+}
+function format(resource){
+  if(typeof resource==='string')return resource;
+  assert.ok(strings.has(resource.id),resource.id);
+  return strings.get(resource.id).replace(/%(\d+)\$[sd]/g,(_,pos)=>String(resource.args[Number(pos)-1]));
+}
 function harness(){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
@@ -47,7 +58,8 @@ function harness(){
       state.calls.push(['import',id,strategy,state.closes]);
       const rows=model.UiafCodec.merge(state.records.get(id)??new Map(),incoming,strategy);
       state.records.set(id,new Map(rows.map(record=>[record.achId,record])));
-      return {ok:true,message:'导入完成'};
+      const counts=new model.UiafChanges();counts.describe(reviewed,incoming,strategy,known);
+      return Object.assign(counts,{ok:true,message:'导入完成'});
     },
     async exportUiaf(id){state.calls.push(['export',id]);return state.exportText??model.UiafCodec.export([...(state.records.get(id)??new Map()).values()],'page-host',1700000000);},
   };
@@ -68,7 +80,7 @@ function harness(){
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{
     Scroller:class{scrollToIndex(index){state.scrolls.push(index);}},
-    State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:id=>({id}),Error,Date,
+    State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:(id,...args)=>({id,args}),Error,Date,
     setTimeout(fn){const id=++state.timerId;state.timers.set(id,fn);return id;},clearTimeout(id){state.timers.delete(id);},
     ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},
   })(id=>{
@@ -93,7 +105,7 @@ function harness(){
     if(!state.manualReview){page.dismissUiafReview(state.strategy);page.finishUiafReview();}
     return promise;
   };
-  page.getUIContext=()=>({getFocusController:()=>({requestFocus:id=>state.focus.push(id)}),getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
+  page.getUIContext=()=>({getFocusController:()=>({requestFocus:id=>state.focus.push(id)}),getHostContext:()=>({resourceManager:{getStringSync:id=>format({id,args:[]})}}),getPromptAction:()=>({showToast:options=>state.toasts.push(format(options.message)),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
   const entry=(id,name,desc,ver,order,daily=false)=>Object.assign(new model.AchievementEntry(),{id,name,canonicalName:name,desc,ver,order,reward:5,isDailyQuest:daily});
   state.groups=[Object.assign(new model.AchievementCategory(),{id:1,name:'第一类',entries:[entry(101,'动物园大亨','捕捉30只动物','1.0',1),entry(102,'动物园大亨','捕捉300只动物','1.0',2)]}),
     Object.assign(new model.AchievementCategory(),{id:2,name:'第二类',entries:[entry(201,'「你好，朋友！」','完成每日委托','2.0',3,true),entry(202,'Adventure','Visit Mondstadt','3.3',4)]}),
@@ -208,7 +220,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     const id=page.currentArchiveId;page.newName='新存档';await page.createArchive();assert.equal(page.currentArchiveId,id);assert.match(state.toasts.at(-1),/同名/);
     const before=state.calls.length;await page.switchArchive(999);assert.equal(state.calls.length,before);
     state.archives=[];await page.reload();assert.equal(page.currentArchiveId,-1);assert.equal(page.entrySource.rows.length,0);assert.equal(page.categoryRows.length,0);
-    assert.equal(page.pageActions().find(action=>action.value==='创建新档案').enabled,true);
+    assert.equal(page.pageActions().find(action=>action.value.id==='app.string.ach_add_archive').enabled,true);
     assert.equal(page.pageActions().find(action=>action.value.id==='app.string.ach_import_file').enabled,false);
   });
   await test('delete confirmation names and removes only its captured archive, and cancellation or leaving cannot delete',async()=>{
@@ -228,10 +240,11 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       assert.equal(state.records.get(11).has(301),strategy!==2);assert.equal(state.records.get(11).get(999).current,4);
       assert.deepEqual(state.calls.find(call=>call[0]==='import'),['import',11,strategy,1]);
       assert.equal(state.dialogs.length,strategy===0?0:1);assert.equal(page.busy,false);
+      assert.equal(state.toasts.at(-1),'已完成 '+(2-strategy)+' 项 · 新增 1 · 更新 '+(strategy?1:0)+' · 移除 '+(strategy===2?2:0));
       if(strategy!==0){
         const text=state.dialogs[0].message;
-        for(const pair of ['ach_file · 2','ach_new · 1','ach_updates · 1','ach_regressed · 1',
-          'ach_removed · '+(strategy===2?2:0),'ach_done_after · '+(strategy===2?'0/5':'1/5')])assert.ok(text.includes(pair),pair);
+        for(const pair of ['文件记录 · 2','新增 · 1','更新 · 1','从已完成变为未完成 · 1',
+          '移除 · '+(strategy===2?2:0),'导入后完成数 · '+(strategy===2?'0/5':'1/5')])assert.ok(text.includes(pair),pair);
       }
       state.clipboard=uiaf([{id:102,current:300,status:3,timestamp:1700000002}]);state.strategy=1;await page.importUiafFromClipboard();
       assert.equal(state.records.get(11).get(102).status,3);assert.equal(page.stats.done,3-strategy);
@@ -357,6 +370,8 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
   await test('native layout binds both views, all archive actions, split viewport and themed category/reward icons',()=>{
     assert.match(source,/\.bindSheet\(\$\$this\.showUiafReview/);
     assert.match(source,/onDisappear: \(\): void => \{ this\.finishUiafReview\(\); \}/);
+    const visibleSource=source.split('\n').filter(line=>!/^\s*(?:\/\/|\/\*|\*)/.test(line)).join('\n');
+    assert.doesNotMatch(visibleSource,/[\u4e00-\u9fff]/,'achievement page UI comes from locale resources');
     assert.match(source,/PageToolbar\(\{ embedMode: this\.embedMode/);assert.match(source,/else if \(this\.gridMode\) \{\s*this\.categoryGrid\(\)/);
     assert.match(source,/if \(this\.isWide\) \{ this\.categoryPanel\(\) \}\s*this\.entryList\(\)/);
     assert.match(source,/\.onAreaChange\([\s\S]*?this\.onContentAreaChange\(Number\(area\.width\)\)/);

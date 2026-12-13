@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Create archive"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Create an achievement archive to continue"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "All categories"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Archive changed. Refresh and try again."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "No UIAF data on the clipboard"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Completion"
+    },
+    {
+      "name": "ach_current",
+      "value": "Progress · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Daily commissions only"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Default order"
+    },
+    {
+      "name": "ach_done",
+      "value": "Completed"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Delete current archive"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "This permanently deletes the archive and all its achievement records."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Clear commission filter"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Hide status filters"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Show status filters"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Search on HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Search on MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "Achievement ID copied"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Completed %1$d · Added %2$d · Updated %3$d · Removed %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Enter an archive name"
+    },
+    {
+      "name": "ach_more",
+      "value": "Archive and filters"
+    },
+    {
+      "name": "ach_name",
+      "value": "Achievement archive name"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "No matching categories"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "No matching achievements"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Show achievements in this category"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Incomplete"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Primogems"
+    },
+    {
+      "name": "ach_search",
+      "value": "Name, description, version or ID"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Choose achievement archive"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF file exceeds 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "More"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Couldn’t copy"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Copy ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Couldn’t create"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Couldn’t delete"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Export failed"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Exported successfully"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Import failed"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Couldn’t open"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Couldn’t load data"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Couldn’t save"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Couldn’t switch"
+    }
+  ]
+}

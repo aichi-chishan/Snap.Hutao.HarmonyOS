@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Yeni Arşiv Oluştur"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Devam etmek için Yeni Arşiv Oluşturun"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Tüm kategoriler"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Arşiv değişti. Yenileyip tekrar deneyin."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Panoda UIAF verisi yok"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Tamamlanma"
+    },
+    {
+      "name": "ach_current",
+      "value": "İlerleme · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Yalnızca Günlük Görev başarımları"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Varsayılan Sıralama"
+    },
+    {
+      "name": "ach_done",
+      "value": "Tamamlandı"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Mevcut Arşivi Sil"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Bu işlem geri alınamaz. Başarım arşivi ve içindeki tüm başarımların durumu kaybolacak."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Görev filtresini kaldır"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Durum filtrelerini gizle"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Durum filtrelerini göster"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "HoYoLAB'da ara"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "MiYouShe'de ara"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "Başarı kimliği kopyalandı"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Tamamlanan %1$d · Eklenen %2$d · Güncellenen %3$d · Kaldırılan %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Arşiv adı girin"
+    },
+    {
+      "name": "ach_more",
+      "value": "Arşiv ve filtreler"
+    },
+    {
+      "name": "ach_name",
+      "value": "Başarım arşivinin adını belirleyin"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Eşleşen kategori yok"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Eşleşen başarım yok"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Bu kategorideki başarımları göster"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Tamamlanmadı"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Köken Taşı"
+    },
+    {
+      "name": "ach_search",
+      "value": "Başarım adını, açıklamasını, sürümünü veya kimliğini ara"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Başarım arşivi seç"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF dosyası 32 MiB sınırını aşıyor"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Diğer"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Kopyalanamadı"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "%s kimliğini kopyala"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Oluşturulamadı"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Silinemedi"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Dışa aktarma başarısız"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Dışa aktarma başarılı"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "İçe aktarma başarısız"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Açılamadı"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Okunamadı"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Kaydedilemedi"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Değiştirilemedi"
+    }
+  ]
+}

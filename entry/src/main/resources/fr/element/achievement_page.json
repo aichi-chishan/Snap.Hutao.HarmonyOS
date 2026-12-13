@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Créer une nouvelle archive"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Créer une nouvelle archive pour continuer"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Toutes les catégories"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Le profil a changé. Actualisez et réessayez."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Aucune donnée UIAF dans le presse-papiers"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Progression"
+    },
+    {
+      "name": "ach_current",
+      "value": "Progression · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Uniquement les succès de commission"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Ordre par défaut"
+    },
+    {
+      "name": "ach_done",
+      "value": "Terminés"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Supprimer l'archive actuelle"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Cette opération est irréversible, l'archive et tous les états de succès qu'elle contient seront perdus"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Effacer le filtre des missions"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Masquer les filtres d’état"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Afficher les filtres d’état"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Rechercher sur HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Rechercher sur HoYoLAB"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "Copie de l'ID du succès réussie"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Terminés %1$d · Ajouts %2$d · Modifiés %3$d · Retirés %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Saisissez un nom de profil"
+    },
+    {
+      "name": "ach_more",
+      "value": "Profil et filtres"
+    },
+    {
+      "name": "ach_name",
+      "value": "Définir le nom de l'archive de succès"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Aucune catégorie correspondante"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Aucun succès correspondant"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Afficher les succès de cette catégorie"
+    },
+    {
+      "name": "ach_pending",
+      "value": "À terminer"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d primo-gemmes"
+    },
+    {
+      "name": "ach_search",
+      "value": "Rechercher le nom, la description, la version ou l’identifiant du succès"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Choisir un profil de succès"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "Le fichier UIAF dépasse 32 Mio"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Plus"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Copie impossible"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Copier l’ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Création impossible"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Suppression impossible"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Échec de l'exportation"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Exportation réussie"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Échec de l'importation"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Ouverture impossible"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Lecture impossible"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Enregistrement impossible"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Changement impossible"
+    }
+  ]
+}

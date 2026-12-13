@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Neues Archiv erstellen"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Erstellen Sie ein neues Archiv, um fortzufahren"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Alle Kategorien"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Archiv geändert. Bitte aktualisieren und erneut versuchen."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Keine UIAF-Daten in der Zwischenablage"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Abschluss"
+    },
+    {
+      "name": "ach_current",
+      "value": "Fortschritt · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Nur tägliche Auftrags-Erfolge"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Standardreihenfolge"
+    },
+    {
+      "name": "ach_done",
+      "value": "Abgeschlossen"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Aktuelles Archiv löschen"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Dieser Vorgang ist irreversibel. Das Erfolgsarchiv und alle seine Erfolgszustände gehen verloren."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Auftragsfilter aufheben"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Statusfilter ausblenden"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Statusfilter anzeigen"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Zu HoYoLAB suchen gehen"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Zu HoYoLAB suchen gehen"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "Erfolgreiche Kopie der Erfolgs-ID"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Erledigt %1$d · Neu %2$d · Geändert %3$d · Entfernt %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Archivnamen eingeben"
+    },
+    {
+      "name": "ach_more",
+      "value": "Archiv und Filter"
+    },
+    {
+      "name": "ach_name",
+      "value": "Namen des Erfolgsarchivs festlegen"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Keine passenden Kategorien"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Keine passenden Erfolge"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Erfolge dieser Kategorie anzeigen"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Offen"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Urgestein"
+    },
+    {
+      "name": "ach_search",
+      "value": "Suche nach Erfolgsname, Beschreibung, Version oder ID"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Erfolgsarchiv auswählen"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF-Datei größer als 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Mehr"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Kopieren fehlgeschlagen"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "ID %s kopieren"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Erstellen fehlgeschlagen"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Löschen fehlgeschlagen"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Export fehlgeschlagen"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Export erfolgreich"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Import fehlgeschlagen"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Öffnen fehlgeschlagen"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Lesen fehlgeschlagen"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Speichern fehlgeschlagen"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Wechsel fehlgeschlagen"
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "新規アーカイブ"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "まず「新規アーカイブ」を作成して続けよう！"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "すべての分類"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "データが変更されました。更新して再試行してください。"
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "クリップボードに UIAF データがありません"
+    },
+    {
+      "name": "ach_completion",
+      "value": "達成率"
+    },
+    {
+      "name": "ach_current",
+      "value": "進捗 · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "デイリー依頼アチーヴメントのみ"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "デフォルト順"
+    },
+    {
+      "name": "ach_done",
+      "value": "達成済み"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "現在のアーカイブを削除する"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "この操作は不可逆的であり、アーカイブと中のすべてのアチーブメント達成状態は失われます。"
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "依頼の絞り込みを解除"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "状態フィルターを閉じる"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "状態フィルターを表示"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "HoYoLAB へ検索"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "米游社へ検索"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "実績 ID をコピーしました"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "達成済み %1$d · 追加 %2$d · 更新 %3$d · 削除 %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "アーカイブ名を入力してください"
+    },
+    {
+      "name": "ach_more",
+      "value": "アーカイブと絞り込み"
+    },
+    {
+      "name": "ach_name",
+      "value": "アーカイブの名前を設定する"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "一致する分類はありません"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "一致するアチーブメントはありません"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "この分類のアチーブメントを表示"
+    },
+    {
+      "name": "ach_pending",
+      "value": "未達成"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · 原石 %2$d"
+    },
+    {
+      "name": "ach_search",
+      "value": "実績名 · 説明 ·バージョン· 番号で検索"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "アチーブメントのデータを選択"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "UIAF ファイルが 32 MiB を超えています"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "その他"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "コピー失敗"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "ID %s をコピー"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "作成失敗"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "削除失敗"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "エクスポート失敗"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "エクスポート成功"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "インポート失敗"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "開けませんでした"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "読み込み失敗"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "保存失敗"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "切り替え失敗"
+    }
+  ]
+}

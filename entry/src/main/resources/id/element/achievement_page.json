@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Buat Arsip Baru"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Buat arsip baru untuk melanjutkan"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Semua kategori"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Arsip berubah. Segarkan dan coba lagi."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Tidak ada data UIAF di papan klip"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Penyelesaian"
+    },
+    {
+      "name": "ach_current",
+      "value": "Kemajuan · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Hanya pencapaian komisi"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Urutan Default"
+    },
+    {
+      "name": "ach_done",
+      "value": "Selesai"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Hapus Arsip Saat Ini"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "Arsip dan semua data pencapaian di dalamnya akan dihapus permanen."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Hapus filter misi harian"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Sembunyikan filter status"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Tampilkan filter status"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Cari di HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Cari di MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "Berhasil menyalin ID pencapaian"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Selesai %1$d · Baru %2$d · Diperbarui %3$d · Dihapus %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Masukkan nama arsip"
+    },
+    {
+      "name": "ach_more",
+      "value": "Arsip dan filter"
+    },
+    {
+      "name": "ach_name",
+      "value": "Atur nama arsip Achievement"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Tidak ada kategori yang cocok"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Tidak ada pencapaian yang cocok"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Tampilkan pencapaian dalam kategori ini"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Belum selesai"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Primogem"
+    },
+    {
+      "name": "ach_search",
+      "value": "Nama, deskripsi, versi atau ID"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Pilih arsip pencapaian"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "Berkas UIAF melebihi 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Lainnya"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Gagal menyalin"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Salin ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Gagal membuat"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Gagal menghapus"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Ekspor gagal"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Ekspor berhasil."
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Gagal Impor"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Gagal membuka"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Gagal membaca"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Gagal menyimpan"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Gagal beralih"
+    }
+  ]
+}

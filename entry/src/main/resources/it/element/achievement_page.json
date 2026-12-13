@@ -1,0 +1,172 @@
+{
+  "string": [
+    {
+      "name": "ach_add_archive",
+      "value": "Crea nuovo archivio"
+    },
+    {
+      "name": "ach_add_hint",
+      "value": "Crea un nuovo archivio per continuare"
+    },
+    {
+      "name": "ach_all_categories",
+      "value": "Tutte le categorie"
+    },
+    {
+      "name": "ach_archive_changed",
+      "value": "Archivio modificato. Aggiorna e riprova."
+    },
+    {
+      "name": "ach_bad_clipboard",
+      "value": "Nessun dato UIAF negli appunti"
+    },
+    {
+      "name": "ach_completion",
+      "value": "Completamento"
+    },
+    {
+      "name": "ach_current",
+      "value": "Progressi · %s"
+    },
+    {
+      "name": "ach_daily",
+      "value": "Solo incarichi giornalieri"
+    },
+    {
+      "name": "ach_default_order",
+      "value": "Ordine predefinito"
+    },
+    {
+      "name": "ach_done",
+      "value": "Completati"
+    },
+    {
+      "name": "ach_drop_archive",
+      "value": "Elimina l'archivio attuale"
+    },
+    {
+      "name": "ach_drop_warning",
+      "value": "L’archivio e tutti i suoi obiettivi verranno eliminati definitivamente."
+    },
+    {
+      "name": "ach_every_quest",
+      "value": "Rimuovi filtro incarichi"
+    },
+    {
+      "name": "ach_filter_hide",
+      "value": "Nascondi filtri di stato"
+    },
+    {
+      "name": "ach_filter_show",
+      "value": "Mostra filtri di stato"
+    },
+    {
+      "name": "ach_guide_hoyo",
+      "value": "Cerca in HoYoLAB"
+    },
+    {
+      "name": "ach_guide_mys",
+      "value": "Cerca in MiYouShe"
+    },
+    {
+      "name": "ach_id_copied",
+      "value": "ID dell'obiettivo copiato con successo"
+    },
+    {
+      "name": "ach_import_summary",
+      "value": "Completati %1$d · Aggiunti %2$d · Aggiornati %3$d · Rimossi %4$d"
+    },
+    {
+      "name": "ach_invalid_name",
+      "value": "Inserisci un nome per l’archivio"
+    },
+    {
+      "name": "ach_more",
+      "value": "Archivio e filtri"
+    },
+    {
+      "name": "ach_name",
+      "value": "Imposta il nome dell'archivio degli achievement"
+    },
+    {
+      "name": "ach_no_categories",
+      "value": "Nessuna categoria corrispondente"
+    },
+    {
+      "name": "ach_no_results",
+      "value": "Nessun obiettivo corrispondente"
+    },
+    {
+      "name": "ach_open_category",
+      "value": "Mostra gli obiettivi della categoria"
+    },
+    {
+      "name": "ach_pending",
+      "value": "Incompleti"
+    },
+    {
+      "name": "ach_reward",
+      "value": "%1$s · %2$d Primogemme"
+    },
+    {
+      "name": "ach_search",
+      "value": "Cerca nome, descrizione, versione o ID dell'obiettivo"
+    },
+    {
+      "name": "ach_select_archive",
+      "value": "Scegli archivio obiettivi"
+    },
+    {
+      "name": "ach_too_large",
+      "value": "Il file UIAF supera 32 MiB"
+    },
+    {
+      "name": "ui_action_more",
+      "value": "Altro"
+    },
+    {
+      "name": "ui_copy_failed",
+      "value": "Copia non riuscita"
+    },
+    {
+      "name": "ui_copy_id",
+      "value": "Copia ID %s"
+    },
+    {
+      "name": "ui_create_failed",
+      "value": "Creazione non riuscita"
+    },
+    {
+      "name": "ui_delete_failed",
+      "value": "Eliminazione non riuscita"
+    },
+    {
+      "name": "ui_file_export_error",
+      "value": "Esportazione non riuscita"
+    },
+    {
+      "name": "ui_file_export_ok",
+      "value": "Esportazione riuscita"
+    },
+    {
+      "name": "ui_file_import_error",
+      "value": "Importazione non riuscita"
+    },
+    {
+      "name": "ui_open_failed",
+      "value": "Apertura non riuscita"
+    },
+    {
+      "name": "ui_read_failed",
+      "value": "Lettura non riuscita"
+    },
+    {
+      "name": "ui_save_failed",
+      "value": "Salvataggio non riuscito"
+    },
+    {
+      "name": "ui_switch_failed",
+      "value": "Cambio non riuscito"
+    }
+  ]
+}
