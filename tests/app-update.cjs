@@ -127,7 +127,7 @@ function strictTypes() {
    assert.equal(limited.rows[2].patch,'+yes');assert.equal(limited.rows[3].patch,'');assert.equal(limited.clipped,true);
  });
  await test('only distinct stamped launches advance the local pair, without waiting for releases or retaining account data', async()=>{
-   const key='app.update.launched_builds_v1';
+   const key='installation.launched_builds_v1';
    async function launch(previous,current){
      const h=harness(),svc=h.load('service/RevisionHistoryService').RevisionHistoryService;
      if(previous!==undefined)h.state.prefs.set(key,previous);

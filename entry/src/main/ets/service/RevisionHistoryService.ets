@@ -121,7 +121,8 @@ export class RevisionTextRequest {
 }
 
 export class RevisionHistoryService {
-  private static readonly RANGE_KEY: string = 'app.update.launched_builds_v1';
+  // Keep this installation's comparison baseline outside the portable app.* preferences.
+  private static readonly RANGE_KEY: string = 'installation.launched_builds_v1';
   private static launch: Promise<string> | undefined = undefined;
 
   // Store the pair together. Relaunching the same binary preserves the previous distinct build.

@@ -135,13 +135,15 @@ export class PreferencesStore {
   }
 
   // ---- 业务便捷方法 ----
-  /** Portable application preferences only; exclude device identity and secrets. */
+  private static readonly LEGACY_BUILD_PAIR: string = 'app.update.launched_builds_v1';
+
+  /** Portable application preferences only; exclude device identity, installation history and secrets. */
   static exportPortable(): Record<string, string | number | boolean> {
     const all: Record<string, Object> = PreferencesStore.getStore().getAllSync() as Record<string, Object>;
     const result: Record<string, string | number | boolean> = {};
     for (const key of Object.keys(all)) {
       const value: Object = all[key];
-      if (BackupSnapshotValidator.portableKey(key) &&
+      if (key !== PreferencesStore.LEGACY_BUILD_PAIR && BackupSnapshotValidator.portableKey(key) &&
         (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')) {
         result[key] = value as string | number | boolean;
       }
@@ -156,6 +158,7 @@ export class PreferencesStore {
       store.deleteSync(key);
     }
     for (const key of Object.keys(values)) {
+      if (key === PreferencesStore.LEGACY_BUILD_PAIR) { continue; }
       if (!BackupSnapshotValidator.portableKey(key)) {
         throw new Error('不允许还原设备身份或凭据设置');
       }

@@ -79,6 +79,16 @@ function reset(){
   vault={1:'fixture-old-cookie'};failTable='';failVault=false;writes=0;prefsFail=false;sessionReloads=0;commitError=false;
 }
 (async()=>{
+ const local='installation.launched_builds_v1',legacyPair='app.update.launched_builds_v1';
+ const installation=new Map([[local,'actual'],[legacyPair,'older'],['app.update.skipped','v2.0.1.0']]);
+ PreferencesStore.prefs={getAllSync:()=>Object.fromEntries(installation),deleteSync:key=>installation.delete(key),
+   putSync:(key,value)=>installation.set(key,value),flush:async()=>{}};
+ assert.equal(BackupSnapshotValidator.portableKey(local),false);
+ assert.deepEqual(clone(PreferencesStore.exportPortable()),{'app.update.skipped':'v2.0.1.0'});
+ await PreferencesStore.replacePortable({[legacyPair]:'another device','app.update.skipped':'v2.0.0.0'});
+ assert.equal(installation.get(local),'actual');assert.equal(installation.get(legacyPair),'older');
+ assert.equal(installation.get('app.update.skipped'),'v2.0.0.0');
+ PreferencesStore.prefs=undefined;
  const service=BackupService.getInstance();reset();
  const text=await service.buildBackupJson(); const snapshot=JSON.parse(text);
  assert.equal(snapshot.version,2);assert.equal(snapshot.schemaVersion,8);assert.equal(snapshot.tables.length,Object.keys(columns).length);
