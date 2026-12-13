@@ -5,6 +5,7 @@ import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
 /** Build this projection only when LazyForEach asks for a visible row. */
 export class GachaSummaryCellData {
   key: string = '';
+  list: boolean = false;
   rowLayout: string = '';
   tileLayout: string = '';
   name: string = '';
@@ -23,7 +24,6 @@ export class GachaSummaryCellData {
 @Component
 export struct GachaSummaryCell {
   @Prop item: GachaSummaryCellData = new GachaSummaryCellData();
-  @Prop list: boolean = false;
   @StorageProp('isDarkMode') dark: boolean = false;
   @StorageProp('materialMode') mode: number = 0;
   @StorageProp('materialLevel') level: number = -1;
@@ -36,7 +36,6 @@ export struct GachaSummaryCell {
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.item = params['item'] as GachaSummaryCellData;
-    this.list = params['list'] === true;
     this.bindIcon();
   }
 
@@ -123,7 +122,7 @@ export struct GachaSummaryCell {
 
   build() {
     Column() {
-      if (this.list) { this.row() }
+      if (this.item.list) { this.row() }
       else { this.tile() }
     }.width('100%').alignItems(HorizontalAlign.Center)
       .hoverEffect(HoverEffect.Highlight)

@@ -107,7 +107,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
   names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('onArchiveRequested');
-  names.push('summaryColumns','summaryHeight','cellData','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
+  names.push('summaryColumns','summaryHeight','cellData','isPoolListView','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
     'onPoolAreaChange','widePoolCardWidth');
   const dataClasses=['GachaItemIcon','PoolCardData'].map(name=>{
@@ -137,7 +137,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   })(pageModule,pageModule.exports);
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
     vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,
-    historyWishes:[],poolCards:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
+    historyWishes:[],poolCards:[],poolViewList:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
     metadataSequence:0,localeVersion:0,appliedLocaleVersion:0,bannerPreloads:0,beyondMode:false,areaWidth:0,areaHeight:0,showCombinedAvatarPulls:false,ratioPools:[],
     toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},syncProgress(){},
     preloadHistoryBanners(){this.bannerPreloads++;}});return {target,toasts};}
@@ -509,12 +509,12 @@ function strictModelTypes() {
     const cell=new output.GachaSummaryCell();
     const palette={'app.color.success':0xff112233,'app.color.danger':0xff335577};
     cell.getUIContext=()=>({getHostContext:()=>({resourceManager:{getColorSync:id=>palette[id]}})});
-    cell.aboutToReuse({list:true,item:{name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
+    cell.aboutToReuse({item:{list:true,name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
     assert.equal(cell.tip(),'甲 · 2026-10-05');assert.equal(cell.progressColor(false),palette['app.color.success']);
     cell.aboutToRecycle();
-    cell.aboutToReuse({list:false,item:{name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',count:190,threshold:180}});
+    cell.aboutToReuse({item:{list:false,name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',count:190,threshold:180}});
     assert.deepEqual(icons,[['AvatarIcon','first',40,false,true],'released',['EquipIcon','second',40,false,true]]);
-    assert.equal(cell.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
+    assert.equal(cell.item.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
     assert.equal(cell.progressColor(true),palette['app.color.danger']);palette['app.color.danger']=0xff123456;
     assert.equal(cell.progressColor(false),0xff123456);assert.match(source,/\.bindTips\(this\.tip\(\)/);
   });
@@ -552,6 +552,8 @@ function strictModelTypes() {
     const cell=card.source.getData(0);
     assert.equal(images,1);assert.equal(names,1);assert.equal(cell.name,'新标题');assert.equal(cell.category,'BeyondItemIcon');
     assert.equal(cell.iconName,'UI_ItemIcon_250001');assert.equal(cell.count,4);assert.equal(cell.time,'2026-01-01 00:00:00');
+    const gridKey=target.poolCards[0].key;target.poolViewList=[1000];target.syncPoolCards();
+    assert.notEqual(target.poolCards[0].key,gridKey);assert.equal(target.poolCards[0].source.getData(0).list,true);
     assert.equal(state.detailReads.length,0);
   });
   await test('statistics publications reset a combined avatar source without conflating mode, language and equal totals',async()=>{
@@ -598,12 +600,12 @@ function strictModelTypes() {
     assert.match(card,/\.layoutWeight\(1\)\s*\.height\(64\)/);
     assert.match(card,/if \(this\.isWide\) \{\s*Column\(\) \{ this\.summaryArea\(card\) \}[\s\S]*?\.layoutWeight\(1\)[\s\S]*?else \{\s*this\.summaryArea\(card\)/);
     assert.doesNotMatch(card,/Scroll\(\)/,'each summary now owns its vertical scrolling viewport');
-    for(const builder of ['summaryListView','summaryGridView']){
-      const viewport=method(builder);
-      assert.match(viewport,/LazyForEach\(card\.source/);assert.match(viewport,/GachaSummaryCell\(/);
-      assert.match(viewport,/NestedScrollMode\.SELF_FIRST/);assert.match(viewport,/this\.summaryHeight\(card,/);
-      assert.doesNotMatch(viewport,/\bForEach\(/);
-    }
+    const viewport=method('summaryViewport');
+    assert.match(viewport,/LazyForEach\(card\.source/);assert.match(viewport,/GachaSummaryCell\(/);
+    assert.match(viewport,/NestedScrollMode\.SELF_FIRST/);assert.match(viewport,/this\.summaryHeight\(card, card\.list/);
+    assert.match(viewport,/\.lanes\(card\.list \? 1 : this\.summaryColumns\(\)/);
+    assert.match(viewport,/\.reuseId\(cell\.list \? cell\.rowLayout : cell\.tileLayout/);
+    assert.doesNotMatch(viewport,/\bForEach\(/);
     assert.match(pageSource,/\$\{it\.rank\}_\$\{it\.count\}/);
     assert.match(pageSource,/\$\{o\.failed\}_\$\{o\.errorText\}/);
     assert.match(card,/\.height\(this\.isWide \? LayoutPolicy\.matchParent : LayoutPolicy\.wrapContent\)/);

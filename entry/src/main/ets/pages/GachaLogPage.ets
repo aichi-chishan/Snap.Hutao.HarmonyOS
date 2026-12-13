@@ -95,6 +95,7 @@ class PoolCardData {
   revision: number = 0;
   archiveId: number = 0;
   combined: boolean = false;
+  list: boolean = false;
   /** 内容变化时刷新 ForEach 内的摘要。 */
   key: string = '';
 }
@@ -524,6 +525,7 @@ export struct GachaLogPage {
       card.revision = this.vm.stats.revision;
       card.archiveId = this.vm.stats.archiveId;
       card.combined = this.showsCombined(card.gachaType);
+      card.list = this.isPoolListView(card);
       card.source = new LazyProjection<WishSummaryItem, GachaSummaryCellData>(this.visibleSummaryItems(card),
         (pull: WishSummaryItem): GachaSummaryCellData => this.cellData(card, pull));
       card.key = `${GachaLogPage.cardKey(card)}_${this.appliedLocaleVersion}`;
@@ -538,7 +540,7 @@ export struct GachaLogPage {
 
   /** 每个发布的统计快照都有独立版本号。切池无需序列化所有出货明细。 */
   private static cardKey(card: PoolCardData): string {
-    return `${card.archiveId}:${card.revision}:${card.gachaType}:${card.isCurrent}:${card.combined}`;
+    return `${card.archiveId}:${card.revision}:${card.gachaType}:${card.isCurrent}:${card.combined}:${card.list}`;
   }
 
   private widePoolCardWidth(): number {
@@ -605,6 +607,7 @@ export struct GachaLogPage {
       next.push(gachaType);
     }
     this.poolViewList = next;
+    this.syncPoolCards();
     if (PreferencesStore.isReady()) {
       PreferencesStore.setBool(GachaLogPage.listViewKey(gachaType), isList);
     }
@@ -1050,10 +1053,8 @@ export struct GachaLogPage {
         .fontSize(12)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
-    } else if (this.isPoolListView(card)) {
-      this.summaryListView(card)
     } else {
-      this.summaryGridView(card)
+      this.summaryViewport(card)
     }
   }
 
@@ -1083,6 +1084,7 @@ export struct GachaLogPage {
     cell.up = pull.isUp;
     cell.lost = pull.upKnown && !pull.isUp && card.hasUpMark;
     cell.key = this.summaryItemKey(card.gachaType, pull);
+    cell.list = card.list;
     cell.tileLayout = icon.name ? 'wish-icon' : 'wish-initial';
     cell.rowLayout = `row:${cell.tileLayout}:${cell.threshold > 0}:${cell.up}:${cell.guarantee}`;
     return cell;
@@ -1090,31 +1092,18 @@ export struct GachaLogPage {
 
   /** Both layouts have a finite viewport, including inside the phone's vertical Scroll. */
   @Builder
-  summaryListView(card: PoolCardData) {
+  summaryViewport(card: PoolCardData) {
     List({ space: 4 }) {
       LazyForEach(card.source, (cell: GachaSummaryCellData) => {
         ListItem() {
-          GachaSummaryCell({ item: cell, list: true }).reuseId(cell.rowLayout)
+          GachaSummaryCell({ item: cell })
+            .reuseId(cell.list ? cell.rowLayout : cell.tileLayout)
         }
       }, (cell: GachaSummaryCellData): string => cell.key)
     }
-    .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, true))
-    .cachedCount(4).scrollBar(BarState.Auto)
-    .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
-  }
-
-  @Builder
-  summaryGridView(card: PoolCardData) {
-    List({ space: 4 }) {
-      LazyForEach(card.source, (cell: GachaSummaryCellData) => {
-        ListItem() {
-          GachaSummaryCell({ item: cell, list: false }).reuseId(cell.tileLayout)
-        }
-      }, (cell: GachaSummaryCellData): string => cell.key)
-    }
-    .lanes(this.summaryColumns(), 3)
-    .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, false))
-    .cachedCount(2).scrollBar(BarState.Auto)
+    .lanes(card.list ? 1 : this.summaryColumns(), 3)
+    .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, card.list))
+    .cachedCount(card.list ? 4 : 2).scrollBar(BarState.Auto)
     .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
     .onAreaChange((_old: Area, area: Area): void => {
       const width: number = Math.floor(Number(area.width));
