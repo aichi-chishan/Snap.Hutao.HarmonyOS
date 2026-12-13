@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Volver a la lista"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Ocultar atributos básicos"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Mostrar atributos básicos"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Cumpleaños"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Bow"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Tarjeta de %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Catalyst"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Claymore"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Ocupación"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "CV en chino"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "CV en inglés"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "CV en japonés"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "CV en coreano"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "No se pudo cargar el archivo local"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Botín"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "No se pudo abrir la guía"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Los atributos básicos dependen del elemento y no están disponibles para este personaje."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Entrada no disponible. Elige otra o actualiza los datos del juego."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Sin personajes coincidentes"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Sin monstruos coincidentes"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Sin ilustración"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Sin armas coincidentes"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Sword"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Polearm"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Refinamiento"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Rango de refinamiento %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Resultados · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Filtrar monstruos"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Atributo secundario"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Cambiar a %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Datos de Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Ilustración"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Desliza para ver otros personajes"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Historias"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Ocultar valores de habilidades"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Mostrar valores de habilidades"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Visión"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Voces"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Tipo de arma"
+    }
+  ]
+}

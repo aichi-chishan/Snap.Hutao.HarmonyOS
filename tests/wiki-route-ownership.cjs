@@ -63,7 +63,7 @@ function harness(kind) {
   };
   function queueStat(){const gate=deferred();state.attacks.push(gate);return gate.promise;}
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
-  const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
+  const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{$r:id=>id,State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
   page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
@@ -71,6 +71,37 @@ function harness(kind) {
   return{page,state,ids,source,timers};
 }
 (async()=>{
+  await test('catalog labels localize without changing canonical filters or resistance order',()=>{
+    const read=file=>fs.readFileSync('entry/src/main/ets/'+file+'.ets','utf8').replaceAll('\r\n','\n');
+    const helper=read('components/WikiDisplay');
+    const js=ts.transpileModule(helper.slice(0,helper.indexOf('@Builder')),{compilerOptions:{
+      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+    const env={exports:{},$r:name=>name.split('.').at(-1)};vm.runInNewContext(js,env);
+    const {WikiLabel}=env.exports;
+    const elements=['火','水','草','雷','冰','岩','风','物理'];
+    const resistance=elements.map(s=>WikiLabel.display(s+(s==='物理'?'':'元素')+'抗性'));
+    assert.deepEqual(resistance,['fire','water','grass','elec','ice','rock','wind','physical'].map(k=>'ui_stat_res_'+k));
+    const words=['单手剑','双手剑','长柄武器','法器','弓'];
+    assert.deepEqual(words.map(WikiLabel.display),['wiki_one_hand','wiki_claymore','wiki_pole','wiki_catalyst','wiki_bow']);
+    assert.equal(WikiLabel.display('暴击伤害'),'ui_stat_c_dmg');
+    assert.equal(WikiLabel.display('unknown #5'),'unknown #5');
+    const filter=read('components/WikiFilterGroup');
+    assert.ok(filter.includes('WikiLabel.display(option)'));assert.ok(filter.includes('this.toggle(option)'));
+    assert.ok(helper.includes("app.string.wiki_results"));
+    for(const kind of ['Avatar','Monster','Weapon']){
+      const s=read('pages/Wiki'+kind+'Page');assert.ok(s.includes('WikiResults({ count: this.visibleCount, wide: this.isWide })'));
+    }
+    const locales=['base','zh_Hans','zh_Hant','en','de','es','fr','id','it','ja','ko','pt','ru','th','tr','vi'];
+    for(const lang of locales){
+      const list=JSON.parse(fs.readFileSync('entry/src/main/resources/'+lang+'/element/wiki_catalog_labels.json','utf8')).string;
+      for(const {name,value} of list){
+        assert.ok(value.trim(),lang+' '+name);
+        if(!['base','zh_Hans','zh_Hant','ja','ko'].includes(lang)){
+          assert.doesNotMatch(value,/[\u3400-\u9fff]/,lang+' '+name);
+        }
+      }
+    }
+  });
   await test('shared catalog tiles and rows release old image requests and invoke the rebound selection only',()=>{
     const source=fs.readFileSync('entry/src/main/ets/components/WikiCatalogCells.ets','utf8').replaceAll('\r\n','\n');
     const code=source.replaceAll('@Reusable\n@Component\nexport struct','export class')
@@ -147,7 +178,7 @@ function harness(kind) {
     });
     await test(`${kind}: missing route preserves normal defaults; invalid/unknown never shows unrelated detail`,async()=>{
       const {page,state,ids}=harness(kind);page.isWide=true;state.params={};page.aboutToAppear();await flush();assert.equal(page.selectedId,ids[0]);
-      for(const value of [ids[1]+1000,0,-1,NaN,1.5,String(ids[1]),null]){state.params={itemId:value};page.aboutToAppear();await flush();assert.equal(page.selectedId,0,String(value));assert.equal(page.current,undefined);assert.match(page.routeMessage,/本地暂无/);assert.equal(page.listSource.items.length,2);}
+      for(const value of [ids[1]+1000,0,-1,NaN,1.5,String(ids[1]),null]){state.params={itemId:value};page.aboutToAppear();await flush();assert.equal(page.selectedId,0,String(value));assert.equal(page.current,undefined);assert.equal(page.routeMessage,'app.string.wiki_missing_item');assert.equal(page.listSource.items.length,2);}
       state.paramsError=true;page.aboutToAppear();await flush();assert.equal(page.current,undefined);assert.equal(page.selectedId,0);
     });
     await test(`${kind}: embedded pages never read global route params`,async()=>{
@@ -170,7 +201,7 @@ function harness(kind) {
       }
     });
     await test(`${kind}: active read failure settles honestly, selection clears unknown-route notice`,async()=>{
-      const {page,state}=harness(kind);const gate=deferred();state.itemsGates.push(gate);page.aboutToAppear();gate.reject(Error('internal detail'));await flush();assert.equal(page.loading,false);assert.equal(page.current,undefined);assert.match(page.routeMessage,/无法读取本地/);assert(!page.routeMessage.includes('internal'));
+      const {page,state}=harness(kind);const gate=deferred();state.itemsGates.push(gate);page.aboutToAppear();gate.reject(Error('internal detail'));await flush();assert.equal(page.loading,false);assert.equal(page.current,undefined);assert.equal(page.routeMessage,'app.string.wiki_data_error');assert(!page.routeMessage.includes('internal'));
       state.params={itemId:0};page.aboutToAppear();await flush();page.select(state.items[1]);assert.equal(page.routeMessage,'');assert.equal(page.current,state.items[1]);page.aboutToDisappear();page.select(state.items[0]);assert.equal(page.current,state.items[1]);
     });
     await test(`${kind}: late secondary detail reads are fenced after detach`,async()=>{
@@ -403,7 +434,7 @@ function harness(kind) {
     assert.deepEqual(state.items.map(row=>row.id),[10000005,10000007,10000140,10000137,10000136]);
     assert.equal(page.splashSource.items.length,3);
     state.params={itemId:10000007};page.aboutToAppear();await flush();
-    assert.equal(page.current,undefined);assert.match(page.routeMessage,/本地暂无/);
+    assert.equal(page.current,undefined);assert.equal(page.routeMessage,'app.string.wiki_missing_item');
   });
   await test('Avatar: seven or eight skill tabs fit a tablet while narrow strips retain touch width and scrolling', ()=>{
     const {page}=harness('Avatar');

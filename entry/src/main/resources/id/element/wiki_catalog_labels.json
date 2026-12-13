@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Kembali ke daftar"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Sembunyikan stat dasar"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Tampilkan stat dasar"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Ulang Tahun"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Busur"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Kartu Nama %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Catalyst"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Claymore"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Pekerjaan"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "Chinese VA"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "English VA"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "Japanese VA"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "Korean VA"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Data arsip lokal tidak dapat dimuat"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Hasil jarahan"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Panduan tidak dapat dibuka"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Stat dasar bergantung pada elemen dan tidak tersedia untuk karakter ini."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Entri tidak ada di perangkat. Pilih yang lain atau perbarui data game."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Tidak ada karakter yang cocok"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Tidak ada monster yang cocok"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Ilustrasi belum tersedia"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Tidak ada senjata yang cocok"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Sword"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Polearm"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Refinement"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Refinement %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Hasil · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Filter monster"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Stat sekunder"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Ganti ke %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Data dari Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Ilustrasi karakter"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Geser untuk melihat karakter lain"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Cerita"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Sembunyikan nilai talenta"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Tampilkan nilai talenta"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Vision"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Suara"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Tipe Senjata"
+    }
+  ]
+}

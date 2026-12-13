@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "กลับไปยังรายการ"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "ซ่อนค่าสถานะพื้นฐาน"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "แสดงค่าสถานะพื้นฐาน"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "วันเกิด"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "ธนู"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "นามบัตรของ %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "สื่อเวท"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "ดาบใหญ่"
+    },
+    {
+      "name": "wiki_country",
+      "value": "สังกัด"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "CV จีน"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "CV อังกฤษ"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "CV ญี่ปุ่น"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "CV เกาหลี"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "ไม่สามารถโหลดข้อมูลในเครื่องได้"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "ไอเทมดรอป"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "เปิดคู่มือไม่ได้"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "ค่าสถานะพื้นฐานขึ้นอยู่กับธาตุและยังไม่มีข้อมูลสำหรับตัวละครนี้"
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "ไม่มีรายการนี้ในเครื่อง โปรดเลือกรายการอื่นหรืออัปเดตข้อมูลเกม"
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "ไม่พบตัวละครที่ตรงกัน"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "ไม่พบมอนสเตอร์ที่ตรงกัน"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "ยังไม่มีภาพ"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "ไม่พบอาวุธที่ตรงกัน"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "ดาบมือเดียว"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "หอก"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "การขัดเกลา"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "ขัดเกลา %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "ผลลัพธ์ · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "กรองมอนสเตอร์"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "ค่าสถานะรอง"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "เปลี่ยนเป็น %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "ข้อมูลจาก Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "ภาพตัวละคร"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "ปัดเพื่อดูตัวละครอื่น"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "เรื่องราว"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "ซ่อนค่าพรสวรรค์"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "แสดงค่าพรสวรรค์"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "ดวงตาเทพ"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "เสียงพากย์"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "ประเภทอาวุธ"
+    }
+  ]
+}

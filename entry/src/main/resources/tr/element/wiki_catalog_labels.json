@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Listeye dön"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Temel özellikleri gizle"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Temel özellikleri göster"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Doğum Günü"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Yay"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "%s isim kartı"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Katalizör"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Kılıç"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Meslek"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "Çince Seslendirme"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "İngilizce Seslendirme"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "Japonca Seslendirme"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "Korece Seslendirme"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Yerel arşiv verileri yüklenemedi"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Ganimet"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Rehber açılamadı"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Temel özellikler elemente bağlıdır ve bu karakter için mevcut değildir."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Kayıt cihazda yok. Başka bir kayıt seçin veya oyun verilerini güncelleyin."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Eşleşen karakter yok"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Eşleşen düşman yok"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Görsel yok"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Eşleşen silah yok"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Tek El Kılıcı"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Mızrak"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Rafine"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Saflaştırma %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Sonuçlar · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Canavarları filtrele"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "İkincil özellik"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "%s görünümüne geç"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Veri kaynağı · Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Karakter görseli"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Diğer karakterler için kaydır"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Hikayeler"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Yetenek değerlerini gizle"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Yetenek değerlerini göster"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Tanrı'nın Gözü"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Replikler"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Silah Türü"
+    }
+  ]
+}

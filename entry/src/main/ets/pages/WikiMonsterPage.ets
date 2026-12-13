@@ -13,6 +13,7 @@ import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
+import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { BaseValueService, MonsterBaseValues } from '../service/BaseValueService';
@@ -194,7 +195,7 @@ export struct WikiMonsterPage {
         Button(this.statsExpanded ? '⌃' : '⌄', { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(40).width(40).padding(0)
-          .accessibilityText(this.statsExpanded ? '收起基础属性' : '展开基础属性')
+          .accessibilityText(this.statsExpanded ? $r('app.string.wiki_base_collapse') : $r('app.string.wiki_base_expand'))
           .onClick(() => { this.statsExpanded = !this.statsExpanded; })
       }
       .width('100%').padding({ left: 12, right: 8, top: 4, bottom: 4 })
@@ -400,7 +401,7 @@ export struct WikiMonsterPage {
   @Builder
   toolbarLeading() {
     if (!this.embedMode || (!this.isWide && this.showDetail)) {
-      AppBackButton({ accessibilityLabel: !this.isWide && this.showDetail ? '返回怪物列表' : '返回',
+      AppBackButton({ accessibilityLabel: !this.isWide && this.showDetail ? $r('app.string.wiki_back_to_list') : $r('app.string.ui_plugin_setting_back_button'),
         onBack: () => this.back() })
     }
     if (this.isWide || !this.showDetail) {
@@ -408,7 +409,7 @@ export struct WikiMonsterPage {
         this.viewButton(false)
         this.viewButton(true)
       }
-      TextInput({ text: this.keyword, placeholder: '搜索怪物名/头衔' })
+      TextInput({ text: this.keyword, placeholder: $r('app.string.wiki_search_monster') })
         .id('wiki-monster-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
         .enabled(this.nameTokens.length < 5)
@@ -446,13 +447,16 @@ export struct WikiMonsterPage {
   @Builder
   listPanel() {
     Column() {
+      if (this.monsters.length > 0) {
+        WikiResults({ count: this.visibleCount, wide: this.isWide })
+      }
       if (this.monsters.length === 0) {
-        Text('无法读取怪物资料').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
+        Text($r('app.string.wiki_data_error')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
         Button($r('app.string.common_retry'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
           .onClick(() => { this.load(); })
       } else if (this.visibleCount === 0) {
-        Text('没有匹配的怪物').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
+        Text($r('app.string.wiki_no_monster')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
         Grid() {
           LazyForEach(this.listSource, (m: WikiMonsterMeta) => {
@@ -498,7 +502,7 @@ export struct WikiMonsterPage {
           if (this.current!.drops.length > 0) {
             this.dropsCard()
           }
-          Text('数据来源：Snap.Metadata（本地打包）')
+          Text($r('app.string.wiki_source'))
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
@@ -540,7 +544,7 @@ export struct WikiMonsterPage {
         ForEach(WikiMonsterPage.RESIST_ORDER, (index: number) => {
           GridCol() {
             Row({ space: 6 }) {
-              Text(WikiMonsterPage.RESIST_LABELS[index]).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+              Text(WikiLabel.display(WikiMonsterPage.RESIST_LABELS[index])).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
               Text(this.resistanceText(index))
                 .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             }
@@ -557,7 +561,7 @@ export struct WikiMonsterPage {
   @Builder
   dropsCard() {
     Column({ space: 8 }) {
-      Text('掉落物').fontSize(14).fontWeight(FontWeight.Medium)
+      Text($r('app.string.wiki_drops')).fontSize(14).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
       GridRow({ columns: this.isWide ? 3 : 2, gutter: 6 }) {
         ForEach(this.current!.drops, (id: number) => {

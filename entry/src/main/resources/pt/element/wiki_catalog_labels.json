@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Voltar à lista"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Ocultar atributos básicos"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Mostrar atributos básicos"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Aniversário"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Arco"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Cartão de Visita de %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Catalisador"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Espadão"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Ocupação"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "DUB chinês"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "DUB inglês"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "DUB japonês"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "DUB coreano"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Não foi possível ler os dados locais"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Itens obtidos"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Não foi possível abrir o guia"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Os atributos básicos dependem do elemento e não estão disponíveis para este personagem."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Item indisponível. Escolha outro ou atualize os dados do jogo."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Nenhum personagem encontrado"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Nenhum monstro encontrado"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Ilustração indisponível"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Nenhuma arma encontrada"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Espada"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Lança"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Refinamento"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Refinamento %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Resultados · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Filtrar monstros"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Atributo secundário"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Mudar para %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Dados de Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Ilustração"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Deslize para ver outros personagens"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Histórias"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Ocultar valores das habilidades"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Mostrar valores das habilidades"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Visão"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Vozes"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Tipo de arma"
+    }
+  ]
+}

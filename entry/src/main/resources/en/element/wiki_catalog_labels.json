@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Back to list"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Hide base stats"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Show base stats"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Birthday"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Bow"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "%s namecard"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Catalyst"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Claymore"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Affiliation"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "Chinese VA"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "English VA"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "Japanese VA"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "Korean VA"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Could not load local archive data"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Drops"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Could not open the guide"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Base stats depend on the element and are unavailable for this character."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Entry unavailable locally. Choose another or update game data."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "No matching characters"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "No matching monsters"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Art unavailable"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "No matching weapons"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Sword"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Polearm"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Refinement"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Refinement rank %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Matches · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Filter Monsters"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Secondary stat"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Switch to %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Data from Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Character art"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Swipe to view other characters"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Stories"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Hide skill values"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Show skill values"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Vision"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Voice lines"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Weapon Type"
+    }
+  ]
+}

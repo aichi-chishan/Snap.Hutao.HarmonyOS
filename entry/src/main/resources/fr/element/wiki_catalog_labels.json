@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Retour à la liste"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Masquer les stats de base"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Afficher les stats de base"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Anniversaire"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Arc"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Thème de %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Catalyseur"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Claymore"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Appartenance"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "CV chinois"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "CV anglais"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "CV japonais"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "CV coréenne"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Impossible de charger les données locales"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Butin"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Impossible d’ouvrir le guide"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Les stats de base dépendent de l’élément et sont indisponibles pour ce personnage."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Entrée indisponible. Choisissez-en une autre ou mettez à jour les données du jeu."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Aucun personnage correspondant"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Aucun monstre correspondant"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Illustration indisponible"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Aucune arme correspondante"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Épées"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Armes d'hast"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Raffinement"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Raffinement %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Résultats · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Filtrer les monstres"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Stat secondaire"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Passer à %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Données de Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Illustration"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Balayez pour voir d’autres personnages"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Histoire"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Masquer les valeurs des aptitudes"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Afficher les valeurs des aptitudes"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Vision"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Répliques"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Type d'arme"
+    }
+  ]
+}

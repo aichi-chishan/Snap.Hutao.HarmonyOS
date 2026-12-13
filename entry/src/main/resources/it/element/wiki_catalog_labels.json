@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Torna all’elenco"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Nascondi statistiche base"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Mostra statistiche base"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Compleanno"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Arco"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Biglietto da visita di %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Catalizzatore"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Claymore"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Professione"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "Doppiatore cinese"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "Doppiatore inglese"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "Doppiatore giapponese"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "Doppiatore coreano"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Impossibile leggere i dati locali"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Bottino"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Impossibile aprire la guida"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Le statistiche base dipendono dall’elemento e non sono disponibili per questo personaggio."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Voce non disponibile. Scegline un’altra o aggiorna i dati di gioco."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Nessun personaggio corrispondente"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Nessun nemico corrispondente"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Immagine non disponibile"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Nessuna arma corrispondente"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Spada"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Arma ad asta"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Affinamento"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Grado di miglioramento %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Risultati · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Filtra mostri"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Statistica secondaria"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Passa a %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Dati da Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Illustrazione"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Scorri per altri personaggi"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Storie"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Nascondi valori abilità"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Mostra valori abilità"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Occhio divino"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Battute"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Tipo arma"
+    }
+  ]
+}

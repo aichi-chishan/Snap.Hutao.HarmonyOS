@@ -25,6 +25,7 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
+import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
@@ -156,7 +157,7 @@ export struct SplashArtView {
         }, (frame: SplashArtFrame): string => `${frame.token}`)
       } else {
         Column() {
-          Text('暂无立绘')
+          Text($r('app.string.wiki_no_splash'))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
             .opacity(0.5)
@@ -190,7 +191,7 @@ export struct WikiAvatarPage {
   private loadSequence: number = 0;
   private routeItemId: number = 0;
   private routeRequested: boolean = false;
-  @State routeMessage: string = '';
+  @State routeMessage: ResourceStr = '';
   @State avatars: WikiAvatarMeta[] = [];
   @State materials: Map<number, MetaMaterial> = new Map();
   @State selectedId: number = 0;
@@ -228,6 +229,7 @@ export struct WikiAvatarPage {
   @State curAtk: number = 0;
   @State curDef: number = 0;
   @State curBonusText: string = '';
+  @State private bonusProperty: number = 0;
   /** 名片名称/描述（NameCard.json 懒加载，跟随 current 异步刷新） */
   @State ncName: string = '';
   @State ncDesc: string = '';
@@ -255,7 +257,7 @@ export struct WikiAvatarPage {
   /** 加入计划进行中（防重复点击） */
   @State addingPlan: boolean = false;
 
-  toast(msg: string): void {
+  toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1500 });
   }
 
@@ -336,7 +338,7 @@ export struct WikiAvatarPage {
           ? this.avatars.find((item: WikiAvatarMeta): boolean => item.id === itemId)
           : (this.isWide ? filtered[0] : undefined);
         this.showDetail = requested && this.current !== undefined;
-        this.routeMessage = requested && this.current === undefined ? '本地暂无该角色资料，请从列表选择或更新游戏数据' : '';
+        this.routeMessage = requested && this.current === undefined ? $r('app.string.wiki_missing_item') : '';
       }
       this.selectedId = this.current?.id ?? 0;
       this.visibleCount = filtered.length;
@@ -363,7 +365,7 @@ export struct WikiAvatarPage {
       this.selectedId = 0;
       this.showDetail = false;
       this.visibleCount = 0;
-      this.routeMessage = '无法读取本地角色资料';
+      this.routeMessage = $r('app.string.wiki_data_error');
       this.listSource.notifyDataReload([]);
       this.setSplashItems([]);
     } finally {
@@ -716,7 +718,7 @@ export struct WikiAvatarPage {
       if (host !== undefined) { await host.openLink(url); }
     } catch (error) {
       if (this.active && this.current?.id === avatar.id) {
-        this.toast(`打开失败：${(error as Error).message}`);
+        this.toast($r('app.string.wiki_guide_error'));
       }
     }
   }
@@ -764,9 +766,8 @@ export struct WikiAvatarPage {
         this.curHp = v.hp;
         this.curAtk = v.atk;
         this.curDef = v.def;
-        this.curBonusText = v.bonusType > 0
-          ? `${BaseValueService.fightPropName(v.bonusType)} ${BaseValueService.fightPropText(v.bonusType, v.bonusValue)}`
-          : '';
+        this.bonusProperty = v.bonusType;
+        this.curBonusText = v.bonusType > 0 ? BaseValueService.fightPropText(v.bonusType, v.bonusValue) : '';
       }
     }).catch(() => {
       if (!this.active || seq !== this.calcSeq || this.current?.id !== cur.id) { return; }
@@ -785,16 +786,6 @@ export struct WikiAvatarPage {
 
   static qualityColor(q: number): Resource {
     return q >= 5 ? $r('app.color.five_star') : $r('app.color.four_star');
-  }
-
-  static kindLabel(k: string): string {
-    switch (k) {
-      case 'A': return '普攻';
-      case 'E': return '战技';
-      case 'Q': return '爆发';
-      case 'P': return '被动';
-      default: return '技能';
-    }
   }
 
   matName(id: number): string {
@@ -829,7 +820,7 @@ export struct WikiAvatarPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column() {
       this.header()
-      if (this.routeMessage.length > 0) {
+      if (this.routeMessage !== '') {
         Text(this.routeMessage).fontSize(12).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ left: 16, right: 16, bottom: 8 })
       }
@@ -889,11 +880,11 @@ export struct WikiAvatarPage {
   @Builder
   toolbarLeading() {
     if (!this.embedMode || (!this.isWide && this.showDetail)) {
-      AppBackButton({ accessibilityLabel: !this.isWide && this.showDetail ? '返回角色列表' : '返回',
+      AppBackButton({ accessibilityLabel: !this.isWide && this.showDetail ? $r('app.string.wiki_back_to_list') : $r('app.string.ui_plugin_setting_back_button'),
         onBack: () => this.back() })
     }
     if (!this.isWide && this.showDetail) {
-      Text(this.current?.name ?? '角色资料').fontSize(16).fontWeight(FontWeight.Medium)
+      Text(this.current?.name ?? $r('app.string.ui_nav_wiki_avatar')).fontSize(16).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
     } else {
@@ -941,7 +932,7 @@ export struct WikiAvatarPage {
 
   @Builder
   toolbarTrailing() {
-    Button(this.isWide ? (this.addingPlan ? '加入中...' : $r('app.string.ui_add_to_plan')) : '＋', { type: ButtonType.Normal })
+    Button(this.isWide ? (this.addingPlan ? $r('app.string.ui_settings_processing') : $r('app.string.ui_add_to_plan')) : '＋', { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
       .height(40).fontSize(this.isWide ? 13 : 20).width(this.isWide ? 144 : 40)
       .accessibilityText($r('app.string.ui_add_to_plan')).enabled(this.current !== undefined && !this.addingPlan)
@@ -996,12 +987,15 @@ export struct WikiAvatarPage {
   @Builder
   listPanel() {
     Column({ space: 8 }) {
+      if (this.avatars.length > 0) {
+        WikiResults({ count: this.visibleCount, wide: this.isWide })
+      }
       if (this.avatars.length === 0) {
         Button($r('app.string.common_retry'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
           .onClick(() => { this.load(); })
       } else if (this.visibleCount === 0) {
-        Text('没有匹配的角色').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
+        Text($r('app.string.wiki_no_avatar')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
         Grid() {
           LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
@@ -1065,10 +1059,10 @@ export struct WikiAvatarPage {
           }
           this.traceEffectCard()
           this.splashCard()
-          this.textsCard('语音', 'fetters')
-          this.textsCard('故事', 'stories')
+          this.textsCard('fetters')
+          this.textsCard('stories')
           this.nameCardBlock()
-          Text('数据来源：Snap.Metadata（本地打包）')
+          Text($r('app.string.wiki_source'))
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
@@ -1097,8 +1091,8 @@ export struct WikiAvatarPage {
     return c !== undefined ? c.description : '';
   }
 
-  private costumeChipLabel(c: AvatarCostumeMeta): string {
-    return c.isDefault ? '默认' : c.name;
+  private costumeChipLabel(c: AvatarCostumeMeta): ResourceStr {
+    return c.isDefault ? $r('app.string.ui_setting_control_material_default') : c.name;
   }
 
   /** 立绘卡（FlipView 式翻页：Swiper 左右滑动切换相邻角色立绘，仅渲染当前±1 页控制内存） */
@@ -1107,16 +1101,18 @@ export struct WikiAvatarPage {
     if (this.current !== undefined) {
       Column({ space: 8 }) {
         Row({ space: 6 }) {
-          Text('立绘')
+          Text($r('app.string.wiki_splash'))
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
           if (this.splashCount > 1 && this.costumeFrontIconOf().length === 0) {
-            Text('左右滑动查看其他角色')
+            Text($r('app.string.wiki_splash_swipe')).layoutWeight(1)
+              .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
               .fontSize(10)
               .fontColor($r('app.color.text_secondary'))
+          } else {
+            Blank()
           }
-          Blank()
           Text(`${this.curIdx + 1}/${Math.max(1, this.splashCount)}`)
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
@@ -1134,7 +1130,8 @@ export struct WikiAvatarPage {
                 .borderRadius(10)
                 .backgroundColor(this.costumeIdx === idx ? $r('app.color.app_primary_bg') : Color.Transparent)
                 .hoverEffect(HoverEffect.Highlight)
-                .accessibilityText(`切换到${this.costumeChipLabel(c)}`)
+                .accessibilityText(c.isDefault ? $r('app.string.ui_setting_control_material_default') :
+                  $r('app.string.wiki_select_costume', c.name)).accessibilitySelected(this.costumeIdx === idx)
                 .onClick(() => { this.chooseCostume(idx, c.id); })
             }, (c: AvatarCostumeMeta) => `${this.current?.id ?? 0}_${c.id}_${this.appliedLocaleVersion}`)
           }.width('100%')
@@ -1214,7 +1211,7 @@ export struct WikiAvatarPage {
           SymbolGlyph(this.baseExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
             .fontSize(14).fontColor([$r('app.color.text_secondary')])
         }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .width(40).height(40).padding(0).accessibilityText(this.baseExpanded ? '收起基础属性' : '展开基础属性')
+          .width(40).height(40).padding(0).accessibilityText(this.baseExpanded ? $r('app.string.wiki_base_collapse') : $r('app.string.wiki_base_expand'))
           .onClick(() => { this.baseExpanded = !this.baseExpanded; })
       }.width('100%').padding({ left: 12, right: 8, top: 4, bottom: 4 })
       if (this.baseExpanded) {
@@ -1222,7 +1219,10 @@ export struct WikiAvatarPage {
         this.propCell(1)
         this.propCell(2)
         if (this.curBonusText.length > 0) {
-          Text(this.curBonusText).fontSize(12).fontColor($r('app.color.app_primary_text'))
+          Text() {
+            Span(WikiLabel.display(BaseValueService.fightPropName(this.bonusProperty)))
+            Span(' ' + this.curBonusText)
+          }.fontSize(12).fontColor($r('app.color.app_primary_text'))
             .width('100%').padding({ left: 12, right: 12, top: 8, bottom: 8 })
         }
         if (this.baseLoadFailed) {
@@ -1230,7 +1230,7 @@ export struct WikiAvatarPage {
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
             .onClick(() => { this.calcAvatarBase(); })
         } else if (this.baseDataMissing) {
-          Text('该角色的基础属性与元素相关，当前资料未提供对应数值。')
+          Text($r('app.string.wiki_missing_base'))
             .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').padding(12)
         }
       }
@@ -1256,9 +1256,13 @@ export struct WikiAvatarPage {
   }
 
 
-  private profileLabel(slot: number): string {
-    const labels: string[] = ['生日', '所属', '神之眼', '命之座', '汉语 CV', '日语 CV', '英语 CV', '韩语 CV'];
-    return labels[slot] ?? '';
+  private profileLabel(slot: number): Resource {
+    const labels: Resource[] = [
+      $r('app.string.wiki_birthday'), $r('app.string.wiki_country'), $r('app.string.wiki_vision'),
+      $r('app.string.ui_character_constellation'), $r('app.string.wiki_cv_chinese'), $r('app.string.wiki_cv_japanese'),
+      $r('app.string.wiki_cv_english'), $r('app.string.wiki_cv_korean'),
+    ];
+    return labels[slot];
   }
 
   private profileValue(slot: number): string {
@@ -1291,10 +1295,10 @@ export struct WikiAvatarPage {
       Column({ space: 12 }) {
         Row({ space: 16 }) {
           Column({ space: 8 }) {
-            Text(WikiMetaService.weaponTypeName(this.current.weapon)).fontSize(12)
+            Text(WikiLabel.display(WikiMetaService.weaponTypeName(this.current.weapon))).fontSize(12)
               .fontColor($r('app.color.text_secondary'))
             MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: this.isWide ? 104 : 80 })
-            Text(WikiMetaService.qualityName(this.current.quality)).fontSize(11)
+            Text(WikiLabel.display(WikiMetaService.qualityName(this.current.quality))).fontSize(11)
               .fontColor($r('app.color.text_secondary'))
           }.width(this.isWide ? 112 : 88)
           Column({ space: 6 }) {
@@ -1390,7 +1394,7 @@ export struct WikiAvatarPage {
           SymbolGlyph(this.parametersExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
             .fontSize(14).fontColor([$r('app.color.text_secondary')])
         }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .width(40).height(40).padding(0).accessibilityText(this.parametersExpanded ? '收起技能数值' : '展开技能数值')
+          .width(40).height(40).padding(0).accessibilityText(this.parametersExpanded ? $r('app.string.wiki_values_collapse') : $r('app.string.wiki_values_expand'))
           .onClick(() => { this.parametersExpanded = !this.parametersExpanded; })
       }.width('100%').padding({ left: 10, right: 4, top: 4, bottom: 4 })
       if (this.parametersExpanded) {
@@ -1414,7 +1418,10 @@ export struct WikiAvatarPage {
   @Builder
   talentsCard() {
     Column({ space: 8 }) {
-      Text(`命座 · ${this.current?.constellation ?? ''}`)
+      Text() {
+        Span($r('app.string.ui_character_constellation'))
+        Span(' · ' + (this.current?.constellation ?? ''))
+      }
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
@@ -1575,11 +1582,14 @@ export struct WikiAvatarPage {
 
   /** 语音/故事卡（kind：'fetters'|'stories'；直接读 @State current，切换角色自动刷新） */
   @Builder
-  textsCard(title: string, kind: string) {
+  textsCard(kind: string) {
     if (this.current !== undefined) {
       if (kind === 'stories' ? this.current.stories.length > 0 : this.current.fetters.length > 0) {
         Column({ space: 8 }) {
-          Text(`${title}（${kind === 'stories' ? this.current.stories.length : this.current.fetters.length}）`)
+          Text() {
+            Span(kind === 'stories' ? $r('app.string.wiki_stories') : $r('app.string.wiki_voice'))
+            Span(' · ' + (kind === 'stories' ? this.current.stories.length : this.current.fetters.length))
+          }
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
@@ -1649,7 +1659,7 @@ export struct WikiAvatarPage {
           Row({ space: 12 }) {
             MetaIcon({ category: 'NameCardIcon', name: this.current.nameCardIcon, iconSize: 52 })
             Column({ space: 4 }) {
-              Text(this.ncName.length > 0 ? this.ncName : `${this.current.name}的名片`)
+              Text(this.ncName.length > 0 ? this.ncName : $r('app.string.wiki_card_for', this.current.name))
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.ncPicture ? $r('app.color.image_foreground') : $r('app.color.text_primary'))

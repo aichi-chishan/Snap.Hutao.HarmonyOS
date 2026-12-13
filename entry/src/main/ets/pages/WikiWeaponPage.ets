@@ -18,6 +18,7 @@ import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
+import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
@@ -91,7 +92,7 @@ export struct WikiWeaponPage {
   private loadSequence: number = 0;
   private routeItemId: number = 0;
   private routeRequested: boolean = false;
-  @State routeMessage: string = '';
+  @State routeMessage: ResourceStr = '';
   @State weapons: WikiWeaponMeta[] = [];
   @State materials: Map<number, MetaMaterial> = new Map();
   @State selectedId: number = 0;
@@ -200,7 +201,7 @@ export struct WikiWeaponPage {
           ? weapons.find((item: WikiWeaponMeta): boolean => item.id === itemId)
           : (this.isWide ? filtered[0] : undefined);
         this.showDetail = requested && this.current !== undefined;
-        this.routeMessage = requested && this.current === undefined ? '本地暂无该武器资料，请从列表选择或更新游戏数据' : '';
+        this.routeMessage = requested && this.current === undefined ? $r('app.string.wiki_missing_item') : '';
       }
       this.selectedId = this.current?.id ?? 0;
       this.visibleCount = filtered.length;
@@ -219,7 +220,7 @@ export struct WikiWeaponPage {
       this.selectedId = 0;
       this.showDetail = false;
       this.visibleCount = 0;
-      this.routeMessage = '无法读取本地武器资料';
+      this.routeMessage = $r('app.string.wiki_data_error');
       this.listSource.notifyDataReload([]);
     } finally {
       if (this.ownsLoad(sequence)) { this.loading = false; }
@@ -469,7 +470,7 @@ export struct WikiWeaponPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column() {
         this.header()
-        if (this.routeMessage.length > 0) {
+        if (this.routeMessage !== '') {
           Text(this.routeMessage).fontSize(12).fontColor($r('app.color.text_secondary'))
             .width('100%').padding({ bottom: 8 })
         }
@@ -522,7 +523,7 @@ export struct WikiWeaponPage {
   @Builder
   toolbarLeading() {
     if (!this.embedMode || (!this.isWide && this.showDetail)) {
-      AppBackButton({ accessibilityLabel: !this.isWide && this.showDetail ? '返回武器列表' : '返回',
+      AppBackButton({ accessibilityLabel: !this.isWide && this.showDetail ? $r('app.string.wiki_back_to_list') : $r('app.string.ui_plugin_setting_back_button'),
         onBack: () => this.back() })
     }
     if (this.isWide || !this.showDetail) {
@@ -583,9 +584,9 @@ export struct WikiWeaponPage {
       Column({ space: 14 }) {
         WikiFilterGroup({ title: $r('app.string.ui_backpack_sort_quality'), options: ['一星', '二星', '三星', '四星', '五星'], selected: this.qualities,
           onChange: (values: string[]) => this.updateFilterGroup(0, values) })
-        WikiFilterGroup({ title: '武器种类', options: WikiMetaService.WEAPON_TYPES, selected: this.weaponTypes,
+        WikiFilterGroup({ title: $r('app.string.wiki_weapon_type'), options: WikiMetaService.WEAPON_TYPES, selected: this.weaponTypes,
           onChange: (values: string[]) => this.updateFilterGroup(1, values) })
-        WikiFilterGroup({ title: '副属性', options: this.propertyOptions(), selected: this.properties,
+        WikiFilterGroup({ title: $r('app.string.wiki_secondary'), options: this.propertyOptions(), selected: this.properties,
           onChange: (values: string[]) => this.updateFilterGroup(2, values) })
         Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -598,12 +599,15 @@ export struct WikiWeaponPage {
   @Builder
   listPanel() {
     Column() {
+      if (this.weapons.length > 0) {
+        WikiResults({ count: this.visibleCount, wide: this.isWide })
+      }
       if (this.weapons.length === 0) {
         Button($r('app.string.common_retry'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
           .onClick(() => { this.load(); })
       } else if (this.visibleCount === 0) {
-        Text('没有匹配的武器').fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
+        Text($r('app.string.wiki_no_weapon')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
         Grid() {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
@@ -648,7 +652,7 @@ export struct WikiWeaponPage {
           if (this.current!.affixName.length > 0 || this.current!.affixDesc.length > 0) {
             this.refinementCard()
           }
-          Text('数据来源：Snap.Metadata（本地打包）')
+          Text($r('app.string.wiki_source'))
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
@@ -721,7 +725,7 @@ export struct WikiWeaponPage {
   @Builder
   refinementCard() {
     Column({ space: 10 }) {
-      Text(this.current!.affixName || '精炼').fontSize(14).fontWeight(FontWeight.Medium)
+      Text(this.current!.affixName || $r('app.string.wiki_refinement')).fontSize(14).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
       if (this.current!.affixDesc.length > 0) {
         Row({ space: 6 }) {
@@ -729,7 +733,7 @@ export struct WikiWeaponPage {
             Button(`${index + 1}`, { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.refinementIndex === index))
               .height(44).width(40).padding(0)
-              .accessibilityText(`精炼 ${index + 1} 阶`).accessibilitySelected(this.refinementIndex === index)
+              .accessibilityText($r('app.string.wiki_refinement_rank', index + 1)).accessibilitySelected(this.refinementIndex === index)
               .onClick(() => { this.refinementIndex = index; })
           }, (_description: string, index: number) => `r_${this.selectedId}_${index}`)
         }
@@ -757,7 +761,7 @@ export struct WikiWeaponPage {
         Button(this.statsExpanded ? '⌃' : '⌄', { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(40).width(40).padding(0)
-          .accessibilityText(this.statsExpanded ? '收起基础数值' : '展开基础数值')
+          .accessibilityText(this.statsExpanded ? $r('app.string.wiki_base_collapse') : $r('app.string.wiki_base_expand'))
           .onClick(() => { this.statsExpanded = !this.statsExpanded; })
       }
       .width('100%').padding({ left: 12, right: 8, top: 4, bottom: 4 })
@@ -783,7 +787,7 @@ export struct WikiWeaponPage {
         } else if (this.curSecondary.length > 0) {
           Divider().color($r('app.color.divider'))
           Row({ space: 8 }) {
-            Text(this.secondaryLabel()).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            Text(WikiLabel.display(this.secondaryLabel())).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
             Text(this.secondaryValue()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           }
           .width('100%').constraintSize({ minHeight: 38 }).padding({ left: 12, right: 12 })

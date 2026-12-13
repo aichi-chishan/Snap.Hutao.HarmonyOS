@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "返回列表"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "收起基础属性"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "展开基础属性"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "生日"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "弓"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "%s的名片"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "法器"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "双手剑"
+    },
+    {
+      "name": "wiki_country",
+      "value": "所属"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "汉语 CV"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "英语 CV"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "日语 CV"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "韩语 CV"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "无法读取本地图鉴资料"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "掉落物"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "暂时无法打开攻略"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "该角色的基础属性与元素相关，当前资料未提供对应数值。"
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "本地暂无该条目，请从列表选择或更新游戏数据。"
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "没有匹配的角色"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "没有匹配的怪物"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "暂无立绘"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "没有匹配的武器"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "单手剑"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "长柄武器"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "精炼"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "精炼 %d 阶"
+    },
+    {
+      "name": "wiki_results",
+      "value": "匹配结果 · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "筛选怪物"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "副属性"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "切换到%s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "数据来源 · Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "立绘"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "左右滑动查看其他角色"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "故事"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "收起技能数值"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "展开技能数值"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "神之眼"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "语音"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "武器类型"
+    }
+  ]
+}

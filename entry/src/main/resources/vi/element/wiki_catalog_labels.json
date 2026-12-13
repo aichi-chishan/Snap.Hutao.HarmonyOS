@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Quay lại danh sách"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Ẩn chỉ số cơ bản"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Hiện chỉ số cơ bản"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Sinh nhật"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Cung"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Danh thiếp của %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Pháp Khí"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Trọng Kiếm"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Nghề nghiệp"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "CV tiếng Trung"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "CV tiếng Anh"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "CV tiếng Nhật"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "CV tiếng Hàn"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Không thể đọc dữ liệu thư viện trên thiết bị"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Vật phẩm rơi"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Không mở được hướng dẫn"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Chỉ số cơ bản tùy theo nguyên tố và hiện chưa có dữ liệu cho nhân vật này."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Không tìm thấy mục này. Hãy chọn mục khác hoặc cập nhật dữ liệu trò chơi."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Không tìm thấy nhân vật"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Không tìm thấy quái vật"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Chưa có hình"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Không tìm thấy vũ khí"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Kiếm Đơn"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Vũ Khí Cán Dài"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Tinh luyện"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Tinh luyện %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Kết quả · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Lọc quái vật"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Thuộc tính phụ"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Chuyển sang %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Dữ liệu từ Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Hình nhân vật"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Vuốt để xem nhân vật khác"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Câu chuyện"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Ẩn thông số kỹ năng"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Hiện thông số kỹ năng"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Thần chi nhãn"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Lồng tiếng"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Loại vũ khí"
+    }
+  ]
+}

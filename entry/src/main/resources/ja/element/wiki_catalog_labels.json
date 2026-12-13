@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "一覧に戻る"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "基礎ステータスを折りたたむ"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "基礎ステータスを展開"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "誕生日"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "弓"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "%s の名刺"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "法器"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "両手剣"
+    },
+    {
+      "name": "wiki_country",
+      "value": "所属"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "中国語CV"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "英語CV"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "日本語CV"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "韓国語CV"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "図鑑のデータを読み込めません"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "ドロップ"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "攻略を開けません"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "基礎ステータスは元素によって異なり、このキャラクターのデータはありません。"
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "該当データがありません。一覧から選択するか、ゲームデータを更新してください。"
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "該当するキャラクターはありません"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "該当する魔物はありません"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "画像なし"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "該当する武器はありません"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "片手剣"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "長柄武器"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "精錬"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "精錬ランク %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "検索結果 · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "モンスターフィルター"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "サブ効果"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "%s に切り替え"
+    },
+    {
+      "name": "wiki_source",
+      "value": "データ提供元 · Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "立ち絵"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "左右にスワイプして切り替え"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "ストーリー"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "天賦数値を折りたたむ"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "天賦数値を展開"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "神の目"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "ボイス"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "武器タイプ"
+    }
+  ]
+}

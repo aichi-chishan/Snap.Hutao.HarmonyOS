@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Zurück zur Liste"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Grundwerte ausblenden"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Grundwerte anzeigen"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "Geburtstag"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Bogen"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Namenskarte von %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Katalysator"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Zweihänder"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Zugehörigkeit"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "Chinesische Synchronsprecher"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "Englische Synchronsprecher"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "Japanische Synchronsprecher"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "Koreanische Synchronsprecher"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Lokale Archivdaten nicht verfügbar"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Beute"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Anleitung nicht verfügbar"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Die Grundwerte hängen vom Element ab und sind für diese Figur nicht verfügbar."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Eintrag lokal nicht verfügbar. Anderen wählen oder Spieldaten aktualisieren."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Keine passenden Figuren"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Keine passenden Gegner"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Kein Bild verfügbar"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Keine passenden Waffen"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Einhänder"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Stangenwaffe"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Verfeinerung"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Verfeinerung %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Treffer · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Monster filtern"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Sekundärwert"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Zu %s wechseln"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Daten aus Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Figurenbild"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Wischen für weitere Figuren"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "Geschichten"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Fähigkeitswerte ausblenden"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Fähigkeitswerte anzeigen"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Vision"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Sprachausgabe"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Waffentyp"
+    }
+  ]
+}

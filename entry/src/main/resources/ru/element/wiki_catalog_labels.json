@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "wiki_back_to_list",
+      "value": "Назад к списку"
+    },
+    {
+      "name": "wiki_base_collapse",
+      "value": "Скрыть базовые характеристики"
+    },
+    {
+      "name": "wiki_base_expand",
+      "value": "Показать базовые характеристики"
+    },
+    {
+      "name": "wiki_birthday",
+      "value": "День рождения"
+    },
+    {
+      "name": "wiki_bow",
+      "value": "Лук"
+    },
+    {
+      "name": "wiki_card_for",
+      "value": "Именная карта — %s"
+    },
+    {
+      "name": "wiki_catalyst",
+      "value": "Катализатор"
+    },
+    {
+      "name": "wiki_claymore",
+      "value": "Двуручный меч"
+    },
+    {
+      "name": "wiki_country",
+      "value": "Принадлежность"
+    },
+    {
+      "name": "wiki_cv_chinese",
+      "value": "Китайская озвучка"
+    },
+    {
+      "name": "wiki_cv_english",
+      "value": "Английская озвучка"
+    },
+    {
+      "name": "wiki_cv_japanese",
+      "value": "Японская озвучка"
+    },
+    {
+      "name": "wiki_cv_korean",
+      "value": "Корейская озвучка"
+    },
+    {
+      "name": "wiki_data_error",
+      "value": "Не удалось прочитать местные данные"
+    },
+    {
+      "name": "wiki_drops",
+      "value": "Добыча"
+    },
+    {
+      "name": "wiki_guide_error",
+      "value": "Не удалось открыть гайд"
+    },
+    {
+      "name": "wiki_missing_base",
+      "value": "Базовые характеристики зависят от элемента и недоступны для этого персонажа."
+    },
+    {
+      "name": "wiki_missing_item",
+      "value": "Запись не найдена. Выберите другую или обновите данные игры."
+    },
+    {
+      "name": "wiki_no_avatar",
+      "value": "Персонажи не найдены"
+    },
+    {
+      "name": "wiki_no_monster",
+      "value": "Монстры не найдены"
+    },
+    {
+      "name": "wiki_no_splash",
+      "value": "Нет иллюстрации"
+    },
+    {
+      "name": "wiki_no_weapon",
+      "value": "Оружие не найдено"
+    },
+    {
+      "name": "wiki_one_hand",
+      "value": "Одноручный меч"
+    },
+    {
+      "name": "wiki_pole",
+      "value": "Древковое оружие"
+    },
+    {
+      "name": "wiki_refinement",
+      "value": "Пробуждение"
+    },
+    {
+      "name": "wiki_refinement_rank",
+      "value": "Пробуждение %d"
+    },
+    {
+      "name": "wiki_results",
+      "value": "Результаты · %d"
+    },
+    {
+      "name": "wiki_search_monster",
+      "value": "Фильтр монстров"
+    },
+    {
+      "name": "wiki_secondary",
+      "value": "Доп. характеристика"
+    },
+    {
+      "name": "wiki_select_costume",
+      "value": "Сменить на %s"
+    },
+    {
+      "name": "wiki_source",
+      "value": "Источник · Snap.Metadata"
+    },
+    {
+      "name": "wiki_splash",
+      "value": "Иллюстрация"
+    },
+    {
+      "name": "wiki_splash_swipe",
+      "value": "Листайте, чтобы сменить персонажа"
+    },
+    {
+      "name": "wiki_stories",
+      "value": "История"
+    },
+    {
+      "name": "wiki_values_collapse",
+      "value": "Скрыть значения навыков"
+    },
+    {
+      "name": "wiki_values_expand",
+      "value": "Показать значения навыков"
+    },
+    {
+      "name": "wiki_vision",
+      "value": "Видение"
+    },
+    {
+      "name": "wiki_voice",
+      "value": "Озвучка"
+    },
+    {
+      "name": "wiki_weapon_type",
+      "value": "Тип оружия"
+    }
+  ]
+}
