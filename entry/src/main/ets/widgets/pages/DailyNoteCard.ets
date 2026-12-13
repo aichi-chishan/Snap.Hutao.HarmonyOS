@@ -377,7 +377,7 @@ struct DailyNoteCard {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         } else {
-          Text(`洞天 ${this.homeCoinText}`)
+          Text(this.homeCoinText && this.homeCoinText !== '--' ? this.homeCoinText : '洞天宝钱 --')
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
             .layoutWeight(1)

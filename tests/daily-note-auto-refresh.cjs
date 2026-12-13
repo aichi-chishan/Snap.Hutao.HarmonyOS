@@ -108,6 +108,7 @@ function fixture() {
       getAutoRefreshEnabled() { assert.ok(state.ready); return state.enabled; },
       getRefreshIntervalMinutes() { assert.ok(state.ready); return state.intervalMinutes; },
       getCurrentUid: () => state.uid,
+      getCurrentUserId: () => state.userId,
       getBackupJournal: () => state.backupJournal,
       getTrackedUids: id => [...(tracked.get(id) ?? [])],
       setTrackedUids(id, uids) { calls.trackingWrites.push({ id, uids }); tracked.set(id, [...uids]); },
@@ -117,6 +118,8 @@ function fixture() {
       getAllUsers: async () => [...users.values()].map(user => user.clone()),
       getUserById: async id => users.get(id)?.clone(),
       getSelectedUserId: async () => state.userId,
+      getCardRoles: async ids => [...new Set(ids)].flatMap(id => users.get(id)?.isOversea ? [] :
+        (users.get(id)?.roles ?? []).map(role => ({ ...role, userId: id, isDefault: role.gameUid === state.uid }))),
       getDefaultRole: async id => users.get(id)?.roles.find(role => role.gameUid === state.uid),
     } },
     'data/repo/BackgroundTaskRepo': { BackgroundTaskRepo: { init: async () => {}, get: async () => ({ epoch: 1 }) } },
@@ -167,6 +170,8 @@ function fixture() {
       sync: async (owner, uid) => { calls.reminders.push(key(owner, uid)); },
     } },
     'data/local/FormSnapshot': { FormSnapshot: {
+      MAX_ENTRIES: 6,
+      remove: (userId,uid) => {snapshotEntries = snapshotEntries.filter(entry => entry.userId !== userId || entry.uid !== uid);},
       empty: () => ({}),
       owner: () => ({ ...snapshot }),
       load: () => ({ ...snapshotData }),

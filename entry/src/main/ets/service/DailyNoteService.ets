@@ -18,7 +18,7 @@ import { ApiResponse } from '../model/ApiResponse';
 import { DailyNoteWebhookClient } from '../data/network/DailyNoteWebhookClient';
 import { DailyNoteRepo, DailyNoteRecord } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
-import { FormSnapshot, FormSnapshotEntry, FormSnapshotOwner } from '../data/local/FormSnapshot';
+import { FormSnapshot, FormSnapshotEntry } from '../data/local/FormSnapshot';
 import { DailyNote } from '../model/DailyNote';
 import { RiskVerifier } from '../data/network/RiskVerifier';
 import { RegionUtil, RetCodes } from '../common/Constants';
@@ -113,6 +113,16 @@ class ForegroundNotePresentationGuard implements BackgroundTaskGuard {
     return UserService.getInstance().sessionRevision() === this.revision &&
       !UserService.getInstance().isSessionTransitionPending() && UserService.getInstance().getCurrentUser() === this.user &&
       PreferencesStore.getCurrentUid() === this.uid && PreferencesStore.getBackupJournal().length === 0;
+  }
+}
+
+class DailyNoteCardTarget {
+  readonly formId: string;
+  readonly dimension: number;
+
+  constructor(formId: string, dimension: number) {
+    this.formId = formId;
+    this.dimension = dimension;
   }
 }
 
@@ -422,10 +432,9 @@ export class DailyNoteService {
       const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
       if (!await guard.isActive()) { return; }
       FormSnapshot.save(`${note.currentResin}`, `${note.maxResin}`, expText, daily, homeCoin, nickname,
-        note.refreshTime, resinRecovery, userId, uid, epoch);
+        note.refreshTime, resinRecovery, userId, uid, epoch, '', PreferencesStore.getCurrentUserId(), PreferencesStore.getCurrentUid());
       if (!await guard.isActive()) {
-        const owner: FormSnapshotOwner = FormSnapshot.owner();
-        if (owner.userId === userId && owner.uid === uid && owner.epoch === epoch) { FormSnapshot.clear(); }
+        FormSnapshot.remove(userId, uid, epoch, note.refreshTime);
         return;
       }
       await this.pushAllCards(guard);
@@ -441,80 +450,112 @@ export class DailyNoteService {
     await this.pushAllCards(undefined, true);
   }
 
+  async removeCardEntry(userId: number, uid: string): Promise<boolean> {
+    if (PreferencesStore.getTrackedUids(userId).includes(uid)) { return false; }
+    try {
+      FormSnapshot.remove(userId, uid);
+      await this.pushAllCards(undefined, true);
+      return true;
+    } catch (_) { return false; }
+  }
+
   /**
    * 组装桌面卡片推送数据（多账号）：逐条校验归属后输出——
    * 顶层主字段 = 当前账号条目（旧键契约不变）；其余条目以 entry{N}_ 前缀平铺键输出（N=1..5，2*4 宽卡多行渲染）。
-   * 校验口径：epoch 与当前调度一致；当前账号条目必须与选中用户+默认角色一致；
-   * 其余条目必须是该账号已追踪的国服角色（owns + tracked）。
+   * 主条目必须匹配选中账号及默认角色。其他槽位只接受所属账号已追踪的国服角色。
    */
   async cardDataForCurrentOwner(): Promise<Record<string, string>> {
-    const empty: Record<string, string> = FormSnapshot.empty();
+    const data: Record<string, string> = FormSnapshot.empty();
     try {
-      if (UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0) { return empty; }
+      if (UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0) { return data; }
+      const entries: FormSnapshotEntry[] = FormSnapshot.entries();
+      if (entries.length === 0) { return data; }
       const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
       const selectedUserId: number = await UserRepo.getSelectedUserId();
-      const entries: FormSnapshotEntry[] = FormSnapshot.entries();
-      const valid: FormSnapshotEntry[] = [];
-      for (const entry of entries) {
-        if (entry.userId <= 0 || entry.uid.length === 0 || entry.epoch !== epoch) { continue; }
-        const user: User | undefined = await UserRepo.getUserById(entry.userId);
-        if (user === undefined) { continue; }
-        if (entry.userId === selectedUserId) {
-          const role: UserGameRole | undefined = await UserRepo.getDefaultRole(entry.userId);
-          if (role === undefined || role.gameUid !== entry.uid ||
-            !BackgroundTaskPolicy.owns(user, entry.uid, role.region)) { continue; }
-        } else {
-          const region: string = RegionUtil.regionOfUid(entry.uid);
-          if (!BackgroundTaskPolicy.owns(user, entry.uid, region) ||
-            !PreferencesStore.getTrackedUids(entry.userId).includes(entry.uid)) { continue; }
-        }
-        valid.push(entry);
-      }
-      if (valid.length === 0) { return empty; }
+      const selectedUid: string = PreferencesStore.getCurrentUid();
+      if (selectedUserId <= 0 || !RegionUtil.isCnUid(selectedUid)) { return data; }
+      const users: number[] = entries.filter((entry: FormSnapshotEntry): boolean => entry.epoch === epoch)
+        .map((entry: FormSnapshotEntry): number => entry.userId);
+      if (users.length === 0) { return data; }
+      users.push(selectedUserId);
+      const roles: UserGameRole[] = await UserRepo.getCardRoles(users);
+      if (!roles.some((role: UserGameRole): boolean => role.userId === selectedUserId && role.gameUid === selectedUid &&
+        role.isDefault && role.region === RegionUtil.regionOfUid(selectedUid))) { return data; }
       const picture: string = await DailyCardBackgroundService.current();
-      // 发布期复核：校验期间若会话/选中已切换或文件被改写，按新文件重新判定主条目归属
-      if (UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0 ||
-        await UserRepo.getSelectedUserId() !== selectedUserId ||
-        (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch !== epoch) { return empty; }
-      const refreshed: FormSnapshotEntry[] = FormSnapshot.entries();
-      const selected: FormSnapshotEntry[] = refreshed.filter((e: FormSnapshotEntry): boolean =>
-        valid.some((r: FormSnapshotEntry): boolean => r.userId === e.userId && r.uid === e.uid && r.epoch === e.epoch));
-      if (selected.length === 0) { return empty; }
-      const current: FormSnapshotEntry = selected.find((e: FormSnapshotEntry): boolean => e.userId === selectedUserId) ?? selected[0];
-      const data: Record<string, string> = current.toRecord();
-      data['nameCardPic'] = picture;
-      const others: FormSnapshotEntry[] = selected.filter((e: FormSnapshotEntry): boolean => e !== current);
+      if (await UserRepo.getSelectedUserId() !== selectedUserId ||
+        (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch !== epoch ||
+        UserService.getInstance().isSessionTransitionPending() || PreferencesStore.getBackupJournal().length > 0 ||
+        PreferencesStore.getCurrentUserId() !== selectedUserId || PreferencesStore.getCurrentUid() !== selectedUid) { return data; }
+
+      // No awaits from the final ownership check through projection. Do not promote a different account into slot 0.
+      const tracked: Map<number, string[]> = new Map<number, string[]>();
       let slot: number = 1;
-      for (const extra of others) {
-        const record: Record<string, string> = extra.toRecord();
-        for (const key of Object.keys(record)) {
-          // 全卡只一张背景（跟随主条目）：其余条目不输出背景键
-          if (key === 'nameCardPic') { continue; }
-          data[`entry${slot}_${key}`] = record[key];
+      let primary: boolean = false;
+      for (const entry of FormSnapshot.entries()) {
+        if (entry.epoch !== epoch || !RegionUtil.isCnUid(entry.uid)) { continue; }
+        const role: UserGameRole | undefined = roles.find((r: UserGameRole): boolean =>
+          r.userId === entry.userId && r.gameUid === entry.uid && r.region === RegionUtil.regionOfUid(entry.uid));
+        if (role === undefined) { continue; }
+        const current: boolean = entry.userId === selectedUserId && entry.uid === selectedUid && role.isDefault;
+        if (!current) {
+          if (slot >= FormSnapshot.MAX_ENTRIES) { continue; }
+          if (!tracked.has(entry.userId)) { tracked.set(entry.userId, PreferencesStore.getTrackedUids(entry.userId)); }
+          if (!tracked.get(entry.userId)?.includes(entry.uid)) { continue; }
         }
-        slot++;
-        if (slot > 5) { break; }
+        const record: Record<string, string> = entry.toRecord();
+        if (role.nickname) { record['nickname'] = role.nickname; }
+        for (const key of Object.keys(record)) {
+          if (key === 'nameCardPic' || key === 'tipText') { continue; }
+          data[current ? key : `entry${slot}_${key}`] = record[key];
+        }
+        if (current) { primary = true; } else { slot++; }
       }
-      data['entryCount'] = `${Math.min(selected.length, 6)}`;
+      if (primary || slot > 1) {
+        data['entryCount'] = String(slot);
+        data['nameCardPic'] = picture;
+      }
       return data;
-    } catch (e) { return empty; }
+    } catch (_) { return FormSnapshot.empty(); }
   }
 
   /** Recheck after platform await so an in-flight old update is corrected after logout/reset.
    *  formDimension 为该卡片实例的尺寸枚举（'2'=2*2 / '3'=2*4）：有值才注入键（旧调用/宿主桩不带维度时不加键）。 */
   async publishCard(formId: string, tip: string = '', guard?: BackgroundTaskGuard, formDimension: number = 0): Promise<void> {
+    if (formId.length === 0) { return; }
+    await this.publishBatch([new DailyNoteCardTarget(formId, formDimension)], tip, guard);
+  }
+
+  private async updateTargets(targets: DailyNoteCardTarget[], data: Record<string, string>): Promise<boolean> {
+    const writes: Promise<boolean>[] = targets.map(async (target: DailyNoteCardTarget): Promise<boolean> => {
+      try {
+        const payload: Record<string, string> = {};
+        for (const key of Object.keys(data)) {
+          // Compact cards display only the selected role. Do not send hidden secondary values.
+          payload[key] = target.dimension === 2 && key.startsWith('entry') && key !== 'entryCount' ? '' : data[key];
+        }
+        if (target.dimension === 2 && data['entryCount'] !== '0') { payload['entryCount'] = '1'; }
+        if (target.dimension > 0) { payload['formDimension'] = String(target.dimension); }
+        await formProvider.updateForm(target.formId, formBindingData.createFormBindingData(payload));
+        return true;
+      } catch (_) { return false; }
+    });
+    return (await Promise.all(writes)).every((ok: boolean): boolean => ok);
+  }
+
+  /** One validated projection per batch, with one fresh projection after all platform writes settle. */
+  private async publishBatch(targets: DailyNoteCardTarget[], tip: string, guard?: BackgroundTaskGuard): Promise<void> {
+    if (targets.length === 0) { return; }
     if (guard !== undefined && !await guard.isActive()) { return; }
     const data: Record<string, string> = await this.cardDataForCurrentOwner();
     if (guard !== undefined && !await guard.isActive()) { return; }
     data['tipText'] = tip;
-    if (formDimension > 0) { data['formDimension'] = `${formDimension}`; }
-    await formProvider.updateForm(formId, formBindingData.createFormBindingData(data));
+    let ok: boolean = await this.updateTargets(targets, data);
     const latest: Record<string, string> = await this.cardDataForCurrentOwner();
     latest['tipText'] = guard !== undefined && !await guard.isActive() ? '' : tip;
-    if (formDimension > 0) { latest['formDimension'] = `${formDimension}`; }
     if (JSON.stringify(latest) !== JSON.stringify(data)) {
-      await formProvider.updateForm(formId, formBindingData.createFormBindingData(latest));
+      ok = await this.updateTargets(targets, latest) && ok;
     }
+    if (!ok) { throw new Error('部分桌面卡片未更新'); }
   }
 
   /** 背景独立于便笺快照，设置后只重发本地数据，不刷新账号或触发网络。 */
@@ -529,14 +570,11 @@ export class DailyNoteService {
   private async pushAllCards(guard?: BackgroundTaskGuard, strict: boolean = false): Promise<void> {
     try {
       const forms: Array<formInfo.RunningFormInfo> = await formProvider.getPublishedRunningFormInfos();
-      let failed: boolean = false;
+      const targets: DailyNoteCardTarget[] = [];
       for (const form of forms) {
-        if (guard !== undefined && !await guard.isActive()) { return; }
-        if (form.formId.length === 0) { continue; }
-        try { await this.publishCard(form.formId, '', guard, form.dimension); }
-        catch (_) { failed = true; }
+        if (form.formId.length > 0) { targets.push(new DailyNoteCardTarget(form.formId, form.dimension)); }
       }
-      if (failed) { throw new Error('部分桌面卡片未更新'); }
+      await this.publishBatch(targets, '', guard);
     } catch (e) {
       if (strict) { throw new Error('桌面卡片清理未完成，请重试'); }
       Logger.warn(TAG, 'card update unavailable');

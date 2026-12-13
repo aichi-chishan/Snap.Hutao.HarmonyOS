@@ -24,6 +24,8 @@ export class FormSnapshotEntry {
   dailyText: string = '刷新后展示';
   homeCoinText: string = '--';
   refreshText: string = '--';
+  /** Local write identity. Never exposed to a form. */
+  refreshMs: number = 0;
   resinRecoveryText: string = '--';
   tipText: string = '';
   /** 卡面背景名片图（NameCardPic 文件名去扩展名）；空串走纯色卡面（对齐上游 TileBackground） */
@@ -55,7 +57,7 @@ export class FormSnapshot {
   static save(resin: string, maxResin: string, expeditionText: string,
     dailyText: string, homeCoinText: string, nickname: string, refreshMs: number,
     resinRecoveryText: string, userId: number = 0, uid: string = '', epoch: number = -1,
-    nameCardPic: string = ''): void {
+    nameCardPic: string = '', primaryUserId: number = 0, primaryUid: string = ''): void {
     const entry: FormSnapshotEntry = new FormSnapshotEntry();
     entry.nickname = nickname;
     entry.resin = resin;
@@ -64,22 +66,27 @@ export class FormSnapshot {
     entry.dailyText = dailyText;
     entry.homeCoinText = homeCoinText;
     entry.refreshText = FormSnapshot.formatTime(refreshMs);
+    entry.refreshMs = refreshMs;
     entry.resinRecoveryText = resinRecoveryText;
     entry.tipText = '';
     entry.nameCardPic = nameCardPic;
     entry.userId = userId;
     entry.uid = uid;
     entry.epoch = epoch;
-    FormSnapshot.upsert(entry);
+    FormSnapshot.upsert(entry, primaryUserId, primaryUid);
   }
 
   /** 按 userId+uid 键 upsert 并写回多条目文件；同键刷新置顶，其余保持既有顺序 */
-  static upsert(entry: FormSnapshotEntry): void {
+  static upsert(entry: FormSnapshotEntry, primaryUserId: number = 0, primaryUid: string = ''): void {
     const entries: FormSnapshotEntry[] = FormSnapshot.entries().filter((e: FormSnapshotEntry): boolean =>
       !(e.userId === entry.userId && e.uid === entry.uid && entry.userId > 0 && entry.uid.length > 0));
     entries.unshift(entry);
+    // Retain the selected role when more than six tracked roles refresh in the same round.
+    const primary: number = entries.findIndex((row: FormSnapshotEntry): boolean => row.userId === primaryUserId &&
+      row.uid === primaryUid && row.epoch === entry.epoch);
+    if (primary > 0) { entries.unshift(entries.splice(primary, 1)[0]); }
     while (entries.length > FormSnapshot.MAX_ENTRIES) { entries.pop(); }
-    FormSnapshot.write(FormSnapshot.persistRecord(entries, entry));
+    FormSnapshot.write(FormSnapshot.persistRecord(entries, entries[0]));
   }
 
   /** 旧单条目顶层字段（_ownerId/_uid）兼容读出 */
@@ -99,6 +106,7 @@ export class FormSnapshot {
     entry.dailyText = String(data['dailyText'] ?? '刷新后展示');
     entry.homeCoinText = String(data['homeCoinText'] ?? '--');
     entry.refreshText = String(data['refreshText'] ?? '--');
+    entry.refreshMs = Number(data['_refreshMs'] ?? 0);
     entry.resinRecoveryText = String(data['resinRecoveryText'] ?? '--');
     entry.tipText = String(data['tipText'] ?? '');
     entry.nameCardPic = String(data['nameCardPic'] ?? '');
@@ -119,6 +127,7 @@ export class FormSnapshot {
       row['dailyText'] = e.dailyText;
       row['homeCoinText'] = e.homeCoinText;
       row['refreshText'] = e.refreshText;
+      row['_refreshMs'] = e.refreshMs;
       row['resinRecoveryText'] = e.resinRecoveryText;
       row['tipText'] = e.tipText;
       row['nameCardPic'] = e.nameCardPic;
@@ -150,8 +159,14 @@ export class FormSnapshot {
     const defaults: Record<string, string> = {
       'nickname': '--', 'resin': '--', 'maxResin': '--', 'expeditionText': '暂无数据',
       'dailyText': '刷新后展示', 'homeCoinText': '--', 'refreshText': '--', 'resinRecoveryText': '--', 'tipText': tip,
-      'nameCardPic': '',
+      'nameCardPic': '', 'entryCount': '0',
     };
+    // The launcher may merge form updates. Explicitly erase every field from previously visible slots.
+    const fields: string[] = ['nickname', 'resin', 'maxResin', 'expeditionText', 'dailyText',
+      'homeCoinText', 'refreshText', 'resinRecoveryText'];
+    for (let slot: number = 1; slot < FormSnapshot.MAX_ENTRIES; slot++) {
+      for (const field of fields) { defaults[`entry${slot}_${field}`] = ''; }
+    }
     return defaults;
   }
 
@@ -164,9 +179,11 @@ export class FormSnapshot {
     if (Array.isArray(raw)) {
       const out: FormSnapshotEntry[] = [];
       for (const row of raw as Object[]) {
+        if (out.length >= FormSnapshot.MAX_ENTRIES) { break; }
         if (row === null || typeof row !== 'object') { continue; }
         const entry: FormSnapshotEntry | undefined = FormSnapshot.legacyEntry(row as Record<string, Object>);
-        if (entry !== undefined) { out.push(entry); }
+        if (entry !== undefined && !out.some((e: FormSnapshotEntry): boolean =>
+          e.userId === entry.userId && e.uid === entry.uid)) { out.push(entry); }
       }
       return out;
     }
@@ -175,10 +192,11 @@ export class FormSnapshot {
   }
 
   /** 按键删除条目（账号删除/取消追踪时调用）；无变化时不写文件 */
-  static remove(userId: number, uid: string): void {
+  static remove(userId: number, uid: string, epoch: number = -1, refreshMs: number = -1): void {
     const entries: FormSnapshotEntry[] = FormSnapshot.entries();
     const kept: FormSnapshotEntry[] = entries.filter((e: FormSnapshotEntry): boolean =>
-      !(e.userId === userId && e.uid === uid));
+      !(e.userId === userId && e.uid === uid && (epoch < 0 || e.epoch === epoch) &&
+        (refreshMs < 0 || e.refreshMs === refreshMs)));
     if (kept.length === entries.length) { return; }
     if (kept.length === 0) {
       FormSnapshot.write(FormSnapshot.empty());

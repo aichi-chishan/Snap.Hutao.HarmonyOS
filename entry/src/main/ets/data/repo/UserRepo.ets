@@ -164,6 +164,30 @@ export class UserRepo {
 
   // ================= 角色 CRUD =================
 
+  /** Display-only form projection. Do not load cookies, decrypt credentials or open a game session. */
+  static async getCardRoles(userIds: number[]): Promise<UserGameRole[]> {
+    const ids: number[] = Array.from(new Set<number>(userIds.filter((id: number): boolean =>
+      Number.isSafeInteger(id) && id > 0)));
+    if (ids.length === 0) { return []; }
+    const parameters: string = ids.map((_id: number): string => '?').join(',');
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(
+      "SELECT r.user_id, r.game_uid, r.region, COALESCE(r.nickname, '') AS nickname, r.is_default FROM user_game_roles r " +
+      `JOIN user_accounts u ON r.user_id = u.id WHERE u.is_oversea = 0 AND r.user_id IN (${parameters})`, ids);
+    const roles: UserGameRole[] = [];
+    try {
+      while (rs.goToNextRow()) {
+        const role: UserGameRole = new UserGameRole();
+        role.userId = rs.getLong(rs.getColumnIndex('user_id'));
+        role.gameUid = rs.getString(rs.getColumnIndex('game_uid'));
+        role.region = rs.getString(rs.getColumnIndex('region'));
+        role.nickname = rs.getString(rs.getColumnIndex('nickname'));
+        role.isDefault = rs.getLong(rs.getColumnIndex('is_default')) === 1;
+        roles.push(role);
+      }
+    } finally { rs.close(); }
+    return roles;
+  }
+
   static async upsertRoles(userId: number, roles: UserGameRole[]): Promise<void> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('user_game_roles');
     pred.equalTo('user_id', userId);

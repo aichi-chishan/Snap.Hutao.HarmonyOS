@@ -153,18 +153,20 @@ export class DailyNoteViewModel {
       this.message = '当前账号或角色已切换';
       return false;
     }
-    uids.push(uid);
-    PreferencesStore.setTrackedUids(user.id, uids);
+    // A different tracked role can be removed while this refresh is in flight.
+    const latest: string[] = PreferencesStore.getTrackedUids(user.id);
+    if (!latest.includes(uid)) { PreferencesStore.setTrackedUids(user.id, latest.concat([uid])); }
     DailyNoteViewModel.notifyHome();
     await this.loadTracked();
     return true;
   }
 
   /** 移除追踪 */
-  async untrack(userId: number, uid: string): Promise<void> {
+  async untrack(userId: number, uid: string): Promise<boolean> {
     const uids: string[] = PreferencesStore.getTrackedUids(userId);
     const next: string[] = uids.filter((v: string): boolean => v !== uid);
     PreferencesStore.setTrackedUids(userId, next);
+    const publication: Promise<boolean> = DailyNoteService.getInstance().removeCardEntry(userId, uid);
     DailyNoteViewModel.notifyHome();
     await this.loadTracked();
     try {
@@ -172,6 +174,7 @@ export class DailyNoteViewModel {
     } catch (e) {
       AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, (e as Error).message);
     }
+    return publication;
   }
 
   /** 刷新追踪列表（顺序联网拉取全部被追踪 UID） */

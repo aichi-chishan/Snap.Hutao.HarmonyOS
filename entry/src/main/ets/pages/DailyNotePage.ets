@@ -574,9 +574,9 @@ export struct DailyNotePage {
   }
 
   private onCardRemove(entry: NoteCardEntry): void {
-    this.vm.untrack(entry.userId, entry.uid).then(() => {
-      this.toast('已移除追踪');
-    });
+    this.vm.untrack(entry.userId, entry.uid).then((published: boolean): void => {
+      this.toast(published ? '已移除追踪' : '已移除追踪，请手动刷新桌面卡片');
+    }).catch((): void => { this.toast('移除追踪失败，请重试'); });
   }
 
   private onCardNotify(entry: NoteCardEntry): void {

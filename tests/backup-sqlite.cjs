@@ -26,11 +26,11 @@ function harness() {
   const state = { writes:0, begins:0, commits:0, rollbacks:0, resultSets:0, closedSets:0, vaultWrites:0, preferenceWrites:0, journalWrites:0,
     failSql:'', failInsert:'', failDelete:'', failVersion:0, failCommit:false,
     failPrefs:false, failVault:false, journal:'', prefs:{'theme.mode':'dark'}, vault:{}, reloads:0, storage:new Map(), tablesWritten:new Set() };
-  function resultSet(sql) {
-    const stmt = db.prepare(sql), rows = stmt.all(), names = stmt.columns().map(column => column.name);
+  function resultSet(sql, parameters=[]) {
+    const stmt = db.prepare(sql), rows = stmt.all(...parameters), names = stmt.columns().map(column => column.name);
     let index = -1, closed = false;
     state.resultSets++;
-    return { columnNames:names, goToNextRow:()=>++index < rows.length,
+    return { columnNames:names, getColumnIndex:key=>names.indexOf(key), goToNextRow:()=>++index < rows.length,
       goToFirstRow:()=>{ index=0; return rows.length>0; },
       getValue:i=>rows[index][names[i]], getLong:i=>Number(rows[index][names[i]]),
       getString:i=>String(rows[index][names[i]]),
@@ -44,7 +44,7 @@ function harness() {
     beginTransaction() { state.begins++; db.exec('BEGIN'); },
     commit() { if(state.failCommit)throw Error('injected commit failure'); db.exec('COMMIT'); state.commits++; },
     rollBack() { db.exec('ROLLBACK'); state.rollbacks++; },
-    async querySql(sql) { return resultSet(sql); },
+    async querySql(sql, parameters) { return resultSet(sql,parameters); },
     async createTransaction() {
       store.beginTransaction();
       return { querySql:async sql=>resultSet(sql),
@@ -123,9 +123,27 @@ function harness() {
   const backpack=()=>({archives:rows('backpack_archives'),items:rows('backpack_items')});
   const all=()=>Object.fromEntries(validator.TABLES.concat('backup_recovery').map(name=>[name,rows(name)]));
   const close=()=>{ assert.equal(state.resultSets,state.closedSets,'every result set must close'); db.close(); };
-  return {db,state,store,helper,service,validator,converter,init,seed,rows,backpack,all,close};
+  return {db,state,store,helper,service,validator,converter,init,seed,rows,backpack,all,close,load};
 }
 const table=(snapshot,name)=>snapshot.tables.find(value=>value.name===name);
+
+test('form role projection uses one parameterized SQLite query and excludes unrelated, orphan and overseas roles',async()=>{
+  const h=harness();await h.init();h.seed();
+  try{
+    const repo=h.load('data/repo/UserRepo').UserRepo;
+    h.db.exec(`INSERT INTO user_accounts(id,is_oversea) VALUES(2,0),(3,1),(4,0);
+      INSERT INTO user_game_roles(user_id,game_uid,region,nickname,is_default) VALUES
+        (1,'500000001','cn_qd01','second',0),(2,'100000001','cn_gf01','other owner',1),
+        (3,'100000003','cn_gf01','foreign account',1),(4,'100000004','cn_gf01','not requested',1),
+        (5,'100000005','cn_gf01','missing account',1);`);
+    const before=h.state.resultSets;
+    assert.equal((await repo.getCardRoles([0,-1,NaN,1.5])).length,0);assert.equal(h.state.resultSets,before);
+    const roles=await repo.getCardRoles([1,1,2,3,5]);
+    assert.equal(h.state.resultSets,before+1);
+    assert.deepEqual(Array.from(roles,r=>[r.userId,r.gameUid,r.region,r.nickname,r.isDefault]).sort(),[
+      [1,'100000001','cn_gf01','',true],[1,'500000001','cn_qd01','second',false],[2,'100000001','cn_gf01','other owner',true]]);
+  }finally{h.close();}
+});
 
 function strictModelTypes() {
   const virtualRoot='/backup-model-types', files=new Map();

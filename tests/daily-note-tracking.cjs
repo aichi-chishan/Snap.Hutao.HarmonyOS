@@ -18,6 +18,9 @@ function harness() {
   };
   const daily = {
     isTimerRunning: () => false,
+    removeCardEntry: async (userId, uid) => {
+      assert.ok(!state.tracked.includes(uid));state.removed = [userId,uid];return true;
+    },
     trackedEntries: async () => state.tracked.map(uid => ({ userId: 1, uid, nickname: 'fixture',
       region: 'cn_gf01', level: 60, record: state.record })),
     refresh: async () => {
@@ -61,9 +64,20 @@ test('adding fetches data before tracking and removing hides even a cached curre
   assert.equal(model.buildCardEntries().length, 1);
   assert.equal(await model.trackCurrent(), false);
   assert.equal(state.events.filter(x => x === 'fetch').length, 1);
-  await model.untrack(1, state.uid);
+  assert.equal(await model.untrack(1, state.uid),true);
+  assert.deepEqual(state.removed,[1,state.uid]);
   assert.ok(model.note, 'cache remains available for later tracking');
   assert.equal(model.buildCardEntries().length, 0);
+});
+
+test('an outstanding add cannot restore a second role removed while its request was pending', async () => {
+  const {state,model}=harness();state.tracked=['100000002'];
+  await model.load(state.uid);let release;
+  state.wait=new Promise(resolve=>{release=resolve});
+  const pending=model.trackCurrent();
+  while(!state.events.includes('fetch'))await new Promise(resolve=>setImmediate(resolve));
+  await model.untrack(1,'100000002');release();
+  assert.equal(await pending,true);assert.deepEqual(state.tracked,[state.uid]);
 });
 
 test('launch hint belongs to the pressed tracked card even across accounts and expires with the viewer or tracking', async () => {

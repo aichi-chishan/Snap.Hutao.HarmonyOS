@@ -56,6 +56,8 @@ const repos = { UserRepo: {
   getCurrentUser: async () => users.get(selected), getUserById: async id => users.get(id),
   getAllUsers: async () => [...users.values()],
   getSelectedUserId: async () => selected,
+  getCardRoles: async ids => [...new Set(ids)].flatMap(id => users.get(id)?.isOversea ? [] :
+    (users.get(id)?.roles ?? []).map(role => ({ ...role, userId:id, isDefault:role.gameUid===selectedUid }))),
   getDefaultRole: async id => users.get(id)?.roles.find(role => role.gameUid === selectedUid),
 } };
 const scheduler = {
@@ -474,6 +476,52 @@ async function setup(kind = K.SIGN_IN) {
   kit.formProvider.getPublishedRunningFormInfos = running;
   kit.formProvider.updateForm = publish;
   const owner = Snapshot.owner(); assert.equal(owner.userId, 1); assert.equal(owner.uid, selectedUid);
+  {
+    const daily=DailyNoteService.getInstance(),oldText=snapshotText;
+    const secondary='100000009';
+    const write=(id,uid,nickname,resin,stamp=1000)=>Snapshot.save(String(resin),'200','exp','daily','coin',
+      nickname,stamp,'time',id,uid,owner.epoch,'',1,selectedUid);
+    for(let i=0;i<10;i++)write(2,String(100000010+i),'extra',i);
+    assert.equal(Snapshot.entries().length,6);
+    assert.equal(Snapshot.owner().uid,selectedUid,'the selected role is not evicted by later secondary refreshes');
+    assert.equal(Snapshot.entries()[0].resin,'80');
+    write(1,secondary,'other',70);write(1,secondary,'other',65,2000);
+    Snapshot.remove(1,secondary,owner.epoch,1000);
+    assert.equal(Snapshot.entries().find(row=>row.uid===secondary).resin,'65','an expired write cannot erase newer data');
+    users.get(1).roles.push(UserGameRole.of(secondary,'cn_gf01','secondary role',1));
+    write(2,'100000002','other account',30);
+    trackedByUser.set(1,[secondary]);trackedByUser.set(2,['100000002']);
+    const sent=new Map(),project=repos.UserRepo.getCardRoles,readUser=repos.UserRepo.getUserById;
+    let queries=0,credentialReads=0;
+    repos.UserRepo.getCardRoles=async ids=>{queries++;return project(ids);};
+    repos.UserRepo.getUserById=async id=>{credentialReads++;return readUser(id);};
+    kit.formProvider.getPublishedRunningFormInfos=async()=>[
+      {formId:'small',dimension:2},{formId:'wide',dimension:3},{formId:'second-wide',dimension:3}];
+    kit.formProvider.updateForm=async(id,data)=>sent.set(id,{...sent.get(id),...data});
+    await daily.pushAllCards(undefined,true);
+    assert.equal(queries,2,'three cards share a before and after ownership query');
+    assert.equal(credentialReads,0,'form data never reads saved tokens');
+    assert.equal(sent.get('small').entryCount,'1');assert.equal(sent.get('small').entry1_resin,'');
+    assert.equal(sent.get('wide').entryCount,'3');assert.equal(sent.get('wide').resin,'80');
+    assert.equal(sent.get('wide').entry1_resin,'30');assert.equal(sent.get('wide').entry2_resin,'65');
+    assert.equal(sent.get('wide').entry2_nickname,'secondary role');
+    assert.equal(Object.keys(sent.get('wide')).some(key=>key.startsWith('_') || key.endsWith('_tipText')),false);
+    trackedByUser.set(2,[]);assert.equal(await daily.removeCardEntry(2,'100000002'),true);
+    assert.equal(sent.get('wide').entryCount,'2');assert.equal(sent.get('wide').entry1_resin,'65');
+    assert.equal(sent.get('wide').entry2_nickname,'');assert.equal(sent.get('wide').entry2_resin,'');
+    Snapshot.remove(1,selectedUid);await daily.pushAllCards(undefined,true);
+    assert.equal(sent.get('small').resin,'--','unrelated tracked data cannot become the compact card');
+    assert.equal(sent.get('wide').entry1_resin,'65');
+    await daily.clearCardSnapshot();
+    assert.equal(sent.get('wide').entryCount,'0');
+    const widget=fs.readFileSync(path.join(root,'widgets/pages/DailyNoteCard.ets'),'utf8');
+    const slots=Array.from(widget.matchAll(/@Local (entry[1-5]_\w+):/g),m=>m[1]);
+    assert.equal(slots.length,40);for(const key of slots)assert.equal(sent.get('wide')[key],'',key);
+    repos.UserRepo.getCardRoles=project;repos.UserRepo.getUserById=readUser;
+    users.get(1).roles.pop();trackedByUser.delete(1);trackedByUser.delete(2);
+    kit.formProvider.getPublishedRunningFormInfos=running;kit.formProvider.updateForm=publish;
+    snapshotText=oldText;
+  }
   delayFirstPublish = true;
   const latePublish = DailyNoteService.getInstance().publishCard('fixture-form');
   while (!releasePublish) await tick();
