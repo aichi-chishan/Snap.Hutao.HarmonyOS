@@ -102,6 +102,12 @@ export class UiafSource {
   version: string = 'v1.1';
 }
 
+/** Native taskpool transfers simple fields and a flat buffer. No local archive identifiers. */
+export class UiafTransfer {
+  source: UiafSource = new UiafSource();
+  rows: ArrayBuffer = new ArrayBuffer(0);
+}
+
 export class UiafChanges {
   fileCount: number = 0;
   mergedDone: number = 0;

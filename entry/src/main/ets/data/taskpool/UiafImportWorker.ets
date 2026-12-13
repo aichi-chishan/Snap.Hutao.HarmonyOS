@@ -1,11 +1,5 @@
 import { taskpool } from '@kit.ArkTS';
-import { AchievementRecord, UiafCodec, UiafSource } from '../../model/AchievementData';
-
-/** Native taskpool transfers simple fields and a flat buffer. No local archive identifiers. */
-export class UiafTransfer {
-  source: UiafSource = new UiafSource();
-  rows: ArrayBuffer = new ArrayBuffer(0);
-}
+import { AchievementRecord, UiafCodec, UiafTransfer } from '../../model/AchievementData';
 
 @Concurrent
 export function readUiaf(text: string): UiafTransfer {

@@ -75,7 +75,14 @@ function createDeviceSamples(directory) {
     '","info":{"uiif_version":"v1.0","uid":"' + uid + '"},"list":[{"itemId":104003,"material":{"count":"5"}},' +
     '{"itemId":"104002","material":{"count":0}},{"itemId":11501,"equip":{"weapon":{}}}]}';
   fs.writeFileSync(inventory, text, {flag:'wx'});
-  return {database, inventory};
+  // UIAF preview spanning more than one read chunk. No ID exists in the bundled game catalog.
+  const achievements = path.join(directory, 'PortAchievement.json');
+  const info = {export_app:'Port Sample',export_app_version:'2.0.1.0',export_timestamp:1767225600,uiaf_version:'v1.1'};
+  const list = Array.from({length:6001}, (_, i) => ({
+    id:4294967295-i,current:i,status:i%3+1,timestamp:1767225600-i,
+  }));
+  fs.writeFileSync(achievements, JSON.stringify({info,list}), {flag:'wx'});
+  return {database, inventory, achievements};
 }
 
 if (require.main === module) {

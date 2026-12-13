@@ -11,7 +11,7 @@ const { make } = require('./helpers/windows-archive.cjs');
 test('regenerate the synthetic tablet files and preview all six business archives without any writes',async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-synthetic-'));
   const directory=path.join(root,'samples');
-  const {database,inventory}=createDeviceSamples(directory);
+  const {database,inventory,achievements}=createDeviceSamples(directory);
   const digest=()=>createHash('sha256').update(fs.readFileSync(database)).digest('hex');
   const before=digest();
   const h=make(new DatabaseSync(database,{readOnly:true}));
@@ -40,8 +40,23 @@ test('regenerate the synthetic tablet files and preview all six business archive
     assert.equal(file.skipped,1);
     // The production codec runs in a VM context. Construct both array levels in the assertion's realm.
     assert.deepEqual(Array.from(InventoryFileCodec.counts(file),([id,count])=>[id,count]),[[104003,5],[104002,0]]);
+    const uiaf=fs.readFileSync(achievements);
+    assert.equal(uiaf.length,401086);
+    assert.equal(createHash('sha256').update(uiaf).digest('hex'),'c3fbcab3cf1e718634c454bb1e1b46e45d5331e9ce1e05700955788867c2f0c7');
+    const {UiafCodec,UiafSource,UiafCounts,UiafChanges,UiafImportStrategy}=h.load('model/AchievementData');
+    const info=new UiafSource();
+    const rows=UiafCodec.parse(uiaf.toString('utf8'),7,undefined,info);
+    assert.equal(rows.length,6001);assert.equal(rows[0].achId,4294967295);assert.equal(rows.at(-1).current,6000);
+    assert.equal(info.app,'Port Sample');assert.equal(info.exportedAt,1767225600);assert.equal(info.version,'v1.1');
+    const counts=new UiafCounts(new Map(),new Set([80001,80002]));
+    for(const row of rows)counts.add(row);
+    const result=new UiafChanges();
+    counts.project(UiafImportStrategy.Lazy,result);
+    assert.equal(result.added,6001);assert.equal(result.unknownCount,6001);
+    assert.equal(result.visibleDone,0);assert.equal(result.mergedDone,4000);
   }finally{
     h.close();
+    fs.unlinkSync(achievements);
     fs.unlinkSync(inventory);fs.unlinkSync(database);
     fs.rmdirSync(directory);fs.rmdirSync(root);
   }

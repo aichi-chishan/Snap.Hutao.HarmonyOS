@@ -1,6 +1,6 @@
 import { taskpool } from '@kit.ArkTS';
-import { readUiaf, UiafTransfer } from '../data/taskpool/UiafImportWorker';
-import { AchievementRecord, UiafCodec, UiafImportStrategy, UiafSource } from '../model/AchievementData';
+import { readUiaf } from '../data/taskpool/UiafImportWorker';
+import { AchievementRecord, UiafCodec, UiafImportStrategy, UiafSource, UiafTransfer } from '../model/AchievementData';
 
 /** Hold a single slot until the native job finishes. File and clipboard paths share the same decoder. */
 export class UiafImportJob {
