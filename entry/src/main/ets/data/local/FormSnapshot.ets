@@ -5,6 +5,7 @@
  * 发布侧（DailyNoteService.cardDataForCurrentOwner）逐条校验归属后才组装推送数据。
  */
 import { fileIo } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../../common/AppContext';
 
 const FILE_NAME: string = 'form_snapshot.json';
@@ -206,19 +207,34 @@ export class FormSnapshot {
   }
 
   private static write(snapshot: Record<string, Object>): void {
-    let file: fileIo.File | undefined = undefined;
+    const root: string = AppContextProvider.getFilesDir();
+    if (!root) { throw new Error('卡片目录不可用'); }
+    const path: string = `${root}/${FILE_NAME}`;
+    const staging: string = `${path}.${util.generateRandomUUID()}.tmp`;
+    const bytes: Uint8Array = util.TextEncoder.create().encodeInto(JSON.stringify(snapshot));
+    let created: boolean = false;
     try {
-      const path: string = `${AppContextProvider.getFilesDir()}/${FILE_NAME}`;
-      file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, JSON.stringify(snapshot));
+      const file: fileIo.File = fileIo.openSync(staging,
+        fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.NOFOLLOW);
+      created = true;
+      try {
+        if (fileIo.writeSync(file.fd, bytes.buffer as ArrayBuffer) !== bytes.byteLength) {
+          throw new Error('卡片数据写入不完整');
+        }
+        fileIo.fsyncSync(file.fd);
+      } finally { fileIo.closeSync(file); }
+      fileIo.renameSync(staging, path);
+      created = false;
     } finally {
-      if (file !== undefined) { fileIo.closeSync(file); }
+      if (created) { try { fileIo.unlinkSync(staging); } catch (_) {} }
     }
   }
 
   private static read(): Record<string, Object> {
     try {
-      const path: string = `${AppContextProvider.getFilesDir()}/${FILE_NAME}`;
+      const root: string = AppContextProvider.getFilesDir();
+      if (!root) { return {}; }
+      const path: string = `${root}/${FILE_NAME}`;
       return JSON.parse(fileIo.readTextSync(path)) as Record<string, Object>;
     } catch (e) { return {}; }
   }

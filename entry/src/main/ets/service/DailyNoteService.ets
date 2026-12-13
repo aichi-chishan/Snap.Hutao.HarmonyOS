@@ -520,9 +520,10 @@ export class DailyNoteService {
 
   /** Recheck after platform await so an in-flight old update is corrected after logout/reset.
    *  formDimension 为该卡片实例的尺寸枚举（'2'=2*2 / '3'=2*4）：有值才注入键（旧调用/宿主桩不带维度时不加键）。 */
-  async publishCard(formId: string, tip: string = '', guard?: BackgroundTaskGuard, formDimension: number = 0): Promise<void> {
+  async publishCard(formId: string, tip: string = '', guard?: BackgroundTaskGuard, formDimension: number = 0,
+    live?: () => boolean): Promise<void> {
     if (formId.length === 0) { return; }
-    await this.publishBatch([new DailyNoteCardTarget(formId, formDimension)], tip, guard);
+    await this.publishBatch([new DailyNoteCardTarget(formId, formDimension)], tip, guard, live);
   }
 
   private async updateTargets(targets: DailyNoteCardTarget[], data: Record<string, string>): Promise<boolean> {
@@ -543,15 +544,19 @@ export class DailyNoteService {
   }
 
   /** One validated projection per batch, with one fresh projection after all platform writes settle. */
-  private async publishBatch(targets: DailyNoteCardTarget[], tip: string, guard?: BackgroundTaskGuard): Promise<void> {
-    if (targets.length === 0) { return; }
+  private async publishBatch(targets: DailyNoteCardTarget[], tip: string, guard?: BackgroundTaskGuard,
+    live?: () => boolean): Promise<void> {
+    if (targets.length === 0 || (live !== undefined && !live())) { return; }
     if (guard !== undefined && !await guard.isActive()) { return; }
     const data: Record<string, string> = await this.cardDataForCurrentOwner();
     if (guard !== undefined && !await guard.isActive()) { return; }
+    if (live !== undefined && !live()) { return; }
     data['tipText'] = tip;
     let ok: boolean = await this.updateTargets(targets, data);
+    if (live !== undefined && !live()) { return; }
     const latest: Record<string, string> = await this.cardDataForCurrentOwner();
     latest['tipText'] = guard !== undefined && !await guard.isActive() ? '' : tip;
+    if (live !== undefined && !live()) { return; }
     if (JSON.stringify(latest) !== JSON.stringify(data)) {
       ok = await this.updateTargets(targets, latest) && ok;
     }

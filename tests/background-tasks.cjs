@@ -426,10 +426,29 @@ async function setup(kind = K.SIGN_IN) {
   assert.equal(persisted.length, widgetSaved, 'reset fences widget response before persistence'); noteHook = undefined;
 
   // Run actual file snapshot and publication code with an in-memory file boundary and delayed OS update.
-  let snapshotText = '', failSnapshotWrite = false, closeCount = 0;
-  mocks.set('@kit.CoreFileKit', { fileIo: { OpenMode: { READ_WRITE: 1, CREATE: 2, TRUNC: 4 },
-    openSync: () => ({ fd: 1 }), writeSync: (fd, text) => { if (failSnapshotWrite) throw new Error('fixture storage failure'); snapshotText = text; },
-    readTextSync: () => snapshotText, closeSync: () => closeCount++ } });
+  let snapshotText = '', failSnapshotWrite = false, closeCount = 0, nextStage = 0, writeFault = '';
+  const stages = new Map(), openStages = new Set();
+  mocks.get('@kit.ArkTS').util = {
+    generateRandomUUID:()=>String(++nextStage),
+    TextEncoder:{create:()=>({encodeInto:text=>new TextEncoder().encode(text)})}
+  };
+  mocks.set('@kit.CoreFileKit', { fileIo: { OpenMode: { WRITE_ONLY: 1, CREATE: 2, NOFOLLOW: 4 },
+    openSync: (name, mode) => {
+      assert.match(name,/\/form_snapshot\.json\.\d+\.tmp$/);assert.equal(mode,7);
+      assert.equal(stages.has(name),false);stages.set(name,'');openStages.add(name);return {fd:name};
+    },
+    writeSync: (fd, buffer) => {
+      assert.ok(openStages.has(fd));if(failSnapshotWrite)throw new Error('fixture storage failure');
+      stages.set(fd,Buffer.from(buffer).toString('utf8'));return buffer.byteLength-(writeFault==='short'?1:0);
+    },
+    fsyncSync:fd=>{assert.ok(openStages.has(fd));if(writeFault==='sync')throw Error('sync failed');},
+    renameSync:(name,dest)=>{
+      assert.equal(openStages.has(name),false);assert.equal(dest,'/fixture/private/form_snapshot.json');
+      if(writeFault==='rename')throw Error('rename failed');
+      snapshotText=stages.get(name);stages.delete(name);
+    },
+    unlinkSync:name=>{assert.ok(stages.delete(name));},
+    readTextSync: () => snapshotText, closeSync: file => {assert.ok(openStages.delete(file.fd));closeCount++;} } });
   const snapshotExports = mocks.get('data/local/FormSnapshot'); mocks.delete('data/local/FormSnapshot');
   const actualSnapshot = load('data/local/FormSnapshot'); Object.assign(snapshotExports, actualSnapshot);
   mocks.set('data/local/FormSnapshot', snapshotExports);
@@ -476,6 +495,12 @@ async function setup(kind = K.SIGN_IN) {
   kit.formProvider.getPublishedRunningFormInfos = running;
   kit.formProvider.updateForm = publish;
   const owner = Snapshot.owner(); assert.equal(owner.userId, 1); assert.equal(owner.uid, selectedUid);
+  for(const fault of ['short','sync','rename']){
+    writeFault=fault;const previous=snapshotText;
+    assert.throws(()=>Snapshot.save('90','200','派遣','每日','洞天','测试昵称',1,'恢复',1,selectedUid,owner.epoch));
+    assert.equal(snapshotText,previous);assert.equal(openStages.size,0);assert.equal(stages.size,0);
+  }
+  writeFault='';
   {
     const daily=DailyNoteService.getInstance(),oldText=snapshotText;
     const secondary='100000009';
@@ -536,22 +561,43 @@ async function setup(kind = K.SIGN_IN) {
   assert.ok(closeCount > 0, 'file handle closes even when write fails'); failSnapshotWrite = false;
 
   // System widget update is cache-only; repeated taps and removal never launch a second or detached refresh.
-  kit.FormExtensionAbility = class {}; kit.formInfo.FormParam = { IDENTITY_KEY: 'fixture-id-key' };
+  kit.FormExtensionAbility = class {}; kit.formInfo.FormParam = { IDENTITY_KEY: 'fixture-id-key', DIMENSION_KEY:'size' };
   const Widget = load('widgets/DailyNoteFormExtensionAbility').default;
   const widget = new Widget(); widget.context = {};
   const widgetInit = Service.init, widgetRefresh = Service.refreshWidget, cardPublish = DailyNoteService.getInstance().publishCard;
   let tappedReads = 0, widgetPublished = 0, finishWidget;
   Service.init = async () => {};
-  DailyNoteService.getInstance().publishCard = async () => { widgetPublished++; };
+  const widgetCalls=[];
+  DailyNoteService.getInstance().publishCard = async (id,tip,guard,size,live) => {
+    assert.equal(live(),true);widgetCalls.push({id,size,live});widgetPublished++;
+  };
   Service.refreshWidget = async (timeout, cancelled) => {
     tappedReads++; await new Promise(resolve => { finishWidget = resolve; });
     return Outcome.of(cancelled() ? 'cancelled' : 'success', '');
   };
   assert.equal(widget.onAddForm({ parameters: { private: 'fixture' } }).resin, '--');
+  {
+    const loads=[];
+    Service.init=async()=>new Promise(resolve=>loads.push(resolve));
+    const first=widget.onAddForm({parameters:{'fixture-id-key':'repeat','size':3}});
+    assert.equal(first.formDimension,'3');assert.equal(first.resin,'--');
+    widget.onRemoveForm('repeat');
+    widget.onAddForm({parameters:{'fixture-id-key':'repeat','size':2}});
+    loads[0]();await tick();assert.equal(widgetPublished,0);
+    loads[1]();await tick();assert.equal(widgetPublished,1);
+    assert.equal(widgetCalls[0].size,2);assert.equal(widgetCalls[0].live(),false);
+    widget.onUpdateForm('repeat',{size:3});widget.onRemoveForm('repeat');loads[2]();await tick();
+    assert.equal(widgetPublished,1,'removed cached refresh cannot republish');
+    assert.equal(widget.generations.size,0);assert.equal(widget.dimensions.size,0);
+    Service.init=async()=>{};
+  }
   widget.onUpdateForm('fixture-form'); await tick(); assert.equal(tappedReads, 0);
   widget.onFormEvent('fixture-form', '{"method":"refresh"}');
   widget.onFormEvent('fixture-form', '{"method":"refresh"}');
   while (!finishWidget) await tick(); assert.equal(tappedReads, 1);
+  const beforeSystemUpdate=widgetPublished;
+  widget.onUpdateForm('fixture-form',{size:3});await tick();
+  assert.equal(widgetPublished,beforeSystemUpdate,'system cache update cannot clobber an active manual refresh');
   widget.onRemoveForm('fixture-form'); const beforeDetached = widgetPublished; finishWidget(); await tick();
   assert.equal(widgetPublished, beforeDetached, 'removed form cannot republish a late response');
   const widgetFinishes = [];
