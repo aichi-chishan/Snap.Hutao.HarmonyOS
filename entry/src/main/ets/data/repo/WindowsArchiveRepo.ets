@@ -5,6 +5,9 @@ import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsCatalog,
   WindowsField, WindowsImportError, WindowsImportIssue } from '../../model/WindowsArchive';
 import { WindowsProject } from '../../model/WindowsProject';
 import { WindowsProjectRepo } from './WindowsProjectRepo';
+import { WindowsBackpack } from '../../model/WindowsBackpack';
+import { WindowsBackpackRepo } from './WindowsBackpackRepo';
+import { WindowsSchema } from '../db/WindowsSchema';
 import { WindowsDatabase } from '../db/WindowsDatabase';
 
 /** Fixed projections of the Remastered business tables. No account, settings or credential queries. */
@@ -22,23 +25,30 @@ export class WindowsArchiveRepo {
     (SELECT COUNT(*) FROM inventory_items i WHERE i.ProjectId = a.InnerId), a.ServerTimeZoneOffset,
     (SELECT COUNT(*) FROM cultivate_items m JOIN cultivate_entries e ON e.InnerId = m.EntryId WHERE e.ProjectId = a.InnerId)
     FROM cultivate_projects a`;
+  private static readonly BACKPACKS: string = `SELECT a.InnerId, a.Name,
+    (SELECT COUNT(*) FROM backpack_items b WHERE b.ArchiveId = a.InnerId), 0 FROM backpack_archives a`;
 
   private static query(kind: WindowsArchiveKind): string {
     if (kind === WindowsArchiveKind.Wishes) { return WindowsArchiveRepo.WISHES; }
     if (kind === WindowsArchiveKind.Achievements) { return WindowsArchiveRepo.ACHIEVEMENTS; }
     if (kind === WindowsArchiveKind.Cultivation) { return WindowsArchiveRepo.PROJECTS; }
+    if (kind === WindowsArchiveKind.Backpack) { return WindowsArchiveRepo.BACKPACKS; }
     throw new WindowsImportError(WindowsImportIssue.Data);
   }
 
   static async catalog(uri: string, current: () => boolean): Promise<WindowsCatalog> {
     const catalog: WindowsCatalog = new WindowsCatalog();
-    await WindowsDatabase.read(uri, '', current, async (store: relationalStore.RdbStore, stamp: string): Promise<void> => {
+    await WindowsDatabase.read(uri, '', current, async (store: relationalStore.RdbStore, stamp: string, schema: number): Promise<void> => {
       catalog.stamp = stamp;
       await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Wishes);
       WindowsDatabase.check(current);
       await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Achievements);
       WindowsDatabase.check(current);
       await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Cultivation);
+      if (schema >= WindowsSchema.BACKPACK) {
+        WindowsDatabase.check(current);
+        await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Backpack);
+      }
     });
     return catalog;
   }
@@ -92,6 +102,18 @@ export class WindowsArchiveRepo {
       if (!selected.goToNextRow() || !archive.matches(WindowsArchiveRepo.summary(selected, archive.kind)) ||
         selected.goToNextRow()) { throw new WindowsImportError(WindowsImportIssue.Changed); }
     } finally { selected.close(); }
+  }
+
+  static async backpack(uri: string, stamp: string, archive: WindowsArchive, bag: WindowsBackpack,
+    current: () => boolean): Promise<void> {
+    if (!stamp || archive.kind !== WindowsArchiveKind.Backpack || archive.count < 1 || archive.title.length > 80) {
+      throw new WindowsImportError(WindowsImportIssue.Data);
+    }
+    await WindowsDatabase.read(uri, stamp, current,
+      async (store: relationalStore.RdbStore, _stamp: string, schema: number): Promise<void> => {
+        await WindowsArchiveRepo.verifySelection(store, archive);
+        await WindowsBackpackRepo.read(store, schema, archive, bag, current);
+      });
   }
 
   static async project(uri: string, stamp: string, archive: WindowsArchive,

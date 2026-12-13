@@ -3,6 +3,10 @@ import { AchievementRepo } from '../data/repo/AchievementRepo';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { WindowsArchiveRepo } from '../data/repo/WindowsArchiveRepo';
 import { WindowsProjectRepo } from '../data/repo/WindowsProjectRepo';
+import { WindowsBackpackRepo } from '../data/repo/WindowsBackpackRepo';
+import { WindowsBackpack } from '../model/WindowsBackpack';
+import { BackpackService } from './BackpackService';
+import { GameDataService } from './GameDataService';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
 import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
   WindowsImportIssue, WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
@@ -15,6 +19,17 @@ export class WindowsImportService {
   }
 
   static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
+    if (archive.kind === WindowsArchiveKind.Backpack) {
+      const version: string = GameDataService.getInstance().remoteVersion();
+      let bag: WindowsBackpack;
+      try { bag = new WindowsBackpack(await BackpackService.itemKindLookup()); }
+      catch (_) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
+      await WindowsArchiveRepo.backpack(uri, stamp, archive, bag, current);
+      if (version !== GameDataService.getInstance().remoteVersion()) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
+      const preview: WindowsPreview = new WindowsPreview(archive);
+      preview.backpack = bag.result;
+      return preview;
+    }
     if (archive.kind === WindowsArchiveKind.Cultivation) {
       const preview: WindowsPreview = new WindowsPreview(archive);
       preview.project = await WindowsArchiveRepo.project(uri, stamp, archive, current);
@@ -31,7 +46,7 @@ export class WindowsImportService {
   }
 
   /** Confirm exactly the snapshot shown to the user. Never reopen a selected file at commit time. */
-  static async commit(preview: WindowsPreview): Promise<WindowsImportResult> {
+  static async commit(preview: WindowsPreview, backpackUid: string = ''): Promise<WindowsImportResult> {
     const archive: WindowsArchive = preview.archive;
     const result: WindowsImportResult = new WindowsImportResult();
     result.title = archive.title;
@@ -49,6 +64,9 @@ export class WindowsImportService {
       } else if (archive.kind === WindowsArchiveKind.Cultivation && preview.project !== undefined) {
         result.title = await WindowsProjectRepo.insert(archive, preview.project);
         result.inserted = archive.count + archive.extra + archive.materials;
+      } else if (archive.kind === WindowsArchiveKind.Backpack && preview.backpack !== undefined && RegionUtil.isCnUid(backpackUid)) {
+        result.title = await WindowsBackpackRepo.insert(archive, backpackUid, preview.backpack);
+        result.inserted = archive.count;
       } else { throw new WindowsImportError(WindowsImportIssue.Data); }
     } catch (error) {
       if (error instanceof WindowsImportError) { throw error; }
@@ -56,7 +74,8 @@ export class WindowsImportService {
     }
     if (result.inserted > 0) {
       const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' :
-        archive.kind === WindowsArchiveKind.Cultivation ? 'cultivationDataVersion' : 'achievementDataVersion';
+        archive.kind === WindowsArchiveKind.Cultivation ? 'cultivationDataVersion' :
+          archive.kind === WindowsArchiveKind.Backpack ? 'backpackDataVersion' : 'achievementDataVersion';
       AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
     }
     return result;

@@ -123,6 +123,89 @@ test('achievement import preserves progress, status, epoch and the year-1 sentin
   assert.deepEqual([...w.observed.keys()],['achievementDataVersion']);h.close();
 });
 
+function seedBackpack(h) {
+  const db=h.source;db.prepare('INSERT INTO backpack_archives VALUES(?,?,?)').run(guid(400),'同名档案',1);
+  const put=db.prepare('INSERT INTO backpack_items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  put.run(guid(401),guid(400),11501,-1n,1,90,6,3,null,null,1,0,null,null,10000003);
+  put.run(guid(402),guid(400),11501,-9223372036854775808n,1,20,0,0,null,null,0,0,null,null,null);
+  put.run(guid(403),guid(400),75544,9123456789012345678n,0,1,0,0,15001,'[501201,501201]',0,1,'[20,22]','[501221]',0);
+  put.run(guid(404),guid(400),104003,0,0,0,0,0,null,null,0,0,null,null,null);
+  put.run(guid(405),guid(400),369101,0,3,0,0,0,null,null,0,0,null,null,null);
+}
+
+test('backpack owner must be explicit, selection is preserved and 64-bit instances round-trip via UIIF and local rows',async()=>{
+  const h=make(),{model:m,I}=h;seedBackpack(h);
+  const codec=h.load('model/UIIFCodec').UIIFCodec;
+  const repo=h.load('data/repo/BackpackRepo').BackpackRepo;
+  h.db.prepare('INSERT INTO backpack_archives VALUES(?,?,?,?,?,?,?,?)')
+    .run(2,'同名档案','100000009',1,10,10,'fixture','{"info":{"uiif_version":"v1.0"},"list":[]}');
+  await h.choose();assert.equal(m.archives.length,1);await select(h,400);
+  assert.equal(m.issue,I.None);assert.equal(m.backpackUid,'');assert.equal(m.canConfirm(),false);
+  assert.deepEqual([m.weapons,m.relics,m.materials,m.furniture],[2,1,1,1]);
+  for(const invalid of ['', 'not-a-uid', '700000001','1600000001','000000000','10000000111']){
+    m.backpackUid=invalid;assert.equal(m.canConfirm(),false);await m.confirm();assert.equal(h.state.begins,0);
+  }
+  m.backpackUid=uid;m.cancel();await select(h,400);assert.equal(m.backpackUid,'');
+  m.backpackUid=uid;assert.equal(m.canConfirm(),true);
+  h.state.failBatch=1;await m.confirm();assert.equal(m.issue,I.Write);assert.equal(h.state.rollbacks,1);
+  assert.equal((await repo.getArchives()).length,1);assert.equal(h.w.observed.size,0);
+  await m.confirm();assert.equal(m.issue,I.None);assert.equal(m.result.title,'同名档案 (2)');assert.equal(m.result.inserted,5);
+  assert.equal(m.backpackUid,'');assert.equal(h.w.observed.has('backpackDataVersion'),true);
+  const [old,copy]=await repo.getArchives();assert.equal(old.isSelected,true);assert.equal(old.uid,'100000009');
+  assert.equal(copy.uid,uid);assert.equal(copy.isSelected,false);
+  const items=await repo.getItems(copy.id);
+  const [blade,other,relic,material,furniture]=items;
+  assert.equal(blade.guid,'18446744073709551615');assert.equal(other.guid,'9223372036854775808');
+  assert.equal(blade.equippedAvatarId,10000003);assert.equal(other.equippedAvatarId,undefined);
+  assert.equal(blade.refinementRank,3);assert.equal(other.refinementRank,0);assert.equal(blade.isLocked,true);
+  assert.equal(relic.equippedAvatarId,0);assert.equal(relic.guid,cursor);assert.equal(relic.isMarked,true);
+  assert.deepEqual(Array.from(relic.appendPropIds),[501201,501201]);
+  assert.deepEqual(Array.from(relic.purchasedAppendPropIds),[20,22]);assert.deepEqual(Array.from(relic.definiteAppendPropIds),[501221]);
+  assert.equal(material.kind,'material');assert.equal(material.count,0);assert.equal(furniture.kind,'furniture');
+  assert.equal(furniture.count,3);assert.equal(new Set(items.map(x=>x.instanceId)).size,5);
+  codec.validateSnapshot(uid,copy.documentJson,items);
+  const exported=codec.export(copy.documentJson,items);
+  assert.equal(exported.includes(uid),false);
+  assert.deepEqual(Array.from(codec.parse(exported).items,x=>x.rawJson),Array.from(items,x=>x.rawJson));
+  h.close();
+});
+
+test('legacy bag migrations use only available columns and retain unknown equipment extensions',async()=>{
+  const h=make(),{model:m,I,source}=h;seedBackpack(h);
+  source.prepare('DELETE FROM __EFMigrationsHistory WHERE MigrationId > ?').run(ids[42]);
+  source.exec('ALTER TABLE backpack_items DROP COLUMN DefiniteAppendPropIdListJson;'+
+    'ALTER TABLE backpack_items DROP COLUMN PurchasedAppendPropIdListJson;ALTER TABLE backpack_items DROP COLUMN EquippedAvatarId');
+  await h.choose();await select(h,400);assert.equal(m.issue,I.None);m.backpackUid=uid;await m.confirm();
+  const items=await h.load('data/repo/BackpackRepo').BackpackRepo.getItems(1);
+  assert.equal(items[0].equippedAvatarId,undefined);assert.equal(items[2].purchasedAppendPropIds,undefined);
+  assert.equal(items[2].definiteAppendPropIds,undefined);
+  source.prepare('DELETE FROM __EFMigrationsHistory WHERE MigrationId > ?').run(ids[41]);
+  source.exec('DROP TABLE backpack_items;DROP TABLE backpack_archives');h.seed();await h.choose();
+  assert.equal(m.issue,I.None);assert.equal(m.archives.length,3);
+  assert.equal(m.archives.some(a=>a.kind===h.K.Backpack),false);h.close();
+});
+
+test('conflicting bag identities, invalid lists and unknown items do not produce partial snapshots',async()=>{
+  const h=make(),{model:m,I,source}=h;seedBackpack(h);await h.choose();
+  const {WindowsBackpack}=h.load('model/WindowsBackpack');
+  for(const bad of ['+1','18446744073709551615','-9223372036854775809','01','NaN','5e9']){
+    assert.throws(()=>WindowsBackpack.guid(bad));
+  }
+  for(const [sql,issue] of [
+    ['UPDATE backpack_items SET Guid=-1 WHERE ItemId=11501',I.Conflict],
+    ['UPDATE backpack_items SET ItemId=104003 WHERE ItemId=369101',I.Conflict],
+    ['UPDATE backpack_items SET ItemId=4294967295 WHERE ItemId=369101',I.Metadata],
+    ['UPDATE backpack_items SET RefinementRank=5 WHERE ItemId=11501',I.Data],
+    ['UPDATE backpack_items SET IsLocked=8',I.Data],
+    ["UPDATE backpack_items SET AppendPropIdListJson='[501201,]' WHERE ItemId=75544",I.Data],
+    ["UPDATE backpack_items SET DefiniteAppendPropIdListJson='[0]' WHERE ItemId=75544",I.Data]
+  ]){
+    source.exec('BEGIN;'+sql);await select(h,400);assert.equal(m.issue,issue,sql);
+    assert.equal(m.selected,undefined);assert.equal(h.state.begins,0);source.exec('ROLLBACK');h.resources();
+  }
+  h.close();
+});
+
 function projectFixture(h) {
   const db=h.source;
   db.prepare('INSERT INTO cultivate_projects VALUES (?,?,?,?)').run(guid(300),'本地养成','-05:00:00',1);

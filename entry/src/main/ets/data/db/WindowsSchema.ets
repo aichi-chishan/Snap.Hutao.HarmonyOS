@@ -54,6 +54,9 @@ export class WindowsSchema {
     '20261022144006_MakeBackpackEquippedAvatarIdNullable',
   ];
   private static readonly MINIMUM: string = '20260710141127_RemoveUidInBeyondGachaItem';
+  static readonly BACKPACK: number = 43;
+  static readonly EXTRA_AFFIXES: number = 45;
+  static readonly EQUIPPED: number = 46;
 
   static async verify(store: relationalStore.RdbStore): Promise<number> {
     const tables: relationalStore.ResultSet = await store.querySql(
@@ -84,6 +87,20 @@ export class WindowsSchema {
     } finally { migrations.close(); }
     if (count <= WindowsSchema.HISTORY.indexOf(WindowsSchema.MINIMUM)) {
       throw new WindowsImportError(WindowsImportIssue.Schema);
+    }
+    if (count >= WindowsSchema.BACKPACK) {
+      const bags: relationalStore.ResultSet = await store.querySql(
+        "SELECT type, substr(ltrim(sql), 1, 32) FROM sqlite_master WHERE name IN ('backpack_archives','backpack_items')");
+      let verified: number = 0;
+      try {
+        while (bags.goToNextRow()) {
+          if (bags.getString(0) !== 'table' || !/^CREATE\s+TABLE\s/i.test(bags.getString(1))) {
+            throw new WindowsImportError(WindowsImportIssue.Schema);
+          }
+          verified++;
+        }
+      } finally { bags.close(); }
+      if (verified !== 2) { throw new WindowsImportError(WindowsImportIssue.Schema); }
     }
     return count;
   }

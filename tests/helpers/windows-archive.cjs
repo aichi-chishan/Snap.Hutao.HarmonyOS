@@ -42,6 +42,10 @@ function make() {
       WeaponLevelFrom INTEGER,WeaponLevelTo INTEGER,WeaponIsPromoting INTEGER);
     CREATE TABLE cultivate_items(InnerId TEXT PRIMARY KEY,EntryId TEXT,ItemId INTEGER,Count INTEGER,IsFinished INTEGER);
     CREATE TABLE inventory_items(InnerId TEXT PRIMARY KEY,ProjectId TEXT,ItemId INTEGER,Count INTEGER);
+    CREATE TABLE backpack_archives(InnerId TEXT PRIMARY KEY,Name TEXT,IsSelected INTEGER DEFAULT 0);
+    CREATE TABLE backpack_items(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,ItemId INTEGER,Guid INTEGER,Count INTEGER,
+      Level INTEGER,PromoteLevel INTEGER,RefinementRank INTEGER,MainPropId INTEGER,AppendPropIdListJson TEXT,
+      IsLocked INTEGER,IsMarked INTEGER,PurchasedAppendPropIdListJson TEXT,DefiniteAppendPropIdListJson TEXT,EquippedAvatarId INTEGER);
     CREATE TABLE users(DoNotRead TEXT);
     INSERT INTO users VALUES ('unrelated private fixture');
   `);
@@ -56,12 +60,21 @@ function make() {
     CREATE TABLE cultivate_items(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER,item_id INTEGER,
       name TEXT,icon TEXT,count INTEGER,finished INTEGER);
     CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
+    CREATE TABLE backpack_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,uid TEXT,is_selected INTEGER,
+      created_at INTEGER,updated_at INTEGER,source TEXT,document_json TEXT);
+    CREATE TABLE backpack_items(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,instance_id TEXT,item_id INTEGER,
+      kind TEXT,category INTEGER,raw_json TEXT,UNIQUE(archive_id,instance_id));
     CREATE TABLE achievement_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,ach_id INTEGER,
       current INTEGER,status INTEGER,timestamp INTEGER);`);
   const metadata=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8'));
   const sdk = {
     'service/CharacterService': {},
-    'service/BackpackService': {BackpackService: {cultivationMaterialMetadata:async()=>{
+    'service/BackpackService': {BackpackService: {itemKindLookup:async()=>{
+      const kinds=new Map(metadata('weapon_meta.json').map(entry=>[entry.id,'weapon']));
+      const rows=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));
+      for(const row of rows)for(const id of row.ids)kinds.set(id,row.kind);
+      return id=>kinds.get(id)??'';
+    },cultivationMaterialMetadata:async()=>{
       const names=new Map();
       const rows=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));
       for(const row of rows)if(row.kind==='material')for(const id of row.ids)names.set(id,{n:row.name,i:row.icon});

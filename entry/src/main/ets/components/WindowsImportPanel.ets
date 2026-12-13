@@ -18,6 +18,8 @@ function WindowsArchiveCounts(archive: WindowsArchive) {
       Text($r('app.string.win_materials', archive.materials)).fontSize(13).fontColor($r('app.color.text_secondary'))
       Text($r('app.string.win_stock', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
       Text(`UTC${archive.timezone >= 0 ? '+' : ''}${archive.timezone}`).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if (archive.kind === WindowsArchiveKind.Backpack) {
+      Text($r('app.string.win_bag_items', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     } else {
       Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     }
@@ -147,7 +149,21 @@ export struct WindowsImportPanel {
           }
           Text($r('app.string.win_merge')).fontSize(14).fontColor($r('app.color.text_primary'))
         } else {
-          Text($r('app.string.win_completed', this.vm.completed)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          if (this.vm.selected.kind === WindowsArchiveKind.Backpack) {
+            Text($r('app.string.win_bag_weapons', this.vm.weapons)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.win_bag_relics', this.vm.relics)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.win_materials', this.vm.materials)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.win_bag_furniture', this.vm.furniture)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.win_bag_owner')).fontSize(14).fontColor($r('app.color.text_primary'))
+            TextInput({ text: this.vm.backpackUid, placeholder: $r('app.string.win_bag_uid') })
+              .accessibilityText($r('app.string.win_bag_uid')).type(InputType.Number).width('100%')
+              .onChange((uid: string): void => { this.vm.backpackUid = uid.trim(); })
+            if (this.vm.backpackUid.length > 0 && !this.vm.canConfirm()) {
+              Text($r('app.string.win_bag_uid')).fontSize(13).fontColor($r('app.color.danger'))
+            }
+          } else {
+            Text($r('app.string.win_completed', this.vm.completed)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          }
           if (this.vm.incomplete > 0) {
             Text($r('app.string.win_partial_goals', this.vm.incomplete)).fontSize(14).fontColor($r('app.color.text_primary'))
           }
@@ -159,7 +175,7 @@ export struct WindowsImportPanel {
             .enabled(!this.vm.saving).onClick((): void => this.cancel())
           Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.mode, this.level, true)).layoutWeight(1).height(44)
-            .enabled(!this.vm.saving).onClick((): void => { this.sync(this.vm.confirm()); })
+            .enabled(this.vm.canConfirm()).onClick((): void => { this.sync(this.vm.confirm()); })
         }.width('100%')
       }
     }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(12)

@@ -1,8 +1,9 @@
 import { AchievementRecord } from './AchievementData';
 import { GachaItem } from './GachaItem';
 import { WindowsProject } from './WindowsProject';
+import { BackpackImport } from './BackpackData';
 
-export enum WindowsArchiveKind { Wishes, Achievements, Cultivation }
+export enum WindowsArchiveKind { Wishes, Achievements, Cultivation, Backpack }
 
 export enum WindowsImportIssue {
   None, File, Schema, Changed, Data, TooLarge, Metadata, Conflict, Write, Cancelled, Empty
@@ -45,6 +46,7 @@ export class WindowsPreview {
   wishes: GachaItem[] = [];
   achievements: AchievementRecord[] = [];
   project: WindowsProject | undefined = undefined;
+  backpack: BackpackImport | undefined = undefined;
   completed: number = 0;
   duplicates: number = 0;
 

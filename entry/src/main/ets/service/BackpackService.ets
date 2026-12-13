@@ -79,6 +79,18 @@ export class BackpackService {
   static deleteArchive(id: number): Promise<void> { return BackpackRepo.deleteArchive(id); }
   static getProjects(): Promise<CultivateProject[]> { return CultivationRepo.getProjects(); }
 
+  /** Windows stores a flat numeric ID. Resolve the four UIIF branches once per imported archive. */
+  static async itemKindLookup(): Promise<(id: number) => string> {
+    const references: Map<string, BackpackReference> = await BackpackService.catalog();
+    const weapons: Set<number> = new Set<number>((await WikiMetaService.getWeapons()).map((row: WikiWeaponMeta): number => row.id));
+    return (id: number): string => {
+      if (weapons.has(id)) { return 'weapon'; }
+      if (references.has(`reliquary:${id}`)) { return 'reliquary'; }
+      if (references.has(`material:${id}`)) { return 'material'; }
+      return references.has(`furniture:${id}`) ? 'furniture' : '';
+    };
+  }
+
   static async cultivationMaterialMetadata(): Promise<Map<number, MetaMaterial>> {
     const references: Map<string, BackpackReference> = await BackpackService.catalog();
     const names: Map<number, string> = await LocalizedGameDataService.names('material_meta.json');

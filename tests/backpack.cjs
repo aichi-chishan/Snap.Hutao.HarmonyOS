@@ -119,6 +119,13 @@ test('Windows v1.0 fields and repeated equipment remain independent; nullable br
   assert.equal(nullable.items[0].level,90);assert.equal(nullable.items[0].affixMap.size,0);
 });
 
+test('the Windows backpack resolver distinguishes the four item namespaces without guessing unknown IDs',async()=>{
+  const lookup=await Service.itemKindLookup();
+  assert.equal(lookup(11501),'weapon');assert.equal(lookup(75544),'reliquary');
+  assert.equal(lookup(104003),'material');assert.equal(lookup(369101),'furniture');
+  assert.equal(lookup(4294967295),'');
+});
+
 test('Windows refinement without an invented affix, inactive rolls, and full UIIF validation preserve source identity',()=>{
   const {BackpackScoring,BackpackScoreProfile}=load('model/BackpackScore');
   const profile=BackpackScoreProfile.create(0);

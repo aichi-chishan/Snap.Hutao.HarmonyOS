@@ -1,4 +1,5 @@
-import { WindowsArchive, WindowsCatalog, WindowsImportError, WindowsImportIssue,
+import { RegionUtil } from '../common/Constants';
+import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError, WindowsImportIssue,
   WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
 import { WindowsImportService } from '../service/WindowsImportService';
 
@@ -10,6 +11,11 @@ export class WindowsImportViewModel {
   completed: number = 0;
   duplicates: number = 0;
   incomplete: number = 0;
+  backpackUid: string = '';
+  weapons: number = 0;
+  relics: number = 0;
+  materials: number = 0;
+  furniture: number = 0;
   result: WindowsImportResult | undefined = undefined;
   issue: WindowsImportIssue = WindowsImportIssue.None;
   busy: boolean = false;
@@ -48,6 +54,11 @@ export class WindowsImportViewModel {
     this.completed = 0;
     this.duplicates = 0;
     this.incomplete = 0;
+    this.backpackUid = '';
+    this.weapons = 0;
+    this.relics = 0;
+    this.materials = 0;
+    this.furniture = 0;
     this.issue = WindowsImportIssue.None;
   }
 
@@ -97,6 +108,10 @@ export class WindowsImportViewModel {
       this.completed = prepared.completed;
       this.duplicates = prepared.duplicates;
       this.incomplete = prepared.project?.incomplete ?? 0;
+      this.weapons = prepared.backpack?.weaponCount ?? 0;
+      this.relics = prepared.backpack?.reliquaryCount ?? 0;
+      this.materials = prepared.backpack?.materialCount ?? 0;
+      this.furniture = prepared.backpack?.furnitureCount ?? 0;
       this.selected = archive;
     } catch (error) {
       if (this.current(sequence)) {
@@ -107,14 +122,19 @@ export class WindowsImportViewModel {
     } finally { if (this.current(sequence)) { this.busy = false; } }
   }
 
+  canConfirm(): boolean {
+    return this.attached && !this.busy && !this.saving && this.preview !== undefined && this.selected !== undefined &&
+      (this.selected.kind !== WindowsArchiveKind.Backpack || RegionUtil.isCnUid(this.backpackUid));
+  }
+
   async confirm(): Promise<void> {
-    if (!this.attached || this.busy || this.saving || this.preview === undefined || this.selected === undefined) { return; }
+    if (!this.canConfirm() || this.preview === undefined || this.selected === undefined) { return; }
     const sequence: number = ++this.sequence;
     const key: string = this.selected.key();
     this.saving = true;
     this.issue = WindowsImportIssue.None;
     try {
-      const result: WindowsImportResult = await WindowsImportService.commit(this.preview);
+      const result: WindowsImportResult = await WindowsImportService.commit(this.preview, this.backpackUid);
       if (!this.current(sequence)) { return; }
       this.saving = false;
       this.dismissPreview();
