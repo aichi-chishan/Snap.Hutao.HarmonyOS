@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "Başarım kayıtları · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "Miliastra dilekleri · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "Kaynak dosya değişti. Tekrar seçin."
+    },
+    {
+      "name": "win_completed",
+      "value": "Tamamlanan · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "Aynı kimlikli kayıtlar çakışıyor. Arşiv içe aktarılmadı."
+    },
+    {
+      "name": "win_copy",
+      "value": "Ayrı bir arşiv oluşturur. Ad zaten varsa numara ekler. Mevcut arşivler ve seçim değişmez."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "Arşivdeki tekrarlar · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "Bu cihazda okunabilen eksiksiz bir .db dosyası seçin."
+    },
+    {
+      "name": "win_guide",
+      "value": "Windows'ta Snap Hutao'yu kapatıp veritabanınızın tam kopyasını seçin. Giriş bilgileri içerebileceği için güvenli bir yerde saklayın."
+    },
+    {
+      "name": "win_import",
+      "value": "Windows için Snap Hutao'dan içe aktar"
+    },
+    {
+      "name": "win_inserted",
+      "value": "İçe aktarıldı · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "Arşivde geçersiz veya eksik kayıtlar var."
+    },
+    {
+      "name": "win_large",
+      "value": "Dosya boyutu veya kayıt sayısı sınırı aşıyor."
+    },
+    {
+      "name": "win_merge",
+      "value": "Bu UID için eksik kayıtları ekleyin. Mevcut veriler ve varsayılan karakter değişmez."
+    },
+    {
+      "name": "win_metadata",
+      "value": "Ad veya nadirlik doğrulanamadı. Oyun verilerini güncelleyip tekrar deneyin."
+    },
+    {
+      "name": "win_none",
+      "value": "İçe aktarılabilir arşiv yok"
+    },
+    {
+      "name": "win_pick",
+      "value": "Userdata.db seç"
+    },
+    {
+      "name": "win_privacy",
+      "value": "Yerel önizleme salt okunurdur. Her arşivi ayrı onaylayın. Hesaplar, kimlik bilgileri ve ayarlar dahil edilmez."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "Şema veya sürüm uyumsuz. Desteklenen bir Snap Hutao Remastered veritabanı seçin."
+    },
+    {
+      "name": "win_skipped",
+      "value": "Atlanan tekrarlar · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "Atlanan boş veya desteklenmeyen arşivler · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "Dilekler · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "Kaydedilemedi. Boş alanı kontrol edip tekrar deneyin."
+    }
+  ]
+}

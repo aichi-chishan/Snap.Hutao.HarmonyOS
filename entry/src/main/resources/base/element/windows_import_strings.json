@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "成就记录 · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "颂愿 · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "源文件已变化，请重新选择。"
+    },
+    {
+      "name": "win_completed",
+      "value": "已完成 · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "相同编号的记录有冲突，未导入此档案。"
+    },
+    {
+      "name": "win_copy",
+      "value": "新建独立档案，重名时自动加序号。已有档案和当前选择保持不变。"
+    },
+    {
+      "name": "win_duplicates",
+      "value": "档内重复记录 · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "无法读取数据库，请选择本机可访问的完整 .db 文件。"
+    },
+    {
+      "name": "win_guide",
+      "value": "先退出 Windows 版胡桃，再选择自己保存的完整数据库副本。文件可能含登录信息，请妥善保管。"
+    },
+    {
+      "name": "win_import",
+      "value": "从 Windows 胡桃导入"
+    },
+    {
+      "name": "win_inserted",
+      "value": "已导入 · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "档案中有无效或不完整的记录。"
+    },
+    {
+      "name": "win_large",
+      "value": "文件或记录数超过导入上限。"
+    },
+    {
+      "name": "win_merge",
+      "value": "按 UID 补齐全部缺失记录，保留原有数据和默认角色。"
+    },
+    {
+      "name": "win_metadata",
+      "value": "无法确认物品名称或星级，请更新游戏数据后重试。"
+    },
+    {
+      "name": "win_none",
+      "value": "没有可导入的档案"
+    },
+    {
+      "name": "win_pick",
+      "value": "选择 Userdata.db"
+    },
+    {
+      "name": "win_privacy",
+      "value": "仅在本机只读预览，逐档确认。不会导入账号、登录凭据或设置。"
+    },
+    {
+      "name": "win_schema_error",
+      "value": "数据库结构或版本不兼容，请使用受支持的 Snap Hutao Remastered 数据库。"
+    },
+    {
+      "name": "win_skipped",
+      "value": "已跳过重复记录 · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "已略过空档或不支持的档案 · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "普通祈愿 · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "写入未完成，请检查存储空间后重试。"
+    }
+  ]
+}

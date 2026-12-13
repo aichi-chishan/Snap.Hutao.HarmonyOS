@@ -4,6 +4,20 @@ const { make, uid, guid, uri, cursor, date, ids, read } = require('./helpers/win
 const defer = () => { let resolve; const promise=new Promise(done=>{resolve=done;});return {resolve,promise}; };
 const select = (h,n) => h.model.prepare(h.model.archives.find(a=>a.id===guid(n)).key());
 
+test('the settings sheet owns one temporary picker grant and separates review from confirmation',()=>{
+  const settings=read('pages/SettingPage'), panel=read('components/WindowsImportPanel');
+  assert.ok(settings.includes('.bindSheet($$this.showWindowsImport, this.windowsImportSheet(),'));
+  assert.match(settings,/windowsImportSheet\(\) \{\s*WindowsImportPanel\(\)/);
+  assert.match(panel,/options\.maxSelectNumber = 1/);
+  assert.match(panel,/options\.fileSuffixFilters = \['SQLite\|\.db'\]/);
+  assert.match(panel,/Number\(area\.width\) >= 840/);
+  assert.match(panel,/LazyForEach\(this\.rows/);
+  assert.match(panel,/this\.vm\.prepare\(archive\.key\(\)\)/);
+  assert.match(panel,/this\.vm\.confirm\(\)/);
+  assert.match(panel,/aboutToDisappear\(\): void \{[^}]*this\.vm\.detach\(\)/);
+  assert.doesNotMatch(panel,/relationalStore|http\.|\.querySql|fileIo\.|\.persistPermission/);
+});
+
 test('read-only Windows picker and guarded catalog reject foreign, partial, unsupported or modified sources',async()=>{
   const h=make(),{model:m,I,w,source}=h;
   for(const path of ['https://example.invalid/a.db','file://docs/a.db','file://docs/Download/a.json',

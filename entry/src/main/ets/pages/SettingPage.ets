@@ -14,6 +14,7 @@ import { UserService } from '../service/UserService';
 import { DailyNoteService } from '../service/DailyNoteService';
 import { GachaArchiveManageService, GachaArchiveRowInfo } from '../service/GachaArchiveManageService';
 import lazy { GachaLogPage } from './GachaLogPage';
+import lazy { WindowsImportPanel } from '../components/WindowsImportPanel';
 import { Logger } from '../common/Logger';
 import { Motion } from '../common/Motion';
 import { PageHeader } from '../components/PageHeader';
@@ -189,6 +190,7 @@ export struct SettingPage {
   /** 祈愿归档（数据管理） */
   @State gachaRows: GachaArchiveRowInfo[] = [];
   @State showUigfTransfer: boolean = false;
+  @State showWindowsImport: boolean = false;
   @StorageProp('gachaDataVersion') @Watch('loadGachaRows') gachaVersion: number = 0;
   @State gachaActionBusy: boolean = false;
   @State gachaReadFailed: boolean = false;
@@ -728,6 +730,11 @@ export struct SettingPage {
   @Builder
   uigfTransferSheet() {
     GachaLogPage({ transferOnly: true })
+  }
+
+  @Builder
+  windowsImportSheet() {
+    WindowsImportPanel()
   }
 
   @Builder
@@ -1830,6 +1837,16 @@ export struct SettingPage {
           this.groupTitle('other')
           this.webShareSetting()
           this.sectionTitle($r('app.string.ui_section_backup'))
+          Button($r('app.string.win_import'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+            .width('100%').constraintSize({ minHeight: 44 }).enabled(!this.gachaActionBusy)
+            .onClick((): void => { this.showWindowsImport = true; })
+            .bindSheet($$this.showWindowsImport, this.windowsImportSheet(), {
+              title: { title: $r('app.string.win_import') }, height: '90%', showClose: true, dragBar: true,
+              systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+              blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
+              backgroundColor: $r('app.color.sheet_material_tint'),
+            })
           Row() {
             Column({ space: 2 }) {
               Text($r('app.string.ui_settings_export_backup'))

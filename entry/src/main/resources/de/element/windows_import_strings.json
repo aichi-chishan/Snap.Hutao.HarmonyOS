@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "Erfolgsdaten · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "Miliastra-Gebete · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "Die Quelldatei wurde geändert. Wähle sie erneut."
+    },
+    {
+      "name": "win_completed",
+      "value": "Abgeschlossen · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "Widersprüchliche Einträge mit derselben ID. Archiv nicht importiert."
+    },
+    {
+      "name": "win_copy",
+      "value": "Erstellt ein separates Archiv. Bei gleichem Namen wird eine Nummer angehängt. Archive und Auswahl bleiben unverändert."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "Duplikate im Archiv · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "Wähle eine vollständige, auf diesem Gerät lesbare .db-Datei."
+    },
+    {
+      "name": "win_guide",
+      "value": "Schließe Snap Hutao unter Windows und wähle eine vollständige Kopie deiner Datenbank. Bewahre sie sicher auf, da sie Anmeldedaten enthalten kann."
+    },
+    {
+      "name": "win_import",
+      "value": "Aus Snap Hutao für Windows importieren"
+    },
+    {
+      "name": "win_inserted",
+      "value": "Importiert · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "Das Archiv enthält ungültige oder unvollständige Einträge."
+    },
+    {
+      "name": "win_large",
+      "value": "Dateigröße oder Eintragszahl über dem Importlimit."
+    },
+    {
+      "name": "win_merge",
+      "value": "Alle fehlenden Einträge dieser UID ergänzen. Vorhandene Daten und die Standardfigur bleiben unverändert."
+    },
+    {
+      "name": "win_metadata",
+      "value": "Name oder Seltenheit unbekannt. Aktualisiere die Spieldaten und versuche es erneut."
+    },
+    {
+      "name": "win_none",
+      "value": "Keine importierbaren Archive"
+    },
+    {
+      "name": "win_pick",
+      "value": "Userdata.db wählen"
+    },
+    {
+      "name": "win_privacy",
+      "value": "Lokale Vorschau mit Lesezugriff. Bestätige jedes Archiv einzeln. Konten, Anmeldedaten und Einstellungen bleiben außen vor."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "Inkompatibles Schema oder Version. Wähle eine unterstützte Snap Hutao Remastered-Datenbank."
+    },
+    {
+      "name": "win_skipped",
+      "value": "Duplikate übersprungen · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "Leere oder nicht unterstützte Archive übersprungen · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "Gebete · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "Speichern fehlgeschlagen. Prüfe den Speicherplatz und versuche es erneut."
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "Achievement records · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "Miliastra wishes · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "The source file changed. Select it again."
+    },
+    {
+      "name": "win_completed",
+      "value": "Completed · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "Conflicting records share an ID. This archive was not imported."
+    },
+    {
+      "name": "win_copy",
+      "value": "Create a separate archive. A number is added if the name exists. Your archives and selection stay unchanged."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "Duplicates in archive · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "Choose a complete .db file accessible on this device."
+    },
+    {
+      "name": "win_guide",
+      "value": "Close Snap Hutao on Windows, then choose a complete copy of your database. Keep it private as it may contain login details."
+    },
+    {
+      "name": "win_import",
+      "value": "Import from Snap Hutao for Windows"
+    },
+    {
+      "name": "win_inserted",
+      "value": "Imported · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "The archive contains invalid or incomplete records."
+    },
+    {
+      "name": "win_large",
+      "value": "File size or record count exceeds the import limit."
+    },
+    {
+      "name": "win_merge",
+      "value": "Add all missing records for this UID. Existing data and the default character stay unchanged."
+    },
+    {
+      "name": "win_metadata",
+      "value": "Could not verify item names or rarity. Update game data and try again."
+    },
+    {
+      "name": "win_none",
+      "value": "No archives available to import"
+    },
+    {
+      "name": "win_pick",
+      "value": "Choose Userdata.db"
+    },
+    {
+      "name": "win_privacy",
+      "value": "Read-only local preview. Confirm each archive separately. Accounts, credentials and settings are excluded."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "Incompatible schema or version. Choose a supported Snap Hutao Remastered database."
+    },
+    {
+      "name": "win_skipped",
+      "value": "Duplicates skipped · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "Empty or unsupported archives skipped · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "Wishes · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "Could not finish saving. Check free space and try again."
+    }
+  ]
+}

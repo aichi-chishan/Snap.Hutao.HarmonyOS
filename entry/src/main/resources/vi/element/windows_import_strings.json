@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "Bản ghi thành tựu · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "Cầu nguyện Miliastra · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "Tệp nguồn đã thay đổi. Hãy chọn lại."
+    },
+    {
+      "name": "win_completed",
+      "value": "Đã hoàn thành · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "Các bản ghi cùng ID bị xung đột. Kho này chưa được nhập."
+    },
+    {
+      "name": "win_copy",
+      "value": "Tạo kho riêng. Nếu trùng tên sẽ thêm số thứ tự. Giữ nguyên các kho cũ và lựa chọn hiện tại."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "Bản ghi trùng trong kho · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "Chọn tệp .db đầy đủ có thể đọc trên thiết bị này."
+    },
+    {
+      "name": "win_guide",
+      "value": "Đóng Snap Hutao trên Windows rồi chọn bản sao đầy đủ của cơ sở dữ liệu. Hãy giữ an toàn vì tệp có thể chứa thông tin đăng nhập."
+    },
+    {
+      "name": "win_import",
+      "value": "Nhập từ Snap Hutao cho Windows"
+    },
+    {
+      "name": "win_inserted",
+      "value": "Đã nhập · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "Kho chứa bản ghi không hợp lệ hoặc không đầy đủ."
+    },
+    {
+      "name": "win_large",
+      "value": "Kích thước hoặc số bản ghi vượt quá giới hạn."
+    },
+    {
+      "name": "win_merge",
+      "value": "Bổ sung mọi bản ghi còn thiếu cho UID này. Dữ liệu cũ và nhân vật mặc định được giữ nguyên."
+    },
+    {
+      "name": "win_metadata",
+      "value": "Không xác minh được tên hoặc độ hiếm. Cập nhật dữ liệu trò chơi rồi thử lại."
+    },
+    {
+      "name": "win_none",
+      "value": "Không có kho nào để nhập"
+    },
+    {
+      "name": "win_pick",
+      "value": "Chọn Userdata.db"
+    },
+    {
+      "name": "win_privacy",
+      "value": "Xem trước cục bộ ở chế độ chỉ đọc. Xác nhận từng kho riêng. Không nhập tài khoản, thông tin đăng nhập hoặc cài đặt."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "Cấu trúc hoặc phiên bản không tương thích. Chọn cơ sở dữ liệu Snap Hutao Remastered được hỗ trợ."
+    },
+    {
+      "name": "win_skipped",
+      "value": "Đã bỏ qua bản ghi trùng · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "Bỏ qua kho trống hoặc không hỗ trợ · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "Cầu nguyện · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "Không thể lưu. Kiểm tra dung lượng trống rồi thử lại."
+    }
+  ]
+}

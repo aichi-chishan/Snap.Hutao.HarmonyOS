@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "アチーブメント記録 · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "ミリアストラの祈願 · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "ファイルが変更されました。再選択してください。"
+    },
+    {
+      "name": "win_completed",
+      "value": "達成済み · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "同じ ID の記録が競合したため、インポートされませんでした。"
+    },
+    {
+      "name": "win_copy",
+      "value": "別のアーカイブを作成します。名前が重複する場合は番号が付きます。既存のアーカイブと選択は変わりません。"
+    },
+    {
+      "name": "win_duplicates",
+      "value": "重複する記録 · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "この端末で読み取れる完全な .db ファイルを選択してください。"
+    },
+    {
+      "name": "win_guide",
+      "value": "Windows 版 Snap Hutao を終了し、ご自身のデータベースの完全なコピーを選択してください。ログイン情報が含まれる場合があるため、安全に保管してください。"
+    },
+    {
+      "name": "win_import",
+      "value": "Windows 版 Snap Hutao からインポート"
+    },
+    {
+      "name": "win_inserted",
+      "value": "インポート済み · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "無効または不完全な記録があります。"
+    },
+    {
+      "name": "win_large",
+      "value": "容量または記録数が上限を超えています。"
+    },
+    {
+      "name": "win_merge",
+      "value": "この UID の不足分をすべて追加します。既存データとデフォルトのキャラクターは変わりません。"
+    },
+    {
+      "name": "win_metadata",
+      "value": "アイテム名またはレア度を確認できません。ゲームデータを更新して再試行してください。"
+    },
+    {
+      "name": "win_none",
+      "value": "インポートできるアーカイブはありません"
+    },
+    {
+      "name": "win_pick",
+      "value": "Userdata.db を選択"
+    },
+    {
+      "name": "win_privacy",
+      "value": "端末上で読み取り専用のプレビューを表示し、アーカイブごとに確認します。アカウント、認証情報、設定は対象外です。"
+    },
+    {
+      "name": "win_schema_error",
+      "value": "構造またはバージョンが非対応です。対応する Snap Hutao Remastered のデータベースを選択してください。"
+    },
+    {
+      "name": "win_skipped",
+      "value": "重複をスキップ · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "空または非対応のアーカイブをスキップ · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "通常の祈願 · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "保存できませんでした。空き容量を確認して再試行してください。"
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "Catatan pencapaian · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "Permohonan Miliastra · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "Berkas sumber berubah. Pilih kembali."
+    },
+    {
+      "name": "win_completed",
+      "value": "Selesai · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "Ada catatan dengan ID sama yang bertentangan. Arsip tidak diimpor."
+    },
+    {
+      "name": "win_copy",
+      "value": "Buat arsip terpisah. Nomor ditambahkan jika namanya sama. Arsip dan pilihan lama tetap sama."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "Duplikat dalam arsip · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "Pilih berkas .db lengkap yang dapat dibaca di perangkat ini."
+    },
+    {
+      "name": "win_guide",
+      "value": "Tutup Snap Hutao di Windows, lalu pilih salinan lengkap basis data Anda. Simpan dengan aman karena mungkin berisi data masuk."
+    },
+    {
+      "name": "win_import",
+      "value": "Impor dari Snap Hutao untuk Windows"
+    },
+    {
+      "name": "win_inserted",
+      "value": "Diimpor · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "Ada catatan tidak valid atau tidak lengkap."
+    },
+    {
+      "name": "win_large",
+      "value": "Ukuran berkas atau jumlah catatan melebihi batas impor."
+    },
+    {
+      "name": "win_merge",
+      "value": "Lengkapi catatan UID ini yang belum ada. Data lama dan karakter bawaan tetap sama."
+    },
+    {
+      "name": "win_metadata",
+      "value": "Nama atau kelangkaan item tidak dapat diverifikasi. Perbarui data gim dan coba lagi."
+    },
+    {
+      "name": "win_none",
+      "value": "Tidak ada arsip untuk diimpor"
+    },
+    {
+      "name": "win_pick",
+      "value": "Pilih Userdata.db"
+    },
+    {
+      "name": "win_privacy",
+      "value": "Pratinjau lokal hanya-baca. Konfirmasikan tiap arsip secara terpisah. Akun, kredensial, dan pengaturan tidak diimpor."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "Struktur atau versi tidak cocok. Pilih basis data Snap Hutao Remastered yang didukung."
+    },
+    {
+      "name": "win_skipped",
+      "value": "Duplikat dilewati · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "Arsip kosong atau tidak didukung dilewati · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "Permohonan · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "Gagal menyimpan. Periksa ruang kosong dan coba lagi."
+    }
+  ]
+}

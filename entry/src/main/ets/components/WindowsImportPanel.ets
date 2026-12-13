@@ -1,0 +1,207 @@
+import { picker } from '@kit.CoreFileKit';
+import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
+import { DesktopNavigation } from '../common/DesktopNavigation';
+import { WindowsArchive, WindowsArchiveKind, WindowsImportIssue } from '../model/WindowsArchive';
+import { WindowsImportViewModel } from '../viewmodel/WindowsImportViewModel';
+import { SimpleDataSource } from './SimpleDataSource';
+
+@Component
+export struct WindowsImportPanel {
+  @StorageProp('materialMode') mode: number = 0;
+  @StorageProp('materialLevel') level: number = -1;
+  @State private vm: WindowsImportViewModel = new WindowsImportViewModel();
+  @State private wide: boolean = false;
+  private attached: boolean = false;
+  private generation: number = 0;
+  private scroller: Scroller = new Scroller();
+  private rows: SimpleDataSource<WindowsArchive> = new SimpleDataSource<WindowsArchive>([]);
+
+  aboutToAppear(): void {
+    this.attached = true;
+    this.vm.activate();
+  }
+
+  aboutToDisappear(): void {
+    this.attached = false;
+    this.generation++;
+    this.vm.detach();
+    this.rows.notifyDataReload([]);
+  }
+
+  private async pick(): Promise<string> {
+    const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+    options.maxSelectNumber = 1;
+    options.fileSuffixFilters = ['SQLite|.db'];
+    const files: string[] = await new picker.DocumentViewPicker().select(options);
+    return files.length === 1 ? files[0] : '';
+  }
+
+  private async sync(operation: Promise<void>): Promise<void> {
+    const generation: number = ++this.generation;
+    await operation;
+    if (!this.attached || generation !== this.generation) { return; }
+    this.rows.notifyDataReload(this.vm.archives);
+    if (!this.wide || this.vm.selected !== undefined || this.vm.result !== undefined || this.vm.archives.length > 0) {
+      try { this.scroller.scrollToIndex(0, false, ScrollAlign.START); } catch (_) {}
+    }
+  }
+
+  private cancel(): void {
+    if (!this.attached || this.vm.saving) { return; }
+    this.generation++;
+    this.vm.cancel();
+    this.rows.notifyDataReload(this.vm.archives);
+  }
+
+  private split(): boolean {
+    return this.wide && (this.vm.archives.length > 0 || this.vm.result !== undefined);
+  }
+
+  private issue(): Resource {
+    switch (this.vm.issue) {
+      case WindowsImportIssue.File: return $r('app.string.win_file_error');
+      case WindowsImportIssue.Schema: return $r('app.string.win_schema_error');
+      case WindowsImportIssue.Changed: return $r('app.string.win_changed');
+      case WindowsImportIssue.TooLarge: return $r('app.string.win_large');
+      case WindowsImportIssue.Metadata: return $r('app.string.win_metadata');
+      case WindowsImportIssue.Conflict: return $r('app.string.win_conflict');
+      case WindowsImportIssue.Write: return $r('app.string.win_write_error');
+      case WindowsImportIssue.Empty: return $r('app.string.win_none');
+      case WindowsImportIssue.Cancelled: return $r('app.string.ui_update_cancelled');
+      default: return $r('app.string.win_invalid');
+    }
+  }
+
+  @Builder
+  guide() {
+    Column({ space: 10 }) {
+      Text($r('app.string.win_guide')).fontSize(14).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.win_privacy')).fontSize(13).fontColor($r('app.color.text_secondary'))
+      if (this.vm.selected === undefined) {
+        Button($r('app.string.win_pick'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.mode, this.level, this.vm.archives.length === 0))
+          .constraintSize({ minHeight: 44 }).enabled(!this.vm.busy && !this.vm.saving)
+          .onClick((): void => { this.sync(this.vm.choose((): Promise<string> => this.pick())); })
+      }
+      if (this.vm.skipped > 0) {
+        Text($r('app.string.win_skipped_archives', this.vm.skipped)).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  counts(archive: WindowsArchive) {
+    Column({ space: 5 }) {
+      Text(archive.title).fontSize(16).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (archive.kind === WindowsArchiveKind.Wishes) {
+        Text($r('app.string.win_wishes', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.win_beyond', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      } else {
+        Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      }
+    }.alignItems(HorizontalAlign.Start).width('100%')
+  }
+
+  @Builder
+  preview() {
+    Column({ space: 12 }) {
+      if (this.vm.selected !== undefined) {
+        this.counts(this.vm.selected)
+        if (this.vm.selected.kind === WindowsArchiveKind.Wishes) {
+          if (this.vm.duplicates > 0) {
+            Text($r('app.string.win_duplicates', this.vm.duplicates)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          }
+          Text($r('app.string.win_merge')).fontSize(14).fontColor($r('app.color.text_primary'))
+        } else {
+          Text($r('app.string.win_completed', this.vm.completed)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.win_copy')).fontSize(14).fontColor($r('app.color.text_primary'))
+        }
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.mode, this.level)).layoutWeight(1).height(44)
+            .enabled(!this.vm.saving).onClick((): void => this.cancel())
+          Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.mode, this.level, true)).layoutWeight(1).height(44)
+            .enabled(!this.vm.saving).onClick((): void => { this.sync(this.vm.confirm()); })
+        }.width('100%')
+      }
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(12)
+      .attributeModifier(new CardSurfaceModifier(this.mode, this.level))
+  }
+
+  @Builder
+  contents() {
+    List({ space: 12, scroller: this.scroller }) {
+      if (!this.split()) {
+        ListItem() { this.guide() }
+      }
+      if (this.vm.issue !== WindowsImportIssue.None) {
+        ListItem() {
+          Text(this.issue()).fontSize(14)
+            .fontColor(this.vm.issue === WindowsImportIssue.Empty ? $r('app.color.text_secondary') : $r('app.color.danger'))
+        }
+      }
+      if (this.vm.busy || this.vm.saving) {
+        ListItem() {
+          Row({ space: 10 }) {
+            LoadingProgress().width(24).height(24)
+            Text($r('app.string.common_loading')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            if (!this.vm.saving) {
+              Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+                .attributeModifier(new AppButtonModifier(this.mode, this.level)).height(44)
+                .onClick((): void => this.cancel())
+            }
+          }.width('100%')
+        }
+      } else if (this.vm.selected !== undefined) {
+        ListItem() { this.preview() }
+      } else {
+        if (this.vm.result !== undefined) {
+          ListItem() {
+            Column({ space: 4 }) {
+              Text(this.vm.result.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              Text($r('app.string.win_inserted', this.vm.result.inserted)).fontSize(14).fontColor($r('app.color.success'))
+              if (this.vm.result.skipped > 0) {
+                Text($r('app.string.win_skipped', this.vm.result.skipped)).fontSize(13).fontColor($r('app.color.text_secondary'))
+              }
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }
+        }
+        LazyForEach(this.rows, (archive: WindowsArchive) => {
+          ListItem() {
+            Button({ type: ButtonType.Normal }) {
+              Row({ space: 8 }) {
+                Column() { this.counts(archive) }.layoutWeight(1)
+                Text('›').fontSize(20).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+              }.width('100%')
+            }
+            .attributeModifier(new AppButtonModifier(this.mode, this.level))
+            .padding(14).width('100%').constraintSize({ minHeight: 70 }).accessibilityGroup(true)
+            .onClick((): void => { this.sync(this.vm.prepare(archive.key())); })
+          }
+        }, (archive: WindowsArchive): string => `${archive.key()}:${archive.title}:${archive.count}:${archive.extra}`)
+      }
+    }.width('100%').height('100%').cachedCount(4)
+  }
+
+  build() {
+    Column() {
+      if (this.split()) {
+        Row({ space: 24 }) {
+          Scroll() { this.guide() }.width('35%').height('100%').align(Alignment.Top)
+          Column() { this.contents() }.layoutWeight(1).height('100%')
+        }.alignItems(VerticalAlign.Top).width('100%').height('100%')
+      } else {
+        this.contents()
+      }
+    }.width('100%').height('100%').padding({ left: 16, right: 16, top: 8, bottom: 16 })
+      .onAreaChange((_old: Area, area: Area): void => { this.wide = Number(area.width) >= 840; })
+      .onKeyEvent((event: KeyEvent): void => {
+        if (!this.vm.saving && (this.vm.busy || this.vm.selected !== undefined) && DesktopNavigation.isEscape(event)) {
+          event.stopPropagation();
+          this.cancel();
+        }
+      })
+  }
+}

@@ -38,7 +38,18 @@
 | UIGF | 祈愿记录工具栏；`GachaLogViewModel.prepareImportFile/confirmImport`、`UigfService.buildExportJson` | 导入 v2.0–v2.4、v3.0、v4.0–v4.2；导出 v2.2–v2.4、v3.0、v4.0–v4.2，默认 v4.2。 |
 | UIAF | 成就管理的文件/剪贴板导入与导出；`AchievementService.importUiaf/exportUiaf` | v1.1，写入选定成就档案。 |
 | UIIF | 背包物品的导入预览、确认替换与导出；`BackpackViewModel` → `BackpackService` → `UIIFService` | v1.0，武器、圣遗物、材料、摆设。`UIIFService` 是纯 `UIIFCodec` 的导出别名。 |
-| 应用完整备份 | 设置的备份/还原；`BackupService.buildBackupJson/restoreFromText` | 应用自有 JSON v2，兼容本应用旧 v1；不是 Windows 数据库导入器。 |
+| Windows 数据库 | 设置 → 备份 → 从 Windows 胡桃导入，见 [WindowsImportPanel](../entry/src/main/ets/components/WindowsImportPanel.ets) | 单个完整的 Userdata.db，逐档只读预览和确认。 |
+| 应用完整备份 | 设置的备份/还原，见 `BackupService.buildBackupJson/restoreFromText` | 应用自有 JSON v2，兼容本应用旧 v1。 |
+
+### 从 Windows 迁移
+
+先完全退出 Windows 版胡桃，在受信任的本机保存数据库的完整副本。若仍有未合并的 WAL，单独复制主文件可能缺少最新记录。数据库可能含有登录凭据，请妥善保管，不要上传到公共文件服务或作为问题附件。
+
+- 从设置选择文件后，[只读入口](../entry/src/main/ets/data/db/WindowsDatabase.ets) 使用系统文件选择器的临时授权。按[华为的公共目录数据库方案](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/faqs-local-database-management-63/)打开文件，不拷贝整库、不申请持久授权。仅检查 SQLite 文件头、指定的业务表和迁移记录，不查询用户、凭据和设置表。只读检查无法恢复未提供的 WAL。
+- 支持 [Remastered ae39e13 迁移序列](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/Database/Schema/DatabaseMigrations.g.cs)的连续前 42 至 48 项，最后一项在 `20260710141127_RemoveUidInBeyondGachaItem` 和 `20261022144006_MakeBackpackEquippedAvatarIdNullable` 之间。不对原库做升级。上限为 512 MiB、1,024 个档案，每次预览最多读取 262,144 条记录。遇到不匹配的迁移历史，可在原应用导出对应交换文件。
+- 点击档案加载预览。读取前后核对文件标识、大小、时间和 SQLite 变更计数，检查档案归属和行数。源文件在确认前已关闭。确认只提交本次预览，取消或关闭面板则释放预览。每次确认对应独立事务，不撤回已确认的其他档案。
+- 祈愿和颂愿按国服 UID 补齐所有缺失记录，分别保留普通及颂愿编号空间、原始卡池、颂愿期次与服务器时间。Windows 的 64 位抽卡 ID 在 SQL 中转为文本，物品名称和星级从当前本地元数据按 ID 恢复。记录映射至本应用与 UIGF 4.2 共用的字段，Windows 内部主键和 `IsUp` 不作交换字段。遇到未知物品或同编号内容冲突时停止该档案导入。
+- 成就写入新档案，同名追加序号。保留未完成进度、状态、秒级时间和公元 1 年的未知时间。现有档案、当前角色和登录状态保持原样。
 
 ### UIGF
 

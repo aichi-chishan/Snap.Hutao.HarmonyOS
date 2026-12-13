@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "Registros de conquistas · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "Orações de Miliastra · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "O arquivo original mudou. Selecione-o novamente."
+    },
+    {
+      "name": "win_completed",
+      "value": "Concluídos · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "Registros com o mesmo ID em conflito. Arquivo não importado."
+    },
+    {
+      "name": "win_copy",
+      "value": "Crie um arquivo separado. Nomes repetidos recebem um número. Os arquivos anteriores e a seleção não mudam."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "Duplicatas no arquivo · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "Escolha um arquivo .db completo e acessível neste dispositivo."
+    },
+    {
+      "name": "win_guide",
+      "value": "Feche o Snap Hutao no Windows e escolha uma cópia completa do banco de dados. Guarde-a em segurança, pois pode conter dados de login."
+    },
+    {
+      "name": "win_import",
+      "value": "Importar do Snap Hutao para Windows"
+    },
+    {
+      "name": "win_inserted",
+      "value": "Importados · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "O arquivo contém registros inválidos ou incompletos."
+    },
+    {
+      "name": "win_large",
+      "value": "O tamanho ou a quantidade de registros excede o limite."
+    },
+    {
+      "name": "win_merge",
+      "value": "Adicione os registros que faltam para este UID. Os dados existentes e o personagem padrão serão mantidos."
+    },
+    {
+      "name": "win_metadata",
+      "value": "Nome ou raridade não verificados. Atualize os dados do jogo e tente de novo."
+    },
+    {
+      "name": "win_none",
+      "value": "Nenhum arquivo disponível para importar"
+    },
+    {
+      "name": "win_pick",
+      "value": "Selecionar Userdata.db"
+    },
+    {
+      "name": "win_privacy",
+      "value": "Prévia local somente para leitura. Confirme cada arquivo separadamente. Contas, credenciais e configurações ficam de fora."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "Estrutura ou versão incompatível. Escolha um banco de dados compatível do Snap Hutao Remastered."
+    },
+    {
+      "name": "win_skipped",
+      "value": "Duplicatas ignoradas · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "Arquivos vazios ou incompatíveis ignorados · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "Orações · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "Não foi possível salvar. Verifique o espaço e tente de novo."
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "win_achievements",
+      "value": "업적 기록 · %d"
+    },
+    {
+      "name": "win_beyond",
+      "value": "별바다 기원 · %d"
+    },
+    {
+      "name": "win_changed",
+      "value": "원본 파일이 변경되었습니다. 다시 선택하세요."
+    },
+    {
+      "name": "win_completed",
+      "value": "완료 · %d"
+    },
+    {
+      "name": "win_conflict",
+      "value": "같은 ID의 기록이 충돌하여 가져오지 않았습니다."
+    },
+    {
+      "name": "win_copy",
+      "value": "별도 자료를 만듭니다. 이름이 중복되면 번호를 붙입니다. 기존 자료와 현재 선택은 유지됩니다."
+    },
+    {
+      "name": "win_duplicates",
+      "value": "중복 기록 · %d"
+    },
+    {
+      "name": "win_file_error",
+      "value": "기기에서 읽을 수 있는 완전한 .db 파일을 선택하세요."
+    },
+    {
+      "name": "win_guide",
+      "value": "Windows에서 Snap Hutao를 종료한 후 전체 데이터베이스 사본을 선택하세요. 로그인 정보가 포함될 수 있으니 안전하게 보관하세요."
+    },
+    {
+      "name": "win_import",
+      "value": "Windows용 Snap Hutao에서 가져오기"
+    },
+    {
+      "name": "win_inserted",
+      "value": "가져옴 · %d"
+    },
+    {
+      "name": "win_invalid",
+      "value": "유효하지 않거나 불완전한 기록이 있습니다."
+    },
+    {
+      "name": "win_large",
+      "value": "파일 크기 또는 기록 수가 한도를 초과합니다."
+    },
+    {
+      "name": "win_merge",
+      "value": "이 UID의 누락된 기록을 모두 추가합니다. 기존 데이터와 기본 캐릭터는 유지됩니다."
+    },
+    {
+      "name": "win_metadata",
+      "value": "이름 또는 희귀도를 확인할 수 없습니다. 게임 데이터를 업데이트하고 다시 시도하세요."
+    },
+    {
+      "name": "win_none",
+      "value": "가져올 자료가 없습니다"
+    },
+    {
+      "name": "win_pick",
+      "value": "Userdata.db 선택"
+    },
+    {
+      "name": "win_privacy",
+      "value": "기기에서 읽기 전용으로 미리 보고 자료별로 확인합니다. 계정, 로그인 정보 및 설정은 제외됩니다."
+    },
+    {
+      "name": "win_schema_error",
+      "value": "구조 또는 버전이 호환되지 않습니다. 지원되는 Snap Hutao Remastered 데이터베이스를 선택하세요."
+    },
+    {
+      "name": "win_skipped",
+      "value": "중복 건너뜀 · %d"
+    },
+    {
+      "name": "win_skipped_archives",
+      "value": "비어 있거나 지원되지 않는 자료 건너뜀 · %d"
+    },
+    {
+      "name": "win_wishes",
+      "value": "일반 기원 · %d"
+    },
+    {
+      "name": "win_write_error",
+      "value": "저장하지 못했습니다. 여유 공간을 확인하고 다시 시도하세요."
+    }
+  ]
+}
