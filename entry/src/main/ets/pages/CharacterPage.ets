@@ -412,14 +412,16 @@ export struct CharacterPage {
       if (!this.isWide) {
         MenuItem({ content: '导出文本到剪贴板', builder: (): void => { this.exportMenu(); } })
       }
-      if (this.contentWidth < 1200 && !this.vm.archiveId) {
+      if (this.contentWidth < 1200) {
         MenuItem({ content: '养成计算', builder: (): void => { this.cultivationMenu(); } })
-        MenuItem({ content: '同步角色信息' }).enabled(!this.vm.loading).onClick(() => this.reload())
+        if (!this.vm.archiveId) {
+          MenuItem({ content: '同步角色信息' }).enabled(!this.vm.loading).onClick(() => this.reload())
+        }
       }
       // 触屏上同样可对选中角色执行列表右键菜单里的单项操作。
-      MenuItem({ content: '添加角色到养成计划' }).enabled(!this.vm.archiveId && this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: '添加角色到养成计划' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentToPlan())
-      MenuItem({ content: '添加武器到养成计划' }).enabled(!this.vm.archiveId && this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: '添加武器到养成计划' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentToPlan(true))
       MenuItem({ content: '米游社攻略' }).enabled(this.currentDetail !== undefined).onClick(() => this.openStrategy('mys'))
       MenuItem({ content: 'B站攻略' }).enabled(this.currentDetail !== undefined).onClick(() => this.openStrategy('bili'))
@@ -462,14 +464,16 @@ export struct CharacterPage {
         .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
         .bindMenu((): void => { this.exportMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     }
-    if (this.contentWidth >= 1200 && !this.vm.archiveId) {
+    if (this.contentWidth >= 1200) {
       Button('养成计算', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(36).borderRadius(6).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
-        .enabled(this.isLoggedIn).hoverEffect(HoverEffect.Highlight)
+        .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
         .bindMenu((): void => { this.cultivationMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
-      Button('同步角色信息', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
-        .height(36).borderRadius(6).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
-        .enabled(this.isLoggedIn && !this.vm.loading).hoverEffect(HoverEffect.Highlight).onClick(() => this.reload())
+      if (!this.vm.archiveId) {
+        Button('同步角色信息', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+          .height(36).borderRadius(6).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
+          .enabled(this.isLoggedIn && !this.vm.loading).hoverEffect(HoverEffect.Highlight).onClick(() => this.reload())
+      }
     }
     Button('···', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
       .width(40).height(36).padding(0).borderRadius(6).fontSize(22).fontWeight(FontWeight.Bold)
@@ -547,7 +551,7 @@ export struct CharacterPage {
       MenuItem({ content: '添加角色到养成计划' }).onClick(() => this.openCharacterDraft([item]))
       MenuItem({ content: '添加武器到养成计划' }).onClick(() => this.openCharacterDraft([item], true))
       MenuItem({ content: '添加角色与武器到养成计划' }).onClick(() => this.addCurrentWithWeapon(item))
-    }.enabled(!this.vm.archiveId && !this.draftVm.busy)
+    }.enabled(!this.draftVm.busy)
   }
 
   @Builder
@@ -868,7 +872,7 @@ export struct CharacterPage {
 
   @Builder
   planPickerSheet() {
-    CultivationDraftEditor({ vm: this.draftVm, uid: this.currentUid,
+    CultivationDraftEditor({ vm: this.draftVm, uid: this.vm.archiveId ? '' : this.currentUid,
       onClose: (): void => { this.showPlanSheet = false; this.draftVm.cancel(); } })
   }
 
@@ -915,22 +919,34 @@ export struct CharacterPage {
   }
 
   private openCharacterDraft(items: CharacterListItem[], weaponOnly: boolean = false): void {
-    if (this.vm.archiveId || this.draftVm.busy || items.length === 0) { return; }
+    if (this.draftVm.busy || items.length === 0) { return; }
     this.showPlanSheet = true;
+    if (this.vm.archiveId) {
+      this.draftVm.archived(this.vm.archiveUid, items.slice(), this.vm.detailMap, weaponOnly ? 'weapon' : 'avatar', false);
+      return;
+    }
     this.draftVm.characters(this.currentUid, items.slice(), weaponOnly).then(() => {});
   }
 
   private addCurrentWithWeapon(character?: CharacterListItem): void {
     const target: CharacterListItem | undefined = character ??
       this.vm.items.find((item: CharacterListItem): boolean => item.id === this.selectedId);
-    if (this.vm.archiveId || target === undefined || this.draftVm.busy) { return; }
+    if (target === undefined || this.draftVm.busy) { return; }
     this.showPlanSheet = true;
+    if (this.vm.archiveId) {
+      this.draftVm.archived(this.vm.archiveUid, [target], this.vm.detailMap, 'both', false);
+      return;
+    }
     this.draftVm.characterAndWeapon(this.currentUid, target).then(() => {});
   }
 
   private openBatchCharacterDraft(items: CharacterListItem[]): void {
-    if (this.vm.archiveId || this.draftVm.busy || items.length === 0) { return; }
+    if (this.draftVm.busy || items.length === 0) { return; }
     this.showPlanSheet = true;
+    if (this.vm.archiveId) {
+      this.draftVm.archived(this.vm.archiveUid, items.slice(), this.vm.detailMap, 'both', true);
+      return;
+    }
     this.draftVm.batchCharacters(this.currentUid, items.slice()).then(() => {});
   }
 

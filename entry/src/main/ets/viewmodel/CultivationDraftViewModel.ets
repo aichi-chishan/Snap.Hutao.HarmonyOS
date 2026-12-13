@@ -1,7 +1,7 @@
 import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, CultivationSaveMode } from '../model/CultivationDraft';
 import { CultivationEquipmentDrafts, CultivationService } from '../service/CultivationService';
 import { CharacterService } from '../service/CharacterService';
-import { CharacterListItem } from '../model/CharacterData';
+import { CharacterDetail, CharacterListItem } from '../model/CharacterData';
 import { CultivateEntry, CultivateProject, CultivationRepo, CultivationPreparedEntry, CultivationSaveReport } from '../data/repo/CultivationRepo';
 import { UserService } from '../service/UserService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -20,6 +20,7 @@ export class CultivationDraftViewModel {
   message: string = '';
   preview: CultivationPreparedEntry[] = [];
   saved: boolean = false;
+  fromArchive: boolean = false;
   private revision: number = 0;
   private scope: string = '';
   private equipmentPlanning: boolean = false;
@@ -31,7 +32,7 @@ export class CultivationDraftViewModel {
   cancel(): void {
     this.revision++;
     this.drafts = []; this.preview = []; this.busy = false; this.saved = false;
-    this.batchTargets = undefined; this.batchSkipped = 0; this.equipmentPlanning = false;
+    this.batchTargets = undefined; this.batchSkipped = 0; this.equipmentPlanning = false; this.fromArchive = false;
   }
 
   private active(revision: number): boolean {
@@ -64,6 +65,30 @@ export class CultivationDraftViewModel {
       if (!this.active(revision)) { return; }
       await this.begin(drafts);
     } catch (e) { if (this.active(revision)) { this.message = (e as Error).message; } }
+    finally { if (revision === this.revision) { this.busy = false; } }
+  }
+
+  async archived(uid: string, characters: CharacterListItem[], details: Map<number, CharacterDetail>,
+    target: string, batch: boolean): Promise<void> {
+    this.cancel();
+    this.scope = CultivationDraftViewModel.accountScope();
+    const revision: number = this.revision;
+    this.busy = true;
+    this.message = '';
+    try {
+      const result: CultivationEquipmentDrafts = await CultivationService.fromArchive(uid, characters, details, target, batch);
+      if (!this.active(revision)) { return; }
+      if (!result.drafts.length) { throw new Error('快照没有可规划的完整目标'); }
+      const opening: Promise<void> = this.begin(result.drafts);
+      const opened: number = this.revision;
+      await opening;
+      if (!this.active(opened) || !this.drafts.length) { return; }
+      this.fromArchive = true;
+      this.batchTargets = batch ? CultivationBatchTargets.load(PreferencesStore.getString(BATCH_TARGET_KEY, '')) : undefined;
+      this.batchSkipped = result.skippedNames.length;
+      this.message = '已读取离线快照，请核对历史进度并补全未知等级';
+      if (this.batchSkipped > 0) { this.message += `。已跳过 ${this.batchSkipped} 个进度不完整的角色`; }
+    } catch (error) { if (this.active(revision)) { this.message = (error as Error).message; } }
     finally { if (revision === this.revision) { this.busy = false; } }
   }
 
@@ -200,7 +225,7 @@ export class CultivationDraftViewModel {
   }
 
   async sync(uid: string): Promise<void> {
-    if (this.busy || this.saved || uid.length === 0 || this.drafts.length === 0) { return; }
+    if (this.fromArchive || this.busy || this.saved || uid.length === 0 || this.drafts.length === 0) { return; }
     const revision: number = this.revision;
     this.busy = true;
     try {
@@ -239,16 +264,20 @@ export class CultivationDraftViewModel {
 
   async save(): Promise<boolean> {
     if (this.busy || this.saved || this.preview.length !== this.drafts.length || this.preview.length === 0) { return false; }
-    if (!this.active(this.revision)) { this.message = '账号已切换，请重新打开目标编辑'; return false; }
+    const revision: number = this.revision;
+    if (!this.active(revision)) { this.message = '账号已切换，请重新打开目标编辑'; return false; }
     this.busy = true;
     try {
       const report: CultivationSaveReport = await CultivationService.save(this.projectId, this.preview,
         this.saveMode === CultivationSaveMode.Overwrite, this.saveMode === CultivationSaveMode.CreateNew);
+      if (!this.active(revision)) { return false; }
       this.saved = true;
       this.message = `新增 ${report.added} · 更新 ${report.updated} · 跳过 ${report.skipped}\n${report.details.join('\n')}`;
       if (this.batchSkipped > 0) { this.message += `\n另有 ${this.batchSkipped} 个角色缺少准确进度，未纳入本批`; }
       return true;
-    } catch (e) { this.message = `保存失败，原计划未修改：${(e as Error).message}`; return false; }
-    finally { this.busy = false; }
+    } catch (e) {
+      if (this.active(revision)) { this.message = `保存失败，原计划未修改：${(e as Error).message}`; }
+      return false;
+    } finally { if (revision === this.revision) { this.busy = false; } }
   }
 }

@@ -5,9 +5,9 @@ import { CharacterDetail, CharacterListItem } from '../model/CharacterData';
 import { CharacterService } from './CharacterService';
 import { OfflineCultivationService } from './OfflineCultivationService';
 import { ResolvedAvatarSkill, SkillLevelService } from './SkillLevelService';
-import { WikiMetaService, WikiAvatarMeta, WikiWeaponMeta } from './WikiMetaService';
+import { WikiMetaService, WikiAvatarMeta, WikiWeaponMeta, MetaMaterial } from './WikiMetaService';
 import { CultivateEntry, CultivationPreparedEntry, CultivationRepo, CultivationSaveReport } from '../data/repo/CultivationRepo';
-import { CalBatchResult } from '../model/Calculate';
+import { BackpackService } from './BackpackService';
 
 export class CultivationProgressUpdate {
   entries: CultivationPreparedEntry[] = [];
@@ -146,11 +146,73 @@ export class CultivationService {
     return result;
   }
 
+  /** Historical levels are never refreshed here. Keep the source UID for later explicit sync ownership checks. */
+  static async fromArchive(uid: string, characters: CharacterListItem[], details: Map<number, CharacterDetail>,
+    target: string, batch: boolean): Promise<CultivationEquipmentDrafts> {
+    if (!/^1?[1-5]\d{8}$/.test(uid) || !characters.length || !['avatar', 'weapon', 'both'].includes(target)) {
+      throw new Error('请选择快照中的角色');
+    }
+    const avatars: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
+    const weapons: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
+    if (target !== 'weapon') {
+      for (const meta of await WikiMetaService.getAvatars()) { avatars.set(meta.id, meta); }
+    }
+    if (target !== 'avatar') {
+      for (const meta of await WikiMetaService.getWeapons()) { weapons.set(meta.id, meta); }
+    }
+    const seen: Set<number> = new Set<number>();
+    const result: CultivationEquipmentDrafts = new CultivationEquipmentDrafts();
+    for (const character of characters) {
+      if (seen.has(character.id)) { continue; }
+      seen.add(character.id);
+      try {
+        const detail: CharacterDetail | undefined = details.get(character.id);
+        if (detail === undefined || detail.id !== character.id) { throw new Error('快照缺少角色详情'); }
+        const goals: CultivationDraft[] = [];
+        if (target !== 'weapon') {
+          const avatar: WikiAvatarMeta | undefined = avatars.get(detail.id);
+          if (avatar === undefined || avatar.cultivationItems.length < 6) { throw new Error('角色养成资料不完整'); }
+          goals.push(CultivationService.avatarDraft(uid, detail, avatar, detail.promoteLevel, 0, !batch));
+        }
+        if (target !== 'avatar') {
+          const weapon: WikiWeaponMeta | undefined = weapons.get(detail.weapon.id);
+          if (detail.weapon.equipmentState !== 'equipped' || weapon === undefined ||
+            (character.weapon.id > 0 && character.weapon.id !== detail.weapon.id)) { throw new Error('快照缺少准确的武器资料'); }
+          goals.push(CultivationService.weaponDraft(uid, detail, weapon, 0));
+        }
+        for (const goal of goals) {
+          if (batch) { CultivationDraft.validate(goal); }
+          else {
+            const minimum: number = CultivationDraft.promoteFor(goal.current - 1, goal.maxLevel);
+            const maximum: number = CultivationDraft.promoteFor(goal.current, goal.maxLevel);
+            if (!Number.isInteger(goal.promote) || goal.promote < minimum || goal.promote > maximum) { goal.promote = -1; }
+          }
+        }
+        // A missing weapon in batch mode skips the entire pair.
+        for (const goal of goals) { result.drafts.push(goal); }
+      } catch (error) {
+        if (!batch) { throw new Error(`${character.name}：${(error as Error).message}`); }
+        result.skippedNames.push(character.name || String(character.id));
+      }
+    }
+    return result;
+  }
+
   private static equipmentDrafts(uid: string, detail: CharacterDetail, avatar: WikiAvatarMeta, weapon: WikiWeaponMeta,
     avatarPromote: number): CultivationDraft[] {
+    const now: number = Date.now();
+    const role: CultivationDraft = CultivationService.avatarDraft(uid, detail, avatar, avatarPromote, now, false);
+    const equipped: CultivationDraft = CultivationService.weaponDraft(uid, detail, weapon, now);
+    CultivationDraft.validate(role);
+    CultivationDraft.validate(equipped);
+    return [role, equipped];
+  }
+
+  private static avatarDraft(uid: string, detail: CharacterDetail, avatar: WikiAvatarMeta, avatarPromote: number,
+    time: number, allowManual: boolean): CultivationDraft {
     const role: CultivationDraft = new CultivationDraft();
     role.avatarId = detail.id; role.itemId = detail.id; role.name = avatar.name; role.icon = avatar.icon;
-    role.sourceUid = uid; role.sourceAt = Date.now();
+    role.sourceUid = uid; role.sourceAt = time;
     role.current = detail.level; role.promote = avatarPromote; role.target = Math.max(90, role.current);
     role.targetPromote = CultivationDraft.promoteFor(role.target, role.maxLevel);
     role.elementAttrId = CultivationService.elementId(detail.element);
@@ -159,22 +221,23 @@ export class CultivationService {
     const labels: string[] = ['普通攻击', '元素战技', '元素爆发'];
     for (let i: number = 0; i < kinds.length; i++) {
       const resolved: ResolvedAvatarSkill | undefined = skills.find((skill: ResolvedAvatarSkill): boolean => skill.kind === kinds[i]);
-      if (resolved === undefined || resolved.baseLevel < 1) { throw new Error('三项天赋的基础等级不完整'); }
+      if (resolved === undefined || (!allowManual && resolved.baseLevel < 1)) { throw new Error('三项天赋的基础等级不完整'); }
       const skill: CultivationSkillDraft = new CultivationSkillDraft();
       skill.id = resolved.groupId; skill.groupId = resolved.groupId; skill.label = labels[i];
-      skill.current = resolved.baseLevel;
+      skill.current = Math.max(0, resolved.baseLevel);
       role.skills.push(skill);
     }
+    return role;
+  }
 
+  private static weaponDraft(uid: string, detail: CharacterDetail, weapon: WikiWeaponMeta, time: number): CultivationDraft {
     const equipped: CultivationDraft = new CultivationDraft();
     equipped.kind = 'weapon'; equipped.avatarId = detail.id; equipped.itemId = weapon.id;
-    equipped.name = weapon.name; equipped.icon = weapon.icon; equipped.sourceUid = uid; equipped.sourceAt = role.sourceAt;
+    equipped.name = weapon.name; equipped.icon = weapon.icon; equipped.sourceUid = uid; equipped.sourceAt = time;
     equipped.current = detail.weapon.level; equipped.promote = detail.weapon.promoteLevel;
     equipped.maxLevel = weapon.rankLevel <= 2 ? 70 : 90; equipped.target = equipped.maxLevel;
     equipped.targetPromote = CultivationDraft.promoteFor(equipped.target, equipped.maxLevel);
-    CultivationDraft.validate(role);
-    CultivationDraft.validate(equipped);
-    return [role, equipped];
+    return equipped;
   }
 
   static applyBatchTargets(drafts: CultivationDraft[], targets: CultivationBatchTargets): CultivationDraft[] {
@@ -356,24 +419,38 @@ export class CultivationService {
   }
 
   static async calculate(drafts: CultivationDraft[]): Promise<CultivationPreparedEntry[]> {
-    const results: CultivationPreparedEntry[] = [];
-    for (const draft of drafts) {
+    if (drafts.length === 0) { return []; }
+    // Freeze the reviewed inputs before the first asynchronous metadata read.
+    const rows: CultivationDraft[] = drafts.map((draft: CultivationDraft): CultivationDraft => {
       CultivationDraft.validate(draft);
+      return CultivationDraft.copy(draft);
+    });
+    const avatars: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
+    const weapons: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
+    if (rows.some((draft: CultivationDraft): boolean => draft.kind === 'avatar')) {
+      for (const avatar of await WikiMetaService.getAvatars()) { avatars.set(avatar.id, avatar); }
+    }
+    if (rows.some((draft: CultivationDraft): boolean => draft.kind === 'weapon')) {
+      for (const weapon of await WikiMetaService.getWeapons()) { weapons.set(weapon.id, weapon); }
+    }
+    const results: CultivationPreparedEntry[] = [];
+    const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
+    let inventory: Map<number, MetaMaterial> | undefined = undefined;
+    for (const draft of rows) {
       const entry: CultivationPreparedEntry = new CultivationPreparedEntry();
-      entry.draft = CultivationDraft.copy(draft);
+      entry.draft = draft;
       if (draft.kind === 'weapon') {
+        const meta: WikiWeaponMeta | undefined = weapons.get(draft.itemId);
+        if (meta === undefined) { throw new Error('武器元数据不可用'); }
         const weapon: CalWeaponDelta = new CalWeaponDelta();
         weapon.id = draft.itemId; weapon.levelCurrent = draft.current;
         weapon.levelTarget = Math.max(draft.current, draft.target);
         weapon.weaponPromoteLevel = draft.promote;
         weapon.weaponTargetPromoteLevel = Math.max(draft.promote, draft.targetPromote);
-        const metas: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
-        const meta: WikiWeaponMeta | undefined = metas.find((item: WikiWeaponMeta): boolean => item.id === draft.itemId);
-        if (meta === undefined) { throw new Error('武器元数据不可用'); }
         entry.items = OfflineCultivationService.weaponItems(weapon, meta);
-        const materials = await WikiMetaService.getMaterials();
-        for (const item of entry.items) { item.name = materials.get(item.id)?.n ?? `材料 ${item.id}`; item.icon = materials.get(item.id)?.i ?? ''; }
       } else {
+        const meta: WikiAvatarMeta | undefined = avatars.get(draft.itemId);
+        if (meta === undefined) { throw new Error('角色养成材料结果不完整'); }
         const delta: CalAvatarDelta = new CalAvatarDelta();
         delta.avatarId = draft.itemId; delta.levelCurrent = draft.current;
         delta.levelTarget = Math.max(draft.current, draft.target); delta.elementAttrId = draft.elementAttrId;
@@ -384,9 +461,16 @@ export class CultivationService {
           skill.id = input.id; skill.levelCurrent = input.current; skill.levelTarget = Math.max(input.current, input.target);
           delta.skills.push(skill);
         }
-        const result: CalBatchResult = await OfflineCultivationService.batchCompute([delta]);
-        if (result.items.length !== 1) { throw new Error('材料结果不完整'); }
-        entry.items = result.items[0].avatarConsume.concat(result.items[0].avatarSkillConsume);
+        entry.items = OfflineCultivationService.avatarItems(delta, meta);
+      }
+      for (const item of entry.items) {
+        if (!materials.has(item.id) && inventory === undefined) {
+          inventory = await BackpackService.cultivationMaterialMetadata()
+            .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
+        }
+        const meta: MetaMaterial | undefined = materials.get(item.id) ?? inventory?.get(item.id);
+        item.name = meta?.n ?? `材料 ${item.id}`;
+        item.icon = meta?.i ?? '';
       }
       results.push(entry);
     }

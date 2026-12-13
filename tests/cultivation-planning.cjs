@@ -269,6 +269,67 @@ function equippedCharacter(h,id,weaponId,level=40,promoteLevel=2,weaponLevel=20)
   const detail={...character,element:'Cryo',promoteLevel,skillDepotId:0,activedConstellationNum:0,constellations:[],skills};
   return {character,detail};
 }
+test('archive goals use the selected historical pair, allow manual gaps and never call live role endpoints',async()=>{
+  const h=harness(), editor=new h.Editor(), savedUid='500000002';
+  const actor=equippedCharacter(h,10000002,11501), other=equippedCharacter(h,10000003,11502);
+  other.detail.weapon.equipmentState='unknown';
+  const details=new Map([[actor.detail.id,actor.detail],[other.detail.id,other.detail]]);
+  let online=0;
+  h.state.fetchList=h.state.fetchDetail=h.calculator.fetchPromoteLevels=h.calculator.fillSyncedDetails=async()=>{
+    online++;throw Error('offline access only');
+  };
+  await editor.archived(savedUid,[actor.character,other.character,actor.character],details,'both',true);
+  assert.equal(editor.fromArchive,true);assert.equal(editor.batchSkipped,1);assert.equal(editor.drafts.length,2);
+  assert.deepEqual(plain(editor.drafts[0].skills.map(x=>x.current)),[2,4,6]);
+  assert.ok(editor.drafts.every(x=>x.sourceUid===savedUid&&x.sourceAt===0));
+  await editor.sync(h.state.uid);assert.equal(online,0);await editor.calculate();
+  assert.equal(editor.preview.length,2);assert.equal(h.state.begins,0);
+  assert.equal(await editor.save(),true);assert.equal(h.state.commits,1);
+  assert.ok(h.rows('cultivate_entries').every(row=>h.Draft.decode(row.input_json).sourceUid===savedUid));
+  await editor.archived(savedUid,[other.character],details,'avatar',false);
+  assert.equal(editor.drafts.length,1);assert.equal(editor.drafts[0].kind,'avatar');
+  actor.detail.weapon.promoteLevel=-1;
+  await editor.archived(savedUid,[actor.character],details,'weapon',false);
+  assert.equal(editor.drafts.length,1);assert.equal(editor.drafts[0].promote,-1);
+  await editor.calculate();assert.equal(editor.preview.length,0);
+  editor.change(0,'promote','1');await editor.calculate();assert.equal(editor.preview.length,1);
+  actor.detail.skills.pop();actor.detail.promoteLevel=6;
+  await editor.archived(savedUid,[actor.character],details,'avatar',false);
+  assert.equal(editor.drafts[0].promote,-1);
+  assert.ok(editor.drafts[0].skills.some(skill=>skill.current===0));
+  await editor.calculate();assert.equal(editor.preview.length,0);assert.equal(online,0);
+  editor.cancel();assert.equal(editor.fromArchive,false);h.close();
+});
+
+test('a mixed batch reads each reference once and cannot observe target edits after calculation starts',async()=>{
+  const h=harness(),avatar=await h.service.offlineAvatar(10000002),weapon=await h.service.offlineWeapon(11501);
+  const calls={};
+  for(const name of ['getAvatars','getWeapons','getMaterials']){
+    const original=h.wiki[name];
+    h.wiki[name]=async()=>{calls[name]=(calls[name]||0)+1;return original();};
+  }
+  const rows=Array.from({length:40},()=>[h.Draft.copy(avatar),h.Draft.copy(weapon)]).flat();
+  const pending=h.service.calculate(rows);rows[79].target=25;rows[78].skills[0].target=2;
+  const preview=await pending;
+  assert.equal(preview.length,80);assert.equal(preview[79].draft.target,90);assert.equal(preview[78].draft.skills[0].target,10);
+  assert.deepEqual(calls,{getAvatars:1,getWeapons:1,getMaterials:1});
+  assert.ok(preview.every(x=>x.items.length));assert.deepEqual(plain(preview[79].items),plain(preview[1].items));
+  assert.notEqual(preview[79].items,preview[1].items);assert.equal(h.state.begins,0);
+  await h.service.calculate([weapon]);assert.deepEqual(calls,{getAvatars:1,getWeapons:2,getMaterials:2});
+  h.close();
+});
+
+test('late save results cannot complete or release the next cultivation editor session',async()=>{
+  const h=harness(),editor=new h.Editor(),target=await h.service.offlineAvatar(10000002);
+  await editor.begin([target],1);await editor.calculate();
+  const gate=defer(),busy=defer();h.service.save=()=>gate.promise;
+  const saving=editor.save();editor.cancel();await editor.begin([target],2);
+  h.service.calculate=()=>busy.promise;const calculating=editor.calculate();
+  gate.resolve({added:1,updated:0,skipped:0,details:[]});assert.equal(await saving,false);
+  assert.equal(editor.busy,true);assert.equal(editor.saved,false);assert.equal(editor.projectId,2);
+  busy.resolve([]);await calculating;assert.equal(editor.busy,false);h.close();
+});
+
 test('planning a role and its current weapon opens two editable drafts in one confirmed save',async()=>{
   const h=harness();
   const fixture=equippedCharacter(h,10000002,11501);

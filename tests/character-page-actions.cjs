@@ -73,6 +73,7 @@ function harness() {
     characters(uid, items, weaponOnly) { calls.push(['single', uid, items, weaponOnly]); return Promise.resolve(); }
     characterAndWeapon(uid, item) { calls.push(['combined', uid, item]); return Promise.resolve(); }
     batchCharacters(uid, items) { calls.push(['batch', uid, items]); return Promise.resolve(); }
+    archived(uid, items, details, target, batch) { calls.push(['archive', uid, items, details, target, batch]); return Promise.resolve(); }
   }
   const dependencies = {
     CharacterViewModel: { CharacterViewModel: CharacterModel, CharacterSortKind: { Default: 0, Level: 1 } },
@@ -208,6 +209,15 @@ test('the clipboard menu exports the current role or the complete sorted filter 
   await h.state.menu.get('导出所有角色').action();
   assert.equal(h.state.clipboard.length, 2, 'incomplete visible details must not replace the previous clipboard');
   assert.match(h.state.messages.at(-1), /缺少详情/);
+});
+
+test('reading an offline archive routes every cultivation action to that snapshot without reusing the live UID',()=>{
+  const h=harness();const page=h.page;page.vm.archiveId=55;page.vm.archiveUid='500000002';
+  page.selectedId=page.vm.items[0].id;page.addCurrentToPlan();page.addCurrentToPlan(true);
+  page.addCurrentWithWeapon();page.openBatchCharacterDraft(page.vm.items);
+  assert.ok(h.calls.every(call=>call[0]==='archive' && call[1]==='500000002' && call[3]===page.vm.detailMap));
+  assert.deepEqual(h.calls.map(c=>[c[4],c[5]]),[['avatar',false],['weapon',false],['both',false],['both',true]]);
+  assert.match(source,/uid: this\.vm\.archiveId \? '' : this\.currentUid/);
 });
 
 test('the cultivation menu offers the current pair, a manual selection, and the full roster', async () => {

@@ -32,6 +32,7 @@ export struct CultivationDraftEditor {
   private sourceLabel(index: number): string {
     const draft: CultivationDraft | undefined = this.vm.drafts[index];
     if (draft === undefined || draft.sourceUid.length === 0) { return '离线输入，请确认当前进度'; }
+    if (this.vm.fromArchive) { return `UID ${draft.sourceUid} · 离线快照，请核对历史进度`; }
     return `UID ${draft.sourceUid}${draft.sourceAt === 0 ? ' · 手动输入，请确认当前进度' : ' · 已取得当前进度'}`;
   }
 
@@ -193,7 +194,7 @@ export struct CultivationDraftEditor {
         }.width('100%')
       }.layoutWeight(1).width('100%')
       if (!this.vm.saved) {
-        if (this.uid.length > 0) {
+        if (this.uid.length > 0 && !this.vm.fromArchive) {
           Button('重新同步当前进度（保留目标）', { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).width('100%').enabled(!this.vm.busy)
