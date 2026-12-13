@@ -150,10 +150,14 @@ test('editor writes are bound to archive/generation; cancel and stale saves cann
   assert.throws(() => model.saveScore(edit, Profile.create(1)), /档案或页面已改变/); assert.equal(preferences.size, 0);
   await model.load(1); edit = model.beginScoreEdit(); await model.load(1);
   assert.throws(() => model.saveScore(edit, Profile.create(1)), /档案或页面已改变/);
+  const oldKey = model.itemKey(model.allItems[0]);
   edit = model.beginScoreEdit(); model.saveScore(edit, Profile.create(1));
+  const newKey = model.itemKey(model.allItems[0]);
+  assert.notEqual(newKey, oldKey, 'the lazy row must bind the newly accepted score');
   close(model.allItems[0].score.value, 3.11 * 2 + 5.83 * 1.33);
   assert.equal(model.allItems[0].rawJson, before);
   assert.throws(() => model.saveScore(edit, Profile.create(2)), /已改变/);
+  assert.equal(model.itemKey(model.allItems[0]), newKey, 'a rejected edit leaves the displayed row unchanged');
   edit = model.beginScoreEdit(); model.invalidate();
   assert.throws(() => model.saveScore(edit, Profile.create(0), [model.scoreSettings.activeId]), /档案或页面已改变/);
 });
@@ -165,6 +169,7 @@ test('both pages use the scoring editor and the backpack refreshes score-aware l
   assert.match(source, /\.onClick\(\(\) => this\.openScore\(\)\)/);
   assert.match(source, /ReliquaryScoreEditor\(/); assert.match(character, /ReliquaryScoreEditor\(/);
   assert.match(editor, /Slider\(\{ value: this\.draft\.weights\[index\], min: 0, max: 1, step: 0\.1 \}\)/);
-  assert.match(source, /this\.vm\.scoreSettings\.revision/); assert.match(source, /BackpackScoring\.label\(item\.score\)/);
+  assert.match(source, /LazyForEach\(this\.source,[\s\S]*?this\.vm\.itemKey\(item\)/);
+  assert.match(source, /BackpackScoring\.label\(item\.score\)/);
   assert.match(source, /this\.vm\.saveScore\(this\.scoreEdit, profile, deletedIds\)/);
 });
