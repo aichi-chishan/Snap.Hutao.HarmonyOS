@@ -184,6 +184,7 @@ export struct WikiAvatarPage {
   @Prop embedMode: boolean = false;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
+  private composing: boolean = false;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   /** Metadata and route ownership belong to this mounted page only. */
@@ -263,6 +264,7 @@ export struct WikiAvatarPage {
 
   aboutToDisappear(): void {
     this.findFocus.cancel();
+    this.composing = false;
     this.active = false;
     this.loadSequence++;
     this.calcSeq++;
@@ -610,7 +612,22 @@ export struct WikiAvatarPage {
     });
   }
 
+  private changeQuery(text: string, preview?: PreviewText): void {
+    this.composing = (preview?.value.length ?? 0) > 0;
+    if (!this.composing) { this.editFilterText(text); }
+  }
+
+  private beforeInputKey(event: KeyEvent): boolean {
+    if (this.composing || !this.active || this.loading || this.showPlanSheet || !DesktopNavigation.isEscape(event)) {
+      return false;
+    }
+    if (!this.showFilters && this.keyword.length === 0) { return false; }
+    this.onWikiKey(event);
+    return true;
+  }
+
   private onWikiKey(event: KeyEvent): void {
+    if (this.composing) { return; }
     if (!this.active || this.loading || this.showPlanSheet) { return; }
     if (!this.embedMode && DesktopNavigation.isFind(event)) {
       event.stopPropagation();
@@ -910,7 +927,9 @@ export struct WikiAvatarPage {
           .fontSize(13).height(40).layoutWeight(1).enterKeyType(EnterKeyType.Search)
           .enabled(!this.loading && this.filterTokens.length < WikiAvatarFilter.LIMIT)
           .onFocus((): void => { this.showSuggestions(); })
-          .onChange((text: string): void => { this.editFilterText(text); })
+          .onKeyPreIme((event: KeyEvent): boolean => this.beforeInputKey(event))
+          .onBlur((): void => { this.composing = false; })
+          .onChange((text: string, preview?: PreviewText): void => this.changeQuery(text, preview))
           .onSubmit((): void => { this.commitFilterText(); })
         Button({ type: ButtonType.Normal }) {
           Row({ space: 4 }) {

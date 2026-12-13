@@ -28,6 +28,7 @@ export struct WikiMonsterPage {
   @Prop embedMode: boolean = false;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
+  private composing: boolean = false;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   @State monsters: WikiMonsterMeta[] = [];
@@ -75,6 +76,7 @@ export struct WikiMonsterPage {
 
   aboutToDisappear(): void {
     this.findFocus.cancel();
+    this.composing = false;
     this.active = false;
     this.loadSequence++;
     this.valueSequence++;
@@ -324,7 +326,22 @@ export struct WikiMonsterPage {
     });
   }
 
+  private changeQuery(text: string, preview?: PreviewText): void {
+    this.composing = (preview?.value.length ?? 0) > 0;
+    if (!this.composing) { this.setKeyword(text); }
+  }
+
+  private beforeInputKey(event: KeyEvent): boolean {
+    if (this.composing || !this.active || this.loading || !DesktopNavigation.isEscape(event)) {
+      return false;
+    }
+    if (this.keyword.length === 0) { return false; }
+    this.onWikiKey(event);
+    return true;
+  }
+
   private onWikiKey(event: KeyEvent): void {
+    if (this.composing) { return; }
     if (!this.active || this.loading) { return; }
     if (!this.embedMode && DesktopNavigation.isFind(event)) {
       event.stopPropagation();
@@ -413,7 +430,9 @@ export struct WikiMonsterPage {
         .id('wiki-monster-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
         .enabled(this.nameTokens.length < 5)
-        .onChange((keyword: string) => this.setKeyword(keyword))
+        .onKeyPreIme((event: KeyEvent): boolean => this.beforeInputKey(event))
+        .onBlur((): void => { this.composing = false; })
+        .onChange((text: string, preview?: PreviewText): void => this.changeQuery(text, preview))
         .onSubmit(() => this.commitKeyword())
       Text(`${this.nameTokens.length + (this.keyword.trim().length > 0 ? 1 : 0)}/5`)
         .fontSize(11).fontColor($r('app.color.text_secondary'))

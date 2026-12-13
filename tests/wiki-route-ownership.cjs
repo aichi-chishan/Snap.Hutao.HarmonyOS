@@ -350,6 +350,23 @@ function harness(kind) {
     page.aboutToDisappear();await page.openStrategy('mys');assert.equal(links.length,3);
   });
   for(const kind of ['Avatar','Weapon','Monster']) {
+    await test(kind+': input intercepts Escape before the keyboard only for an active draft or visible suggestions',async()=>{
+      const {page,source}=harness(kind);page.aboutToAppear();await flush();page.isWide=true;
+      const escape=()=>({type:0,keyCode:2070,metaKey:0,getModifierKeyState:()=>false,stopPropagation(){this.stops=(this.stops??0)+1;}});
+      const first=escape();page.changeQuery('item',{value:'shi'});
+      assert.equal(page.beforeInputKey(first),false);assert.equal(first.stops,undefined);
+      page.onWikiKey(first);assert.equal(first.stops,undefined);assert.equal(page.keyword,'');
+      page.changeQuery('item',{value:''});assert.equal(page.keyword,'item');
+      const modified={...escape(),getModifierKeyState:keys=>keys.includes('Shift')};
+      assert.equal(page.beforeInputKey(modified),false);
+      const next=escape();assert.equal(page.beforeInputKey(next),true);assert.equal(next.stops,1);
+      if(kind==='Avatar'){
+        assert.equal(page.showFilters,false);assert.equal(page.keyword,'item');
+        assert.equal(page.beforeInputKey(escape()),true);
+      }
+      assert.equal(page.keyword,'');assert.equal(page.beforeInputKey(escape()),false);
+      assert.ok(source.includes('.onKeyPreIme((event: KeyEvent): boolean => this.beforeInputKey(event))'));
+    });
     await test(kind+': find waits for the input, ignores sheets and releases pending focus on detach',async()=>{
       const {page,state,source,timers,ids}=harness(kind),focus=[];
       page.getUIContext=()=>({getFocusController:()=>({requestFocus:key=>focus.push(key)})});

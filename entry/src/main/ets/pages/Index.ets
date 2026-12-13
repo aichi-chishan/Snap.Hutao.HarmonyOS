@@ -729,6 +729,8 @@ class DashCardSpec {
     .width('100%')
     .height('100%')
     .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
+    // Touch navigation can leave focus on the outer Stack. Child panes consume their shortcuts first.
+    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
   }
 
   /** 顶部与侧栏共用连续的轻磨砂，两块背景不相叠；前景只负责布局和交互。 */
@@ -820,7 +822,7 @@ class DashCardSpec {
     .padding({ left: 6, right: 0 })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(Color.Transparent)
-    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
+
     .onTouch((event: TouchEvent) => {
       // 拖拽移动窗口：接管被隐藏系统标题栏的拖拽（点击按钮不受影响）
       if (event.type === TouchType.Move) {
@@ -877,7 +879,7 @@ class DashCardSpec {
     .width(this.navPaneWidth())
     .height('100%')
     .backgroundColor(Color.Transparent)
-    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
+
   }
 
   /** 主页导航项（置顶，Windows Announcement 彩色图标；选中态=左侧强调色指示条） */

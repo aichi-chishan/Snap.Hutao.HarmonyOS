@@ -149,3 +149,9 @@ test('Ctrl+F reaches only the selected visible embedded catalog from either pane
     assert.ok(shell.includes('Wiki'+name+'Page({ embedMode: true, findRequest: this.wikiFindRequests['+index+'] })'));
   }
 });
+test('the wide outer Stack handles focus left there after touch navigation',()=>{
+  const body=shell.slice(shell.indexOf('  wideShell() {'),shell.indexOf('  shellBackdrop() {'));
+  assert.equal((body.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);
+  assert.ok(body.lastIndexOf('this.onPaneKey(event, false)')>body.indexOf('this.updateShellWidth'));
+  assert.equal((shell.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);
+});
