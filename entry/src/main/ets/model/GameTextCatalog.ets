@@ -15,7 +15,20 @@ export class GameTextCatalog {
   private files: Record<string, Object> = {};
   private fallback: GameTextCatalog | undefined = undefined;
   private nameIndexes: Map<string, Map<number, string>> = new Map<string, Map<number, string>>();
+  private detailIndexes: Map<string, Map<number, string[]>> = new Map<string, Map<number, string[]>>();
   tokens: GameTextTokens = new GameTextTokens();
+
+  private static indexItem<T>(table: string, row: Record<string, Object>, target: Map<number, T>, value: T): void {
+    if (table === 'Reliquary.json') {
+      if (!Array.isArray(row['Ids'])) { return; }
+      for (const id of row['Ids'] as number[]) {
+        if (typeof id === 'number' && Number.isSafeInteger(id)) { target.set(id, value); }
+      }
+      return;
+    }
+    const id: Object | undefined = row['id'] ?? row['Id'] ?? row['SetId'];
+    if (typeof id === 'number' && Number.isSafeInteger(id)) { target.set(id, value); }
+  }
 
   /** ID-based display names for separate inventory/relic catalogs; callers keep their original records. */
   names(table: string): Map<number, string> {
@@ -25,17 +38,35 @@ export class GameTextCatalog {
     for (const row of GameTextCatalog.rows(this.files[table])) {
       const rawName: Object | undefined = row['name'] ?? row['Name'] ?? row['n'] ?? row['Title'];
       if (typeof rawName !== 'string' || rawName.length === 0) { continue; }
-      const name: string = rawName;
-      if (table === 'Reliquary.json') {
-        const ids: number[] = Array.isArray(row['Ids']) ? row['Ids'] as number[] : [];
-        for (const id of ids) { if (typeof id === 'number' && Number.isSafeInteger(id)) { names.set(id, name); } }
-      } else {
-        const id: Object | undefined = row['id'] ?? row['Id'] ?? row['SetId'];
-        if (typeof id === 'number' && Number.isSafeInteger(id)) { names.set(id, name); }
-      }
+      GameTextCatalog.indexItem<string>(table, row, names, rawName);
     }
     this.nameIndexes.set(table, names);
     return names;
+  }
+
+  /** Resolve only display strings. Keep the original effect index for sets with one or more thresholds. */
+  itemDescriptions(table: string, id: number): string[] {
+    if (!['material_meta.json', 'Reliquary.json', 'ReliquarySet.json'].includes(table)) { return []; }
+    let index: Map<number, string[]> | undefined = this.detailIndexes.get(table);
+    if (index === undefined) {
+      index = new Map<number, string[]>();
+      for (const row of GameTextCatalog.rows(this.files[table])) {
+        const value: Object | undefined = row['Descriptions'] ?? row['Description'] ?? row['description'];
+        const texts: string[] = [];
+        if (Array.isArray(value)) {
+          for (const item of value as Object[]) { texts.push(typeof item === 'string' ? item : ''); }
+        } else if (typeof value === 'string' && value) { texts.push(value); }
+        if (texts.length === 0) { continue; }
+        GameTextCatalog.indexItem<string[]>(table, row, index, texts);
+      }
+      this.detailIndexes.set(table, index);
+    }
+    const result: string[] = this.fallback?.itemDescriptions(table, id) ?? [];
+    const overlay: string[] = index.get(id) ?? [];
+    for (let i: number = 0; i < overlay.length; i++) {
+      result[i] = overlay[i] || result[i] || '';
+    }
+    return result;
   }
 
   static fileName(locale: string): string { return `locale_${LocalePolicy.resourceLocale(locale)}.json`; }

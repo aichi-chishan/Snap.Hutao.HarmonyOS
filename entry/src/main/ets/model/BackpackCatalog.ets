@@ -165,7 +165,10 @@ export class BackpackCatalog {
       item.affixMap.forEach((index: number, id: number) => ranks.push(`${id} → ${index + 1} 阶`));
       return `Lv.${item.level} · 突破 ${item.promoteLevel} · 精炼 ${ranks.length > 0 ? ranks.join('、') : '未提供'}`;
     }
-    if (item.kind === 'reliquary') { return `+${item.level - 1} · 主词条 ${item.mainPropId} · ${item.appendPropIds.length} 条副词条记录`; }
+    if (item.kind === 'reliquary') {
+      const main: string = item.mainStat || `主词条 #${item.mainPropId}`;
+      return `+${item.level - 1} · ${main} · ${item.appendPropIds.length} 条副词条记录`;
+    }
     return `数量 ${item.count}`;
   }
 }

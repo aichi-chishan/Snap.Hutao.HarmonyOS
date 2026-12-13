@@ -33,6 +33,8 @@ export class BackpackItem {
   promoteLevel: number = 0;
   affixMap: Map<number, number> = new Map<number, number>();
   mainPropId: number = 0;
+  /** Derived from mainPropId, rarity and the raw UIIF level. */
+  mainStat: string = '';
   appendPropIds: number[] = [];
   isLocked: boolean | undefined = undefined;
   isMarked: boolean | undefined = undefined;
@@ -52,6 +54,12 @@ export class BackpackItem {
   relicOrder: number | undefined = undefined;
   foodType: number = 0;
   foodQuality: number = -1;
+}
+
+export class BackpackItemDetails {
+  type: string = '';
+  description: string = '';
+  setEffects: string[] = [];
 }
 
 export class BackpackImport {

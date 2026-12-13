@@ -49,7 +49,7 @@ export struct BackpackPage {
   @State categoryIndex: number = 0;
   @State filterChoices: BackpackFilterChoice[] = [];
   @State sortRules: BackpackSortRule[] = [];
-  @State selected: BackpackItem | undefined = undefined;
+  @State @Watch('onSelectionChanged') selected: BackpackItem | undefined = undefined;
   @State showSheet: boolean = false;
   @State sheetMode: string = '';
   @State newName: string = '';
@@ -80,6 +80,7 @@ export struct BackpackPage {
 
   private toast(message: string): void { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: message, duration: 2400 }); }
   private available(): boolean { return !this.busy && !this.vm.loading; }
+  private onSelectionChanged(): void { this.vm.inspect(this.selected); }
   private refreshList(): void {
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
@@ -613,12 +614,27 @@ export struct BackpackPage {
   details() {
     if (this.selected !== undefined) {
       Column({ space: 12 }) {
-        Text(this.selected.name).fontSize(21).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+        Row({ space: 12 }) {
+          MetaIcon({ category: this.selected.iconCategory, name: this.selected.icon, iconSize: 48, remoteFallback: false })
+          Column({ space: 4 }) {
+            Text(this.selected.name).fontSize(21).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+            if (this.vm.details.type.length > 0) {
+              Text(this.vm.details.type).fontSize(13).fontColor($r('app.color.text_secondary'))
+            }
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        }.width('100%')
         Text(BackpackCatalog.detail(this.selected)).fontSize(14).fontColor($r('app.color.text_primary'))
-        if (this.selected.setName.length > 0) {
-          Text(`${this.selected.setName} · ${BackpackCatalog.RELIC_SLOTS[this.selected.equipType]}`)
-            .fontSize(13).fontColor($r('app.color.text_secondary'))
+        if (this.vm.details.description.length > 0) {
+          Text(this.vm.details.description).fontSize(13).fontColor($r('app.color.text_secondary'))
+            .copyOption(CopyOptions.LocalDevice)
         }
+        if (this.selected.setName.length > 0) {
+          Text(this.selected.setName)
+            .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
+        }
+        ForEach(this.vm.details.setEffects, (effect: string) => {
+          Text(effect).fontSize(13).fontColor($r('app.color.text_primary')).copyOption(CopyOptions.LocalDevice)
+        }, (effect: string, index: number): string => `${index}:${effect}`)
         if (this.selected.kind === 'weapon' || this.selected.kind === 'reliquary') {
           Row({ space: 8 }) {
             if (this.vm.equippedAvatarIcon(this.selected.equippedAvatarId).length > 0) {
@@ -632,6 +648,9 @@ export struct BackpackPage {
         Text(`物品 ID：${this.selected.itemId}\n本地实例：${this.selected.instanceId}\n游戏 GUID：${this.selected.guid || '文件未提供'}\n锁定：${this.selected.isLocked === undefined ? '未知' : this.selected.isLocked ? '是' : '否'}\n标记：${this.selected.isMarked === undefined ? '未知' : this.selected.isMarked ? '是' : '否'}`)
           .fontSize(13).fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
         if (this.selected.kind === 'reliquary') {
+          if (this.selected.mainStat.length > 0) {
+            Text(`主词条 ID · ${this.selected.mainPropId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
+          }
           if (this.selected.purchasedAppendPropIds === undefined || this.selected.purchasedAppendPropIds.length === 0) {
             Text(this.selected.purchasedAppendPropIds === undefined ? '定向词条未知' : '未购定向词条')
               .fontSize(13).fontColor($r('app.color.text_secondary'))

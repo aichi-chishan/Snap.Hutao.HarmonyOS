@@ -57,6 +57,15 @@
 
 图片使用已有随包资源，remoteFallback=false；未随包提供的家具/新物品图标显示统一占位，不阻止名称、数量、原始数据的离线访问。没有把文字可用误称为全量图片已下载。
 
+## 物品说明和圣遗物主词条
+
+2026-12-13 对照 Remastered `ae39e13cf` 的 `BackpackReliquaryItemView.Create` 和 `ItemFlyoutContent.xaml`。列表按主词条 ID 查属性，再用星级和 UIIF 原始等级查数值。原始等级 21 在列表中为 +20。未知主词条保留 ID，已知属性缺少对应等级时只显示名称。套装效果按 `NeedNumber` 对应位置显示，单件效果也保留。显示字段不写入 UIIF。
+
+[生成器](../scripts/generate-backpack-details.py) 读取同一份 Snap.Metadata `fb3e2692579495c6b181403da01fde1e5b8f9193` 导出目录和 Windows 应用源目录。第一个参数指向包含 CHS、EN 等目录的 Genshin，第二个指向包含 Model/Intrinsic 和 Resource/Localization 的应用目录。附加 `--check` 只比对内容。更新时先生成游戏语言层，再生成背包说明，最后在 CI 运行 [背包测试](../tests/backpack.cjs) 和 [语言测试](../tests/game-metadata-localization.cjs)。
+
+- `backpack/attributes.json` 由 ReliquaryMainAffix、ReliquaryMainAffixLevel、ReliquarySet 和 Windows 属性、部位、武器类型翻译生成。当前 SHA-256 为 `c358ad9266766ed903278cf903d04a8e8d091f2a8f27bcc463c78023af625d86`。
+- 材料详情先查当前游戏语言层。首次查看材料时才加载 `backpack/materials/<语言>.json` 的类型和缺失的描述，仅缓存一种语言。15 份补充文件共 27,236,094 字节，未压缩。武器读取已有图鉴文本，圣遗物读取语言表中的单件说明和套装效果。无对应说明时仍可查看已有物品详情与原始记录。
+
 ## 验证
 
 执行：NODE_PATH= TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" node tests/backpack.cjs

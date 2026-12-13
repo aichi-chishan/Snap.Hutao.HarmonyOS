@@ -1,5 +1,5 @@
 import { BackpackArchive, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
-  BackpackItem, BackpackManualInput } from '../model/BackpackData';
+  BackpackItem, BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackService } from '../service/BackpackService';
 import { CultivateProject } from '../data/repo/CultivationRepo';
@@ -15,6 +15,8 @@ export class BackpackViewModel {
   allItems: BackpackItem[] = [];
   items: BackpackItem[] = [];
   setChoices: BackpackFilterChoice[] = [];
+  details: BackpackItemDetails = new BackpackItemDetails();
+  private detailRequest: number = 0;
   loading: boolean = false;
   message: string = '';
   filter: BackpackFilter = new BackpackFilter();
@@ -105,6 +107,23 @@ export class BackpackViewModel {
   /** Replacement snapshots can reuse an instance ID while changing lock, affixes or other details. */
   itemKey(item: BackpackItem): string {
     return `${this.displayRevision}:${item.archiveId}:${item.instanceId}`;
+  }
+
+  async inspect(item: BackpackItem | undefined): Promise<void> {
+    const request: number = ++this.detailRequest;
+    const generation: number = this.generation;
+    const display: number = this.displayRevision;
+    this.details = new BackpackItemDetails();
+    if (!this.active || item === undefined || item.archiveId !== this.currentId) { return; }
+    try {
+      const result: BackpackItemDetails = await BackpackService.describe(item);
+      if (this.active && this.generation === generation && request === this.detailRequest &&
+        display === this.displayRevision && item.archiveId === this.currentId) {
+        this.details = result;
+      }
+    } catch (_) {
+      // Optional text never blocks access to the underlying UIIF record.
+    }
   }
 
   currentArchive(): BackpackArchive | undefined {

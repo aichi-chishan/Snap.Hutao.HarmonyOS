@@ -22,6 +22,10 @@ export class LocalizedGameDataService {
     return (await LocalizedGameDataService.load(locale)).names(table);
   }
 
+  static async itemDescriptions(table: string, id: number, locale: string): Promise<string[]> {
+    return (await LocalizedGameDataService.load(locale)).itemDescriptions(table, id);
+  }
+
   private static load(locale: string): Promise<GameTextCatalog> {
     // A superseded page may finish a captured-locale batch; it must not evict the active display catalog.
     if (locale !== LocalizedGameDataService.current()) { return LocalizedGameDataService.readCatalog(locale); }

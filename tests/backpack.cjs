@@ -47,13 +47,18 @@ const store={
   batchInsertSync(table,rows){rows.forEach(row=>this.insertSync(table,row));return rows.length;},
   async insert(table,row){return this.insertSync(table,row);}
 };
-const testWeapon={id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1};
+const testWeapon={id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1,
+  description:'<color=#ffffff>剑的故事</color>'};
+const detailCatalogs=new Map(),rawReads=[];
 const mocks={
   '@kit.ArkData':{relationalStore:{getRdbStore:async()=>store,SecurityLevel:{S1:1},RdbPredicates:Pred}},
   '@kit.ArkTS':{util:{TextDecoder:{create:()=>({decodeToString:bytes=>new TextDecoder().decode(bytes)})}}},
   Logger:{info(){},warn(){},debug(){}},
-  AppContextProvider:{getResourceManager:()=>({getRawFileContent:async name=>new Uint8Array(fs.readFileSync(path.join(rawRoot,name)))})},
+  AppContextProvider:{getResourceManager:()=>({getRawFileContent:async name=>{
+    rawReads.push(name);return new Uint8Array(fs.readFileSync(path.join(rawRoot,name)));
+  }})},
   WikiMetaService:{getWeapons:async()=>[testWeapon],weaponOf:id=>id===testWeapon.id?testWeapon:undefined,
+    cleanText:text=>text.replace(/<[^>]+>/g,''),
     getAvatars:async()=>{
       const names=displayLocale==='en-US' ? localizedNames.get('avatar_meta.json') : undefined;
       loadedAvatars=[{id:10000046,name:names?.get(10000046)??'胡桃',sideIcon:'UI_AvatarIcon_Side_Hutao',icon:'UI_AvatarIcon_Hutao'},
@@ -61,7 +66,12 @@ const mocks={
       return loadedAvatars;
     }, avatarOf:id=>loadedAvatars.find(avatar=>avatar.id===id)},
   GameDataService:{readMetadataFile:async name=>fs.readFileSync(path.join(rawRoot,'metadata',name),'utf8')},
-  LocalizedGameDataService:{current:()=>displayLocale,names:async(table,locale=displayLocale)=>
+  LocalizedGameDataService:{current:()=>displayLocale,itemDescriptions:async(table,id,locale)=>{
+    const lang=load('model/LocalePolicy').LocalePolicy.resourceLocale(locale);
+    if(!detailCatalogs.has(lang))detailCatalogs.set(lang,load('model/GameTextCatalog').GameTextCatalog.parse(
+      fs.readFileSync(path.join(rawRoot,'metadata','locale_'+lang+'.json'),'utf8'),lang));
+    return detailCatalogs.get(lang).itemDescriptions(table,id);
+  },names:async(table,locale=displayLocale)=>
     locale==='en-US' ? localizedNames.get(table)??new Map() : new Map()},
 };
 mocks['./WikiMetaService']={WikiMetaService:mocks.WikiMetaService,MetaMaterial:class {}};
@@ -389,6 +399,47 @@ test('same-slot equipment replacements invalidate row bindings and search text, 
     assert.equal(model.searchIndex.has(item),false);assert.equal(model.searchIndex.size,1);
     model.invalidate();assert.equal(model.searchIndex.size,0);
   }finally{await Repo.deleteArchive(archive);}
+});
+
+test('relic main stats use raw rank and level, preserve fallback IDs and match localized slot and set text',async()=>{
+  const D=load('service/BackpackDetailService').BackpackDetailService;
+  const make=(rarity,level,mainPropId)=>Object.assign(new BackpackItem(),{kind:'reliquary',rarity,level,mainPropId});
+  const items=[make(5,21,15001),make(5,1,15001),make(4,1,15001),make(5,21,13007),
+    make(5,21,15002),make(5,99,15001),make(5,21,999999),make(5,21,15001)];
+  await D.fillMainStats(items,'zh-Hans');
+  assert.deepEqual(items.map(i=>i.mainStat),['生命值 4780','生命值 717','生命值 645','暴击率 31.1%',
+    '生命值 46.6%','生命值','','生命值 4780']);
+  assert.match(Catalog.detail(items[6]),/主词条 #999999/);
+  assert.match(Catalog.detail(items[0]),/\+20 · 生命值 4780/);
+  await D.fillMainStats(items,'en-US');assert.equal(items[0].mainStat,'HP 4780');
+  const archive=await Service.createArchive('物品说明','100000001');
+  const original=Service.describe;
+  try{
+    await Service.importSnapshot(archive,await Service.prepareImport(uiif([weapon,relic,material])));
+    const before=await Service.exportArchive(archive);
+    const view=new ViewModel();await view.load(archive);
+    const get=kind=>view.allItems.find(i=>i.kind===kind);
+    assert.equal(get('reliquary').mainStat,'生命值 4780');
+    await view.inspect(get('reliquary'));
+    assert.equal(view.details.type,'生之花');assert.match(view.details.description,/斗士/);
+    assert.deepEqual(Array.from(view.details.setEffects,label=>label.slice(0,5)),['2件套效果','4件套效果']);
+    assert.match(view.details.setEffects[0],/18%/);
+    await view.inspect(get('weapon'));assert.equal(view.details.type,'单手剑');assert.equal(view.details.description,'剑的故事');
+    assert.equal(rawReads.some(s=>s.startsWith('backpack/materials/')),false,'no material description file on list load');
+    await view.inspect(get('material'));assert.equal(view.details.type,'角色经验素材');assert.match(view.details.description,/20000/);
+    await view.inspect(get('material'));assert.equal(rawReads.filter(s=>s.startsWith('backpack/materials/')).length,1);
+    displayLocale='en-US';await view.refreshDisplay();await view.inspect(get('reliquary'));
+    assert.equal(view.details.type,'Flower of Life');assert.match(view.details.setEffects[0],/2-Piece/);
+    await view.inspect(get('material'));assert.match(view.details.description,/EXP/);
+    assert.equal(rawReads.filter(s=>s.startsWith('backpack/materials/')).length,2);
+    const late=Promise.withResolvers();Service.describe=()=>late.promise;
+    const old=view.inspect(get('reliquary'));Service.describe=original;await view.inspect(get('weapon'));
+    late.resolve({description:'stale description'});await old;assert.equal(view.details.type,'Sword');
+    const pending=Promise.withResolvers();Service.describe=()=>pending.promise;
+    const after=view.inspect(get('weapon'));view.invalidate();pending.resolve({description:'detached'});await after;
+    assert.equal(view.details.description,'');
+    assert.equal(await Service.exportArchive(archive),before);
+  }finally{displayLocale='zh-Hans';Service.describe=original;detailCatalogs.clear();await Repo.deleteArchive(archive);}
 });
 
 test('the accepted display generation scores each artifact exactly once',async()=>{

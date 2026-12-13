@@ -1,4 +1,5 @@
-import { BackpackArchive, BackpackArchiveSnapshot, BackpackCategory, BackpackImport, BackpackItem, BackpackManualInput } from '../model/BackpackData';
+import { BackpackArchive, BackpackArchiveSnapshot, BackpackCategory, BackpackImport, BackpackItem,
+  BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackRepo } from '../data/repo/BackpackRepo';
 import { CultivateProject, CultivationRepo } from '../data/repo/CultivationRepo';
@@ -9,6 +10,7 @@ import { MetaMaterial, WikiAvatarMeta, WikiMetaService, WikiWeaponMeta } from '.
 import { InventoryMaterialReference } from '../model/InventoryMaterialReference';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import { BaseValueService } from './BaseValueService';
+import { BackpackDetailService } from './BackpackDetailService';
 
 class BackpackReference {
   ids: number[] = [];
@@ -162,7 +164,14 @@ export class BackpackService {
         }
       }
     }
+    if (kinds.has('reliquary')) { await BackpackDetailService.fillMainStats(items, locale); }
     return items;
+  }
+
+  static async describe(item: BackpackItem): Promise<BackpackItemDetails> {
+    const locale: string = LocalizedGameDataService.current();
+    const details: BackpackItemDetails = await BackpackDetailService.describe(item, locale);
+    return LocalizedGameDataService.current() === locale ? details : new BackpackItemDetails();
   }
 
   static equippedAvatar(avatarId: number): WikiAvatarMeta | undefined {

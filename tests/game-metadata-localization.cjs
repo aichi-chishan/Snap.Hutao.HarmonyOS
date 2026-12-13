@@ -644,6 +644,40 @@ const specialPlaceholders = {
     assert.equal(normalized[1].icon, 'UI_MonsterIcon_MachinaIustitia_Pylon');
     assert.ok(normalized.every(row => row.icon.length > 0));
   });
+  await test('backpack reference values and descriptions are keyed by identity in all 15 installed languages',async()=>{
+    const h=harness();
+    const attributes=JSON.parse(fs.readFileSync(path.join(rawfile,'backpack/attributes.json'),'utf8'));
+    assert.equal(Object.keys(attributes.main).length,66);assert.equal(Object.keys(attributes.levels).length,101);
+    assert.equal(Object.keys(attributes.pieces).length,66);assert.deepEqual(attributes.pieces['15009'],[1]);
+    assert.deepEqual(attributes.pieces['15000'],[3,5]);
+    for(const locale of locales){
+      h.state.locale=locale;
+      const labels=attributes.labels[locale];
+      assert.ok(labels.effect.includes('{0}'));
+      for(const property of Object.values(attributes.main))assert.ok(labels.properties[property],locale+' '+property);
+      const layer=json('locale_'+locale+'.json').files;
+      const materials=JSON.parse(fs.readFileSync(path.join(rawfile,'backpack/materials',locale+'.json'),'utf8'));
+      const names=layer['material_meta.json'];
+      assert.equal(Object.keys(materials).length,names.length,locale);
+      for(const row of names){
+        const entry=materials[row.id];assert.ok(entry,locale+' '+row.id);
+        if(row.description)assert.equal(entry.text,'','already bundled main layer description is not duplicated');
+      }
+      assert.ok(materials[104003].type);assert.ok(materials[104003].text || names.find(row=>row.id===104003).description);
+      for(const [table,id] of [['Reliquary.json',75544],['ReliquarySet.json',15001]]){
+        const values=await h.localized.itemDescriptions(table,id,locale);assert.ok(values[0]?.length>0,locale+' '+table);
+        if(table==='ReliquarySet.json')assert.equal(values.length,2);
+      }
+    }
+    const {GameTextCatalog:Catalog}=h.load('model/GameTextCatalog');
+    const pack=rows=>JSON.stringify({schema:1,locale:'en',files:{'ReliquarySet.json':rows}});
+    const base=Catalog.parse(pack([{SetId:7,Descriptions:['first','second']}]),'en');
+    const overlay=Catalog.parse(pack([{SetId:7,Descriptions:['','replacement']}]),'en',base);
+    const values=overlay.itemDescriptions('ReliquarySet.json',7);assert.deepEqual(Array.from(values),['first','replacement']);
+    values[0]='mutated';
+    assert.equal(overlay.itemDescriptions('ReliquarySet.json',7)[0],'first');
+    assert.equal(overlay.itemDescriptions('ReliquarySet.json',8).length,0);
+  });
   await test('monster DisplayItem drops use real relic-set names in all languages without entering the material catalog', async () => {
     const h = harness();
     const optional = json('monster_drop_meta.json');
