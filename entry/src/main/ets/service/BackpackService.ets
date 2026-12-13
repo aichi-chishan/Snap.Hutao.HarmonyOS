@@ -94,7 +94,7 @@ export class BackpackService {
   static getArchives(): Promise<BackpackArchive[]> { return BackpackRepo.getArchives(); }
   static createArchive(name: string, uid: string): Promise<number> { return BackpackRepo.createArchive(name, uid); }
   static selectArchive(id: number): Promise<void> { return BackpackRepo.selectArchive(id); }
-  static deleteArchive(id: number): Promise<void> { return BackpackRepo.deleteArchive(id); }
+  static deleteArchive(id: number, expected?: BackpackArchive): Promise<void> { return BackpackRepo.deleteArchive(id, expected); }
   static getProjects(): Promise<CultivateProject[]> { return CultivationRepo.getProjects(); }
 
   /** Windows stores a flat numeric ID. Resolve the four UIIF branches once per imported archive. */
@@ -237,10 +237,12 @@ export class BackpackService {
   }
 
   static importSnapshot(id: number, parsed: BackpackImport): Promise<void> { return BackpackRepo.replaceSnapshot(id, parsed); }
-  static async addManual(id: number, input: BackpackManualInput): Promise<void> {
+  static async addManual(id: number, input: BackpackManualInput, expected?: BackpackArchive,
+    isCurrent?: () => boolean): Promise<void> {
     const item: BackpackItem = UIIFService.manual(input);
     await BackpackService.classify([item]);
-    await BackpackRepo.addManual(id, item);
+    if (isCurrent !== undefined && !isCurrent()) { throw new Error('档案选择已改变，请重新添加'); }
+    await BackpackRepo.addManual(id, item, expected);
   }
   static async exportArchive(id: number): Promise<string> {
     const snapshot: BackpackArchiveSnapshot = BackpackRepo.readSnapshot(id);
@@ -248,8 +250,9 @@ export class BackpackService {
     const items: BackpackItem[] = snapshot.items;
     return UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
   }
-  static syncMaterials(id: number, projectId: number, replace: boolean): Promise<number> {
-    return BackpackRepo.syncMaterials(id, projectId, replace);
+  static syncMaterials(id: number, projectId: number, replace: boolean,
+    expectedArchive?: BackpackArchive, expectedProject?: CultivateProject): Promise<number> {
+    return BackpackRepo.syncMaterials(id, projectId, replace, expectedArchive, expectedProject);
   }
   static categorize(id: number, instanceId: string, category: number, expectedRawJson?: string): Promise<void> {
     return BackpackRepo.categorize(id, instanceId, category, expectedRawJson);

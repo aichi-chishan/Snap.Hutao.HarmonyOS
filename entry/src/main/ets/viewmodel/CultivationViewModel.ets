@@ -98,7 +98,17 @@ export class CultivationViewModel {
   private revision: number = 0;
   private loadedUid: string = '';
 
-  invalidate(): void { this.revision++; this.loading = false; this.computing = false; this.result = undefined; this.prepared = []; }
+  invalidate(): void {
+    this.revision++;
+    this.projectListRequest++;
+    this.entryRequest++;
+    this.loading = false;
+    this.computing = false;
+    this.planLoading = false;
+    this.planBusy = false;
+    this.result = undefined;
+    this.prepared = [];
+  }
 
   /** 树脂换算统计（当前项目聚合；对齐 Windows ResinStatistics） */
   resinStats: ResinStatisticsResult | undefined = undefined;
@@ -401,6 +411,12 @@ export class CultivationViewModel {
         names.set(row.itemId, row.name);
       }
       this.materialNames = names;
+      const previous: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
+      for (const old of this.planEntries) { previous.set(old.id, old); }
+      for (const entry of entries) {
+        const old: CultivateEntry | undefined = previous.get(entry.id);
+        entry.presentationRevision = old !== undefined && entry.sameContent(old) ? old.presentationRevision : request;
+      }
       this.planEntries = entries;
       this.inventoryRows = Array.from(rows.values());
       this.resinStats = stats;
@@ -455,14 +471,17 @@ export class CultivationViewModel {
   private async writePlan(projectId: number, action: () => Promise<string>): Promise<string> {
     if (projectId <= 0 || projectId !== this.currentProjectId) { return '养成项目已切换，请重新操作'; }
     if (this.planBusy || this.planLoading) { return '养成项目正在更新，请稍候'; }
+    const owner: number = this.revision;
     this.planBusy = true;
     try {
-      this.planMessage = await action();
+      const message: string = await action();
+      if (owner !== this.revision) { return ''; }
+      this.planMessage = message;
       try { await this.reloadEntries(); }
-      catch (e) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; }
-    } catch (e) { this.planMessage = (e as Error).message; }
-    finally { this.planBusy = false; }
-    return this.planMessage;
+      catch (e) { if (owner === this.revision) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; } }
+    } catch (e) { if (owner === this.revision) { this.planMessage = (e as Error).message; } }
+    finally { if (owner === this.revision) { this.planBusy = false; } }
+    return owner === this.revision ? this.planMessage : '';
   }
 
   async setInventoryCount(projectId: number, itemId: number, count: number): Promise<string> {
@@ -481,9 +500,11 @@ export class CultivationViewModel {
     });
   }
 
-  async syncBackpackInventory(archiveId: number, projectId: number): Promise<string> {
+  async syncBackpackInventory(archiveId: number, projectId: number, expected?: BackpackArchive): Promise<string> {
     return this.writePlan(projectId, async (): Promise<string> => {
-      const count: number = await BackpackService.syncMaterials(archiveId, projectId, true);
+      const project: CultivateProject | undefined = this.projects.find((item: CultivateProject): boolean => item.id === projectId);
+      if (project === undefined) { throw new Error('养成项目已变更'); }
+      const count: number = await BackpackService.syncMaterials(archiveId, projectId, true, expected, project);
       return `已从背包同步 ${count} 种养成材料`;
     });
   }
@@ -565,9 +586,13 @@ export class CultivationViewModel {
   }
 
   async deleteCurrentProject(projectId: number): Promise<string> {
+    const owner: number = this.revision;
     return this.writePlan(projectId, async (): Promise<string> => {
+      const project: CultivateProject | undefined = this.projects.find((item: CultivateProject): boolean => item.id === projectId);
+      if (project === undefined) { throw new Error('养成项目已变更'); }
       this.projectListRequest++;
-      await CultivationRepo.deleteProject(projectId);
+      await CultivationService.deleteProject(project);
+      if (owner !== this.revision) { return ''; }
       this.projects = this.projects.filter((project: CultivateProject): boolean => project.id !== projectId);
       this.setActiveProject(this.projects[0]?.id ?? 0);
       return '已删除养成项目';
@@ -590,7 +615,7 @@ export class CultivationViewModel {
 
   async removeEntry(entry: CultivateEntry): Promise<string> {
     return this.writePlan(entry.projectId, async (): Promise<string> => {
-      await CultivationService.removeEntry(entry.id);
+      await CultivationService.removeEntry(entry.id, entry);
       return '已移除培养目标';
     });
   }
@@ -599,7 +624,7 @@ export class CultivationViewModel {
     return this.writePlan(entry.projectId, async (): Promise<string> => {
       const item: CultivateEntryItem | undefined = entry.items.find((value: CultivateEntryItem): boolean => value.id === itemId);
       if (item === undefined) { throw new Error('材料条目已变更'); }
-      await CultivationRepo.toggleItem(itemId, !item.finished);
+      await CultivationService.toggleItem(entry, item);
       return item.finished ? '已取消备齐标记' : '已标记为备齐';
     });
   }

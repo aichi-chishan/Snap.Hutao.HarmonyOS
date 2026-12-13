@@ -150,9 +150,30 @@ export class BackpackViewModel {
   }
 
   applyFilter(): void { this.items = BackpackCatalog.filter(this.allItems, this.filter, this.searchIndex); }
-  async select(id: number): Promise<void> { await BackpackService.selectArchive(id); await this.load(id); }
-  async create(name: string, uid: string): Promise<void> { await this.load(await BackpackService.createArchive(name, uid)); }
-  async remove(id: number): Promise<void> { await BackpackService.deleteArchive(id); await this.load(); }
+  private async reloadAfter(generation: number, preferredId: number = 0): Promise<void> {
+    if (this.active && generation === this.generation) { await this.load(preferredId); }
+  }
+
+  async select(id: number): Promise<void> {
+    if (!this.active || this.loading) { return; }
+    const generation: number = this.generation;
+    await BackpackService.selectArchive(id);
+    await this.reloadAfter(generation, id);
+  }
+
+  async create(name: string, uid: string): Promise<void> {
+    if (!this.active || this.loading) { return; }
+    const generation: number = this.generation;
+    const id: number = await BackpackService.createArchive(name, uid);
+    await this.reloadAfter(generation, id);
+  }
+
+  async remove(archive: BackpackArchive): Promise<void> {
+    if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }
+    const generation: number = this.generation;
+    await BackpackService.deleteArchive(archive.id, archive);
+    await this.reloadAfter(generation);
+  }
   async prepare(text: string): Promise<BackpackImport> {
     const archive: BackpackArchive | undefined = this.currentArchive();
     const generation: number = this.generation;
@@ -168,17 +189,24 @@ export class BackpackViewModel {
     return prepared;
   }
   async importSnapshot(id: number, prepared: BackpackImport): Promise<void> {
+    if (!this.active || this.loading || id !== this.currentId) { throw new Error('目标档案已更改，请重新导入'); }
+    const generation: number = this.generation;
     await BackpackService.importSnapshot(id, prepared);
-    await this.load(id);
+    await this.reloadAfter(generation, id);
   }
   async addManual(input: BackpackManualInput): Promise<void> {
-    const id: number = this.currentId;
-    await BackpackService.addManual(id, input);
-    await this.load(id);
+    const generation: number = this.generation;
+    const archive: BackpackArchive | undefined = this.currentArchive();
+    if (!this.active || this.loading || archive === undefined) { throw new Error('请选择背包档案'); }
+    const id: number = archive.id;
+    await BackpackService.addManual(id, input, archive,
+      (): boolean => this.active && this.generation === generation && id === this.currentId);
+    await this.reloadAfter(generation, id);
   }
   exportArchive(id: number): Promise<string> { return BackpackService.exportArchive(id); }
-  syncMaterials(id: number, projectId: number, replace: boolean): Promise<number> {
-    return BackpackService.syncMaterials(id, projectId, replace);
+  async syncMaterials(archive: BackpackArchive, project: CultivateProject, replace: boolean): Promise<number> {
+    if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }
+    return BackpackService.syncMaterials(archive.id, project.id, replace, archive, project);
   }
   private requireItemArchive(item: BackpackItem): number {
     if (!this.active || this.loading || item.archiveId !== this.currentId) {
@@ -188,17 +216,20 @@ export class BackpackViewModel {
   }
   async categorize(item: BackpackItem, category: number): Promise<void> {
     const id: number = this.requireItemArchive(item);
+    const generation: number = this.generation;
     await BackpackService.categorize(id, item.instanceId, category, item.rawJson);
-    await this.load(id);
+    await this.reloadAfter(generation, id);
   }
   async updateCount(item: BackpackItem, count: string): Promise<void> {
     const id: number = this.requireItemArchive(item);
+    const generation: number = this.generation;
     await BackpackService.updateCount(id, item.instanceId, count, item.rawJson);
-    await this.load(id);
+    await this.reloadAfter(generation, id);
   }
   async removeItem(item: BackpackItem): Promise<void> {
     const id: number = this.requireItemArchive(item);
+    const generation: number = this.generation;
     await BackpackService.removeItem(id, item.instanceId, item.rawJson);
-    await this.load(id);
+    await this.reloadAfter(generation, id);
   }
 }

@@ -6,7 +6,8 @@ import { CharacterService } from './CharacterService';
 import { OfflineCultivationService } from './OfflineCultivationService';
 import { ResolvedAvatarSkill, SkillLevelService } from './SkillLevelService';
 import { WikiMetaService, WikiAvatarMeta, WikiWeaponMeta, MetaMaterial } from './WikiMetaService';
-import { CultivateEntry, CultivationPreparedEntry, CultivationRepo, CultivationSaveReport } from '../data/repo/CultivationRepo';
+import { CultivateEntry, CultivateEntryItem, CultivateProject, CultivationPreparedEntry,
+  CultivationRepo, CultivationSaveReport } from '../data/repo/CultivationRepo';
 import { BackpackService } from './BackpackService';
 
 export class CultivationProgressUpdate {
@@ -484,8 +485,18 @@ export class CultivationService {
     return report;
   }
 
-  static async removeEntry(entryId: number): Promise<void> {
-    await CultivationRepo.removeEntry(entryId);
+  static async deleteProject(project: CultivateProject): Promise<void> {
+    await CultivationRepo.deleteProject(project.id, project);
+    CultivationService.notifyEntriesChanged();
+  }
+
+  static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem): Promise<void> {
+    await CultivationRepo.toggleItem(entry, item);
+    CultivationService.notifyEntriesChanged();
+  }
+
+  static async removeEntry(entryId: number, expected?: CultivateEntry): Promise<void> {
+    await CultivationRepo.removeEntry(entryId, expected);
     CultivationService.notifyEntriesChanged();
   }
 

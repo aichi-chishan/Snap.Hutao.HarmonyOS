@@ -70,16 +70,19 @@ export struct BackpackPage {
   private source: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   private searchTimer: number = -1;
   private attached: boolean = false;
+  private attachment: number = 0;
 
-  aboutToAppear(): void { this.attached = true; this.vm.activate(); this.reload(); }
+  aboutToAppear(): void { this.attachment++; this.busy = false; this.attached = true; this.vm.activate(); this.reload(); }
+  private current(epoch: number): boolean { return this.attached && this.attachment === epoch; }
   aboutToDisappear(): void {
     this.attached = false;
+    this.attachment++;
     this.vm.invalidate();
     this.cancelSearchTimer();
   }
 
   private toast(message: string): void { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: message, duration: 2400 }); }
-  private available(): boolean { return !this.busy && !this.vm.loading; }
+  private available(): boolean { return this.attached && !this.busy && !this.vm.loading; }
   private onSelectionChanged(): void { this.vm.inspect(this.selected); }
   private refreshList(): void {
     this.source.notifyDataReload(this.vm.items);
@@ -106,10 +109,11 @@ export struct BackpackPage {
   private localeChanged(): void { this.refreshLocalizedItems(); }
   private async selectArchive(index: number): Promise<void> {
     if (!this.available() || this.vm.archives[index] === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
-    try { await this.vm.select(this.vm.archives[index].id); this.refreshList(); }
-    catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+    try { await this.vm.select(this.vm.archives[index].id); if (!this.current(epoch)) { return; } this.refreshList(); }
+    catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private options(names: ResourceStr[]): SelectOption[] {
     return names.map((name: ResourceStr): SelectOption => { const option: SelectOption = { value: name }; return option; });
@@ -292,34 +296,38 @@ export struct BackpackPage {
   }
   private async confirm(title: string, message: string, action: string): Promise<boolean> {
     if (!this.attached) { return false; }
+    const epoch: number = this.attachment;
     const result: ShowDialogSuccessResponse = await this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: title, message: message,
       buttons: [{ text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') }, { text: action, color: $r('app.color.app_primary') }],
     });
-    return result.index === 1 && this.attached;
+    return result.index === 1 && this.current(epoch);
   }
   private async createArchive(): Promise<void> {
     if (!this.available()) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
-      await this.vm.create(this.newName, this.newUid.trim());
+      await this.vm.create(this.newName, this.newUid.trim()); if (!this.current(epoch)) { return; }
       this.newName = ''; this.newUid = ''; this.showSheet = false; this.refreshList();
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private async deleteArchive(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     if (!this.available() || archive === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
       if (!await this.confirm('删除背包档案', `删除「${archive.name}」(UID ${archive.uid}) 的全部物品？此操作无法撤销，请先导出或备份。`, '删除档案')) { return; }
-      await this.vm.remove(archive.id); this.refreshList();
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+      await this.vm.remove(archive); if (!this.current(epoch)) { return; } this.refreshList();
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private async importFile(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     if (!this.available() || archive === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
       const context: common.Context | undefined = this.getUIContext().getHostContext();
@@ -328,48 +336,51 @@ export struct BackpackPage {
       const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 1; options.fileSuffixFilters = ['UIIF JSON|.json'];
       const paths: string[] = await documentPicker.select(options);
-      if (paths.length === 0 || !this.attached) { return; }
+      if (paths.length === 0 || !this.current(epoch)) { return; }
       const file: fileIo.File = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
       let text: string = '';
       try {
         const size: number = (await fileIo.stat(file.fd)).size;
-        if (size < 1 || size > UIIFService.MAX_FILE_BYTES) { throw new Error('文件为空或超过 16 MiB'); }
+        if (!Number.isSafeInteger(size) || size < 1 || size > UIIFService.MAX_FILE_BYTES) { throw new Error('文件为空或超过 16 MiB'); }
         const buffer: ArrayBuffer = new ArrayBuffer(size);
         const read: number = await fileIo.read(file.fd, buffer);
-        if (read !== size) { throw new Error('文件未完整读取，请重新选择'); }
+        if (read !== size || (await fileIo.stat(file.fd)).size !== size) { throw new Error('文件未完整读取，请重新选择'); }
         text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(buffer));
       } finally { await fileIo.close(file.fd); }
+      if (!this.current(epoch) || this.vm.currentId !== archive.id) { return; }
       const prepared: BackpackImport = await this.vm.prepare(text);
+      if (!this.current(epoch) || prepared.targetUpdatedAt !== archive.updatedAt || prepared.targetCreatedAt !== archive.createdAt) { return; }
       if (prepared.uid.length > 0 && prepared.uid !== archive.uid) { throw new Error('文件 UID 与当前档案不符，请切换或创建正确的档案'); }
       const origin: string = prepared.uid.length === 0 ? '文件未提供 UID，请确认属于此档案。' : `文件 UID：${prepared.uid}`;
       if (!await this.confirm('预览 UIIF 导入', `${archive.name} · UID ${archive.uid}\n${origin}\n武器 ${prepared.weaponCount} · 圣遗物 ${prepared.reliquaryCount}\n材料 ${prepared.materialCount} · 摆设 ${prepared.furnitureCount}\n将替换当前档案的 ${this.vm.allItems.length} 项，重复装备会保留为独立实例。缺失的锁定状态保持未知。`, '替换此档案')) { return; }
-      await this.vm.importSnapshot(archive.id, prepared); this.refreshList();
+      await this.vm.importSnapshot(archive.id, prepared); if (!this.current(epoch)) { return; } this.refreshList();
       this.toast(`已保存 ${prepared.items.length} 项至 ${archive.name}`);
-    } catch (e) { if (this.attached) { this.toast((e as Error).message); } }
-    finally { this.busy = false; }
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private async exportFile(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     if (!this.available() || archive === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
       const text: string = await this.vm.exportArchive(archive.id);
       const context: common.Context | undefined = this.getUIContext().getHostContext();
-      if (context === undefined || !this.attached) { return; }
+      if (context === undefined || !this.current(epoch)) { return; }
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       options.newFileNames = [`UIIF_${archive.uid}_${Date.now()}.json`];
       const paths: string[] = await documentPicker.save(options);
-      if (paths.length === 0 || !this.attached) { return; }
+      if (paths.length === 0 || !this.current(epoch)) { return; }
       const file: fileIo.File = await fileIo.open(paths[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
       try {
         const bytes: Uint8Array = new util.TextEncoder().encodeInto(text);
         const written: number = await fileIo.write(file.fd, bytes.buffer);
         if (written !== bytes.length) { throw new Error('文件未完整写入，请重新导出'); }
       } finally { await fileIo.close(file.fd); }
-      this.toast('UIIF 已导出，原始字段与装备实例均已保留');
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+      if (this.current(epoch)) { this.toast('UIIF 已导出，原始字段与装备实例均已保留'); }
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private async saveManual(): Promise<void> {
     if (!this.available()) { return; }
@@ -377,58 +388,65 @@ export struct BackpackPage {
     input.itemId = this.manualId; input.kind = ['material', 'weapon', 'reliquary', 'furniture'][this.manualKind];
     input.count = this.manualCount; input.level = this.manualLevel; input.promoteLevel = this.manualPromote;
     input.affixId = this.manualAffix; input.affixLevel = this.manualRank; input.mainPropId = this.manualMain; input.appendPropIds = this.manualAppend;
+    const epoch: number = this.attachment;
     this.busy = true;
-    try { await this.vm.addManual(input); this.showSheet = false; this.manualId = ''; this.refreshList(); }
-    catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+    try { await this.vm.addManual(input); if (!this.current(epoch)) { return; } this.showSheet = false; this.manualId = ''; this.refreshList(); }
+    catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private async syncMaterials(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     const project: CultivateProject | undefined = this.vm.projects[this.projectIndex];
     if (!this.available() || archive === undefined || project === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
-      const verb: string = this.replaceMaterials ? '替换' : '合并';
-      const hint: string = this.replaceMaterials ? '项目中未出现在此背包的库存数量将被移除。' : '只更新背包中出现的材料；其他材料数量保留。';
+      const replace: boolean = this.replaceMaterials;
+      const verb: string = replace ? '替换' : '合并';
+      const hint: string = replace ? '项目中未出现在此背包的库存数量将被移除。' : '只更新背包中出现的材料；其他材料数量保留。';
       if (!await this.confirm(`${verb}材料库存`, `来源：${archive.name} · UID ${archive.uid}\n目标：${project.name}\n${hint}\n装备和摆设不计入材料库存。`, `${verb}库存`)) { return; }
-      const count: number = await this.vm.syncMaterials(archive.id, project.id, this.replaceMaterials);
+      const count: number = await this.vm.syncMaterials(archive, project, replace);
+      if (!this.current(epoch)) { return; }
       this.showSheet = false; this.toast(`已向「${project.name}」同步 ${count} 种材料`);
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
 
   private async saveCount(): Promise<void> {
     const item: BackpackItem | undefined = this.selected;
     if (!this.available() || item === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
-      await this.vm.updateCount(item, this.editCount);
+      await this.vm.updateCount(item, this.editCount); if (!this.current(epoch)) { return; }
       this.refreshList(); this.selected = this.vm.items.find((entry: BackpackItem): boolean => entry.instanceId === item.instanceId);
       this.toast('数量已保存');
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
 
   private async removeItem(): Promise<void> {
     const item: BackpackItem | undefined = this.selected;
     if (!this.available() || item === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
       if (!await this.confirm('移除物品记录', `仅从「${this.title()}」移除 ${item.name}（${item.instanceId}）？此操作无法撤销。`, '移除此项')) { return; }
-      await this.vm.removeItem(item); this.refreshList(); this.showSheet = false;
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+      await this.vm.removeItem(item); if (!this.current(epoch)) { return; } this.refreshList(); this.showSheet = false;
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
 
   private async categorize(index: number): Promise<void> {
     const item: BackpackItem | undefined = this.selected;
     if (!this.available() || item === undefined) { return; }
+    const epoch: number = this.attachment;
     this.busy = true;
     try {
-      await this.vm.categorize(item, [2, 3, 4, 5, 6, 7, 9][index]);
+      await this.vm.categorize(item, [2, 3, 4, 5, 6, 7, 9][index]); if (!this.current(epoch)) { return; }
       this.refreshList(); this.selected = this.vm.allItems.find((entry: BackpackItem): boolean => entry.instanceId === item.instanceId);
-    } catch (e) { this.toast((e as Error).message); }
-    finally { this.busy = false; }
+    } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
+    finally { if (this.current(epoch)) { this.busy = false; } }
   }
 
   @Builder

@@ -397,6 +397,51 @@ test('count editing preserves unknown exact numbers, classification persists, an
   await assert.rejects(Service.removeItem(first,firstWeapon.instanceId),/已被删除/);
 });
 
+test('reviewed material sync and deletion reject re-used source and target IDs before changing either snapshot',async()=>{
+  const view=new ViewModel();await view.load(first);
+  const source=view.currentArchive(),target=view.projects.find(p=>p.id===1);
+  assert.ok(target);const items=await Service.exportArchive(first);
+  const inventory=()=>clone(db.prepare('SELECT * FROM cultivate_inventory ORDER BY project_id,item_id').all());
+  const before=inventory();
+  db.prepare('UPDATE backpack_archives SET updated_at=updated_at+1 WHERE id=?').run(first);
+  await assert.rejects(view.syncMaterials(source,target,true),/档案已变更/);
+  await assert.rejects(view.remove(source),/档案已变更/);
+  const input=new BackpackManualInput();input.kind='material';input.itemId='104001';input.count='2';
+  await assert.rejects(view.addManual(input),/档案已变更/);
+  assert.deepEqual(inventory(),before);assert.equal(await Service.exportArchive(first),items);
+  db.prepare('UPDATE backpack_archives SET updated_at=? WHERE id=?').run(source.updatedAt,first);
+  db.prepare('UPDATE cultivate_projects SET created_at=created_at+1 WHERE id=1').run();
+  await assert.rejects(Service.syncMaterials(first,1,true,source,target),/项目已变更/);
+  assert.deepEqual(inventory(),before);
+  db.prepare('UPDATE cultivate_projects SET created_at=? WHERE id=1').run(target.createdAt);
+  view.invalidate();
+  await assert.rejects(view.syncMaterials(source,target,true),/档案已改变/);
+  await assert.rejects(view.remove(source),/档案已改变/);
+});
+
+test('leaving and remounting a backpack page invalidates the old confirmation and keeps newer busy state',async()=>{
+  const source=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=['current','available','confirm','syncMaterials'].map(name=>{
+    const start=source.search(new RegExp('^  private (?:async )?'+name+'\\(','m'));assert.ok(start>=0);
+    const block=source.slice(start);
+    const end=block.indexOf('\n');
+    return block.slice(0,block.slice(0,end).endsWith('}')?end:block.indexOf('\n  }')+4);
+  });
+  const output=ts.transpileModule('export class Page {\n'+methods.join('\n')+'\n}',
+    {reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
+  assert.equal(output.diagnostics.length,0);
+  const globals={exports:{},UiSurface:{dialogMaterial(){}},$r:k=>k};vm.runInNewContext(output.outputText,globals);
+  const decisions=[],syncs=[];
+  const page=Object.assign(new globals.exports.Page(),{attached:true,attachment:1,busy:false,projectIndex:0,replaceMaterials:false,
+    vm:{projects:[{id:1,name:'test'}],currentArchive:()=>({id:2,name:'reviewed',uid:'100000001'}),
+      syncMaterials:async(...args)=>{syncs.push(args);return 1;}},toast(){},
+    getUIContext:()=>({getPromptAction:()=>({showDialog:()=>new Promise(resolve=>decisions.push(resolve))})})});
+  const late=page.syncMaterials();page.attachment++;page.busy=false;const next=page.syncMaterials();
+  decisions[0]({index:1});await late;assert.equal(page.busy,true);assert.equal(syncs.length,0);
+  page.replaceMaterials=true;decisions[1]({index:1});await next;assert.equal(page.busy,false);
+  assert.equal(syncs.length,1);assert.equal(syncs[0][2],false,'use the mode the user reviewed');
+});
+
 test('reload without a login retains archive, details and filters; deleted archive cannot receive an import',async()=>{
   const view=new ViewModel();await view.load();assert.equal(view.currentId,first);assert.ok(view.items.length>0);
   view.filter.keyword='11501';view.applyFilter();assert.equal(view.items.length,3);

@@ -40,6 +40,7 @@ export struct CultivationPage {
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') @Watch('accountChanged') isLoggedIn: boolean = false;
   @StorageProp('cultivationDataVersion') @Watch('refreshSavedPlan') cultivationDataVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('accountChanged') restoredVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
   @State vm: CultivationViewModel = new CultivationViewModel();
   /** 目标等级输入（临时） */
@@ -61,11 +62,33 @@ export struct CultivationPage {
   @State planTokens: CultivationFilterToken[] = [];
   private inventorySource: SimpleDataSource<InventoryMaterialView> = new SimpleDataSource<InventoryMaterialView>([]);
   private attached: boolean = false;
+  private review: number = 0;
+  private editingProject: number = 0;
   /** 内容区宽 >=840 双栏（对齐 WikiAvatarPage 断点写法） */
   @State isWide: boolean = false;
 
-  accountChanged(): void { this.showDraft = false; this.draftVm.cancel(); this.loadData(); }
-  aboutToDisappear(): void { this.attached = false; this.draftVm.cancel(); this.vm.invalidate(); }
+  accountChanged(): void {
+    this.review++;
+    this.editingProject = 0;
+    this.showDraft = false;
+    this.showInventory = false;
+    this.draftVm.cancel();
+    if (this.attached) { this.loadData(); }
+  }
+
+  aboutToDisappear(): void {
+    this.attached = false;
+    this.review++;
+    this.editingProject = 0;
+    this.draftVm.cancel();
+    this.vm.invalidate();
+  }
+
+  private acceptReview(review: number, projectId: number): boolean {
+    if (!this.attached || this.review !== review || projectId <= 0 || projectId !== this.vm.currentProjectId) { return false; }
+    this.review++;
+    return true;
+  }
 
   @Builder
   draftSheet() {
@@ -405,6 +428,7 @@ export struct CultivationPage {
               .enabled(!this.vm.planBusy)
               .hoverEffect(HoverEffect.Highlight)
               .onClick(() => {
+                this.review++;
                 this.vm.selectProject(p.id).then(() => this.refreshMaterials());
               })
           }, (p: CultivateProject) => `proj_${p.id}_${p.name}`)
@@ -473,21 +497,25 @@ export struct CultivationPage {
 
   private confirmDeleteProject(): void {
     const projectId: number = this.vm.currentProjectId;
+    const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: '删除计划', message: '此项目的培养目标、备齐记录和库存将一并删除。',
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_account_insights_delete'), action: (): void => {
-        this.vm.deleteCurrentProject(projectId).then((message: string) => this.toast(message));
+        if (!this.acceptReview(review, projectId)) { return; }
+        this.vm.deleteCurrentProject(projectId).then((message: string) => this.finishPlanAction(message));
       } }
     });
   }
 
   private confirmRemoveEntry(entry: CultivateEntry): void {
+    const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: '删除培养目标', message: `从当前项目移除「${this.vm.entryName(entry)}」？`,
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_account_insights_delete'), action: (): void => {
-        this.vm.removeEntry(entry).then((message: string) => this.toast(message));
+        if (!this.acceptReview(review, entry.projectId)) { return; }
+        this.vm.removeEntry(entry).then((message: string) => this.finishPlanAction(message));
       } }
     });
   }
@@ -600,7 +628,7 @@ export struct CultivationPage {
         .color($r('app.color.divider'))
       ForEach(entry.items, (item: CultivateEntryItem) => {
         this.planItemRow(entry, item)
-      }, (item: CultivateEntryItem) => `pe_${item.id}_${item.finished}_t${this.isTodayItem(item.itemId) ? 1 : 0}_${this.vm.materialName(item)}`)
+      }, (item: CultivateEntryItem) => `pe_${item.id}_${item.itemId}_${item.count}_${item.finished}_t${this.isTodayItem(item.itemId) ? 1 : 0}_${this.vm.materialName(item)}`)
     }
     .width('100%')
     .padding(12)
@@ -748,6 +776,7 @@ export struct CultivationPage {
 
   private async importInventoryFile(): Promise<void> {
     const projectId: number = this.vm.currentProjectId;
+    const review: number = ++this.review;
     try {
       const context: common.Context | undefined = this.getUIContext().getHostContext();
       if (context === undefined) { throw new Error('页面尚未就绪'); }
@@ -756,22 +785,22 @@ export struct CultivationPage {
       options.maxSelectNumber = 1;
       options.fileSuffixFilters = ['JSON|.json'];
       const files: string[] = await documentPicker.select(options);
-      if (files.length === 0 || !this.attached) { return; }
-      if (projectId !== this.vm.currentProjectId) { throw new Error('养成项目已切换，请重新导入'); }
+      if (files.length === 0 || !this.acceptReview(review, projectId)) { return; }
       const file: fileIo.File = fileIo.openSync(files[0], fileIo.OpenMode.READ_ONLY);
       let text: string = '';
       try {
         const size: number = fileIo.statSync(file.fd).size;
-        if (size > 16 * 1024 * 1024) { throw new Error('库存文件超过 16 MB'); }
+        if (!Number.isSafeInteger(size) || size <= 0 || size > 16 * 1024 * 1024) { throw new Error('库存文件为空或超过 16 MiB'); }
         const buffer: ArrayBuffer = new ArrayBuffer(size);
-        if (fileIo.readSync(file.fd, buffer) !== size) { throw new Error('库存文件读取不完整'); }
-        text = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buffer));
+        if (fileIo.readSync(file.fd, buffer) !== size || fileIo.statSync(file.fd).size !== size) { throw new Error('库存文件读取不完整'); }
+        text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(buffer));
       } finally { fileIo.closeSync(file.fd); }
       this.finishPlanAction(await this.vm.importInventoryText(projectId, text));
     } catch (e) { if (this.attached) { this.toast((e as Error).message); } }
   }
 
   private openMaterialSheet(editable: boolean): void {
+    this.editingProject = this.vm.currentProjectId;
     this.editInventory = editable;
     this.materialQuery = '';
     this.inventoryEditId = 0;
@@ -798,15 +827,16 @@ export struct CultivationPage {
   }
 
   private finishPlanAction(message: string): void {
-    if (!this.attached) { return; }
+    if (!this.attached || !message) { return; }
     this.refreshMaterials();
     this.toast(message);
   }
 
   private async saveInventoryCount(): Promise<void> {
+    if (!this.attached || !this.showInventory || !this.editInventory || this.editingProject !== this.vm.currentProjectId) { return; }
     if (!/^\d+$/.test(this.inventoryCountText.trim())) { this.toast('请输入非负整数数量'); return; }
     const message: string = await this.vm.setInventoryCount(
-      this.vm.currentProjectId, this.inventoryEditId, Number(this.inventoryCountText));
+      this.editingProject, this.inventoryEditId, Number(this.inventoryCountText));
     this.finishPlanAction(message);
   }
 
@@ -950,25 +980,29 @@ export struct CultivationPage {
 
   private confirmClearInventory(): void {
     const projectId: number = this.vm.currentProjectId;
+    const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: '清空项目库存', message: '清空当前项目的所有材料库存？',
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_action_clear'), action: (): void => {
-        if (this.attached) { this.vm.clearInventory(projectId).then((message: string) => this.finishPlanAction(message)); }
+        if (this.acceptReview(review, projectId)) {
+          this.vm.clearInventory(projectId).then((message: string) => this.finishPlanAction(message));
+        }
       } }
     });
   }
 
   private async chooseInventoryBackpack(): Promise<void> {
     const projectId: number = this.vm.currentProjectId;
+    const review: number = ++this.review;
     try {
       const archives: BackpackArchive[] = await this.vm.getBackpackArchives();
-      if (!this.attached || projectId !== this.vm.currentProjectId) { return; }
+      if (!this.attached || this.review !== review || projectId !== this.vm.currentProjectId) { return; }
       if (archives.length === 0) { this.toast('请先创建背包档案'); return; }
       const sheets: SheetInfo[] = archives.map((archive: BackpackArchive): SheetInfo => {
         const sheet: SheetInfo = { title: `${archive.name} · ${archive.uid}`, action: (): void => {
-          if (this.attached) {
-            this.vm.syncBackpackInventory(archive.id, projectId).then((message: string) => this.finishPlanAction(message));
+          if (this.acceptReview(review, projectId)) {
+            this.vm.syncBackpackInventory(archive.id, projectId, archive).then((message: string) => this.finishPlanAction(message));
           }
         } };
         return sheet;
@@ -1138,7 +1172,7 @@ export struct CultivationPage {
         ForEach(this.filteredPlanEntries(), (entry: CultivateEntry) => {
           this.planEntryCard(entry)
         }, (entry: CultivateEntry) =>
-          `plan_${entry.id}_${entry.finishedCount()}_${entry.inputJson}_${entry.items.length}_${this.vm.materialLabelVersion}_${this.vm.entryName(entry)}`)
+          `plan_${entry.projectId}_${entry.id}_${entry.presentationRevision}_${this.vm.materialLabelVersion}_${this.vm.entryName(entry)}`)
       }
     }
     .width('100%')
@@ -1167,7 +1201,7 @@ export struct CultivationPage {
         .width('100%')
         ForEach(this.vm.result.overallConsume, (item: CalItem) => {
           this.materialRow(item)
-        }, (item: CalItem) => `cal_item_${item.id}`)
+        }, (item: CalItem) => `cal_item_${item.id}_${item.num}_${item.name}`)
       }
       .width('100%')
       .padding(14)

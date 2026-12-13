@@ -187,6 +187,60 @@ test('project-wide GameRecord sync matches exact skill IDs, retains targets and 
   assert.equal(synced.skills[0].target,6); assert.equal(h.Draft.decode(h.rows('cultivate_entries')[1].input_json).current,1);
   h.close();
 });
+test('unchanged plans reuse a card but a different finished row, quantity or input replaces its presentation',async()=>{
+  const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,level,target_level,created_at) VALUES (7,1,10000003,'琴',40,90,42);
+    INSERT INTO cultivate_items(id,entry_id,item_id,name,count,finished) VALUES (21,7,202,'摩拉',123,0),(22,7,104003,'经验',9,1);`);
+  const vm=new CultivationViewModel();await vm.loadPlan();
+  let view=vm.planEntries[0];const initial=view.presentationRevision;
+  await vm.reloadEntries();assert.equal(vm.planEntries[0].presentationRevision,initial);
+  h.db.exec('UPDATE cultivate_items SET finished=1-finished WHERE entry_id=7');
+  await vm.reloadEntries();assert.equal(vm.planEntries[0].finishedCount(),view.finishedCount());
+  assert.notEqual(vm.planEntries[0].presentationRevision,initial);
+  await assert.rejects(h.repo.toggleItem(view,view.items[0]),/变更/);
+  view=vm.planEntries[0];h.db.exec('UPDATE cultivate_items SET count=124 WHERE id=21');
+  await vm.reloadEntries();assert.notEqual(vm.planEntries[0].presentationRevision,view.presentationRevision);
+  await assert.rejects(h.repo.toggleItem(view,view.items[0]),/变更/);
+  view=vm.planEntries[0];await vm.togglePlanItem(view,21);
+  assert.equal(h.rows('cultivate_items')[0].finished,0);assert.equal(h.storage.get('cultivationDataVersion'),1);
+  await assert.rejects(h.repo.toggleItem(view,view.items[0]),/变更/,'the same callback cannot undo its own toggle');
+  view=vm.planEntries[0];h.db.exec("UPDATE cultivate_entries SET input_json='updated' WHERE id=7");
+  const before=h.snapshot();await assert.rejects(h.repo.toggleItem(view,view.items[0]),/变更/);
+  await assert.rejects(h.service.removeEntry(7,view),/变更/);assert.equal(h.snapshot(),before);
+  await vm.reloadEntries();assert.notEqual(vm.planEntries[0].presentationRevision,view.presentationRevision);
+  const project=vm.projects[0];h.db.exec("UPDATE cultivate_projects SET name='replacement',created_at=13 WHERE id=1");
+  const stable=h.snapshot();await assert.rejects(h.repo.deleteProject(1,project),/变更/);
+  assert.equal(h.snapshot(),stable);h.close();
+});
+
+test('stale project outcomes and callbacks cannot change an editor or a remounted page',async()=>{
+  const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  const vm=new CultivationViewModel();await vm.loadPlan();
+  const gate=defer();const old=vm.writePlan(1,async()=>gate.promise);
+  vm.invalidate();await vm.loadPlan();const fresh=defer();const pending=vm.writePlan(1,async()=>fresh.promise);
+  gate.resolve('old');assert.equal(await old,'');assert.equal(vm.planBusy,true);assert.notEqual(vm.planMessage,'old');
+  fresh.resolve('latest');assert.equal(await pending,'latest');assert.equal(vm.planBusy,false);
+  const source=fs.readFileSync(path.join(root,'pages/CultivationPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=['acceptReview','confirmRemoveEntry','confirmDeleteProject','confirmClearInventory'].map(name=>{
+    const start=source.indexOf('  private '+name+'(');assert.ok(start>0);
+    return source.slice(start,source.indexOf('\n  }',start)+4);
+  });
+  const module={exports:{}},dialogs=[],writes=[];
+  const compiled=ts.transpileModule('export class Page {\n'+methods.join('\n')+'\n}',
+    {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const runtime=require('node:vm');
+  runtime.runInNewContext(compiled.outputText,{exports:module.exports,$r:k=>k,UiSurface:{dialogMaterial(){}}});
+  const page=Object.assign(new module.exports.Page(),{attached:true,review:0,finishPlanAction(){},
+    getUIContext:()=>({showAlertDialog:o=>dialogs.push(o)}),vm:{currentProjectId:1,entryName:()=> '琴',
+      deleteCurrentProject:async()=>writes.push('project'),removeEntry:async()=>writes.push('entry'),clearInventory:async()=>writes.push('clear')}});
+  page.confirmDeleteProject();page.confirmRemoveEntry({projectId:1});dialogs[0].secondaryButton.action();
+  page.attached=false;dialogs[1].secondaryButton.action();assert.deepEqual(writes,[]);
+  page.attached=true;page.confirmClearInventory();page.vm.currentProjectId=2;dialogs[2].secondaryButton.action();
+  assert.deepEqual(writes,[]);page.confirmDeleteProject();dialogs[3].secondaryButton.action();dialogs[3].secondaryButton.action();
+  assert.deepEqual(writes,['project']);h.close();
+});
+
 test('project time zone persists, stale inventory actions reject and deletion is scoped to one project',async()=>{
   const h=harness();
   const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');

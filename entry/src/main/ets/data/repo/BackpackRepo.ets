@@ -3,6 +3,7 @@ import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { BackpackArchive, BackpackArchiveSnapshot, BackpackItem, BackpackImport } from '../../model/BackpackData';
 import { UIIFCodec as UIIFService } from '../../model/UIIFCodec';
 import { InventoryMaterialReference } from '../../model/InventoryMaterialReference';
+import { CultivateProject } from './CultivationRepo';
 
 /** A whole snapshot is validated before a write. All mutating transactions are synchronous. */
 export class BackpackRepo {
@@ -44,10 +45,14 @@ export class BackpackRepo {
     return archives;
   }
 
-  private static archiveSync(id: number): BackpackArchive {
+  private static archiveSync(id: number, expected?: BackpackArchive): BackpackArchive {
     const rows: BackpackArchive[] = BackpackRepo.readArchives(
       RelationalStoreHelper.getStore().querySync(BackpackRepo.archivePredicate(id)));
     if (rows.length !== 1) { throw new Error('背包档案已被删除，请重新选择'); }
+    if (expected !== undefined && (expected.id !== id || expected.uid !== rows[0].uid ||
+      expected.name !== rows[0].name || expected.createdAt !== rows[0].createdAt || expected.updatedAt !== rows[0].updatedAt)) {
+      throw new Error('背包档案已变更，请重新确认');
+    }
     return rows[0];
   }
 
@@ -92,12 +97,12 @@ export class BackpackRepo {
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }
 
-  static async deleteArchive(id: number): Promise<void> {
+  static async deleteArchive(id: number, expected?: BackpackArchive): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      const archive: BackpackArchive = BackpackRepo.archiveSync(id);
-      store.deleteSync(BackpackRepo.itemPredicate(id));
+      const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
+      if (store.deleteSync(BackpackRepo.itemPredicate(id)) < 0) { throw new Error('删除物品失败'); }
       if (store.deleteSync(BackpackRepo.archivePredicate(id)) !== 1) { throw new Error('删除背包档案失败'); }
       if (archive.isSelected) {
         const remaining: BackpackArchive[] = BackpackRepo.readArchives(store.querySync(
@@ -179,11 +184,11 @@ export class BackpackRepo {
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }
 
-  static async addManual(id: number, item: BackpackItem): Promise<void> {
+  static async addManual(id: number, item: BackpackItem, expected?: BackpackArchive): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      const archive: BackpackArchive = BackpackRepo.archiveSync(id);
+      const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
       const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
       let serial: number = 1;
       const used: Set<string> = new Set<string>(items.map((entry: BackpackItem): string => entry.instanceId));
@@ -242,15 +247,22 @@ export class BackpackRepo {
   }
 
   /** Read the chosen archive and project within one transaction; no login/account inference. */
-  static async syncMaterials(id: number, projectId: number, replace: boolean): Promise<number> {
+  static async syncMaterials(id: number, projectId: number, replace: boolean,
+    expectedArchive?: BackpackArchive, expectedProject?: CultivateProject): Promise<number> {
     BackpackRepo.id(projectId);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      BackpackRepo.archiveSync(id);
-      const project: relationalStore.ResultSet = store.querySync(
-        new relationalStore.RdbPredicates('cultivate_projects').equalTo('id', projectId));
-      try { if (!project.goToFirstRow()) { throw new Error('养成项目已删除'); } }
+      BackpackRepo.archiveSync(id, expectedArchive);
+      const target: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');
+      target.equalTo('id', projectId);
+      if (expectedProject !== undefined) {
+        if (expectedProject.id !== projectId) { throw new Error('养成项目已切换'); }
+        target.equalTo('created_at', expectedProject.createdAt).equalTo('name', expectedProject.name)
+          .equalTo('server_timezone_offset', expectedProject.serverTimeZoneOffset);
+      }
+      const project: relationalStore.ResultSet = store.querySync(target);
+      try { if (!project.goToFirstRow()) { throw new Error('养成项目已变更或删除，请重新选择'); } }
       finally { project.close(); }
       const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
       const inventory: Map<number, number> = new Map<number, number>();

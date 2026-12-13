@@ -33,6 +33,8 @@ export class CultivateEntryItem {
 export class CultivateEntry {
   id: number = 0;
   projectId: number = 0;
+  createdAt: number = 0;
+  presentationRevision: number = 0;
   avatarId: number = 0;
   name: string = '';
   icon: string = '';
@@ -40,6 +42,20 @@ export class CultivateEntry {
   targetLevel: number = 0;
   items: CultivateEntryItem[] = [];
   inputJson: string = '';
+
+  sameContent(previous: CultivateEntry): boolean {
+    if (this.id !== previous.id || this.projectId !== previous.projectId || this.createdAt !== previous.createdAt ||
+      this.avatarId !== previous.avatarId || this.name !== previous.name || this.icon !== previous.icon ||
+      this.level !== previous.level || this.targetLevel !== previous.targetLevel || this.inputJson !== previous.inputJson ||
+      this.items.length !== previous.items.length) { return false; }
+    for (let index: number = 0; index < this.items.length; index++) {
+      const a: CultivateEntryItem = this.items[index];
+      const b: CultivateEntryItem = previous.items[index];
+      if (a.id !== b.id || a.itemId !== b.itemId || a.finished !== b.finished || a.count !== b.count ||
+        a.name !== b.name || a.icon !== b.icon) { return false; }
+    }
+    return true;
+  }
 
   /** 已备齐材料数 */
   finishedCount(): number {
@@ -110,20 +126,27 @@ export class CultivationRepo {
     p.name = projectName;
     p.createdAt = createdAt;
     p.serverTimeZoneOffset = serverTimeZoneOffset;
-    Logger.info(TAG, `created project ${id}:${projectName}`);
+    Logger.info(TAG, `created project ${id}`);
     return p;
   }
 
   /** 同一事务删除项目、条目、材料与该项目的库存。 */
-  static async deleteProject(id: number): Promise<void> {
+  static async deleteProject(id: number, expected?: CultivateProject): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
+      const project: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');
+      project.equalTo('id', id);
+      if (expected !== undefined) {
+        if (id !== expected.id) { throw new Error('养成项目已切换'); }
+        project.equalTo('name', expected.name).equalTo('created_at', expected.createdAt)
+          .equalTo('server_timezone_offset', expected.serverTimeZoneOffset);
+      }
       store.executeSync('DELETE FROM cultivate_items WHERE entry_id IN (SELECT id FROM cultivate_entries WHERE project_id = ?)', [id]);
-      store.deleteSync(new relationalStore.RdbPredicates('cultivate_entries').equalTo('project_id', id));
-      store.deleteSync(new relationalStore.RdbPredicates('cultivate_inventory').equalTo('project_id', id));
-      if (store.deleteSync(new relationalStore.RdbPredicates('cultivate_projects').equalTo('id', id)) !== 1) {
-        throw new Error('养成项目已被删除');
+      if (store.deleteSync(new relationalStore.RdbPredicates('cultivate_entries').equalTo('project_id', id)) < 0 ||
+        store.deleteSync(new relationalStore.RdbPredicates('cultivate_inventory').equalTo('project_id', id)) < 0 ||
+        store.deleteSync(project) !== 1) {
+        throw new Error('养成项目已变更，请刷新后重试');
       }
       store.commit();
     } catch (e) {
@@ -146,6 +169,7 @@ export class CultivationRepo {
         const e: CultivateEntry = new CultivateEntry();
         e.id = rs.getLong(rs.getColumnIndex('id'));
         e.projectId = rs.getLong(rs.getColumnIndex('project_id'));
+        e.createdAt = rs.getLong(rs.getColumnIndex('created_at'));
         e.avatarId = rs.getLong(rs.getColumnIndex('avatar_id'));
         e.name = rs.getString(rs.getColumnIndex('name'));
         e.icon = rs.getString(rs.getColumnIndex('icon'));
@@ -369,13 +393,25 @@ export class CultivationRepo {
     }
   }
 
-  static async removeEntry(entryId: number): Promise<void> {
+  private static entryIdentity(entryId: number, expected?: CultivateEntry): relationalStore.RdbPredicates {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_entries');
+    pred.equalTo('id', entryId);
+    if (expected !== undefined) {
+      if (expected.id !== entryId) { throw new Error('培养目标已变更'); }
+      pred.equalTo('project_id', expected.projectId).equalTo('avatar_id', expected.avatarId)
+        .equalTo('created_at', expected.createdAt).equalTo('level', expected.level)
+        .equalTo('target_level', expected.targetLevel).equalTo('input_json', expected.inputJson);
+    }
+    return pred;
+  }
+
+  static async removeEntry(entryId: number, expected?: CultivateEntry): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      store.deleteSync(new relationalStore.RdbPredicates('cultivate_items').equalTo('entry_id', entryId));
-      if (store.deleteSync(new relationalStore.RdbPredicates('cultivate_entries').equalTo('id', entryId)) !== 1) {
-        throw new Error('培养目标已被移除');
+      if (store.deleteSync(new relationalStore.RdbPredicates('cultivate_items').equalTo('entry_id', entryId)) < 0 ||
+        store.deleteSync(CultivationRepo.entryIdentity(entryId, expected)) !== 1) {
+        throw new Error('培养目标已变更，请刷新后重试');
       }
       store.commit();
     } catch (e) {
@@ -384,13 +420,23 @@ export class CultivationRepo {
     }
   }
 
-  /** 材料勾选状态切换 */
-  static async toggleItem(itemId: number, finished: boolean): Promise<void> {
-    const values: relationalStore.ValuesBucket = { 'finished': finished ? 1 : 0 };
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
-    pred.equalTo('id', itemId);
-    if (await RelationalStoreHelper.update('cultivate_items', values, pred) !== 1) {
-      throw new Error('材料条目已变更，请刷新计划');
+  /** Compare the reviewed target and material in the same transaction as the toggle. */
+  static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem): Promise<void> {
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    try {
+      const rows: relationalStore.ResultSet = store.querySync(CultivationRepo.entryIdentity(entry.id, entry), ['id']);
+      try {
+        if (!rows.goToFirstRow()) { throw new Error('培养目标已变更'); }
+      } finally { rows.close(); }
+      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
+      pred.equalTo('id', item.id).equalTo('entry_id', entry.id).equalTo('item_id', item.itemId)
+        .equalTo('count', item.count).equalTo('finished', item.finished ? 1 : 0);
+      if (store.updateSync({ 'finished': item.finished ? 0 : 1 }, pred) !== 1) { throw new Error('材料已变更'); }
+      store.commit();
+    } catch (_) {
+      store.rollBack();
+      throw new Error('材料条目已变更或写入失败，请刷新计划');
     }
   }
 }
