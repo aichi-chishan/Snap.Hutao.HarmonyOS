@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { DatabaseSync } = require('node:sqlite');
+const { createHash } = require('node:crypto');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { createDeviceSamples } = require('../scripts/device-samples.cjs');
+const { make } = require('./helpers/windows-archive.cjs');
+
+test('regenerate the synthetic tablet files and preview all six business archives without any writes',async()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-synthetic-'));
+  const directory=path.join(root,'samples');
+  const {database,inventory}=createDeviceSamples(directory);
+  const digest=()=>createHash('sha256').update(fs.readFileSync(database)).digest('hex');
+  const before=digest();
+  const h=make(new DatabaseSync(database,{readOnly:true}));
+  try{
+    assert.throws(()=>createDeviceSamples(directory),{code:'EEXIST'});
+    assert.equal(h.source.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('users','user_accounts')").get().n,0);
+    assert.equal(h.source.prepare('SELECT COUNT(*) n FROM __EFMigrationsHistory').get().n,47);
+    await h.choose();const m=h.model;
+    assert.equal(m.issue,h.I.None);assert.equal(m.archives.length,6);
+    const archives=m.archives.slice();
+    assert.deepEqual(Array.from(archives,a=>a.kind),[h.K.Wishes,h.K.Achievements,h.K.Cultivation,h.K.Backpack,h.K.Characters,h.K.Abyss]);
+    for(const a of archives){
+      await m.prepare(a.key());assert.equal(m.issue,h.I.None,'archive '+a.kind);
+      assert.equal(m.selected.key(),a.key());
+      if(a.kind===h.K.Wishes)assert.equal(a.count,3);
+      if(a.kind===h.K.Achievements){assert.equal(m.completed,3);assert.equal(a.count,5);}
+      if(a.kind===h.K.Cultivation)assert.equal(a.extra,1);
+      if(a.kind===h.K.Backpack){assert.equal(m.materials,1);assert.equal(m.canConfirm(),false);}
+      m.cancel();
+    }
+    assert.equal(h.state.begins,0);assert.equal(digest(),before);
+    const bytes=fs.readFileSync(inventory);assert.equal(bytes.length,532332);
+    assert.equal(bytes.subarray(262143,262147).toString(),'🌸');
+    const {InventoryFileCodec}=h.load('model/InventoryFile');
+    const file=InventoryFileCodec.read(bytes.toString('utf8'));
+    assert.equal(file.skipped,1);assert.deepEqual([...InventoryFileCodec.counts(file)],[[104003,5],[104002,0]]);
+  }finally{
+    h.close();
+    fs.unlinkSync(inventory);fs.unlinkSync(database);
+    fs.rmdirSync(directory);fs.rmdirSync(root);
+  }
+});

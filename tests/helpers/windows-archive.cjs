@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require(process.env.TYPESCRIPT_PATH || '../../ci/node_modules/typescript');
 const { harness } = require('./uigf-harness.cjs');
+const { windowsBusinessTables } = require('../../scripts/device-samples.cjs');
 const root = path.resolve(__dirname, '../../entry/src/main/ets');
 const read = file => fs.readFileSync(path.join(root, file + '.ets'), 'utf8');
 const uri = 'file://docs/storage/Users/currentUser/Download/Userdata.db';
@@ -19,46 +20,21 @@ assert.equal(ids.length, 48);
 assert.equal(createHash('sha256').update(ids.join('\n')).digest('hex'),
   'b45a3c52df5fa45281240df21ce36008bb916bbba8c03b3570cab2a222488619', 'ae39e13 migration history');
 const outputs = new Map();
-function make() {
+function make(sample) {
   const h = harness();
-  const source = new DatabaseSync(':memory:');
+  const source = sample ?? new DatabaseSync(':memory:');
   const state = { handles: 0, closed: 0, opened: 0, storesClosed: 0, queries: [], sets: 0, setsClosed: 0,
     version: '', tables: [], mtime: 10, size: 8192, pageSize: 4096, change: 2, magic: 'SQLite format 3\x00',
     realMetadata: true, observed: new Map(), active: 0, file: uri };
-  source.exec(`
-    CREATE TABLE __EFMigrationsHistory(MigrationId TEXT PRIMARY KEY,ProductVersion TEXT);
-    CREATE TABLE gacha_archives(InnerId TEXT PRIMARY KEY,Uid TEXT NOT NULL,IsSelected INTEGER DEFAULT 0);
-    CREATE TABLE gacha_items(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,GachaType INTEGER,QueryType INTEGER,
-      Id INTEGER,ItemId INTEGER,Time TEXT);
-    CREATE TABLE beyond_gacha_items(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,GachaType INTEGER,QueryType INTEGER,
-      Id INTEGER,ItemId INTEGER,Time TEXT,ScheduleId INTEGER,IsUp INTEGER);
-    CREATE TABLE achievement_archives(InnerId TEXT PRIMARY KEY,Name TEXT NOT NULL,IsSelected INTEGER DEFAULT 0);
-    CREATE TABLE achievements(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,Id INTEGER,Current INTEGER,Status INTEGER,Time TEXT);
-    CREATE TABLE cultivate_projects(InnerId TEXT PRIMARY KEY,Name TEXT,ServerTimeZoneOffset TEXT,IsSelected INTEGER DEFAULT 0);
-    CREATE TABLE cultivate_entries(InnerId TEXT PRIMARY KEY,ProjectId TEXT,Type INTEGER,Id INTEGER);
-    CREATE TABLE cultivate_entry_level_informations(InnerId TEXT PRIMARY KEY,EntryId TEXT,AvatarLevelFrom INTEGER,
-      AvatarLevelTo INTEGER, AvatarIsPromoting INTEGER, SkillALevelFrom INTEGER,SkillALevelTo INTEGER,
-      SkillELevelFrom INTEGER,SkillELevelTo INTEGER,SkillQLevelFrom INTEGER,SkillQLevelTo INTEGER,
-      WeaponLevelFrom INTEGER,WeaponLevelTo INTEGER,WeaponIsPromoting INTEGER);
-    CREATE TABLE cultivate_items(InnerId TEXT PRIMARY KEY,EntryId TEXT,ItemId INTEGER,Count INTEGER,IsFinished INTEGER);
-    CREATE TABLE inventory_items(InnerId TEXT PRIMARY KEY,ProjectId TEXT,ItemId INTEGER,Count INTEGER);
-    CREATE TABLE spiral_abysses(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,SpiralAbyss TEXT);
-    CREATE TABLE avatar_infos(InnerId TEXT PRIMARY KEY,Uid TEXT,Info2 TEXT,RefreshTime TEXT);
-    CREATE TABLE role_combats(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,RoleCombatData TEXT);
-    CREATE TABLE hard_challenges(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,HardChallengeData TEXT);
-    CREATE TABLE backpack_archives(InnerId TEXT PRIMARY KEY,Name TEXT,IsSelected INTEGER DEFAULT 0);
-    CREATE TABLE backpack_reliquary_score_config(InnerId TEXT PRIMARY KEY,PresetKey INTEGER,Name TEXT,IsActive INTEGER,
-      CritWeight REAL,CritHurtWeight REAL,AttackPercentWeight REAL,ChargeEfficiencyWeight REAL,
-      ElementalMasteryWeight REAL,HpPercentWeight REAL,DefensePercentWeight REAL);
-    CREATE TABLE avatar_reliquary_score_setting(AvatarId INTEGER PRIMARY KEY,Algorithm INTEGER,PresetKey INTEGER,ConfigId TEXT);
-    CREATE TABLE backpack_items(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,ItemId INTEGER,Guid INTEGER,Count INTEGER,
-      Level INTEGER,PromoteLevel INTEGER,RefinementRank INTEGER,MainPropId INTEGER,AppendPropIdListJson TEXT,
-      IsLocked INTEGER,IsMarked INTEGER,PurchasedAppendPropIdListJson TEXT,DefiniteAppendPropIdListJson TEXT,EquippedAvatarId INTEGER);
-    CREATE TABLE users(DoNotRead TEXT);
-    INSERT INTO users VALUES ('unrelated private fixture');
-  `);
-  const migration = source.prepare('INSERT INTO __EFMigrationsHistory VALUES (?, ?)');
-  for (const id of ids) migration.run(id, '11.0.0');
+  if (!sample) {
+    source.exec(`
+      ${windowsBusinessTables}
+      CREATE TABLE users(DoNotRead TEXT);
+      INSERT INTO users VALUES ('unrelated private fixture');
+    `);
+    const migration = source.prepare('INSERT INTO __EFMigrationsHistory VALUES (?, ?)');
+    for (const id of ids) migration.run(id, '11.0.0');
+  }
   h.db.exec(`
     CREATE TABLE achievement_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,is_selected INTEGER,created_at INTEGER);
     CREATE TABLE cultivate_projects(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,server_timezone_offset INTEGER,
