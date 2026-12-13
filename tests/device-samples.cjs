@@ -37,7 +37,9 @@ test('regenerate the synthetic tablet files and preview all six business archive
     assert.equal(bytes.subarray(262143,262147).toString(),'🌸');
     const {InventoryFileCodec}=h.load('model/InventoryFile');
     const file=InventoryFileCodec.read(bytes.toString('utf8'));
-    assert.equal(file.skipped,1);assert.deepEqual([...InventoryFileCodec.counts(file)],[[104003,5],[104002,0]]);
+    assert.equal(file.skipped,1);
+    // The production codec runs in a VM context. Construct both array levels in the assertion's realm.
+    assert.deepEqual(Array.from(InventoryFileCodec.counts(file),([id,count])=>[id,count]),[[104003,5],[104002,0]]);
   }finally{
     h.close();
     fs.unlinkSync(inventory);fs.unlinkSync(database);
