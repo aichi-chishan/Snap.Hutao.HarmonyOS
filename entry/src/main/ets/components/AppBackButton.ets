@@ -17,6 +17,14 @@ export struct AppBackButton {
     router.back();
   };
 
+  private spokenLabel(): string {
+    const label: ResourceStr = this.accessibilityLabel;
+    if (typeof label === 'string') { return label; }
+    try {
+      return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? '返回';
+    } catch (_) { return '返回'; }
+  }
+
   build() {
     Button() {
       Image($r('app.media.hutao_back'))
@@ -30,7 +38,7 @@ export struct AppBackButton {
     .type(ButtonType.Circle)
     .width(44)
     .height(44)
-    .accessibilityText(this.accessibilityLabel)
+    .accessibilityText(this.spokenLabel())
     .hoverEffect(HoverEffect.Highlight)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .shadow({

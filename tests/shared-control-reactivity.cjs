@@ -116,6 +116,12 @@ button.resetPress();
 const BackButton = component('AppBackButton');
 const backButton = new BackButton();
 assert.equal(backButton.accessibilityLabel.key, 'app.string.ui_plugin_setting_back_button');
+backButton.getUIContext = () => ({getHostContext:()=>({resourceManager:{getStringSync:id=>id===7?'Back':'Go up'}})});
+backButton.accessibilityLabel={id:7};assert.equal(backButton.spokenLabel(),'Back');
+backButton.accessibilityLabel={id:8};assert.equal(backButton.spokenLabel(),'Go up');
+backButton.accessibilityLabel='返回角色列表';assert.equal(backButton.spokenLabel(),'返回角色列表');
+backButton.accessibilityLabel={id:7};backButton.getUIContext=()=>({getHostContext:()=>undefined});
+assert.equal(backButton.spokenLabel(),'返回');
 backButton.onBack();
 assert.equal(backs, 1);
 backButton.onBack = () => { taps++; };
@@ -170,7 +176,7 @@ for (const [name, key] of [['Loading', 'common_loading'], ['EmptyState', 'common
 }
 const back = source('AppBackButton');
 assert.match(back, /\.width\(44\)\s*\.height\(44\)/);
-assert.match(back, /\.accessibilityText\(this.accessibilityLabel\)/);
+assert.match(back, /\.accessibilityText\(this.spokenLabel\(\)\)/);
 assert.match(back, /\.hoverEffect\(HoverEffect.Highlight\)/);
 assert.match(back, /Image\(\$r\('app.media.hutao_back'\)\)/);
 assert.match(back, /\.fillColor\(\$r\('app.color.text_primary'\)\)/);
