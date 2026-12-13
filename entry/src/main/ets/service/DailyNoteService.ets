@@ -17,7 +17,6 @@ import { HoyolabClient } from '../data/network/HoyolabClient';
 import { ApiResponse } from '../model/ApiResponse';
 import { DailyNoteWebhookClient } from '../data/network/DailyNoteWebhookClient';
 import { DailyNoteRepo, DailyNoteRecord, DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
-export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
 import { FormSnapshot, FormSnapshotEntry } from '../data/local/FormSnapshot';
 import { DailyNote } from '../model/DailyNote';
@@ -27,6 +26,8 @@ import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { Logger } from '../common/Logger';
 import { DailyCardBackgroundService } from './DailyCardBackgroundService';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult } from '../model/BackgroundTask';
+
+export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 
 const TAG: string = 'DailyNoteService';
 

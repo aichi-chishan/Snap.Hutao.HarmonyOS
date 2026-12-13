@@ -286,7 +286,9 @@ async function main() {
 
   const notices = [];
   let previous = { note: DailyNote.fromJson({ current_resin: 110, max_resin: 200 }), notifyFlags: 1, resinNotifyThreshold: 120 };
-  const user = { id: 1, displayName: 'User', cookieToken: 'token', ltoken: 'ltoken', hasCookie: () => true, gameRecordCookie: () => 'cookie' };
+  const noteUid = '100000001';
+  const user = { id: 1, displayName: 'User', cookieToken: 'token', ltoken: 'ltoken', hasCookie: () => true,
+    roles: [{ gameUid: noteUid, region: 'cn_gf01' }], isOversea: false, gameRecordCookie: () => 'cookie' };
   // System reminder rejection is observable; replacing one UID leaves unrelated reminders intact.
   globalThis.canIUse = () => true;
   let agentEnabled = false;
@@ -321,13 +323,15 @@ async function main() {
   mock('data/repo/DailyNoteRepo', { DailyNoteRepo: { get: async () => previous, upsert: async (id, uid, next) => { previous = { ...previous, note: next }; } } });
   mock('data/local/NotificationHelper', { NotificationHelper: { isEnabled: () => true, publish: async (...args) => notices.push(args) } });
   mock('data/local/FormSnapshot', { FormSnapshot: { save() {}, load() { return {}; }, entries: () => [], empty() { return {}; }, clear() {}, owner: () => ({ userId: 0, uid: '', epoch: -1 }), upsert() {}, remove() {} } });
-  mock('data/prefs/PreferencesStore', { PreferencesStore: { getCurrentUid: () => 'other', getString: () => '', getTrackedUids: () => [] } });
+  mock('data/prefs/PreferencesStore', { PreferencesStore: { getCurrentUid: () => noteUid, getCurrentUserId: () => user.id,
+    getBackupJournal: () => '', getString: () => '', getTrackedUids: () => [] } });
   mocks.set('@kit.FormKit', {});
   const { DailyNoteService } = load('service/DailyNoteService');
   DailyNoteService.delay = async () => {};
-  await DailyNoteService.getInstance().refresh('10001');
+  await assert.rejects(DailyNoteService.getInstance().refresh('10001'), /国服角色/);
+  await DailyNoteService.getInstance().refresh(noteUid);
   assert.equal(notices.length, 1, 'Crossing 120 resin must emit a notification');
-  await DailyNoteService.getInstance().refresh('10001');
+  await DailyNoteService.getInstance().refresh(noteUid);
   assert.equal(notices.length, 1, 'Same above-threshold snapshot must not emit again');
   const allDone = DailyNote.fromJson({ expeditions: [{ status: 'Finished' }, { status: 'Finished' }] });
   await DailyNoteService.getInstance().evalAndNotify(1, '10001', allDone, { note, notifyFlags: 2 });
