@@ -203,6 +203,9 @@ export struct WikiAvatarPage {
   @State showFilters: boolean = false;
   @State filterTokens: WikiAvatarToken[] = [];
   @State suggestionCount: number = 0;
+  @StorageProp('keyboardTopVp') keyboardTopVp: number = 0;
+  @State private suggestionTop: number = -1;
+  @State private contentBottom: number = 0;
   @State contentLocale: string = '';
   private filterCatalog: WikiAvatarToken[] = [];
   private suggestionSource: SimpleDataSource<WikiAvatarToken> = new SimpleDataSource<WikiAvatarToken>([]);
@@ -661,6 +664,16 @@ export struct WikiAvatarPage {
     if (!this.onBackPress()) { router.back(); }
   }
 
+  /** Leave a full result row, the match count and padding below the suggestions when space permits. */
+  private suggestionHeight(): number {
+    const maxRows: number = Math.min(4, this.suggestionCount);
+    if (maxRows === 0 || this.suggestionTop < 0 || this.contentBottom <= 0) { return maxRows * 44; }
+    const bottom: number = this.keyboardTopVp > 0 ? Math.min(this.contentBottom, this.keyboardTopVp) : this.contentBottom;
+    const resultHeight: number = this.gridMode ? 98 : 56;
+    const room: number = bottom - this.suggestionTop - resultHeight - 44;
+    return Math.min(maxRows, Math.max(1, Math.floor(room / 44))) * 44;
+  }
+
   private refreshSuggestions(): void {
     if (!this.showFilters) { return; }
     const choices: WikiAvatarToken[] = WikiAvatarFilter.suggestions(this.filterCatalog, this.filterTokens, this.keyword);
@@ -865,7 +878,11 @@ export struct WikiAvatarPage {
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
-    .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
+    .onAreaChange((_old: Area, area: Area): void => {
+      this.updateWidth(Number(area.width));
+      const bottom: number = Number(area.globalPosition.y) + Number(area.height);
+      if (Number.isFinite(bottom) && bottom > 0) { this.contentBottom = bottom; }
+    })
     .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
     // 养成计划选择半窗（多项目时让用户选目标计划；$$ 双向同步下滑关闭）
     .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
@@ -994,11 +1011,15 @@ export struct WikiAvatarPage {
                 onChoose: (): void => { this.addFilter(token); } }).reuseId('WikiAvatarSuggestion')
             }
           }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}`)
-        }.width('100%').height(Math.min(4, this.suggestionCount) * 44).cachedCount(1).scrollBar(BarState.Auto)
+        }.width('100%').height(this.suggestionHeight()).cachedCount(1).scrollBar(BarState.Auto)
       } else {
         Text($r('app.string.common_empty')).fontSize(12).fontColor($r('app.color.text_secondary')).padding(12)
       }
     }.width('100%').constraintSize({ maxWidth: 600 }).alignItems(HorizontalAlign.Start)
+      .onAreaChange((_old: Area, area: Area): void => {
+        const top: number = Number(area.globalPosition.y);
+        if (Number.isFinite(top)) { this.suggestionTop = top; }
+      })
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8).margin({ top: 4 })
   }
 

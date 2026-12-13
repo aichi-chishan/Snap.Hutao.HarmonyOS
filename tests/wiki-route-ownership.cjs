@@ -403,6 +403,19 @@ function harness(kind) {
       page.aboutToDisappear();assert.equal(timers.size,0);late();assert.equal(focus.length,1);
     });
   }
+  await test('Avatar: a full tile stays above the keyboard without double-subtracting a resized viewport',()=>{
+    const {page}=harness('Avatar');page.suggestionCount=10;page.gridMode=true;
+    page.contentBottom=1600/2.25;page.suggestionTop=321/2.25;
+    assert.equal(page.suggestionHeight(),176);
+    page.keyboardTopVp=844/2.25;
+    assert.equal(page.suggestionHeight(),88);
+    page.contentBottom=844/2.25;assert.equal(page.suggestionHeight(),88);
+    page.gridMode=false;assert.equal(page.suggestionHeight(),132);
+    page.suggestionTop+=100;assert.equal(page.suggestionHeight(),44);
+    page.keyboardTopVp=0;page.contentBottom=800;assert.equal(page.suggestionHeight(),176);
+    page.suggestionCount=2;assert.equal(page.suggestionHeight(),88);
+    page.suggestionCount=0;assert.equal(page.suggestionHeight(),0);
+  });
   await test('Avatar: native swipes are constant-time and old pagers cannot change a new selection',async()=>{
     const {page,state,ids,source}=harness('Avatar');
     state.items[0].costumes=[{id:11,isDefault:true},{id:22,frontIcon:'costume'}];

@@ -237,6 +237,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<number>('titleBtnWidthVp', 0);
     AppStorage.setOrCreate<number>('topAvoidVp', 0);
     AppStorage.setOrCreate<number>('bottomAvoidVp', 0);
+    AppStorage.setOrCreate<number>('keyboardTopVp', 0);
   }
 
   private enableStartupRetry(windowStage: window.WindowStage): void {
@@ -286,7 +287,24 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  /** Window coordinates match Area.globalPosition. A floating or hidden keyboard need not reserve a bottom strip. */
+  private static publishKeyboardTop(mainWindow: window.Window): void {
+    let top: number = 0;
+    try {
+      const height: number = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD).bottomRect.height;
+      if (height > 0) {
+        const bottom: number = mainWindow.getWindowProperties().windowRect.height;
+        const edge: number = mainWindow.getUIContext().px2vp(bottom - height);
+        if (Number.isFinite(edge) && edge > 0) { top = edge; }
+      }
+    } catch (_) {
+      // Keep system-bar reporting available even if this window does not expose an IME area.
+    }
+    AppStorage.setOrCreate<number>('keyboardTopVp', top);
+  }
+
   private static publishAvoidAreas(mainWindow: window.Window): void {
+    EntryAbility.publishKeyboardTop(mainWindow);
     try {
       const systemAvoid: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       const topPx: number = systemAvoid.topRect.height;

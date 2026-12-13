@@ -15,7 +15,7 @@ function fixture() {
   const kit = {
     UIAbility: class {}, ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 0, COLOR_MODE_LIGHT: 1, COLOR_MODE_NOT_SET: -1 } },
     bundleManager: { BundleFlag: { GET_BUNDLE_INFO_DEFAULT: 0 }, getBundleInfoForSelfSync: () => ({ versionName: 'test' }) },
-    window: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_NAVIGATION_INDICATOR: 1 }, PixelUnit: { PX: 0, VP: 1 } },
+    window: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_NAVIGATION_INDICATOR: 1, TYPE_KEYBOARD: 2 }, PixelUnit: { PX: 0, VP: 1 } },
     hilog: { info() {}, warn(...args) { warnings.push(args); }, error() {} },
     ComponentContent: class {
       disposed = 0;
@@ -97,6 +97,27 @@ function windowStage({ scale = 3, failRemove = false, failAdd = false, rejectLim
   } };
   return { stage, window, layout, listeners, calls, removed, destroy() { alive = false; }, setScale(value) { scale = value; } };
 }
+
+test('fixed keyboard top tracks window height and density, tolerates unsupported APIs and resets on destroy', async()=>{
+  const {ability,storage}=fixture(),win=windowStage({scale:2.25});
+  let height=756,windowHeight=1600;
+  const read=win.window.getWindowAvoidArea;
+  win.window.getWindowProperties=()=>({windowRect:{height:windowHeight,width:2560}});
+  win.window.getWindowAvoidArea=type=>{
+    if(type!==2)return read(type);
+    if(height<0)throw Error('no keyboard API');
+    return {bottomRect:{height}};
+  };
+  ability.onWindowStageCreate(win.stage);await flush();win.stage.loaded({code:0});win.layout.resolve();await flush();
+  const listener=[...win.listeners.get('avoidAreaChange')][0];
+  assert.equal(storage.get('keyboardTopVp'),844/2.25);
+  windowHeight=1480;win.setScale(2);listener({type:2});assert.equal(storage.get('keyboardTopVp'),362);
+  height=0;listener({type:2});assert.equal(storage.get('keyboardTopVp'),0);
+  height=-1;listener({type:2});assert.equal(storage.get('topAvoidVp'),45);assert.equal(storage.get('keyboardTopVp'),0);
+  height=540;listener({type:2});assert.equal(storage.get('keyboardTopVp'),470);
+  ability.onWindowStageWillDestroy(win.stage);listener({type:2});assert.equal(storage.get('keyboardTopVp'),0);
+  win.destroy();ability.onWindowStageDestroy();ability.onDestroy();
+});
 
 test('window geometry uses current UI density and releases only owned listeners and overlay', async () => {
   const { ability, storage, contents } = fixture(); const win = windowStage();
