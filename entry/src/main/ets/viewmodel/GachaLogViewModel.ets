@@ -9,6 +9,7 @@ import { GachaArchive } from '../model/GachaArchive';
 import { GachaItem } from '../model/GachaItem';
 import { GachaHistorySnapshot, GachaStatistics, PoolStatistics } from '../model/GachaStatistics';
 import { GachaStatisticsService } from '../service/GachaStatisticsService';
+import { GachaEventIndex } from '../service/GachaEventIndex';
 import { GachaItemIdentityService } from '../service/GachaItemIdentityService';
 import { RefreshProgress } from '../model/RefreshProgress';
 import { WikiMetaService, GachaEventMeta } from '../service/WikiMetaService';
@@ -245,9 +246,10 @@ export class GachaLogViewModel {
       grouped.set(type, group);
     }
     const timezone: number = UigfService.timezoneOfUid(stats.uid);
+    const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
     for (const type of GachaType.QUERY_ORDER.concat(GachaType.BEYOND_ORDER)) {
       try {
-        const pool: PoolStatistics = GachaStatisticsService.buildPool(grouped.get(type) ?? [], type, events, timezone);
+        const pool: PoolStatistics = GachaStatisticsService.buildIndexedPool(grouped.get(type) ?? [], type, schedule);
         if (GachaType.isStandard(type)) { stats.totalPulls += pool.totalCount; }
         stats.pools.push(pool);
       } catch (e) {

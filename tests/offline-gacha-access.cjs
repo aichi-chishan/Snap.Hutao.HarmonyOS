@@ -328,6 +328,42 @@ function strictModelTypes() {
     const {state,model,page}=harness();await model.load('');const {target,toasts}=page();state.shortWrite=true;
     target.prepareUigfExport();await target.uigfExport();assert.equal(state.writes.length,1);assert.equal(state.opens,state.closes);assert.equal(model.isTransferring,false);assert.match(toasts[0],/写入不完整/);assert.ok(toasts.every(value=>!value.includes('导出成功')));
   });
+  await test('failed local loads keep the one-shot archive request, hide stale actions, and recover without signing in',async()=>{
+    const {state,page,model}=harness();const {target,toasts}=page();const opened=[];
+    target.onArchiveOpened=uid=>{opened.push(uid);target.requestedArchiveUid='';};
+    target.reloadData();await flush();assert.equal(model.currentUid,B);
+    const failed=deferred();state.nextArchives=failed;target.requestedArchiveUid=A;target.onArchiveRequested();
+    assert.equal(target.initialized,false);failed.reject(Error('private DB filename'));await flush();
+    assert.equal(target.loadFailed,true);assert.equal(target.initialized,false);
+    assert.equal(target.requestedArchiveUid,A);assert.equal(toasts.length,0);assert.deepEqual(opened,[]);
+    target.reloadData();await flush();
+    assert.equal(target.initialized,true);assert.equal(target.loadFailed,false);assert.equal(model.currentUid,A);
+    assert.deepEqual(opened,[A]);assert.equal(model.gameAccountUid,'');assert.equal(state.created.length,0);
+    const stale=deferred();state.nextArchives=stale;target.reloadData();target.reloadData();await flush();
+    stale.reject(Error('old read'));await flush();assert.equal(target.loadFailed,false);assert.equal(target.initialized,true);
+    const section=method('gachaContent');
+    assert.match(section,/if \(this\.loadFailed\)[\s\S]*?common_error[\s\S]*?this\.reloadData\(\)/);
+    assert.match(section,/\.enabled\(this\.initialized && !this\.loadFailed\)/);
+  });
+  await test('one schedule indexes all pools for a read but another archive gets a fresh schedule',async()=>{
+    const {state,model,GachaStatisticsService:stats}=harness();
+    const original=stats.buildIndexedPool,schedules=[];
+    stats.buildIndexedPool=(items,type,index)=>{schedules.push(index);return original(items,type,index);};
+    state.rows=[...pulls([3,5],301),...pulls([4,5],302),...pulls([3],1000)];
+    await model.load('');assert.ok(schedules.length>=5);
+    assert.equal(new Set(schedules).size,1);const first=schedules[0];schedules.length=0;
+    await model.selectArchive(1);
+    assert.equal(new Set(schedules).size,1);assert.notEqual(schedules[0],first);
+  });
+  await test('failed period metadata can be retried in place without pinning an empty history',async()=>{
+    const {state,model,page}=harness();await model.load('');const {target}=page();
+    const failed=deferred();state.nextHistory=failed;
+    const pending=target.loadHistoryWishes();failed.reject(Error('unavailable'));await pending;
+    assert.equal(target.historyLoadedFor,-1);assert.ok(target.historyError);assert.equal(target.historyLoading,false);
+    const retry=deferred();state.nextHistory=retry;const next=target.loadHistoryWishes();retry.resolve([{name:'recovered'}]);await next;
+    assert.equal(target.historyLoadedFor,model.currentArchiveId);assert.equal(target.historyError,'');
+    assert.equal(target.historyWishes[0].name,'recovered');
+  });
   await test('history completion is archive/epoch owned after local selection or disposal',async()=>{
     const {state,model,page}=harness();await model.load('');const {target}=page();const gate=deferred();state.nextHistory=gate;const pending=target.loadHistoryWishes();
     target.pageEpoch++;target.resetLocalView();await model.selectArchive(1);gate.resolve([{name:'old archive'}]);await pending;assert.equal(target.historyWishes.length,0);assert.equal(target.historyLoadedFor,-1);assert.equal(target.historyLoading,false);

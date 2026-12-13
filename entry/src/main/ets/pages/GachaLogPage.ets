@@ -209,12 +209,26 @@ export struct GachaLogPage {
   private async loadDisplayMetadata(reloadStats: boolean = false): Promise<void> {
     if (!this.pageActive) { return; }
     const sequence: number = ++this.metadataSequence;
+    const epoch: number = this.pageEpoch;
     const localeVersion: number = this.localeVersion;
-    await WikiMetaService.ensureIconMaps();
-    if (!this.pageActive || sequence !== this.metadataSequence) { return; }
-    await WikiMetaService.ensureBeyondItemMaps();
-    if (!this.pageActive || sequence !== this.metadataSequence) { return; }
-    if (reloadStats) { await this.vm.reloadStats(); }
+    try {
+      await WikiMetaService.ensureIconMaps();
+      if (!this.pageActive || sequence !== this.metadataSequence) { return; }
+      await WikiMetaService.ensureBeyondItemMaps();
+    } catch (_) {
+      Logger.warn(GACHA_TAG, 'optional display metadata unavailable');
+    }
+    if (!this.pageActive || sequence !== this.metadataSequence || this.loadFailed) { return; }
+    if (reloadStats && epoch === this.pageEpoch) {
+      try { await this.vm.reloadStats(); }
+      catch (_) {
+        if (this.pageActive && sequence === this.metadataSequence && epoch === this.pageEpoch) {
+          this.initialized = false;
+          this.loadFailed = true;
+        }
+        return;
+      }
+    }
     if (!this.pageActive || sequence !== this.metadataSequence) { return; }
     this.appliedLocaleVersion = localeVersion;
     this.syncAll();
@@ -272,7 +286,7 @@ export struct GachaLogPage {
       this.refreshResult = undefined;
     }
     this.loadFailed = false;
-    if (this.transferOnly) { this.initialized = false; }
+    this.initialized = false;
     this.resetLocalView();
     this.vm.load(this.isLoggedIn ? this.currentUid : '', requested, !this.transferOnly).then(() => {
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
@@ -284,11 +298,12 @@ export struct GachaLogPage {
       if (this.transferOnly) { return; }
       this.syncAll();
       if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
-    }).catch((e: Error) => {
+    }).catch((): void => {
       if (this.pageActive && epoch === this.pageEpoch) {
-        if (requested.length > 0) { this.onArchiveOpened(requested); }
+        // Preserve a requested home-card UID until a successful read consumes it.
+        this.initialized = false;
         this.loadFailed = true;
-        this.toast(`加载失败：${e.message}`);
+        Logger.warn(GACHA_TAG, 'local archive load failed');
       }
     });
   }
@@ -2056,8 +2071,17 @@ export struct GachaLogPage {
             PageToolbar({ leading: (): void => this.compactToolbar() })
           }
         }.width('100%').padding({ left: 16, right: 16, top: 6, bottom: 8 })
+          .enabled(this.initialized && !this.loadFailed)
 
-        if (this.isWide && this.pivotIndex === 0) {
+        if (this.loadFailed) {
+          Column() {
+            Button($r('app.string.common_error'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .constraintSize({ minHeight: 44 }).onClick((): void => { this.reloadData(); })
+          }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding(16)
+        } else if (!this.initialized) {
+          Column() { Loading() }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        } else if (this.isWide && this.pivotIndex === 0) {
           Column({ space: 8 }) {
             if (this.hasTransferPanels()) {
               Scroll() {

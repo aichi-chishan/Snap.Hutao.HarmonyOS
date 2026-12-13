@@ -19,6 +19,7 @@ import { HardChallengeRoot } from '../model/HardChallenge';
 import { RegionUtil } from '../common/Constants';
 import { WishHistoryService } from './WishHistoryService';
 import { GachaStatisticsService } from './GachaStatisticsService';
+import { GachaEventIndex } from './GachaEventIndex';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
 import { GachaHistoryService, HistoryWishView } from './GachaHistoryService';
 import { GachaEventMeta, WikiMetaService } from './WikiMetaService';
@@ -107,15 +108,17 @@ export class AccountInsightsService {
     const types: number[] = [301, 302, 500, 200, 100, 1000, 2000];
     const names: string[] = ['avatar_event', 'weapon_event', 'chronicled', 'standard', 'novice', 'beyond_standard', 'beyond_event'];
     const computed: InsightWishStatistics = new InsightWishStatistics();
+    const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
     for (let index: number = 0; index < types.length; index++) {
-      const pool: PoolStatistics = GachaStatisticsService.buildPool(groups.get(types[index]) ?? [], types[index], events, timezone);
+      const pool: PoolStatistics = GachaStatisticsService.buildIndexedPool(groups.get(types[index]) ?? [], types[index], schedule);
       computed.pools.push(AccountInsightsService.insightPool(pool, names[index]));
       if (types[index] === GachaType.AVATAR_EVENT) { bundle.featuredChart = AccountInsightsService.featuredChart(pool); }
     }
     bundle.wishStatistics = computed;
     if (events.length === 0) { return; }
     try {
-      const banners: HistoryWishView[] = await GachaHistoryService.getInstance().buildFromItems(items, events, timezone);
+      const banners: HistoryWishView[] = await GachaHistoryService.getInstance().buildFromItems(items, events, timezone,
+        false, false, schedule);
       for (const entry of banners.slice(0, 24)) {
         const banner: InsightBanner = new InsightBanner();
         banner.from = WishHistoryService.dateText(entry.from);

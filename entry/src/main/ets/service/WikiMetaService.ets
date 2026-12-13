@@ -852,7 +852,8 @@ export class WikiMetaService {
         }
       }
       list.sort((a: GachaEventMeta, b: GachaEventMeta) => a.from - b.from);
-      cache.gachaEvents = list;
+      // A transient empty resource must not poison later manual retries for this locale.
+      if (list.length > 0) { cache.gachaEvents = list; }
       Logger.info(TAG, `gacha events loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load gacha events fail: ${(e as Error).message}`);

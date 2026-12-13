@@ -15,20 +15,25 @@ class GachaEventWindow {
 
 /** 总览和期次列表共用归属规则。301/400 分开匹配，一条记录最多归入一个期次。 */
 export class GachaEventIndex {
-  private readonly events: GachaEventMeta[];
+  private readonly groups: Map<number, GachaEventMeta[]> = new Map<number, GachaEventMeta[]>();
   private readonly timezone: number;
   private readonly windows: Map<number, GachaEventWindow[]> = new Map<number, GachaEventWindow[]>();
 
   constructor(events: GachaEventMeta[], timezone: number) {
-    this.events = events;
     this.timezone = timezone;
+    for (const event of events) {
+      if (!Number.isFinite(event.from) || !Number.isFinite(event.to) || event.from > event.to) { continue; }
+      const group: GachaEventMeta[] | undefined = this.groups.get(event.type);
+      if (group === undefined) { this.groups.set(event.type, [event]); }
+      else { group.push(event); }
+    }
   }
 
   private forType(type: number): GachaEventWindow[] {
     const cached: GachaEventWindow[] | undefined = this.windows.get(type);
     if (cached !== undefined) { return cached; }
-    const events: GachaEventMeta[] = this.events.filter((event: GachaEventMeta): boolean =>
-      event.type === type && Number.isFinite(event.from) && Number.isFinite(event.to) && event.from <= event.to);
+    const events: GachaEventMeta[] = this.groups.get(type) ?? [];
+    this.groups.delete(type);
     events.sort((left: GachaEventMeta, right: GachaEventMeta): number => left.from - right.from);
     const result: GachaEventWindow[] = [];
     let latest: number = Number.NEGATIVE_INFINITY;

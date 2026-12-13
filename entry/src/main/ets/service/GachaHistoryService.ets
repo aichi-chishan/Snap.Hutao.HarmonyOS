@@ -86,12 +86,12 @@ export class GachaHistoryService {
    */
   async buildHistory(archiveId: number, showEmpty: boolean = false,
     snapshot?: GachaHistorySnapshot): Promise<HistoryWishView[]> {
-    if (archiveId <= 0) {
+    if (archiveId <= 0 || (!showEmpty && snapshot?.archiveId === archiveId && snapshot.allItems?.length === 0)) {
       return [];
     }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
     if (events.length === 0) {
-      return [];
+      throw new Error('祈愿期次资料暂不可用');
     }
     if (snapshot !== undefined && snapshot.archiveId === archiveId && snapshot.allItems !== undefined) {
       return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty, true);
@@ -104,12 +104,12 @@ export class GachaHistoryService {
   }
 
   async buildFromItems(items: GachaItem[], events: GachaEventMeta[], timezone: number,
-    showEmpty: boolean = false, includeObtained: boolean = false): Promise<HistoryWishView[]> {
+    showEmpty: boolean = false, includeObtained: boolean = false, index?: GachaEventIndex): Promise<HistoryWishView[]> {
     if (items.length === 0 && !showEmpty) {
       return [];
     }
     // 只解析一次每条祈愿时间，按原始池号定位唯一的期次。
-    const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
+    const schedule: GachaEventIndex = index ?? new GachaEventIndex(events, timezone);
     const buckets: Map<GachaEventMeta, GachaItem[]> = new Map<GachaEventMeta, GachaItem[]>();
     for (const it of items) {
       const t: number = it.gachaType;

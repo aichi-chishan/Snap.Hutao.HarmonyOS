@@ -7,6 +7,11 @@ import { GachaEventMeta } from './WikiMetaService';
 export class GachaStatisticsService {
   /** 输入为按祈愿 ID 升序排列的同一查询池记录。 */
   static buildPool(items: GachaItem[], gachaType: number, events: GachaEventMeta[], timezone: number): PoolStatistics {
+    return GachaStatisticsService.buildIndexedPool(items, gachaType, new GachaEventIndex(events, timezone));
+  }
+
+  /** Reuse one index for all pools in a single archive and timezone. */
+  static buildIndexedPool(items: GachaItem[], gachaType: number, schedule: GachaEventIndex): PoolStatistics {
     const pool: PoolStatistics = new PoolStatistics();
     pool.gachaType = gachaType;
     pool.typeName = GachaType.nameOf(gachaType);
@@ -15,7 +20,6 @@ export class GachaStatisticsService {
     pool.startDate = GachaStatisticsService.date(items[0].time);
     pool.endDate = GachaStatisticsService.date(items[items.length - 1].time);
     const queryType: number = GachaType.queryTypeOf(gachaType);
-    const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
     const summarizePurple: boolean = GachaType.isBeyond(queryType);
     const summarizeBlue: boolean = queryType === GachaType.UGC_STANDARD;
     let featuredCycle: number = 0;

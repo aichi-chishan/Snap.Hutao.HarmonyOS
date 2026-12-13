@@ -102,6 +102,14 @@ test('name-only records still match featured items after a language change', asy
   assert.deepEqual(plain(history.map(entry => [entry.orangeUps[0].name, entry.orangeUps[0].count])), [['Featured', 2], ['Blade', 1]]);
 });
 
+test('missing periods are distinct from no selected archive or a verified empty archive',async()=>{
+  const h=harness();h.state.events=[];
+  assert.equal((await h.history.buildHistory(0)).length,0);
+  assert.equal((await h.history.buildHistory(1,false,{archiveId:1,allItems:[]})).length,0);
+  await assert.rejects(h.history.buildHistory(1,true),/期次资料/);
+  await assert.rejects(h.history.buildHistory(1,false,{archiveId:1,allItems:[item(1,'entry',5,301)]}),/期次资料/);
+});
+
 test('empty history switch preserves separate 301/400 periods and Windows ordering', async () => {
   const h = harness();
   const from = Date.parse('2026-09-01T00:00:00+08:00');
