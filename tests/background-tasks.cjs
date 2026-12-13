@@ -133,6 +133,11 @@ users.set(1, account(1, selectedUid)); users.set(2, account(2, '100000002'));
 for (const [name, value] of [
   ['@kit.FormKit', { formProvider: {}, formBindingData: {}, formInfo: {} }],
   ['data/repo/DailyNoteRepo', { DailyNoteRepo: { get: async (id, uid) => trackedNoteRecords.get(`${id}:${uid}`),
+    listTracked: async include => [...users.values()].filter(user=>!user.isOversea).flatMap(user=>
+      user.roles.filter(role=>include(user.id,role.gameUid,role.region)).map(role=>({
+        userId:user.id,uid:role.gameUid,region:role.region,nickname:role.nickname,level:role.level,
+        record:trackedNoteRecords.get(`${user.id}:${role.gameUid}`)
+      }))),
     upsert: async (id, uid, note, guard) => {
       if (guard !== undefined && !await guard()) return;
       persisted.push({ id, uid, note });
@@ -784,7 +789,10 @@ async function setup(kind = K.SIGN_IN) {
   users.get(2).roles.push(UserGameRole.of(selectedUid, 'cn_gf01', '另一账号的角色', 1));
   trackedByUser.set(2, ['100000002', selectedUid]);
   infoResponse = response(0, { current_resin: 75, max_resin: 200, max_home_coin: 2400 });
+  const fullUsers=repos.UserRepo.getAllUsers;
+  repos.UserRepo.getAllUsers=()=>{throw Error('display must not load account credentials');};
   const initialTracked = await daily.trackedEntries();
+  repos.UserRepo.getAllUsers=fullUsers;
   assert.deepEqual(Array.from(initialTracked, row => `${row.userId}:${row.uid}`).sort(),
     ['1:100000001', '1:500000001', '2:100000001', '2:100000002']);
   assert.ok(initialTracked.every(row => row.record === undefined));
@@ -794,6 +802,19 @@ async function setup(kind = K.SIGN_IN) {
       'tracked card metadata comes from its owning game role, including equal UIDs in different accounts');
   }
 
+  const readsBefore=noteRequests.length, savedCount=persisted.length;
+  await assert.rejects(daily.refresh('100000099'),/国服角色/);
+  const delayed=daily.refresh(selectedUid);selected=2;revision++;
+  await assert.rejects(delayed,/角色已切换/);
+  assert.equal(noteRequests.length,readsBefore,'switching before dispatch cannot send the old UID as the new user');
+  selected=1;revision++;
+  noteHook=async()=>{selected=2;revision++;};
+  await assert.rejects(daily.refresh(selectedUid),/账号已变化/);
+  assert.equal(persisted.length,savedCount,'foreground requests are cancelled when their presenting session ends');
+  selected=1;revision++;
+  noteHook = undefined;
+  await daily.refresh(selectedUid);
+  assert.equal(persisted.at(-1).id,1);assert.equal(persisted.at(-1).uid,selectedUid);
   noteHook = async () => { selected = 2; revision++; };
   await daily.refreshTrackedEntry(1, selectedUid);
   assert.equal(persisted.at(-1).id, 1, 'switching accounts mid-request retains the originating cache owner');

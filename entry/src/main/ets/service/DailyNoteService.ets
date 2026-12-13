@@ -16,7 +16,8 @@ import { UserService } from './UserService';
 import { HoyolabClient } from '../data/network/HoyolabClient';
 import { ApiResponse } from '../model/ApiResponse';
 import { DailyNoteWebhookClient } from '../data/network/DailyNoteWebhookClient';
-import { DailyNoteRepo, DailyNoteRecord } from '../data/repo/DailyNoteRepo';
+import { DailyNoteRepo, DailyNoteRecord, DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
+export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
 import { FormSnapshot, FormSnapshotEntry } from '../data/local/FormSnapshot';
 import { DailyNote } from '../model/DailyNote';
@@ -66,15 +67,6 @@ export const KEY_NOTE_VERSION: string = 'dailyNoteVersion';
 /** AppStorage 键：最近一次自动刷新失败原因（供页面提示；成功刷新后清空） */
 export const KEY_NOTE_ERROR: string = 'dailyNoteLastError';
 
-export class DailyNoteTrackedEntry {
-  userId: number = 0;
-  uid: string = '';
-  nickname: string = '';
-  region: string = '';
-  level: number = 0;
-  record: DailyNoteRecord | undefined = undefined;
-}
-
 export class DailyNoteRefreshSummary {
   total: number = 0;
   succeeded: number = 0;
@@ -112,7 +104,8 @@ class ForegroundNotePresentationGuard implements BackgroundTaskGuard {
     if (this.owner !== undefined && !await this.owner.isActive()) { return false; }
     return UserService.getInstance().sessionRevision() === this.revision &&
       !UserService.getInstance().isSessionTransitionPending() && UserService.getInstance().getCurrentUser() === this.user &&
-      PreferencesStore.getCurrentUid() === this.uid && PreferencesStore.getBackupJournal().length === 0;
+      PreferencesStore.getCurrentUid() === this.uid && PreferencesStore.getBackupJournal().length === 0 &&
+      BackgroundTaskPolicy.owns(this.user, this.uid, RegionUtil.regionOfUid(this.uid));
   }
 }
 
@@ -165,7 +158,17 @@ export class DailyNoteService {
     if (this.refreshInFlight !== undefined) {
       throw new Error('正在刷新中，请稍候');
     }
-    return this.runRefresh<DailyNote>((): Promise<DailyNote> => this.doRefresh(uid, challenge, interactive));
+    // Capture the foreground owner before runRefresh yields. The callback must never use a newly selected account.
+    const user: User | undefined = UserService.getInstance().getCurrentUser();
+    if (user === undefined || !BackgroundTaskPolicy.owns(user, uid, RegionUtil.regionOfUid(uid))) {
+      throw new Error('请先选择已绑定的国服角色');
+    }
+    const owner: ForegroundNotePresentationGuard = new ForegroundNotePresentationGuard(user, uid,
+      UserService.getInstance().sessionRevision());
+    return this.runRefresh<DailyNote>(async (): Promise<DailyNote> => {
+      if (!await owner.isActive()) { throw new Error('当前角色已切换'); }
+      return this.doRefresh(uid, challenge, interactive, user, owner);
+    });
   }
 
   private async runRefresh<T>(work: () => Promise<T>): Promise<T> {
@@ -215,22 +218,16 @@ export class DailyNoteService {
 
   /** Local tracking records across saved accounts, including roles with no cached snapshot yet. */
   async trackedEntries(): Promise<DailyNoteTrackedEntry[]> {
-    const entries: DailyNoteTrackedEntry[] = [];
-    for (const user of await UserRepo.getAllUsers()) {
-      const tracked: string[] = PreferencesStore.getTrackedUids(user.id);
-      for (const role of BackgroundTaskPolicy.mainlandRoles(user)) {
-        if (!tracked.includes(role.gameUid)) { continue; }
-        const entry: DailyNoteTrackedEntry = new DailyNoteTrackedEntry();
-        entry.userId = user.id;
-        entry.uid = role.gameUid;
-        entry.nickname = role.nickname;
-        entry.region = role.region;
-        entry.level = role.level;
-        entry.record = await DailyNoteRepo.get(user.id, role.gameUid);
-        entries.push(entry);
+    const tracked: Map<number, Set<string>> = new Map<number, Set<string>>();
+    return DailyNoteRepo.listTracked((owner: number, uid: string, region: string): boolean => {
+      if (owner <= 0 || !RegionUtil.isCnUid(uid) || RegionUtil.regionOfUid(uid) !== region) { return false; }
+      let uids: Set<string> | undefined = tracked.get(owner);
+      if (uids === undefined) {
+        uids = new Set<string>(PreferencesStore.getTrackedUids(owner));
+        tracked.set(owner, uids);
       }
-    }
-    return entries;
+      return uids.has(uid);
+    });
   }
 
   async refreshTrackedEntry(userId: number, uid: string): Promise<DailyNote> {
@@ -397,13 +394,7 @@ export class DailyNoteService {
       }
     }
     await this.forwardWebhook(uid, note, guard);
-    Logger.info(TAG, `refresh ok uid=${uid} resin=${note.currentResin}/${note.maxResin}`);
-    // 派遣头像排查：接口可能返回哈希文件名（本地/CND 无对应图标，UI 改走接口 URL）
-    for (const expedition of note.expeditions) {
-      if (expedition.iconName().length === 0) {
-        Logger.info(TAG, `expedition icon unmapped: ${expedition.avatarSideIcon}`);
-      }
-    }
+    Logger.info(TAG, 'daily note refreshed');
     return note;
   }
 

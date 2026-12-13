@@ -18,6 +18,15 @@ export class DailyNoteRecord {
   notifyFlags: number = 31;
 }
 
+export class DailyNoteTrackedEntry {
+  userId: number = 0;
+  uid: string = '';
+  nickname: string = '';
+  region: string = '';
+  level: number = 0;
+  record: DailyNoteRecord | undefined = undefined;
+}
+
 export class DailyNoteRepo {
   /** upsert（存在则更新数据+刷新时间，保留阈值/开关） */
   static async upsert(userId: number, uid: string, note: DailyNote,
@@ -86,11 +95,49 @@ export class DailyNoteRepo {
     Logger.info(TAG, 'upsert daily note');
   }
 
+  /** Read only role display fields and optional note data. Do not hydrate accounts or their credentials. */
+  static async listTracked(include: (owner: number, uid: string, region: string) => boolean): Promise<DailyNoteTrackedEntry[]> {
+    const sql: string = "SELECT r.user_id AS owner_id, r.game_uid AS role_uid, r.region AS role_region, " +
+      "COALESCE(r.nickname,'') AS role_name, COALESCE(r.level,0) AS role_level, " +
+      'CASE WHEN d.id IS NULL THEN 0 ELSE 1 END AS has_note, d.* ' +
+      'FROM user_accounts u JOIN user_game_roles r ON u.id=r.user_id ' +
+      'LEFT JOIN daily_notes d ON d.user_id=r.user_id AND d.uid=r.game_uid ' +
+      'WHERE u.is_oversea=0 ORDER BY u.created_at DESC, u.id DESC, r.is_default DESC, r.id, d.refresh_time DESC, d.id DESC';
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(sql);
+    const entries: DailyNoteTrackedEntry[] = [];
+    const seen: Set<string> = new Set<string>();
+    try {
+      const userColumn: number = rs.getColumnIndex('owner_id');
+      const uidColumn: number = rs.getColumnIndex('role_uid');
+      const regionColumn: number = rs.getColumnIndex('role_region');
+      const nameColumn: number = rs.getColumnIndex('role_name');
+      const levelColumn: number = rs.getColumnIndex('role_level');
+      const noteColumn: number = rs.getColumnIndex('has_note');
+      while (rs.goToNextRow()) {
+        const userId: number = rs.getLong(userColumn);
+        const uid: string = rs.getString(uidColumn);
+        const region: string = rs.getString(regionColumn);
+        const key: string = `${userId}:${uid}`;
+        if (seen.has(key) || !include(userId, uid, region)) { continue; }
+        seen.add(key);
+        const entry: DailyNoteTrackedEntry = new DailyNoteTrackedEntry();
+        entry.userId = userId;
+        entry.uid = uid;
+        entry.region = region;
+        entry.nickname = rs.getString(nameColumn);
+        entry.level = rs.getLong(levelColumn);
+        if (rs.getLong(noteColumn) === 1) { entry.record = DailyNoteRepo.rowToRecord(rs); }
+        entries.push(entry);
+      }
+    } finally { rs.close(); }
+    return entries;
+  }
+
   static async get(userId: number, uid: string): Promise<DailyNoteRecord | undefined> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('daily_notes');
     pred.equalTo('user_id', userId);
     pred.equalTo('uid', uid);
-    pred.limitAs(1);
+    pred.orderByDesc('refresh_time').orderByDesc('id').limitAs(1);
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     let rec: DailyNoteRecord | undefined = undefined;
     try {

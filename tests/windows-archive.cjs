@@ -20,6 +20,21 @@ test('the settings sheet owns one temporary picker grant and separates review fr
   assert.doesNotMatch(panel,/relationalStore|http\.|\.querySql|fileIo\.|\.persistPermission/);
 });
 
+test('large settings sheets use the content width and revert to the native phone width when resized',()=>{
+  const source=read('pages/SettingPage');
+  const start=source.indexOf('  private setContentWidth(');
+  assert.ok(start>0);
+  const method=source.slice(start,source.indexOf('\n  }',start)+4);
+  const result=ts.transpileModule('class Page { '+method+' } out=Page;',{
+    compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(result.diagnostics.length,0);const scope={out:undefined};
+  vm.runInNewContext(result.outputText,scope);const page=new scope.out();
+  for(const [width,expected] of [[419,0],[839.9,0],[840,840],[929.7,929],[1840,1040],[720,0]]){
+    page.setContentWidth(width);assert.equal(page.transferWidth,expected);assert.equal(page.showGroupIndex,width>=840);
+  }
+  assert.equal((source.match(/width: this\.transferWidth \|\| undefined/g)||[]).length,2);
+});
+
 test('a recycled picker row presents the new archive and invokes only the new owner',()=>{
   const h=make(),panel=read('components/WindowsImportPanel');
   const begin=panel.indexOf('export struct WindowsArchiveRow');

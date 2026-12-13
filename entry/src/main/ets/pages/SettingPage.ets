@@ -61,6 +61,7 @@ export struct SettingPage {
   @State localeIndex: number = 0;
   @State followSystemNotice: boolean = false;
   @State showGroupIndex: boolean = false;
+  @State private transferWidth: number = 0;
   private readonly settingsScroller: Scroller = new Scroller();
   private readonly groupPositions: Map<string, number> = new Map<string, number>();
   @State themeMode: string = 'system';
@@ -562,6 +563,13 @@ export struct SettingPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 6, bottom: 6 })
     .alignItems(VerticalAlign.Center)
+  }
+
+  private setContentWidth(width: number): void {
+    const wide: boolean = width >= 840;
+    const target: number = wide ? Math.min(1040, Math.floor(width)) : 0;
+    if (wide !== this.showGroupIndex) { this.showGroupIndex = wide; }
+    if (target !== this.transferWidth) { this.transferWidth = target; }
   }
 
   @Builder
@@ -1518,6 +1526,7 @@ export struct SettingPage {
             .width('100%').height(44).enabled(!this.gachaActionBusy && !this.backupBusy)
             .onClick((): void => { this.showUigfTransfer = true; })
             .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
+              width: this.transferWidth || undefined,
               title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
               systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
               blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
@@ -1869,6 +1878,7 @@ export struct SettingPage {
             .width('100%').constraintSize({ minHeight: 44 }).enabled(!this.gachaActionBusy && !this.backupBusy)
             .onClick((): void => { this.showWindowsImport = true; })
             .bindSheet($$this.showWindowsImport, this.windowsImportSheet(), {
+              width: this.transferWidth || undefined,
               title: { title: $r('app.string.win_import') }, height: '90%', showClose: true, dragBar: true,
               systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
               blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
@@ -2121,7 +2131,7 @@ export struct SettingPage {
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
-    .onAreaChange((_old: Area, area: Area) => { this.showGroupIndex = Number(area.width) >= 840; })
+    .onAreaChange((_old: Area, area: Area) => { this.setContentWidth(Number(area.width)); })
     }
     .width('100%')
     .height('100%')

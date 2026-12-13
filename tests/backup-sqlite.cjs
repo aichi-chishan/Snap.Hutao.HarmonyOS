@@ -153,6 +153,41 @@ test('form role projection uses one parameterized SQLite query and excludes unre
   }finally{h.close();}
 });
 
+test('tracked-note projection reads 100 roles in one query, preserving distinct owners, empty and newest caches',async()=>{
+  const h=harness();await h.init();
+  try{
+    const owner=h.db.prepare('INSERT INTO user_accounts(id,is_oversea,created_at) VALUES(?,?,?)');
+    const role=h.db.prepare('INSERT INTO user_game_roles(user_id,game_uid,region,nickname,is_default,level) VALUES(?,?,?,?,?,?)');
+    const note=h.db.prepare('INSERT INTO daily_notes(user_id,uid,refresh_time,raw_json) VALUES(?,?,?,?)');
+    const uid='100000001';
+    for(let id=1;id<=101;id++){
+      owner.run(id,id===101?1:0,id);
+      role.run(id,uid,'cn_gf01','owner '+id,1,60);
+      if(id!==4)note.run(id,uid,100,JSON.stringify({current_resin:id,max_resin:200}));
+    }
+    role.run(100,'500000001','cn_qd01','other',0,40);
+    role.run(102,'500000002','cn_qd01','orphan',0,40);
+    note.run(1,uid,101,'{"current_resin":11,"max_resin":200}');
+    note.run(1,uid,101,'{"current_resin":12,"max_resin":200}');
+    note.run(1,uid,99,'{"current_resin":13,"max_resin":200}');
+    const repo=h.load('data/repo/DailyNoteRepo').DailyNoteRepo;
+    const base=h.state.resultSets;
+    const query=h.store.querySql;h.store.querySql=(sql,args)=>{
+      assert.doesNotMatch(sql,/cookie|token|u\.\*|\bu\.(?:mid|aid|avatar)\b/i);
+      return query(sql,args);
+    };
+    const rows=await repo.listTracked((id,key,region)=>id!==3&&key&&(region==='cn_gf01'||region==='cn_qd01'));
+    assert.equal(h.state.resultSets,base+1);assert.equal(rows.length,100);
+    assert.equal(rows[0].nickname,'owner 100');assert.equal(rows[1].nickname,'other');assert.equal(rows[1].level,40);
+    assert.ok(!rows.some(row=>row.userId>100||row.userId===3));
+    assert.equal(rows.find(row=>row.userId===4).record,undefined);
+    assert.equal(rows.find(row=>row.userId===1).record.note.currentResin,12);
+    assert.equal(rows.find(row=>row.userId===2).record.note.currentResin,2);
+    await assert.rejects(repo.listTracked(()=>{throw Error('preference unavailable');}),/unavailable/);
+    assert.equal(h.state.resultSets,h.state.closedSets);
+  }finally{h.close();}
+});
+
 function strictModelTypes() {
   const virtualRoot='/backup-model-types', files=new Map();
   for(const name of ['BackupSnapshot','LegacyBackup','CharacterArchive','BackpackData','BackpackScore','ReliquaryAffixReference','UIIFCodec']) {
