@@ -53,6 +53,8 @@ export struct OfficialWebPage {
   private firstDocument: boolean = true;
   private documentVersion: number = 0;
   private documentUrl: string = '';
+  private preparing: boolean = false;
+  private stopped: boolean = false;
   private webWidth: number = 0;
   private preparingShare: boolean = false;
 
@@ -91,6 +93,9 @@ export struct OfficialWebPage {
 
   private dispose(): void {
     this.active = false;
+    this.preparing = false;
+    this.stopped = true;
+    this.documentUrl = '';
     this.documentVersion++;
     this.vm.close();
     if (this.attached) {
@@ -102,11 +107,66 @@ export struct OfficialWebPage {
     this.registered = false;
   }
 
+  private current(): boolean {
+    return this.active && this.attached && this.vm.isCurrent();
+  }
+
+  /** Invalidate the bridge and any pending cookie preparation before calling stop(). */
+  private stopLoad(message: string): void {
+    this.documentVersion++;
+    this.preparing = false;
+    this.stopped = true;
+    this.loading = false;
+    this.failure = message;
+    try { this.controller.stop(); } catch (_) {}
+  }
+
+  private refreshOrStop(): void {
+    if (!this.current()) { return; }
+    if (this.loading) {
+      this.stopLoad('已停止加载');
+      return;
+    }
+    if (this.stopped || this.failure.length > 0) { return; }
+    try {
+      const target: string = this.controller.getUrl();
+      if (!OfficialWebViewModel.canLoad(target)) {
+        this.stopLoad('官方页面地址不可用，请重试');
+        return;
+      }
+      this.documentVersion++;
+      this.documentUrl = target;
+      this.loading = true;
+      this.controller.refresh();
+    } catch (_) { this.stopLoad('官方页面刷新失败，请重试'); }
+  }
+
+  private backInWeb(): boolean {
+    if (!this.current() || this.preparing || this.firstDocument) { return false; }
+    try {
+      if (!this.controller.accessBackward()) { return false; }
+      this.documentVersion++;
+      this.stopped = false;
+      this.failure = '';
+      this.controller.backward();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  private backOrClose(): void {
+    if (!this.backInWeb()) { router.back(); }
+  }
+
+  onBackPress(): boolean { return this.backInWeb(); }
+
   private async load(): Promise<void> {
-    if (!this.attached || !this.active || !this.vm.isCurrent()) { return; }
+    if (!this.current() || this.preparing) { return; }
+    this.preparing = true;
+    this.stopped = false;
     this.loading = true;
     this.failure = '';
-    this.documentVersion++;
+    const version: number = ++this.documentVersion;
+    const current = (): boolean => this.current() && this.documentVersion === version && !this.stopped;
     try {
       if (!this.registered) {
         webview.WebCookieManager.clearAllCookiesSync(true);
@@ -115,28 +175,46 @@ export struct OfficialWebPage {
         this.controller.registerJavaScriptProxy(proxy, OfficialWebBridgeService.PROXY, [], ['postMessage'], OfficialWebBridgeService.PERMISSION);
         this.registered = true;
       }
-      await this.vm.prepare((): boolean => this.active && this.vm.isCurrent());
-      if (!this.active || !this.vm.isCurrent()) { return; }
-      this.documentUrl = this.vm.source();
+      await this.vm.prepare(current);
+      if (!current()) { return; }
+      this.preparing = false;
+      if (!OfficialWebViewModel.canLoad(this.documentUrl)) { this.documentUrl = this.vm.source(); }
       this.controller.loadUrl(this.documentUrl);
-    } catch (e) {
-      if (this.active) {
-        this.loading = false;
-        this.failure = '无法打开官方页面，请重试';
-      }
+    } catch (_) {
+      if (current()) { this.stopLoad('无法打开官方页面，请重试'); }
+    } finally {
+      if (this.documentVersion === version) { this.preparing = false; }
+    }
+  }
+
+  private beginDocument(target: string): void {
+    if (!this.current() || this.preparing || this.stopped || !OfficialWebViewModel.canLoad(target)) { return; }
+    this.documentVersion++;
+    this.documentUrl = target;
+    this.loading = true;
+    this.failure = '';
+  }
+
+  private finishDocument(target: string, failed: boolean): void {
+    if (!this.current() || this.preparing || this.stopped || !OfficialWebViewModel.canLoad(target) ||
+      target.split('#')[0] !== this.documentUrl.split('#')[0]) { return; }
+    if (failed) { this.stopLoad('官方页面加载失败，请重试'); return; }
+    this.loading = false;
+    if (this.firstDocument) {
+      this.firstDocument = false;
+      try { this.controller.clearHistory(); } catch (_) {}
     }
   }
 
   private async onMessage(message: string): Promise<void> {
     const version: number = this.documentVersion;
-    const current = (): boolean => this.active && this.vm.isCurrent() && this.documentVersion === version &&
+    const current = (): boolean => this.current() && !this.stopped && !this.preparing && this.documentVersion === version &&
       OfficialWebViewModel.canLoad(this.documentUrl);
     if (!current()) { return; }
     const actions: OfficialWebPageActions = new OfficialWebPageActions(
       (): void => {
         if (!current()) { return; }
-        if (!this.firstDocument && this.controller.accessBackward()) { this.controller.backward(); }
-        else { router.back(); }
+        this.backOrClose();
       },
       (target: string): void => {
         if (current()) { this.open(target); }
@@ -151,9 +229,8 @@ export struct OfficialWebPage {
 
   private open(target: string): void {
     if (OfficialWebViewModel.canLoad(target)) {
-      this.documentVersion++;
-      this.documentUrl = target;
-      this.controller.loadUrl(target);
+      this.beginDocument(target);
+      try { this.controller.loadUrl(target); } catch (_) { this.stopLoad('无法打开官方页面，请重试'); }
       return;
     }
     const context: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
@@ -200,11 +277,27 @@ export struct OfficialWebPage {
 
   build() {
     Column() {
-      PageHeader({ title: this.title, embedMode: false, topAvoidVp: this.topAvoidVp })
+      PageHeader({ title: this.title, embedMode: false, topAvoidVp: this.topAvoidVp,
+        onBack: (): void => { this.backOrClose(); } }) {
+        if (this.showWeb) {
+          Row({ space: 6 }) {
+            if (this.failure.length === 0) {
+              Button(this.loading ? $r('app.string.common_cancel') : $r('app.string.common_refresh'), { type: ButtonType.Normal })
+                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+                .fontSize(13).constraintSize({ minHeight: 44 })
+                .onClick((): void => this.refreshOrStop())
+            }
+            Button($r('app.string.ui_action_close'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .fontSize(13).constraintSize({ minHeight: 44 })
+              .onClick((): void => { router.back(); })
+          }
+        }
+      }
       if (this.failure.length > 0) {
         Text(this.failure).fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 16, bottom: 8 })
         if (this.showWeb) {
-          Button('重试', { type: ButtonType.Normal })
+          Button($r('app.string.common_retry'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).onClick(() => { this.load(); })
         }
@@ -221,29 +314,18 @@ export struct OfficialWebPage {
           .onAreaChange((_old: Area, area: Area) => { this.webWidth = Number(area.width); })
           .onLoadIntercept((event: OnLoadInterceptEvent): boolean => {
             const target: string = event.data.getRequestUrl();
-            return event.data.isMainFrame() && target !== 'about:blank' && (!this.active || !OfficialWebViewModel.canLoad(target));
+            return event.data.isMainFrame() && target !== 'about:blank' &&
+              (!this.current() || this.stopped || this.preparing || !OfficialWebViewModel.canLoad(target));
           })
           .onPageBegin((event: OnPageBeginEvent) => {
-            if (event !== undefined && OfficialWebViewModel.canLoad(event.url)) {
-              this.documentVersion++;
-              this.documentUrl = event.url;
-              this.loading = true;
-              this.failure = '';
-            }
+            if (event !== undefined) { this.beginDocument(event.url); }
           })
           .onPageEnd((event: OnPageEndEvent) => {
-            if (event !== undefined && OfficialWebViewModel.canLoad(event.url)) {
-              this.loading = false;
-              if (this.firstDocument) {
-                this.firstDocument = false;
-                try { this.controller.clearHistory(); } catch (e) {}
-              }
-            }
+            if (event !== undefined) { this.finishDocument(event.url, false); }
           })
           .onErrorReceive((event: OnErrorReceiveEvent) => {
             if (event !== undefined && event.request.isMainFrame()) {
-              this.loading = false;
-              this.failure = '官方页面加载失败，请重试';
+              this.finishDocument(event.request.getRequestUrl(), true);
             }
           })
       }

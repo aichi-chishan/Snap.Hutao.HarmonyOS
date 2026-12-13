@@ -19,6 +19,7 @@ export struct PageHeader {
   @Prop embedMode: boolean = false;
   /** 状态栏避让高度（embedMode 时忽略） */
   @Prop topAvoidVp: number = 0;
+  onBack?: () => void;
 
   /** 标题内联衬线（供左侧额外元素如返回气泡之后）；默认空实现（未传 builder 不崩溃） */
   @BuilderParam actions: () => void = PageHeader.emptyActions;
@@ -30,7 +31,11 @@ export struct PageHeader {
   build() {
     Row() {
       if (!this.embedMode) {
-        AppBackButton()
+        if (this.onBack !== undefined) {
+          AppBackButton({ onBack: this.onBack })
+        } else {
+          AppBackButton()
+        }
       }
       Text(this.title)
         .fontSize($r('app.float.page_title_font_size'))

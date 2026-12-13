@@ -91,6 +91,84 @@ function harness() {
   return { load, state, pixel };
 }
 
+function pageHarness(kind='toolbox') {
+  const h = harness();
+  const state = { loads:[], refreshes:0, stops:0, history:0, back:0, exits:0, clear:0, marker:0, current:'', previous:false };
+  const {webview}=h.load('@kit.ArkWeb');
+  webview.WebCookieManager.clearAllCookiesSync=incognito=>{assert.equal(incognito,true);state.clear++;};
+  webview.WebviewController=class {
+    static enableWholeWebPageDrawing() {}
+    setCustomUserAgent() {}
+    registerJavaScriptProxy() {}
+    deleteJavaScriptRegister() {}
+    getUrl(){return state.current;}
+    loadUrl(url){state.loads.push(url);state.current=url;}
+    stop(){state.stops++;}
+    refresh(){state.refreshes++;if(state.failRefresh)throw Error('controller error');}
+    clearHistory(){state.history++;}
+    accessBackward(){return state.previous;}
+    backward(){state.back++;}
+  };
+  const source=fs.readFileSync(path.join(root,'pages/OfficialWebPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=source.slice(0,source.indexOf('  build() {')).replace('@Entry\n@Component\nexport struct','export class')+'}';
+  const code=ts.transpileModule(methods,{reportDiagnostics:true,compilerOptions:{
+    experimentalDecorators:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
+  assert.equal(code.diagnostics.length,0);
+  const exports={};
+  vm.runInNewContext(code.outputText,{exports,State:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},
+    AppStorage:{get:()=>state.marker,setOrCreate:(key,value)=>{assert.equal(key,'officialSignInVersion');state.marker=value;}},
+    require:id=>{
+      if(id==='@kit.ArkUI')return {router:{getParams:()=>({kind}),back:()=>{state.exits++;}}};
+      if(id.endsWith('/UiSurface'))return {UiSurface:{}};
+      return h.load(id.startsWith('@')?id:path.posix.normalize(path.posix.join('pages',id)));
+    }});
+  const page=new exports.OfficialWebPage();page.currentUid=h.state.uid;page.aboutToAppear();page.attached=true;
+  assert.equal(page.showWeb,true,page.failure);
+  return { ...h, page, controller:state };
+}
+
+test('refresh and stop respect live documents, browser history, allowed origins and sign-in teardown',async()=>{
+  const {page,controller:c}=pageHarness('sign-in');
+  await page.load();const first=c.current;assert.ok(first.startsWith('https://act.mihoyo.com/'));
+  page.beginDocument(first);page.finishDocument(first,true);
+  assert.equal(c.stops,1);assert.match(page.failure,/失败/);
+  page.finishDocument(first,false);assert.equal(c.history,0);
+  await page.load();page.beginDocument(first);page.finishDocument(first,false);
+  assert.equal(c.history,1);assert.equal(page.loading,false);
+  page.refreshOrStop();assert.equal(c.refreshes,1);assert.equal(page.loading,true);
+  page.refreshOrStop();assert.equal(c.stops,2);assert.match(page.failure,/停止/);
+  page.beginDocument(first);page.finishDocument(first,false);assert.match(page.failure,/停止/);
+  await page.load();page.finishDocument(first,false);
+  const next='https://webstatic.mihoyo.com/bbs/event/e20200511toolbox/index.html?game_biz=ys_cn';
+  page.open(next);page.beginDocument(next);page.finishDocument(first,true);
+  assert.equal(page.failure,'');assert.equal(page.loading,true);
+  page.finishDocument(next,false);assert.equal(c.history,1);
+  c.previous=true;assert.equal(page.onBackPress(),true);page.backOrClose();
+  assert.equal(c.back,2);assert.equal(c.exits,0);
+  c.previous=false;assert.equal(page.onBackPress(),false);page.backOrClose();assert.equal(c.exits,1);
+  c.current='https://unrelated.invalid/page';page.refreshOrStop();assert.equal(c.refreshes,1);
+  assert.match(page.failure,/地址不可用/);
+  page.aboutToDisappear();assert.equal(c.marker,1);assert.equal(c.clear,2);assert.equal(page.attached,false);
+  page.refreshOrStop();assert.equal(c.refreshes,1);page.aboutToDisappear();assert.equal(c.marker,1);
+});
+
+test('stopped credential preparation cannot publish over a retry or a changed account',async()=>{
+  const h=pageHarness();const page=h.page,c=h.controller;
+  const waiting=[];
+  page.vm.prepare=active=>new Promise((resolve,reject)=>waiting.push({resolve,reject,active}));
+  const old=page.load();await page.load();assert.equal(waiting.length,1);
+  page.refreshOrStop();assert.equal(waiting[0].active(),false);
+  const retry=page.load();waiting[1].resolve();await retry;assert.equal(c.loads.length,1);
+  page.finishDocument(c.current,false);waiting[0].reject(Error('old failure'));await old;
+  assert.equal(page.failure,'');assert.equal(page.loading,false);
+  c.failRefresh=true;page.refreshOrStop();assert.match(page.failure,/刷新失败/);
+  const closing=page.load();h.state.revision++;page.ownerChanged();
+  assert.equal(waiting[2].active(),false);waiting[2].resolve();await closing;
+  assert.equal(c.loads.length,1);assert.match(page.failure,/已切换/);assert.equal(page.showWeb,false);
+  page.beginDocument(c.current);page.finishDocument(c.current,true);assert.match(page.failure,/已切换/);
+  assert.equal(page.onBackPress(),false);
+});
+
 test('the official route and native proxy are limited to the registered pages', () => {
   const h = harness();
   const { OfficialWebBridgeService: Bridge, OfficialWebKind: Kind } = h.load('service/OfficialWebBridgeService');
