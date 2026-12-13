@@ -83,6 +83,7 @@ export struct AchievementPage {
 
   aboutToAppear(): void {
     this.attached = true;
+    this.busy = false;
     this.pageEpoch++;
     const epoch: number = this.pageEpoch;
     this.reload().catch((e: Error): void => {
@@ -252,6 +253,20 @@ export struct AchievementPage {
     this.gridMode = false;
   }
 
+  private archiveSnapshot(id: number): AchievementArchive {
+    const archive: AchievementArchive | undefined = this.archives.find((item: AchievementArchive): boolean => item.id === id);
+    if (archive === undefined) { throw new Error('成就档案已变更，请刷新后重试'); }
+    const snapshot: AchievementArchive = new AchievementArchive();
+    snapshot.id = archive.id;
+    snapshot.name = archive.name;
+    snapshot.createdAt = archive.createdAt;
+    return snapshot;
+  }
+
+  private endOperation(epoch: number): void {
+    if (epoch === this.pageEpoch || !this.attached) { this.busy = false; }
+  }
+
   private ownsArchive(epoch: number, archiveId: number): boolean {
     return this.attached && epoch === this.pageEpoch && archiveId === this.currentArchiveId;
   }
@@ -292,12 +307,12 @@ export struct AchievementPage {
     const archiveId: number = this.currentArchiveId;
     const epoch: number = this.pageEpoch;
     try {
-      await AchievementService.setCompleted(archiveId, row.entry.id, completed);
+      await AchievementService.setCompleted(archiveId, row.entry.id, completed, this.archiveSnapshot(archiveId));
       if (this.ownsArchive(epoch, archiveId)) { await this.refreshData(); }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`保存失败：${(e as Error).message}`); }
     } finally {
-      this.busy = false;
+      this.endOperation(epoch);
     }
   }
 
@@ -309,14 +324,14 @@ export struct AchievementPage {
     this.busy = true;
     const epoch: number = this.pageEpoch;
     try {
-      await AchievementService.selectArchive(id);
+      await AchievementService.selectArchive(id, this.archiveSnapshot(id));
       if (!this.attached || epoch !== this.pageEpoch) { return; }
       this.currentArchiveId = id;
       await this.refreshData();
     } catch (e) {
       if (this.attached && epoch === this.pageEpoch) { this.toast(`切换失败：${(e as Error).message}`); }
     } finally {
-      this.busy = false;
+      this.endOperation(epoch);
     }
   }
 
@@ -338,7 +353,7 @@ export struct AchievementPage {
     } catch (e) {
       if (this.attached && epoch === this.pageEpoch) { this.toast(`创建失败：${(e as Error).message}`); }
     } finally {
-      this.busy = false;
+      this.endOperation(epoch);
     }
   }
 
@@ -360,6 +375,7 @@ export struct AchievementPage {
     const epoch: number = this.pageEpoch;
     this.busy = true;
     try {
+      const expected: AchievementArchive = this.archiveSnapshot(archiveId);
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
         title: '删除档案',
@@ -370,12 +386,12 @@ export struct AchievementPage {
         ],
       }).catch((): undefined => undefined);
       if (choice?.index !== 1 || !this.ownsArchive(epoch, archiveId)) { return; }
-      await AchievementService.deleteArchive(archiveId);
+      await AchievementService.deleteArchive(archiveId, expected);
       if (this.ownsArchive(epoch, archiveId)) { await this.reload(); }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`删除失败：${(e as Error).message}`); }
     } finally {
-      this.busy = false;
+      this.endOperation(epoch);
     }
   }
 
@@ -388,6 +404,7 @@ export struct AchievementPage {
     const epoch: number = this.pageEpoch;
     this.busy = true;
     try {
+      const expected: AchievementArchive = this.archiveSnapshot(archiveId);
       const pd: pasteboard.PasteData = await pasteboard.getSystemPasteboard().getData();
       if (!this.ownsArchive(epoch, archiveId)) { return; }
       const text: string = pd.getPrimaryText();
@@ -396,11 +413,11 @@ export struct AchievementPage {
         this.toast('剪贴板中没有 UIAF 数据');
         return;
       }
-      await this.applyUiaf(text, archiveId, epoch);
+      await this.applyUiaf(text, archiveId, epoch, expected);
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`导入失败：${(e as Error).message}`); }
     } finally {
-      this.busy = false;
+      this.endOperation(epoch);
     }
   }
 
@@ -413,6 +430,7 @@ export struct AchievementPage {
     const epoch: number = this.pageEpoch;
     this.busy = true;
     try {
+      const expected: AchievementArchive = this.archiveSnapshot(archiveId);
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
       opts.maxSelectNumber = 1;
@@ -436,15 +454,15 @@ export struct AchievementPage {
       } finally {
         fileIo.closeSync(file);
       }
-      if (this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch); }
+      if (this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch, expected); }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`导入失败：${(e as Error).message}`); }
     } finally {
-      this.busy = false;
+      this.endOperation(epoch);
     }
   }
 
-  private async applyUiaf(text: string, archiveId: number, epoch: number): Promise<void> {
+  private async applyUiaf(text: string, archiveId: number, epoch: number, expected: AchievementArchive): Promise<void> {
     if (!this.ownsArchive(epoch, archiveId)) { return; }
     const strategy: UiafImportStrategy = this.importStrategy;
     if (strategy === UiafImportStrategy.Overwrite) {
@@ -460,7 +478,7 @@ export struct AchievementPage {
         return;
       }
     }
-    const result: UiafImportResult = await AchievementService.importUiaf(archiveId, text, strategy);
+    const result: UiafImportResult = await AchievementService.importUiaf(archiveId, text, strategy, expected);
     if (!this.ownsArchive(epoch, archiveId)) { return; }
     this.toast(result.ok ? result.message : `导入失败：${result.message}`);
     if (result.ok && this.currentArchiveId === archiveId) {
@@ -506,7 +524,7 @@ export struct AchievementPage {
       this.toast('导出成功（UIAF v1.1）');
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`导出失败：${(e as Error).message}`); }
-    } finally { this.busy = false; }
+    } finally { this.endOperation(epoch); }
   }
 
   private importActions(): MenuElement[] {

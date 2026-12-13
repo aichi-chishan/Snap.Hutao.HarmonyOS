@@ -171,6 +171,19 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     const saving=other.page.setCompletion(other.page.entrySource.rows[0],true);await turn();other.page.aboutToDisappear();
     const before=other.page.stats.done;completion.resolve();await saving;assert.equal(other.page.stats.done,before);
   });
+  await test('the previous attachment cannot release a new picker or apply an unreviewed archive identity',async()=>{
+    const {page,state,service}=harness();await page.reload();
+    const old=deferred(),fresh=deferred();state.selectGate=old;
+    const previous=page.importUiaf();await turn();page.aboutToDisappear();page.aboutToAppear();await turn();
+    state.selectGate=fresh;const next=page.importUiaf();await turn();assert.equal(page.busy,true);
+    old.resolve([]);await previous;assert.equal(page.busy,true);
+    fresh.resolve([]);await next;assert.equal(page.busy,false);
+    const gate=deferred();state.dialogGate=gate;let captured;
+    service.deleteArchive=async(id,expected)=>{captured=expected;};
+    const pending=page.deleteCurrentArchive();await turn();page.archives[0].name='replacement';
+    gate.resolve({index:1});await pending;
+    assert.equal(captured.id,11);assert.equal(captured.name,'主档案');
+  });
   await test('native layout binds both views, all archive actions, split viewport and themed category/reward icons',()=>{
     assert.match(source,/PageToolbar\(\{ embedMode: this\.embedMode/);assert.match(source,/else if \(this\.gridMode\) \{\s*this\.categoryGrid\(\)/);
     assert.match(source,/if \(this\.isWide\) \{ this\.categoryPanel\(\) \}\s*this\.entryList\(\)/);

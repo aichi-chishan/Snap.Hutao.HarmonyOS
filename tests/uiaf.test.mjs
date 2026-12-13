@@ -20,7 +20,7 @@ const modelUrl = await etsUrl('model/AchievementData.ets');
 const { AchievementRecord, UiafCodec, UiafImportStrategy } = await import(modelUrl);
 
 const db = new DatabaseSync(':memory:');
-db.exec(`CREATE TABLE achievement_entries (archive_id INTEGER, ach_id INTEGER, current INTEGER, status INTEGER, timestamp INTEGER)`);
+db.exec(`CREATE TABLE achievement_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, archive_id INTEGER, ach_id INTEGER, current INTEGER, status INTEGER, timestamp INTEGER)`);
 db.exec(`CREATE TABLE achievement_archives (id INTEGER PRIMARY KEY, name TEXT, is_selected INTEGER, created_at INTEGER)`);
 const appStorage = new Map();
 globalThis.AppStorage = { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) };
@@ -32,6 +32,7 @@ class Predicates {
   equalTo(field, value) { this.fields.push(`${field} = ?`); this.values.push(value); return this; }
   and() { return this; }
   orderByAsc(field) { this.order = ` ORDER BY ${field}`; return this; }
+  limitAs(size) { this.limit = ` LIMIT ${size}`; return this; }
   where() { return this.fields.length ? ` WHERE ${this.fields.join(' AND ')}` : ''; }
 }
 function insert(values, table = 'achievement_entries') {
@@ -39,6 +40,12 @@ function insert(values, table = 'achievement_entries') {
   return db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...Object.values(values));
 }
 const store = {
+  querySync(pred) {
+    const rows=db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order ?? ''}${pred.limit ?? ''}`).all(...pred.values);
+    let index=-1;
+    return { goToNextRow:()=>++index<rows.length,getColumnIndex:name=>name,
+      getLong:name=>rows[index][name],getString:name=>rows[index][name],close(){} };
+  },
   beginTransaction() { transactionCount++; batchCalls = 0; db.exec('BEGIN'); },
   commit() { db.exec('COMMIT'); },
   rollBack() { db.exec('ROLLBACK'); },
@@ -49,7 +56,7 @@ const store = {
     values.forEach(value => insert(value, table));
     return values.length;
   },
-  insertSync(table, values) { return Number(insert(values).lastInsertRowid); },
+  insertSync(table, values) { return Number(insert(values,table).lastInsertRowid); },
   updateSync(values, pred) {
     return Number(db.prepare(`UPDATE ${pred.table} SET ${Object.keys(values).map(key => `${key}=?`).join(',')}${pred.where()}`)
       .run(...Object.values(values), ...pred.values).changes);
@@ -60,12 +67,7 @@ const helper = {
   async insert(table, values) { return Number(insert(values, table).lastInsertRowid); },
   async update(_, values, pred) { return store.updateSync(values, pred); },
   async delete(_, pred) { return store.deleteSync(pred); },
-  async query(pred) {
-    const rows = db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order ?? ''}`).all(...pred.values);
-    let index = -1;
-    return { goToNextRow: () => ++index < rows.length, getColumnIndex: name => name,
-      getLong: name => rows[index][name], getString: name => rows[index][name], close() {} };
-  },
+  async query(pred) { return store.querySync(pred); },
 };
 globalThis.__uiafTest = { helper, Predicates };
 const loggerUrl = moduleUrl('export const Logger = {info(){},warn(){}};');
@@ -98,7 +100,10 @@ const item = (id, status = 1, current = 30, timestamp = 0) => ({ id, status, cur
 const json = list => JSON.stringify({ info: { export_app: 'fixture', uiaf_version: 'v1.1' }, list });
 const parse = list => UiafCodec.parse(json(list), 7);
 const records = list => new Map(parse(list).map(record => [record.achId, record]));
-function clearDb() { db.exec('DELETE FROM achievement_entries'); failAtBatch = 0; }
+function clearDb(seed=true) {
+  db.exec('DELETE FROM achievement_entries;DELETE FROM achievement_archives');failAtBatch=0;
+  if(seed)db.exec("INSERT INTO achievement_archives VALUES(7,'fixture',1,100)");
+}
 
 await test('completion depends on status, including completed records with unknown progress', () => {
   const values = parse([item(1, 1, 30), item(2, 2, 0), item(3, 3, 0), item(4, 0, 90)]);
@@ -181,7 +186,7 @@ await test('manual checking and unchecking preserves known progress', async () =
   assert.equal(saved.current,30); assert.equal(saved.status,0); assert.equal(saved.timestamp,0);
 });
 await test('archive selection and writes publish dashboard changes even when completion count stays the same', async () => {
-  clearDb();
+  clearDb(false);
   const revision = () => appStorage.get('achievementDataVersion') ?? 0;
   const initial = revision();
   assert.deepEqual(await AchievementService.getArchives(), []);
@@ -203,4 +208,61 @@ await test('archive selection and writes publish dashboard changes even when com
   await AchievementService.deleteArchive(second.id);
   assert.deepEqual(await AchievementService.getArchives(), []);
   assert.equal(revision(), initial + 8);
+});
+await test('archive writes reject stale IDs and are atomic across row replacement, selection and deletion failures', async () => {
+  clearDb(false);
+  await AchievementService.createArchive('one');
+  await AchievementService.createArchive('two');
+  await AchievementService.createArchive('three');
+  const [first, second, third] = await AchievementService.getArchives();
+  await AchievementService.setCompleted(second.id, 12, true);
+  const version = () => appStorage.get('achievementDataVersion');
+  const snapshot = () => [
+    db.prepare('SELECT * FROM achievement_archives ORDER BY id').all(),
+    db.prepare('SELECT * FROM achievement_entries ORDER BY id').all(),version(),
+  ];
+  const original = snapshot();
+  await assert.rejects(AchievementService.createArchive('  two '), /同名/);
+  await assert.rejects(AchievementService.selectArchive(777), /已变更/);
+  await assert.rejects(AchievementService.deleteArchive(777), /已变更/);
+  await assert.rejects(AchievementRepo.setRecord(777, 12, true, 300), /已变更/);
+  await assert.rejects(AchievementRepo.replaceRecords(777, parse([item(1)])), /已变更/);
+  assert.deepEqual(snapshot(),original);
+
+  db.exec(`CREATE TRIGGER fail_select BEFORE UPDATE OF is_selected ON achievement_archives
+    WHEN NEW.is_selected=1 BEGIN SELECT RAISE(ABORT,'injected selection failure'); END`);
+  await assert.rejects(AchievementService.selectArchive(first.id), /selection failure/);
+  await assert.rejects(AchievementService.createArchive('four'), /selection failure/);
+  await assert.rejects(AchievementService.deleteArchive(third.id), /selection failure/);
+  assert.deepEqual(snapshot(),original);
+  db.exec('DROP TRIGGER fail_select');
+  db.exec(`CREATE TRIGGER fail_delete BEFORE DELETE ON achievement_archives
+    BEGIN SELECT RAISE(ABORT,'injected parent deletion failure'); END`);
+  await assert.rejects(AchievementService.deleteArchive(second.id), /parent deletion failure/);
+  assert.deepEqual(snapshot(),original);
+  db.exec('DROP TRIGGER fail_delete');
+
+  db.prepare('UPDATE achievement_archives SET created_at=created_at+1 WHERE id=?').run(second.id);
+  const replaced=snapshot();
+  await assert.rejects(AchievementService.selectArchive(second.id,second), /已变更/);
+  await assert.rejects(AchievementService.deleteArchive(second.id,second), /已变更/);
+  await assert.rejects(AchievementService.setCompleted(second.id,3,true,second), /已变更/);
+  await assert.rejects(AchievementService.importUiaf(second.id,json([item(3)]),UiafImportStrategy.Overwrite,second), /已变更/);
+  assert.deepEqual(snapshot(),replaced);
+  await AchievementService.deleteArchive(second.id);
+  assert.equal((await AchievementService.getArchives()).find(x=>x.isSelected).id,third.id,'deleting an inactive archive preserves selection');
+  assert.equal((await AchievementRepo.getRecords(second.id)).size,0);
+  await AchievementService.deleteArchive(third.id,third);
+  assert.equal((await AchievementService.getArchives()).find(x=>x.isSelected).id,first.id);
+});
+await test('concurrent UIAF merges cannot overwrite each other or two matching archive names',async()=>{
+  clearDb();
+  const before=transactionCount;
+  const copies=await Promise.all([AchievementService.importUiaf(7,json([item(2,3,10)])),
+    AchievementService.importUiaf(7,json([item(3,2,8)]))]);
+  assert.ok(copies.every(result=>result.ok));assert.equal(transactionCount,before+2);
+  assert.equal((await AchievementRepo.getRecords(7)).size,2);
+  const created=await Promise.allSettled([AchievementService.createArchive('same'),AchievementService.createArchive('same')]);
+  assert.deepEqual(created.map(r=>r.status),['fulfilled','rejected']);
+  assert.equal((await AchievementService.getArchives()).filter(a=>a.name==='same').length,1);
 });

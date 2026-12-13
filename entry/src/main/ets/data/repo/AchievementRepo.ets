@@ -4,10 +4,12 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { AchievementArchive, AchievementRecord } from '../../model/AchievementData';
-import { Logger } from '../../common/Logger';
+import { AchievementArchive, AchievementRecord, UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
 
-const TAG: string = 'AchievementRepo';
+export class AchievementMerge {
+  existing: Map<number, AchievementRecord> = new Map<number, AchievementRecord>();
+  records: AchievementRecord[] = [];
+}
 
 export class AchievementRepo {
   // ================= 档案 =================
@@ -32,48 +34,125 @@ export class AchievementRepo {
     return list;
   }
 
+  private static write<T>(operation: (store: relationalStore.RdbStore) => T): T {
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    try {
+      const result: T = operation(store);
+      store.commit();
+      return result;
+    } catch (error) {
+      store.rollBack();
+      if (error instanceof Error) { throw error; }
+      throw new Error('成就写入失败，已回滚');
+    }
+  }
+
+  private static assertArchive(store: relationalStore.RdbStore, id: number, expected?: AchievementArchive): void {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
+    pred.equalTo('id', id);
+    const rs: relationalStore.ResultSet = store.querySync(pred);
+    try {
+      if (!rs.goToNextRow() || (expected !== undefined && (expected.id !== id ||
+        expected.name !== rs.getString(rs.getColumnIndex('name')) ||
+        expected.createdAt !== rs.getLong(rs.getColumnIndex('created_at'))))) {
+        throw new Error('成就档案已变更，请刷新后重试');
+      }
+    } finally { rs.close(); }
+  }
+
+  private static select(store: relationalStore.RdbStore, id: number): void {
+    const clear: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
+    clear.equalTo('is_selected', 1);
+    if (store.updateSync({ 'is_selected': 0 }, clear) < 0) { throw new Error('重置成就档案选择失败'); }
+    const target: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
+    target.equalTo('id', id);
+    if (store.updateSync({ 'is_selected': 1 }, target) !== 1) { throw new Error('选择成就档案失败'); }
+  }
+
+  private static names(store: relationalStore.RdbStore): Set<string> {
+    const names: Set<string> = new Set<string>();
+    const rs: relationalStore.ResultSet = store.querySync(new relationalStore.RdbPredicates('achievement_archives'));
+    try {
+      const column: number = rs.getColumnIndex('name');
+      while (rs.goToNextRow()) { names.add(rs.getString(column)); }
+    } finally { rs.close(); }
+    return names;
+  }
+
+  private static insertArchive(store: relationalStore.RdbStore, name: string): AchievementArchive {
+    const archive: AchievementArchive = new AchievementArchive();
+    archive.name = name;
+    archive.createdAt = Date.now();
+    const values: relationalStore.ValuesBucket = { 'name': name, 'is_selected': 0, 'created_at': archive.createdAt };
+    archive.id = store.insertSync('achievement_archives', values);
+    if (archive.id <= 0) { throw new Error('创建成就档案失败'); }
+    return archive;
+  }
+
   static async createArchive(name: string): Promise<AchievementArchive> {
-    const values: relationalStore.ValuesBucket = {
-      'name': name,
-      'is_selected': 0,
-      'created_at': Date.now(),
-    };
-    const id: number = await RelationalStoreHelper.insert('achievement_archives', values);
-    const created: AchievementArchive = new AchievementArchive();
-    created.id = id;
-    created.name = name;
-    created.createdAt = Date.now();
-    Logger.info(TAG, `created archive ${id}:${name}`);
-    return created;
+    const title: string = name.trim();
+    if (!title) { throw new Error('请输入档案名称'); }
+    return AchievementRepo.write<AchievementArchive>((store: relationalStore.RdbStore): AchievementArchive => {
+      if (AchievementRepo.names(store).has(title)) { throw new Error('已存在同名档案'); }
+      const created: AchievementArchive = AchievementRepo.insertArchive(store, title);
+      AchievementRepo.select(store, created.id);
+      created.isSelected = true;
+      return created;
+    });
   }
 
-  static async selectArchive(id: number): Promise<void> {
-    const clearValues: relationalStore.ValuesBucket = { 'is_selected': 0 };
-    await RelationalStoreHelper.update('achievement_archives', clearValues,
-      new relationalStore.RdbPredicates('achievement_archives'));
-    const values: relationalStore.ValuesBucket = { 'is_selected': 1 };
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
-    pred.equalTo('id', id);
-    await RelationalStoreHelper.update('achievement_archives', values, pred);
+  static async selectArchive(id: number, expected?: AchievementArchive): Promise<void> {
+    AchievementRepo.write<void>((store: relationalStore.RdbStore): void => {
+      AchievementRepo.assertArchive(store, id, expected);
+      AchievementRepo.select(store, id);
+    });
   }
 
-  static async deleteArchive(id: number): Promise<void> {
-    const entryPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
-    entryPred.equalTo('archive_id', id);
-    await RelationalStoreHelper.delete('achievement_entries', entryPred);
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
-    pred.equalTo('id', id);
-    await RelationalStoreHelper.delete('achievement_archives', pred);
-    Logger.info(TAG, `deleted archive ${id}`);
+  static async deleteArchive(id: number, expected?: AchievementArchive): Promise<void> {
+    AchievementRepo.write<void>((store: relationalStore.RdbStore): void => {
+      AchievementRepo.assertArchive(store, id, expected);
+      const details: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
+      details.equalTo('archive_id', id);
+      if (store.deleteSync(details) < 0) { throw new Error('删除成就记录失败'); }
+      const remaining: relationalStore.ResultSet = store.querySync(details.limitAs(1));
+      try {
+        if (remaining.goToNextRow()) { throw new Error('仍有未删除的成就记录'); }
+      } finally { remaining.close(); }
+      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
+      pred.equalTo('id', id);
+      if (store.deleteSync(pred) !== 1) { throw new Error('删除成就档案失败'); }
+      const others: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
+      others.orderByAsc('id');
+      const rs: relationalStore.ResultSet = store.querySync(others);
+      let first: number = 0;
+      let selected: number = 0;
+      try {
+        while (rs.goToNextRow()) {
+          const other: number = rs.getLong(rs.getColumnIndex('id'));
+          if (!first) { first = other; }
+          if (!selected && rs.getLong(rs.getColumnIndex('is_selected')) === 1) { selected = other; }
+        }
+      } finally { rs.close(); }
+      if (first > 0) { AchievementRepo.select(store, selected || first); }
+    });
   }
 
   // ================= 完成记录 =================
 
   /** 读某档案全部成就记录（含未完成进度） */
   static async getRecords(archiveId: number): Promise<Map<number, AchievementRecord>> {
+    return AchievementRepo.readRecords(archiveId, await RelationalStoreHelper.query(AchievementRepo.entriesFor(archiveId)));
+  }
+
+  private static entriesFor(archiveId: number): relationalStore.RdbPredicates {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
     pred.equalTo('archive_id', archiveId);
-    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
+    pred.orderByAsc('id');
+    return pred;
+  }
+
+  private static readRecords(archiveId: number, rs: relationalStore.ResultSet): Map<number, AchievementRecord> {
     const map: Map<number, AchievementRecord> = new Map();
     try {
       while (rs.goToNextRow()) {
@@ -92,55 +171,41 @@ export class AchievementRepo {
   }
 
   /** 手动勾选只更新完成状态及时间，保留原始进度（对齐 Windows AchievementView）。 */
-  static async setRecord(archiveId: number, achId: number, done: boolean, timestampSec: number): Promise<void> {
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
-    pred.equalTo('archive_id', archiveId);
-    pred.and();
-    pred.equalTo('ach_id', achId);
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    const state: relationalStore.ValuesBucket = {
-      'status': done ? 3 : 0,
-      'timestamp': done ? timestampSec : 0,
-    };
-    if (store.updateSync(state, pred) > 0 || !done) {
-      return;
-    }
-    const values: relationalStore.ValuesBucket = {
-      'archive_id': archiveId,
-      'ach_id': achId,
-      'current': 0,
-      'status': 3,
-      'timestamp': timestampSec,
-    };
-    store.insertSync('achievement_entries', values);
+  static async setRecord(archiveId: number, achId: number, done: boolean, timestampSec: number,
+    expected?: AchievementArchive): Promise<void> {
+    AchievementRepo.write<void>((store: relationalStore.RdbStore): void => {
+      AchievementRepo.assertArchive(store, archiveId, expected);
+      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
+      pred.equalTo('archive_id', archiveId);
+      pred.and();
+      pred.equalTo('ach_id', achId);
+      const state: relationalStore.ValuesBucket = {
+        'status': done ? 3 : 0,
+        'timestamp': done ? timestampSec : 0,
+      };
+      const count: number = store.updateSync(state, pred);
+      if (count < 0) { throw new Error('无法更新成就记录'); }
+      if (count > 0 || !done) { return; }
+      const values: relationalStore.ValuesBucket = {
+        'archive_id': archiveId, 'ach_id': achId, 'current': 0, 'status': 3, 'timestamp': timestampSec,
+      };
+      if (store.insertSync('achievement_entries', values) <= 0) { throw new Error('无法添加成就记录'); }
+    });
   }
 
   /** New archive and records share one transaction. Existing archives and the user's selection are left intact. */
   static async createWithRecords(name: string, records: AchievementRecord[]): Promise<string> {
     const base: string = name.trim();
     if (!base || records.length === 0) { throw new Error('成就档案为空'); }
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
-    try {
-      const names: Set<string> = new Set<string>();
-      const rs: relationalStore.ResultSet = store.querySync(new relationalStore.RdbPredicates('achievement_archives'));
-      try {
-        const column: number = rs.getColumnIndex('name');
-        while (rs.goToNextRow()) { names.add(rs.getString(column)); }
-      } finally { rs.close(); }
+    return AchievementRepo.write<string>((store: relationalStore.RdbStore): string => {
+      const names: Set<string> = AchievementRepo.names(store);
       let title: string = base;
       let suffix: number = 2;
       while (names.has(title)) { title = `${base} (${suffix++})`; }
-      const values: relationalStore.ValuesBucket = { 'name': title, 'is_selected': 0, 'created_at': Date.now() };
-      const id: number = store.insertSync('achievement_archives', values);
-      if (id <= 0) { throw new Error('创建成就档案失败'); }
-      AchievementRepo.writeRecords(store, id, records);
-      store.commit();
+      const archive: AchievementArchive = AchievementRepo.insertArchive(store, title);
+      AchievementRepo.writeRecords(store, archive.id, records);
       return title;
-    } catch (_) {
-      store.rollBack();
-      throw new Error('创建成就档案失败，已回滚');
-    }
+    });
   }
 
   private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[]): number {
@@ -167,21 +232,30 @@ export class AchievementRepo {
     return inserted;
   }
 
-  /** 批量替换导入（UIAF：合并策略由调用方算好，此处全量覆盖该档案记录） */
+  private static replace(store: relationalStore.RdbStore, id: number, records: AchievementRecord[]): number {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
+    pred.equalTo('archive_id', id);
+    if (store.deleteSync(pred) < 0) { throw new Error('无法替换成就记录'); }
+    return AchievementRepo.writeRecords(store, id, records);
+  }
+
   static async replaceRecords(archiveId: number, records: AchievementRecord[]): Promise<number> {
-    const delPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
-    delPred.equalTo('archive_id', archiveId);
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    // API 12 起的同步写入避免事务中 await 让其他业务写入交错；导入失败完整回滚。
-    store.beginTransaction();
-    try {
-      store.deleteSync(delPred);
-      const inserted: number = AchievementRepo.writeRecords(store, archiveId, records);
-      store.commit();
-      return inserted;
-    } catch (e) {
-      store.rollBack();
-      throw new Error(e instanceof Error ? e.message : '成就导入失败，已回滚');
-    }
+    return AchievementRepo.write<number>((store: relationalStore.RdbStore): number => {
+      AchievementRepo.assertArchive(store, archiveId);
+      return AchievementRepo.replace(store, archiveId, records);
+    });
+  }
+
+  /** Read and merge inside the transaction, including progress changed since the picker opened. */
+  static async importRecords(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
+    expected?: AchievementArchive): Promise<AchievementMerge> {
+    return AchievementRepo.write<AchievementMerge>((store: relationalStore.RdbStore): AchievementMerge => {
+      AchievementRepo.assertArchive(store, archiveId, expected);
+      const result: AchievementMerge = new AchievementMerge();
+      result.existing = AchievementRepo.readRecords(archiveId, store.querySync(AchievementRepo.entriesFor(archiveId)));
+      result.records = UiafCodec.merge(result.existing, incoming, strategy);
+      AchievementRepo.replace(store, archiveId, result.records);
+      return result;
+    });
   }
 }

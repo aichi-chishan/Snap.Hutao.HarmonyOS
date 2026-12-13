@@ -6,7 +6,7 @@
  */
 import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../common/AppContext';
-import { AchievementRepo } from '../data/repo/AchievementRepo';
+import { AchievementMerge, AchievementRepo } from '../data/repo/AchievementRepo';
 import { WikiMetaService } from './WikiMetaService';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import {
@@ -84,23 +84,17 @@ export class AchievementService {
   }
 
   static async createArchive(name: string): Promise<void> {
-    const archives: AchievementArchive[] = await AchievementRepo.getAllArchives();
-    if (archives.some((archive: AchievementArchive): boolean => archive.name === name)) {
-      throw new Error('已存在同名档案');
-    }
-    const archive: AchievementArchive = await AchievementRepo.createArchive(name);
-    await AchievementService.selectArchive(archive.id);
-  }
-
-  static async selectArchive(id: number): Promise<void> {
-    await AchievementRepo.selectArchive(id);
+    await AchievementRepo.createArchive(name);
     AchievementService.publishDataChange();
   }
 
-  static async deleteArchive(id: number): Promise<void> {
-    await AchievementRepo.deleteArchive(id);
-    const archives: AchievementArchive[] = await AchievementRepo.getAllArchives();
-    if (archives.length > 0) { await AchievementRepo.selectArchive(archives[0].id); }
+  static async selectArchive(id: number, expected?: AchievementArchive): Promise<void> {
+    await AchievementRepo.selectArchive(id, expected);
+    AchievementService.publishDataChange();
+  }
+
+  static async deleteArchive(id: number, expected?: AchievementArchive): Promise<void> {
+    await AchievementRepo.deleteArchive(id, expected);
     AchievementService.publishDataChange();
   }
 
@@ -423,8 +417,8 @@ export class AchievementService {
     return done;
   }
 
-  static async setCompleted(archiveId: number, achId: number, done: boolean): Promise<void> {
-    await AchievementRepo.setRecord(archiveId, achId, done, Math.floor(Date.now() / 1000));
+  static async setCompleted(archiveId: number, achId: number, done: boolean, expected?: AchievementArchive): Promise<void> {
+    await AchievementRepo.setRecord(archiveId, achId, done, Math.floor(Date.now() / 1000), expected);
     AchievementService.publishDataChange();
   }
 
@@ -437,7 +431,7 @@ export class AchievementService {
 
   /** UIAF v1.1 导入；默认惰性合并，不覆盖已有数据。验证失败不写数据库。 */
   static async importUiaf(archiveId: number, text: string,
-    strategy: UiafImportStrategy = UiafImportStrategy.Lazy): Promise<UiafImportResult> {
+    strategy: UiafImportStrategy = UiafImportStrategy.Lazy, expected?: AchievementArchive): Promise<UiafImportResult> {
     const result: UiafImportResult = new UiafImportResult();
     let incoming: AchievementRecord[];
     try {
@@ -450,9 +444,9 @@ export class AchievementService {
       result.message = '请先选择成就档案';
       return result;
     }
-    const existing: Map<number, AchievementRecord> = await AchievementRepo.getRecords(archiveId);
-    const records: AchievementRecord[] = UiafCodec.merge(existing, incoming, strategy);
-    await AchievementRepo.replaceRecords(archiveId, records);
+    const merged: AchievementMerge = await AchievementRepo.importRecords(archiveId, incoming, strategy, expected);
+    const existing: Map<number, AchievementRecord> = merged.existing;
+    const records: AchievementRecord[] = merged.records;
     AchievementService.publishDataChange();
     result.ok = true;
     result.fileCount = incoming.length;
