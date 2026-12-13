@@ -86,7 +86,6 @@ function make() {
     'data/prefs/PreferencesStore':{PreferencesStore:{
       getCurrentUid:()=>state.liveUid,getString:(key,fallback)=>state.liveCache.get(key)??fallback,
     }},
-    'service/CharacterService': {},
     'service/BackpackService': {BackpackService: {itemKindLookup:async()=>{
       const kinds=new Map(metadata('weapon_meta.json').map(entry=>[entry.id,'weapon']));
       const rows=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));
