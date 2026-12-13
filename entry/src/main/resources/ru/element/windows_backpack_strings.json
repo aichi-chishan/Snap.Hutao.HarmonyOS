@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Ещё не активно · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Декор · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Предметы в рюкзаке · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "В архиве нет UID. Проверьте персонажа перед импортом. UID используется только локально."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Артефакты · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Введите UID владельца на китайском сервере"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Оружие · %d"
+    }
+  ]
+}

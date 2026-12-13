@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Aún no activo · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Mobiliario · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Objetos de la mochila · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "El original no tiene UID. Comprueba el personaje antes de importar. El UID solo se usa localmente."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Artefactos · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Introduce el UID del servidor de China de esta mochila"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Armas · %d"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Chưa kích hoạt · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Đồ trang trí · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Vật phẩm trong túi · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "Kho gốc không có UID. Xác nhận nhân vật trước khi nhập. UID chỉ dùng để lưu trữ cục bộ."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Thánh di vật · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Nhập UID máy chủ Trung Quốc của túi này"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Vũ khí · %d"
+    }
+  ]
+}

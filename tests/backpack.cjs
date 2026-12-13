@@ -119,6 +119,35 @@ test('Windows v1.0 fields and repeated equipment remain independent; nullable br
   assert.equal(nullable.items[0].level,90);assert.equal(nullable.items[0].affixMap.size,0);
 });
 
+test('Windows refinement without an invented affix, inactive rolls, and full UIIF validation preserve source identity',()=>{
+  const {BackpackScoring,BackpackScoreProfile}=load('model/BackpackScore');
+  const profile=BackpackScoreProfile.create(0);
+  const input=uiif([
+    '{"itemId":11501,"equip":{"weapon":{"level":90,"promoteLevel":6,"refinementRank":3}}}',
+    '{"itemId":75544,"equip":{"reliquary":{"level":1,"mainPropId":15001,"appendPropIdList":[501201,501201],"definiteAppendPropIdList":[501202,501221,501222,9999999]}}}',
+    weapon.replace('"affixMap"','"refinementRank":0,"affixMap"'),
+  ]);
+  const prepared=Codec.parse(input);const [blade,artifact,standard]=prepared.items;
+  assert.equal(blade.affixMap.size,0);assert.equal(Catalog.sortValue(blade,'refinement'),4);
+  assert.match(Catalog.detail(blade),/精炼 4 阶/);
+  assert.equal(Catalog.sortValue(standard,'refinement'),5,'standard affixes take precedence');
+  const active=BackpackScoring.calculate(artifact.appendPropIds,profile);
+  const both=BackpackScoring.calculate(artifact.appendPropIds,profile,artifact.definiteAppendPropIds);
+  assert.equal(both.available,true);assert.equal(both.value,active.value);assert.equal(both.stats.length,1);
+  assert.equal(both.stats[0].rolls,2);assert.equal(both.inactive.length,1);assert.equal(both.inactive[0].property,22);
+  assert.equal(both.inactive[0].rawValue,0.0544);assert.equal(both.inactive[0].rolls,0);
+  assert.deepEqual(Array.from(both.inactiveUnknownIds),[9999999]);
+  const pending=BackpackScoring.calculate([],profile,[501221]);assert.equal(pending.available,false);
+  assert.equal(pending.inactive.length,1);assert.equal(pending.value,0);
+  const parse=Codec.parse;let scans=0;
+  try{
+    Codec.parse=(text)=>{if(text.includes('501201'))scans++;return parse(text);};
+    Codec.validateSnapshot('100000001',prepared.documentJson,prepared.items);
+    assert.equal(scans,1);
+  }finally{Codec.parse=parse;}
+  assert.deepEqual(JSON.parse(Codec.export(prepared.documentJson,prepared.items)),JSON.parse(input));
+});
+
 test('raw JSON round trips unknown fields and uint64 IDs without float rounding',()=>{
   const raw='{"itemId":11501,"guid":18446744073709551615,"equip":{"weapon":{"level":90,"promoteLevel":6},"isLocked":true},"unknown":{"exact":18446744073709551614,"escaped":"braces }[ and \\\" quote"}}';
   const original=`{"info":{"uiif_version":"v1.0","export_timestamp":9223372036854775807,"extra":18446744073709551613},"list":[${raw}],"future":18446744073709551612}`;

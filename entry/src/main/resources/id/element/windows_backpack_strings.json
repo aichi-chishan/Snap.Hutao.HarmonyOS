@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Belum aktif · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Perabot · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Item tas · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "Sumber tidak memiliki UID. Periksa karakter sebelum mengimpor. UID hanya digunakan secara lokal."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Artefak · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Masukkan UID tas ini di server Tiongkok"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Senjata · %d"
+    }
+  ]
+}

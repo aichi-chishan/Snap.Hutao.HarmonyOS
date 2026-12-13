@@ -177,6 +177,10 @@ export class UIIFCodec {
         item.kind = 'weapon';
         item.category = BackpackCategory.Weapon;
         item.promoteLevel = UIIFCodec.uint(equip.get('promoteLevel'), 'promoteLevel');
+        const refinement: string | undefined = equip.get('refinementRank');
+        if (refinement !== undefined && refinement !== 'null') {
+          try { item.refinementRank = UIIFCodec.uint(refinement, '精炼索引', 0, 4); } catch (_) {}
+        }
         const affixes: string | undefined = equip.get('affixMap');
         if (affixes !== undefined && affixes !== 'null') {
           BackpackJson.fields(affixes).forEach((value: string, key: string) => {
@@ -190,6 +194,14 @@ export class UIIFCodec {
         const append: string | undefined = equip.get('appendPropIdList');
         if (append === undefined) { throw new Error('缺少 appendPropIdList'); }
         item.appendPropIds = BackpackJson.elements(append).map((value: string): number => UIIFCodec.uint(value, '副词条 ID', 1));
+        const definite: string | undefined = equip.get('definiteAppendPropIdList') ?? detail.get('definiteAppendPropIdList')
+          ?? fields.get('definiteAppendPropIdList');
+        if (definite !== undefined && definite !== 'null') {
+          try {
+            item.definiteAppendPropIds = BackpackJson.elements(definite)
+              .map((value: string): number => UIIFCodec.uint(value, '待生效词条 ID', 1));
+          } catch (_) {}
+        }
       }
       const equipLock: boolean | undefined = UIIFCodec.flag(detail, 'isLocked');
       const equipMark: boolean | undefined = UIIFCodec.flag(detail, 'isMarked');
@@ -275,11 +287,15 @@ export class UIIFCodec {
   }
 
   static export(documentJson: string, items: BackpackItem[]): string {
-    const fields: Map<string, string> = BackpackJson.fields(documentJson);
-    fields.set('list', `[${items.map((item: BackpackItem): string => item.rawJson).join(',')}]`);
-    const text: string = BackpackJson.object(fields);
+    const text: string = UIIFCodec.compose(documentJson, items);
     UIIFCodec.parse(text);
     return text;
+  }
+
+  private static compose(documentJson: string, items: BackpackItem[]): string {
+    const fields: Map<string, string> = BackpackJson.fields(documentJson);
+    fields.set('list', `[${items.map((item: BackpackItem): string => item.rawJson).join(',')}]`);
+    return BackpackJson.object(fields);
   }
 
   static validCategory(kind: string, category: number): boolean {
@@ -294,7 +310,7 @@ export class UIIFCodec {
     UIIFCodec.validateUid(uid);
     const header: BackpackImport = UIIFCodec.parse(documentJson);
     if (header.items.length !== 0) { throw new Error('档案头不能包含重复的物品列表'); }
-    const parsed: BackpackImport = UIIFCodec.parse(UIIFCodec.export(documentJson, items));
+    const parsed: BackpackImport = UIIFCodec.parse(UIIFCodec.compose(documentJson, items));
     if (parsed.uid.length > 0 && parsed.uid !== uid) { throw new Error('UIIF UID 与目标档案不一致'); }
     const identities: Set<string> = new Set<string>();
     for (let i: number = 0; i < items.length; i++) {

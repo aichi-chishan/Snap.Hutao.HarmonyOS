@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Noch nicht aktiv · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Einrichtungsgegenstände · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Rucksackgegenstände · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "Die Quelle enthält keine UID. Prüfe die Figur vor dem Import. Die UID dient nur der lokalen Zuordnung."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Artefakte · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "UID des Rucksacks auf dem chinesischen Server"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Waffen · %d"
+    }
+  ]
+}

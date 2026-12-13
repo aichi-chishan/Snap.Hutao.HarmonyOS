@@ -80,6 +80,8 @@ export class BackpackScoreResult {
   reason: string = '';
   unknownIds: number[] = [];
   stats: BackpackSubStat[] = [];
+  inactive: BackpackSubStat[] = [];
+  inactiveUnknownIds: number[] = [];
 }
 
 export class BackpackScoreSettings {
@@ -102,17 +104,13 @@ export class BackpackScoreEdit {
 export class BackpackScoring {
   private static affixes: Map<number, number[]> = new Map<number, number[]>();
 
-  static calculate(appendIds: number[], profile: BackpackScoreProfile): BackpackScoreResult {
+  static calculate(appendIds: number[], profile: BackpackScoreProfile, definite?: number[]): BackpackScoreResult {
     BackpackScoreProfile.validate(profile);
     if (BackpackScoring.affixes.size === 0) {
       for (const row of ReliquaryAffixReference.rows) { BackpackScoring.affixes.set(row[0], row); }
     }
     const result: BackpackScoreResult = new BackpackScoreResult();
     result.profileName = BackpackScoreProfile.displayName(profile);
-    if (appendIds.length === 0) {
-      result.reason = '未提供副词条记录';
-      return result;
-    }
     const merged: Map<number, BackpackSubStat> = new Map<number, BackpackSubStat>();
     for (const id of appendIds) {
       const reference: number[] | undefined = BackpackScoring.affixes.get(id);
@@ -125,6 +123,23 @@ export class BackpackScoring {
       stat.rolls++;
     }
     result.stats = Array.from(merged.values());
+    if (definite !== undefined && definite.length > 0) {
+      const seen: Set<number> = new Set<number>();
+      for (const id of definite) {
+        const reference: number[] | undefined = BackpackScoring.affixes.get(id);
+        if (reference === undefined) { result.inactiveUnknownIds.push(id); continue; }
+        if (merged.has(reference[1]) || seen.has(reference[1])) { continue; }
+        seen.add(reference[1]);
+        const stat: BackpackSubStat = new BackpackSubStat();
+        stat.property = reference[1];
+        stat.rawValue = reference[2];
+        result.inactive.push(stat);
+      }
+    }
+    if (appendIds.length === 0) {
+      result.reason = '未提供副词条记录';
+      return result;
+    }
     if (result.unknownIds.length > 0) {
       result.reason = `未识别副词条：${result.unknownIds.join('、')}`;
       return result;
@@ -145,6 +160,10 @@ export class BackpackScoring {
   }
 
   static statLabel(stat: BackpackSubStat): string {
+    return `${BackpackScoring.statValue(stat)} · 强化 ${Math.max(0, stat.rolls - 1)} 次`;
+  }
+
+  static statValue(stat: BackpackSubStat): string {
     const slot: number = BackpackScoreProfile.PROPERTIES.indexOf(stat.property);
     let name: string = slot >= 0 ? BackpackScoreProfile.LABELS[slot] : `属性 ${stat.property}`;
     if (stat.property === 2) { name = '生命值'; }
@@ -152,6 +171,6 @@ export class BackpackScoring {
     if (stat.property === 8) { name = '防御力'; }
     const percentage: boolean = slot >= 0 && stat.property !== 28;
     const value: string = percentage ? `${(stat.rawValue * 100).toFixed(1)}%` : stat.rawValue.toFixed(1);
-    return `${name} ${value} · 强化 ${Math.max(0, stat.rolls - 1)} 次`;
+    return `${name} ${value}`;
   }
 }

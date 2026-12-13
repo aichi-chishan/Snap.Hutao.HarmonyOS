@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Not yet active · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Furnishings · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Backpack items · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "The source has no UID. Check the character before importing. The UID is only used for local storage."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Artifacts · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Enter this backpack’s China server UID"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Weapons · %d"
+    }
+  ]
+}

@@ -665,6 +665,14 @@ export struct BackpackPage {
           ForEach(this.selected.score.stats, (stat: BackpackSubStat) => {
             Text(BackpackScoring.statLabel(stat)).fontSize(13).fontColor($r('app.color.text_primary'))
           }, (stat: BackpackSubStat) => `${stat.property}:${stat.rawValue}:${stat.rolls}`)
+          ForEach(this.selected.score.inactive, (stat: BackpackSubStat) => {
+            Text($r('app.string.bag_pending_stat', BackpackScoring.statValue(stat)))
+              .fontSize(13).fontColor($r('app.color.text_secondary'))
+          }, (stat: BackpackSubStat): string => `pending_${stat.property}:${stat.rawValue}`)
+          if (this.selected.score.inactiveUnknownIds.length > 0) {
+            Text($r('app.string.bag_pending_stat', '#' + this.selected.score.inactiveUnknownIds.join(', #')))
+              .fontSize(13).fontColor($r('app.color.text_secondary'))
+          }
           Text('原始等级减 1 为显示等级。背包评分使用独立预设，仅计算副词条；未识别的词条会使评分不可用。')
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }

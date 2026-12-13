@@ -149,7 +149,7 @@ export class BackpackCatalog {
       case 'refinement': {
         let rank: number = 0;
         for (const index of item.affixMap.values()) { rank = Math.max(rank, index + 1); }
-        return rank > 0 ? rank : undefined;
+        return rank > 0 ? rank : (item.refinementRank !== undefined ? item.refinementRank + 1 : undefined);
       }
       case 'weaponType': return item.weaponType > 0 ? item.weaponType : undefined;
       case 'equipType': return item.equipType > 0 ? item.equipType : undefined;
@@ -163,6 +163,7 @@ export class BackpackCatalog {
     if (item.kind === 'weapon') {
       const ranks: string[] = [];
       item.affixMap.forEach((index: number, id: number) => ranks.push(`${id} → ${index + 1} 阶`));
+      if (ranks.length === 0 && item.refinementRank !== undefined) { ranks.push(`${item.refinementRank + 1} 阶`); }
       return `Lv.${item.level} · 突破 ${item.promoteLevel} · 精炼 ${ranks.length > 0 ? ranks.join('、') : '未提供'}`;
     }
     if (item.kind === 'reliquary') {

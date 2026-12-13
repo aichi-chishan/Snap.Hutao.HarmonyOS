@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "ยังไม่ทำงาน · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "เฟอร์นิเจอร์ · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "ไอเทมในกระเป๋า · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "ต้นฉบับไม่มี UID โปรดตรวจสอบตัวละครก่อนนำเข้า ใช้ UID ในเครื่องเท่านั้น"
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "อาร์ติแฟกต์ · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "กรอก UID ของกระเป๋านี้ในเซิร์ฟเวอร์จีน"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "อาวุธ · %d"
+    }
+  ]
+}

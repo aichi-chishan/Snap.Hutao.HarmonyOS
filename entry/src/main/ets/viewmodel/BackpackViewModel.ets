@@ -93,7 +93,9 @@ export class BackpackViewModel {
     const profile: BackpackScoreProfile = BackpackScoreService.active(this.scoreSettings);
     const sets: Map<number, string> = new Map<number, string>();
     for (const item of items) {
-      if (item.kind === 'reliquary') { item.score = BackpackScoring.calculate(item.appendPropIds, profile); }
+      if (item.kind === 'reliquary') {
+        item.score = BackpackScoring.calculate(item.appendPropIds, profile, item.definiteAppendPropIds);
+      }
       if (item.setId > 0 && item.setName.length > 0) { sets.set(item.setId, item.setName); }
     }
     this.setChoices = Array.from(sets.keys()).sort((left: number, right: number): number => left - right)

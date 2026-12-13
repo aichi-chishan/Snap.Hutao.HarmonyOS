@@ -32,10 +32,14 @@ export class BackpackItem {
   level: number = 0;
   promoteLevel: number = 0;
   affixMap: Map<number, number> = new Map<number, number>();
+  /** Windows archives store the zero-based refinement index without its affix ID. */
+  refinementRank: number | undefined = undefined;
   mainPropId: number = 0;
   /** Derived from mainPropId, rarity and the raw UIIF level. */
   mainStat: string = '';
   appendPropIds: number[] = [];
+  /** Revealed future substats. They must never contribute to the current score. */
+  definiteAppendPropIds: number[] | undefined = undefined;
   isLocked: boolean | undefined = undefined;
   isMarked: boolean | undefined = undefined;
   equippedAvatarId: number | undefined = undefined;

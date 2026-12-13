@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "未発動 · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "調度品 · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "バッグのアイテム · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "元のデータに UID はありません。インポート前にキャラクターを確認してください。UID は端末内の整理にのみ使用します。"
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "聖遺物 · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "このバッグの中国サーバー UID を入力"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "武器 · %d"
+    }
+  ]
+}

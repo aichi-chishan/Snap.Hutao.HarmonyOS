@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Non ancora attivo · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Arredi · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Oggetti nello zaino · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "L’archivio non ha un UID. Verifica il personaggio prima di importare. L’UID resta locale."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Manufatti · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Inserisci l’UID dello zaino sul server cinese"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Armi · %d"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "Henüz etkin değil · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "Mobilyalar · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "Çanta eşyaları · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "Kaynakta UID yok. İçe aktarmadan önce karakteri doğrulayın. UID yalnızca yerel olarak kullanılır."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "Yadigârlar · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "Bu çantanın Çin sunucusu UID'sini girin"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "Silahlar · %d"
+    }
+  ]
+}

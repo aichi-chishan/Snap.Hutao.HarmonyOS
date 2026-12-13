@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "아직 비활성 · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "장식 · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "배낭 아이템 · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "원본에 UID가 없습니다. 가져오기 전에 캐릭터를 확인하세요. UID는 기기 내 분류에만 사용됩니다."
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "성유물 · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "이 배낭의 중국 서버 UID 입력"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "무기 · %d"
+    }
+  ]
+}

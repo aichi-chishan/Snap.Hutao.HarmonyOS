@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "bag_pending_stat",
+      "value": "尚未生效 · %s"
+    },
+    {
+      "name": "win_bag_furniture",
+      "value": "擺設 · %d"
+    },
+    {
+      "name": "win_bag_items",
+      "value": "背包物品 · %d"
+    },
+    {
+      "name": "win_bag_owner",
+      "value": "原檔案沒有 UID。請核對所屬角色，匯入後僅用於本機歸檔。"
+    },
+    {
+      "name": "win_bag_relics",
+      "value": "聖遺物 · %d"
+    },
+    {
+      "name": "win_bag_uid",
+      "value": "請輸入此背包所屬的中國服 UID"
+    },
+    {
+      "name": "win_bag_weapons",
+      "value": "武器 · %d"
+    }
+  ]
+}
