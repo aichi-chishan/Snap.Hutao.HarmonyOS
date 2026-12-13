@@ -47,6 +47,7 @@ export struct AiWorkspace {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @ObjectLink vm: AiWorkspaceViewModel;
   @State showSettings: boolean = false;
+  @State showStatistics: boolean = false;
   @State expandedReasoningIds: string[] = [];
   private readonly transcriptScroller: Scroller = new Scroller();
   private followingTail: boolean = true;
@@ -84,6 +85,7 @@ export struct AiWorkspace {
   }
 
   private resetTranscriptPosition(): void {
+    this.showStatistics = false;
     this.followingTail = true;
     this.userScrollPending = false;
     this.transcriptScroller.scrollEdge(Edge.Bottom);
@@ -135,6 +137,69 @@ export struct AiWorkspace {
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.layoutWeight(1).width('100%')
+  }
+
+  private statisticLabel(slot: number): Resource {
+    switch (slot) {
+      case 0: return $r('app.string.ai_stat_messages');
+      case 1: return $r('app.string.ai_stat_contents');
+      case 2: return $r('app.string.ai_stat_text_contents');
+      case 3: return $r('app.string.ai_stat_reasoning_contents');
+      case 4: return $r('app.string.ai_stat_tool_calls');
+      case 5: return $r('app.string.ai_stat_tool_results');
+      case 6: return $r('app.string.ai_stat_total_tokens');
+      case 7: return $r('app.string.ai_stat_input_tokens');
+      case 8: return $r('app.string.ai_stat_output_tokens');
+      case 9: return $r('app.string.ai_stat_reasoning_tokens');
+      default: return $r('app.string.ai_stat_cached_input_tokens');
+    }
+  }
+
+  private statisticValue(slot: number): string {
+    if (slot >= 6 && !this.vm.statistics.usage.reported) { return '—'; }
+    switch (slot) {
+      case 0: return String(this.vm.statistics.messages);
+      case 1: return String(this.vm.statistics.contents);
+      case 2: return String(this.vm.statistics.texts);
+      case 3: return String(this.vm.statistics.summaries);
+      case 4: return String(this.vm.statistics.calls);
+      case 5: return String(this.vm.statistics.results);
+      case 6: return String(this.vm.statistics.usage.total);
+      case 7: return String(this.vm.statistics.usage.input);
+      case 8: return String(this.vm.statistics.usage.output);
+      case 9: return String(this.vm.statistics.usage.reasoning);
+      default: return String(this.vm.statistics.usage.cached);
+    }
+  }
+
+  @Builder
+  statisticRow(slot: number) {
+    Row({ space: 12 }) {
+      Text(this.statisticLabel(slot)).fontSize(14).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Text(this.statisticValue(slot)).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+    }.constraintSize({ minHeight: 38 }).width('100%').accessibilityGroup(true)
+  }
+
+  @Builder
+  statisticsSheet() {
+    Scroll() {
+      Column({ space: 4 }) {
+        this.statisticRow(0)
+        this.statisticRow(1)
+        this.statisticRow(2)
+        this.statisticRow(3)
+        this.statisticRow(4)
+        this.statisticRow(5)
+        Divider().color($r('app.color.card_stroke')).margin({ top: 6, bottom: 6 })
+        this.statisticRow(6)
+        this.statisticRow(7)
+        this.statisticRow(8)
+        this.statisticRow(9)
+        this.statisticRow(10)
+        Text($r('app.string.ai_stat_scope')).fontSize(12).fontColor($r('app.color.text_secondary'))
+          .width('100%').margin({ top: 10 })
+      }.padding({ left: 20, right: 20, top: 8, bottom: 24 }).width('100%')
+    }.width('100%').height('100%').align(Alignment.Top)
   }
 
   @Builder
@@ -191,6 +256,10 @@ export struct AiWorkspace {
               Row() {
                 Text(row.author).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
                   .layoutWeight(1)
+                if (row.tokens > 0) {
+                  Text(`${row.tokens} Token`).fontSize(11).fontColor($r('app.color.text_secondary'))
+                    .margin({ right: 8 }).accessibilityDescription($r('app.string.ai_stat_response'))
+                }
                 if (row.text.length > 0) {
                   Button($r('app.string.ui_ai_copy_text'), { type: ButtonType.Normal })
                     .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -210,7 +279,7 @@ export struct AiWorkspace {
                 AiMarkdown({ text: row.text })
               }
             }.width('100%').alignItems(HorizontalAlign.Start)
-          }, (row: AiTranscriptRow): string => `${row.id}:${row.author}:${row.reasoning}:${row.text}`)
+          }, (row: AiTranscriptRow): string => `${row.id}:${row.revision}`)
           if (this.vm.preview.length > 0 || this.vm.previewReasoning.length > 0) {
             Text('AI').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
             if (this.vm.previewReasoning.length > 0) {
@@ -265,8 +334,23 @@ export struct AiWorkspace {
       if (this.vm.error.length > 0) {
         Text(this.vm.error).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
-      if (this.vm.usageText.length > 0) {
-        Text(this.vm.usageText).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      if (this.vm.statistics.messages > 0) {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 8 }) {
+            Text($r('app.string.ai_stat_title')).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            if (this.vm.statistics.usage.reported) {
+              Text(`${this.vm.statistics.usage.total} Token`).fontSize(12).fontColor($r('app.color.text_secondary'))
+            }
+            Text('›').fontSize(18).fontColor($r('app.color.text_secondary'))
+          }.width('100%')
+        }
+        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        .width('100%').constraintSize({ minHeight: 44 })
+        .onClick((): void => { this.showStatistics = true; })
+        .bindSheet($$this.showStatistics, this.statisticsSheet(), {
+          height: '75%', showClose: true, title: { title: $r('app.string.ai_stat_title') },
+          systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
+        })
       }
       TextArea({ placeholder: $r('app.string.ui_agent_page_label_placeholder'), text: this.vm.input }).height(64).width('100%')
         .enabled(!this.vm.busy && this.vm.approvalName.length === 0)

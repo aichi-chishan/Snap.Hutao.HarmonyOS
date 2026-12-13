@@ -1,0 +1,60 @@
+{
+  "string": [
+    {
+      "name": "ai_stat_cached_input_tokens",
+      "value": "緩存輸入 Token"
+    },
+    {
+      "name": "ai_stat_contents",
+      "value": "內容"
+    },
+    {
+      "name": "ai_stat_input_tokens",
+      "value": "輸入 Token"
+    },
+    {
+      "name": "ai_stat_messages",
+      "value": "訊息"
+    },
+    {
+      "name": "ai_stat_output_tokens",
+      "value": "輸出 Token"
+    },
+    {
+      "name": "ai_stat_reasoning_contents",
+      "value": "推理內容"
+    },
+    {
+      "name": "ai_stat_reasoning_tokens",
+      "value": "推理 Token"
+    },
+    {
+      "name": "ai_stat_response",
+      "value": "此則回覆"
+    },
+    {
+      "name": "ai_stat_scope",
+      "value": "只統計服務商已回報的用量。快取與推理是明細，不會重複計入總量。"
+    },
+    {
+      "name": "ai_stat_text_contents",
+      "value": "文本內容"
+    },
+    {
+      "name": "ai_stat_title",
+      "value": "對話統計"
+    },
+    {
+      "name": "ai_stat_tool_calls",
+      "value": "工具調用"
+    },
+    {
+      "name": "ai_stat_tool_results",
+      "value": "工具結果"
+    },
+    {
+      "name": "ai_stat_total_tokens",
+      "value": "總 Token"
+    }
+  ]
+}

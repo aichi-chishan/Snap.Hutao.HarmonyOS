@@ -1,0 +1,60 @@
+{
+  "string": [
+    {
+      "name": "ai_stat_cached_input_tokens",
+      "value": "缓存输入 Token"
+    },
+    {
+      "name": "ai_stat_contents",
+      "value": "内容"
+    },
+    {
+      "name": "ai_stat_input_tokens",
+      "value": "输入 Token"
+    },
+    {
+      "name": "ai_stat_messages",
+      "value": "消息"
+    },
+    {
+      "name": "ai_stat_output_tokens",
+      "value": "输出 Token"
+    },
+    {
+      "name": "ai_stat_reasoning_contents",
+      "value": "推理内容"
+    },
+    {
+      "name": "ai_stat_reasoning_tokens",
+      "value": "推理 Token"
+    },
+    {
+      "name": "ai_stat_response",
+      "value": "本条回复"
+    },
+    {
+      "name": "ai_stat_scope",
+      "value": "只统计服务商已报告的用量。缓存和推理为明细，不重复计入总量。"
+    },
+    {
+      "name": "ai_stat_text_contents",
+      "value": "文本内容"
+    },
+    {
+      "name": "ai_stat_title",
+      "value": "会话统计"
+    },
+    {
+      "name": "ai_stat_tool_calls",
+      "value": "工具调用"
+    },
+    {
+      "name": "ai_stat_tool_results",
+      "value": "工具结果"
+    },
+    {
+      "name": "ai_stat_total_tokens",
+      "value": "总 Token"
+    }
+  ]
+}

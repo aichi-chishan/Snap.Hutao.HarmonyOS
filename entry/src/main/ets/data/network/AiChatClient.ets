@@ -47,7 +47,12 @@ export class AiChatClient {
     const endpoint: string = AiChatClient.endpoint(provider);
     const headers: Record<string, string> = AiChatClient.headers(provider.protocol, key);
     headers['Accept'] = 'text/event-stream';
-    const body: string = JSON.stringify(AiChatProtocol.request(provider.protocol, model, instructions, messages));
+    const payload: Record<string, Object> = AiChatProtocol.request(provider.protocol, model, instructions, messages);
+    if (endpoint === 'https://api.openai.com/v1/chat/completions') {
+      const streamOptions: Record<string, boolean> = { 'include_usage': true };
+      payload['stream_options'] = streamOptions;
+    }
+    const body: string = JSON.stringify(payload);
     const request: http.HttpRequest = http.createHttp();
     const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
     const reader: AiSseReader = new AiSseReader();

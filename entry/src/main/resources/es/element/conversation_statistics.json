@@ -1,0 +1,60 @@
+{
+  "string": [
+    {
+      "name": "ai_stat_cached_input_tokens",
+      "value": "Cached input tokens"
+    },
+    {
+      "name": "ai_stat_contents",
+      "value": "Contents"
+    },
+    {
+      "name": "ai_stat_input_tokens",
+      "value": "Input tokens"
+    },
+    {
+      "name": "ai_stat_messages",
+      "value": "Messages"
+    },
+    {
+      "name": "ai_stat_output_tokens",
+      "value": "Output tokens"
+    },
+    {
+      "name": "ai_stat_reasoning_contents",
+      "value": "Reasoning contents"
+    },
+    {
+      "name": "ai_stat_reasoning_tokens",
+      "value": "Reasoning tokens"
+    },
+    {
+      "name": "ai_stat_response",
+      "value": "Esta respuesta"
+    },
+    {
+      "name": "ai_stat_scope",
+      "value": "Solo se cuenta el uso indicado. La caché y el razonamiento se incluyen una sola vez."
+    },
+    {
+      "name": "ai_stat_text_contents",
+      "value": "Text contents"
+    },
+    {
+      "name": "ai_stat_title",
+      "value": "Estadísticas de conversación"
+    },
+    {
+      "name": "ai_stat_tool_calls",
+      "value": "Tool calls"
+    },
+    {
+      "name": "ai_stat_tool_results",
+      "value": "Tool results"
+    },
+    {
+      "name": "ai_stat_total_tokens",
+      "value": "Total tokens"
+    }
+  ]
+}

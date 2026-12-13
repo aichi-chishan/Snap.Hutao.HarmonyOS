@@ -192,6 +192,8 @@ export class AiChatStream {
   private completed: boolean = false;
   private readonly calls: Map<number, AiToolCall> = new Map<number, AiToolCall>();
   private readonly thinking: Map<number, AiJson> = new Map<number, AiJson>();
+  private inputTokens: number = 0;
+  private cacheWrites: number = 0;
 
   private readonly protocol: AiProtocol;
   private readonly onText: (delta: string) => void;
@@ -371,13 +373,23 @@ export class AiChatStream {
   }
 
   private readUsage(obj: AiJson): void {
+    if (Object.keys(obj).length === 0) { return; }
     const usage: AiTokenUsage = this.message.usage;
-    usage.input = Number(obj['prompt_tokens'] ?? obj['input_tokens'] ?? usage.input);
-    usage.output = Number(obj['completion_tokens'] ?? obj['output_tokens'] ?? usage.output);
+    const incoming: Object | undefined = obj['prompt_tokens'] ?? obj['input_tokens'];
+    const outgoing: Object | undefined = obj['completion_tokens'] ?? obj['output_tokens'];
+    this.inputTokens = AiTokenUsage.count(incoming, this.inputTokens);
+    usage.output = AiTokenUsage.count(outgoing, usage.output);
     const input: AiJson = AiChatStream.object(obj['prompt_tokens_details'] ?? obj['input_tokens_details']);
     const output: AiJson = AiChatStream.object(obj['completion_tokens_details'] ?? obj['output_tokens_details']);
-    usage.cached = Number(input['cached_tokens'] ?? obj['cache_read_input_tokens'] ?? usage.cached);
-    usage.reasoning = Number(output['reasoning_tokens'] ?? usage.reasoning);
+    usage.cached = AiTokenUsage.count(input['cached_tokens'] ?? obj['cache_read_input_tokens'], usage.cached);
+    usage.reasoning = AiTokenUsage.count(output['reasoning_tokens'], usage.reasoning);
+    // Anthropic reports non-cached input separately. Deltas are cumulative, never additive.
+    this.cacheWrites = AiTokenUsage.count(obj['cache_creation_input_tokens'], this.cacheWrites);
+    usage.input = this.protocol === AiProtocol.Anthropic ?
+      AiTokenUsage.count(this.inputTokens + this.cacheWrites + usage.cached, usage.input) : this.inputTokens;
+    usage.total = AiTokenUsage.count(obj['total_tokens'], usage.total);
+    usage.reported = usage.reported || AiTokenUsage.count(incoming, -1) >= 0 ||
+      AiTokenUsage.count(outgoing, -1) >= 0 || AiTokenUsage.count(obj['total_tokens'], -1) >= 0 || usage.input > 0;
   }
 
   private static object(value: Object | undefined): AiJson {

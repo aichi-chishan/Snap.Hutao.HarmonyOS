@@ -78,6 +78,12 @@ v1 只恢复其实际包含的旧数据域；旧 schema 没有背包段时保留
 
 数据生产仓在工作区的独立 `snap-hutao-data/`：`fetch-assets.py` 更新该仓素材与映射，`gen-manifest.ps1` 扫描 metadata/icons 生成清单，发布前调整 `channelVersion`。APP 包内基线与远端数据仓是两套交付物，修改数据仓不会自动改写 APP 资源目录。语言与技能文本的生成、匹配和回退见 [本地化游戏数据](LOCALIZED_GAME_DATA_2026-11-11.md)。
 
+## 本地 AI 会话统计
+
+账号洞察的自定义服务工作区按当前会话统计。消息数对应本地保留的消息，内容数包含非空正文、可见推理摘要、工具请求、已产生的工具结果和用量记录。鸿蒙将相邻的流式片段合并进同一条消息。工具审批完成或重生成后重新统计，不把已替换的回答算入当前会话。复制对话只输出作者与正文。统计值用于查看当前记录，无法代替提供方账单。
+
+仅官方 Chat Completions 流式入口请求 [include_usage](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)。[OpenAI 缓存计数](https://developers.openai.com/api/docs/guides/prompt-caching)和输出中的推理计数按明细展示。优先采用服务端报告的总量，缺少时以输入加输出计算。Anthropic 的输入量按[缓存字段定义](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)合并普通输入、缓存写入和读取，[流式累计值](https://platform.claude.com/docs/en/build-with-claude/streaming)用最后一次有效报告。没有用量报告的会话以破折号表示。历史记录只使用已有字段，无法补回过去未保存的用量。
+
 ## 回归定位
 
 - 祈愿：`gacha-logical-records`、`uigf-background`、`uigf-selective-import`、`offline-gacha-access`。

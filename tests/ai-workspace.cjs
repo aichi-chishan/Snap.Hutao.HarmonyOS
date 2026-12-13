@@ -198,6 +198,81 @@ test('streaming requests use the effective cached application language', async (
   assert.equal(locale.restartRequired(), true);
 });
 
+test('usage-only streaming chunks track totals, keep custom providers compatible and never double count details',async()=>{
+  const h=harness(),{provider,selected}=await h.configure(h.model.AiProtocol.ChatCompletions);
+  const {AiChatClient}=h.load('data/network/AiChatClient');
+  const send=async()=>new AiChatClient().stream(provider,selected,key,'context',
+    [new h.model.AiConversationMessage('user','test')],()=>{},new h.model.AiRequestCancellation());
+  const usage={prompt_tokens:100,completion_tokens:25,total_tokens:125,prompt_tokens_details:{cached_tokens:80},
+    completion_tokens_details:{reasoning_tokens:12}};
+  const stream=event({choices:[{delta:{content:'ok'},finish_reason:'stop'}]})+
+    event({choices:[],usage})+'data: [DONE]\n\n';
+  h.responses.push({stream},{stream});
+  const first=await send();assert.equal(h.requests[0].body.stream_options,undefined);
+  assert.deepEqual(plain(first.usage),{total:125,input:100,output:25,reasoning:12,cached:80,reported:true});
+  provider.endpoint='';await send();
+  assert.deepEqual(h.requests[1].body.stream_options,{include_usage:true});
+  assert.equal(h.requests[1].url,'https://api.openai.com/v1/chat/completions');
+  const {AiChatStream}=h.load('data/network/AiChatProtocol');
+  const responses=new AiChatStream(h.model.AiProtocol.Responses,()=>{});
+  responses.fullResponse({output:[],usage:{input_tokens:12,output_tokens:8,total_tokens:23,
+    input_tokens_details:{cached_tokens:6},output_tokens_details:{reasoning_tokens:2}}});
+  const rollup=new h.model.AiConversationStatistics();
+  rollup.add(first,false);rollup.add(responses.finish(),false);
+  assert.deepEqual(plain(rollup.usage),{total:148,input:112,output:33,reasoning:14,cached:86,reported:true});
+  const invalid=new AiChatStream(h.model.AiProtocol.ChatCompletions,()=>{});
+  invalid.fullResponse({choices:[],usage:{prompt_tokens:-1,total_tokens:'NaN',completion_tokens:1.1}});
+  assert.equal(invalid.finish().usage.reported,false);
+});
+
+test('Anthropic cumulative usage includes cache creation and reads once and survives missing fields',()=>{
+  const h=harness(),{AiChatStream}=h.load('data/network/AiChatProtocol');
+  const stream=new AiChatStream(h.model.AiProtocol.Anthropic,()=>{});
+  stream.event(JSON.stringify({type:'message_start',message:{usage:{
+    input_tokens:10,cache_creation_input_tokens:20,cache_read_input_tokens:30,output_tokens:1}}}));
+  for(const n of [6,9,9,-1])stream.event(JSON.stringify({type:'message_delta',usage:{output_tokens:n}}));
+  stream.event(JSON.stringify({type:'message_stop'}));
+  const reply=stream.finish();assert.equal(reply.usage.input,60);assert.equal(reply.usage.output,9);
+  assert.equal(reply.usage.cached,30);assert.equal(h.model.AiTokenUsage.totalOf(reply.usage),69);
+  const totals=new h.model.AiConversationStatistics();
+  const legacy=new h.model.AiConversationMessage('assistant','legacy');
+  legacy.usage={input:'4',output:5,cached:3,reasoning:1};
+  totals.add(legacy,false);assert.equal(totals.usage.total,9);
+  legacy.usage=undefined;totals.add(legacy,false);assert.equal(totals.usage.total,9);
+  const call=new h.model.AiToolCall();call.name='ShowSummary';
+  const done=new h.model.AiToolCall();done.result='done';
+  const denied=new h.model.AiToolCall();denied.rejected=true;denied.result='rejected';
+  reply.toolCalls=[call,done,denied];totals.add(reply,true);
+  assert.equal(totals.messages,3);assert.equal(totals.texts,2);assert.equal(totals.summaries,1);
+  assert.equal(totals.calls,3);assert.equal(totals.results,2);assert.equal(totals.contents,10);
+});
+
+test('statistics follow the selected conversation and row keys never contain user prompts or reply bodies',async()=>{
+  const h=harness();await h.configure(h.model.AiProtocol.ChatCompletions);
+  const {AiWorkspaceViewModel}=h.load('viewmodel/AiWorkspaceViewModel');
+  const workspace=new AiWorkspaceViewModel();await workspace.load(A,'{}');
+  const answer=(text,count)=>event({usage:{prompt_tokens:10,completion_tokens:count},
+    choices:[{delta:{content:text},finish_reason:'stop'}]})+'data: [DONE]\n\n';
+  h.responses.push({stream:answer('first',4)},{stream:answer('second',8)});
+  workspace.input='private prompt';await workspace.send();
+  const first=workspace.conversationId,old=workspace.rows[1],prior=workspace.rows[0];
+  assert.equal(workspace.statistics.messages,2);assert.equal(workspace.statistics.usage.total,14);
+  assert.equal(old.tokens,14);assert.ok(old.revision>0);
+  workspace.updateView();assert.equal(workspace.rows[1],old);
+  await workspace.regenerate();
+  assert.equal(workspace.statistics.usage.total,18);assert.equal(workspace.rows[0],prior);
+  assert.notEqual(workspace.rows[1].revision,old.revision);assert.equal(workspace.rows[1].tokens,18);
+  workspace.newConversation();assert.equal(workspace.statistics.messages,0);
+  workspace.selectConversation(first);assert.equal(workspace.statistics.usage.total,18);
+  workspace.leave();assert.equal(workspace.rows.length,0);assert.equal(workspace.statistics.messages,0);
+  await workspace.load(A,'{}');workspace.selectConversation(first);assert.equal(workspace.statistics.usage.total,18);
+  assert.doesNotMatch(workspace.transcript(),/total_tokens|usage|Token/);
+  await workspace.load(B,'{}');assert.equal(workspace.statistics.usage.reported,false);
+  const panel=readFileSync(path.join(root,'components/AiWorkspace.ets'),'utf8');
+  assert.match(panel,/row\.id\}:\$\{row\.revision\}/);assert.doesNotMatch(panel,/row\.reasoning\}:\$\{row\.text/);
+  assert.equal((panel.match(/this\.statisticRow\(\d+\)/g)??[]).length,11);
+});
+
 test('Chat Completions resumes approvals after reload and only runs an approved built-in tool', async () => {
   const h = harness();
   await h.configure(h.model.AiProtocol.ChatCompletions);

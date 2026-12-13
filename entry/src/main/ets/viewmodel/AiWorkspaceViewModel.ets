@@ -1,5 +1,5 @@
 import {
-  AiConversation, AiConversationMessage, AiModelProfile, AiProviderProfile, AiRequestCancellation,
+  AiConversation, AiConversationMessage, AiConversationStatistics, AiModelProfile, AiProviderProfile, AiRequestCancellation,
   AiTokenUsage, AiToolCall, AiWorkspaceSettings
 } from '../model/AiWorkspace';
 import { AiWorkspaceService } from '../service/AiWorkspaceService';
@@ -17,16 +17,24 @@ export class AiWorkspaceChoice {
 }
 
 export class AiTranscriptRow {
+  revision: number = 0;
+  tokens: number = 0;
   id: string = '';
   author: string = '';
   text: string = '';
   reasoning: string = '';
 
-  constructor(id: string, author: string, text: string, reasoning: string = '') {
+  constructor(id: string, author: string, text: string, reasoning: string = '', tokens: number = 0) {
     this.id = id;
     this.author = author;
     this.text = text;
     this.reasoning = reasoning;
+    this.tokens = tokens;
+  }
+
+  sameContent(previous: AiTranscriptRow | undefined): boolean {
+    return previous !== undefined && previous.id === this.id && previous.author === this.author &&
+      previous.text === this.text && previous.reasoning === this.reasoning && previous.tokens === this.tokens;
   }
 }
 
@@ -55,7 +63,8 @@ export class AiWorkspaceViewModel {
   modelId: string = '';
   approvalName: string = '';
   approvalText: string = '';
-  usageText: string = '';
+  statistics: AiConversationStatistics = new AiConversationStatistics();
+  private nextRowRevision: number = 0;
   canRetry: boolean = false;
   canContinue: boolean = false;
   systemMode: boolean = true;
@@ -140,7 +149,13 @@ export class AiWorkspaceViewModel {
     this.runtimes.clear();
     this.uid = '';
     this.records = [];
+    this.conversationId = '';
+    this.input = '';
+    this.localContent = '';
+    this.localBusy = false;
+    this.loading = false;
     this.setSnapshot('', '');
+    this.updateView();
   }
 
   async runSystemAnalysis(): Promise<void> {
@@ -494,24 +509,30 @@ export class AiWorkspaceViewModel {
     this.canRetry = record !== undefined && this.lastUserIndex(record) >= 0;
     this.canContinue = pending === undefined && (last?.toolCalls.length ?? 0) > 0;
     const rows: AiTranscriptRow[] = [];
-    const usage: AiTokenUsage = new AiTokenUsage();
+    const statistics: AiConversationStatistics = new AiConversationStatistics();
     for (const message of record?.messages ?? []) {
       const reasoning: string = message.reasoningText || AiConversationMessage.publicReasoning(message.reasoningItems ?? []);
+      statistics.add(message, reasoning.length > 0);
       if (message.text.length > 0 || reasoning.length > 0) {
-        rows.push(new AiTranscriptRow(`${this.conversationId}:${rows.length}`, this.author(message), message.text, reasoning));
+        rows.push(new AiTranscriptRow(`${this.conversationId}:${rows.length}`, this.author(message), message.text, reasoning,
+          AiTokenUsage.totalOf(message.usage)));
       }
       for (const call of message.toolCalls) {
         if (call.result !== undefined) {
           rows.push(new AiTranscriptRow(`${this.conversationId}:${rows.length}`, call.name, call.rejected ? '已拒绝' : call.result));
         }
       }
-      usage.input += message.usage.input;
-      usage.output += message.usage.output;
-      usage.reasoning += message.usage.reasoning;
-      usage.cached += message.usage.cached;
     }
-    this.rows = rows;
-    this.usageText = usage.input + usage.output > 0
-      ? `输入 ${usage.input} · 输出 ${usage.output} · 推理 ${usage.reasoning} · 缓存 ${usage.cached}` : '';
+    // Do not use the full transcript as an ArkUI key. Reuse immutable rows when only the controls changed.
+    const previous: AiTranscriptRow[] = this.rows;
+    let revision: number = this.nextRowRevision;
+    let changed: boolean = rows.length !== previous.length;
+    for (let i: number = 0; i < rows.length; i++) {
+      if (rows[i].sameContent(previous[i])) { rows[i] = previous[i]; }
+      else { rows[i].revision = ++revision; changed = true; }
+    }
+    this.nextRowRevision = revision;
+    if (changed) { this.rows = rows; }
+    this.statistics = statistics;
   }
 }
