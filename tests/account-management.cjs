@@ -21,14 +21,14 @@ test('shared account controls use existing localized resources', () => {
   const names = [...source.matchAll(/\$r\('app\.string\.([^']+)'\)/g)].map(match => match[1]);
   for (const key of ['ui_section_account', 'ui_settings_not_logged_in', 'page_title_login', 'common_cancel',
     'ui_user_copy_cookie_action', 'ui_account_insights_delete', 'ui_setting_control_material_default',
-    'ui_setting_hutao_passport_logout_action', 'ui_content_dialog_complete_primary_button_text']) {
+    'ui_setting_hutao_passport_logout_action', 'ui_content_dialog_complete_primary_button_text', 'ui_official_tools']) {
     assert.ok(names.includes(key), key);
   }
-  for (const locale of ['base', 'en']) {
-    const files = ['ui_strings.json', 'ui_labels.json', ...(locale === 'base' ? ['string.json'] : [])];
-    const resources = files.flatMap(file => JSON.parse(fs.readFileSync(
-      path.resolve(root, '../resources', locale, 'element', file), 'utf8')).string);
-    assert.ok(names.every(name => resources.some(resource => resource.name === name)), locale);
+  for (const locale of ['base', 'zh_Hans', 'zh_Hant', 'en', 'de', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'pt', 'ru', 'th', 'tr', 'vi']) {
+    const dir = path.resolve(root, '../resources', locale, 'element');
+    const resources = new Set(fs.readdirSync(dir).filter(file => file.endsWith('.json')).flatMap(file =>
+      (JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')).string ?? []).map(row => row.name)));
+    for (const name of names) assert.ok(resources.has(name), locale + ' missing ' + name);
   }
 });
 
