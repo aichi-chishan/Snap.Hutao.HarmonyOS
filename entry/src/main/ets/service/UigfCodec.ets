@@ -153,10 +153,12 @@ export class UigfCodec {
   }
 
   private static number(value: Object | undefined, label: string): number {
-    if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim().length === 0 || !Number.isFinite(Number(value))) {
-      throw new UigfError(`${label}必须为有效数值`);
+    if (typeof value === 'number' && Number.isSafeInteger(value)) { return value; }
+    if (typeof value === 'string' && value.length <= UigfBounds.MAX_FIELD_UNITS && /^-?\d+$/.test(value)) {
+      const parsed: number = Number(value);
+      if (Number.isSafeInteger(parsed)) { return parsed; }
     }
-    return Number(value);
+    throw new UigfError(`${label}必须为精确的十进制整数`);
   }
 
   static validateItem(item: GachaItem): void {
@@ -201,11 +203,15 @@ export class UigfCodec {
       const z: string = zone.replace(':', '');
       const hours: number = Number(z.substring(1, 3));
       const minutes: number = Number(z.substring(3, 5));
-      if (hours > 14 || minutes > 59) {
+      if (hours > 14 || minutes > 59 || (hours === 14 && minutes > 0)) {
         throw new UigfError('无效的ISO时区');
       }
       offset = (hours + minutes / 60) * (zone.startsWith('-') ? -1 : 1);
     }
-    return new Date(wall + (targetTimezone - offset) * 3600000).toISOString().substring(0, 19).replace('T', ' ');
+    const normalized: Date = new Date(wall + (targetTimezone - offset) * 3600000);
+    if (normalized.getUTCFullYear() < 100 || normalized.getUTCFullYear() > 9999) {
+      throw new UigfError('祈愿时间超出可保存范围');
+    }
+    return normalized.toISOString().substring(0, 19).replace('T', ' ');
   }
 }

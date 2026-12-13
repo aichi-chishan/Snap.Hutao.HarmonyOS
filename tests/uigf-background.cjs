@@ -52,6 +52,60 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     const model=new Model();for(const text of ['['.repeat(33)+']'.repeat(33),'{',file().replace('v4.2','v99.0'),' '.repeat(Bounds.MAX_TEXT_UNITS+1)])await assert.rejects(model.prepareImport(text));
     assert.equal(state.begins,0);const quoted=row('7',{name:'\\\"[[]]{}'});assert.equal(await model.prepareImport(file([section(A,[quoted])])),true);
   });
+  await test('preflight rejects shadowed structural fields and lossy numbers in legacy, standard and Beyond archives',async()=>{
+    const {service,Model,state}=harness();
+    const text=file([section(A,[row('7')])]);
+    const legacy=JSON.stringify({info:{uid:A,uigf_version:'v2.0',region_time_zone:8},list:[row('7')]});
+    const beyond=file([],[section(B,[{id:'8',op_gacha_type:1000,item_id:11,rank_type:'4',item_name:'demo',time:'2026-01-02 00:00:00',schedule_id:12}])]);
+    const bad=[
+      text.replace('"info":','"info":{},"info":'),
+      text.replace('"version":','"version":"v99","vers\\u0069on":'),
+      text.replace('"hk4e":','"hk4e":[],"hk4e":'),
+      text.replace('"list":','"list":[],"list":'),
+      text.replace('"uid":','"uid":"'+C+'","u\\u0069d":'),
+      text.replace('"id":"7"','"id":"18","\\u0069\\u0064":"7"'),
+      text.replace('"id":"7"','"id":7.000000000000000001'),
+      text.replace('"uid":"'+A+'"','"uid":'+A+'.0000000000001'),
+      text.replace('"item_id":10000001','"item_id":10000001.0000000001'),
+      text.replace('"count":"1"','"count":1e0'),
+      text.replace('"rank_type":"5"','"rank_type":"0x5"'),
+      text.replace('"gacha_type":"400"','"gacha_type":"4e2"'),
+      text.replace('"timezone":8','"timezone":" 8"'),
+      text.replace('10:00:00','10:00:00+14:01'),
+      text.replace('2026-10-05 10:00:00','9999-12-31 23:59:59Z'),
+      legacy.replace('"uid":','"uid":"'+B+'","uid":'),
+      legacy.replace('"region_time_zone":8','"region_time_zone":8.000000000000000001'),
+      legacy.replace('"list":','"list":[],"list":'),
+      beyond.replace('"op_gacha_type":','"op_gacha_type":1001,"op_gacha_type":'),
+      beyond.replace('"schedule_id":12','"schedule_id":1.2e1'),
+      beyond.replace('"id":','"id":"11","id":'),
+    ];
+    for(const sample of bad){
+      assert.ok(![text,legacy,beyond].includes(sample),'fixture mutation must change input');
+      assert.throws(()=>service.prepareImport(sample));
+    }
+    const model=new Model();
+    await assert.rejects(model.prepareImport(bad[5]),/字段重复/);
+    assert.equal(state.begins,0);
+    const extensions=text.replace('{"info":','{"hk4e_other":[{"uid":1.2,"list":[{"id":1.5}]}],"info":')
+      .replace('"name":"fixture"','"name":"{,\\\"\\u0069d\\\":1e1}","custom":{"uid":2.1,"duration":1.7}');
+    const parses=state.parseCalls;assert.equal(service.prepareImport(extensions).preview().totalCount,1);
+    assert.equal(state.parseCalls,parses+1,'one JSON.parse for the entire document including escaped fields');
+    assert.equal(service.prepareImport(legacy).preview().totalCount,1);
+    assert.equal(service.prepareImport(beyond).preview().totalCount,1);
+  });
+  await test('clipboard and file preflight count multibyte UTF-8 data against the same limit before parsing',()=>{
+    const {load,service,state}=harness(),bounds=load('model/UigfBounds').UigfBounds;
+    const max=bounds.MAX_BYTES;
+    try {
+      for(const name of ['abcd','é','成就','🌸','🌸中é']){
+        const input=file([section(A,[row('7',{name})])]);
+        bounds.MAX_BYTES=Buffer.byteLength(input);const calls=state.parseCalls;
+        assert.equal(service.prepareImport(input).preview().totalCount,1);
+        bounds.MAX_BYTES--;assert.throws(()=>service.prepareImport(input),/32 MiB/);assert.equal(state.parseCalls,calls+1);
+      }
+    }finally{bounds.MAX_BYTES=max;}
+  });
   await test('row limits count raw duplicates; oversized fields and UID-count limits fail before writes',async()=>{
     const {service,state,load}=harness();const Bounds=load('model/UigfBounds').UigfBounds,limit=Bounds.MAX_ROWS;Bounds.MAX_ROWS=2;
     assert.throws(()=>service.prepareImport(file([section(A,[row(),row(),row()])])),/原始记录/);Bounds.MAX_ROWS=limit;
