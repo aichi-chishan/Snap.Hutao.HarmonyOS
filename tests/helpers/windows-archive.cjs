@@ -62,8 +62,8 @@ function make() {
     CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
     CREATE TABLE backpack_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,uid TEXT,is_selected INTEGER,
       created_at INTEGER,updated_at INTEGER,source TEXT,document_json TEXT);
-    CREATE TABLE backpack_items(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,instance_id TEXT,item_id INTEGER,
-      kind TEXT,category INTEGER,raw_json TEXT,UNIQUE(archive_id,instance_id));
+    CREATE TABLE backpack_items(archive_id INTEGER,instance_id TEXT,item_id INTEGER,
+      kind TEXT,category INTEGER,raw_json TEXT,PRIMARY KEY(archive_id,instance_id));
     CREATE TABLE achievement_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,ach_id INTEGER,
       current INTEGER,status INTEGER,timestamp INTEGER);`);
   const metadata=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8'));
@@ -73,7 +73,7 @@ function make() {
       const kinds=new Map(metadata('weapon_meta.json').map(entry=>[entry.id,'weapon']));
       const rows=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));
       for(const row of rows)for(const id of row.ids)kinds.set(id,row.kind);
-      return id=>kinds.get(id)??'';
+      return {get:id=>kinds.get(id)??''};
     },cultivationMaterialMetadata:async()=>{
       const names=new Map();
       const rows=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));

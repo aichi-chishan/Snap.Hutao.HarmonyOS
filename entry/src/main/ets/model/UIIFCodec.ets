@@ -306,11 +306,12 @@ export class UIIFCodec {
     return kind === 'material' && ((category >= 2 && category <= 7) || category === BackpackCategory.Unknown);
   }
 
-  static validateSnapshot(uid: string, documentJson: string, items: BackpackItem[]): void {
+  static validateSnapshot(uid: string, documentJson: string, items: BackpackItem[]): string {
     UIIFCodec.validateUid(uid);
     const header: BackpackImport = UIIFCodec.parse(documentJson);
     if (header.items.length !== 0) { throw new Error('档案头不能包含重复的物品列表'); }
-    const parsed: BackpackImport = UIIFCodec.parse(UIIFCodec.compose(documentJson, items));
+    const text: string = UIIFCodec.compose(documentJson, items);
+    const parsed: BackpackImport = UIIFCodec.parse(text);
     if (parsed.uid.length > 0 && parsed.uid !== uid) { throw new Error('UIIF UID 与目标档案不一致'); }
     const identities: Set<string> = new Set<string>();
     for (let i: number = 0; i < items.length; i++) {
@@ -323,6 +324,7 @@ export class UIIFCodec {
       }
       identities.add(item.instanceId);
     }
+    return text;
   }
 
   /** Explicitly entered fields only; no invented artifact substats, lock state, names or GUIDs. */

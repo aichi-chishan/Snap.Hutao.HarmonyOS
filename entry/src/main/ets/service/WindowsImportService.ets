@@ -5,7 +5,7 @@ import { WindowsArchiveRepo } from '../data/repo/WindowsArchiveRepo';
 import { WindowsProjectRepo } from '../data/repo/WindowsProjectRepo';
 import { WindowsBackpackRepo } from '../data/repo/WindowsBackpackRepo';
 import { WindowsBackpack } from '../model/WindowsBackpack';
-import { BackpackService } from './BackpackService';
+import { BackpackKindLookup, BackpackService } from './BackpackService';
 import { GameDataService } from './GameDataService';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
 import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
@@ -21,9 +21,10 @@ export class WindowsImportService {
   static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
     if (archive.kind === WindowsArchiveKind.Backpack) {
       const version: string = GameDataService.getInstance().remoteVersion();
-      let bag: WindowsBackpack;
-      try { bag = new WindowsBackpack(await BackpackService.itemKindLookup()); }
+      let lookup: BackpackKindLookup;
+      try { lookup = await BackpackService.itemKindLookup(); }
       catch (_) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
+      const bag: WindowsBackpack = new WindowsBackpack((id: number): string => lookup.get(id));
       await WindowsArchiveRepo.backpack(uri, stamp, archive, bag, current);
       if (version !== GameDataService.getInstance().remoteVersion()) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
       const preview: WindowsPreview = new WindowsPreview(archive);

@@ -121,9 +121,9 @@ test('Windows v1.0 fields and repeated equipment remain independent; nullable br
 
 test('the Windows backpack resolver distinguishes the four item namespaces without guessing unknown IDs',async()=>{
   const lookup=await Service.itemKindLookup();
-  assert.equal(lookup(11501),'weapon');assert.equal(lookup(75544),'reliquary');
-  assert.equal(lookup(104003),'material');assert.equal(lookup(369101),'furniture');
-  assert.equal(lookup(4294967295),'');
+  assert.equal(lookup.get(11501),'weapon');assert.equal(lookup.get(75544),'reliquary');
+  assert.equal(lookup.get(104003),'material');assert.equal(lookup.get(369101),'furniture');
+  assert.equal(lookup.get(4294967295),'');
 });
 
 test('Windows refinement without an invented affix, inactive rolls, and full UIIF validation preserve source identity',()=>{
@@ -327,6 +327,23 @@ test('import validates before delete and atomically replaces selected UID only',
   assert.equal(await Service.exportArchive(first),before);assert.equal((await Repo.getItems(second))[0].count,99);
   const loaded=await Service.getItems(first);assert.equal(loaded[0].name,'测试单手剑');assert.equal(loaded.find(item=>item.kind==='material').name,'大英雄的经验');
   assert.ok(loaded.find(item=>item.kind==='furniture').name.length>0);
+});
+
+test('snapshot reads and export retain mixed GUID and local insertion order beyond ten rows with one validation pass',async()=>{
+  const archive=await Repo.createArchive('order','100000002');
+  const rows=Array.from({length:23},(_,index)=>weapon.replace('"level":90','"level":'+(index+1)));
+  rows[4]=rows[4].replace('{"itemId"','{"guid":"9223372036854775808","itemId"');
+  rows[7]=rows[7].replace('{"itemId"','{"guid":"121","itemId"');
+  const parse=Codec.parse;
+  try{
+    await Service.importSnapshot(archive,await Service.prepareImport(uiif(rows)));
+    const levels=Array.from({length:23},(_,i)=>i+1);
+    assert.deepEqual(Array.from(await Repo.getItems(archive),item=>item.level),levels);
+    let scans=0;
+    Codec.parse=text=>{if(text.includes('11501'))scans++;return parse(text);};
+    const result=await Service.exportArchive(archive);assert.equal(scans,1);
+    assert.deepEqual(JSON.parse(result).list.map(item=>item.equip.weapon.level),levels);
+  }finally{Codec.parse=parse;await Repo.deleteArchive(archive);await Repo.selectArchive(first);}
 });
 
 test('manual creation keeps independent equipment IDs and preserves derived category',async()=>{

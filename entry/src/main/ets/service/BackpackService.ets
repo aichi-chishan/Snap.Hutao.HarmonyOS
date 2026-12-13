@@ -21,6 +21,24 @@ class BackpackReference {
   type: number = 0;
 }
 
+/** Reuse the verified catalog and only index the small weapon list for a migration. */
+export class BackpackKindLookup {
+  private references: Map<string, BackpackReference>;
+  private weapons: Set<number>;
+
+  constructor(references: Map<string, BackpackReference>, weapons: Set<number>) {
+    this.references = references;
+    this.weapons = weapons;
+  }
+
+  get(id: number): string {
+    if (this.weapons.has(id)) { return 'weapon'; }
+    if (this.references.has(`reliquary:${id}`)) { return 'reliquary'; }
+    if (this.references.has(`material:${id}`)) { return 'material'; }
+    return this.references.has(`furniture:${id}`) ? 'furniture' : '';
+  }
+}
+
 class BackpackRelicFilterMeta {
   equipType: number = 0;
   setId: number = 0;
@@ -80,15 +98,10 @@ export class BackpackService {
   static getProjects(): Promise<CultivateProject[]> { return CultivationRepo.getProjects(); }
 
   /** Windows stores a flat numeric ID. Resolve the four UIIF branches once per imported archive. */
-  static async itemKindLookup(): Promise<(id: number) => string> {
+  static async itemKindLookup(): Promise<BackpackKindLookup> {
     const references: Map<string, BackpackReference> = await BackpackService.catalog();
     const weapons: Set<number> = new Set<number>((await WikiMetaService.getWeapons()).map((row: WikiWeaponMeta): number => row.id));
-    return (id: number): string => {
-      if (weapons.has(id)) { return 'weapon'; }
-      if (references.has(`reliquary:${id}`)) { return 'reliquary'; }
-      if (references.has(`material:${id}`)) { return 'material'; }
-      return references.has(`furniture:${id}`) ? 'furniture' : '';
-    };
+    return new BackpackKindLookup(references, weapons);
   }
 
   static async cultivationMaterialMetadata(): Promise<Map<number, MetaMaterial>> {
@@ -233,8 +246,7 @@ export class BackpackService {
     const snapshot: BackpackArchiveSnapshot = BackpackRepo.readSnapshot(id);
     const archive: BackpackArchive = snapshot.archive;
     const items: BackpackItem[] = snapshot.items;
-    UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
-    return UIIFService.export(archive.documentJson, items);
+    return UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
   }
   static syncMaterials(id: number, projectId: number, replace: boolean): Promise<number> {
     return BackpackRepo.syncMaterials(id, projectId, replace);

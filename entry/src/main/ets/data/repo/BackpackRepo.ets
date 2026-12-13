@@ -20,6 +20,11 @@ export class BackpackRepo {
     return new relationalStore.RdbPredicates('backpack_items').equalTo('archive_id', id);
   }
 
+  /** The composite key sorts GUIDs lexically. Use the insertion order for edits and UIIF round trips. */
+  private static snapshotOrder(id: number): relationalStore.RdbPredicates {
+    return BackpackRepo.itemPredicate(id).orderByAsc('rowid');
+  }
+
   private static readArchives(rs: relationalStore.ResultSet): BackpackArchive[] {
     const archives: BackpackArchive[] = [];
     try {
@@ -124,14 +129,14 @@ export class BackpackRepo {
 
   static async getItems(id: number): Promise<BackpackItem[]> {
     BackpackRepo.archiveSync(id);
-    return BackpackRepo.readItems(await RelationalStoreHelper.query(BackpackRepo.itemPredicate(id)));
+    return BackpackRepo.readItems(await RelationalStoreHelper.query(BackpackRepo.snapshotOrder(id)));
   }
 
   /** Capture document metadata and items without yielding between the reads. */
   static readSnapshot(id: number): BackpackArchiveSnapshot {
     const snapshot: BackpackArchiveSnapshot = new BackpackArchiveSnapshot();
     snapshot.archive = BackpackRepo.archiveSync(id);
-    snapshot.items = BackpackRepo.readItems(RelationalStoreHelper.getStore().querySync(BackpackRepo.itemPredicate(id)));
+    snapshot.items = BackpackRepo.readItems(RelationalStoreHelper.getStore().querySync(BackpackRepo.snapshotOrder(id)));
     return snapshot;
   }
 
@@ -179,7 +184,7 @@ export class BackpackRepo {
     store.beginTransaction();
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id);
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.itemPredicate(id)));
+      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
       let serial: number = 1;
       const used: Set<string> = new Set<string>(items.map((entry: BackpackItem): string => entry.instanceId));
       while (used.has(`manual:${serial}`)) { serial++; }
@@ -204,7 +209,7 @@ export class BackpackRepo {
     store.beginTransaction();
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id);
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.itemPredicate(id)));
+      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
       const item: BackpackItem = items[BackpackRepo.editableItemIndex(items, instanceId, expectedRawJson)];
       if (!UIIFService.validCategory(item.kind, category)) { throw new Error('物品分类无效'); }
       item.category = category;
@@ -219,7 +224,7 @@ export class BackpackRepo {
     store.beginTransaction();
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id);
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.itemPredicate(id)));
+      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
       const index: number = BackpackRepo.editableItemIndex(items, instanceId, expectedRawJson);
       if (count === undefined) { items.splice(index, 1); }
       else { items[index] = UIIFService.changeCount(items[index], count); }
@@ -247,7 +252,7 @@ export class BackpackRepo {
         new relationalStore.RdbPredicates('cultivate_projects').equalTo('id', projectId));
       try { if (!project.goToFirstRow()) { throw new Error('养成项目已删除'); } }
       finally { project.close(); }
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.itemPredicate(id)));
+      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
       const inventory: Map<number, number> = new Map<number, number>();
       const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory').equalTo('project_id', projectId);
       if (!replace) {
