@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Registros de personagens"
+    },
+    {
+      "name": "roster_count",
+      "value": "Personagens · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Nenhum registro ainda"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Cria um registro offline nos detalhes dos personagens. O cache online será mantido."
+    },
+    {
+      "name": "roster_local",
+      "value": "Cache local"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Registro offline"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Não foi possível ler o registro. Atualize e tente novamente."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Excluir este registro offline?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Não foi possível excluir. Atualize e tente novamente."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Registro excluído"
+    },
+    {
+      "name": "roster_return",
+      "value": "Fechar registro"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Veja os registros sem trocar de personagem. Importe dados do Windows em Configurações → Backup."
+    },
+    {
+      "name": "roster_save",
+      "value": "Salvar personagens em cache"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Falha ao salvar. Sincronize os personagens e verifique o espaço livre."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Registro salvo"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Registros"
+    }
+  ]
+}

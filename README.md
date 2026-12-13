@@ -42,7 +42,7 @@ Windows 可在 DevEco Studio 终端运行 `hvigorw.bat`。输出目录为 `entry
 ## 维护文档
 
 - [Windows 移植核对表](docs/PORT_PARITY.md) 按上游源码、命令和鸿蒙入口列出对应关系及回归范围。
-- [从 Windows 迁移](docs/DATA_AND_INTERCHANGE.md#从-windows-迁移) 可在设置的备份区选择完整的 `Userdata.db`，确认导入国服祈愿、颂愿、成就、养成项目与库存、离线背包和三种周期战绩。
+- [从 Windows 迁移](docs/DATA_AND_INTERCHANGE.md#从-windows-迁移) 可在设置的备份区选择完整的 `Userdata.db`，确认导入国服祈愿、颂愿、成就、养成项目与库存、离线背包、角色快照和三种周期战绩。
 - [工程架构与模块地图](docs/ARCHITECTURE.md) 给出目录、页面入口、状态和持久化归属。
 - [数据与文件交换](docs/DATA_AND_INTERCHANGE.md) 说明档案身份、文件格式、备份恢复及游戏数据更新。
 - [维护者交接](docs/HANDOFF.md) 收录新环境构建步骤、复测方法和后续验证项。

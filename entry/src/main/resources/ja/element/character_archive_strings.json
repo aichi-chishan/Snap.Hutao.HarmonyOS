@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "キャラクター記録"
+    },
+    {
+      "name": "roster_count",
+      "value": "キャラクター数 · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "キャラクター記録がありません"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "キャラクター詳細で開けるオフライン記録を作成します。オンラインのキャッシュは変わりません。"
+    },
+    {
+      "name": "roster_local",
+      "value": "端末キャッシュ"
+    },
+    {
+      "name": "roster_offline",
+      "value": "オフライン記録"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "記録を読み込めません。一覧を更新して再試行してください。"
+    },
+    {
+      "name": "roster_remove",
+      "value": "このオフライン記録を削除しますか？"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "削除できません。一覧を更新して再試行してください。"
+    },
+    {
+      "name": "roster_removed",
+      "value": "キャラクター記録を削除しました"
+    },
+    {
+      "name": "roster_return",
+      "value": "記録を閉じる"
+    },
+    {
+      "name": "roster_safe",
+      "value": "現在のキャラを切り替えずに端末上で閲覧できます。Windows のデータは「設定 → バックアップ」から取り込めます。"
+    },
+    {
+      "name": "roster_save",
+      "value": "キャッシュしたキャラを保存"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "保存できません。キャラ詳細を同期し、空き容量を確認してください。"
+    },
+    {
+      "name": "roster_saved",
+      "value": "キャラクター記録を保存しました"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "記録"
+    }
+  ]
+}

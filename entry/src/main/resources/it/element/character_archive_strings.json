@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Istantanee personaggi"
+    },
+    {
+      "name": "roster_count",
+      "value": "Personaggi · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Nessuna istantanea"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Crea un’istantanea offline per i dettagli dei personaggi. La cache online rimane invariata."
+    },
+    {
+      "name": "roster_local",
+      "value": "Cache locale"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Istantanea offline"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Impossibile leggere l’istantanea. Aggiorna e riprova."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Eliminare questa istantanea offline?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Eliminazione non riuscita. Aggiorna e riprova."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Istantanea eliminata"
+    },
+    {
+      "name": "roster_return",
+      "value": "Chiudi istantanea"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Consulta le istantanee senza cambiare personaggio. Importa i dati Windows in Impostazioni → Backup."
+    },
+    {
+      "name": "roster_save",
+      "value": "Salva personaggi in cache"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Salvataggio non riuscito. Sincronizza i personaggi e verifica lo spazio libero."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Istantanea salvata"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Istantanee"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Figurenschnappschüsse"
+    },
+    {
+      "name": "roster_count",
+      "value": "Figuren · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Noch keine Figurenabbilder"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Erstellt ein Offline-Abbild für die Figurendetails. Der Online-Cache bleibt erhalten."
+    },
+    {
+      "name": "roster_local",
+      "value": "Gerätecache"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Offline-Abbild"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Abbild nicht lesbar. Aktualisiere die Liste und versuche es erneut."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Dieses Offline-Abbild löschen?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Löschen fehlgeschlagen. Aktualisieren und erneut versuchen."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Figurenabbild gelöscht"
+    },
+    {
+      "name": "roster_return",
+      "value": "Abbild schließen"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Sieh dir Abbilder lokal an, ohne die Spielfigur zu wechseln. Windows-Daten unter Einstellungen → Sicherung importieren."
+    },
+    {
+      "name": "roster_save",
+      "value": "Figurencache speichern"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Speichern fehlgeschlagen. Synchronisiere die Figurendetails und prüfe den Speicherplatz."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Figurenabbild gespeichert"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Abbilder"
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { AchievementRepo } from '../data/repo/AchievementRepo';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { WindowsArchiveRepo } from '../data/repo/WindowsArchiveRepo';
 import { WindowsChallengeRepo } from '../data/repo/WindowsChallengeRepo';
+import { CharacterArchiveRepo } from '../data/repo/CharacterArchiveRepo';
 import { WindowsProjectRepo } from '../data/repo/WindowsProjectRepo';
 import { WindowsBackpackRepo } from '../data/repo/WindowsBackpackRepo';
 import { WindowsBackpack } from '../model/WindowsBackpack';
@@ -20,6 +21,12 @@ export class WindowsImportService {
   }
 
   static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
+    if (archive.kind === WindowsArchiveKind.Characters) {
+      const preview: WindowsPreview = new WindowsPreview(archive);
+      preview.characters = await WindowsArchiveRepo.characters(uri, stamp, archive, current);
+      preview.duplicates = archive.count - preview.characters.length;
+      return preview;
+    }
     if (WindowsArchive.isChallenge(archive.kind)) {
       const preview: WindowsPreview = new WindowsPreview(archive);
       preview.periods = await WindowsArchiveRepo.challenge(uri, stamp, archive, current);
@@ -78,6 +85,11 @@ export class WindowsImportService {
       } else if (WindowsArchive.isChallenge(archive.kind)) {
         result.inserted = await WindowsChallengeRepo.insert(archive, preview.periods);
         result.skipped = archive.count - result.inserted;
+      } else if (archive.kind === WindowsArchiveKind.Characters && archive.title === archive.id &&
+        preview.characters.length + preview.duplicates === archive.count) {
+        await CharacterArchiveRepo.create(archive.title, 'windows', preview.characters);
+        result.inserted = preview.characters.length;
+        result.skipped = preview.duplicates;
       } else { throw new WindowsImportError(WindowsImportIssue.Data); }
     } catch (error) {
       if (error instanceof WindowsImportError) { throw error; }
@@ -87,7 +99,8 @@ export class WindowsImportService {
       const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' :
         archive.kind === WindowsArchiveKind.Cultivation ? 'cultivationDataVersion' :
           archive.kind === WindowsArchiveKind.Backpack ? 'backpackDataVersion' :
-            WindowsArchive.isChallenge(archive.kind) ? 'challengeDataVersion' : 'achievementDataVersion';
+            WindowsArchive.isChallenge(archive.kind) ? 'challengeDataVersion' :
+              archive.kind === WindowsArchiveKind.Characters ? 'characterArchiveVersion' : 'achievementDataVersion';
       AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
     }
     return result;

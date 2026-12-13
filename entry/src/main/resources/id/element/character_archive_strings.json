@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Snapshot karakter"
+    },
+    {
+      "name": "roster_count",
+      "value": "Karakter · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Belum ada snapshot karakter"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Buat snapshot luring untuk detail karakter. Cache daring tetap sama."
+    },
+    {
+      "name": "roster_local",
+      "value": "Cache perangkat"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Snapshot luring"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Gagal membaca snapshot. Segarkan dan coba lagi."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Hapus snapshot luring ini?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Gagal menghapus. Segarkan dan coba lagi."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Snapshot karakter dihapus"
+    },
+    {
+      "name": "roster_return",
+      "value": "Tutup snapshot"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Lihat snapshot lokal tanpa mengganti karakter. Impor data Windows di Pengaturan → Cadangan."
+    },
+    {
+      "name": "roster_save",
+      "value": "Simpan cache karakter"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Gagal menyimpan. Sinkronkan detail karakter dan periksa ruang kosong."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Snapshot karakter disimpan"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Snapshot"
+    }
+  ]
+}

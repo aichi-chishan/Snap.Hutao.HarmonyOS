@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Character snapshots"
+    },
+    {
+      "name": "roster_count",
+      "value": "Characters · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "No character snapshots yet"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Create an offline snapshot for Character Details. The live cache will stay unchanged."
+    },
+    {
+      "name": "roster_local",
+      "value": "Device cache"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Offline snapshot"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Could not read the snapshot. Refresh and try again."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Delete this offline snapshot?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Could not delete. Refresh and try again."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Character snapshot deleted"
+    },
+    {
+      "name": "roster_return",
+      "value": "Exit snapshot"
+    },
+    {
+      "name": "roster_safe",
+      "value": "View snapshots locally without switching roles. Import Windows data in Settings → Backup."
+    },
+    {
+      "name": "roster_save",
+      "value": "Save cached characters"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Could not save a full snapshot. Sync character details and check free space."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Character snapshot saved"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Snapshots"
+    }
+  ]
+}

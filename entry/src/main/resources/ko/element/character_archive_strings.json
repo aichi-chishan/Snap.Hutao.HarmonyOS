@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "캐릭터 스냅샷"
+    },
+    {
+      "name": "roster_count",
+      "value": "캐릭터 수 · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "캐릭터 스냅샷 없음"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "캐릭터 상세에서 볼 오프라인 스냅샷을 만듭니다. 온라인 캐시는 유지됩니다."
+    },
+    {
+      "name": "roster_local",
+      "value": "기기 캐시"
+    },
+    {
+      "name": "roster_offline",
+      "value": "오프라인 스냅샷"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "읽을 수 없습니다. 새로 고침 후 다시 시도하세요."
+    },
+    {
+      "name": "roster_remove",
+      "value": "이 오프라인 스냅샷을 삭제할까요?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "삭제 실패. 새로 고침 후 다시 시도하세요."
+    },
+    {
+      "name": "roster_removed",
+      "value": "캐릭터 스냅샷 삭제됨"
+    },
+    {
+      "name": "roster_return",
+      "value": "스냅샷 닫기"
+    },
+    {
+      "name": "roster_safe",
+      "value": "현재 캐릭터를 변경하지 않고 기기에서 확인합니다. 설정 → 백업에서 Windows 데이터를 가져올 수 있습니다."
+    },
+    {
+      "name": "roster_save",
+      "value": "캐시된 캐릭터 저장"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "저장하지 못했습니다. 캐릭터 정보를 동기화하고 여유 공간을 확인하세요."
+    },
+    {
+      "name": "roster_saved",
+      "value": "캐릭터 스냅샷 저장됨"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "스냅샷"
+    }
+  ]
+}

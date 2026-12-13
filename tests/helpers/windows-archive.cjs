@@ -43,6 +43,7 @@ function make() {
     CREATE TABLE cultivate_items(InnerId TEXT PRIMARY KEY,EntryId TEXT,ItemId INTEGER,Count INTEGER,IsFinished INTEGER);
     CREATE TABLE inventory_items(InnerId TEXT PRIMARY KEY,ProjectId TEXT,ItemId INTEGER,Count INTEGER);
     CREATE TABLE spiral_abysses(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,SpiralAbyss TEXT);
+    CREATE TABLE avatar_infos(InnerId TEXT PRIMARY KEY,Uid TEXT,Info2 TEXT,RefreshTime TEXT);
     CREATE TABLE role_combats(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,RoleCombatData TEXT);
     CREATE TABLE hard_challenges(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,HardChallengeData TEXT);
     CREATE TABLE backpack_archives(InnerId TEXT PRIMARY KEY,Name TEXT,IsSelected INTEGER DEFAULT 0);
@@ -63,6 +64,9 @@ function make() {
     CREATE TABLE cultivate_items(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER,item_id INTEGER,
       name TEXT,icon TEXT,count INTEGER,finished INTEGER);
     CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
+    CREATE TABLE character_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,created_at INTEGER NOT NULL,source TEXT);
+    CREATE TABLE character_archive_items(archive_id INTEGER,avatar_id INTEGER,raw_json TEXT,PRIMARY KEY(archive_id,avatar_id),
+      FOREIGN KEY(archive_id) REFERENCES character_archives(id) ON DELETE CASCADE);
     CREATE TABLE challenge_records(kind TEXT,uid TEXT,region TEXT,schedule_id INTEGER,start_time INTEGER,end_time INTEGER,
       raw_json TEXT,record_time INTEGER,total_star INTEGER DEFAULT 0,PRIMARY KEY(kind,uid,region,schedule_id));
     CREATE TABLE backpack_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,uid TEXT,is_selected INTEGER,
@@ -72,7 +76,16 @@ function make() {
     CREATE TABLE achievement_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,ach_id INTEGER,
       current INTEGER,status INTEGER,timestamp INTEGER);`);
   const metadata=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8'));
+  state.liveUid=uid;state.liveCache=new Map();state.requests=0;
   const sdk = {
+    'common/HoyolabEndpoints':{},'data/network/HoyolabClient':{},'data/network/DsSigner':{},
+    'data/network/RiskVerifier':{},'data/network/ApiClient':{ApiClient:{getInstance(){state.requests++;throw Error('offline only');}}},
+    'service/UserService':{UserService:{getInstance:()=>({
+      getCurrentUser:()=>({roles:[{gameUid:uid,region:'cn_gf01'}]}),isSessionTransitionPending:()=>!!state.switching,
+    })}},
+    'data/prefs/PreferencesStore':{PreferencesStore:{
+      getCurrentUid:()=>state.liveUid,getString:(key,fallback)=>state.liveCache.get(key)??fallback,
+    }},
     'service/CharacterService': {},
     'service/BackpackService': {BackpackService: {itemKindLookup:async()=>{
       const kinds=new Map(metadata('weapon_meta.json').map(entry=>[entry.id,'weapon']));
@@ -88,11 +101,19 @@ function make() {
     'service/CalculateService': {},
     'service/OfflineCultivationService': {},
     'service/WikiMetaService': {WikiMetaService: {
+      iconOfAvatar:id=>'UI_AvatarIcon_'+id,cleanText:text=>text,
       getAvatars: async()=>metadata('avatar_meta.json'),
       getWeapons: async()=>metadata('weapon_meta.json'),
       getMaterials: async()=>new Map(Object.entries(metadata('material_meta.json')).map(([id,v])=>[Number(id),v])),
     }},
     'data/db/RelationalStoreHelper': {RelationalStoreHelper:{getStore:()=>({
+      async querySql(sql,values=[]){
+        if(state.onLocalQuery)await state.onLocalQuery(sql);
+        const q=h.db.prepare(sql);q.setReturnArrays(true);
+        const records=q.all(...values);let i=-1;state.sets++;
+        return {goToNextRow:()=>++i<records.length,getLong:c=>Number(records[i][c]),getString:c=>records[i][c],
+          close(){state.setsClosed++;}};
+      },
       async createTransaction(options) {
         assert.equal(options.transactionType,1);h.db.exec('BEGIN IMMEDIATE');h.state.begins++;
         let closed=false;
@@ -110,6 +131,10 @@ function make() {
               close(){state.setsClosed++;} };
           },
           async insert(table,values){return insert(table,values);},
+          async delete(pred){
+            assert.ok(pred.keys.length>0);
+            return h.db.prepare('DELETE FROM '+pred.table+' WHERE '+pred.keys.map(k=>k+'=?').join(' AND ')).run(...pred.values).changes;
+          },
           async batchInsert(table,rows){
             const batch=++h.state.batches;
             for(const row of rows) insert(table,row);
@@ -181,7 +206,8 @@ function make() {
   function load(name) {
     if (sdk[name]) return sdk[name];
     if (cache.has(name)) return cache.get(name);
-    if (!name.includes('Windows') && name!=='service/CultivationService') return h.load(name);
+    if (!name.includes('Windows') && !name.includes('CharacterArchive') &&
+      !['service/CultivationService','service/CharacterService'].includes(name)) return h.load(name);
     if (!outputs.has(name)) {
       const out = ts.transpileModule(read(name), {reportDiagnostics:true,compilerOptions:{
         module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});

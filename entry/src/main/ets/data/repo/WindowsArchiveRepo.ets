@@ -4,6 +4,7 @@ import { UigfBounds } from '../../model/UigfBounds';
 import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsCatalog,
   WindowsField, WindowsImportError, WindowsImportIssue, WindowsPeriod } from '../../model/WindowsArchive';
 import { WindowsChallengeRepo } from './WindowsChallengeRepo';
+import { CharacterArchiveCodec, CharacterArchiveRow } from '../../model/CharacterArchive';
 import { WindowsProject } from '../../model/WindowsProject';
 import { WindowsProjectRepo } from './WindowsProjectRepo';
 import { WindowsBackpack } from '../../model/WindowsBackpack';
@@ -35,6 +36,10 @@ export class WindowsArchiveRepo {
     if (kind === WindowsArchiveKind.Cultivation) { return WindowsArchiveRepo.PROJECTS; }
     if (kind === WindowsArchiveKind.Backpack) { return WindowsArchiveRepo.BACKPACKS; }
     if (WindowsArchive.isChallenge(kind)) { return WindowsChallengeRepo.summaries(kind); }
+    if (kind === WindowsArchiveKind.Characters) {
+      return `SELECT a.InnerId, a.InnerId, a.total, 0 FROM
+        (SELECT Uid AS InnerId, COUNT(*) AS total FROM avatar_infos WHERE Info2 IS NOT NULL AND Info2 <> '' GROUP BY Uid) a`;
+    }
     throw new WindowsImportError(WindowsImportIssue.Data);
   }
 
@@ -51,7 +56,8 @@ export class WindowsArchiveRepo {
         WindowsDatabase.check(current);
         await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Backpack);
       }
-      for (const kind of [WindowsArchiveKind.Abyss, WindowsArchiveKind.Theater, WindowsArchiveKind.HardChallenge]) {
+      for (const kind of [WindowsArchiveKind.Characters, WindowsArchiveKind.Abyss, WindowsArchiveKind.Theater,
+        WindowsArchiveKind.HardChallenge]) {
         WindowsDatabase.check(current);
         await WindowsArchiveRepo.summaries(store, catalog, kind);
       }
@@ -73,7 +79,8 @@ export class WindowsArchiveRepo {
         if (seen.has(archive.id)) { throw new WindowsImportError(WindowsImportIssue.Data); }
         seen.add(archive.id);
         if (archive.count + archive.extra === 0 ||
-          ((kind === WindowsArchiveKind.Wishes || WindowsArchive.isChallenge(kind)) && !RegionUtil.isCnUid(archive.title))) {
+          ((kind === WindowsArchiveKind.Wishes || kind === WindowsArchiveKind.Characters ||
+            WindowsArchive.isChallenge(kind)) && !RegionUtil.isCnUid(archive.title))) {
           catalog.skipped++;
           continue;
         }
@@ -93,11 +100,11 @@ export class WindowsArchiveRepo {
       archive.timezone = WindowsField.timezone(rs.getString(4));
       archive.materials = rs.getLong(5);
     }
-    const isChallenge: boolean = WindowsArchive.isChallenge(kind);
-    if ((!isChallenge && !WindowsField.guid(archive.id)) || (isChallenge && archive.id !== archive.title) ||
+    const byUid: boolean = WindowsArchive.isChallenge(kind) || kind === WindowsArchiveKind.Characters;
+    if ((!byUid && !WindowsField.guid(archive.id)) || (byUid && archive.id !== archive.title) ||
       !Number.isSafeInteger(archive.materials) || archive.materials < 0 ||
       archive.title.length > 128 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(archive.title) ||
-      (!isChallenge && kind !== WindowsArchiveKind.Wishes && archive.title.length === 0) ||
+      (!byUid && kind !== WindowsArchiveKind.Wishes && archive.title.length === 0) ||
       !Number.isSafeInteger(archive.count) || archive.count < 0 ||
       !Number.isSafeInteger(archive.extra) || archive.extra < 0) { throw new WindowsImportError(WindowsImportIssue.Data); }
     return archive;
@@ -110,6 +117,41 @@ export class WindowsArchiveRepo {
       if (!selected.goToNextRow() || !archive.matches(WindowsArchiveRepo.summary(selected, archive.kind)) ||
         selected.goToNextRow()) { throw new WindowsImportError(WindowsImportIssue.Changed); }
     } finally { selected.close(); }
+  }
+
+  static async characters(uri: string, stamp: string, archive: WindowsArchive,
+    current: () => boolean): Promise<CharacterArchiveRow[]> {
+    if (!stamp || archive.kind !== WindowsArchiveKind.Characters || archive.id !== archive.title ||
+      !RegionUtil.isCnUid(archive.title) || archive.count < 1) { throw new WindowsImportError(WindowsImportIssue.Data); }
+    if (archive.count > CharacterArchiveCodec.MAX_ROWS) { throw new WindowsImportError(WindowsImportIssue.TooLarge); }
+    const rows: Map<number, CharacterArchiveRow> = new Map<number, CharacterArchiveRow>();
+    await WindowsDatabase.read(uri, stamp, current, async (store: relationalStore.RdbStore): Promise<void> => {
+      await WindowsArchiveRepo.verifySelection(store, archive);
+      const rs: relationalStore.ResultSet = await store.querySql(
+        `SELECT length(CAST(Info2 AS BLOB)), CASE WHEN length(CAST(Info2 AS BLOB)) <= ? THEN Info2 ELSE '' END
+         FROM avatar_infos WHERE Uid = ? AND Info2 IS NOT NULL AND Info2 <> '' ORDER BY rowid LIMIT ?`,
+        [CharacterArchiveCodec.MAX_ROW_BYTES, archive.title, archive.count + 1]);
+      let total: number = 0;
+      let count: number = 0;
+      try {
+        while (rs.goToNextRow()) {
+          const bytes: number = rs.getLong(0);
+          total += bytes;
+          if (bytes > CharacterArchiveCodec.MAX_ROW_BYTES || total > CharacterArchiveCodec.MAX_BYTES) {
+            throw new WindowsImportError(WindowsImportIssue.TooLarge);
+          }
+          const json: string = rs.getString(1);
+          const item: Record<string, Object> = CharacterArchiveCodec.detail(json, archive.title);
+          const avatarId: number = Number((item['base'] as Record<string, Object>)['id']);
+          const previous: CharacterArchiveRow | undefined = rows.get(avatarId);
+          if (previous !== undefined && previous.json !== json) { throw new WindowsImportError(WindowsImportIssue.Conflict); }
+          rows.set(avatarId, new CharacterArchiveRow(avatarId, json));
+          if (++count % 8 === 0) { await WindowsDatabase.pause(current); }
+        }
+      } finally { rs.close(); }
+      if (count !== archive.count) { throw new WindowsImportError(WindowsImportIssue.Changed); }
+    });
+    return Array.from(rows.values());
   }
 
   static async challenge(uri: string, stamp: string, archive: WindowsArchive,

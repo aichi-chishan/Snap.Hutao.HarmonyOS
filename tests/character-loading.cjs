@@ -113,6 +113,24 @@ function harness() {
   };
 }
 
+test('a selected offline snapshot ignores late detail and session callbacks, including same-UID responses',async()=>{
+  const h=harness();h.activate();
+  const pending=h.model.load(UID_A);
+  assert.equal(h.lists.length,1);
+  const view={archive:{id:5,uid:UID_A,createdAt:100,count:2},
+    items:[h.item(ALPHA),h.item(BETA)],details:new Map([[ALPHA,h.detail(ALPHA,'saved')],[BETA,h.detail(BETA,'second')]])};
+  h.model.openArchive(view);assert.equal(h.model.archiveId,5);assert.equal(h.model.detail.name,'saved');
+  assert.equal(h.lists[0].isCurrent(),false);
+  h.lists[0].resolve([h.item(BETA)]);await pending;assert.equal(h.model.detail.name,'saved');
+  h.transition(true);h.transition(false);h.model.resetRiskAndReload(UID_A);
+  await h.model.loadAllDetails(UID_A);await h.model.select(UID_A,999);await h.model.select(UID_B,BETA);
+  assert.equal(h.model.selectedId,ALPHA);await h.model.select(UID_A,BETA);assert.equal(h.model.detail.name,'second');
+  assert.equal(h.individual.length,0);assert.equal(h.batches.length,0);assert.equal(h.lists.length,1);
+  const next=h.model.load(UID_B);assert.equal(h.model.archiveId,0);assert.equal(h.model.archiveUid,'');
+  assert.equal(h.lists.length,2);h.lists[1].resolve([]);await next;
+  assert.equal(h.model.detail,undefined);h.model.dispose();
+});
+
 test('cached roster and selected detail publish before fetchList; same-UID refresh prioritizes the selected ID', async () => {
   const h = harness();
   const roster = [h.item(ALPHA), h.item(BETA)];

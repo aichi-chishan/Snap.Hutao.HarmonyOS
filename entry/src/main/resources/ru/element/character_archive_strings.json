@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Снимки персонажей"
+    },
+    {
+      "name": "roster_count",
+      "value": "Персонажи · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Снимков пока нет"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Создаёт локальный снимок в разделе персонажей. Онлайн-кеш не меняется."
+    },
+    {
+      "name": "roster_local",
+      "value": "Кеш устройства"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Локальный снимок"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Не удалось прочитать снимок. Обновите список и повторите попытку."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Удалить этот локальный снимок?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Не удалось удалить. Обновите и повторите попытку."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Снимок удалён"
+    },
+    {
+      "name": "roster_return",
+      "value": "Закрыть снимок"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Просматривайте снимки без смены персонажа. Данные Windows можно импортировать в разделе Настройки → Резервная копия."
+    },
+    {
+      "name": "roster_save",
+      "value": "Сохранить кеш персонажей"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Не удалось сохранить. Синхронизируйте данные персонажей и проверьте свободное место."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Снимок сохранён"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Снимки"
+    }
+  ]
+}

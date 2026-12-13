@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "角色快照"
+    },
+    {
+      "name": "roster_count",
+      "value": "角色数 · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "暂无角色快照"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "创建离线角色快照。在「角色属性」中打开，不覆盖在线缓存。"
+    },
+    {
+      "name": "roster_local",
+      "value": "本机缓存"
+    },
+    {
+      "name": "roster_offline",
+      "value": "离线快照"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "无法读取角色快照，请刷新后重试。"
+    },
+    {
+      "name": "roster_remove",
+      "value": "删除这份离线快照？"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "删除失败，请刷新后重试。"
+    },
+    {
+      "name": "roster_removed",
+      "value": "角色快照已删除"
+    },
+    {
+      "name": "roster_return",
+      "value": "退出快照"
+    },
+    {
+      "name": "roster_safe",
+      "value": "快照仅在本机查看，不会切换当前角色。可从「设置 → 备份」导入 Windows 存档。"
+    },
+    {
+      "name": "roster_save",
+      "value": "保存当前角色缓存"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "无法保存完整快照。请先同步角色详情并检查存储空间。"
+    },
+    {
+      "name": "roster_saved",
+      "value": "角色快照已保存"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "快照"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Karakter anlık görüntüleri"
+    },
+    {
+      "name": "roster_count",
+      "value": "Karakterler · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Henüz kayıt yok"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Karakter ayrıntılarında açılan çevrimdışı bir kayıt oluşturur. Çevrimiçi önbellek değişmez."
+    },
+    {
+      "name": "roster_local",
+      "value": "Cihaz önbelleği"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Çevrimdışı kayıt"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Kayıt okunamadı. Yenileyip tekrar deneyin."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Bu çevrimdışı kayıt silinsin mi?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Silinemedi. Yenileyip tekrar deneyin."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Kayıt silindi"
+    },
+    {
+      "name": "roster_return",
+      "value": "Kaydı kapat"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Karakter değiştirmeden yerel kayıtları görüntüleyin. Windows verilerini Ayarlar → Yedekleme bölümünden alın."
+    },
+    {
+      "name": "roster_save",
+      "value": "Karakter önbelleğini kaydet"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Kaydedilemedi. Karakterleri eşitleyip boş alanı kontrol edin."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Kayıt oluşturuldu"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Kayıtlar"
+    }
+  ]
+}

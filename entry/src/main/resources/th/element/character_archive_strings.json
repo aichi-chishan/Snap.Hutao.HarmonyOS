@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "ภาพรวมตัวละครที่บันทึก"
+    },
+    {
+      "name": "roster_count",
+      "value": "จำนวนตัวละคร · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "ยังไม่มีบันทึก"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "สร้างบันทึกออฟไลน์เพื่อเปิดในรายละเอียดตัวละคร แคชออนไลน์จะไม่เปลี่ยน"
+    },
+    {
+      "name": "roster_local",
+      "value": "แคชในเครื่อง"
+    },
+    {
+      "name": "roster_offline",
+      "value": "บันทึกออฟไลน์"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "อ่านบันทึกไม่ได้ โปรดรีเฟรชแล้วลองอีกครั้ง"
+    },
+    {
+      "name": "roster_remove",
+      "value": "ลบบันทึกออฟไลน์นี้หรือไม่"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "ลบไม่ได้ โปรดรีเฟรชแล้วลองอีกครั้ง"
+    },
+    {
+      "name": "roster_removed",
+      "value": "ลบบันทึกแล้ว"
+    },
+    {
+      "name": "roster_return",
+      "value": "ปิดบันทึก"
+    },
+    {
+      "name": "roster_safe",
+      "value": "ดูบันทึกในเครื่องโดยไม่เปลี่ยนตัวละคร นำเข้าข้อมูล Windows ที่การตั้งค่า → สำรองข้อมูล"
+    },
+    {
+      "name": "roster_save",
+      "value": "บันทึกตัวละครในแคช"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "บันทึกไม่ได้ โปรดซิงค์ข้อมูลตัวละครและตรวจสอบพื้นที่ว่าง"
+    },
+    {
+      "name": "roster_saved",
+      "value": "บันทึกแล้ว"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "บันทึก"
+    }
+  ]
+}

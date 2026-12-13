@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Instantanés de personnages"
+    },
+    {
+      "name": "roster_count",
+      "value": "Personnages · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Aucun instantané pour le moment"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Crée un instantané hors ligne pour les détails des personnages. Le cache en ligne est préservé."
+    },
+    {
+      "name": "roster_local",
+      "value": "Cache local"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Instantané hors ligne"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Instantané illisible. Actualisez puis réessayez."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Supprimer cet instantané hors ligne ?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Échec de la suppression. Actualisez puis réessayez."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Instantané supprimé"
+    },
+    {
+      "name": "roster_return",
+      "value": "Fermer l’instantané"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Consultez les instantanés sans changer de personnage. Importez les données Windows dans Paramètres → Sauvegarde."
+    },
+    {
+      "name": "roster_save",
+      "value": "Enregistrer les personnages en cache"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Échec de l’enregistrement. Synchronisez les personnages et vérifiez l’espace disponible."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Instantané enregistré"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Instantanés"
+    }
+  ]
+}

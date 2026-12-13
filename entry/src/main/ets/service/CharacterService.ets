@@ -59,39 +59,40 @@ export class CharacterService {
     return CharacterService.instance;
   }
 
-  /** 持久缓存按游戏 UID 隔离；保留原始响应以通过同一解析器重建嵌套模型。 */
+  /** 持久缓存按 UID 隔离。单条历史数据损坏时，其他角色仍可离线查看。 */
   getCachedList(uid: string): CharacterListItem[] {
-    try {
-      const raw: Object[] = this.readCached(uid, false);
-      const items: CharacterListItem[] = [];
-      for (const item of raw) {
+    const items: Map<number, CharacterListItem> = new Map<number, CharacterListItem>();
+    for (const item of this.readCached(uid, false)) {
+      try {
         const parsed: CharacterListItem = this.parseListItem(item);
-        if (!Number.isSafeInteger(parsed.id) || parsed.id <= 0) {
-          return [];
-        }
-        items.push(parsed);
-      }
-      return items;
-    } catch (e) {
-      return [];
+        if (Number.isSafeInteger(parsed.id) && parsed.id > 0) { items.set(parsed.id, parsed); }
+      } catch (_) { continue; }
     }
+    return Array.from(items.values());
   }
 
   getCachedDetails(uid: string): CharacterDetail[] {
-    try {
-      const raw: Object[] = this.readCached(uid, true);
-      const items: CharacterDetail[] = [];
-      for (const item of raw) {
+    const items: Map<number, CharacterDetail> = new Map<number, CharacterDetail>();
+    for (const item of this.readCached(uid, true)) {
+      try {
         const parsed: CharacterDetail = this.parseDetail(item);
-        if (!Number.isSafeInteger(parsed.id) || parsed.id <= 0) {
-          return [];
-        }
-        items.push(parsed);
-      }
-      return items;
-    } catch (e) {
-      return [];
+        if (Number.isSafeInteger(parsed.id) && parsed.id > 0) { items.set(parsed.id, parsed); }
+      } catch (_) { continue; }
     }
+    return Array.from(items.values());
+  }
+
+  /** Only an explicit save action may take a copy of the current local cache. It never calls a game API. */
+  currentDetailsForArchive(uid: string): Object[] {
+    const service: UserService = UserService.getInstance();
+    const user: User | undefined = service.getCurrentUser();
+    const region: string = RegionUtil.regionOfUid(uid);
+    if (user === undefined || user.isOversea || service.isSessionTransitionPending() || !RegionUtil.isCnUid(uid) ||
+      uid !== PreferencesStore.getCurrentUid() ||
+      !user.roles.some((role: UserGameRole): boolean => role.gameUid === uid && role.region === region)) {
+      throw new Error('角色归属已变化');
+    }
+    return this.readCached(uid, true);
   }
 
   private readCached(uid: string, detail: boolean): Object[] {
@@ -105,12 +106,7 @@ export class CharacterService {
         return [];
       }
       const items: Object[] = parsed as Object[];
-      for (const item of items) {
-        if (item === null || typeof item !== 'object' || Array.isArray(item)) {
-          return [];
-        }
-      }
-      return items;
+      return items.filter((item: Object): boolean => item !== null && typeof item === 'object' && !Array.isArray(item));
     } catch (e) {
       return [];
     }
@@ -348,7 +344,7 @@ export class CharacterService {
     return resp;
   }
 
-  private parseListItem(obj: Object): CharacterListItem {
+  parseListItem(obj: Object): CharacterListItem {
     const item = obj as Record<string, Object>;
     const c: CharacterListItem = new CharacterListItem();
     c.id = CharacterService.num(item['id']);
@@ -401,7 +397,7 @@ export class CharacterService {
     return v;
   }
 
-  private parseDetail(obj: Object): CharacterDetail {
+  parseDetail(obj: Object): CharacterDetail {
     const item = obj as Record<string, Object>;
     const d: CharacterDetail = new CharacterDetail();
     // -1 表示接口未提供突破阶段；等级处于突破边界时不能靠等级推断。

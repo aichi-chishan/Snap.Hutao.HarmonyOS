@@ -4,6 +4,7 @@
  * 缓存先显示；远端列表及每个详情批次逐步发布，整轮仅合并写入一次详情缓存。
  */
 import { CharacterService } from '../service/CharacterService';
+import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { UserService } from '../service/UserService';
 import { BaseProperty, CharacterListItem, CharacterDetail, Constellation, DetailedWeapon } from '../model/CharacterData';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoreSettings, CharacterScoreOption } from '../model/BackpackScore';
@@ -37,6 +38,9 @@ export class AddPlanResult {
 
 @Observed
 export class CharacterViewModel {
+  archiveId: number = 0;
+  archiveUid: string = '';
+  archivedAt: number = 0;
   items: CharacterListItem[] = [];
   /** 本轮已可用的详情，角色点击优先本地切换。 */
   detailMap: Map<number, CharacterDetail> = new Map();
@@ -64,7 +68,7 @@ export class CharacterViewModel {
     if (this.stopSessionWatch === undefined) {
       const users: UserService = UserService.getInstance();
       this.stopSessionWatch = users.addSessionRevisionListener((): void => {
-        if (this.active && !users.isSessionTransitionPending()) { this.load(this.currentUid); }
+        if (this.active && !this.archiveId && !users.isSessionTransitionPending()) { this.load(this.currentUid); }
       });
     }
   }
@@ -94,8 +98,32 @@ export class CharacterViewModel {
   riskChallenge: string = '';
   riskPath: string = '';
 
+  openArchive(view: CharacterArchiveView): void {
+    if (!this.active || !view.items.length || view.items.length !== view.archive.count ||
+      view.items.some((item: CharacterListItem): boolean => !view.details.has(item.id))) { return; }
+    this.requestRevision++;
+    this.selectionRevision++;
+    this.archiveId = view.archive.id;
+    this.archiveUid = view.archive.uid;
+    this.archivedAt = view.archive.createdAt;
+    this.currentUid = '';
+    this.needRiskVerify = false;
+    this.items = view.items;
+    this.detailMap = view.details;
+    this.message = '';
+    this.loading = false;
+    this.detailLoading = false;
+    this.loadingDetail = false;
+    this.loaded = true;
+    this.chooseSelection(0);
+    this.notify();
+  }
+
   async load(uid: string): Promise<void> {
     if (!this.active) { return; }
+    this.archiveId = 0;
+    this.archiveUid = '';
+    this.archivedAt = 0;
     const preferred: number = uid === this.currentUid ? this.selectedId : 0;
     const revision: number = ++this.requestRevision;
     this.selectionRevision++;
@@ -139,7 +167,7 @@ export class CharacterViewModel {
 
   /** 选中角色放在第一批；每批成功即可显示，失败保留已到达的数据与错误提示。 */
   async loadAllDetails(uid: string): Promise<void> {
-    if (!this.active || uid !== this.currentUid || this.items.length === 0) { return; }
+    if (!this.active || this.archiveId > 0 || uid !== this.currentUid || this.items.length === 0) { return; }
     const revision: number = this.requestRevision;
     const session: number = UserService.getInstance().sessionRevision();
     const isCurrent: () => boolean = (): boolean => this.owns(revision, uid, session);
@@ -170,6 +198,13 @@ export class CharacterViewModel {
 
   /** 缓存点击同步可用；全量刷新已覆盖的角色不重复发单角色请求。 */
   async select(uid: string, id: number): Promise<void> {
+    if (this.archiveId > 0) {
+      if (!this.active || uid !== this.archiveUid || !this.detailMap.has(id)) { return; }
+      this.selectedId = id;
+      this.syncCurrentDetail();
+      this.notify();
+      return;
+    }
     if (!this.active || uid !== this.currentUid) { return; }
     const revision: number = this.requestRevision;
     const selection: number = ++this.selectionRevision;
@@ -340,6 +375,7 @@ export class CharacterViewModel {
 
   /** 极验完成后由 UI 调用：清除标记并重新加载 */
   resetRiskAndReload(uid: string): void {
+    if (this.archiveId > 0) { return; }
     this.needRiskVerify = false;
     this.load(uid).then(() => {
     });

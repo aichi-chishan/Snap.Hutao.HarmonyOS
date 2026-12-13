@@ -7,6 +7,8 @@ import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterViewModel';
+import { CharacterArchivePanel } from '../components/CharacterArchivePanel';
+import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
 import { CharacterListItem, CharacterDetail, Reliquary, RelicProperty, BaseProperty, Constellation } from '../model/CharacterData';
 import { ReliquaryScore } from '../common/ReliquaryScore';
@@ -47,6 +49,7 @@ export struct CharacterPage {
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
   @State vm: CharacterViewModel = new CharacterViewModel();
+  @State private showArchives: boolean = false;
   @State isWide: boolean = false;
   @State contentWidth: number = 0;
   @State showGrid: boolean = false;
@@ -75,6 +78,7 @@ export struct CharacterPage {
   private metadataSequence: number = 0;
 
   accountChanged(): void {
+    this.showArchives = false;
     this.showScoreSheet = false;
     this.showPlanSheet = false; this.draftVm.cancel(); this.planSelectedIds = [];
     this.selectingForPlan = false; this.showMobileDetail = false; this.selectedId = 0; this.currentDetail = undefined;
@@ -83,6 +87,7 @@ export struct CharacterPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.showArchives = false;
     this.vm.dispose();
     this.metadataSequence++;
     this.showScoreSheet = false;
@@ -119,7 +124,7 @@ export struct CharacterPage {
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   onPageShow(): void {
     if (this.currentDetail !== undefined) { this.vm.loadScoreOptions(this.currentDetail.id); }
-    if (RiskUiHelper.hasPendingChallenge()) {
+    if (!this.vm.archiveId && RiskUiHelper.hasPendingChallenge()) {
       // 用户刚完成验证：重放重载
       this.vm.resetRiskAndReload(this.currentUid);
     }
@@ -132,7 +137,7 @@ export struct CharacterPage {
     if (visible.length === 0) { this.selectedId = 0; this.currentDetail = undefined; return; }
     const selectionVisible: boolean = visible.some((item: CharacterListItem): boolean => item.id === this.vm.selectedId);
     if ((this.selectedId === 0 || !selectionVisible) && this.vm.selectedId !== visible[0].id) {
-      this.vm.select(this.currentUid, visible[0].id);
+      this.vm.select(this.vm.archiveUid || this.currentUid, visible[0].id);
       return;
     }
     this.syncDetail();
@@ -154,11 +159,12 @@ export struct CharacterPage {
     Logger.info(TAG, `selectCharacter id=${id}`);
     this.showScoreSheet = false;
     this.selectedId = id;
-    const uid: string = this.currentUid;
+    const uid: string = this.vm.archiveUid || this.currentUid;
+    const archive: number = this.vm.archiveId;
     if (this.isWide) { this.detailScroller.scrollEdge(Edge.Top); }
     this.vm.select(uid, id).then(() => {
       Logger.info(TAG, `selectCharacter done id=${id} pageSel=${this.selectedId} vmSel=${this.vm.selectedId}`);
-      if (!this.attached || this.currentUid !== uid || this.selectedId !== id) {
+      if (!this.attached || (this.vm.archiveUid || this.currentUid) !== uid || this.vm.archiveId !== archive || this.selectedId !== id) {
         return;
       }
       this.syncDetail();
@@ -169,6 +175,27 @@ export struct CharacterPage {
 
   reload(): void {
     this.vm.load(this.currentUid).catch(() => { Logger.warn(TAG, 'character refresh interrupted'); });
+  }
+
+  private openArchive(view: CharacterArchiveView): void {
+    if (!this.attached || !this.showArchives) { return; }
+    this.showArchives = false;
+    this.showScoreSheet = false;
+    this.showPlanSheet = false;
+    this.draftVm.cancel();
+    this.planSelectedIds = [];
+    this.selectingForPlan = false;
+    this.showMobileDetail = false;
+    this.currentDetail = undefined;
+    this.selectedId = 0;
+    this.vm.openArchive(view);
+    this.charTokens = [];
+  }
+
+  private canSaveArchive(): boolean {
+    return this.attached && this.isLoggedIn && !this.vm.archiveId && this.currentUid.length > 0 &&
+      !this.vm.loading && !this.vm.detailLoading && !this.vm.loadingDetail && this.vm.items.length > 0 &&
+      this.vm.items.every((entry: CharacterListItem): boolean => this.vm.detailMap.has(entry.id));
   }
 
   private filteredItems(): CharacterListItem[] {
@@ -385,14 +412,14 @@ export struct CharacterPage {
       if (!this.isWide) {
         MenuItem({ content: '导出文本到剪贴板', builder: (): void => { this.exportMenu(); } })
       }
-      if (this.contentWidth < 1200) {
+      if (this.contentWidth < 1200 && !this.vm.archiveId) {
         MenuItem({ content: '养成计算', builder: (): void => { this.cultivationMenu(); } })
         MenuItem({ content: '同步角色信息' }).enabled(!this.vm.loading).onClick(() => this.reload())
       }
       // 触屏上同样可对选中角色执行列表右键菜单里的单项操作。
-      MenuItem({ content: '添加角色到养成计划' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: '添加角色到养成计划' }).enabled(!this.vm.archiveId && this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentToPlan())
-      MenuItem({ content: '添加武器到养成计划' }).enabled(this.selectedId !== 0 && !this.draftVm.busy)
+      MenuItem({ content: '添加武器到养成计划' }).enabled(!this.vm.archiveId && this.selectedId !== 0 && !this.draftVm.busy)
         .onClick(() => this.addCurrentToPlan(true))
       MenuItem({ content: '米游社攻略' }).enabled(this.currentDetail !== undefined).onClick(() => this.openStrategy('mys'))
       MenuItem({ content: 'B站攻略' }).enabled(this.currentDetail !== undefined).onClick(() => this.openStrategy('bili'))
@@ -400,7 +427,31 @@ export struct CharacterPage {
   }
 
   @Builder
+  archivesSheet() {
+    CharacterArchivePanel({
+      liveUid: this.isLoggedIn && !this.vm.archiveId ? this.currentUid : '',
+      canSave: this.canSaveArchive(),
+      currentIds: (): number[] => this.canSaveArchive() ? this.vm.items.map((item: CharacterListItem): number => item.id) : [],
+      onOpen: (view: CharacterArchiveView): void => this.openArchive(view),
+      onDeleted: (id: number): void => {
+        if (this.attached && this.vm.archiveId === id) { this.accountChanged(); }
+      }
+    })
+  }
+
+  @Builder
   toolbarTrailing() {
+    Button($r('app.string.roster_snapshots'), { type: ButtonType.Normal })
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+      .constraintSize({ minHeight: 36, maxWidth: this.isWide ? 130 : 82 })
+      .accessibilityText($r('app.string.roster_archives'))
+      .onClick((): void => { this.showArchives = true; })
+      .bindSheet($$this.showArchives, this.archivesSheet(), {
+        title: { title: $r('app.string.roster_archives') }, height: '85%', showClose: true, dragBar: true,
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+        backgroundColor: $r('app.color.sheet_material_tint')
+      })
     if (this.isWide) {
       Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
         Row({ space: 5 }) {
@@ -408,10 +459,10 @@ export struct CharacterPage {
           Text('导出文本到剪贴板').fontSize(13).fontColor($r('app.color.text_primary'))
         }
       }.height(36).padding({ left: 8, right: 8 }).borderRadius(6).backgroundColor(Color.Transparent)
-        .enabled(this.isLoggedIn).hoverEffect(HoverEffect.Highlight)
+        .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
         .bindMenu((): void => { this.exportMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     }
-    if (this.contentWidth >= 1200) {
+    if (this.contentWidth >= 1200 && !this.vm.archiveId) {
       Button('养成计算', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(36).borderRadius(6).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
         .enabled(this.isLoggedIn).hoverEffect(HoverEffect.Highlight)
@@ -423,7 +474,7 @@ export struct CharacterPage {
     Button('···', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
       .width(40).height(36).padding(0).borderRadius(6).fontSize(22).fontWeight(FontWeight.Bold)
       .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText('更多角色操作')
-      .enabled(this.isLoggedIn).hoverEffect(HoverEffect.Highlight)
+      .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
       .bindMenu((): void => { this.moreMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
       .bindSheet($$this.showScoreSheet, this.scoreEditorSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         height: '80%', showClose: true, blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel), backgroundColor: $r('app.color.sheet_material_tint') })
@@ -434,7 +485,19 @@ export struct CharacterPage {
     Column({ space: 4 }) {
       PageToolbar({ embedMode: this.embedMode || (!this.isWide && this.showMobileDetail),
         leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarTrailing() })
-      if (!this.isWide && this.isLoggedIn) {
+      if (this.vm.archiveId > 0) {
+        Row({ space: 8 }) {
+          Column({ space: 2 }) {
+            Text($r('app.string.roster_offline')).fontSize(13).fontColor($r('app.color.app_primary_text'))
+            Text(`UID ${this.vm.archiveUid} · ${new Date(this.vm.archivedAt).toLocaleString()}`)
+              .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
+          }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+          Button($r('app.string.roster_return'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .constraintSize({ minHeight: 44 }).onClick((): void => this.accountChanged())
+        }.width('100%').padding({ left: 8, right: 8 })
+      }
+      if (!this.isWide && (this.isLoggedIn || this.vm.archiveId > 0)) {
         Row({ space: 8 }) {
           if (this.showMobileDetail) {
             this.scoreSelect()
@@ -484,7 +547,7 @@ export struct CharacterPage {
       MenuItem({ content: '添加角色到养成计划' }).onClick(() => this.openCharacterDraft([item]))
       MenuItem({ content: '添加武器到养成计划' }).onClick(() => this.openCharacterDraft([item], true))
       MenuItem({ content: '添加角色与武器到养成计划' }).onClick(() => this.addCurrentWithWeapon(item))
-    }.enabled(!this.draftVm.busy)
+    }.enabled(!this.vm.archiveId && !this.draftVm.busy)
   }
 
   @Builder
@@ -852,7 +915,7 @@ export struct CharacterPage {
   }
 
   private openCharacterDraft(items: CharacterListItem[], weaponOnly: boolean = false): void {
-    if (this.draftVm.busy || items.length === 0) { return; }
+    if (this.vm.archiveId || this.draftVm.busy || items.length === 0) { return; }
     this.showPlanSheet = true;
     this.draftVm.characters(this.currentUid, items.slice(), weaponOnly).then(() => {});
   }
@@ -860,13 +923,13 @@ export struct CharacterPage {
   private addCurrentWithWeapon(character?: CharacterListItem): void {
     const target: CharacterListItem | undefined = character ??
       this.vm.items.find((item: CharacterListItem): boolean => item.id === this.selectedId);
-    if (target === undefined || this.draftVm.busy) { return; }
+    if (this.vm.archiveId || target === undefined || this.draftVm.busy) { return; }
     this.showPlanSheet = true;
     this.draftVm.characterAndWeapon(this.currentUid, target).then(() => {});
   }
 
   private openBatchCharacterDraft(items: CharacterListItem[]): void {
-    if (this.draftVm.busy || items.length === 0) { return; }
+    if (this.vm.archiveId || this.draftVm.busy || items.length === 0) { return; }
     this.showPlanSheet = true;
     this.draftVm.batchCharacters(this.currentUid, items.slice()).then(() => {});
   }
@@ -1105,7 +1168,7 @@ export struct CharacterPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 0 }) {
         this.header()
-        if (!this.isLoggedIn) {
+        if (!this.isLoggedIn && !this.vm.archiveId) {
           this.loginGuide()
         } else {
           if (this.vm.loading || this.vm.message.length > 0) {

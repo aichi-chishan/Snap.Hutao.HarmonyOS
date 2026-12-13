@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Bản lưu nhân vật"
+    },
+    {
+      "name": "roster_count",
+      "value": "Số nhân vật · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Chưa có bản lưu nhân vật"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Tạo bản lưu ngoại tuyến để mở trong chi tiết nhân vật. Giữ nguyên bộ nhớ đệm trực tuyến."
+    },
+    {
+      "name": "roster_local",
+      "value": "Bộ nhớ đệm"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Bản lưu ngoại tuyến"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "Không thể đọc bản lưu. Hãy làm mới rồi thử lại."
+    },
+    {
+      "name": "roster_remove",
+      "value": "Xóa bản lưu ngoại tuyến này?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "Không thể xóa. Hãy làm mới rồi thử lại."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Đã xóa bản lưu"
+    },
+    {
+      "name": "roster_return",
+      "value": "Đóng bản lưu"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Xem bản lưu mà không đổi nhân vật. Nhập dữ liệu Windows ở Cài đặt → Sao lưu."
+    },
+    {
+      "name": "roster_save",
+      "value": "Lưu nhân vật trong bộ nhớ đệm"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "Không thể lưu. Hãy đồng bộ nhân vật và kiểm tra dung lượng."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Đã lưu nhân vật"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Bản lưu"
+    }
+  ]
+}

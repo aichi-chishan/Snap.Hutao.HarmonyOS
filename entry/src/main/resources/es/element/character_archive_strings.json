@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "roster_archives",
+      "value": "Capturas de personajes"
+    },
+    {
+      "name": "roster_count",
+      "value": "Personajes · %d"
+    },
+    {
+      "name": "roster_empty",
+      "value": "Aún no hay capturas"
+    },
+    {
+      "name": "roster_import_hint",
+      "value": "Crea una captura sin conexión para los detalles de personajes. La caché en línea se mantiene."
+    },
+    {
+      "name": "roster_local",
+      "value": "Caché local"
+    },
+    {
+      "name": "roster_offline",
+      "value": "Captura sin conexión"
+    },
+    {
+      "name": "roster_read_failed",
+      "value": "No se pudo leer la captura. Actualiza e inténtalo de nuevo."
+    },
+    {
+      "name": "roster_remove",
+      "value": "¿Eliminar esta captura sin conexión?"
+    },
+    {
+      "name": "roster_remove_failed",
+      "value": "No se pudo eliminar. Actualiza e inténtalo de nuevo."
+    },
+    {
+      "name": "roster_removed",
+      "value": "Captura eliminada"
+    },
+    {
+      "name": "roster_return",
+      "value": "Salir de la captura"
+    },
+    {
+      "name": "roster_safe",
+      "value": "Consulta las capturas sin cambiar de personaje. Importa datos de Windows en Ajustes → Copia de seguridad."
+    },
+    {
+      "name": "roster_save",
+      "value": "Guardar personajes en caché"
+    },
+    {
+      "name": "roster_save_failed",
+      "value": "No se pudo guardar. Sincroniza los personajes y comprueba el espacio libre."
+    },
+    {
+      "name": "roster_saved",
+      "value": "Captura guardada"
+    },
+    {
+      "name": "roster_snapshots",
+      "value": "Capturas"
+    }
+  ]
+}
