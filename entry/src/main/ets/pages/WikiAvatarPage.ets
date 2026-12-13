@@ -19,6 +19,7 @@ import { CultivationRepo, CultivateProject } from '../data/repo/CultivationRepo'
 import { fileUri } from '@kit.CoreFileKit';
 import { BundledIconCache } from '../data/local/BundledIconCache';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
+import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -180,6 +181,8 @@ export struct WikiAvatarPage {
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onFindRequested') findRequest: number = 0;
+  private readonly findFocus: SearchFocus = new SearchFocus();
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   /** Metadata and route ownership belong to this mounted page only. */
@@ -257,6 +260,7 @@ export struct WikiAvatarPage {
   }
 
   aboutToDisappear(): void {
+    this.findFocus.cancel();
     this.active = false;
     this.loadSequence++;
     this.calcSeq++;
@@ -591,6 +595,41 @@ export struct WikiAvatarPage {
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
   }
 
+  private onFindRequested(): void {
+    if (!this.active || this.loading || this.showPlanSheet || this.filterTokens.length >= WikiAvatarFilter.LIMIT) { return; }
+    if (!this.isWide && this.showDetail) { this.onBackPress(); }
+    this.findFocus.request((): void => {
+      if (!this.active || this.loading || this.showPlanSheet || (!this.isWide && this.showDetail) ||
+        this.filterTokens.length >= WikiAvatarFilter.LIMIT) { return; }
+      try {
+        this.getUIContext().getFocusController().requestFocus('wiki-avatar-search');
+        this.showSuggestions();
+      } catch (_) { /* The input can disappear during a window transition. */ }
+    });
+  }
+
+  private onWikiKey(event: KeyEvent): void {
+    if (!this.active || this.loading || this.showPlanSheet) { return; }
+    if (!this.embedMode && DesktopNavigation.isFind(event)) {
+      event.stopPropagation();
+      this.onFindRequested();
+      return;
+    }
+    if (!DesktopNavigation.isEscape(event)) { return; }
+    this.findFocus.cancel();
+    if (this.showFilters) {
+      event.stopPropagation();
+      this.showFilters = false;
+      return;
+    }
+    if (this.keyword.length > 0) {
+      event.stopPropagation();
+      this.keyword = '';
+      return;
+    }
+    if (this.onBackPress()) { event.stopPropagation(); }
+  }
+
   onBackPress(): boolean {
     if (this.showFilters) { this.showFilters = false; return true; }
     if (this.isWide || !this.showDetail) { return false; }
@@ -819,6 +858,7 @@ export struct WikiAvatarPage {
     .height('100%')
     .backgroundColor(Color.Transparent)
     .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
+    .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
     // 养成计划选择半窗（多项目时让用户选目标计划；$$ 双向同步下滑关闭）
     .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
       title: { title: $r('app.string.ui_add_to_plan') },
@@ -875,6 +915,7 @@ export struct WikiAvatarPage {
       }
       Row({ space: 2 }) {
         TextInput({ text: this.keyword, placeholder: $r('app.string.ui_wi_ki_avatar_auto_suggest_box_place_holder') })
+          .id('wiki-avatar-search')
           .fontSize(13).height(40).layoutWeight(1).enterKeyType(EnterKeyType.Search)
           .enabled(!this.loading && this.filterTokens.length < WikiAvatarFilter.LIMIT)
           .onFocus((): void => { this.showSuggestions(); })

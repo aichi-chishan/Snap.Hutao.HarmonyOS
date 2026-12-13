@@ -38,8 +38,34 @@ export class DesktopNavigation {
     return DesktopNavigation.matches(event, KeyCode.KEYCODE_ESCAPE, false);
   }
 
+  static isFind(event: KeyEvent): boolean {
+    return DesktopNavigation.matches(event, KeyCode.KEYCODE_F, true);
+  }
+
   static isRefresh(event: KeyEvent): boolean {
     return DesktopNavigation.matches(event, KeyCode.KEYCODE_F5, false) ||
       DesktopNavigation.matches(event, KeyCode.KEYCODE_R, true);
+  }
+}
+
+/** Focus after the narrow detail view has returned to its list. Cancel on detach or a newer request. */
+export class SearchFocus {
+  private timer: number = -1;
+  private generation: number = 0;
+
+  cancel(): void {
+    if (this.timer >= 0) { clearTimeout(this.timer); }
+    this.timer = -1;
+    this.generation++;
+  }
+
+  request(activate: () => void): void {
+    this.cancel();
+    const generation: number = this.generation;
+    this.timer = setTimeout((): void => {
+      if (this.generation !== generation) { return; }
+      this.timer = -1;
+      activate();
+    }, 0);
   }
 }

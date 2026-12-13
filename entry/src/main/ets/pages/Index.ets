@@ -78,6 +78,7 @@ class DashCardSpec {
     /** 主页仪表盘数据容器 */
     @State homeVm: HomeViewModel = new HomeViewModel();
     @State private homeRouteVisible: boolean = true;
+    @State private wikiFindRequests: number[] = [0, 0, 0];
     @StorageProp('helpLocaleVersion') @Watch('onAnnouncementLanguageChanged') languageVersion: number = 0;
     @State private requestedArchiveUid: string = '';
     @State private launchNoteUid: string = '';
@@ -571,6 +572,13 @@ class DashCardSpec {
   private onPaneKey(event: KeyEvent, inContent: boolean): void {
     if (!this.isWide) { return; }
     if (inContent && this.currentIndex === 0) { this.onHomeKey(event); }
+    if (this.homeRouteVisible && this.currentIndex >= 9 && this.currentIndex <= 11 && DesktopNavigation.isFind(event)) {
+      const changes: number[] = this.wikiFindRequests.slice();
+      changes[this.currentIndex - 9]++;
+      this.wikiFindRequests = changes;
+      event.stopPropagation();
+      return;
+    }
     if (!DesktopNavigation.isPaneChange(event) || (this.currentIndex === 0 && this.showHomeCodes)) { return; }
     const target: string = inContent ? DesktopNavigation.id(this.currentIndex) : DesktopNavigation.CONTENT;
     try {
@@ -979,15 +987,15 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 9) {
         PageContainer() {
-          WikiAvatarPage({ embedMode: true })
+          WikiAvatarPage({ embedMode: true, findRequest: this.wikiFindRequests[0] })
           }
       } else if (this.currentIndex === 10) {
         PageContainer() {
-          WikiWeaponPage({ embedMode: true })
+          WikiWeaponPage({ embedMode: true, findRequest: this.wikiFindRequests[1] })
           }
       } else if (this.currentIndex === 11) {
         PageContainer() {
-          WikiMonsterPage({ embedMode: true })
+          WikiMonsterPage({ embedMode: true, findRequest: this.wikiFindRequests[2] })
           }
       } else if (this.currentIndex === 12) {
         PageContainer() {

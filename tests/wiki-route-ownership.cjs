@@ -33,7 +33,14 @@ function harness(kind) {
     qualityName:quality=>({4:'四星',5:'五星'}[quality]||''),elementName:value=>value,weaponTypeName:()=> '单手剑',
     BODY_TYPES:['少年','少女'],associationName:value=>['','蒙德','璃月'][value]};
   const readItems=()=>{state.itemsReads++;return state.itemsGates.length?state.itemsGates.shift().promise:state.items;};
+  const commands=ts.transpileModule(fs.readFileSync('entry/src/main/ets/common/DesktopNavigation.ets','utf8'),
+    {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  const navigation={},timers=new Map();let serial=0;
+  vm.runInNewContext(commands.outputText,{exports:navigation,KeyType:{Down:0},
+    require:()=>({KeyCode:{KEYCODE_F:2022,KEYCODE_ESCAPE:2070}}),
+    setTimeout:callback=>{timers.set(++serial,callback);return serial;},clearTimeout:id=>timers.delete(id)});
   const mocks={
+    '../common/DesktopNavigation':navigation,
     '../model/WikiNameSearch':loadPure('entry/src/main/ets/model/WikiNameSearch.ets'),
     '../model/CharacterData':{CharacterDetail:class {}},
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
@@ -61,7 +68,7 @@ function harness(kind) {
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
   page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
   if(kind==='Avatar'){page.calcAvatarBase=()=>{};}
-  return{page,state,ids,source};
+  return{page,state,ids,source,timers};
 }
 (async()=>{
   await test('shared catalog tiles and rows release old image requests and invoke the rebound selection only',()=>{
@@ -311,6 +318,40 @@ function harness(kind) {
     assert.equal(links[2],'https://www.hoyolab.com/guidelist?game_id=2&guide_id=188');
     page.aboutToDisappear();await page.openStrategy('mys');assert.equal(links.length,3);
   });
+  for(const kind of ['Avatar','Weapon','Monster']) {
+    await test(kind+': find waits for the input, ignores sheets and releases pending focus on detach',async()=>{
+      const {page,source,timers,ids}=harness(kind),focus=[];
+      page.getUIContext=()=>({getFocusController:()=>({requestFocus:key=>focus.push(key)})});
+      const evt=(code,ctrl=false)=>({type:0,keyCode:code,metaKey:0,getModifierKeyState:keys=>ctrl&&keys[0]==='Ctrl',
+        stopPropagation(){this.stopped=true;}});
+      page.aboutToAppear();await flush();assert.equal(page.showDetail,true);
+      const find=evt(2022,true);page.onWikiKey(find);
+      assert.equal(find.stopped,true);assert.equal(page.showDetail,false);assert.equal(focus.length,0);
+      const obsolete=[...timers.values()][0];page.onWikiKey(evt(2022,true));obsolete();
+      assert.equal(focus.length,0);assert.equal(timers.size,1);
+      const current=[...timers.values()][0];timers.clear();current();
+      assert.deepEqual(focus,['wiki-'+kind.toLowerCase()+'-search']);assert.ok(source.includes(".id('"+focus[0]+"')"));
+      assert.equal(page.selectedId,ids[1]);
+      if(kind==='Avatar'){
+        page.editFilterText('五星');const event=evt(2070);page.onWikiKey(event);
+        assert.equal(event.stopped,true);assert.equal(page.showFilters,false);assert.equal(page.keyword,'五星');
+        page.onWikiKey(evt(2070));assert.equal(page.keyword,'');
+      }else{
+        page.setKeyword('item');page.commitKeyword();page.setKeyword('draft');page.onWikiKey(evt(2070));
+        assert.equal(page.nameTokens.length,1);assert.equal(page.keyword,'');
+      }
+      const escape=evt(2070);page.onWikiKey(escape);assert.equal(escape.stopped,undefined);
+      if(kind!=='Monster'){
+        page.showPlanSheet=true;page.onFindRequested();assert.equal(timers.size,0);page.showPlanSheet=false;
+      }
+      if(kind==='Weapon'){
+        page.showFilters=true;page.onFindRequested();assert.equal(timers.size,0);page.showFilters=false;
+      }
+      page.embedMode=true;page.onWikiKey(evt(2022,true));assert.equal(timers.size,0);
+      page.onFindRequested();const late=[...timers.values()][0];assert.ok(late);
+      page.aboutToDisappear();assert.equal(timers.size,0);late();assert.equal(focus.length,1);
+    });
+  }
   await test('Avatar: native swipes are constant-time and old pagers cannot change a new selection',async()=>{
     const {page,state,ids,source}=harness('Avatar');
     state.items[0].costumes=[{id:11,isDefault:true},{id:22,frontIcon:'costume'}];

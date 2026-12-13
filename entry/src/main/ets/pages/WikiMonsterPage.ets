@@ -9,6 +9,7 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from 
  */
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { WikiMetaService, WikiMonsterMeta, MetaMaterial } from '../service/WikiMetaService';
+import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -24,6 +25,8 @@ export struct WikiMonsterPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onFindRequested') findRequest: number = 0;
+  private readonly findFocus: SearchFocus = new SearchFocus();
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   @State monsters: WikiMonsterMeta[] = [];
@@ -70,6 +73,7 @@ export struct WikiMonsterPage {
   }
 
   aboutToDisappear(): void {
+    this.findFocus.cancel();
     this.active = false;
     this.loadSequence++;
     this.valueSequence++;
@@ -307,6 +311,35 @@ export struct WikiMonsterPage {
     if (wide && !this.loading && this.current === undefined) { this.applyFilter(); }
   }
 
+  private onFindRequested(): void {
+    if (!this.active || this.loading || this.nameTokens.length >= 5) { return; }
+    if (!this.isWide && this.showDetail) { this.onBackPress(); }
+    this.findFocus.request((): void => {
+      if (!this.active || this.loading || (!this.isWide && this.showDetail) ||
+        this.nameTokens.length >= 5) { return; }
+      try {
+        this.getUIContext().getFocusController().requestFocus('wiki-monster-search');
+      } catch (_) { /* The input can disappear during a window transition. */ }
+    });
+  }
+
+  private onWikiKey(event: KeyEvent): void {
+    if (!this.active || this.loading) { return; }
+    if (!this.embedMode && DesktopNavigation.isFind(event)) {
+      event.stopPropagation();
+      this.onFindRequested();
+      return;
+    }
+    if (!DesktopNavigation.isEscape(event)) { return; }
+    this.findFocus.cancel();
+    if (this.keyword.length > 0 && (this.isWide || !this.showDetail)) {
+      event.stopPropagation();
+      this.setKeyword('');
+      return;
+    }
+    if (this.onBackPress()) { event.stopPropagation(); }
+  }
+
   onBackPress(): boolean {
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
@@ -347,6 +380,7 @@ export struct WikiMonsterPage {
     }
     .width('100%').height('100%')
     .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
+    .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
   }
 
   @Builder
@@ -375,6 +409,7 @@ export struct WikiMonsterPage {
         this.viewButton(true)
       }
       TextInput({ text: this.keyword, placeholder: '搜索怪物名/头衔' })
+        .id('wiki-monster-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
         .enabled(this.nameTokens.length < 5)
         .onChange((keyword: string) => this.setKeyword(keyword))

@@ -7,7 +7,7 @@ const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript
 const read = file => fs.readFileSync(path.join(__dirname, '../entry/src/main/ets', file + '.ets'), 'utf8').replaceAll('\r\n', '\n');
 const shell = read('pages/Index');
 const notes = read('pages/DailyNotePage');
-const key = { KEYCODE_R: 2034, KEYCODE_F5: 2094, KEYCODE_F6: 2095, KEYCODE_ESCAPE: 2070 };
+const key = { KEYCODE_F: 2022, KEYCODE_R: 2034, KEYCODE_F5: 2094, KEYCODE_F6: 2095, KEYCODE_ESCAPE: 2070 };
 function method(source, name) {
   const start = source.indexOf('  private ' + name + '(');
   const end = source.indexOf('\n  }', start);
@@ -125,4 +125,27 @@ test('manual expansion survives a resize within compact width and a transient ze
   page.sidebarFold = false; page.updateShellWidth(719); page.updateShellWidth(1200);
   assert.equal(page.sidebarFold, false); assert.deepEqual(syncs, [true, false, true]);
   assert.equal((shell.match(/this\.updateShellWidth\(Number\(area.width\)\)/g) || []).length, 2);
+});
+test('Ctrl+F reaches only the selected visible embedded catalog from either pane',()=>{
+  const page=Object.assign(new Index(),{isWide:true,homeRouteVisible:true,wikiFindRequests:[0,0,0]});
+  for(const index of [9,10,11]){
+    page.currentIndex=index;
+    for(const content of [false,true]){
+      const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,content);
+      assert.equal(e.stopped(),1);assert.equal(page.currentIndex,index);
+    }
+  }
+  assert.deepEqual(Array.from(page.wikiFindRequests),[2,2,2]);
+  for(const e of [event(key.KEYCODE_F),event(key.KEYCODE_F,['Alt','Ctrl']),event(key.KEYCODE_F,['Ctrl','Shift']),
+    event(key.KEYCODE_F,['Ctrl'],{type:1}),event(key.KEYCODE_F,['Ctrl'],{metaKey:1})]){
+    page.onPaneKey(e,true);assert.equal(e.stopped(),0);
+  }
+  for(const [index,visible,wide]of [[1,true,true],[0,true,true],[9,false,true],[10,true,false]]){
+    page.currentIndex=index;page.homeRouteVisible=visible;page.isWide=wide;
+    const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,false);assert.equal(e.stopped(),0);
+  }
+  assert.deepEqual(Array.from(page.wikiFindRequests),[2,2,2]);
+  for(const [index,name] of ['Avatar','Weapon','Monster'].entries()){
+    assert.ok(shell.includes('Wiki'+name+'Page({ embedMode: true, findRequest: this.wikiFindRequests['+index+'] })'));
+  }
 });

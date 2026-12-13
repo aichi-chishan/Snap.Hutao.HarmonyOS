@@ -14,6 +14,7 @@ import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { WikiMetaService, WikiWeaponMeta, MetaMaterial } from '../service/WikiMetaService';
 import { BaseValueService, WeaponBaseValues } from '../service/BaseValueService';
+import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -81,6 +82,8 @@ export struct WikiWeaponPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('isDarkMode') isDarkMode: boolean = false;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onFindRequested') findRequest: number = 0;
+  private readonly findFocus: SearchFocus = new SearchFocus();
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   /** Metadata and route ownership belong to this mounted page only. */
@@ -127,6 +130,7 @@ export struct WikiWeaponPage {
   @State showPlanSheet: boolean = false;
 
   aboutToDisappear(): void {
+    this.findFocus.cancel();
     this.active = false;
     this.loadSequence++;
     this.valueSequence++;
@@ -327,6 +331,35 @@ export struct WikiWeaponPage {
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
   }
 
+  private onFindRequested(): void {
+    if (!this.active || this.loading || this.showPlanSheet || this.showFilters || this.filterCount() >= 5) { return; }
+    if (!this.isWide && this.showDetail) { this.onBackPress(); }
+    this.findFocus.request((): void => {
+      if (!this.active || this.loading || this.showPlanSheet || this.showFilters || (!this.isWide && this.showDetail) ||
+        this.filterCount() >= 5) { return; }
+      try {
+        this.getUIContext().getFocusController().requestFocus('wiki-weapon-search');
+      } catch (_) { /* The input can disappear during a window transition. */ }
+    });
+  }
+
+  private onWikiKey(event: KeyEvent): void {
+    if (!this.active || this.loading || this.showPlanSheet || this.showFilters) { return; }
+    if (!this.embedMode && DesktopNavigation.isFind(event)) {
+      event.stopPropagation();
+      this.onFindRequested();
+      return;
+    }
+    if (!DesktopNavigation.isEscape(event)) { return; }
+    this.findFocus.cancel();
+    if (this.keyword.length > 0 && (this.isWide || !this.showDetail)) {
+      event.stopPropagation();
+      this.setKeyword('');
+      return;
+    }
+    if (this.onBackPress()) { event.stopPropagation(); }
+  }
+
   onBackPress(): boolean {
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
@@ -468,6 +501,7 @@ export struct WikiWeaponPage {
     }
     .width('100%').height('100%')
     .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
+    .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
   }
 
   @Builder
@@ -497,6 +531,7 @@ export struct WikiWeaponPage {
         this.viewButton(true)
       }
       TextInput({ text: this.keyword, placeholder: $r('app.string.ui_wi_ki_weapon_auto_suggest_box_place_holder') })
+        .id('wiki-weapon-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
         .enabled(this.filterCount() < 5)
         .onChange((keyword: string) => this.setKeyword(keyword))
