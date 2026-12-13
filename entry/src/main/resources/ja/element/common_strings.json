@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "リアルタイムノート"
+    },
+    {
+      "name": "common_all",
+      "value": "すべて"
+    },
+    {
+      "name": "common_empty",
+      "value": "データはありません"
+    },
+    {
+      "name": "common_error",
+      "value": "読み込めませんでした。タップして再試行してください。"
+    },
+    {
+      "name": "common_go_login",
+      "value": "ログイン"
+    },
+    {
+      "name": "common_loading",
+      "value": "読み込み中…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "現在のアカウント"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "この機能を使うにはログインしてください。"
+    },
+    {
+      "name": "common_retry",
+      "value": "再試行"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Snap Hutao へようこそ"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "樹脂・探索派遣・本日のまとめ"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "リアルタイムノート"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie を確認しました"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "ログイン"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Cookie 全体を貼り付けてください"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Cookie を貼り付け"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "解析してログイン"
+    },
+    {
+      "name": "login_web_title",
+      "value": "米遊社のウェブログイン"
+    },
+    {
+      "name": "module_desc",
+      "value": "HarmonyOS 版 Snap Hutao"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "ゲームのお知らせ"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "イベントカレンダー"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "毎日チェックイン"
+    },
+    {
+      "name": "page_title_user",
+      "value": "マイページ"
+    },
+    {
+      "name": "setting_account",
+      "value": "アカウントとデータ"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "自動更新"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "祈願履歴を消去"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "データ管理"
+    },
+    {
+      "name": "setting_logout",
+      "value": "ログアウト"
+    },
+    {
+      "name": "setting_notify",
+      "value": "通知"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "自動更新の間隔"
+    },
+    {
+      "name": "setting_theme",
+      "value": "テーマ"
+    },
+    {
+      "name": "theme_dark",
+      "value": "ダーク"
+    },
+    {
+      "name": "theme_light",
+      "value": "ライト"
+    },
+    {
+      "name": "theme_system",
+      "value": "システム設定に従う"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "リクエスト URL の複合テンプレートを入力してください"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "インターフェースは、上記のような JSON データを返す必要があります。余分なデータは無視されます。"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "\"code\" は 0 の場合のみ認証成功です。他の戻り値は認証失敗となります。"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "戻り値"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} はリクエストの際、gtに置き換えられます"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} はリクエストの際、challengeに置き換えられます"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "GETメソッドでリクエストの処理を行います。"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "例"
+    }
+  ]
+}

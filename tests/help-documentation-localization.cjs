@@ -218,12 +218,27 @@ function strictTypes() {
   const {Locale,state}=harness();state.preference='ja';Locale.initialize();Locale.initialize();
   assert.deepEqual(state.nativeWrites,['ja']);
   const resources=path.resolve(root,'../resources');
-  const keys=folder=>['ui_strings.json','ui_labels.json'].flatMap(file=>
-    JSON.parse(fs.readFileSync(path.join(resources,folder,'element',file),'utf8')).string.map(row=>row.name)).sort();
-  const expected=keys('en');assert.ok(expected.includes('ui_section_language'));
-  assert.ok(expected.includes('ui_desc_banner_history'));assert.ok(expected.includes('ui_settings_restore_confirm'));
-  for(const locale of LOCALES)assert.deepEqual(keys(locale.replace('-','_')),expected);
-  assert.equal(new Set(expected).size,expected.length);
+  const strings=folder=>{
+    const dir=path.join(resources,folder,'element'),values=new Map();
+    for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.json'))){
+      const rows=JSON.parse(fs.readFileSync(path.join(dir,file),'utf8')).string??[];
+      for(const row of rows){
+        assert.ok(!values.has(row.name),folder+' duplicate '+row.name);
+        assert.ok(typeof row.value==='string' && row.value.trim(),folder+' empty '+row.name);
+        values.set(row.name,row.value);
+      }
+    }
+    return values;
+  };
+  const baseline=strings('base'),expected=[...baseline.keys()].sort();
+  for(const key of ['ui_section_language','ui_desc_banner_history','ui_settings_restore_confirm',
+    'common_retry','daily_note_form_name','ui_setting_geetest_sample_desc1'])assert.ok(expected.includes(key));
+  const placeholders=value=>value.match(/%\d*\$?[sdf]|\{\d+\}/g)??[];
+  for(const locale of LOCALES){
+    const values=strings(locale.replace('-','_'));
+    assert.deepEqual([...values.keys()].sort(),expected,locale);
+    for(const name of expected)assert.deepEqual(placeholders(values.get(name)),placeholders(baseline.get(name)),locale+' '+name);
+  }
  });
  await test('miHoYo query language follows the Windows mapping and keeps its own fallback',()=>{
   const {Locale,Policy,state}=harness();

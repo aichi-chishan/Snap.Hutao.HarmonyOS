@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "บันทึกประจำวัน"
+    },
+    {
+      "name": "common_all",
+      "value": "ทั้งหมด"
+    },
+    {
+      "name": "common_empty",
+      "value": "ยังไม่มีข้อมูล"
+    },
+    {
+      "name": "common_error",
+      "value": "โหลดไม่สำเร็จ แตะเพื่อลองอีกครั้ง"
+    },
+    {
+      "name": "common_go_login",
+      "value": "ลงชื่อเข้าใช้"
+    },
+    {
+      "name": "common_loading",
+      "value": "กำลังโหลด…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "บัญชีปัจจุบัน"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "เข้าสู่ระบบเพื่อใช้ฟีเจอร์นี้"
+    },
+    {
+      "name": "common_retry",
+      "value": "ลองอีกครั้ง"
+    },
+    {
+      "name": "common_welcome",
+      "value": "ยินดีต้อนรับสู่ Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "เรซิน การสำรวจ และสรุปประจำวัน"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "บันทึกประจำวัน"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "ตรวจสอบคุกกี้แล้ว"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "ลงชื่อเข้าใช้"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "วางคุกกี้ทั้งหมด"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "วางคุกกี้"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "วิเคราะห์และเข้าสู่ระบบ"
+    },
+    {
+      "name": "login_web_title",
+      "value": "เข้าสู่ระบบผ่านเว็บ Miyoushe"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao สำหรับ HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "ประกาศเกม"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "ปฏิทินกิจกรรม"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "เช็กอินรายวัน"
+    },
+    {
+      "name": "page_title_user",
+      "value": "โปรไฟล์"
+    },
+    {
+      "name": "setting_account",
+      "value": "บัญชีและข้อมูล"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "รีเฟรชอัตโนมัติ"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "ล้างประวัติการอธิษฐาน"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "จัดการข้อมูล"
+    },
+    {
+      "name": "setting_logout",
+      "value": "ออกจากระบบ"
+    },
+    {
+      "name": "setting_notify",
+      "value": "การแจ้งเตือน"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "ช่วงเวลารีเฟรชอัตโนมัติ"
+    },
+    {
+      "name": "setting_theme",
+      "value": "ธีม"
+    },
+    {
+      "name": "theme_dark",
+      "value": "มืด"
+    },
+    {
+      "name": "theme_light",
+      "value": "สว่าง"
+    },
+    {
+      "name": "theme_system",
+      "value": "ตามระบบ"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "ป้อน URL คำขอด้วยเทมเพลตแบบผสม"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "อินเทอร์เฟซต้องการการตอบกลับข้อมูล JSON ตามที่แสดงด้านบน ข้อมูลเพิ่มเติมจะถูกละเว้น"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "หาก \"code\" เป็น 0 แสดงว่าการตรวจสอบสำเร็จ หากมีค่าอื่นแสดงว่าการตรวจสอบล้มเหลว"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "ข้อมูลที่ส่งคืน"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} จะถูกแทนที่ด้วย gt ในระหว่างการร้องขอจริง"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} จะถูกแทนที่ด้วย challenge ในระหว่างการร้องขอจริง"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "คำขอจะถูกส่งไปยังอินเทอร์เฟซผ่าน GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "ตัวอย่าง"
+    }
+  ]
+}

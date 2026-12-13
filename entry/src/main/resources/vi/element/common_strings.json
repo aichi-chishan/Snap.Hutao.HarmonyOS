@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Ghi chú thời gian thực"
+    },
+    {
+      "name": "common_all",
+      "value": "Tất cả"
+    },
+    {
+      "name": "common_empty",
+      "value": "Chưa có dữ liệu"
+    },
+    {
+      "name": "common_error",
+      "value": "Không tải được. Nhấn để thử lại."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Đăng nhập"
+    },
+    {
+      "name": "common_loading",
+      "value": "Đang tải…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Tài khoản hiện tại"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Đăng nhập để sử dụng tính năng này."
+    },
+    {
+      "name": "common_retry",
+      "value": "Thử lại"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Chào mừng bạn đến với Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Nhựa, thám hiểm và tóm tắt hằng ngày"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Ghi chú thời gian thực"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Đã xác minh cookie"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Đăng nhập"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Dán toàn bộ cookie"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Dán cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Phân tích và đăng nhập"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Đăng nhập qua trang web Miyoushe"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao cho HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Thông báo trò chơi"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Lịch sự kiện"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Điểm danh hằng ngày"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Hồ sơ"
+    },
+    {
+      "name": "setting_account",
+      "value": "Tài khoản và dữ liệu"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Tự động làm mới"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Xóa lịch sử cầu nguyện"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Quản lý dữ liệu"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Đăng xuất"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Thông báo"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Khoảng thời gian tự làm mới"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Giao diện"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Tối"
+    },
+    {
+      "name": "theme_light",
+      "value": "Sáng"
+    },
+    {
+      "name": "theme_system",
+      "value": "Hệ thống"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "Vui lòng nhập mẫu tổng hợp URL của giao diện yêu cầu"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "Giao diện cần trả về dữ liệu JSON như hiển thị ở trên, dữ liệu thừa sẽ bị bỏ qua"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "\"code\" là 0, cho biết xác thực thành công, các giá trị khác được coi là xác thực không thành công"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Dữ liệu trả về"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} sẽ được thay thế bằng gt trong yêu cầu thực tế"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} sẽ được thay thế bằng challenge trong yêu cầu thực tế"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Sẽ gửi yêu cầu đến giao diện thông qua phương thức GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Ví dụ"
+    }
+  ]
+}

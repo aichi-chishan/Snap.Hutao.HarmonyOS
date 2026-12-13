@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Gerçek Zamanlı Not"
+    },
+    {
+      "name": "common_all",
+      "value": "Tümü"
+    },
+    {
+      "name": "common_empty",
+      "value": "Henüz veri yok"
+    },
+    {
+      "name": "common_error",
+      "value": "Yüklenemedi. Yeniden denemek için dokunun."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Giriş Yap"
+    },
+    {
+      "name": "common_loading",
+      "value": "Yükleniyor…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Geçerli hesap"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Bu özelliği kullanmak için giriş yapın."
+    },
+    {
+      "name": "common_retry",
+      "value": "Tekrar dene"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Snap Hutao’ya hoş geldiniz"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Reçine, keşif seferleri ve günlük özet"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Gerçek Zamanlı Not"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Çerez doğrulandı"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Giriş Yap"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Çerezin tamamını yapıştırın"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Çerezi yapıştır"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Ayrıştır ve giriş yap"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Miyoushe web girişi"
+    },
+    {
+      "name": "module_desc",
+      "value": "HarmonyOS için Snap Hutao"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Oyun duyuruları"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Etkinlik takvimi"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Günlük giriş"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Profil"
+    },
+    {
+      "name": "setting_account",
+      "value": "Hesaplar ve veriler"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Otomatik Yenile"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Dilek geçmişini temizle"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Veri yönetimi"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Çıkış Yap"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Bildirimler"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Otomatik yenileme aralığı"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Tema"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Koyu"
+    },
+    {
+      "name": "theme_light",
+      "value": "Açık"
+    },
+    {
+      "name": "theme_system",
+      "value": "Sistemi Takip Et"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "İstek URL'si karma şablonunu girin"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "Arayüz, yukarıda gösterildiği gibi bir JSON verisi dönmelidir, fazladan veriler yok sayılacaktır"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "\"code\" 0 ise doğrulama başarılı, aksi halde başarısız demektir"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Döndürülen Veri"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} gerçek istekte gt ile değiştirilecek"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} gerçek istekte challenge ile değiştirilecek"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "İstekler GET yöntemiyle gönderilecektir"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Örnek"
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 # 应用语言覆盖
 
-设置 → 外观 → 语言提供 Windows 的 15 个语言选项。每个 `entry/src/main/resources/<语言>/element/` 中的 `ui_strings.json` 和 `ui_labels.json` 提供同一组 364 个原生字符串键。资源采用 Remastered `3b7475e` 的各语言 `SH*.resx`，并补充鸿蒙专用控件与提示。 [Windows 资源目录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/3b7475ed3eca4aedf9cb81d94741bfbe6fa189f5/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Resource/Localization) · [鸿蒙资源限定词](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/resource-categories-and-access/)
+设置 → 外观 → 语言提供 Windows 的 15 个语言选项。2026-12-13 复核时，基础目录和每个语言目录均有 442 个原生字符串键。保留既有翻译，在各语言的 `common_strings.json` 补齐基础目录中单独定义的常用操作、页面标题、表单和设置说明。自定义验证地址说明对照 [Remastered ae39e13 的语言资源](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Resource/Localization)。
+
+[语言回归](../tests/help-documentation-localization.cjs) 汇总每个 `element/` 下的全部原生字符串，核对键集合、重复、空值、格式参数与模板占位符。资源完整性不代表每处界面文字都已接入多语言，页面中的中文直写和多语言排版仍需继续核对。目录命名参见 [鸿蒙资源限定词](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/resource-categories-and-access/)。
 
 | 位置 | 已接入 |
 | --- | --- |

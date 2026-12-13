@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "실시간 메모"
+    },
+    {
+      "name": "common_all",
+      "value": "전체"
+    },
+    {
+      "name": "common_empty",
+      "value": "아직 데이터가 없습니다"
+    },
+    {
+      "name": "common_error",
+      "value": "불러오지 못했습니다. 눌러서 다시 시도하세요."
+    },
+    {
+      "name": "common_go_login",
+      "value": "로그인"
+    },
+    {
+      "name": "common_loading",
+      "value": "불러오는 중…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "현재 계정"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "이 기능을 사용하려면 로그인하세요."
+    },
+    {
+      "name": "common_retry",
+      "value": "다시 시도"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Snap Hutao에 오신 것을 환영합니다"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "레진, 탐사 파견 및 일일 요약"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "실시간 메모"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "쿠키 확인 완료"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "로그인"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "전체 쿠키를 붙여넣으세요"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "쿠키 붙여넣기"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "분석 후 로그인"
+    },
+    {
+      "name": "login_web_title",
+      "value": "미유서 웹 로그인"
+    },
+    {
+      "name": "module_desc",
+      "value": "HarmonyOS용 Snap Hutao"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "게임 공지"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "이벤트 달력"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "일일 출석 체크"
+    },
+    {
+      "name": "page_title_user",
+      "value": "내 정보"
+    },
+    {
+      "name": "setting_account",
+      "value": "계정 및 데이터"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "자동 새로 고침"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "기원 기록 지우기"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "데이터 관리"
+    },
+    {
+      "name": "setting_logout",
+      "value": "로그아웃"
+    },
+    {
+      "name": "setting_notify",
+      "value": "알림"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "자동 새로고침 간격"
+    },
+    {
+      "name": "setting_theme",
+      "value": "테마"
+    },
+    {
+      "name": "theme_dark",
+      "value": "어두운 테마"
+    },
+    {
+      "name": "theme_light",
+      "value": "밝은 테마"
+    },
+    {
+      "name": "theme_system",
+      "value": "시스템 따르기"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "요청 인터페이스의 URL 복합 템플릿을 입력하세요"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "인터페이스는 위에 표시된 것과 같은 JSON 데이터를 반환해야 합니다. 추가 데이터는 무시됩니다."
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "\"code\"가 0이면 인증 성공을 나타내고, 다른 값은 모두 인증 실패로 간주됩니다."
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "반환된 데이터"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0}은 실제 요청 시 gt로 대체됩니다."
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1}은(는) 실제 요청 시 challenge로 대체됩니다."
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "인터페이스에 GET 방식으로 요청을 보냅니다."
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "예시"
+    }
+  ]
+}

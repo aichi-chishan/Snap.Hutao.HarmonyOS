@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Nota quotidiana"
+    },
+    {
+      "name": "common_all",
+      "value": "Tutti"
+    },
+    {
+      "name": "common_empty",
+      "value": "Nessun dato disponibile"
+    },
+    {
+      "name": "common_error",
+      "value": "Caricamento non riuscito. Tocca per riprovare."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Accedi"
+    },
+    {
+      "name": "common_loading",
+      "value": "Caricamento…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Account attuale"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Accedi per usare questa funzione."
+    },
+    {
+      "name": "common_retry",
+      "value": "Riprova"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Ti diamo il benvenuto in Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Resina, spedizioni e riepilogo giornaliero"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Nota quotidiana"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie verificato"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Accedi"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Incolla il cookie completo"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Incolla cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Analizza e accedi"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Accesso web a Miyoushe"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao per HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Annunci del gioco"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Calendario eventi"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Accesso giornaliero"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Profilo"
+    },
+    {
+      "name": "setting_account",
+      "value": "Account e dati"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Aggiornamento automatico"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Cancella cronologia dei desideri"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Gestione dati"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Esci"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Notifiche"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Intervallo di aggiornamento automatico"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Tema"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Scuro"
+    },
+    {
+      "name": "theme_light",
+      "value": "Chiaro"
+    },
+    {
+      "name": "theme_system",
+      "value": "Segui sistema"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "Inserisci l'URL del modello composito per l'interfaccia di richiesta"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "L'interfaccia richiede la restituzione di dati JSON come mostrato sopra. I dati extra verranno ignorati"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "Se il \"code\" è 0, l'autenticazione ha avuto successo, altrimenti l'autenticazione è fallita"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Dati restituiti"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} verrà sostituito con gt durante la richiesta effettiva"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} verrà sostituito con challenge durante la richiesta effettiva"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Le richieste verranno inviate alle interfacce tramite GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Esempio"
+    }
+  ]
+}

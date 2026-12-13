@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Заметки в реальном времени"
+    },
+    {
+      "name": "common_all",
+      "value": "Все"
+    },
+    {
+      "name": "common_empty",
+      "value": "Пока нет данных"
+    },
+    {
+      "name": "common_error",
+      "value": "Не удалось загрузить. Нажмите, чтобы повторить."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Войти"
+    },
+    {
+      "name": "common_loading",
+      "value": "Загрузка…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Текущий аккаунт"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Войдите, чтобы использовать эту функцию."
+    },
+    {
+      "name": "common_retry",
+      "value": "Повторить"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Добро пожаловать в Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Смола, экспедиции и сводка дня"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Заметки в реальном времени"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Файл cookie проверен"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Войти"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Вставьте cookie целиком"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Вставить cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Распознать и войти"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Вход через сайт Miyoushe"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao для HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Новости игры"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Календарь событий"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Ежедневная отметка"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Профиль"
+    },
+    {
+      "name": "setting_account",
+      "value": "Аккаунты и данные"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Автообновление"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Очистить историю молитв"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Управление данными"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Выйти из аккаунта"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Уведомления"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Интервал автообновления"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Тема"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Тёмная"
+    },
+    {
+      "name": "theme_light",
+      "value": "Светлая"
+    },
+    {
+      "name": "theme_system",
+      "value": "Системная"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "Введите составной шаблон URL для запроса к API"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "API должен возвращать JSON как показано выше, лишние данные будут проигнорированы"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "Код 0 означает успех, остальные значения — провал"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Возвращаемые данные"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} будет заменён на gt при запросе"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} будет заменён на challenge при запросе"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Запросы будут отправляться методом GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Пример"
+    }
+  ]
+}

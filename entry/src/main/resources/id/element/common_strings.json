@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Catatan Waktu"
+    },
+    {
+      "name": "common_all",
+      "value": "Semua"
+    },
+    {
+      "name": "common_empty",
+      "value": "Belum ada data"
+    },
+    {
+      "name": "common_error",
+      "value": "Gagal memuat. Ketuk untuk mencoba lagi."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Masuk"
+    },
+    {
+      "name": "common_loading",
+      "value": "Memuat…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Akun saat ini"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Masuk untuk menggunakan fitur ini."
+    },
+    {
+      "name": "common_retry",
+      "value": "Coba lagi"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Selamat datang di Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Resin, ekspedisi, dan ringkasan harian"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Catatan Waktu"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie terverifikasi"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Masuk"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Tempel cookie lengkap"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Tempel cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Baca dan masuk"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Masuk ke situs Miyoushe"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao untuk HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Pengumuman game"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Kalender acara"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Absen harian"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Profil"
+    },
+    {
+      "name": "setting_account",
+      "value": "Akun dan data"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Otomatis Refresh"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Hapus riwayat permohonan"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Pengelolaan data"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Keluar Akun"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Notifikasi"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Interval penyegaran otomatis"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Tema"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Gelap"
+    },
+    {
+      "name": "theme_light",
+      "value": "Terang"
+    },
+    {
+      "name": "theme_system",
+      "value": "Ikuti sistem"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "Masukkan URL permintaan dengan template Composit"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "Antarmuka ini memerlukan pengembalian data JSON seperti yang ditunjukkan di atas. Data tambahan akan diabaikan."
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "Jika \"code\" adalah 0, otentikasi berhasil, jika tidak, otentikasi gagal"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Data pengembalian:"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} akan digantikan dengan gt selama permintaan"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} akan digantikan dengan challenge selama permintaan"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Permintaan akan dikirim ke antarmuka melalui GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Contoh"
+    }
+  ]
+}

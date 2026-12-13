@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Echtzeit-Notiz"
+    },
+    {
+      "name": "common_all",
+      "value": "Alle"
+    },
+    {
+      "name": "common_empty",
+      "value": "Noch keine Daten"
+    },
+    {
+      "name": "common_error",
+      "value": "Laden fehlgeschlagen. Zum Wiederholen tippen."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Anmelden"
+    },
+    {
+      "name": "common_loading",
+      "value": "Wird geladen…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Aktuelles Konto"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Melde dich an, um diese Funktion zu nutzen."
+    },
+    {
+      "name": "common_retry",
+      "value": "Erneut versuchen"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Willkommen bei Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Harz, Entsendungen und Tagesübersicht"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Echtzeit-Notiz"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie bestätigt"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Anmelden"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Das vollständige Cookie einfügen"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Cookie einfügen"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Auslesen und anmelden"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Miyoushe-Webanmeldung"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao für HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Spielankündigungen"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Eventkalender"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Tägliche Anmeldung"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Ich"
+    },
+    {
+      "name": "setting_account",
+      "value": "Konten und Daten"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Automatische Aktualisierung"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Gebetsverlauf löschen"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Datenverwaltung"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Abmelden"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Benachrichtigungen"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Aktualisierungsintervall"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Design"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Dunkel"
+    },
+    {
+      "name": "theme_light",
+      "value": "Hell"
+    },
+    {
+      "name": "theme_system",
+      "value": "Systemeinstellung"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "URL mit zusammengesetzter Vorlage für die Anforderungsschnittstelle eingeben"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "Die Schnittstelle muss JSON-Daten wie oben gezeigt zurückgeben, zusätzliche Daten werden ignoriert."
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "Wenn \"code\" 0 ist, ist die Verifizierung erfolgreich, alle anderen Werte gelten als Verifizierungsfehler"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Zurückgegebene Daten"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} wird bei der tatsächlichen Anfrage durch gt ersetzt"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} wird bei der tatsächlichen Anfrage durch Challenge ersetzt"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Anfragen werden per GET an Schnittstellen gesendet"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Beispiel"
+    }
+  ]
+}

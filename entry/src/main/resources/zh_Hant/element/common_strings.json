@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "胡桃工具箱"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "胡桃工具箱"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "即時便箋"
+    },
+    {
+      "name": "common_all",
+      "value": "全部"
+    },
+    {
+      "name": "common_empty",
+      "value": "暫無資料"
+    },
+    {
+      "name": "common_error",
+      "value": "載入失敗，點選重試"
+    },
+    {
+      "name": "common_go_login",
+      "value": "登入"
+    },
+    {
+      "name": "common_loading",
+      "value": "載入中…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "目前帳號"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "登入後即可使用此功能"
+    },
+    {
+      "name": "common_retry",
+      "value": "重試"
+    },
+    {
+      "name": "common_welcome",
+      "value": "歡迎使用胡桃工具箱"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "樹脂、派遣與每日摘要"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "即時便箋"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie 驗證通過"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "登入"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "貼上完整的 Cookie"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "貼上 Cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "解析並登入"
+    },
+    {
+      "name": "login_web_title",
+      "value": "米遊社網頁登入"
+    },
+    {
+      "name": "module_desc",
+      "value": "胡桃工具箱鴻蒙版"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "遊戲公告"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "活動日曆"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "每日簽到"
+    },
+    {
+      "name": "page_title_user",
+      "value": "我的"
+    },
+    {
+      "name": "setting_account",
+      "value": "帳號與資料"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "自動重新整理"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "清除祈願紀錄"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "資料管理"
+    },
+    {
+      "name": "setting_logout",
+      "value": "登出"
+    },
+    {
+      "name": "setting_notify",
+      "value": "通知開關"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "自動重新整理間隔"
+    },
+    {
+      "name": "setting_theme",
+      "value": "主題"
+    },
+    {
+      "name": "theme_dark",
+      "value": "深色"
+    },
+    {
+      "name": "theme_light",
+      "value": "淺色"
+    },
+    {
+      "name": "theme_system",
+      "value": "跟隨系統"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "請輸入請求介面的 URL 複合模板"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "介面需要返回形如上方所示的 JSON 資料，多餘的資料會被忽略"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "\"code\" 為 0 時，指示驗證成功，其他的值均視為驗證失敗"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "返回資料"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} 將在實際請求時取代為 gt"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} 將在實際請求時取代為 challenge"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "將會通過 GET 方式對介面傳送請求"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "範例"
+    }
+  ]
+}

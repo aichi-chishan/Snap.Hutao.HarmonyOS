@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Note quotidienne"
+    },
+    {
+      "name": "common_all",
+      "value": "Tous"
+    },
+    {
+      "name": "common_empty",
+      "value": "Aucune donnée pour le moment"
+    },
+    {
+      "name": "common_error",
+      "value": "Échec du chargement. Touchez pour réessayer."
+    },
+    {
+      "name": "common_go_login",
+      "value": "S'identifier"
+    },
+    {
+      "name": "common_loading",
+      "value": "Chargement…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Compte actuel"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Connectez-vous pour utiliser cette fonctionnalité."
+    },
+    {
+      "name": "common_retry",
+      "value": "Réessayer"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Bienvenue dans Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Résine, expéditions et résumé du jour"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Note quotidienne"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie vérifié"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "S'identifier"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Collez le cookie complet"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Coller le cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Analyser et se connecter"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Connexion Web à Miyoushe"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao pour HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Annonces du jeu"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Calendrier des événements"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Pointage quotidien"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Profil"
+    },
+    {
+      "name": "setting_account",
+      "value": "Comptes et données"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Actualisation automatique"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Effacer l’historique des vœux"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Gestion des données"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Se déconnecter"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Notifications"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Intervalle d’actualisation automatique"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Thème"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Sombre"
+    },
+    {
+      "name": "theme_light",
+      "value": "Clair"
+    },
+    {
+      "name": "theme_system",
+      "value": "Système"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "Veuillez saisir l'URL de la requête avec un modèle composite"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "L'interface doit renvoyer des données JSON comme indiqué ci-dessus, les données supplémentaires seront ignorées"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "Lorsque \"code\" est 0, la vérification est réussie ; toute autre valeur indique un échec"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Données de retour"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} sera remplacé par gt lors d'une requête"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} sera remplacé par challenge lors d'une requête"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Les requêtes seront envoyées à l'interface via la méthode GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Exemple"
+    }
+  ]
+}

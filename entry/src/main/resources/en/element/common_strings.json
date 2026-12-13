@@ -1,0 +1,180 @@
+{
+  "string": [
+    {
+      "name": "EntryAbility_desc",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Snap Hutao"
+    },
+    {
+      "name": "card_daily_note_title",
+      "value": "Realtime Notes"
+    },
+    {
+      "name": "common_all",
+      "value": "All"
+    },
+    {
+      "name": "common_empty",
+      "value": "No data yet"
+    },
+    {
+      "name": "common_error",
+      "value": "Couldn’t load. Tap to retry."
+    },
+    {
+      "name": "common_go_login",
+      "value": "Sign in"
+    },
+    {
+      "name": "common_loading",
+      "value": "Loading…"
+    },
+    {
+      "name": "common_logged_in_as",
+      "value": "Current account"
+    },
+    {
+      "name": "common_login_hint",
+      "value": "Sign in to use this feature."
+    },
+    {
+      "name": "common_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "common_welcome",
+      "value": "Welcome to Snap Hutao"
+    },
+    {
+      "name": "daily_note_form_desc",
+      "value": "Resin, expeditions and daily summary"
+    },
+    {
+      "name": "daily_note_form_name",
+      "value": "Realtime Notes"
+    },
+    {
+      "name": "login_cookie_valid",
+      "value": "Cookie verified"
+    },
+    {
+      "name": "login_login_btn",
+      "value": "Sign in"
+    },
+    {
+      "name": "login_manual_hint",
+      "value": "Paste the full cookie"
+    },
+    {
+      "name": "login_manual_paste",
+      "value": "Paste cookie"
+    },
+    {
+      "name": "login_parse_btn",
+      "value": "Parse and sign in"
+    },
+    {
+      "name": "login_web_title",
+      "value": "Miyoushe web sign-in"
+    },
+    {
+      "name": "module_desc",
+      "value": "Snap Hutao for HarmonyOS"
+    },
+    {
+      "name": "page_title_announcement",
+      "value": "Game announcements"
+    },
+    {
+      "name": "page_title_calendar",
+      "value": "Event calendar"
+    },
+    {
+      "name": "page_title_sign",
+      "value": "Daily check-in"
+    },
+    {
+      "name": "page_title_user",
+      "value": "Me"
+    },
+    {
+      "name": "setting_account",
+      "value": "Accounts and data"
+    },
+    {
+      "name": "setting_auto_refresh",
+      "value": "Auto Refresh"
+    },
+    {
+      "name": "setting_clear_gacha",
+      "value": "Clear wish history"
+    },
+    {
+      "name": "setting_data_manage",
+      "value": "Data management"
+    },
+    {
+      "name": "setting_logout",
+      "value": "Sign out"
+    },
+    {
+      "name": "setting_notify",
+      "value": "Notifications"
+    },
+    {
+      "name": "setting_refresh_interval",
+      "value": "Auto-refresh interval"
+    },
+    {
+      "name": "setting_theme",
+      "value": "Theme"
+    },
+    {
+      "name": "theme_dark",
+      "value": "Dark"
+    },
+    {
+      "name": "theme_light",
+      "value": "Light"
+    },
+    {
+      "name": "theme_system",
+      "value": "Follow System"
+    },
+    {
+      "name": "ui_setting_geetest_input_hint",
+      "value": "Input request Url with composit template"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc1",
+      "value": "The interface requires a return of JSON data as shown above. Extra data will be ignored"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_desc2",
+      "value": "If \"code\" is 0, the authentication is successful, otherwise the authentication is failed"
+    },
+    {
+      "name": "ui_setting_geetest_return_data_header",
+      "value": "Returned data"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc1",
+      "value": "{0} will be replaced with \"gt\" during a request"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc2",
+      "value": "{1} will be replaced with \"challenge\" during a request"
+    },
+    {
+      "name": "ui_setting_geetest_sample_desc3",
+      "value": "Requests will be sent to interfaces via GET"
+    },
+    {
+      "name": "ui_setting_geetest_sample_header",
+      "value": "Example"
+    }
+  ]
+}
