@@ -78,6 +78,10 @@ function make() {
   const metadata=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8'));
   state.liveUid=uid;state.liveCache=new Map();state.requests=0;
   const sdk = {
+    'common/Logger': {Logger:{
+      info:(tag,message)=>h.state.logs.push([tag,message]),
+      warn:(tag,message)=>h.state.logs.push([tag,message]),
+    }},
     'common/HoyolabEndpoints':{},'data/network/HoyolabClient':{},'data/network/DsSigner':{},
     'data/network/RiskVerifier':{},'data/network/ApiClient':{ApiClient:{getInstance(){state.requests++;throw Error('offline only');}}},
     'service/UserService':{UserService:{getInstance:()=>({
