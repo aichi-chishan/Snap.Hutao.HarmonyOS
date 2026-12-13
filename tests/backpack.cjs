@@ -458,7 +458,7 @@ test('detached and superseded viewmodel reads never overwrite newer selection',a
   view.invalidate();release([new BackpackItem()]);await pending;assert.equal(view.items.length,0);assert.equal(view.currentId,0);
   Service.getItems=original;
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
-  for(const marker of ['LazyForEach(this.source','Number(area.width) >= 840','archive.id, prepared','size > UIIFService.MAX_FILE_BYTES','read !== size','written !== bytes.length','this.vm.invalidate()'])assert.ok(page.includes(marker),marker);
+  for(const marker of ['LazyForEach(this.source','Number(area.width) >= 840','archive.id, prepared','JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES','JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES','document.write(paths[0]','this.vm.invalidate()'])assert.ok(page.includes(marker),marker);
   assert.match(page,/\.bindSheet\([\s\S]*systemMaterial: UiSurface\.dialogMaterial\(this\.surfaceMode, this\.surfaceLevel\)/);
   assert.equal(/isLoggedIn|UserService|Yae|http\.request/.test(page),false);
 });

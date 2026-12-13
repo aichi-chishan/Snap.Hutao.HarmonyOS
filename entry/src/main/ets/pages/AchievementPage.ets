@@ -5,8 +5,8 @@
  */
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { fileIo, picker } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
+import { picker } from '@kit.CoreFileKit';
+import { JsonDocument } from '../data/local/JsonDocument';
 import { common } from '@kit.AbilityKit';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
 import {
@@ -439,21 +439,8 @@ export struct AchievementPage {
       if (uris.length === 0 || !this.ownsArchive(epoch, archiveId)) {
         return;
       }
-      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
-      let text: string = '';
-      try {
-        const stat: fileIo.Stat = fileIo.statSync(file.fd);
-        if (!Number.isSafeInteger(stat.size) || stat.size <= 0 || stat.size > UIAF_MAX_BYTES) {
-          throw new Error('UIAF 文件为空或超过 32 MiB 限制');
-        }
-        const buf: ArrayBuffer = new ArrayBuffer(stat.size);
-        if (fileIo.readSync(file.fd, buf) !== stat.size || fileIo.statSync(file.fd).size !== stat.size) {
-          throw new Error('UIAF 文件读取不完整或大小发生变化');
-        }
-        text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(buf));
-      } finally {
-        fileIo.closeSync(file);
-      }
+      const text: string = await JsonDocument.read(uris[0], UIAF_MAX_BYTES,
+        (): boolean => this.ownsArchive(epoch, archiveId));
       if (this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch, expected); }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`导入失败：${(e as Error).message}`); }
@@ -506,8 +493,8 @@ export struct AchievementPage {
     try {
       const json: string = await AchievementService.exportUiaf(archiveId);
       if (!this.ownsArchive(epoch, archiveId)) { return; }
-      const bytes: Uint8Array = util.TextEncoder.create().encodeInto(json);
-      if (bytes.byteLength > UIAF_MAX_BYTES) { throw new Error('UIAF 导出超过 32 MiB 限制'); }
+      const document: JsonDocument = await JsonDocument.prepare(json, UIAF_MAX_BYTES);
+      if (!this.ownsArchive(epoch, archiveId)) { return; }
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = [`${name}.json`];
@@ -515,12 +502,8 @@ export struct AchievementPage {
       if (uris.length === 0 || !this.ownsArchive(epoch, archiveId)) {
         return;
       }
-      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      try {
-        if (fileIo.writeSync(file.fd, bytes.buffer) !== bytes.byteLength) { throw new Error('UIAF 文件写入不完整，请重新导出'); }
-      } finally {
-        fileIo.closeSync(file);
-      }
+      await document.write(uris[0], (): boolean => this.ownsArchive(epoch, archiveId));
+      if (!this.ownsArchive(epoch, archiveId)) { return; }
       this.toast('导出成功（UIAF v1.1）');
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.toast(`导出失败：${(e as Error).message}`); }

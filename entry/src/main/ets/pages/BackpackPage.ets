@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
-import { fileIo, picker } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
+import { picker } from '@kit.CoreFileKit';
+import { JsonDocument } from '../data/local/JsonDocument';
 import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport, BackpackItem,
   BackpackManualInput, BackpackSortRule } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
@@ -337,16 +337,8 @@ export struct BackpackPage {
       options.maxSelectNumber = 1; options.fileSuffixFilters = ['UIIF JSON|.json'];
       const paths: string[] = await documentPicker.select(options);
       if (paths.length === 0 || !this.current(epoch)) { return; }
-      const file: fileIo.File = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
-      let text: string = '';
-      try {
-        const size: number = (await fileIo.stat(file.fd)).size;
-        if (!Number.isSafeInteger(size) || size < 1 || size > UIIFService.MAX_FILE_BYTES) { throw new Error('文件为空或超过 16 MiB'); }
-        const buffer: ArrayBuffer = new ArrayBuffer(size);
-        const read: number = await fileIo.read(file.fd, buffer);
-        if (read !== size || (await fileIo.stat(file.fd)).size !== size) { throw new Error('文件未完整读取，请重新选择'); }
-        text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(buffer));
-      } finally { await fileIo.close(file.fd); }
+      const text: string = await JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES,
+        (): boolean => this.current(epoch) && this.vm.currentId === archive.id);
       if (!this.current(epoch) || this.vm.currentId !== archive.id) { return; }
       const prepared: BackpackImport = await this.vm.prepare(text);
       if (!this.current(epoch) || prepared.targetUpdatedAt !== archive.updatedAt || prepared.targetCreatedAt !== archive.createdAt) { return; }
@@ -365,6 +357,8 @@ export struct BackpackPage {
     this.busy = true;
     try {
       const text: string = await this.vm.exportArchive(archive.id);
+      if (!this.current(epoch) || this.vm.currentId !== archive.id) { return; }
+      const document: JsonDocument = await JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES);
       const context: common.Context | undefined = this.getUIContext().getHostContext();
       if (context === undefined || !this.current(epoch)) { return; }
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
@@ -372,12 +366,7 @@ export struct BackpackPage {
       options.newFileNames = [`UIIF_${archive.uid}_${Date.now()}.json`];
       const paths: string[] = await documentPicker.save(options);
       if (paths.length === 0 || !this.current(epoch)) { return; }
-      const file: fileIo.File = await fileIo.open(paths[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      try {
-        const bytes: Uint8Array = new util.TextEncoder().encodeInto(text);
-        const written: number = await fileIo.write(file.fd, bytes.buffer);
-        if (written !== bytes.length) { throw new Error('文件未完整写入，请重新导出'); }
-      } finally { await fileIo.close(file.fd); }
+      await document.write(paths[0], (): boolean => this.current(epoch) && this.vm.currentId === archive.id);
       if (this.current(epoch)) { this.toast('UIIF 已导出，原始字段与装备实例均已保留'); }
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }

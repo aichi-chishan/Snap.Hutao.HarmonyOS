@@ -14,9 +14,9 @@
  * 池卡片所有展示字段取自同一 PoolCardData 对象，杜绝“部分统计为 0/切池不刷新”。
  */
 import { router, LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS';
+import { JsonDocument } from '../data/local/JsonDocument';
 import { GachaLogViewModel } from '../viewmodel/GachaLogViewModel';
 import { GachaType } from '../model/GachaType';
 import { GachaPoolRules } from '../model/GachaPoolRules';
@@ -1640,9 +1640,8 @@ export struct GachaLogPage {
     try {
       const json: string = await UigfService.getInstance().buildExportJson(this.vm.exportUids.slice(), this.vm.exportVersion);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      if (json.length > UIGF_MAX_BYTES) { throw new Error('UIGF 导出超过 32 MiB 限制'); }
-      const bytes: Uint8Array = util.TextEncoder.create().encodeInto(json);
-      if (bytes.byteLength > UIGF_MAX_BYTES) { throw new Error('UIGF 导出超过 32 MiB 限制'); }
+      const document: JsonDocument = await JsonDocument.prepare(json, UIGF_MAX_BYTES);
+      if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = ['uigf_gacha_export.json'];
@@ -1650,13 +1649,8 @@ export struct GachaLogPage {
       if (!this.pageActive || epoch !== this.pageEpoch || uris.length === 0) {
         return;
       }
-      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      try {
-        const written: number = fileIo.writeSync(file.fd, bytes.buffer);
-        if (written !== bytes.byteLength) { throw new Error('UIGF 文件写入不完整，请重新导出'); }
-      } finally {
-        fileIo.closeSync(file);
-      }
+      await document.write(uris[0], (): boolean => this.pageActive && epoch === this.pageEpoch);
+      if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       this.showExportOptions = false;
       this.toast(`导出成功（UIGF ${this.vm.exportVersion}）`);
     } catch (e) {

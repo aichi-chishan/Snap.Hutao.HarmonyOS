@@ -132,8 +132,14 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
       async select(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
       async save(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/export.json'];}
     }},
-    fileIo:{OpenMode:{READ_ONLY:1,READ_WRITE:2,TRUNC:4},openSync(){state.opens++;return {fd:1};},statSync(){state.statCalls++;return {size:state.statCalls>1 && state.afterSize!==undefined ? state.afterSize : state.statSize ?? Buffer.byteLength(state.text)};},readSync(fd,buffer){new Uint8Array(buffer).set(Buffer.from(state.text));return state.shortRead ? buffer.byteLength-1 : buffer.byteLength;},closeSync(){state.closes++;if(state.closeError)throw Error('close failed');},writeSync(fd,bytes){assert.ok(bytes instanceof ArrayBuffer);state.writeLengths.push(bytes.byteLength);state.writes.push(Buffer.from(bytes).toString('utf8'));return state.shortWrite ? bytes.byteLength-1 : bytes.byteLength;}},
-    util:{TextDecoder:{create:()=>({decodeToString:bytes=>Buffer.from(bytes).toString('utf8')})},TextEncoder:{create:()=>({encodeInto:text=>new Uint8Array(Buffer.from(text,'utf8'))})}}
+    JsonDocument:require('./helpers/json-document.cjs')({
+      OpenMode:{READ_WRITE:2}, async open(){state.opens++;return {fd:1};},
+      async stat(){return {size:state.exportBytes};},async truncate(){state.exportBytes=0;},async fsync(){},
+      async close(){state.closes++;if(state.closeError)throw Error('close failed');},
+      async write(fd,bytes){assert.ok(bytes instanceof ArrayBuffer);state.writeLengths.push(bytes.byteLength);
+        state.exportBytes+=bytes.byteLength;state.writes.push(Buffer.from(bytes).toString('utf8'));
+        return state.shortWrite?bytes.byteLength-1:bytes.byteLength;},
+    },state.allocations)
   })(pageModule,pageModule.exports);
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
     vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,

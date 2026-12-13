@@ -30,12 +30,13 @@ function harness(){
     async select(options){state.selects.push(options);return state.selectGate?state.selectGate.promise:['/picked.json'];}
     async save(options){state.saves.push(options);return state.saveGate?state.saveGate.promise:['/export.json'];}
   }};
-  const fileIo={OpenMode:{READ_ONLY:1,READ_WRITE:2,TRUNC:4},openSync(uri,mode){state.opens.push([uri,mode]);return {fd:1};},
-    statSync(){state.readCount++;return {size:state.readCount>1&&state.afterSize!==undefined?state.afterSize:state.statSize??Buffer.byteLength(state.input)};},
-    readSync(fd,buffer){new Uint8Array(buffer).set(state.bytes??Buffer.from(state.input));return state.shortRead?buffer.byteLength-1:buffer.byteLength;},
-    writeSync(fd,buffer){assert.ok(buffer instanceof ArrayBuffer);const bytes=Buffer.from(buffer);state.writes.push(bytes.toString('utf8'));return state.shortWrite?bytes.byteLength-1:bytes.byteLength;},closeSync(){state.closes++;}};
-  const util={TextDecoder:{create:(encoding,options)=>({decodeToString:bytes=>new TextDecoder(encoding,options).decode(bytes)})},
-    TextEncoder:{create:()=>({encodeInto:text=>new Uint8Array(Buffer.from(text,'utf8'))})}};
+  const fileIo={OpenMode:{READ_ONLY:1,READ_WRITE:2},async open(uri,mode){state.opens.push([uri,mode]);return {fd:1};},
+    async stat(){if(state.exportBytes!==undefined)return {size:state.exportBytes};
+      state.readCount++;return {size:state.readCount>1&&state.afterSize!==undefined?state.afterSize:state.statSize??Buffer.byteLength(state.input)};},
+    async read(fd,buffer){new Uint8Array(buffer).set(state.bytes??Buffer.from(state.input));return state.shortRead?buffer.byteLength-1:buffer.byteLength;},
+    async truncate(){state.exportBytes=0;},async fsync(){},
+    async write(fd,buffer){assert.ok(buffer instanceof ArrayBuffer);const bytes=Buffer.from(buffer);state.exportBytes+=bytes.byteLength;
+      state.writes.push(bytes.toString('utf8'));return state.shortWrite?bytes.byteLength-1:bytes.byteLength;},async close(){state.closes++;}};
   let logic=source.slice(0,source.indexOf('  build() {'))+'\n}';
   logic=logic.replace(/^@Entry\n@Component\n/m,'').replace('export struct AchievementPage','export class AchievementPage');
   const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
@@ -50,7 +51,7 @@ function harness(){
     if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}}};
     if(id.endsWith('/UiSurface'))return {UiSurface:{dialogMaterial:()=>undefined}};
     if(id==='@kit.CoreFileKit')return {fileIo,picker};
-    if(id==='@kit.ArkTS')return {util};
+    if(id.endsWith('/JsonDocument'))return {JsonDocument:require('./helpers/json-document.cjs')(fileIo,state.allocations)};
     if(id==='@kit.BasicServicesKit')return {pasteboard:{getSystemPasteboard:()=>({getData:async()=>{if(state.clipboardGate)await state.clipboardGate.promise;return {getPrimaryText:()=>state.clipboard};}})}};
     throw Error('Unexpected runtime dependency '+id);
   },module,module.exports);

@@ -10,8 +10,8 @@ import { CultivationService } from '../service/CultivationService';
 import { CultivationDraft } from '../model/CultivationDraft';
 import { CultivationFilterKind, CultivationFilterToken } from '../model/CultivationFilterToken';
 import { common } from '@kit.AbilityKit';
-import { fileIo, picker } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
+import { picker } from '@kit.CoreFileKit';
+import { JsonDocument } from '../data/local/JsonDocument';
 import { router } from '@kit.ArkUI';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
@@ -786,17 +786,11 @@ export struct CultivationPage {
       options.fileSuffixFilters = ['JSON|.json'];
       const files: string[] = await documentPicker.select(options);
       if (files.length === 0 || !this.acceptReview(review, projectId)) { return; }
-      const file: fileIo.File = fileIo.openSync(files[0], fileIo.OpenMode.READ_ONLY);
-      let text: string = '';
-      try {
-        const size: number = fileIo.statSync(file.fd).size;
-        if (!Number.isSafeInteger(size) || size <= 0 || size > 16 * 1024 * 1024) { throw new Error('库存文件为空或超过 16 MiB'); }
-        const buffer: ArrayBuffer = new ArrayBuffer(size);
-        if (fileIo.readSync(file.fd, buffer) !== size || fileIo.statSync(file.fd).size !== size) { throw new Error('库存文件读取不完整'); }
-        text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(buffer));
-      } finally { fileIo.closeSync(file.fd); }
+      const text: string = await JsonDocument.read(files[0], 16 * 1024 * 1024,
+        (): boolean => this.acceptReview(review, projectId));
+      if (!this.acceptReview(review, projectId)) { return; }
       this.finishPlanAction(await this.vm.importInventoryText(projectId, text));
-    } catch (e) { if (this.attached) { this.toast((e as Error).message); } }
+    } catch (e) { if (this.acceptReview(review, projectId)) { this.toast((e as Error).message); } }
   }
 
   private openMaterialSheet(editable: boolean): void {
