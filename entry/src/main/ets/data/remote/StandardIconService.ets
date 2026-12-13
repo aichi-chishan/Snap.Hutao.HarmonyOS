@@ -18,13 +18,18 @@ export class StandardIconService {
   private static readonly PNG_SIGNATURE: number[] = [137, 80, 78, 71, 13, 10, 26, 10];
   private static pending: Map<string, Promise<string>> = new Map<string, Promise<string>>();
 
-  private static validSegment(value: string): boolean {
+  static validSegment(value: string): boolean {
     return value.length > 0 && value.length <= 251 && /^[A-Za-z0-9_-]+$/.test(value);
   }
 
   static localPath(category: string, name: string): string {
     if (!StandardIconService.validSegment(category) || !StandardIconService.validSegment(name)) { return ''; }
-    return `${AppContextProvider.getCacheDir()}/remote/${category}/${name}.png`;
+    const root: string = AppContextProvider.getCacheDir();
+    return root.length > 0 ? `${root}/remote/${category}/${name}.png` : '';
+  }
+
+  static isPending(destination: string): boolean {
+    return StandardIconService.pending.has(destination);
   }
 
   /** Preserve existing local aliases; only IconElement uses the upstream intrinsic names. */
@@ -48,6 +53,7 @@ export class StandardIconService {
     let destination: string = '';
     try { destination = StandardIconService.localPath(category, name); }
     catch (_) { return ''; }
+    if (destination.length === 0) { return ''; }
     const existing: Promise<string> | undefined = StandardIconService.pending.get(destination);
     if (existing !== undefined) { return existing; }
     const task: Promise<string> = StandardIconService.materialize(category, name, destination).catch((error: Error): string => {

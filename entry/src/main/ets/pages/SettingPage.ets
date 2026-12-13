@@ -30,6 +30,7 @@ import { BackgroundMediaService } from '../service/BackgroundMediaService';
 import { WallpaperFolderService } from '../service/WallpaperFolderService';
 import { BackgroundTaskSettings } from '../components/BackgroundTaskSettings';
 import { MediaCacheService } from '../service/MediaCacheService';
+import { BundledIconCleanup, IconCleanupResult } from '../service/BundledIconCleanup';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { LocalePolicy } from '../model/LocalePolicy';
 import { CalendarWeekService } from '../service/CalendarWeekService';
@@ -202,6 +203,9 @@ export struct SettingPage {
   /** 缓存清理进行中（防重复点击） */
   @State mediaCacheBusy: boolean = false;
   private mediaCachePending: boolean = false;
+  @State private checkingIcons: boolean = false;
+  @State private cancelIconCheck: boolean = false;
+  @State private iconCleanupSummary: string = '';
   private mediaCacheRead: number = 0;
 
   aboutToAppear(): void {
@@ -835,13 +839,26 @@ export struct SettingPage {
     });
   }
 
-  private async clearMediaCache(): Promise<void> {
+  private async clearMediaCache(duplicatesOnly: boolean = false): Promise<void> {
     if (!this.dataViewActive || this.mediaCachePending) { return; }
     const generation: number = this.dataGeneration;
     this.mediaCacheRead++;
     this.mediaCachePending = true;
     this.mediaCacheBusy = true;
+    this.checkingIcons = duplicatesOnly;
+    this.cancelIconCheck = false;
+    this.iconCleanupSummary = '';
     try {
+      if (duplicatesOnly) {
+        const result: IconCleanupResult = await BundledIconCleanup.removeDuplicates((): boolean =>
+          this.dataViewActive && this.backgroundControlsActive && generation === this.dataGeneration && !this.cancelIconCheck);
+        if (this.dataViewActive && generation === this.dataGeneration) {
+          const status: string = result.cancelled ? '已停止。' : '';
+          const failed: string = result.errors > 0 ? ` · ${result.errors} 项无法检查` : '';
+          this.iconCleanupSummary = `${status}已清理 ${result.removed} 张 · ${MediaCacheService.formatSize(result.bytes)}${failed}`;
+        }
+        return;
+      }
       const ok: boolean = await MediaCacheService.clear();
       if (this.dataViewActive && generation === this.dataGeneration) {
         this.toast(ok ? '缓存已清理' : '部分缓存清理失败，可重试');
@@ -850,6 +867,8 @@ export struct SettingPage {
       if (this.dataViewActive && generation === this.dataGeneration) { this.toast('清理失败，请稍后重试'); }
     } finally {
       this.mediaCachePending = false;
+      this.checkingIcons = false;
+      this.cancelIconCheck = false;
       if (this.dataViewActive) {
         this.mediaCacheBusy = false;
         this.refreshMediaCacheSize();
@@ -1570,6 +1589,30 @@ export struct SettingPage {
           }
           .width('100%')
           .padding(14)
+          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+          .borderRadius(12)
+          .border({ width: 1, color: $r('app.color.card_stroke') })
+
+          Row({ space: 10 }) {
+            Column({ space: 4 }) {
+              Text('重复图片').fontSize(15).fontColor($r('app.color.text_primary'))
+              Text('只清理与内置图标内容完全相同的下载副本。')
+                .fontSize(12).fontColor($r('app.color.text_secondary'))
+              if (this.checkingIcons || this.iconCleanupSummary.length > 0) {
+                Text(this.checkingIcons ? '正在比对图标…' : this.iconCleanupSummary)
+                  .fontSize(12).fontColor($r('app.color.app_primary_text'))
+              }
+            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+            Button(this.checkingIcons ? $r('app.string.common_cancel') : '清理重复图片', { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+              .fontSize(12).constraintSize({ minHeight: 44 })
+              .enabled(this.checkingIcons ? !this.cancelIconCheck : !this.mediaCacheBusy)
+              .onClick((): void => {
+                if (this.checkingIcons) { this.cancelIconCheck = true; }
+                else { this.clearMediaCache(true); }
+              })
+          }
+          .width('100%').padding(14)
           .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
           .borderRadius(12)
           .border({ width: 1, color: $r('app.color.card_stroke') })
