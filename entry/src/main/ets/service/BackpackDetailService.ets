@@ -1,5 +1,6 @@
 import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../common/AppContext';
+import { BundledText } from '../data/local/BundledText';
 import { BackpackItem, BackpackItemDetails } from '../model/BackpackData';
 import { LocalePolicy } from '../model/LocalePolicy';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
@@ -31,7 +32,9 @@ export class BackpackDetailService {
   private static materials: Promise<Record<string, MaterialText>> | undefined = undefined;
 
   private static async read(name: string): Promise<Object> {
-    const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(`backpack/${name}.json`);
+    const path: string = `backpack/${name}.json`;
+    const bytes: Uint8Array = name.startsWith('materials/') ? await BundledText.read(path) :
+      await AppContextProvider.getResourceManager().getRawFileContent(path);
     return JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as Object;
   }
 

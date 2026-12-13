@@ -1,6 +1,7 @@
 """Fail closed on absent, corrupt or incorrectly targeted unsigned HAP output."""
 from pathlib import Path
 import hashlib,json,re,sys,zipfile
+from bundled_text import verify_hap
 hap=Path(sys.argv[1])
 revision=sys.argv[2] if len(sys.argv)>2 else None
 if not hap.is_file() or hap.stat().st_size == 0:
@@ -9,6 +10,7 @@ with zipfile.ZipFile(hap) as archive:
     bad=archive.testzip()
     if bad:raise SystemExit('HAP CRC failure: '+bad)
     manifest=json.loads(archive.read('module.json'))
+    packed=verify_hap(archive) if '--packed' in sys.argv[3:] else None
     if revision is not None:
         name='resources/rawfile/build-revision.txt'
         if not re.fullmatch('[0-9a-f]{40}',revision) or archive.namelist().count(name)!=1:
@@ -21,4 +23,5 @@ if (app.get('minAPIVersion'),app.get('targetAPIVersion'),app.get('apiReleaseType
 if set(module.get('deviceTypes',[])) != {'phone','tablet','2in1'}:
     raise SystemExit('Unexpected packaged device types')
 with hap.open('rb') as stream:sha=hashlib.file_digest(stream,'sha256').hexdigest()
-print(json.dumps({'bytes':hap.stat().st_size,'sha256':sha,'sourceRevision':revision,'app':app,'module':module},indent=2))
+print(json.dumps({'bytes':hap.stat().st_size,'sha256':sha,'sourceRevision':revision,'packedText':packed,
+                  'app':app,'module':module},indent=2))

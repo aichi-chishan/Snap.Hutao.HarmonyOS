@@ -10,6 +10,7 @@ import { GameDataUpdater, UpdateProgress } from '../data/remote/GameDataUpdater'
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { GameDataManifestPolicy, ItemType } from '../data/remote/GameDataManifestPolicy';
 import { Logger } from '../common/Logger';
+import { BundledText } from '../data/local/BundledText';
 import { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
 export { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
 
@@ -143,7 +144,8 @@ export class GameDataService {
     const languageFile: boolean = GameDataManifestPolicy.isLanguagePath(path);
     const remote: string = languageFile ? await GameDataUpdater.readLanguageMetadata(path) : GameDataUpdater.readMetadata(path);
     if (remote.length > 0) { return remote; } // Entire selected cohort was verified together at startup.
-    const raw: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(path);
+    const raw: Uint8Array = languageFile ? await BundledText.read(path) :
+      await AppContextProvider.getResourceManager().getRawFileContent(path);
     const text: string = util.TextDecoder.create('utf-8').decodeToString(raw);
     return languageFile ? GameDataManifestPolicy.stripBom(text) : text;
   }
@@ -155,7 +157,7 @@ export class GameDataService {
     if (!GameDataManifestPolicy.isLanguagePath(path)) { throw new Error('未知游戏语言文件'); }
     const layers: string[] = [];
     try {
-      const raw: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(path);
+      const raw: Uint8Array = await BundledText.read(path);
       layers.push(GameDataManifestPolicy.stripBom(util.TextDecoder.create('utf-8').decodeToString(raw)));
     } catch (_) { Logger.warn(TAG, `bundled language ${name} unavailable`); }
     const remote: string = await GameDataUpdater.readLanguageMetadata(path);

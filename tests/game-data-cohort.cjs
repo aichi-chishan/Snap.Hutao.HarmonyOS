@@ -185,6 +185,7 @@ function environment() {
   const boundaries = {
     '@kit.CoreFileKit': { fileIo, fileUri: { getUriFromPath(file) { state.uriCalls.push(file); return 'file://bundle/' + encodeURIComponent(file); } }, statfs: { getFreeSizeSync: () => state.free } },
     '@kit.ArkTS': { taskpool, util: { TextEncoder: class { encodeInto(text) { return encode(text); } }, TextDecoder: { create: (_, options) => ({ decodeToString: bytes => new TextDecoder('utf-8', options).decode(bytes) }) } } },
+    '@kit.BasicServicesKit': {},
     '@kit.NetworkKit': { http },
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() { const hash = crypto.createHash('sha256'); return { updateSync(blob) { hash.update(blob.data); }, digestSync() { return { data: hash.digest() }; }, async update(blob) { if (state.hashGate) await state.hashGate; hash.update(blob.data); }, async digest() { return { data: hash.digest() }; } }; } } },
     AppContext: { AppContextProvider: { getFilesDir: () => directory, getResourceManager: () => ({ async getRawFileContent(name) { return Uint8Array.from(state.bundledMetadata.get(name) ?? fs.readFileSync(path.join(root, 'entry/src/main/resources/rawfile', name))); } }) } },

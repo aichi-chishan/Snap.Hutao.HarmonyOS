@@ -53,6 +53,7 @@ const detailCatalogs=new Map(),rawReads=[];
 const mocks={
   '@kit.ArkData':{relationalStore:{getRdbStore:async()=>store,SecurityLevel:{S1:1},RdbPredicates:Pred}},
   '@kit.ArkTS':{util:{TextDecoder:{create:()=>({decodeToString:bytes=>new TextDecoder().decode(bytes)})}}},
+  '@kit.BasicServicesKit':{},
   Logger:{info(){},warn(){},debug(){}},
   AppContextProvider:{getResourceManager:()=>({getRawFileContent:async name=>{
     rawReads.push(name);return new Uint8Array(fs.readFileSync(path.join(rawRoot,name)));

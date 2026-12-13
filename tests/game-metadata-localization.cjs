@@ -41,6 +41,7 @@ function harness(locale = 'en') {
     'service/ChallengeSession': { ChallengeSession: {} },
     'common/HoyolabEndpoints': { HoyolabEndpoints: {} },
     '@kit.ArkTS': { util: { TextDecoder: { create: () => ({ decodeToString: bytes => new TextDecoder().decode(bytes) }) } } },
+    '@kit.BasicServicesKit': {},
     'data/prefs/PreferencesStore': { PreferencesStore: { getGameDataLastCheckTime: () => 0, setGameDataLastCheckTime: () => {} } },
   };
   function load(name) {

@@ -104,8 +104,6 @@ jobs:
         run: bash ci/install-clt.sh "$RUNNER_TEMP/harmonyos-clt"
         env:
           DEVECO_CLT_URL: ${{ vars.DEVECO_CLT_URL }}
-      - name: Prepare unsigned CI build profile
-        run: test -f build-profile.json5 || cp ci/build-profile.ci.json5 build-profile.json5
       - name: Identify the source revision of this HAP
         run: |
           set -euo pipefail
@@ -116,11 +114,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/native-build"
+          python3 ci/bundled_text.py "$RUNNER_TEMP/packed-project"
+          cd "$RUNNER_TEMP/packed-project"
           ohpm install --all --cache "$OHPM_CACHE" 2>&1 | tee "$RUNNER_TEMP/native-build/ohpm.log"
           hvigorw clean --no-daemon 2>&1 | tee "$RUNNER_TEMP/native-build/clean.log"
           hvigorw assembleHap --mode module -p module=entry@default -p product=default --no-daemon 2>&1 | tee "$RUNNER_TEMP/native-build/build.log"
           grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/native-build/build.log"
-          python3 ci/check-hap.py entry/build/default/outputs/default/entry-default-unsigned.hap "$GITHUB_SHA" > "$RUNNER_TEMP/native-build/hap.json"
+          cd "$GITHUB_WORKSPACE"
+          python3 ci/check-hap.py "$RUNNER_TEMP/packed-project"/entry/build/default/outputs/default/entry-default-unsigned.hap "$GITHUB_SHA" --packed > "$RUNNER_TEMP/native-build/hap.json"
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -135,6 +136,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: entry-unsigned-hap
-          path: entry/build/default/outputs/default/entry-default-unsigned.hap
+          path: ${{ runner.temp }}/packed-project/entry/build/default/outputs/default/entry-default-unsigned.hap
           if-no-files-found: error
           retention-days: 7
