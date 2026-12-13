@@ -96,6 +96,7 @@ test('the native V2 card pages all five extra slots locally, clamps stale state 
   const snapshot=fs.readFileSync(path.join(root,'data/local/FormSnapshot.ets'),'utf8');
   assert.match(snapshot,/'extraPage': '0'/);assert.doesNotMatch(source,/wideEntryLimit/);
   assert.match(source,/@Entry\n@ComponentV2\nstruct DailyNoteCard/);
+  assert.doesNotMatch(source,/\.hoverEffect\(|HoverEffect\./,'the API 26 ArkTS form runtime rejects app-only hover effects');
 });
 
 test('desktop backgrounds use installed pictures and local metadata, with a searchable selection and clear action', async () => {

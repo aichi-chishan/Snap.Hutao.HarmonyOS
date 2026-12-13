@@ -366,7 +366,7 @@ struct DailyNoteCard {
           Text(`${this.pageIndex() + 1}/${this.pageCount()}  ›`)
             .fontSize(12).fontColor($r('app.color.app_primary_text'))
             .width(54).height(24).textAlign(TextAlign.Center).borderRadius(12)
-            .backgroundColor($r('app.color.app_primary_bg')).hoverEffect(HoverEffect.Highlight)
+            .backgroundColor($r('app.color.app_primary_bg'))
             .accessibilityText($r('app.string.widget_next'))
             .onClick((): void => this.nextEntries())
         }
@@ -379,7 +379,6 @@ struct DailyNoteCard {
           .textAlign(TextAlign.Center)
           .borderRadius(11)
           .backgroundColor($r('app.color.app_primary_bg'))
-          .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.ui_daily_note_refresh'))
           .margin({ left: 6 })
           .onClick(() => {
