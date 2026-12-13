@@ -475,3 +475,38 @@ test('typed announcement promises preserve list/body coalescing, rejection clean
   assert.equal(h.announcements[kind].get(key), replacement, kind + ' older completion does not remove newer owner');
  }
 });
+test('announcement offsets, duplicate IDs and the selected type survive changes in server group order',async()=>{
+ const h=harness(),m=new h.AnnVM(),ctx=h.Context.create('cn_gf01','en-us');
+ const event={type_id:1,type_label:'Event',list:[{ann_id:4,title:'First',start_time:'2026-12-13 08:00:00'},
+   {ann_id:4,title:'Second',start_time:'2026-12-13 08:00:00'}]};
+ const news={type_id:2,type_label:'News',list:[{ann_id:8,title:'News'}]};
+ const publications=[];m.onItemsChanged=entries=>publications.push(entries.map(x=>x.id).join(','));
+ let payload={timezone:'-5',list:[event,news]};
+ h.state.response=async()=>({retcode:0,data:payload});await m.load(ctx);m.selectGroup(1);
+ assert.equal(m.filtered.length,1);assert.equal(m.filtered[0].title,'First');
+ assert.equal(m.filtered[0].startTime,Date.UTC(2026,11,13,13));
+ payload={timezone:0,list:[news,event]};await m.load(ctx,true);
+ assert.equal(m.currentIndex,2);assert.equal(m.filtered[0].startTime,Date.UTC(2026,11,13,8));
+ payload={timezone:'invalid',list:[event]};await m.load(ctx,true);
+ assert.equal(m.currentIndex,1);assert.equal(m.filtered[0].startTime,Date.UTC(2026,11,13,0));
+ payload={list:[news]};await m.load(ctx,true);assert.equal(m.currentIndex,0);
+ assert.equal(publications.at(-1),'8');m.dispose();m.selectGroup(1);assert.equal(m.currentIndex,0);
+});
+
+test('empty announcement bodies always retry and stale body requests cannot overwrite a successful list refresh',async()=>{
+ const h=harness(),ctx=h.Context.create('cn_gf01','zh-cn'),gate=deferred();
+ const body=()=>h.announcements.fetchContent(42,ctx.region,ctx.level,ctx.language);
+ let calls=0;
+ h.state.response=async url=>{
+   if(url.includes('getAnnList'))return {retcode:0,data:listData()};
+   const request=++calls;if(request===3)await gate.promise;
+   return {retcode:0,data:{list:[{ann_id:42,content:request<3?'  ':request===3?'old':'new'}]}};
+ };
+ await assert.rejects(body(),/正文/);await assert.rejects(body(),/正文/);
+ const pending=body();await tick();
+ await h.announcements.fetchGroups(ctx.region,ctx.level,ctx.language,true);
+ assert.equal(await body(),'new');gate.resolve();assert.equal(await pending,'old');
+ assert.equal(await body(),'new');assert.equal(calls,4);
+ await h.announcements.fetchGroups(ctx.region,ctx.level,ctx.language,true);
+ assert.equal(await body(),'new');assert.equal(calls,5);
+});

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "Xem tất cả"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Mã đổi quà"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "Chưa có thông báo"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "Kết thúc sau %d ngày"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "Kết thúc sau %d giờ"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "Kết thúc sau %d phút"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Sắp kết thúc"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Không thể mở thông báo"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Làm mới thất bại. Đang hiện kết quả trước đó."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "Bắt đầu sau %d ngày"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "Bắt đầu sau %d giờ"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "Bắt đầu sau %d phút"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Sắp bắt đầu"
+    }
+  ]
+}

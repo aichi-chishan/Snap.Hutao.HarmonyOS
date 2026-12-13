@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "Ver tudo"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Códigos"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "Nenhum aviso"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "Termina em %d d"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "Termina em %d h"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "Termina em %d min"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Termina em breve"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Não foi possível abrir o aviso"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Falha ao atualizar. Exibindo resultados anteriores."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "Começa em %d d"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "Começa em %d h"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "Começa em %d min"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Começa em breve"
+    }
+  ]
+}

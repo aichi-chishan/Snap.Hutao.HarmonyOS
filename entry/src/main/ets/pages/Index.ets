@@ -77,6 +77,8 @@ class DashCardSpec {
   struct Index {
     /** 主页仪表盘数据容器 */
     @State homeVm: HomeViewModel = new HomeViewModel();
+    @State private homeRouteVisible: boolean = true;
+    @StorageProp('helpLocaleVersion') @Watch('onAnnouncementLanguageChanged') languageVersion: number = 0;
     @State private requestedArchiveUid: string = '';
     @State private launchNoteUid: string = '';
     @State homeSigning: boolean = false;
@@ -296,7 +298,16 @@ class DashCardSpec {
 
     /** 从设置页返回本页时重读卡片配置（路由返回不走 aboutToAppear） */
     onPageShow(): void {
+      this.homeRouteVisible = true;
       this.loadDashCards();
+    }
+
+    onPageHide(): void { this.homeRouteVisible = false; }
+
+    onAnnouncementLanguageChanged(): void {
+      if (this.stopWatchingHomeSession !== undefined) {
+        this.homeVm.reloadAnnouncements(AppLocaleService.apiLanguageCode());
+      }
     }
 
     /** 设置页 bump 版本戳后重读卡片配置 */
@@ -342,7 +353,7 @@ class DashCardSpec {
       const sequence: number = ++this.homeRequestSequence;
       this.homeReloading = true;
       this.todayDay = new Date().getDate();
-      this.homeVm.load(uid).then((accepted: boolean): void => {
+      this.homeVm.load(uid, AppLocaleService.apiLanguageCode()).then((accepted: boolean): void => {
         if (sequence !== this.homeRequestSequence) { return; }
         if (accepted) { Logger.info('Index', 'home data loaded'); }
         this.homeRefreshing = false;
@@ -1185,9 +1196,10 @@ class DashCardSpec {
           // 游戏公告按官方分类展示，保留兑换码入口。
           HomeAnnouncementCard({
             groups: this.homeVm.announcementGroups,
+            active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
             loaded: this.homeVm.announcementsLoaded,
             onTapAnnouncement: (item: Announcement) => {
-              const params: AnnouncementDetailParams = { annId: item.id, title: item.title, banner: item.banner,
+              const params: AnnouncementDetailParams = { annId: item.id, title: item.title, url: item.url, banner: item.banner,
                 region: item.sourceRegion, language: item.sourceLanguage, level: item.sourceLevel };
               router.pushUrl({ url: 'pages/AnnouncementDetailPage', params: params });
             },
@@ -1439,9 +1451,10 @@ class DashCardSpec {
         // Row5：游戏公告（全宽；头部含前瞻直播兑换码入口，对齐 Windows 主页兑换码 Flyout）
         HomeAnnouncementCard({
           groups: this.homeVm.announcementGroups,
+          active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
           loaded: this.homeVm.announcementsLoaded,
           onTapAnnouncement: (item: Announcement) => {
-            const params: AnnouncementDetailParams = { annId: item.id, title: item.title, banner: item.banner,
+            const params: AnnouncementDetailParams = { annId: item.id, title: item.title, url: item.url, banner: item.banner,
                 region: item.sourceRegion, language: item.sourceLanguage, level: item.sourceLevel };
               router.pushUrl({ url: 'pages/AnnouncementDetailPage', params: params });
           },

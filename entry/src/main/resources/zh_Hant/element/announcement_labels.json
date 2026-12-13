@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "檢視全部"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "兌換碼"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "暫無公告"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "%d 天後結束"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "%d 小時後結束"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "%d 分鐘後結束"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "即將結束"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "無法開啟公告詳情"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "重新整理失敗，已保留上次結果。"
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "%d 天後開始"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "%d 小時後開始"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "%d 分鐘後開始"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "即將開始"
+    }
+  ]
+}

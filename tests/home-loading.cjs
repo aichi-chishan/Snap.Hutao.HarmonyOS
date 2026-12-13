@@ -46,7 +46,8 @@ function harness() {
     SignInService: { SignInService: { getInstance: () => ({ fetchInfo: () => remote('sign-in', { isSign: true, owner: state.owner }) }) } },
     CalendarService: { CalendarEntryOrder: { Home: 1 }, CalendarService: { getInstance: () => ({ fetchCalendar: () => remote('calendar', [{ id: 'activity' }]) }) } },
     RegionalContent: { AnnouncementContext: { forUid: () => ({ region: 'cn_gf01', level: 60, language: 'zh-cn' }) } },
-    AnnouncementService: { AnnouncementService: { getInstance: () => ({ fetchGroups: () => remote('announcement', announcementGroups) }) } },
+    AnnouncementService: { AnnouncementService: { getInstance: () => ({ fetchGroups: (region, level, language) =>
+      state.getNotices ? state.getNotices(language) : remote('announcement', announcementGroups) }) } },
     Logger: { Logger: { warn() {} } },
   };
   const cache = new Map();
@@ -83,7 +84,7 @@ function loadIndex(home, state) {
   }).outputText;
   const globals = {
     AppStorage: { get: key => key === 'currentUid' ? state.uid : undefined, setOrCreate() {} },
-    AppLocaleService: { initialize() {} }, AppUpdateService: { skippedTag: () => '', startupCheck() {} },
+    AppLocaleService: { initialize() {}, apiLanguageCode: () => 'zh-cn' }, AppUpdateService: { skippedTag: () => '', startupCheck() {} },
     PreferencesStore: { getBackgroundImageType: () => 'none', getHomeActCalendar: () => true,
       getHomeActPreview: () => false, getBackgroundFolderPath: () => '' },
     Logger: { info: (_, message) => state.logs.push(message), warn() {} },
@@ -308,4 +309,20 @@ test('deleting the last offline archive publishes an empty result for the same s
   assert.equal(h.home.signLoaded, true);
   assert.equal(h.home.signInfo, undefined);
   assert.ok(!h.state.calls.includes('sign-in'));
+});
+test('home follows display locale without refreshing unrelated sources or accepting older language results',async()=>{
+  const {home,state}=harness();const languages=[];const wait=deferred();
+  state.getNotices=async language=>{
+    languages.push(language);if(language==='en-us')await wait.promise;
+    return [{typeId:1,label:language,items:[]}];
+  };
+  await home.load(state.uid,'ja-jp');const calls=state.calls.slice();const reads=state.reads.slice();
+  assert.equal(home.announcementGroups[0].label,'ja-jp');
+  const pending=home.reloadAnnouncements('en-us');await flush();
+  assert.equal(home.announcementsLoaded,false);assert.equal(home.announcementGroups.length,0);
+  await home.reloadAnnouncements('zh-tw');await home.reloadAnnouncements('zh-tw');
+  wait.resolve();await pending;
+  assert.equal(home.announcementGroups[0].label,'zh-tw');
+  assert.deepEqual(languages,['ja-jp','en-us','zh-tw']);assert.deepEqual(calls,state.calls);
+  assert.deepEqual(state.reads,reads);
 });

@@ -86,6 +86,8 @@ export class HomeViewModel {
   /** 首页按官方分类展示各组的完整列表。 */
   announcementGroups: AnnouncementGroup[] = [];
   announcementsLoaded: boolean = false;
+  private announcementRequest: number = 0;
+  private announcementLanguage: string = 'zh-cn';
 
   /** 当前 UID（登录态的） */
   currentUid: string = '';
@@ -115,7 +117,7 @@ export class HomeViewModel {
   /**
    * 页面可见/登录态变化时调用：聚合加载全部数据源。
    */
-  async load(uid: string): Promise<boolean> {
+  async load(uid: string, language: string = this.announcementLanguage): Promise<boolean> {
     const users: UserService = UserService.getInstance();
     if (users.isSessionTransitionPending()) { return false; }
     const generation: number = ++this.loadGeneration;
@@ -135,6 +137,11 @@ export class HomeViewModel {
       this.noteLoaded = false;
       this.signLoaded = false;
       this.actsLoaded = false;
+      this.announcementGroups = [];
+      this.announcementsLoaded = false;
+    }
+    if (language !== this.announcementLanguage) {
+      this.announcementLanguage = language;
       this.announcementGroups = [];
       this.announcementsLoaded = false;
     }
@@ -278,18 +285,28 @@ export class HomeViewModel {
     }
   }
 
+  /** A display-language change does not require another sign-in, calendar or account request. */
+  async reloadAnnouncements(language: string): Promise<void> {
+    if (language === this.announcementLanguage) { return; }
+    this.announcementLanguage = language;
+    this.announcementGroups = [];
+    this.announcementsLoaded = false;
+    await this.loadAnnouncements(this.currentUid, this.loadGeneration);
+  }
+
   /** Windows 首页公告页签按响应第 2、第 1、第 3 组排列。 */
   private async loadAnnouncements(uid: string, generation: number): Promise<void> {
+    const request: number = ++this.announcementRequest;
     try {
       const context: AnnouncementContext = AnnouncementContext.forUid(uid);
       const groups: AnnouncementGroup[] = await AnnouncementService.getInstance()
-        .fetchGroups(context.region, context.level, context.language);
-      if (generation !== this.loadGeneration) { return; }
+        .fetchGroups(context.region, context.level, this.announcementLanguage);
+      if (generation !== this.loadGeneration || request !== this.announcementRequest) { return; }
       this.announcementGroups = groups.length > 1 ? [groups[1], groups[0]].concat(groups.slice(2)) : groups;
       this.announcementsLoaded = true;
     } catch (e) {
       Logger.warn(TAG, `loadAnnouncements fail: ${(e as Error).message}`);
-      if (generation !== this.loadGeneration) { return; }
+      if (generation !== this.loadGeneration || request !== this.announcementRequest) { return; }
       this.announcementsLoaded = true;
     }
   }

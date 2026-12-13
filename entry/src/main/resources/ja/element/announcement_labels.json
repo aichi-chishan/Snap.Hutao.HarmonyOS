@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "すべて表示"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "交換コード"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "お知らせはありません"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "%d 日後に終了"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "%d 時間後に終了"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "%d 分後に終了"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "まもなく終了"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "お知らせを開けません"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "更新できませんでした。前回の結果を表示しています。"
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "%d 日後に開始"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "%d 時間後に開始"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "%d 分後に開始"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "まもなく開始"
+    }
+  ]
+}

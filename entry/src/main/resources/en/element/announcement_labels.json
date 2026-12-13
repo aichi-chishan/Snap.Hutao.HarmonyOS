@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "View all"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Codes"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "No announcements"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "Ends in %d d"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "Ends in %d h"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "Ends in %d min"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Ends soon"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Could not open the announcement"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Refresh failed. Showing previous results."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "Starts in %d d"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "Starts in %d h"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "Starts in %d min"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Starts soon"
+    }
+  ]
+}

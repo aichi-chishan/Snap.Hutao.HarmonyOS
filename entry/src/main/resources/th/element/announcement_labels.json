@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "ดูทั้งหมด"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "โค้ด"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "ไม่มีประกาศ"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "สิ้นสุดในอีก %d วัน"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "สิ้นสุดในอีก %d ชั่วโมง"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "สิ้นสุดในอีก %d นาที"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "กำลังจะสิ้นสุด"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "เปิดประกาศไม่ได้"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "รีเฟรชไม่สำเร็จ แสดงผลก่อนหน้า"
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "เริ่มในอีก %d วัน"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "เริ่มในอีก %d ชั่วโมง"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "เริ่มในอีก %d นาที"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "กำลังจะเริ่ม"
+    }
+  ]
+}

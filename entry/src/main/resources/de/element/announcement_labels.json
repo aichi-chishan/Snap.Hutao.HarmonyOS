@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "Alle anzeigen"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Codes"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "Keine Ankündigungen"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "Ende in %d T."
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "Ende in %d Std."
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "Ende in %d Min."
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Endet gleich"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Ankündigung konnte nicht geöffnet werden"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Aktualisierung fehlgeschlagen. Vorige Ergebnisse werden angezeigt."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "Beginn in %d T."
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "Beginn in %d Std."
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "Beginn in %d Min."
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Beginnt gleich"
+    }
+  ]
+}

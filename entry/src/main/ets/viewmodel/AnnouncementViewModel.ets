@@ -10,6 +10,7 @@ export class AnnouncementViewModel {
   groups: AnnouncementGroup[] = [];
   currentIndex: number = 0;
   filtered: Announcement[] = [];
+  onItemsChanged: ((items: Announcement[]) => void) | undefined = undefined;
   redeemCodes: MiyoliveCode[] = [];
   context: AnnouncementContext = new AnnouncementContext();
   loading: boolean = false;
@@ -26,7 +27,7 @@ export class AnnouncementViewModel {
     if (!this.active) { return; }
     const next: AnnouncementContext = AnnouncementContext.create(context.region, context.language, context.level);
     const generation: number = ++this.generation;
-    if (next.key() !== this.context.key()) { this.groups = []; this.filtered = []; this.currentIndex = 0; }
+    if (next.key() !== this.context.key()) { this.groups = []; this.currentIndex = 0; this.applyFilter(); }
     this.context = next; this.redeemCodes = []; this.loading = true; this.message = '';
     if (!RegionUtil.isOverseaRegion(next.region)) { this.loadRedeemCodes(generation); }
     try {
@@ -38,8 +39,10 @@ export class AnnouncementViewModel {
         for (const item of group.items) { if (!seen.has(item.id)) { seen.add(item.id); all.items.push(item); } }
       }
       all.items.sort((a: Announcement, b: Announcement): number => b.startTime - a.startTime);
+      const selected: number | undefined = this.currentIndex > 0 ? this.groups[this.currentIndex]?.typeId : undefined;
       this.groups = [all].concat(groups);
-      if (this.currentIndex >= this.groups.length) { this.currentIndex = 0; }
+      this.currentIndex = selected === undefined ? 0 : Math.max(0, this.groups.findIndex(
+        (group: AnnouncementGroup, index: number): boolean => index > 0 && group.typeId === selected));
       this.applyFilter();
     } catch (e) {
       if (this.active && generation === this.generation) { this.message = (e as Error).message; }
@@ -49,7 +52,7 @@ export class AnnouncementViewModel {
   }
 
   selectGroup(index: number): void {
-    if (!Number.isInteger(index) || index < 0 || index >= this.groups.length) { return; }
+    if (!this.active || index === this.currentIndex || !Number.isInteger(index) || index < 0 || index >= this.groups.length) { return; }
     this.currentIndex = index; this.applyFilter();
   }
 
@@ -60,5 +63,8 @@ export class AnnouncementViewModel {
     } catch (_) { /* Auxiliary CN-only public feed never changes the selected announcement result. */ }
   }
 
-  private applyFilter(): void { this.filtered = this.groups[this.currentIndex]?.items.slice() ?? []; }
+  private applyFilter(): void {
+    this.filtered = this.groups[this.currentIndex]?.items.slice() ?? [];
+    this.onItemsChanged?.(this.filtered);
+  }
 }

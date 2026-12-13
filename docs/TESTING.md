@@ -32,6 +32,10 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 
 [CI](../.github/workflows/ci.yml) 在推送到 main 或提交 PR 时运行主机测试和仓库检查。独立分支可用 `gh workflow run ci.yml --ref <分支名>` 手动触发，核对运行的提交 SHA 与分支最新提交一致。配置了 `DEVECO_CLT_URL` 的仓库还会运行原生 lint 和无签名 HAP 构建。工具源及摘要固定在 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)，lint 验收使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 的完整扫描报告。
 
+### 2026-12-13 平板验证
+
+参见 [API 26 真机记录](DEVICE_VALIDATION_2026-12-13.md)。覆盖系统文件选择、六类只读迁移预览、跨 UTF-8 分块的库存文件、宽屏窗口定位和三轮切页内存抽样。[样本生成器](../scripts/device-samples.cjs)只创建新的测试目录，不读取用户数据库。[GitHub CI](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49091776258) 已通过 89 套主机回归、仓库检查、原生 Lint 和 HAP 构建。
+
 ### 2026-11-16 验证记录
 
 干净源码检出通过 76 套主机回归。本地 DevEco 完成 API 26 原生构建，未签名 HAP 通过 CRC、最低/目标 API 与设备类型校验。Windows DevEco 的 lint 汇总为 0 个错误、39 个警告、2 项建议。

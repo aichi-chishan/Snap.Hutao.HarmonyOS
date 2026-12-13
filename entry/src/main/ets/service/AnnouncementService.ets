@@ -3,6 +3,7 @@ import { ApiClient } from '../data/network/ApiClient';
 import { ApiResponse } from '../model/ApiResponse';
 import { Announcement, AnnouncementDetail, AnnouncementType, AnnouncementGroup } from '../model/Announcement';
 import { AnnouncementContext } from '../model/RegionalContent';
+import { ServerTime } from '../common/ServerTime';
 import { AppConstants } from '../common/Constants';
 import { HoyolabEndpoints } from '../common/HoyolabEndpoints';
 
@@ -88,6 +89,9 @@ export class AnnouncementService {
   private async loadGroups(context: AnnouncementContext): Promise<AnnouncementGroup[]> {
     const obj: Record<string, Object> = await this.get('getAnnList', context);
     if (!Array.isArray(obj['list'])) { throw new Error('公告列表格式无效'); }
+    const zone: Object | undefined = obj['timezone'];
+    const offset: number = (typeof zone === 'number' || typeof zone === 'string') && /^[+-]?\d{1,2}$/.test(String(zone)) &&
+      Math.abs(Number(zone)) <= 14 ? Number(zone) : ServerTime.offsetHours(context.region);
     const typeNames: Map<number, string> = new Map<number, string>();
     if (Array.isArray(obj['type_list'])) {
       for (const entry of obj['type_list'] as Object[]) {
@@ -104,10 +108,15 @@ export class AnnouncementService {
       if (!Array.isArray(wrapper['list'])) { throw new Error('公告分组缺少列表'); }
       const group: AnnouncementGroup = new AnnouncementGroup();
       group.typeId = Number(wrapper['type_id']);
+      if (!Number.isSafeInteger(group.typeId) || group.typeId < 0) { throw new Error('公告分组编号无效'); }
+      const seen: Set<number> = new Set<number>();
       group.label = typeNames.get(group.typeId) || String(wrapper['type_label'] ?? AnnouncementType.nameOf(group.typeId));
       for (const record of wrapper['list'] as Object[]) {
-        const item: Announcement = Announcement.fromJson(record);
+        if (!record || typeof record !== 'object' || Array.isArray(record)) { throw new Error('公告条目无效'); }
+        const item: Announcement = Announcement.fromJson(record, offset);
         if (!Number.isSafeInteger(item.id) || item.id < 1) { throw new Error('公告 ID 无效'); }
+        if (seen.has(item.id)) { continue; }
+        seen.add(item.id);
         if (item.type === 0) { item.type = group.typeId; }
         item.typeName = group.label; item.sourceRegion = context.region;
         item.sourceLanguage = context.language; item.sourceLevel = context.level;
@@ -116,8 +125,6 @@ export class AnnouncementService {
       group.items.sort((a: Announcement, b: Announcement): number => b.startTime - a.startTime);
       groups.push(group);
     }
-    const cached: AnnouncementCache = this.entry(context.key());
-    cached.groups = groups; cached.groupsAt = Date.now();
     return groups;
   }
 
@@ -125,15 +132,28 @@ export class AnnouncementService {
     const context: AnnouncementContext = AnnouncementContext.create(region, language, level);
     const key: string = context.key();
     const cached: AnnouncementCache | undefined = this.cache.get(key);
-    if (!force && cached !== undefined && cached.groupsAt > 0 && Date.now() - cached.groupsAt < AnnouncementService.TTL_MS) {
+    if (!force && cached !== undefined && cached.groupsAt > 0 && Date.now() >= cached.groupsAt && Date.now() - cached.groupsAt < AnnouncementService.TTL_MS) {
       return AnnouncementService.copy(cached.groups);
     }
     const existing: Promise<AnnouncementGroup[]> | undefined = this.lists.get(key);
     let pending: Promise<AnnouncementGroup[]>;
     if (existing === undefined) { pending = this.loadGroups(context); this.lists.set(key, pending); }
     else { pending = existing; }
-    try { return AnnouncementService.copy(await pending); }
-    finally { if (this.lists.get(key) === pending) { this.lists.delete(key); } }
+    try {
+      const groups: AnnouncementGroup[] = await pending;
+      if (existing === undefined && this.lists.get(key) === pending) {
+        const entry: AnnouncementCache = this.entry(key);
+        if (force || entry.groupsAt > 0) {
+          // An earlier detail response must not repopulate a refreshed list's body cache.
+          entry.contents = new Map<number, string>();
+          entry.contentsAt = 0;
+          this.bodies.delete(key);
+        }
+        entry.groups = groups;
+        entry.groupsAt = Date.now();
+      }
+      return AnnouncementService.copy(groups);
+    } finally { if (this.lists.get(key) === pending) { this.lists.delete(key); } }
   }
 
   async fetchList(region: string, level: number = 55, language: string = 'zh-cn'): Promise<Announcement[]> {
@@ -147,16 +167,13 @@ export class AnnouncementService {
     const obj: Record<string, Object> = await this.get('getAnnContent', context);
     if (!Array.isArray(obj['list'])) { throw new Error('公告正文格式无效'); }
     const contents: Map<number, string> = new Map<number, string>();
-    let units: number = 0;
     for (const record of obj['list'] as Object[]) {
       if (record === null || typeof record !== 'object' || Array.isArray(record)) { throw new Error('公告正文条目无效'); }
       const detail: AnnouncementDetail = AnnouncementDetail.fromJson(record);
       if (!Number.isSafeInteger(detail.annId) || detail.annId < 1) { throw new Error('公告正文 ID 无效'); }
-      if (!contents.has(detail.annId)) { contents.set(detail.annId, detail.content); units += detail.content.length; }
-    }
-    if (units <= 4 * 1024 * 1024) {
-      const cached: AnnouncementCache = this.entry(context.key());
-      cached.contents = contents; cached.contentsAt = Date.now();
+      if (!contents.has(detail.annId) && detail.content.trim().length > 0) {
+        contents.set(detail.annId, detail.content);
+      }
     }
     return contents;
   }
@@ -166,7 +183,7 @@ export class AnnouncementService {
     const context: AnnouncementContext = AnnouncementContext.create(region, language, level);
     const key: string = context.key();
     const cached: AnnouncementCache | undefined = this.cache.get(key);
-    if (cached !== undefined && cached.contentsAt > 0 && Date.now() - cached.contentsAt < AnnouncementService.TTL_MS && cached.contents.has(annId)) {
+    if (cached !== undefined && cached.contentsAt > 0 && Date.now() >= cached.contentsAt && Date.now() - cached.contentsAt < AnnouncementService.TTL_MS && cached.contents.has(annId)) {
       return cached.contents.get(annId)!;
     }
     const existing: Promise<Map<number, string>> | undefined = this.bodies.get(key);
@@ -175,6 +192,15 @@ export class AnnouncementService {
     else { pending = existing; }
     try {
       const contents: Map<number, string> = await pending;
+      if (existing === undefined && this.bodies.get(key) === pending) {
+        let units: number = 0;
+        for (const body of contents.values()) { units += body.length; }
+        if (units <= 4 * 1024 * 1024) {
+          const entry: AnnouncementCache = this.entry(key);
+          entry.contents = contents;
+          entry.contentsAt = Date.now();
+        }
+      }
       const content: string | undefined = contents.get(annId);
       if (content === undefined || content.length === 0) { throw new Error('服务器未返回所选公告的正文'); }
       return content;

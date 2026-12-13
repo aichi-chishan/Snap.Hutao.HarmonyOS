@@ -1,4 +1,5 @@
-import { Announcement, AnnouncementGroup, AnnouncementType } from '../model/Announcement';
+import { AnnouncementTile } from './AnnouncementTile';
+import { Announcement, AnnouncementGroup } from '../model/Announcement';
 import { NavIcon } from './NavIcon';
 import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
 
@@ -9,6 +10,7 @@ export struct HomeAnnouncementCard {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop @Watch('onGroupsChanged') groups: AnnouncementGroup[] = [];
   @Prop loaded: boolean = false;
+  @Prop active: boolean = true;
   @State selectedTypeId: number = -1;
   @State contentWidth: number = 0;
   private readonly announcementScroller: Scroller = new Scroller();
@@ -90,59 +92,17 @@ export struct HomeAnnouncementCard {
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
       }
       if (this.onRedeem !== undefined) {
-        Button('兑换码', { type: ButtonType.Normal })
+        Button($r('app.string.announcement_codes'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44)
           .onClick(() => { this.onRedeem?.(); })
       }
-      Button('查看全部', { type: ButtonType.Normal })
+      Button($r('app.string.announcement_all'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(44)
         .onClick(() => this.onTapMore())
     }
     .width('100%')
-  }
-
-  @Builder
-  itemCard(item: Announcement) {
-    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      Column() {
-        Stack({ alignContent: Alignment.BottomEnd }) {
-          if (item.banner.length > 0) {
-            Image(item.banner).width('100%').aspectRatio(1080 / 390).objectFit(ImageFit.Cover)
-          } else {
-            Stack() {
-              NavIcon({ name: 'Announcement', iconSize: 36 })
-            }.width('100%').aspectRatio(1080 / 390).backgroundColor($r('app.color.card_inner_tint'))
-          }
-          if (item.type === AnnouncementType.ACTIVITY && item.endTime > 0) {
-            Text(HomeAnnouncementCard.formatDate(item.endTime))
-              .fontSize(11).fontColor($r('app.color.image_foreground'))
-              .padding({ left: 6, right: 6, top: 3, bottom: 3 })
-              .backgroundColor($r('app.color.image_scrim')).borderRadius(5).margin(5)
-          }
-        }.width('100%')
-        Column({ space: 4 }) {
-          Text(item.subtitle || item.title).fontSize(15).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary')).width('100%')
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (item.subtitle.length > 0 && item.title !== item.subtitle) {
-            Text(item.title).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-        }.width('100%').constraintSize({ minHeight: 58 }).padding(8).alignItems(HorizontalAlign.Start)
-      }.width('100%')
-    }
-    .width('100%')
-    .padding(0)
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-    .border({ width: 1, radius: 8, color: $r('app.color.card_stroke') })
-    .borderRadius(8)
-    .clip(true)
-    .accessibilityText(item.title)
-    .accessibilityGroup(true)
-    .hoverEffect(HoverEffect.Highlight)
-    .onClick(() => this.onTapAnnouncement(item))
   }
 
   build() {
@@ -157,15 +117,18 @@ export struct HomeAnnouncementCard {
           Text($r('app.string.ui_common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
         }.width('100%').padding({ top: 8, bottom: 8 })
       } else if (this.selectedItems().length === 0) {
-        Text('暂无公告').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.announcement_empty')).fontSize(12).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 8, bottom: 8 })
       } else {
         Scroll(this.announcementScroller) {
           GridRow({ columns: this.columns(), gutter: 8 }) {
             ForEach(this.selectedItems(), (item: Announcement) => {
-              GridCol() { this.itemCard(item) }
+              GridCol() {
+                AnnouncementTile({ item: item, active: this.active, showType: false,
+                  onOpen: this.onTapAnnouncement }).reuseId('HomeAnnouncement')
+              }
             }, (item: Announcement): string => `${item.sourceRegion}_${item.sourceLanguage}_${item.sourceLevel}_${item.id}_` +
-              `${item.type}_${item.subtitle}_${item.title}_${item.startTime}_${item.endTime}_${item.banner}`)
+              `${item.type}_${item.subtitle}_${item.title}_${item.startTime}_${item.endTime}_${item.banner}_${item.url}`)
           }.width('100%')
         }
         .width('100%')
@@ -180,10 +143,5 @@ export struct HomeAnnouncementCard {
     .borderRadius(8)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .onAreaChange((_old: Area, area: Area): void => { this.contentWidth = Number(area.width); })
-  }
-
-  private static formatDate(ms: number): string {
-    const date: Date = new Date(ms);
-    return `${date.getMonth() + 1}.${date.getDate()}`;
   }
 }

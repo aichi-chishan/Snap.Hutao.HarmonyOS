@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "Tümünü gör"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Kodlar"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "Duyuru yok"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "%d gün sonra biter"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "%d saat sonra biter"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "%d dk. sonra biter"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Birazdan biter"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Duyuru açılamadı"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Yenilenemedi. Önceki sonuçlar gösteriliyor."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "%d gün sonra başlar"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "%d saat sonra başlar"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "%d dk. sonra başlar"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Birazdan başlar"
+    }
+  ]
+}

@@ -5,14 +5,14 @@
 @Component
 export struct EmptyState {
   @Prop icon: string = '📭';
-  @Prop text: string = '';
+  @Prop text: ResourceStr = '';
 
   build() {
     Column({ space: 10 }) {
       Text(this.icon)
         .fontSize(52)
         .accessibilityLevel('no')
-      Text(this.text.length > 0 ? this.text : $r('app.string.common_empty'))
+      Text(typeof this.text === 'string' && !this.text ? $r('app.string.common_empty') : this.text)
         .fontSize(14)
         .fontColor($r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "Lihat semua"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Kode"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "Tidak ada pengumuman"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "Berakhir dalam %d hari"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "Berakhir dalam %d jam"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "Berakhir dalam %d menit"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Segera berakhir"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Tidak dapat membuka pengumuman"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Gagal memuat ulang. Hasil sebelumnya ditampilkan."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "Mulai dalam %d hari"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "Mulai dalam %d jam"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "Mulai dalam %d menit"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Segera mulai"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "모두 보기"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "리딤 코드"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "공지 없음"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "%d일 후 종료"
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "%d시간 후 종료"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "%d분 후 종료"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "곧 종료"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "공지를 열 수 없습니다"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "새로 고칠 수 없어 이전 결과를 표시합니다."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "%d일 후 시작"
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "%d시간 후 시작"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "%d분 후 시작"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "곧 시작"
+    }
+  ]
+}

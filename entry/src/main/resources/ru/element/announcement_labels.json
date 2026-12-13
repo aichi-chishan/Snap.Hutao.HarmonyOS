@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "announcement_all",
+      "value": "Показать все"
+    },
+    {
+      "name": "announcement_codes",
+      "value": "Промокоды"
+    },
+    {
+      "name": "announcement_empty",
+      "value": "Нет объявлений"
+    },
+    {
+      "name": "announcement_ends_days",
+      "value": "Конец через %d дн."
+    },
+    {
+      "name": "announcement_ends_hours",
+      "value": "Конец через %d ч"
+    },
+    {
+      "name": "announcement_ends_minutes",
+      "value": "Конец через %d мин"
+    },
+    {
+      "name": "announcement_ends_soon",
+      "value": "Скоро закончится"
+    },
+    {
+      "name": "announcement_open_error",
+      "value": "Не удалось открыть объявление"
+    },
+    {
+      "name": "announcement_retained",
+      "value": "Не удалось обновить. Показаны прошлые результаты."
+    },
+    {
+      "name": "announcement_starts_days",
+      "value": "Начало через %d дн."
+    },
+    {
+      "name": "announcement_starts_hours",
+      "value": "Начало через %d ч"
+    },
+    {
+      "name": "announcement_starts_minutes",
+      "value": "Начало через %d мин"
+    },
+    {
+      "name": "announcement_starts_soon",
+      "value": "Скоро начнётся"
+    }
+  ]
+}
