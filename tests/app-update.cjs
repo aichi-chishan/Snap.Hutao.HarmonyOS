@@ -252,6 +252,7 @@ function strictTypes() {
    const count=h.state.requests.length;await v.activate('../main');assert.equal(h.state.requests.length,count);
    await v.open(h.context);assert.equal(h.state.links.length,0);
    const page=read('pages/UpdatePage'),panel=read('components/RevisionHistoryPanel');
+   assert.ok(page.includes('.bindSheet($$this.showRevisions, this.revisionPanel(),'));
    assert.match(page,/RevisionHistoryPanel\(\{ tag: this\.releaseTag\(\) \}\)/);
    assert.match(panel,/Number\(area\.width\) >= 840/);assert.equal((panel.match(/LazyForEach\(/g)||[]).length,3);
    assert.match(panel,/this\.vm\.detach\(\)/);assert.doesNotMatch(panel,/http\.|fileIo\.|runJavaScript/);

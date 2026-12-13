@@ -149,7 +149,7 @@ export struct UpdatePage {
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
       .height(44).enabled(!this.vm.busy && !this.vm.opening)
       .onClick((): void => { this.showRevisions = true; })
-      .bindSheet($this.showRevisions, this.revisionPanel(), {
+      .bindSheet($$this.showRevisions, this.revisionPanel(), {
         title: { title: $r('app.string.revision_changes') }, height: '90%', showClose: true, dragBar: true,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
       })
