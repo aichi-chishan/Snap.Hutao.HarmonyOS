@@ -177,47 +177,65 @@ test('period details count each rarity, off-banner items and unresolved names wi
 });
 
 function periodBrowser(h, periods) {
-  const file = path.join(root,'components/GachaPeriodBrowser.ets');
-  const source = fs.readFileSync(file,'utf8');
-  const methods = source.slice(0,source.indexOf('  @Builder'))
-    .replace('@Component','').replace('export struct GachaPeriodBrowser','export class GachaPeriodBrowser')+'}';
-  const compiled=ts.transpileModule(methods,{reportDiagnostics:true, compilerOptions:{
-    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true,
-  }});
-  assert.equal(compiled.diagnostics.length,0);
-  const requests=[], exports={};
-  vm.runInNewContext(compiled.outputText,{exports, State(){}, Prop(){}, Link(){}, StorageProp:()=>()=>{}, Watch:()=>()=>{},
-    require(id) {
-      if(id==='@kit.CoreFileKit')return {fileUri:{getUriFromPath:p=>'file://'+p}};
-      if(id.endsWith('/CachedImageService'))return {CachedImageService:{fetchToCache(url){
-        const pending=Promise.withResolvers();requests.push({url,...pending});return pending.promise;
-      }}};
-      return h.load(path.posix.normalize('components/'+id));
+  const requests=[];
+  function component(name, end) {
+    const source=fs.readFileSync(path.join(root,'components',name+'.ets'),'utf8');
+    const methods=source.slice(0,source.indexOf(end)).replace('@Component','')
+      .replace('export struct '+name,'export class '+name)+'}';
+    const compiled=ts.transpileModule(methods,{reportDiagnostics:true,compilerOptions:{
+      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true,
     }});
-  const browser=Object.assign(new exports.GachaPeriodBrowser(),{periods,selectedKey:''});
-  return {browser,requests};
+    assert.equal(compiled.diagnostics.length,0);
+    const exports={};
+    vm.runInNewContext(compiled.outputText,{exports,State(){},Prop(){},Link(){},StorageProp:()=>()=>{},Watch:()=>()=>{},
+      require(id) {
+        if(id==='@kit.CoreFileKit')return {fileUri:{getUriFromPath:p=>'file://test'+encodeURI(p)}};
+        if(id.endsWith('/CachedImageService'))return {CachedImageService:{fetchToCache(url,wanted,cacheOnly,repair){
+          const pending=Promise.withResolvers();requests.push({url,wanted,cacheOnly,repair,...pending});return pending.promise;
+        }}};
+        return h.load(path.posix.normalize('components/'+id));
+      }});
+    return new exports[name]();
+  }
+  const browser=Object.assign(component('GachaPeriodBrowser','  @Builder'),{periods,selectedKey:''});
+  return {browser,requests,banner:component('WishBannerImage','  build()')};
 }
 
-test('history rail loads only the selected banner and guards selection, locale and detach boundaries', async () => {
+test('history rail loads only the visible selected banner and guards selection, locale and detach boundaries', async () => {
   const h=harness();
   const periods=Array.from({length:304},(_,index)=>({type:index%2?400:301,from:Date.parse('2026-09-01T16:00:00Z')+index,
     to:Date.parse('2026-09-08T16:00:00Z'),banner:'https://example.com/'+index,obtained:[{rankType:4,count:2}]}));
-  const {browser,requests}=periodBrowser(h,periods);
+  const {browser,requests,banner}=periodBrowser(h,periods);
   browser.aboutToAppear();
-  assert.equal(requests.length,1);
-  assert.equal(browser.source.totalCount(),304);
-  assert.equal(browser.rankTotal(4),2);
+  assert.equal(browser.source.totalCount(),304);assert.equal(browser.rankTotal(4),2);
   assert.equal(browser.constructor.dates(periods[0]),'2026-09-02 – 2026-09-09');
-  const newer=browser.show(periods[1],true);
-  requests[1].resolve('/new.png');await newer;
-  requests[0].resolve('/old.png');await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(browser.banner,'file:///new.png');
+  banner.url=browser.current.banner;banner.aboutToAppear();assert.equal(requests.length,0);
+  banner.visibility(0.2);banner.visibility(1);assert.equal(requests.length,1);assert.equal(requests[0].url,periods[0].banner);
+  browser.show(periods[1],true);banner.url=browser.current.banner;banner.sourceChanged();
+  assert.equal(requests[0].wanted(),false);assert.equal(requests[1].wanted(),true);
+  requests[1].resolve('/new file.png');requests[0].resolve('/old.png');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(banner.frames[0].source,'file://test/new%20file.png');
   assert.equal(browser.firstVisible(),1);
-  browser.loadBanner=false;
-  browser.periods=[{...periods[1],name:'Translated'}];browser.syncPeriods();
-  assert.equal(browser.current.name,'Translated');
-  assert.equal(requests.length,2);
-  const pending=browser.show(periods[2],true);
-  browser.aboutToDisappear();requests[2].resolve('/late.png');await pending;
-  assert.equal(browser.banner,'');
+  browser.loadBanner=false;browser.periods=[{...periods[1],name:'Translated'}];browser.syncPeriods();
+  assert.equal(browser.current.name,'Translated');assert.equal(browser.cacheOnly,true);assert.equal(requests.length,2);
+  browser.show(periods[2],true);banner.url=browser.current.banner;banner.sourceChanged();
+  browser.aboutToDisappear();banner.aboutToDisappear();
+  assert.equal(requests[2].wanted(),false);requests[2].resolve('/late.png');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(banner.frames.length,0);
+});
+
+test('offscreen rows release demand, stale errors cannot replace new frames, and a bad image retries just once',async()=>{
+  const {banner,requests}=periodBrowser(harness(),[]);
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  banner.url='https://example.test/a.jpg';banner.aboutToAppear();banner.visibility(1);banner.visibility(0);
+  assert.equal(requests[0].wanted(),false);requests[0].resolve('/a.jpg');await flush();assert.equal(banner.frames.length,0);
+  banner.visibility(1);requests[1].resolve('/a.jpg');await flush();
+  const old=banner.frames[0];banner.decodeFailed(old);banner.decodeFailed(old);
+  assert.equal(requests.length,3);assert.equal(requests[2].repair,true);
+  requests[2].resolve('/a.jpg');await flush();banner.decodeFailed(old);assert.equal(banner.frames.length,1);
+  banner.decodeFailed(banner.frames[0]);assert.equal(banner.failed,true);assert.equal(requests.length,3);
+  banner.cacheOnly=true;banner.url='https://example.test/b.jpg';banner.sourceChanged();
+  assert.equal(requests[3].cacheOnly,true);banner.cacheCleared();assert.equal(requests[3].wanted(),false);
+  requests[3].resolve('/b.jpg');await flush();assert.equal(banner.frames.length,0);assert.equal(banner.failed,true);
+  banner.aboutToDisappear();
 });

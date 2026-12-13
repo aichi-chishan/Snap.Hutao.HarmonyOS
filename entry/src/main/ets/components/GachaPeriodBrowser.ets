@@ -1,9 +1,8 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import { fileUri } from '@kit.CoreFileKit';
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { GachaItemCount } from '../model/GachaStatistics';
 import { HistoryUpItem, HistoryWishView } from '../service/GachaHistoryService';
-import { CachedImageService } from '../service/CachedImageService';
+import { WishBannerImage } from './WishBannerImage';
 import { WishHistoryService } from '../service/WishHistoryService';
 import { SimpleDataSource } from './SimpleDataSource';
 import { MetaIcon } from './MetaIcon';
@@ -13,16 +12,14 @@ import { MetaIcon } from './MetaIcon';
 export struct GachaPeriodBrowser {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
-  @StorageProp('isDarkMode') isDark: boolean = false;
   @Link @Watch('syncPeriods') periods: HistoryWishView[];
   @Link selectedKey: string;
   @Prop wide: boolean = false;
   @Prop loadBanner: boolean = true;
   @State private current: HistoryWishView | undefined = undefined;
-  @State private banner: string = '';
+  @State private cacheOnly: boolean = false;
   private source: SimpleDataSource<HistoryWishView> = new SimpleDataSource<HistoryWishView>([]);
   private active: boolean = false;
-  private bannerSequence: number = 0;
   private dataVersion: number = 0;
 
   aboutToAppear(): void {
@@ -32,7 +29,6 @@ export struct GachaPeriodBrowser {
 
   aboutToDisappear(): void {
     this.active = false;
-    this.bannerSequence++;
   }
 
   private static key(period: HistoryWishView): string {
@@ -59,23 +55,11 @@ export struct GachaPeriodBrowser {
     return Math.max(0, this.periods.findIndex((period: HistoryWishView): boolean => GachaPeriodBrowser.key(period) === key));
   }
 
-  private async show(period: HistoryWishView | undefined, load: boolean): Promise<void> {
+  private show(period: HistoryWishView | undefined, load: boolean): void {
     if (!this.active) { return; }
-    const sequence: number = ++this.bannerSequence;
-    const sameBanner: boolean = this.current?.banner === period?.banner && this.banner.length > 0;
+    this.cacheOnly = !load;
     this.current = period;
     this.selectedKey = period === undefined ? '' : GachaPeriodBrowser.key(period);
-    if (sameBanner) { return; }
-    this.banner = '';
-    if (!load || period === undefined || period.banner.length === 0) { return; }
-    try {
-      const path: string = await CachedImageService.fetchToCache(period.banner);
-      if (this.active && sequence === this.bannerSequence && path.length > 0) {
-        this.banner = fileUri.getUriFromPath(path);
-      }
-    } catch (_) {
-      // 横幅不可用时保留本地统计。
-    }
   }
 
   private rankItems(rank: number): GachaItemCount[] {
@@ -179,15 +163,8 @@ export struct GachaPeriodBrowser {
   details() {
     if (this.current !== undefined) {
       Column({ space: 10 }) {
-        if (this.banner.length > 0) {
-          Stack() {
-            Image(this.banner).width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
-              .copyOption(CopyOptions.LocalDevice)
-            if (this.isDark) {
-              Column().width('100%').height('100%').backgroundColor($r('app.color.wallpaper_mask'))
-                .hitTestBehavior(HitTestMode.None)
-            }
-          }.width('100%').aspectRatio(1080 / 533).constraintSize({ maxHeight: 260 }).borderRadius(8).clip(true)
+        if (this.current.banner.length > 0) {
+          WishBannerImage({ url: this.current.banner, cacheOnly: this.cacheOnly })
         }
         Text(`${this.current.version} · ${this.current.name} · ${this.current.totalCount} 抽`)
           .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

@@ -57,17 +57,17 @@ export class MediaCacheService {
   }
 
   static async fetchFile(url: string, directory: 'wallpaper' | 'remoteimg', name: string,
-    generation: number, metadata: string = ''): Promise<string> {
+    generation: number, metadata: string = '', verifyReplacement?: (path: string) => Promise<boolean>): Promise<string> {
     const path: string = MediaCacheService.path(directory, name);
     if (path.length === 0 || !MediaCacheService.isCurrent(generation)) { return ''; }
     const cached: boolean = await MediaCacheService.hasFile(path);
     if (!MediaCacheService.isCurrent(generation)) { return ''; }
-    if (cached) { return path; }
+    if (cached && verifyReplacement === undefined) { return path; }
 
     const key: string = `${generation}:${path}`;
     const pending: Promise<string> | undefined = MediaCacheService.downloads.get(key);
     if (pending !== undefined) { return pending; }
-    const task: Promise<string> = MediaCacheService.download(url, path, generation, metadata);
+    const task: Promise<string> = MediaCacheService.download(url, path, generation, metadata, verifyReplacement);
     MediaCacheService.downloads.set(key, task);
     try {
       return await task;
@@ -76,7 +76,8 @@ export class MediaCacheService {
     }
   }
 
-  private static async download(url: string, path: string, generation: number, metadata: string): Promise<string> {
+  private static async download(url: string, path: string, generation: number, metadata: string,
+    verifyReplacement?: (path: string) => Promise<boolean>): Promise<string> {
     const directory: string = path.substring(0, path.lastIndexOf('/'));
     const staged: string = `${path}.${util.generateRandomUUID()}.part`;
     const stagedMetadata: string = `${staged}.json`;
@@ -100,6 +101,7 @@ export class MediaCacheService {
       }
 
       if (!await MediaCacheService.hasFile(staged) || !MediaCacheService.isCurrent(generation)) { return ''; }
+      if (verifyReplacement !== undefined && !await verifyReplacement(staged)) { return ''; }
       if (metadata.length > 0) {
         const bytes: Uint8Array = util.TextEncoder.create().encodeInto(metadata);
         const file: fileIo.File = await fileIo.open(stagedMetadata,

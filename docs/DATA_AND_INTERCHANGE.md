@@ -74,6 +74,8 @@ v1 只恢复其实际包含的旧数据域；旧 schema 没有背包段时保留
 
 [MetaIcon](../entry/src/main/ets/components/MetaIcon.ets) 对普通图标名优先读取当前快照，再把随包 rawfile 提取到 `cacheDir/rawicons/{安装版本}/{Category}/`；显式 URL/file URI 直接显示。只有启用 `remoteFallback` 才在本地缺失后调用静态 CDN 后备，缓存于 `cacheDir/remote/{Category}/`。角色立绘等页面也可显式使用 `StandardIconService`。`ResourcePackService` 保留兼容后备代码，旧资源包管理入口已退役；这些静态素材与已移除的云账号功能无关。
 
+祈愿历史和倒计时共用 [WishBannerImage](../entry/src/main/ets/components/WishBannerImage.ets)。进入可见区才请求图片，横幅服务最多同时处理四个任务。缓存文件名由完整 URL 的 SHA-256 和图片后缀生成，存放在 `cacheDir/remoteimg`。解码失败时先复核缓存，最多自动修复一次。修复用的临时文件通过解码检查后才替换缓存，清空缓存会使排队和在途任务过期。设置中的“清理重复图片”只比较有随包对应文件的 CDN 图标，按字节核实且文件身份不变才移除下载副本。
+
 数据生产仓在工作区的独立 `snap-hutao-data/`：`fetch-assets.py` 更新该仓素材与映射，`gen-manifest.ps1` 扫描 metadata/icons 生成清单，发布前调整 `channelVersion`。APP 包内基线与远端数据仓是两套交付物，修改数据仓不会自动改写 APP 资源目录。语言与技能文本的生成、匹配和回退见 [本地化游戏数据](LOCALIZED_GAME_DATA_2026-11-11.md)。
 
 ## 回归定位

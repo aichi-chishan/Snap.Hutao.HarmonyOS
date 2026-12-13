@@ -174,11 +174,16 @@ function strictTypes() {
     const {service:S,state,page}=harness();const target=page();let name='Venti';
     S.load=async()=>S.build([event()],[{...meta(10000022,name),canonicalName:'温迪'}],[],NOW);
     target.aboutToAppear();await flush();target.filter(0,'Venti');target.select(target.vm.items[0]);await flush();
-    assert.equal(target.selected.id,10000022);const requests=state.bannerRequests.length;assert.ok(requests>0);
+    assert.equal(target.selected.id,10000022);const requests=state.bannerRequests.length;assert.equal(requests,0);
+    const row=target.selected.histories[0],key=target.historyKey(row);
+    target.vm.snapshot.asOf+=60000;assert.equal(target.historyKey(row),key,'minute changes keep the banner mounted');
+    assert.notEqual(target.historyKey({...row,pools:[{...row.pools[0],banner:'https://example.test/changed'}]}),key);
+    assert.equal(target.cacheOnly,false);assert.ok(pageSource.includes('WishBannerImage({ url: pool.banner'));
+    assert.doesNotMatch(pageSource,/preloadBanners|bannerPaths|CachedImageService|file:\/\//);
     name='ウェンティ';target.localeVersion=1;target.onLocaleChanged();await flush();
     assert.equal(target.vm.keyword,'Venti');assert.equal(target.vm.category,0);assert.equal(target.vm.items.length,0);
     assert.equal(target.selected.id,10000022);assert.equal(target.selected.name,'ウェンティ');
-    assert.equal(target.appliedLocaleVersion,1);assert.equal(state.bannerRequests.length,requests);
+    assert.equal(target.appliedLocaleVersion,1);assert.equal(state.bannerRequests.length,requests);assert.equal(target.cacheOnly,true);
     target.aboutToDisappear();
   });
   await test('pure production model/service/VM pass strict TypeScript with typed metadata boundary',strictTypes);

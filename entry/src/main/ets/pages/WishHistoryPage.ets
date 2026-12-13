@@ -3,19 +3,13 @@ import { WishHistoryCategory, WishHistoryItem, WishHistoryOccurrence, WishHistor
   WishHistoryWikiParams } from '../model/WishHistory';
 import { WishHistoryViewModel } from '../viewmodel/WishHistoryViewModel';
 import { WishHistoryService } from '../service/WishHistoryService';
-import { CachedImageService } from '../service/CachedImageService';
+import { WishBannerImage } from '../components/WishBannerImage';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { MetaIcon } from '../components/MetaIcon';
 import { EmptyState } from '../components/EmptyState';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
-
-/** 期次横幅图缓存命中（url → 沙盒本地路径） */
-class WishBannerPath {
-  url: string = '';
-  path: string = '';
-}
 
 @Entry
 @Component
@@ -26,11 +20,10 @@ export struct WishHistoryPage {
   @Prop embedMode: boolean = false;
   @Prop showHeader: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
-  @StorageProp('isDarkMode') isDark: boolean = false;
   @State vm: WishHistoryViewModel = new WishHistoryViewModel();
   @State isWide: boolean = false;
   @State selected: WishHistoryItem | undefined = undefined;
-  @State bannerPaths: WishBannerPath[] = [];
+  @State private cacheOnly: boolean = false;
   @State appliedLocaleVersion: number = 0;
   private source: SimpleDataSource<WishHistoryItem> = new SimpleDataSource<WishHistoryItem>([]);
   private historySource: SimpleDataSource<WishHistoryOccurrence> = new SimpleDataSource<WishHistoryOccurrence>([]);
@@ -66,74 +59,26 @@ export struct WishHistoryPage {
 
   private onLocaleChanged(): void { this.reload(false); }
 
-  private async reload(preloadBanners: boolean = true): Promise<void> {
+  private async reload(allowDownloads: boolean = true): Promise<void> {
     if (!this.attached) { return; }
     const sequence: number = ++this.pageSequence;
     const accepted: boolean = await this.vm.load();
     if (accepted && this.attached && sequence === this.pageSequence) {
       this.appliedLocaleVersion = this.localeVersion;
-      this.syncSources(preloadBanners);
+      this.syncSources(allowDownloads);
     }
   }
 
-  private syncSources(preloadBanners: boolean = true): void {
+  private syncSources(allowDownloads: boolean = true): void {
+    this.cacheOnly = !allowDownloads;
     this.selected = this.vm.selected();
     this.source.notifyDataReload(this.vm.items);
     this.historySource.notifyDataReload(this.selected?.histories ?? []);
-    if (preloadBanners) { this.preloadBanners(this.selected); }
   }
 
-  /**
-   * 预载选中物品的期次横幅到沙盒缓存（对齐 Windows CountdownHistory.Banner）：
-   * 完成后整体替换 @State 数组触发行补绘；失败留空则该行不显示横幅。
-   * 与祈愿历史 Tab 共享同一 URL 缓存。
-   */
-  private preloadBanners(item: WishHistoryItem | undefined): void {
-    if (item === undefined) { return; }
-    const sequence: number = this.pageSequence;
-    const known: Set<string> = new Set<string>();
-    for (const cached of this.bannerPaths) {
-      known.add(cached.url);
-    }
-    const jobs: Promise<WishBannerPath | undefined>[] = [];
-    for (const history of item.histories) {
-      for (const pool of history.pools) {
-        if (pool.banner.length === 0 || known.has(pool.banner)) { continue; }
-        known.add(pool.banner);
-        const url: string = pool.banner;
-        jobs.push(CachedImageService.fetchToCache(url).then((p: string): WishBannerPath | undefined => {
-          if (!this.attached || sequence !== this.pageSequence || p.length === 0) { return undefined; }
-          const hit: WishBannerPath = new WishBannerPath();
-          hit.url = url;
-          hit.path = p;
-          return hit;
-        }));
-      }
-    }
-    if (jobs.length === 0) { return; }
-    Promise.all(jobs).then((loaded: (WishBannerPath | undefined)[]) => {
-      const snapshot: WishBannerPath[] = this.bannerPaths.slice();
-      let added: number = 0;
-      for (const entry of loaded) {
-        if (entry !== undefined) {
-          snapshot.push(entry);
-          added++;
-        }
-      }
-      if (added === 0) { return; }
-      this.bannerPaths = snapshot;
-    }).catch(() => {
-    });
-  }
-
-  /** 横幅 URL → 本地缓存路径（未命中返回空串） */
-  private bannerPathOf(url: string): string {
-    for (let i = 0; i < this.bannerPaths.length; i++) {
-      if (this.bannerPaths[i].url === url) {
-        return this.bannerPaths[i].path;
-      }
-    }
-    return '';
+  /** The live clock affects countdown labels but not a historical pool's artwork. */
+  private historyKey(history: WishHistoryOccurrence): string {
+    return `${this.vm.selectedId}:${history.from}:${history.to}:${JSON.stringify(history.pools)}`;
   }
 
   private filter(category: number, keyword: string): void {
@@ -257,28 +202,15 @@ export struct WishHistoryPage {
       ForEach(history.pools, (pool: WishHistoryPool) => {
         Column({ space: 3 }) {
           // 期次横幅图（对齐 Windows CountdownHistoryTemplate：横幅 + 深色遮罩，文字置下）
-          if (pool.banner.length > 0 && this.bannerPathOf(pool.banner).length > 0) {
-            Stack() {
-              Image(`file://${this.bannerPathOf(pool.banner)}`)
-                .width('100%')
-                .height(118)
-                .objectFit(ImageFit.Cover)
-                .borderRadius(8)
-              if (this.isDark) {
-                Column()
-                  .width('100%')
-                  .height(118)
-                  .borderRadius(8)
-                  .backgroundColor($r('app.color.wallpaper_mask'))
-              }
-            }.width('100%')
+          if (pool.banner.length > 0) {
+            WishBannerImage({ url: pool.banner, compact: true, cacheOnly: this.cacheOnly })
           }
           Text(pool.name.length > 0 ? pool.name : '未命名卡池')
             .fontSize(14).fontColor($r('app.color.text_primary'))
           Text(`${WishHistoryService.periodText(pool)} · ${WishHistoryService.poolTypeText(pool.type)}`)
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }.width('100%').alignItems(HorizontalAlign.Start)
-      }, (pool: WishHistoryPool): string => `${pool.type}_${pool.version}_${pool.order}_${pool.name}_${this.bannerPathOf(pool.banner).length > 0}`)
+      }, (pool: WishHistoryPool): string => `${pool.type}_${pool.version}_${pool.order}_${pool.name}_${pool.banner}`)
       if (history.pools.length > 1) {
         Text(`同期 ${history.pools.length} 个卡池，UP 次数计为 1 次`)
           .fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -318,9 +250,8 @@ export struct WishHistoryPage {
         List({ space: 10 }) {
           LazyForEach(this.historySource, (history: WishHistoryOccurrence) => {
             ListItem() { this.historyRow(history) }
-          }, (history: WishHistoryOccurrence): string =>
-            `${this.vm.selectedId}_${history.from}_${history.to}_${this.vm.snapshot.asOf}_${this.appliedLocaleVersion}`)
-        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(5)
+          }, (history: WishHistoryOccurrence): string => this.historyKey(history))
+        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(2)
       } else {
         EmptyState({ text: '选择角色或武器，查看历次 UP 卡池' })
       }

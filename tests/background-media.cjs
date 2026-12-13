@@ -38,6 +38,7 @@ function harness() {
   const requests = [];
   const downloads = [];
   const closed = [];
+  const decoded = { sources: 0, releases: 0, pixels: 0, releasedPixels: 0 };
   let serial = 0;
   const nativeError = code => Object.assign(new Error(String(code)), { code });
   const fileStat = name => {
@@ -98,6 +99,20 @@ function harness() {
     '@kit.ArkTS': { util: { generateRandomUUID: () => `unique-${++serial}`,
       TextEncoder: { create: () => ({ encodeInto: value => new TextEncoder().encode(value) }) } } },
     '@kit.BasicServicesKit': {},
+    '@kit.ImageKit': { image: {createImageSource(fd) {
+      decoded.sources++;
+      const data=files.get(open.get(fd));
+      return {
+        getImageInfo:async()=>({size:{width:200,height:100}}),
+        async createPixelMap(options) {
+          assert.equal(options.desiredSize.width,32);
+          if (data?.toString()!=='valid')throw Error('undecodable');
+          decoded.pixels++;
+          return {async release(){decoded.releasedPixels++;}};
+        },
+        async release(){decoded.releases++;},
+      };
+    }}},
     '@kit.CoreFileKit': { fileIo: io, fileUri: { getUriFromPath: name => `file://app${name}` } },
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd: algorithm => {
       const hash = createHash(algorithm);
@@ -133,11 +148,12 @@ function harness() {
     const module = { exports: {} };
     vm.runInNewContext(compiled.outputText, { module, exports: module.exports,
       AppStorage: { setOrCreate: (key, value) => changed.push({ key, value }) },
-      require: id => id.startsWith('./') ? load(id.slice(2)) : (assert.ok(id in mocks, id), mocks[id]) });
+      require: id => id.startsWith('./') ? load(id.slice(2)) : id==='../data/local/CachedImageProbe' ? load(id) :
+        (assert.ok(id in mocks, id), mocks[id]) });
     modules.set(name, module.exports);
     return module.exports;
   }
-  return { files, directories, selected, open, prefs, storage, changed, requests, downloads, closed, network,
+  return { files, directories, selected, open, prefs, storage, changed, requests, downloads, closed, network, decoded,
     media: load('BackgroundMediaService').BackgroundMediaService,
     daily: load('HutaoDailyImageService').HutaoDailyImageService,
     images: load('CachedImageService').CachedImageService,
@@ -345,6 +361,56 @@ test('distinct banner URLs use distinct files and an empty cache file is fetched
   assert.equal(await h.images.fetchToCache(one), first);
   assert.equal(h.downloads.length, 3);
   assert.equal(h.closed.length, 3);
+});
+
+test('banner network demand is bounded and queued obsolete rows never start a transfer',async()=>{
+  const h=harness(),gate=deferred(),started=deferred();
+  let count=0,peak=0,visible=true;
+  const original=h.network.download;
+  h.network.download=async(url,dest)=>{
+    count++;peak=Math.max(peak,count);if(count===4)started.resolve();
+    try{await gate.promise;return await original(url,dest);}finally{count--;}
+  };
+  const jobs=Array.from({length:304},(_,i)=>h.images.fetchToCache('https://example.test/banner'+i+'.jpg',()=>i<4||i===303||visible));
+  await Promise.race([started.promise,Promise.all(jobs).then(()=>assert.fail('no transfers started'))]);
+  assert.equal(h.downloads.length,4);
+  visible=false;gate.resolve();const results=await Promise.all(jobs);
+  assert.equal(peak,4);assert.equal(h.downloads.length,5);assert.equal(h.closed.length,5);
+  assert.equal(results.filter(Boolean).length,5);assert.ok(results[303]);
+  assert.equal(await h.images.fetchToCache('https://example.test/new.png',()=>true,true),'');
+  assert.equal(h.downloads.length,5,'locale-only loads cannot download');
+  assert.equal(await h.images.fetchToCache('https://example.test/banner0.jpg',()=>true,true),results[0]);
+});
+
+test('banner recovery validates replacements before publish and releases files, image sources and pixels',async()=>{
+  const h=harness(),url='https://example.test/old.png';
+  const path=await h.images.fetchToCache(url);
+  assert.equal(h.decoded.sources,0,'normal load never double-decodes');
+  const repair=()=>h.images.fetchToCache(url,()=>true,false,true);
+  h.files.set(path,Buffer.from('old'));
+  h.network.download=async(_url,dest)=>{h.files.set(dest,Buffer.from('bad'));return{statusCode:200};};
+  assert.equal(await repair(),'');assert.equal(h.files.get(path).toString(),'old');
+  assert.equal(h.files.size,1);assert.equal(h.open.size,0);
+  h.network.download=async(_url,dest)=>{h.files.set(dest,Buffer.from('valid'));return{statusCode:200};};
+  assert.equal(await repair(),path);assert.equal(h.files.get(path).toString(),'valid');
+  assert.equal(h.downloads.length,3);
+  assert.equal(await repair(),path);assert.equal(h.downloads.length,3,'a transient render error must not replace a valid image');
+  assert.equal(h.open.size,0);assert.equal(h.decoded.sources,5);assert.equal(h.decoded.releases,5);
+  assert.equal(h.decoded.pixels,2);assert.equal(h.decoded.releasedPixels,2);
+});
+
+test('cache clearing cancels queued transfers as well as downloads being repaired',async()=>{
+  const h=harness(),gate=deferred(),started=deferred();
+  const download=h.network.download;
+  h.network.download=async(url,dest)=>{
+    if(h.downloads.length===4)started.resolve();
+    await gate.promise;return download(url,dest);
+  };
+  const jobs=Array.from({length:12},(_,i)=>h.images.fetchToCache('https://example.test/'+i+'.png',()=>true,false,true));
+  await Promise.race([started.promise,Promise.all(jobs).then(()=>assert.fail('expected active requests'))]);
+  assert.equal(await h.cache.clear(),true);
+  gate.resolve();assert.ok((await Promise.all(jobs)).every(value=>value===''));
+  assert.equal(h.downloads.length,4);assert.equal(h.files.size,0);
 });
 
 test('clearing invalidates a late download and a later request can repopulate the cache', async () => {
