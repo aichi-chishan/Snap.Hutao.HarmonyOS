@@ -62,13 +62,11 @@ export class AiWorkspaceStore {
     if (!fileIo.accessSync(directory)) { return []; }
     const conversations: AiConversation[] = [];
     for (const name of fileIo.listFileSync(directory)) {
-      if (!name.endsWith('.json')) { continue; }
+      if (!name.endsWith('.json') || !AiWorkspaceStore.validId(name.slice(0, -5))) { continue; }
       try {
-        const conversation: AiConversation = JSON.parse(fileIo.readTextSync(`${directory}/${name}`)) as AiConversation;
-        if (conversation.id === name.slice(0, -5) && AiWorkspaceStore.validId(conversation.id) &&
-          Array.isArray(conversation.messages)) {
-          conversations.push(conversation);
-        }
+        const conversation: AiConversation | undefined = AiConversation.restore(
+          fileIo.readTextSync(`${directory}/${name}`), name.slice(0, -5));
+        if (conversation !== undefined) { conversations.push(conversation); }
       } catch (_) {
         // One damaged conversation does not hide the rest of the account history.
       }
@@ -106,16 +104,21 @@ export class AiWorkspaceStore {
   private static writeJson(path: string, value: Object): void {
     const parent: string = path.substring(0, path.lastIndexOf('/'));
     if (!fileIo.accessSync(parent)) { fileIo.mkdirSync(parent, true); }
-    const temp: string = `${path}.tmp`;
-    const file: fileIo.File = fileIo.openSync(temp, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+    const temp: string = `${path}.${AiWorkspaceStore.newId()}.tmp`;
+    const file: fileIo.File = fileIo.openSync(temp,
+      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.NOFOLLOW);
+    let committed: boolean = false;
     try {
-      const bytes: Uint8Array = util.TextEncoder.create().encodeInto(JSON.stringify(value));
-      if (fileIo.writeSync(file.fd, bytes.buffer as ArrayBuffer) !== bytes.byteLength) { throw new Error('AI 工作区写入不完整'); }
-      fileIo.fsyncSync(file.fd);
+      try {
+        const bytes: Uint8Array = util.TextEncoder.create().encodeInto(JSON.stringify(value));
+        if (fileIo.writeSync(file.fd, bytes.buffer as ArrayBuffer) !== bytes.byteLength) { throw new Error('AI 工作区写入不完整'); }
+        fileIo.fsyncSync(file.fd);
+      } finally { fileIo.closeSync(file); }
+      fileIo.renameSync(temp, path);
+      committed = true;
     } finally {
-      fileIo.closeSync(file);
+      if (!committed) { try { fileIo.unlinkSync(temp); } catch (_) {} }
     }
-    fileIo.renameSync(temp, path);
   }
 
   private static alias(id: string): Uint8Array {

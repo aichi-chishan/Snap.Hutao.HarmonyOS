@@ -166,6 +166,54 @@ function harness() {
   return { files, prefs, secrets, requests, responses, mocks, load, model, AiWorkspaceStore, configure, localPrompt: () => localPrompt };
 }
 
+test('damaged conversation files are isolated and legacy messages reopen with safe optional defaults',async()=>{
+  const h=harness(),store=h.AiWorkspaceStore;
+  await h.configure(h.model.AiProtocol.ChatCompletions);
+  const legacy={id:randomUUID(),title:'Earlier version',updatedAt:1,messages:[
+    {role:'user',text:'question'},{role:'assistant',text:'answer',usage:{input:6,output:3}}]};
+  store.saveConversation(A,legacy);
+  const bad=[
+    [null],[{role:'assistant',toolCalls:[null]}],[{role:'assistant',reasoningItems:[null]}],
+    [{role:'assistant',toolCalls:[{name:'ShowSummary',argumentsJson:'{}'}]}],
+    [{role:'assistant',toolCalls:[{name:'GetCurrentTime',id:'call',argumentsJson:'{}',result:{}}]}],
+    [{role:'assistant',text:{}}],[{role:'user',text:'valid first turn'},{role:'assistant',toolCalls:'bad'}],
+  ];
+  for(const messages of bad)store.saveConversation(A,{id:randomUUID(),updatedAt:100,messages});
+  const directory=store.accountDirectory(A);
+  h.files.set(directory+'/'+randomUUID()+'.json','not json');
+  h.files.set(directory+'/'+randomUUID()+'.json',JSON.stringify(legacy));
+  const original=[...h.files.entries()];
+  const rows=store.loadConversations(A);
+  assert.equal(rows.length,1);assert.equal(rows[0].id,legacy.id);
+  assert.equal(rows[0].messages[0].usage.reported,false);
+  assert.equal(rows[0].messages[1].usage.reported,true);
+  assert.equal(rows[0].messages[1].reasoningText,'');assert.equal(rows[0].messages[1].toolCalls.length,0);
+  const {AiWorkspaceViewModel}=h.load('viewmodel/AiWorkspaceViewModel');
+  const view=new AiWorkspaceViewModel();await view.load(A,'{}');
+  assert.equal(view.error,'');assert.equal(view.rows.length,2);assert.equal(view.statistics.usage.total,9);
+  assert.equal(view.approvalName,'');assert.equal(h.requests.length,0);
+  assert.deepEqual([...h.files.entries()],original,'reading a damaged file must not overwrite it');
+  assert.equal(store.loadConversations(B).length,0);
+});
+
+test('interrupted conversation writes retain the previous file, close the descriptor and leave no temporary content',()=>{
+  const h=harness(),store=h.AiWorkspaceStore,io=h.mocks['@kit.CoreFileKit'].fileIo;
+  const record={id:randomUUID(),title:'stable',updatedAt:1,messages:[]};
+  store.saveConversation(A,record);
+  const before=[...h.files.entries()];
+  const close=io.closeSync,write=io.writeSync,sync=io.fsyncSync,rename=io.renameSync;
+  let closed=0;
+  io.closeSync=file=>{closed++;close(file);};
+  for(const fault of ['write','sync','rename']){
+    io.writeSync=(fd,bytes)=>write(fd,bytes)-(fault==='write'?1:0);
+    io.fsyncSync=fault==='sync'?()=>{throw Error('sync')}:sync;
+    io.renameSync=fault==='rename'?()=>{throw Error('rename')}:rename;
+    assert.throws(()=>store.saveConversation(A,{...record,title:'unfinished'}));
+    assert.deepEqual([...h.files.entries()],before);
+  }
+  assert.equal(closed,3);
+});
+
 test('migrates the old model and moves its credential out of JSON and preferences', async () => {
   const h = harness();
   h.prefs.set('ai.custom.baseUrl', 'https://example.invalid/v1');

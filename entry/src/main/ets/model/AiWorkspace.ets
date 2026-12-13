@@ -62,6 +62,17 @@ export class AiTokenUsage {
     return AiTokenUsage.count(usage?.total) ||
       AiTokenUsage.count(AiTokenUsage.count(usage?.input) + AiTokenUsage.count(usage?.output));
   }
+
+  static restored(value: AiTokenUsage | undefined): AiTokenUsage {
+    const usage: AiTokenUsage = new AiTokenUsage();
+    usage.total = AiTokenUsage.count(value?.total);
+    usage.input = AiTokenUsage.count(value?.input);
+    usage.output = AiTokenUsage.count(value?.output);
+    usage.cached = AiTokenUsage.count(value?.cached);
+    usage.reasoning = AiTokenUsage.count(value?.reasoning);
+    usage.reported = value?.reported === true || AiTokenUsage.totalOf(usage) > 0;
+    return usage;
+  }
 }
 
 export class AiConversationMessage {
@@ -86,7 +97,7 @@ export class AiConversationMessage {
         text.push(part['thinking'] as string);
       } else if (part['type'] === 'reasoning' && Array.isArray(part['summary'])) {
         for (const summary of part['summary'] as Record<string, Object>[]) {
-          if (summary['type'] === 'summary_text' && typeof summary['text'] === 'string') {
+          if (summary !== null && summary['type'] === 'summary_text' && typeof summary['text'] === 'string') {
             text.push(summary['text'] as string);
           }
         }
@@ -136,6 +147,38 @@ export class AiConversation {
   modelId: string = '';
   snapshot: string = '';
   messages: AiConversationMessage[] = [];
+
+  /** Missing optional fields from earlier builds get defaults. A broken turn must not be replayed partially. */
+  static restore(text: string, expectedId: string): AiConversation | undefined {
+    const record: AiConversation = JSON.parse(text) as AiConversation;
+    if (!record || record.id !== expectedId || !Array.isArray(record.messages)) { return undefined; }
+    record.updatedAt = Number.isSafeInteger(record.updatedAt) ? record.updatedAt : 0;
+    record.title = typeof record.title === 'string' && record.title ? record.title : '新会话';
+    record.snapshot = record.snapshot ?? '';
+    record.providerId = record.providerId ?? '';
+    record.modelId = record.modelId ?? '';
+    if (typeof record.snapshot !== 'string' || typeof record.providerId !== 'string' ||
+      typeof record.modelId !== 'string') { return undefined; }
+    for (const message of record.messages) {
+      if (!message || (message.role !== 'user' && message.role !== 'assistant')) { return undefined; }
+      message.text = message.text ?? '';
+      message.toolCalls = message.toolCalls ?? [];
+      message.reasoningItems = message.reasoningItems ?? [];
+      message.reasoningText = message.reasoningText ?? '';
+      if (typeof message.text !== 'string' || typeof message.reasoningText !== 'string' ||
+        !Array.isArray(message.toolCalls) || !Array.isArray(message.reasoningItems) ||
+        message.reasoningItems.some((item: Object): boolean => item === null ||
+          typeof item !== 'object' || Array.isArray(item))) { return undefined; }
+      for (const call of message.toolCalls) {
+        if (!call || typeof call.id !== 'string' || !call.id || typeof call.name !== 'string' || !call.name ||
+          typeof call.argumentsJson !== 'string' || (call.result !== undefined && typeof call.result !== 'string') ||
+          (call.rejected !== undefined && typeof call.rejected !== 'boolean')) { return undefined; }
+        call.rejected = call.rejected === true;
+      }
+      message.usage = AiTokenUsage.restored(message.usage);
+    }
+    return record;
+  }
 }
 
 export class AiRequestCancellation {
