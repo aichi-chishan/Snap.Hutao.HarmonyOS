@@ -18,7 +18,9 @@ export class DailyNoteReminderPlan {
       let seconds: number = 0;
       for (const expedition of note.expeditions) {
         if (!expedition.isFinished()) {
-          seconds = Math.max(seconds, Number(expedition.remainedTime));
+          const duration: number = expedition.secondsAtRefresh(note.refreshTime);
+          if (duration <= 0) { seconds = 0; break; }
+          seconds = Math.max(seconds, duration);
         }
       }
       DailyNoteReminderPlan.add(result, 1, '派遣预计全部完成', seconds);
@@ -32,7 +34,7 @@ export class DailyNoteReminderPlan {
       const remaining: number = note.maxHomeCoin - note.currentHomeCoin;
       if (remaining > 0) {
         DailyNoteReminderPlan.add(result, 4, `洞天宝钱预计达到 ${homeThreshold}`,
-          Number(note.homeCoinRecoveryTime) * (homeThreshold - note.currentHomeCoin) / remaining);
+          note.homeCoinRecoverySeconds() * (homeThreshold - note.currentHomeCoin) / remaining);
       }
     }
     const elapsed: number = note.refreshTime > 0 ? Math.max(0, (Date.now() - note.refreshTime) / 1000) : 0;

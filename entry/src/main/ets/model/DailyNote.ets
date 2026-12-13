@@ -8,6 +8,22 @@
  */
 import { DateUtil } from '../common/DateUtil';
 
+/** API durations are seconds at capture. Legacy caches may instead contain the absolute completion time. */
+function secondsAtCapture(raw: string, captured: number, numeric: number = 0): number {
+  const value: string = raw.trim();
+  const n: number = numeric > 0 ? numeric : Number(value);
+  let target: number = 0;
+  if (Number.isFinite(n) && n > 0) {
+    if (n < 1000000000) { return Math.ceil(n); }
+    target = n >= 100000000000 ? n : n * 1000;
+  } else if (/^\d{4}-\d{2}-\d{2}[ T]/.test(value)) {
+    target = DateUtil.parseToMs(value);
+  }
+  if (!Number.isFinite(target) || target <= 0 || target > 8640000000000000) { return 0; }
+  const anchor: number = captured > 0 ? captured : Date.now();
+  return Math.max(0, Math.ceil((target - anchor) / 1000));
+}
+
 /** 魔神任务章节（archon_quest_progress.list 项） */
 export class ArchonQuestChapter {
   /** 接口章节 ID，与 Snap.Metadata Chapter.Id 对应。旧缓存缺失时保持 0。 */
@@ -94,11 +110,20 @@ export class Expedition {
     return hours * 60 * 60;
   }
 
+  secondsAtRefresh(refreshMs: number): number {
+    return this.isFinished() ? 0 : secondsAtCapture(this.remainedTime, refreshMs);
+  }
+
+  private secondsLeft(refreshMs: number): number {
+    const elapsed: number = refreshMs > 0 ? Math.max(0, Math.floor((Date.now() - refreshMs) / 1000)) : 0;
+    return Math.max(0, this.secondsAtRefresh(refreshMs) - elapsed);
+  }
+
   /** 已进行秒数（对齐 Windows PassedTime = TotalTime - RemainedTime） */
-  passedSecond(): number {
-    const remain: number = Number(this.remainedTime);
-    const remainSec: number = Number.isNaN(remain) ? 0 : Math.max(0, remain);
-    return Math.max(0, this.totalSecond() - remainSec);
+  passedSecond(refreshMs: number = 0): number {
+    if (this.isFinished()) { return this.totalSecond(); }
+    if (this.secondsAtRefresh(refreshMs) <= 0) { return 0; }
+    return Math.max(0, this.totalSecond() - this.secondsLeft(refreshMs));
   }
 
   /** side icon 裸文件名：去掉 query/fragment 与 .png（哈希文件名保持原样） */
@@ -161,12 +186,14 @@ export class Expedition {
   }
 
   /** 剩余时间：已完成 → '已完成'；否则 'X 时 Y 分'（对齐 Windows RemainedTimeFormatted） */
-  finishText(): string {
+  finishText(refreshMs: number = 0): string {
     if (this.isFinished()) {
       return '已完成';
     }
-    const sec: number = Number(this.remainedTime);
-    const remainSec: number = Number.isNaN(sec) ? 0 : Math.max(0, sec);
+    if (this.secondsAtRefresh(refreshMs) <= 0) { return '--'; }
+    const remainSec: number = this.secondsLeft(refreshMs);
+    if (remainSec <= 0) { return '预计已完成，请刷新'; }
+    if (remainSec < 60) { return '不足 1 分'; }
     const h: number = Math.floor(remainSec / 3600);
     const m: number = Math.floor((remainSec % 3600) / 60);
     return `${h} 时 ${m} 分`;
@@ -226,7 +253,7 @@ export class DailyNote {
   rawJson: string = '';
   currentResin: number = 0;
   maxResin: number = 160;
-  /** 树脂恢复完成时间（ISO/日期字符串） */
+  /** 采集时的剩余秒数。历史快照也可能保存绝对时间。 */
   resinRecoveryTime: string = '';
   /** 树脂恢复剩余秒数（部分接口） */
   resinRecoverySecond: number = 0;
@@ -399,14 +426,13 @@ export class DailyNote {
 
   /**
    * 树脂副文本（对齐 Windows ResinRecoveryTargetTime）：
-   * 已满/无剩余 = '原粹树脂已完全恢复'；否则 = '将于 MM.dd HH:mm 全部恢复'
+   * 只把明确达上限的数值标为已满，超时的旧快照需提示用户复核。
    */
   resinRecoveryTargetText(): string {
-    const sec: number = this.resinRecoverySeconds();
-    if (sec <= 0) {
-      return '原粹树脂已完全恢复';
-    }
-    return `将于 ${DailyNote.targetClockText(this.resinRecoveryRemainMs())} 全部恢复`;
+    if (this.maxResin > 0 && this.currentResin >= this.maxResin) { return '原粹树脂已完全恢复'; }
+    const target: number = this.resinRecoveryAt();
+    if (target <= 0) { return '--'; }
+    return target <= Date.now() ? '预计已回满，请刷新' : `将于 ${DailyNote.targetClockText(target)} 全部恢复`;
   }
 
   /** 洞天宝钱主文本（对齐 Windows FormattedHomeCoin）：未解锁 '尚未解锁洞天'；否则 'X/Y' */
@@ -422,13 +448,12 @@ export class DailyNote {
     if (this.maxHomeCoin <= 0) {
       return '尚未解锁洞天';
     }
-    const n: number = Number(this.homeCoinRecoveryTime);
-    const sec: number = !Number.isNaN(n) && n > 0 ? (n > 100000000000 ? Math.floor(n / 1000) : n) : 0;
-    if (sec <= 0) {
-      return '洞天宝钱已达存储上限';
-    }
+    if (this.currentHomeCoin >= this.maxHomeCoin) { return '洞天宝钱已达存储上限'; }
+    const sec: number = this.homeCoinRecoverySeconds();
+    if (sec <= 0) { return '--'; }
     const anchor: number = this.refreshTime > 0 ? this.refreshTime : Date.now();
-    return `将于 ${DailyNote.targetClockText(Math.max(0, anchor + sec * 1000 - Date.now()))} 达到存储上限`;
+    const target: number = anchor + sec * 1000;
+    return target <= Date.now() ? '预计已达上限，请刷新' : `将于 ${DailyNote.targetClockText(target)} 达到存储上限`;
   }
 
   /** 每日委托主文本 'X/Y'（对齐 Windows FormattedTask） */
@@ -497,54 +522,34 @@ export class DailyNote {
 
   /** 树脂恢复剩余可读文本 */
   resinRecoveryText(): string {
-    if (this.currentResin >= this.maxResin) {
-      return '树脂已满';
-    }
-    const ms: number = this.resinRecoveryRemainMs();
-    if (ms > 0) {
-      return `已满还需 ${DateUtil.countdownText(ms)}`;
-    }
-    if (this.resinRecoverySeconds() > 0) {
-      // 已到恢复时刻但快照未更新（下一次自动刷新会拉正）
-      return '即将回满';
-    }
-    return '--';
+    if (this.maxResin > 0 && this.currentResin >= this.maxResin) { return '树脂已满'; }
+    const target: number = this.resinRecoveryAt();
+    if (target <= 0) { return '--'; }
+    // Cards retain this text between system updates. A fixed clock time cannot become a stale duration.
+    return target <= Date.now() ? '预计已回满，请刷新' : `回满 ${DailyNote.targetClockText(target)}`;
   }
 
-  /** 剩余毫秒 → 'MM.dd HH:mm' 目标时刻（对齐 Windows {0:MM.dd HH:mm} 格式） */
-  private static targetClockText(remainMs: number): string {
-    if (remainMs <= 0) {
-      return '--';
-    }
-    const d: Date = new Date(Date.now() + remainMs);
+  /** Absolute local target, formatted as MM.dd HH:mm. */
+  private static targetClockText(targetMs: number): string {
+    const d: Date = new Date(targetMs);
     return `${DateUtil.pad2(d.getMonth() + 1)}.${DateUtil.pad2(d.getDate())} ` +
       `${DateUtil.pad2(d.getHours())}:${DateUtil.pad2(d.getMinutes())}`;
   }
 
   /** 回满剩余秒数（resin_recovery_time；兼容历史库里存的字符串形态） */
   resinRecoverySeconds(): number {
-    if (this.resinRecoverySecond > 0) {
-      return this.resinRecoverySecond;
-    }
-    const n: number = Number(this.resinRecoveryTime);
-    if (!Number.isNaN(n) && n > 0) {
-      // 兼容曾被误存为毫秒时间戳的旧数据
-      return n > 100000000000 ? Math.floor(n / 1000) : n;
-    }
-    return 0;
+    return secondsAtCapture(this.resinRecoveryTime, this.refreshTime, this.resinRecoverySecond);
   }
 
-  /** 距树脂回满的剩余毫秒（秒数 + 拉取时刻锚点；从库里读出来同样可算） */
-  private resinRecoveryRemainMs(): number {
-    if (this.currentResin >= this.maxResin) {
-      return 0;
-    }
+  homeCoinRecoverySeconds(): number {
+    return secondsAtCapture(this.homeCoinRecoveryTime, this.refreshTime);
+  }
+
+  private resinRecoveryAt(): number {
     const sec: number = this.resinRecoverySeconds();
-    if (sec <= 0) {
-      return 0;
-    }
+    if (sec <= 0 || this.maxResin <= 0) { return 0; }
     const anchor: number = this.refreshTime > 0 ? this.refreshTime : Date.now();
-    return Math.max(0, anchor + sec * 1000 - Date.now());
+    return anchor + sec * 1000;
   }
 
   /** currentExpeditionNum 是已派出人数，不代表完成；完成按每项状态判定。 */

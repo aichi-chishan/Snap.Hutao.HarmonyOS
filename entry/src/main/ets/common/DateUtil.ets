@@ -42,10 +42,10 @@ export class DateUtil {
   }
 
   /** 服务端时间字段 → 毫秒时间戳。
-   *  兼容三种形态：Unix 秒字符串（便笺 resin_recovery_time/home_coin_recovery_time）、
+   *  兼容三种绝对时间：Unix 秒字符串、
    *  Unix 毫秒字符串，以及 'yyyy-MM-dd HH:mm:ss' / ISO8601。
    *  注：纯数字串直接交给 Date 解析在部分运行时会被当作年份，得到天文数字（曾导致
-   *  "已满还需 1931514天18小时"），必须先按时间戳处理。 */
+   *  "已满还需 1931514天18小时"），必须先按时间戳处理。便笺接口的剩余秒数单独在 DailyNote 换算。 */
   static parseToMs(text: string): number {
     if (!text || text.length === 0) {
       return 0;

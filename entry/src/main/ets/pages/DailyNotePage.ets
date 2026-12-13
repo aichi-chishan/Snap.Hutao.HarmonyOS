@@ -466,14 +466,14 @@ export struct DailyNotePage {
     .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
-  private makeExpRow(exp: Expedition): ExpRowData {
+  private makeExpRow(exp: Expedition, refreshMs: number): ExpRowData {
     const item: ExpRowData = new ExpRowData();
     item.avatar = exp.iconName();
     item.avatarUrl = exp.iconUrl();
     item.done = exp.isFinished();
-    item.text = exp.finishText();
+    item.text = exp.finishText(refreshMs);
     item.total = exp.totalSecond();
-    item.passed = exp.passedSecond();
+    item.passed = exp.passedSecond(refreshMs);
     return item;
   }
 
@@ -533,7 +533,7 @@ export struct DailyNotePage {
       Grid() {
         ForEach(entry.note.expeditions, (exp: Expedition) => {
           GridItem() {
-            this.expRow(this.makeExpRow(exp))
+            this.expRow(this.makeExpRow(exp, entry.note?.refreshTime ?? 0))
           }
         }, (exp: Expedition, idx: number) => `exp_${idx}_${exp.status}_${exp.remainedTime}`)
       }
