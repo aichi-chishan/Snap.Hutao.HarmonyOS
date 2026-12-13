@@ -12,7 +12,13 @@ const reportPath = path.join(temp, 'report.json');
 const scanPath = path.join(temp, 'scan.log');
 const markerPath = path.join(temp, 'run.json');
 const gate = path.resolve(__dirname, '../ci/check-lint-report.cjs');
-const marker = () => ({ version: 1, startedAtMs: Date.now() - 1000, minimumSourceFiles: 1, projectRoot: root });
+// Pin the synthetic run marker before writing evidence. A slow runner can pause between any two writes.
+const fixtureStart = Math.floor(Date.now() / 1000) * 1000 - 60000;
+const marker = () => ({ version: 1, startedAtMs: fixtureStart, minimumSourceFiles: 1, projectRoot: root });
+function writeMarker(data) {
+  fs.writeFileSync(markerPath, JSON.stringify(data));
+  fs.utimesSync(markerPath, new Date(fixtureStart), new Date(fixtureStart));
+}
 const message = severity => ({ line: 1, severity, message: 'Fixture diagnostic', rule: '@security/no-unsafe-hash' });
 const report = severity => [{ filePath: source, messages: [message(severity)] }];
 // The scan log embeds the project path via JSON.stringify, so on Windows the recorded form has
@@ -21,9 +27,9 @@ const report = severity => [{ filePath: source, messages: [message(severity)] }]
 const escaped = value => JSON.stringify(String(value)).slice(1, -1);
 const scan = () => `[INFO] options ${JSON.stringify({projectPath: root})}\n[INFO] File count: 1\n[INFO] Checking completed.\n`;
 function reset() {
+  writeMarker(marker());
   fs.writeFileSync(reportPath, JSON.stringify(report('warn')));
   fs.writeFileSync(scanPath, scan());
-  fs.writeFileSync(markerPath, JSON.stringify(marker()));
 }
 function rejects(change, pattern) {
   reset(); change(); assert.throws(() => verifyLint(reportPath, scanPath, markerPath), pattern);
@@ -62,6 +68,7 @@ rejects(() => fs.writeFileSync(scanPath, scan() + '[ERROR] Error running file ch
 rejects(() => fs.writeFileSync(scanPath, scan() + '[ERROR] Invalid rule name: unavailable-rule\n'), /configuration errors/);
 rejects(() => fs.writeFileSync(scanPath, scan() + 'Error running file check for Probe.ets\n'), /coverage is incomplete/);
 for (const filename of [reportPath, scanPath]) rejects(() => fs.utimesSync(filename, new Date(0), new Date(0)), /Stale/);
+rejects(() => fs.utimesSync(markerPath, new Date(0), new Date(0)), /Stale or invalid run marker/);
 rejects(() => fs.writeFileSync(markerPath, '{}'), /Malformed/);
 rejects(() => fs.writeFileSync(markerPath, JSON.stringify({...marker(), startedAtMs:Date.now()+60000})), /Malformed/);
 // A symlink escaping the project must be refused. Creating a file symlink needs elevation on
@@ -75,7 +82,7 @@ catch (error) {
   else throw error;
 }
 if (canLink) rejects(() => fs.writeFileSync(reportPath,JSON.stringify([{filePath:linked,messages:[message('warn')]}])),/different project/);
-rejects(() => fs.writeFileSync(markerPath, JSON.stringify({...marker(), minimumSourceFiles: 2})), /Incomplete/);
+rejects(() => writeMarker({...marker(), minimumSourceFiles: 2}), /Incomplete/);
 
 // The installer runner and HAP checker are POSIX-only (bash / python3). On a host without
 // them the cases cannot execute; report that explicitly instead of failing or pretending.
