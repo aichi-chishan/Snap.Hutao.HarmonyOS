@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Registros de desafíos"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Conservar datos locales"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Restauración incompleta. Reinicia la aplicación para continuar."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Error al restaurar. Comprueba el archivo y el límite de 128 MiB."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Copia restaurada. Reinicia la aplicación."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Exportación incompleta. Comprueba el espacio libre y el límite de 128 MiB."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Copia exportada. Guárdala en un lugar seguro porque contiene credenciales."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Restaura solo archivos de confianza. Las categorías con 0 registros se vaciarán."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Herausforderungsdaten"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Lokale Daten behalten"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Wiederherstellung unvollständig. App neu starten, um fortzufahren."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Wiederherstellung fehlgeschlagen. Sicherung und das Limit von 128 MiB prüfen."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Sicherung wiederhergestellt. App neu starten."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Export unvollständig. Freien Speicher und das Limit von 128 MiB prüfen."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Sicherung exportiert. Sie enthält Anmeldedaten. Bitte sicher aufbewahren."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Nur vertrauenswürdige Dateien wiederherstellen. Kategorien mit 0 Einträgen werden geleert."
+    }
+  ]
+}

@@ -6,9 +6,9 @@ import { router, LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { bundleManager } from '@kit.AbilityKit';
-import { util } from '@kit.ArkTS';
+import { JsonDocument } from '../data/local/JsonDocument';
 import { window } from '@kit.ArkUI';
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { UserService } from '../service/UserService';
 import { DailyNoteService } from '../service/DailyNoteService';
@@ -25,7 +25,7 @@ import { GameDataUpdater } from '../data/remote/GameDataUpdater';
 import { RiskVerifyService } from '../service/RiskVerifyService';
 import { AiSettings } from '../components/AiSettings';
 import { AppButtonModifier, UiSurface, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass } from '../common/UiSurface';
-import { BackupService } from '../service/BackupService';
+import { BackupService, BackupReview, BackupResult } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
 import { WallpaperFolderService } from '../service/WallpaperFolderService';
@@ -191,6 +191,8 @@ export struct SettingPage {
   @State gachaRows: GachaArchiveRowInfo[] = [];
   @State showUigfTransfer: boolean = false;
   @State showWindowsImport: boolean = false;
+  @State private backupBusy: boolean = false;
+  private backupPrompt: number = 0;
   @StorageProp('gachaDataVersion') @Watch('loadGachaRows') gachaVersion: number = 0;
   @State gachaActionBusy: boolean = false;
   @State gachaReadFailed: boolean = false;
@@ -219,6 +221,7 @@ export struct SettingPage {
     this.refreshMediaCacheSize();
     this.loadAppVersion();
     this.gachaActionBusy = false;
+    this.backupBusy = false;
     this.loadGachaRows();
   }
 
@@ -270,80 +273,101 @@ export struct SettingPage {
     return ctx !== undefined ? ctx as common.UIAbilityContext : undefined;
   }
 
-  /** 导出全量备份 JSON（用户自选保存位置） */
+  private canStartBackup(): boolean {
+    return this.dataViewActive && this.backgroundControlsActive && !this.backupBusy &&
+      !this.gachaActionBusy && !this.showWindowsImport && !UserService.getInstance().isSessionTransitionPending();
+  }
+
+  private backupCurrent(generation: number, session: number): boolean {
+    return this.dataViewActive && generation === this.dataGeneration &&
+      session === UserService.getInstance().sessionRevision() && !UserService.getInstance().isSessionTransitionPending();
+  }
+
   async exportBackup(): Promise<void> {
+    if (!this.canStartBackup()) { return; }
+    const generation: number = this.dataGeneration;
+    const session: number = UserService.getInstance().sessionRevision();
+    const current = (): boolean => this.backupCurrent(generation, session);
+    this.backupBusy = true;
     try {
       const json: string = await BackupService.getInstance().buildBackupJson();
-      const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
+      if (!current()) { return; }
+      const document: JsonDocument = await JsonDocument.prepare(json, BackupService.MAX_FILE_BYTES);
+      if (!current()) { return; }
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = [`hutao_backup_${Date.now()}.json`];
-      const uris: string[] = await docPicker.save(opts);
-      if (uris.length === 0) {
-        return;
-      }
-      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      try {
-        fileIo.writeSync(file.fd, json);
-      } finally {
-        fileIo.closeSync(file);
-      }
-      this.toast('备份导出成功（含账号凭证，请妥善保管）');
-    } catch (e) {
-      this.toast(`导出失败：${(e as Error).message}`);
+      const uris: string[] = await new picker.DocumentViewPicker().save(opts);
+      if (uris.length !== 1 || !current()) { return; }
+      await document.write(uris[0], current);
+      if (current()) { this.toast($r('app.string.backup_saved')); }
+    } catch (_) {
+      if (current()) { this.toast($r('app.string.backup_save_failed')); }
+    } finally {
+      if (this.dataViewActive && generation === this.dataGeneration) { this.backupBusy = false; }
     }
   }
 
-  /** 还原前二次确认（覆盖式，不可撤销） */
-  private confirmRestoreBackup(): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
+  private async confirmRestoreBackup(summary: BackupReview): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.getHostContext();
+    if (!this.backgroundControlsActive || context === undefined) { return false; }
+    const prompt: number = ++this.backupPrompt;
+    const label = (resource: Resource): string => context.resourceManager.getStringSync(resource.id);
+    const kept: string = label($r('app.string.backup_kept'));
+    const row = (resource: Resource, count: number): string => label(resource) + ' · ' + (count < 0 ? kept : String(count));
+    const details: string[] = [
+      label($r('app.string.ui_settings_restore_confirm')),
+      summary.exportedAt > 0 ? `v${summary.version} · ${new Date(summary.exportedAt * 1000).toLocaleString()}` : `v${summary.version}`,
+      row($r('app.string.ui_section_account'), summary.accounts),
+      row($r('app.string.ui_section_wish'), summary.wishes),
+      row($r('app.string.ui_nav_achievement'), summary.achievements),
+      row($r('app.string.ui_nav_cultivation'), summary.projects),
+      row($r('app.string.backup_challenges'), summary.challenges),
+      row($r('app.string.ui_nav_backpack'), summary.backpackItems),
+      row($r('app.string.roster_archives'), summary.characterArchives),
+      label($r('app.string.backup_warning')),
+    ];
+    const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+      systemMaterial: UiSurface.dialogMaterial(),
       title: $r('app.string.ui_settings_restore_backup'),
-      message: $r('app.string.ui_settings_restore_confirm'),
-      primaryButton: {
-        value: $r('app.string.common_cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: $r('app.string.ui_settings_restore_backup'),
-        fontColor: $r('app.color.danger'),
-        action: () => {
-          this.restoreBackup();
-        }
-      },
-      cancel: () => {
-      }
-    });
+      message: details.join('\n'),
+      buttons: [
+        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+        { text: $r('app.string.ui_action_restore'), color: $r('app.color.danger') },
+      ],
+    }).catch((): undefined => undefined);
+    return choice?.index === 1 && this.backgroundControlsActive && prompt === this.backupPrompt;
   }
 
-  /** 选择备份文件并还原 */
   async restoreBackup(): Promise<void> {
+    if (!this.canStartBackup()) { return; }
+    const generation: number = this.dataGeneration;
+    const session: number = UserService.getInstance().sessionRevision();
+    const current = (): boolean => this.backupCurrent(generation, session);
+    this.backupBusy = true;
     try {
-      const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
-      opts.fileSuffixFilters = ['.json'];
-      const uris: string[] = await docPicker.select(opts);
-      if (uris.length === 0) {
-        return;
-      }
-      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
-      let text: string;
-      try {
-        const buf = new ArrayBuffer(fileIo.statSync(file.fd).size);
-        fileIo.readSync(file.fd, buf);
-        text = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf));
-      } finally {
-        fileIo.closeSync(file);
-      }
-      const result = await BackupService.getInstance().restoreFromText(text);
-      if (result.ok) {
+      opts.maxSelectNumber = 1;
+      opts.fileSuffixFilters = ['JSON|.json'];
+      const uris: string[] = await new picker.DocumentViewPicker().select(opts);
+      if (uris.length !== 1 || !current()) { return; }
+      const text: string = await JsonDocument.read(uris[0], BackupService.MAX_FILE_BYTES, current);
+      if (!current()) { return; }
+      const result: BackupResult = await BackupService.getInstance().restoreFromText(text,
+        (summary: BackupReview): Promise<boolean> => this.confirmRestoreBackup(summary), current);
+      // A successful restore itself advances the session revision. Only the page still needs to match.
+      if (!this.dataViewActive || generation !== this.dataGeneration || result.cancelled) { return; }
+      if (result.ok && !result.needsRecovery) {
         this.loadPreferences();
         this.applyTheme(this.themeMode);
         this.refreshUserCard();
         this.loadGachaRows();
       }
-      this.toast(result.message);
-    } catch (e) {
-      this.toast(`还原失败：${(e as Error).message}`);
+      this.toast(result.needsRecovery ? $r('app.string.backup_recovery') :
+        result.ok ? $r('app.string.backup_restored') : $r('app.string.backup_restore_failed'));
+    } catch (_) {
+      if (current()) { this.toast($r('app.string.backup_restore_failed')); }
+    } finally {
+      if (this.dataViewActive && generation === this.dataGeneration) { this.backupBusy = false; }
     }
   }
 
@@ -375,7 +399,7 @@ export struct SettingPage {
   }
 
   private async confirmGachaRemoval(row?: GachaArchiveRowInfo): Promise<void> {
-    if (!this.dataViewActive || !this.backgroundControlsActive || this.gachaActionBusy ||
+    if (!this.dataViewActive || !this.backgroundControlsActive || this.gachaActionBusy || this.backupBusy ||
       this.gachaReadFailed || this.gachaReading) { return; }
     const all: boolean = row === undefined;
     const targets: GachaArchiveRowInfo[] = row === undefined ? this.gachaRows.slice() : [row];
@@ -778,7 +802,7 @@ export struct SettingPage {
   /** Detach observation without cancelling foreground work or writing torn-down State. */
   onPageShow(): void { this.backgroundControlsActive = true; }
 
-  onPageHide(): void { this.backgroundControlsActive = false; this.gachaReview++; this.gachaActionBusy = false; }
+  onPageHide(): void { this.backgroundControlsActive = false; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
 
   aboutToDisappear(): void {
     this.gachaReview++;
@@ -1491,7 +1515,7 @@ export struct SettingPage {
           this.sectionTitle($r('app.string.ui_section_wish_data'))
           Button('UIGF 导入与导出', { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-            .width('100%').height(44).enabled(!this.gachaActionBusy)
+            .width('100%').height(44).enabled(!this.gachaActionBusy && !this.backupBusy)
             .onClick((): void => { this.showUigfTransfer = true; })
             .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
               title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
@@ -1532,7 +1556,7 @@ export struct SettingPage {
                     .borderRadius(10)
                     .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
                     .border({ width: 1, color: $r('app.color.card_stroke') })
-                    .enabled(!this.gachaActionBusy).hoverEffect(HoverEffect.Highlight)
+                    .enabled(!this.gachaActionBusy && !this.backupBusy).hoverEffect(HoverEffect.Highlight)
                     .onClick(() => { this.confirmGachaRemoval(row); })
                 }
                 .width('100%')
@@ -1561,7 +1585,7 @@ export struct SettingPage {
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .borderRadius(10)
               .border({ width: 1, color: $r('app.color.danger') })
-              .enabled(this.gachaRows.length > 0 && !this.gachaActionBusy && !this.gachaReadFailed && !this.gachaReading)
+              .enabled(this.gachaRows.length > 0 && !this.gachaActionBusy && !this.backupBusy && !this.gachaReadFailed && !this.gachaReading)
               .hoverEffect(HoverEffect.Highlight)
               .onClick(() => { this.confirmGachaRemoval(); })
           }
@@ -1837,9 +1861,12 @@ export struct SettingPage {
           this.groupTitle('other')
           this.webShareSetting()
           this.sectionTitle($r('app.string.ui_section_backup'))
+          if (this.backupBusy) {
+            Text($r('app.string.ui_settings_processing')).fontSize(13).fontColor($r('app.color.text_secondary'))
+          }
           Button($r('app.string.win_import'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-            .width('100%').constraintSize({ minHeight: 44 }).enabled(!this.gachaActionBusy)
+            .width('100%').constraintSize({ minHeight: 44 }).enabled(!this.gachaActionBusy && !this.backupBusy)
             .onClick((): void => { this.showWindowsImport = true; })
             .bindSheet($$this.showWindowsImport, this.windowsImportSheet(), {
               title: { title: $r('app.string.win_import') }, height: '90%', showClose: true, dragBar: true,
@@ -1871,9 +1898,8 @@ export struct SettingPage {
           .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
           .border({ width: 1, color: $r('app.color.card_stroke') })
           .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => {
-            this.exportBackup();
-          })
+          .enabled(!this.backupBusy && !this.gachaActionBusy).focusable(true).accessibilityGroup(true)
+          .onClick((): void => { this.exportBackup(); })
           Row() {
             Column({ space: 2 }) {
               Text($r('app.string.ui_settings_restore_backup'))
@@ -1898,9 +1924,8 @@ export struct SettingPage {
           .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
           .border({ width: 1, color: $r('app.color.card_stroke') })
           .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => {
-            this.confirmRestoreBackup();
-          })
+          .enabled(!this.backupBusy && !this.gachaActionBusy).focusable(true).accessibilityGroup(true)
+          .onClick((): void => { this.restoreBackup(); })
 
           this.sectionTitle($r('app.string.ui_settings_feedback'))
           this.rowItem($r('app.string.ui_settings_help'), '', () => {

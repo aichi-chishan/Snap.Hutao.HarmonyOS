@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Cronologia sfide"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Mantieni i dati locali"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Ripristino incompleto. Riavvia l’app per continuare."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Ripristino non riuscito. Verifica il backup e il limite di 128 MiB."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Backup ripristinato. Riavvia l’app."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Esportazione incompleta. Verifica lo spazio libero e il limite di 128 MiB."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Backup esportato. Conservalo al sicuro perché contiene le credenziali di accesso."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Ripristina solo file attendibili. Le categorie con 0 voci verranno svuotate."
+    }
+  ]
+}

@@ -7,6 +7,7 @@ const ts = require(process.env.TYPESCRIPT_PATH || 'typescript');
 const base = path.resolve(__dirname, '../entry/src/main/ets');
 const cache = new Map();
 const uiState = new Map();
+let timerStops = 0, timerStarts = 0;
 let db, prefs, vault, failTable, failVault, writes, prefsFail, sessionReloads, journal, commitError, fenceCalls, cancelCalls, fenceFailure, fenceWait, events, vaultWrites, rollbackError, cleanupError;
 const clone = value => JSON.parse(JSON.stringify(value));
 const columns = {
@@ -48,7 +49,7 @@ const mocks = {
   Motion:{setReducedMotion:enabled=>uiState.set('reduceMotion',enabled)},
   AppLocaleService:{applyCurrentPreference(){uiState.set('appliedLocale',prefs['app.help_locale']??'system');return true}},
   BackgroundMediaService:{changed(){uiState.set('backgroundMediaVersion',(uiState.get('backgroundMediaVersion')??0)+1)}},
-  DailyNoteService:{getInstance:()=>({isTimerRunning:()=>true,stopAutoRefresh(){},startAutoRefresh(){}})},
+  DailyNoteService:{getInstance:()=>({isTimerRunning:()=>true,stopAutoRefresh(){timerStops++;},startAutoRefresh(){timerStarts++;}})},
   UserService:{getInstance:()=>({beginLocalSessionReplacement:async()=>{fenceCalls++;events.push('fence');if(fenceWait)await fenceWait;if(fenceFailure)throw Error('invalidation failed');events.push('drained');return 42},cancelLocalSessionReplacement:revision=>{assert.equal(revision,42);assert.equal(journal,'');events.push('cancel');cancelCalls++},reloadLocalSession:async()=>{events.push('reload');sessionReloads++}})},
   Logger:{warn(){},info(){}}
 };
@@ -67,6 +68,7 @@ const {PreferencesStore}=load('data/prefs/PreferencesStore');
 mocks.PreferencesStore.KEY_USER_ORDER=PreferencesStore.KEY_USER_ORDER;
 mocks.PreferencesStore.parseUserOrder=PreferencesStore.parseUserOrder;
 function reset(){
+  timerStops=timerStarts=0;
   uiState.clear();
   db=Object.fromEntries(Object.keys(columns).map(name=>[name,[]]));
   db.backup_recovery=[];journal='';fenceCalls=0;cancelCalls=0;fenceFailure=false;fenceWait=undefined;events=[];vaultWrites=0;rollbackError=false;cleanupError=false;
@@ -103,6 +105,32 @@ function reset(){
  const service=BackupService.getInstance();reset();
  const text=await service.buildBackupJson(); const snapshot=JSON.parse(text);
  assert.equal(snapshot.version,2);assert.equal(snapshot.schemaVersion,8);assert.equal(snapshot.tables.length,Object.keys(columns).length);
+ assert.ok(!text.includes('\n  "tables"'),'a full backup does not add JSON indentation');
+ for(const mode of ['cancel','stale','lost','exception','approve']){
+  reset();let calls=0,owned=mode!=='stale',review;
+  const result=await service.restoreFromText(text,async summary=>{
+   calls++;review=clone(summary);
+   assert.equal(timerStops,0);assert.equal(fenceCalls,0);assert.equal(writes,0);assert.equal(vaultWrites,0);
+   if(mode==='lost')owned=false;
+   if(mode==='exception')throw Error('dialog closed');
+   summary.accounts=444; // No access to or influence over the validated rows.
+   return mode!=='cancel';
+  },()=>owned);
+  assert.equal(calls,mode==='stale'?0:1);assert.equal(result.ok,mode==='approve');
+  if(review){
+   assert.deepEqual(review,{version:2,schema:8,exportedAt:snapshot.exportedAt,accounts:1,wishes:0,
+    achievements:0,projects:1,challenges:1,backpackItems:0,characterArchives:-1});
+   assert.doesNotMatch(JSON.stringify(review),/fixture|100000001|cookie|mid|settings/i);
+  }
+  if(mode!=='approve'){
+   assert.equal(result.cancelled,mode!=='exception');assert.equal(fenceCalls,0);
+   assert.equal(timerStops,0);assert.equal(timerStarts,0);assert.equal(writes,0);assert.equal(vaultWrites,0);
+   assert.equal(journal,'');assert.deepEqual(events,[]);
+  }else{assert.equal(timerStops,1);assert.equal(db.user_accounts.length,1);assert.equal(sessionReloads,1);}
+ }
+ reset();let invalidDialog=0;
+ const invalid=await service.restoreFromText('{"app":"invalid"}',async()=>{invalidDialog++;return true;});
+ assert.equal(invalid.ok,false);assert.equal(invalidDialog,0);assert.equal(timerStops,0);assert.equal(writes,0);
  for(const key of ['app.device_id','app.device_fp','app.cookie','authkey','theme.password'])assert.equal(BackupSnapshotValidator.portableKey(key),false);
  for(const mutate of [s=>delete s.tables,s=>s.version=99,s=>s.schemaVersion=99,s=>s.tables.pop(),s=>s.credentials=[],s=>s.preferences['app.device_id']='forbidden',s=>s.tables[0].rows[0].unexpected='field',s=>s.tables.find(t=>t.name==='user_game_roles').rows[0].user_id=999]){
   reset();const bad=clone(snapshot);mutate(bad);const before=clone(db);const result=await service.restoreFromText(JSON.stringify(bad));assert.equal(result.ok,false);assert.equal(writes,0);assert.deepEqual(db,before);assert.equal(vault[1],'fixture-old-cookie');assert.equal(fenceCalls,0,'invalid backup never fences session');
@@ -127,6 +155,10 @@ function reset(){
  assert.equal(prefs['app.current_user_id'],11);
  assert.equal(JSON.parse(await service.buildBackupJson()).preferences['app.user_order'],'[12,11]');
  reset();const legacy={app:'snaphutao-harmonyos-backup',version:1,users:[],gacha:[],achievements:[],prefs:{themeMode:'system',refreshInterval:30,autoRefresh:true,ambientStrength:0.25,dailyBgEnabled:true,bgImageType:'none',bgFolderPath:'',geetestUrl:'',currentUid:''}};
+ let summaryV1;
+ const cancelled=await service.restoreFromText(JSON.stringify(legacy),async summary=>{summaryV1=clone(summary);return false;});
+ assert.equal(cancelled.cancelled,true);assert.equal(summaryV1.version,1);assert.equal(summaryV1.accounts,0);
+ for(const key of ['projects','challenges','backpackItems','characterArchives'])assert.equal(summaryV1[key],-1);
  assert.equal((await service.restoreFromText(JSON.stringify(legacy))).ok,true);assert.equal(db.user_accounts.length,0);assert.equal(db.cultivate_projects.length,1);assert.equal(db.cultivate_entries[0].input_json,snapshot.tables.find(t=>t.name==='cultivate_entries').rows[0].input_json);assert.equal(db.challenge_records.length,1);assert.equal(prefs['app.current_uid'],'');
  reset();delete legacy.gacha;assert.equal((await service.restoreFromText(JSON.stringify(legacy))).ok,false);assert.equal(writes,0);
  reset();commitError=true;const uncertain=await service.restoreFromText(text);

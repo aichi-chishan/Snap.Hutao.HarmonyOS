@@ -13,12 +13,29 @@ import { UiSurface } from '../common/UiSurface';
 import { AppLocaleService } from './AppLocaleService';
 import { BackgroundMediaService } from './BackgroundMediaService';
 
+/** A review contains counts only. The validated rows, preferences and credentials stay private. */
+export class BackupReview {
+  version: number = 0;
+  schema: number = 0;
+  exportedAt: number = 0;
+  accounts: number = 0;
+  wishes: number = 0;
+  achievements: number = 0;
+  projects: number = -1;
+  challenges: number = -1;
+  backpackItems: number = -1;
+  characterArchives: number = -1;
+}
+
 export class BackupResult {
   ok: boolean = false;
+  cancelled: boolean = false;
+  needsRecovery: boolean = false;
   message: string = '';
 }
 
 export class BackupService {
+  static readonly MAX_FILE_BYTES: number = 128 * 1024 * 1024;
   private static instance: BackupService = new BackupService();
   private static readonly LEGACY_RESTORE_TABLES: string[] = [
     'user_accounts', 'user_game_roles', 'daily_notes', 'sign_in_info', 'gacha_archives', 'gacha_items',
@@ -49,14 +66,15 @@ export class BackupService {
     const table: BackupTable = new BackupTable();
     table.name = name;
     try {
+      const columns: string[] = rs.columnNames;
       while (rs.goToNextRow()) {
         const row: Record<string, BackupCell> = {};
-        for (let i: number = 0; i < rs.columnNames.length; i++) {
+        for (let i: number = 0; i < columns.length; i++) {
           const value: relationalStore.ValueType = rs.getValue(i);
           if (value !== null && typeof value !== 'string' && typeof value !== 'number') {
             throw new Error('备份遇到不支持的数据类型');
           }
-          row[rs.columnNames[i]] = value as BackupCell;
+          row[columns[i]] = value as BackupCell;
         }
         if (name === 'user_accounts') {
           row['cookie_account_token'] = '';
@@ -96,7 +114,7 @@ export class BackupService {
     if (this.busy) { throw new Error('备份或还原正在进行'); }
     if (PreferencesStore.getBackupJournal().length > 0) { throw new Error('上次还原需要恢复，请重启应用'); }
     this.busy = true;
-    try { return JSON.stringify(await this.capture(), null, 2); }
+    try { return JSON.stringify(await this.capture()); }
     finally { this.busy = false; }
   }
 
@@ -105,16 +123,35 @@ export class BackupService {
     throw new Error(`缺少备份数据表 ${name}`);
   }
 
+  private review(snapshot: BackupSnapshot, legacy: boolean): BackupReview {
+    const summary: BackupReview = new BackupReview();
+    summary.version = legacy ? 1 : snapshot.version;
+    summary.schema = legacy ? 0 : snapshot.schemaVersion;
+    if (Number.isSafeInteger(snapshot.exportedAt) && snapshot.exportedAt > 0 && snapshot.exportedAt <= 253402300799) {
+      summary.exportedAt = snapshot.exportedAt;
+    }
+    summary.accounts = this.table(snapshot, 'user_accounts').rows.length;
+    summary.wishes = this.table(snapshot, 'gacha_items').rows.length;
+    summary.achievements = this.table(snapshot, 'achievement_entries').rows.length;
+    if (!legacy) {
+      summary.projects = this.table(snapshot, 'cultivate_projects').rows.length;
+      summary.challenges = this.table(snapshot, 'challenge_records').rows.length;
+      if (snapshot.schemaVersion >= 7) { summary.backpackItems = this.table(snapshot, 'backpack_items').rows.length; }
+      if (snapshot.schemaVersion >= 10) { summary.characterArchives = this.table(snapshot, 'character_archives').rows.length; }
+    }
+    return summary;
+  }
+
   private async validateDatabase(snapshot: BackupSnapshot): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     if (snapshot.schemaVersion > store.version) { throw new Error('备份来自更新版本，请先更新应用'); }
     for (const table of snapshot.tables) {
       const rs: relationalStore.ResultSet = await store.querySql(`SELECT * FROM ${table.name} LIMIT 0`);
-      const columns: string[] = rs.columnNames;
+      const columns: Set<string> = new Set<string>(rs.columnNames);
       rs.close();
       for (const row of table.rows) {
         for (const column of Object.keys(row)) {
-          if (columns.indexOf(column) < 0) { throw new Error(`备份字段不受支持：${table.name}.${column}`); }
+          if (!columns.has(column)) { throw new Error(`备份字段不受支持：${table.name}.${column}`); }
         }
       }
     }
@@ -228,10 +265,15 @@ export class BackupService {
     this.publishRestoredPreferences();
   }
 
-  async restoreFromText(text: string): Promise<BackupResult> {
+  async restoreFromText(text: string, confirm?: (summary: BackupReview) => Promise<boolean>,
+    current?: () => boolean): Promise<BackupResult> {
     const result: BackupResult = new BackupResult();
     if (this.busy) { result.message = '备份或还原正在进行'; return result; }
-    if (PreferencesStore.getBackupJournal().length > 0) { result.message = '上次还原需要恢复，请重启应用'; return result; }
+    if (PreferencesStore.getBackupJournal().length > 0) {
+      result.needsRecovery = true;
+      result.message = '上次还原需要恢复，请重启应用';
+      return result;
+    }
     this.busy = true;
     let transaction: relationalStore.Transaction | undefined = undefined;
     const staged: number[] = [];
@@ -241,8 +283,7 @@ export class BackupService {
     let committed: boolean = false;
     let replacementRevision: number = -1;
     const daily: DailyNoteService = DailyNoteService.getInstance();
-    const wasRunning: boolean = daily.isTimerRunning();
-    daily.stopAutoRefresh();
+    let wasRunning: boolean = false;
     try {
       const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
       const parsed: Object = JSON.parse(text) as Object;
@@ -252,8 +293,17 @@ export class BackupService {
       const snapshot: BackupSnapshot = legacy ? LegacyBackup.convert(parsed, store.version) : parsed as BackupSnapshot;
       BackupSnapshotValidator.validate(snapshot);
       await this.validateDatabase(snapshot);
+      if (confirm !== undefined) {
+        if ((current !== undefined && !current()) || !await confirm(this.review(snapshot, legacy)) ||
+          (current !== undefined && !current())) {
+          result.cancelled = true;
+          return result;
+        }
+      }
       // Invalid input never changes the session. Once validated, drain all old-owner work
       // before even capturing preferences or opening the account replacement transaction.
+      wasRunning = daily.isTimerRunning();
+      daily.stopAutoRefresh();
       replacementRevision = await UserService.getInstance().beginLocalSessionReplacement();
       oldPrefs = PreferencesStore.exportPortable();
       transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE });
@@ -331,6 +381,7 @@ export class BackupService {
         UserService.getInstance().cancelLocalSessionReplacement(replacementRevision);
       }
       result.ok = committed;
+      result.needsRecovery = !recovered;
       result.message = !recovered ? '还原恢复待完成，请重启应用后重试' : (committed ? '数据已还原，请重启应用刷新会话' : `未还原：${(e as Error).message}`);
       Logger.warn('BackupService', committed ? 'post-restore session refresh failed' : 'restore rejected or rolled back');
     } finally {

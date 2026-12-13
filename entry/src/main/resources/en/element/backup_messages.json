@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Challenge records"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Keep local data"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Restore is incomplete. Restart the app to continue recovery."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Restore failed. Check the backup file and the 128 MiB limit."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Backup restored. Restart the app."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Export incomplete. Check free space and the 128 MiB limit."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Backup exported. Keep it safe as it contains sign-in credentials."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Only restore trusted files. Categories with 0 entries will be cleared."
+    }
+  ]
+}

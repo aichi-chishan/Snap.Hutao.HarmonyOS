@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Historique des défis"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Conserver les données locales"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Restauration inachevée. Redémarrez l’application pour continuer."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Échec de la restauration. Vérifiez le fichier et la limite de 128 Mio."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Sauvegarde restaurée. Redémarrez l’application."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Exportation incomplète. Vérifiez l’espace disponible et la limite de 128 Mio."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Sauvegarde exportée. Protégez-la, elle contient des identifiants de connexion."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Restaurez uniquement les fichiers fiables. Les catégories à 0 entrée seront vidées."
+    }
+  ]
+}

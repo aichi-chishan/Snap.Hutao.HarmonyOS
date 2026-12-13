@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "挑戦記録"
+    },
+    {
+      "name": "backup_kept",
+      "value": "端末のデータを保持"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "復元が未完了です。アプリを再起動して続行してください。"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "復元できませんでした。バックアップと 128 MiB の上限を確認してください。"
+    },
+    {
+      "name": "backup_restored",
+      "value": "復元が完了しました。アプリを再起動してください。"
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "エクスポートが完了しませんでした。空き容量と 128 MiB の上限を確認してください。"
+    },
+    {
+      "name": "backup_saved",
+      "value": "バックアップをエクスポートしました。ログイン情報を含むため、安全に保管してください。"
+    },
+    {
+      "name": "backup_warning",
+      "value": "信頼できるファイルのみ復元してください。0 件のカテゴリは空になります。"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "挑战记录"
+    },
+    {
+      "name": "backup_kept",
+      "value": "保留本机数据"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "还原尚未完成，请重启应用以继续恢复。"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "未能还原。请检查备份文件和 128 MiB 大小限制。"
+    },
+    {
+      "name": "backup_restored",
+      "value": "备份已还原，请重启应用。"
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "未能完整导出。请检查存储空间和 128 MiB 大小限制。"
+    },
+    {
+      "name": "backup_saved",
+      "value": "备份已导出，含登录凭证，请妥善保管。"
+    },
+    {
+      "name": "backup_warning",
+      "value": "请只还原可信文件。数量为 0 的类别也会清空。"
+    }
+  ]
+}

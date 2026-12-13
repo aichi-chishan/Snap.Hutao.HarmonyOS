@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "도전 기록"
+    },
+    {
+      "name": "backup_kept",
+      "value": "기존 데이터 유지"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "복원이 완료되지 않았습니다. 앱을 다시 시작하여 계속하세요."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "복원하지 못했습니다. 백업 파일과 128 MiB 제한을 확인하세요."
+    },
+    {
+      "name": "backup_restored",
+      "value": "백업을 복원했습니다. 앱을 다시 시작하세요."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "내보내지 못했습니다. 여유 공간과 128 MiB 제한을 확인하세요."
+    },
+    {
+      "name": "backup_saved",
+      "value": "백업을 내보냈습니다. 로그인 정보가 포함되어 있으니 안전하게 보관하세요."
+    },
+    {
+      "name": "backup_warning",
+      "value": "신뢰할 수 있는 파일만 복원하세요. 항목 수가 0인 범주는 비워집니다."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Riwayat tantangan"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Simpan data lokal"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Pemulihan belum selesai. Mulai ulang aplikasi untuk melanjutkan."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Pemulihan gagal. Periksa berkas cadangan dan batas 128 MiB."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Cadangan dipulihkan. Mulai ulang aplikasi."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Ekspor tidak lengkap. Periksa ruang tersedia dan batas 128 MiB."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Cadangan diekspor. Simpan dengan aman karena berisi kredensial masuk."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Pulihkan hanya berkas tepercaya. Kategori dengan 0 entri akan dikosongkan."
+    }
+  ]
+}

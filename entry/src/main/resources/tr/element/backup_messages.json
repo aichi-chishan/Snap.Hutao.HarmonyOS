@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Mücadele kayıtları"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Yerel verileri koru"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Geri yükleme tamamlanmadı. Devam etmek için uygulamayı yeniden başlatın."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Geri yüklenemedi. Yedek dosyasını ve 128 MiB sınırını kontrol edin."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Yedek geri yüklendi. Uygulamayı yeniden başlatın."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Dışa aktarma tamamlanamadı. Boş alanı ve 128 MiB sınırını kontrol edin."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Yedek dışa aktarıldı. Oturum bilgileri içerdiğinden güvenli bir yerde saklayın."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Yalnızca güvenilir dosyaları geri yükleyin. 0 kayıt içeren kategoriler temizlenir."
+    }
+  ]
+}

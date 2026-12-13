@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "Lịch sử khiêu chiến"
+    },
+    {
+      "name": "backup_kept",
+      "value": "Giữ dữ liệu trên thiết bị"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "Khôi phục chưa hoàn tất. Hãy khởi động lại ứng dụng để tiếp tục."
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Không thể khôi phục. Hãy kiểm tra tệp sao lưu và giới hạn 128 MiB."
+    },
+    {
+      "name": "backup_restored",
+      "value": "Đã khôi phục bản sao lưu. Hãy khởi động lại ứng dụng."
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "Xuất chưa hoàn tất. Hãy kiểm tra dung lượng trống và giới hạn 128 MiB."
+    },
+    {
+      "name": "backup_saved",
+      "value": "Đã xuất bản sao lưu. Hãy giữ an toàn vì tệp chứa thông tin đăng nhập."
+    },
+    {
+      "name": "backup_warning",
+      "value": "Chỉ khôi phục tệp đáng tin cậy. Các mục có 0 bản ghi sẽ bị xóa hết."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "backup_challenges",
+      "value": "挑戰紀錄"
+    },
+    {
+      "name": "backup_kept",
+      "value": "保留本機資料"
+    },
+    {
+      "name": "backup_recovery",
+      "value": "還原尚未完成，請重新啟動應用程式以繼續復原。"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "未能還原。請檢查備份檔及 128 MiB 大小限制。"
+    },
+    {
+      "name": "backup_restored",
+      "value": "備份已還原，請重新啟動應用程式。"
+    },
+    {
+      "name": "backup_save_failed",
+      "value": "未能完整匯出。請檢查儲存空間及 128 MiB 大小限制。"
+    },
+    {
+      "name": "backup_saved",
+      "value": "備份已匯出，含登入憑證，請妥善保管。"
+    },
+    {
+      "name": "backup_warning",
+      "value": "請只還原可信的檔案。數量為 0 的類別也會清空。"
+    }
+  ]
+}
