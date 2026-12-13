@@ -48,7 +48,7 @@ export class BackpackDetailService {
   }
 
   /** Only open a material language file after selecting a material. Retain at most one language. */
-  private static async material(id: number, locale: string): Promise<MaterialText | undefined> {
+  private static materialTable(locale: string): Promise<Record<string, MaterialText>> {
     if (BackpackDetailService.materialLocale !== locale || BackpackDetailService.materials === undefined) {
       const request: Promise<Record<string, MaterialText>> = BackpackDetailService.read(`materials/${locale}`)
         .then((data: Object): Record<string, MaterialText> => data as Record<string, MaterialText>)
@@ -60,8 +60,7 @@ export class BackpackDetailService {
       BackpackDetailService.materialLocale = locale;
       BackpackDetailService.materials = request;
     }
-    const materials: Record<string, MaterialText> = await BackpackDetailService.materials;
-    return materials[String(id)];
+    return BackpackDetailService.materials;
   }
 
   static async fillMainStats(items: BackpackItem[], locale: string): Promise<void> {
@@ -96,7 +95,8 @@ export class BackpackDetailService {
     if (item.kind === 'material') {
       const display: string[] = await LocalizedGameDataService.itemDescriptions('material_meta.json', item.itemId, locale);
       if (LocalizedGameDataService.current() !== locale) { return result; }
-      const details: MaterialText | undefined = await BackpackDetailService.material(item.itemId, language);
+      const materials: Record<string, MaterialText> = await BackpackDetailService.materialTable(language);
+      const details: MaterialText | undefined = materials[String(item.itemId)];
       result.type = WikiMetaService.cleanText(details?.type ?? '');
       result.description = WikiMetaService.cleanText(display[0] || details?.text || '');
       return result;
