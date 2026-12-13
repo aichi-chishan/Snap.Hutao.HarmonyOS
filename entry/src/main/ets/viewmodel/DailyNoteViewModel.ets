@@ -196,6 +196,16 @@ export class DailyNoteViewModel {
     await this.load(uid);
   }
 
+  /** A card can belong to another tracked account. Its UID is a local reminder, never a login target. */
+  launchHint(entry: NoteCardEntry): string {
+    if (this.currentUserId <= 0 || UserService.getInstance().getCurrentUser()?.id !== this.currentUserId ||
+      this.currentUid !== PreferencesStore.getCurrentUid() || !entry.tracked || !RegionUtil.isCnUid(entry.uid)) {
+      return '';
+    }
+    return this.trackedEntries.some((item: DailyNoteTrackedEntry): boolean =>
+      item.userId === entry.userId && item.uid === entry.uid) ? entry.uid : '';
+  }
+
   /** 只展示追踪条目，当前角色用最新快照；移除追踪后卡片立即消失。 */
   buildCardEntries(): NoteCardEntry[] {
     const entries: NoteCardEntry[] = [];

@@ -1,6 +1,13 @@
 import { AppButtonModifier } from '../common/UiSurface';
 import { GameLauncherService, GamePackage, GameLaunchResult } from '../service/GameLauncherService';
 import { PageHeader } from '../components/PageHeader';
+import { RegionUtil } from '../common/Constants';
+
+/** In-app display hint only. This is never a part of the saved package, URI or launch request. */
+export class NoteLaunchParams {
+  noteUid: string;
+  constructor(uid: string) { this.noteUid = uid; }
+}
 
 @Entry
 @Component
@@ -8,6 +15,10 @@ export struct LaunchGamePage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('clearHint') sourceNoteUid: string = '';
+  @StorageProp('currentUserId') @Watch('clearHint') viewerId: number = 0;
+  @StorageProp('currentUid') @Watch('clearHint') viewerUid: string = '';
+  @State noteHint: string = '';
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State gameName: string = '原神';
   @State bundleName: string = '';
@@ -23,10 +34,24 @@ export struct LaunchGamePage {
     this.active = true;
     this.generation++;
     this.launching = this.launchPending;
+    this.loadHint();
     this.loadTarget();
   }
 
   aboutToDisappear(): void { this.active = false; this.generation++; }
+
+  private clearHint(): void { this.noteHint = ''; }
+
+  private loadHint(): void {
+    let uid: string = this.sourceNoteUid;
+    if (!this.embedMode) {
+      try {
+        const params: NoteLaunchParams | undefined = this.getUIContext().getRouter().getParams() as NoteLaunchParams | undefined;
+        uid = params?.noteUid ?? '';
+      } catch (_) { uid = ''; }
+    }
+    this.noteHint = this.viewerId > 0 && typeof uid === 'string' && RegionUtil.isCnUid(uid) ? uid : '';
+  }
 
   private loadTarget(): void {
     const target: GamePackage = GameLauncherService.getTarget();
@@ -80,6 +105,10 @@ export struct LaunchGamePage {
         Column({ space: 16 }) {
           Text('配置游戏入口')
             .fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          if (this.noteHint.length > 0) {
+            Text(`来自便笺 · UID ${this.noteHint}。请在游戏内核对角色，启动时不会自动切号。`)
+              .fontSize(14).fontColor($r('app.color.app_primary_text')).width('100%')
+          }
           Text('填写游戏提供的公开启动链接，或已确认的 HarmonyOS 应用入口。配置后可从主页一键启动。')
             .fontSize(14).fontColor($r('app.color.text_secondary'))
           TextInput({ text: this.gameName, placeholder: '游戏名称' })

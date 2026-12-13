@@ -37,7 +37,7 @@ function harness() {
     '../service/UserService': { UserService: { getInstance: () => ({ getCurrentUser: () => state.user }) } },
     '../data/prefs/PreferencesStore': { PreferencesStore: prefs },
     '../model/BackgroundTask': { BackgroundTaskPolicy: { owns: () => true } },
-    '../common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01' } },
+    '../common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01', isCnUid: uid => /^[1-5]\d{8}$/.test(uid) } },
     '../service/DailyNoteReminderService': { DailyNoteReminderService: { cancelUid: async () => {} } },
     '../common/Logger': { Logger: { warn() {} } },
   };
@@ -64,6 +64,20 @@ test('adding fetches data before tracking and removing hides even a cached curre
   await model.untrack(1, state.uid);
   assert.ok(model.note, 'cache remains available for later tracking');
   assert.equal(model.buildCardEntries().length, 0);
+});
+
+test('launch hint belongs to the pressed tracked card even across accounts and expires with the viewer or tracking', async () => {
+  const { state, model } = harness();
+  await model.load(state.uid);
+  model.trackedEntries = [{ userId: 2, uid: '500000002' }];
+  const entry = model.buildCardEntries()[0];
+  assert.equal(model.launchHint(entry), '500000002');
+  assert.equal(model.launchHint({ ...entry, userId: 1 }), '');
+  assert.equal(model.launchHint({ ...entry, tracked: false }), '');
+  assert.equal(state.uid, '100000001'); assert.equal(state.user.id, 1);
+  state.user.id = 3; assert.equal(model.launchHint(entry), '');
+  state.user.id = 1; state.uid = '100000003'; assert.equal(model.launchHint(entry), '');
+  state.uid = '100000001'; model.trackedEntries = []; assert.equal(model.launchHint(entry), '');
 });
 
 test('a failed initial request retains the tracking entry, matching Windows AddDailyNoteAsync', async () => {

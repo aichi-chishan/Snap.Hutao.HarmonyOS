@@ -9,12 +9,32 @@ let calls=0,saves=0,clears=0,gate;
 const target={displayName:'Game',packageName:'com.game',abilityName:'Entry',uri:''};
 const api={GamePackage:class{},GameLauncherService:{getTarget:()=>({...target}),targetStatus:()=> 'ready',saveTarget:()=>{saves++;return ''},clearTarget:()=>{clears++},launch:()=>{calls++;gate=deferred();return gate.promise}}};
 const output=ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}}).outputText;
-const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output}\n})`,{Prop:()=>{},State:()=>{},StorageProp:()=>()=>{}})(()=>api,m,m.exports);
+const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output}\n})`,{Prop:()=>{},State:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{}})(()=>api,m,m.exports);
 (async()=>{
  const x=new m.exports.LaunchGamePage();await x.launch();assert.equal(calls,0);x.aboutToAppear();const first=x.launch();await x.launch();assert.equal(calls,1);assert.equal(saves,1);x.clear();assert.equal(clears,0);assert.equal(x.save(),false);
  x.aboutToDisappear();gate.resolve({message:'stale'});await first;assert.notEqual(x.message,'stale');x.aboutToAppear();assert.equal(x.launching,false);
  const second=x.launch();x.aboutToDisappear();x.aboutToAppear();assert.equal(x.launching,true);await x.launch();assert.equal(calls,2);gate.resolve({message:'old screen'});await second;assert.equal(x.message,'ready');assert.equal(x.launching,false);
  const third=x.launch();gate.reject(Error('platform'));await third;assert.match(x.message,/无法/);assert.equal(x.launching,false);x.clear();assert.equal(clears,1);
+ api.RegionUtil={isCnUid:uid=>/^(?:1)?[1-5]\d{8}$/.test(uid)};
+ const hintPage=new m.exports.LaunchGamePage();hintPage.viewerId=7;
+ let params=new m.exports.NoteLaunchParams('500000002'),routes=0;
+ hintPage.getUIContext=()=>({getRouter:()=>({getParams:()=>{routes++;return params}})});
+ hintPage.aboutToAppear();assert.equal(hintPage.noteHint,'500000002');assert.equal(calls,3,'no automatic launch');
+ hintPage.clearHint();assert.equal(hintPage.noteHint,'');
+ for(const uid of ['700000002','12345','100000001?token=x',500000002,undefined]){
+   params={noteUid:uid};hintPage.loadHint();assert.equal(hintPage.noteHint,'');
+ }
+ const beforeEmbedded=routes;hintPage.embedMode=true;hintPage.sourceNoteUid='1100000001';hintPage.loadHint();
+ assert.equal(hintPage.noteHint,'1100000001');assert.equal(routes,beforeEmbedded,'embedded page ignores shell route');
+ api.GameLauncherService.saveTarget=value=>{assert.deepEqual({...value},target);return ''};
+ api.GameLauncherService.launch=async(...args)=>{assert.equal(args.length,0);return {message:'sent'}};
+ await hintPage.launch();assert.equal(hintPage.message,'sent');
+ hintPage.viewerId=0;hintPage.loadHint();assert.equal(hintPage.noteHint,'');
+ const shell=fs.readFileSync('entry/src/main/ets/pages/Index.ets','utf8');
+ const note=fs.readFileSync('entry/src/main/ets/pages/DailyNotePage.ets','utf8');
+ assert.match(shell,/this\.switchTo\(14, uid\)/);assert.match(shell,/new NoteLaunchParams\(uid\)/);
+ assert.match(note,/this\.vm\.launchHint\(entry\)/);assert.match(note,/this\.onCardLaunch\(entry\)/);
+ assert.match(page,/@StorageProp\('currentUserId'\) @Watch\('clearHint'\)/);
  for(const size of [80,2048,255])assert(page.includes(`.maxLength(${size}).enabled(!this.launching)`));
  assert(!page.match(/aboutToDisappear\(\): void \{[^}]*this\.(launching|message)\s*=/));
  console.log('PASS: public game launch duplicate, edit, clear, detach/remount, rejection and bounds controls');

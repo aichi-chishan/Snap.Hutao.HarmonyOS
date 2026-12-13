@@ -54,7 +54,7 @@ import lazy { WikiMonsterPage } from './WikiMonsterPage';
 import lazy { LedgerPage } from './LedgerPage';
 import lazy { AchievementPage } from './AchievementPage';
 import lazy { HutaoCloudPage } from './HutaoCloudPage';
-import lazy { LaunchGamePage } from './LaunchGamePage';
+import lazy { LaunchGamePage, NoteLaunchParams } from './LaunchGamePage';
 import { NavIcon } from '../components/NavIcon';
 import { PageContainer } from '../components/PageContainer';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -77,6 +77,7 @@ class DashCardSpec {
     /** 主页仪表盘数据容器 */
     @State homeVm: HomeViewModel = new HomeViewModel();
     @State private requestedArchiveUid: string = '';
+    @State private launchNoteUid: string = '';
     @State homeSigning: boolean = false;
     @State todayDay: number = new Date().getDate();
     @StorageProp('officialSignInVersion') @Watch('onOfficialSignInClosed') officialSignInVersion: number = 0;
@@ -499,6 +500,7 @@ class DashCardSpec {
     if (this.isWide) {
       return;
     }
+    this.launchNoteUid = '';
     const tab: number = Index.indexToPhoneTab(this.currentIndex);
     if (tab >= 0 && tab !== this.phoneTab) {
       this.phoneTab = tab;
@@ -507,7 +509,8 @@ class DashCardSpec {
   }
 
   /** 内容切换（统一入口）：animateTo 驱动 geometryTransition 指示条与页面转场 */
-  private switchTo(index: number): void {
+  private switchTo(index: number, noteUid: string = ''): void {
+    this.launchNoteUid = index === 14 ? noteUid : '';
     if (this.reduceMotion) {
       this.currentIndex = index;
     } else {
@@ -985,7 +988,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 14) {
         PageContainer() {
-          LaunchGamePage({ embedMode: true })
+          LaunchGamePage({ embedMode: true, sourceNoteUid: this.launchNoteUid })
           }
       } else if (this.currentIndex === 18) {
         PageContainer() {
@@ -1707,7 +1710,14 @@ class DashCardSpec {
   @Builder
   noteTab() {
     Column() {
-      DailyNotePage()
+      DailyNotePage({ onOpenLaunch: (uid: string): void => {
+        if (this.isWide) { this.switchTo(14, uid); return; }
+        const params: NoteLaunchParams = new NoteLaunchParams(uid);
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/LaunchGamePage', params: params })
+          .catch((): void => {
+            this.getUIContext().getPromptAction().showToast({ message: '无法打开启动页', systemMaterial: UiSurface.dialogMaterial() });
+          });
+      } })
     }
     .width('100%')
     .height('100%')

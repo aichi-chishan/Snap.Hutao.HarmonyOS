@@ -46,6 +46,7 @@ class ExpRowData {
 
 @Component
 export struct DailyNotePage {
+  onOpenLaunch: (uid: string) => void = () => {};
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
@@ -585,12 +586,16 @@ export struct DailyNotePage {
     });
   }
 
+  private onCardLaunch(entry: NoteCardEntry): void {
+    const uid: string = this.vm.launchHint(entry);
+    if (this.isLoggedIn && uid.length > 0) { this.onOpenLaunch(uid); }
+  }
+
   /** 每 UID 追踪卡（对齐 Windows DailyNoteEntryTemplate：卡体 padding 8、区块间距 8、行间距 6） */
   @Builder
   noteCard(entry: NoteCardEntry) {
     Column({ space: 8 }) {
       // 卡头行 MinHeight 40：左 = 角色昵称/区服/等级（14fp）；右 = 40×40 透明按钮
-      // （Windows 的「启动游戏」属注入/进程链功能，未移植，按规格省略）
       Row() {
         Text(this.cardHeadText(entry))
           .fontSize(14)
@@ -600,6 +605,15 @@ export struct DailyNotePage {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (entry.tracked) {
+          Stack({ alignContent: Alignment.Center }) {
+            NavIcon({ name: 'LaunchGame', iconSize: 17, symbolColor: $r('app.color.text_secondary') })
+          }
+          .width(40).height(40).focusable(true)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.ui_nav_launch'))
+          .accessibilityDescription(`UID ${entry.uid}`)
+          .accessibilityLevel('yes')
+          .onClick((): void => this.onCardLaunch(entry))
           Stack({ alignContent: Alignment.Center }) {
             NavIcon({ name: 'Close', iconSize: 16, symbolColor: $r('app.color.text_secondary') })
           }

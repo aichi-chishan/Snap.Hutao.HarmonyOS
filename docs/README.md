@@ -2,6 +2,7 @@
 
 | 维护任务 | 从这里开始 |
 | --- | --- |
+| 对照 Windows 命令、查看已接通入口与待补功能 | [移植核对表](PORT_PARITY.md) |
 | 找到某项功能的页面、状态、服务和持久化实现 | [工程架构与模块地图](ARCHITECTURE.md) |
 | 接手项目、配置环境、复测性能 | [维护者交接](HANDOFF.md) |
 | 理解本地档案、导入导出与资源更新 | [数据与文件交换](DATA_AND_INTERCHANGE.md)、[业务备份](BACKUP_FORMAT.md) |

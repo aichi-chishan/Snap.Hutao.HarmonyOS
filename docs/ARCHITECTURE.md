@@ -85,8 +85,8 @@ oh-package*.json5                 工程依赖与锁定文件
 | 首页：侧栏首页/手机首页 | `pages/Index`、`components/Home*Card`、`viewmodel/HomeViewModel` | 先读取祈愿和全部追踪便笺缓存，再独立加载签到、活动、公告；卡片显隐/顺序来自 `PreferencesStore`。公告保留完整分类，活动与复合卡池来自 `CalendarService` |
 | 本地账号与登录：侧栏头像/完整账号页 | `UserPage`、`LoginPage`；`UserViewModel`、`LoginViewModel`；`UserService`、`PassportClient`、`RoleProfilePictureService` | `UserRepo` 保存账号/角色资料，`TokenVault` 用 Asset Store 保存 Cookie；当前账号、默认 UID、顺序等存在偏好中。角色头像走本地缓存和独立的公开资料客户端 |
 | 风控：需要验证的手动操作 | `RiskVerifyModal`、`RiskVerifyService`；兜底 `GeetestVerifyPage` | `EntryAbility` 挂窗口级浮层，服务等待 Promise；`RiskVerifier`、`RiskUiHelper` 按请求类型重放。验证结果不作为长期用户数据保存 |
-| 祈愿/颂愿：侧栏祈愿记录/手机祈愿 | `GachaLogPage`、`GachaLogViewModel`；`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录；URL/账号凭据刷新经 `GachaAuthApi`，统计由本地记录和卡池元数据计算，重计算使用 `data/taskpool/StatsComputer` |
-| 祈愿文件互通：祈愿工具菜单 | `GachaLogViewModel`；`UigfService`、`UigfCodec`、`UigfExportCodec`、`UigfImportJob/Transfer` | 文件选择/剪贴板在页面，解析准备与用户选择后写 `GachaRepo`；大文件由 `UigfImportWorker` 处理，保留取消与提交边界 |
+| 祈愿/颂愿：侧栏祈愿记录/手机祈愿 | `GachaLogPage`、`GachaLogViewModel`、`GachaPeriodBrowser`、`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录，URL/账号凭据刷新经 `GachaAuthApi`。总览和历史共用 `GachaEventIndex` 的匹配规则。当前归档通过 `GachaHistorySnapshot` 复用记录，超过上限的历史重读全量。首页由 `GachaHomeStatService` 合并多归档读取。 |
+| 祈愿文件互通：祈愿工具菜单和设置 | `GachaLogPage`、`GachaLogViewModel`、`UigfService`、`UigfCodec`、`UigfExportCodec`、`UigfImportJob/Transfer` | 两个入口共用版本、文件、预览和归档选择。设置使用 `transferOnly` 模式跳过统计。用户确认后写 `GachaRepo`，大文件由 `UigfImportWorker` 处理。 |
 | 历史 UP：祈愿菜单 | `WishHistoryPage`、`WishHistoryViewModel`、`WishHistoryService` | 读取 `GachaEvent`、角色/武器本地元数据，查询轮次与历史间隔；与个人祈愿归档分开 |
 | 成就：侧栏成就管理/首页卡片 | `AchievementPage` 页面状态、`AchievementService` | `AchievementRepo` 保存多归档、状态/进度/时间；目录来自元数据。UIAF 文件/剪贴板导入导出在本地执行 |
 | 实时便笺：侧栏/手机便笺/首页卡片 | `DailyNotePage`、`HomeDailyNoteCard`；`DailyNoteViewModel`、`DailyNoteService`、`DailyNoteReminderService` | `DailyNoteRepo` 按本地账号 ID + UID 保存；偏好保存各账号追踪 UID、刷新间隔、逐 UID 阈值及通知/Webhook 选项；首页与完整页共享追踪记录 |
