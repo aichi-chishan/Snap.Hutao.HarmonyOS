@@ -88,7 +88,7 @@ export struct RevisionHistoryPanel {
   }
 
   @Builder
-  toolbar() {
+  revisionToolbar() {
     Row({ space: 8 }) {
       if (this.vm.stage !== RevisionStage.Commits) {
         AppBackButton({ onBack: (): void => this.back(), accessibilityLabel: '返回上一级' })
@@ -214,7 +214,7 @@ export struct RevisionHistoryPanel {
 
   build() {
     Column({ space: 10 }) {
-      this.toolbar()
+      this.revisionToolbar()
       if (this.vm.stage === RevisionStage.Commits) {
         this.commitList()
       } else if (this.wide) {

@@ -5,6 +5,17 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require(process.env.TYPESCRIPT_PATH || 'typescript');
 const base = path.resolve(__dirname, '../entry/src/main/ets');
+// These inherited ArkUI CommonMethod members are invisible to the host's plain class fixtures.
+// Use a qualified name for custom visibility callbacks and toolbar builders.
+for (const relative of ['components', 'pages', 'widgets/pages']) {
+  const dir = path.join(base, relative);
+  for (const filename of fs.readdirSync(dir).filter(name => name.endsWith('.ets'))) {
+    const text = fs.readFileSync(path.join(dir, filename), 'utf8');
+    if (!/\bstruct\s+\w+\s*\{/.test(text)) continue;
+    assert.doesNotMatch(text, /^\s*(?:(?:private|public|protected|async)\s+)*(?:visibility|toolbar)\s*\([^\n]*\)\s*(?::\s*void\s*)?\{/m,
+      relative + '/' + filename + ' shadows an inherited ArkUI component method');
+  }
+}
 const values = new Map();
 const currentUser = { id: 1 };
 const sent = [];
