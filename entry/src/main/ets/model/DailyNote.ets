@@ -70,7 +70,7 @@ export class DailyNoteChapterMetadata {
 
 export class Expedition {
   avatarSideIcon: string = '';
-  /** Ongoing / Finished */
+  /** 服务器的派遣状态，常见取值为 Ongoing 和 Finished。 */
   status: string = '';
   /** 剩余秒数（字符串或时间戳） */
   remainedTime: string = '';

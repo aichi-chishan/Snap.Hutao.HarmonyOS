@@ -16,7 +16,7 @@ export class GameLaunchResult {
   ok: boolean = false;
   message: string = '';
   bundleName: string = '';
-  /** unconfigured / unknown / launched / unavailable / failed */
+  /** 记录配置缺失、状态未知、已发起、应用不可用或启动失败。 */
   status: string = 'unknown';
   errorCode: number = 0;
 }

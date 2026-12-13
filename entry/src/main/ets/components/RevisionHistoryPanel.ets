@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppButtonModifier, SelectMaterialModifier } from '../common/UiSurface';
-import { RevisionCommit, RevisionFile, RevisionFolderItem, RevisionMode, RevisionStage } from '../model/RevisionHistory';
+import { RevisionCommit, RevisionFolderItem, RevisionMode, RevisionStage } from '../model/RevisionHistory';
+import { RevisionCommitRow, RevisionPathRow, RevisionPatchLine } from './RevisionRows';
 import { RevisionHistoryViewModel } from '../viewmodel/RevisionHistoryViewModel';
 import { SimpleDataSource } from './SimpleDataSource';
 import { AppBackButton } from './AppBackButton';
@@ -67,21 +68,6 @@ export struct RevisionHistoryPanel {
       `已显示 ${this.vm.commits.length} 个提交`;
   }
 
-  private status(file: RevisionFile): string {
-    if (file.status === 'added') { return '新增'; }
-    if (file.status === 'removed') { return '删除'; }
-    if (file.status === 'renamed') { return '重命名'; }
-    if (file.status === 'copied') { return '复制'; }
-    return '修改';
-  }
-
-  private color(line: string): Resource {
-    if (line.startsWith('+')) { return $r('app.color.success'); }
-    if (line.startsWith('-')) { return $r('app.color.danger'); }
-    if (line.startsWith('@@')) { return $r('app.color.app_primary_text'); }
-    return $r('app.color.text_primary');
-  }
-
   private github(): void {
     const context: common.Context | undefined = this.getUIContext().getHostContext();
     if (context !== undefined) { this.vm.open(context as common.UIAbilityContext); }
@@ -122,15 +108,8 @@ export struct RevisionHistoryPanel {
     List({ space: 4 }) {
       LazyForEach(this.commits, (commit: RevisionCommit) => {
         ListItem() {
-          Column({ space: 5 }) {
-            Text(commit.title).fontSize(15).fontColor($r('app.color.text_primary')).maxLines(3)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(`${commit.sha.slice(0, 8)}  ·  ${commit.author}  ·  ${commit.date}`)
-              .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
-          }
-          .alignItems(HorizontalAlign.Start).width('100%').padding(10)
-          .borderRadius(8).hoverEffect(HoverEffect.Highlight).focusable(true)
-          .onClick((): void => { this.sync(this.vm.selectCommit(commit.sha)); })
+          RevisionCommitRow({ commit: commit,
+            onChoose: (sha: string): void => { this.sync(this.vm.selectCommit(sha)); } })
         }
       }, (commit: RevisionCommit): string => commit.sha)
     }.width('100%').layoutWeight(1).cachedCount(4)
@@ -141,20 +120,8 @@ export struct RevisionHistoryPanel {
     List({ space: 4 }) {
       LazyForEach(this.entries, (entry: RevisionFolderItem) => {
         ListItem() {
-          Row({ space: 8 }) {
-            Text(entry.name).fontFamily('monospace').fontSize(14).layoutWeight(1)
-              .fontColor(entry.file !== undefined ? $r('app.color.text_primary') : $r('app.color.app_primary_text'))
-              .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (entry.file !== undefined) {
-              Text(this.status(entry.file)).fontSize(12).fontColor($r('app.color.text_secondary'))
-              Text(`+${entry.file.additions}`).fontSize(12).fontColor($r('app.color.success'))
-              Text(`−${entry.file.deletions}`).fontSize(12).fontColor($r('app.color.danger'))
-            } else {
-              Text(`${entry.count}  ›`).fontSize(13).fontColor($r('app.color.text_secondary'))
-            }
-          }.width('100%').constraintSize({ minHeight: 44 }).padding(8)
-            .borderRadius(8).focusable(true).hoverEffect(HoverEffect.Highlight)
-            .onClick((): void => this.enter(entry.path))
+          RevisionPathRow({ entry: entry, onChoose: (path: string): void => this.enter(path) })
+            .reuseId(entry.file === undefined ? 'directory' : 'file')
         }
       }, (entry: RevisionFolderItem): string => `${this.vm.selected?.sha}:${entry.path}:${entry.count}`)
     }.width('100%').layoutWeight(1).cachedCount(4)
@@ -173,11 +140,7 @@ export struct RevisionHistoryPanel {
           List() {
             LazyForEach(this.lines, (line: string, index: number) => {
               ListItem() {
-                Text(index === 5000 ? '仅展示前 5000 行，可在 GitHub 查看完整提交' :
-                  (line.length > 2048 ? line.slice(0, 2048) + '…' : line || ' '))
-                  .fontSize(12).fontFamily('monospace').fontColor(this.color(line))
-                  .width('100%').padding({ left: 5, right: 5, top: 2, bottom: 2 })
-                  .copyOption(CopyOptions.LocalDevice)
+                RevisionPatchLine({ line: line, limited: index === 5000 })
               }
             }, (_line: string, index: number): string => `${this.vm.selected?.sha}:${this.vm.file?.path}:${index}`)
           }.width('100%').layoutWeight(1).cachedCount(10)

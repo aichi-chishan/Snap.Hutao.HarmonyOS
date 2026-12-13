@@ -71,6 +71,26 @@ function strictTypes() {
  const gitFile=(filename,extra={})=>({filename,status:'modified',additions:2,deletions:1,patch:'@@ -1 +1 @@\n-old\n+new',...extra});
  const comparePage=(rows,extra={})=>({status:'ahead',total_commits:rows.length,base_commit:{sha:digest(50)},commits:rows,...extra});
  const revisions=h=>new (h.load('viewmodel/RevisionHistoryViewModel').RevisionHistoryViewModel)();
+ await test('recycled revision rows refresh item, activation callback, status and patch state together',()=>{
+   const h=harness(),source=read('components/RevisionRows').replaceAll('\r\n','\n');
+   const plain=source.replaceAll('@Reusable\n@Component\nexport struct','export class')
+     .replace(/  build\(\) \{[\s\S]*?\n  \}\n\}/g,'}');
+   const out=ts.transpileModule(plain,{reportDiagnostics:true,compilerOptions:{
+     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+   assert.equal(out.diagnostics.length,0);
+   const rows={};vm.runInNewContext(out.outputText,{exports:rows,Prop(){},require:()=>h.load('model/RevisionHistory'),$r:key=>key});
+   const commit=new rows.RevisionCommitRow(),entry=new rows.RevisionPathRow(),line=new rows.RevisionPatchLine();
+   const chosen=[];const wrong=()=>assert.fail('retained a previous handler');
+   commit.aboutToReuse({commit:{sha:'old'},onChoose:wrong});
+   entry.aboutToReuse({entry:{path:'src/old.ets'},onChoose:wrong});
+   commit.aboutToReuse({commit:{sha:digest(22)},onChoose:value=>chosen.push(value)});
+   entry.aboutToReuse({entry:{path:'src/next.ets'},onChoose:value=>chosen.push(value)});
+   commit.choose();entry.choose();assert.deepEqual(chosen,[digest(22),'src/next.ets']);
+   line.aboutToReuse({line:'+added',limited:true});assert.equal(line.limited,true);
+   line.aboutToReuse({line:'-removed',limited:false});assert.equal(line.limited,false);
+   assert.equal(line.color(line.line),'app.color.danger');assert.equal(line.color('@@'),'app.color.app_primary_text');
+   assert.equal((source.match(/\.onClick\(\(\): void => this\.choose\(\)\)/g)||[]).length,2);
+ });
  await test('build provenance, pinned revision URLs, approved ranges and response identity are mandatory',async()=>{
    const h=harness(),{RevisionHistory:R}=h.load('model/RevisionHistory');
    const {RevisionHistoryService:service,RevisionHistoryRequest:Request}=h.load('service/RevisionHistoryService');

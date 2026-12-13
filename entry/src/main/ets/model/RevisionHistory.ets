@@ -117,6 +117,7 @@ export class RevisionHistory {
     }
     const limit: number = comparison ? RevisionHistory.COMPARE_SIZE : RevisionHistory.PAGE_SIZE;
     if (!RevisionHistory.page(page) || !Array.isArray(rows) || rows.length > limit) { throw new Error('Invalid commit page'); }
+    const date: Date = new Date(0);
     for (const value of rows as Object[]) {
       const row: Record<string, Object> = RevisionHistory.record(value);
       const commit: Record<string, Object> = RevisionHistory.record(row['commit']);
@@ -126,7 +127,7 @@ export class RevisionHistory {
       item.title = RevisionHistory.line(commit['message'], 240) || item.sha.slice(0, 8);
       item.author = RevisionHistory.line(author['name'], 80);
       const timestamp: number = Date.parse(RevisionHistory.line(author['date'], 48));
-      if (Number.isFinite(timestamp)) { item.date = new Date(timestamp).toLocaleDateString(); }
+      if (Number.isFinite(timestamp)) { date.setTime(timestamp); item.date = date.toLocaleDateString(); }
       result.rows.push(item);
     }
     if (comparison) {
