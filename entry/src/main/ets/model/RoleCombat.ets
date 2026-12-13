@@ -145,6 +145,10 @@ export class RoleCombatRoot {
     return RoleCombatRoot.parseDataItem(obj);
   }
 
+  static historySummary(obj: Object): RoleCombatDataItem {
+    return RoleCombatRoot.parseDataItem(obj, true);
+  }
+
   static fromJson(obj: Object): RoleCombatRoot {
     const root: RoleCombatRoot = new RoleCombatRoot();
     const wrapper = obj as Record<string, Object>;
@@ -159,13 +163,13 @@ export class RoleCombatRoot {
     return root;
   }
 
-  private static parseDataItem(obj: Object): RoleCombatDataItem {
+  private static parseDataItem(obj: Object, summary: boolean = false): RoleCombatDataItem {
     const o = obj as Record<string, Object>;
     const item: RoleCombatDataItem = new RoleCombatDataItem();
     item.hasData = RoleCombatRoot.bool(o['has_data']);
     item.hasDetailData = RoleCombatRoot.bool(o['has_detail_data']);
     const detail = o['detail'] as Record<string, Object>;
-    if (detail !== undefined && detail !== null) {
+    if (!summary && detail !== undefined && detail !== null) {
       const rounds = detail['rounds_data'] as Array<Object>;
       if (rounds !== undefined && rounds !== null) {
         for (let i = 0; i < rounds.length; i++) {
@@ -194,7 +198,7 @@ export class RoleCombatRoot {
       item.stat.rentCount = RoleCombatRoot.number(stat['rent_cnt'], 0);
       item.stat.tarotFinishedCount = RoleCombatRoot.number(stat['tarot_finished_cnt'], 0);
       const medals = stat['get_medal_round_list'] as Array<Object>;
-      if (medals !== undefined && medals !== null) {
+      if (!summary && medals !== undefined && medals !== null) {
         for (let i = 0; i < medals.length; i++) {
           item.stat.getMedalRoundList.push(Number(medals[i]) || 0);
         }

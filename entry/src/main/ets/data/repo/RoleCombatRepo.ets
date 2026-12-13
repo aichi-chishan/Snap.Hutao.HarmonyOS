@@ -60,12 +60,13 @@ export class RoleCombatRepo {
   }
 
   /** 期数列表（新期在前） */
-  static async listHistory(uid: string, region: string): Promise<RoleCombatHistoryEntry[]> {
+  static async listHistory(uid: string, region: string, limit: number = 0): Promise<RoleCombatHistoryEntry[]> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
     pred.equalTo('kind', 'role_combat');
     pred.equalTo('uid', uid);
     pred.equalTo('region', region);
     pred.orderByDesc('schedule_id');
+    if (Number.isSafeInteger(limit) && limit > 0) { pred.limitAs(limit); }
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     const out: RoleCombatHistoryEntry[] = [];
     try {

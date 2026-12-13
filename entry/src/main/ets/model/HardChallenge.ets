@@ -125,12 +125,20 @@ export class HardChallengeRoot {
     return root;
   }
 
-  private static parseData(obj: Object): HardChallengeData {
+  /** Stored histories contain a single period. Avoid copying the full JSON and reconstructing every team. */
+  static historySummary(obj: Object): HardChallengeData {
+    const raw: Object = (obj as Record<string, Object>)['data'];
+    const first: Object = Array.isArray(raw) ? (raw as Object[])[0] : raw;
+    if (!first) { throw new Error('缺少幽境危战期次'); }
+    return HardChallengeRoot.parseData(first, true);
+  }
+
+  private static parseData(obj: Object, summary: boolean = false): HardChallengeData {
     const data: Record<string, Object> = obj as Record<string, Object>;
     const result: HardChallengeData = new HardChallengeData();
-    result.single = HardChallengeRoot.parseEntry(data['single']);
-    result.mp = HardChallengeRoot.parseEntry(data['mp']);
-    result.blings = HardChallengeRoot.avatarListFromJson(data['blings']);
+    result.single = HardChallengeRoot.parseEntry(data['single'], summary);
+    result.mp = HardChallengeRoot.parseEntry(data['mp'], summary);
+    if (!summary) { result.blings = HardChallengeRoot.avatarListFromJson(data['blings']); }
     const schedRaw: Object = data['schedule'];
     if (schedRaw !== undefined && schedRaw !== null) {
       const schedules: Object[] = Array.isArray(schedRaw) ? schedRaw as Object[] : [schedRaw];
@@ -155,7 +163,7 @@ export class HardChallengeRoot {
     return item;
   }
 
-  private static parseEntry(obj: Object | undefined): HardChallengeDataEntry {
+  private static parseEntry(obj: Object | undefined, summary: boolean = false): HardChallengeDataEntry {
     const entry: HardChallengeDataEntry = new HardChallengeDataEntry();
     if (obj === undefined || obj === null) {
       return entry;
@@ -169,6 +177,7 @@ export class HardChallengeRoot {
       entry.best.icon = HardChallengeRoot.str(best['icon']);
       entry.best.name = HardChallengeRoot.str(best['name']);
     }
+    if (summary) { return entry; }
     const challenges = o['challenge'] as Array<Object>;
     if (challenges === undefined || challenges === null) {
       // 兼容复数字段名

@@ -13,14 +13,18 @@ function method(source,name){
   const end=source.indexOf('\n  }',match.index);assert.ok(end>match.index,name);return source.slice(match.index,end+4);
 }
 function harness(){
-  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE challenge_records(kind TEXT,uid TEXT,region TEXT,schedule_id INTEGER,start_time INTEGER,end_time INTEGER,raw_json TEXT,record_time INTEGER,UNIQUE(kind,uid,region,schedule_id))');
-  const state={selectedUid:uid,revision:0,openSets:0,closedSets:0,hardFetches:0,theaterFetches:0,metadataReady:true,dialogs:[]};
-  class Predicates{constructor(table){this.table=table;this.where=[];this.values=[];this.order='';}equalTo(column,value){this.where.push(column+'=?');this.values.push(value);return this;}orderByDesc(column){this.order=' ORDER BY '+column+' DESC';return this;}}
+  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE challenge_records(kind TEXT,uid TEXT,region TEXT,schedule_id INTEGER,start_time INTEGER,end_time INTEGER,raw_json TEXT,record_time INTEGER,total_star INTEGER DEFAULT 0,UNIQUE(kind,uid,region,schedule_id))');
+  const state={reads:[],selectedUid:uid,revision:0,openSets:0,closedSets:0,hardFetches:0,theaterFetches:0,metadataReady:true,dialogs:[]};
+  class Predicates{constructor(table){this.table=table;this.where=[];this.values=[];this.order='';}equalTo(column,value){this.where.push(column+'=?');this.values.push(value);return this;}limitAs(n){this.limit=' LIMIT '+n;return this;}orderByDesc(column){this.order=' ORDER BY '+column+' DESC';return this;}}
   class Result{constructor(rows){this.rows=rows;this.index=-1;this.columns=Object.keys(rows[0]??{});state.openSets++;}goToFirstRow(){this.index=0;return this.rows.length>0;}goToNextRow(){return ++this.index<this.rows.length;}getColumnIndex(name){return this.columns.indexOf(name);}getLong(index){return Number(this.rows[this.index][this.columns[index]]??0);}getString(index){return String(this.rows[this.index][this.columns[index]]??'');}close(){state.closedSets++;}}
   const where=pred=>pred.where.length?' WHERE '+pred.where.join(' AND '):'';
-  const helper={query:async pred=>new Result(db.prepare('SELECT * FROM '+pred.table+where(pred)+pred.order).all(...pred.values)),
+  const query=async(pred,columns)=>{
+    const sql='SELECT '+(columns?columns.join(','):'*')+' FROM '+pred.table+where(pred)+pred.order+(pred.limit??'');
+    state.reads.push(sql);return new Result(db.prepare(sql).all(...pred.values));
+  };
+  const helper={query,
     update:async(table,values,pred)=>db.prepare('UPDATE '+table+' SET '+Object.keys(values).map(key=>key+'=?')+where(pred)).run(...Object.values(values),...pred.values).changes,
-    getStore:()=>({insert:async(table,values)=>Number(db.prepare('INSERT OR REPLACE INTO '+table+'('+Object.keys(values)+') VALUES('+Object.keys(values).map(()=>'?')+')').run(...Object.values(values)).lastInsertRowid)})};
+    getStore:()=>({query,insert:async(table,values)=>Number(db.prepare('INSERT OR REPLACE INTO '+table+'('+Object.keys(values)+') VALUES('+Object.keys(values).map(()=>'?')+')').run(...Object.values(values)).lastInsertRowid)})};
   const actorMap=new Map(read('avatar_meta.json').map(actor=>[actor.id,actor]));
   const theaterMetadata=read('RoleCombatSchedule.json').map(row=>({id:row.Id,begin:Date.parse(row.Begin),end:Date.parse(row.End),elements:row.Elements,initialAvatars:row.InitialAvatars,specialAvatars:row.SpecialAvatars}));
   const wiki={getRoleCombatSchedules:async()=>{if(state.scheduleGate)await state.scheduleGate.promise;return theaterMetadata;},
@@ -29,6 +33,10 @@ function harness(){
     iconOfAvatarName:()=>'',nameOfAvatarId:id=>actorMap.get(id)?.name??'',cleanText:text=>text.replace(/<[^>]*>/g,'')};
   const modules=new Map();
   const mocks={
+    'data/repo/GachaRepo':{GachaRepo:{getAllArchives:async()=>[]}},
+    'service/WishHistoryService':{WishHistoryService:{dateText:t=>String(t)}},
+    'service/GachaStatisticsService':{},'service/GachaEventIndex':{},'service/GachaItemIdentityService':{},
+    'service/GachaHistoryService':{},'service/UigfService':{},
     '@kit.ArkData':{relationalStore:{RdbPredicates:Predicates,ConflictResolution:{ON_CONFLICT_REPLACE:0}}},
     'data/db/RelationalStoreHelper':{RelationalStoreHelper:helper},'common/Logger':{Logger:{info(){},warn(){}}},
     'common/HoyolabEndpoints':{},'data/network/ApiClient':{},'data/network/HoyolabClient':{},'data/network/DsSigner':{},
@@ -79,6 +87,47 @@ function theaterPeriod(id=31){
         max_take_damage_avatar:{avatar_id:10000042,value:'30701'},total_coin_consumed:{value:'999999'},shortest_avatar_list:[{avatar_id:10000042,value:'1'}]}}};
 }
 (async()=>{
+  await test('period lists skip battle tree reconstruction while full history keeps all details',()=>{
+    const h=harness(),Abyss=h.load('model/SpiralAbyss').SpiralAbyssData;
+    const abyss={schedule_id:20,max_floor:'12-3',get floors(){throw Error('unexpected floor decode');}};
+    assert.equal(Abyss.historyFloor(abyss),'12-3');
+    assert.equal(Abyss.historyFloor({retcode:0,data:abyss}),'12-3');
+    const theater=theaterPeriod(),summary=h.Role.RoleCombatRoot.historySummary(theater);
+    assert.equal(summary.stat.medalNumber,7);assert.equal(summary.stat.tarotFinishedCount,2);
+    assert.equal(summary.detail.roundsData.length,0);assert.equal(summary.detail.backupAvatars.length,0);
+    assert.equal(h.Role.RoleCombatRoot.dataItemFromJson(theater).detail.roundsData.length,12);
+    const hard={is_unlock:true,data:[hardPeriod(13)]},entry=h.Hard.HardChallengeRoot.historySummary(hard);
+    assert.equal(entry.single.best.second,58);assert.equal(entry.single.challenges.length,0);
+    assert.equal(h.Hard.HardChallengeRoot.fromJson(hard).data.single.challenges.length,3);
+  });
+  await test('insights issue one query per challenge family, skip corrupt records and keep each difficulty’s most recent 12',async()=>{
+    const h=harness();
+    const put=h.db.prepare('INSERT INTO challenge_records(kind,uid,region,schedule_id,start_time,end_time,raw_json,record_time,total_star) VALUES(?,?,?,?,?,?,?,?,?)');
+    for(let i=1;i<=30;i++){
+      const hard=hardPeriod(i);hard.single.best.difficulty=i%2?3:5;hard.single.best.second=i+10;
+      put.run('hard_challenge',uid,region,hard.schedule.schedule_id,i,0,JSON.stringify({data:[hard]}),0,0);
+      put.run('abyss',uid,region,i,i,0,'large unrelated battle details',0,i);
+      const theater=theaterPeriod(i);theater.stat.medal_num=i;
+      put.run('role_combat',uid,region,i,i,0,JSON.stringify(theater),0,0);
+    }
+    put.run('abyss','100000009',region,50,50,0,'{}',0,50);
+    put.run('hard_challenge',uid,region,5269041,41,0,'broken',0,0);
+    put.run('role_combat',uid,region,31,31,0,JSON.stringify(theaterPeriod(23)),0,0);
+    put.run('role_combat',uid,region,32,32,0,'broken',0,0);
+    const service=h.load('service/AccountInsightsService').AccountInsightsService.getInstance();
+    const bundle=await service.build(uid);
+    assert.deepEqual(Array.from(bundle.failedSources),['幻想真境剧诗','幽境危战']);
+    assert.equal(h.state.reads.length,3);
+    assert.doesNotMatch(h.state.reads[0],/raw_json|SELECT \*/);assert.match(h.state.reads[0],/LIMIT 12/);
+    assert.match(h.state.reads[1],/LIMIT 12/);assert.equal(h.state.openSets,h.state.closedSets);
+    assert.equal(bundle.series.length,4);
+    const values=i=>Array.from(bundle.series[i].points,p=>p.value);
+    assert.deepEqual(values(0),Array.from({length:12},(_,i)=>19+i));
+    assert.deepEqual(values(1),Array.from({length:10},(_,i)=>21+i));
+    assert.deepEqual(values(2),Array.from({length:12},(_,i)=>17+i*2));
+    assert.deepEqual(values(3),Array.from({length:12},(_,i)=>18+i*2));
+    assert.equal(bundle.series[2].difficulty,3);assert.equal(bundle.series[3].difficulty,5);
+  });
   await test('stored API windows for period 13/12 display the actual published metadata range without rewriting SQLite',async()=>{
     const h=harness();const apiPeriods=[hardPeriod(13),hardPeriod(12,'2026-11-03T03:59:59+08:00')];
     for(const period of apiPeriods){const schedule=period.schedule;const raw=h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:[period]}).itemRawJson[0];

@@ -62,13 +62,15 @@ export class SpiralAbyssRepo {
   }
 
   /** 期数列表（新期在前） */
-  static async listHistory(uid: string, region: string): Promise<AbyssHistoryEntry[]> {
+  static async listHistory(uid: string, region: string, limit: number = 0, includeJson: boolean = true): Promise<AbyssHistoryEntry[]> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
     pred.equalTo('kind', 'abyss');
     pred.equalTo('uid', uid);
     pred.equalTo('region', region);
     pred.orderByDesc('schedule_id');
-    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
+    if (Number.isSafeInteger(limit) && limit > 0) { pred.limitAs(limit); }
+    const rs: relationalStore.ResultSet = includeJson ? await RelationalStoreHelper.query(pred) :
+      await RelationalStoreHelper.getStore().query(pred, ['uid', 'region', 'schedule_id', 'start_time', 'end_time', 'total_star', 'record_time']);
     const out: AbyssHistoryEntry[] = [];
     try {
       while (rs.goToNextRow()) {
@@ -80,7 +82,7 @@ export class SpiralAbyssRepo {
         e.endTime = rs.getLong(rs.getColumnIndex('end_time'));
         e.totalStar = rs.getLong(rs.getColumnIndex('total_star'));
         e.recordTime = rs.getLong(rs.getColumnIndex('record_time'));
-        e.rawJson = rs.getString(rs.getColumnIndex('raw_json'));
+        if (includeJson) { e.rawJson = rs.getString(rs.getColumnIndex('raw_json')); }
         out.push(e);
       }
     } finally {

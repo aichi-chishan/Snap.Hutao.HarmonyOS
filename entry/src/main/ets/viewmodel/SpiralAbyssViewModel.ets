@@ -144,7 +144,7 @@ export class SpiralAbyssViewModel {
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime,
         entry.recordTime, entry.totalStar);
       try {
-        period.summary = SpiralAbyssData.fromJson(JSON.parse(entry.rawJson)).maxFloor;
+        period.summary = SpiralAbyssData.historyFloor(JSON.parse(entry.rawJson));
       } catch (_) {}
       return period;
     });

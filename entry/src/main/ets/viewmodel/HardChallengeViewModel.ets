@@ -176,7 +176,7 @@ export class HardChallengeViewModel {
       }
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, start, end, entry.recordTime);
       try {
-        const data: HardChallengeData = HardChallengeRoot.fromJson(JSON.parse(entry.rawJson)).data;
+        const data: HardChallengeData = HardChallengeRoot.historySummary(JSON.parse(entry.rawJson));
         period.name = data.schedule[0]?.name ?? '';
         const single: HardChallengeBest | undefined = data.single.hasData ? data.single.best : undefined;
         const multi: HardChallengeBest | undefined = data.mp.hasData ? data.mp.best : undefined;

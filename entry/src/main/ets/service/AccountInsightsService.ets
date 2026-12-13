@@ -30,13 +30,6 @@ import { Logger } from '../common/Logger';
 
 const TAG: string = 'AccountInsightsService';
 
-/** 单个数据源内的期次条目（service 内部传递用） */
-class ChallengePeriod {
-  date: string = '';
-  difficulty: number = 0;
-  seconds: number = 0;
-}
-
 export class AccountInsightsService {
   private static instance: AccountInsightsService = new AccountInsightsService();
 
@@ -209,102 +202,73 @@ export class AccountInsightsService {
     return out;
   }
 
-  /** 深境螺旋：每期总星（对齐 Windows：按 scheduleId 升序，取最近 12 期） */
+  /** 深境螺旋只需最近 12 期的星数，数据库无需返回每层战斗 JSON。 */
   private async appendAbyssSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
     try {
-      const entries = await SpiralAbyssRepo.listHistory(uid, region);
-      const sorted = entries.slice().sort((a, b) => a.scheduleId - b.scheduleId);
+      const entries = await SpiralAbyssRepo.listHistory(uid, region, 12, false);
       const points: InsightPoint[] = [];
-      for (const entry of sorted.slice(-12)) {
-        const period: string = entry.startTime > 0
-          ? WishHistoryService.dateText(entry.startTime)
-          : `第 ${entry.scheduleId} 期`;
+      for (const entry of entries) {
+        const period: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : `第 ${entry.scheduleId} 期`;
         points.push(new InsightPoint(period, entry.totalStar));
       }
       if (points.length > 0) {
-        bundle.series.push(new InsightSeries('深境螺旋', '每期星数', '星', points,
-          InsightDirection.HigherIsBetter));
+        bundle.series.push(new InsightSeries('深境螺旋', '每期星数', '星', points.reverse(), InsightDirection.HigherIsBetter));
       }
-    } catch (e) {
-      Logger.warn(TAG, `abyss series fail: ${(e as Error).message}`);
+    } catch (_) {
+      Logger.warn(TAG, 'abyss history unavailable');
       bundle.failedSources.push('深境螺旋');
     }
   }
 
-  /** 幻想真境剧诗：每期勋章数（解析期数存档的原始 JSON） */
+  /** 与期次选择器共用按新到旧的历史快照，一条损坏的存档不影响其他期。 */
   private async appendTheaterSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
+    let incomplete: boolean = false;
     try {
-      const entries = await RoleCombatRepo.listHistory(uid, region);
-      const sorted = entries.slice().sort((a, b) => a.scheduleId - b.scheduleId);
+      const entries = await RoleCombatRepo.listHistory(uid, region, 12);
       const points: InsightPoint[] = [];
-      for (const entry of sorted.slice(-12)) {
-        const raw: string = await RoleCombatRepo.getRawJson(uid, region, entry.scheduleId);
-        if (raw.length === 0) {
-          continue;
-        }
-        const item = RoleCombatRoot.dataItemFromJson(JSON.parse(raw));
-        if (!item.hasData) {
-          continue;
-        }
-        const period: string = entry.startTime > 0
-          ? WishHistoryService.dateText(entry.startTime)
-          : `第 ${entry.scheduleId} 期`;
-        points.push(new InsightPoint(period, item.stat.medalNumber));
+      for (const entry of entries) {
+        try {
+          const item = RoleCombatRoot.historySummary(JSON.parse(entry.rawJson));
+          if (item.schedule.scheduleId !== entry.scheduleId) { incomplete = true; continue; }
+          if (!item.hasData) { continue; }
+          const period: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : `第 ${entry.scheduleId} 期`;
+          points.push(new InsightPoint(period, item.stat.medalNumber));
+        } catch (_) { incomplete = true; }
       }
       if (points.length > 0) {
-        bundle.series.push(new InsightSeries('幻想真境剧诗', '每期勋章', '枚', points,
-          InsightDirection.HigherIsBetter));
+        bundle.series.push(new InsightSeries('幻想真境剧诗', '每期勋章', '枚', points.reverse(), InsightDirection.HigherIsBetter));
       }
-    } catch (e) {
-      Logger.warn(TAG, `theater series fail: ${(e as Error).message}`);
-      bundle.failedSources.push('幻想真境剧诗');
-    }
+    } catch (_) { incomplete = true; }
+    if (incomplete) { bundle.failedSources.push('幻想真境剧诗'); }
   }
 
-  /** 幽境危战：按最佳成绩难度分系列，每期最快通关秒数（越低越好） */
+  /** 各难度分别保留最近 12 期。按时间倒序读取，避免重复查库和为每个难度重新扫描全部历史。 */
   private async appendChallengeSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
+    let incomplete: boolean = false;
     try {
       const entries = await HardChallengeRepo.listHistory(uid, region);
-      const sorted = entries.slice().sort((a, b) => a.scheduleId - b.scheduleId);
-      const periods: ChallengePeriod[] = [];
-      for (const entry of sorted) {
-        const raw: string = await HardChallengeRepo.getRawJson(uid, region, entry.scheduleId);
-        if (raw.length === 0) {
-          continue;
-        }
-        const root: HardChallengeRoot = HardChallengeRoot.fromJson(JSON.parse(raw));
-        if (!root.data.single.hasData || root.data.single.best.second <= 0) {
-          continue;
-        }
-        const period: ChallengePeriod = new ChallengePeriod();
-        period.date = entry.startTime > 0
-          ? WishHistoryService.dateText(entry.startTime)
-          : `第 ${entry.scheduleId} 期`;
-        period.difficulty = root.data.single.best.difficulty;
-        period.seconds = root.data.single.best.second;
-        periods.push(period);
+      const groups: Map<number, InsightPoint[]> = new Map<number, InsightPoint[]>();
+      for (const entry of entries) {
+        try {
+          const data = HardChallengeRoot.historySummary(JSON.parse(entry.rawJson));
+          if (data.schedule[0]?.scheduleId !== entry.scheduleId) { incomplete = true; continue; }
+          if (!data.single.hasData || data.single.best.second <= 0) { continue; }
+          const difficulty: number = data.single.best.difficulty;
+          const points: InsightPoint[] = groups.get(difficulty) ?? [];
+          if (points.length >= 12) { continue; }
+          const date: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : `第 ${entry.scheduleId} 期`;
+          points.push(new InsightPoint(date, data.single.best.second));
+          groups.set(difficulty, points);
+        } catch (_) { incomplete = true; }
       }
-      const difficulties: number[] = [];
-      for (const p of periods) {
-        if (difficulties.indexOf(p.difficulty) < 0) {
-          difficulties.push(p.difficulty);
-        }
-      }
-      difficulties.sort((a: number, b: number): number => a - b);
+      const difficulties: number[] = Array.from(groups.keys()).sort((a: number, b: number): number => a - b);
       for (const difficulty of difficulties) {
-        const points: InsightPoint[] = [];
-        for (const p of periods) {
-          if (p.difficulty === difficulty) {
-            points.push(new InsightPoint(p.date, p.seconds));
-          }
-        }
+        const points: InsightPoint[] = groups.get(difficulty) ?? [];
         bundle.series.push(new InsightSeries('幽境危战', `最快通关（难度 ${difficulty}）`, '秒',
-          points.slice(-12), InsightDirection.LowerIsBetter, true, difficulty));
+          points.reverse(), InsightDirection.LowerIsBetter, true, difficulty));
       }
-    } catch (e) {
-      Logger.warn(TAG, `challenge series fail: ${(e as Error).message}`);
-      bundle.failedSources.push('幽境危战');
-    }
+    } catch (_) { incomplete = true; }
+    if (incomplete) { bundle.failedSources.push('幽境危战'); }
   }
 
   /**

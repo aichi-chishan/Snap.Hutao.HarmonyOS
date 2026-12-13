@@ -135,7 +135,7 @@ export class RoleCombatViewModel {
     const periods: ChallengePeriod[] = records.map((entry: RoleCombatHistoryEntry): ChallengePeriod => {
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime, entry.recordTime);
       try {
-        const item: RoleCombatDataItem = RoleCombatRoot.dataItemFromJson(JSON.parse(entry.rawJson));
+        const item: RoleCombatDataItem = RoleCombatRoot.historySummary(JSON.parse(entry.rawJson));
         if (item.hasData && item.stat.maxRoundId > 0) {
           const tarot: string = item.stat.tarotFinishedCount > 0 ? ` 圣牌 ${item.stat.tarotFinishedCount}` : '';
           period.summary = `第 ${item.stat.maxRoundId} 幕${tarot}`;
