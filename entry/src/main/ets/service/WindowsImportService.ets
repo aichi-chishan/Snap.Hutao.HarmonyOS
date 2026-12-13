@@ -1,0 +1,51 @@
+import { RegionUtil } from '../common/Constants';
+import { AchievementRepo } from '../data/repo/AchievementRepo';
+import { GachaRepo } from '../data/repo/GachaRepo';
+import { WindowsArchiveRepo } from '../data/repo/WindowsArchiveRepo';
+import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
+import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
+  WindowsImportIssue, WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
+import { WindowsArchiveDecoder } from './WindowsArchiveDecoder';
+
+export class WindowsImportService {
+  static catalog(uri: string, current: () => boolean): Promise<WindowsCatalog> {
+    return WindowsArchiveRepo.catalog(uri, current);
+  }
+
+  static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
+    const decoder: WindowsArchiveDecoder = new WindowsArchiveDecoder(archive);
+    await decoder.initialize();
+    if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
+    await WindowsArchiveRepo.read(uri, stamp, archive, decoder, current);
+    if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
+    return decoder.finish();
+  }
+
+  /** Confirm exactly the snapshot shown to the user. Never reopen a selected file at commit time. */
+  static async commit(preview: WindowsPreview): Promise<WindowsImportResult> {
+    const archive: WindowsArchive = preview.archive;
+    const result: WindowsImportResult = new WindowsImportResult();
+    result.title = archive.title;
+    try {
+      if (archive.kind === WindowsArchiveKind.Wishes && RegionUtil.isCnUid(archive.title) &&
+        preview.wishes.length > 0 && preview.wishes.length + preview.duplicates === archive.count + archive.extra) {
+        const pending: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
+        pending.set(archive.title, preview.wishes);
+        result.inserted = await GachaRepo.importArchives(pending, true);
+        result.skipped = archive.count + archive.extra - result.inserted;
+      } else if (archive.kind === WindowsArchiveKind.Achievements &&
+        preview.achievements.length > 0 && preview.achievements.length === archive.count) {
+        result.title = await AchievementRepo.createWithRecords(archive.title, preview.achievements);
+        result.inserted = preview.achievements.length;
+      } else { throw new WindowsImportError(WindowsImportIssue.Data); }
+    } catch (error) {
+      if (error instanceof WindowsImportError) { throw error; }
+      throw new WindowsImportError(error instanceof GachaRecordConflict ? WindowsImportIssue.Conflict : WindowsImportIssue.Write);
+    }
+    if (result.inserted > 0) {
+      const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' : 'achievementDataVersion';
+      AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
+    }
+    return result;
+  }
+}

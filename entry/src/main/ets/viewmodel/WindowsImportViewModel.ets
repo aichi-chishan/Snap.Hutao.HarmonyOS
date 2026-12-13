@@ -1,0 +1,125 @@
+import { WindowsArchive, WindowsCatalog, WindowsImportError, WindowsImportIssue,
+  WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
+import { WindowsImportService } from '../service/WindowsImportService';
+
+@Observed
+export class WindowsImportViewModel {
+  archives: WindowsArchive[] = [];
+  skipped: number = 0;
+  selected: WindowsArchive | undefined = undefined;
+  completed: number = 0;
+  duplicates: number = 0;
+  result: WindowsImportResult | undefined = undefined;
+  issue: WindowsImportIssue = WindowsImportIssue.None;
+  busy: boolean = false;
+  saving: boolean = false;
+  private attached: boolean = false;
+  private sequence: number = 0;
+  private uri: string = '';
+  private stamp: string = '';
+  private preview: WindowsPreview | undefined = undefined;
+
+  activate(): void { this.attached = true; }
+
+  detach(): void {
+    this.attached = false;
+    this.sequence++;
+    this.busy = false;
+    this.saving = false;
+    this.clear();
+  }
+
+  private clear(): void {
+    this.uri = '';
+    this.stamp = '';
+    this.archives = [];
+    this.skipped = 0;
+    this.result = undefined;
+    this.dismissPreview();
+  }
+
+  private current(sequence: number): boolean { return this.attached && sequence === this.sequence; }
+
+  dismissPreview(): void {
+    if (this.saving) { return; }
+    this.selected = undefined;
+    this.preview = undefined;
+    this.completed = 0;
+    this.duplicates = 0;
+    this.issue = WindowsImportIssue.None;
+  }
+
+  cancel(): void {
+    if (!this.attached || this.saving) { return; }
+    this.sequence++;
+    this.busy = false;
+    this.dismissPreview();
+  }
+
+  async choose(pick: () => Promise<string>): Promise<void> {
+    if (!this.attached || this.busy || this.saving) { return; }
+    const sequence: number = ++this.sequence;
+    this.busy = true;
+    this.issue = WindowsImportIssue.None;
+    try {
+      const uri: string = await pick();
+      if (!this.current(sequence) || !uri) { return; }
+      this.clear();
+      const catalog: WindowsCatalog = await WindowsImportService.catalog(uri, (): boolean => this.current(sequence));
+      if (!this.current(sequence)) { return; }
+      this.skipped = catalog.skipped;
+      if (catalog.archives.length === 0) { this.issue = WindowsImportIssue.Empty; return; }
+      this.uri = uri;
+      this.stamp = catalog.stamp;
+      this.archives = catalog.archives;
+    } catch (error) {
+      if (this.current(sequence)) {
+        this.issue = error instanceof WindowsImportError ? error.issue : WindowsImportIssue.File;
+      }
+    } finally { if (this.current(sequence)) { this.busy = false; } }
+  }
+
+  async prepare(key: string): Promise<void> {
+    if (!this.attached || this.busy || this.saving || this.selected !== undefined) { return; }
+    const archive: WindowsArchive | undefined = this.archives.find((item: WindowsArchive): boolean => item.key() === key);
+    if (archive === undefined) { return; }
+    const sequence: number = ++this.sequence;
+    this.busy = true;
+    this.result = undefined;
+    this.issue = WindowsImportIssue.None;
+    try {
+      const prepared: WindowsPreview = await WindowsImportService.prepare(this.uri, this.stamp, archive,
+        (): boolean => this.current(sequence));
+      if (!this.current(sequence)) { return; }
+      this.preview = prepared;
+      this.completed = prepared.completed;
+      this.duplicates = prepared.duplicates;
+      this.selected = archive;
+    } catch (error) {
+      if (this.current(sequence)) {
+        const issue: WindowsImportIssue = error instanceof WindowsImportError ? error.issue : WindowsImportIssue.Data;
+        if (issue === WindowsImportIssue.Changed || issue === WindowsImportIssue.File) { this.clear(); }
+        this.issue = issue;
+      }
+    } finally { if (this.current(sequence)) { this.busy = false; } }
+  }
+
+  async confirm(): Promise<void> {
+    if (!this.attached || this.busy || this.saving || this.preview === undefined || this.selected === undefined) { return; }
+    const sequence: number = ++this.sequence;
+    const key: string = this.selected.key();
+    this.saving = true;
+    this.issue = WindowsImportIssue.None;
+    try {
+      const result: WindowsImportResult = await WindowsImportService.commit(this.preview);
+      if (!this.current(sequence)) { return; }
+      this.saving = false;
+      this.dismissPreview();
+      this.archives = this.archives.filter((item: WindowsArchive): boolean => item.key() !== key);
+      this.result = result;
+      if (this.archives.length === 0) { this.uri = ''; this.stamp = ''; }
+    } catch (error) {
+      if (this.current(sequence)) { this.issue = error instanceof WindowsImportError ? error.issue : WindowsImportIssue.Write; }
+    } finally { if (this.current(sequence)) { this.saving = false; } }
+  }
+}

@@ -4,6 +4,10 @@
  */
 import { GachaType } from './GachaType';
 
+export class GachaRecordConflict extends Error {
+  constructor(message: string) { super(message); this.name = 'GachaRecordConflict'; }
+}
+
 export class GachaItem {
   static readonly MAX_SIGNED_ID: string = '9223372036854775807';
 
@@ -75,7 +79,7 @@ export class GachaItem {
     }
     if (conflicts.length > 0) {
       const scope: string = context || (left.uid.length > 0 ? `UID ${left.uid}` : `归档 ${left.archiveId}`);
-      throw new Error(`祈愿记录冲突（${scope}，${GachaType.isBeyond(left.gachaType) ? '颂愿' : '普通'} ID ` +
+      throw new GachaRecordConflict(`祈愿记录冲突（${scope}，${GachaType.isBeyond(left.gachaType) ? '颂愿' : '普通'} ID ` +
         `${GachaItem.decimalId(left.gachaId)}，数据库行 ${left.id}/${right.id}）：${conflicts.join('、')}；原始记录已保留`);
     }
     const result: GachaItem = GachaItem.copyRecord(left);

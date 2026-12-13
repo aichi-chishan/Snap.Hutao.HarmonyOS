@@ -5,7 +5,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { GachaArchive } from '../../model/GachaArchive';
-import { GachaItem } from '../../model/GachaItem';
+import { GachaItem, GachaRecordConflict } from '../../model/GachaItem';
 import { GachaType } from '../../model/GachaType';
 import { Logger } from '../../common/Logger';
 
@@ -196,6 +196,7 @@ export class GachaRepo {
       return inserted;
     } catch (e) {
       store.rollBack();
+      if (e instanceof GachaRecordConflict) { throw e; }
       throw new Error(e instanceof Error ? e.message : '导入祈愿记录失败，全部变更已回滚');
     }
   }

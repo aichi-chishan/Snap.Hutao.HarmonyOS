@@ -115,40 +115,73 @@ export class AchievementRepo {
     store.insertSync('achievement_entries', values);
   }
 
+  /** New archive and records share one transaction. Existing archives and the user's selection are left intact. */
+  static async createWithRecords(name: string, records: AchievementRecord[]): Promise<string> {
+    const base: string = name.trim();
+    if (!base || records.length === 0) { throw new Error('成就档案为空'); }
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    try {
+      const names: Set<string> = new Set<string>();
+      const rs: relationalStore.ResultSet = store.querySync(new relationalStore.RdbPredicates('achievement_archives'));
+      try {
+        const column: number = rs.getColumnIndex('name');
+        while (rs.goToNextRow()) { names.add(rs.getString(column)); }
+      } finally { rs.close(); }
+      let title: string = base;
+      let suffix: number = 2;
+      while (names.has(title)) { title = `${base} (${suffix++})`; }
+      const values: relationalStore.ValuesBucket = { 'name': title, 'is_selected': 0, 'created_at': Date.now() };
+      const id: number = store.insertSync('achievement_archives', values);
+      if (id <= 0) { throw new Error('创建成就档案失败'); }
+      AchievementRepo.writeRecords(store, id, records);
+      store.commit();
+      return title;
+    } catch (_) {
+      store.rollBack();
+      throw new Error('创建成就档案失败，已回滚');
+    }
+  }
+
+  private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[]): number {
+    let inserted: number = 0;
+    const CHUNK: number = 500;
+    for (let i: number = 0; i < records.length; i += CHUNK) {
+      const end: number = Math.min(i + CHUNK, records.length);
+      const batch: Array<relationalStore.ValuesBucket> = [];
+      for (let j: number = i; j < end; j++) {
+        batch.push({
+          'archive_id': archiveId,
+          'ach_id': records[j].achId,
+          'current': records[j].current,
+          'status': records[j].status,
+          'timestamp': records[j].timestamp,
+        });
+      }
+      const count: number = store.batchInsertSync('achievement_entries', batch);
+      if (count !== batch.length) {
+        throw new Error('成就写入不完整，导入已回滚');
+      }
+      inserted += count;
+    }
+    return inserted;
+  }
+
   /** 批量替换导入（UIAF：合并策略由调用方算好，此处全量覆盖该档案记录） */
   static async replaceRecords(archiveId: number, records: AchievementRecord[]): Promise<number> {
     const delPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
     delPred.equalTo('archive_id', archiveId);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    let inserted: number = 0;
-    const CHUNK: number = 500;
     // API 12 起的同步写入避免事务中 await 让其他业务写入交错；导入失败完整回滚。
     store.beginTransaction();
     try {
       store.deleteSync(delPred);
-      for (let i: number = 0; i < records.length; i += CHUNK) {
-        const end: number = Math.min(i + CHUNK, records.length);
-        const batch: Array<relationalStore.ValuesBucket> = [];
-        for (let j: number = i; j < end; j++) {
-          batch.push({
-            'archive_id': archiveId,
-            'ach_id': records[j].achId,
-            'current': records[j].current,
-            'status': records[j].status,
-            'timestamp': records[j].timestamp,
-          });
-        }
-        const count: number = store.batchInsertSync('achievement_entries', batch);
-        if (count !== batch.length) {
-          throw new Error('成就写入不完整，导入已回滚');
-        }
-        inserted += count;
-      }
+      const inserted: number = AchievementRepo.writeRecords(store, archiveId, records);
       store.commit();
+      return inserted;
     } catch (e) {
       store.rollBack();
       throw new Error(e instanceof Error ? e.message : '成就导入失败，已回滚');
     }
-    return inserted;
   }
 }
