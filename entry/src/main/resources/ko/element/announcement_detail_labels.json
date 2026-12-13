@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "본문으로 돌아가기"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "본문을 불러오지 못했습니다. 다시 시도하세요."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "중국 · 세계수"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "중국 · 천공의 섬"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "복사 실패"
+    },
+    {
+      "name": "announcement_official",
+      "value": "공식 공지"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "원문 열기"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "원문 페이지를 열 수 없습니다."
+    }
+  ]
+}

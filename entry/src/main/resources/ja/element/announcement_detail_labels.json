@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "本文に戻る"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "本文を読み込めませんでした。再試行してください。"
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "中国 · 世界樹"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "中国 · 天空島"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "コピーできませんでした"
+    },
+    {
+      "name": "announcement_official",
+      "value": "公式お知らせ"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "原文を開く"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "元のページを開けません。"
+    }
+  ]
+}

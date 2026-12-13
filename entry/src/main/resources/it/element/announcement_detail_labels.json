@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "Torna all’articolo"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "Impossibile caricare l’articolo. Riprova."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "CN · Irminsul"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "CN · Celestia"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "Copia non riuscita"
+    },
+    {
+      "name": "announcement_official",
+      "value": "Avvisi ufficiali"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "Apri originale"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "La pagina originale non è disponibile."
+    }
+  ]
+}

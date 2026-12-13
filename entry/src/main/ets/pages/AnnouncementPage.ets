@@ -21,7 +21,7 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 
 const ANNOUNCEMENT_CN_REGIONS: string[] = ['cn_gf01', 'cn_qd01'];
-const ANNOUNCEMENT_CN_REGION_NAMES: string[] = ['国服 · 天空岛', '国服 · 世界树'];
+const ANNOUNCEMENT_CN_REGION_NAMES: Resource[] = [$r('app.string.announcement_cn_official'), $r('app.string.announcement_cn_bilibili')];
 
 @Entry
 @Component
@@ -69,8 +69,8 @@ export struct AnnouncementPage {
     const region: string = RegionUtil.regionOfUid(this.currentUid);
     this.vm.load(AnnouncementContext.create(region === 'cn_qd01' ? region : 'cn_gf01', language));
   }
-  options(names: string[]): SelectOption[] {
-    return names.map((name: string): SelectOption => { const option: SelectOption = { value: name }; return option; });
+  options(names: ResourceStr[]): SelectOption[] {
+    return names.map((name: ResourceStr): SelectOption => { const option: SelectOption = { value: name }; return option; });
   }
   chooseRegion(index: number): void {
     if (!this.attached || !ANNOUNCEMENT_CN_REGIONS[index] || ANNOUNCEMENT_CN_REGIONS[index] === this.vm.context.region) { return; }
@@ -94,7 +94,7 @@ export struct AnnouncementPage {
       const pd: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, code);
       await pasteboard.getSystemPasteboard().setData(pd);
       this.toast($r('app.string.ui_code_copied'));
-    } catch (_) { this.toast('复制失败'); }
+    } catch (_) { this.toast($r('app.string.announcement_copy_error')); }
   }
 
   /** 兑换码弹层（标题+码+复制，对齐 Windows Flyout 行布局） */
@@ -240,7 +240,7 @@ export struct AnnouncementPage {
             .value(AnnouncementContext.LANGUAGE_NAMES[AnnouncementContext.LANGUAGES.indexOf(this.vm.context.language)])
             .margin({ bottom: 6 }).onSelect((index: number) => this.chooseLanguage(index))
         }.width('100%').padding({ left: 16, right: 16 })
-        Text(`官方公开公告 · ${this.vm.context.label()}`).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.announcement_official')).fontSize(12).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ left: 16, right: 16, bottom: 8 })
         if (this.vm.message.length > 0 && this.vm.filtered.length > 0) {
           Text($r('app.string.announcement_retained')).fontSize(12).fontColor($r('app.color.danger')).padding(12)
@@ -264,7 +264,7 @@ export struct AnnouncementPage {
                 AnnouncementTile({ item: item, active: this.pageVisible && !this.showCodeSheet,
                   showType: this.vm.currentIndex === 0,
                   onOpen: (target: Announcement): void => { this.openDetail(target); } })
-                  .reuseId('AnnouncementPageTile')
+                  .reuseId(Announcement.layoutId(item, this.vm.currentIndex === 0))
               }
             }, (item: Announcement): string => `${this.cardRevision}_${item.id}`)
           }

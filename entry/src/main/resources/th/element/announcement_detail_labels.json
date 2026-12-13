@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "กลับไปที่บทความ"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "โหลดบทความไม่สำเร็จ โปรดลองอีกครั้ง"
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "จีน · Irminsul"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "จีน · Celestia"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "คัดลอกไม่สำเร็จ"
+    },
+    {
+      "name": "announcement_official",
+      "value": "ประกาศทางการ"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "เปิดต้นฉบับ"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "หน้าต้นฉบับไม่พร้อมใช้งาน"
+    }
+  ]
+}

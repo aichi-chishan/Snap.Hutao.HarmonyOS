@@ -57,6 +57,13 @@ export class Announcement {
   /** 详情 HTML（getAnnContent，可选） */
   content: string = '';
 
+  /** Group reusable nodes by the optional category, secondary line and activity badge. */
+  static layoutId(item: Announcement, showType: boolean): string {
+    const category: boolean = showType && item.typeName.length > 0;
+    const secondLine: boolean = item.subtitle.length > 0 && item.title !== item.subtitle;
+    return `notice_${category}_${secondLine}_${item.type === AnnouncementType.ACTIVITY}`;
+  }
+
   /** 从 getAnnList 列表项解析 */
   static fromJson(obj: Object, offsetHours: number = 8): Announcement {
     const item = obj as Record<string, Object>;

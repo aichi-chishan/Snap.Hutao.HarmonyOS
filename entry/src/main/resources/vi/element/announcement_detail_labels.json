@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "Quay lại bài viết"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "Không tải được bài viết. Hãy thử lại."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "Trung Quốc · Cây Thế Giới"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "Trung Quốc · Đảo Thiên Không"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "Không thể sao chép"
+    },
+    {
+      "name": "announcement_official",
+      "value": "Thông báo chính thức"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "Mở bản gốc"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "Trang gốc không khả dụng."
+    }
+  ]
+}

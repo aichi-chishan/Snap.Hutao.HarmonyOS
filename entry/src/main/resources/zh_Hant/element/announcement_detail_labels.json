@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "返回內文"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "內文暫時無法載入，請重試。"
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "國服 · 世界樹"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "國服 · 天空島"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "複製失敗"
+    },
+    {
+      "name": "announcement_official",
+      "value": "官方公告"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "開啟原文"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "原文頁面暫時無法開啟。"
+    }
+  ]
+}

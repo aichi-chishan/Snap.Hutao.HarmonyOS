@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "Back to article"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "Could not load the article. Try again."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "CN · Irminsul"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "CN · Celestia"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "Could not copy"
+    },
+    {
+      "name": "announcement_official",
+      "value": "Official announcements"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "Open original"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "The original page is unavailable."
+    }
+  ]
+}

@@ -208,6 +208,8 @@ export class AnnouncementService {
   }
 
   static officialUrl(url: string): string {
-    return /^https:\/\/(?:www\.)?(?:miyoushe\.com|hoyolab\.com)\/[^\s]*$/i.test(url) && !url.includes('@') ? url : '';
+    if (typeof url !== 'string' || url.length > 4096 || /[\s\\@\x00-\x1f\x7f]/.test(url)) { return ''; }
+    return /^https:\/\/(?:(?:www\.|m\.)?(?:miyoushe\.com|hoyolab\.com)|(?:webstatic|act|ys|bbs)\.mihoyo\.com)\//i
+      .test(url) ? url : '';
   }
 }

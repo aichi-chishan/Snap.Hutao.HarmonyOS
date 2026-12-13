@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "Назад к статье"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "Не удалось загрузить статью. Повторите попытку."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "Китай · Ирминсуль"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "Китай · Селестия"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "Не удалось скопировать"
+    },
+    {
+      "name": "announcement_official",
+      "value": "Официальные объявления"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "Открыть оригинал"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "Исходная страница недоступна."
+    }
+  ]
+}

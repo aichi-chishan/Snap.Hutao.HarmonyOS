@@ -125,7 +125,7 @@ export struct HomeAnnouncementCard {
             ForEach(this.selectedItems(), (item: Announcement) => {
               GridCol() {
                 AnnouncementTile({ item: item, active: this.active, showType: false,
-                  onOpen: this.onTapAnnouncement }).reuseId('HomeAnnouncement')
+                  onOpen: this.onTapAnnouncement }).reuseId(Announcement.layoutId(item, false))
               }
             }, (item: Announcement): string => `${item.sourceRegion}_${item.sourceLanguage}_${item.sourceLevel}_${item.id}_` +
               `${item.type}_${item.subtitle}_${item.title}_${item.startTime}_${item.endTime}_${item.banner}_${item.url}`)

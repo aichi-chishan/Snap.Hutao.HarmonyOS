@@ -13,6 +13,11 @@ import { AnnouncementDetailParams } from '../model/RouteParams';
 import { AnnouncementService } from '../service/AnnouncementService';
 import { AnnouncementContext } from '../model/RegionalContent';
 import { Logger } from '../common/Logger';
+import { AnnouncementOriginal } from '../components/AnnouncementOriginal';
+import { AppBackButton } from '../components/AppBackButton';
+import { AppButtonModifier } from '../common/UiSurface';
+import { Loading } from '../components/Loading';
+import { ErrorHint } from '../components/ErrorHint';
 
 const TAG: string = 'AnnDetail';
 
@@ -35,10 +40,13 @@ struct AnnouncementDetailPage {
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('isDarkMode') @Watch('onDarkChanged') isDark: boolean = false;
   private controller: webview.WebviewController = new webview.WebviewController();
-  @State title: string = '公告详情';
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
+  @State title: string = '';
   /** 渲染就绪的完整 HTML（内容拉取成功后置位） */
   @State htmlReady: boolean = false;
-  @State html: string = '';
+  private html: string = '';
+  private renderedHtml: string = '';
   @State isLoading: boolean = true;
   /** 官方原文链接（Web 兜底） */
   @State officialUrl: string = '';
@@ -48,69 +56,75 @@ struct AnnouncementDetailPage {
   private annId: number = 0;
   private banner: string = '';
   @State context: AnnouncementContext = new AnnouncementContext();
-  @State message: string = '';
+  @State private invalidSource: boolean = false;
   private attached: boolean = false;
   private controllerReady: boolean = false;
   private generation: number = 0;
-  /** 正文滚动区视口高度（vp，onAreaChange 读取；Web 模式按它自适应） */
-  @State bodyAreaH: number = 0;
-  /** 正文滚动区底部内边距（与下方 Column.padding bottom 一致，Web 高度需扣除） */
-  private static readonly BODY_BOTTOM_PAD: number = 24;
 
   aboutToAppear(): void {
     this.attached = true;
     const params: AnnouncementDetailParams = router.getParams() as AnnouncementDetailParams;
-    this.title = params?.title ?? '公告详情';
+    this.title = typeof params?.title === 'string' ? params.title : '';
     this.annId = params?.annId ?? 0;
-    this.banner = params?.banner ?? '';
+    this.banner = typeof params?.banner === 'string' ? params.banner : '';
     this.officialUrl = AnnouncementService.officialUrl(params?.url ?? '');
-    try { this.context = AnnouncementContext.create(params?.region ?? 'cn_gf01', params?.language ?? 'zh-cn', params?.level ?? 55); }
-    catch (e) { this.message = (e as Error).message; this.isLoading = false; return; }
+    try {
+      this.context = AnnouncementContext.create(params?.region ?? 'cn_gf01', params?.language ?? 'zh-cn', params?.level ?? 55);
+      this.invalidSource = !Number.isSafeInteger(this.annId) || this.annId < 1;
+    } catch (_) { this.invalidSource = true; }
+    if (this.invalidSource) { this.isLoading = false; return; }
     this.loadAndRender();
   }
 
-  aboutToDisappear(): void { this.attached = false; this.generation++; this.controllerReady = false; }
+  aboutToDisappear(): void {
+    this.attached = false;
+    this.generation++;
+    this.controllerReady = false;
+    this.renderedHtml = '';
+    try { this.controller.stop(); } catch (_) {}
+  }
 
-  /** 深浅色切换：正文重新生成（Windows OnActualThemeChanged 同款行为） */
   onDarkChanged(): void {
-    if (this.htmlReady && this.lastContent.length > 0) {
+    if (this.attached && this.htmlReady && this.lastContent.length > 0) {
       this.html = AnnouncementDetailPage.buildDocument(this.lastContent, this.title, this.banner, this.isDark);
       this.loadDocument();
     }
   }
 
-  /** 原始正文缓存（主题切换重排时复用，避免重复请求） */
   private lastContent: string = '';
 
   async loadAndRender(): Promise<void> {
+    if (!this.attached || this.invalidSource) { return; }
     const generation: number = ++this.generation;
     this.isLoading = true;
-    this.message = '';
-    if (this.annId > 0) {
-      try {
-        const content: string = await AnnouncementService.getInstance().fetchContent(this.annId, this.context.region, this.context.level, this.context.language);
-        if (!this.attached || generation !== this.generation) { return; }
-        if (content.length > 0) {
-          this.lastContent = content;
-          this.html = AnnouncementDetailPage.buildDocument(content, this.title, this.banner, this.isDark);
-          this.htmlReady = true;
-          this.loadDocument();
-          Logger.info(TAG, `rendered html len=${content.length}`);
-        }
-      } catch (e) {
-        if (!this.attached || generation !== this.generation) { return; }
-        this.message = (e as Error).message;
-        Logger.warn(TAG, `fetch content fail ${(e as Error).message}`);
-      }
+    this.htmlReady = false;
+    this.controllerReady = false;
+    this.renderedHtml = '';
+    try {
+      const content: string = await AnnouncementService.getInstance()
+        .fetchContent(this.annId, this.context.region, this.context.level, this.context.language);
+      if (!this.attached || generation !== this.generation || !content.trim()) { return; }
+      this.lastContent = content;
+      this.html = AnnouncementDetailPage.buildDocument(content, this.title, this.banner, this.isDark);
+      this.htmlReady = true;
+    } catch (_) {
+      if (this.attached && generation === this.generation) { Logger.warn(TAG, 'public announcement unavailable'); }
+    } finally {
+      if (this.attached && generation === this.generation) { this.isLoading = false; }
     }
-    if (this.attached && generation === this.generation) { this.isLoading = false; }
   }
 
   private loadDocument(): void {
-    if (!this.attached || !this.controllerReady || !this.htmlReady || this.showWeb) { return; }
+    if (!this.attached || !this.controllerReady || !this.htmlReady || this.showWeb || this.renderedHtml === this.html) { return; }
     const base: string = this.context.region.startsWith('os_') ? 'https://www.hoyolab.com/' : 'https://www.miyoushe.com/';
-    try { this.controller.loadData(this.html, 'text/html', 'UTF-8', base, base); }
-    catch (e) { Logger.warn(TAG, `loadData fail ${(e as Error).message}`); }
+    try {
+      this.controller.loadData(this.html, 'text/html', 'UTF-8', base, base);
+      this.renderedHtml = this.html;
+    } catch (_) {
+      this.controllerReady = false;
+      this.htmlReady = false;
+      Logger.warn(TAG, 'public announcement rendering failed');
+    }
   }
 
   private static escape(text: string): string {
@@ -156,118 +170,83 @@ ${c}
 </html>`;
   }
 
-  /** 打开官方原文（Web 兜底）：本页切换为 Web 模式 */
-  openOfficial(): void {
-    if (this.officialUrl.length > 0) {
-      this.showWeb = true;
-      this.webUrl = this.officialUrl;
-    }
+  private openOriginal(url: string): void {
+    const target: string = AnnouncementService.officialUrl(url);
+    if (!this.attached || !target || this.showWeb) { return; }
+    this.webUrl = target;
+    this.showWeb = true;
   }
 
-  /** Web 兜底高度：正文区视口高扣除底部 padding 与 Column 间距。
-   *  未测量（首帧）前退回 600（原写死值，保证不闪）；下限 240 防止极窄横屏下压没内容。
-   *  高度跟随窗口/分屏变化实时更新；Web 组件内部自带滚动，故给足高度不破坏查看完整原文。 */
-  webHeight(): number {
-    if (this.bodyAreaH <= 0) {
-      return 600;
+  onBackPress(): boolean {
+    if (!this.showWeb) { return false; }
+    this.showWeb = false;
+    this.webUrl = '';
+    this.loadDocument();
+    return true;
+  }
+
+  private back(): void {
+    if (!this.onBackPress()) { router.back(); }
+  }
+
+  private interceptArticle(event: OnLoadInterceptEvent): boolean {
+    if (!event.data.isMainFrame()) { return false; }
+    const url: string = event.data.getRequestUrl();
+    if (event.data.isRequestGesture()) {
+      this.openOriginal(url);
+      return true;
     }
-    const h: number = this.bodyAreaH - AnnouncementDetailPage.BODY_BOTTOM_PAD - 10;
-    return h > 240 ? h : 240;
+    return url !== 'about:blank' && url !== 'https://www.miyoushe.com/' && url !== 'https://www.hoyolab.com/' &&
+      !url.startsWith('data:text/html');
   }
 
   build() {
     Column() {
-      Row() {
-        Text('‹')
-          .fontSize(26)
-          .fontColor($r('app.color.text_primary'))
-          .accessibilityText($r('app.string.ui_plugin_setting_back_button'))
-          .accessibilityLevel('yes')
-          .onClick(() => {
-            router.back();
-          })
-        Text(this.title)
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .margin({ left: 10 })
-          .layoutWeight(1)
-        if (this.officialUrl.length > 0) {
-          Text('打开原文')
-            .fontSize(13)
-            .fontColor($r('app.color.app_primary_text'))
-            .onClick(() => {
-              this.openOfficial();
+      Row({ space: 10 }) {
+        AppBackButton({ onBack: (): void => this.back() })
+        Text(this.title || $r('app.string.page_title_announcement'))
+          .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        if (this.showWeb || this.officialUrl.length > 0) {
+          Button(this.showWeb ? $r('app.string.announcement_back_to_text') : $r('app.string.announcement_open_source'),
+            { type: ButtonType.Normal })
+            .height(44).fontSize(13).constraintSize({ maxWidth: '42%' })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .onClick((): void => {
+              if (this.showWeb) { this.onBackPress(); } else { this.openOriginal(this.officialUrl); }
             })
         }
-      }
-      .width('100%')
-      .padding({ left: 12, right: 12, top: this.topAvoidVp + 10, bottom: 10 })
-      .alignItems(VerticalAlign.Center)
-      .backgroundColor($r('app.color.card_background'))
-
-      Text(`官方公告 · ${this.context.label()}`).fontSize(12).fontColor($r('app.color.text_secondary'))
-        .width('100%').padding({ left: 16, right: 16, bottom: 8 })
-
-      Scroll() {
-        Column({ space: 10 }) {
-          if (this.isLoading) {
-            Column({ space: 10 }) {
-              LoadingProgress()
-                .width(36)
-                .height(36)
-                .color($r('app.color.app_primary'))
-              Text('加载正文中...')
-                .fontSize(13)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .width('100%')
-            .padding({ top: 80, bottom: 60 })
-          } else if (this.showWeb) {
-            Web({ src: this.webUrl, controller: this.controller })
-              .javaScriptAccess(true)
-              .domStorageAccess(true)
-              .width('100%')
-              // 按正文区视口高度自适应（手机约 700-800vp 视口减去 header，写死 600 会超出；
-              // 平板偏矮）。Web 组件自带内部滚动，给足高度后仍能查看完整原文。
-              .height(this.webHeight())
-          } else if (this.htmlReady) {
-            Web({ src: 'about:blank', controller: this.controller })
-              .javaScriptAccess(false)
-              .darkMode(this.isDark ? WebDarkMode.On : WebDarkMode.Off)
-              .forceDarkAccess(this.isDark)
-              .width('100%')
-              .height(this.webHeight())
-              .onControllerAttached(() => {
-                // loadData 必须在 controller 就绪后调用（17100001）；baseUrl 用 https 域
-                // 避免 data: 文档源下远程图片被 CORS 拦截
-                this.controllerReady = true; this.loadDocument();
-              })
-          } else {
-            Column({ space: 10 }) {
-              Text(this.message || '该公告正文暂不可用，请返回列表刷新后重试。')
-                .fontSize(14)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .width('100%')
-            .padding({ top: 60, bottom: 60 })
-          }
+      }.width('100%').padding({ left: 12, right: 12, top: this.topAvoidVp + 8, bottom: 8 })
+      Row({ space: 6 }) {
+        Text($r('app.string.announcement_official')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text(this.context.region === 'cn_qd01' ? $r('app.string.announcement_cn_bilibili') :
+          this.context.region === 'cn_gf01' ? $r('app.string.announcement_cn_official') : this.context.region)
+          .fontSize(12).fontColor($r('app.color.text_secondary'))
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.context.language).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
+      Column() {
+        if (this.isLoading) {
+          Loading()
+        } else if (this.htmlReady) {
+          Web({ src: 'about:blank', controller: this.controller, incognitoMode: true })
+            .javaScriptAccess(false).domStorageAccess(false).fileAccess(false).mixedMode(MixedMode.None)
+            .darkMode(this.isDark ? WebDarkMode.On : WebDarkMode.Off)
+            .forceDarkAccess(this.isDark)
+            .width('100%').layoutWeight(1)
+            .onLoadIntercept((event: OnLoadInterceptEvent): boolean => this.interceptArticle(event))
+            .onControllerAttached((): void => {
+              if (this.attached) { this.controllerReady = true; this.loadDocument(); }
+            })
+        } else if (this.invalidSource) {
+          Text($r('app.string.announcement_open_error')).fontSize(14).fontColor($r('app.color.text_secondary')).padding(24)
+        } else {
+          ErrorHint({ text: $r('app.string.announcement_body_error'), onRetry: (): void => { this.loadAndRender(); } })
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 24 })
+      }.width('100%').layoutWeight(1).visibility(this.showWeb ? Visibility.None : Visibility.Visible)
+      if (this.showWeb) {
+        AnnouncementOriginal({ url: this.webUrl }).width('100%').layoutWeight(1)
       }
-      .width('100%')
-      .layoutWeight(1)
-      .align(Alignment.Top)
-      // 读正文滚动区自身高度（视口高，由 layoutWeight 决定，与内容无关，不会形成布局回环）
-      .onAreaChange((oldValue: Area, newValue: Area) => {
-        this.bodyAreaH = Number(newValue.height);
-      })
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor($r('app.color.page_background'))
+    }.width('100%').height('100%').backgroundColor($r('app.color.page_background'))
   }
 }

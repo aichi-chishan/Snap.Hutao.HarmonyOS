@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "Kembali ke artikel"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "Gagal memuat artikel. Coba lagi."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "CN · Irminsul"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "CN · Celestia"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "Gagal menyalin"
+    },
+    {
+      "name": "announcement_official",
+      "value": "Pengumuman resmi"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "Buka sumber"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "Halaman asli tidak tersedia."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "announcement_back_to_text",
+      "value": "Yazıya dön"
+    },
+    {
+      "name": "announcement_body_error",
+      "value": "Yazı yüklenemedi. Tekrar deneyin."
+    },
+    {
+      "name": "announcement_cn_bilibili",
+      "value": "Çin · Irminsul"
+    },
+    {
+      "name": "announcement_cn_official",
+      "value": "Çin · Celestia"
+    },
+    {
+      "name": "announcement_copy_error",
+      "value": "Kopyalanamadı"
+    },
+    {
+      "name": "announcement_official",
+      "value": "Resmî duyurular"
+    },
+    {
+      "name": "announcement_open_source",
+      "value": "Orijinali aç"
+    },
+    {
+      "name": "announcement_source_error",
+      "value": "Orijinal sayfa açılamıyor."
+    }
+  ]
+}
