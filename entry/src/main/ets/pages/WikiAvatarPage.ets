@@ -18,6 +18,7 @@ import { CharacterDetail } from '../model/CharacterData';
 import { CultivationRepo, CultivateProject } from '../data/repo/CultivationRepo';
 import { fileUri } from '@kit.CoreFileKit';
 import { BundledIconCache } from '../data/local/BundledIconCache';
+import { CachedImageProbe } from '../data/local/CachedImageProbe';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -110,6 +111,7 @@ export struct SplashArtView {
 
   private onImageError(frame: SplashArtFrame): void {
     if (!this.current(frame.token) || this.frames[0]?.token !== frame.token) { return; }
+    CachedImageProbe.report(frame.source);
     this.frames = [];
     // 文件存在并不保证能解码。仅默认横版图可再试竖版，皮肤不能误用默认造型。
     if (frame.portraitSuffix.length > 0) { this.loadPortrait(frame.portraitSuffix, ++this.resolveToken); }

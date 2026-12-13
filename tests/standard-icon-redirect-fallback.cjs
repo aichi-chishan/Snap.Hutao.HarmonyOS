@@ -65,6 +65,7 @@ function harness(responses) {
     } }),
   };
   const mocks = {
+    '../local/CachedImageProbe':require('./helpers/cached-image-probe.cjs')(),
     '@kit.CoreFileKit': { fileIo: box.io },
     '@kit.NetworkKit': { http },
     '@kit.BasicServicesKit': { BusinessError: class BusinessError extends Error {} },

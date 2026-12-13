@@ -15,6 +15,7 @@ const raws=[],cdns=[],dirs=[],writes=[],accesses=[];
 let failMkdir=false;let shortWrite=false;let stagingId=0;let remoteIcon='';let onMkdir=()=>{};const disk=new Set();
 let bundleUpdateTime=100;let bundleReads=0;
 const mocks={
+ CachedImageProbe:require('./helpers/cached-image-probe.cjs')(),
  '@kit.AbilityKit':{bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},async getBundleInfoForSelf(){bundleReads++;return {versionCode:7,updateTime:bundleUpdateTime}}}},
  '@kit.CoreFileKit':{fileUri:{getUriFromPath:p=>'uri:'+p},fileIo:{
   OpenMode:{WRITE_ONLY:1,CREATE:2,NOFOLLOW:4},
@@ -145,6 +146,7 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
   frame.onError();expectMissing(image);
  }
  assert(disk.has('file://user/portrait.png'));
+ assert.equal(mocks.CachedImageProbe.CachedImageProbe.suspects.size,0,'the component never flags direct URI inputs');
  remoteIcon='file://downloaded/update.png';image.name='updated_metadata';image.onMetaChanged();
  const updated=expectImage(image);assert.equal(updated.source,remoteIcon);
  assert.equal(updated.copyOption,2);

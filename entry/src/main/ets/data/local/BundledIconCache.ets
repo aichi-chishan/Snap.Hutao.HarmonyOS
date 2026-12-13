@@ -2,6 +2,7 @@ import { bundleManager } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { AppContextProvider } from '../../common/AppContext';
 import { Logger } from '../../common/Logger';
+import { CachedImageProbe } from './CachedImageProbe';
 
 const META_TAG: string = 'BundledIconCache';
 
@@ -42,6 +43,7 @@ export class BundledIconCache {
   static async resolve(category: string, name: string, owner: () => boolean): Promise<string> {
     if (!owner() || !/^[A-Za-z0-9_-]+$/.test(category) || !/^[A-Za-z0-9_-]+$/.test(name)) { return ''; }
     const root: string = AppContextProvider.getCacheDir();
+    if (!root) { return ''; }
     const key: string = `${root}/${category}/${name}`;
     return BundledIconCache.rawPath(root, key, category, name, owner);
   }
@@ -88,7 +90,7 @@ export class BundledIconCache {
   private static async materializeRaw(root: string, key: string, category: string, name: string,
     wanted: () => boolean): Promise<string> {
     const cached: string | undefined = RAW_CACHE.get(key);
-    if (cached !== undefined && await BundledIconCache.exists(cached)) {
+    if (cached !== undefined && !CachedImageProbe.suspect(cached) && await BundledIconCache.exists(cached)) {
       cachePut(key, cached);
       return cached;
     }
@@ -96,16 +98,20 @@ export class BundledIconCache {
     const bundle: string = await BundledIconCache.installedBundle();
     const directory: string = `${root}/rawicons/${bundle}/${category}`;
     const dest: string = `${directory}/${name}.png`;
-    if (await BundledIconCache.exists(dest)) {
+    const repair: boolean = CachedImageProbe.suspect(dest);
+    if (await BundledIconCache.exists(dest) && (!repair || await CachedImageProbe.file(dest))) {
+      if (repair) { CachedImageProbe.verified(dest); }
       cachePut(key, dest);
       return dest;
     }
     if (!wanted()) { return ''; }
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(`icons/${category}/${name}.png`);
     if (!wanted()) { return ''; }
+    if (repair && (!await CachedImageProbe.content(bytes) || !wanted())) { return ''; }
     try { await fileIo.mkdir(directory, true); }
     catch (error) { if (!(await fileIo.stat(directory)).isDirectory()) { throw error as Error; } }
     if (!wanted() || !await BundledIconCache.writeCache(dest, bytes, wanted)) { return ''; }
+    if (repair) { CachedImageProbe.verified(dest); }
     cachePut(key, dest);
     return dest;
   }

@@ -7,6 +7,7 @@ import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { AppContextProvider } from '../../common/AppContext';
 import { Logger } from '../../common/Logger';
+import { CachedImageProbe } from '../local/CachedImageProbe';
 
 const TAG: string = 'StandardIconService';
 const STATIC_BASE: string = 'https://api.snaphutaorp.org/static/raw/';
@@ -181,7 +182,14 @@ export class StandardIconService {
 
   private static async materialize(category: string, name: string, destination: string): Promise<string> {
     StandardIconService.prepareDirectory(category);
-    if (StandardIconService.cached(destination)) { return destination; }
+    const repair: boolean = CachedImageProbe.suspect(destination);
+    if (StandardIconService.cached(destination)) {
+      if (!repair) { return destination; }
+      if (await CachedImageProbe.file(destination)) {
+        CachedImageProbe.verified(destination);
+        return destination;
+      }
+    }
     const relative: string = `${category}/${StandardIconService.sourceName(category, name)}.png`;
     const response: http.HttpResponse = await StandardIconService.requestPinnedRedirect(
       `${STATIC_BASE}${relative}`, `${STATIC_REDIRECT_BASE}${relative}`);
@@ -193,9 +201,11 @@ export class StandardIconService {
     // This is a bounded signature/size guard, not a full PNG decoder.
     if (bytes.byteLength < StandardIconService.MIN_BYTES || bytes.byteLength > StandardIconService.MAX_BYTES ||
       !StandardIconService.hasPngSignature(bytes)) { throw new Error('Invalid PNG icon'); }
+    if (repair && !await CachedImageProbe.content(bytes)) { throw new Error('Replacement icon cannot be decoded'); }
     // Recheck directories after the asynchronous request before creating any temporary output.
     const directory: string = StandardIconService.prepareDirectory(category);
-    if (!StandardIconService.cached(destination)) { StandardIconService.publish(directory, destination, bytes); }
+    if (repair || !StandardIconService.cached(destination)) { StandardIconService.publish(directory, destination, bytes); }
+    if (repair) { CachedImageProbe.verified(destination); }
     return destination;
   }
 

@@ -40,6 +40,7 @@ function harness() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hutao-standard-icon-'));
   const cache = path.join(root, 'cache'); fs.mkdirSync(cache);
   const state = { fail: '', shortRead: false, cleanFailure: false };
+  const probe = require('./helpers/cached-image-probe.cjs')(file=>fs.readFileSync(file),bytes=>bytes.equals(png()));
   const requests = [], clients = [], opens = [], writes = [], renames = [], cleanups = [], temps = [], logs = [];
   const handles = new Set();
   const modes = { READ_ONLY: fs.constants.O_RDONLY, READ_WRITE: fs.constants.O_RDWR,
@@ -69,6 +70,7 @@ function harness() {
     },
   };
   const mocks = {
+    '../local/CachedImageProbe':probe,
     '@kit.CoreFileKit': { fileIo: io },
     '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET' }, HttpDataType: { ARRAY_BUFFER: 1 }, ResponseCode: { OK: 200 },
       createHttp: () => {
@@ -84,12 +86,30 @@ function harness() {
     id => { assert.ok(Object.hasOwn(mocks, id), id); return mocks[id]; }, module, module.exports);
   const Service = module.exports.StandardIconService;
   const cleanup = () => { for (const fd of handles) fs.closeSync(fd); fs.rmSync(root, { recursive: true }); };
-  return { root, cache, state, Service, requests, clients, opens, writes, renames, cleanups, temps, logs, cleanup };
+  return { root, cache, state, Service, requests, clients, opens, writes, renames, cleanups, temps, logs, cleanup, probe };
 }
 async function withHarness(work) { const h = harness(); try { await work(h); } finally { h.cleanup(); } }
 const ensure = h => h.Service.ensure('AvatarIcon', 'UI_AvatarIcon_Test');
 const destination = h => h.Service.localPath('AvatarIcon', 'UI_AvatarIcon_Test');
 const prepare = h => fs.mkdirSync(path.dirname(destination(h)), { recursive: true });
+
+test('only reported cached files are probed and an invalid replacement never overwrites a known path',()=>withHarness(async h=>{
+  prepare(h);const dest=destination(h),broken=png();broken[30]^=1;fs.writeFileSync(dest,broken);
+  const probe=h.probe.CachedImageProbe;
+  assert.equal(await ensure(h),dest);assert.equal(h.requests.length,0);
+  probe.report('file://fixture/'+encodeURIComponent(dest));assert.equal(probe.suspect(dest),true);
+  const bad=ensure(h);await new Promise(resolve=>setImmediate(resolve));assert.equal(h.requests.length,1);
+  h.requests[0].resolve({responseCode:200,result:buffer(broken)});assert.equal(await bad,'');
+  assert.deepEqual(fs.readFileSync(dest),broken);assert.equal(h.renames.length,0);assert.equal(probe.suspect(dest),true);
+  const one=ensure(h),two=ensure(h);await new Promise(resolve=>setImmediate(resolve));assert.equal(h.requests.length,2);
+  h.requests[1].resolve(success());assert.deepEqual(await Promise.all([one,two]),[dest,dest]);
+  assert.deepEqual(fs.readFileSync(dest),png());assert.equal(probe.suspect(dest),false);
+  probe.report('file://fixture/'+encodeURIComponent(dest));assert.equal(await ensure(h),dest);
+  assert.equal(h.requests.length,2);assert.equal(h.renames.length,1);assert.equal(h.probe.open.size,0);
+  for(let i=0;i<300;i++)probe.report('file:///cache/'+i+'.png');
+  assert.equal(probe.suspects.size,128);assert.equal(probe.suspect('/cache/0.png'),false);
+  probe.report('https://example.test/icon.png');assert.equal(probe.suspects.size,128);
+}));
 
 test('invalid path segments fail before filesystem/network work', () => withHarness(async h => {
   for (const [category, name] of [['../outside', 'A'], ['AvatarIcon', '../outside'], ['AvatarIcon', 'A/B'], ['', 'A'],

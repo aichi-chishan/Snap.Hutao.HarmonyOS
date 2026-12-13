@@ -19,7 +19,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((r, j)
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const sourceOf = art => art.frames[0]?.source ?? '';
 const raw = () => new Uint8Array([137, 80, 78, 71]);
-const uri = value => `native-file-uri:${encodeURIComponent(value)}`;
+const uri = value => `file://fixture/${encodeURIComponent(value)}`;
 const fullPath = name => `/sandbox/cache/rawicons/7-100/GachaAvatarImg/UI_Gacha_AvatarImg_${name}.png`;
 function harness() {
   const local = [], remote = [], writes = [], mkdirs = [], uriCalls = [];
@@ -47,6 +47,8 @@ function harness() {
     rmdir: async dir => { for(const file of files.keys())if(file.startsWith(dir+'/'))files.delete(file);dirs.delete(dir); },
   };
   const mocks = {
+    '../data/local/CachedImageProbe': require('./helpers/cached-image-probe.cjs')(
+      file => files.get(file), bytes => bytes[0] === 137),
     '@kit.CoreFileKit': { fileIo, fileUri: { getUriFromPath: value => { uriCalls.push(value); return uri(value); } } },
     '../common/AppContext': { AppContextProvider: {
       getCacheDir: () => state.cacheDir,
@@ -60,6 +62,7 @@ function harness() {
     costumeArtName: icon => icon.replace('UI_AvatarIcon_', 'UI_Costume_'),
   } };
   const cache = loadCache({
+    CachedImageProbe: mocks['../data/local/CachedImageProbe'],
     '@kit.CoreFileKit': mocks['@kit.CoreFileKit'],
     '@kit.AbilityKit': { bundleManager: { BundleFlag: { GET_BUNDLE_INFO_DEFAULT: 0 },
       getBundleInfoForSelf: async () => ({ versionCode: 7, updateTime: 100 }) } },
@@ -71,7 +74,8 @@ function harness() {
     Prop: () => {}, Watch: () => () => {}, State: () => {},
   })(id => { assert.ok(Object.hasOwn(mocks, id), `Unexpected production dependency: ${id}`); return mocks[id]; }, module, module.exports);
   const art = new module.exports.SplashArtView();
-  return { art, cache: cache.BundledIconCache, local, remote, files, writes, mkdirs, handles, state, uriCalls };
+  return { art, cache: cache.BundledIconCache, local, remote, files, writes, mkdirs, handles, state, uriCalls,
+    probe: mocks['../data/local/CachedImageProbe'].CachedImageProbe };
 }
 (async () => {
   assert.match(splash, /@Prop @Watch\('onIconChanged'\) icon/);
@@ -186,6 +190,23 @@ function harness() {
     assert.equal(h.writes.length, 1);
     assert.equal(sourceOf(h.art), '');
     assert.equal(sourceOf(other), uri(fullPath('Shared')));
+  }
+  // A corruption report never deletes a path. The next owner restores it only from a checked full replacement.
+  {
+    const h=harness(),dest=fullPath('Damaged'),name='UI_Gacha_AvatarImg_Damaged';
+    const resolve=()=>h.cache.resolve('GachaAvatarImg',name,()=>true);
+    h.files.set(dest,new Uint8Array([0,1,2,3]));
+    h.art.icon='UI_AvatarIcon_Damaged';h.art.aboutToAppear();await flush();
+    const frame=h.art.frames[0];assert.ok(frame);
+    h.art.onImageError(frame);h.art.aboutToDisappear();await flush();
+    assert.equal(h.probe.suspect(dest),true);assert.equal(h.files.get(dest)[0],0);
+    const bad=resolve();await flush();h.local.at(-1).resolve(new Uint8Array([1,2,3,4]));
+    assert.equal(await bad,'');assert.equal(h.writes.length,0);assert.equal(h.files.get(dest)[0],0);
+    const before=h.local.length,one=resolve(),two=resolve();await flush();
+    assert.equal(h.local.length,before+1);h.local.at(-1).resolve(new Uint8Array([3,137,80,78,71,2]).subarray(1,5));
+    assert.equal(await one,dest);assert.equal(await two,dest);assert.equal(h.writes.length,1);
+    assert.equal(h.probe.suspect(dest),false);assert.deepEqual(h.files.get(dest),raw());
+    h.probe.report(uri(dest));assert.equal(await resolve(),dest);assert.equal(h.writes.length,1,'good file is left alone');
   }
   // Native decoding may reject a full-size file even when the path exists.
   {

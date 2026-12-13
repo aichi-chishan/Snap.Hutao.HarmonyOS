@@ -21,6 +21,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { StandardIconService } from '../data/remote/StandardIconService';
+import { CachedImageProbe } from '../data/local/CachedImageProbe';
 import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
 
 class WikiWeaponArtFrame {
@@ -58,7 +59,10 @@ struct WikiWeaponArt {
           Image(frame.source).width('100%').height('100%').objectFit(ImageFit.Contain)
             .draggable(false).copyOption(CopyOptions.LocalDevice)
             .onError(() => {
-              if (this.sources[0] === frame) { this.sources = []; }
+              if (this.active && this.sources[0] === frame) {
+                CachedImageProbe.report(frame.source);
+                this.sources = [];
+              }
             })
         }, (frame: WikiWeaponArtFrame): string => `${frame.sequence}_${frame.source}`)
       } else {

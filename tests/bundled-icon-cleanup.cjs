@@ -63,6 +63,7 @@ function harness() {
     async getRawFileContent(name) { return packaged.get(path.posix.basename(name)); },
   };
   const deps = {
+    CachedImageProbe:require('./helpers/cached-image-probe.cjs')(),
     '@kit.CoreFileKit':{fileIo:io}, '@kit.NetworkKit':{}, '@kit.BasicServicesKit':{},
     AppContext:{AppContextProvider:{getCacheDir:()=>state.root,getResourceManager:()=>resources}},
     Logger:{Logger:{warn(){}}},

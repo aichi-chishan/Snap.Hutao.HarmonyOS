@@ -8,6 +8,7 @@
  * Image 以 file:// 引用；同一图标进程内缓存，避免重复读包。
  */
 import { BundledIconCache } from '../data/local/BundledIconCache';
+import { CachedImageProbe } from '../data/local/CachedImageProbe';
 import { fileUri } from '@kit.CoreFileKit';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { GameDataService } from '../service/GameDataService';
@@ -84,10 +85,12 @@ export struct MetaIcon {
     if (!this.attached || frame.token !== this.resolveToken || this.frames.length !== 1 ||
       this.frames[0].id !== frame.id) { return; }
     this.publishSource('');
-    // 热更新资源解码失败时仅回退一次。直接 URI 和共享文件均不删除、不改写。
+    // 热更新资源只回退一次。直接 URI 不参与缓存恢复，受管图标在下次解析时校验。
     if (this.usingUpdate) {
       this.usingUpdate = false;
       this.resolveBundled(frame.token);
+    } else if (/^[A-Za-z0-9_-]+$/.test(this.name)) {
+      CachedImageProbe.report(frame.source);
     }
   }
 
