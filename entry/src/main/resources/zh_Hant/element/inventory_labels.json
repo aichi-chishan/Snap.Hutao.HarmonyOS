@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "數量變更"
+    },
+    {
+      "name": "stock_clear",
+      "value": "清空庫存"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "清空目前專案的所有材料庫存？"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "從背包存檔同步"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "計算機同步"
+    },
+    {
+      "name": "stock_kept",
+      "value": "檔案未列出，保留原值"
+    },
+    {
+      "name": "stock_merge",
+      "value": "合併至此專案"
+    },
+    {
+      "name": "stock_new",
+      "value": "新增材料"
+    },
+    {
+      "name": "stock_preview",
+      "value": "預覽庫存匯入"
+    },
+    {
+      "name": "stock_same",
+      "value": "數量相同"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "略過裝備與擺設"
+    },
+    {
+      "name": "stock_title",
+      "value": "專案庫存"
+    },
+    {
+      "name": "stock_zero",
+      "value": "其中數量為 0"
+    }
+  ]
+}

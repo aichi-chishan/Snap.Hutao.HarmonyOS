@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "수량 변경"
+    },
+    {
+      "name": "stock_clear",
+      "value": "보유량 초기화"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "현재 계획의 모든 재료 보유량을 초기화할까요?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "배낭에서 동기화"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "계산기에서 동기화"
+    },
+    {
+      "name": "stock_kept",
+      "value": "파일에 없어 유지"
+    },
+    {
+      "name": "stock_merge",
+      "value": "이 계획에 병합"
+    },
+    {
+      "name": "stock_new",
+      "value": "새 재료"
+    },
+    {
+      "name": "stock_preview",
+      "value": "보유량 가져오기 미리 보기"
+    },
+    {
+      "name": "stock_same",
+      "value": "동일한 수량"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "건너뛴 장비 및 장식"
+    },
+    {
+      "name": "stock_title",
+      "value": "계획 보유량"
+    },
+    {
+      "name": "stock_zero",
+      "value": "수량이 0인 항목"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Изменённое количество"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Очистить запасы"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Удалить все запасы материалов этого плана?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Синхронизировать с рюкзаком"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Синхронизировать с калькулятором"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Нет в файле, сохраняются"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Добавить в этот план"
+    },
+    {
+      "name": "stock_new",
+      "value": "Новые материалы"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Проверка импорта запасов"
+    },
+    {
+      "name": "stock_same",
+      "value": "Без изменений"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Пропущено снаряжения и мебели"
+    },
+    {
+      "name": "stock_title",
+      "value": "Запасы плана"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Из них с количеством 0"
+    }
+  ]
+}

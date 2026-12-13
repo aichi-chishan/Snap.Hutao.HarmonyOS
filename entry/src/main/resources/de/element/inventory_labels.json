@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Geänderte Mengen"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Bestand leeren"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Alle Materialmengen dieses Plans löschen?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Aus Rucksack übernehmen"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Mit Rechner abgleichen"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Fehlen in der Datei, bleiben erhalten"
+    },
+    {
+      "name": "stock_merge",
+      "value": "In diesen Plan übernehmen"
+    },
+    {
+      "name": "stock_new",
+      "value": "Neue Materialien"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Bestandsimport prüfen"
+    },
+    {
+      "name": "stock_same",
+      "value": "Gleiche Mengen"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Ausrüstung und Möbel übersprungen"
+    },
+    {
+      "name": "stock_title",
+      "value": "Planbestand"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Davon mit Menge 0"
+    }
+  ]
+}

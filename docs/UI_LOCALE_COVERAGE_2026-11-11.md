@@ -1,6 +1,6 @@
 # 应用语言覆盖
 
-设置 → 外观 → 语言提供 Windows 的 15 个语言选项。2026-12-13 复核时，基础目录和每个语言目录均有 668 个原生字符串键。保留既有翻译，在各语言的 `common_strings.json` 补齐基础目录中单独定义的常用操作、页面标题、表单和设置说明。自定义验证地址说明对照 [Remastered ae39e13 的语言资源](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Resource/Localization)。
+设置 → 外观 → 语言提供 Windows 的 15 个语言选项。2026-12-13 复核时，基础目录和每个语言目录均有 681 个原生字符串键。保留既有翻译，在各语言的 `common_strings.json` 补齐基础目录中单独定义的常用操作、页面标题、表单和设置说明。自定义验证地址说明对照 [Remastered ae39e13 的语言资源](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Resource/Localization)。
 
 [语言回归](../tests/help-documentation-localization.cjs) 汇总每个 `element/` 下的全部原生字符串，核对键集合、重复、空值、格式参数与模板占位符。资源完整性不代表每处界面文字都已接入多语言，页面中的中文直写和多语言排版仍需继续核对。目录命名参见 [鸿蒙资源限定词](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/resource-categories-and-access/)。
 
@@ -9,6 +9,7 @@
 | 应用壳 | 手机底部页签、宽屏侧栏分组和导航项、主页问候、快捷入口标题及摘要 |
 | 设置 | 分组目录、语言与主题、材质、星期、祈愿开关、备份及清空确认、游戏数据和媒体缓存操作 |
 | 角色和记录 | `character_and_record_labels.json` 含 76 个键。来自 Remastered 的 63 个键覆盖战斗属性、养成和导出菜单、图鉴与挑战记录等，另补移动速度、当前生命值和界面操作等 13 个键。排序仍持久化原编号，自定义评分方案名称按输入显示 |
+| 养成库存 | 导入预览、合并、库存同步与清空确认等 13 个键 |
 | 本机备份 | 还原范围、空类别提醒、文件限制、成功和中断恢复提示，共 8 个键 |
 | 角色快照 | 离线浏览、来源和数量、返回、保存和删除等 16 个键 |
 | Windows 数据迁移 | 文件选择、隐私提示、逐档预览和确认、结果和错误说明，含养成目标、库存、旧计划、离线背包、待生效词条、战绩补齐和评分方案提示，共 42 个键 |

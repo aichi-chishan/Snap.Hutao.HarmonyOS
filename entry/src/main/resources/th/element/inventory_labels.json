@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "จำนวนที่เปลี่ยน"
+    },
+    {
+      "name": "stock_clear",
+      "value": "ล้างจำนวนที่มี"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "ล้างจำนวนวัสดุทั้งหมดของแผนนี้หรือไม่"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "ซิงค์จากกระเป๋า"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "ซิงค์จากเครื่องคำนวณ"
+    },
+    {
+      "name": "stock_kept",
+      "value": "ไม่มีในไฟล์ คงค่าเดิม"
+    },
+    {
+      "name": "stock_merge",
+      "value": "รวมกับแผนนี้"
+    },
+    {
+      "name": "stock_new",
+      "value": "วัสดุใหม่"
+    },
+    {
+      "name": "stock_preview",
+      "value": "ตรวจสอบการนำเข้าจำนวนที่มี"
+    },
+    {
+      "name": "stock_same",
+      "value": "จำนวนเท่าเดิม"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "อุปกรณ์และเฟอร์นิเจอร์ที่ข้าม"
+    },
+    {
+      "name": "stock_title",
+      "value": "จำนวนที่มีในแผน"
+    },
+    {
+      "name": "stock_zero",
+      "value": "รายการที่มีจำนวน 0"
+    }
+  ]
+}

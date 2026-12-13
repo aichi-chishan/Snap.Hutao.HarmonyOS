@@ -28,7 +28,7 @@ export class BackpackJson {
     return result;
   }
 
-  static elements(text: string): string[] {
+  static elements(text: string, limit: number = Number.MAX_SAFE_INTEGER): string[] {
     const raw: string = text.trim();
     if (raw[0] !== '[' || raw[raw.length - 1] !== ']') { throw new Error('应为 JSON 数组'); }
     const result: string[] = [];
@@ -36,6 +36,7 @@ export class BackpackJson {
     while (pos < raw.length - 1) {
       while (/\s/.test(raw[pos])) { pos++; }
       if (raw[pos] === ']') { break; }
+      if (result.length >= limit) { throw new Error(`文件条目超过 ${limit} 项`); }
       const end: number = BackpackJson.valueEnd(raw, pos);
       result.push(raw.substring(pos, end).trim());
       pos = end;
@@ -120,6 +121,10 @@ export class UIIFCodec {
     return value;
   }
 
+  static itemId(raw: string | undefined): number {
+    return UIIFCodec.uint(raw, 'itemId', 1);
+  }
+
   private static optionalString(fields: Map<string, string>, key: string): string {
     const raw: string | undefined = fields.get(key);
     if (raw === undefined || raw === 'null') { return ''; }
@@ -150,7 +155,7 @@ export class UIIFCodec {
     const fields: Map<string, string> = BackpackJson.fields(raw);
     const item: BackpackItem = new BackpackItem();
     item.rawJson = raw;
-    item.itemId = UIIFCodec.uint(fields.get('itemId'), 'itemId', 1);
+    item.itemId = UIIFCodec.itemId(fields.get('itemId'));
     item.guid = UIIFCodec.guid(fields.get('guid'));
     item.instanceId = item.guid.length > 0 ? `guid:${item.guid}` : `local:${index + 1}`;
     item.isLocked = UIIFCodec.flag(fields, 'isLocked');

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Số lượng thay đổi"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Xóa dữ liệu kho"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Xóa toàn bộ số lượng nguyên liệu của kế hoạch này?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Đồng bộ từ túi"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Đồng bộ từ máy tính"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Không có trong tệp, giữ nguyên"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Gộp vào kế hoạch này"
+    },
+    {
+      "name": "stock_new",
+      "value": "Nguyên liệu mới"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Xem trước khi nhập kho"
+    },
+    {
+      "name": "stock_same",
+      "value": "Số lượng không đổi"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Trang bị và đồ trang trí bị bỏ qua"
+    },
+    {
+      "name": "stock_title",
+      "value": "Kho kế hoạch"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Trong đó có số lượng bằng 0"
+    }
+  ]
+}

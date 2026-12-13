@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "数量の変更"
+    },
+    {
+      "name": "stock_clear",
+      "value": "所持数をクリア"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "この計画の素材の所持数をすべてクリアしますか？"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "バッグから同期"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "計算機から同期"
+    },
+    {
+      "name": "stock_kept",
+      "value": "ファイルにないため保持"
+    },
+    {
+      "name": "stock_merge",
+      "value": "この計画に反映"
+    },
+    {
+      "name": "stock_new",
+      "value": "新規素材"
+    },
+    {
+      "name": "stock_preview",
+      "value": "所持数のインポート確認"
+    },
+    {
+      "name": "stock_same",
+      "value": "数量の変更なし"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "対象外の装備と調度品"
+    },
+    {
+      "name": "stock_title",
+      "value": "計画の所持数"
+    },
+    {
+      "name": "stock_zero",
+      "value": "うち数量が 0"
+    }
+  ]
+}

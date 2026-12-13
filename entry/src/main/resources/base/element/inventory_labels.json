@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "数量变更"
+    },
+    {
+      "name": "stock_clear",
+      "value": "清空库存"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "清空当前项目的所有材料库存？"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "从背包档案同步"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "计算器同步"
+    },
+    {
+      "name": "stock_kept",
+      "value": "文件未列出，保留原值"
+    },
+    {
+      "name": "stock_merge",
+      "value": "合并到此项目"
+    },
+    {
+      "name": "stock_new",
+      "value": "新增材料"
+    },
+    {
+      "name": "stock_preview",
+      "value": "预览库存导入"
+    },
+    {
+      "name": "stock_same",
+      "value": "数量相同"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "跳过装备与摆设"
+    },
+    {
+      "name": "stock_title",
+      "value": "项目库存"
+    },
+    {
+      "name": "stock_zero",
+      "value": "其中数量为 0"
+    }
+  ]
+}

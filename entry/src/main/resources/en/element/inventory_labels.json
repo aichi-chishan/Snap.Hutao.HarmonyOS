@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Changed quantities"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Clear inventory"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Clear all material quantities for this plan?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Sync from backpack"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Sync from calculator"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Not listed, kept as is"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Merge into this plan"
+    },
+    {
+      "name": "stock_new",
+      "value": "New materials"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Preview inventory import"
+    },
+    {
+      "name": "stock_same",
+      "value": "Same quantities"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Equipment and furnishings skipped"
+    },
+    {
+      "name": "stock_title",
+      "value": "Plan inventory"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Entries with quantity 0"
+    }
+  ]
+}

@@ -53,10 +53,15 @@ const repoUrl=await ets('data/repo/InventoryRepo.ets',{
   '../db/RelationalStoreHelper':url('export const RelationalStoreHelper=globalThis.__inventoryTest.helper;'),
 });
 const modelUrl=await ets('model/Calculate.ets');
+const scoreUrl=await ets('model/BackpackScore.ets',{'./ReliquaryAffixReference':await ets('model/ReliquaryAffixReference.ets')});
+const bagUrl=await ets('model/BackpackData.ets',{'./BackpackScore':scoreUrl});
+const uiifUrl=await ets('model/UIIFCodec.ets',{'./BackpackData':bagUrl});
+const fileUrl=await ets('model/InventoryFile.ets',{'./UIIFCodec':uiifUrl,'./BackpackData':bagUrl});
+const {InventoryFileCodec}=await import(fileUrl);
 const {InventoryRepo,InventorySnapshot}=await import(repoUrl);
 const {CalBatchResult}=await import(modelUrl);
 const {InventoryService}=await import(await ets('service/InventoryService.ets',{
-  '../data/repo/InventoryRepo':repoUrl,'../model/Calculate':modelUrl,
+  '../data/repo/InventoryRepo':repoUrl,'../model/Calculate':modelUrl,'../model/InventoryFile':fileUrl,
 }));
 const lightweight=materials=>JSON.stringify({materials});
 const uiif=list=>JSON.stringify({info:{uiif_version:'v1.0'},list});
@@ -152,3 +157,57 @@ await test('bulk merges update supplied keys in 500-row groups and roll back a s
   const result=await InventoryRepo.getInventory(1);assert.equal(result.size,1202);
   assert.equal(result.get(1),50);assert.equal(result.get(5000),0);
 });
+await test('materials-only reader accepts UIIF numeric strings and rejects ambiguous shapes and duplicate decoded keys',()=>{
+  const file='{"info":{"uiif_version":"v1.0","uid":"100000001"},"list":['+
+    '{"itemId":"104003","guid":18446744073709551615,"material":{"count":"0"}},'+
+    '{"itemId":11501,"equip":{"weapon":{}}},{"itemId":361101,"furniture":{}}]}';
+  assert.deepEqual([...InventoryService.parseInventory(file)],[[104003,0]]);
+  const invalid=[
+    '{"materials":[{"itemId":1,"count":3,"co\\u0075nt":4}]}',
+    '{"materials":[{"itemId":1,"count":3}],"materials":[]}',
+    '{"materials":[{"itemId":1,"count":1.000000000000000001}]}',
+    '{"materials":[{"itemId":1,"count":1e0}]}',
+    lightweight([{itemId:1,count:1,material:{count:7}}]),
+    lightweight([{itemId:1,count:4294967296}]),lightweight([]),
+    uiif([{itemId:1,equip:{},material:{count:3}}]),
+    uiif([{itemId:1,furniture:{},material:{count:3}}]),
+    uiif([{itemId:1,equip:{weapon:{}}}]),
+    uiif([{itemId:2,guid:'7',material:{count:3}},{itemId:3,guid:'7',material:{count:0}}]),
+    file.replace('{"info"','{"uid":"100000002","info"'),
+    file.replace('{"info"','{"materials":[],"info"'),
+    file.replace('"count":"0"','"count":1,"count":0'),
+    file.replace('{"weapon":{}}','[]')
+  ];
+  for(const text of invalid)assert.throws(()=>InventoryService.parseInventory(text));
+  assert.throws(()=>InventoryFileCodec.read(lightweight(Array.from({length:50001},(_,index)=>({itemId:index+1,count:1})))),/50000/);
+  let checked=0;
+  assert.throws(()=>InventoryFileCodec.read(lightweight(Array.from({length:1000},(_,index)=>({itemId:index+1,count:1}))),
+    ()=>{if(++checked===3)throw Error('cancel');}),/cancel/);
+});
+await test('a preview cannot substitute rows or overwrite changes made after review',async()=>{
+  await InventoryRepo.replaceInventory(1,new Map([[1,50],[2,51],[5000,0]]));
+  const original=await InventoryRepo.getInventory(1);
+  const snapshot=new InventorySnapshot(1,'A',11,8,original);
+  const file=InventoryFileCodec.read(lightweight([{itemId:1,count:77},{itemId:2,count:51},{itemId:6000,count:0}]));
+  for(const pairs of [[1],[1,2,1,2],[0,5],[3,'1'],[4294967296,0],[-1,2],[3,NaN]]){
+    assert.throws(()=>InventoryFileCodec.counts({...file,pairs}));
+  }
+  const prior=writes;
+  let summary;
+  assert.equal(await InventoryService.mergeReviewed(file,snapshot,async data=>{summary={...data};return false;},()=>true),0);
+  assert.deepEqual(summary,{project:'A',origin:'JSON',added:1,changed:1,unchanged:1,kept:1,zero:1,skipped:0});
+  let active=true;
+  assert.equal(await InventoryService.mergeReviewed(file,snapshot,async()=>{active=false;return true;},()=>active),0);
+  assert.equal(writes,prior);
+  await assert.rejects(InventoryService.mergeReviewed(file,snapshot,async()=>{
+    await InventoryRepo.setCount(1,1,123);return true;
+  },()=>true),/库存已更改/);
+  assert.equal((await InventoryRepo.getInventory(1)).has(6000),false);
+  const latest=new InventorySnapshot(1,'A',11,8,await InventoryRepo.getInventory(1));
+  assert.equal(await InventoryService.mergeReviewed(file,latest,async preview=>{
+    preview.added=55;file.pairs[1]=111;return true;
+  },()=>true),3);
+  const committed=await InventoryRepo.getInventory(1);
+  assert.equal(committed.get(1),77);assert.equal(committed.get(6000),0);assert.equal(committed.get(5000),0);
+});
+db.close();

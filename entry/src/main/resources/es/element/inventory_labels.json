@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Cantidades modificadas"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Vaciar inventario"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "¿Borrar todas las cantidades de materiales de este plan?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Sincronizar con mochila"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Sincronizar con calculadora"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Sin listar, se conservan"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Combinar con este plan"
+    },
+    {
+      "name": "stock_new",
+      "value": "Materiales nuevos"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Vista previa de inventario"
+    },
+    {
+      "name": "stock_same",
+      "value": "Mismas cantidades"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Equipos y decoraciones omitidos"
+    },
+    {
+      "name": "stock_title",
+      "value": "Inventario del plan"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Con cantidad 0"
+    }
+  ]
+}

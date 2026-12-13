@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Jumlah berubah"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Kosongkan inventaris"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Hapus semua jumlah material untuk rencana ini?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Sinkronkan dari Tas"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Sinkronkan dari kalkulator"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Tidak tercantum, tetap disimpan"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Gabungkan ke rencana ini"
+    },
+    {
+      "name": "stock_new",
+      "value": "Material baru"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Pratinjau impor inventaris"
+    },
+    {
+      "name": "stock_same",
+      "value": "Jumlah sama"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Peralatan dan perabot dilewati"
+    },
+    {
+      "name": "stock_title",
+      "value": "Inventaris rencana"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Entri dengan jumlah 0"
+    }
+  ]
+}

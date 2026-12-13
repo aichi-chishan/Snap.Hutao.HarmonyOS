@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Quantités modifiées"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Vider le stock"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Effacer toutes les quantités de matériaux de ce plan ?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Synchroniser avec le sac"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Synchroniser avec le calculateur"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Absents du fichier, conservés"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Fusionner avec ce plan"
+    },
+    {
+      "name": "stock_new",
+      "value": "Nouveaux matériaux"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Aperçu de l’import du stock"
+    },
+    {
+      "name": "stock_same",
+      "value": "Quantités identiques"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Équipement et mobilier ignorés"
+    },
+    {
+      "name": "stock_title",
+      "value": "Stock du plan"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Dont quantité à 0"
+    }
+  ]
+}

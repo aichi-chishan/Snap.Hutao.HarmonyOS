@@ -12,7 +12,8 @@ import { CultivationFilterKind, CultivationFilterToken } from '../model/Cultivat
 import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
-import { router } from '@kit.ArkUI';
+import { router, ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { InventoryReview } from '../service/InventoryService';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
 import { elementName } from '../model/CharacterData';
@@ -48,6 +49,7 @@ export struct CultivationPage {
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
   @State levelTmp: string = '';
   @State showInventory: boolean = false;
+  @State private inventoryReading: boolean = false;
   @State editInventory: boolean = false;
   @State materialQuery: string = '';
   @State materialRowCount: number = 0;
@@ -780,11 +782,38 @@ export struct CultivationPage {
       this.review === review && projectId > 0 && this.vm.currentProjectId === projectId;
   }
 
+  private async confirmInventory(summary: InventoryReview): Promise<boolean> {
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    if (!context) { return false; }
+    const row = (label: Resource, count: number): string => context.resourceManager.getStringSync(label.id) + ' · ' + count;
+    const details: string[] = [
+      summary.project, summary.origin,
+      row($r('app.string.stock_new'), summary.added),
+      row($r('app.string.stock_changed'), summary.changed),
+      row($r('app.string.stock_same'), summary.unchanged),
+      row($r('app.string.stock_zero'), summary.zero),
+      row($r('app.string.stock_kept'), summary.kept),
+      row($r('app.string.stock_skipped'), summary.skipped),
+    ];
+    const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+      systemMaterial: UiSurface.dialogMaterial(), title: $r('app.string.stock_preview'),
+      message: details.join('\n'),
+      buttons: [
+        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+        { text: $r('app.string.stock_merge'), color: $r('app.color.app_primary') },
+      ],
+    }).catch((): undefined => undefined);
+    return choice?.index === 1;
+  }
+
   private async importInventoryFile(): Promise<void> {
+    if (this.inventoryReading || this.vm.planBusy || this.vm.planLoading) { return; }
     const projectId: number = this.vm.currentProjectId;
+    const version: number = this.vm.inventoryRevision;
     const review: number = ++this.review;
-    const current = (): boolean => this.ownsInventoryRead(review, projectId);
+    const current = (): boolean => this.ownsInventoryRead(review, projectId) && version === this.vm.inventoryRevision;
     if (!current()) { return; }
+    this.inventoryReading = true;
     try {
       const context: common.Context | undefined = this.getUIContext().getHostContext();
       if (context === undefined) { throw new Error('页面尚未就绪'); }
@@ -795,13 +824,22 @@ export struct CultivationPage {
       const files: string[] = await documentPicker.select(options);
       if (files.length !== 1 || !current()) { return; }
       const text: string = await JsonDocument.read(files[0], 16 * 1024 * 1024, current);
-      if (!current() || !this.acceptReview(review, projectId)) { return; }
-      this.finishPlanAction(await this.vm.importInventoryText(projectId, text));
+      if (!current()) { return; }
+      const message: string = await this.vm.importInventoryText(projectId, text,
+        (summary: InventoryReview): Promise<boolean> => this.confirmInventory(summary), current);
+      if (this.ownsInventoryRead(review, projectId)) { this.finishPlanAction(message); }
     } catch (e) { if (current()) { this.toast((e as Error).message); } }
+    finally {
+      if (this.attached && review === this.review) {
+        this.inventoryReading = false;
+        this.review++;
+      }
+    }
   }
 
   private openMaterialSheet(editable: boolean): void {
     this.review++;
+    this.inventoryReading = false;
     this.editingProject = this.vm.currentProjectId;
     this.editInventory = editable;
     this.materialQuery = '';
@@ -904,7 +942,7 @@ export struct CultivationPage {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .hoverEffect(this.editInventory ? HoverEffect.Highlight : HoverEffect.None)
     .onClick(() => {
-      if (this.editInventory && !this.vm.planBusy) {
+      if (this.editInventory && !this.vm.planBusy && !this.inventoryReading) {
         this.editRevision = this.vm.inventoryRevision;
         this.inventoryEditId = row.itemId;
         this.inventoryCountText = row.known ? String(row.current) : '';
@@ -915,7 +953,7 @@ export struct CultivationPage {
   @Builder
   materialSheet() {
     Column({ space: 10 }) {
-      Text(this.editInventory ? '项目库存' : '材料统计')
+      Text(this.editInventory ? $r('app.string.stock_title') : $r('app.string.ui_cultivation_material_statistics'))
         .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
       if (this.editInventory) {
         Flex({ wrap: FlexWrap.Wrap }) {
@@ -924,24 +962,27 @@ export struct CultivationPage {
             .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
             .onClick(() => this.importInventoryFile())
           if (this.isLoggedIn) {
-            Button('计算器同步', { type: ButtonType.Normal })
+            Button($r('app.string.stock_from_calc'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
               .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
               .enabled(this.currentUid.length > 0)
               .onClick(() => this.vm.syncInventory().then((message: string) => this.finishPlanAction(message)))
           }
-          Button('从背包档案同步', { type: ButtonType.Normal })
+          Button($r('app.string.stock_from_bag'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
             .onClick(() => this.chooseInventoryBackpack())
-          Button('清空库存', { type: ButtonType.Normal })
+          Button($r('app.string.stock_clear'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .fontSize(12).height(44).margin({ bottom: 4 })
             .fontColor($r('app.color.danger')).onClick(() => this.confirmClearInventory())
         }
         .width('100%')
-        .enabled(!this.vm.planBusy && !this.vm.planLoading)
-        if (this.inventoryEditId > 0) {
+        .enabled(!this.inventoryReading && !this.vm.planBusy && !this.vm.planLoading)
+        if (this.inventoryReading) {
+          Text($r('app.string.ui_settings_processing')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        }
+        if (this.inventoryEditId > 0 && !this.inventoryReading) {
           Row({ space: 6 }) {
             Text(`#${this.inventoryEditId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
             TextInput({ text: this.inventoryCountText, placeholder: '持有数量' }).type(InputType.Number).layoutWeight(1)
@@ -994,7 +1035,7 @@ export struct CultivationPage {
     const version: number = this.vm.inventoryRevision;
     const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: '清空项目库存', message: '清空当前项目的所有材料库存？',
+      title: $r('app.string.stock_clear'), message: $r('app.string.stock_clear_confirm'),
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_action_clear'), action: (): void => {
         if (this.showInventory && this.editInventory && version === this.vm.inventoryRevision && this.acceptReview(review, projectId)) {

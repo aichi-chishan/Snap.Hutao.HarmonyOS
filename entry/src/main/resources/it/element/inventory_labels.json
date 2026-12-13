@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Quantità modificate"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Svuota inventario"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Eliminare tutte le quantità dei materiali di questo piano?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Sincronizza dallo zaino"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Sincronizza dal calcolatore"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Assenti nel file, conservati"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Unisci al piano"
+    },
+    {
+      "name": "stock_new",
+      "value": "Nuovi materiali"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Anteprima importazione inventario"
+    },
+    {
+      "name": "stock_same",
+      "value": "Quantità uguali"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Equipaggiamento e arredi ignorati"
+    },
+    {
+      "name": "stock_title",
+      "value": "Inventario del piano"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Di cui con quantità 0"
+    }
+  ]
+}

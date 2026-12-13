@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Değişen miktarlar"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Envanteri temizle"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Bu plandaki tüm malzeme miktarları silinsin mi?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Çantadan eşitle"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Hesaplayıcıdan eşitle"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Dosyada yok, korunacak"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Bu planla birleştir"
+    },
+    {
+      "name": "stock_new",
+      "value": "Yeni malzemeler"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Envanter içe aktarım önizlemesi"
+    },
+    {
+      "name": "stock_same",
+      "value": "Aynı miktarlar"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Atlanan ekipman ve dekorasyonlar"
+    },
+    {
+      "name": "stock_title",
+      "value": "Plan envanteri"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Miktarı 0 olanlar"
+    }
+  ]
+}

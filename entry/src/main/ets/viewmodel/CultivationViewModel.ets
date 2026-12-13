@@ -17,7 +17,9 @@ import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { CultivationRepo, CultivateProject, CultivateEntry, CultivateEntryItem } from '../data/repo/CultivationRepo';
 import { ResinStatisticsService, ResinStatisticsResult, ResinDropDistribution } from '../service/ResinStatisticsService';
 import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
-import { InventoryService } from '../service/InventoryService';
+import { InventoryService, InventoryReview } from '../service/InventoryService';
+import { InventoryImportJob } from '../service/InventoryImportJob';
+import { InventoryFile } from '../model/InventoryFile';
 import { BackpackService } from '../service/BackpackService';
 import { BackpackArchive } from '../model/BackpackData';
 import { Logger } from '../common/Logger';
@@ -98,10 +100,13 @@ export class CultivationViewModel {
   private materialNames: Map<number, string> = new Map<number, string>();
   private prepared: CultivationPreparedEntry[] = [];
   private revision: number = 0;
+  private inventoryJob: InventoryImportJob | undefined = undefined;
   private loadedUid: string = '';
 
   invalidate(): void {
     this.revision++;
+    this.inventoryJob?.cancel();
+    this.inventoryJob = undefined;
     this.projectListRequest++;
     this.entryRequest++;
     this.loading = false;
@@ -483,7 +488,7 @@ export class CultivationViewModel {
     this.planBusy = true;
     try {
       const message: string = await action();
-      if (owner !== this.revision) { return ''; }
+      if (owner !== this.revision || message.length === 0) { return ''; }
       this.planMessage = message;
       try { await this.reloadEntries(); }
       catch (e) { if (owner === this.revision) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; } }
@@ -523,10 +528,21 @@ export class CultivationViewModel {
     });
   }
 
-  async importInventoryText(projectId: number, text: string): Promise<string> {
+  async importInventoryText(projectId: number, text: string, confirm: (summary: InventoryReview) => Promise<boolean>,
+    current: () => boolean): Promise<string> {
+    const owner: number = this.revision;
     return this.writePlan(projectId, async (): Promise<string> => {
-      const count: number = await InventoryService.importInventory(projectId, text, false, this.reviewedInventory(projectId));
-      return `已合并导入 ${count} 种材料`;
+      const expected: InventorySnapshot = this.reviewedInventory(projectId);
+      const owns = (): boolean => owner === this.revision && this.inventorySnapshot === expected &&
+        this.currentProjectId === projectId && current();
+      if (!owns()) { return ''; }
+      const job: InventoryImportJob = new InventoryImportJob();
+      this.inventoryJob = job;
+      try {
+        const file: InventoryFile = await job.read(text);
+        const count: number = await InventoryService.mergeReviewed(file, expected, confirm, owns);
+        return count === 0 ? '' : `已合并导入 ${count} 种材料`;
+      } finally { if (this.inventoryJob === job) { this.inventoryJob = undefined; } }
     });
   }
 

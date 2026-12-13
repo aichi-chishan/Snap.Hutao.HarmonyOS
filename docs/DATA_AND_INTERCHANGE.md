@@ -73,6 +73,12 @@ UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成�
 
 UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。
 
+### 养成库存的材料导入
+
+项目库存支持 UIIF v1.0，以及 `{"materials":[{"itemId":104003,"count":20}]}` 形式的轻量 JSON。选择文件后，[库存解析任务](../entry/src/main/ets/data/taskpool/InventoryFileWorker.ets)在 TaskPool 内检查文件，向界面返回来源和数量。UIIF 中的装备和摆设不参与库存合并。文件上限 16 MiB、50,000 项。轻量格式只接受非负整数数量和正整数编号，UIIF 材料另支持十进制数字字符串。重复字段、重复材料、多种物品分支混用或没有材料时均拒绝写入。
+
+确认前显示目标项目、来源、文件声明的 UID 及各类数量。明确的 0 保留为已知零值，未提供的材料沿用本机数量。确认后在同一事务中复核项目名称、创建时间、时区以及本次涉及的材料原值，再按每批最多 500 项合并。与项目库存文件不同，背包页的 UIIF 导入会替换本次确认的整份档案。背包单项编辑保留其他行和原有顺序，新增或改量时重新核对合成文件的 UTF-8 字节总量。
+
 ## 完整备份与恢复
 
 [BackupSnapshot](../entry/src/main/ets/model/BackupSnapshot.ets) 的 v2 文件包含 `schemaVersion`、白名单业务表、可迁移偏好和独立的 `credentials` 段。它读取物理业务行，保留祈愿原始重复行、背包实例与原始 JSON、未归属旧历史等；不会以 UI 读投影替代备份。凭据段是明文 Cookie，文件应按账号凭据保管。下载资源、本地背景媒体、设备身份、签名材料和后台任务运行库不在此 JSON 内。

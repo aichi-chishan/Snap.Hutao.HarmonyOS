@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "stock_changed",
+      "value": "Quantidades alteradas"
+    },
+    {
+      "name": "stock_clear",
+      "value": "Limpar estoque"
+    },
+    {
+      "name": "stock_clear_confirm",
+      "value": "Limpar todas as quantidades de materiais deste plano?"
+    },
+    {
+      "name": "stock_from_bag",
+      "value": "Sincronizar da mochila"
+    },
+    {
+      "name": "stock_from_calc",
+      "value": "Sincronizar da calculadora"
+    },
+    {
+      "name": "stock_kept",
+      "value": "Ausentes no arquivo, mantidos"
+    },
+    {
+      "name": "stock_merge",
+      "value": "Mesclar neste plano"
+    },
+    {
+      "name": "stock_new",
+      "value": "Novos materiais"
+    },
+    {
+      "name": "stock_preview",
+      "value": "Prévia da importação de estoque"
+    },
+    {
+      "name": "stock_same",
+      "value": "Quantidades iguais"
+    },
+    {
+      "name": "stock_skipped",
+      "value": "Equipamentos e móveis ignorados"
+    },
+    {
+      "name": "stock_title",
+      "value": "Estoque do plano"
+    },
+    {
+      "name": "stock_zero",
+      "value": "Itens com quantidade 0"
+    }
+  ]
+}

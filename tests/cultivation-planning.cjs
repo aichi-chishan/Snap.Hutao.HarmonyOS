@@ -54,7 +54,17 @@ function harness() {
   const avatarMeta=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata/avatar_meta.json'),'utf8'));
   const weaponMeta=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata/weapon_meta.json'),'utf8'));
   const wiki={getAvatars:async()=>avatarMeta,getWeapons:async()=>weaponMeta,getMaterials:async()=>new Map(),getGachaEvents:async()=>[],iconOfAvatar:()=>''};
+  class Task {
+    constructor(run,...args){this.run=run;this.args=args;}
+    static isCanceled(){return false;}
+  }
+  const taskpool={Task,async execute(task){
+    state.startedImport=true;
+    if(state.worker)await state.worker.promise;
+    return plain(task.run(...task.args));
+  },cancel(){state.cancelledImport=true;}};
   const mocks={
+    '@kit.ArkTS':{taskpool},
     '@kit.ArkData':{relationalStore:{RdbPredicates:Pred}},
     RelationalStoreHelper:{getStore:()=>store,query:async pred=>query(pred)},
     Logger:{info(){},warn(){}},ApiClient:{},ApiResponse:class{},HoyolabClient:{},DsSigner:{},RiskVerifier:{},RiskControlError:class extends Error{},
@@ -69,7 +79,7 @@ function harness() {
   const cache=new Map();
   function load(relative){
     const file=path.resolve(root,relative.endsWith('.ets')?relative:relative+'.ets');if(cache.has(file))return cache.get(file).exports;
-    const result=ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file.replace('.ets','.ts'),compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
+    const result=ts.transpileModule(fs.readFileSync(file,'utf8').replace(/^@Concurrent\s*$/gm,''),{fileName:file.replace('.ets','.ts'),compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
     assert.equal(result.diagnostics.length,0,file);const module={exports:{}};cache.set(file,module);
     function requireLocal(name){if(mocks[name])return mocks[name];const key=path.basename(name);if(key==='Constants')return mocks.Constants;if(mocks[key])return {[key]:mocks[key]};return load(path.resolve(path.dirname(file),name));}
     vm.runInNewContext('(function(require,module,exports){'+result.outputText+'\n})',{Observed:target=>target,
@@ -245,6 +255,34 @@ test('stale project outcomes and callbacks cannot change an editor or a remounte
   page.attached=true;page.confirmClearInventory();page.vm.currentProjectId=2;dialogs[2].secondaryButton.action();
   assert.deepEqual(writes,[]);page.confirmDeleteProject();dialogs[3].secondaryButton.action();dialogs[3].secondaryButton.action();
   assert.deepEqual(writes,['project']);h.close();
+});
+
+test('file import runs the worker, previews only counts, and ignores stale workers and confirmations',async()=>{
+  for(const kind of ['commit','cancel','detach','switch','review','malformed']){
+    const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+    const model=new CultivationViewModel();await model.loadPlan();
+    let valid=true;const summaries=[];
+    const json=JSON.stringify({info:{uiif_version:'v1.0',uid:'100000001'},list:[
+      {itemId:104003,material:{count:19}},{itemId:'104002',material:{count:'0'}},{itemId:77,equip:{weapon:{}}}]});
+    const worker=h.state.worker=defer();
+    const pending=model.importInventoryText(1,kind==='malformed'?'{"bad":true}':json,async summary=>{
+      summaries.push(plain(summary));if(kind==='review')valid=false;return kind!=='cancel';
+    },()=>valid);
+    assert.ok(h.state.startedImport);assert.equal(model.planBusy,true);
+    if(kind==='detach')model.invalidate();
+    if(kind==='switch')valid=false;
+    worker.resolve();const message=await pending;
+    assert.equal(model.planBusy,false);
+    assert.equal(Boolean(h.state.cancelledImport),kind==='detach');
+    assert.equal(summaries.length,['commit','cancel','review'].includes(kind)?1:0);
+    if(summaries.length)assert.deepEqual(summaries[0],{project:'One',origin:'UIIF v1.0 · UID 100000001',
+      added:2,changed:0,unchanged:0,kept:0,zero:1,skipped:1});
+    const rows=plain(h.db.prepare('SELECT item_id,count FROM cultivate_inventory ORDER BY item_id').all());
+    assert.deepEqual(rows,kind==='commit'?[{item_id:104002,count:0},{item_id:104003,count:19}]:[]);
+    if(kind==='commit')assert.match(message,/已合并导入 2/);
+    else if(kind!=='malformed')assert.equal(message,'');
+    h.close();
+  }
 });
 
 test('the displayed inventory fences manual writes, replacement projects and clear actions',async()=>{

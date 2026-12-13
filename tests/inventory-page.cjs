@@ -23,11 +23,18 @@ function harness() {
       state.reads++;state.onRead?.();return state.short?length-1:length;
     },
   });
-  const env={result:undefined,picker,JsonDocument};
+  const env={result:undefined,picker,JsonDocument,$r:id=>({id}),UiSurface:{dialogMaterial(){}}};
   vm.runInNewContext(compiled.outputText,env);
   const page=Object.assign(new env.result(),{
-    vm:{currentProjectId:3,async importInventoryText(project,text){state.commits.push([project,text]);return 'merged';}},
-    attached:true,review:0,refreshMaterials(){},getUIContext:()=>({getHostContext:()=>({})}),
+    vm:{currentProjectId:3,inventoryRevision:1,async importInventoryText(project,text,confirm,current){
+      const accepted=await confirm({project:'Test',origin:'UIIF v1.0 · UID 100000001',added:2,changed:1,unchanged:0,kept:3,zero:1,skipped:4});
+      if(!accepted||!current())return '';
+      this.inventoryRevision++;state.commits.push([project,text]);return 'merged';
+    }},
+    attached:true,review:0,refreshMaterials(){},getUIContext:()=>({
+      getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),
+      getPromptAction:()=>({async showDialog(opts){state.preview=opts.message;state.onReview?.();return {index:state.cancel?0:1};}})
+    }),
     finishPlanAction(message){state.messages.push(message);},toast(message){state.toasts.push(message);},
   });
   page.openMaterialSheet(true);return {state,page};
@@ -49,5 +56,19 @@ test('an interrupted inventory read cannot write after leaving or reopening the 
     await page.importInventoryFile();
     assert.equal(state.closes,1);assert.equal(state.reads,1);assert.equal(state.commits.length,0);
     assert.equal(state.toasts.length,Number(reason==='short'),reason);
+  }
+});
+test('a review of inventory quantities is single-use and cannot survive a changed sheet or revision',async()=>{
+  for(const mode of ['cancel','reopen','revision','repeat']){
+    const {page,state}=harness();state.onReview=()=>{
+      if(mode==='cancel')state.cancel=true;
+      if(mode==='reopen')page.openMaterialSheet(true);
+      if(mode==='revision')page.vm.inventoryRevision++;
+    };
+    const pending=page.importInventoryFile();await page.importInventoryFile();await pending;
+    assert.equal(state.opens,1);assert.equal(page.inventoryReading,false);
+    assert.match(state.preview,/stock_new · 2/);assert.match(state.preview,/stock_skipped · 4/);
+    assert.ok(state.preview.includes('UID 100000001'));
+    assert.equal(state.commits.length,Number(mode==='repeat'));
   }
 });
