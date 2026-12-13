@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "重複 %d 件"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "確定"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "この祈願の履歴はありません"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "追加 %d 件"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "★5の獲得記録はありません"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "新規記録なし"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "この祈願を再試行"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "抽選記録はありません"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ import { GachaArchive } from '../model/GachaArchive';
 import { UigfArchivePreview } from '../model/UigfImportPreparation';
 import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
 import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
+import { GachaSummaryCell, GachaSummaryCellData } from '../components/GachaSummaryCell';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { UigfService } from '../service/UigfService';
 import { UigfCodec } from '../service/UigfCodec';
@@ -88,6 +89,11 @@ class PoolCardData {
   /** 池内是否已有 UP 标记（"歪=红块"等 UP 语义仅在确有 UP 数据时启用，规避常驻/武器池全红误判） */
   hasUpMark: boolean = false;
   summaryItems: WishSummaryItem[] = [];
+  combinedItems: WishSummaryItem[] = [];
+  source: SimpleDataSource<WishSummaryItem> = new SimpleDataSource<WishSummaryItem>([]);
+  revision: number = 0;
+  archiveId: number = 0;
+  combined: boolean = false;
   /** 内容变化时刷新 ForEach 内的摘要。 */
   key: string = '';
 }
@@ -121,6 +127,7 @@ export struct GachaLogPage {
   private poolSelectionRequest: number = 0;
   /** 池卡片快照（整体替换驱动渲染） */
   @State poolCards: PoolCardData[] = [];
+  @State private summaryInnerWidth: number = 0;
   /** >=840vp 时总览采用单行横向滚动。 */
   @State isWide: boolean = false;
   /** 组件自身尺寸，用于计算横滚卡宽和临时面板的可用高度。 */
@@ -510,8 +517,13 @@ export struct GachaLogPage {
       card.startDate = pool.startDate;
       card.endDate = pool.endDate;
       card.isCurrent = pool.gachaType === this.vm.currentPoolType;
-      card.hasUpMark = pool.fiveDetails.some((pull: WishSummaryItem): boolean => pull.isUp);
+      card.hasUpMark = pool.hasUpMark;
       card.summaryItems = pool.summaryItems;
+      card.combinedItems = pool.combinedItems;
+      card.revision = this.vm.stats.revision;
+      card.archiveId = this.vm.stats.archiveId;
+      card.combined = this.showsCombined(card.gachaType);
+      card.source.notifyDataReload(this.visibleSummaryItems(card));
       card.key = `${GachaLogPage.cardKey(card)}_${this.appliedLocaleVersion}`;
       cards.push(card);
       Logger.info(GACHA_TAG, `card ${pool.typeName}: total=${card.totalCount} ` +
@@ -522,15 +534,9 @@ export struct GachaLogPage {
     Logger.info(GACHA_TAG, `syncPoolCards current=${this.vm.currentPoolType} cards=${cards.length}`);
   }
 
-  /** 卡片键包含统计和明细，支持同总抽数下的数据更新。 */
+  /** 每个发布的统计快照都有独立版本号。切池无需序列化所有出货明细。 */
   private static cardKey(card: PoolCardData): string {
-    const details: string[] = card.summaryItems.map((pull: WishSummaryItem): string =>
-      `${pull.gachaId}:${pull.itemId}:${pull.rankType}:${pull.time}:${pull.name}:${pull.itemType}:` +
-      `${pull.lastPull}:${pull.isUp}:${pull.upKnown}:${pull.isGuarantee}:${pull instanceof FiveStarDetail ? pull.totalCyclePull : 0}`);
-    return `${card.gachaType}_${card.typeName}_${card.totalCount}_${card.fiveCount}_${card.fourCount}_` +
-      `${card.threeCount}_${card.otherCount}_${card.sinceLastFive}_${card.sinceLastFour}_${card.sinceLastThree}_` +
-      `${card.startDate}_${card.endDate}_${card.avgOrange}_${card.avgUpOrange}_${card.avgPurple}_${card.maxOrange}_` +
-      `${card.minOrange}_${card.hasUpMark}_${card.isCurrent}_${details.join('|')}`;
+    return `${card.archiveId}:${card.revision}:${card.gachaType}:${card.isCurrent}:${card.combined}`;
   }
 
   private widePoolCardWidth(): number {
@@ -606,34 +612,6 @@ export struct GachaLogPage {
   private static poolHasUp(gachaType: number): boolean {
     return gachaType === GachaType.AVATAR_EVENT || gachaType === GachaType.WEAPON_EVENT ||
       gachaType === GachaType.UGC_AVATAR_EVENT;
-  }
-
-  /** 取颜色数值的 R/G/B 分量（shift: 16=R 8=G 0=B） */
-  private static colorChan(c: number, shift: number): number {
-    return (c >> shift) & 0xFF;
-  }
-
-  /**
-   * 列表行水位条颜色：距金抽数按该池阈值 在 success→danger 资源色间线性插值
-   * （等价 Windows #48FF7A→#FF4949 渐变，端点取现有资源色，深浅色各自生效；20% 透明度由 .opacity 统一叠加）
-   */
-  private listBarColor(lastPull: number, threshold: number): ResourceColor {
-    const t: number = threshold > 0 ? Math.max(0, Math.min(1, lastPull / threshold)) : 0;
-    try {
-      // getColorSync 数字 id 重载（Resource 重载已弃用）
-      const from: number = getContext(this).resourceManager.getColorSync($r('app.color.success').id);
-      const to: number = getContext(this).resourceManager.getColorSync($r('app.color.danger').id);
-      const r: number = Math.round(GachaLogPage.colorChan(from, 16)
-        + (GachaLogPage.colorChan(to, 16) - GachaLogPage.colorChan(from, 16)) * t);
-      const g: number = Math.round(GachaLogPage.colorChan(from, 8)
-        + (GachaLogPage.colorChan(to, 8) - GachaLogPage.colorChan(from, 8)) * t);
-      const b: number = Math.round(GachaLogPage.colorChan(from, 0)
-        + (GachaLogPage.colorChan(to, 0) - GachaLogPage.colorChan(from, 0)) * t);
-      return 255 << 24 | r << 16 | g << 8 | b;
-    } catch (e) {
-      // 资源解析失败兜底：走品质金色
-      return $r('app.color.five_star');
-    }
   }
 
   /** 内容宽度决定祈愿总览断点。 */
@@ -726,7 +704,7 @@ export struct GachaLogPage {
 
   private visibleSummaryItems(card: PoolCardData): WishSummaryItem[] {
     if (!this.showsCombined(card.gachaType)) { return card.summaryItems; }
-    return card.summaryItems.filter((pull: WishSummaryItem, index: number): boolean => pull.isUp || index === 0);
+    return card.combinedItems;
   }
 
   private summaryPullCount(gachaType: number, pull: WishSummaryItem): number {
@@ -741,19 +719,6 @@ export struct GachaLogPage {
 
   private summaryItemKey(gachaType: number, pull: WishSummaryItem): string {
     return `${pull.gachaId}_${pull.rankType}_${this.appliedLocaleVersion}_${this.showsCombined(gachaType)}`;
-  }
-
-  private pullInitial(pull: WishSummaryItem): string {
-    const name: string = this.displayItemName(pull.itemId, pull.name, pull.itemType);
-    return name.length > 0 ? name.substring(0, 1) : '★';
-  }
-
-  private iconOfPull(pull: WishSummaryItem): string {
-    return this.itemIcon(pull.itemId, pull.name, pull.itemType).name;
-  }
-
-  private pullCategory(pull: WishSummaryItem): string {
-    return this.itemIcon(pull.itemId, pull.name, pull.itemType).category;
   }
 
   /** 清洗抽卡记录名：剔除星级符号/空格（★/◆/空格），对齐元数据名字做 icon 映射 */
@@ -1079,7 +1044,7 @@ export struct GachaLogPage {
   @Builder
   summaryArea(card: PoolCardData) {
     if (card.summaryItems.length === 0) {
-      Text(GachaType.isBeyond(card.gachaType) ? '暂无抽取摘要' : '暂无五星出金记录')
+      Text(GachaType.isBeyond(card.gachaType) ? $r('app.string.gacha_summary_empty') : $r('app.string.gacha_no_five'))
         .fontSize(12)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
@@ -1090,127 +1055,66 @@ export struct GachaLogPage {
     }
   }
 
-  /**
-   * 列表视图（对齐 Windows SummaryListTemplate）：全宽行三层叠放——
-   * ① 底层通栏 Progress（使用对应卡池阈值，Value=距金抽数，前景按抽数绿→红渐变、20% 透明度）；
-   * ② 左 40×40 圆角图标 + 品质色名称；③ 右「保底」角标 →「UP」角标 → 计数（minWidth 24 居中防跳动）。
-   */
+  private summaryColumns(): number {
+    const fallback: number = (this.isWide ? this.widePoolCardWidth() : this.areaWidth - 2 * POOL_VIEW_INSET) - 20;
+    const width: number = this.summaryInnerWidth > 0 ? this.summaryInnerWidth : fallback;
+    return Math.max(1, Math.floor((width + 3) / 47));
+  }
+
+  private summaryHeight(card: PoolCardData, list: boolean): number {
+    const lanes: number = list ? 1 : this.summaryColumns();
+    const rows: number = Math.ceil(card.source.totalCount() / lanes);
+    return Math.max(0, Math.min(rows, list ? 8 : 5) * (list ? 44 : 68) - 4);
+  }
+
+  private cellData(card: PoolCardData, pull: WishSummaryItem): GachaSummaryCellData {
+    const cell: GachaSummaryCellData = new GachaSummaryCellData();
+    const icon: GachaItemIcon = this.itemIcon(pull.itemId, pull.name, pull.itemType);
+    cell.iconName = icon.name;
+    cell.category = icon.category;
+    cell.name = this.displayItemName(pull.itemId, pull.name, pull.itemType);
+    cell.rank = pull.rankType;
+    cell.time = pull.time;
+    cell.count = this.summaryPullCount(card.gachaType, pull);
+    cell.threshold = this.summaryThreshold(card.gachaType, pull);
+    cell.guarantee = pull.isGuarantee;
+    cell.up = pull.isUp;
+    cell.lost = pull.upKnown && !pull.isUp && card.hasUpMark;
+    return cell;
+  }
+
+  /** Both layouts have a finite viewport, including inside the phone's vertical Scroll. */
   @Builder
   summaryListView(card: PoolCardData) {
-    Column({ space: 4 }) {
-      ForEach(this.visibleSummaryItems(card), (pull: WishSummaryItem) => {
-        Stack({ alignContent: Alignment.Start }) {
-          if (this.summaryThreshold(card.gachaType, pull) > 0) {
-            Progress({
-              value: Math.min(this.summaryPullCount(card.gachaType, pull), this.summaryThreshold(card.gachaType, pull)),
-              total: this.summaryThreshold(card.gachaType, pull),
-              type: ProgressType.Linear,
-            })
-              .width('100%')
-              .height(40)
-              .color(this.listBarColor(this.summaryPullCount(card.gachaType, pull), this.summaryThreshold(card.gachaType, pull)))
-              .opacity(0.2)
-              .borderRadius(4)
-              .style({ strokeWidth: 40 })
-          }
-          Row({ space: 6 }) {
-            this.pullIcon(pull)
-            Text(this.displayItemName(pull.itemId, pull.name, pull.itemType))
-              .fontSize(13)
-              .fontColor(GachaLogPage.pullColor(pull.rankType))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-            if (pull.isGuarantee) {
-              this.pullBadge('保底', $r('app.color.app_primary_text'))
-            }
-            if (pull.isUp) {
-              this.pullBadge('UP', $r('app.color.five_star'))
-            }
-            Text(`${this.summaryPullCount(card.gachaType, pull)}`)
-              .fontSize(12)
-              .fontColor($r('app.color.text_primary'))
-              .constraintSize({ minWidth: 24 })
-              .textAlign(TextAlign.Center)
-          }
-          .width('100%')
-          .height(40)
-          .padding({ left: 4, right: 8 })
-          .alignItems(VerticalAlign.Center)
+    List({ space: 4 }) {
+      LazyForEach(card.source, (pull: WishSummaryItem) => {
+        ListItem() {
+          GachaSummaryCell({ item: this.cellData(card, pull), list: true }).reuseId('wish-list')
         }
-        .width('100%')
-        .height(40)
-        .borderRadius(4)
-        .clip(true)
-        .backgroundColor($r('app.color.card_inner_tint'))
-        .border({ width: 1, color: $r('app.color.card_stroke') })
-      }, (pull: WishSummaryItem) => this.summaryItemKey(card.gachaType, pull))
+      }, (pull: WishSummaryItem): string => this.summaryItemKey(card.gachaType, pull))
     }
-    .width('100%')
+    .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, true))
+    .cachedCount(4).scrollBar(BarState.Auto)
+    .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
   }
 
-  /**
-   * 方块视图（对齐 Windows OrangeGridTemplate）：小方块卡（内衬底 + 1px 描边 + 圆角 4），
-   * 上部 40×40 图标按品质着色，底部显示同星级间隔；已确认非 UP 的条目使用红底。
-   * 网格随卡宽自动换行平铺，块间距右 2 下 4。
-   */
   @Builder
   summaryGridView(card: PoolCardData) {
-    Flex({
-      wrap: FlexWrap.Wrap,
-      justifyContent: FlexAlign.Start,
-      space: { main: LengthMetrics.vp(3), cross: LengthMetrics.vp(4) }
-    }) {
-      ForEach(this.visibleSummaryItems(card), (pull: WishSummaryItem) => {
-        Column({ space: 1 }) {
-          this.pullIcon(pull)
-          Text(`${this.summaryPullCount(card.gachaType, pull)}`)
-            .fontSize(12)
-            .fontColor(this.summaryThreshold(card.gachaType, pull) > 0
-              ? this.listBarColor(this.summaryPullCount(card.gachaType, pull), this.summaryThreshold(card.gachaType, pull))
-              : GachaLogPage.pullColor(pull.rankType))
-            .maxLines(1)
-            .textAlign(TextAlign.Center)
-            .width('100%')
+    List({ space: 4 }) {
+      LazyForEach(card.source, (pull: WishSummaryItem) => {
+        ListItem() {
+          GachaSummaryCell({ item: this.cellData(card, pull), list: false }).reuseId('wish-grid')
         }
-        .width(44)
-        .padding({ top: 1, bottom: 3 })
-        .borderRadius(4)
-        .backgroundColor(pull.upKnown && !pull.isUp && card.hasUpMark ? $r('app.color.danger_bg') : $r('app.color.card_inner_tint'))
-        .border({ width: 1, color: $r('app.color.card_stroke') })
-        .alignItems(HorizontalAlign.Center)
-      }, (pull: WishSummaryItem) => this.summaryItemKey(card.gachaType, pull))
+      }, (pull: WishSummaryItem): string => this.summaryItemKey(card.gachaType, pull))
     }
-    .width('100%')
-  }
-
-  /** 40×40 物品图标，底色对应品质。 */
-  @Builder
-  pullIcon(pull: WishSummaryItem) {
-    Stack() {
-      Column().width(40).height(40).backgroundColor(GachaLogPage.pullColor(pull.rankType)).opacity(0.18)
-      if (this.iconOfPull(pull).length > 0) {
-        MetaIcon({ category: this.pullCategory(pull), name: this.iconOfPull(pull), iconSize: 40, remoteFallback: true })
-      } else {
-        Text(this.pullInitial(pull))
-          .fontSize(15)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_primary'))
-          .width(40)
-          .height(40)
-          .textAlign(TextAlign.Center)
-      }
-    }
-    .width(40).height(40).borderRadius(6).clip(true)
-    .accessibilityText(this.displayItemName(pull.itemId, pull.name, pull.itemType))
-  }
-
-  /** 列表行角标（保底/UP） */
-  @Builder
-  pullBadge(label: string, color: ResourceColor) {
-    Text(label)
-      .fontSize(11)
-      .fontColor(color)
+    .lanes(this.summaryColumns(), 3)
+    .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, false))
+    .cachedCount(2).scrollBar(BarState.Auto)
+    .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+    .onAreaChange((_old: Area, area: Area): void => {
+      const width: number = Math.floor(Number(area.width));
+      if (width > 0 && width !== this.summaryInnerWidth) { this.summaryInnerWidth = width; }
+    })
   }
 
   /** 卡头记录视图切换按钮（对齐 Windows LayoutSwitch 两档：≡ 列表 / ▦ 方块） */
@@ -1275,7 +1179,9 @@ export struct GachaLogPage {
           .borderRadius(6)
           .accessibilityText(COMBINED_MODE_LABEL)
           .bindTips(COMBINED_MODE_LABEL, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
-          .onChange((isOn: boolean) => { this.showCombinedAvatarPulls = isOn; })
+          .onChange((isOn: boolean) => {
+            if (this.showCombinedAvatarPulls !== isOn) { this.showCombinedAvatarPulls = isOn; this.syncPoolCards(); }
+          })
         }
         if (!this.isPoolCollapsed(card)) {
           Row() {
@@ -1355,14 +1261,8 @@ export struct GachaLogPage {
 
         Divider().width('100%').color($r('app.color.divider'))
         if (this.isWide) {
-          Scroll() {
-            Column() { this.summaryArea(card) }.width('100%').alignItems(HorizontalAlign.Start)
-          }
-            .scrollable(ScrollDirection.Vertical)
-            .scrollBar(BarState.Auto)
-            .width('100%')
-            .layoutWeight(1)
-            .align(Alignment.TopStart)
+          Column() { this.summaryArea(card) }
+            .width('100%').layoutWeight(1).alignItems(HorizontalAlign.Start)
         } else {
           this.summaryArea(card)
         }
@@ -1487,7 +1387,7 @@ export struct GachaLogPage {
     Column({ space: 6 }) {
       Text('抽卡明细').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
       if (this.vm.items.length === 0) {
-        Text('当前卡池暂无抽卡明细').fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.gacha_history_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 20, bottom: 20 }).textAlign(TextAlign.Center)
       } else {
         List({ space: 0 }) {
@@ -1577,7 +1477,7 @@ export struct GachaLogPage {
                         (it.rank === 4 ? $r('app.color.four_star') : $r('app.color.divider')),
                     })
                   }
-                }, (it: RecentGachaItem, idx: number) => `rn_${idx}_${it.itemId}_${it.name}_${this.appliedLocaleVersion}`)
+                }, (it: RecentGachaItem, idx: number) => `rn_${idx}_${it.itemId}_${it.name}_${it.itemType}_${it.rank}_${it.count}_${this.appliedLocaleVersion}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)
@@ -1641,21 +1541,21 @@ export struct GachaLogPage {
               .layoutWeight(2)
               .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Button('重试此池').attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            Button($r('app.string.gacha_retry_pool')).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
               .constraintSize({ minHeight: 44 })
               .onClick(() => this.retryPool(o.gachaType))
           } else {
-            Text(o.inserted > 0 ? `新增 ${o.inserted}` : '无新增')
+            Text(o.inserted > 0 ? $r('app.string.gacha_inserted', o.inserted) : $r('app.string.gacha_no_new'))
               .fontSize(11)
               .fontColor($r('app.color.app_primary_text'))
-            Text(`重复 ${o.duplicates}`)
+            Text($r('app.string.gacha_dupes', o.duplicates))
               .fontSize(11)
               .fontColor($r('app.color.text_secondary'))
           }
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
-      }, (o: PoolOutcome) => `po_${o.gachaType}_${o.inserted}_${o.duplicates}_${o.failed}`)
+      }, (o: PoolOutcome) => `po_${o.gachaType}_${o.inserted}_${o.duplicates}_${o.failed}_${o.errorText}`)
       if (this.resultOrEmpty().error.length > 0) {
         Text(this.resultOrEmpty().error)
           .fontSize(11)

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "Duplikat · %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "Dijamin"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "Tidak ada catatan untuk banner ini"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "Ditambah %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "Belum ada perolehan bintang 5"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "Tidak ada catatan baru"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "Coba lagi"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "Belum ada ringkasan"
+    }
+  ]
+}

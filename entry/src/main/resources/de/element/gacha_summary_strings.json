@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "Duplikate · %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "Garantiert"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "Keine Einträge für dieses Gebet"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "Neu · %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "Noch keine 5-Sterne-Ziehungen"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "Keine neuen Einträge"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "Gebet erneut laden"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "Keine Ziehungen"
+    }
+  ]
+}

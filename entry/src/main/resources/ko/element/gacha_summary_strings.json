@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "중복 %d개"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "확정"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "이 기원의 기록이 없습니다"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "추가 %d개"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "5성 획득 기록 없음"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "새 기록 없음"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "이 기원 다시 시도"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "뽑기 요약이 없습니다"
+    }
+  ]
+}

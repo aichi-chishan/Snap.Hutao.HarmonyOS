@@ -220,6 +220,7 @@ export class GachaLogViewModel {
     const archiveId: number = this.currentArchiveId;
     const selectedPool: number = this.currentPoolType;
     const stats: GachaStatistics = new GachaStatistics();
+    stats.revision = generation;
     stats.uid = this.currentUid;
     stats.archiveId = archiveId;
     if (archiveId <= 0) {

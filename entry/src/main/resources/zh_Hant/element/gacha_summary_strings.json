@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "重複 %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "保底"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "目前卡池暫無抽卡明細"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "新增 %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "暫無五星紀錄"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "無新增"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "重試此池"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "暫無抽取摘要"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "Дубликаты · %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "Гарант"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "Для этого баннера нет записей"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "Добавлено · %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "Пока нет предметов 5★"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "Новых записей нет"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "Повторить для баннера"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "Нет записей для сводки"
+    }
+  ]
+}

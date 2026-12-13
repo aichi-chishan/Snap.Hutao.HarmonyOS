@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "Tekrarlanan · %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "Garantili"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "Bu sancak için kayıt yok"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "Yeni · %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "Henüz 5 yıldızlı sonuç yok"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "Yeni kayıt yok"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "Tekrar dene"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "Özetlenecek sonuç yok"
+    }
+  ]
+}

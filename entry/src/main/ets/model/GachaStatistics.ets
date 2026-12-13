@@ -63,14 +63,14 @@ export class PoolStatistics {
   /** 四星平均抽数 */
   averagePurplePull: number = 0;
 
-  /** 出金历史（倒序）：每条内含 lastPull 每角色用抽数 */
-  fiveHistory: GachaItem[] = [];
-
   /** 五星明细（含每角色抽数/UP 标记） */
   fiveDetails: FiveStarDetail[] = [];
 
   /** 五星及卡池模板需要的四星、三星记录，最新记录在前。 */
   summaryItems: WishSummaryItem[] = [];
+  /** 仅角色活动池需要合并视图。与完整列表共享不可变记录。 */
+  combinedItems: WishSummaryItem[] = [];
+  hasUpMark: boolean = false;
 
   toString(): string {
     return `pool=${this.typeName} total=${this.totalCount} 5star=${this.fiveStarCount} ` +
@@ -80,6 +80,7 @@ export class PoolStatistics {
 }
 
 export class GachaStatistics {
+  revision: number = 0;
   uid: string = '';
   archiveId: number = 0;
   totalPulls: number = 0;

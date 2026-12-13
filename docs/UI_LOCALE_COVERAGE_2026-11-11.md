@@ -1,6 +1,6 @@
 # 应用语言覆盖
 
-设置 → 外观 → 语言提供 Windows 的 15 个语言选项。2026-12-13 复核时，基础目录和每个语言目录均有 576 个原生字符串键。保留既有翻译，在各语言的 `common_strings.json` 补齐基础目录中单独定义的常用操作、页面标题、表单和设置说明。自定义验证地址说明对照 [Remastered ae39e13 的语言资源](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Resource/Localization)。
+设置 → 外观 → 语言提供 Windows 的 15 个语言选项。2026-12-13 复核时，基础目录和每个语言目录均有 584 个原生字符串键。保留既有翻译，在各语言的 `common_strings.json` 补齐基础目录中单独定义的常用操作、页面标题、表单和设置说明。自定义验证地址说明对照 [Remastered ae39e13 的语言资源](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Resource/Localization)。
 
 [语言回归](../tests/help-documentation-localization.cjs) 汇总每个 `element/` 下的全部原生字符串，核对键集合、重复、空值、格式参数与模板占位符。资源完整性不代表每处界面文字都已接入多语言，页面中的中文直写和多语言排版仍需继续核对。目录命名参见 [鸿蒙资源限定词](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/resource-categories-and-access/)。
 
@@ -14,6 +14,7 @@
 | 版本变更与媒体 | 在首轮 442 键的基础上，`revision_media_strings.json` 补充提交、文件树、比较状态、补丁上限和图片缓存清理、视频列表及壁纸目录设置，共 42 个键。`revision_build_strings.json` 提供上次启动构建的两条比较文案，`revision_source_strings.json` 提供完整差异与文件预览的 9 个键。桌面卡另有 9 个展示和操作键 |
 | 账号洞察与 AI | 洞察标题、空状态、匿名 JSON 复制、会话工具栏、消息复制、数据使用说明、工具审批、模型配置表单与会话统计 |
 | 帮助 | 应用语言选择与原有离线本地化目录 |
+| 祈愿摘要 | 保底标签、记录空状态与池级新增、重复和重试，共 8 个键 |
 | 祈愿、图鉴、成就、角色、挑战与公告 | 已有对应 Windows 文案的标题、主要操作、筛选项及部分无障碍描述 |
 
 七类祈愿池的 `ui_gacha_pool_*` 标题沿用 Windows `ServiceGachaLogFactory*WishName` 资源。 [Windows 池标题接线](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/3b7475ed3eca4aedf9cb81d94741bfbe6fa189f5/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/TypedWishSummaryBuilderContext.cs#L55-L87)

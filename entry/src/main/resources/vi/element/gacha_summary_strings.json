@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "Trùng lặp · %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "Bảo hiểm"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "Chưa có lịch sử cho banner này"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "Đã thêm %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "Chưa có lượt 5 sao"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "Không có bản ghi mới"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "Thử lại banner"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "Chưa có tóm tắt"
+    }
+  ]
+}

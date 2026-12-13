@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "Duplicates · %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "Guaranteed"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "No records for this banner"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "Added %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "No 5-star pulls yet"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "No new records"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "Retry banner"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "No pulls to summarize"
+    }
+  ]
+}

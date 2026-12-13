@@ -66,18 +66,16 @@ export class GachaStatisticsService {
       }
       pool.fiveDetails.push(detail);
       pool.summaryItems.push(detail);
-      const copy: GachaItem = new GachaItem();
-      copy.name = item.name;
-      copy.time = item.time;
-      copy.rankType = 5;
-      pool.fiveHistory.push(copy);
     }
     if (pool.fiveStarCount > 0) { pool.averageOrangePull = (items.length - pool.sinceLastFive) / pool.fiveStarCount; }
-    if (featuredCount > 0) { pool.averageUpOrangePull = featuredSpans / featuredCount; }
+    pool.hasUpMark = featuredCount > 0;
+    if (pool.hasUpMark) { pool.averageUpOrangePull = featuredSpans / featuredCount; }
     if (pool.fourStarCount > 0) { pool.averagePurplePull = (items.length - pool.sinceLastFour) / pool.fourStarCount; }
     pool.fiveDetails.reverse();
-    pool.fiveHistory.reverse();
     pool.summaryItems.reverse();
+    if (queryType === GachaType.AVATAR_EVENT) {
+      pool.combinedItems = pool.summaryItems.filter((pull: WishSummaryItem, index: number): boolean => pull.isUp || index === 0);
+    }
     return pool;
   }
 

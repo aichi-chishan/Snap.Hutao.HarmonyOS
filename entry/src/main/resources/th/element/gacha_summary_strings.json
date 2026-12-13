@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "gacha_dupes",
+      "value": "ซ้ำ %d"
+    },
+    {
+      "name": "gacha_guaranteed",
+      "value": "การันตี"
+    },
+    {
+      "name": "gacha_history_empty",
+      "value": "ไม่มีประวัติของตู้นี้"
+    },
+    {
+      "name": "gacha_inserted",
+      "value": "เพิ่ม %d"
+    },
+    {
+      "name": "gacha_no_five",
+      "value": "ยังไม่มีผล 5 ดาว"
+    },
+    {
+      "name": "gacha_no_new",
+      "value": "ไม่มีรายการใหม่"
+    },
+    {
+      "name": "gacha_retry_pool",
+      "value": "ลองตู้นี้อีกครั้ง"
+    },
+    {
+      "name": "gacha_summary_empty",
+      "value": "ยังไม่มีผลสรุป"
+    }
+  ]
+}
