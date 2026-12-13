@@ -1,6 +1,7 @@
 /** Validate snapshots, stage credentials under new IDs, atomically restore database rows. */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../data/db/RelationalStoreHelper';
+import { BackupTableWriter } from '../data/repo/BackupTableWriter';
 import { TokenVault } from '../data/local/TokenVault';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { BackupSnapshot, BackupTable, BackupCredential, BackupCell, BackupSnapshotValidator, BackupRecovery } from '../model/BackupSnapshot';
@@ -334,12 +335,7 @@ export class BackupService {
         await transaction.delete(new relationalStore.RdbPredicates(names[i]));
       }
       for (const name of names) {
-        const table: BackupTable = this.table(snapshot, name);
-        for (const row of table.rows) {
-          const values: relationalStore.ValuesBucket = {};
-          for (const key of Object.keys(row)) { values[key] = row[key]; }
-          await transaction.insert(table.name, values);
-        }
+        await BackupTableWriter.restore(transaction, this.table(snapshot, name));
       }
       await transaction.delete(new relationalStore.RdbPredicates('backup_recovery'));
       await transaction.insert('backup_recovery', { 'id': 1, 'marker': journal.marker });

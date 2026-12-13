@@ -23,7 +23,7 @@ class Predicates { constructor(table) { this.table = table; } }
 function harness() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
-  const state = { writes:0, begins:0, commits:0, rollbacks:0, resultSets:0, closedSets:0, vaultWrites:0, preferenceWrites:0, journalWrites:0,
+  const state = { boundStatements:0,maxBound:0,directWishes:0,writes:0, begins:0, commits:0, rollbacks:0, resultSets:0, closedSets:0, vaultWrites:0, preferenceWrites:0, journalWrites:0,
     failSql:'', failInsert:'', failDelete:'', failVersion:0, failCommit:false,
     failPrefs:false, failVault:false, journal:'', prefs:{'theme.mode':'dark'}, vault:{}, reloads:0, storage:new Map(), tablesWritten:new Set() };
   function resultSet(sql, parameters=[]) {
@@ -49,7 +49,15 @@ function harness() {
       store.beginTransaction();
       return { querySql:async sql=>resultSet(sql),
         delete:async pred=>{ state.writes++; state.tablesWritten.add(pred.table); if(pred.table===state.failDelete)throw Error('injected delete failure'); return db.prepare('DELETE FROM '+pred.table).run().changes; },
-        insert:async(table,row)=>{ state.writes++; if(table===state.failInsert)throw Error('injected insert failure');
+        execute:async(sql,args)=>{
+          assert.match(sql,/^INSERT OR ABORT INTO [a-z_]+ \([a-z_,]+\) VALUES [(),?]+$/);
+          assert.ok(args.length>0&&args.length<=900);assert.equal((sql.match(/\?/g)??[]).length,args.length);
+          state.boundStatements++;state.maxBound=Math.max(state.maxBound,args.length);state.writes++;
+          if(state.failBatch)throw Error('injected SQL failure');
+          if(state.skipBatch)return -1;
+          return Number(db.prepare(sql).run(...args).lastInsertRowid);
+        },
+        insert:async(table,row)=>{ if(table==='gacha_items')state.directWishes++; state.writes++; if(table===state.failInsert)throw Error('injected insert failure');
           const names=Object.keys(row); return Number(db.prepare(`INSERT INTO ${table} (${names}) VALUES (${names.map(()=>'?')})`).run(...Object.values(row)).lastInsertRowid); },
         commit:async()=>store.commit(), rollback:async()=>store.rollBack() };
     }
@@ -300,6 +308,54 @@ function strictModelTypes() {
       'relic.score.algorithm.default','relic.score.algorithm.10000002.token','ai.provider.endpoint','ai.custom.apiKey','ai.custom.baseUrl',
       'app.bbs_device_id','gamedata_manifest_url','remote_manifest_url','backup.restore_journal_v1']) {
       assert.equal(h.validator.portableKey(key),false,key);
+    }
+    h.close();
+  });
+  await test('100,000 physical wishes restore through bounded statements without replacing repeated wish IDs', async()=>{
+    const h=harness();await h.init();h.seed();
+    h.db.exec("INSERT INTO gacha_archives(id,uid,is_selected) VALUES(77,'100000001',1)");
+    const snapshot=JSON.parse(await h.service.buildBackupJson());
+    const archive=table(snapshot,'gacha_items');
+    const label="D'Angelo · 胡桃🔥";
+    const wish='9223372036854775811';
+    for(let i=1;i<=100000;i++){
+      const item={id:i,archive_id:77,gacha_type:301,item_id:10000046,count:1,time:'2026-02-03 04:05:06',
+        name:label,item_type:'角色',rank_type:5,gacha_id:wish};
+      archive.rows.push(i%2?item:Object.fromEntries(Object.entries(item).reverse()));
+    }
+    const result=await h.service.restoreFromText(JSON.stringify(snapshot));
+    assert.equal(result.ok,true,result.message);
+    const physical=h.db.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT gacha_id) AS d, MIN(id) AS first, MAX(id) AS last FROM gacha_items WHERE gacha_id=? AND name=?').get(wish,label);
+    assert.deepEqual({...physical},{n:100000,d:1,first:1,last:100000});
+    assert.equal(h.state.boundStatements,Math.ceil(100000/90));
+    assert.equal(h.state.maxBound,900);
+    assert.equal(h.state.directWishes,0);
+    h.close();
+  });
+  await test('missing columns and explicit nulls remain distinct, collisions and silent short batches roll back',async()=>{
+    const h=harness();await h.init();h.seed();
+    h.db.exec("INSERT INTO gacha_archives(id,uid,is_selected) VALUES(77,'100000001',1)");
+    const snapshot=JSON.parse(await h.service.buildBackupJson()),items=table(snapshot,'gacha_items');
+    for(let id=1;id<=360;id++){
+      const row={id,archive_id:77,gacha_id:String(id),item_id:11401};
+      if(id>120&&id<=240)row.count=null;
+      if(id>240)row.count=2;
+      items.rows.push(row);
+    }
+    assert.equal((await h.service.restoreFromText(JSON.stringify(snapshot))).ok,true);
+    assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM gacha_items WHERE count IS NULL').get().n,120);
+    assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM gacha_items WHERE count=1').get().n,120);
+    assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM gacha_items WHERE count=2').get().n,120);
+    const original=h.all(),vault=clone(h.state.vault),prefs=clone(h.state.prefs);
+    for(const fault of ['primary','short','throw']){
+      const modified=clone(snapshot);const records=table(modified,'gacha_items').rows;
+      records[0].item_id=11501;
+      if(fault==='primary')records.at(-1).id=records[0].id;
+      h.state.skipBatch=fault==='short';h.state.failBatch=fault==='throw';
+      const previous=h.state.rollbacks;
+      const result=await h.service.restoreFromText(JSON.stringify(modified));assert.equal(result.ok,false,fault);
+      assert.equal(h.state.rollbacks,previous+1);assert.equal(h.state.journal,'');
+      assert.deepEqual(h.all(),original);assert.deepEqual(h.state.vault,vault);assert.deepEqual(h.state.prefs,prefs);
     }
     h.close();
   });
