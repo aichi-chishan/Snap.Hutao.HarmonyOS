@@ -178,9 +178,11 @@ function loadComponentState(name, scope, firstDeclaration = 'export struct') {
 
   const achievementModel = load('model/AchievementData');
   const achievementReads = [];
+  let canceledImports = 0;
   let achievementName = 'A Friend';
   const achievementPage = loadComponentState('pages/AchievementPage', {
     ...achievementModel,
+    AchievementImportViewModel: class { cancel() { canceledImports++; } },
     SimpleDataSource: class {
       notifyDataReload(rows) { this.rows = rows; }
     },
@@ -213,6 +215,11 @@ function loadComponentState(name, scope, firstDeclaration = 'export struct') {
   assert.equal(achievementPage.visibleCount, 1);
   assert.equal(achievementPage.entrySource.rows[0].entry.id, 81234);
   assert.equal(achievementPage.entrySource.rows[0].entry.name, '友人');
+  assert.equal(canceledImports, 0);
+  achievementPage.aboutToDisappear();
+  achievementPage.onLocaleChanged();
+  assert.equal(canceledImports, 1);
+  assert.deepEqual(achievementReads, [7, 7]);
 
   const { BackgroundMediaService: media } = load('service/BackgroundMediaService');
   assert.equal(media.officialVideo({ game_info_list: [{ game: { biz: 'hk4e_cn' }, backgrounds: [{ type: 'BACKGROUND_TYPE_VIDEO', video: { url: 'https://example.test/video.mp4' } }] }] }), 'https://example.test/video.mp4');
