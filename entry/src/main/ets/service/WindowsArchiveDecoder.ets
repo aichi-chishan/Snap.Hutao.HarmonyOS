@@ -1,7 +1,7 @@
 import { AchievementRecord } from '../model/AchievementData';
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
-import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsArchiveTime, WindowsImportError,
+import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsArchiveTime, WindowsField, WindowsImportError,
   WindowsImportIssue, WindowsPreview } from '../model/WindowsArchive';
 import { GameDataService } from './GameDataService';
 import { UigfCodec } from './UigfCodec';
@@ -82,17 +82,10 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
     if (this.preview.archive.extra > 0) { this.beyond = await WindowsWishIndex.read('BeyondItem.json'); }
   }
 
-  private static number(value: string, min: number = 0, max: number = 4294967295): number {
-    if (!/^(?:0|-?[1-9]\d{0,15})$/.test(value)) { throw new WindowsImportError(WindowsImportIssue.Data); }
-    const parsed: number = Number(value);
-    if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) { throw new WindowsImportError(WindowsImportIssue.Data); }
-    return parsed;
-  }
-
   wish(id: string, type: string, query: string, item: string, time: string, schedule: string, beyond: boolean): void {
-    const pool: number = WindowsArchiveDecoder.number(type, 1);
+    const pool: number = WindowsField.number(type, 1);
     if (!/^[1-9]\d{0,18}$/.test(id) || GachaItem.compareIds(id, GachaItem.MAX_SIGNED_ID) >= 0 ||
-      GachaType.isBeyond(pool) !== beyond || GachaType.queryTypeOf(pool) !== WindowsArchiveDecoder.number(query, 1) ||
+      GachaType.isBeyond(pool) !== beyond || GachaType.queryTypeOf(pool) !== WindowsField.number(query, 1) ||
       (!beyond && !GachaType.isStandard(GachaType.queryTypeOf(pool)))) {
       throw new WindowsImportError(WindowsImportIssue.Data);
     }
@@ -100,9 +93,9 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
     value.uid = this.preview.archive.title;
     value.gachaId = id;
     value.gachaType = pool;
-    value.itemId = WindowsArchiveDecoder.number(item, 1);
+    value.itemId = WindowsField.number(item, 1);
     value.time = WindowsArchiveTime.serverTime(time);
-    value.scheduleId = WindowsArchiveDecoder.number(schedule, 0, beyond ? Number.MAX_SAFE_INTEGER : 0);
+    value.scheduleId = WindowsField.number(schedule, 0, beyond ? Number.MAX_SAFE_INTEGER : 0);
     const meta: WindowsItem | undefined = beyond ? this.beyond.get(value.itemId) :
       (this.standard.get(value.itemId) ?? this.weapons.get(value.itemId));
     if (meta === undefined || (!beyond && meta.rank < 3)) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
@@ -120,9 +113,9 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
 
   achievement(id: string, current: string, status: string, time: string): void {
     const value: AchievementRecord = new AchievementRecord();
-    value.achId = WindowsArchiveDecoder.number(id, 1);
-    value.current = WindowsArchiveDecoder.number(current);
-    value.status = WindowsArchiveDecoder.number(status, -1, 3);
+    value.achId = WindowsField.number(id, 1);
+    value.current = WindowsField.number(current);
+    value.status = WindowsField.number(status, -1, 3);
     value.timestamp = WindowsArchiveTime.seconds(time);
     if (this.ids.has(value.achId)) { throw new WindowsImportError(WindowsImportIssue.Conflict); }
     this.ids.add(value.achId);

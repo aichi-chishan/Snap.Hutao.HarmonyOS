@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "Mục tiêu bồi dưỡng · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "Mục nguyên liệu · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "Mục tiêu thiếu cấp độ · %d. Nguyên liệu được giữ lại. Bổ sung cấp độ khi chỉnh sửa."
+    },
+    {
+      "name": "win_stock",
+      "value": "Mục trong kho · %d"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "육성 목표 · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "재료 항목 · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "레벨 정보가 부족한 목표는 %d개입니다. 재료는 유지됩니다. 편집할 때 레벨을 입력하세요."
+    },
+    {
+      "name": "win_stock",
+      "value": "보유 재료 항목 · %d"
+    }
+  ]
+}

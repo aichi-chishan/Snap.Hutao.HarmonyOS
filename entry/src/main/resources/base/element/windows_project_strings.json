@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "养成目标 · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "材料条目 · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "缺少完整等级输入的目标有 %d 项。保留材料，编辑时需要补录等级。"
+    },
+    {
+      "name": "win_stock",
+      "value": "库存条目 · %d"
+    }
+  ]
+}

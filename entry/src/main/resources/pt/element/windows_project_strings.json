@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "Metas de evolução · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "Registros de materiais · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "Metas com níveis incompletos · %d. Os materiais são mantidos. Preencha os níveis ao editar."
+    },
+    {
+      "name": "win_stock",
+      "value": "Itens de inventário · %d"
+    }
+  ]
+}

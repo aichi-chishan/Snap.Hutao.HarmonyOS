@@ -34,6 +34,14 @@ function make() {
       Id INTEGER,ItemId INTEGER,Time TEXT,ScheduleId INTEGER,IsUp INTEGER);
     CREATE TABLE achievement_archives(InnerId TEXT PRIMARY KEY,Name TEXT NOT NULL,IsSelected INTEGER DEFAULT 0);
     CREATE TABLE achievements(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,Id INTEGER,Current INTEGER,Status INTEGER,Time TEXT);
+    CREATE TABLE cultivate_projects(InnerId TEXT PRIMARY KEY,Name TEXT,ServerTimeZoneOffset TEXT,IsSelected INTEGER DEFAULT 0);
+    CREATE TABLE cultivate_entries(InnerId TEXT PRIMARY KEY,ProjectId TEXT,Type INTEGER,Id INTEGER);
+    CREATE TABLE cultivate_entry_level_informations(InnerId TEXT PRIMARY KEY,EntryId TEXT,AvatarLevelFrom INTEGER,
+      AvatarLevelTo INTEGER, AvatarIsPromoting INTEGER, SkillALevelFrom INTEGER,SkillALevelTo INTEGER,
+      SkillELevelFrom INTEGER,SkillELevelTo INTEGER,SkillQLevelFrom INTEGER,SkillQLevelTo INTEGER,
+      WeaponLevelFrom INTEGER,WeaponLevelTo INTEGER,WeaponIsPromoting INTEGER);
+    CREATE TABLE cultivate_items(InnerId TEXT PRIMARY KEY,EntryId TEXT,ItemId INTEGER,Count INTEGER,IsFinished INTEGER);
+    CREATE TABLE inventory_items(InnerId TEXT PRIMARY KEY,ProjectId TEXT,ItemId INTEGER,Count INTEGER);
     CREATE TABLE users(DoNotRead TEXT);
     INSERT INTO users VALUES ('unrelated private fixture');
   `);
@@ -41,9 +49,59 @@ function make() {
   for (const id of ids) migration.run(id, '11.0.0');
   h.db.exec(`
     CREATE TABLE achievement_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,is_selected INTEGER,created_at INTEGER);
+    CREATE TABLE cultivate_projects(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,server_timezone_offset INTEGER,
+      created_at INTEGER,CHECK(server_timezone_offset IN (8,1,-5)));
+    CREATE TABLE cultivate_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER,avatar_id INTEGER,
+      name TEXT,icon TEXT,level INTEGER,target_level INTEGER,created_at INTEGER,input_json TEXT);
+    CREATE TABLE cultivate_items(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER,item_id INTEGER,
+      name TEXT,icon TEXT,count INTEGER,finished INTEGER);
+    CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
     CREATE TABLE achievement_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,ach_id INTEGER,
       current INTEGER,status INTEGER,timestamp INTEGER);`);
+  const metadata=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8'));
   const sdk = {
+    'service/CharacterService': {},
+    'service/BackpackService': {BackpackService: {cultivationMaterialMetadata:async()=>{
+      const names=new Map();
+      const rows=JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));
+      for(const row of rows)if(row.kind==='material')for(const id of row.ids)names.set(id,{n:row.name,i:row.icon});
+      return names;
+    }}},
+    'service/CalculateService': {},
+    'service/OfflineCultivationService': {},
+    'service/WikiMetaService': {WikiMetaService: {
+      getAvatars: async()=>metadata('avatar_meta.json'),
+      getWeapons: async()=>metadata('weapon_meta.json'),
+      getMaterials: async()=>new Map(Object.entries(metadata('material_meta.json')).map(([id,v])=>[Number(id),v])),
+    }},
+    'data/db/RelationalStoreHelper': {RelationalStoreHelper:{getStore:()=>({
+      async createTransaction(options) {
+        assert.equal(options.transactionType,1);h.db.exec('BEGIN IMMEDIATE');h.state.begins++;
+        let closed=false;
+        const insert=(table,values)=>{
+          assert.ok(!closed);
+          return Number(h.db.prepare('INSERT INTO '+table+' ('+Object.keys(values).join(',')+') VALUES ('+
+            Object.keys(values).map(()=>'?').join(',')+')').run(...Object.values(values)).lastInsertRowid);
+        };
+        return {
+          async query(pred,columns) {
+            const records=h.db.prepare('SELECT '+columns.join(',')+' FROM '+pred.table).all();
+            let index=-1;state.sets++;
+            return { getColumnIndex:n=>n,getString:n=>records[index][n],goToNextRow:()=>++index<records.length,
+              close(){state.setsClosed++;} };
+          },
+          async insert(table,values){return insert(table,values);},
+          async batchInsert(table,rows){
+            const batch=++h.state.batches;
+            for(const row of rows) insert(table,row);
+            if(h.state.failBatch===batch)throw Error('injected batch failure');
+            return h.state.shortBatch===batch ? rows.length-1 : rows.length;
+          },
+          async commit(){assert.ok(!closed);closed=true;h.db.exec('COMMIT');h.state.commits++;},
+          async rollback(){assert.ok(!closed);closed=true;h.db.exec('ROLLBACK');h.state.rollbacks++;},
+        };
+      },
+    })}},
     '@kit.CoreFileKit': {
       fileUri: { FileUri: class { constructor(value) { this.path = decodeURIComponent(new URL(value).pathname); } } },
       fileIo: {
@@ -59,7 +117,8 @@ function make() {
         close: async file => { assert.ok(!file.closed); file.closed = true; state.closed++; }
       },
     },
-    '@kit.ArkData': {relationalStore: {SecurityLevel: {S3: 3}, getRdbStore: async (context, config) => {
+    '@kit.ArkData': {relationalStore: {SecurityLevel: {S3: 3}, TransactionType:{IMMEDIATE:1},
+      RdbPredicates:class{constructor(table){this.table=table;}},getRdbStore: async (context, config) => {
       assert.equal(context, state);
       assert.deepEqual({...config}, {name:'Userdata.db', rootDir:'/storage/Users/currentUser/Download',
         isReadOnly:true, encrypt:false, allowRebuild:false, securityLevel:3});
@@ -100,7 +159,7 @@ function make() {
   function load(name) {
     if (sdk[name]) return sdk[name];
     if (cache.has(name)) return cache.get(name);
-    if (!name.includes('Windows')) return h.load(name);
+    if (!name.includes('Windows') && name!=='service/CultivationService') return h.load(name);
     if (!outputs.has(name)) {
       const out = ts.transpileModule(read(name), {reportDiagnostics:true,compilerOptions:{
         module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});

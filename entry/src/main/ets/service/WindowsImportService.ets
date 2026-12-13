@@ -2,10 +2,12 @@ import { RegionUtil } from '../common/Constants';
 import { AchievementRepo } from '../data/repo/AchievementRepo';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { WindowsArchiveRepo } from '../data/repo/WindowsArchiveRepo';
+import { WindowsProjectRepo } from '../data/repo/WindowsProjectRepo';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
 import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
   WindowsImportIssue, WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
 import { WindowsArchiveDecoder } from './WindowsArchiveDecoder';
+import { WindowsProjectService } from './WindowsProjectService';
 
 export class WindowsImportService {
   static catalog(uri: string, current: () => boolean): Promise<WindowsCatalog> {
@@ -13,6 +15,13 @@ export class WindowsImportService {
   }
 
   static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
+    if (archive.kind === WindowsArchiveKind.Cultivation) {
+      const preview: WindowsPreview = new WindowsPreview(archive);
+      preview.project = await WindowsArchiveRepo.project(uri, stamp, archive, current);
+      await WindowsProjectService.prepare(preview.project, current);
+      preview.completed = preview.project.finished;
+      return preview;
+    }
     const decoder: WindowsArchiveDecoder = new WindowsArchiveDecoder(archive);
     await decoder.initialize();
     if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
@@ -37,13 +46,17 @@ export class WindowsImportService {
         preview.achievements.length > 0 && preview.achievements.length === archive.count) {
         result.title = await AchievementRepo.createWithRecords(archive.title, preview.achievements);
         result.inserted = preview.achievements.length;
+      } else if (archive.kind === WindowsArchiveKind.Cultivation && preview.project !== undefined) {
+        result.title = await WindowsProjectRepo.insert(archive, preview.project);
+        result.inserted = archive.count + archive.extra + archive.materials;
       } else { throw new WindowsImportError(WindowsImportIssue.Data); }
     } catch (error) {
       if (error instanceof WindowsImportError) { throw error; }
       throw new WindowsImportError(error instanceof GachaRecordConflict ? WindowsImportIssue.Conflict : WindowsImportIssue.Write);
     }
     if (result.inserted > 0) {
-      const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' : 'achievementDataVersion';
+      const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' :
+        archive.kind === WindowsArchiveKind.Cultivation ? 'cultivationDataVersion' : 'achievementDataVersion';
       AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
     }
     return result;

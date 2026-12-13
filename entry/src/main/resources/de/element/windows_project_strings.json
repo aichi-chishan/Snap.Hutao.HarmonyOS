@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "Ausbauziele · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "Materialeinträge · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "Ziele mit fehlenden Stufen · %d. Materialien bleiben erhalten. Ergänze die Stufen beim Bearbeiten."
+    },
+    {
+      "name": "win_stock",
+      "value": "Bestandsposten · %d"
+    }
+  ]
+}

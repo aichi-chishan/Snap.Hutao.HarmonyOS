@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "Build goals · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "Material entries · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "Goals with missing levels · %d. Materials are kept. Enter missing levels when editing."
+    },
+    {
+      "name": "win_stock",
+      "value": "Inventory entries · %d"
+    }
+  ]
+}

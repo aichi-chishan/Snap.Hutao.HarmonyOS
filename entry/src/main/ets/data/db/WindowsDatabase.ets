@@ -13,6 +13,11 @@ export class WindowsDatabase {
     if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
   }
 
+  static async pause(current: () => boolean): Promise<void> {
+    await new Promise<void>((resolve): void => { setTimeout((): void => resolve(), 0); });
+    WindowsDatabase.check(current);
+  }
+
   static async read(uri: string, expected: string, current: () => boolean,
     visit: (store: relationalStore.RdbStore, stamp: string, schema: number) => Promise<void>): Promise<void> {
     // Serialize use of the same read-only store across dismiss/reopen, including close().

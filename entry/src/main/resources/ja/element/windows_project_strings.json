@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "育成目標 · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "素材の項目 · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "レベル情報が不完全な目標は %d 件です。素材は保持されます。編集時にレベルを入力してください。"
+    },
+    {
+      "name": "win_stock",
+      "value": "所持品の項目 · %d"
+    }
+  ]
+}

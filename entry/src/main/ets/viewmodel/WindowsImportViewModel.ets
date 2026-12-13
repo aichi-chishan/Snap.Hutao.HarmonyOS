@@ -9,6 +9,7 @@ export class WindowsImportViewModel {
   selected: WindowsArchive | undefined = undefined;
   completed: number = 0;
   duplicates: number = 0;
+  incomplete: number = 0;
   result: WindowsImportResult | undefined = undefined;
   issue: WindowsImportIssue = WindowsImportIssue.None;
   busy: boolean = false;
@@ -46,6 +47,7 @@ export class WindowsImportViewModel {
     this.preview = undefined;
     this.completed = 0;
     this.duplicates = 0;
+    this.incomplete = 0;
     this.issue = WindowsImportIssue.None;
   }
 
@@ -94,6 +96,7 @@ export class WindowsImportViewModel {
       this.preview = prepared;
       this.completed = prepared.completed;
       this.duplicates = prepared.duplicates;
+      this.incomplete = prepared.project?.incomplete ?? 0;
       this.selected = archive;
     } catch (error) {
       if (this.current(sequence)) {

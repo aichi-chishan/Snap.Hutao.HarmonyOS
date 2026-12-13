@@ -1,7 +1,8 @@
 import { AchievementRecord } from './AchievementData';
 import { GachaItem } from './GachaItem';
+import { WindowsProject } from './WindowsProject';
 
-export enum WindowsArchiveKind { Wishes, Achievements }
+export enum WindowsArchiveKind { Wishes, Achievements, Cultivation }
 
 export enum WindowsImportIssue {
   None, File, Schema, Changed, Data, TooLarge, Metadata, Conflict, Write, Cancelled, Empty
@@ -22,11 +23,14 @@ export class WindowsArchive {
   title: string = '';
   count: number = 0;
   extra: number = 0;
+  timezone: number = 8;
+  materials: number = 0;
 
   key(): string { return this.kind.toString() + ':' + this.id; }
 
   matches(other: WindowsArchive): boolean {
-    return this.key() === other.key() && this.title === other.title && this.count === other.count && this.extra === other.extra;
+    return this.key() === other.key() && this.title === other.title && this.count === other.count &&
+      this.extra === other.extra && this.timezone === other.timezone && this.materials === other.materials;
   }
 }
 
@@ -40,6 +44,7 @@ export class WindowsPreview {
   archive: WindowsArchive;
   wishes: GachaItem[] = [];
   achievements: AchievementRecord[] = [];
+  project: WindowsProject | undefined = undefined;
   completed: number = 0;
   duplicates: number = 0;
 
@@ -50,6 +55,26 @@ export class WindowsImportResult {
   title: string = '';
   inserted: number = 0;
   skipped: number = 0;
+}
+
+export class WindowsField {
+  static number(value: string, min: number = 0, max: number = 4294967295): number {
+    if (!/^(?:0|-?[1-9]\d{0,15})$/.test(value)) { throw new WindowsImportError(WindowsImportIssue.Data); }
+    const parsed: number = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) { throw new WindowsImportError(WindowsImportIssue.Data); }
+    return parsed;
+  }
+
+  static guid(value: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  }
+
+  static timezone(value: string): number {
+    if (value === '08:00:00') { return 8; }
+    if (value === '01:00:00') { return 1; }
+    if (value === '-05:00:00') { return -5; }
+    throw new WindowsImportError(WindowsImportIssue.Data);
+  }
 }
 
 /** The reader passes exact decimal strings. No cursor crosses a JS number boundary. */

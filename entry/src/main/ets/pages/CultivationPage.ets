@@ -571,7 +571,7 @@ export struct CultivationPage {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-          Text(`Lv.${entry.level} → Lv.${entry.targetLevel} · 已备齐 ${entry.finishedCount()}/${entry.items.length}`)
+          Text(`Lv.${entry.level || '—'} → Lv.${entry.targetLevel || '—'} · 已备齐 ${entry.finishedCount()}/${entry.items.length}`)
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
         }

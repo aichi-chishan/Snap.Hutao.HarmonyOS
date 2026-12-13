@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "win_goals",
+      "value": "養成目標 · %d"
+    },
+    {
+      "name": "win_materials",
+      "value": "材料項目 · %d"
+    },
+    {
+      "name": "win_partial_goals",
+      "value": "有 %d 項目標缺少完整等級資料。保留材料，編輯時需補填等級。"
+    },
+    {
+      "name": "win_stock",
+      "value": "庫存項目 · %d"
+    }
+  ]
+}

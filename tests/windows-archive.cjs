@@ -123,6 +123,91 @@ test('achievement import preserves progress, status, epoch and the year-1 sentin
   assert.deepEqual([...w.observed.keys()],['achievementDataVersion']);h.close();
 });
 
+function projectFixture(h) {
+  const db=h.source;
+  db.prepare('INSERT INTO cultivate_projects VALUES (?,?,?,?)').run(guid(300),'本地养成','-05:00:00',1);
+  db.prepare('INSERT INTO cultivate_projects VALUES (?,?,?,?)').run(guid(301),'仅库存','01:00:00',0);
+  const entry=db.prepare('INSERT INTO cultivate_entries VALUES (?,?,?,?)');
+  entry.run(guid(310),guid(300),1,10000003);
+  entry.run(guid(311),guid(300),2,11501);
+  entry.run(guid(312),guid(300),2,11502);
+  const level=db.prepare('INSERT INTO cultivate_entry_level_informations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  level.run(guid(320),guid(310),40,80,1,2,4,3,7,6,9,0,0,0);
+  level.run(guid(321),guid(311),0,0,0,0,0,0,0,0,0,80,80,1);
+  const material=db.prepare('INSERT INTO cultivate_items VALUES (?,?,?,?,?)');
+  material.run(guid(330),guid(310),104003,126,1);
+  material.run(guid(331),guid(310),202,80000,0);
+  material.run(guid(332),guid(311),202,500,1);
+  material.run(guid(333),guid(312),987654,2,0);
+  const stock=db.prepare('INSERT INTO inventory_items VALUES (?,?,?,?)');
+  stock.run(guid(340),guid(300),104003,0);
+  stock.run(guid(341),guid(300),202,4294967295);
+  stock.run(guid(342),guid(301),202,42);
+}
+
+test('cultivation imports selected project, editable A/E/Q, ascension-only weapon, legacy rows, checked materials and inventory',async()=>{
+  const h=make(),{model:m,I,w}=h;
+  const repo=h.load('data/repo/CultivationRepo').CultivationRepo;
+  const inventory=h.load('data/repo/InventoryRepo').InventoryRepo;
+  const draft=h.load('model/CultivationDraft').CultivationDraft;
+  h.db.exec("INSERT INTO cultivate_projects VALUES (7,'本地养成',8,100)");
+  projectFixture(h);await h.choose();
+  assert.equal(m.issue,I.None);assert.equal(m.archives.length,2);
+  const [project,stock]=m.archives;
+  assert.equal(project.kind,h.K.Cultivation);assert.equal(project.timezone,-5);assert.equal(stock.timezone,1);
+  assert.equal(project.count,3);assert.equal(project.extra,2);assert.equal(project.materials,4);
+  await select(h,300);assert.equal(m.issue,I.None);assert.equal(m.completed,2);assert.equal(m.incomplete,1);
+  assert.equal(h.state.begins,0);h.resources();
+  await Promise.all([m.confirm(),m.confirm()]);
+  assert.equal(m.issue,I.None);assert.equal(m.result.title,'本地养成 (2)');assert.equal(m.result.inserted,9);
+  assert.equal(h.state.commits,1);assert.deepEqual([...w.observed.keys()],['cultivationDataVersion']);
+  const projects=await repo.getProjects();assert.equal(projects.length,2);assert.equal(projects[1].serverTimeZoneOffset,-5);
+  const entries=await repo.getEntries(projects[1].id);assert.equal(entries.length,3);
+  const role=entries.find(e=>e.avatarId===10000003);
+  assert.equal(role.name,'琴');assert.equal(role.finishedCount(),1);
+  assert.deepEqual(Array.from(role.items,x=>[x.itemId,x.name,x.count,x.finished]),[
+    [104003,'大英雄的经验',126,true],[202,'摩拉',80000,false]]);
+  const avatar=draft.decode(role.inputJson);
+  assert.equal(avatar.current,40);assert.equal(avatar.target,80);assert.equal(avatar.promote,1);assert.equal(avatar.targetPromote,6);
+  assert.equal(avatar.sourceUid,'');assert.deepEqual(Array.from(avatar.skills,s=>[s.groupId,s.current,s.target]),[
+    [331,2,4],[332,3,7],[339,6,9]]);
+  const weapon=draft.decode(entries.find(e=>e.avatarId===11501).inputJson);
+  assert.equal(weapon.kind,'weapon');assert.equal(weapon.current,80);assert.equal(weapon.target,80);
+  assert.equal(weapon.promote,5);assert.equal(weapon.targetPromote,6);
+  const legacy=entries.find(e=>e.avatarId===11502);assert.equal(legacy.inputJson,'');assert.equal(legacy.level,0);
+  assert.equal(legacy.items[0].name,'ID 987654');
+  const counts=await inventory.getInventory(projects[1].id);
+  assert.equal(counts.get(104003),0);assert.equal(counts.get(202),4294967295);assert.equal(counts.size,2);
+  assert.equal((await inventory.getInventory(7)).size,0);assert.equal((await repo.getEntries(7)).length,0);
+  await select(h,301);await m.confirm();assert.equal(m.result.inserted,1);
+  const third=(await repo.getProjects())[2];assert.equal(third.serverTimeZoneOffset,1);
+  assert.equal((await inventory.getInventory(third.id)).get(202),42);h.close();
+});
+
+test('invalid or conflicting project data is rejected, and an inventory short write rolls back entries and materials',async()=>{
+  const h=make(),{model:m,I,source}=h;
+  projectFixture(h);await h.choose();
+  for(const [sql,issue] of [
+    ['UPDATE cultivate_entry_level_informations SET SkillALevelTo=11',I.Data],
+    ['UPDATE cultivate_entry_level_informations SET AvatarLevelFrom=39 WHERE AvatarLevelFrom=40',I.Data],
+    ['UPDATE cultivate_entries SET Type=3',I.Data],
+    ['UPDATE cultivate_items SET IsFinished=-1',I.Data],
+    ['UPDATE inventory_items SET Count=4294967296',I.Data],
+    ['UPDATE inventory_items SET ItemId=202',I.Conflict],
+    ["UPDATE cultivate_projects SET ServerTimeZoneOffset='08:00:00'",I.Changed]
+  ]){
+    source.exec('BEGIN;'+sql);await select(h,300);assert.equal(m.issue,issue,sql);
+    assert.equal(m.selected,undefined);assert.equal(h.state.begins,0);
+    source.exec('ROLLBACK');await h.choose();
+  }
+  await select(h,300);h.state.shortBatch=2;await m.confirm();assert.equal(m.issue,I.Write);
+  assert.equal(h.state.rollbacks,1);assert.equal(h.w.observed.size,0);
+  for(const table of ['cultivate_projects','cultivate_entries','cultivate_items','cultivate_inventory']){
+    assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM '+table).get().n,0,table);
+  }
+  await m.confirm();assert.equal(m.result.inserted,9);assert.equal(h.state.commits,1);h.close();
+});
+
 test('failed multi-batch copies leave no empty achievement archive and a retry can commit',async()=>{
   const h=make(),{model:m,I}=h;h.seed();
   const put=h.source.prepare('INSERT INTO achievements VALUES(?,?,?,?,?,?)');

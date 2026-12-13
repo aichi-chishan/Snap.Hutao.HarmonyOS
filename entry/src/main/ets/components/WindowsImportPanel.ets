@@ -13,6 +13,11 @@ function WindowsArchiveCounts(archive: WindowsArchive) {
     if (archive.kind === WindowsArchiveKind.Wishes) {
       Text($r('app.string.win_wishes', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
       Text($r('app.string.win_beyond', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if (archive.kind === WindowsArchiveKind.Cultivation) {
+      Text($r('app.string.win_goals', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_materials', archive.materials)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_stock', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text(`UTC${archive.timezone >= 0 ? '+' : ''}${archive.timezone}`).fontSize(13).fontColor($r('app.color.text_secondary'))
     } else {
       Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     }
@@ -143,6 +148,9 @@ export struct WindowsImportPanel {
           Text($r('app.string.win_merge')).fontSize(14).fontColor($r('app.color.text_primary'))
         } else {
           Text($r('app.string.win_completed', this.vm.completed)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          if (this.vm.incomplete > 0) {
+            Text($r('app.string.win_partial_goals', this.vm.incomplete)).fontSize(14).fontColor($r('app.color.text_primary'))
+          }
           Text($r('app.string.win_copy')).fontSize(14).fontColor($r('app.color.text_primary'))
         }
         Row({ space: 10 }) {
@@ -202,7 +210,8 @@ export struct WindowsImportPanel {
               archive: archive, onChoose: (key: string): void => { this.sync(this.vm.prepare(key)); }
             }).reuseId(archive.kind.toString())
           }
-        }, (archive: WindowsArchive): string => `${archive.key()}:${archive.title}:${archive.count}:${archive.extra}`)
+        }, (archive: WindowsArchive): string =>
+          `${archive.key()}:${archive.title}:${archive.count}:${archive.extra}:${archive.timezone}:${archive.materials}`)
       }
     }.width('100%').height('100%').cachedCount(4)
   }
