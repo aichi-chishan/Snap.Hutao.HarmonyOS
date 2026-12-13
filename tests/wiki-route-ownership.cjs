@@ -320,11 +320,14 @@ function harness(kind) {
   });
   for(const kind of ['Avatar','Weapon','Monster']) {
     await test(kind+': find waits for the input, ignores sheets and releases pending focus on detach',async()=>{
-      const {page,source,timers,ids}=harness(kind),focus=[];
+      const {page,state,source,timers,ids}=harness(kind),focus=[];
       page.getUIContext=()=>({getFocusController:()=>({requestFocus:key=>focus.push(key)})});
       const evt=(code,ctrl=false)=>({type:0,keyCode:code,metaKey:0,getModifierKeyState:keys=>ctrl&&keys[0]==='Ctrl',
         stopPropagation(){this.stopped=true;}});
-      page.aboutToAppear();await flush();assert.equal(page.showDetail,true);
+      page.aboutToAppear();await flush();
+      // Monster has no wish-history route parameter and starts on its list.
+      if(kind==='Monster'){assert.equal(page.showDetail,false);page.select(state.items[1]);}
+      assert.equal(page.showDetail,true);
       const find=evt(2022,true);page.onWikiKey(find);
       assert.equal(find.stopped,true);assert.equal(page.showDetail,false);assert.equal(focus.length,0);
       const obsolete=[...timers.values()][0];page.onWikiKey(evt(2022,true));obsolete();
