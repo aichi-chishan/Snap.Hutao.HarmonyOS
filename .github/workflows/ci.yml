@@ -75,6 +75,12 @@ jobs:
         run: node tests/dynamic-delete-gate.cjs && node tests/lint-report-gate.cjs
       - name: Prepare unsigned CI build profile
         run: test -f build-profile.json5 || cp ci/build-profile.ci.json5 build-profile.json5
+      - name: Identify the source revision of this HAP
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e entry/src/main/resources/rawfile/build-revision.txt
+          git rev-parse HEAD > entry/src/main/resources/rawfile/build-revision.txt
       - name: Install project dependencies
         run: ohpm install --all --cache "$OHPM_CACHE"
       - name: Native lint with fresh fail-closed evidence
@@ -114,7 +120,7 @@ jobs:
           hvigorw clean --no-daemon 2>&1 | tee "$RUNNER_TEMP/native-build/clean.log"
           hvigorw assembleHap --mode module -p module=entry@default -p product=default --no-daemon 2>&1 | tee "$RUNNER_TEMP/native-build/build.log"
           grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/native-build/build.log"
-          python3 ci/check-hap.py entry/build/default/outputs/default/entry-default-unsigned.hap > "$RUNNER_TEMP/native-build/hap.json"
+          python3 ci/check-hap.py entry/build/default/outputs/default/entry-default-unsigned.hap "$GITHUB_SHA" > "$RUNNER_TEMP/native-build/hap.json"
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4

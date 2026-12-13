@@ -121,18 +121,27 @@ assert.match(workflow, /hvigorw clean --no-daemon/); assert.match(workflow, /ci\
 const hapChecker = path.resolve(__dirname, '../ci/check-hap.py');
 const hapPath = path.join(temp, 'fixture.hap');
 const manifest = {app:{minAPIVersion:260000026,targetAPIVersion:260000026,apiReleaseType:'Release'},module:{deviceTypes:['phone','tablet','2in1']}};
-function makeHap(value) {
-  const generated=spawnSync('python3',['-c',"import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('module.json',sys.argv[2]); z.close()",hapPath,JSON.stringify(value)]);
+function makeHap(value,revision='') {
+  const generated=spawnSync('python3',['-c',"import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('module.json',sys.argv[2]); sys.argv[3] and z.writestr('resources/rawfile/build-revision.txt',sys.argv[3]); z.close()",hapPath,JSON.stringify(value),revision]);
   assert.equal(generated.status,0);
 }
 if (!hasPython3) {
   console.log('SKIP HAP checker cases: no python3 on this host (CI runs them on Linux)');
 } else {
-  const checkHap=()=>spawnSync('python3',[hapChecker,hapPath]);
+  const checkHap=(...args)=>spawnSync('python3',[hapChecker,hapPath,...args]);
   assert.notEqual(checkHap().status,0,'Missing HAP fails');
   fs.writeFileSync(hapPath,'');assert.notEqual(checkHap().status,0,'Empty HAP fails');
   fs.writeFileSync(hapPath,'not a zip');assert.notEqual(checkHap().status,0,'Corrupt HAP fails');
   makeHap(manifest);assert.equal(checkHap().status,0);
+  const revision='a'.repeat(40);
+  assert.notEqual(checkHap(revision).status,0,'Missing source revision fails a CI build');
+  makeHap(manifest,revision+'\n');
+  const checked=checkHap(revision);
+  assert.equal(checked.status,0);assert.equal(JSON.parse(checked.stdout).sourceRevision,revision);
+  assert.notEqual(checkHap('b'.repeat(40)).status,0,'A stale HAP from a different checkout fails');
+  makeHap(manifest,'bad\n');assert.notEqual(checkHap('bad').status,0,'Malformed revision rejected even if it matches');
+  assert.match(workflow,/git rev-parse HEAD > entry\/src\/main\/resources\/rawfile\/build-revision\.txt/);
+  assert.match(workflow,/ci\/check-hap\.py .+\.hap "\$GITHUB_SHA"/);
   makeHap({...manifest,app:{...manifest.app,minAPIVersion:60101024}});assert.notEqual(checkHap().status,0,'Lowered minimum API fails');
   makeHap({...manifest,module:{deviceTypes:['phone']}});assert.notEqual(checkHap().status,0,'Dropped devices fail');
 }
