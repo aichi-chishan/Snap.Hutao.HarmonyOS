@@ -61,6 +61,7 @@ class SplashArtFrame {
  * costumeFrontIcon 非空（皮肤 FrontIcon，UI_AvatarIcon_XxxCostumeYyy）时改取
  * Costume/UI_Costume_X 皮肤立绘（同一套缓存→rawfile→CDN 三级解析）。
  */
+@Reusable
 @Component
 export struct SplashArtView {
   @Prop @Watch('onIconChanged') icon: string = '';
@@ -75,7 +76,18 @@ export struct SplashArtView {
     this.resolve();
   }
 
-  aboutToDisappear(): void { this.active = false; this.resolveToken++; }
+  aboutToDisappear(): void { this.detach(); }
+  aboutToRecycle(): void { this.detach(); }
+
+  private detach(): void { this.active = false; this.resolveToken++; }
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.detach();
+    this.icon = params['icon'] as string;
+    this.costumeFrontIcon = (params['costumeFrontIcon'] as string) ?? '';
+    this.active = true;
+    this.resolve();
+  }
 
   private current(token: number): boolean { return this.active && token === this.resolveToken; }
 
@@ -220,6 +232,8 @@ export struct WikiAvatarPage {
   private nameCardRequest: number = 0;
   /** 当前角色在列表中的位置（立绘 Swiper 翻页联动） */
   @State curIdx: number = 0;
+  @State private splashRevision: number = 0;
+  @State private splashCount: number = 0;
   /** 当前角色的服装选择（0=默认款；对齐 Windows CostumesView 翻页，切换角色时复位） */
   @State costumeIdx: number = 0;
   /** 基础属性计算请求序号（拖动滑条连发时丢弃过期异步结果） */
@@ -306,9 +320,12 @@ export struct WikiAvatarPage {
       this.materials = materials;
       const filtered: WikiAvatarMeta[] = this.filtered();
       const previousId: number = this.selectedId;
+      const costumeId: number | undefined = this.current?.costumes?.[this.costumeIdx]?.id;
       if (restoreSelection) {
         this.current = this.avatars.find((item: WikiAvatarMeta): boolean => item.id === previousId);
         this.showDetail = this.showDetail && this.current !== undefined;
+        this.costumeIdx = Math.max(0, this.current?.costumes?.findIndex((item: AvatarCostumeMeta): boolean =>
+          item.id === costumeId) ?? 0);
       } else {
         // A requested unknown/invalid ID must not silently display the first unrelated item.
         this.current = requested
@@ -323,9 +340,8 @@ export struct WikiAvatarPage {
       this.listSource.notifyDataReload(filtered);
       const selected: WikiAvatarMeta | undefined = this.current;
       // A search term can be language-specific; keep its selected artwork visible after a locale switch.
-      this.splashSource.notifyDataReload(selected !== undefined && !filtered.some((item: WikiAvatarMeta): boolean =>
+      this.setSplashItems(selected !== undefined && !filtered.some((item: WikiAvatarMeta): boolean =>
         item.id === selected.id) ? [selected] : filtered);
-      this.syncCurIdx();
       if (selected !== undefined) {
         if (restoreSelection && selected.id === previousId) {
           this.calcAvatarBase();
@@ -345,7 +361,7 @@ export struct WikiAvatarPage {
       this.visibleCount = 0;
       this.routeMessage = '无法读取本地角色资料';
       this.listSource.notifyDataReload([]);
-      this.splashSource.notifyDataReload([]);
+      this.setSplashItems([]);
     } finally {
       if (this.ownsLoad(sequence)) { this.loading = false; }
     }
@@ -354,11 +370,15 @@ export struct WikiAvatarPage {
   /** 点击列表行：显式赋值页面 @State（弃方法派生，确保详情刷新） */
   select(a: WikiAvatarMeta): void {
     if (!this.active) { return; }
+    this.openDetail(a);
+    this.syncCurIdx();
+  }
+
+  private openDetail(avatar: WikiAvatarMeta): void {
     this.showFilters = false;
     this.routeMessage = '';
     this.showDetail = true;
-    this.setCurrent(a);
-    this.syncCurIdx();
+    this.setCurrent(avatar);
   }
 
   private setCurrent(avatar: WikiAvatarMeta | undefined): void {
@@ -372,8 +392,32 @@ export struct WikiAvatarPage {
     else { this.onAvatarSelected(); }
   }
 
+  // Do not send a reload to the old Swiper. Its delayed indices describe its original list.
+  private setSplashItems(items: WikiAvatarMeta[]): void {
+    this.splashSource = new SimpleDataSource<WikiAvatarMeta>(items);
+    this.splashCount = items.length;
+    this.syncCurIdx();
+  }
+
+  private finishSwipe(revision: number, index: number): void {
+    if (!this.active || revision !== this.splashRevision || (!this.isWide && !this.showDetail)
+      || !Number.isInteger(index) || index < 0 || index >= this.splashCount || index === this.curIdx) { return; }
+    const target: WikiAvatarMeta = this.splashSource.getData(index);
+    if (target === undefined || target.id === this.selectedId) { return; }
+    // A native swipe already knows the position. Keep its pager and cached neighbours mounted.
+    this.curIdx = index;
+    this.openDetail(target);
+  }
+
+  private chooseCostume(index: number, costumeId: number): void {
+    if (!this.active || index === this.costumeIdx || this.current?.costumes[index]?.id !== costumeId) { return; }
+    this.splashRevision++;
+    this.costumeIdx = index;
+  }
+
   /** 同步当前角色在列表中的下标（立绘 Swiper 用） */
   private syncCurIdx(): void {
+    this.splashRevision++;
     // 循环内只读局部快照，状态只写一次（lint: 避免循环里反复读写状态变量）
     const avatars: WikiAvatarMeta[] = this.splashSource.getItems();
     const selectedId: number = this.selectedId;
@@ -534,11 +578,10 @@ export struct WikiAvatarPage {
     const filtered: WikiAvatarMeta[] = this.filtered();
     this.visibleCount = filtered.length;
     this.listSource.notifyDataReload(filtered);
-    this.splashSource.notifyDataReload(filtered);
     if (!filtered.some((avatar: WikiAvatarMeta): boolean => avatar.id === this.selectedId)) {
       this.setCurrent(filtered[0]);
     }
-    this.syncCurIdx();
+    this.setSplashItems(filtered);
   }
 
   private updateWidth(width: number): void {
@@ -552,6 +595,7 @@ export struct WikiAvatarPage {
     if (this.showFilters) { this.showFilters = false; return true; }
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
+    this.splashRevision++;
     return true;
   }
 
@@ -894,17 +938,9 @@ export struct WikiAvatarPage {
         List() {
           LazyForEach(this.suggestionSource, (token: WikiAvatarToken) => {
             ListItem() {
-              Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-                Row({ space: 8 }) {
-                  if (token.kind === WikiAvatarTokenKind.Avatar) {
-                    MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.avatarOf(Number(token.value))?.sideIcon ?? '', iconSize: 30 })
-                  }
-                  Text(token.label).fontSize(13).fontColor($r('app.color.text_primary'))
-                    .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-                }.width('100%')
-              }.width('100%').height(44).padding({ left: 10, right: 10 })
-                .hoverEffect(HoverEffect.Highlight).accessibilityText(token.label)
-                .onClick((): void => { this.addFilter(token); })
+              WikiCatalogRow({ label: token.label, category: 'AvatarIcon', iconSize: 30, compact: true, selected: false,
+                icon: token.kind === WikiAvatarTokenKind.Avatar ? WikiMetaService.avatarOf(Number(token.value))?.sideIcon ?? '' : '',
+                onChoose: (): void => { this.addFilter(token); } }).reuseId('WikiAvatarSuggestion')
             }
           }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}`)
         }.width('100%').height(Math.min(4, this.suggestionCount) * 44).cachedCount(1).scrollBar(BarState.Auto)
@@ -1034,11 +1070,13 @@ export struct WikiAvatarPage {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-          Text('左右滑动查看其他角色')
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
+          if (this.splashCount > 1 && this.costumeFrontIconOf().length === 0) {
+            Text('左右滑动查看其他角色')
+              .fontSize(10)
+              .fontColor($r('app.color.text_secondary'))
+          }
           Blank()
-          Text(`${this.curIdx + 1}/${Math.max(1, this.splashSource.totalCount())}`)
+          Text(`${this.curIdx + 1}/${Math.max(1, this.splashCount)}`)
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
         }
@@ -1056,7 +1094,7 @@ export struct WikiAvatarPage {
                 .backgroundColor(this.costumeIdx === idx ? $r('app.color.app_primary_bg') : Color.Transparent)
                 .hoverEffect(HoverEffect.Highlight)
                 .accessibilityText(`切换到${this.costumeChipLabel(c)}`)
-                .onClick(() => { this.costumeIdx = idx; })
+                .onClick(() => { this.chooseCostume(idx, c.id); })
             }, (c: AvatarCostumeMeta) => `${this.current?.id ?? 0}_${c.id}_${this.appliedLocaleVersion}`)
           }.width('100%')
         }
@@ -1065,6 +1103,7 @@ export struct WikiAvatarPage {
           // 皮肤立绘（Costume 类目，与默认立绘同容器比例）
           Column() {
             SplashArtView({ icon: this.current!.icon, costumeFrontIcon: this.costumeFrontIconOf() })
+              .reuseId('AvatarCostume')
           }
           .width('100%')
           .aspectRatio(2)
@@ -1077,34 +1116,27 @@ export struct WikiAvatarPage {
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
         } else {
-          Swiper() {
-            LazyForEach(this.splashSource, (a: WikiAvatarMeta) => {
-              Column() {
-                SplashArtView({ icon: a.icon })
-              }
-              .width('100%')
-              .height('100%')
-            }, (a: WikiAvatarMeta) => `sp_${a.id}`)
-          }
-          .index(this.curIdx)
-          .loop(false)
-          .indicator(false)
-          .duration(this.reduceMotion ? 0 : 240)
-          .curve(Motion.springSoft())
-          .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
-          .cachedCount(1)
-          .onChange((idx: number) => {
-            const target: WikiAvatarMeta | undefined = this.splashSource.getData(idx);
-            if (target !== undefined && target.id !== this.selectedId) {
-              this.select(target);
+          ForEach([this.splashRevision], (revision: number) => {
+            Swiper() {
+              LazyForEach(this.splashSource, (a: WikiAvatarMeta) => {
+                SplashArtView({ icon: a.icon }).reuseId('AvatarSplash')
+              }, (a: WikiAvatarMeta) => `sp_${a.id}_${a.icon}`)
             }
-          })
-          .width('100%')
-          // 2:1 比例（对齐 Windows ConstrainedBox AspectRatio 2048:1024）：完整立绘铺满不裁切
-          .aspectRatio(2)
-          .constraintSize({ minHeight: 170, maxHeight: 460 })
-          .borderRadius($r('app.float.card_radius'))
-          .clip(true)
+            .index(this.curIdx)
+            .loop(false)
+            .indicator(false)
+            .duration(this.reduceMotion ? 0 : 240)
+            .curve(Motion.springSoft())
+            .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
+            .cachedCount(1)
+            .onChange((idx: number): void => { this.finishSwipe(revision, idx); })
+            .width('100%')
+            // 2:1 比例（对齐 Windows ConstrainedBox AspectRatio 2048:1024）：完整立绘铺满不裁切
+            .aspectRatio(2)
+            .constraintSize({ minHeight: 170, maxHeight: 460 })
+            .borderRadius($r('app.float.card_radius'))
+            .clip(true)
+          }, (revision: number): string => String(revision))
         }
       }
       .width('100%')

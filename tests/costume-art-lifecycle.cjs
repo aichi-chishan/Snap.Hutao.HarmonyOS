@@ -9,7 +9,7 @@ const filename = path.resolve(__dirname, '../entry/src/main/ets/pages/WikiAvatar
 const original = fs.readFileSync(filename, 'utf8').replaceAll('\r\n', '\n');
 const splash = original.slice(0, original.indexOf('\n@Entry'));
 const methods = (splash.slice(0, splash.indexOf('  build() {')) + '}')
-  .replace('@Component\n', '').replace('export struct SplashArtView', 'export class SplashArtView');
+  .replace('@Reusable\n@Component\n', '').replace('export struct SplashArtView', 'export class SplashArtView');
 const compiled = ts.transpileModule(methods, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true },
   reportDiagnostics: true,
@@ -92,6 +92,21 @@ function harness() {
     h.art.onIconChanged(); await flush(); assert.equal(h.local.length, 0); assert.equal(sourceOf(h.art), '');
     h.art.aboutToAppear(); await flush(); assert.equal(sourceOf(h.art), uri(fullPath('Cached')));
     assert.equal(h.local.length, 0); assert.equal(h.remote.length, 0);
+  }
+  // A recycled costume must not tint or replace a default portrait, even after a late request succeeds.
+  {
+    const h = harness();h.art.icon = 'UI_AvatarIcon_One';h.art.costumeFrontIcon = 'UI_AvatarIcon_Skin';
+    h.art.aboutToAppear();await flush();assert.match(h.local[0].name,/Costume\/UI_Costume_Skin/);
+    h.art.aboutToRecycle();h.art.aboutToReuse({icon:'UI_AvatarIcon_Two'});await flush();
+    assert.equal(h.art.costumeFrontIcon,'');assert.equal(h.local.length,2);
+    h.local[1].resolve(raw());await flush();assert.equal(sourceOf(h.art),uri(fullPath('Two')));
+    h.local[0].resolve(raw());await flush();assert.equal(h.writes.length,1);
+    assert.equal(sourceOf(h.art),uri(fullPath('Two')));assert.equal(h.remote.length,0);
+    const previous=h.art.frames[0];h.art.aboutToRecycle();
+    h.art.aboutToReuse({icon:'UI_AvatarIcon_Three',costumeFrontIcon:'UI_AvatarIcon_NextSkin'});
+    assert.equal(sourceOf(h.art),'');h.art.onImageError(previous);await flush();
+    assert.equal(h.local.length,3);assert.match(h.local[2].name,/Costume\/UI_Costume_NextSkin/);
+    h.local[2].resolve(raw());await flush();assert.ok(sourceOf(h.art).includes('NextSkin'));
   }
   // First offline read creates absolute parent directories and publishes only after writing.
   {

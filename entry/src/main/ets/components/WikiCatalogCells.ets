@@ -58,6 +58,7 @@ export struct WikiCatalogRow {
   @Prop @Watch('changeIcon') icon: string = '';
   @Prop iconSize: number = 40;
   @Prop selected: boolean = false;
+  @Prop compact: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
@@ -73,6 +74,7 @@ export struct WikiCatalogRow {
     this.icon = params['icon'] as string;
     this.iconSize = params['iconSize'] as number;
     this.selected = params['selected'] === true;
+    this.compact = params['compact'] === true;
     this.onChoose = params['onChoose'] as () => void;
     this.source.attach(this.category, this.icon, this.iconSize, false, false);
   }
@@ -80,13 +82,15 @@ export struct WikiCatalogRow {
   build() {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Row({ space: 10 }) {
-        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
-        Text(this.label).fontSize(14).fontWeight(this.selected ? FontWeight.Medium : FontWeight.Normal)
-          .fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (!this.compact || this.icon.length > 0) {
+          InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
+        }
+        Text(this.label).fontSize(this.compact ? 13 : 14).fontWeight(this.selected ? FontWeight.Medium : FontWeight.Normal)
+          .fontColor($r('app.color.text_primary')).maxLines(this.compact ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
       }.width('100%')
     }
-    .constraintSize({ minHeight: 56 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
+    .constraintSize({ minHeight: this.compact ? 44 : 56 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
     .width('100%').borderRadius(8)
     .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)

@@ -49,7 +49,7 @@ function harness(kind) {
     }},
     '../common/UiSurface':{UiSurface:{dialogMaterial:()=>undefined},CardSurfaceModifier:class {},ControlMaterialModifier:class {}},
     '../data/prefs/PreferencesStore':{PreferencesStore:{getBool:(_key,fallback)=>fallback}},
-    '../components/SimpleDataSource':{SimpleDataSource:class {constructor(items){this.items=items;this.reloads=0;}getItems(){return this.items;}notifyDataReload(items){this.items=items;this.reloads++;}}},
+    '../components/SimpleDataSource':{SimpleDataSource:class {constructor(items){this.items=items;this.reloads=0;}getItems(){return this.items;}getData(index){return this.items[index];}notifyDataReload(items){this.items=items;this.reloads++;}}},
     '../service/BaseValueService':{AvatarGrowInfo:class {},BaseValueService:{avatarMaxLevel:()=>100,weaponMaxLevel:()=>90,
       weaponBaseValues:queueStat, avatarBaseValues:queueStat, monsterBaseValues:queueStat,
       fightPropName:prop=>({20:'暴击率',22:'暴击伤害'}[prop]||'')}},
@@ -310,6 +310,40 @@ function harness(kind) {
     page.select(state.items[1]);await page.openStrategy('hoyolab');
     assert.equal(links[2],'https://www.hoyolab.com/guidelist?game_id=2&guide_id=188');
     page.aboutToDisappear();await page.openStrategy('mys');assert.equal(links.length,3);
+  });
+  await test('Avatar: native swipes are constant-time and old pagers cannot change a new selection',async()=>{
+    const {page,state,ids,source}=harness('Avatar');
+    state.items[0].costumes=[{id:11,isDefault:true},{id:22,frontIcon:'costume'}];
+    page.aboutToAppear();await flush();
+    const first=page.splashRevision;
+    assert.equal(page.curIdx,1);assert.equal(page.splashCount,2);
+    const before=page.splashSource;
+    const scan=before.getItems;
+    before.getItems=()=>{throw Error('a swipe must not search the list again');};
+    for(const invalid of [-1,2,0.5,NaN,Infinity])page.finishSwipe(first,invalid);
+    assert.equal(page.selectedId,ids[1]);page.finishSwipe(first,0);
+    assert.equal(page.selectedId,ids[0]);assert.equal(page.curIdx,0);
+    assert.equal(page.splashRevision,first);assert.equal(page.splashSource,before);
+    before.getItems=scan;
+    page.select(state.items[1]);page.finishSwipe(first,0);
+    assert.equal(page.selectedId,ids[1]);assert.equal(page.curIdx,1);
+    const selected=page.splashRevision;
+    page.applyFilter();assert.notEqual(page.splashSource,before);
+    page.finishSwipe(selected,0);assert.equal(page.selectedId,ids[1]);
+    const filtered=page.splashRevision;page.finishSwipe(filtered,0);
+    page.chooseCostume(1,99);assert.equal(page.costumeIdx,0);
+    page.chooseCostume(1,22);page.finishSwipe(filtered,1);
+    assert.equal(page.selectedId,ids[0]);assert.equal(page.costumeIdx,1);
+    const previous=page.splashRevision;
+    state.items[0]={...state.items[0],costumes:[{id:11},{id:33},{id:22}]};
+    await page.load(true);assert.equal(page.costumeIdx,2);
+    page.finishSwipe(previous,1);assert.equal(page.selectedId,ids[0]);
+    page.chooseCostume(0,11);const mounted=page.splashRevision;
+    page.onBackPress();page.finishSwipe(mounted,1);assert.equal(page.showDetail,false);
+    page.select(state.items[0]);page.finishSwipe(mounted,1);assert.equal(page.selectedId,ids[0]);
+    page.aboutToDisappear();page.finishSwipe(page.splashRevision,1);assert.equal(page.selectedId,ids[0]);
+    assert.ok(source.includes('ForEach([this.splashRevision]'));
+    assert.ok(source.includes('this.finishSwipe(revision, idx)'));
   });
   await test('Avatar: Wiki excludes virtual travelers and sorts a copy by release date then source sort', async()=>{
     const {page,state}=harness('Avatar');const seed=state.items[0];
