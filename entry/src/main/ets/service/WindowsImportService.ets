@@ -14,6 +14,7 @@ import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
   WindowsImportIssue, WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
 import { WindowsArchiveDecoder } from './WindowsArchiveDecoder';
 import { WindowsProjectService } from './WindowsProjectService';
+import { WindowsScoreService } from './WindowsScoreService';
 
 export class WindowsImportService {
   static catalog(uri: string, current: () => boolean): Promise<WindowsCatalog> {
@@ -21,6 +22,12 @@ export class WindowsImportService {
   }
 
   static async prepare(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsPreview> {
+    if (archive.kind === WindowsArchiveKind.Scores) {
+      const preview: WindowsPreview = new WindowsPreview(archive);
+      preview.scores = await WindowsArchiveRepo.scores(uri, stamp, archive, current);
+      WindowsScoreService.plan(preview.scores);
+      return preview;
+    }
     if (archive.kind === WindowsArchiveKind.Characters) {
       const preview: WindowsPreview = new WindowsPreview(archive);
       preview.characters = await WindowsArchiveRepo.characters(uri, stamp, archive, current);
@@ -65,6 +72,7 @@ export class WindowsImportService {
     const archive: WindowsArchive = preview.archive;
     const result: WindowsImportResult = new WindowsImportResult();
     result.title = archive.title;
+    result.kind = archive.kind;
     try {
       if (archive.kind === WindowsArchiveKind.Wishes && RegionUtil.isCnUid(archive.title) &&
         preview.wishes.length > 0 && preview.wishes.length + preview.duplicates === archive.count + archive.extra) {
@@ -90,19 +98,26 @@ export class WindowsImportService {
         await CharacterArchiveRepo.create(archive.title, 'windows', preview.characters);
         result.inserted = preview.characters.length;
         result.skipped = preview.duplicates;
+      } else if (archive.kind === WindowsArchiveKind.Scores && preview.scores !== undefined) {
+        result.inserted = await WindowsScoreService.commit(preview.scores);
+        result.skipped = archive.count + archive.extra - result.inserted;
       } else { throw new WindowsImportError(WindowsImportIssue.Data); }
     } catch (error) {
       if (error instanceof WindowsImportError) { throw error; }
       throw new WindowsImportError(error instanceof GachaRecordConflict ? WindowsImportIssue.Conflict : WindowsImportIssue.Write);
     }
-    if (result.inserted > 0) {
-      const key: string = archive.kind === WindowsArchiveKind.Wishes ? 'gachaDataVersion' :
-        archive.kind === WindowsArchiveKind.Cultivation ? 'cultivationDataVersion' :
-          archive.kind === WindowsArchiveKind.Backpack ? 'backpackDataVersion' :
-            WindowsArchive.isChallenge(archive.kind) ? 'challengeDataVersion' :
-              archive.kind === WindowsArchiveKind.Characters ? 'characterArchiveVersion' : 'achievementDataVersion';
-      AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
-    }
+    if (result.inserted > 0) { WindowsImportService.publish(archive.kind); }
     return result;
+  }
+
+  private static publish(kind: WindowsArchiveKind): void {
+    let key: string = 'challengeDataVersion';
+    if (kind === WindowsArchiveKind.Wishes) { key = 'gachaDataVersion'; }
+    else if (kind === WindowsArchiveKind.Cultivation) { key = 'cultivationDataVersion'; }
+    else if (kind === WindowsArchiveKind.Backpack) { key = 'backpackDataVersion'; }
+    else if (kind === WindowsArchiveKind.Scores) { key = 'backpackScoreVersion'; }
+    else if (kind === WindowsArchiveKind.Characters) { key = 'characterArchiveVersion'; }
+    else if (kind === WindowsArchiveKind.Achievements) { key = 'achievementDataVersion'; }
+    AppStorage.setOrCreate<number>(key, Math.max(Date.now(), (AppStorage.get<number>(key) ?? 0) + 1));
   }
 }

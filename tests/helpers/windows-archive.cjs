@@ -47,6 +47,10 @@ function make() {
     CREATE TABLE role_combats(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,RoleCombatData TEXT);
     CREATE TABLE hard_challenges(InnerId TEXT PRIMARY KEY,Uid TEXT,ScheduleId INTEGER,HardChallengeData TEXT);
     CREATE TABLE backpack_archives(InnerId TEXT PRIMARY KEY,Name TEXT,IsSelected INTEGER DEFAULT 0);
+    CREATE TABLE backpack_reliquary_score_config(InnerId TEXT PRIMARY KEY,PresetKey INTEGER,Name TEXT,IsActive INTEGER,
+      CritWeight REAL,CritHurtWeight REAL,AttackPercentWeight REAL,ChargeEfficiencyWeight REAL,
+      ElementalMasteryWeight REAL,HpPercentWeight REAL,DefensePercentWeight REAL);
+    CREATE TABLE avatar_reliquary_score_setting(AvatarId INTEGER PRIMARY KEY,Algorithm INTEGER,PresetKey INTEGER,ConfigId TEXT);
     CREATE TABLE backpack_items(InnerId TEXT PRIMARY KEY,ArchiveId TEXT,ItemId INTEGER,Guid INTEGER,Count INTEGER,
       Level INTEGER,PromoteLevel INTEGER,RefinementRank INTEGER,MainPropId INTEGER,AppendPropIdListJson TEXT,
       IsLocked INTEGER,IsMarked INTEGER,PurchasedAppendPropIdListJson TEXT,DefiniteAppendPropIdListJson TEXT,EquippedAvatarId INTEGER);
@@ -89,6 +93,12 @@ function make() {
     })}},
     'data/prefs/PreferencesStore':{PreferencesStore:{
       getCurrentUid:()=>state.liveUid,getString:(key,fallback)=>state.liveCache.get(key)??fallback,
+      getNumber:(key,fallback)=>state.liveCache.get(key)??fallback,
+      setString:(key,value)=>state.liveCache.set(key,value),
+      saveImportedScores:async values=>{
+        if(state.scoreError)throw Error('cannot flush');
+        for(const [k,v] of Object.entries(values))state.liveCache.set(k,v);
+      },
     }},
     'service/BackpackService': {BackpackService: {itemKindLookup:async()=>{
       const kinds=new Map(metadata('weapon_meta.json').map(entry=>[entry.id,'weapon']));
@@ -189,6 +199,7 @@ function make() {
             goToNextRow() { assert.ok(!released); return ++position < records.length; },
             getString(i) { return String(records[position][i] ?? ''); },
             getLong(i) { return Number(records[position][i] ?? 0); },
+            getDouble(i) { return Number(records[position][i] ?? 0); },
             close() { assert.ok(!released); released = true; state.setsClosed++; },
           };
         },
@@ -210,7 +221,7 @@ function make() {
     if (sdk[name]) return sdk[name];
     if (cache.has(name)) return cache.get(name);
     if (!name.includes('Windows') && !name.includes('CharacterArchive') &&
-      !['service/CultivationService','service/CharacterService'].includes(name)) return h.load(name);
+      !['service/CultivationService','service/CharacterService','service/BackpackScoreService'].includes(name)) return h.load(name);
     if (!outputs.has(name)) {
       const out = ts.transpileModule(read(name), {reportDiagnostics:true,compilerOptions:{
         module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});

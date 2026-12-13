@@ -4,6 +4,8 @@ import { UigfBounds } from '../../model/UigfBounds';
 import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsCatalog,
   WindowsField, WindowsImportError, WindowsImportIssue, WindowsPeriod } from '../../model/WindowsArchive';
 import { WindowsChallengeRepo } from './WindowsChallengeRepo';
+import { WindowsScoreRepo } from './WindowsScoreRepo';
+import { WindowsScores } from '../../model/WindowsScores';
 import { CharacterArchiveCodec, CharacterArchiveRow } from '../../model/CharacterArchive';
 import { WindowsProject } from '../../model/WindowsProject';
 import { WindowsProjectRepo } from './WindowsProjectRepo';
@@ -55,6 +57,16 @@ export class WindowsArchiveRepo {
       if (schema >= WindowsSchema.BACKPACK) {
         WindowsDatabase.check(current);
         await WindowsArchiveRepo.summaries(store, catalog, WindowsArchiveKind.Backpack);
+      }
+      if (schema >= WindowsSchema.SCORES) {
+        WindowsDatabase.check(current);
+        const scores: WindowsArchive | undefined = await WindowsScoreRepo.summary(store, schema);
+        if (scores !== undefined) {
+          if (catalog.archives.length + catalog.skipped >= UigfBounds.MAX_ARCHIVES) {
+            throw new WindowsImportError(WindowsImportIssue.TooLarge);
+          }
+          catalog.archives.push(scores);
+        }
       }
       for (const kind of [WindowsArchiveKind.Characters, WindowsArchiveKind.Abyss, WindowsArchiveKind.Theater,
         WindowsArchiveKind.HardChallenge]) {
@@ -117,6 +129,16 @@ export class WindowsArchiveRepo {
       if (!selected.goToNextRow() || !archive.matches(WindowsArchiveRepo.summary(selected, archive.kind)) ||
         selected.goToNextRow()) { throw new WindowsImportError(WindowsImportIssue.Changed); }
     } finally { selected.close(); }
+  }
+
+  static async scores(uri: string, stamp: string, archive: WindowsArchive, current: () => boolean): Promise<WindowsScores> {
+    if (!stamp || archive.kind !== WindowsArchiveKind.Scores) { throw new WindowsImportError(WindowsImportIssue.Data); }
+    let result: WindowsScores = new WindowsScores();
+    await WindowsDatabase.read(uri, stamp, current,
+      async (store: relationalStore.RdbStore, _stamp: string, schema: number): Promise<void> => {
+        result = await WindowsScoreRepo.read(store, schema, archive);
+      });
+    return result;
   }
 
   static async characters(uri: string, stamp: string, archive: WindowsArchive,

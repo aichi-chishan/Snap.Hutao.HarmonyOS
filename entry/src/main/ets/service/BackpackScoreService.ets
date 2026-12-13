@@ -6,6 +6,10 @@ export class BackpackScoreService {
   static readonly KEY: string = 'app.backpack.score_profiles.v1';
   private static readonly CHARACTER_KEY_PREFIX: string = 'app.relic.score.option.';
 
+  static characterKey(avatarId: number): string {
+    return `${BackpackScoreService.CHARACTER_KEY_PREFIX}${avatarId}`;
+  }
+
   static load(): BackpackScoreSettings {
     const raw: string = PreferencesStore.getString(BackpackScoreService.KEY, '');
     if (raw.length === 0) { return new BackpackScoreSettings(); }
@@ -52,7 +56,7 @@ export class BackpackScoreService {
 
   static characterOption(avatarId: number, settings: BackpackScoreSettings,
     options: CharacterScoreOption[]): CharacterScoreOption {
-    const preferenceKey: string = `${BackpackScoreService.CHARACTER_KEY_PREFIX}${avatarId}`;
+    const preferenceKey: string = BackpackScoreService.characterKey(avatarId);
     let key: string = PreferencesStore.getString(preferenceKey, '');
     if (key.length === 0 && settings.warning.length === 0 &&
       PreferencesStore.getNumber(`relic.score.algorithm.${avatarId}`, 0) === 2) {
@@ -64,7 +68,7 @@ export class BackpackScoreService {
   }
 
   static setCharacterOption(avatarId: number, key: string): void {
-    PreferencesStore.setString(`${BackpackScoreService.CHARACTER_KEY_PREFIX}${avatarId}`, key);
+    PreferencesStore.setString(BackpackScoreService.characterKey(avatarId), key);
   }
 
   static save(profile: BackpackScoreProfile, revision: number, deletedIds: string[] = []): BackpackScoreSettings {

@@ -16,6 +16,8 @@ export class WindowsImportViewModel {
   relics: number = 0;
   materials: number = 0;
   furniture: number = 0;
+  newProfiles: number = 0;
+  newAssignments: number = 0;
   result: WindowsImportResult | undefined = undefined;
   issue: WindowsImportIssue = WindowsImportIssue.None;
   busy: boolean = false;
@@ -59,6 +61,8 @@ export class WindowsImportViewModel {
     this.relics = 0;
     this.materials = 0;
     this.furniture = 0;
+    this.newProfiles = 0;
+    this.newAssignments = 0;
     this.issue = WindowsImportIssue.None;
   }
 
@@ -112,6 +116,8 @@ export class WindowsImportViewModel {
       this.relics = prepared.backpack?.reliquaryCount ?? 0;
       this.materials = prepared.backpack?.materialCount ?? 0;
       this.furniture = prepared.backpack?.furnitureCount ?? 0;
+      this.newProfiles = prepared.scores?.additions ?? 0;
+      this.newAssignments = prepared.scores?.assignments ?? 0;
       this.selected = archive;
     } catch (error) {
       if (this.current(sequence)) {
@@ -124,6 +130,7 @@ export class WindowsImportViewModel {
 
   canConfirm(): boolean {
     return this.attached && !this.busy && !this.saving && this.preview !== undefined && this.selected !== undefined &&
+      (this.selected.kind !== WindowsArchiveKind.Scores || this.newProfiles + this.newAssignments > 0) &&
       (this.selected.kind !== WindowsArchiveKind.Backpack || RegionUtil.isCnUid(this.backpackUid));
   }
 
@@ -142,7 +149,11 @@ export class WindowsImportViewModel {
       this.result = result;
       if (this.archives.length === 0) { this.uri = ''; this.stamp = ''; }
     } catch (error) {
-      if (this.current(sequence)) { this.issue = error instanceof WindowsImportError ? error.issue : WindowsImportIssue.Write; }
+      if (this.current(sequence)) {
+        const issue: WindowsImportIssue = error instanceof WindowsImportError ? error.issue : WindowsImportIssue.Write;
+        if (issue === WindowsImportIssue.Changed) { this.saving = false; this.dismissPreview(); }
+        this.issue = issue;
+      }
     } finally { if (this.current(sequence)) { this.saving = false; } }
   }
 }

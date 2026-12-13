@@ -55,25 +55,30 @@ export class WindowsSchema {
   ];
   private static readonly MINIMUM: string = '20260710141127_RemoveUidInBeyondGachaItem';
   static readonly BACKPACK: number = 43;
+  static readonly SCORES: number = 44;
+  static readonly AVATAR_SCORES: number = 47;
   static readonly EXTRA_AFFIXES: number = 45;
   static readonly EQUIPPED: number = 46;
 
   static async verify(store: relationalStore.RdbStore): Promise<number> {
+    const required: string[] = ['__EFMigrationsHistory', 'gacha_archives', 'gacha_items', 'beyond_gacha_items',
+      'achievement_archives', 'achievements', 'cultivate_projects', 'cultivate_entries', 'cultivate_entry_level_informations',
+      'cultivate_items', 'inventory_items', 'spiral_abysses', 'role_combats', 'hard_challenges', 'avatar_infos'];
+    const known: string[] = required.concat(['backpack_archives', 'backpack_items', 'backpack_reliquary_score_config',
+      'avatar_reliquary_score_setting']);
+    const markers: string = known.map((_name: string): string => '?').join(',');
     const tables: relationalStore.ResultSet = await store.querySql(
-      `SELECT name, type, substr(ltrim(sql), 1, 32) FROM sqlite_master WHERE name IN
-        ('__EFMigrationsHistory','gacha_archives','gacha_items','beyond_gacha_items','achievement_archives','achievements',
-         'cultivate_projects','cultivate_entries','cultivate_entry_level_informations','cultivate_items','inventory_items',
-         'spiral_abysses','role_combats','hard_challenges','avatar_infos')`);
-    let found: number = 0;
+      `SELECT name, type, substr(ltrim(sql), 1, 32) FROM sqlite_master WHERE name IN (${markers})`, known);
+    const found: Set<string> = new Set<string>();
     try {
       while (tables.goToNextRow()) {
         if (tables.getString(1) !== 'table' || !/^CREATE\s+TABLE\s/i.test(tables.getString(2))) {
           throw new WindowsImportError(WindowsImportIssue.Schema);
         }
-        found++;
+        found.add(tables.getString(0));
       }
     } finally { tables.close(); }
-    if (found !== 15) { throw new WindowsImportError(WindowsImportIssue.Schema); }
+    if (required.some((name: string): boolean => !found.has(name))) { throw new WindowsImportError(WindowsImportIssue.Schema); }
 
     const migrations: relationalStore.ResultSet = await store.querySql(
       'SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId COLLATE BINARY LIMIT 100');
@@ -89,19 +94,10 @@ export class WindowsSchema {
     if (count <= WindowsSchema.HISTORY.indexOf(WindowsSchema.MINIMUM)) {
       throw new WindowsImportError(WindowsImportIssue.Schema);
     }
-    if (count >= WindowsSchema.BACKPACK) {
-      const bags: relationalStore.ResultSet = await store.querySql(
-        "SELECT type, substr(ltrim(sql), 1, 32) FROM sqlite_master WHERE name IN ('backpack_archives','backpack_items')");
-      let verified: number = 0;
-      try {
-        while (bags.goToNextRow()) {
-          if (bags.getString(0) !== 'table' || !/^CREATE\s+TABLE\s/i.test(bags.getString(1))) {
-            throw new WindowsImportError(WindowsImportIssue.Schema);
-          }
-          verified++;
-        }
-      } finally { bags.close(); }
-      if (verified !== 2) { throw new WindowsImportError(WindowsImportIssue.Schema); }
+    if ((count >= WindowsSchema.BACKPACK && (!found.has('backpack_archives') || !found.has('backpack_items'))) ||
+      (count >= WindowsSchema.SCORES && !found.has('backpack_reliquary_score_config')) ||
+      (count >= WindowsSchema.AVATAR_SCORES && !found.has('avatar_reliquary_score_setting'))) {
+      throw new WindowsImportError(WindowsImportIssue.Schema);
     }
     return count;
   }

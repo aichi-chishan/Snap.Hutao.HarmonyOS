@@ -194,6 +194,79 @@ test('bad ownership, out-of-range dates, conflicting seasons and oversized chall
   await m.confirm();assert.equal(m.result.inserted,17);h.close();
 });
 
+function seedScores(h){
+  const cfg=h.source.prepare('INSERT INTO backpack_reliquary_score_config VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+  const option=h.source.prepare('INSERT INTO avatar_reliquary_score_setting VALUES(?,?,?,?)');
+  const base='01D3D65E-56DB-4730-9474-575F65133FBA';
+  cfg.run(base,0,'',0,1,1,.2,.2,.2,0,0);
+  cfg.run(guid(60),5,'攻击',1,.9,.8,.7,.6,.5,.4,.3);
+  cfg.run(guid(61),3,'攻击',0,1,1,0,0,0,0,1);
+  option.run(10000002,0,0,'');option.run(10000003,1,4,'');
+  option.run(10000004,2,0,guid(60).toLowerCase());option.run(10000005,2,0,guid(61));
+  option.run(10000006,2,0,guid(99));option.run(10000007,2,0,base);
+  option.run(10000008,1,2,'');
+}
+
+test('score migration maps stable profile identities, respects local overrides and ignores missing references',async()=>{
+  const h=make(),{model:m,K,I,w}=h;seedScores(h);
+  const scores=h.load('service/BackpackScoreService').BackpackScoreService;
+  const initial='app.relic.score.option.10000003';w.liveCache.set(initial,'preset:1');
+  w.liveCache.set('relic.score.algorithm.10000008',0);
+  await h.choose();const entry=m.archives[0];assert.equal(entry.kind,K.Scores);
+  assert.equal(entry.count,3);assert.equal(entry.extra,7);await m.prepare(entry.key());
+  assert.equal(m.issue,I.None);assert.equal(m.newProfiles,2);assert.equal(m.newAssignments,4);
+  assert.equal(w.liveCache.size,2);
+  w.scoreError=true;await m.confirm();assert.equal(m.issue,I.Write);assert.equal(w.liveCache.size,2);
+  w.scoreError=false;await m.confirm();assert.equal(m.issue,I.None);assert.equal(m.result.inserted,6);assert.equal(m.result.skipped,4);
+  const saved=scores.load();assert.equal(saved.profiles.length,2);
+  assert.equal(saved.activeId,'windows_'+guid(60).toLowerCase());
+  const keys=scores.characterOptions(saved);
+  const choice=id=>scores.characterOption(id,saved,keys);
+  assert.equal(choice(10000002).key,'recommend');assert.equal(choice(10000003).key,'preset:1');
+  assert.deepEqual(Array.from(choice(10000004).profile.weights),[.9,.8,.7,.6,.5,.4,.3]);
+  assert.equal(choice(10000005).profile.preset,3);assert.equal(choice(10000006).key,'recommend');
+  assert.equal(w.liveCache.has(scores.characterKey(10000006)),false);
+  assert.equal(choice(10000007).key,'preset:0');assert.equal(choice(10000008).key,'recommend');
+  const before=[...w.liveCache.entries()];await h.choose();await m.prepare(entry.key());
+  assert.equal(m.canConfirm(),false);assert.equal(m.newProfiles,0);assert.equal(m.newAssignments,0);
+  await m.confirm();assert.deepEqual([...w.liveCache.entries()],before);
+  assert.equal(h.state.begins,0);h.close();
+});
+
+test('a changed selection or profile stops a reviewed import, and exact weights and profile IDs are required',async()=>{
+  const h=make(),{model:m,I,w,source}=h;seedScores(h);
+  const settings=h.load('service/BackpackScoreService').BackpackScoreService;
+  const profile=h.load('model/BackpackScore').BackpackScoreProfile;
+  const local=settings.save(profile.create(1),0);const original=w.liveCache.get(settings.KEY);
+  await h.choose();const key=m.archives[0].key();await m.prepare(key);
+  settings.setCharacterOption(10000004,'preset:4');await m.confirm();
+  assert.equal(m.issue,I.Changed);assert.equal(m.selected,undefined);assert.equal(w.liveCache.get(settings.KEY),original);
+  await m.prepare(key);w.liveCache.set(settings.KEY,'broken');await m.confirm();assert.equal(m.issue,I.Changed);
+  await m.prepare(key);assert.equal(m.issue,I.Conflict);w.liveCache.set(settings.KEY,original);
+  for(const [edit,issue] of [
+    ['UPDATE backpack_reliquary_score_config SET CritWeight=-0.01',I.Data],
+    ['UPDATE backpack_reliquary_score_config SET IsActive=1',I.Conflict],
+    ['UPDATE avatar_reliquary_score_setting SET Algorithm=4',I.Data],
+    ["UPDATE avatar_reliquary_score_setting SET ConfigId='bad' WHERE Algorithm=2",I.Data]
+  ]){
+    source.exec('BEGIN;'+edit);await m.prepare(key);assert.equal(m.issue,issue);
+    source.exec('ROLLBACK');assert.equal(w.liveCache.get(settings.KEY),original);
+  }
+  await m.prepare(key);await m.confirm();assert.equal(settings.load().activeId,local.activeId);
+  source.prepare('UPDATE backpack_reliquary_score_config SET CritWeight=.6 WHERE InnerId=?').run(guid(60));
+  await h.choose();await m.prepare(key);assert.equal(m.issue,I.Conflict);h.close();
+});
+
+test('a seed-only database hides the default, and v44 files do not query later character preferences',async()=>{
+  const h=make();seedScores(h);
+  h.source.prepare('DELETE FROM __EFMigrationsHistory WHERE MigrationId > ?').run(ids[43]);
+  h.source.exec('DROP TABLE avatar_reliquary_score_setting');
+  await h.choose();assert.equal(h.model.archives[0].extra,0);await h.model.prepare(h.model.archives[0].key());
+  assert.equal(h.model.newProfiles,2);
+  h.source.exec("DELETE FROM backpack_reliquary_score_config WHERE Name<>''");
+  h.model.cancel();await h.choose();assert.equal(h.model.issue,h.I.Empty);h.close();
+});
+
 function seedBackpack(h) {
   const db=h.source;db.prepare('INSERT INTO backpack_archives VALUES(?,?,?)').run(guid(400),'同名档案',1);
   const put=db.prepare('INSERT INTO backpack_items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');

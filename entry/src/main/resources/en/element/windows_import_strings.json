@@ -13,6 +13,10 @@
       "value": "The source file changed. Select it again."
     },
     {
+      "name": "win_choices",
+      "value": "Character choices · %d"
+    },
+    {
       "name": "win_completed",
       "value": "Completed · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "Read-only local preview. Confirm each archive separately. Accounts, credentials and settings are excluded."
+      "value": "Read-only local preview. Confirm each import separately. Accounts, credentials and general settings are excluded."
+    },
+    {
+      "name": "win_profiles",
+      "value": "Profiles · %d"
     },
     {
       "name": "win_schema_error",
       "value": "Incompatible schema or version. Choose a supported Snap Hutao Remastered database."
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "Skipped · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "New in this import"
+    },
+    {
+      "name": "win_score_note",
+      "value": "Existing choices are kept. The Windows profile can become active on first import. Broken links and duplicates are skipped."
+    },
+    {
+      "name": "win_scores",
+      "value": "Artifact score profiles"
     },
     {
       "name": "win_skipped",

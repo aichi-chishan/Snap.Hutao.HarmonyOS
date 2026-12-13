@@ -3,8 +3,9 @@ import { GachaItem } from './GachaItem';
 import { WindowsProject } from './WindowsProject';
 import { BackpackImport } from './BackpackData';
 import { CharacterArchiveRow } from './CharacterArchive';
+import { WindowsScores } from './WindowsScores';
 
-export enum WindowsArchiveKind { Wishes, Achievements, Cultivation, Backpack, Abyss, Theater, HardChallenge, Characters }
+export enum WindowsArchiveKind { Wishes, Achievements, Cultivation, Backpack, Abyss, Theater, HardChallenge, Characters, Scores }
 
 export enum WindowsImportIssue {
   None, File, Schema, Changed, Data, TooLarge, Metadata, Conflict, Write, Cancelled, Empty
@@ -69,6 +70,7 @@ export class WindowsPreview {
   backpack: BackpackImport | undefined = undefined;
   periods: WindowsPeriod[] = [];
   characters: CharacterArchiveRow[] = [];
+  scores: WindowsScores | undefined = undefined;
   completed: number = 0;
   duplicates: number = 0;
 
@@ -77,6 +79,7 @@ export class WindowsPreview {
 
 export class WindowsImportResult {
   title: string = '';
+  kind: WindowsArchiveKind = WindowsArchiveKind.Wishes;
   inserted: number = 0;
   skipped: number = 0;
 }

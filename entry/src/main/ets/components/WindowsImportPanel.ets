@@ -8,9 +8,13 @@ import { SimpleDataSource } from './SimpleDataSource';
 @Builder
 function WindowsArchiveCounts(archive: WindowsArchive) {
   Column({ space: 5 }) {
-    Text(archive.title).fontSize(16).fontWeight(FontWeight.Medium)
+    Text(archive.kind === WindowsArchiveKind.Scores ? $r('app.string.win_scores') : archive.title)
+      .fontSize(16).fontWeight(FontWeight.Medium)
       .fontColor($r('app.color.text_primary')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-    if (archive.kind === WindowsArchiveKind.Wishes) {
+    if (archive.kind === WindowsArchiveKind.Scores) {
+      Text($r('app.string.win_profiles', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_choices', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if (archive.kind === WindowsArchiveKind.Wishes) {
       Text($r('app.string.win_wishes', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
       Text($r('app.string.win_beyond', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
     } else if (archive.kind === WindowsArchiveKind.Cultivation) {
@@ -151,7 +155,13 @@ export struct WindowsImportPanel {
     Column({ space: 12 }) {
       if (this.vm.selected !== undefined) {
         WindowsArchiveCounts(this.vm.selected)
-        if (this.vm.selected.kind === WindowsArchiveKind.Characters) {
+        if (this.vm.selected.kind === WindowsArchiveKind.Scores) {
+          Text($r('app.string.win_score_new')).fontSize(14).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.win_profiles', this.vm.newProfiles)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.win_choices', this.vm.newAssignments)).fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.win_score_note')).fontSize(14).fontColor($r('app.color.text_primary'))
+        } else if (this.vm.selected.kind === WindowsArchiveKind.Characters) {
           if (this.vm.duplicates > 0) {
             Text($r('app.string.win_duplicates', this.vm.duplicates)).fontSize(13).fontColor($r('app.color.text_secondary'))
           }
@@ -227,10 +237,12 @@ export struct WindowsImportPanel {
         if (this.vm.result !== undefined) {
           ListItem() {
             Column({ space: 4 }) {
-              Text(this.vm.result.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              Text(this.vm.result.kind === WindowsArchiveKind.Scores ? $r('app.string.win_scores') : this.vm.result.title)
+                .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               Text($r('app.string.win_inserted', this.vm.result.inserted)).fontSize(14).fontColor($r('app.color.success'))
               if (this.vm.result.skipped > 0) {
-                Text($r('app.string.win_skipped', this.vm.result.skipped)).fontSize(13).fontColor($r('app.color.text_secondary'))
+                Text(this.vm.result.kind === WindowsArchiveKind.Scores ? $r('app.string.win_score_ignored', this.vm.result.skipped) :
+                  $r('app.string.win_skipped', this.vm.result.skipped)).fontSize(13).fontColor($r('app.color.text_secondary'))
               }
             }.width('100%').alignItems(HorizontalAlign.Start)
           }

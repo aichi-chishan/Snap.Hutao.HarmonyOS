@@ -88,6 +88,17 @@ function reset(){
  await PreferencesStore.replacePortable({[legacyPair]:'another device','app.update.skipped':'v2.0.0.0'});
  assert.equal(installation.get(local),'actual');assert.equal(installation.get(legacyPair),'older');
  assert.equal(installation.get('app.update.skipped'),'v2.0.0.0');
+ const score='app.backpack.score_profiles.v1',choice='app.relic.score.option.10000002',other='app.relic.score.option.10000003';
+ installation.set(score,'old');installation.set(other,'preset:1');
+ let failScore=true;
+ Object.assign(PreferencesStore.prefs,{hasSync:key=>installation.has(key),getSync:(key,fallback)=>installation.get(key)??fallback,
+   flush:async()=>{if(failScore){failScore=false;installation.set(other,'preset:3');throw Error('disk failure');}}});
+ await assert.rejects(PreferencesStore.saveImportedScores({[score]:'new',[choice]:'recommend',[other]:'preset:2'}),/保存失败/);
+ assert.equal(installation.get(score),'old');assert.equal(installation.has(choice),false);assert.equal(installation.get(other),'preset:3');
+ await assert.rejects(PreferencesStore.saveImportedScores({[score]:'new','app.current_uid':'100000001'}),/无效/);
+ assert.equal(installation.get(score),'old');assert.equal(installation.has('app.current_uid'),false);
+ await PreferencesStore.saveImportedScores({[score]:'new',[choice]:'preset:1'});
+ assert.equal(installation.get(score),'new');assert.equal(installation.get(choice),'preset:1');
  PreferencesStore.prefs=undefined;
  const service=BackupService.getInstance();reset();
  const text=await service.buildBackupJson(); const snapshot=JSON.parse(text);

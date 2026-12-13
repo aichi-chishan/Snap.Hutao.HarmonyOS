@@ -13,6 +13,10 @@
       "value": "El archivo de origen cambió. Vuelve a elegirlo."
     },
     {
+      "name": "win_choices",
+      "value": "Asignaciones a personajes · %d"
+    },
+    {
       "name": "win_completed",
       "value": "Completados · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "Vista previa local de solo lectura. Confirma cada archivo por separado. Se excluyen las cuentas, credenciales y ajustes."
+      "value": "Vista previa local de solo lectura. Confirma cada importación. Se excluyen cuentas, credenciales y ajustes generales."
+    },
+    {
+      "name": "win_profiles",
+      "value": "Perfiles · %d"
     },
     {
       "name": "win_schema_error",
       "value": "Estructura o versión incompatible. Elige una base de datos compatible de Snap Hutao Remastered."
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "Omitidos · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "Nuevos en esta importación"
+    },
+    {
+      "name": "win_score_note",
+      "value": "Se conservan las preferencias. El perfil de Windows puede activarse en la primera importación. Se omiten duplicados y enlaces no válidos."
+    },
+    {
+      "name": "win_scores",
+      "value": "Perfiles de puntuación de artefactos"
     },
     {
       "name": "win_skipped",

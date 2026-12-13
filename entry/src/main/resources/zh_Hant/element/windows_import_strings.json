@@ -13,6 +13,10 @@
       "value": "來源檔案已變更，請重新選擇。"
     },
     {
+      "name": "win_choices",
+      "value": "角色評分選擇 · %d"
+    },
+    {
       "name": "win_completed",
       "value": "已完成 · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "僅在本機唯讀預覽，逐檔確認。不會匯入帳號、登入憑證或設定。"
+      "value": "僅在本機唯讀預覽，逐項確認。不會匯入帳號、登入憑證或一般設定。"
+    },
+    {
+      "name": "win_profiles",
+      "value": "評分方案 · %d"
     },
     {
       "name": "win_schema_error",
       "value": "資料庫結構或版本不相容，請使用支援的 Snap Hutao Remastered 資料庫。"
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "已略過 · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "本次新增"
+    },
+    {
+      "name": "win_score_note",
+      "value": "保留現有評分選擇。首次匯入可沿用 Windows 啟用的方案。略過失效關聯與重複項。"
+    },
+    {
+      "name": "win_scores",
+      "value": "聖遺物評分方案"
     },
     {
       "name": "win_skipped",

@@ -13,6 +13,10 @@
       "value": "Tệp nguồn đã thay đổi. Hãy chọn lại."
     },
     {
+      "name": "win_choices",
+      "value": "Lựa chọn theo nhân vật · %d"
+    },
+    {
       "name": "win_completed",
       "value": "Đã hoàn thành · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "Xem trước cục bộ ở chế độ chỉ đọc. Xác nhận từng kho riêng. Không nhập tài khoản, thông tin đăng nhập hoặc cài đặt."
+      "value": "Xem trước cục bộ ở chế độ chỉ đọc. Xác nhận từng mục. Không nhập tài khoản, thông tin đăng nhập hoặc cài đặt chung."
+    },
+    {
+      "name": "win_profiles",
+      "value": "Hồ sơ · %d"
     },
     {
       "name": "win_schema_error",
       "value": "Cấu trúc hoặc phiên bản không tương thích. Chọn cơ sở dữ liệu Snap Hutao Remastered được hỗ trợ."
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "Đã bỏ qua · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "Mục mới"
+    },
+    {
+      "name": "win_score_note",
+      "value": "Giữ các lựa chọn đã có. Lần nhập đầu có thể dùng hồ sơ đang bật trên Windows. Bỏ qua liên kết hỏng và mục trùng."
+    },
+    {
+      "name": "win_scores",
+      "value": "Hồ sơ chấm điểm thánh di vật"
     },
     {
       "name": "win_skipped",

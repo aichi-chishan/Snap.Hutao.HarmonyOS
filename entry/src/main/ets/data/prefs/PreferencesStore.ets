@@ -385,6 +385,20 @@ export class PreferencesStore {
 
   /** Publish media paths only after all the related preferences have flushed successfully. */
   static async saveBackgroundSelection(values: Record<string, string>): Promise<void> {
+    await PreferencesStore.saveStrings(values, '背景设置保存失败，请重试');
+  }
+
+  static async saveImportedScores(values: Record<string, string>): Promise<void> {
+    for (const key of Object.keys(values)) {
+      if (key !== 'app.backpack.score_profiles.v1' && !/^app\.relic\.score\.option\.1\d{7}$/.test(key)) {
+        throw new Error('评分方案的存储键无效');
+      }
+    }
+    await PreferencesStore.saveStrings(values, '评分方案保存失败，请重试');
+  }
+
+  /** Restore only keys still owned by this write if persistence fails. */
+  private static async saveStrings(values: Record<string, string>, failure: string): Promise<void> {
     const store: preferences.Preferences = PreferencesStore.getStore();
     const before: Map<string, string> = new Map<string, string>();
     const written: string[] = [];
@@ -402,8 +416,8 @@ export class PreferencesStore {
         if (original === undefined) { store.deleteSync(key); }
         else { store.putSync(key, original); }
       }
-      await store.flush().catch((): void => { Logger.warn(TAG, 'background selection rollback failed'); });
-      throw new Error('背景设置保存失败，请重试');
+      await store.flush().catch((): void => { Logger.warn(TAG, 'preference rollback failed'); });
+      throw new Error(failure);
     }
   }
 

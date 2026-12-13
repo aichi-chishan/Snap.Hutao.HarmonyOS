@@ -13,6 +13,10 @@
       "value": "ファイルが変更されました。再選択してください。"
     },
     {
+      "name": "win_choices",
+      "value": "キャラクター別設定 · %d"
+    },
+    {
       "name": "win_completed",
       "value": "達成済み · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "端末上で読み取り専用のプレビューを表示し、アーカイブごとに確認します。アカウント、認証情報、設定は対象外です。"
+      "value": "端末上で読み取り専用のプレビューを表示し、項目ごとに確認します。アカウント、認証情報、一般設定は対象外です。"
+    },
+    {
+      "name": "win_profiles",
+      "value": "設定 · %d"
     },
     {
       "name": "win_schema_error",
       "value": "構造またはバージョンが非対応です。対応する Snap Hutao Remastered のデータベースを選択してください。"
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "スキップ · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "今回の追加分"
+    },
+    {
+      "name": "win_score_note",
+      "value": "既存の選択を維持します。初回は Windows で使用中の設定を引き継げます。無効な参照と重複はスキップします。"
+    },
+    {
+      "name": "win_scores",
+      "value": "聖遺物スコア設定"
     },
     {
       "name": "win_skipped",

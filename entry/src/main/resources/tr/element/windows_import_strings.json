@@ -13,6 +13,10 @@
       "value": "Kaynak dosya değişti. Tekrar seçin."
     },
     {
+      "name": "win_choices",
+      "value": "Karakter tercihleri · %d"
+    },
+    {
       "name": "win_completed",
       "value": "Tamamlanan · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "Yerel önizleme salt okunurdur. Her arşivi ayrı onaylayın. Hesaplar, kimlik bilgileri ve ayarlar dahil edilmez."
+      "value": "Yerel önizleme salt okunurdur. Her aktarımı ayrı onaylayın. Hesaplar, kimlik bilgileri ve genel ayarlar dahil edilmez."
+    },
+    {
+      "name": "win_profiles",
+      "value": "Profiller · %d"
     },
     {
       "name": "win_schema_error",
       "value": "Şema veya sürüm uyumsuz. Desteklenen bir Snap Hutao Remastered veritabanı seçin."
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "Atlanan · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "Yeni eklenecekler"
+    },
+    {
+      "name": "win_score_note",
+      "value": "Mevcut seçimler korunur. İlk aktarımda Windows profili etkinleşebilir. Geçersiz bağlantılar ve tekrarlar atlanır."
+    },
+    {
+      "name": "win_scores",
+      "value": "Yadigâr puanlama profilleri"
     },
     {
       "name": "win_skipped",

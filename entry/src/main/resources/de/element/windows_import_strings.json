@@ -13,6 +13,10 @@
       "value": "Die Quelldatei wurde geändert. Wähle sie erneut."
     },
     {
+      "name": "win_choices",
+      "value": "Figurenzuweisungen · %d"
+    },
+    {
       "name": "win_completed",
       "value": "Abgeschlossen · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "Lokale Vorschau mit Lesezugriff. Bestätige jedes Archiv einzeln. Konten, Anmeldedaten und Einstellungen bleiben außen vor."
+      "value": "Lokale Vorschau mit Lesezugriff. Bestätige jeden Import einzeln. Konten, Anmeldedaten und allgemeine Einstellungen bleiben außen vor."
+    },
+    {
+      "name": "win_profiles",
+      "value": "Profile · %d"
     },
     {
       "name": "win_schema_error",
       "value": "Inkompatibles Schema oder Version. Wähle eine unterstützte Snap Hutao Remastered-Datenbank."
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "Übersprungen · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "Neu bei diesem Import"
+    },
+    {
+      "name": "win_score_note",
+      "value": "Bestehende Auswahl bleibt erhalten. Beim ersten Import kann das Windows-Profil aktiv werden. Ungültige Verweise und Duplikate werden übersprungen."
+    },
+    {
+      "name": "win_scores",
+      "value": "Artefaktbewertungen"
     },
     {
       "name": "win_skipped",

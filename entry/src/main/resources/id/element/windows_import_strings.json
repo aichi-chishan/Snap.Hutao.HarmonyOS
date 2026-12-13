@@ -13,6 +13,10 @@
       "value": "Berkas sumber berubah. Pilih kembali."
     },
     {
+      "name": "win_choices",
+      "value": "Pilihan karakter · %d"
+    },
+    {
       "name": "win_completed",
       "value": "Selesai · %d"
     },
@@ -70,11 +74,31 @@
     },
     {
       "name": "win_privacy",
-      "value": "Pratinjau lokal hanya-baca. Konfirmasikan tiap arsip secara terpisah. Akun, kredensial, dan pengaturan tidak diimpor."
+      "value": "Pratinjau lokal hanya-baca. Konfirmasikan tiap impor. Akun, kredensial, dan pengaturan umum tidak diimpor."
+    },
+    {
+      "name": "win_profiles",
+      "value": "Profil · %d"
     },
     {
       "name": "win_schema_error",
       "value": "Struktur atau versi tidak cocok. Pilih basis data Snap Hutao Remastered yang didukung."
+    },
+    {
+      "name": "win_score_ignored",
+      "value": "Dilewati · %d"
+    },
+    {
+      "name": "win_score_new",
+      "value": "Tambahan baru"
+    },
+    {
+      "name": "win_score_note",
+      "value": "Pilihan lama dipertahankan. Profil Windows dapat diaktifkan saat impor pertama. Referensi tidak valid dan duplikat dilewati."
+    },
+    {
+      "name": "win_scores",
+      "value": "Profil skor artefak"
     },
     {
       "name": "win_skipped",
