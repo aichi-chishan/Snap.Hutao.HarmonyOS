@@ -17,7 +17,7 @@ import { Logger } from '../common/Logger';
 const META_TAG: string = 'MetaIcon';
 
 /** One immutable native Image request; source equality alone cannot identify retries. */
-class MetaIconFrame {
+export class MetaIconFrame {
   readonly id: number;
   readonly token: number;
   readonly source: string;
@@ -33,57 +33,55 @@ class MetaIconFrame {
   }
 }
 
-@Component
-export struct MetaIcon {
+/** One resolver per mounted image owner. Reusable cells own the native Image without a child component. */
+export class MetaIconSource {
   private usingUpdate: boolean = false;
-  /** 图标类别目录 */
-  @Prop @Watch('onMetaChanged') category: string = 'ItemIcon';
-  /** 图标名（不含扩展名，如 UI_AvatarIcon_Ayaka）；也兼容 http/file:// 完整源 */
-  @Prop @Watch('onMetaChanged') name: string = '';
-  /** 显示尺寸（vp） */
-  @Prop @Watch('onRenderChanged') iconSize: number = 32;
-  /** true 时按圆形裁剪（头像场景，objectFit Cover） */
-  @Prop @Watch('onRenderChanged') circular: boolean = false;
-  /** true 时随包资源缺失可使用静态 CDN。 */
-  @Prop @Watch('onMetaChanged') remoteFallback: boolean = false;
-  /** 当前图源 */
-  @State src: string = '';
-  @State private frames: MetaIconFrame[] = [];
+  private category: string = '';
+  private name: string = '';
+  private iconSize: number = 32;
+  private circular: boolean = false;
+  private remoteFallback: boolean = false;
   private nextFrameId: number = 0;
-  /** 异步解析令牌：name/category 变化后丢弃过期结果 */
   private resolveToken: number = 0;
-
   private attached: boolean = false;
+  private publish: (frames: MetaIconFrame[]) => void;
+  src: string = '';
 
-  aboutToAppear(): void {
+  constructor(publish: (frames: MetaIconFrame[]) => void) { this.publish = publish; }
+
+  attach(category: string, name: string, size: number, circular: boolean, remote: boolean): void {
     this.attached = true;
-    this.resolve();
+    this.iconSize = size;
+    this.circular = circular;
+    this.change(category, name, remote);
   }
 
-  aboutToDisappear(): void {
+  detach(): void {
     this.attached = false;
     this.resolveToken++;
   }
 
-  /** @Prop 变化（切换角色/物品）时重新解析图源 */
-  onMetaChanged(): void {
+  change(category: string, name: string, remote: boolean): void {
+    this.category = category;
+    this.name = name;
+    this.remoteFallback = remote;
     this.resolve();
   }
 
-  /** Resizing/reclipping owns a fresh Image node without rereading or downloading its source. */
-  onRenderChanged(): void {
+  resize(size: number, circular: boolean): void {
+    this.iconSize = size;
+    this.circular = circular;
     if (this.attached) { this.publishSource(this.src); }
   }
 
   private publishSource(source: string): void {
     this.src = source;
-    this.frames = source.length > 0 ? [new MetaIconFrame(++this.nextFrameId, this.resolveToken,
-      source, this.iconSize, this.circular)] : [];
+    this.publish(source.length > 0 ? [new MetaIconFrame(++this.nextFrameId, this.resolveToken,
+      source, this.iconSize, this.circular)] : []);
   }
 
-  private onImageError(frame: MetaIconFrame): void {
-    if (!this.attached || frame.token !== this.resolveToken || this.frames.length !== 1 ||
-      this.frames[0].id !== frame.id) { return; }
+  onImageError(frame: MetaIconFrame): void {
+    if (!this.attached || frame.token !== this.resolveToken || !this.src || this.nextFrameId !== frame.id) { return; }
     this.publishSource('');
     // 热更新资源只回退一次。直接 URI 不参与缓存恢复，受管图标在下次解析时校验。
     if (this.usingUpdate) {
@@ -94,7 +92,7 @@ export struct MetaIcon {
     }
   }
 
-  resolve(): void {
+  private resolve(): void {
     if (!this.attached) { return; }
     const token: number = ++this.resolveToken;
     this.usingUpdate = false;
@@ -117,14 +115,14 @@ export struct MetaIcon {
         return;
       }
     } catch (e) {
-      Logger.warn(META_TAG, `readIcon fail: ${(e as Error).message}`);
+      Logger.warn(META_TAG, 'updated icon lookup failed');
     }
     this.resolveBundled(token);
   }
 
   private resolveBundled(token: number): void {
-    this.loadRawfileCached(this.category, this.name, token).catch((e: Error) => {
-      Logger.error(META_TAG, `loadRawfileCached rejected: ${e.message}`);
+    this.loadRawfileCached(this.category, this.name, token).catch(() => {
+      Logger.error(META_TAG, 'icon resolution failed');
     });
   }
 
@@ -147,28 +145,58 @@ export struct MetaIcon {
       this.publishSource(fileUri.getUriFromPath(found));
     }
   }
+}
+
+export interface InlineIconOptions {
+  frames: MetaIconFrame[];
+  source: MetaIconSource;
+  size: number;
+}
+
+@Builder
+export function InlineMetaIcon($$: InlineIconOptions) {
+  if ($$.frames.length > 0) {
+    ForEach($$.frames, (frame: MetaIconFrame) => {
+      Image(frame.source)
+        .width(frame.size)
+        .height(frame.size)
+        .objectFit(frame.circular ? ImageFit.Cover : ImageFit.Contain)
+        .borderRadius(frame.circular ? frame.size / 2 : 0)
+        .autoResize(true)
+        .draggable(false)
+        .copyOption(frame.source.startsWith('file://') ? CopyOptions.LocalDevice : CopyOptions.None)
+        .onError(() => { $$.source.onImageError(frame); })
+    }, (frame: MetaIconFrame) => `${frame.id}`)
+  } else {
+    Column()
+      .width($$.size)
+      .height($$.size)
+      .borderRadius($$.size / 6)
+      .backgroundColor($r('app.color.icon_placeholder'))
+  }
+}
+
+@Component
+export struct MetaIcon {
+  /** 图标类别目录 */
+  @Prop @Watch('onMetaChanged') category: string = 'ItemIcon';
+  /** 图标名（不含扩展名，如 UI_AvatarIcon_Ayaka）；也兼容 http/file:// 完整源 */
+  @Prop @Watch('onMetaChanged') name: string = '';
+  /** 显示尺寸（vp） */
+  @Prop @Watch('onRenderChanged') iconSize: number = 32;
+  /** true 时按圆形裁剪（头像场景，objectFit Cover） */
+  @Prop @Watch('onRenderChanged') circular: boolean = false;
+  /** true 时随包资源缺失可使用静态 CDN。 */
+  @Prop @Watch('onMetaChanged') remoteFallback: boolean = false;
+  @State private frames: MetaIconFrame[] = [];
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+
+  aboutToAppear(): void { this.source.attach(this.category, this.name, this.iconSize, this.circular, this.remoteFallback); }
+  aboutToDisappear(): void { this.source.detach(); }
+  onMetaChanged(): void { this.source.change(this.category, this.name, this.remoteFallback); }
+  onRenderChanged(): void { this.source.resize(this.iconSize, this.circular); }
 
   build() {
-    if (this.name.length > 0 && this.src !== '') {
-      ForEach(this.frames, (frame: MetaIconFrame) => {
-        Image(frame.source)
-          .width(frame.size)
-          .height(frame.size)
-          .objectFit(frame.circular ? ImageFit.Cover : ImageFit.Contain)
-          .borderRadius(frame.circular ? frame.size / 2 : 0)
-          // ArkUI derives the decode size from layout/density and fit, preserving non-square sources.
-          .autoResize(true)
-          .draggable(false)
-          .copyOption(frame.source.startsWith('file://') ? CopyOptions.LocalDevice : CopyOptions.None)
-          .onError(() => { this.onImageError(frame); })
-      }, (frame: MetaIconFrame) => `${frame.id}`)
-    } else {
-      // 缺图/加载中：中性半透明底板（勿用 page_background——深色主题下即纯黑，看起来像黑块）
-      Column()
-        .width(this.iconSize)
-        .height(this.iconSize)
-        .borderRadius(this.iconSize / 6)
-        .backgroundColor($r('app.color.icon_placeholder'))
-    }
+    InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
   }
 }

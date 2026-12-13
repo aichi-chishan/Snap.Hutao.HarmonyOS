@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const loadCache = require('./helpers/bundled-icon-cache.cjs');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const original = fs.readFileSync('entry/src/main/ets/components/MetaIcon.ets', 'utf8');
-let source = original.replace('@Component\n', '').replace('export struct MetaIcon', 'export class MetaIcon');
+let source = original.replace('@Builder\n','').replace('@Component\n', '').replace('export struct MetaIcon', 'export class MetaIcon');
 const compiled = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,'production build fixture must parse');
 const code = compiled.outputText;
@@ -62,20 +62,20 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const render=x=>{rendered.length=0;x.build();assert.equal(rendered.length,1);return rendered[0]};
 const expectImage=x=>{const node=render(x);assert.equal(node.kind,'Image');assert.equal(typeof node.onError,'function');assert.equal(node.autoResize,true);return node};
 // 缺图占位必须是中性主题色：曾用 app.color.page_background，深色主题下即纯黑（真机显示为黑块）。
-const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal(node.kind,'Column');assert.equal(node.backgroundColor,'app.color.icon_placeholder');assert.equal(node.width,x.iconSize);assert.equal(node.height,x.iconSize)};
+const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);assert.equal(node.kind,'Column');assert.equal(node.backgroundColor,'app.color.icon_placeholder');assert.equal(node.width,x.iconSize);assert.equal(node.height,x.iconSize)};
 (async()=>{
  const x=new C();x.category='AvatarIcon';x.name='first';x.remoteFallback=true;x.aboutToAppear();
- await flush();assert.equal(raws.length,1);x.src='old';x.name='second';x.onMetaChanged();assert.equal(x.src,'');
+ await flush();assert.equal(raws.length,1);x.source.src='old';x.name='second';x.onMetaChanged();assert.equal(x.source.src,'');
  raws[0].reject(Error('missing'));await flush();assert.equal(cdns.length,0,'stale miss must not start CDN');
- x.aboutToDisappear();raws[1].reject(Error('missing'));await flush();assert.equal(cdns.length,0,'detached miss must not start CDN');assert.equal(x.src,'');
+ x.aboutToDisappear();raws[1].reject(Error('missing'));await flush();assert.equal(cdns.length,0,'detached miss must not start CDN');assert.equal(x.source.src,'');
  x.name='third';x.aboutToAppear();await flush();raws[2].reject(Error('missing'));await flush();assert.equal(cdns.length,1);
- x.aboutToDisappear();cdns[0].resolve('');await flush();assert.equal(x.src,'','detached CDN result must not publish');
- x.name='fourth';x.aboutToAppear();await flush();raws[3].reject(Error('missing'));await flush();cdns[1].resolve('/stale.png');await flush();assert.equal(x.src,'uri:/stale.png');
- x.name='fifth';x.onMetaChanged();await flush();assert.equal(x.src,'','a new resolution clears the previous source while loading');
- failMkdir=true;raws[4].resolve(new Uint8Array([9,1,2,3,9]).subarray(1,4));await flush();assert.equal(x.src,'uri:/sandbox/cache/rawicons/7-100/AvatarIcon/fifth.png');assert(dirs.every(p=>p.startsWith('/')),'mkdir fallback must retain absolute sandbox root');assert.equal(writes.length,1);assert.deepEqual([...new Uint8Array(writes[0].b)],[1,2,3]);
+ x.aboutToDisappear();cdns[0].resolve('');await flush();assert.equal(x.source.src,'','detached CDN result must not publish');
+ x.name='fourth';x.aboutToAppear();await flush();raws[3].reject(Error('missing'));await flush();cdns[1].resolve('/stale.png');await flush();assert.equal(x.source.src,'uri:/stale.png');
+ x.name='fifth';x.onMetaChanged();await flush();assert.equal(x.source.src,'','a new resolution clears the previous source while loading');
+ failMkdir=true;raws[4].resolve(new Uint8Array([9,1,2,3,9]).subarray(1,4));await flush();assert.equal(x.source.src,'uri:/sandbox/cache/rawicons/7-100/AvatarIcon/fifth.png');assert(dirs.every(p=>p.startsWith('/')),'mkdir fallback must retain absolute sandbox root');assert.equal(writes.length,1);assert.deepEqual([...new Uint8Array(writes[0].b)],[1,2,3]);
  x.name='sixth';x.onMetaChanged();await flush();raws[5].reject(Error('missing'));await flush();cdns[2].reject(Error('network'));await flush();
  const y=new C();y.category='AvatarIcon';y.name='detached-success';y.aboutToAppear();await flush();const raw=raws.at(-1);y.aboutToDisappear();raw.resolve(new Uint8Array([4]));await flush();assert.equal(writes.length,1,'detached raw success must not write');
- const z=new C();z.category='../escape';z.name='item';const count=raws.length;z.aboutToAppear();assert.equal(raws.length,count);assert.equal(z.src,'');z.category='AvatarIcon';z.name='../escape';z.onMetaChanged();assert.equal(raws.length,count);z.name='https://example.com/icon.png';z.onMetaChanged();assert.equal(z.src,z.name);
+ const z=new C();z.category='../escape';z.name='item';const count=raws.length;z.aboutToAppear();assert.equal(raws.length,count);assert.equal(z.source.src,'');z.category='AvatarIcon';z.name='../escape';z.onMetaChanged();assert.equal(raws.length,count);z.name='https://example.com/icon.png';z.onMetaChanged();assert.equal(z.source.src,z.name);
  const a=new C();a.category='AvatarIcon';a.name='race';
  const b=new C();b.category=a.category;b.name=a.name;
  const beforeRace=raws.length, writesBeforeRace=writes.length, accessBeforeRace=accesses.length;
@@ -84,23 +84,23 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  assert.equal(accesses.length,accessBeforeRace+1,'concurrent components share the disk existence check');
  a.aboutToDisappear();raws.at(-1).resolve(new Uint8Array([1]));await flush();
  const racePath='/sandbox/cache/rawicons/7-100/AvatarIcon/race.png';
- assert.equal(a.src,'');assert.equal(b.src,`uri:${racePath}`);
+ assert.equal(a.source.src,'');assert.equal(b.source.src,`uri:${racePath}`);
  assert.equal(writes.length,writesBeforeRace+1,'one remaining subscriber publishes once');
  const c=new C();c.category=b.category;c.name=b.name;
- const before=raws.length;c.aboutToAppear();await flush();assert.equal(c.src,`uri:${racePath}`);assert.equal(raws.length,before);
+ const before=raws.length;c.aboutToAppear();await flush();assert.equal(c.source.src,`uri:${racePath}`);assert.equal(raws.length,before);
  disk.delete(racePath);c.onMetaChanged();await flush();assert.equal(raws.length,before+1,'evicted cache must reread');
  raws.at(-1).reject(Error('temporary'));await flush();c.onMetaChanged();await flush();
  assert.equal(raws.length,before+2,'transient failure must not be permanently memoized');
  raws.at(-1).resolve(new Uint8Array([2]));await flush();
 
  remoteIcon='file://verified/new.png';c.onMetaChanged();
- assert.equal(c.src,remoteIcon,'verified cohort takes precedence over a warm rawfile path');remoteIcon='';
+ assert.equal(c.source.src,remoteIcon,'verified cohort takes precedence over a warm rawfile path');remoteIcon='';
  assert.equal(bundleReads,1,'bundle revision is read once per process');
  bundleUpdateTime=200;
  const Upgraded=loadComponent();const upgraded=new Upgraded();upgraded.category=b.category;upgraded.name=b.name;
  upgraded.aboutToAppear();await flush();assert.equal(raws.length,before+3,'reinstallation at the same version code reads new bundle assets');
  raws.at(-1).resolve(new Uint8Array([3]));await flush();
- assert.equal(upgraded.src,'uri:/sandbox/cache/rawicons/7-200/AvatarIcon/race.png');
+ assert.equal(upgraded.source.src,'uri:/sandbox/cache/rawicons/7-200/AvatarIcon/race.png');
  assert.ok(disk.has(racePath),'an upgrade leaves earlier cache paths for OS eviction');
 
  const preserved='/sandbox/cache/rawicons/7-100/AvatarIcon/existing.png';disk.add(preserved);shortWrite=true;await assert.rejects(loadCache(mocks).BundledIconCache.writeCache(preserved,new Uint8Array([1,2,3]),()=>true),/Incomplete/);assert(disk.has(preserved));assert(![...disk].some(p=>p.includes('.stage-')),'owned temporary files cleaned');shortWrite=false;
@@ -109,27 +109,27 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  const first=expectImage(image);assert.equal(first.width,32);assert.equal(first.height,32);assert.equal(first.objectFit,'Contain');
  image.name='https://example.com/new.png';image.onMetaChanged();const second=expectImage(image);
  assert.notEqual(first.key,second.key,'source replacement must own another native Image node');
- first.onError();assert.equal(image.src,second.source,'late old-source decode error must not clear replacement');
+ first.onError();assert.equal(image.source.src,second.source,'late old-source decode error must not clear replacement');
  second.onError();expectMissing(image);second.onError();expectMissing(image);
  image.onMetaChanged();const retry=expectImage(image);assert.notEqual(retry.key,second.key,'same-URI retry must not reuse the failed Image node');
- second.onError();assert.equal(image.src,retry.source,'late callback from same-URI prior attempt must be ignored');
+ second.onError();assert.equal(image.source.src,retry.source,'late callback from same-URI prior attempt must be ignored');
  // Layout changes must keep source resolution but replace frame identity before receiving old errors.
  const beforeResize=raws.length+cdns.length;
  const tokenBeforeResize=image.resolveToken;
  image.iconSize=64;image.onRenderChanged();const resized=expectImage(image);
  assert.equal(image.resolveToken,tokenBeforeResize,'layout change must not restart pending I/O');
  assert.equal(resized.width,64);assert.equal(resized.height,64);assert.notEqual(resized.key,retry.key);
- retry.onError();assert.equal(image.src,resized.source,'old-size callback must not clear new-size frame within the same resolution');
+ retry.onError();assert.equal(image.source.src,resized.source,'old-size callback must not clear new-size frame within the same resolution');
  image.iconSize=32;image.onRenderChanged();const shrunk=expectImage(image);assert.notEqual(shrunk.key,retry.key,'A/B/A size changes must never reuse an old frame key');
- resized.onError();retry.onError();assert.equal(image.src,shrunk.source);
+ resized.onError();retry.onError();assert.equal(image.source.src,shrunk.source);
  image.circular=true;image.onRenderChanged();const circle=expectImage(image);
- assert.equal(circle.objectFit,'Cover');assert.equal(circle.borderRadius,16);shrunk.onError();assert.equal(image.src,circle.source);
+ assert.equal(circle.objectFit,'Cover');assert.equal(circle.borderRadius,16);shrunk.onError();assert.equal(image.source.src,circle.source);
  assert.equal(raws.length+cdns.length,beforeResize,'size and crop changes must not read or fetch images again');
- image.aboutToDisappear();circle.onError();assert.equal(image.src,circle.source,'detached callbacks must not mutate state');
+ image.aboutToDisappear();circle.onError();assert.equal(image.source.src,circle.source,'detached callbacks must not mutate state');
  image.iconSize=48;image.onRenderChanged();assert.equal(image.frames[0].id,Number(circle.key),'detached layout watches must not publish');
  image.aboutToAppear();const remounted=expectImage(image);assert.equal(remounted.width,48);assert.notEqual(remounted.key,circle.key);
- circle.onError();assert.equal(image.src,remounted.source,'previous mount cannot clear an identical URI after reattachment');
- image.remoteFallback=true;image.onMetaChanged();const toggled=expectImage(image);remounted.onError();assert.equal(image.src,toggled.source);
+ circle.onError();assert.equal(image.source.src,remounted.source,'previous mount cannot clear an identical URI after reattachment');
+ image.remoteFallback=true;image.onMetaChanged();const toggled=expectImage(image);remounted.onError();assert.equal(image.source.src,toggled.source);
  image.name='awaiting_raw';image.onMetaChanged();toggled.onError();expectMissing(image);
  await flush();
  const pending=raws.at(-1);image.iconSize=80;image.onRenderChanged();assert.equal(raws.at(-1),pending,'resize during resolution must preserve the pending operation');
@@ -137,7 +137,7 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  const filesBeforeDecodeError=[...disk].sort();const rawBeforeRetry=raws.length;
  local.onError();expectMissing(image);assert.deepEqual([...disk].sort(),filesBeforeDecodeError,'decode failures must not delete user or cache files');
  image.onMetaChanged();await flush();const cachedRetry=expectImage(image);assert.notEqual(cachedRetry.key,local.key);assert.equal(raws.length,rawBeforeRetry,'decode failure must not evict or rewrite the shared cache');
- local.onError();assert.equal(image.src,cachedRetry.source);
+ local.onError();assert.equal(image.source.src,cachedRetry.source);
  image.name='';image.onMetaChanged();cachedRetry.onError();expectMissing(image);
  // Both direct URI families and updated metadata sources reach the existing missing placeholder.
  for(const name of ['file://user/portrait.png','https://example.com/corrupt.png','http://example.com/corrupt.png']){
@@ -155,7 +155,7 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  assert.equal(raws.length,beforeFallback+1,'a broken update tries its bundled icon exactly once');
  raws.at(-1).resolve(new Uint8Array([1,2,3]));await flush();
  const fallback=expectImage(image);assert.match(fallback.source,/rawicons\/7-100\/ItemIcon\/updated_metadata\.png$/);
- updated.onError();assert.equal(image.src,fallback.source);
+ updated.onError();assert.equal(image.source.src,fallback.source);
  fallback.onError();await flush();expectMissing(image);assert.equal(raws.length,beforeFallback+1);
  remoteIcon='';
  for(const name of ['corrupt_cdn','corrupt_remote']){
@@ -172,7 +172,17 @@ const expectMissing=x=>{assert.equal(x.src,'');const node=render(x);assert.equal
  // Cancel exactly at the asynchronous directory-creation boundary, before cache publication.
  const cancelled=new C();cancelled.name='cancel_during_directory';cancelled.aboutToAppear();await flush();const writesBeforeCancel=writes.length;
  onMkdir=()=>cancelled.aboutToDisappear();raws.at(-1).resolve(new Uint8Array([7,8]));await flush();onMkdir=()=>{};
- assert.equal(writes.length,writesBeforeCancel,'detach during directory creation must stop cache writes');assert.equal(cancelled.src,'');
+ assert.equal(writes.length,writesBeforeCancel,'detach during directory creation must stop cache writes');assert.equal(cancelled.source.src,'');
+ // Recycled rows bind the same resolver to a different item without retaining a nested component.
+ const row=new C();row.name='row_one';row.aboutToAppear();await flush();
+ const firstRow=raws.at(-1);row.source.detach();
+ row.source.attach('AvatarIcon','row_two',40,false,true);await flush();const secondRow=raws.at(-1);
+ assert.notEqual(firstRow,secondRow);secondRow.resolve(new Uint8Array([7]));await flush();
+ const displayed=expectImage(row);assert.match(displayed.source,/row_two\.png/);
+ firstRow.reject(Error('late previous row'));await flush();assert.equal(expectImage(row).key,displayed.key);
+ row.source.detach();row.source.attach('ItemIcon','file://replacement',44,true,false);displayed.onError();
+ const replacement=expectImage(row);assert.equal(replacement.source,'file://replacement');assert.equal(replacement.width,44);
+ assert.equal(replacement.objectFit,'Cover');
  assert.match(original,/@Prop @Watch\('onMetaChanged'\) remoteFallback/);
  assert.match(original,/@Prop @Watch\('onRenderChanged'\) iconSize/);
  assert.match(original,/@Prop @Watch\('onRenderChanged'\) circular/);

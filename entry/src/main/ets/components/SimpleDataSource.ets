@@ -41,3 +41,19 @@ export class SimpleDataSource<T> implements IDataSource {
     return this.items;
   }
 }
+
+/** A new source is mounted for each immutable snapshot. Project data only on demand. */
+export class LazyProjection<T, U> implements IDataSource {
+  private readonly items: T[];
+  private readonly project: (item: T) => U;
+
+  constructor(items: T[], project: (item: T) => U) {
+    this.items = items;
+    this.project = project;
+  }
+
+  totalCount(): number { return this.items.length; }
+  getData(index: number): U { return this.project(this.items[index]); }
+  registerDataChangeListener(_listener: DataChangeListener): void {}
+  unregisterDataChangeListener(_listener: DataChangeListener): void {}
+}

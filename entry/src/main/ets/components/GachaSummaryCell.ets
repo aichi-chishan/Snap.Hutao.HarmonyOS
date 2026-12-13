@@ -1,9 +1,12 @@
 import { resourceManager } from '@kit.LocalizationKit';
 import { UiSurface } from '../common/UiSurface';
-import { MetaIcon } from './MetaIcon';
+import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
 
 /** Build this projection only when LazyForEach asks for a visible row. */
 export class GachaSummaryCellData {
+  key: string = '';
+  rowLayout: string = '';
+  tileLayout: string = '';
   name: string = '';
   iconName: string = '';
   category: string = '';
@@ -24,10 +27,21 @@ export struct GachaSummaryCell {
   @StorageProp('isDarkMode') dark: boolean = false;
   @StorageProp('materialMode') mode: number = 0;
   @StorageProp('materialLevel') level: number = -1;
+  @State private frames: MetaIconFrame[] = [];
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+
+  aboutToAppear(): void { this.bindIcon(); }
+  aboutToDisappear(): void { this.source.detach(); }
+  aboutToRecycle(): void { this.source.detach(); }
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.item = params['item'] as GachaSummaryCellData;
     this.list = params['list'] === true;
+    this.bindIcon();
+  }
+
+  private bindIcon(): void {
+    this.source.attach(this.item.category, this.item.iconName, 40, false, true);
   }
 
   private tone(): Resource {
@@ -64,7 +78,7 @@ export struct GachaSummaryCell {
     Stack() {
       Column().width(40).height(40).backgroundColor(this.tone()).opacity(0.18)
       if (this.item.iconName.length > 0) {
-        MetaIcon({ category: this.item.category, name: this.item.iconName, iconSize: 40, remoteFallback: true })
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: 40 })
       } else {
         Text(this.item.name.slice(0, 1) || '★').fontSize(15).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary')).width(40).height(40).textAlign(TextAlign.Center)

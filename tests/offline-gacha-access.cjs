@@ -118,7 +118,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const compiled=ts.transpileModule(`${breakpoints.join('\n')}\n${dataClasses.join('\n')}\nclass GachaLogPage {\n${names.map(method).join('\n')}\n}\nexport { GachaLogPage as Page };`,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0,'page methods');
   const pageModule={exports:{}};
-  const {SimpleDataSource}=load('components/SimpleDataSource');
+  const {LazyProjection}=load('components/SimpleDataSource');
   const cellSource=fs.readFileSync(path.join(root,'components/GachaSummaryCell.ets'),'utf8');
   const start=cellSource.indexOf('export class GachaSummaryCellData');
   const cellCode=ts.transpileModule(cellSource.slice(start,cellSource.indexOf('@Reusable',start)),{
@@ -126,7 +126,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const exports={};vm.runInNewContext(cellCode,{exports});
   const {GachaSummaryCellData}=exports;
   const UIGF_EXPORT_OPTIONS=load('service/UigfCodec').UigfCodec.VERSIONS.slice().reverse().map(value=>({value}));
-  vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,SimpleDataSource,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
+  vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,LazyProjection,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
     Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({buildHistory:async()=>state.nextHistory ? state.nextHistory.promise : []})},
     picker:{DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
       async select(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
@@ -503,13 +503,17 @@ function strictModelTypes() {
     const compiled=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{
       module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
     assert.equal(compiled.diagnostics.length,0);
-    const output={};vm.runInNewContext(compiled.outputText,{exports:output,Prop(){},StorageProp:()=>()=>{},$r:id=>({id})});
+    const icons=[];
+    class MetaIconSource {attach(...args){icons.push(args);}detach(){icons.push('released');}}
+    const output={};vm.runInNewContext(compiled.outputText,{exports:output,MetaIconSource,State(){},Prop(){},StorageProp:()=>()=>{},$r:id=>({id})});
     const cell=new output.GachaSummaryCell();
     const palette={'app.color.success':0xff112233,'app.color.danger':0xff335577};
     cell.getUIContext=()=>({getHostContext:()=>({resourceManager:{getColorSync:id=>palette[id]}})});
-    cell.aboutToReuse({list:true,item:{name:'甲',time:'2026-10-05',count:0,threshold:90}});
+    cell.aboutToReuse({list:true,item:{name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
     assert.equal(cell.tip(),'甲 · 2026-10-05');assert.equal(cell.progressColor(false),palette['app.color.success']);
-    cell.aboutToReuse({list:false,item:{name:'乙',time:'2026-11-05',count:190,threshold:180}});
+    cell.aboutToRecycle();
+    cell.aboutToReuse({list:false,item:{name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',count:190,threshold:180}});
+    assert.deepEqual(icons,[['AvatarIcon','first',40,false,true],'released',['EquipIcon','second',40,false,true]]);
     assert.equal(cell.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
     assert.equal(cell.progressColor(true),palette['app.color.danger']);palette['app.color.danger']=0xff123456;
     assert.equal(cell.progressColor(false),0xff123456);assert.match(source,/\.bindTips\(this\.tip\(\)/);
@@ -537,14 +541,15 @@ function strictModelTypes() {
     target.summaryInnerWidth=91;assert.equal(target.summaryColumns(),2);
     for(let i=0;i<60;i++){model.currentPoolType=i%2===0?2000:1000;target.syncPoolCards();}
     assert.equal(reads,0);assert.equal(target.poolCards[0].key,key);
-    assert.equal(card.source.getData(size-1).gachaId,'1');assert.equal(reads,1);
+    metadata.iconOfBeyondId=()=> 'UI_ItemIcon_250001';metadata.displayNameOfItem=()=> '末条';
+    assert.match(card.source.getData(size-1).key,/^1_/);assert.equal(reads,1);
     model.stats={archiveId:2,revision:11,pools:[source]};target.syncPoolCards();assert.notEqual(target.poolCards[0].key,key);
     const next=target.poolCards[0].key;model.stats.archiveId=4;target.syncPoolCards();assert.notEqual(target.poolCards[0].key,next);
     assert.equal(reads,1);
     let images=0,names=0;
     metadata.iconOfBeyondId=()=>{images++;return 'UI_ItemIcon_250001';};
     metadata.displayNameOfItem=()=>{names++;return '新标题';};
-    const cell=target.cellData(card,card.source.getData(0));
+    const cell=card.source.getData(0);
     assert.equal(images,1);assert.equal(names,1);assert.equal(cell.name,'新标题');assert.equal(cell.category,'BeyondItemIcon');
     assert.equal(cell.iconName,'UI_ItemIcon_250001');assert.equal(cell.count,4);assert.equal(cell.time,'2026-01-01 00:00:00');
     assert.equal(state.detailReads.length,0);

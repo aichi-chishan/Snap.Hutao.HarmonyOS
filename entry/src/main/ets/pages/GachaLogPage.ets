@@ -27,7 +27,7 @@ import { UigfArchivePreview } from '../model/UigfImportPreparation';
 import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
 import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
 import { GachaSummaryCell, GachaSummaryCellData } from '../components/GachaSummaryCell';
-import { SimpleDataSource } from '../components/SimpleDataSource';
+import { LazyProjection, SimpleDataSource } from '../components/SimpleDataSource';
 import { UigfService } from '../service/UigfService';
 import { UigfCodec } from '../service/UigfCodec';
 import { WikiMetaService } from '../service/WikiMetaService';
@@ -90,7 +90,8 @@ class PoolCardData {
   hasUpMark: boolean = false;
   summaryItems: WishSummaryItem[] = [];
   combinedItems: WishSummaryItem[] = [];
-  source: SimpleDataSource<WishSummaryItem> = new SimpleDataSource<WishSummaryItem>([]);
+  source: LazyProjection<WishSummaryItem, GachaSummaryCellData> =
+    new LazyProjection<WishSummaryItem, GachaSummaryCellData>([], (_pull: WishSummaryItem): GachaSummaryCellData => new GachaSummaryCellData());
   revision: number = 0;
   archiveId: number = 0;
   combined: boolean = false;
@@ -523,7 +524,8 @@ export struct GachaLogPage {
       card.revision = this.vm.stats.revision;
       card.archiveId = this.vm.stats.archiveId;
       card.combined = this.showsCombined(card.gachaType);
-      card.source.notifyDataReload(this.visibleSummaryItems(card));
+      card.source = new LazyProjection<WishSummaryItem, GachaSummaryCellData>(this.visibleSummaryItems(card),
+        (pull: WishSummaryItem): GachaSummaryCellData => this.cellData(card, pull));
       card.key = `${GachaLogPage.cardKey(card)}_${this.appliedLocaleVersion}`;
       cards.push(card);
       Logger.info(GACHA_TAG, `card ${pool.typeName}: total=${card.totalCount} ` +
@@ -1080,6 +1082,9 @@ export struct GachaLogPage {
     cell.guarantee = pull.isGuarantee;
     cell.up = pull.isUp;
     cell.lost = pull.upKnown && !pull.isUp && card.hasUpMark;
+    cell.key = this.summaryItemKey(card.gachaType, pull);
+    cell.tileLayout = icon.name ? 'wish-icon' : 'wish-initial';
+    cell.rowLayout = `row:${cell.tileLayout}:${cell.threshold > 0}:${cell.up}:${cell.guarantee}`;
     return cell;
   }
 
@@ -1087,11 +1092,11 @@ export struct GachaLogPage {
   @Builder
   summaryListView(card: PoolCardData) {
     List({ space: 4 }) {
-      LazyForEach(card.source, (pull: WishSummaryItem) => {
+      LazyForEach(card.source, (cell: GachaSummaryCellData) => {
         ListItem() {
-          GachaSummaryCell({ item: this.cellData(card, pull), list: true }).reuseId('wish-list')
+          GachaSummaryCell({ item: cell, list: true }).reuseId(cell.rowLayout)
         }
-      }, (pull: WishSummaryItem): string => this.summaryItemKey(card.gachaType, pull))
+      }, (cell: GachaSummaryCellData): string => cell.key)
     }
     .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, true))
     .cachedCount(4).scrollBar(BarState.Auto)
@@ -1101,11 +1106,11 @@ export struct GachaLogPage {
   @Builder
   summaryGridView(card: PoolCardData) {
     List({ space: 4 }) {
-      LazyForEach(card.source, (pull: WishSummaryItem) => {
+      LazyForEach(card.source, (cell: GachaSummaryCellData) => {
         ListItem() {
-          GachaSummaryCell({ item: this.cellData(card, pull), list: false }).reuseId('wish-grid')
+          GachaSummaryCell({ item: cell, list: false }).reuseId(cell.tileLayout)
         }
-      }, (pull: WishSummaryItem): string => this.summaryItemKey(card.gachaType, pull))
+      }, (cell: GachaSummaryCellData): string => cell.key)
     }
     .lanes(this.summaryColumns(), 3)
     .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, false))
