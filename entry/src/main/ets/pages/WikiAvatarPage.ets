@@ -930,7 +930,7 @@ export struct WikiAvatarPage {
           LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
             GridItem() {
               WikiCatalogTile({ label: a.name, category: 'AvatarIcon',
-                icon: a.icon, size: 56, selected: this.selectedId === a.id,
+                icon: a.icon, iconSize: 56, selected: this.selectedId === a.id,
                 onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarGridCell')
             }
           }, (a: WikiAvatarMeta) => `grid_${a.id}_${this.appliedLocaleVersion}`)
@@ -941,7 +941,7 @@ export struct WikiAvatarPage {
         LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
           ListItem() {
             WikiCatalogRow({ label: a.name, category: 'AvatarIcon',
-              icon: a.sideIcon || a.icon, size: 36, selected: this.selectedId === a.id,
+              icon: a.sideIcon || a.icon, iconSize: 36, selected: this.selectedId === a.id,
               onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarListRow')
           }
         }, (a: WikiAvatarMeta) => `a_${a.id}_${this.appliedLocaleVersion}`)

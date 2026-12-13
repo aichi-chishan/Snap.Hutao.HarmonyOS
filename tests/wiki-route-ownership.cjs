@@ -84,9 +84,9 @@ function harness(kind) {
       Watch:()=>()=>{},StorageProp:()=>()=>{}});
     for(const Component of [exports.WikiCatalogTile,exports.WikiCatalogRow]){
       const cell=new Component(),calls=[];
-      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',size:56,selected:true,onChoose:()=>calls.push(1)});
+      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,onChoose:()=>calls.push(1)});
       cell.aboutToAppear();cell.aboutToRecycle();
-      cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',size:40,selected:false,onChoose:()=>calls.push(2)});
+      cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',iconSize:40,selected:false,onChoose:()=>calls.push(2)});
       const [old,current]=cell.source.pending;
       assert.equal(current.category,'MonsterIcon');assert.equal(current.size,40);assert.equal(current.remote,false);
       current.resolve();old.resolve();assert.deepEqual(cell.frames,['second']);

@@ -574,7 +574,7 @@ export struct WikiWeaponPage {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             GridItem() {
               WikiCatalogTile({ label: w.name, category: 'EquipIcon',
-                icon: w.icon, size: 48, selected: this.selectedId === w.id,
+                icon: w.icon, iconSize: 48, selected: this.selectedId === w.id,
                 onChoose: (): void => { this.select(w); } }).reuseId('WikiWeaponGridCell')
             }
           }, (w: WikiWeaponMeta) => `grid_${w.id}_${this.appliedLocaleVersion}`)
@@ -585,7 +585,7 @@ export struct WikiWeaponPage {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             ListItem() {
               WikiCatalogRow({ label: w.name, category: 'EquipIcon',
-                icon: w.icon, size: 38, selected: this.selectedId === w.id,
+                icon: w.icon, iconSize: 38, selected: this.selectedId === w.id,
                 onChoose: (): void => { this.select(w); } }).reuseId('WikiWeaponListRow')
             }
           }, (w: WikiWeaponMeta) => `w_${w.id}_${this.appliedLocaleVersion}`)

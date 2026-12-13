@@ -10,13 +10,13 @@ export struct WikiCatalogTile {
   @Prop label: string = '';
   @Prop category: string = '';
   @Prop @Watch('changeIcon') icon: string = '';
-  @Prop size: number = 40;
+  @Prop iconSize: number = 40;
   @Prop selected: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
 
-  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.size, false, false); }
+  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.iconSize, false, false); }
   aboutToDisappear(): void { this.source.detach(); }
   aboutToRecycle(): void { this.source.detach(); }
   private changeIcon(): void { this.source.change(this.category, this.icon, false); }
@@ -25,22 +25,22 @@ export struct WikiCatalogTile {
     this.label = params['label'] as string;
     this.category = params['category'] as string;
     this.icon = params['icon'] as string;
-    this.size = params['size'] as number;
+    this.iconSize = params['iconSize'] as number;
     this.selected = params['selected'] === true;
     this.onChoose = params['onChoose'] as () => void;
-    this.source.attach(this.category, this.icon, this.size, false, false);
+    this.source.attach(this.category, this.icon, this.iconSize, false, false);
   }
 
   build() {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 4 }) {
-        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.size })
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
         Text(this.label).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontColor($r('app.color.text_primary'))
       }.width('100%')
     }
     .attributeModifier(new AppButtonModifier(this.mode, this.level))
-    .height(this.size === 56 ? 98 : 84).padding(6)
+    .height(this.iconSize === 56 ? 98 : 84).padding(6)
     .width('100%').borderRadius(8)
     .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
@@ -56,13 +56,13 @@ export struct WikiCatalogRow {
   @Prop label: string = '';
   @Prop category: string = '';
   @Prop @Watch('changeIcon') icon: string = '';
-  @Prop size: number = 40;
+  @Prop iconSize: number = 40;
   @Prop selected: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
 
-  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.size, false, false); }
+  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.iconSize, false, false); }
   aboutToDisappear(): void { this.source.detach(); }
   aboutToRecycle(): void { this.source.detach(); }
   private changeIcon(): void { this.source.change(this.category, this.icon, false); }
@@ -71,16 +71,16 @@ export struct WikiCatalogRow {
     this.label = params['label'] as string;
     this.category = params['category'] as string;
     this.icon = params['icon'] as string;
-    this.size = params['size'] as number;
+    this.iconSize = params['iconSize'] as number;
     this.selected = params['selected'] === true;
     this.onChoose = params['onChoose'] as () => void;
-    this.source.attach(this.category, this.icon, this.size, false, false);
+    this.source.attach(this.category, this.icon, this.iconSize, false, false);
   }
 
   build() {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Row({ space: 10 }) {
-        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.size })
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
         Text(this.label).fontSize(14).fontWeight(this.selected ? FontWeight.Medium : FontWeight.Normal)
           .fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)

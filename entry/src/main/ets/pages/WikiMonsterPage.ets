@@ -423,7 +423,7 @@ export struct WikiMonsterPage {
           LazyForEach(this.listSource, (m: WikiMonsterMeta) => {
             GridItem() {
               WikiCatalogTile({ label: m.name || m.title || `#${m.describeId}`, category: 'MonsterIcon',
-                icon: m.icon, size: 48, selected: this.selectedId === m.describeId,
+                icon: m.icon, iconSize: 48, selected: this.selectedId === m.describeId,
                 onChoose: (): void => { this.select(m); } }).reuseId('WikiMonsterGridCell')
             }
           }, (m: WikiMonsterMeta) => `grid_${m.describeId}_${this.appliedLocaleVersion}`)
@@ -434,7 +434,7 @@ export struct WikiMonsterPage {
           LazyForEach(this.listSource, (m: WikiMonsterMeta) => {
             ListItem() {
               WikiCatalogRow({ label: m.name || m.title || `#${m.describeId}`, category: 'MonsterIcon',
-                icon: m.icon, size: 40, selected: this.selectedId === m.describeId,
+                icon: m.icon, iconSize: 40, selected: this.selectedId === m.describeId,
                 onChoose: (): void => { this.select(m); } }).reuseId('WikiMonsterListRow')
             }
           }, (m: WikiMonsterMeta) => `m_${m.describeId}_${this.appliedLocaleVersion}`)
