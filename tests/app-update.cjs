@@ -13,6 +13,12 @@ const flush = async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 function harness(){
  const state={requests:[],queue:[],links:[],linkGate:undefined,client:{name:'com.example.snaphutaoharmonyos',versionName:'1.21.0',versionCode:1002100},api:24,reads:0,prefs:new Map(),appStorage:new Map(),timer:undefined};
  const kits={
+  'common/AppContext':{AppContextProvider:{getResourceManager:()=>({getRawFileContent:async name=>{
+    assert.equal(name,'build-revision.txt');
+    if(state.buildGate)await state.buildGate.promise;
+    if(!state.revision)throw Error('no stamp');
+    return new TextEncoder().encode(state.revision);
+  }})}},
   '@kit.NetworkKit':{http:{RequestMethod:{GET:'GET'},HttpDataType:{STRING:'STRING'},createHttp:()=>{
    const handle={destroyed:0,destroy(){this.destroyed++;},async request(url,options){state.requests.push({url,options,handle});const next=state.queue.shift();if(next instanceof Error)throw next;if(next?.promise)return next.promise;return next||{responseCode:200,result:'[]'};}};return handle;
   }}},
@@ -42,10 +48,13 @@ const response=rows=>({responseCode:200,result:JSON.stringify(rows)});
 const compare=(h,rows,channel=h.UpdateChannel.Stable)=>h.AppUpdatePolicy.evaluate(h.AppUpdatePolicy.parsePage(JSON.stringify(rows)),h.AppUpdateService.readClient(),channel);
 function strictTypes() {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-update-types-'));
- const names=['model/AppUpdate','service/AppUpdateService','viewmodel/UpdateViewModel'];
+ const names=['model/AppUpdate','service/AppUpdateService','viewmodel/UpdateViewModel',
+   'model/RevisionHistory','service/RevisionHistoryService','viewmodel/RevisionHistoryViewModel'];
  for(const name of names){const filename=path.join(dir,name+'.ts');fs.mkdirSync(path.dirname(filename),{recursive:true});fs.writeFileSync(filename,read(name));}
  const prefs=path.join(dir,'data/prefs/PreferencesStore.ts');fs.mkdirSync(path.dirname(prefs),{recursive:true});
  fs.writeFileSync(prefs,'export class PreferencesStore {static getString(key:string,fallback:string):string{return fallback;}static setString(key:string,value:string):void{}}');
+ const appContext=path.join(dir,'common/AppContext.ts');fs.mkdirSync(path.dirname(appContext),{recursive:true});
+ fs.writeFileSync(appContext,'export class AppContextProvider {static getResourceManager(){return {async getRawFileContent(name:string):Promise<Uint8Array>{ return new Uint8Array(); }}}}');
  fs.writeFileSync(path.join(dir,'globals.d.ts'),`declare function Observed<T extends new (...args:never[])=>object>(value:T):T;
  declare const AppStorage:{setOrCreate<T>(key:string,value:T):void};
  declare module '@kit.AbilityKit' {export namespace common {interface UIAbilityContext {openLink(url:string):Promise<void>}};export namespace bundleManager {interface BundleInfo {name:string;versionName:string;versionCode:number};enum BundleFlag {GET_BUNDLE_INFO_DEFAULT};function getBundleInfoForSelfSync(flag:BundleFlag):BundleInfo}}
@@ -57,6 +66,121 @@ function strictTypes() {
 }
 (async()=>{
  await test('model/service/viewmodel pass strict host type checking',strictTypes);
+ const digest=n=>n.toString(16).padStart(40,'0');
+ const gitCommit=n=>({sha:digest(n),commit:{message:'change '+n+'\nfull body',author:{name:'author',date:'2026-12-13T00:00:00Z'}}});
+ const gitFile=(filename,extra={})=>({filename,status:'modified',additions:2,deletions:1,patch:'@@ -1 +1 @@\n-old\n+new',...extra});
+ const comparePage=(rows,extra={})=>({status:'ahead',total_commits:rows.length,base_commit:{sha:digest(50)},commits:rows,...extra});
+ const revisions=h=>new (h.load('viewmodel/RevisionHistoryViewModel').RevisionHistoryViewModel)();
+ await test('build provenance, pinned revision URLs, approved ranges and response identity are mandatory',async()=>{
+   const h=harness(),{RevisionHistory:R}=h.load('model/RevisionHistory');
+   const {RevisionHistoryService:service,RevisionHistoryRequest:Request}=h.load('service/RevisionHistoryService');
+   for(const value of [undefined,'not a build\n',digest(80),digest(80)+'\n\n','a'.repeat(39)+'g\n']){
+     h.state.revision=value;assert.equal(await service.buildRevision(),'');
+   }
+   h.state.revision=digest(80)+'\n';assert.equal(await service.buildRevision(),digest(80));
+   for(const bad of ['main','../other','v1?foo','https://invalid.test/a','1.2.0/../private','a'.repeat(39),'v1...v2','v1%2Fref']){
+     assert.equal(R.commitUrl(bad,'',1),'');assert.equal(R.commitUrl(digest(80),bad,1),'');
+     assert.equal(R.filesUrl(bad,1),'');assert.equal(R.webUrl('v2.0.1.0','',bad),'');
+   }
+   for(const bad of [0,1.5,-1,Infinity,31]){
+     assert.equal(R.commitUrl('v2.0.1.0','',bad),'');assert.equal(R.filesUrl(digest(22),bad),'');
+   }
+   assert.equal(await new Request().files('main',1,200),undefined);
+   assert.equal(h.state.requests.length,0);
+   assert.ok(R.commitUrl('v1.2.3-rc.1+build.3','',1).includes('sha=v1.2.3-rc.1%2Bbuild.3&'));
+   assert.throws(()=>R.commits(JSON.stringify(comparePage([gitCommit(1)],{total_commits:2})),true,1),/Incomplete/);
+   assert.throws(()=>R.commits(JSON.stringify([{...gitCommit(1),sha:'evil'}]),false,1),/commit/);
+   assert.throws(()=>R.files(JSON.stringify({sha:digest(11),files:[]}),digest(12),100),/Unexpected/);
+   for(const bad of ['../key','/absolute','a/../x','a//file','a\\b','a\nfile','a\u202efile']){
+     assert.throws(()=>R.files(JSON.stringify({sha:digest(12),files:[gitFile(bad)]}),digest(12),100),/file name/);
+   }
+   const limited=R.files(JSON.stringify({sha:digest(9),files:[gitFile('binary',{patch:undefined}),
+      gitFile('too-large',{patch:'a'.repeat(R.MAX_PATCH+1)}),gitFile('ok',{patch:'+yes'}),gitFile('over')] }),digest(9),5);
+   assert.equal(limited.rows[0].clipped,false);assert.equal(limited.rows[1].clipped,true);
+   assert.equal(limited.rows[2].patch,'+yes');assert.equal(limited.rows[3].patch,'');assert.equal(limited.clipped,true);
+ });
+ await test('revision history compares release to CI head, browses a commit tree and preserves selection across back steps',async()=>{
+   const h=harness(),v=revisions(h),{RevisionStage:S}=h.load('model/RevisionHistory');
+   const root='https://api.github.com/repos/aichi-chishan/Snap.Hutao.HarmonyOS';
+   h.state.revision=digest(80)+'\n';h.state.queue.push(response(comparePage([gitCommit(79),gitCommit(80)])));
+   assert.equal(h.state.requests.length,0);
+   await v.activate('v2.0.1.0');
+   assert.equal(h.state.requests[0].url,root+'/compare/v2.0.1.0...'+digest(80)+'?per_page=100&page=1');
+   assert.deepEqual(Array.from(v.commits,c=>c.title),['change 80','change 79']);
+   assert.equal(v.total,2);assert.equal(v.more,false);
+   await v.open(h.context);assert.equal(h.state.links[0],root.replace('api.github.com/repos','github.com')+'/compare/v2.0.1.0...'+digest(80));
+   await v.selectCommit(digest(1234));assert.equal(h.state.requests.length,1);
+   const files=[gitFile('src/pages/B.ets'),gitFile('README.md'),gitFile('src/pages/A.ets',{previous_filename:'src/Old.ets',status:'renamed'}),
+     gitFile('src/data/icon.png',{patch:undefined})];
+   h.state.queue.push(response({sha:digest(80),files,html_url:'https://elsewhere.invalid'}));
+   await v.selectCommit(digest(80));assert.equal(v.stage,S.Files);
+   assert.equal(h.state.requests[1].url,root+'/commits/'+digest(80)+'?per_page=100&page=1');
+   assert.deepEqual(Array.from(v.entries,x=>[x.name,x.count]),[['src/',3],['README.md',1]]);
+   v.enter('src/');v.enter('src/pages/');assert.deepEqual(Array.from(v.entries,x=>x.name),['A.ets','B.ets']);
+   v.enter('src/pages/A.ets');assert.equal(v.stage,S.Patch);assert.equal(v.file.previous,'src/Old.ets');assert.ok(v.file.patch.includes('+new'));
+   v.enter('src/pages/B.ets');assert.equal(v.file.path,'src/pages/B.ets');
+   await v.open(h.context);assert.ok(h.state.links[1].endsWith('/commit/'+digest(80)));
+   v.back();assert.equal(v.directory,'src/pages/');v.back();assert.equal(v.directory,'src/');
+   v.enter('src/data/');v.enter('src/data/icon.png');assert.equal(v.file.patch,'');
+   v.back();v.back();v.back();v.back();assert.equal(v.stage,S.Commits);assert.equal(v.commits.length,2);
+   for(const {options,handle} of h.state.requests) {
+     assert.equal(options.method,'GET');assert.equal(options.maxRedirects,0);assert.equal(options.usingCache,false);
+     assert.equal(handle.destroyed,1);assert.ok(options.maxLimit<=6*1024*1024);
+     assert.equal(Object.keys(options.header).some(k=>/cookie|authorization/i.test(k)),false);
+   }
+   assert.equal(h.state.prefs.size,0);assert.equal(h.state.links.length,2);
+ });
+ await test('release-only and comparison pagination retain order and keep previous data on failure',async()=>{
+   const h=harness(),v=revisions(h);
+   const {RevisionMode:M,RevisionStage:S}=h.load('model/RevisionHistory');
+   const first=Array.from({length:30},(_,index)=>gitCommit(100-index));
+   h.state.queue.push(response(first));await v.activate('v2.0.1.0');
+   assert.equal(v.mode,M.Release);assert.equal(v.more,true);assert.equal(v.build,'');
+   await v.choose(M.Build);assert.equal(h.state.requests.length,1);
+   h.state.queue.push({responseCode:429,result:'private failure text'});await v.next();
+   assert.match(v.message,/限制/);assert.equal(v.commits.length,30);assert.equal(v.more,true);
+   h.state.queue.push(response([gitCommit(71),gitCommit(70)]));await v.next();
+   assert.equal(v.commits.length,31);assert.equal(v.more,false);assert.equal(v.commits.at(-1).sha,digest(70));
+   assert.equal(h.state.requests[1].url,h.state.requests[2].url);assert.ok(h.state.requests[2].url.endsWith('per_page=30&page=2'));
+   const files=Array.from({length:100},(_,i)=>gitFile('src/'+i+'.txt'));
+   h.state.queue.push(response({sha:digest(70),files}));await v.selectCommit(digest(70));v.enter('src/');
+   assert.equal(v.more,true);assert.equal(v.entries.length,100);
+   h.state.queue.push(response({sha:digest(71),files:[]}));await v.next();assert.equal(v.entries.length,100);assert.match(v.message,/不匹配/);
+   h.state.queue.push(response({sha:digest(70),files:[gitFile('src/b.txt')]}));await v.next();
+   assert.equal(v.entries.length,101);assert.equal(v.directory,'src/');assert.equal(v.more,false);
+   v.back();v.back();assert.equal(v.stage,S.Commits);
+   h.state.revision=digest(150)+'\n';
+   h.state.queue.push(response(comparePage(Array.from({length:100},(_,i)=>gitCommit(i+1)),{total_commits:101})));
+   await v.activate('v2.0.1.0');assert.equal(v.more,true);assert.equal(v.commits[0].sha,digest(100));
+   h.state.queue.push(response(comparePage([gitCommit(101)],{total_commits:101,base_commit:{sha:digest(55)}})));
+   await v.next();assert.match(v.message,/范围已变化/);assert.equal(v.commits.length,100);
+   h.state.queue.push(response(comparePage([gitCommit(101)],{total_commits:101})));await v.next();
+   assert.equal(v.commits.length,101);assert.equal(v.commits[0].sha,digest(101));assert.equal(v.more,false);
+   h.state.queue.push(response(comparePage([],{status:'identical'})));await v.choose(M.Compare);assert.match(v.notice,/同一/);
+ });
+ await test('changing history range, cancellation and closing invalidate every pending response and only destroy once',async()=>{
+   const h=harness(),v=revisions(h),{RevisionMode:M}=h.load('model/RevisionHistory');
+   h.state.buildGate=deferred();const early=v.activate('v2.0.1.0');v.detach();h.state.buildGate.resolve();await early;
+   assert.equal(h.state.requests.length,0);h.state.revision=digest(12)+'\n';
+   const old=deferred();h.state.queue.push(old);const pending=v.activate('v2.0.1.0');await flush();
+   h.state.queue.push(response([gitCommit(10)]));await v.choose(M.Release);
+   old.resolve(response(comparePage([gitCommit(11)])));await pending;
+   assert.equal(v.commits[0].sha,digest(10));assert.equal(v.mode,M.Release);assert.equal(v.busy,false);
+   const stale=deferred();h.state.queue.push(stale);const file=v.selectCommit(digest(10));
+   v.back();stale.resolve(response({sha:digest(10),files:[gitFile('late')]}));await file;
+   assert.equal(v.entries.length,0);assert.equal(v.selected,undefined);
+   const cancel=deferred();h.state.queue.push(cancel);const request=v.choose(M.Build);v.cancel();v.cancel();
+   cancel.reject(Error('private failure text'));await request;assert.match(v.message,/取消/);assert.equal(v.busy,false);
+   h.state.queue.push({responseCode:404,result:'ignored'});await v.next();assert.match(v.message,/找不到/);
+   const detached=deferred();h.state.queue.push(detached);const closing=v.next();v.detach();detached.resolve(response([gitCommit(10)]));await closing;
+   assert.equal(v.commits.length,0);assert.equal(v.busy,false);assert.ok(h.state.requests.every(item=>item.handle.destroyed===1));
+   const count=h.state.requests.length;await v.activate('../main');assert.equal(h.state.requests.length,count);
+   await v.open(h.context);assert.equal(h.state.links.length,0);
+   const page=read('pages/UpdatePage'),panel=read('components/RevisionHistoryPanel');
+   assert.match(page,/RevisionHistoryPanel\(\{ tag: this\.releaseTag\(\) \}\)/);
+   assert.match(panel,/Number\(area\.width\) >= 840/);assert.equal((panel.match(/LazyForEach\(/g)||[]).length,3);
+   assert.match(panel,/this\.vm\.detach\(\)/);assert.doesNotMatch(panel,/http\.|fileIo\.|runJavaScript/);
+ });
  await test('numeric version components, fourth component, leading v, padding and arbitrary precision',()=>{
   const {AppUpdatePolicy:P}=harness();
   for(const [a,b,n]of [['1.10','1.9',1],['v1.21.0','1.21',0],['1.21.0.1','1.21.0',1],['1.20.99','1.21.0',-1],['100000000000000000001','100000000000000000000',1],['V2.0+build.2','2.0+build.1',0]])assert.equal(P.compare(a,b),n,`${a}/${b}`);

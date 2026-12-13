@@ -1,0 +1,226 @@
+import { common } from '@kit.AbilityKit';
+import { AppUpdatePolicy } from '../model/AppUpdate';
+import { RevisionCommit, RevisionCommitPage, RevisionFile, RevisionFilePage, RevisionFolderItem,
+  RevisionHistory, RevisionMode, RevisionStage } from '../model/RevisionHistory';
+import { RevisionHistoryRequest, RevisionHistoryService } from '../service/RevisionHistoryService';
+
+@Observed
+export class RevisionHistoryViewModel {
+  tag: string = '';
+  build: string = '';
+  mode: RevisionMode = RevisionMode.Release;
+  stage: RevisionStage = RevisionStage.Commits;
+  commits: RevisionCommit[] = [];
+  entries: RevisionFolderItem[] = [];
+  selected: RevisionCommit | undefined = undefined;
+  file: RevisionFile | undefined = undefined;
+  directory: string = '';
+  busy: boolean = false;
+  opening: boolean = false;
+  message: string = '';
+  notice: string = '';
+  more: boolean = false;
+  total: number = 0;
+  private files: RevisionFile[] = [];
+  private baseSha: string = '';
+  private nextCommitPage: number = 1;
+  private nextFilePage: number = 1;
+  private moreCommits: boolean = false;
+  private commitNotice: string = '';
+  private budget: number = RevisionHistory.PATCH_BUDGET;
+  private sequence: number = 0;
+  private attached: boolean = false;
+  private request: RevisionHistoryRequest | undefined = undefined;
+
+  async activate(tag: string): Promise<void> {
+    this.detach();
+    this.commits = [];
+    this.moreCommits = false;
+    this.commitNotice = '';
+    this.returnToCommits();
+    this.tag = '';
+    this.build = '';
+    this.total = 0;
+    if (AppUpdatePolicy.parseVersion(tag) === undefined) { this.message = '没有可用的发布标签'; return; }
+    this.attached = true;
+    this.tag = tag;
+    this.mode = RevisionMode.Release;
+    this.nextCommitPage = 1;
+    this.moreCommits = true;
+    this.more = true;
+    this.baseSha = '';
+    this.message = '';
+    this.busy = true;
+    const sequence: number = this.sequence;
+    const revision: string = await RevisionHistoryService.buildRevision();
+    if (!this.current(sequence)) { return; }
+    this.build = revision;
+    await this.choose(revision ? RevisionMode.Compare : RevisionMode.Release);
+  }
+
+  detach(): void { this.attached = false; this.cancel(); }
+
+  cancel(): void {
+    this.sequence++;
+    this.request?.cancel();
+    this.request = undefined;
+    if (this.busy && this.attached) { this.message = '已取消加载'; }
+    this.busy = false;
+    this.opening = false;
+  }
+
+  private current(sequence: number): boolean { return this.attached && sequence === this.sequence; }
+  private head(): string { return this.mode === RevisionMode.Release ? this.tag : this.build; }
+  private base(): string { return this.mode === RevisionMode.Compare ? this.tag : ''; }
+
+  async choose(mode: RevisionMode): Promise<void> {
+    if (!this.attached || (mode !== RevisionMode.Release && (!this.build ||
+      (mode !== RevisionMode.Build && mode !== RevisionMode.Compare)))) { return; }
+    this.cancel();
+    this.mode = mode;
+    this.commits = [];
+    this.total = 0;
+    this.baseSha = '';
+    this.nextCommitPage = 1;
+    this.moreCommits = true;
+    this.commitNotice = '';
+    this.returnToCommits();
+    await this.next();
+  }
+
+  async selectCommit(sha: string): Promise<void> {
+    if (!this.attached || this.stage !== RevisionStage.Commits) { return; }
+    const commit: RevisionCommit | undefined = this.commits.find((row: RevisionCommit): boolean => row.sha === sha);
+    if (commit === undefined) { return; }
+    this.cancel();
+    this.stage = RevisionStage.Files;
+    this.selected = commit;
+    this.files = [];
+    this.directory = '';
+    this.entries = [];
+    this.nextFilePage = 1;
+    this.more = true;
+    this.message = '';
+    this.notice = '';
+    this.budget = RevisionHistory.PATCH_BUDGET;
+    await this.next();
+  }
+
+  private returnToCommits(): void {
+    this.stage = RevisionStage.Commits;
+    this.selected = undefined;
+    this.file = undefined;
+    this.files = [];
+    this.entries = [];
+    this.directory = '';
+    this.more = this.moreCommits;
+    this.message = '';
+    this.notice = this.commitNotice;
+  }
+
+  async next(): Promise<void> {
+    if (!this.attached || this.busy || this.opening || !this.more) { return; }
+    const sequence: number = ++this.sequence;
+    const request: RevisionHistoryRequest = new RevisionHistoryRequest();
+    this.request = request;
+    this.busy = true;
+    this.message = '';
+    try {
+      if (this.selected !== undefined) {
+        const result: RevisionFilePage | undefined = await request.files(this.selected.sha, this.nextFilePage, this.budget);
+        if (!this.current(sequence)) { return; }
+        if (result === undefined) { this.message = request.message; return; }
+        this.appendFiles(result);
+      } else {
+        const result: RevisionCommitPage | undefined = await request.commits(this.head(), this.base(), this.nextCommitPage);
+        if (!this.current(sequence)) { return; }
+        if (result === undefined) { this.message = request.message; return; }
+        this.appendCommits(result);
+      }
+    } catch (_) {
+      if (this.current(sequence)) { this.message = '无法读取版本历史，请重试'; }
+    } finally {
+      if (this.current(sequence)) { this.request = undefined; this.busy = false; }
+    }
+  }
+
+  private appendCommits(result: RevisionCommitPage): void {
+    if (this.baseSha && (this.baseSha !== result.baseSha || this.total !== result.total)) {
+      this.message = '比较范围已变化，请重新选择版本';
+      return;
+    }
+    this.baseSha = result.baseSha;
+    this.total = result.total;
+    const seen: Set<string> = new Set<string>(this.commits.map((row: RevisionCommit): string => row.sha));
+    const unique: RevisionCommit[] = [];
+    for (const row of result.rows) {
+      if (!seen.has(row.sha)) { unique.push(row); seen.add(row.sha); }
+    }
+    this.commits = this.mode === RevisionMode.Compare ? unique.concat(this.commits) : this.commits.concat(unique);
+    this.nextCommitPage++;
+    this.moreCommits = result.more && this.nextCommitPage <= RevisionHistory.MAX_PAGES;
+    this.more = this.moreCommits;
+    this.commitNotice = result.relation === 'diverged' ? '两个版本已分叉，展示构建侧独有的提交' :
+      result.relation === 'behind' ? '当前构建早于所选版本' :
+      result.relation === 'identical' ? '两个版本指向同一次提交' : '';
+    if (result.more && !this.more) { this.commitNotice = '已达到展示上限，可在 GitHub 查看更多提交'; }
+    this.notice = this.commitNotice;
+  }
+
+  private appendFiles(result: RevisionFilePage): void {
+    const seen: Set<string> = new Set<string>(this.files.map((f: RevisionFile): string => f.path));
+    const unique: RevisionFile[] = [];
+    for (const file of result.rows) {
+      if (seen.has(file.path)) { continue; }
+      seen.add(file.path);
+      unique.push(file);
+      this.budget -= file.patch.length;
+    }
+    this.files = this.files.concat(unique);
+    this.entries = RevisionHistory.children(this.files, this.directory);
+    this.nextFilePage++;
+    this.more = result.more && this.nextFilePage <= RevisionHistory.MAX_PAGES;
+    if (result.clipped) { this.notice = '部分补丁过大，可在 GitHub 查看'; }
+    if (result.more && !this.more) { this.notice = '已达到文件列表上限，可在 GitHub 查看完整提交'; }
+  }
+
+  enter(path: string): void {
+    if (!this.attached || this.busy || this.stage === RevisionStage.Commits) { return; }
+    const entry: RevisionFolderItem | undefined = this.entries.find((row: RevisionFolderItem): boolean => row.path === path);
+    if (entry === undefined) { return; }
+    if (entry.file !== undefined) {
+      this.file = entry.file;
+      this.stage = RevisionStage.Patch;
+    } else {
+      this.file = undefined;
+      this.stage = RevisionStage.Files;
+      this.directory = entry.path;
+      this.entries = RevisionHistory.children(this.files, this.directory);
+    }
+  }
+
+  back(): void {
+    if (!this.attached || this.stage === RevisionStage.Commits) { return; }
+    this.cancel();
+    this.message = '';
+    if (this.stage === RevisionStage.Patch) {
+      this.file = undefined;
+      this.stage = RevisionStage.Files;
+    } else if (this.directory.length > 0) {
+      const parent: string = this.directory.slice(0, -1);
+      this.directory = parent.slice(0, parent.lastIndexOf('/') + 1);
+      this.entries = RevisionHistory.children(this.files, this.directory);
+    } else { this.returnToCommits(); }
+  }
+
+  async open(context: common.UIAbilityContext): Promise<void> {
+    if (!this.attached || this.opening || this.busy) { return; }
+    const sequence: number = this.sequence;
+    this.opening = true;
+    try {
+      await RevisionHistoryService.open(context, this.head(), this.base(), this.selected?.sha ?? '');
+    } catch (_) {
+      if (this.current(sequence)) { this.message = '无法打开 GitHub'; }
+    } finally { if (this.current(sequence)) { this.opening = false; } }
+  }
+}

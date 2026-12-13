@@ -1,9 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { PageHeader } from '../components/PageHeader';
+import { RevisionHistoryPanel } from '../components/RevisionHistoryPanel';
 import { AppRelease, UpdateChannel, UpdateStatus } from '../model/AppUpdate';
 import { UpdateViewModel } from '../viewmodel/UpdateViewModel';
 import { AppUpdateService } from '../service/AppUpdateService';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 
 @Entry
 @Component
@@ -14,6 +15,7 @@ export struct UpdatePage {
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State vm: UpdateViewModel = new UpdateViewModel();
   @State isWide: boolean = false;
+  @State private showRevisions: boolean = false;
   /** 跳过此版本（对齐 Windows ViewTitleUpdatePackageSkipVersion：被跳过的 tag 不再提示，出现更新版本后自动恢复） */
   @State skippedTag: string = '';
   private attached: boolean = false;
@@ -28,7 +30,7 @@ export struct UpdatePage {
       this.vm.activate();
     }
   }
-  private detach(): void { this.attached = false; this.vm.invalidate(); }
+  private detach(): void { this.attached = false; this.showRevisions = false; this.vm.invalidate(); }
   private releaseSkipped(): boolean {
     const release: AppRelease | undefined = this.vm.result.release;
     return this.vm.result.status === UpdateStatus.Newer && release !== undefined
@@ -137,6 +139,11 @@ export struct UpdatePage {
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
   @Builder
+  revisionPanel() {
+    RevisionHistoryPanel({ tag: this.releaseTag() })
+  }
+
+  @Builder
   releasePanel() {
     Column({ space: 14 }) {
       if (this.vm.result.release !== undefined) {
@@ -159,6 +166,14 @@ export struct UpdatePage {
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).enabled(!this.vm.busy && !this.vm.opening)
           .onClick(() => { this.open(false); })
+        Button('提交与文件变更', { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).enabled(!this.vm.busy && !this.vm.opening)
+          .onClick((): void => { this.showRevisions = true; })
+          .bindSheet($$this.showRevisions, this.revisionPanel(), {
+            title: { title: '版本变更' }, height: '90%', showClose: true, dragBar: true,
+            systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
+          })
         if (this.vm.historyIndex === 0 && this.vm.result.status === UpdateStatus.Newer) {
           if (this.releaseSkipped()) {
             Button($r('app.string.ui_update_unskip'), { type: ButtonType.Normal })
