@@ -489,6 +489,10 @@ export struct DailyNotePage {
   }
 
   /** 派遣列数（对齐 Windows UniformPanel.MeasureOverride：floor((W+gap)/(minItem+gap))） */
+  private updateExpWidth(width: number): void {
+    if (Number.isFinite(width) && width > 0) { this.expGridW = width; }
+  }
+
   private expTemplate(): string {
     const cols: number = Math.max(1, Math.floor((this.expGridW + DailyNotePage.EXP_GAP)
       / (DailyNotePage.EXP_MIN_ITEM + DailyNotePage.EXP_GAP)));
@@ -553,8 +557,7 @@ export struct DailyNotePage {
       .rowsGap(DailyNotePage.EXP_GAP)
       .width('100%')
       .onAreaChange((oldValue: Area, newValue: Area) => {
-        const width: number = Number(newValue.width);
-        if (Number.isFinite(width) && width > 0) { this.expGridW = width; }
+        this.updateExpWidth(Number(newValue.width));
       })
     }
   }

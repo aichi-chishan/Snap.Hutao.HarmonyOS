@@ -31,6 +31,7 @@ function page() {
   return compile(`${rowType}\nexport class DailyNotePage {
     ${constants}
     expGridW: number = 0;
+    ${method('updateExpWidth')}
     ${method('expTemplate')}
     ${method('cardHeadText')}
     ${method('cardKey')}
@@ -199,13 +200,16 @@ test('native card width leaves two expedition columns after padding and borders,
   const Page = page(); const view = new Page();
   const contentWidth = Page.CARD_WIDTH - 2 * Page.CARD_PADDING - 2; // 1vp border on each side.
   assert.ok(contentWidth >= 2 * Page.EXP_MIN_ITEM + Page.EXP_GAP);
-  view.expGridW = contentWidth; assert.equal(view.expTemplate(), '1fr 1fr');
-  view.expGridW = 285; assert.equal(view.expTemplate(), '1fr');
-  view.expGridW = 286; assert.equal(view.expTemplate(), '1fr 1fr');
+  view.updateExpWidth(contentWidth); assert.equal(view.expTemplate(), '1fr 1fr');
+  for(const transient of [0,-1,NaN,Infinity]){
+    view.updateExpWidth(transient);assert.equal(view.expGridW,contentWidth);assert.equal(view.expTemplate(),'1fr 1fr');
+  }
+  view.updateExpWidth(285); assert.equal(view.expTemplate(), '1fr');
+  view.updateExpWidth(286); assert.equal(view.expTemplate(), '1fr 1fr');
   view.expGridW = 0; assert.equal(view.expTemplate(), '1fr');
   assert.match(pageSource, /repeat\(auto-fill,\$\{DailyNotePage\.CARD_WIDTH\}vp\)/);
   assert.match(pageSource, /\.padding\(DailyNotePage\.CARD_PADDING\)/);
-  assert.match(pageSource, /this\.expGridW = Number\(newValue\.width\)/);
+  assert.match(pageSource, /this\.updateExpWidth\(Number\(newValue\.width\)\)/);
 });
 
 test('both native linear progress fills use the reference small corner instead of half-height round ends', () => {
