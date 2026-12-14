@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Verificar originales"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Archivos ocupados o modificados. Vuelve a analizar más tarde."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Vistas previas antiguas %s · Actualizaciones incompletas %s. ¿Eliminar %d archivos?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "No hay archivos antiguos"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s liberados"
+    },
+    {
+      "name": "storage_review",
+      "value": "Recursos antiguos y archivos temporales"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Busca vistas previas antiguas y actualizaciones incompletas. Confirma para limpiar. Se conservan los archivos activos, originales y registros."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Analizar"
     }
   ]
 }

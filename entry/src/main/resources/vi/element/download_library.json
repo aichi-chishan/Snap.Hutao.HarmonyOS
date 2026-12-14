@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Kiểm tra ảnh gốc"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Tệp đang được dùng hoặc đã thay đổi. Vui lòng quét lại sau."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Ảnh xem trước cũ %s · Cập nhật dang dở %s. Xóa %d tệp?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "Không có tệp cũ cần xóa"
+    },
+    {
+      "name": "storage_freed",
+      "value": "Đã giải phóng %s"
+    },
+    {
+      "name": "storage_review",
+      "value": "Tài nguyên cũ và tệp tạm"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Quét ảnh xem trước cũ và bản cập nhật dang dở. Cần xác nhận để xóa. Giữ lại tệp hiện tại, ảnh gốc và hồ sơ."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Quét"
     }
   ]
 }

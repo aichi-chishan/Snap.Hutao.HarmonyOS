@@ -43,7 +43,9 @@ export class DownloadLibraryViewModel {
     return saved;
   }
 
-  size(bytes: number): string {
+  size(bytes: number): string { return DownloadLibraryViewModel.formatSize(bytes); }
+
+  static formatSize(bytes: number): string {
     if (bytes < 1024) { return bytes + ' B'; }
     if (bytes >= 1073741824) { return (bytes / 1073741824).toFixed(2) + ' GiB'; }
     return bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KiB' : (bytes / 1048576).toFixed(1) + ' MiB';

@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Periksa gambar asli"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Berkas sedang dipakai atau berubah. Pindai lagi nanti."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Pratinjau lama %s · Pembaruan belum selesai %s. Hapus %d berkas?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "Tidak ada berkas lama"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s dikosongkan"
+    },
+    {
+      "name": "storage_review",
+      "value": "Aset lama dan berkas sementara"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Pindai pratinjau lama dan pembaruan yang belum selesai. Konfirmasikan untuk membersihkan. Berkas aktif, gambar asli dan arsip tetap disimpan."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Pindai"
     }
   ]
 }

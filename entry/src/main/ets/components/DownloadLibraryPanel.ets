@@ -1,4 +1,5 @@
 import { AppButtonModifier, ControlMaterialModifier, InsetSurfaceModifier, UiSurface } from '../common/UiSurface';
+import { StorageCleanupPanel } from './StorageCleanupPanel';
 import { DownloadLibraryViewModel } from '../viewmodel/DownloadLibraryViewModel';
 
 /** Windows-style storage rows. Keep the labels inside their host glass even over bright wallpaper. */
@@ -9,6 +10,7 @@ export struct DownloadLibraryPanel {
   @StorageProp('materialLevel') private level: number = -1;
   @State private vm: DownloadLibraryViewModel = new DownloadLibraryViewModel();
   @State private reviewing: boolean = false;
+  onUsageChanged: () => void = (): void => {};
   private epoch: number = 0;
   private mounted: boolean = false;
 
@@ -125,6 +127,8 @@ export struct DownloadLibraryPanel {
   build() {
     Column({ space: 10 }) {
       this.systemUsage()
+      StorageCleanupPanel({ active: this.active, onChanged: (): void => { this.vm.measure(); this.onUsageChanged(); } })
+      Divider().color($r('app.color.inset_stroke'))
       Row({ space: 12 }) {
         Column({ space: 5 }) {
           Text($r('app.string.library_title')).fontSize(15).fontWeight(FontWeight.Medium)

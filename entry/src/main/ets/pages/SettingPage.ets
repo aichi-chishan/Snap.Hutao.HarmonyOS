@@ -1360,7 +1360,8 @@ export struct SettingPage {
   private storageSettingsGroup() {
     Column({ space: 8 }) {
       this.groupTitle('storage')
-      DownloadLibraryPanel({ active: this.backgroundControlsActive })
+      DownloadLibraryPanel({ active: this.backgroundControlsActive,
+        onUsageChanged: (): void => this.refreshMediaCacheSize() })
       this.sectionTitle($r('app.string.ui_settings_game_data'))
       Row() {
         Column({ space: 2 }) {

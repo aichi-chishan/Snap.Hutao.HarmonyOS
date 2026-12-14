@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "原画を検証"
+    },
+    {
+      "name": "storage_busy",
+      "value": "ファイルが使用中または変更されました。再度スキャンしてください"
+    },
+    {
+      "name": "storage_candidates",
+      "value": "古いプレビュー %s · 未完了の更新 %s。合計 %d ファイルを削除しますか？"
+    },
+    {
+      "name": "storage_empty",
+      "value": "削除できる古いファイルはありません"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s を解放しました"
+    },
+    {
+      "name": "storage_review",
+      "value": "旧バージョンの素材と一時ファイル"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "古いプレビューと未完了の更新を確認し、承認後に削除します。使用中のファイル、オフライン原画と記録は残ります。"
+    },
+    {
+      "name": "storage_scan",
+      "value": "スキャン"
     }
   ]
 }

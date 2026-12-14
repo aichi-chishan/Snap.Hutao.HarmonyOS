@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Originale prüfen"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Dateien in Verwendung oder geändert. Später erneut prüfen."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Alte Vorschauen %s · Unvollständige Updates %s. %d Dateien löschen?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "Keine alten Dateien gefunden"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s freigegeben"
+    },
+    {
+      "name": "storage_review",
+      "value": "Alte Ressourcen und temporäre Dateien"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Alte Vorschaubilder und unvollständige Updates suchen. Erst nach Bestätigung löschen. Aktive Dateien, Offline-Originale und Archive bleiben erhalten."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Prüfen"
     }
   ]
 }

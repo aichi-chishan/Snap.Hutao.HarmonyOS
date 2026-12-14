@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Verify originals"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Files are busy or changed. Scan again later."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Old previews %s · Incomplete updates %s. Remove %d files?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "No old files to remove"
+    },
+    {
+      "name": "storage_freed",
+      "value": "Freed %s"
+    },
+    {
+      "name": "storage_review",
+      "value": "Old resources and temporary files"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Scan old previews and incomplete updates. Removal requires confirmation. Active files, offline originals and archives are kept."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Scan"
     }
   ]
 }

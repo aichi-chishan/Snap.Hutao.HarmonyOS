@@ -197,6 +197,12 @@ export class GameDataUpdater {
     copy.error = status.error; copy.canCancel = status.canCancel; copy.settled = status.settled;
     return copy;
   }
+  /** Lightweight ownership check used between files in a storage review. */
+  static idleAt(id: number): boolean {
+    return !GameDataUpdater.updating && GameDataUpdater.operation === undefined &&
+      GameDataUpdater.lastStatus.settled && GameDataUpdater.lastStatus.id === id;
+  }
+
   static updateStatus(): GameDataUpdateStatus {
     return GameDataUpdater.copyStatus(GameDataUpdater.operation?.status ?? GameDataUpdater.lastStatus);
   }

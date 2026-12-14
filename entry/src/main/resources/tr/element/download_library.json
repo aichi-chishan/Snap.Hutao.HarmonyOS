@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Görselleri doğrula"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Dosyalar meşgul veya değişti. Daha sonra tekrar tarayın."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Eski önizlemeler %s · Yarım kalan güncellemeler %s. %d dosya silinsin mi?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "Silinecek eski dosya yok"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s boşaltıldı"
+    },
+    {
+      "name": "storage_review",
+      "value": "Eski kaynaklar ve geçici dosyalar"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Eski önizlemeleri ve yarım kalan güncellemeleri tarar. Silmek için onay gerekir. Etkin dosyalar, özgün görseller ve arşivler korunur."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Tara"
     }
   ]
 }

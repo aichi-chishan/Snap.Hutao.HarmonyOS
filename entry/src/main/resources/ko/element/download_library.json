@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "오프라인 원본 확인"
+    },
+    {
+      "name": "storage_busy",
+      "value": "파일이 사용 중이거나 변경되었습니다. 나중에 다시 검사하세요"
+    },
+    {
+      "name": "storage_candidates",
+      "value": "이전 미리보기 %s · 미완료 업데이트 %s. 파일 %d개를 삭제할까요?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "정리할 이전 파일이 없습니다"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s 확보"
+    },
+    {
+      "name": "storage_review",
+      "value": "이전 버전 리소스 및 임시 파일"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "이전 미리보기와 미완료 업데이트를 검사합니다. 확인 후 삭제하며 현재 파일, 오프라인 원본 및 기록은 유지됩니다."
+    },
+    {
+      "name": "storage_scan",
+      "value": "검사"
     }
   ]
 }

@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Verifica originali"
+    },
+    {
+      "name": "storage_busy",
+      "value": "File in uso o modificati. Riprova più tardi."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Anteprime obsolete %s · Aggiornamenti incompleti %s. Eliminare %d file?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "Nessun file da rimuovere"
+    },
+    {
+      "name": "storage_freed",
+      "value": "Liberati %s"
+    },
+    {
+      "name": "storage_review",
+      "value": "Risorse precedenti e file temporanei"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Cerca anteprime obsolete e aggiornamenti incompleti. Conferma per eliminare. File attivi, originali e archivi restano intatti."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Analizza"
     }
   ]
 }

@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "Vérifier les originaux"
+    },
+    {
+      "name": "storage_busy",
+      "value": "Fichiers utilisés ou modifiés. Relancez l’analyse plus tard."
+    },
+    {
+      "name": "storage_candidates",
+      "value": "Anciens aperçus %s · Mises à jour inachevées %s. Supprimer %d fichiers ?"
+    },
+    {
+      "name": "storage_empty",
+      "value": "Aucun ancien fichier"
+    },
+    {
+      "name": "storage_freed",
+      "value": "%s libérés"
+    },
+    {
+      "name": "storage_review",
+      "value": "Anciennes ressources et fichiers temporaires"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "Recherchez les anciens aperçus et mises à jour inachevées. Confirmez pour nettoyer. Les fichiers actifs, originaux et archives sont conservés."
+    },
+    {
+      "name": "storage_scan",
+      "value": "Analyser"
     }
   ]
 }

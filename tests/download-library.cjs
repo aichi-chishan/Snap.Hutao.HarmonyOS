@@ -97,10 +97,20 @@ async function harness(t, count = 1) {
           destroy() { state.opens--; },
         };
       } } },
+    'data/local/BundledIconCache': { BundledIconCache: { installedBundle:async()=>state.iconKey??'assets-'+sha.padEnd(64,'a') } },
+    'data/remote/GameDataUpdater': { GameDataUpdater: {
+      idleAt:id=>!state.updating && id===(state.operation??0), updateStatus:()=>({id:state.operation??0,settled:!state.updating}),
+    } },
+    'data/remote/HarmonySnapshotIo': { HarmonySnapshotIo: class {
+      acquire(){if(state.writeLock)throw Error('locked');state.writeLock=true;return {};}
+      release(){state.writeLock=false;}
+    } },
+    'service/MediaCacheService': { MediaCacheService: {generation:()=>state.generation??0,
+      isCurrent:version=>version===(state.generation??0)&&!state.clearing} },
     'data/prefs/PreferencesStore': { PreferencesStore: {
       getBool: (_,fallback)=>state.optIn??fallback, setBool: (_,value)=>{state.optIn=value;}
     } },
-    'common/AppContext': { AppContextProvider:{ getFilesDir:()=>privateBase, getAppContext:()=>context, getResourceManager:()=>manager } },
+    'common/AppContext': { AppContextProvider:{ getFilesDir:()=>privateBase, getCacheDir:()=>path.join(temp,'cache'), getAppContext:()=>context, getResourceManager:()=>manager } },
   };
   const modules = new Map();
   function load(name) {
@@ -294,4 +304,101 @@ test('system usage counts app plus data only; slow or unsupported stats do not c
   assert.equal(view.usage,pending);
   assert.equal(view.size(2**30),'1.00 GiB');
   await h.library.start();
+});
+
+async function maintenance(t) {
+  const h=await harness(t);
+  const cache=path.resolve(h.privateBase,'../cache/rawicons');
+  const cohort=path.join(h.privateBase,'gamedata/cohort-v1');
+  const staging=path.join(cohort,'staging',sha+'-1234567890123-01234567');
+  const key='assets-'+sha.padEnd(64,'a');
+  h.state.iconKey=key;
+  async function write(base,relative,data='file'){
+    const file=path.join(base,relative);
+    await fsp.mkdir(path.dirname(file),{recursive:true});
+    await fsp.writeFile(file,data);return file;
+  }
+  const files=[
+    await write(cache,'2000201-1234567890123/AvatarIcon/old.png'),
+    await write(cache,'AvatarIcon/other.png'),
+    await write(cache,'assets-'+'b'.repeat(64)+'/Skill/old.png'),
+    await write(staging,'metadata/AvatarCurve.json'),
+    await write(staging,'icons/ItemIcon/test.png'),
+    await write(staging,'complete.json'),
+  ];
+  const keep=[
+    await write(cache,key+'/AvatarIcon/current.png'),
+    await write(cache,'AvatarIcon/mine.txt'),
+    await write(cache,'unknown/AvatarIcon/x.png'),
+    await write(cache,'run-9999/AvatarIcon/y.png'),
+    await write(cache,'2000201-1234567890123/Unknown/skip.png'),
+    await write(staging,'metadata/personal.json'),
+    await write(staging,'mine.txt'),
+    await write(cohort,'active.json'),await write(cohort,'active.previous.json'),
+    await write(cohort,'staging/invalid-id/metadata/AvatarCurve.json'),
+    await write(cohort,'snapshots/'+sha+'-1234567890123-01234567/icons/ItemIcon/test.png'),
+    await write(h.base,'数据/AvatarIcon/still.png'),await write(h.base,'导出/mine.json'),
+    await write(h.privateBase,'app-data/User.db'),
+  ];
+  await fsp.symlink(keep[0],path.join(cache,'AvatarIcon/linked.png'));
+  await fsp.symlink(path.join(h.base,'数据/AvatarIcon'),path.join(cache,'Skill'),'dir');
+  const Service=h.load('service/StorageCleanupService').StorageCleanupService;
+  const View=h.load('viewmodel/StorageCleanupViewModel').StorageCleanupViewModel;
+  return {...h,Service,View,cache,cohort,staging,files,keep,write};
+}
+
+test('cleanup is inspect-only until confirmed, with explicit version, path and snapshot boundaries',async t=>{
+  const h=await maintenance(t),service=new h.Service();
+  const summary=await service.inspect();
+  assert.equal(summary.iconBytes,12);assert.equal(summary.stageBytes,12);assert.equal(summary.count,6);
+  for (const file of [...h.files,...h.keep])assert.equal(await fsp.readFile(file,'utf8'),'file');
+  const extra=await h.write(h.cache,'AvatarIcon/new.png','later');
+  const result=await service.confirm();
+  assert.equal(result.count,6);assert.equal(result.bytes(),24);assert.equal(h.state.writeLock,false);
+  assert.equal(await fsp.readFile(extra,'utf8'),'later');
+  assert.ok(h.files.every(file=>!fs.existsSync(file)));
+  assert.ok(h.keep.every(file=>fs.existsSync(file)));
+  assert.ok((await fsp.lstat(path.join(h.cache,'AvatarIcon/linked.png'))).isSymbolicLink());
+  await assert.rejects(service.confirm());
+});
+
+test('a stale cleanup plan cannot follow directory replacements, a new writer, new install or a cache sweep',async t=>{
+  const h=await maintenance(t),service=new h.Service();
+  for(const mode of ['writer','cache','changed','install','discard']){
+    const key=h.state.iconKey;
+    await service.inspect();
+    if(mode==='writer')h.state.writeLock=true;
+    if(mode==='cache')h.state.generation=(h.state.generation??0)+1;
+    if(mode==='changed')h.state.operation=(h.state.operation??0)+1;
+    if(mode==='install')h.state.iconKey='assets-'+'b'.repeat(64);
+    if(mode==='discard')service.discard();
+    await assert.rejects(service.confirm(),undefined,mode);
+    h.state.writeLock=false;h.state.iconKey=key;
+    assert.ok(h.files.every(file=>fs.existsSync(file)));
+  }
+  h.state.updating=true;await assert.rejects(service.inspect());h.state.updating=false;
+  await service.inspect();
+  await fsp.rename(h.files[0],h.files[0]+'.prior');await fsp.writeFile(h.files[0],'mine');
+  const outer=path.join(h.cache,'AvatarIcon');
+  await fsp.rename(outer,outer+'.prior');
+  h.keep=h.keep.map(file=>file.startsWith(outer+path.sep)?file.replace(outer,outer+'.prior'):file);
+  const foreign=await h.write(h.base,'数据/Other/other.png','mine');
+  await fsp.symlink(path.dirname(foreign),outer,'dir');
+  const result=await service.confirm();
+  assert.equal(result.count,4);assert.equal(result.skipped,2);
+  assert.equal(await fsp.readFile(h.files[0],'utf8'),'mine');
+  assert.equal(await fsp.readFile(foreign,'utf8'),'mine');
+  assert.ok(h.keep.every(file=>fs.existsSync(file)));
+});
+
+test('cancelled or detached storage dialogs never act on a later review',async t=>{
+  const h=await maintenance(t),vm=new h.View();
+  const cancel=await vm.inspect();assert.ok(cancel>0);assert.equal(await vm.decide(cancel,false),false);
+  assert.ok(h.files.every(file=>fs.existsSync(file)));
+  const stale=await vm.inspect();vm.abandon();const active=await vm.inspect();
+  assert.equal(await vm.decide(stale,true),false);assert.ok(vm.reviewing);
+  assert.equal(await vm.decide(active,true),true);assert.equal(vm.status,'done');assert.equal(vm.result.count,6);
+  assert.equal(await vm.decide(active,true),false);
+  const empty=await vm.inspect();assert.equal(empty,0);assert.equal(vm.status,'empty');
+  assert.ok(h.keep.every(file=>fs.existsSync(file)));
 });

@@ -75,6 +75,34 @@
     {
       "name": "library_verify",
       "value": "驗證離線原圖"
+    },
+    {
+      "name": "storage_busy",
+      "value": "資源忙碌中或檔案已變更，請稍後重新掃描"
+    },
+    {
+      "name": "storage_candidates",
+      "value": "舊版預覽圖 %s · 未完成更新 %s，共 %d 個檔案。確定清理？"
+    },
+    {
+      "name": "storage_empty",
+      "value": "沒有可清理的舊檔案"
+    },
+    {
+      "name": "storage_freed",
+      "value": "已釋放 %s"
+    },
+    {
+      "name": "storage_review",
+      "value": "舊版資源與暫存檔"
+    },
+    {
+      "name": "storage_review_hint",
+      "value": "只掃描舊版預覽圖與未完成的更新。確認後清理，保留目前資源、離線原圖和存檔。"
+    },
+    {
+      "name": "storage_scan",
+      "value": "掃描"
     }
   ]
 }
