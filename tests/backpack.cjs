@@ -117,7 +117,7 @@ function load(relative) {
 const {UIIFCodec:Codec,BackpackJson}=load('model/UIIFCodec');
 const {BackpackCategory:Category,BackpackFilter,BackpackFilterChoice,BackpackFilterKind:FilterKind,
   BackpackItem,BackpackManualInput,BackpackSortRule}=load('model/BackpackData');
-const {BackpackCatalog:Catalog}=load('model/BackpackCatalog');
+const {BackpackCatalog:Catalog,BackpackOrderIndex}=load('model/BackpackCatalog');
 const {BackpackRepo:Repo}=load('data/repo/BackpackRepo');
 const {BackpackService:Service}=load('service/BackpackService');
 const {BackpackViewModel:ViewModel}=load('viewmodel/BackpackViewModel');
@@ -287,6 +287,58 @@ test('category defaults match weapon quality and level, relic level and set orde
   assert.deepEqual(ids(Category.Weapon),[3,2,1]);
 });
 
+test('default category orders keep identical pieces in source order and never sort a filtered copy again',()=>{
+  const rows=Codec.parse(uiif(new Array(38).fill(weapon))).items;
+  const filter=new BackpackFilter();filter.category=Category.Weapon;
+  const original=rows.map(item=>item.instanceId).join(',');
+  assert.equal(Catalog.filter(rows,filter).map(item=>item.instanceId).join(','),original);
+  rows[20].name='Skyward';rows[8].name='Sword';
+  const index=new BackpackOrderIndex(),search=new Map();let sorts=0;
+  const arrange=Catalog.order;
+  try{
+    Catalog.order=(...args)=>{sorts++;return arrange(...args);};
+    const sizes=index.reset(rows);assert.equal(sizes[0],38);assert.equal(sizes[1],38);assert.equal(sizes[2],0);
+    assert.equal(index.matches(filter,search).map(item=>item.instanceId).join(','),original);
+    for(const name of ['s','sk','sky','天空','local:1','11501','']){
+      filter.keyword=name;
+      const result=index.matches(filter,search);
+      if(name==='sky')assert.deepEqual(Array.from(result,item=>item.instanceId),['local:21']);
+    }
+    assert.equal(sorts,1);
+    filter.category=-1;index.matches(filter,search);assert.equal(sorts,2);
+    filter.category=Category.Weapon;index.matches(filter,search);assert.equal(sorts,2);
+    filter.sortRules=[new BackpackSortRule('name',false)];
+    assert.equal(index.matches(filter,search)[0].name,'Skyward');
+    filter.choices=[new BackpackFilterChoice(FilterKind.Rarity,2,'two')];
+    assert.equal(index.matches(filter,search).length,0);assert.equal(sorts,3);
+    filter.choices=[];filter.sortRules[0].descending=true;
+    assert.equal(index.matches(filter,search)[0].name,'Sword');assert.equal(sorts,4);
+    const other=Codec.parse(uiif([relic])).items;
+    assert.equal(index.reset(other)[2],1);assert.equal(index.matches(filter,search).length,0);
+    filter.category=Category.Reliquary;filter.sortRules=[];
+    assert.equal(index.matches(filter,search)[0].itemId,75544);
+    assert.equal(rows.map(item=>item.instanceId).join(','),original);
+  }finally{Catalog.order=arrange;}
+});
+
+test('a full backpack needs one sort for repeated category searches, including a zero-match search',()=>{
+  const rows=Array.from({length:50000},(_,i)=>Object.assign(new BackpackItem(),{
+    itemId:11501,instanceId:'local:'+(i+1),kind:'weapon',name:i%10===0?'Flute':'Sword',
+    category:Category.Weapon,level:1+i%90,rarity:4,
+  }));
+  const filter=new BackpackFilter(),index=new BackpackOrderIndex(),search=new Map();
+  filter.category=Category.Weapon;
+  const baseline=Catalog.order;let sorts=0;
+  try{
+    Catalog.order=(...args)=>{sorts++;return baseline(...args);};
+    assert.equal(index.reset(rows)[1],50000);
+    for(const [query,n] of [['Flute',5000],['SWORD',45000],['missing',0],['11501',50000],['',50000]]){
+      filter.keyword=query;const found=index.matches(filter,search);
+      assert.equal(found.length,n);if(n)assert.ok(found[0].level>=found.at(-1).level);
+    }
+    assert.equal(sorts,1);assert.equal(search.size,50000);
+  }finally{Catalog.order=baseline;}
+});
 test('all bundled relic references have a rarity-specific sort order, including valid zeroes',()=>{
   const {reliquaries,relicOrder}=JSON.parse(fs.readFileSync(path.join(rawRoot,'backpack/filters.json'),'utf8'));
   const reference=JSON.parse(fs.readFileSync(path.join(rawRoot,'backpack/reference.json'),'utf8'));

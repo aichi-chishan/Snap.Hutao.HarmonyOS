@@ -36,6 +36,10 @@ export class BackpackCatalog {
   }
 
   static filter(items: BackpackItem[], filter: BackpackFilter, searchIndex?: Map<BackpackItem, string>): BackpackItem[] {
+    return BackpackCatalog.order(BackpackCatalog.match(items, filter, searchIndex), filter);
+  }
+
+  static match(items: BackpackItem[], filter: BackpackFilter, searchIndex?: Map<BackpackItem, string>): BackpackItem[] {
     const names: string[] = BackpackFilter.withName(filter.names, filter.keyword)
       .map((name: string): string => name.toLowerCase());
     const choices: Map<BackpackFilterKind, Set<number>> = new Map<BackpackFilterKind, Set<number>>();
@@ -49,6 +53,11 @@ export class BackpackCatalog {
         && BackpackCatalog.matchesChoices(item, choices)
         && (names.length === 0 || BackpackCatalog.matchesName(item, names, searchIndex));
     });
+    return result;
+  }
+
+  /** Sort only owned arrays. Equal pieces retain their source order, including local:2 before local:10. */
+  static order(result: BackpackItem[], filter: BackpackFilter): BackpackItem[] {
     const legacy: boolean = filter.sortRules.length === 0;
     const sort: string = filter.sort === 'score-ascending' ? 'score' : filter.sort;
     const rules: BackpackSortRule[] = legacy && sort !== 'default'
@@ -61,10 +70,9 @@ export class BackpackCatalog {
       if (legacy && sort === 'score' && left.level !== right.level) { return right.level - left.level; }
       if (sort === 'default' || !legacy) {
         const difference: number = BackpackCatalog.categoryOrder(left, right, filter.category);
-        if (difference !== 0) { return difference; }
+        if (difference !== 0 || filter.category === BackpackCategory.Reliquary) { return difference; }
       }
-      if (left.itemId !== right.itemId) { return left.itemId - right.itemId; }
-      return left.instanceId.localeCompare(right.instanceId);
+      return left.itemId - right.itemId;
     });
     return result;
   }
@@ -171,5 +179,54 @@ export class BackpackCatalog {
       return `+${item.level - 1} · ${main} · ${item.appendPropIds.length} 条副词条记录`;
     }
     return `数量 ${item.count}`;
+  }
+}
+
+/** Cache only default category orders and one active custom order. Never retain query-specific lists. */
+export class BackpackOrderIndex {
+  private source: BackpackItem[] = [];
+  private readonly groups: Map<number, BackpackItem[]> = new Map<number, BackpackItem[]>();
+  private readonly defaults: Map<number, BackpackItem[]> = new Map<number, BackpackItem[]>();
+  private customKey: string = '';
+  private custom: BackpackItem[] = [];
+
+  reset(rows: BackpackItem[]): number[] {
+    this.source = rows;
+    this.groups.clear();
+    this.defaults.clear();
+    this.customKey = '';
+    this.custom = [];
+    const sizes: number[] = [rows.length];
+    for (let id: number = 0; id < BackpackCatalog.CATEGORY_NAMES.length; id++) { sizes.push(0); }
+    for (const item of rows) {
+      let group: BackpackItem[] | undefined = this.groups.get(item.category);
+      if (group === undefined) {
+        group = [];
+        this.groups.set(item.category, group);
+      }
+      group.push(item);
+      sizes[item.category + 1]++;
+    }
+    return sizes;
+  }
+
+  matches(filter: BackpackFilter, searchIndex: Map<BackpackItem, string>): BackpackItem[] {
+    const category: number = filter.category;
+    const choices: BackpackItem[] = category < 0 ? this.source : this.groups.get(category) ?? [];
+    if (filter.sortRules.length === 0 && filter.sort === 'default') {
+      let ordered: BackpackItem[] | undefined = this.defaults.get(category);
+      if (ordered === undefined) {
+        ordered = BackpackCatalog.order(choices.slice(), filter);
+        this.defaults.set(category, ordered);
+      }
+      return BackpackCatalog.match(ordered, filter, searchIndex);
+    }
+    const key: string = category + ':' + filter.sort + ':' +
+      filter.sortRules.map((rule: BackpackSortRule): string => rule.key + (rule.descending ? '-' : '+')).join(',');
+    if (key !== this.customKey) {
+      this.custom = BackpackCatalog.order(choices.slice(), filter);
+      this.customKey = key;
+    }
+    return BackpackCatalog.match(this.custom, filter, searchIndex);
   }
 }

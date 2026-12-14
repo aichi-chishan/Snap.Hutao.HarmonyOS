@@ -1,6 +1,6 @@
 import { BackpackArchive, BackpackChange, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
   BackpackItem, BackpackItemDetails, BackpackManualInput, UiifReview } from '../model/BackpackData';
-import { BackpackCatalog } from '../model/BackpackCatalog';
+import { BackpackCatalog, BackpackOrderIndex } from '../model/BackpackCatalog';
 import { InventoryReview } from '../service/InventoryService';
 import { UiifImportJob } from '../service/UiifImportJob';
 import { BackpackService } from '../service/BackpackService';
@@ -15,6 +15,8 @@ export class BackpackViewModel {
   projects: CultivateProject[] = [];
   currentId: number = 0;
   allItems: BackpackItem[] = [];
+  categoryCounts: number[] = [];
+  private readonly orderIndex: BackpackOrderIndex = new BackpackOrderIndex();
   items: BackpackItem[] = [];
   setChoices: BackpackFilterChoice[] = [];
   details: BackpackItemDetails = new BackpackItemDetails();
@@ -31,13 +33,20 @@ export class BackpackViewModel {
   private active: boolean = true;
   private importJob: UiifImportJob | undefined = undefined;
 
-  activate(): void { this.active = true; }
+  activate(): void {
+    this.active = true;
+    if (this.categoryCounts.length === 0 && this.allItems.length > 0) {
+      this.categoryCounts = this.orderIndex.reset(this.allItems);
+    }
+  }
   invalidate(): void {
     this.active = false;
     this.cancelImport();
     this.generation++;
     this.loading = false;
     this.searchIndex.clear();
+    this.orderIndex.reset([]);
+    this.categoryCounts = [];
   }
 
   cancelImport(): void {
@@ -118,6 +127,7 @@ export class BackpackViewModel {
     this.displayRevision++;
     this.searchIndex.clear();
     this.allItems = items;
+    this.categoryCounts = this.orderIndex.reset(items);
     this.applyFilter();
   }
 
@@ -173,7 +183,7 @@ export class BackpackViewModel {
     return BackpackService.purchasedStatNames(ids);
   }
 
-  applyFilter(): void { this.items = BackpackCatalog.filter(this.allItems, this.filter, this.searchIndex); }
+  applyFilter(): void { this.items = this.orderIndex.matches(this.filter, this.searchIndex); }
   private async reloadAfter(generation: number, preferredId: number = 0): Promise<void> {
     if (this.active && generation === this.generation) { await this.load(preferredId); }
   }
@@ -318,6 +328,7 @@ export class BackpackViewModel {
     this.archives = this.archives.map((archive: BackpackArchive): BackpackArchive =>
       archive.id === id ? change.archive : archive);
     this.allItems = rows;
+    this.categoryCounts = this.orderIndex.reset(rows);
     this.applyFilter();
   }
 
