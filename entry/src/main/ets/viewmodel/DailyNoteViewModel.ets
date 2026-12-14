@@ -154,6 +154,13 @@ export class DailyNoteViewModel {
     this.publishCards();
   }
 
+  /** 列表可在详情打开时刷新或重排。同 UID 的其他账号不能接管详情。 */
+  attendanceCard(userId: number, uid: string): NoteCardEntry | undefined {
+    if (userId <= 0 || !uid) { return undefined; }
+    return this.cards.find((card: NoteCardEntry): boolean => card.userId === userId && card.uid === uid &&
+      card.tracked && card.note?.dailyTask.attendanceVisible === true);
+  }
+
   private publishCards(): void {
     const previous: Map<string, NoteCardEntry> = new Map<string, NoteCardEntry>();
     for (const entry of this.cards) { previous.set(`${entry.userId}:${entry.uid}`, entry); }

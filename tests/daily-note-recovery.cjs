@@ -168,3 +168,27 @@ test('partial snapshots cannot fabricate completion and both commission views re
   partial.expeditions[0].status='Ongoing';partial.expeditions[0].remainedTime='300';
   assert.equal(Plan.build(partial,2,120,1800).length,0);
 });
+
+test('Windows daily task wire names and six attendance statuses survive a stored snapshot',()=>{
+  const canonical=['Invalid','TakenAward','WaitTaken','Unfinished','FinishedNonReward','Forbid'];
+  const daily_task={total_num:4,finished_num:3,is_extra_task_reward_received:false,
+    attendance_visible:true,stored_attendance:'14.875',stored_attendance_refresh_countdown:'86400',
+    attendance_rewards:canonical.map((status,i)=>({status:'AttendanceRewardStatus'+status,progress:400*i}))};
+  const note=DailyNote.fromJson({daily_task});
+  for(const item of [note,DailyNote.fromStoredJson(note.rawJson)]){
+    assert.equal(item.formattedTask(),'3/4');
+    assert.equal(item.dailyTask.isAllFinished(),false);
+    assert.equal(item.dailyTask.attendanceVisible,true);
+    assert.equal(item.dailyTask.storedAttendance,14.875);
+    assert.equal(item.dailyTask.remainingResetSeconds(anchor,anchor+1234),86399);
+    assert.deepEqual(Array.from(item.dailyTask.attendanceRewards,r=>[r.status,r.progress]),
+      [[0,0],[1,400],[2,800],[3,1200],[4,1600],[5,2000]]);
+  }
+  const missing=DailyNote.fromJson({daily_task:{stored_attendance:true,stored_attendance_refresh_countdown:'abc',
+    attendance_rewards:[null,{status:9,progress:2000},{status:2,progress:9999},{status:'WaitTaken',progress:0.5}]}});
+  assert.equal(missing.dailyTask.attendanceVisible,false);assert.equal(missing.dailyTask.storedAttendance,-1);
+  assert.equal(missing.dailyTask.remainingResetSeconds(anchor,anchor),-1);
+  assert.deepEqual(Array.from(missing.dailyTask.attendanceRewards,r=>[r.status,r.progress]),
+    [[-1,-1],[-1,2000],[2,-1],[2,-1]]);
+  assert.equal(DailyNote.fromJson({finished_task_num:0,total_task_num:4,daily_task}).formattedTask(),'0/4');
+});

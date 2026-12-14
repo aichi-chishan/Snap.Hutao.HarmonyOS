@@ -19,6 +19,7 @@ import { DateUtil } from '../common/DateUtil';
 import { DesktopNavigation } from '../common/DesktopNavigation';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
+import { DailyNoteAttendanceSheet } from '../components/DailyNoteAttendanceSheet';
 import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -33,6 +34,8 @@ class NoteRowData {
   progress: number = 0;
   max: number = 1;
   showProgress: boolean = true;
+  attendanceOwner: number = 0;
+  attendanceUid: string = '';
 }
 
 /** 派遣条目渲染数据（shimmer 底衬行 + 头像 32 + 'X 时 Y 分'/'已完成'） */
@@ -70,6 +73,8 @@ export struct DailyNotePage {
   /** 顶栏「通知设置」半窗：自动刷新开关 + 间隔 */
   @State showNoteSettings: boolean = false;
   @State showCardBackground: boolean = false;
+  @State @Watch('onAttendanceChanged') showAttendance: boolean = false;
+  @State attendanceEntry: NoteCardEntry | undefined = undefined;
   /** 每卡「通知设置」半窗：每 UID 开关位 + 树脂/宝钱阈值 */
   @State showUidSettings: boolean = false;
   @State noteAutoRefresh: boolean = PreferencesStore.getAutoRefreshEnabled();
@@ -138,6 +143,7 @@ export struct DailyNotePage {
   }
 
   onVisibilityChanged(): void {
+    if (!this.active || !this.isLoggedIn || !this.pageVisible) { this.showAttendance = false; }
     this.syncNoteClock();
     if (this.initialRefreshPending && this.canDisplayNotes()) { this.refreshMissing(this.viewer); }
   }
@@ -148,6 +154,8 @@ export struct DailyNotePage {
     this.initialRefreshPending = false;
     this.firstCard = 0;
     this.lastCard = -1;
+    this.showAttendance = false;
+    this.attendanceEntry = undefined;
     this.showCardBackground = false;
     this.showUidSettings = false;
     this.showNoteSettings = false;
@@ -161,6 +169,8 @@ export struct DailyNotePage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.showAttendance = false;
+    this.attendanceEntry = undefined;
     this.initialRefreshPending = false;
     this.displayClock.cancel();
     this.viewer++;
@@ -248,6 +258,7 @@ export struct DailyNotePage {
     this.vm.onCardsChanged = (cards: NoteCardEntry[]): void => {
       if (this.attached) {
         this.syncNoteClock();
+        this.updateAttendance();
         this.cardSource.notifyDataReload(cards);
       }
     };
@@ -312,7 +323,7 @@ export struct DailyNotePage {
 
   private onNoteKey(event: KeyEvent): void {
     if (!this.active || !this.isLoggedIn || this.currentUid.length === 0 || this.showNoteSettings ||
-      this.showCardBackground || this.showUidSettings || !DesktopNavigation.isRefresh(event)) { return; }
+      this.showCardBackground || this.showUidSettings || this.showAttendance || !DesktopNavigation.isRefresh(event)) { return; }
     event.stopPropagation();
     if (this.vm.loaded && !this.vm.isRefreshing && !this.vm.trackedBusy) {
       this.onBarAction(DailyNotePage.BAR_REFRESH);
@@ -487,9 +498,15 @@ export struct DailyNotePage {
     rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_204',
       n.formattedHomeCoin(), n.homeCoinRecoveryTargetText(this.displayNow), n.currentHomeCoin, n.maxHomeCoin));
     // 4 每日委托
-    rows.push(this.makeRow('Mark',
+    const daily: NoteRowData = this.makeRow('Mark',
       n.isExtraTaskRewardReceived ? 'UI_MarkQuest_Events_Proce' : 'UI_MarkQuest_Events_Start',
-      n.formattedTask(), n.extraTaskRewardDescription(), n.finishedTaskNum, n.totalTaskNum));
+      n.formattedTask(), n.extraTaskRewardDescription(), n.finishedTaskNum, n.totalTaskNum);
+    daily.showProgress = n.totalTaskNum > 0;
+    if (n.dailyTask.attendanceVisible && entry.tracked) {
+      daily.attendanceOwner = entry.userId;
+      daily.attendanceUid = entry.uid;
+    }
+    rows.push(daily);
     // 5 周本折扣（方向对齐 Windows：已消耗/上限）
     rows.push(this.makeRow('Mark', 'UI_MarkTower',
       n.formattedResinDiscount(), '本周已消耗减半次数', n.resinDiscountUsedNum(), n.resinDiscountNumLimit));
@@ -533,9 +550,20 @@ export struct DailyNotePage {
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
+        if (row.attendanceOwner > 0 && row.attendanceUid.length > 0) {
+          Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+            Image($r('app.media.daily_encounter')).width(24).height(24)
+              .renderMode(ImageRenderMode.Template).fillColor($r('app.color.app_primary'))
+          }
+          .width(44).height(44).padding(0).borderRadius(6).backgroundColor(Color.Transparent)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.note_points_title'))
+          .accessibilityDescription(`UID ${row.attendanceUid}`)
+          .onClick((): void => this.openAttendance(row.attendanceOwner, row.attendanceUid))
+        }
       }
       .width('100%')
-      .padding({ left: 12, right: 12 })
+      .padding({ left: 12, right: row.attendanceOwner > 0 ? 2 : 12 })
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
@@ -720,7 +748,9 @@ export struct DailyNotePage {
       Column({ space: 6 }) {
         ForEach(this.cardRows(entry), (row: NoteRowData) => {
           this.noteRow(row)
-        }, (row: NoteRowData, idx: number) => `row_${idx}_${row.icon}_${row.main}_${row.sub}_${row.progress}_${row.max}_${row.showProgress}`)
+        }, (row: NoteRowData, idx: number) =>
+          `row_${idx}_${row.icon}_${row.main}_${row.sub}_${row.progress}_${row.max}_${row.showProgress}_` +
+          `${row.attendanceOwner}_${row.attendanceUid}`)
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
@@ -771,6 +801,37 @@ export struct DailyNotePage {
   }
 
   // ==================== 半窗设置 ====================
+
+  private openAttendance(userId: number, uid: string): void {
+    if (!this.canDisplayNotes()) { return; }
+    const current: NoteCardEntry | undefined = this.vm.attendanceCard(userId, uid);
+    if (!current) { return; }
+    this.attendanceEntry = current;
+    this.showAttendance = true;
+  }
+
+  onAttendanceChanged(): void {
+    if (!this.showAttendance) { this.attendanceEntry = undefined; }
+  }
+
+  private updateAttendance(): void {
+    if (!this.showAttendance || !this.attendanceEntry) { return; }
+    this.attendanceEntry = this.vm.attendanceCard(this.attendanceEntry.userId, this.attendanceEntry.uid);
+    if (!this.attendanceEntry) { this.showAttendance = false; }
+  }
+
+  @Builder
+  attendanceSheet() {
+    if (this.attendanceEntry?.note !== undefined) {
+      DailyNoteAttendanceSheet({
+        role: this.attendanceEntry.nickname ? `${this.attendanceEntry.nickname} · UID ${this.attendanceEntry.uid}` :
+          `UID ${this.attendanceEntry.uid}`,
+        task: this.attendanceEntry.note.dailyTask,
+        captured: this.attendanceEntry.note.refreshTime,
+        active: this.showAttendance && this.canDisplayNotes()
+      })
+    }
+  }
 
   @Builder
   cardBackgroundSheet() {
@@ -1063,6 +1124,13 @@ export struct DailyNotePage {
     .width('100%')
     .height('100%')
     // Windows 风格：设置均以半屏小窗呈现（不覆盖全屏）
+    .bindSheet($$this.showAttendance, this.attendanceSheet(), {
+      title: { title: $r('app.string.note_points_title') }, showClose: true, dragBar: true,
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+      backgroundColor: $r('app.color.sheet_material_tint'),
+    })
     .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
       title: { title: '实时便笺桌面卡片' }, showClose: true, dragBar: true, height: '85%',
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),

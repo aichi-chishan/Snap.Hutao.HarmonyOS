@@ -258,11 +258,75 @@ export class TransformerRecovery {
   }
 }
 
+/** Windows AttendanceRewardStatus 的顺序与接口数字表示一致。未知状态不能按进度推断。 */
+export enum AttendanceStatus {
+  Unknown = -1,
+  Invalid = 0,
+  TakenAward = 1,
+  WaitTaken = 2,
+  Unfinished = 3,
+  FinishedNonReward = 4,
+  Forbid = 5
+}
+
+function nonnegativeAmount(raw: Object): number {
+  if (typeof raw !== 'number' && (typeof raw !== 'string' || !/^\d+(\.\d+)?$/.test(raw.trim()))) { return -1; }
+  const value: number = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? value : -1;
+}
+
+export class AttendanceReward {
+  static readonly MAX_PROGRESS: number = 2000;
+  status: AttendanceStatus = AttendanceStatus.Unknown;
+  progress: number = -1;
+
+  static fromJson(data: Object): AttendanceReward {
+    const reward: AttendanceReward = new AttendanceReward();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { return reward; }
+    const row: Record<string, Object> = data as Record<string, Object>;
+    const value: number = nonnegativeAmount(row['progress']);
+    if (Number.isInteger(value) && value <= AttendanceReward.MAX_PROGRESS) { reward.progress = value; }
+    const status: string = str(row['status']).replace(/^AttendanceRewardStatus/, '');
+    switch (status) {
+      case '0': case 'Invalid': reward.status = AttendanceStatus.Invalid; break;
+      case '1': case 'TakenAward': reward.status = AttendanceStatus.TakenAward; break;
+      case '2': case 'WaitTaken': reward.status = AttendanceStatus.WaitTaken; break;
+      case '3': case 'Unfinished': reward.status = AttendanceStatus.Unfinished; break;
+      case '4': case 'FinishedNonReward': reward.status = AttendanceStatus.FinishedNonReward; break;
+      case '5': case 'Forbid': reward.status = AttendanceStatus.Forbid; break;
+      default: break;
+    }
+    return reward;
+  }
+}
+
 export class DailyTaskStatus {
   finishedTaskNum: number = 0;
   totalTaskNum: number = 0;
   isExtraTaskRewardReceived: boolean = false;
   status: number = 0;
+  attendanceVisible: boolean = false;
+  storedAttendance: number = -1;
+  storedAttendanceRefreshCountdown: number = 0;
+  attendanceRewards: AttendanceReward[] = [];
+
+  readAttendance(data: Record<string, Object>): void {
+    this.attendanceVisible = bool(data['attendance_visible']);
+    this.storedAttendance = nonnegativeAmount(data['stored_attendance']);
+    const seconds: number = nonnegativeAmount(data['stored_attendance_refresh_countdown']);
+    this.storedAttendanceRefreshCountdown = Number.isInteger(seconds) && seconds > 0 && seconds <= 8640000000000
+      ? seconds : 0;
+    const rewards: Object = data['attendance_rewards'];
+    this.attendanceRewards = Array.isArray(rewards)
+      ? (rewards as Object[]).map((value: Object): AttendanceReward => AttendanceReward.fromJson(value)) : [];
+  }
+
+  /** -1 未提供，0 已到预计重置时间。保持长效点数和领取状态不变。 */
+  remainingResetSeconds(captured: number, now: number): number {
+    if (!this.attendanceVisible || !Number.isSafeInteger(captured) || captured <= 0 || !Number.isFinite(now) ||
+      this.storedAttendanceRefreshCountdown <= 0) { return -1; }
+    return Math.max(0, this.storedAttendanceRefreshCountdown - elapsedSeconds(captured, now));
+  }
 
   isAllFinished(): boolean {
     return this.totalTaskNum > 0 && this.finishedTaskNum >= this.totalTaskNum;
@@ -369,15 +433,16 @@ export class DailyNote {
     const dt = obj['daily_task'] as Record<string, Object>;
     if (dt !== undefined && dt !== null) {
       if (obj['finished_task_num'] === undefined || obj['finished_task_num'] === null) {
-        note.finishedTaskNum = number(dt['finished_task_num'], 0);
+        note.finishedTaskNum = number(dt['finished_num'] ?? dt['finished_task_num'], 0);
       }
       if (obj['total_task_num'] === undefined || obj['total_task_num'] === null) {
-        note.totalTaskNum = number(dt['total_task_num'], 0);
+        note.totalTaskNum = number(dt['total_num'] ?? dt['total_task_num'], 0);
       }
       if (obj['is_extra_task_reward_received'] === undefined || obj['is_extra_task_reward_received'] === null) {
         note.isExtraTaskRewardReceived = bool(dt['is_extra_task_reward_received']);
       }
       note.dailyTask.status = number(dt['status'], 0);
+      note.dailyTask.readAttendance(dt);
     }
     note.dailyTask.finishedTaskNum = note.finishedTaskNum;
     note.dailyTask.totalTaskNum = note.totalTaskNum;

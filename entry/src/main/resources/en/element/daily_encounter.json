@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Claimed"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Cannot claim"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Invalid"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Ready to claim"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Reset expected. Refresh your notes to confirm."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Reset after %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Long-Term Encounter Points"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Encounter Points Status"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Unfinished"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "รับแล้ว"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "ห้ามรับ"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "ไม่ถูกต้อง"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "รอรับ"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "ถึงเวลารีเซ็ตโดยประมาณแล้ว รีเฟรชบันทึกเพื่อยืนยัน"
+    },
+    {
+      "name": "note_points_reset",
+      "value": "รีเซ็ตหลังจาก %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "แต้มประสบการณ์ระยะยาว"
+    },
+    {
+      "name": "note_points_title",
+      "value": "รายละเอียดการรับแต้มประสบการณ์"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "ยังไม่เสร็จสิ้น"
+    }
+  ]
+}

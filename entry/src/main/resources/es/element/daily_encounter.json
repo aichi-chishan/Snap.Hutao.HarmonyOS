@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Reclamado"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Prohibido reclamar"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Inválido"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Listo para reclamar"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Es posible que se haya restablecido. Actualiza las notas para comprobarlo."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Restablecer en %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Puntos de Encuentro a Largo Plazo"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Detalles de obtención de Puntos de Encuentro"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Sin finalizar"
+    }
+  ]
+}

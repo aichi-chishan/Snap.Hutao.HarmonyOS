@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Resgatado"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Proibição de resgatar"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Inválido"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Pronto para resgatar"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "O horário previsto para a redefinição já passou. Atualize as notas para confirmar."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Redefinir após %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Pontos de Experiência de Longo Prazo"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Status do encontro de aventura"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Inacabado"
+    }
+  ]
+}

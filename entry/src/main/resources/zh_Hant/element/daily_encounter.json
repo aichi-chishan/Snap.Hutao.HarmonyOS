@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "已領取"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "禁止領取"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "無效"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "等待領取"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "預計已重置，請重新整理便箋"
+    },
+    {
+      "name": "note_points_reset",
+      "value": "%s 後重設"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "長效歷練點"
+    },
+    {
+      "name": "note_points_title",
+      "value": "歷練點獲取詳情"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "尚未完成"
+    }
+  ]
+}

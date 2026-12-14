@@ -230,7 +230,7 @@ test('an explicitly completed archon status fills its row without guessing progr
     archonQuestSubText: () => complete ? '所有魔神任务已完成' : '接口返回的当前章节',
     formattedResin: () => '', resinRecoveryTargetText: () => '', currentResin: 0, maxResin: 200,
     formattedHomeCoin: () => '', homeCoinRecoveryTargetText: () => '', currentHomeCoin: 0, maxHomeCoin: 2400,
-    formattedTask: () => '', extraTaskRewardDescription: () => '', finishedTaskNum: 0, totalTaskNum: 4,
+    dailyTask: { attendanceVisible: false }, formattedTask: () => '', extraTaskRewardDescription: () => '', finishedTaskNum: 0, totalTaskNum: 4,
     formattedResinDiscount: () => '', resinDiscountUsedNum: () => 0, resinDiscountNumLimit: 3,
     transformerMainText: () => '', transformerSubText: () => '', transformerElapsedSecond: () => 0, hasTransformerProgress: () => false,
   };

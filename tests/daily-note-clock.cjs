@@ -62,11 +62,19 @@ function setup() {
   load('viewmodel/AnnouncementClock');
   const {DailyNote}=load('model/DailyNote');
   const {DailyNotePage}=load('pages/DailyNotePage',component('DailyNotePage',source)+
+    methods('  private openAttendance(', '  @Builder\n  attendanceSheet()')+
     methods('  private makeRow(', '  /** shimmer 行：')+
     methods('  private refreshTimeText(', '  private onCardRemove(')+'\n}');
   const {HomeDailyNoteCard}=load('components/HomeDailyNoteCard',
     component('HomeDailyNoteCard',read('components/HomeDailyNoteCard'))+'\n}');
-  const card=new HomeDailyNoteCard(),page=new DailyNotePage();
+  const sheetText=read('components/DailyNoteAttendanceSheet');
+  const {DailyNoteAttendanceSheet}=load('components/DailyNoteAttendanceSheet',
+    component('DailyNoteAttendanceSheet',sheetText)+'\n}');
+  const view=read('viewmodel/DailyNoteViewModel');
+  const lookup=view.slice(view.indexOf('  attendanceCard('),view.indexOf('  private publishCards('));
+  const {Selector}=load('test/Selector','export class Selector {\n'+lookup+'\n}');
+  const card=new HomeDailyNoteCard(),page=new DailyNotePage(),sheet=new DailyNoteAttendanceSheet();
+  page.vm.attendanceCard=Selector.prototype.attendanceCard;
   Object.assign(page,{ownerId:1,currentUid:'100000001',isLoggedIn:true});
   const row=(id,data)=>{
     const note=DailyNote.fromJson(data);note.refreshTime=anchor;
@@ -80,7 +88,7 @@ function setup() {
     now=anchor+offset;
     for(const [key,timer] of [...timers]) if(timer.at<=now && timers.delete(key))timer.callback();
   }
-  return {card,page,io,row,at,tick,timers,Card:HomeDailyNoteCard};
+  return {card,page,sheet,io,row,at,tick,timers,Card:HomeDailyNoteCard};
 }
 
 test('visible note cards share one wake-up and projected text never changes completion, network or cache',async()=>{
@@ -164,4 +172,48 @@ test('preloaded phone tabs may fill only their own empty tracked role once when 
   assert.match(source,/item\.source\.passedSecond\(item\.captured, this\.displayNow\)/);
   assert.match(source,/\.onScrollIndex\(/);
   assert.match(read('pages/Index'),/pageVisible: this\.homeRouteVisible/);
+});
+
+test('encounter points follow the tapped owner across refresh and close when hidden, removed or detached',()=>{
+  const {page,row,io}=setup();
+  function entry(id,amount,visible=true){
+    return row(id,{daily_task:{finished_num:2,total_num:4,attendance_visible:visible,stored_attendance:amount}});
+  }
+  const a=entry(1,1.25),b=entry(2,7.5),hidden=entry(1,8,false);
+  page.vm.cards=[a,b];page.aboutToAppear();
+  const daily=page.cardRows(b)[3];
+  assert.equal(daily.main,'2/4');assert.equal(daily.attendanceOwner,2);
+  assert.equal(page.cardRows(hidden)[3].attendanceOwner,0);
+  page.openAttendance(daily.attendanceOwner,daily.attendanceUid);
+  assert.equal(page.showAttendance,true);assert.equal(page.attendanceEntry.note.dailyTask.storedAttendance,7.5);
+  page.vm.cards=[entry(2,9.25),a];page.vm.onCardsChanged(page.vm.cards);
+  assert.equal(page.attendanceEntry.note.dailyTask.storedAttendance,9.25);
+  page.vm.cards=[a];page.vm.onCardsChanged(page.vm.cards);
+  assert.equal(page.showAttendance,false);assert.equal(page.attendanceEntry,undefined);
+  page.openAttendance(2,a.uid);assert.equal(page.showAttendance,false);
+  page.openAttendance(1,a.uid);assert.equal(page.showAttendance,true);
+  page.vm.cards=[hidden];page.vm.onCardsChanged(page.vm.cards);
+  assert.equal(page.attendanceEntry,undefined);assert.equal(page.showAttendance,false);
+  page.vm.cards=[a];page.openAttendance(1,a.uid);page.aboutToDisappear();
+  assert.equal(page.attendanceEntry,undefined);assert.equal(io.refreshes,0);
+  page.openAttendance(1,a.uid);assert.equal(page.showAttendance,false);
+});
+
+test('encounter sheet ticks independently, preserves fractional points and cancels on hide, expiry and teardown',()=>{
+  const {sheet,row,tick,at,io}=setup();
+  const note=row(1,{daily_task:{attendance_visible:true,stored_attendance:15.125,
+    stored_attendance_refresh_countdown:90061,attendance_rewards:[{status:'AttendanceRewardStatusWaitTaken',progress:2000}]}}).note;
+  Object.assign(sheet,{active:true,task:note.dailyTask,captured:anchor});
+  sheet.aboutToAppear();
+  assert.equal(sheet.countdownText(),'1.01:01:01');assert.equal(at(),anchor+1000);
+  assert.equal(sheet.statusText(note.dailyTask.attendanceRewards[0].status),'app.string.note_points_pending');
+  tick(1700);assert.equal(sheet.countdownText(),'1.01:01:00');assert.equal(at(),anchor+2000);
+  sheet.active=false;sheet.syncCountdown();assert.equal(at(),0);
+  tick(90060499);sheet.active=true;sheet.syncCountdown();
+  assert.equal(sheet.countdownText(),'00:00:01');assert.equal(at(),anchor+90061000);
+  tick(90061000);assert.equal(sheet.remaining,0);assert.equal(at(),0);
+  assert.equal(sheet.task.storedAttendance,15.125);
+  assert.equal(sheet.task.attendanceRewards[0].status,2);
+  sheet.captured=anchor+90061000;sheet.syncCountdown();assert.ok(at()>0);
+  sheet.aboutToDisappear();assert.equal(at(),0);assert.equal(io.refreshes,0);
 });

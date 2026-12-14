@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Telah diklaim"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Dilarang untuk Klaim"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Tidak valid"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Siap untuk diklaim"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Diperkirakan sudah direset. Muat ulang catatan untuk memastikan."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Reset setelah %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Poin Pengalaman Jangka Panjang"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Status Poin Encounter"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Belum selesai"
+    }
+  ]
+}

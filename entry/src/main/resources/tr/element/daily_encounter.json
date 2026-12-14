@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Alındı"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Alınamaz"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Geçersiz"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Alınmaya Hazır"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Tahmini sıfırlama zamanı geçti. Kontrol etmek için notları yenile."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "%s sonra sıfırla"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Uzun Süreli Deneyim Puanları"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Karşılaşma Puanları Durumu"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Tamamlanmadı"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "受け取り済み"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "獲得禁止"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "無効"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "獲得可能"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "リセット予定時刻を過ぎました。ノートを更新してください。"
+    },
+    {
+      "name": "note_points_reset",
+      "value": "%s 後にリセット"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "長期修練ポイント"
+    },
+    {
+      "name": "note_points_title",
+      "value": "修練ポイント情報"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "未完了"
+    }
+  ]
+}

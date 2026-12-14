@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Получено"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Нельзя получить"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Недействительно"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Можно получить"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Время сброса прошло. Обновите заметки для проверки."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Сброс через %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Долгосрочные очки опыта"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Подробности о получении очков приключений"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Незаконченно"
+    }
+  ]
+}

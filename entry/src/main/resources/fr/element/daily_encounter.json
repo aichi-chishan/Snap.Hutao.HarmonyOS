@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Récupéré"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Récupération interdite"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Invalide"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Prêt à être récupéré"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Réinitialisation prévue. Actualisez les notes pour vérifier."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Réinitialiser après %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Points d'expérience de longue durée"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Détails d'acquisition des points d'entraînement"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Non terminé"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Abgeholt"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Abholung gesperrt"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Ungültig"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Bereit zur Abholung"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Voraussichtlich zurückgesetzt. Zum Prüfen Notizen aktualisieren."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Zurücksetzen nach %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Langzeit-Abenteuerpunkte"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Abenteuerpunkte"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Nicht abgeschlossen"
+    }
+  ]
+}

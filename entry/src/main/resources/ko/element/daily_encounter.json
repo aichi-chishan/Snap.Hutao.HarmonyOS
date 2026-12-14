@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "수령 완료"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "수령 금지"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "유효하지 않음"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "받을 수 있음"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "초기화 예정 시간이 지났습니다. 메모를 새로 고침하세요."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "%s 후 재설정"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "장기 훈련 포인트"
+    },
+    {
+      "name": "note_points_title",
+      "value": "탐험 포인트 획득 상세 정보"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "아직 완료 안 됨"
+    }
+  ]
+}

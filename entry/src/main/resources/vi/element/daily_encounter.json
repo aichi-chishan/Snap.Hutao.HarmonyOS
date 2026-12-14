@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Đã nhận"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Cấm nhận"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Không hợp lệ"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Chờ nhận"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Đã đến giờ đặt lại dự kiến. Làm mới ghi chú để xác nhận."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Đặt lại sau %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Điểm Luyện Tập Dài Hạn"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Chi tiết nhận điểm kinh nghiệm"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Chưa hoàn thành"
+    }
+  ]
+}

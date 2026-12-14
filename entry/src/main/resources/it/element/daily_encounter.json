@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "Reclamato"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "Non disponibile"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "Non valido"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "Disponibile"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "Ripristino previsto. Aggiorna le note per verificare."
+    },
+    {
+      "name": "note_points_reset",
+      "value": "Resetta dopo %s"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "Punti Esperienza a Lungo Termine"
+    },
+    {
+      "name": "note_points_title",
+      "value": "Dettagli ottenimento punti sfida"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "Non completato"
+    }
+  ]
+}

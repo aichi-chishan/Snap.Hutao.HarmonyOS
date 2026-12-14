@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "note_points_claimed",
+      "value": "已领取"
+    },
+    {
+      "name": "note_points_forbidden",
+      "value": "禁止领取"
+    },
+    {
+      "name": "note_points_invalid",
+      "value": "无效"
+    },
+    {
+      "name": "note_points_pending",
+      "value": "等待领取"
+    },
+    {
+      "name": "note_points_refresh",
+      "value": "预计已重置，请刷新便笺"
+    },
+    {
+      "name": "note_points_reset",
+      "value": "%s 后重置"
+    },
+    {
+      "name": "note_points_stored",
+      "value": "长效历练点"
+    },
+    {
+      "name": "note_points_title",
+      "value": "历练点获取详情"
+    },
+    {
+      "name": "note_points_unfinished",
+      "value": "尚未完成"
+    }
+  ]
+}
