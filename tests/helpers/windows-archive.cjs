@@ -192,6 +192,9 @@ function make(sample) {
       }
     }},
   };
+  // Both import paths load the same production catalog. Give it the same metadata view and failure controls.
+  h.state.readCatalog = sdk['service/GameDataService'].GameDataService.readMetadataFile;
+  Object.defineProperty(h.state, 'metadataVersion', {get: () => state.version});
   const cache = new Map();
   function load(name) {
     if (sdk[name]) return sdk[name];

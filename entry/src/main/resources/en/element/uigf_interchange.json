@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Ranks filled from the local catalog · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Import selected UIDs"
     },

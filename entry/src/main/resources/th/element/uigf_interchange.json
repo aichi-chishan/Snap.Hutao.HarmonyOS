@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "เติมระดับดาวจากรายการในเครื่อง · %d รายการ"
+    },
+    {
       "name": "uigf_confirm",
       "value": "นำเข้า UID ที่เลือก"
     },

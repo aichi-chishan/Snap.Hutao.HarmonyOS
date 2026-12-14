@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "ローカル図鑑からレアリティを補完 · %d 件"
+    },
+    {
       "name": "uigf_confirm",
       "value": "選択した UID をインポート"
     },

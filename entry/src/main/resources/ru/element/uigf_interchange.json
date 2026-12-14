@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Редкость определена по локальному справочнику · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Импортировать выбранные UID"
     },

@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Aus dem lokalen Katalog ergänzte Seltenheiten · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Auswahl importieren"
     },

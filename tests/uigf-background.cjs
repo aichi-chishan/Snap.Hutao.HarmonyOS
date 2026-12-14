@@ -588,6 +588,7 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
   await test('production code uses real @Concurrent Task/execute/cancel and worker has no database import',()=>{
     const root=path.resolve(__dirname,'../entry/src/main/ets'),worker=fs.readFileSync(path.join(root,'data/taskpool/UigfImportWorker.ets'),'utf8'),job=fs.readFileSync(path.join(root,'service/UigfImportJob.ets'),'utf8'),page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');
     assert.match(worker,/@Concurrent\s+export function/);assert.match(worker,/fatal: true/);assert.doesNotMatch(worker,/GachaRepo|RelationalStore|AppStorage/);assert.match(job,/new taskpool\.Task\(prepareUigfImport, source, isFile, deadline\)/);assert.match(job,/taskpool\.execute\(this\.task\)/);assert.match(job,/taskpool\.cancel\(this\.task\)/);
+    assert.match(page,/if \(this\.vm\.importPreview\.restoredRanks > 0\)[\s\S]*?uigf_catalog_ranks', this\.vm\.importPreview\.restoredRanks/);
     const method=page.slice(page.indexOf('  async uigfImport()'),page.indexOf('  async uigfExport()'));assert.doesNotMatch(method,/JSON\.parse|readSync|TextDecoder|ArrayBuffer/);assert.match(method,/await this\.vm\.prepareImportFile/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

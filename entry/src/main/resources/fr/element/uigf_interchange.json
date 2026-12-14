@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Raretés complétées à partir du catalogue local · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Importer la sélection"
     },

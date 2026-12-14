@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Yerel katalogdan tamamlanan nadirlikler · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Seçili UID’leri içe aktar"
     },

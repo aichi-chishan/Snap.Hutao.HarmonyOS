@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "本機圖鑑補齊星級 · %d 筆"
+    },
+    {
       "name": "uigf_confirm",
       "value": "匯入所選 UID"
     },

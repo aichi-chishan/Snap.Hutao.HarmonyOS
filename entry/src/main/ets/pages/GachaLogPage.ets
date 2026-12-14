@@ -1747,6 +1747,10 @@ export struct GachaLogPage {
     Column({ space: 8 }) {
       Text($r('app.string.uigf_unique', this.vm.importPreview.totalCount))
         .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      if (this.vm.importPreview.restoredRanks > 0) {
+        Text($r('app.string.uigf_catalog_ranks', this.vm.importPreview.restoredRanks))
+          .fontSize(12).fontColor($r('app.color.app_primary_text'))
+      }
       InterchangeSourceFields({ source: this.vm.importPreview.source, versionLabel: $r('app.string.uigf_version') })
       Text($r('app.string.uigf_merge_hint')).fontSize(12).fontColor($r('app.color.text_secondary'))
       Text($r('app.string.uigf_select')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

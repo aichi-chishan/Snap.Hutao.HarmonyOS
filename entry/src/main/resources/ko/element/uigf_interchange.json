@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "로컬 도감에서 등급 보완 · %d개"
+    },
+    {
       "name": "uigf_confirm",
       "value": "선택한 UID 가져오기"
     },

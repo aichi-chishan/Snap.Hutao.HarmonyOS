@@ -108,6 +108,25 @@ test('wish and UGC cursors retain 64-bit precision, server date, raw pool, and s
   assert.equal(h.state.wishRequests.length,0);h.close();
 });
 
+test('Windows and UIGF previews share one versioned item catalog and never retain source records across versions',async()=>{
+  const h=make();h.seed();await h.choose();await select(h,1);
+  assert.equal(h.model.issue,h.I.None);
+  const initial=['avatar_meta.json','weapon_meta.json','BeyondItem.json'];
+  assert.deepEqual(h.w.tables,initial);
+  const model=new h.Model();
+  const input=JSON.stringify({info:{version:'v4.2'},hk4e:[{uid,timezone:8,list:[
+    {id:cursor,gacha_type:'302',item_id:'11501',time:'2026-11-01 09:03:01'}]}]});
+  assert.equal(await model.prepareImport(input),true);
+  assert.equal(model.preparedImport.select().get(uid)[0].rankType,5);
+  assert.equal(model.importPreview.restoredRanks,1);
+  assert.deepEqual(h.w.tables,initial);
+  h.w.version='changed';h.w.failMeta=true;
+  await assert.rejects(model.prepareImport(input),/图鉴/);
+  assert.equal(model.preparedImport,undefined);assert.equal(h.state.begins,0);
+  assert.deepEqual(h.w.tables,[...initial,'avatar_meta.json']);
+  h.close();
+});
+
 test('existing records merge across gaps, repeats are idempotent, and conflicting rows roll back the whole UID',async()=>{
   const h=make(),{model:m,I}=h;h.seed();await h.choose();await select(h,1);await m.confirm();
   await h.choose();await select(h,1);await m.confirm();

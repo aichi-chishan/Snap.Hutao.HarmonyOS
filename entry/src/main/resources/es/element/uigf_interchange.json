@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Rarezas completadas con el catálogo local · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Importar UID seleccionados"
     },

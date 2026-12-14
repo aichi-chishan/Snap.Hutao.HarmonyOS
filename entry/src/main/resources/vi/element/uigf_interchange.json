@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Bổ sung độ hiếm từ danh mục cục bộ · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Nhập UID đã chọn"
     },

@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "Kelangkaan dilengkapi dari katalog lokal · %d"
+    },
+    {
       "name": "uigf_confirm",
       "value": "Impor UID terpilih"
     },

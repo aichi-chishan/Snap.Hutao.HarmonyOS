@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "uigf_catalog_ranks",
+      "value": "本机图鉴补全星级 · %d 条"
+    },
+    {
       "name": "uigf_confirm",
       "value": "导入所选 UID"
     },
