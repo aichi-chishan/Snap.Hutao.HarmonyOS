@@ -36,7 +36,10 @@ export class GachaItem {
     return a < b ? -1 : (a > b ? 1 : 0);
   }
 
-  static decimalId(id: string): string { return id.replace(/^0+/, '') || '0'; }
+  static decimalId(id: string): string {
+    if (id.length > 0 && id[0] !== '0') { return id; }
+    return id.replace(/^0+/, '') || '0';
+  }
 
   /** 仅在同一 UID 内使用；普通祈愿与颂愿的 ID 属于两个独立命名空间。 */
   static recordKey(item: GachaItem): string {

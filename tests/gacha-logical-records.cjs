@@ -16,6 +16,19 @@ const total=entries=>entries.reduce((sum,entry)=>sum+entry.count,0);
 const success=list=>({success:true,data:{list}});
 const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request failed ${retcode}`});
 (async()=>{
+  await test('concurrent first opens converge on one archive, never create an empty UID and surface real insert failures',async()=>{
+    const h=harness();
+    const pending=Array.from({length:12},()=>h.repo.getOrCreateArchive(A));
+    const opened=await Promise.all(pending);
+    assert.equal(new Set(opened.map(archive=>archive.id)).size,1);
+    assert.ok(opened.every(archive=>archive.uid===A&&!archive.isSelected&&archive.id>0));
+    assert.equal(h.snapshot().archives.length,1);
+    await assert.rejects(h.repo.getOrCreateArchive(''),/UID/);
+    h.state.failArchive=Number(B);
+    await assert.rejects(h.repo.getOrCreateArchive(B),/archive insert failed/);
+    assert.equal(h.snapshot().archives.length,1);assert.equal(h.state.resultSets,h.state.closedSets);
+    h.db.close();
+  });
   await test('archive selection and deletion reject replaced identities without losing the previous selection', async()=>{
     const h=harness(), first=await h.repo.getOrCreateArchive(A), second=await h.repo.getOrCreateArchive(B);
     seedItems(h.db,[regular(h,first,'1'),regular(h,second,'2')]);
@@ -173,8 +186,12 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
         SELECT archive_id,gacha_type,item_id,count,time,name,item_type,rank_type,'00'||gacha_id,schedule_id FROM gacha_items;`);
     assert.equal(db.prepare('SELECT count(*) AS n FROM gacha_items').get().n,200012);
     const newest=String(9007199254740993n+100005n),oldestVisible=String(9007199254740993n+6n);
+    state.columnLookups=0;
     assert.equal(await repo.countAll(archive.id),100006);
+    assert.equal(state.columnLookups,11,'column positions are looked up once for 200012 physical rows');
+    state.columnLookups=0;
     const page=await repo.getItems(archive.id,301,100000,0);
+    assert.equal(state.columnLookups,11);
     assert.equal(page.length,100000);assert.equal(new Set(page.map(item=>item.gachaId)).size,100000);
     assert.equal(page[0].gachaId,newest);assert.equal(page.at(-1).gachaId,oldestVisible);
     const tail=await repo.getItems(archive.id,301,10,99999);assert.equal(tail.length,7);assert.equal(tail[0].gachaId,oldestVisible);
@@ -187,6 +204,26 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.deepEqual(state.readIds,[archive.id],'return to the capped pool without scanning the SQLite rows again');
     assert.equal(model.historySnapshot.allItems,undefined,'never expose a truncated snapshot as complete period data');
     assert.equal(model.items[0].gachaId,newest);assert.equal(model.stats.totalPulls,100006);assert.equal(state.resultSets,state.closedSets);db.close();
+  });
+  await test('counts avoid sorting and pool reads sort only the requested rows while checking all namespaces',async()=>{
+    const h=harness(),a=await h.repo.getOrCreateArchive(A);
+    const Item=h.load('model/GachaItem').GachaItem;
+    const rows=Array.from({length:1200},(_,i)=>regular(h,a,String(i+1),{gacha_type:302}));
+    rows.push(regular(h,a,'0002001'),regular(h,a,'2002',{gacha_type:301}),regular(h,a,'2001'));
+    seedItems(h.db,rows);
+    let comparisons=0;
+    const original=Item.compareIds;
+    Item.compareIds=(left,right)=>{comparisons++;return original(left,right);};
+    try {
+      assert.equal(await h.repo.countAll(a.id),1202);
+      assert.equal(await h.repo.countByType(a.id,301),2);
+      assert.equal(comparisons,0);
+      assert.deepEqual(Array.from(await h.repo.getItemsByType(a.id,301),r=>r.gachaId),['2001','2002']);
+      assert.ok(comparisons>0&&comparisons<5);
+      seedItems(h.db,[regular(h,a,'2',{gacha_type:302,item_id:987654})]);
+      await assert.rejects(h.repo.getItemsByType(a.id,301),/冲突/);
+      assert.equal(h.state.resultSets,h.state.closedSets);
+    } finally {Item.compareIds=original;h.db.close();}
   });
   await test('watermark includes stored 400 rows and canonical IDs, repeat refreshes are idempotent and overlap conflicts are visible',async()=>{
     const h=harness(),a=await h.repo.getOrCreateArchive(A),base=9007199254740993n;
@@ -211,6 +248,21 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.deepEqual(h.snapshot(),before);h.state.failBatch=0;
     assert.equal(await h.repo.replaceFetchedWindow([regular(h,a,'0005'),regular(h,a,'6')],301),2);
     assert.deepEqual(h.snapshot().items.map(item=>item.gacha_id).sort(),['1','5','6','9']);assert.equal(await h.repo.countAll(a.id),4);h.db.close();
+  });
+  await test('an incomplete delete in a second refresh batch rolls back every row and a complete refresh retains omitted fields',async()=>{
+    const h=harness(),a=await h.repo.getOrCreateArchive(A);
+    seedItems(h.db,Array.from({length:503},(_,i)=>regular(h,a,String(i+1))));
+    const before=h.snapshot();
+    h.db.exec("CREATE TRIGGER skip_wish BEFORE DELETE ON gacha_items WHEN OLD.gacha_id = '501' BEGIN SELECT RAISE(IGNORE); END;");
+    const replacement=regular(h,a,'1',{item_id:0,name:'',item_type:'',rank_type:0});
+    await assert.rejects(h.repo.replaceFetchedWindow([replacement],301),/未完整删除/);
+    assert.deepEqual(h.snapshot(),before);assert.equal(h.state.batches,0);
+    h.db.exec('DROP TRIGGER skip_wish');
+    assert.equal(await h.repo.replaceFetchedWindow([replacement],301),1);
+    const rows=h.snapshot().items;assert.equal(rows.length,1);
+    assert.deepEqual([rows[0].name,rows[0].rank_type,rows[0].item_id,rows[0].item_type],['fixture',5,10000001,'角色']);
+    assert.equal(replacement.name,'');assert.equal(replacement.itemId,0);
+    assert.equal(h.state.resultSets,h.state.closedSets);h.db.close();
   });
   await test('a page makes at most three network attempts and permanent auth or risk errors never retry',async()=>{
     for(const responses of [[failed(-2),failed(-1),failed(-2),success([])],

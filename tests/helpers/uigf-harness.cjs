@@ -23,7 +23,7 @@ class ResultSet{
   constructor(rows,state){this.rows=rows;this.state=state;this.index=-1;this.columns=Object.keys(rows[0]??{});state.resultSets++;}
   goToFirstRow(){this.index=0;return this.rows.length>0;}
   goToNextRow(){return ++this.index<this.rows.length;}
-  getColumnIndex(key){return this.columns.indexOf(key);}
+  getColumnIndex(key){this.state.columnLookups++;return this.columns.indexOf(key);}
   getLong(index){return Number(this.rows[this.index][this.columns[index]]??0);}
   getString(index){return String(this.rows[this.index][this.columns[index]]??'');}
   close(){this.state.closedSets++;}
@@ -31,7 +31,7 @@ class ResultSet{
 function harness(){
   const db=new DatabaseSync(':memory:');db.exec(`CREATE TABLE gacha_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT UNIQUE,is_selected INTEGER DEFAULT 0);
     CREATE TABLE gacha_items(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,gacha_type INTEGER,item_id INTEGER,count INTEGER,time TEXT,name TEXT,item_type TEXT,rank_type INTEGER,gacha_id TEXT,schedule_id INTEGER);`);
-  const state={parseCalls:0,begins:0,commits:0,rollbacks:0,batches:0,failBatch:0,shortBatch:0,failArchive:0,resultSets:0,closedSets:0,readIds:[],changes:[]};
+  const state={parseCalls:0,columnLookups:0,begins:0,commits:0,rollbacks:0,batches:0,failBatch:0,shortBatch:0,failArchive:0,resultSets:0,closedSets:0,readIds:[],changes:[]};
   state.logs=[];
   state.avatarMetadata=[];state.weaponMetadata=[];state.wishEvents=[];state.wishEventReads=0;
   state.metadataVersion='';state.names=new Map();state.catalogReads=[];
