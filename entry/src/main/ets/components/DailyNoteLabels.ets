@@ -41,10 +41,10 @@ export class DailyNoteLabels {
       ? $r('app.string.note_task_unclaimed') : $r('app.string.note_task_pending');
   }
 
-  static resin(note: DailyNote, now: number): ResourceStr {
+  static resin(note: DailyNote, now: number): Resource {
     if (note.maxResin > 0 && note.currentResin >= note.maxResin) { return $r('app.string.note_resin_full'); }
     const target: number = note.resinRecoveryAt();
-    if (target <= 0) { return '--'; }
+    if (target <= 0) { return $r('app.string.ui_calendar_time_pending'); }
     return target <= now ? $r('app.string.note_estimated_full') :
       $r('app.string.note_resin_at', DailyNote.targetClockText(target));
   }
@@ -53,11 +53,11 @@ export class DailyNoteLabels {
     return note.maxHomeCoin <= 0 ? $r('app.string.note_home_locked') : note.formattedHomeCoin();
   }
 
-  static coinRecovery(note: DailyNote, now: number): ResourceStr {
+  static coinRecovery(note: DailyNote, now: number): Resource {
     if (note.maxHomeCoin <= 0) { return $r('app.string.note_home_locked'); }
     if (note.currentHomeCoin >= note.maxHomeCoin) { return $r('app.string.note_coin_full'); }
     const target: number = note.homeCoinRecoveryAt();
-    if (target <= 0) { return '--'; }
+    if (target <= 0) { return $r('app.string.ui_calendar_time_pending'); }
     return target <= now ? $r('app.string.note_coin_estimate') :
       $r('app.string.note_coin_at', DailyNote.targetClockText(target));
   }

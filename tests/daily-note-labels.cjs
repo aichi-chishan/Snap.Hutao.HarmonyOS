@@ -44,7 +44,7 @@ test('the same snapshot renders localized notes and expiry states with valid nat
     const blank=DailyNote.fromJson({});
     assert.equal(L.quest(blank),key('no_quest'));assert.equal(L.commission(blank),key('no_commissions'));
     assert.equal(L.transformer(blank,captured),key('not_owned'));assert.equal(L.coin(blank),key('home_locked'));
-    assert.equal(L.resin(blank,captured),'--');
+    assert.equal(L.resin(blank,captured),text('app.string.ui_calendar_time_pending'));
   }
 });
 

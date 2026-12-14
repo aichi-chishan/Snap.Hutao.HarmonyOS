@@ -145,8 +145,8 @@ export struct HomeDailyNoteCard {
     return manager.getStringSync(label.id) + ' ' + (typeof value === 'string' ? value : manager.getStringSync(value.id));
   }
 
-  private static blockDescription(entry: HomeNoteEntry, slot: number, now: number): ResourceStr {
-    if (!entry.note) { return ''; }
+  private static blockDescription(entry: HomeNoteEntry, slot: number, now: number): Resource {
+    if (!entry.note) { return $r('app.string.note_not_refreshed'); }
     if (slot === 0) { return DailyNoteLabels.resin(entry.note, now); }
     if (slot === 1) { return DailyNoteLabels.coinRecovery(entry.note, now); }
     if (slot === 2) { return DailyNoteLabels.commission(entry.note); }
