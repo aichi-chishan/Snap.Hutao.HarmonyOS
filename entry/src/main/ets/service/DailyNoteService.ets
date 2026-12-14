@@ -11,6 +11,7 @@ import { BackgroundTaskRepo } from '../data/repo/BackgroundTaskRepo';
 import { AppContextProvider } from '../common/AppContext';
 import { HoyolabEndpoints } from '../common/HoyolabEndpoints';
 import { ServerTime } from '../common/ServerTime';
+import { DailyNoteReminderPlan } from '../model/DailyNoteReminderPlan';
 import { DailyNoteReminderService } from './DailyNoteReminderService';
 import { UserService } from './UserService';
 import { HoyolabClient } from '../data/network/HoyolabClient';
@@ -31,7 +32,7 @@ export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 
 const TAG: string = 'DailyNoteService';
 
-/** 通知 ID 常量（固定，跨账号复用） */
+/** 通知类别基值。实际通知槽还区分所属账号、UID 与提醒来源。 */
 export class NotifyIds {
   static readonly RESIN: number = 10001;
   static readonly EXPEDITION: number = 10002;
@@ -197,6 +198,7 @@ export class DailyNoteService {
     }
     if (trackedEffects) {
       await this.evalAndNotify(user.id, uid, note, prev, guard);
+      await this.syncReminders(user.id, uid, guard);
       await this.forwardWebhook(uid, note, guard);
     }
     return BackgroundTaskResult.of('success', '后台便笺已刷新', BackgroundTaskPolicy.day(region));
@@ -349,17 +351,21 @@ export class DailyNoteService {
 
     await this.evalAndNotify(user.id, uid, note, prev, guard);
     await this.assertTrackedActive(guard);
-    try {
-      await DailyNoteReminderService.sync(user.id, uid, note, prev);
-    } catch (e) {
-      if (await guard.isActive()) {
-        AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, (e as Error).message);
-        Logger.warn(TAG, `agent reminder failed: ${(e as Error).message}`);
-      }
-    }
+    await this.syncReminders(user.id, uid, guard);
     await this.forwardWebhook(uid, note, guard);
     Logger.info(TAG, 'daily note refreshed');
     return note;
+  }
+
+  private async syncReminders(userId: number, uid: string, guard: BackgroundTaskGuard): Promise<void> {
+    try {
+      await DailyNoteReminderService.sync(userId, uid, guard);
+    } catch (e) {
+      if (await guard.isActive()) {
+        AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, (e as Error).message);
+        Logger.warn(TAG, 'agent reminder update failed');
+      }
+    }
   }
 
   private async forwardWebhook(uid: string, note: DailyNote, guard?: BackgroundTaskGuard): Promise<void> {
@@ -562,7 +568,7 @@ export class DailyNoteService {
       const wasMet: boolean = hasRec && prevNote.resinReached(resinTh);
       if (!wasMet) {
         await publish(`UID ${uid} · 树脂已达标`,
-          `当前树脂 ${note.currentResin}/${note.maxResin}，已达阈值 ${resinTh}`, DailyNoteService.notificationId(uid, NotifyIds.RESIN));
+          `当前树脂 ${note.currentResin}/${note.maxResin}，已达阈值 ${resinTh}`, DailyNoteService.notificationId(userId, uid, NotifyIds.RESIN));
       }
     }
     // 派遣全部完成
@@ -571,7 +577,7 @@ export class DailyNoteService {
       if (allDone) {
         const wasDone: boolean = hasRec && prevNote.allExpeditionsFinished();
         if (!wasDone) {
-          await publish(`UID ${uid} · 派遣已完成`, '所有派遣任务已完成', DailyNoteService.notificationId(uid, NotifyIds.EXPEDITION));
+          await publish(`UID ${uid} · 派遣已完成`, '所有派遣任务已完成', DailyNoteService.notificationId(userId, uid, NotifyIds.EXPEDITION));
         }
       }
     }
@@ -585,7 +591,7 @@ export class DailyNoteService {
         const wasPending: boolean = hasRec && sameDay && !prevNote.isExtraTaskRewardReceived;
         if (!wasPending) {
           await publish(`UID ${uid} · 每日委托奖励未领取`, note.extraTaskRewardDescription(),
-            DailyNoteService.notificationId(uid, NotifyIds.DAILY_TASK));
+            DailyNoteService.notificationId(userId, uid, NotifyIds.DAILY_TASK));
         }
       }
     }
@@ -593,7 +599,7 @@ export class DailyNoteService {
     if ((flags & NotifyFlags.TRANSFORMER) !== 0 && note.transformer.isReady()) {
       const wasReady: boolean = hasRec && prevNote.transformer.isReady();
       if (!wasReady) {
-        await publish(`UID ${uid} · 参变仪就绪`, '参量质变仪已可使用', DailyNoteService.notificationId(uid, NotifyIds.TRANSFORMER));
+        await publish(`UID ${uid} · 参变仪就绪`, '参量质变仪已可使用', DailyNoteService.notificationId(userId, uid, NotifyIds.TRANSFORMER));
       }
     }
     // 洞天宝钱
@@ -601,17 +607,13 @@ export class DailyNoteService {
       const wasMet: boolean = hasRec && prevNote.homeCoinReached(homeTh);
       if (!wasMet) {
         await publish(`UID ${uid} · 洞天宝钱已达标`,
-          `当前宝钱 ${note.currentHomeCoin}/${note.maxHomeCoin}，已达阈值 ${homeTh}`, DailyNoteService.notificationId(uid, NotifyIds.HOME_COIN));
+          `当前宝钱 ${note.currentHomeCoin}/${note.maxHomeCoin}，已达阈值 ${homeTh}`, DailyNoteService.notificationId(userId, uid, NotifyIds.HOME_COIN));
       }
     }
   }
 
-  private static notificationId(uid: string, kind: number): number {
-    let hash: number = 0;
-    for (let i: number = 0; i < uid.length; i++) {
-      hash = (hash * 31 + uid.charCodeAt(i)) % 200000000;
-    }
-    return hash * 10 + (kind - NotifyIds.RESIN);
+  private static notificationId(userId: number, uid: string, kind: number): number {
+    return DailyNoteReminderPlan.notificationId(userId, uid, kind - NotifyIds.RESIN, false);
   }
 
   /** Ability 生命周期只控制前台轮询；OS 显式后台任务使用独立的 refreshBackground。 */

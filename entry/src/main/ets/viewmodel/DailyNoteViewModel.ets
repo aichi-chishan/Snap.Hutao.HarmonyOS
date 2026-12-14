@@ -195,7 +195,7 @@ export class DailyNoteViewModel {
     }
     this.message = '';
     // Windows 添加便笺时先请求当前数据；请求失败仍保留追踪条目供后续刷新。
-    await this.refresh(uid);
+    const refreshed: boolean = await this.refresh(uid);
     if (owner !== this.ownerVersion) { return false; }
     if (UserService.getInstance().getCurrentUser() !== user || PreferencesStore.getCurrentUid() !== uid) {
       this.message = '当前账号或角色已切换';
@@ -206,7 +206,8 @@ export class DailyNoteViewModel {
     if (!latest.includes(uid)) { PreferencesStore.setTrackedUids(user.id, latest.concat([uid])); }
     DailyNoteViewModel.notifyHome();
     await this.loadTracked();
-    return true;
+    if (refreshed && owner === this.ownerVersion) { await this.rescheduleReminders(user.id, uid); }
+    return owner === this.ownerVersion;
   }
 
   /** 移除追踪 */
@@ -214,14 +215,12 @@ export class DailyNoteViewModel {
     const uids: string[] = PreferencesStore.getTrackedUids(userId);
     const next: string[] = uids.filter((v: string): boolean => v !== uid);
     PreferencesStore.setTrackedUids(userId, next);
-    const publication: Promise<boolean> = DailyNoteService.getInstance().removeCardEntry(userId, uid);
+    const cancel: Promise<void> = DailyNoteReminderService.cancelUid(userId, uid).catch((error: Error): void => {
+      AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, error.message);
+    });
+    const publication: Promise<boolean> = DailyNoteService.getInstance().removeCardEntry(userId, uid).catch((): boolean => false);
     DailyNoteViewModel.notifyHome();
-    await this.loadTracked();
-    try {
-      await DailyNoteReminderService.cancelUid(userId, uid);
-    } catch (e) {
-      AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, (e as Error).message);
-    }
+    await Promise.all([this.loadTracked(), cancel]);
     return publication;
   }
 
@@ -360,10 +359,8 @@ export class DailyNoteViewModel {
   }
 
   private async rescheduleReminders(userId: number, uid: string): Promise<void> {
-    const record: DailyNoteRecord | undefined = await DailyNoteRepo.get(userId, uid);
-    if (record === undefined) { return; }
     try {
-      await DailyNoteReminderService.sync(userId, uid, record.note, record);
+      await DailyNoteReminderService.sync(userId, uid);
     } catch (e) {
       AppStorage.setOrCreate<string>(DailyNoteReminderService.ERROR_KEY, (e as Error).message);
     }

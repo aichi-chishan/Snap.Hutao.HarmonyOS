@@ -65,6 +65,7 @@ GitHub 上的 Linux 回归、仓库检查和无签名 HAP 构建通过。原生 
 | 本地背景 | 选择、替换和清除图片目录。根据 [fileShare 的授权说明](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-fileshare/) 核对临时读取、持久读取、取消激活、撤回旧授权。用单图目录测试暂时不可读后恢复，三图目录连续验证两轮无遗漏。视频选择器与导入共用 MP4、MKV、TS 清单。验证短拷贝、空间不足、保存失败和切换来源时旧列表完整。清空列表应保留原件和已有私有副本 |
 | 每日签到 | 用测试账号核对补签确认框的 UID、米游币消耗和剩余次数，验证取消和返回。切换角色后检查旧数据立即清空，官方页返回后按当前角色刷新。补签信息不可用时应能单独查看签到状态并重试。涉及扣币、过期确认和请求乱序的用例由 [离线回归](../tests/sign-in-session.cjs) 用替身验证 |
 | 便笺语言 | [展示回归](../tests/daily-note-labels.cjs)遍历基础资源与 15 个语言目录，用统一时刻核对原始状态、估算与过期、复数值参数和无数据回退。实机复测长文本、窄卡片、副标题换行和通知半窗滚动 |
+| 系统代理提醒 | [代理提醒回归](../tests/daily-note-reminders.cjs)用模拟的系统接口验证同 UID 多账号隔离、队列合并、关停与移除、恢复备份、最后一次发布迟到、部分失败清理、权限拒绝以及跨秒时间校正。真机需另验进程退出后触发和系统额度 |
 | 历练点 | 在每日委托行打开详情，核对小数点数、每档进度与六种奖励状态。切换到未开放角色、刷新后移除追踪、切换账号和后台跨重置时间。只在快照允许时显示入口。计时归零应提示复核，不改点数。见[解析](../tests/daily-note-recovery.cjs)和[详情归属](../tests/daily-note-clock.cjs) |
 | 便笺倒计时 | [固定时间快照](../tests/daily-note-recovery.cjs)检查旧时间戳、真实秒数、无效数据和两小时过期边界。[可见性回归](../tests/daily-note-clock.cjs)执行首页和便笺页的生命周期方法，核对切换同 UID 的不同账号、列表滚动、后台、路由遮挡、卡片移除与页签预加载。真机复测时检查秒数、派遣进度、过期文字和读屏说明，核对计时不会触发联网或增加通知 |
 | 活动倒计时 | [日历回归](../tests/calendar-ledger.cjs) 覆盖同一时刻的首页卡片、活动与公告共用时钟、离开和恢复、服务器午夜、同 ID 状态刷新以及[紊乱爆发期](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Takumi/GameRecord/ActCalendar/ActHardChallenge.cs)结束后恢复整期倒计时。设备复测时核对系统时区与项目时区不同、夜间跨日及卡片长文案 |

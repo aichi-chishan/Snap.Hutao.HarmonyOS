@@ -385,6 +385,7 @@ test('the interval polls a shared UID separately for both owners once their reco
   await h.clock.advance(3 * SECOND);
   assert.deepEqual(h.requestOwners(), [`1/${SHARED}`, `2/${SHARED}`], 'same-interval start does not reset the due tick');
   assert.deepEqual(h.calls.writes, [`1/${SHARED}`, `2/${SHARED}`]);
+  assert.equal(h.calls.notices.length,2);assert.notEqual(h.calls.notices[0].id,h.calls.notices[1].id);
 });
 
 test('a cache read failure reports the first error and does not skip other roles or owners', async () => {
@@ -682,4 +683,15 @@ test('explicit background refresh works when foreground auto-refresh is off', as
   assert.deepEqual(h.calls.writes, [`2/${OTHER}`]);
   assert.equal(h.version(), 1);
   assert.deepEqual(h.clock.intervals(), []);
+});
+
+test('only a scheduled tracked refresh replaces system reminders, not a single widget refresh',async()=>{
+  const h=fixture();
+  const owner=h.account(2,OTHER);h.track(2,OTHER);
+  const guard={isActive:async()=>true};
+  const result=await h.service.refreshBackground(owner,OTHER,REGION,guard,true);
+  assert.equal(result.status,'success');
+  assert.deepEqual(h.calls.reminders,['2/'+OTHER]);
+  await h.service.refreshBackground(owner,OTHER,REGION,guard,false);
+  assert.deepEqual(h.calls.reminders,['2/'+OTHER]);
 });

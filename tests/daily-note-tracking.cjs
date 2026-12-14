@@ -41,7 +41,9 @@ function harness() {
     '../data/prefs/PreferencesStore': { PreferencesStore: prefs },
     '../model/BackgroundTask': { BackgroundTaskPolicy: { owns: () => true } },
     '../common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01', isCnUid: uid => /^[1-5]\d{8}$/.test(uid) } },
-    '../service/DailyNoteReminderService': { DailyNoteReminderService: { cancelUid: async () => {} } },
+    '../service/DailyNoteReminderService': { DailyNoteReminderService: {
+      sync: async (owner,uid) => { state.scheduled = [owner,uid,state.tracked.includes(uid)]; },
+      cancelUid: async (owner,uid) => { state.cancelled = [owner,uid,state.tracked.includes(uid)]; } } },
     '../common/Logger': { Logger: { warn() {} } },
   };
   const source = fs.readFileSync(path.resolve(__dirname, '../entry/src/main/ets/viewmodel/DailyNoteViewModel.ets'), 'utf8');
@@ -61,11 +63,13 @@ test('adding fetches data before tracking and removing hides even a cached curre
   await model.load(state.uid);
   assert.equal(await model.trackCurrent(), true);
   assert.deepEqual(state.events, ['fetch', 'track']);
+  assert.deepEqual(state.scheduled,[1,state.uid,true]);
   assert.equal(model.buildCardEntries().length, 1);
   assert.equal(await model.trackCurrent(), false);
   assert.equal(state.events.filter(x => x === 'fetch').length, 1);
   assert.equal(await model.untrack(1, state.uid),true);
   assert.deepEqual(state.removed,[1,state.uid]);
+  assert.deepEqual(state.cancelled,[1,state.uid,false]);
   assert.ok(model.note, 'cache remains available for later tracking');
   assert.equal(model.buildCardEntries().length, 0);
 });

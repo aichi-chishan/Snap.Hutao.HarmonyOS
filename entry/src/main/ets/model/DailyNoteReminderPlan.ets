@@ -4,12 +4,25 @@ export class DailyNoteReminder {
   kind: number = 0;
   title: string = '';
   seconds: number = 0;
+  targetMs: number = 0;
 }
 
 /** 基于最近快照预测恢复时刻。只安排尚未达标的状态，不伪造后台联网结果。 */
 export class DailyNoteReminderPlan {
-  static build(note: DailyNote, flags: number, resinThreshold: number, homeThreshold: number): DailyNoteReminder[] {
+  /** 同账号、同角色、同类别重复刷新使用同一通知槽。估算提醒和实际达标通知各占五个槽。 */
+  static notificationId(userId: number, uid: string, kind: number, estimated: boolean): number {
+    const owner: string = `${userId}:${uid}`;
+    let hash: number = 0;
+    for (let i: number = 0; i < owner.length; i++) {
+      hash = (hash * 31 + owner.charCodeAt(i)) % 200000000;
+    }
+    return 20000 + hash * 10 + kind + (estimated ? 5 : 0);
+  }
+
+  static build(note: DailyNote, flags: number, resinThreshold: number, homeThreshold: number,
+    now: number = Date.now()): DailyNoteReminder[] {
     const result: DailyNoteReminder[] = [];
+    if (!Number.isSafeInteger(note.refreshTime) || note.refreshTime <= 0 || !Number.isFinite(now)) { return result; }
     if ((flags & 1) !== 0 && note.currentResin < resinThreshold && resinThreshold <= note.maxResin) {
       DailyNoteReminderPlan.add(result, 0, `树脂预计达到 ${resinThreshold}`,
         note.resinRecoverySeconds() - (note.maxResin - resinThreshold) * 480);
@@ -36,8 +49,11 @@ export class DailyNoteReminderPlan {
           note.homeCoinRecoverySeconds() * (homeThreshold - note.currentHomeCoin) / remaining);
       }
     }
-    const elapsed: number = note.refreshTime > 0 ? Math.max(0, (Date.now() - note.refreshTime) / 1000) : 0;
-    for (const reminder of result) { reminder.seconds = Math.ceil(reminder.seconds - elapsed); }
+    const anchor: number = Math.min(note.refreshTime, now);
+    for (const reminder of result) {
+      reminder.targetMs = anchor + reminder.seconds * 1000;
+      reminder.seconds = Math.ceil((reminder.targetMs - now) / 1000);
+    }
     return result.filter((reminder: DailyNoteReminder): boolean => reminder.seconds > 0);
   }
 
@@ -46,7 +62,7 @@ export class DailyNoteReminderPlan {
     const reminder: DailyNoteReminder = new DailyNoteReminder();
     reminder.kind = kind;
     reminder.title = title;
-    reminder.seconds = Math.ceil(seconds);
+    reminder.seconds = seconds;
     result.push(reminder);
   }
 }
