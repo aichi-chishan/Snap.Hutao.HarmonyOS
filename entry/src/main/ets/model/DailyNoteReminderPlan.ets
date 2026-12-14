@@ -14,7 +14,8 @@ export class DailyNoteReminderPlan {
       DailyNoteReminderPlan.add(result, 0, `树脂预计达到 ${resinThreshold}`,
         note.resinRecoverySeconds() - (note.maxResin - resinThreshold) * 480);
     }
-    if ((flags & 2) !== 0 && note.expeditions.length > 0 && !note.allExpeditionsFinished()) {
+    if ((flags & 2) !== 0 && note.expeditions.length > 0 &&
+      note.expeditions.length >= note.currentExpeditionNum && !note.allExpeditionsFinished()) {
       let seconds: number = 0;
       for (const expedition of note.expeditions) {
         if (!expedition.isFinished()) {
@@ -26,9 +27,7 @@ export class DailyNoteReminderPlan {
       DailyNoteReminderPlan.add(result, 1, '派遣预计全部完成', seconds);
     }
     if ((flags & 8) !== 0 && note.transformer.hasTransformer() && !note.transformer.isReady()) {
-      const recovery = note.transformer;
-      DailyNoteReminderPlan.add(result, 3, '参量质变仪预计可使用',
-        recovery.day * 86400 + recovery.hour * 3600 + recovery.minute * 60 + recovery.second);
+      DailyNoteReminderPlan.add(result, 3, '参量质变仪预计可使用', note.transformer.secondsAtRefresh());
     }
     if ((flags & 16) !== 0 && note.currentHomeCoin < homeThreshold && homeThreshold <= note.maxHomeCoin) {
       const remaining: number = note.maxHomeCoin - note.currentHomeCoin;

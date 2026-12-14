@@ -86,3 +86,85 @@ test('missing or invalid duration is not completion and a fixed card time does n
   note.expeditions[0].status='Finished';assert.equal(note.expeditions[0].finishText(anchor),'已完成');
   assert.equal(note.expeditions[0].passedSecond(anchor),72000);
 });
+
+test('cooldowns use the original anchor across day, minute, last second and expiry boundaries',()=>{
+  for (const fields of [{Day:1,Hour:1,Minute:1,Second:2},{day:1,hour:'1',minute:1,second:'2'}]) {
+    const note=DailyNote.fromJson({transformer:{obtained:true,recovery_time:fields}});
+    note.refreshTime=anchor;now=anchor;
+    const raw=note.rawJson, duration=90062;
+    assert.equal(note.transformerMainText(),'冷却中');
+    assert.equal(note.transformerSubText(),'1 天 1 时 1 分后可再次使用');
+    assert.equal(note.hasTransformerProgress(),true);
+    assert.equal(note.transformerElapsedSecond(),604800-duration);
+    assert.equal(note.nextDisplayChange(now,true),anchor+3000);
+    now=anchor+(duration-60)*1000;
+    assert.equal(note.transformerSubText(),'1 分后可再次使用');
+    assert.equal(note.nextDisplayChange(now,false),now+1000);
+    now+=1501;
+    assert.equal(note.transformerSubText(),'59 秒后可再次使用');
+    assert.equal(note.nextDisplayChange(now,true),now+499);
+    assert.equal(note.transformerElapsedSecond(),604800-59);
+    assert.deepEqual(Array.from(Plan.build(note,8,120,1800),r=>[r.kind,r.seconds]),[[3,59]]);
+    now=anchor+duration*1000;
+    assert.equal(note.transformerElapsedSecond(),604800);
+    assert.match(note.transformerMainText(),/预计/);assert.match(note.transformerSubText(),/刷新/);
+    assert.equal(note.transformer.isReady(),false);
+    assert.equal(note.nextDisplayChange(now,true),0);
+    assert.equal(note.rawJson,raw);assert.equal(Plan.build(note,8,120,1800).length,0);
+    note.transformer.reached=true;
+    assert.equal(note.transformerMainText(),'可使用');assert.equal(note.transformerSubText(),'已准备完成');
+    assert.equal(note.transformerElapsedSecond(),604800);
+  }
+});
+
+test('unknown or invalid cooldowns never create full progress or schedule a reminder',()=>{
+  now=anchor;
+  for (const recovery_time of [null,{}, {Day:8},{Day:-1,Hour:30},{Minute:2.5},{Hour:4,Second:'broken'}]) {
+    const note=DailyNote.fromJson({transformer:{obtained:true,recovery_time}});
+    note.refreshTime=anchor;
+    assert.equal(note.hasTransformerProgress(),false);
+    assert.equal(note.transformerElapsedSecond(),0);
+    assert.match(note.transformerSubText(),/刷新/);
+    assert.equal(Plan.build(note,8,120,1800).length,0);
+    assert.equal(note.nextDisplayChange(now,true),anchor+7200001);
+  }
+  const missing=DailyNote.fromJson({transformer:{obtained:false,recovery_time:{reached:true,Day:2}}});
+  assert.equal(missing.transformerMainText(),'尚未获得');assert.equal(missing.transformer.isReady(),false);
+  assert.equal(missing.hasTransformerProgress(),false);assert.equal(missing.transformerElapsedSecond(),0);
+  assert.equal(DailyNote.fromJson({transformer:{recovery_time:{Day:7}}}).hasTransformerProgress(),true);
+});
+
+test('only visible transitions wake up the note view and the old snapshot flag flips after two hours',()=>{
+  const {DateUtil}=load('common/DateUtil');
+  const note=noteFrom(formatters[0]);
+  assert.equal(note.nextDisplayChange(anchor,true),anchor+1000);
+  assert.equal(note.nextDisplayChange(anchor,false),anchor+2400000);
+  assert.equal(note.nextDisplayChange(anchor+1000,true),anchor+61000);
+  assert.equal(note.nextDisplayChange(anchor+1741000,true),anchor+1800000);
+  assert.equal(note.nextDisplayChange(anchor+1800000,true),anchor+2400000);
+  assert.equal(note.nextDisplayChange(anchor+2400000,true),anchor+7200000);
+  assert.equal(note.nextDisplayChange(anchor+7200000,true),anchor+7200001);
+  assert.equal(DateUtil.isNoteStale(anchor,anchor+7200000),false);
+  assert.equal(DateUtil.isNoteStale(anchor,anchor+7200001),true);
+  assert.equal(note.nextDisplayChange(anchor+7200001,true),0);
+  note.expeditions[0].status='Finished';note.currentResin=200;note.maxHomeCoin=0;
+  assert.equal(note.nextDisplayChange(anchor,true),anchor+7200001);
+  note.refreshTime=0;assert.equal(note.nextDisplayChange(anchor,true),0);
+});
+
+test('partial snapshots cannot fabricate completion and both commission views resolve the same fields',()=>{
+  const nested=DailyNote.fromJson({daily_task:{finished_task_num:4,total_task_num:4,is_extra_task_reward_received:true}});
+  assert.equal(nested.formattedTask(),'4/4');assert.equal(nested.dailyTask.isAllFinished(),true);
+  assert.equal(nested.isExtraTaskRewardReceived,true);
+  const mixed=DailyNote.fromJson({finished_task_num:0,total_task_num:4,is_extra_task_reward_received:false,
+    daily_task:{finished_task_num:4,is_extra_task_reward_received:true}});
+  assert.equal(mixed.formattedTask(),'0/4');assert.equal(mixed.dailyTask.isAllFinished(),false);
+  assert.equal(mixed.dailyTask.isExtraTaskRewardReceived,false);
+  const missing=DailyNote.fromJson({expeditions:[null,{status:'Finished'}],archon_quest_progress:{list:[null]}});
+  assert.equal(missing.archonQuestFinished(),false);assert.equal(missing.allExpeditionsFinished(),false);
+  assert.equal(missing.finishedExpeditionCount(),1);assert.match(missing.extraTaskRewardDescription(),/暂无/);
+  const partial=DailyNote.fromJson({current_expedition_num:2,expeditions:[{status:'Finished'}]});
+  assert.equal(partial.allExpeditionsFinished(),false);
+  partial.expeditions[0].status='Ongoing';partial.expeditions[0].remainedTime='300';
+  assert.equal(Plan.build(partial,2,120,1800).length,0);
+});

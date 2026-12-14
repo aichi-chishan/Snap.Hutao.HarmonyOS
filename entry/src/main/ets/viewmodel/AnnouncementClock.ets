@@ -1,4 +1,4 @@
-/** One wake-up for visible announcement badges and calendar deadlines, released as soon as their last owner leaves. */
+/** One wake-up for visible badges, calendars and Daily Note countdowns, released as soon as their last owner leaves. */
 export class AnnouncementClock {
   private static readonly alarms: Map<AnnouncementClock, number> = new Map<AnnouncementClock, number>();
   private static timer: number = -1;

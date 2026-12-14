@@ -129,7 +129,7 @@ export class DateUtil {
   static readonly NOTE_STALE_MS: number = 2 * 60 * 60 * 1000;
 
   /** 便笺快照是否已过期（快照时间早于阈值；0 视为未拉取不算过期） */
-  static isNoteStale(refreshMs: number): boolean {
-    return refreshMs > 0 && Date.now() - refreshMs > DateUtil.NOTE_STALE_MS;
+  static isNoteStale(refreshMs: number, now: number = Date.now()): boolean {
+    return refreshMs > 0 && now - refreshMs > DateUtil.NOTE_STALE_MS;
   }
 }

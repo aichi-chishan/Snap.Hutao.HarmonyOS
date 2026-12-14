@@ -51,7 +51,7 @@ export class DailyNoteRepo {
       'transformer_json': JSON.stringify(note.transformer),
       'archon_json': JSON.stringify(note.archonQuests),
       'raw_json': note.rawJson,
-      'refresh_time': Date.now(),
+      'refresh_time': Number.isSafeInteger(note.refreshTime) && note.refreshTime > 0 ? note.refreshTime : Date.now(),
     };
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('daily_notes');
     pred.equalTo('user_id', userId);

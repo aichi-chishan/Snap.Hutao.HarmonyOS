@@ -45,9 +45,10 @@ const Repo = moduleResult.exports.DailyNoteRepo;
   while (!finishWrite) await new Promise(resolve => setImmediate(resolve)); active = false; finishWrite(); await transactional;
   assert.equal(writes, 1, 'cancel after dispatched write rolls back before publication'); assert.equal(rollbacks, 2);
   active = true; existing = true; finishQuery = undefined;
-  const refreshing = Repo.upsert(1, '100000001', { currentResin: 175 }, async () => active);
+  const refreshing = Repo.upsert(1, '100000001', { currentResin: 175, refreshTime: 1797111000123 }, async () => active);
   while (!finishQuery) await new Promise(resolve => setImmediate(resolve)); finishQuery(); await refreshing;
   assert.equal(updated.current_resin, 175);
+  assert.equal(updated.refresh_time, 1797111000123, 'a delayed write preserves the capture time used by countdowns');
   assert.equal(Object.keys(updated).some(key => key.includes('threshold') || key === 'notify_flags'), false,
     'cache refresh cannot overwrite a threshold or notification toggle saved concurrently');
   console.log('background-daily-persistence: PASS (cancellation boundaries and threshold preservation)');
