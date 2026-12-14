@@ -108,7 +108,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install pinned offline preview encoder
-        run: python3 -m pip install --only-binary=:all: --no-deps Pillow==12.2.0
+        run: |
+          python3 -m pip install --only-binary=:all: --no-deps Pillow==12.2.0
       - name: Identify the source revision of this HAP
         run: |
           set -euo pipefail
