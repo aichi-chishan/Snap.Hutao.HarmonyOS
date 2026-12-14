@@ -269,6 +269,8 @@ export struct LedgerPage {
 @Component
 struct LedgerPageRoute {
   build() {
-    LedgerPage()
+    Stack() {
+      LedgerPage()
+    }.width('100%').height('100%')
   }
 }

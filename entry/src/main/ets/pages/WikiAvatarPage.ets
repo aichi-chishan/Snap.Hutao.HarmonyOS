@@ -1814,6 +1814,8 @@ struct WikiAvatarPageRoute {
   onBackPress(): boolean { return this.backHandlers.consume(9); }
 
   build() {
-    WikiAvatarPage({ embeddedBack: this.backHandlers })
+    Stack() {
+      WikiAvatarPage({ embeddedBack: this.backHandlers })
+    }.width('100%').height('100%')
   }
 }

@@ -151,6 +151,8 @@ export struct LaunchGamePage {
 @Component
 struct LaunchGamePageRoute {
   build() {
-    LaunchGamePage()
+    Stack() {
+      LaunchGamePage()
+    }.width('100%').height('100%')
   }
 }

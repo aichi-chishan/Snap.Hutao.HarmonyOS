@@ -244,6 +244,8 @@ struct UpdatePageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    UpdatePage({ routeVisible: this.routeVisible })
+    Stack() {
+      UpdatePage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

@@ -876,6 +876,8 @@ struct RoleCombatPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    RoleCombatPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
+    Stack() {
+      RoleCombatPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

@@ -634,6 +634,8 @@ struct WikiMonsterPageRoute {
   onBackPress(): boolean { return this.backHandlers.consume(11); }
 
   build() {
-    WikiMonsterPage({ embeddedBack: this.backHandlers })
+    Stack() {
+      WikiMonsterPage({ embeddedBack: this.backHandlers })
+    }.width('100%').height('100%')
   }
 }

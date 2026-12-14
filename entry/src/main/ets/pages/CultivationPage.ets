@@ -1369,6 +1369,8 @@ export struct CultivationPage {
 @Component
 struct CultivationPageRoute {
   build() {
-    CultivationPage()
+    Stack() {
+      CultivationPage()
+    }.width('100%').height('100%')
   }
 }

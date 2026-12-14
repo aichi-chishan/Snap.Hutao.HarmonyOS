@@ -1277,6 +1277,8 @@ struct CharacterPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    CharacterPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
+    Stack() {
+      CharacterPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

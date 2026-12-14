@@ -231,6 +231,8 @@ struct HelpPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    HelpPage({ routeVisible: this.routeVisible })
+    Stack() {
+      HelpPage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

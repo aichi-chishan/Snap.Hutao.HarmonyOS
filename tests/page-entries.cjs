@@ -21,7 +21,11 @@ function adapter(name) {
   const text=source('pages/'+name);
   const start=text.indexOf('@Entry\n@Component\nstruct '+name+'Route {');
   assert.ok(start>=0,name);
-  const body=text.slice(start).replace('@Entry\n@Component\nstruct','export class');
+  const route=text.slice(start);
+  // The official compiler requires an ArkUI container root on @Entry. Preserve the child call in the host test.
+  assert.match(route,/build\(\) \{\s*Stack\(\) \{\s*\w+Page\(/);
+  const body=route.replace('@Entry\n@Component\nstruct','export class')
+    .replace("    Stack() {\n",'').replace("\n    }.width('100%').height('100%')",'');
   let props;
   const Root=compile(body,{EmbeddedBack,[name]:(options={})=>{props=options;}})[name+'Route'];
   const root=new Root();

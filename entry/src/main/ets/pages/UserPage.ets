@@ -513,6 +513,8 @@ struct UserPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    UserPage({ routeVisible: this.routeVisible })
+    Stack() {
+      UserPage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

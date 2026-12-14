@@ -295,6 +295,8 @@ struct AccountInsightsPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    AccountInsightsPage({ routeVisible: this.routeVisible })
+    Stack() {
+      AccountInsightsPage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

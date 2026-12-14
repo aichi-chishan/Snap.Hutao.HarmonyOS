@@ -698,6 +698,8 @@ struct CalendarPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    CalendarPage({ routeVisible: this.routeVisible })
+    Stack() {
+      CalendarPage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

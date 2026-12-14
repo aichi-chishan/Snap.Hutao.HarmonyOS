@@ -330,6 +330,8 @@ struct WishHistoryPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    WishHistoryPage({ routeVisible: this.routeVisible })
+    Stack() {
+      WishHistoryPage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

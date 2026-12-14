@@ -2111,6 +2111,8 @@ struct SettingPageRoute {
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
-    SettingPage({ routeVisible: this.routeVisible })
+    Stack() {
+      SettingPage({ routeVisible: this.routeVisible })
+    }.width('100%').height('100%')
   }
 }

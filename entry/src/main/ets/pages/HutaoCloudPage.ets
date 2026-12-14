@@ -46,6 +46,8 @@ export struct HutaoCloudPage {
 @Component
 struct HutaoCloudPageRoute {
   build() {
-    HutaoCloudPage()
+    Stack() {
+      HutaoCloudPage()
+    }.width('100%').height('100%')
   }
 }

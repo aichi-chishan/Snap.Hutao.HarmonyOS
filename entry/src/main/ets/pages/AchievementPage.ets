@@ -1043,6 +1043,8 @@ export struct AchievementPage {
 @Component
 struct AchievementPageRoute {
   build() {
-    AchievementPage()
+    Stack() {
+      AchievementPage()
+    }.width('100%').height('100%')
   }
 }

@@ -971,6 +971,8 @@ export struct BackpackPage {
 @Component
 struct BackpackPageRoute {
   build() {
-    BackpackPage()
+    Stack() {
+      BackpackPage()
+    }.width('100%').height('100%')
   }
 }

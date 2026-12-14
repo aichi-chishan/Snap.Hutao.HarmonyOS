@@ -859,7 +859,9 @@ struct WikiWeaponPageRoute {
   onBackPress(): boolean { return this.backHandlers.consume(10); }
 
   build() {
-    WikiWeaponPage({ embeddedBack: this.backHandlers })
+    Stack() {
+      WikiWeaponPage({ embeddedBack: this.backHandlers })
+    }.width('100%').height('100%')
   }
 }
 
