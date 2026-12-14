@@ -601,8 +601,9 @@ export struct SpiralAbyssPage {
               .bindPopup(this.showPeriodStats, {
                 builder: (): void => { this.periodStatsPopup(); },
                 width: this.isWide ? 410 : '90%', placement: Placement.BottomRight, autoCancel: true, focusable: true,
+                backgroundBlurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
                 systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-                popupColor: $r('app.color.sheet_material_tint'),
+                popupColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
                 onStateChange: (event: PopupStateChangeParam): void => { if (!event.isVisible) { this.showPeriodStats = false; } }
               })
           }

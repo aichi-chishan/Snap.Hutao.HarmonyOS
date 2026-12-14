@@ -11,7 +11,7 @@ import { calendarDateLabel, calendarWeekdayLabel } from './CalendarWeekdayLabel'
 import { CalendarWeekService, CalendarWeekData, CalendarWeekDay, CalendarWeekMaterial,
   CalendarBirthday, CalendarMaterialConsumer } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
-import { AppButtonModifier, SurfaceClass, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface } from '../common/UiSurface';
 import { openCalendarWiki } from './CalendarWikiNavigation';
 
 @Component
@@ -333,8 +333,8 @@ export struct HomeCalendarCard {
       focusable: true,
       autoCancel: true,
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      backgroundBlurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      popupColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint'),
+      backgroundBlurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      popupColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
       onStateChange: (event: PopupStateChangeParam): void => {
         if (!event.isVisible) { this.dismissMaterial(id); }
       }

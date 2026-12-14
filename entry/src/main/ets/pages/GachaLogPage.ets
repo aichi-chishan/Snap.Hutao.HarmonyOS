@@ -2063,8 +2063,9 @@ export struct GachaLogPage {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
         title: { title: this.showExportOptions ? $r('app.string.uigf_export') : $r('app.string.uigf_import') },
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint'),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         onWillDismiss: (action: DismissSheetAction): void => { this.dismissUigfSheet(action); },
       })
   }

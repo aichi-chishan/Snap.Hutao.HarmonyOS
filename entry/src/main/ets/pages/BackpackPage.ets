@@ -998,6 +998,9 @@ export struct BackpackPage {
       .onAreaChange((_old: Area, area: Area): void => { this.contentWidthChanged(Number(area.width)); })
       .onKeyEvent((event: KeyEvent): void => { this.searchKey(event); })
       .bindSheet($$this.showSheet, this.sheetContent(), { height: '80%', showClose: true,
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 600 : undefined,
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 }

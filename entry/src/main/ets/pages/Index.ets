@@ -13,7 +13,7 @@ import { HdsTabs, HdsTabsController, hdsMaterial, SystemMaterialParams } from '@
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { DesktopNavigation, EmbeddedBack } from '../common/DesktopNavigation';
 import { Motion } from '../common/Motion';
-import { UiSurface, ScrollEdgeTracker, ScrollBlurModifier, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, ScrollEdgeTracker, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
 import { LoginStatusBar } from '../components/LoginStatusBar';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 import { HomeHeroBanner } from '../components/HomeHeroBanner';
@@ -1398,6 +1398,25 @@ class DashCardSpec {
     .height('100%')
   }
 
+  /** Native fade runs on the list. Blur is a narrow sibling and cannot clip its content or intercept touches. */
+  @Builder
+  private activityEdges(pools: boolean) {
+    Column() {
+      if (UiSurface.edgeVisible(pools ? this.poolEdges : this.eventEdges, true, this.materialModeNum, this.materialLevelNum)) {
+        Column().height(12).width('100%')
+          .backgroundEffect(UiSurface.edgeEffect(this.materialModeNum, this.materialLevelNum))
+          .hitTestBehavior(HitTestMode.None)
+      }
+      Blank()
+      if (UiSurface.edgeVisible(pools ? this.poolEdges : this.eventEdges, false, this.materialModeNum, this.materialLevelNum)) {
+        Column().height(12).width('100%')
+          .backgroundEffect(UiSurface.edgeEffect(this.materialModeNum, this.materialLevelNum))
+          .hitTestBehavior(HitTestMode.None)
+      }
+    }
+    .width('100%').height('100%').hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+  }
+
   /**
    * 宽屏主页：对齐 Windows 主页.png 的等高多列紧凑布局：
    *  Row1 顶部欢迎大标题
@@ -1419,118 +1438,122 @@ class DashCardSpec {
         // Windows 的活动区开关同时控制卡池与活动；内容在限高面板内滚动。
         if (this.homeActCalendarShown) {
           Row({ space: 8 }) {
-            Scroll(this.poolScroller) {
-              Column() {
-                if (this.poolBanners().length > 0) {
-                  ForEach(this.poolBanners(), (pool: ActCalendarEntry, idx: number) => {
-                    Column() {
-                      HomeGachaBannerCard({
-                        pool: pool, nowMs: this.activityNow, offsetHours: this.activityOffset,
-                        plain: true,
-                        rowHeight: Index.ACT_POOL_ROW_H,
-                        onTap: () => {
-                          this.switchTo(1);
-                        },
-                      })
-                      if (idx < this.poolBanners().length - 1) {
-                        Divider()
-                          .color($r('app.color.divider'))
-                          .margin({ top: 4, bottom: 4 })
+            Stack() {
+              Scroll(this.poolScroller) {
+                Column() {
+                  if (this.poolBanners().length > 0) {
+                    ForEach(this.poolBanners(), (pool: ActCalendarEntry, idx: number) => {
+                      Column() {
+                        HomeGachaBannerCard({
+                          pool: pool, nowMs: this.activityNow, offsetHours: this.activityOffset,
+                          plain: true,
+                          rowHeight: Index.ACT_POOL_ROW_H,
+                          onTap: () => {
+                            this.switchTo(1);
+                          },
+                        })
+                        if (idx < this.poolBanners().length - 1) {
+                          Divider()
+                            .color($r('app.color.divider'))
+                            .margin({ top: 4, bottom: 4 })
+                        }
                       }
-                    }
-                    .width('100%')
-                    .onClick(() => {
-                      this.switchTo(1);
-                    })
-                  }, (pool: ActCalendarEntry, idx: number) => `pool_${this.homeVm.activityRevision}_${idx}_${pool.id}`)
-                } else if (this.localPoolSummaries().length > 0) {
-                  ForEach(this.localPoolSummaries(), (p: HomePoolSummary, idx: number) => {
-                    Column() {
-                      HomeGachaBannerCard({
-                        pool: new ActCalendarEntry(),
-                        summary: p,
-                        plain: true,
-                        rowHeight: Index.ACT_POOL_ROW_H,
-                        onTap: () => {
-                          this.switchTo(1);
-                        },
+                      .width('100%')
+                      .onClick(() => {
+                        this.switchTo(1);
                       })
-                      if (idx < this.localPoolSummaries().length - 1) {
-                        Divider()
-                          .color($r('app.color.divider'))
-                          .margin({ top: 4, bottom: 4 })
+                    }, (pool: ActCalendarEntry, idx: number) => `pool_${this.homeVm.activityRevision}_${idx}_${pool.id}`)
+                  } else if (this.localPoolSummaries().length > 0) {
+                    ForEach(this.localPoolSummaries(), (p: HomePoolSummary, idx: number) => {
+                      Column() {
+                        HomeGachaBannerCard({
+                          pool: new ActCalendarEntry(),
+                          summary: p,
+                          plain: true,
+                          rowHeight: Index.ACT_POOL_ROW_H,
+                          onTap: () => {
+                            this.switchTo(1);
+                          },
+                        })
+                        if (idx < this.localPoolSummaries().length - 1) {
+                          Divider()
+                            .color($r('app.color.divider'))
+                            .margin({ top: 4, bottom: 4 })
+                        }
                       }
-                    }
-                    .width('100%')
-                    .onClick(() => {
-                      this.switchTo(1);
-                    })
-                  }, (p: HomePoolSummary, idx: number) => `lpool_${p.gachaType}_${p.totalCount}_${p.fiveStarCount}_${p.fourStarCount}`)
-                } else {
-                  this.emptyWideCard('暂无祈愿卡池', '登录并同步后显示', 120)
+                      .width('100%')
+                      .onClick(() => {
+                        this.switchTo(1);
+                      })
+                    }, (p: HomePoolSummary, idx: number) => `lpool_${p.gachaType}_${p.totalCount}_${p.fiveStarCount}_${p.fourStarCount}`)
+                  } else {
+                    this.emptyWideCard('暂无祈愿卡池', '登录并同步后显示', 120)
+                  }
                 }
+                .width('100%')
+                .padding(4)
+                .alignItems(HorizontalAlign.Start)
+                .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.poolTracker.resizeContent(Number(size.height)))
               }
               .width('100%')
-              .padding(4)
-              .alignItems(HorizontalAlign.Start)
-              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.poolTracker.resizeContent(Number(size.height)))
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .scrollBar(BarState.Auto)
-            .fadingEdge(true, UiSurface.scrollEdge())
-            .attributeModifier(new ScrollBlurModifier(this.poolEdges, this.materialModeNum, this.materialLevelNum))
-            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.poolTracker.resizeViewport(Number(size.height)))
-            .onDidScroll((_x: number, y: number): void => this.poolTracker.move(y))
-            .onScrollStop((): void => this.poolTracker.alignTo(this.poolScroller.currentOffset().yOffset))
-            .onDisAppear((): void => this.poolTracker.reset())
-            .align(Alignment.TopStart)
-            .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+              .height('100%')
+              .scrollBar(BarState.Auto)
+              .fadingEdge(true, UiSurface.scrollEdge())
+              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.poolTracker.resizeViewport(Number(size.height)))
+              .onDidScroll((_x: number, y: number): void => this.poolTracker.move(y))
+              .onScrollStop((): void => this.poolTracker.alignTo(this.poolScroller.currentOffset().yOffset))
+              .onDisAppear((): void => this.poolTracker.reset())
+              .align(Alignment.TopStart)
+              .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+              this.activityEdges(true)
+            }.layoutWeight(1).height('100%')
 
-            Scroll(this.eventScroller) {
-              Column() {
-                if (this.actBannersFiltered().length > 0) {
-                  ForEach(this.actBannersFiltered(), (act: ActCalendarEntry, idx: number) => {
-                    Column() {
-                      HomeActBannerCard({
-                        entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
-                        plain: true,
-                        rowHeight: Index.ACT_ENTRY_ROW_H,
-                        onTap: () => {
-                          this.openPage('pages/CalendarPage');
-                        },
-                      })
-                      if (idx < this.actBannersFiltered().length - 1) {
-                        Divider()
-                          .color($r('app.color.divider'))
-                          .margin({ top: 4, bottom: 4 })
+            Stack() {
+              Scroll(this.eventScroller) {
+                Column() {
+                  if (this.actBannersFiltered().length > 0) {
+                    ForEach(this.actBannersFiltered(), (act: ActCalendarEntry, idx: number) => {
+                      Column() {
+                        HomeActBannerCard({
+                          entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
+                          plain: true,
+                          rowHeight: Index.ACT_ENTRY_ROW_H,
+                          onTap: () => {
+                            this.openPage('pages/CalendarPage');
+                          },
+                        })
+                        if (idx < this.actBannersFiltered().length - 1) {
+                          Divider()
+                            .color($r('app.color.divider'))
+                            .margin({ top: 4, bottom: 4 })
+                        }
                       }
-                    }
-                    .width('100%')
-                    .onClick(() => {
-                      this.openPage('pages/CalendarPage');
-                    })
-                  }, (act: ActCalendarEntry, idx: number) => `ab_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
-                } else {
-                  this.emptyWideCard('暂无活动与挑战', '登录并同步后显示', 120)
+                      .width('100%')
+                      .onClick(() => {
+                        this.openPage('pages/CalendarPage');
+                      })
+                    }, (act: ActCalendarEntry, idx: number) => `ab_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
+                  } else {
+                    this.emptyWideCard('暂无活动与挑战', '登录并同步后显示', 120)
+                  }
                 }
+                .width('100%')
+                .padding(4)
+                .alignItems(HorizontalAlign.Start)
+                .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.eventTracker.resizeContent(Number(size.height)))
               }
               .width('100%')
-              .padding(4)
-              .alignItems(HorizontalAlign.Start)
-              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.eventTracker.resizeContent(Number(size.height)))
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .scrollBar(BarState.Auto)
-            .fadingEdge(true, UiSurface.scrollEdge())
-            .attributeModifier(new ScrollBlurModifier(this.eventEdges, this.materialModeNum, this.materialLevelNum))
-            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.eventTracker.resizeViewport(Number(size.height)))
-            .onDidScroll((_x: number, y: number): void => this.eventTracker.move(y))
-            .onScrollStop((): void => this.eventTracker.alignTo(this.eventScroller.currentOffset().yOffset))
-            .onDisAppear((): void => this.eventTracker.reset())
-            .align(Alignment.TopStart)
-            .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+              .height('100%')
+              .scrollBar(BarState.Auto)
+              .fadingEdge(true, UiSurface.scrollEdge())
+              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.eventTracker.resizeViewport(Number(size.height)))
+              .onDidScroll((_x: number, y: number): void => this.eventTracker.move(y))
+              .onScrollStop((): void => this.eventTracker.alignTo(this.eventScroller.currentOffset().yOffset))
+              .onDisAppear((): void => this.eventTracker.reset())
+              .align(Alignment.TopStart)
+              .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+              this.activityEdges(false)
+            }.layoutWeight(1).height('100%')
           }
           .width('100%')
           .height(this.activityPanelH())

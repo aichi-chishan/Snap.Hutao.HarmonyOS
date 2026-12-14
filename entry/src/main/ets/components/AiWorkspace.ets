@@ -349,6 +349,8 @@ export struct AiWorkspace {
         .onClick((): void => { this.showStatistics = true; })
         .bindSheet($$this.showStatistics, this.statisticsSheet(), {
           height: '75%', showClose: true, title: { title: $r('app.string.ai_stat_title') },
+          blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+          backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
           systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
         })
       }

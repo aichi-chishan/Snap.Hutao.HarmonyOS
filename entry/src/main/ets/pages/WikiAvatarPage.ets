@@ -35,7 +35,7 @@ import { NameCardImage } from '../components/NameCardImage';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
 /** 立绘 CDN 类目（对齐 Windows GachaAvatarImgConverter：2048×1024 横版完整立绘） */
 const SPLASH_IMG_CATEGORY: string = 'GachaAvatarImg';
@@ -921,14 +921,15 @@ export struct WikiAvatarPage {
     })
     .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
     // 养成计划选择半窗（多项目时让用户选目标计划；$$ 双向同步下滑关闭）
-    .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+    .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 680 : undefined,
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
       title: { title: $r('app.string.ui_add_to_plan') },
       showClose: true,
       dragBar: true,
       height: '90%',
       onDisappear: (): void => { this.draftVm.cancel(); },
-      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      backgroundColor: $r('app.color.sheet_material_tint'),
+      blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
     })
     }
     .width('100%')

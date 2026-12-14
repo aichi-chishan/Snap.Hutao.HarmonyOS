@@ -155,6 +155,9 @@ export struct UpdatePage {
       .onClick((): void => { this.showRevisions = true; })
       .bindSheet($$this.showRevisions, this.revisionPanel(), {
         title: { title: $r('app.string.revision_changes') }, height: '90%', showClose: true, dragBar: true,
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 680 : undefined,
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
       })
   }

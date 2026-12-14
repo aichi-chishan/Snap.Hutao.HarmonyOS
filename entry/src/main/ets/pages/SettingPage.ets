@@ -23,7 +23,7 @@ import { GameDataService, GameDataUpdateStatus } from '../service/GameDataServic
 import { GameDataUpdater } from '../data/remote/GameDataUpdater';
 import { RiskVerifyService } from '../service/RiskVerifyService';
 import { AiSettings } from '../components/AiSettings';
-import { AppButtonModifier, UiSurface, InsetSurfaceModifier, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface, InsetSurfaceModifier, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { BackupService, BackupReview, BackupResult } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
@@ -1479,9 +1479,10 @@ export struct SettingPage {
         .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
           width: this.transferWidth || undefined,
           title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
+          preferType: this.showGroupIndex ? SheetType.CENTER : SheetType.BOTTOM,
           systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
-          blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
-          backgroundColor: $r('app.color.sheet_material_tint'),
+          blurStyle: UiSurface.overlayBlur(this.materialModeNum, this.materialLevelNum),
+          backgroundColor: UiSurface.overlayTint(this.materialModeNum, this.materialLevelNum),
         })
       if (this.gachaReading) {
         Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -1855,9 +1856,10 @@ export struct SettingPage {
         .bindSheet($$this.showWindowsImport, this.windowsImportSheet(), {
           width: this.transferWidth || undefined,
           title: { title: $r('app.string.win_import') }, height: '90%', showClose: true, dragBar: true,
+          preferType: this.showGroupIndex ? SheetType.CENTER : SheetType.BOTTOM,
           systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
-          blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
-          backgroundColor: $r('app.color.sheet_material_tint'),
+          blurStyle: UiSurface.overlayBlur(this.materialModeNum, this.materialLevelNum),
+          backgroundColor: UiSurface.overlayTint(this.materialModeNum, this.materialLevelNum),
         })
       Row() {
         Column({ space: 2 }) {

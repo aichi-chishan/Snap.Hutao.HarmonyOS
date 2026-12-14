@@ -473,7 +473,9 @@ export struct CultivationPage {
     }
     .width('100%')
     .bindSheet($$this.showCreateProject, this.createProjectSheet(), { height: '65%', showClose: true,
-      backgroundColor: $r('app.color.sheet_material_tint'), systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+      backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel), preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 480 : undefined,
+      blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
   @Builder
@@ -894,7 +896,8 @@ export struct CultivationPage {
       preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
       width: this.isWide ? 680 : undefined, height: '85%', showClose: true, dragBar: true,
       title: { title: this.editInventory ? $r('app.string.stock_title') : $r('app.string.ui_cultivation_material_statistics') },
-      backgroundColor: $r('app.color.sheet_material_tint'), systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+      backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel), blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
   @Builder
@@ -1356,7 +1359,9 @@ export struct CultivationPage {
     .width('100%')
     .height('100%')
     .bindSheet($$this.showDraft, this.draftSheet(), { height: '90%', showClose: true, dragBar: true,
-      onDisappear: (): void => { this.draftVm.cancel(); }, backgroundColor: $r('app.color.sheet_material_tint'),
+      onDisappear: (): void => { this.draftVm.cancel(); }, backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
+      preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 680 : undefined,
+      blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     .backgroundColor(Color.Transparent)
     .onAreaChange((oldValue: Area, newValue: Area) => {

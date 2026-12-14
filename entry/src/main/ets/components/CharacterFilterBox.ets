@@ -1,5 +1,5 @@
 import { KeyCode } from '@kit.InputKit';
-import { CardSurfaceModifier, SurfaceClass, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
 
 let nextFilterInputId: number = 0;
@@ -253,8 +253,8 @@ export struct CharacterFilterBox {
         focusable: false,
         autoCancel: true,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        backgroundBlurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-        popupColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint'),
+        backgroundBlurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        popupColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         onStateChange: (event: PopupStateChangeParam): void => {
           if (this.attached && !event.isVisible) { this.popupVisible = false; }
         },

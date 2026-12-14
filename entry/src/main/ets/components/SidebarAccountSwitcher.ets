@@ -1,6 +1,6 @@
 import { RegionUtil } from '../common/Constants';
 import { DesktopNavigation } from '../common/DesktopNavigation';
-import { SurfaceClass, UiSurface } from '../common/UiSurface';
+import { UiSurface } from '../common/UiSurface';
 import { UserAccountItem, UserRoleItem, UserViewModel } from '../viewmodel/UserViewModel';
 import { MetaIcon } from './MetaIcon';
 
@@ -333,8 +333,8 @@ export struct SidebarAccountSwitcher {
       focusable: true,
       autoCancel: true,
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      backgroundBlurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      popupColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint'),
+      backgroundBlurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      popupColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
       onStateChange: (event: PopupStateChangeParam): void => {
         if (this.attached && !event.isVisible && this.popupVisible) { this.dismiss(); }
       },

@@ -192,3 +192,18 @@ test('Windows daily task wire names and six attendance statuses survive a stored
     [[-1,-1],[-1,2000],[2,-1],[2,-1]]);
   assert.equal(DailyNote.fromJson({finished_task_num:0,total_task_num:4,daily_task}).formattedTask(),'0/4');
 });
+
+test('an unspecified encounter reset at the uint32 time limit stays hidden even after restoring a cached note',()=>{
+  const delta=0xFFFFFFFF-Math.floor(anchor/1000);
+  for(const seconds of [delta-4,delta,delta+8,0xFFFFFFFF,8640000000000]){
+    const note=DailyNote.fromJson({daily_task:{attendance_visible:true,stored_attendance:'16.75',
+      stored_attendance_refresh_countdown:String(seconds),attendance_rewards:[{status:'TakenAward',progress:2000}]}});
+    for(const item of [note,DailyNote.fromStoredJson(note.rawJson)]){
+      assert.equal(item.dailyTask.remainingResetSeconds(anchor,anchor+864000000),-1);
+      assert.equal(item.dailyTask.storedAttendance,16.75);
+      assert.equal(item.dailyTask.attendanceRewards[0].progress,2000);
+    }
+  }
+  const next=DailyNote.fromJson({daily_task:{attendance_visible:true,stored_attendance_refresh_countdown:86400*240}});
+  assert.equal(next.dailyTask.remainingResetSeconds(anchor,anchor+60000),86400*240-60);
+});

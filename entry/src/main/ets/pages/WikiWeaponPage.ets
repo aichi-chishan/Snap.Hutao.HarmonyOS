@@ -24,7 +24,7 @@ import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
 class WikiWeaponArtFrame {
   source: string;
@@ -512,14 +512,15 @@ export struct WikiWeaponPage {
       }
       .width('100%').height('100%')
       .padding({ left: 12, right: 12, bottom: 12 })
-      .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+      .bindSheet($$this.showPlanSheet, this.planPickerSheet(), { preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 680 : undefined,
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         title: { title: $r('app.string.ui_add_to_plan') },
         showClose: true,
         dragBar: true,
         height: '90%',
         onDisappear: (): void => { this.draftVm.cancel(); },
-        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint'),
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
       })
     }
     .width('100%').height('100%')
@@ -570,8 +571,9 @@ export struct WikiWeaponPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(40).fontSize(12).onClick(() => { this.showFilters = true; })
         .bindSheet($$this.showFilters, this.filterSheet(), { title: { title: $r('app.string.ui_wi_ki_weapon_auto_suggest_box_place_holder') }, height: '80%', showClose: true,
-          systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-          backgroundColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint') })
+          preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 560 : undefined,
+          systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+          backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel) })
     } else {
       Text(this.current?.name ?? $r('app.string.ui_nav_wiki_weapon'))
         .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

@@ -664,8 +664,9 @@ export struct AchievementPage {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
         title: { title: $r('app.string.ach_import_title') },
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint'),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         onDisappear: (): void => { this.finishUiafReview(); },
       })
   }

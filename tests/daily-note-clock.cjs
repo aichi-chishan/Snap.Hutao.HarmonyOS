@@ -219,3 +219,14 @@ test('encounter sheet ticks independently, preserves fractional points and cance
   sheet.captured=anchor+90061000;sheet.syncCountdown();assert.ok(at()>0);
   sheet.aboutToDisappear();assert.equal(at(),0);assert.equal(io.refreshes,0);
 });
+
+test('no-reset snapshots cancel the previous sheet clock without dropping point or reward details',()=>{
+  const {sheet,row,at}=setup();
+  const status=seconds=>row(1,{daily_task:{attendance_visible:true,stored_attendance:'7.125',
+    stored_attendance_refresh_countdown:seconds,attendance_rewards:[{status:'TakenAward',progress:2000}]}}).note.dailyTask;
+  Object.assign(sheet,{task:status(86400),captured:anchor,active:true});sheet.aboutToAppear();assert.ok(at()>0);
+  sheet.task=status(0xFFFFFFFF-Math.floor(anchor/1000)-3);sheet.syncCountdown();
+  assert.equal(sheet.remaining,-1);assert.equal(at(),0);
+  assert.equal(sheet.task.storedAttendance,7.125);assert.equal(sheet.task.attendanceRewards.length,1);
+  sheet.aboutToDisappear();
+});

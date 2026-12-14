@@ -311,6 +311,9 @@ export class DailyTaskStatus {
   status: number = 0;
   attendanceVisible: boolean = false;
   storedAttendance: number = -1;
+  // The server can express an unspecified reset as the time remaining until UINT32_MAX.
+  private static readonly NO_RESET_EPOCH: number = 0xFFFFFFFF;
+  private static readonly CAPTURE_TOLERANCE: number = 300;
   storedAttendanceRefreshCountdown: number = 0;
   attendanceRewards: AttendanceReward[] = [];
 
@@ -329,6 +332,9 @@ export class DailyTaskStatus {
   remainingResetSeconds(captured: number, now: number): number {
     if (!this.attendanceVisible || !Number.isSafeInteger(captured) || captured <= 0 || !Number.isFinite(now) ||
       this.storedAttendanceRefreshCountdown <= 0) { return -1; }
+    // Compare against the capture time, never the time of reopening a cached snapshot.
+    const target: number = Math.floor(captured / 1000) + this.storedAttendanceRefreshCountdown;
+    if (target >= DailyTaskStatus.NO_RESET_EPOCH - DailyTaskStatus.CAPTURE_TOLERANCE) { return -1; }
     return Math.max(0, this.storedAttendanceRefreshCountdown - elapsedSeconds(captured, now));
   }
 

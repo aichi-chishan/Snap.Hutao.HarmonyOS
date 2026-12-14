@@ -30,10 +30,9 @@ function harness(available = true, supported = true) {
     $r: name => name, Color: { Transparent: 'transparent' }, BlurStyle: { NONE: 'none', COMPONENT_THIN: 'thin',
       COMPONENT_REGULAR: 'regular', COMPONENT_THICK: 'thick', COMPONENT_ULTRA_THICK: 'ultra-thick' },
     ButtonStyleMode: { NORMAL: 'normal' }, ButtonType: { Normal: 'rectangle', Capsule: 'capsule' },
-    HoverEffect: { Highlight: 'highlight' }, GradientDirection: { Bottom: 'bottom' },
+    HoverEffect: { Highlight: 'highlight' },
     require: id => { assert.ok(id in mocks, id); return mocks[id]; } });
   const node = { material: undefined, background: '', blur: undefined, effect: undefined, shadowValue: undefined, nativeCalls: 0,
-    linearGradientBlur(radius, options) { this.gradient = options; this.blurRadius = radius; },
     systemMaterial(value) { this.material = value; this.nativeCalls++; },
     backgroundColor(value) { this.background = value; },
     backgroundBlurStyle(value) { this.blur = value; this.effect = undefined; },
@@ -311,16 +310,17 @@ test('nested activity panes expose only clipped edges, avoid per-frame state cha
   assert.deepEqual(changes, [2, 3, 1, 2, 0]);
   tracker.resizeViewport(80); tracker.resizeContent(140); tracker.move(30);
   assert.equal(changes.at(-1), 0);
-  for (const [mask, top, bottom] of [[1,1,0],[2,0,1],[3,1,1]]) {
-    new h.ScrollBlurModifier(mask,1,2).applyNormalAttribute(h.node);
-    assert.equal(h.node.blurRadius,12);
-    assert.deepEqual(Array.from(h.node.gradient.fractionStops, entry => Array.from(entry)),
-      [[top,0],[0,0.07],[0,0.93],[bottom,1]]);
+  for (const [mask, top, bottom] of [[0,false,false],[1,true,false],[2,false,true],[3,true,true]]) {
+    assert.equal(h.UiSurface.edgeVisible(mask,true,1,2),top);
+    assert.equal(h.UiSurface.edgeVisible(mask,false,1,2),bottom);
+    assert.equal(h.UiSurface.edgeVisible(mask,true,1,0),false);
   }
-  new h.ScrollBlurModifier(0,1,2).applyNormalAttribute(h.node);
-  assert.equal(h.node.gradient,undefined);
-  new h.ScrollBlurModifier(3,1,0).applyNormalAttribute(h.node);
-  assert.equal(h.node.gradient,undefined,'low material level uses only native fading');
+  assert.equal(h.UiSurface.edgeEffect(1,2).radius,10);
+  const page=fs.readFileSync(path.join(root,'pages/Index.ets'),'utf8');
+  assert.doesNotMatch(page,/linearGradientBlur\(|new ScrollBlurModifier/);
+  assert.equal((page.match(/this\.activityEdges\((true|false)\)/g)||[]).length,2);
+  assert.equal((page.match(/\.backgroundEffect\(UiSurface\.edgeEffect\(/g)||[]).length,2);
+  assert.match(page,/activityEdges\(pools: boolean\)[\s\S]*?HitTestMode\.None/);
 });
 
 test('native inputs share a readable field and a focus outline without sampling the card twice', () => {
@@ -340,6 +340,26 @@ test('native inputs share a readable field and a focus outline without sampling 
       const source=fs.readFileSync(path.join(root,dir,name),'utf8');
       const inputs=(source.match(/^\s*(?:TextInput|TextArea|Search)\(\{/gm)||[]).length;
       if (inputs) assert.equal((source.match(/new FieldSurfaceModifier\(/g)||[]).length,inputs,name);
+    }
+  }
+});
+
+test('native sheets own their material; normal and unsupported systems receive a full tinted blur', () => {
+  const enabled = harness().UiSurface;
+  assert.equal(enabled.overlayBlur(1,2),undefined);
+  assert.equal(enabled.overlayTint(1,2),undefined);
+  assert.equal(enabled.overlayBlur(0,2),'thick');
+  assert.equal(enabled.overlayTint(0,2),'app.color.sheet_material_tint');
+  for (const api of [harness(false).UiSurface,harness(true,false).UiSurface]) {
+    assert.equal(api.overlayBlur(1,2),'ultra-thick');
+    assert.equal(api.overlayTint(1,2),'app.color.sheet_material_tint');
+  }
+  for(const dir of ['pages','components']) {
+    for(const name of fs.readdirSync(path.join(root,dir)).filter(file=>file.endsWith('.ets'))) {
+      const file=fs.readFileSync(path.join(root,dir,name),'utf8');
+      const panels=(file.match(/\.bind(?:Sheet|Popup)\(/g)||[]).length;
+      assert.equal((file.match(/UiSurface\.overlayBlur\(/g)||[]).length,panels,name);
+      assert.equal((file.match(/UiSurface\.overlayTint\(/g)||[]).length,panels,name);
     }
   }
 });

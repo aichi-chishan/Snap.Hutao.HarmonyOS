@@ -32,7 +32,7 @@ import { SkillLevelService, ResolvedAvatarSkill } from '../service/SkillLevelSer
 import { Logger } from '../common/Logger';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { BackpackScoreEdit, BackpackScoreProfile, CharacterScoreOption } from '../model/BackpackScore';
-import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
+import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface} from '../common/UiSurface';
 
 const TAG: string = 'CharacterPage';
 const VIEW_MODE_KEY: string = 'Control.PanelSelector.AvatarPropertyPage.Summary.Avatars';
@@ -493,9 +493,10 @@ export struct CharacterPage {
       .onClick((): void => { this.showArchives = true; })
       .bindSheet($$this.showArchives, this.archivesSheet(), {
         title: { title: $r('app.string.roster_archives') }, height: '85%', showClose: true, dragBar: true,
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 720 : undefined,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint')
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel)
       })
     if (this.isWide) {
       Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
@@ -523,8 +524,9 @@ export struct CharacterPage {
       .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText($r('app.string.ui_character_more'))
       .enabled(this.isLoggedIn || this.vm.archiveId > 0).hoverEffect(HoverEffect.Highlight)
       .bindMenu((): void => { this.moreMenu(); }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
-      .bindSheet($$this.showScoreSheet, this.scoreEditorSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        height: '80%', showClose: true, blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel), backgroundColor: $r('app.color.sheet_material_tint') })
+      .bindSheet($$this.showScoreSheet, this.scoreEditorSheet(), { preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 680 : undefined,
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        height: '80%', showClose: true, blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel), backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel) })
   }
 
   @Builder
@@ -1265,8 +1267,8 @@ export struct CharacterPage {
         width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,
         title: { title: $r('app.string.character_skill_title') },
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint'),
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         onDisappear: (): void => { if (!this.showSkillSheet) { this.selectedSkill = undefined; } },
       })
   }
@@ -1312,9 +1314,10 @@ export struct CharacterPage {
         this.isWide = nextWide;
       })
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), {
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 680 : undefined,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), title: { title: '加入养成计划' },
         showClose: true, dragBar: true, height: '90%', onDisappear: (): void => { this.draftVm.cancel(); },
-        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel), backgroundColor: $r('app.color.sheet_material_tint') })
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel), backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel) })
     }.width('100%').height('100%')
   }
 }

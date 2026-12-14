@@ -23,7 +23,7 @@ import { DailyNoteAttendanceSheet } from '../components/DailyNoteAttendanceSheet
 import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
 /** shimmer 行渲染数据（单实例传入 @Builder，保证动态渲染；进度条 Max/Value） */
 class NoteRowData {
@@ -782,7 +782,6 @@ export struct DailyNotePage {
     .borderRadius($r('app.float.card_radius'))
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .border({ width: 1, color: $r('app.color.card_stroke') })
-    .shadow({ radius: 8, offsetY: 4, color: $r('app.color.nav_scrim') })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -1112,14 +1111,13 @@ export struct DailyNotePage {
           }
           .width('100%')
           .padding({ left: 16, right: 16, top: 8 })
-
           .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
             preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
             width: this.isWide ? 660 : undefined,
             title: { title: $r('app.string.note_widgets') }, showClose: true, dragBar: true, height: '85%',
             systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-            blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-            backgroundColor: $r('app.color.sheet_material_tint'),
+            blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+            backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
           })
 
           // 内容区：错误横幅 + 加载态 + 追踪卡瀑布流（宽屏断点读内容区自身宽度 >=840）
@@ -1153,11 +1151,12 @@ export struct DailyNotePage {
             preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
             width: this.isWide ? 560 : undefined,
             title: { title: $r('app.string.note_points_title') }, showClose: true, dragBar: true,
-            height: this.isWide ? '82%' : undefined,
+            height: this.isWide ? Math.min(480, 200 + 52 *
+              (this.attendanceEntry?.note?.dailyTask.attendanceRewards.length ?? 0)) : undefined,
             detents: this.isWide ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
             systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-            blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-            backgroundColor: $r('app.color.sheet_material_tint'),
+            blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+            backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
           })
         }
       }
@@ -1173,8 +1172,8 @@ export struct DailyNotePage {
         dragBar: true,
         height: this.isWide ? '82%' : undefined,
         detents: this.isWide ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
-        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint'),
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
       })
     }
     .width('100%')
@@ -1187,8 +1186,8 @@ export struct DailyNotePage {
       dragBar: true,
       height: this.isWide ? '82%' : undefined,
       detents: this.isWide ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
-      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      backgroundColor: $r('app.color.sheet_material_tint'),
+      blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
     })
   }
 }

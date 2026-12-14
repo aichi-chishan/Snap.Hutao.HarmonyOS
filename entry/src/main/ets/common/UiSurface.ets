@@ -76,33 +76,6 @@ export class ScrollEdgeTracker {
   }
 }
 
-export class ScrollBlurModifier implements AttributeModifier<CommonAttribute> {
-  private readonly mask: number;
-  private readonly mode: number;
-  private readonly level: number;
-
-  constructor(mask: number, mode: number, level: number) {
-    this.mask = mask;
-    this.mode = mode;
-    this.level = level;
-  }
-
-  applyNormalAttribute(instance: CommonAttribute): void {
-    if (this.mask < 1 || this.mask > 3 || (this.mode === MaterialMode.IMMERSIVE && this.level === MaterialLevel.LOW)) {
-      instance.linearGradientBlur(undefined, undefined);
-      return;
-    }
-    // Local foreground blur, confined to the outer 7% of a clipped card. Never blur the page or wallpaper.
-    const radius: number = this.mode !== MaterialMode.IMMERSIVE ? 6 : this.level === MaterialLevel.HIGH ? 12 : 8;
-    const top: number = this.mask === 1 || this.mask === 3 ? 1 : 0;
-    const bottom: number = this.mask >= 2 ? 1 : 0;
-    instance.linearGradientBlur(radius, {
-      fractionStops: [[top, 0], [0, 0.07], [0, 0.93], [bottom, 1]],
-      direction: GradientDirection.Bottom
-    });
-  }
-}
-
 /** Shared native material and frosted surfaces. */
 export class UiSurface {
   static readonly CARD_RADIUS: number = 12;
@@ -119,6 +92,17 @@ export class UiSurface {
     }
     if (UiSurface.longEdge === undefined) { UiSurface.longEdge = { fadingEdgeLength: LengthMetrics.vp(20) }; }
     return UiSurface.longEdge;
+  }
+
+  /** A separate, non-interactive strip samples the last few vp of the list. Never filter the Scroll subtree. */
+  static edgeVisible(mask: number, top: boolean, mode: number, level: number): boolean {
+    if (mode === MaterialMode.IMMERSIVE && level === MaterialLevel.LOW) { return false; }
+    return mask === 3 || mask === (top ? 1 : 2);
+  }
+
+  static edgeEffect(mode: number, level: number): BackgroundEffectOptions {
+    const radius: number = mode !== MaterialMode.IMMERSIVE ? 4 : level === MaterialLevel.HIGH ? 10 : 6;
+    return { radius: radius, saturation: 1, brightness: 1, color: Color.Transparent };
   }
 
   private static apiImmersive: boolean | undefined = undefined;
@@ -250,6 +234,17 @@ export class UiSurface {
   static dialogMaterial(mode: number = UiSurface.mode(), level: number = UiSurface.level()): uiMaterial.Material | undefined {
     if (!UiSurface.immersiveApiAvailable()) { return undefined; }
     return UiSurface.material(SurfaceClass.OVERLAY_MODAL, mode, level) ?? uiMaterial.Material.empty;
+  }
+
+  /** Native sheet or popup material owns the finish. Apply a single blur preset and theme tint on fallback. */
+  static overlayBlur(mode: number, level: number): BlurStyle | undefined {
+    return UiSurface.material(SurfaceClass.OVERLAY_MODAL, mode, level) === undefined ?
+      UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, mode, level) : undefined;
+  }
+
+  static overlayTint(mode: number, level: number): ResourceColor | undefined {
+    return UiSurface.material(SurfaceClass.OVERLAY_MODAL, mode, level) === undefined ?
+      $r('app.color.sheet_material_tint') : undefined;
   }
 
   /** 自绘表面只使用一层带底色的局部磨砂，不再叠加预设材质的蒙版。 */
