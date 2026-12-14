@@ -44,65 +44,29 @@ export enum SurfaceClass {
   CONTENT_SURFACE = 3
 }
 
-/** Track scroll geometry outside observed state. Publish only when a clipped edge changes. */
-export class ScrollEdgeTracker {
-  private viewport: number = 0;
-  private extent: number = 0;
-  private offset: number = 0;
-  private edges: number = 0;
-  private readonly changed: (edges: number) => void;
-
-  constructor(changed: (edges: number) => void) { this.changed = changed; }
-  resizeViewport(height: number): void { this.viewport = height; this.update(); }
-  resizeContent(height: number): void { this.extent = height; this.update(); }
-  move(delta: number): void { if (Number.isFinite(delta)) { this.offset += delta; this.update(); } }
-  alignTo(offset: number): void { if (Number.isFinite(offset)) { this.offset = offset; this.update(); } }
-  reset(): void { this.viewport = 0; this.extent = 0; this.offset = 0; this.update(); }
-
-  private update(): void {
-    let mask: number = 0;
-    if (Number.isFinite(this.viewport) && Number.isFinite(this.extent) && this.viewport > 0 && this.extent > 0) {
-      const end: number = Math.max(this.extent - this.viewport, 0);
-      this.offset = Math.min(Math.max(this.offset, 0), end);
-      // Ignore rounding between vp and physical pixels. Very short panes only need native fading.
-      if (this.viewport >= 96 && end > 1) {
-        mask = (this.offset > 1 ? 1 : 0) + (end - this.offset > 1 ? 2 : 0);
-      }
-    }
-    if (this.edges !== mask) {
-      this.edges = mask;
-      this.changed(mask);
-    }
-  }
-}
-
 /** Shared native material and frosted surfaces. */
 export class UiSurface {
   static readonly CARD_RADIUS: number = 12;
   static readonly CONTROL_RADIUS: number = 8;
   static readonly INSET_RADIUS: number = 8;
-  private static longEdge: FadingEdgeOptions | undefined = undefined;
-  private static shortEdge: FadingEdgeOptions | undefined = undefined;
+  private static readonly edges: Map<number, FadingEdgeOptions> = new Map<number, FadingEdgeOptions>();
 
-  /** ArkUI controls which edge is clipped. Short horizontal strips keep more space for labels. */
-  static scrollEdge(compact: boolean = false): FadingEdgeOptions {
-    if (compact) {
-      if (UiSurface.shortEdge === undefined) { UiSurface.shortEdge = { fadingEdgeLength: LengthMetrics.vp(10) }; }
-      return UiSurface.shortEdge;
+  /**
+   * The scrollable itself fades to its host's frosted surface. No overlay, extra blur layer, polling
+   * or JS frame callback. ArkUI owns the scroll range and releases each edge at its limit.
+   */
+  static scrollEdge(compact: boolean = false, mode: number = MaterialMode.NORMAL,
+    level: number = MaterialLevel.ADAPTIVE): FadingEdgeOptions {
+    let length: number = compact ? 10 : 20;
+    if (!compact && mode === MaterialMode.IMMERSIVE) {
+      length = level === MaterialLevel.LOW ? 14 : level === MaterialLevel.HIGH ? 28 : 22;
     }
-    if (UiSurface.longEdge === undefined) { UiSurface.longEdge = { fadingEdgeLength: LengthMetrics.vp(20) }; }
-    return UiSurface.longEdge;
-  }
-
-  /** A separate, non-interactive strip samples the last few vp of the list. Never filter the Scroll subtree. */
-  static edgeVisible(mask: number, top: boolean, mode: number, level: number): boolean {
-    if (mode === MaterialMode.IMMERSIVE && level === MaterialLevel.LOW) { return false; }
-    return mask === 3 || mask === (top ? 1 : 2);
-  }
-
-  static edgeEffect(mode: number, level: number): BackgroundEffectOptions {
-    const radius: number = mode !== MaterialMode.IMMERSIVE ? 4 : level === MaterialLevel.HIGH ? 10 : 6;
-    return { radius: radius, saturation: 1, brightness: 1, color: Color.Transparent };
+    let options: FadingEdgeOptions | undefined = UiSurface.edges.get(length);
+    if (options === undefined) {
+      options = { fadingEdgeLength: LengthMetrics.vp(length) };
+      UiSurface.edges.set(length, options);
+    }
+    return options;
   }
 
   private static apiImmersive: boolean | undefined = undefined;

@@ -46,7 +46,7 @@
     },
     {
       "name": "text_secondary",
-      "value": "#C1C1CA"
+      "value": "#C8C8D2"
     },
     {
       "name": "divider",
@@ -206,11 +206,11 @@
     },
     {
       "name": "control_glass",
-      "value": "#80444851"
+      "value": "#CF33343E"
     },
     {
       "name": "control_surface",
-      "value": "#B13C3D45"
+      "value": "#DA373842"
     },
     {
       "name": "control_stroke",

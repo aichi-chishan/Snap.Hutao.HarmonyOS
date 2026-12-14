@@ -296,33 +296,18 @@ test('each ArkUI sheet has its own anchor, including character talents and all f
   }
 });
 
-test('nested activity panes expose only clipped edges, avoid per-frame state changes and reset after reuse', () => {
-  const h = harness(), changes = [];
-  const tracker = new h.ScrollEdgeTracker(edges => changes.push(edges));
-  tracker.resizeContent(240); tracker.resizeViewport(300);
-  assert.deepEqual(changes, []);
-  tracker.resizeViewport(160);
-  assert.deepEqual(changes, [2]);
-  for (let i = 0; i < 80; i++) tracker.move(1);
-  assert.deepEqual(changes, [2, 3, 1]);
-  tracker.alignTo(80.25); tracker.move(15); tracker.alignTo(0);
-  tracker.resizeContent(42); tracker.reset();
-  assert.deepEqual(changes, [2, 3, 1, 2, 0]);
-  tracker.resizeViewport(80); tracker.resizeContent(140); tracker.move(30);
-  assert.equal(changes.at(-1), 0);
-  for (const [mask, top, bottom] of [[0,false,false],[1,true,false],[2,false,true],[3,true,true]]) {
-    assert.equal(h.UiSurface.edgeVisible(mask,true,1,2),top);
-    assert.equal(h.UiSurface.edgeVisible(mask,false,1,2),bottom);
-    assert.equal(h.UiSurface.edgeVisible(mask,true,1,0),false);
+test('the native fade exposes the frosted card without a second mask or a gesture-intercepting overlay', () => {
+  const { UiSurface }=harness();
+  for (const [mode,level,expected] of [[0,-1,20],[1,-1,22],[1,0,14],[1,1,22],[1,2,28]]) {
+    assert.equal(UiSurface.scrollEdge(false,mode,level).fadingEdgeLength.value,expected);
+    assert.equal(UiSurface.scrollEdge(true,mode,level).fadingEdgeLength.value,10);
   }
-  assert.equal(h.UiSurface.edgeEffect(1,2).radius,10);
   const page=fs.readFileSync(path.join(root,'pages/Index.ets'),'utf8');
-  assert.doesNotMatch(page,/linearGradientBlur\(|new ScrollBlurModifier/);
-  assert.equal((page.match(/this\.activityEdges\((true|false)\)/g)||[]).length,2);
-  assert.equal((page.match(/\.backgroundEffect\(UiSurface\.edgeEffect\(/g)||[]).length,2);
-  const decoration=page.slice(page.indexOf('private activityEdges('),page.indexOf('  homeTabWide()'));
-  assert.match(decoration,/Blank\(\)\.hitTestBehavior\(HitTestMode\.None\)/);
-  assert.match(decoration,/\.hitTestBehavior\(HitTestMode\.BLOCK_DESCENDANTS\)/,'decorative containers must also exclude the spacer');
+  const panes=page.slice(page.indexOf('  homeTabWide()'),page.indexOf('// Windows UniformPanel',page.indexOf('  homeTabWide()')));
+  assert.equal((panes.match(/\.fadingEdge\(true, UiSurface\.scrollEdge\(false, this.materialModeNum, this.materialLevelNum\)\)/g)||[]).length,2);
+  assert.equal((panes.match(/\.nestedScroll\(\{ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST/g)||[]).length,2);
+  assert.match(panes,/new CardSurfaceModifier\(/);
+  assert.doesNotMatch(panes,/linearGradientBlur\(|ScrollBlurModifier|activityEdges\(|\.backgroundEffect\(|\.onDidScroll\(/);
 });
 
 test('native inputs share a readable field and a focus outline without sampling the card twice', () => {
