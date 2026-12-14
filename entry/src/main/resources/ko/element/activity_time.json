@@ -25,6 +25,22 @@
       "value": "%s 종료"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "혼돈 폭발기 · %1$d일 %2$d시간 남음"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "혼돈 폭발기 · %1$d시간 %2$d분 남음"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "혼돈 폭발기 · %d분 남음"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "혼돈 폭발기 · %d초 남음"
+    },
+    {
       "name": "event_start_days",
       "value": "시작까지 %1$d일 %2$d시간"
     },

@@ -96,10 +96,11 @@ export class CalendarService {
     const obj: Record<string, Object> = data as Record<string, Object>;
     const entries: ActCalendarEntry[] = [];
 
+    const receivedAt: number = Date.now();
     const forHome: boolean = order === CalendarEntryOrder.Home;
     // Windows 首页按固定活动、普通活动排列，各卡池沿 API 列表顺序。
-    CalendarService.addActs(entries, obj[forHome ? 'fixed_act_list' : 'act_list']);
-    CalendarService.addActs(entries, obj[forHome ? 'act_list' : 'fixed_act_list']);
+    CalendarService.addActs(entries, obj[forHome ? 'fixed_act_list' : 'act_list'], receivedAt);
+    CalendarService.addActs(entries, obj[forHome ? 'act_list' : 'fixed_act_list'], receivedAt);
     CalendarService.addCardPools(entries, obj['avatar_card_pool_list']);
     CalendarService.addCardPools(entries, obj['weapon_card_pool_list']);
     CalendarService.addCardPools(entries, obj['mixed_card_pool_list']);
@@ -111,10 +112,10 @@ export class CalendarService {
     return entries;
   }
 
-  private static addActs(entries: ActCalendarEntry[], raw: Object): void {
+  private static addActs(entries: ActCalendarEntry[], raw: Object, receivedAt: number): void {
     if (!Array.isArray(raw)) { return; }
     for (const item of raw as Object[]) {
-      if (item !== null && typeof item === 'object' && !Array.isArray(item)) { entries.push(ActCalendarEntry.fromAct(item)); }
+      if (item !== null && typeof item === 'object' && !Array.isArray(item)) { entries.push(ActCalendarEntry.fromAct(item, receivedAt)); }
     }
   }
 

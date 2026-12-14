@@ -25,6 +25,22 @@
       "value": "Termina il %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Picco del delirio · %1$d g %2$d h rimasti"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Picco del delirio · %1$d h %2$d min rimasti"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Picco del delirio · %d min rimasti"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Picco del delirio · %d s rimasti"
+    },
+    {
       "name": "event_start_days",
       "value": "Inizia tra %1$d g %2$d h"
     },

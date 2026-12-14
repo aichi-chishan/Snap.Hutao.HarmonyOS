@@ -25,6 +25,22 @@
       "value": "%s 结束"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "紊乱爆发期剩余 %1$d 天 %2$d 小时"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "紊乱爆发期剩余 %1$d 小时 %2$d 分钟"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "紊乱爆发期剩余 %d 分钟"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "紊乱爆发期剩余 %d 秒"
+    },
+    {
       "name": "event_start_days",
       "value": "%1$d 天 %2$d 小时后开始"
     },

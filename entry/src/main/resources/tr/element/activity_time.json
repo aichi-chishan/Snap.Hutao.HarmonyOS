@@ -25,6 +25,22 @@
       "value": "Bitiş %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Kargaşa Patlaması · %1$d gün %2$d sa. kaldı"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Kargaşa Patlaması · %1$d sa. %2$d dk. kaldı"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Kargaşa Patlaması · %d dk. kaldı"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Kargaşa Patlaması · %d sn. kaldı"
+    },
+    {
       "name": "event_start_days",
       "value": "Başlamasına %1$d gün %2$d sa."
     },

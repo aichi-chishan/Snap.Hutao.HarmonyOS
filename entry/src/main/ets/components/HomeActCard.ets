@@ -30,7 +30,7 @@ export struct HomeActCard {
   }
 
   statusText(): Resource {
-    return this.entry.startTime > this.nowMs && this.entry.endTime >= this.entry.startTime
+    return this.entry.outbreakEnd > this.nowMs || (this.entry.startTime > this.nowMs && this.entry.endTime >= this.entry.startTime)
       ? ActivityLabels.countdown(this.entry, this.nowMs) : ActivityLabels.status(this.entry, this.nowMs);
   }
 
@@ -140,10 +140,9 @@ export struct HomeActCard {
       Column({ space: 6 }) {
         Row({ space: 4 }) {
           Text(this.statusText())
-            .fontSize(12).fontWeight(FontWeight.Medium)
+            .fontSize(12).fontWeight(FontWeight.Medium).layoutWeight(1)
             .fontColor(this.entry.isOngoing(this.nowMs) ? $r('app.color.success') : $r('app.color.notice_on'))
-          Blank()
-          if (this.entry.endTime > 0) {
+          if (this.entry.endTime > 0 && this.entry.outbreakEnd <= this.nowMs) {
             Text($r('app.string.event_last_day', GameCalendarRules.formatDate(this.entry.endTime, this.offsetHours, false)))
               .fontSize(12).fontColor($r('app.color.text_secondary'))
           }

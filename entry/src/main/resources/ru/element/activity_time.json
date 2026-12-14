@@ -25,6 +25,22 @@
       "value": "До %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Хаотический всплеск · Осталось %1$d дн. %2$d ч"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Хаотический всплеск · Осталось %1$d ч %2$d мин"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Хаотический всплеск · Осталось %d мин"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Хаотический всплеск · Осталось %d с"
+    },
+    {
       "name": "event_start_days",
       "value": "До начала %1$d дн. %2$d ч"
     },

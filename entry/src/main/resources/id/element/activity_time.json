@@ -25,6 +25,22 @@
       "value": "Berakhir %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Fase kekacauan · Sisa %1$d hari %2$d jam"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Fase kekacauan · Sisa %1$d jam %2$d mnt"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Fase kekacauan · Sisa %d mnt"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Fase kekacauan · Sisa %d dtk"
+    },
+    {
       "name": "event_start_days",
       "value": "Mulai dalam %1$d hr %2$d jam"
     },

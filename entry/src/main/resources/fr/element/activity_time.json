@@ -25,6 +25,22 @@
       "value": "Fin le %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Éruption de chaos · Encore %1$d j %2$d h"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Éruption de chaos · Encore %1$d h %2$d min"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Éruption de chaos · Encore %d min"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Éruption de chaos · Encore %d s"
+    },
+    {
       "name": "event_start_days",
       "value": "Début dans %1$d j %2$d h"
     },

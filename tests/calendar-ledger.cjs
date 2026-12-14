@@ -532,6 +532,73 @@ test('accepted activity responses update stable-ID rows, while stale or replaced
   assert.match(source,/this\.vm\.activityRevision.*index.*entry\.type.*entry\.id/);
 });
 
+test('home clock changes the live activity list at the boundary, releases hidden tabs and rejects late project offsets',async()=>{
+  const {fixture,load,rules}=createFixture(), Entry=load('model/ActCalendarEntry').ActCalendarEntry;
+  const clock=load('viewmodel/AnnouncementClock').AnnouncementClock;
+  const source=fs.readFileSync(path.join(root,'pages/Index.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=['syncActivityClock','refreshActivityOffset','todayActNames'].map(name=>{
+    const declaration=new RegExp('^( +)private '+name+'\\(','m').exec(source);assert.ok(declaration,name);
+    const end=source.indexOf('\n'+declaration[1]+'}',declaration.index);
+    assert.ok(end>declaration.index);return source.slice(declaration.index,end+declaration[1].length+2);
+  });
+  const tsResult=ts.transpileModule('class Index {\n'+methods.join('\n')+'\n} result=Index;',{
+    compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(tsResult.diagnostics.length,0);
+  const offsets=[],env={result:undefined,ActCalendarEntry:Entry,GameCalendarRules:rules,
+    CalendarWeekService:{activeOffset:()=>new Promise(resolve=>offsets.push(resolve))},
+    Date:class extends Date{static now(){return fixture.now;}}};
+  vm.runInNewContext(tsResult.outputText,env);
+  const entry=Object.assign(new Entry(),{name:'Example',startTime:fixture.now+2000,endTime:fixture.now+4000});
+  const home=Object.assign(new env.result(),{activityOwner:true,activityForeground:true,homeRouteVisible:true,
+    isWide:true,currentIndex:0,phoneTab:0,showHomeCodes:false,homeVm:{acts:[entry]},offsetRequest:0});
+  home.activityClock=new clock(()=>home.syncActivityClock());
+  const tick=()=>{for(const callback of [...fixture.timers.values()])callback();};
+  home.syncActivityClock();assert.equal(fixture.timers.size,1);assert.deepEqual([...home.todayActNames()],[]);
+  fixture.now=entry.startTime;tick();assert.deepEqual([...home.todayActNames()],['Example']);
+  fixture.now=entry.endTime;tick();assert.deepEqual([...home.todayActNames()],['Example']);
+  fixture.now++;tick();assert.deepEqual([...home.todayActNames()],[]);assert.equal(fixture.timers.size,0);
+  entry.endTime+=120000;
+  for(const [key,hide,show]of [['currentIndex',2,0],['homeRouteVisible',false,true],['activityForeground',false,true],['showHomeCodes',true,false]]){
+    home[key]=hide;home.syncActivityClock();assert.equal(fixture.timers.size,0,key);
+    home[key]=show;home.syncActivityClock();assert.equal(fixture.timers.size,1,key);
+  }
+  home.isWide=false;home.phoneTab=3;home.syncActivityClock();assert.equal(fixture.timers.size,0);
+  home.phoneTab=0;home.syncActivityClock();assert.equal(fixture.timers.size,1);
+  home.refreshActivityOffset();home.refreshActivityOffset();offsets[1](-5);await Promise.resolve();
+  offsets[0](8);await new Promise(resolve=>setImmediate(resolve));assert.equal(home.activityOffset,-5);
+  home.refreshActivityOffset();home.activityOwner=false;home.syncActivityClock();offsets[2](1);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(home.activityOffset,-5);
+  assert.equal(fixture.timers.size,0);
+  assert.equal((source.match(/nowMs: this\.activityNow, offsetHours: this\.activityOffset/g)||[]).length,3);
+});
+
+test('Disorder Outbreak takes priority until its own deadline, then the main event takes over',()=>{
+  const {load,fixture}=createFixture();
+  const Entry=load('model/ActCalendarEntry').ActCalendarEntry,labels=load('components/ActivityLabels').ActivityLabels;
+  const now=fixture.now,begin=now-60000,end=now+5*86400000;
+  const sample=(seconds,end_timestamp=end)=>Entry.fromAct({type:'ActTypeHardChallenge',start_timestamp:begin,end_timestamp,
+    hard_challenge_detail:{is_unlock:true,sub:{x:1,y:3,seconds}}},now);
+  const entry=sample('90000');
+  assert.equal(entry.outbreakEnd,now+90000000);
+  assert.equal(labels.countdown(entry,now).id,'app.string.event_outbreak_days');
+  assert.equal(labels.countdown(entry,entry.outbreakEnd-4500000).id,'app.string.event_outbreak_hours');
+  assert.equal(labels.countdown(entry,entry.outbreakEnd-90000).id,'app.string.event_outbreak_minutes');
+  assert.equal(labels.countdown(entry,entry.outbreakEnd-80).id,'app.string.event_outbreak_seconds');
+  assert.equal(Entry.nextChange([entry],entry.outbreakEnd-80),entry.outbreakEnd);
+  assert.equal(labels.countdown(entry,entry.outbreakEnd).id,'app.string.event_end_days');
+  assert.equal(labels.countdown(entry,end+1).id,'app.string.event_ended');
+  assert.equal(sample(9900000).outbreakEnd,end);
+  for(const bad of [0,null,true,[],{},0.2,-1,'1e2',Number.MAX_VALUE]){
+    assert.equal(sample(bad).outbreakEnd,0);
+    assert.equal(labels.countdown(sample(bad),now).id,'app.string.event_end_days');
+  }
+  const reversed=sample(50,begin-1);
+  assert.equal(labels.status(reversed,now).id,'app.string.ui_calendar_time_pending');
+  assert.equal(Entry.nextChange([reversed],now),0);
+  const reward=Entry.fromAct({reward_list:[{icon:'https://example.test/items/UI_ItemIcon_201.png?size=44.0#extra'}]},now);
+  assert.equal(reward.rewards[0].iconName(),'UI_ItemIcon_201');
+});
+
 test('calendar weekday text uses the shared Settings resources in server date order', async () => {
   const { service, load } = createFixture();
   const { calendarDateLabel, calendarWeekdayLabel } = load('components/CalendarWeekdayLabel');

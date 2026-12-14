@@ -25,6 +25,22 @@
       "value": "Ends %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Disorder Outbreak · %1$d d %2$d h left"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Disorder Outbreak · %1$d h %2$d min left"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Disorder Outbreak · %d min left"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Disorder Outbreak · %d s left"
+    },
+    {
       "name": "event_start_days",
       "value": "Starts in %1$d d %2$d h"
     },

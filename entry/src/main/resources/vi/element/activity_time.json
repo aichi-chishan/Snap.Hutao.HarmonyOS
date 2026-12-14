@@ -25,6 +25,22 @@
       "value": "Kết thúc %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Bùng phát hỗn loạn · Còn %1$d ngày %2$d giờ"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Bùng phát hỗn loạn · Còn %1$d giờ %2$d phút"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Bùng phát hỗn loạn · Còn %d phút"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Bùng phát hỗn loạn · Còn %d giây"
+    },
+    {
       "name": "event_start_days",
       "value": "Bắt đầu sau %1$d ngày %2$d giờ"
     },

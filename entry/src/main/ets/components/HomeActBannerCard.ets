@@ -16,7 +16,7 @@ export struct HomeActBannerCard {
   @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
   /** plain：无独立卡片壳（嵌入合框时用） */
   @Prop plain: boolean = false;
-  /** plain 模式固定行高（0=按内容自适应），与左列池行等高 */
+  /** plain 模式最小行高（0=按内容自适应），与左列池行等高 */
   @Prop rowHeight: number = 0;
   onTap: () => void = () => {
   };
@@ -39,7 +39,7 @@ export struct HomeActBannerCard {
         this.bannerBody()
       }
       .width('100%')
-      .height(this.rowHeight > 0 ? this.rowHeight : undefined)
+      .constraintSize({ minHeight: this.rowHeight > 0 ? this.rowHeight : 0 })
       .justifyContent(FlexAlign.Center)
       .padding({ top: 8, bottom: 8 })
     } else {
@@ -91,7 +91,7 @@ export struct HomeActBannerCard {
           Text(this.remainText())
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
 

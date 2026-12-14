@@ -25,6 +25,22 @@
       "value": "%s 終了"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "紊乱爆発期 · 残り %1$d 日 %2$d 時間"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "紊乱爆発期 · 残り %1$d 時間 %2$d 分"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "紊乱爆発期 · 残り %d 分"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "紊乱爆発期 · 残り %d 秒"
+    },
+    {
       "name": "event_start_days",
       "value": "開始まで %1$d 日 %2$d 時間"
     },

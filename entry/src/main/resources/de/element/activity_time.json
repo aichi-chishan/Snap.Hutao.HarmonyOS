@@ -25,6 +25,22 @@
       "value": "Ende %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Chaos-Eruptionsphase · %1$d T. %2$d Std."
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Chaos-Eruptionsphase · %1$d Std. %2$d Min."
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Chaos-Eruptionsphase · %d Min."
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Chaos-Eruptionsphase · %d Sek."
+    },
+    {
       "name": "event_start_days",
       "value": "Start in %1$d T. %2$d Std."
     },

@@ -25,6 +25,22 @@
       "value": "Fim em %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "Surto de desordem · Restam %1$d d %2$d h"
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "Surto de desordem · Restam %1$d h %2$d min"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "Surto de desordem · Restam %d min"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "Surto de desordem · Restam %d s"
+    },
+    {
       "name": "event_start_days",
       "value": "Começa em %1$d d %2$d h"
     },

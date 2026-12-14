@@ -48,8 +48,9 @@ export class ActRewardEntry {
       return '';
     }
     if (this.icon.startsWith('http') || this.icon.startsWith('file://')) {
-      const slash: number = this.icon.lastIndexOf('/');
-      const file: string = slash >= 0 ? this.icon.substring(slash + 1) : this.icon;
+      const path: string = this.icon.split(/[?#]/)[0];
+      const slash: number = path.lastIndexOf('/');
+      const file: string = slash >= 0 ? path.substring(slash + 1) : path;
       const dot: number = file.lastIndexOf('.');
       return dot > 0 ? file.substring(0, dot) : file;
     }
@@ -106,6 +107,8 @@ export class ActCalendarEntry {
   hardUnlocked: boolean = false;
   hardSubX: number = 0;
   hardSubY: number = 0;
+  /** Exclusive end of the Disorder Outbreak phase, based on the server's seconds at receipt. */
+  outbreakEnd: number = 0;
 
   /** 探索 explore_detail：explore_percent（ActExploreDetail.cs） */
   hasExploreDetail: boolean = false;
@@ -121,13 +124,20 @@ export class ActCalendarEntry {
     if (!Number.isFinite(now)) { return 0; }
     let next: number = 0;
     for (const entry of entries) {
-      if (!Number.isFinite(entry.startTime) || entry.startTime <= 0) { continue; }
+      if (entry.startTime > 0 && entry.endTime > 0 && entry.endTime < entry.startTime) { continue; }
+      if (entry.endTime > 0 && entry.endTime < now) { continue; }
       const before: boolean = entry.startTime > now;
-      const target: number = before ? entry.startTime : entry.endTime;
+      const outbreak: boolean = !before && entry.outbreakEnd > now;
+      const target: number = before ? entry.startTime : (outbreak ? entry.outbreakEnd : entry.endTime);
       if (!Number.isFinite(target) || target < now || target <= 0) { continue; }
+      if (!outbreak && (entry.startTime <= 0 || entry.endTime <= 0)) {
+        const boundary: number = before ? target : target + 1;
+        if (next === 0 || boundary < next) { next = boundary; }
+        continue;
+      }
       const remaining: number = target - now;
       const unit: number = remaining >= 86400000 ? 3600000 : (remaining >= 60000 ? 60000 : 1000);
-      const change: number = Math.min(target + (before ? 0 : 1), now + remaining % unit + 1);
+      const change: number = Math.min(target + (before || outbreak ? 0 : 1), now + remaining % unit + 1);
       if (next === 0 || change < next) { next = change; }
     }
     return next;
@@ -190,7 +200,7 @@ export class ActCalendarEntry {
   }
 
   /** 解析活动项（act_list/fixed_act_list 元素） */
-  static fromAct(obj: Object): ActCalendarEntry {
+  static fromAct(obj: Object, receivedAt: number = Date.now()): ActCalendarEntry {
     const item = obj as Record<string, Object>;
     const entry: ActCalendarEntry = new ActCalendarEntry();
     entry.id = String(item['id'] ?? '');
@@ -203,7 +213,7 @@ export class ActCalendarEntry {
     entry.endTime = ActCalendarEntry.toMs(item['end_timestamp']);
     entry.status = Number(item['status'] ?? 0);
     entry.finished = ActCalendarEntry.toBool(item['is_finished']);
-    entry.countdownSeconds = Number(item['countdown_seconds'] ?? 0);
+    entry.countdownSeconds = ActCalendarEntry.count(item['countdown_seconds']);
     entry.jumpUrl = String(item['strategy'] ?? '');
     // 奖励列表 + 各类型进度详情（optional 兜底，字段名对齐 Windows ActCalendar 模型）
     ActCalendarEntry.parseRewards(entry, item['reward_list']);
@@ -211,14 +221,14 @@ export class ActCalendarEntry {
     if (tower !== undefined && tower !== null) {
       entry.hasTowerDetail = true;
       entry.towerUnlocked = ActCalendarEntry.toBool(tower['is_unlock']);
-      entry.towerMaxStar = Number(tower['max_star'] ?? 0);
-      entry.towerTotalStar = Number(tower['total_star'] ?? 0);
+      entry.towerMaxStar = ActCalendarEntry.count(tower['max_star']);
+      entry.towerTotalStar = ActCalendarEntry.count(tower['total_star']);
     }
     const roleCombat = item['role_combat_detail'] as Record<string, Object>;
     if (roleCombat !== undefined && roleCombat !== null) {
       entry.hasRoleCombatDetail = true;
       entry.roleCombatUnlocked = ActCalendarEntry.toBool(roleCombat['is_unlock']);
-      entry.roleCombatMaxRound = Number(roleCombat['max_round_id'] ?? 0);
+      entry.roleCombatMaxRound = ActCalendarEntry.count(roleCombat['max_round_id']);
       entry.roleCombatHasData = ActCalendarEntry.toBool(roleCombat['has_data']);
     }
     const hard = item['hard_challenge_detail'] as Record<string, Object>;
@@ -227,8 +237,16 @@ export class ActCalendarEntry {
       entry.hardUnlocked = ActCalendarEntry.toBool(hard['is_unlock']);
       const sub = hard['sub'] as Record<string, Object>;
       if (sub !== undefined && sub !== null) {
-        entry.hardSubX = Number(sub['x'] ?? 0);
-        entry.hardSubY = Number(sub['y'] ?? 0);
+        entry.hardSubX = ActCalendarEntry.count(sub['x']);
+        entry.hardSubY = ActCalendarEntry.count(sub['y']);
+        const seconds: number = ActCalendarEntry.count(sub['seconds']);
+        if (seconds > 0 && Number.isSafeInteger(receivedAt) && receivedAt > 0 &&
+          (entry.endTime <= 0 || receivedAt < entry.endTime)) {
+          const until: number = receivedAt + seconds * 1000;
+          if (Number.isSafeInteger(until)) {
+            entry.outbreakEnd = entry.endTime > 0 ? Math.min(until, entry.endTime) : until;
+          }
+        }
       }
     }
     const explore = item['explore_detail'] as Record<string, Object>;
@@ -252,7 +270,7 @@ export class ActCalendarEntry {
     entry.startTime = ActCalendarEntry.toMs(item['start_timestamp']);
     entry.endTime = ActCalendarEntry.toMs(item['end_timestamp']);
     entry.status = Number(item['pool_status'] ?? 0);
-    entry.countdownSeconds = Number(item['countdown_seconds'] ?? 0);
+    entry.countdownSeconds = ActCalendarEntry.count(item['countdown_seconds']);
     entry.jumpUrl = String(item['jump_url'] ?? '');
     entry.avatarIcons = ActCalendarEntry.icons(item['avatars']);
     entry.weaponIcons = ActCalendarEntry.icons(item['weapon']);
@@ -268,6 +286,12 @@ export class ActCalendarEntry {
       if (typeof icon === 'string' && icon.trim().length > 0) { icons.push(icon.trim()); }
     }
     return icons;
+  }
+
+  private static count(value: Object): number {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) { return 0; }
+    const result: number = Number(value);
+    return Number.isSafeInteger(result) && result > 0 && result <= 2147483647 ? result : 0;
   }
 
   private static toMs(value: Object): number {

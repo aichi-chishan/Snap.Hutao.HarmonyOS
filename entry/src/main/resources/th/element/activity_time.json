@@ -25,6 +25,22 @@
       "value": "สิ้นสุด %s"
     },
     {
+      "name": "event_outbreak_days",
+      "value": "ช่วงปะทุความโกลาหล · เหลือ %1$d วัน %2$d ชม."
+    },
+    {
+      "name": "event_outbreak_hours",
+      "value": "ช่วงปะทุความโกลาหล · เหลือ %1$d ชม. %2$d นาที"
+    },
+    {
+      "name": "event_outbreak_minutes",
+      "value": "ช่วงปะทุความโกลาหล · เหลือ %d นาที"
+    },
+    {
+      "name": "event_outbreak_seconds",
+      "value": "ช่วงปะทุความโกลาหล · เหลือ %d วินาที"
+    },
+    {
       "name": "event_start_days",
       "value": "เริ่มใน %1$d วัน %2$d ชม."
     },

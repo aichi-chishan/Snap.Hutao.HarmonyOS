@@ -228,7 +228,7 @@ export struct CalendarPage {
           GameCalendarRules.formatMonthDay(entry.endTime, this.displayOffset()))
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
-        if (entry.startTime > 0 && entry.endTime >= this.now) {
+        if ((entry.startTime > 0 && entry.endTime >= this.now) || entry.outbreakEnd > this.now) {
           Text(ActivityLabels.countdown(entry, this.now))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
