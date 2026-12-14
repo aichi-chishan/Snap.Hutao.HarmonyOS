@@ -100,3 +100,19 @@ test('bad lengths, checksum, trailing bytes, partial streams and native failures
   const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/ci.yml'),'utf8');
   assert.match(workflow,/ci\/bundled_text\.py[\s\S]*cd "\$RUNNER_TEMP\/packed-project"[\s\S]*hvigorw assembleHap[\s\S]*ci\/check-hap\.py .+ --packed/);
 });
+
+test('preview cache identity tracks path and bytes and never depends on a build SHA or installation date',()=>{
+  const code=[
+    'from hashlib import sha256',
+    'from ci.managed_assets import update_cache_hash',
+    'def key(path, data):',
+    '    digest=sha256()',
+    '    update_cache_hash(digest,path,data)',
+    '    return digest.hexdigest()',
+    'assert key("A.png",b"abc") != key("B.png",b"abc")',
+    'assert key("A.png",b"abc") != key("A.png",b"def")',
+    'assert key("A.png",b"abc") == key("A.png",b"abc")'
+  ].join('\n');
+  const check=spawnSync(process.platform==='win32'?'python':'python3',['-B','-c',code],{cwd:path.join(__dirname,'..')});
+  assert.equal(check.status,0,check.stderr?.toString());
+});

@@ -48,13 +48,25 @@ export class BundledIconCache {
     return BundledIconCache.rawPath(root, key, category, name, owner);
   }
 
-  private static installedBundle(): Promise<string> {
-    if (BundledIconCache.bundleKey === undefined) {
-      BundledIconCache.bundleKey = bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
-        .then((info: bundleManager.BundleInfo): string => `${info.versionCode}-${info.updateTime}`)
-        .catch((): string => `run-${Date.now()}`);
-    }
+  /** Only the PNG inventory and bytes change the cache key across CI builds. No per-image manifest scan. */
+  static installedBundle(): Promise<string> {
+    if (BundledIconCache.bundleKey === undefined) { BundledIconCache.bundleKey = BundledIconCache.readKey(); }
     return BundledIconCache.bundleKey;
+  }
+
+  private static async readKey(): Promise<string> {
+    try {
+      const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('bundled-icons.sha256');
+      if (bytes.byteLength === 64) {
+        let key: string = '';
+        for (const byte of bytes) { key += String.fromCharCode(byte); }
+        if (/^[a-f0-9]{64}$/.test(key)) { return 'assets-' + key; }
+      }
+    } catch (_) { /* Unstaged source builds keep their version-specific cache. */ }
+    try {
+      const info: bundleManager.BundleInfo = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      return `${info.versionCode}-${info.updateTime}`;
+    } catch (_) { return `run-${Date.now()}`; }
   }
 
   private static async exists(path: string): Promise<boolean> {

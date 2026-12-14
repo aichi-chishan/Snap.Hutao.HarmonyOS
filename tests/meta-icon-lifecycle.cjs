@@ -204,5 +204,23 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  assert(!original.includes('Logger.info(META_TAG'));
  assert.doesNotMatch(original,/fileIo\.\w+Sync\(/);
  assert(!original.match(/aboutToDisappear\(\): void \{[^}]*this\.src/s));
+ const shape='a'.repeat(64),updated='b'.repeat(64);
+ let markerReads=0;
+ const stable=()=>loadCache({...mocks,readIconSet:async()=>{markerReads++;return Buffer.from(shape);}}).BundledIconCache;
+ const beforeInstall=stable(),firstSet=await beforeInstall.installedBundle();
+ assert.equal(firstSet,'assets-'+shape);
+ assert.equal(await beforeInstall.installedBundle(),firstSet);
+ assert.equal(markerReads,1,'read one tiny receipt per process');
+ const sharedPath='/sandbox/cache/rawicons/'+firstSet+'/AvatarIcon/kept.png';
+ disk.add(sharedPath);bundleUpdateTime+=1000;
+ const readCount=raws.length;
+ assert.equal(await stable().resolve('AvatarIcon','kept',()=>true),sharedPath);
+ assert.equal(raws.length,readCount,'app-only upgrade reuses existing previews');
+ const next=loadCache({...mocks,readIconSet:async()=>Buffer.from(updated)}).BundledIconCache;
+ assert.notEqual(await next.installedBundle(),firstSet);
+ for(const invalid of ['../file','X'.repeat(64),'a'.repeat(63),'a'.repeat(64)+'\n']){
+  const raw=loadCache({...mocks,readIconSet:async()=>Buffer.from(invalid)}).BundledIconCache;
+  assert.equal(await raw.installedBundle(),'7-'+bundleUpdateTime);
+ }
  console.log('PASS: MetaIcon async shared read/write, package revision, retries, lifecycle ownership and native autoResize');
 })().catch(e=>{console.error(e);process.exitCode=1});

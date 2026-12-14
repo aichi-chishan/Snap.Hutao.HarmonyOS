@@ -5,6 +5,14 @@ import json
 import re
 
 INDEX = "managed-assets.json"
+CACHE_ID = "bundled-icons.sha256"
+
+
+def update_cache_hash(digest, name, payload):
+    """An install-independent identity for exactly the raw files that can be materialized as previews."""
+    digest.update(name.encode("utf-8") + b"\0")
+    digest.update(sha256(payload).digest())
+
 # Keep native PNG names for the widget and offline readers. Only the build staging copy changes.
 SIZES = {
     "AvatarIcon": 128, "EquipIcon": 88, "ItemIcon": 80, "MonsterIcon": 96, "NameCardIcon": 96,
@@ -60,6 +68,11 @@ def write_index(folder, records):
     if not re.fullmatch("[0-9a-f]{40}", revision) or not records:
         raise ValueError("Missing release identity")
     index = {"schema": 1, "revision": revision, "images": sorted(records, key=lambda x: x["path"])}
+    digest = sha256()
+    for path in sorted((folder / "icons").glob("*/*.png")):
+        update_cache_hash(digest, path.relative_to(folder).as_posix(), path.read_bytes())
+    with (folder / CACHE_ID).open("x", encoding="ascii") as stream:
+        stream.write(digest.hexdigest())
     with (folder / INDEX).open("x", encoding="utf-8") as stream:
         json.dump(index, stream, ensure_ascii=True, separators=(",", ":"))
 
@@ -78,6 +91,7 @@ def verify_images(archive, folder, revision):
     wanted = {row["path"]: row for row in index["images"]}
     if len(wanted) != len(index["images"]):
         raise ValueError("Duplicate original")
+    digest = sha256()
     original_size = preview_size = previews = remote_count = 0
     entries = set(entries)
     for source in sorted((folder / "icons").glob("*/*.png")):
@@ -88,6 +102,7 @@ def verify_images(archive, folder, revision):
         if row is None:
             if source.parent.name == "GachaAvatarIcon" or archive.read(prefix + name) != original:
                 raise ValueError("Offline image does not match source: " + name)
+            update_cache_hash(digest, name, original)
             preview_size += len(original)
             continue
         if source.parent.name not in SIZES or any(row[k] != v for k, v in file_info(name, original).items()):
@@ -105,9 +120,12 @@ def verify_images(archive, folder, revision):
             if image.format != "PNG" or max(image.size) > edge:
                 raise ValueError("Oversized or invalid preview: " + name)
             image.load()
+        update_cache_hash(digest, name, preview)
         preview_size += len(preview)
         previews += 1
     if wanted or not remote_count or not previews or preview_size >= original_size // 2:
         raise ValueError("Unexpected preview set or footprint")
-    return {"downloadOnly": remote_count, "previews": previews, "originalBytes": original_size,
+    if archive.read(prefix + CACHE_ID) != digest.hexdigest().encode("ascii"):
+        raise ValueError("Invalid bundled icon cache identity")
+    return {"iconSet": digest.hexdigest(), "downloadOnly": remote_count, "previews": previews, "originalBytes": original_size,
             "offlineBytes": preview_size, "indexBytes": len(raw)}

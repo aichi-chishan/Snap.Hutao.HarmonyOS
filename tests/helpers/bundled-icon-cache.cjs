@@ -14,6 +14,17 @@ module.exports = mocks => {
   vm.runInNewContext(compiled.outputText, {
     exports,
     require(id) {
+      if (id.endsWith('/AppContext')) {
+        const provider = mocks.AppContext.AppContextProvider;
+        return { AppContextProvider: { ...provider, getResourceManager: () => {
+          const manager=provider.getResourceManager();
+          return { ...manager, async getRawFileContent(name) {
+            if(name!=='bundled-icons.sha256')return manager.getRawFileContent(name);
+            if(mocks.readIconSet)return mocks.readIconSet();
+            throw Error('unstaged project');
+          }};
+        } } };
+      }
       const dependency = mocks[id] ?? mocks[path.basename(id)];
       assert.ok(dependency, 'missing cache dependency ' + id);
       return dependency;
