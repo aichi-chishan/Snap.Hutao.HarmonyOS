@@ -6,8 +6,8 @@
 
 - `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。`Repo invariants` 检查配置、仓库边界和隐私项。
 - `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
-- `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。仅将 `metadata/locale_*.json` 与 `backpack/materials/*.json` 编为带长度前缀的 zlib 资源。原始语言表仍保留在检出目录。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
-- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号和全部 30 份语言文件的解压内容。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes` 和 `packedText` 分别对应提交、未签名包摘要、HAP 本体字节数和文本资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
+- `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。将 `metadata/locale_*.json`、`metadata/avatar_skill_*.json` 与 `backpack/materials/*.json` 编为带长度前缀的 zlib 资源。[预览图生成](../ci/managed_assets.py)在独立暂存目录进行，不修改原始文件。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
+- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号和全部 45 份语言文件的解压内容。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
 
 在 API 26 设备复测压缩包时，离线冷启动后切换简中、英文和泰文，查看角色技能、材料描述和套装效果，再验证切换语言和稀疏语言更新回退。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
 
@@ -53,6 +53,8 @@ GitHub 上的 Linux 回归、仓库检查和无签名 HAP 构建通过。原生 
 | 当前窗口路由 | [导航回归](../tests/desktop-navigation.cjs)模拟两个互不共享路由的窗口、连续点击和跳转失败。页面通过 [UIContext.getRouter](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/arkts-apis-uicontext-router/) 读取参数、跳转与返回。[API 26 回归](../tests/api26-compatibility.cjs)还核对验证响应的 UTF-8 解码与日志脱敏 |
 | 窗口缩放与折展连续性 | 在宽屏打开背包、成就、图鉴、挑战详情或便笺关联的启动配置页，保持输入或选择状态，将窗口从 840 vp 以上缩至 719 vp 再展开。没有对应手机页签时，仍显示原页面并收起侧栏。返回先退出详情。首页、祈愿与便笺在跨断点后按语义恢复底部页签。CI 验证[页面选择、过期回调和返回顺序](../tests/desktop-navigation.cjs)。真实折叠屏的焦点、滚动位置和输入法状态还需实测 |
 | 键盘与读屏 | 在 720–839 vp 手动展开侧栏，改变高度和同区间宽度，检查展开状态。用 Tab 和上下键走过全部 17 个入口，检查滚动至末尾后能进入固定账号和设置按钮。折叠后朗读名称和选中状态，Enter 和空格各触发一次。F6 在侧栏和内容间移动焦点。焦点位于首页或便笺内容区时用 F5、Ctrl+R 刷新，在兑换码遮罩、便笺设置输入框和其他页签内复测无后台刷新。Esc 收起首页兑换码遮罩。见[键盘回归](../tests/desktop-navigation.cjs) |
+| 下载目录 | [目录及下载测试](../tests/download-library.cjs)在临时目录验证下载授权、并发、停止、恢复、源文件损坏、散列、同名保护和限定格式导出。设备用「设置 → 存储空间」查看目录，缓存与离线原图分别统计，覆盖安装后复测并检查文件摘要。见[目录说明](DOWNLOAD_LIBRARY.md) |
+| 滚动和材质 | [材质回归](../tests/ui-material.cjs)检查主题、控件、输入框、弹层和内嵌列表。平板应额外核对首尾及中段像素和实际触摸位移。自动化树中有文字不等于可见，检查卡片滚到底能平滑交给外层 |
 | 祈愿 | 在已有测试档案中分别刷新常规祈愿与颂愿，检查每池结果。导出到新文件后重新预览，总数、池分类与唯一 ID 一致 |
 | 挑战历史与洞察 | [SQLite 回归](../tests/challenge-period-display.cjs)验证三种挑战各一次查询，深渊仅查询摘要列，剧诗仅取最近 12 期，幽境各难度独立保留最近 12 期。检查损坏单期不抹掉其他有效点，打开详情仍能看到完整队伍 |
 | 首页成就卡 | [SQLite 回归](../tests/uiaf.test.mjs)覆盖 100 份档案、空档案、同一成就的多行记录和同一秒的排序。核对每轮两次查询、游标提前退出、成就页完成度和首页奖励一致。删除或切换写入失败时原档案与选择保持不变 |

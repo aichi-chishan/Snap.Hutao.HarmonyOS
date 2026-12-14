@@ -101,13 +101,15 @@ v1 只恢复其实际包含的旧数据域；旧 schema 没有背包段时保留
 
 ## 游戏元数据与图标更新
 
+[下载目录与资源验证](DOWNLOAD_LIBRARY.md)说明共享目录、离线原图和缓存。完整业务备份始终经过系统文件选择器。普通导出的专属位置开关只适用于 UIAF、UIGF 和 UIIF。
+
 应用内置 `rawfile/metadata/` 和 `rawfile/icons/` 提供离线基线。原始读取入口为 [GameDataService](../entry/src/main/ets/service/GameDataService.ets)；显示文本经 `LocalizedGameDataService` 按 ID/匹配键覆盖，保留原始数值、图标和关联关系。不要让页面直接读取旧的逐文件下载目录或偏好版本号来判断“完整更新”。
 
-设置中的游戏数据更新调用 [GameDataUpdater](../entry/src/main/ets/data/remote/GameDataUpdater.ets)。默认 `manifest-hutao.json` 来源为受信任数据仓 `aichi-chishan/snap-hutao-data`，频道 `hutao-cn`。每次操作把分支解析为固定 commit，按清单下载整组元数据与图标，检查路径、字节、SHA-256、JSON/PNG 结构及关联关系后再发布。v1 兼容无发布方散列的清单；本地校验收据不等于发布方签名。
+设置中的游戏数据更新调用 [GameDataUpdater](../entry/src/main/ets/data/remote/GameDataUpdater.ets)。默认 `manifest-hutao.json` 来源为受信任数据仓 `aichi-chishan/snap-hutao-data`，频道 `hutao-cn`。每次操作把分支解析为固定 commit。启动遇到含图片的完整包只提示。手动更新按清单下载整组元数据与图标，检查路径、字节、SHA-256、JSON/PNG 结构及关联关系后再发布。v1 兼容无发布方散列的清单；本地校验收据不等于发布方签名。
 
 落盘根为 `filesDir/gamedata/cohort-v1/`：独立 `staging/{id}` → `snapshots/{id}`，通过 `active.json` / `active.previous.json` 选择完整快照。启动校验后，**本进程固定使用同一组数据**；更新、回滚或恢复内置都安排下次启动生效，不在运行中混换图鉴、计算表和图标。更新失败/取消不发布部分数据；恢复内置只调整选择指针，不递归删除资源。当前限制为 4 MiB 清单、`locale_*` 语言包 16 MiB、其他单文件 8 MiB、整组 512 MiB、最多 4 个下载任务；其他约束见 [快照更新设计](GAME_DATA_COHORT_RECONSTRUCTION_2026-10-05.md)。
 
-[MetaIcon](../entry/src/main/ets/components/MetaIcon.ets) 对普通图标名优先读取当前快照，再把随包 rawfile 提取到 `cacheDir/rawicons/{安装版本}/{Category}/`；显式 URL/file URI 直接显示。只有启用 `remoteFallback` 才在本地缺失后调用静态 CDN 后备，缓存于 `cacheDir/remote/{Category}/`。角色立绘等页面也可显式使用 `StandardIconService`。`ResourcePackService` 保留兼容后备代码，旧资源包管理入口已退役；这些静态素材与已移除的云账号功能无关。
+[MetaIcon](../entry/src/main/ets/components/MetaIcon.ets) 对普通图标名优先读取当前快照，再把随包 rawfile 提取到 `cacheDir/rawicons/{随包图片指纹}/{Category}/`；显式 URL/file URI 直接显示。有预览图的较大图标可按 HAP 中的索引获取同版本原图。缺少随包图标时，只有启用 `remoteFallback` 才调用静态 CDN 后备，缓存于 `cacheDir/remote/{Category}/`。角色立绘等页面也可显式使用 `StandardIconService`。`ResourcePackService` 保留兼容后备代码，旧资源包管理入口已退役；这些静态素材与已移除的云账号功能无关。
 
 祈愿历史和倒计时共用 [WishBannerImage](../entry/src/main/ets/components/WishBannerImage.ets)。进入可见区才请求图片，横幅服务最多同时处理四个任务。缓存文件名由完整 URL 的 SHA-256 和图片后缀生成，存放在 `cacheDir/remoteimg`。解码失败时先复核缓存，最多自动修复一次。修复用的临时文件通过解码检查后才替换缓存，清空缓存会使排队和在途任务过期。设置中的“清理重复图片”只比较有随包对应文件的 CDN 图标，按字节核实且文件身份不变才移除下载副本。
 

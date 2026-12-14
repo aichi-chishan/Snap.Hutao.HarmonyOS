@@ -135,7 +135,7 @@ oh-package*.json5                 工程依赖与锁定文件
 
 `WikiMetaService` 在同一语言内合并并发读取，角色、武器与颂愿物品按 ID 和名称索引。武器和怪物的 `WikiNameSearch` 以 ID 记录点选的候选，怪物使用 `describeId`。键盘提交保留文本匹配。`BaseValueService` 按文件共享等级曲线与突破表，读取失败后可重新请求。
 
-`MetaIcon` 以 `category/name` 解析图标，先读已更新图标，缺失或解码失败时可回退到随包 rawfile。`BundledIconCache` 按安装版本异步缓存随包图标和角色立绘，同一图只写一次。静态 CDN 由 `StandardIconService` 单独管理，普通图标须显式启用 `remoteFallback`。`CachedImageService` 管远程横幅图片。`HutaoDailyImageService`、`BackgroundMediaService`、`WallpaperLayer` 管每日壁纸、本地图片/视频和背景生命周期，清理由 `MediaCacheService` 的固定目录白名单执行。
+`MetaIcon` 以 `category/name` 解析图标，先读已更新图标，缺失或解码失败时可回退到随包 rawfile。`BundledIconCache` 按随包图片内容指纹异步缓存预览图，同一图只写一次。`DownloadWorkspace` 通过系统下载模式建立三个子目录。`DownloadLibraryService` 根据随包清单合并请求、限制并发、校验和存储原图。`ExchangeDestination` 控制手动交换文件的可选保存路径。详见[下载目录](DOWNLOAD_LIBRARY.md)。静态 CDN 由 `StandardIconService` 单独管理，普通图标须显式启用 `remoteFallback`。`CachedImageService` 管远程横幅图片。`HutaoDailyImageService`、`BackgroundMediaService`、`WallpaperLayer` 管每日壁纸、本地图片/视频和背景生命周期，清理由 `MediaCacheService` 的固定目录白名单执行。
 
 生成链在 `scripts/`：`update-compact-metadata.py` 投影基础数据及怪物 DisplayItem 掉落，`generate-game-locales.py` 生成游戏语言叠加，技能、背包/评分和角色攻略参考各有对应生成脚本，`fetch-metadata-icons.py` 获取真实素材。生成输入是经核实的本地 Snap.Metadata 快照；`tools/help-locales/*.json` 与 `tools/render-help-locales.cjs` 维护离线帮助。资源来源/许可证随专用资源保留，例如 `rawfile/wiki/weapon` 和 `rawfile/wiki/monster`。
 
@@ -144,7 +144,7 @@ oh-package*.json5                 工程依赖与锁定文件
 - `Index` 按窗口宽度 **720vp** 切换侧栏壳与手机页签；内嵌页面按自身内容宽度 **840vp** 切换列表/详情双栏或单栏返回；首页在 **1200vp** 扩展列数。壳层根容器和各内容区用自己的 `onAreaChange` 发布尺寸。
 - 壁纸与视频层位于导航分支外。宽屏页面缩窄时，首页、祈愿和便笺按页面标识匹配手机页签。没有对应页签的页面保留原内容容器，收起侧栏并保留 44 vp 返回控件。[EmbeddedBack](../entry/src/main/ets/common/DesktopNavigation.ets) 只在当前壳实例内分派详情返回，过期的组件不能注销新页面的回调。折展和分屏共用窗口断点，未锁定屏幕方向。
 - `EntryAbility` 管理窗口避让区、系统标题按钮区和 `appForeground`；`Index` 负责嵌入页的统一顶部避让，独立页通过 `PageHeader/PageToolbar` 使用自身返回栏。`embedMode` 决定壳层职责。
-- `UiSurface` 定义 `SHELL_NAV`、`FLOATING_BAR`、`OVERLAY_MODAL`、`CONTENT_SURFACE` 槽位；`materialMode/materialLevel` 由偏好发布到 `AppStorage`，组件用 `@StorageProp` 参与刷新。内容卡片用 `CardSurfaceModifier`，普通按钮用 `AppButtonModifier`，原生选择控件使用对应材质 modifier；系统菜单/弹窗参数统一从 `UiSurface` 取值。
+- `UiSurface` 定义 `SHELL_NAV`、`FLOATING_BAR`、`OVERLAY_MODAL`、`CONTENT_SURFACE` 槽位；`materialMode/materialLevel` 由偏好发布到 `AppStorage`，组件用 `@StorageProp` 参与刷新。内容卡片用 `CardSurfaceModifier`，组内行用 `InsetSurfaceModifier`，输入框用 `FieldSurfaceModifier`，普通按钮用 `AppButtonModifier`，原生选择控件使用对应材质 modifier；系统菜单/弹窗参数统一从 `UiSurface` 取值。
 - 文字和背景颜色来自资源，深色状态由 `EntryAbility` 发布 `isDarkMode`；动画和减少动态效果走 `Motion`。`QTapButton`、`PageToolbar`、`PageContainer`、`PressCard`、`MetaIcon` 是常用落点。动态文案直接读取组件状态，避免多参数 `@Builder` 造成初始值滞留。
 
 ## 验证与继续维护

@@ -23,9 +23,19 @@
 
 启动游戏使用用户配置的公开启动入口。移植范围排除胡桃云账号服务和注入功能。应用使用的游戏美术、静态 CDN 与第三方库按各自来源和许可使用。
 
+## 存储空间
+
+在「设置 → 存储空间」查看下载目录。默认包名对应的路径是「文件管理 → 下载 → com.example.snaphutaoharmonyos」。应用首次启动后创建目录。文件管理器中的位置以设备返回的实际路径为准。
+
+- **数据**保存选择下载的离线原图。支持暂停和继续下载，已存在的文件会先校验。
+- **缓存**保存查看大图时按需取得的原图。清理这部分缓存会保留离线原图和导出。
+- **导出**供手动导出的 UIGF、UIAF、UIIF 使用。默认仍由系统选择保存位置。启用专属目录后，这些文件可能被其他应用读取。
+
+图鉴文字和预览图可离线显示。当前业务数据库、登录凭据、后台快照保存在应用私有区。完整备份含登录信息，始终另选保存位置。更多细节见[下载目录与资源验证](docs/DOWNLOAD_LIBRARY.md)。
+
 ## 从源码开始
 
-在 [GitHub Actions](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择分支运行 CI。确认离线回归、仓库检查、原生 Lint 和无签名构建均成功后，从同一次运行中获取 `entry-unsigned-hap` 与 `build-evidence`。校验步骤见[测试说明](docs/TESTING.md)。普通源码目录保留可读的 JSON，CI 在独立目录无损压缩语言数据。
+在 [GitHub Actions](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择分支运行 CI。确认离线回归、仓库检查、原生 Lint 和无签名构建均成功后，从同一次运行中获取 `entry-unsigned-hap` 与 `build-evidence`。校验步骤见[测试说明](docs/TESTING.md)。源码目录保留可读的 JSON 和完整原图。CI 在独立目录压缩语言数据、生成预览图及原图清单。
 
 ### 开发环境
 

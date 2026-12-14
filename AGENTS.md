@@ -33,7 +33,7 @@
 - `entry/src/main/ets/common/`：常量、日志、工具。
 - `entry/src/main/ets/widgets/pages/`：ArkTS 桌面卡片（@ComponentV2，@Local 变量名与 Form 推送键一致，严禁回退 @Entry(storage) 写法）。
 - `entry/src/main/resources/rawfile/metadata/`：本地元数据（从 Snap.Metadata 提取：avatar/weapon/monster/material + 曲线表）。
-- `entry/src/main/resources/rawfile/icons/{Category}/`：打包图标（AvatarIcon/EquipIcon/MonsterIcon/Skill/Talent/ItemIcon 等，约 108MB）。
+- `entry/src/main/resources/rawfile/icons/{Category}/`：完整原图输入。GitHub CI 在独立暂存目录生成随包预览和受校验的原图索引，见 `docs/DOWNLOAD_LIBRARY.md`。
 - `.agents/`：AI 工具配置目录（`skills/` 真实副本 + `mcp.json`；`skills.bak-*` 为历史备份，勿动）。已被 .gitignore 忽略。
 - `Snap.Hutao.Remastered-latest/`：Windows 版参考源码仓（git 独立，shallow tag+main，基线 2.0.2）。差距分析见 `docs/GAP_2026-10-24.md`。
 - `snap-hutao-data/`：独立数据仓库（素材/元数据 pipeline，git 独立）。两者均被 .gitignore 忽略。
@@ -74,7 +74,7 @@
 - **空 UID 归档坑**：未登录时 `GachaRepo.getOrCreateArchive('')` 会建空归档覆盖默认 UID 逻辑。`HomeViewModel`/`GachaLogViewModel` 已在 uid 为空时跳过创建。改动相关逻辑必须守住这点。
 - **主题三态**：跟随系统 = `EntryAbility.onConfigurationUpdate` 监听系统 → 写 `AppStorage.isDarkMode`；设置页 `applyTheme` 需同步 `themeMode` state。三态（浅/深/跟随系统）判定别写死。
 - **`@Entry` + `@Prop embedMode`** 编译会有 WARN（非错误），可用。
-- **图片资源**：优先 `MetaIcon`（$rawfile 离线）；rawfile 缺失时 `remoteFallback` 走 `ResourcePackService` 云端缓存。勿直接拼不存在的路径。
+- **图片资源**：优先 `MetaIcon`（$rawfile 离线）；原图位于系统下载目录，缺图时 `remoteFallback` 走 `StandardIconService` 静态源。勿直接拼不存在的路径。
 - **技能/怪物描述**含米哈游富文本 `<color=#>` / `{LINK#}`，用 `WikiMetaService.cleanText()` 清洗后再显示。
 
 ## 验证
@@ -91,11 +91,11 @@
 - 模拟器/设备命令（`devecocli emulator stop/shake`、`hdc shell bm uninstall` 等）仅在明确需要时使用，且只影响模拟器不伤宿主机。
 
 ## 素材管理（游戏版本更新时的同步流程）
-- **已内置 rawfile 的图标类目**（`entry/src/main/resources/rawfile/icons/`）：AvatarIcon / EquipIcon / MonsterIcon / Skill / Talent / ItemIcon / NameCardIcon / NameCardPic / RelicIcon —— 全部打包进安装包，**无二次下载**（ResourcePackService 已从设置页退役，仅保留代码）。
-- **角色立绘（GachaAvatarIcon）**：均幅 ~500KB/张（118 张 ≈58MB），当前**已随包内置**（`rawfile/icons/GachaAvatarIcon/`）。运行时优先走 `StandardIconService`（静态 CDN `raw/GachaAvatarIcon/UI_Gacha_AvatarIcon_{icon后缀}.png`）按需拉取 + cacheDir 沙盒缓存，rawfile 兜底；命名=角色 icon 去掉 `UI_AvatarIcon_` 前缀换 `UI_Gacha_AvatarIcon_` 前缀；旅行者无立绘（CDN 404 → 占位）。若需瘦身包体，在数据仓库跑 `python fetch-assets.py` 时**不**加 `--bundle-splash` 并移除该目录。
+- **离线图片与原图**。源码保留完整图片，GitHub CI 在暂存工程使用 `ci/managed_assets.py` 生成常用类目的 PNG 预览与 `managed-assets.json`。小图直接随包，详情可经 `DownloadLibraryService` 下载原图。文件管理中的位置由系统下载模式指定，设置 → 存储空间显示目录和使用情况。见 [下载目录](docs/DOWNLOAD_LIBRARY.md)。
+- **角色立绘（GachaAvatarIcon）**。原始目录保留，CI 安装包只带索引。图鉴优先横版，竖版回退可从已验证的离线原图或按需下载取得，缺失时保留占位。
 - **新增/更新素材**：在**独立数据仓库**（`snap-hutao-data/`，已迁入工作区内）运行 `python fetch-assets.py`（源：该仓库 `.local/upstream/Snap.Metadata/Genshin/CHS`，CDN：api.snaphutaorp.org/static/raw/{Category}/{Name}.png，8 并发、增量跳过）。脚本只写数据仓库的 metadata/ 与 icons/，不再写 APP 工程；同时回填 avatar_meta.json 的 nameCardIcon/nameCardPic 字段。
 - **元数据更新**：同一脚本思路；重提 monster/weapon/avatar meta 后在数据仓库跑 `powershell -File gen-manifest.ps1` 重新生成清单（记得改 channelVersion），推送 aichi-chishan/snap-hutao-data 仓库；APP 设置→游戏数据更新→立即更新即可热更（元数据远端优先、rawfile 兜底，图标 MetaIcon 自动优先远端）。
-- MetaIcon 引用约定：`category` = icons 下目录名，`name` = 文件名（去 .png）。名片大图背景直接 `Image($rawfile('icons/NameCardPic/{name}.png'))`（全幅场景不走 MetaIcon）。
+- MetaIcon 引用约定：`category` = icons 下目录名，`name` = 文件名（去 .png）。名片大图由 `NameCardImage` 先显示随包预览，再按需切换到经过校验的原图。
 
 ## 变更敏感区
 - 改导航（Index.ets）/首页卡片/背景/图标资源前，先看 `PORTING_PLAN.md` 了解 Windows 对齐目标。
