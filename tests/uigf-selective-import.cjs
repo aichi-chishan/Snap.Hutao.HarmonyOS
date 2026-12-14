@@ -168,6 +168,9 @@ function strictGraphTypes(){
     assert.match(panels,/InterchangeSourceFields\(\{ source: this\.vm\.importPreview\.source/);
     assert.doesNotMatch(panels,/ForEach\(this\.vm\.(?:archives|importPreview)/);
     assert.match(list,/LazyForEach\(this\.rows/);
+    assert.doesNotMatch(list,/\.includes\(|this\.selected\(/);
+    assert.match(list,/this\.vm\.importSelection\.checked\[archive\.uid\]/);
+    assert.match(list,/this\.vm\.exportSelection\.checked\[archive\.uid\]/);
     assert.match(list,/accessibilityText\(this\.label\(\)\)/);
     assert.match(list,/\.width\(44\)\.height\(44\)/);assert.match(list,/minHeight: 44/);
     assert.doesNotMatch(list,/\.height\(32\)/);
@@ -217,6 +220,27 @@ function strictGraphTypes(){
     model.setAllUids(true,true);assert.equal(model.importUids.length,1024);
     model.chooseUigfUid(first,false,true);assert.equal(model.importPreview.uids.length,1024);
     model.clearImport();assert.equal(model.importUids.length,0);assert.equal(state.begins,0);
+  });
+  await test('1024 UID rows read indexed state without scanning the ordered selection, and stale indexes stay detached',()=>{
+    const {Model}=harness(),model=new Model();
+    const uids=Array.from({length:1024},(_,i)=>String(101000000+i));
+    model.archives=uids.map(uid=>({uid}));
+    model.setAllUids(false,true);
+    const before=model.exportSelection;
+    assert.equal(Object.keys(before.checked).length,1024);
+    before.uids.includes=()=>{throw Error('a mounted row scanned the UID array');};
+    for(const uid of uids)assert.equal(before.checked[uid],true);
+    model.chooseUigfUid(uids[700],false,false);
+    assert.equal(model.exportUids.length,1023);assert.equal(model.exportSelection.checked[uids[700]],undefined);
+    assert.equal(before.checked[uids[700]],true);
+    assert.deepEqual(Array.from(model.exportUids),uids.filter((_,i)=>i!==700));
+    model.changeExportVersion('v3.0');assert.equal(Object.keys(model.exportSelection.checked).length,0);
+    model.chooseUigfUid(uids[1],true,false);model.chooseUigfUid(uids[5],true,false);
+    assert.deepEqual(Object.keys(model.exportSelection.checked),[uids[5]]);
+    model.importUids=[uids[0],uids[1]];assert.equal(model.importSelection.checked[uids[1]],true);
+    model.invalidateRequests();assert.equal(model.importUids.length,0);assert.equal(model.exportUids.length,0);
+    assert.equal(Object.keys(model.importSelection.checked).length,0);
+    assert.equal(Object.keys(model.exportSelection.checked).length,0);
   });
   await test('confirmation source has no reparse and repository transaction contains no await',()=>{
     const service=fs.readFileSync(path.join(root,'service/UigfService.ets'),'utf8');const method=service.slice(service.indexOf('  async importPrepared('),service.indexOf('  /** Backwards-compatible'));

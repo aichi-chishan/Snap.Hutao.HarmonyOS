@@ -29,7 +29,7 @@ import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
-import { WikiAvatarFilter, WikiAvatarToken, WikiAvatarTokenKind } from '../service/WikiAvatarFilter';
+import { WikiAvatarFilter, WikiAvatarToken } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 import { AppLocaleService } from '../service/AppLocaleService';
@@ -222,6 +222,7 @@ export struct WikiAvatarPage {
   @State selectedSkillId: number = 0;
   @State selectedSkillLevel: number = 0;
   @State skillsLoading: boolean = false;
+  @State skillLoadFailed: boolean = false;
   @State parametersExpanded: boolean = true;
   private skillSequence: number = 0;
   /** 角色列表懒加载数据源（140+ 项全量渲染开销大，LazyForEach 只画可视区） */
@@ -245,6 +246,7 @@ export struct WikiAvatarPage {
   @State curIdx: number = 0;
   @State private splashRevision: number = 0;
   @State private splashCount: number = 0;
+  private prefetchTicket: number = 0;
   /** 当前角色的服装选择（0=默认款；对齐 Windows CostumesView 翻页，切换角色时复位） */
   @State costumeIdx: number = 0;
   /** 基础属性计算请求序号（拖动滑条连发时丢弃过期异步结果） */
@@ -416,6 +418,18 @@ export struct WikiAvatarPage {
     this.syncCurIdx();
   }
 
+  /** 滑动开始时只预热目标角色的随包头像。切页、返回和切换筛选后作废，不发起 CDN 请求。 */
+  private preloadSwipe(revision: number, from: number, index: number): void {
+    if (!this.active || this.reduceMotion || revision !== this.splashRevision || (!this.isWide && !this.showDetail) ||
+      from !== this.curIdx || !Number.isInteger(index) || index < 0 || index >= this.splashCount || index === from) { return; }
+    const target: WikiAvatarMeta = this.splashSource.getData(index);
+    if (!target || !target.icon) { return; }
+    const ticket: number = ++this.prefetchTicket;
+    const current = (): boolean => this.active && !this.reduceMotion && revision === this.splashRevision &&
+      ticket === this.prefetchTicket && (this.isWide || this.showDetail) && (this.curIdx === from || this.curIdx === index);
+    BundledIconCache.resolve('AvatarIcon', target.icon, current).catch((): string => '');
+  }
+
   private finishSwipe(revision: number, index: number): void {
     if (!this.active || revision !== this.splashRevision || (!this.isWide && !this.showDetail)
       || !Number.isInteger(index) || index < 0 || index >= this.splashCount || index === this.curIdx) { return; }
@@ -427,7 +441,8 @@ export struct WikiAvatarPage {
   }
 
   private chooseCostume(index: number, costumeId: number): void {
-    if (!this.active || index === this.costumeIdx || this.current?.costumes[index]?.id !== costumeId) { return; }
+    if (!this.active || !Number.isInteger(index) || index < 0 ||
+      index === this.costumeIdx || this.current?.costumes[index]?.id !== costumeId) { return; }
     this.splashRevision++;
     this.costumeIdx = index;
   }
@@ -463,6 +478,8 @@ export struct WikiAvatarPage {
   }
 
   private async loadSkills(preserveSelection: boolean = false): Promise<void> {
+    if (!this.active) { return; }
+    this.skillLoadFailed = false;
     const avatarId: number = this.current?.id ?? 0;
     const sequence: number = ++this.skillSequence;
     const previousId: number = preserveSelection ? this.selectedSkillId : 0;
@@ -481,7 +498,9 @@ export struct WikiAvatarPage {
       this.selectedSkillLevel = selected !== undefined && selected.id === previousId && selected.levels.includes(previousLevel)
         ? previousLevel : selected?.defaultLevel ?? 0;
     } catch (_) {
-      // A missing parameter table leaves the rest of this character's verified metadata usable.
+      if (this.active && sequence === this.skillSequence && this.current?.id === avatarId) {
+        this.skillLoadFailed = true;
+      }
     } finally {
       if (this.active && sequence === this.skillSequence) { this.skillsLoading = false; }
     }
@@ -517,6 +536,12 @@ export struct WikiAvatarPage {
   private skillParameterRows(): AvatarSkillParameterRow[] {
     const skill: AvatarWikiSkill | undefined = this.selectedSkill();
     return skill === undefined ? [] : AvatarSkillParameterService.rows(skill, this.selectedSkillLevel);
+  }
+
+  private updateSkillWidth(width: number): void {
+    if (Number.isFinite(width) && width > 0 && Math.floor(width) !== this.skillStripWidth) {
+      this.skillStripWidth = Math.floor(width);
+    }
   }
 
   private skillTabWidth(): number {
@@ -1014,10 +1039,10 @@ export struct WikiAvatarPage {
           LazyForEach(this.suggestionSource, (token: WikiAvatarToken) => {
             ListItem() {
               WikiCatalogRow({ label: token.label, category: 'AvatarIcon', iconSize: 30, compact: true, selected: false,
-                icon: token.kind === WikiAvatarTokenKind.Avatar ? WikiMetaService.avatarOf(Number(token.value))?.sideIcon ?? '' : '',
+                icon: token.icon,
                 onChoose: (): void => { this.addFilter(token); } }).reuseId('WikiAvatarSuggestion')
             }
-          }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}`)
+          }, (token: WikiAvatarToken): string => `${token.key()}_${token.icon}_${this.appliedLocaleVersion}`)
         }.width('100%').height(this.suggestionHeight()).cachedCount(1).scrollBar(BarState.Auto)
       } else {
         Text($r('app.string.common_empty')).fontSize(12).fontColor($r('app.color.text_secondary')).padding(12)
@@ -1168,26 +1193,28 @@ export struct WikiAvatarPage {
 
         // 服装切换（对齐 Windows CostumesView：默认款居首，皮肤按期次排列）
         if (this.current.costumes.length > 1) {
-          Row({ space: 6 }) {
-            ForEach(this.current.costumes, (c: AvatarCostumeMeta, idx: number) => {
-              Text(this.costumeChipLabel(c))
-                .fontSize(11)
-                .fontColor(this.costumeIdx === idx ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-                .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-                .borderRadius(10)
-                .backgroundColor(this.costumeIdx === idx ? $r('app.color.app_primary_bg') : Color.Transparent)
-                .hoverEffect(HoverEffect.Highlight)
-                .accessibilityText(c.isDefault ? $r('app.string.ui_setting_control_material_default') :
-                  $r('app.string.wiki_select_costume', c.name)).accessibilitySelected(this.costumeIdx === idx)
-                .onClick(() => { this.chooseCostume(idx, c.id); })
-            }, (c: AvatarCostumeMeta) => `${this.current?.id ?? 0}_${c.id}_${this.appliedLocaleVersion}`)
-          }.width('100%')
+          Scroll() {
+            Row({ space: 6 }) {
+              ForEach(this.current.costumes, (c: AvatarCostumeMeta, idx: number) => {
+                Text(this.costumeChipLabel(c))
+                  .fontSize(11)
+                  .fontColor(this.costumeIdx === idx ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
+                  .height(44).padding({ left: 10, right: 10 }).focusable(true)
+                  .borderRadius(10)
+                  .backgroundColor(this.costumeIdx === idx ? $r('app.color.app_primary_bg') : Color.Transparent)
+                  .hoverEffect(HoverEffect.Highlight)
+                  .accessibilityText(c.isDefault ? $r('app.string.ui_setting_control_material_default') :
+                    $r('app.string.wiki_select_costume', c.name)).accessibilitySelected(this.costumeIdx === idx)
+                  .onClick(() => { this.chooseCostume(idx, c.id); })
+              }, (c: AvatarCostumeMeta) => `${this.current?.id ?? 0}_${c.id}_${this.appliedLocaleVersion}`)
+            }
+          }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto).align(Alignment.Start)
         }
 
         if (this.costumeFrontIconOf().length > 0) {
           // 皮肤立绘（Costume 类目，与默认立绘同容器比例）
           Column() {
-            SplashArtView({ icon: this.current!.icon, costumeFrontIcon: this.costumeFrontIconOf() })
+            SplashArtView({ icon: this.current!.icon, costumeFrontIcon: this.current!.costumes[this.costumeIdx]?.frontIcon ?? '' })
               .reuseId('AvatarCostume')
           }
           .width('100%')
@@ -1214,6 +1241,7 @@ export struct WikiAvatarPage {
             .curve(Motion.springSoft())
             .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
             .cachedCount(1)
+            .onAnimationStart((from: number, target: number): void => { this.preloadSwipe(revision, from, target); })
             .onChange((idx: number): void => { this.finishSwipe(revision, idx); })
             .width('100%')
             // 2:1 比例（对齐 Windows ConstrainedBox AspectRatio 2048:1024）：完整立绘铺满不裁切
@@ -1385,6 +1413,14 @@ export struct WikiAvatarPage {
         LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
         Text($r('app.string.ui_common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
       }.width('100%').padding(14)
+    } else if (this.skillLoadFailed) {
+      Row({ space: 12 }) {
+        Text($r('app.string.wiki_data_error')).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.loadSkills(true); })
+      }.width('100%').padding(14)
+        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
     } else if (this.skillItems.length > 0) {
       Column({ space: 12 }) {
         Scroll() {
@@ -1400,12 +1436,13 @@ export struct WikiAvatarPage {
               }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
                 .width(this.skillTabWidth()).padding({ left: 4, right: 4 })
                 .backgroundColor(this.selectedSkillId === skill.id ? $r('app.color.app_primary_bg') : Color.Transparent)
-                .accessibilityText(skill.name).onClick(() => { this.selectSkill(skill.id); })
+                .hoverEffect(HoverEffect.Highlight).accessibilityText(skill.name)
+                .accessibilitySelected(this.selectedSkillId === skill.id).onClick(() => { this.selectSkill(skill.id); })
             }, (skill: AvatarWikiSkill) => 'skill_' + this.selectedId + '_' + skill.id + '_' +
-              this.appliedLocaleVersion + '_' + Math.floor(this.skillStripWidth) + '_' + (this.selectedSkillId === skill.id))
+              this.appliedLocaleVersion + '_' + this.skillTabWidth() + '_' + (this.selectedSkillId === skill.id))
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto).width('100%')
-          .onAreaChange((_old: Area, area: Area): void => { this.skillStripWidth = Number(area.width); })
+          .onAreaChange((_old: Area, area: Area): void => { this.updateSkillWidth(Number(area.width)); })
         Flex({ wrap: FlexWrap.Wrap }) {
           Column({ space: 8 }) {
             Text(this.selectedSkill()?.name ?? '').fontSize(15).fontWeight(FontWeight.Medium)

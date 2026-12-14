@@ -23,6 +23,17 @@ import { PreferencesStore } from '../data/prefs/PreferencesStore';
 const TAG: string = 'GachaLogViewModel';
 const HISTORY_ITEM_LIMIT: number = 100000;
 
+/** 选中顺序用于导出，UID 索引用于可复用行。不在每次滚动时扫描全部已选档案。 */
+export class UigfUidSelection {
+  readonly uids: string[];
+  readonly checked: Record<string, boolean> = {};
+
+  constructor(uids: string[] = []) {
+    this.uids = uids;
+    for (const uid of uids) { this.checked[uid] = true; }
+  }
+}
+
 @Observed
 export class GachaLogViewModel {
   archives: GachaArchive[] = [];
@@ -32,8 +43,12 @@ export class GachaLogViewModel {
   gameAccountUid: string = '';
   isTransferring: boolean = false;
   importPreview: UigfImportPreview = new UigfImportPreview();
-  importUids: string[] = [];
-  exportUids: string[] = [];
+  importSelection: UigfUidSelection = new UigfUidSelection();
+  exportSelection: UigfUidSelection = new UigfUidSelection();
+  get importUids(): string[] { return this.importSelection.uids; }
+  set importUids(uids: string[]) { this.importSelection = new UigfUidSelection(uids); }
+  get exportUids(): string[] { return this.exportSelection.uids; }
+  set exportUids(uids: string[]) { this.exportSelection = new UigfUidSelection(uids); }
   exportVersion: string = 'v4.2';
   isPreparingImport: boolean = false;
   private importJob: UigfImportJob | undefined = undefined;
@@ -158,8 +173,9 @@ export class GachaLogViewModel {
     if (this.isTransferring || this.isRefreshing) { return; }
     const available: boolean = importing ? this.importPreview.uids.includes(uid)
       : this.archives.some((archive: GachaArchive): boolean => archive.uid === uid);
-    const current: string[] = importing ? this.importUids : this.exportUids;
-    if (!available || current.includes(uid) === checked) { return; }
+    const selection: UigfUidSelection = importing ? this.importSelection : this.exportSelection;
+    if (!available || (selection.checked[uid] === true) === checked) { return; }
+    const current: string[] = selection.uids;
     if (!importing && checked && this.singleExport()) {
       this.exportUids = [uid];
       return;

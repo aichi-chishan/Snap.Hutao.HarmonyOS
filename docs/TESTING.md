@@ -72,6 +72,7 @@ GitHub 上的 Linux 回归、仓库检查和无签名 HAP 构建通过。原生 
 | 活动倒计时 | [日历回归](../tests/calendar-ledger.cjs) 覆盖同一时刻的首页卡片、活动与公告共用时钟、离开和恢复、服务器午夜、同 ID 状态刷新以及[紊乱爆发期](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Takumi/GameRecord/ActCalendar/ActHardChallenge.cs)结束后恢复整期倒计时。设备复测时核对系统时区与项目时区不同、夜间跨日及卡片长文案 |
 | 周历和图鉴跳转 | 在首页及日历页选择非今天的日期，点击生日角色、天赋书或武器材料的使用者，核对图鉴目标。增删培养目标后复查周历高亮，切换语言后核对打开的材料详情 |
 | 挑战和图鉴 | 切换期次、层/间、阵容和统计，比较已记录战绩与公告数据。图鉴检查属性等级、突破前后、技能与掉落。快速拖动等级滑条并切换对象，验证最后一次选择生效。连续切换角色和服装，检查横版立绘缺失时的竖版回退 |
+| 图鉴头像和技能 | [路由与生命周期](../tests/wiki-route-ownership.cjs)覆盖预读不改变当前选择、旧滑动回调、技能失败后重试和暂时不可测的宽度。[参数表](../tests/avatar-skill-parameters.cjs)核对 15 种语言中角色、技能顺序和各级数值，单次失败后允许重读。真机还需复核服装名横向滚动 |
 | 图鉴搜索 | 用中文原名、当前语言名称和怪物头衔查找。对比点选候选和回车提交关键词，核对同名怪物、五项上限、移除筛选、切换语言和窄窗返回列表 |
 | 本地图片 | 用触屏长按、鼠标右键和键盘分别检查图鉴立绘、名片大图、缓存图标和祈愿横幅的[系统图片复制](https://developer.huawei.com/consumer/cn/doc/harmonyos-references-V14/ts-basic-components-image-V14)。核对横滑与单击、深色遮罩、缺图与网络直连图。使用布伦妮或缺失名片的测试数据检查文字和图标回退 |
 | 角色快照 | [快照回归](../tests/character-archives.cjs)覆盖 Windows 同 UID 独立副本、损坏记录隔离、当前缓存手动另存、迟到读取、变更后删除保护和事务失败。真机检查离线时进角色页打开快照，筛选并导出文本，切换到同角色不同等级的快照，核对武器和词条。从快照发起单项和组合养成，核对未知值补录、批量跳过条件、无网络请求与保存前预览。再退出快照并验证在线账号及角色归属不变 |

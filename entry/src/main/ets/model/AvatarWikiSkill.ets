@@ -55,7 +55,9 @@ export class AvatarWikiSkillCatalog {
       document.avatars === null || typeof document.avatars !== 'object' || Array.isArray(document.avatars)) {
       throw new Error('Invalid avatar skill catalog');
     }
-    for (const id of Object.keys(document.avatars)) {
+    const avatars: string[] = Object.keys(document.avatars);
+    if (avatars.length === 0) { throw new Error('Invalid avatar skill catalog'); }
+    for (const id of avatars) {
       const skills: AvatarWikiSkill[] = document.avatars[id];
       if (!/^[1-9][0-9]*$/.test(id) || !Array.isArray(skills) || skills.length === 0) {
         throw new Error('Invalid avatar skill list');

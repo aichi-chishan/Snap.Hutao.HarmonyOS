@@ -20,7 +20,13 @@ export class AvatarSkillParameterService {
       return AvatarSkillParameterService.catalog;
     }
     AvatarSkillParameterService.locale = locale;
-    const loading: Promise<Record<string, AvatarWikiSkill[]>> = AvatarSkillParameterService.readCatalog(locale);
+    const loading: Promise<Record<string, AvatarWikiSkill[]>> = AvatarSkillParameterService.readCatalog(locale)
+      .catch((error: Error): Record<string, AvatarWikiSkill[]> => {
+        // 旧语言的请求可能晚于当前语言失败，不能清除已经生效的新表。
+        if (AvatarSkillParameterService.catalog === loading) { AvatarSkillParameterService.catalog = undefined; }
+        Logger.warn('AvatarSkillParameters', `Unable to read ${locale}: ${error.message}`);
+        throw new Error('技能参数暂不可用');
+      });
     AvatarSkillParameterService.catalog = loading;
     return loading;
   }
@@ -33,12 +39,7 @@ export class AvatarSkillParameterService {
   }
 
   private static async readCatalog(locale: string): Promise<Record<string, AvatarWikiSkill[]>> {
-    try {
-      const text: string = await GameDataService.readMetadataFile(AvatarWikiSkillCatalog.fileName(locale));
-      return AvatarWikiSkillCatalog.parse(text, locale);
-    } catch (error) {
-      Logger.warn('AvatarSkillParameters', `Unable to read ${locale}: ${(error as Error).message}`);
-      return {};
-    }
+    const text: string = await GameDataService.readMetadataFile(AvatarWikiSkillCatalog.fileName(locale));
+    return AvatarWikiSkillCatalog.parse(text, locale);
   }
 }

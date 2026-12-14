@@ -26,7 +26,7 @@ function harness(kind) {
   const items=ids.map((id,index)=>({id,describeId:id,name:`item_${id}`,canonicalName:`item_${id}`,title:'',rankLevel:5-index,quality:5-index,
     nameCardPic:`card_${id}`,growCurves:[],promoteId:1,vision:index===0?'火':'水',weapon:1,begin:'2020-01-01',sort:10-index,
     weaponType:1,body:index+1,association:index+1,secondaryProperty:index===0?20:22}));
-  const state={params:{itemId:ids[1]},paramsReads:0,paramsError:false,items,itemsReads:0,materialsReads:0,itemsGates:[],materialGates:[],cancelled:0,selected:[],nameGates:[],attacks:[],skills:[],skillGates:[],scrolls:[],locale:'zh-Hans'};
+  const state={params:{itemId:ids[1]},paramsReads:0,paramsError:false,items,itemsReads:0,materialsReads:0,itemsGates:[],materialGates:[],cancelled:0,selected:[],nameGates:[],attacks:[],skills:[],skillGates:[],preloads:[],scrolls:[],locale:'zh-Hans'};
   const metadata={getAvatars:async()=>readItems(),getWeapons:async()=>readItems(),getMonsters:async()=>readItems(),getMaterials:async()=>{state.materialsReads++;return state.materialGates.length?state.materialGates.shift().promise:new Map();},
     getMonsterDrops:async()=>metadata.getMaterials(),
     getNameCardByPic:async()=>{const gate=deferred();state.nameGates.push(gate);return gate.promise;},
@@ -41,6 +41,9 @@ function harness(kind) {
     setTimeout:callback=>{timers.set(++serial,callback);return serial;},clearTimeout:id=>timers.delete(id)});
   const mocks={
     '../common/DesktopNavigation':navigation,
+    '../data/local/BundledIconCache':{BundledIconCache:{resolve:async(category,icon,owner)=>{
+      state.preloads.push({category,icon,owner});return '';
+    }}},
     '../model/WikiNameSearch':loadPure('entry/src/main/ets/model/WikiNameSearch.ets'),
     '../model/CharacterData':{CharacterDetail:class {}},
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
@@ -472,8 +475,44 @@ function harness(kind) {
       page.skillItems=Array.from({length:count},(_,index)=>({id:index+1}));page.skillStripWidth=650;
       const width=page.skillTabWidth();assert.ok(width>=64);assert.ok(count*width+(count-1)*4<=650);
     }
-    page.skillStripWidth=320;assert.equal(page.skillTabWidth(),64);
+    page.updateSkillWidth(320.48);assert.equal(page.skillTabWidth(),64);
+    for(const width of [NaN,0,-1,Infinity])page.updateSkillWidth(width);
+    assert.equal(page.skillStripWidth,320);
     assert.ok(page.skillItems.length*page.skillTabWidth()+(page.skillItems.length-1)*4>320);
+  });
+  await test('Avatar: an interrupted swipe can only warm its own offline icon and stale owners are released',async()=>{
+    const {page,state,source}=harness('Avatar');
+    state.items[0].icon='UI_AvatarIcon_Venti';
+    page.aboutToAppear();await flush();
+    const revision=page.splashRevision;
+    page.preloadSwipe(revision,1,0);assert.equal(state.preloads.length,1);
+    assert.equal(state.preloads[0].owner(),true);
+    assert.equal(state.preloads[0].category,'AvatarIcon');assert.equal(state.preloads[0].icon,state.items[0].icon);
+    assert.equal(page.curIdx,1,'preloading must not select the target');
+    page.reduceMotion=true;assert.equal(state.preloads[0].owner(),false);
+    page.preloadSwipe(revision,1,0);page.reduceMotion=false;
+    page.preloadSwipe(revision,0,1);page.preloadSwipe(revision,1,-1);page.preloadSwipe(revision,1,2);
+    assert.equal(state.preloads.length,1);
+    page.preloadSwipe(revision,1,0);assert.equal(state.preloads.length,2);
+    page.applyFilter();assert.equal(state.preloads[1].owner(),false);
+    page.preloadSwipe(revision,1,0);assert.equal(state.preloads.length,2);
+    page.preloadSwipe(page.splashRevision,1,0);assert.equal(state.preloads.length,3);
+    page.aboutToDisappear();assert.equal(state.preloads[2].owner(),false);
+    assert.match(source,/onAnimationStart\(.*this\.preloadSwipe/);
+    assert.doesNotMatch(source,/icon: token\.kind .*WikiMetaService\.avatarOf/);
+  });
+  await test('Avatar: a failed skill table offers a scoped retry without replacing unrelated character details',async()=>{
+    const {page,state}=harness('Avatar');page.aboutToAppear();await flush();
+    const owner=page.current;
+    const gate=deferred();state.skillGates.push(gate);const read=page.loadSkills();
+    gate.reject(Error('transient'));await read;
+    assert.equal(page.skillLoadFailed,true);assert.equal(page.skillsLoading,false);
+    assert.equal(page.current,owner);
+    state.skills=[{id:101,levels:[1,10],defaultLevel:10}];await page.loadSkills(true);
+    assert.equal(page.skillLoadFailed,false);assert.equal(page.selectedSkillId,101);
+    const stale=deferred();state.skillGates.push(stale);const previous=page.loadSkills();
+    await page.loadSkills();stale.reject(Error('late'));await previous;
+    assert.equal(page.selectedSkillId,101);assert.equal(page.skillLoadFailed,false);
   });
   await test('Avatar: late skill reads cannot overwrite another character or a detached page', async()=>{
     const {page,state}=harness('Avatar');page.aboutToAppear();await flush();

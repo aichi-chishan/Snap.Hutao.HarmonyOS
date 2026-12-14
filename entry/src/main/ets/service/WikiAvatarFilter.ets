@@ -18,12 +18,14 @@ export class WikiAvatarToken {
   readonly value: string;
   readonly label: string;
   readonly alias: string;
+  readonly icon: string;
 
-  constructor(kind: WikiAvatarTokenKind, value: string, label: string, alias: string = '') {
+  constructor(kind: WikiAvatarTokenKind, value: string, label: string, alias: string = '', icon: string = '') {
     this.kind = kind;
     this.value = value.trim();
     this.label = label;
     this.alias = alias;
+    this.icon = icon;
   }
 
   key(): string {
@@ -59,7 +61,7 @@ export class WikiAvatarFilter {
       if (ids.has(avatar.id) || avatar.id <= 0) { continue; }
       ids.add(avatar.id);
       result.push(new WikiAvatarToken(WikiAvatarTokenKind.Avatar, String(avatar.id), avatar.name,
-        avatar.canonicalName || avatar.name));
+        avatar.canonicalName || avatar.name, avatar.sideIcon || avatar.icon || ''));
     }
     return result;
   }

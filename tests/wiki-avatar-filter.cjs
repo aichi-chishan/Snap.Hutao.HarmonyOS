@@ -280,3 +280,14 @@ test('both Wiki generators reproduce their output from the files shipped with th
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('suggestion icons belong to the captured roster and do not follow a later global metadata cache',()=>{
+  const entries=roster('en');
+  const known=entries.find(a=>a.sideIcon&&a.icon);assert.ok(known);
+  const second={...known,id:99999998,sideIcon:'',icon:'UI_AvatarIcon_Fallback'};
+  const snapshot=Filter.catalog([known,second],'en');
+  const captured=known.sideIcon;known.sideIcon='new icon';
+  assert.equal(choice(snapshot,Kind.Avatar,String(known.id)).icon,captured);
+  assert.equal(choice(snapshot,Kind.Avatar,String(second.id)).icon,second.icon);
+  assert.ok(snapshot.filter(t=>t.kind!==Kind.Avatar).every(t=>t.icon===''));
+});

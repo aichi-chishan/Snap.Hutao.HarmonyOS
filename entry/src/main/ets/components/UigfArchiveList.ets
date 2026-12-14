@@ -49,11 +49,13 @@ export struct UigfArchiveRow {
 @Component
 export struct UigfArchiveList {
   @ObjectLink vm: GachaLogViewModel;
-  @Prop importing: boolean = true;
+  @Prop @Watch('applyMode') importing: boolean = true;
   selectUid: (uid: string, selected: boolean) => void = (): void => {};
   private readonly rows: SimpleDataSource<UigfArchivePreview> = new SimpleDataSource<UigfArchivePreview>([]);
 
-  aboutToAppear(): void {
+  aboutToAppear(): void { this.applyMode(); }
+
+  applyMode(): void {
     if (this.importing) {
       this.rows.notifyDataReload(this.vm.importPreview.archives);
     } else {
@@ -65,16 +67,14 @@ export struct UigfArchiveList {
     }
   }
 
-  private selected(uid: string): boolean {
-    return (this.importing ? this.vm.importUids : this.vm.exportUids).includes(uid);
-  }
-
   build() {
     List() {
       LazyForEach(this.rows, (archive: UigfArchivePreview) => {
         ListItem() {
           UigfArchiveRow({
-            archive: archive, importing: this.importing, checked: this.selected(archive.uid),
+            archive: archive, importing: this.importing,
+            checked: this.importing ? this.vm.importSelection.checked[archive.uid] === true :
+              this.vm.exportSelection.checked[archive.uid] === true,
             disabled: this.vm.isTransferring || this.vm.isRefreshing, selectUid: this.selectUid,
           })
         }

@@ -144,3 +144,23 @@ test('the current locale selects original labels, percent placement, decimal sep
   }
   assert.deepEqual(reads, ['en', 'fr', 'ja', 'tr', 'de'].map(locale => `avatar_skill_${locale}.json`));
 });
+
+test('a transient catalog failure is shared once but retry restores the language without restarting',async()=>{
+  let attempts=0;
+  const h=harness(async()=>{if(++attempts===1)throw Error('transient read');});
+  const outcomes=await Promise.allSettled([h.service.forAvatar(10000002),h.service.forAvatar(10000035)]);
+  assert.deepEqual(outcomes.map(r=>r.status),['rejected','rejected']);
+  assert.equal(attempts,1);
+  assert.equal((await h.service.forAvatar(10000002))[2].name,'神里流·霰步');
+  assert.ok((await h.service.forAvatar(10000035)).length>0);assert.equal(attempts,2);
+  assert.throws(()=>h.model.AvatarWikiSkillCatalog.parse('{"schema":1,"locale":"en","avatars":{}}','en'),/Invalid/);
+});
+
+test('a late failure for the previous language cannot evict a successful newer one',async()=>{
+  let release;const wait=new Promise(resolve=>{release=resolve;});
+  const h=harness(async name=>{if(name==='avatar_skill_en.json'){await wait;throw Error('stale');}});
+  h.setLocale('en');const stale=assert.rejects(h.service.forAvatar(10000002),/暂不可用/);
+  h.setLocale('ja');const active=await h.service.forAvatar(10000002);
+  release();await stale;assert.equal(await h.service.forAvatar(10000002),active);
+  assert.equal(h.reads.length,2);
+});
