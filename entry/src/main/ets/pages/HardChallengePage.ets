@@ -3,6 +3,7 @@
  * 幽境危战：档位切换（单挑/多人）、难度档 Segmented、各挑战卡（名称/用时/队内角色/最佳角色/怪物、挑战项）。
  * 数据源：hard_challenge 接口（need_detail=true）。
  */
+import { EmbeddedBack } from '../common/DesktopNavigation';
 import { router, LengthMetrics } from '@kit.ArkUI';
 import { HardChallengeViewModel } from '../viewmodel/HardChallengeViewModel';
 import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeDataEntry } from '../model/HardChallenge';
@@ -26,6 +27,8 @@ export struct HardChallengePage {
   @StorageProp('helpLocaleVersion') @Watch('loadIcons') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
@@ -57,11 +60,15 @@ export struct HardChallengePage {
   }
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(8, (): boolean => this.onBackPress());
     this.attached = true;
     this.loadData();
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.attached = false;
     clearTimeout(this.ownerTimer);
     this.iconSequence++;

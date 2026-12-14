@@ -92,7 +92,7 @@ function loadIndex(home, state) {
   };
   vm.runInNewContext(code, globals);
   return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, homeReloading: false,
-    activityClock: {cancel() {}}, offsetRequest: 0 });
+    activityClock: {cancel() {}}, embeddedBack: {clear() {}}, offsetRequest: 0 });
 }
 
 test('Home publishes local statistics while network is pending and requests only displayed remote domains', async () => {

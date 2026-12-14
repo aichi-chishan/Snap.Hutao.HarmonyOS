@@ -9,14 +9,16 @@ const shell = read('pages/Index');
 const notes = read('pages/DailyNotePage');
 const key = { KEYCODE_F: 2022, KEYCODE_R: 2034, KEYCODE_F5: 2094, KEYCODE_F6: 2095, KEYCODE_ESCAPE: 2070 };
 function method(source, name) {
-  const start = source.indexOf('  private ' + name + '(');
+  const start = ['  private ','  private static ','  '].map(prefix=>source.indexOf(prefix + name + '('))
+    .find(position=>position>=0)??-1;
   const end = source.indexOf('\n  }', start);
   assert.ok(start >= 0 && end > start, name);
   return source.slice(start, end + 4);
 }
 const source = read('common/DesktopNavigation') + '\nexport class Index {\n' +
   shell.match(/private static readonly WIDE_VP: number = \d+;/)[0] + '\n' +
-  ['updateShellWidth', 'onPaneKey', 'onHomeKey'].map(name => method(shell, name)).join('\n') +
+  ['phoneTabToIndex','indexToPhoneTab','compactPage','syncPhoneTabForCurrentPage','acceptPhoneTab','returnFromEmbeddedPage',
+    'onBackPress','updateShellWidth','onPaneKey','onHomeKey'].map(name => method(shell, name)).join('\n') +
   '\n}\nexport class DailyNotePage {\n' + notes.match(/private static readonly BAR_REFRESH: number = \d+;/)[0] +
   '\n' + method(notes, 'onNoteKey') + '\n}';
 const compiled = ts.transpileModule(source, { compilerOptions: {
@@ -26,7 +28,7 @@ assert.equal(compiled.diagnostics.length, 0);
 const result = {};
 vm.runInNewContext(compiled.outputText, { exports: result, KeyType: { Down: 0 },
   require: name => { assert.equal(name, '@kit.InputKit'); return { KeyCode: key }; } });
-const { DesktopNavigation: nav, Index, DailyNotePage } = result;
+const { DesktopNavigation: nav, EmbeddedBack, Index, DailyNotePage } = result;
 function event(keyCode, modifiers = [], extra = {}) {
   let stops = 0;
   return { type: 0, keyCode, metaKey: 0, getModifierKeyState: flags => flags.every(flag => modifiers.includes(flag)),
@@ -140,13 +142,13 @@ test('Ctrl+F reaches only the selected visible embedded catalog from either pane
     event(key.KEYCODE_F,['Ctrl'],{type:1}),event(key.KEYCODE_F,['Ctrl'],{metaKey:1})]){
     page.onPaneKey(e,true);assert.equal(e.stopped(),0);
   }
-  for(const [index,visible,wide]of [[1,true,true],[0,true,true],[9,false,true],[10,true,false]]){
+  for(const [index,visible,wide]of [[1,true,true],[0,true,true],[9,false,true],[10,false,false],[3,true,false]]){
     page.currentIndex=index;page.homeRouteVisible=visible;page.isWide=wide;
     const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,false);assert.equal(e.stopped(),0);
   }
   assert.deepEqual(Array.from(page.wikiFindRequests),[2,2,2]);
   for(const [index,name] of ['Avatar','Weapon','Monster'].entries()){
-    assert.ok(shell.includes('Wiki'+name+'Page({ embedMode: true, findRequest: this.wikiFindRequests['+index+'] })'));
+    assert.ok(shell.includes('Wiki'+name+'Page({ embedMode: true, embeddedBack: this.embeddedBack, findRequest: this.wikiFindRequests['+index+'] })'));
   }
 });
 test('Ctrl+F targets the current achievements pane and leaves other tabs and modified chords untouched',()=>{
@@ -176,6 +178,56 @@ test('Ctrl+F is scoped to the mounted backpack tab and never triggers another pa
   assert.equal(page.backpackFindRequest,2);assert.equal(page.achievementFindRequest,0);
   assert.deepEqual(page.wikiFindRequests,[0,0,0]);
   assert.ok(shell.includes('BackpackPage({ embedMode: true, findRequest: this.backpackFindRequest })'));
+});
+test('unmapped sidebar destinations retain one subtree across the 720 vp boundary, including the launch context',()=>{
+  for(const index of [2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]){
+    const page=Object.assign(new Index(),{shellWidth:960,isWide:true,currentIndex:index,phoneTab:1,
+      launchNoteUid:index===14?'fixture':'',homeRouteVisible:true,embeddedBack:new EmbeddedBack()});
+    for(const width of [719,0,320,719.9,720,1280,720,718,720]){
+      page.updateShellWidth(width);
+      assert.equal(page.isWide||page.compactPage(),true,index+' at '+width);
+      assert.equal(page.currentIndex,index);assert.equal(page.phoneTab,1);
+      assert.equal(page.launchNoteUid,index===14?'fixture':'');
+      page.acceptPhoneTab(0);assert.equal(page.currentIndex,index,'old tab change ignored');
+    }
+  }
+  assert.match(shell,/if \(this\.isWide \|\| this\.compactPage\(\)\) \{\s*this\.wideShell\(\)/);
+  assert.match(shell,/if \(this\.isWide\) \{ this\.sideNav\(\) \}[\s\S]*?this\.wideContent\(\)/);
+  assert.match(shell,/HdsTabs\(\{ controller: this\.controller, index: this\.phoneTab \}\)/);
+  assert.match(shell,/\.padding\(\{ bottom: this\.isWide \? 0 : this\.bottomAvoidVp \}\)/);
+});
+test('mapped tabs supply their initial index before mount and stale events never switch desktop content',()=>{
+  for(const [index,tab]of [[0,0],[1,1],[3,2]]){
+    const page=Object.assign(new Index(),{currentIndex:index,isWide:true,phoneTab:3,shellWidth:900,launchNoteUid:'stale'});
+    page.updateShellWidth(600);assert.equal(page.phoneTab,tab);assert.equal(page.compactPage(),false);
+    assert.equal(page.launchNoteUid,'');
+    page.acceptPhoneTab(3);assert.equal(page.currentIndex,index);
+    for(const invalid of [-1,4,0.2,NaN])page.acceptPhoneTab(invalid);
+    assert.equal(page.phoneTab,3);page.acceptPhoneTab(2);assert.equal(page.currentIndex,3);
+    page.updateShellWidth(900);page.acceptPhoneTab(1);assert.equal(page.currentIndex,3);
+  }
+});
+test('compact Back first closes a child detail and then goes home, with callback ownership across remounts',()=>{
+  const back=new EmbeddedBack();let old=0,fresh=0,other=0,home=0;
+  const page=Object.assign(new Index(),{currentIndex:9,isWide:false,phoneTab:2,homeRouteVisible:true,embeddedBack:back,
+    wikiFindRequests:[0,0,0],switchTo(index){assert.equal(index,0);home++;this.currentIndex=index;}});
+  const oldDetach=back.attach(9,()=>{old++;return true;});
+  back.attach(10,()=>{other++;return true;});
+  const release=back.attach(9,()=>++fresh===1);oldDetach();
+  const find=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(find,false);
+  assert.equal(find.stopped(),1);assert.deepEqual(Array.from(page.wikiFindRequests),[1,0,0]);
+  const pane=event(key.KEYCODE_F6);page.onPaneKey(pane,true);assert.equal(pane.stopped(),0);
+  assert.equal(page.onBackPress(),true);assert.equal(home,0);assert.equal(page.currentIndex,9);
+  assert.equal(page.onBackPress(),true);assert.equal(home,1);assert.equal(page.phoneTab,0);
+  assert.equal(page.onBackPress(),false);assert.equal(old+other,0);assert.equal(fresh,2);
+  release();assert.equal(back.consume(9),false);back.clear();assert.equal(back.consume(10),false);
+  for(const [name,index]of [['Character',4],['SpiralAbyss',6],['RoleCombat',7],['HardChallenge',8],
+    ['WikiAvatar',9],['WikiWeapon',10],['WikiMonster',11]]){
+    const pageSource=read('pages/'+name+'Page');
+    assert.ok(pageSource.includes('this.embeddedBack?.attach('+index+', (): boolean => this.onBackPress())'),name);
+    assert.ok(pageSource.includes('this.releaseEmbeddedBack = undefined;'));
+    assert.ok(shell.includes(name+'Page({ embedMode: true, embeddedBack: this.embeddedBack'));
+  }
 });
 test('the wide outer Stack handles focus left there after touch navigation',()=>{
   const body=shell.slice(shell.indexOf('  wideShell() {'),shell.indexOf('  shellBackdrop() {'));

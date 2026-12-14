@@ -69,3 +69,22 @@ export class SearchFocus {
     }, 0);
   }
 }
+
+/** Local to one Index instance. A late detach must never remove a newer page's handler. */
+export class EmbeddedBack {
+  private readonly handlers: Map<number, () => boolean> = new Map<number, () => boolean>();
+
+  attach(index: number, handler: () => boolean): () => void {
+    this.handlers.set(index, handler);
+    return (): void => {
+      if (this.handlers.get(index) === handler) { this.handlers.delete(index); }
+    };
+  }
+
+  consume(index: number): boolean {
+    const handler: (() => boolean) | undefined = this.handlers.get(index);
+    return handler !== undefined && handler();
+  }
+
+  clear(): void { this.handlers.clear(); }
+}

@@ -12,7 +12,7 @@ import { MiyoliveCode } from '../model/MiyoliveCode';
 import { MiyoliveService } from '../service/MiyoliveService';
 import { HdsTabs, HdsTabsController, hdsMaterial, SystemMaterialParams } from '@kit.UIDesignKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { DesktopNavigation } from '../common/DesktopNavigation';
+import { DesktopNavigation, EmbeddedBack } from '../common/DesktopNavigation';
 import { Motion } from '../common/Motion';
 import { UiSurface, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
 import { LoginStatusBar } from '../components/LoginStatusBar';
@@ -125,6 +125,7 @@ class DashCardSpec {
     /** 侧边栏折叠（仅图标），对齐 Windows CompactPaneLength=45 */
     @State sidebarFold: boolean = false;
     private shellWidth: number = 0;
+    private readonly embeddedBack: EmbeddedBack = new EmbeddedBack();
     /** 首页下拉刷新状态 */
     @State homeRefreshing: boolean = false;
     /** 主页数据在途加载标记（reloadHome 防抖） */
@@ -178,6 +179,7 @@ class DashCardSpec {
 
     aboutToDisappear(): void {
       this.activityOwner = false;
+      this.embeddedBack.clear();
       this.offsetRequest++;
       this.homeVm.onActivitiesChanged = (): void => {};
       this.activityClock.cancel();
@@ -190,7 +192,7 @@ class DashCardSpec {
 
     private syncActivityClock(): void {
       if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.showHomeCodes ||
-        (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0)) {
+        this.currentIndex !== 0 || (!this.isWide && this.phoneTab !== 0)) {
         this.activityClock.cancel();
         return;
       }
@@ -553,17 +555,39 @@ class DashCardSpec {
     return -1;
   }
 
-  /** 断点切换后把手机页签对齐到当前业务页面，避免宽→窄时停留在上一次的页签 */
+  /** A sidebar page without a phone tab stays mounted in its existing container as the window narrows. */
+  private compactPage(): boolean {
+    return !this.isWide && this.currentIndex >= 2 && this.currentIndex <= 18 &&
+      Index.indexToPhoneTab(this.currentIndex) < 0;
+  }
+
   private syncPhoneTabForCurrentPage(): void {
-    if (this.isWide) {
-      return;
-    }
+    if (this.isWide || this.compactPage()) { return; }
     this.launchNoteUid = '';
     const tab: number = Index.indexToPhoneTab(this.currentIndex);
-    if (tab >= 0 && tab !== this.phoneTab) {
-      this.phoneTab = tab;
-      this.controller.changeIndex(tab);
-    }
+    // The controller still belongs to the old tree. Pass the index to the next HdsTabs at construction.
+    if (tab >= 0) { this.phoneTab = tab; }
+  }
+
+  private acceptPhoneTab(index: number): void {
+    // An outgoing HdsTabs may deliver one final onChange after the desktop shell acquired ownership.
+    if (this.isWide || this.compactPage() || !Number.isInteger(index) || index < 0 || index > 3) { return; }
+    this.phoneTab = index;
+    if (index !== 0) { this.showHomeCodes = false; }
+    const mapped: number = Index.phoneTabToIndex(index);
+    if (mapped >= 0) { this.currentIndex = mapped; }
+  }
+
+  private returnFromEmbeddedPage(): void {
+    if (this.embeddedBack.consume(this.currentIndex)) { return; }
+    if (!this.isWide) { this.phoneTab = 0; }
+    this.switchTo(0);
+  }
+
+  onBackPress(): boolean {
+    if (!this.compactPage() || !this.homeRouteVisible) { return false; }
+    this.returnFromEmbeddedPage();
+    return true;
   }
 
   /** 内容切换（统一入口）：animateTo 驱动 geometryTransition 指示条与页面转场 */
@@ -614,7 +638,7 @@ class DashCardSpec {
   }
 
   private onPaneKey(event: KeyEvent, inContent: boolean): void {
-    if (!this.isWide) { return; }
+    if (!this.isWide && !this.compactPage()) { return; }
     if (inContent && this.currentIndex === 0) { this.onHomeKey(event); }
     if (this.homeRouteVisible && (this.currentIndex === 2 || this.currentIndex === 17) && DesktopNavigation.isFind(event)) {
       if (this.currentIndex === 2) { this.achievementFindRequest++; }
@@ -629,7 +653,7 @@ class DashCardSpec {
       event.stopPropagation();
       return;
     }
-    if (!DesktopNavigation.isPaneChange(event) || (this.currentIndex === 0 && this.showHomeCodes)) { return; }
+    if (!this.isWide || !DesktopNavigation.isPaneChange(event) || (this.currentIndex === 0 && this.showHomeCodes)) { return; }
     const target: string = inContent ? DesktopNavigation.id(this.currentIndex) : DesktopNavigation.CONTENT;
     try {
       this.getUIContext().getFocusController().requestFocus(target);
@@ -664,7 +688,7 @@ class DashCardSpec {
   }
 
   build() {
-    if (this.isWide) {
+    if (this.isWide || this.compactPage()) {
       this.wideShell()
     } else {
       this.phoneShell()
@@ -681,7 +705,7 @@ class DashCardSpec {
       // 全屏壁纸层（手机壳最底层，与宽屏壳同构；渐变 + 本地胡桃横幅 + 可选）
       WallpaperLayer({ bgType: this.bgType, folderPath: this.bgFolderPath })
 
-      HdsTabs({ controller: this.controller }) {
+      HdsTabs({ controller: this.controller, index: this.phoneTab }) {
         TabContent() {
           this.homeTab()
         }
@@ -705,18 +729,7 @@ class DashCardSpec {
       .barOverlap(true)
       .vertical(false)
       .barPosition(BarPosition.End)
-      .onChange((index: number) => {
-        // 手机页签索引独立记录；同时把 canonical 索引映射为对应业务页面，
-        // 保证切回宽屏时仍是同一个业务页面（此前两者共用一个数字导致跨断点错页）
-        this.phoneTab = index;
-        if (index !== 0) { this.showHomeCodes = false; }
-        // 「我的」是手机独有页签，无宽屏对应页：此时保留上一个业务页面，
-        // 避免把 canonical 索引置为无效值导致切回宽屏后落到错误页面。
-        const mapped: number = Index.phoneTabToIndex(index);
-        if (mapped >= 0) {
-          this.currentIndex = mapped;
-        }
-      })
+      .onChange((index: number): void => this.acceptPhoneTab(index))
       .barFloatingStyle({
         barBottomMargin: 20,
         gradientMask: { maskColor: $r('app.color.mask_scrim'), maskHeight: 96 },
@@ -753,13 +766,14 @@ class DashCardSpec {
 
         Row() {
           // 左侧导航（可折叠：图标-ONLY 或 图标+文字）
-          this.sideNav()
+          if (this.isWide) { this.sideNav() }
 
           // 右侧内容区（嵌入页面组件）
           Column() {
             this.wideContent()
           }
           .id(DesktopNavigation.CONTENT)
+          .padding({ bottom: this.isWide ? 0 : this.bottomAvoidVp })
           .focusable(true)
           .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, true))
           .layoutWeight(1)
@@ -771,7 +785,7 @@ class DashCardSpec {
       }
       .width('100%')
       .height('100%')
-      // 沉浸式窗口的状态栏由内容层避让，壁纸保持全屏；标题栏自身仍为 40vp。
+      // 沉浸式窗口的状态栏由内容层避让，壁纸保持全屏；桌面标题栏高 40vp，窄屏保留页高 44vp。
       .padding({ top: this.topAvoidVp })
 
       // 底部指示点：内容区背景半透明达标的视觉 (宽屏无底部tab，保留)
@@ -789,14 +803,16 @@ class DashCardSpec {
     Column() {
       Column()
         .width('100%')
-        .height(this.topAvoidVp + 40)
+        .height(this.topAvoidVp + (this.isWide ? 40 : 44))
         .attributeModifier(this.panelMaterial())
       Row() {
-        Column()
-          .width(this.navPaneWidth())
-          .height('100%')
-          .attributeModifier(this.panelMaterial())
-          .border({ width: { right: 0.5 }, color: $r('app.color.nav_border') })
+        if (this.isWide) {
+          Column()
+            .width(this.navPaneWidth())
+            .height('100%')
+            .attributeModifier(this.panelMaterial())
+            .border({ width: { right: 0.5 }, color: $r('app.color.nav_border') })
+        }
         Blank().layoutWeight(1)
       }
       .width('100%')
@@ -819,8 +835,8 @@ class DashCardSpec {
           .fontColor($r('app.color.text_primary'))
       }
       .padding(0)
-      .width(36)
-      .height(36)
+      .width(this.isWide ? 36 : 44)
+      .height(this.isWide ? 36 : 44)
       .borderRadius(8)
       .hoverEffect(HoverEffect.Highlight)
       .accessibilityText($r('app.string.ui_plugin_setting_back_button'))
@@ -832,8 +848,7 @@ class DashCardSpec {
           // 有 router 深层页面：先返回
           router.back();
         } else {
-          // 内嵌页面（侧边栏切换）：回主页
-          this.switchTo(0);
+          this.returnFromEmbeddedPage();
         }
       })
 
@@ -846,6 +861,7 @@ class DashCardSpec {
       .height(36)
       .borderRadius(8)
       .hoverEffect(HoverEffect.Highlight)
+      .visibility(this.isWide ? Visibility.Visible : Visibility.None)
       .accessibilityText(this.sidebarFold ? $r('app.string.ui_navigation_expand') : $r('app.string.ui_navigation_collapse'))
       .accessibilityLevel('yes')
       .onClick(() => {
@@ -868,14 +884,14 @@ class DashCardSpec {
     }
     .width('100%')
     // 材质由同级 shellBackdrop 提供，避免顶栏与侧栏交界处重复叠加。
-    .height(40)
+    .height(this.isWide ? 40 : 44)
     .padding({ left: 6, right: 0 })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(Color.Transparent)
 
     .onTouch((event: TouchEvent) => {
       // 拖拽移动窗口：接管被隐藏系统标题栏的拖拽（点击按钮不受影响）
-      if (event.type === TouchType.Move) {
+      if (this.isWide && event.type === TouchType.Move) {
         this.startWindowMoving();
       } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
         this.windowDragging = false;
@@ -1019,7 +1035,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 4) {
         PageContainer() {
-          CharacterPage({ embedMode: true })
+          CharacterPage({ embedMode: true, embeddedBack: this.embeddedBack })
           }
       } else if (this.currentIndex === 5) {
         PageContainer() {
@@ -1027,27 +1043,27 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 6) {
         PageContainer() {
-          SpiralAbyssPage({ embedMode: true })
+          SpiralAbyssPage({ embedMode: true, embeddedBack: this.embeddedBack })
           }
       } else if (this.currentIndex === 7) {
         PageContainer() {
-          RoleCombatPage({ embedMode: true })
+          RoleCombatPage({ embedMode: true, embeddedBack: this.embeddedBack })
           }
       } else if (this.currentIndex === 8) {
         PageContainer() {
-          HardChallengePage({ embedMode: true })
+          HardChallengePage({ embedMode: true, embeddedBack: this.embeddedBack })
           }
       } else if (this.currentIndex === 9) {
         PageContainer() {
-          WikiAvatarPage({ embedMode: true, findRequest: this.wikiFindRequests[0] })
+          WikiAvatarPage({ embedMode: true, embeddedBack: this.embeddedBack, findRequest: this.wikiFindRequests[0] })
           }
       } else if (this.currentIndex === 10) {
         PageContainer() {
-          WikiWeaponPage({ embedMode: true, findRequest: this.wikiFindRequests[1] })
+          WikiWeaponPage({ embedMode: true, embeddedBack: this.embeddedBack, findRequest: this.wikiFindRequests[1] })
           }
       } else if (this.currentIndex === 11) {
         PageContainer() {
-          WikiMonsterPage({ embedMode: true, findRequest: this.wikiFindRequests[2] })
+          WikiMonsterPage({ embedMode: true, embeddedBack: this.embeddedBack, findRequest: this.wikiFindRequests[2] })
           }
       } else if (this.currentIndex === 12) {
         PageContainer() {

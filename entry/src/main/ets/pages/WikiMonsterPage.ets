@@ -9,7 +9,7 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from 
  */
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { WikiMetaService, WikiMonsterMeta, MetaMaterial } from '../service/WikiMetaService';
-import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -26,6 +26,8 @@ export struct WikiMonsterPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
   private composing: boolean = false;
@@ -69,12 +71,16 @@ export struct WikiMonsterPage {
   private static readonly RESIST_ORDER: number[] = [0, 1, 2, 3, 6, 4, 5, 7];
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(11, (): boolean => this.onBackPress());
     this.active = true;
     this.gridMode = PreferencesStore.getBool('wiki.monster.grid', false);
     this.load();
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.findFocus.cancel();
     this.composing = false;
     this.active = false;

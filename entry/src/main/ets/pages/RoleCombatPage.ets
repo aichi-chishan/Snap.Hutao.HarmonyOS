@@ -3,6 +3,7 @@
  * 幻想真境剧诗/幽境危战：档期切换、奖章/金币/难度统计、每回合出战角色 + 敌方 + 卡牌/祝福、候补角色、战斗统计。
  * 数据源：role_combat 接口（need_detail=true）。
  */
+import { EmbeddedBack } from '../common/DesktopNavigation';
 import { router } from '@kit.ArkUI';
 import { RoleCombatViewModel } from '../viewmodel/RoleCombatViewModel';
 import { RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar, RoleCombatBuff, RoleCombatEnemy, RoleCombatAvatarStat } from '../model/RoleCombat';
@@ -27,6 +28,8 @@ export struct RoleCombatPage {
   @StorageProp('helpLocaleVersion') @Watch('loadIcons') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
@@ -57,11 +60,15 @@ export struct RoleCombatPage {
   }
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(7, (): boolean => this.onBackPress());
     this.attached = true;
     this.loadData();
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.attached = false;
     clearTimeout(this.ownerTimer);
     this.iconSequence++;

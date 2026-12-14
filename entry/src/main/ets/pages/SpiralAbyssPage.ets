@@ -2,6 +2,7 @@
  * SpiralAbyssPage.ets（@Entry）
  * 深境螺旋：总览（总星数/最深楼层/战斗场次）+ 层列表（每层星级、每半场出战角色）。
  */
+import { EmbeddedBack } from '../common/DesktopNavigation';
 import { router } from '@kit.ArkUI';
 import { SpiralAbyssViewModel } from '../viewmodel/SpiralAbyssViewModel';
 import { ChallengePeriod } from '../model/ChallengePeriod';
@@ -23,6 +24,8 @@ export struct SpiralAbyssPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
@@ -47,11 +50,15 @@ export struct SpiralAbyssPage {
   }
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(6, (): boolean => this.onBackPress());
     this.attached = true;
     this.vm.initialize(this.currentUid);
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.attached = false;
     clearTimeout(this.ownerTimer);
     this.vm.invalidate();

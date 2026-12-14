@@ -3,6 +3,7 @@
  * 我的角色：角色列表 + 选中角色详情（武器/圣遗物/面板属性）。
  * 宽屏：左列表 + 右详情；窄屏：列表 + 详情顺序展示。
  */
+import { EmbeddedBack } from '../common/DesktopNavigation';
 import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -49,6 +50,8 @@ export struct CharacterPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
@@ -91,6 +94,8 @@ export struct CharacterPage {
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.attached = false;
     this.showArchives = false;
     this.vm.dispose();
@@ -100,6 +105,8 @@ export struct CharacterPage {
   }
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(4, (): boolean => this.onBackPress());
     this.attached = true;
     this.vm.activate((): void => { this.onCharacterUpdated(); });
     this.showGrid = PreferencesStore.getNumber(VIEW_MODE_KEY, 0) === 1;

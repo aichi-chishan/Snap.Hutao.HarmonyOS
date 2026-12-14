@@ -14,7 +14,7 @@ import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { WikiMetaService, WikiWeaponMeta, MetaMaterial } from '../service/WikiMetaService';
 import { BaseValueService, WeaponBaseValues } from '../service/BaseValueService';
-import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -83,6 +83,8 @@ export struct WikiWeaponPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('isDarkMode') isDarkMode: boolean = false;
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
   private composing: boolean = false;
@@ -132,6 +134,8 @@ export struct WikiWeaponPage {
   @State showPlanSheet: boolean = false;
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.findFocus.cancel();
     this.composing = false;
     this.active = false;
@@ -141,6 +145,8 @@ export struct WikiWeaponPage {
   }
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(10, (): boolean => this.onBackPress());
     this.active = true;
     this.readRouteItem();
     this.gridMode = PreferencesStore.getBool('wiki.weapon.grid', false);

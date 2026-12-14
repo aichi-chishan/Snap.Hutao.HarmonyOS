@@ -19,7 +19,7 @@ import { CultivationRepo, CultivateProject } from '../data/repo/CultivationRepo'
 import { fileUri } from '@kit.CoreFileKit';
 import { BundledIconCache } from '../data/local/BundledIconCache';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
-import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopNavigation';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
@@ -182,6 +182,8 @@ export struct WikiAvatarPage {
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
   private composing: boolean = false;
@@ -266,6 +268,8 @@ export struct WikiAvatarPage {
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.findFocus.cancel();
     this.composing = false;
     this.active = false;
@@ -276,6 +280,8 @@ export struct WikiAvatarPage {
   }
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(9, (): boolean => this.onBackPress());
     this.active = true;
     this.readRouteItem();
     this.gridMode = PreferencesStore.getBool('wiki.avatar.grid', false);

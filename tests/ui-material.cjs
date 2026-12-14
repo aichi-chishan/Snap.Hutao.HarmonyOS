@@ -181,7 +181,7 @@ test('shell uses one continuous backdrop and wallpaper stays sharp like the Wind
   assert.ok(shell.indexOf('this.shellBackdrop()') < shell.indexOf('this.topBar()'));
   assert.match(shell, /\.padding\(\{ top: this\.topAvoidVp \}\)/, 'keep the verified status-bar inset on the foreground');
   assert.equal((backdrop.match(/\.attributeModifier\(this\.panelMaterial\(\)\)/g) || []).length, 2);
-  assert.match(backdrop, /\.height\(this\.topAvoidVp \+ 40\)/);
+  assert.match(backdrop, /\.height\(this\.topAvoidVp \+ \(this\.isWide \? 40 : 44\)\)/);
   assert.match(backdrop, /\.layoutWeight\(1\)/, 'the sidebar backdrop occupies only the height below the top strip');
   assert.match(backdrop, /HitTestMode\.BLOCK_DESCENDANTS/, 'decorative materials cannot consume control touches');
   assert.doesNotMatch(sideNav, /\.attributeModifier\(this\.panelMaterial\(\)\)|\.backgroundBlurStyle\(/);
