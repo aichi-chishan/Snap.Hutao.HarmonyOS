@@ -165,6 +165,12 @@ export class DownloadDirectory {
     }, current);
   }
 
+  async exportFolderUri(): Promise<string> {
+    if (!this.shared) { return ''; }
+    const path: string = await this.folder(DownloadArea.EXPORT, '', true);
+    return fileUri.getUriFromPath(path);
+  }
+
   /** Explicit user export only, never a backup scheduled on startup or during sync. */
   async exportDocument(name: string, document: JsonDocument, current: () => boolean): Promise<void> {
     if (!/^(UIAF|UIIF|UIGF)_[0-9]{10,16}\.json$/.test(name)) { throw new Error('Unsupported exchange'); }

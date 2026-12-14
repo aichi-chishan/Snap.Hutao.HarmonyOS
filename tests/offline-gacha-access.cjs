@@ -138,10 +138,10 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     LazyProjection,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
     Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({buildHistory:async()=>state.nextHistory ? state.nextHistory.promise : []})},
     picker:{DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
-      async select(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
+      async select(options){state.folderHint=options.defaultFilePathUri;state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
       async save(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/export.json'];}
     }},
-    ExchangeDestination:{save:async(format,document,current)=>{assert.equal(format,'UIGF');assert.ok(current());return false;}},
+    ExchangeDestination:{enabled:()=>state.chooseFolder===true,initialFolder:async()=>state.folderGate.promise,save:async(format,document,current)=>{assert.equal(format,'UIGF');assert.ok(current());return false;}},
     JsonDocument:require('./helpers/json-document.cjs')({
       OpenMode:{READ_WRITE:2}, async open(){state.opens++;return {fd:1};},
       async stat(){return {size:state.exportBytes};},async truncate(){state.exportBytes=0;},async fsync(){},
@@ -323,6 +323,19 @@ function strictModelTypes() {
     await target.uigfImport();assert.equal(state.created.length,0);assert.equal(state.parseCalls,1);assert.equal(target.showImportPreview,true);await target.confirmUigfImport();assert.equal(state.parseCalls,1,'confirmation does not parse the original file again');assert.equal(model.currentUid,C);assert.equal(model.gameAccountUid,'');assert.deepEqual(state.created,[C]);assert.equal(state.rows[0].gachaId,'1844674407370955161');assert.equal(model.isTransferring,false);
     target.prepareUigfExport();await target.uigfExport();assert.equal(state.writes.length,1);const exported=JSON.parse(state.writes[0]);assert.equal(String(exported.hk4e[0].uid),C);assert.equal(exported.hk4e[0].list[0].id,'1844674407370955161');assert.equal(state.opens,state.closes);assert.equal(state.writeLengths[0],Buffer.byteLength(state.writes[0]));assert.ok(state.writeLengths[0]>state.writes[0].length,'UTF-8 bytes, not string length, are checked');
     await target.refreshAccount();assert.equal(state.refreshCalls.length,0);
+  });
+  await test('an opt-in import offers the export folder but never opens a picker for a departed page',async()=>{
+    for (const detach of [true,false]){
+      const {state,model,page}=harness();const {target}=page();
+      state.chooseFolder=true;state.folderGate=deferred();state.nextPicker=deferred();
+      state.nextPicker.resolve([]);const request=target.uigfImport();await flush();
+      assert.equal(state.pickerCalls,0);
+      if(detach)target.aboutToDisappear();
+      state.folderGate.resolve('file://docs/Download/app/Exports');await request;
+      assert.equal(state.pickerCalls,detach?0:1);
+      if(!detach)assert.equal(state.folderHint,'file://docs/Download/app/Exports');
+      assert.equal(model.isTransferring,false);assert.equal(state.opens,0);
+    }
   });
   await test('file-picker cancellation/unmount and duplicate commands cannot start unintended reads or imports',async()=>{
     const {state,model,page}=harness();const {target,toasts}=page();const gate=deferred();state.nextPicker=gate;state.text=uigfFile(C);

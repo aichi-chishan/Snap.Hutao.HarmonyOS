@@ -236,15 +236,16 @@ test('partial pack cancellation, resume, verification and cache cleanup respect 
 test('exchange opt-in is device local and never redirects a full backup', async t => {
   const h=await harness(t);
   const dest=h.ExchangeDestination,doc=await h.JsonDocument.prepare('{"list":[]}',512);
-  assert.equal(dest.enabled(),false);
+  assert.equal(dest.enabled(),false);assert.equal(await dest.initialFolder(),'');
   assert.equal(await dest.save('UIGF',doc,()=>true),false);
   assert.equal(h.state.saves,0);
   assert.equal(dest.select(true),true);
+  assert.equal(await dest.initialFolder(),'file://'+path.join(h.base,h.Area.EXPORT));
   await assert.rejects(dest.save('backup',doc,()=>true));
   assert.equal(await dest.save('UIAF',doc,()=>false),false);
   for (const kind of ['UIGF','UIAF','UIIF']) assert.equal(await dest.save(kind,doc,()=>true),true);
   assert.deepEqual((await fsp.readdir(path.join(h.base,h.Area.EXPORT))).map(file=>file.slice(0,4)).sort(),['UIAF','UIGF','UIIF']);
-  assert.equal(dest.select(false),true);
+  assert.equal(dest.select(false),true);assert.equal(await dest.initialFolder(),'');
   assert.equal(await dest.save('UIIF',doc,()=>true),false);
   const settings = fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
   assert.doesNotMatch(settings.slice(settings.indexOf('  async exportBackup()'),settings.indexOf('  private async confirmRestoreBackup')),

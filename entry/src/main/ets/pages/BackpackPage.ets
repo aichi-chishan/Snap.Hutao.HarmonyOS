@@ -437,6 +437,11 @@ export struct BackpackPage {
       if (context === undefined) { throw new Error('页面尚未就绪'); }
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+      if (ExchangeDestination.enabled()) {
+        const folder: string = await ExchangeDestination.initialFolder();
+        if (!(this.current(epoch) && this.vm.currentId === archive.id)) { return; }
+        if (folder) { options.defaultFilePathUri = folder; }
+      }
       options.maxSelectNumber = 1; options.fileSuffixFilters = ['UIIF JSON|.json'];
       const paths: string[] = await documentPicker.select(options);
       if (paths.length === 0 || !this.current(epoch)) { return; }

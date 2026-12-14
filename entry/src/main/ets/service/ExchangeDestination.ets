@@ -1,3 +1,4 @@
+import { DownloadWorkspace } from '../data/local/DownloadWorkspace';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { DownloadLibraryService } from './DownloadLibraryService';
@@ -15,6 +16,16 @@ export class ExchangeDestination {
     try { PreferencesStore.setBool(ExchangeDestination.KEY, enabled); }
     catch (_) { return false; }
     return ExchangeDestination.enabled() === enabled;
+  }
+
+  /** A picker hint only. Do not choose a file or grant access to its contents. */
+  static async initialFolder(): Promise<string> {
+    if (!ExchangeDestination.enabled()) { return ''; }
+    try {
+      const directory = await DownloadWorkspace.open();
+      const uri: string = await directory.exportFolderUri();
+      return ExchangeDestination.enabled() ? uri : '';
+    } catch (_) { return ''; }
   }
 
   static async save(format: string, document: JsonDocument, current: () => boolean): Promise<boolean> {

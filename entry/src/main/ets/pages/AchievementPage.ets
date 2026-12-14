@@ -414,6 +414,11 @@ export struct AchievementPage {
       const expected: AchievementArchive = this.archiveSnapshot(archiveId);
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+      if (ExchangeDestination.enabled()) {
+        const folder: string = await ExchangeDestination.initialFolder();
+        if (!(this.ownsArchive(epoch, archiveId))) { return; }
+        if (folder) { opts.defaultFilePathUri = folder; }
+      }
       opts.maxSelectNumber = 1;
       opts.fileSuffixFilters = ['.json'];
       const uris: string[] = await docPicker.select(opts);

@@ -92,7 +92,7 @@ function harness(){
     if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}}};
     if(id.endsWith('/UiSurface'))return {UiSurface:{dialogMaterial:()=>undefined}};
     if(id==='@kit.CoreFileKit')return {fileIo,picker};
-    if(id.endsWith('/ExchangeDestination'))return {ExchangeDestination:{save:async(format,doc,current)=>{assert.equal(format,'UIAF');assert.ok(current());return false;}}};
+    if(id.endsWith('/ExchangeDestination'))return {ExchangeDestination:{enabled:()=>false,save:async(format,doc,current)=>{assert.equal(format,'UIAF');assert.ok(current());return false;}}};
     if(id.endsWith('/JsonDocument'))return {JsonDocument:require('./helpers/json-document.cjs')(fileIo,state.allocations)};
     if(id==='@kit.BasicServicesKit')return {pasteboard:{getSystemPasteboard:()=>({getData:async()=>{state.clipboardReads++;if(state.clipboardGate)await state.clipboardGate.promise;return {getPrimaryText:()=>state.clipboard};}})}};
     throw Error('Unexpected runtime dependency '+id);
