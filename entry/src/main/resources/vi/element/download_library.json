@@ -21,6 +21,10 @@
       "value": "Danh sách dùng ảnh xem trước ngoại tuyến. Ảnh lớn được tải và kiểm tra khi mở. Xóa bộ nhớ đệm vẫn giữ ảnh gốc ngoại tuyến và tệp xuất."
     },
     {
+      "name": "library_optional",
+      "value": "Gói đầy đủ có %d tệp. Tải thủ công trong Cài đặt > Bộ nhớ."
+    },
+    {
       "name": "library_partial",
       "value": "Một số tệp bị lỗi. Kiểm tra mạng hoặc thư mục rồi thử lại."
     },
@@ -37,6 +41,10 @@
       "value": "Không mở được thư mục. Đang dùng bộ nhớ riêng."
     },
     {
+      "name": "library_resume",
+      "value": "Tiếp tục tải ảnh gốc"
+    },
+    {
       "name": "library_saved",
       "value": "Đã lưu vào «导出» trong thư mục tải xuống"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Thư mục tải xuống"
+    },
+    {
+      "name": "library_verify",
+      "value": "Kiểm tra ảnh gốc"
     }
   ]
 }

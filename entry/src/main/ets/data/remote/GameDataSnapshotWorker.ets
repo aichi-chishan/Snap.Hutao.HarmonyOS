@@ -29,6 +29,7 @@ export function prepareGameDataSnapshot(filesDir: string, mode: string, id: stri
     const hash: string = io.sha256(bytes); GameDataManifestPolicy.validateBytes(item, bytes, hash);
     if (hash !== expectedHash) { throw new Error('文件摘要与校验任务不一致'); }
     if (languageFile) { GameDataManifestPolicy.validateLanguageText(item.path, io.decode(bytes)); }
+    else if (item.path === 'metadata/avatar_meta.json') { GameDataManifestPolicy.validateAvatarCoverage(io.decode(bytes)); }
     else if (item.type === ItemType.Text) { GameDataManifestPolicy.parseJson(io.decode(bytes)); }
     result = languageRead ? bytes.buffer as ArrayBuffer : ['file', io.root, id, itemText, String(bytes.length), hash];
   } else { result = store.prepare(mode, id); }

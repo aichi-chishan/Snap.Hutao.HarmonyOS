@@ -21,6 +21,10 @@
       "value": "Le anteprime sono offline. Le immagini grandi sono scaricate e verificate su richiesta. Svuotare la cache conserva gli originali offline e le esportazioni."
     },
     {
+      "name": "library_optional",
+      "value": "Il pacchetto ha %d file. Scaricalo in Impostazioni > Spazio di archiviazione."
+    },
+    {
       "name": "library_partial",
       "value": "Alcuni file non sono pronti. Verifica rete e cartella e riprova."
     },
@@ -37,6 +41,10 @@
       "value": "Download non disponibili. Uso dello spazio privato."
     },
     {
+      "name": "library_resume",
+      "value": "Riprendi download"
+    },
+    {
       "name": "library_saved",
       "value": "Salvato in «导出» nei download"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Cartella dei download"
+    },
+    {
+      "name": "library_verify",
+      "value": "Verifica originali"
     }
   ]
 }

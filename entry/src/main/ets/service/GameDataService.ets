@@ -176,12 +176,12 @@ export class GameDataService {
   }
 
   /** 从 GitHub 触发一次全量更新（进度回调给 UI） */
-  async updateAll(onProgress?: (done: number, total: number, current: string) => void): Promise<string> {
+  async updateAll(onProgress?: (done: number, total: number, current: string) => void, automatic: boolean = false): Promise<string> {
     const manifest = await GameDataUpdater.update((p: UpdateProgress) => {
       if (onProgress !== undefined) {
         onProgress(p.done, p.total, p.current);
       }
-    });
+    }, automatic);
     GameDataService.markChecked();
     return manifest.channelVersion;
   }
@@ -213,7 +213,7 @@ export class GameDataService {
     const status: GameDataUpdateStatus = GameDataService.updateStatus();
     if (status.id !== 0 || !status.settled || this.pendingState() !== 'none') { return false; }
     try {
-      await this.updateAll();
+      await this.updateAll(undefined, true);
       return this.pendingState() === 'remote';
     } catch (e) {
       Logger.warn(TAG, 'game data auto update fail');

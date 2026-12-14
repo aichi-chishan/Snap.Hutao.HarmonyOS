@@ -21,6 +21,10 @@
       "value": "Listen nutzen Offline-Vorschauen. Große Bilder werden bei Bedarf geladen und geprüft. Offline-Originale und Exporte bleiben beim Leeren des Caches erhalten."
     },
     {
+      "name": "library_optional",
+      "value": "Das Paket enthält %d Dateien. Manueller Download unter Einstellungen > Speicher."
+    },
+    {
       "name": "library_partial",
       "value": "Einige Dateien fehlen. Netzwerk und Ordner prüfen und erneut versuchen."
     },
@@ -37,6 +41,10 @@
       "value": "Downloadordner nicht verfügbar. App-Speicher wird verwendet."
     },
     {
+      "name": "library_resume",
+      "value": "Download fortsetzen"
+    },
+    {
       "name": "library_saved",
       "value": "Unter „导出“ in Downloads gespeichert"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Downloadordner"
+    },
+    {
+      "name": "library_verify",
+      "value": "Originale prüfen"
     }
   ]
 }

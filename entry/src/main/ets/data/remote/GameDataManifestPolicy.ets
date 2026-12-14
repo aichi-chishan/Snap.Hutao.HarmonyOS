@@ -1,5 +1,6 @@
 import { GameTextCatalog } from '../../model/GameTextCatalog';
 import { AvatarWikiSkillCatalog } from '../../model/AvatarWikiSkill';
+import { AvatarSkillCatalog } from '../../model/AvatarSkillReference';
 import { LocalePolicy } from '../../model/LocalePolicy';
 
 /** Trusted immutable Git tree + bounded cohort contract. Local receipts are not publisher signatures. */
@@ -181,6 +182,29 @@ export class GameDataManifestPolicy {
     if (bytes > GameDataManifestPolicy.MAX_SNAPSHOT_BYTES || GameDataManifestPolicy.METADATA.some(
       (name: string): boolean => !paths.has(`metadata/${name}`.toLowerCase()))) { throw new Error('清单缺少完整元数据或容量超限'); }
     return result;
+  }
+
+  /** Refresh the compact core automatically. Image packs and large/unknown extra languages require an explicit tap. */
+  static needsManualDownload(manifest: GameDataManifest): boolean {
+    let bytes: number = 0;
+    for (const item of manifest.items) {
+      if (item.type !== ItemType.Text || (item.size === 0 && GameDataManifestPolicy.isLanguagePath(item.path))) { return true; }
+      bytes += item.size;
+    }
+    return bytes > 16 * 1024 * 1024;
+  }
+
+  /** Only check incoming files. Existing snapshots remain readable and available for explicit rollback. */
+  static validateAvatarCoverage(text: string): void {
+    const map: Map<string, string> = new Map<string, string>();
+    map.set('metadata/avatar_meta.json', text);
+    const ids: Set<number> = GameDataManifestPolicy.ids(GameDataManifestPolicy.rows(map, 'avatar_meta.json'), 'id');
+    if (!ids.has(10000005) || !ids.has(10000007)) {
+      throw new Error('资源包缺少随包旅行者数据，请使用较新的数据源');
+    }
+    for (const profile of AvatarSkillCatalog.profiles) {
+      if (!ids.has(profile.avatarId)) { throw new Error('资源包缺少已支持的角色，请使用较新的数据源'); }
+    }
   }
 
   static validateBytes(item: GameDataItem, bytes: Uint8Array, digest: string): void {

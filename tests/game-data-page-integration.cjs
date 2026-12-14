@@ -86,6 +86,8 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
     const notice=new exports.HomeGameDataNotice();
     notice.aboutToAppear();
     assert.equal(notice.message,'');
+    emit({state:'available',id:1,total:3771,settled:true});
+    assert.equal(notice.optionalFiles,3771);assert.equal(notice.canRetry,false);
     emit({state:'failed',settled:false,id:1,error:'private path'});
     await notice.retry();assert.equal(retries,0);
     emit({settled:true});assert.equal(notice.canRetry,true);
@@ -198,6 +200,12 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
   await test('cancel dialog after detach never issues cancellation', async () => {
     const h = harness(), running = h.page.updateGameData(), stop = h.page.cancelGameData(); h.page.aboutToDisappear();
     h.dialog.resolve({ index: 1 }); await stop; assert.deepEqual(h.state.cancellations, []); h.finish(); await running; assert.deepEqual(h.writes, []);
+  });
+  await test('deferred pack updates stay optional until the user chooses a normal update',async()=>{
+    const h=harness();h.emit({state:'available',settled:true,total:3771,id:1});
+    assert.equal(h.page.manualDataFiles,3771);assert.equal(h.page.dataBusy,false);assert.equal(h.state.updates,0);
+    const pending=h.page.updateGameData();assert.equal(h.page.manualDataFiles,0);assert.equal(h.state.updates,1);
+    h.finish();await pending;assert.equal(h.page.manualDataFiles,0);
   });
   await test('bootstrap ordering and UI phase/cancel affordances remain connected', () => {
     const bootstrap = fs.readFileSync('entry/src/main/ets/entryability/EntryAbility.ets', 'utf8');

@@ -21,6 +21,10 @@
       "value": "Las listas usan vistas previas sin conexión. Los originales se descargan y verifican al abrirlos. Vaciar la caché conserva los originales sin conexión y las exportaciones."
     },
     {
+      "name": "library_optional",
+      "value": "El paquete tiene %d archivos. Descárgalo en Ajustes > Almacenamiento."
+    },
+    {
       "name": "library_partial",
       "value": "Faltan archivos. Revisa la red o carpeta e inténtalo de nuevo."
     },
@@ -37,6 +41,10 @@
       "value": "Descargas no disponible. Se usa el almacenamiento privado."
     },
     {
+      "name": "library_resume",
+      "value": "Reanudar descarga"
+    },
+    {
       "name": "library_saved",
       "value": "Guardado en «导出» en Descargas"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Carpeta de descargas"
+    },
+    {
+      "name": "library_verify",
+      "value": "Verificar originales"
     }
   ]
 }

@@ -21,6 +21,10 @@
       "value": "A lista usa prévias offline. As imagens grandes são baixadas e verificadas sob demanda. Limpar o cache mantém os originais offline e as exportações."
     },
     {
+      "name": "library_optional",
+      "value": "O pacote tem %d arquivos. Baixe em Configurações > Armazenamento."
+    },
+    {
       "name": "library_partial",
       "value": "Alguns arquivos falharam. Verifique a rede ou pasta e tente de novo."
     },
@@ -37,6 +41,10 @@
       "value": "Pasta indisponível. Usando o armazenamento privado."
     },
     {
+      "name": "library_resume",
+      "value": "Retomar download"
+    },
+    {
       "name": "library_saved",
       "value": "Salvo em «导出» em Downloads"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Pasta de downloads"
+    },
+    {
+      "name": "library_verify",
+      "value": "Verificar originais"
     }
   ]
 }

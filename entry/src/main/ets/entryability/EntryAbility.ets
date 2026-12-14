@@ -442,7 +442,7 @@ export default class EntryAbility extends UIAbility {
       hilog.warn(DOMAIN, TAG, 'auto sign in fail: %{public}s', e.message);
     });
     // 元数据自动新鲜（24h 节流在 GameDataService 内）：延迟触发避免与首帧会话刷新抢网，
-    // 有新版走现有整版校验通道，失败不阻断启动；设置页手动检查/更新保持不变。
+    // 精简元数据可自动更新。含图标的完整包只提示，用户主动选择后才下载并校验。
     setTimeout((): void => {
       GameDataService.getInstance().autoCheckAndUpdate().catch((): void => {
         hilog.warn(DOMAIN, TAG, 'game data auto check failed');

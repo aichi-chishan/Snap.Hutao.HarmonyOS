@@ -9,6 +9,7 @@ export struct HomeGameDataNotice {
   @StorageLink('dismissedGameDataUpdate') dismissed: number = 0;
   @State private operation: number = 0;
   @State private message: string = '';
+  @State private optionalFiles: number = 0;
   @State private canRetry: boolean = false;
   @State private canCancel: boolean = false;
   @State private settled: boolean = true;
@@ -46,6 +47,8 @@ export struct HomeGameDataNotice {
       message = '游戏数据已校验，下次启动生效';
     }
     // 更新器可为每个文件发出多次通知，只把可见变化发布给 ArkUI。
+    const files: number = status.state === 'available' ? status.total : 0;
+    if (files !== this.optionalFiles) { this.optionalFiles = files; }
     const retry: boolean = status.state === 'failed' && status.settled;
     if (this.operation !== status.id) { this.operation = status.id; }
     if (this.message !== message) { this.message = message; }
@@ -66,7 +69,7 @@ export struct HomeGameDataNotice {
     }
     const generation: number = this.generation;
     this.canRetry = false;
-    try { await service.updateAll(); }
+    try { await service.updateAll(undefined, status.automatic); }
     catch (_) {
       if (this.generation === generation) { this.applyStatus(GameDataService.updateStatus()); }
     }
@@ -82,9 +85,9 @@ export struct HomeGameDataNotice {
   }
 
   build() {
-    if (this.message.length > 0 && this.dismissed !== this.operation) {
+    if ((this.message.length > 0 || this.optionalFiles > 0) && this.dismissed !== this.operation) {
       Row({ space: 8 }) {
-        Text(this.message).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text(this.optionalFiles > 0 ? $r('app.string.library_optional', this.optionalFiles) : this.message).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
         if (this.canRetry) {
           Button($r('app.string.common_retry'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))

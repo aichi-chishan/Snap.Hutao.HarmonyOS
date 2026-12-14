@@ -21,6 +21,10 @@
       "value": "清單使用離線預覽。查看大圖時下載並驗證，清除快取會保留離線原圖和匯出檔案。"
     },
     {
+      "name": "library_optional",
+      "value": "完整資源包共 %d 項，可在「設定 > 儲存空間」手動下載。"
+    },
+    {
       "name": "library_partial",
       "value": "部分檔案未完成，請檢查網路或目錄後重試"
     },
@@ -37,6 +41,10 @@
       "value": "下載目錄無法使用，暫存於應用程式內"
     },
     {
+      "name": "library_resume",
+      "value": "繼續下載原圖"
+    },
+    {
       "name": "library_saved",
       "value": "已儲存到下載目錄的「导出」資料夾"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "下載目錄"
+    },
+    {
+      "name": "library_verify",
+      "value": "驗證離線原圖"
     }
   ]
 }

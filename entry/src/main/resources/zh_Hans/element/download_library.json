@@ -21,6 +21,10 @@
       "value": "列表使用离线预览。查看大图时按需下载并校验，清理缓存会保留离线原图和导出文件。"
     },
     {
+      "name": "library_optional",
+      "value": "完整资源包有 %d 项，可在「设置 > 存储空间」手动下载。"
+    },
+    {
       "name": "library_partial",
       "value": "部分文件未完成，请检查网络或目录后重试"
     },
@@ -37,6 +41,10 @@
       "value": "下载目录不可用，暂存于应用内"
     },
     {
+      "name": "library_resume",
+      "value": "继续下载原图"
+    },
+    {
       "name": "library_saved",
       "value": "已保存到下载目录的「导出」文件夹"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "下载目录"
+    },
+    {
+      "name": "library_verify",
+      "value": "校验离线原图"
     }
   ]
 }

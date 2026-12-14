@@ -121,6 +121,7 @@ export struct SettingPage {
   private dataUpdatePending: boolean = false;
   private dataConfirmationPending: boolean = false;
   @State dataHasUpdate: string = '';
+  @State manualDataFiles: number = 0;
   @State dataUrl: string = '';
   /** 数据源 URL 编辑弹窗 */
   @State showUrlEdit: boolean = false;
@@ -829,7 +830,10 @@ export struct SettingPage {
     else { this.dataPhase = ''; }
     if (!status.settled) { return; }
     this.refreshDataState();
-    if (status.state === 'completed') {
+    this.manualDataFiles = status.state === 'available' ? status.total : 0;
+    if (this.manualDataFiles > 0) {
+      this.dataHasUpdate = '';
+    } else if (status.state === 'completed') {
       this.dataHasUpdate = this.dataPending.length > 0 ? `更新操作已完成；${this.dataPending}` : '更新操作已完成，已保存数据未变化';
     } else if (status.state === 'cancelled') { this.dataHasUpdate = '更新已取消，当前数据保持不变'; }
     else if (status.state === 'failed') { this.dataHasUpdate = `更新失败：${status.error}`; }
@@ -894,6 +898,7 @@ export struct SettingPage {
   async checkDataUpdate(): Promise<void> {
     if (!this.dataViewActive || this.dataActionBlocked()) { return; }
     const generation: number = this.dataGeneration;
+    this.manualDataFiles = 0;
     this.dataCheckPending = true; this.dataChecking = true;
     try {
       const has: boolean | null = await GameDataService.getInstance().checkUpdateAvailable();
@@ -914,6 +919,7 @@ export struct SettingPage {
     if (!this.dataViewActive || this.dataActionBlocked()) { return; }
     const generation: number = this.dataGeneration;
     this.dataUpdatePending = true; this.dataBusy = true;
+    this.manualDataFiles = 0;
     this.dataDone = 0; this.dataTotal = 0; this.dataHasUpdate = '';
     let operationId: number = this.dataOperationId;
     try {
@@ -971,6 +977,7 @@ export struct SettingPage {
       const url: string = this.urlInput.trim();
       GameDataUpdater.setManifestUrl(url);
       this.dataUrl = GameDataUpdater.manifestUrl();
+      this.manualDataFiles = 0;
       this.showUrlEdit = false;
       this.dataHasUpdate = '';
       this.toast('受信任数据源已保存，下次更新使用');
@@ -1395,7 +1402,10 @@ export struct SettingPage {
       }
       .width('100%')
       .padding({ left: 14, right: 14, top: 2, bottom: 4 })
-      if (this.dataHasUpdate.length > 0) {
+      if (this.manualDataFiles > 0) {
+        Text($r('app.string.library_optional', this.manualDataFiles)).fontSize(13)
+          .fontColor($r('app.color.text_secondary')).width('100%')
+      } else if (this.dataHasUpdate.length > 0) {
         Row() {
           Text(this.dataHasUpdate)
             .fontSize(12)

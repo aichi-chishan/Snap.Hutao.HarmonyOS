@@ -21,6 +21,10 @@
       "value": "Lists use offline previews. Full images are downloaded and verified on demand. Clearing the cache keeps offline originals and exports."
     },
     {
+      "name": "library_optional",
+      "value": "The full pack has %d files. Download it manually in Settings > Storage."
+    },
+    {
       "name": "library_partial",
       "value": "Some files failed. Check the network or folder and retry."
     },
@@ -37,6 +41,10 @@
       "value": "Downloads unavailable. Using private storage."
     },
     {
+      "name": "library_resume",
+      "value": "Resume originals"
+    },
+    {
       "name": "library_saved",
       "value": "Saved to «导出» in Downloads"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Downloads folder"
+    },
+    {
+      "name": "library_verify",
+      "value": "Verify originals"
     }
   ]
 }

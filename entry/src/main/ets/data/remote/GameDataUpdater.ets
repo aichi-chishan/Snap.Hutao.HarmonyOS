@@ -27,6 +27,7 @@ class GameDataUpdateOperation {
   cancelled: boolean = false;
   failure: Error | undefined = undefined;
   succeeded: boolean = false;
+  deferred: boolean = false;
   publishing: boolean = false;
   next: number = 0;
   used: number = 0;
@@ -189,6 +190,7 @@ export class GameDataUpdater {
 
   private static copyStatus(status: GameDataUpdateStatus): GameDataUpdateStatus {
     const copy: GameDataUpdateStatus = new GameDataUpdateStatus();
+    copy.automatic = status.automatic;
     copy.id = status.id; copy.state = status.state; copy.done = status.done; copy.total = status.total;
     copy.current = status.current; copy.bytes = status.bytes; copy.activeFiles = status.activeFiles;
     copy.error = status.error; copy.canCancel = status.canCancel; copy.settled = status.settled;
@@ -343,10 +345,11 @@ export class GameDataUpdater {
       finally { GameDataUpdater.releaseReservation(operation, reservation); GameDataUpdater.notify(operation); }
     }
   }
-  static async update(onProgress?: (p: UpdateProgress) => void): Promise<GameDataManifest> {
+  static async update(onProgress?: (p: UpdateProgress) => void, automatic: boolean = false): Promise<GameDataManifest> {
     if (GameDataUpdater.updating) { throw new Error('已有游戏数据更新任务，请勿重复启动'); }
     GameDataUpdater.updating = true;
     const operation: GameDataUpdateOperation = new GameDataUpdateOperation(++GameDataUpdater.sequence, onProgress);
+    operation.status.automatic = automatic;
     GameDataUpdater.operation = operation;
     let lock: fileIo.File | undefined = undefined;
     let manifest: GameDataManifest | undefined = undefined;
@@ -359,7 +362,11 @@ export class GameDataUpdater {
       manifest = await GameDataUpdater.fetchManifestFor(operation.source, operation); GameDataUpdater.checkOperation(operation);
       operation.status.total = manifest.items.length;
       if (!GameDataUpdater.hasUpdate(manifest)) { operation.status.done = operation.status.total; operation.succeeded = true; }
-      else {
+      else if (automatic && GameDataManifestPolicy.needsManualDownload(manifest)) {
+        // No staging tree, payload requests, or snapshot publication on this path.
+        operation.deferred = true;
+        operation.succeeded = true;
+      } else {
         operation.snapshotId = `${manifest.sourceRevision}-${Date.now()}-${Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')}`;
         operation.used = GameDataUpdater.io().usedBytes(); GameDataUpdater.space(operation.used, 0);
         const staging: string = GameDataUpdater.store().begin(operation.snapshotId);
@@ -395,7 +402,7 @@ export class GameDataUpdater {
         if (!operation.succeeded && operation.failure === undefined) { operation.failure = error as Error; }
         Logger.warn(TAG, 'writer close reported an error');
       }
-      operation.status.state = operation.succeeded ? 'completed' : operation.failure !== undefined ? 'failed' : 'cancelled';
+      operation.status.state = operation.deferred ? 'available' : operation.succeeded ? 'completed' : operation.failure !== undefined ? 'failed' : 'cancelled';
       operation.status.error = operation.succeeded ? '' : operation.failure?.message ?? '游戏数据更新已取消';
       operation.status.settled = true; operation.status.canCancel = false;
       GameDataUpdater.lastStatus = GameDataUpdater.copyStatus(operation.status);

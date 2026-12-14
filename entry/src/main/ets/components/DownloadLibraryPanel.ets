@@ -16,13 +16,19 @@ export struct DownloadLibraryPanel {
   aboutToDisappear(): void { this.mounted = false; this.invalidateReview(); this.vm.detach(); }
   private invalidateReview(): void { this.epoch++; this.reviewing = false; }
 
+  private actionLabel(): Resource {
+    if (this.vm.status.savedCount <= 0) { return $r('app.string.library_download'); }
+    if (this.vm.status.savedCount === this.vm.status.total) { return $r('app.string.library_verify'); }
+    return $r('app.string.library_resume');
+  }
+
   private async confirm(clear: boolean): Promise<void> {
     if (!this.active || !this.mounted || this.reviewing || this.vm.status.busy || !this.vm.status.total) { return; }
     const token: number = ++this.epoch;
     const path: string = this.vm.status.path;
     this.reviewing = true;
     try {
-      const action: Resource = clear ? $r('app.string.ui_action_clear_cache') : $r('app.string.library_download');
+      const action: Resource = clear ? $r('app.string.ui_action_clear_cache') : this.actionLabel();
       const prompt = this.getUIContext().getPromptAction();
       const choice = await prompt.showDialog({
         title: action,
@@ -91,7 +97,7 @@ export struct DownloadLibraryPanel {
           }.width('100%')
         } else {
           Flex({ wrap: FlexWrap.Wrap }) {
-            Button($r('app.string.library_download'), { type: ButtonType.Normal })
+            Button(this.actionLabel(), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
             .margin({ right: 8, bottom: 4 }).enabled(this.active && !this.reviewing && !this.vm.status.busy)
             .onClick((): void => { this.confirm(false); })

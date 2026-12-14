@@ -21,6 +21,10 @@
       "value": "Daftar memakai pratinjau luring. Gambar besar diunduh dan diperiksa saat dibuka. Hapus cache tetap menyimpan gambar luring dan ekspor."
     },
     {
+      "name": "library_optional",
+      "value": "Paket berisi %d berkas. Unduh manual di Pengaturan > Penyimpanan."
+    },
+    {
       "name": "library_partial",
       "value": "Sebagian gagal. Periksa jaringan atau folder dan coba lagi."
     },
@@ -37,6 +41,10 @@
       "value": "Folder tidak tersedia. Menggunakan penyimpanan aplikasi."
     },
     {
+      "name": "library_resume",
+      "value": "Lanjutkan unduhan"
+    },
+    {
       "name": "library_saved",
       "value": "Disimpan di «导出» dalam Unduhan"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "Folder unduhan"
+    },
+    {
+      "name": "library_verify",
+      "value": "Periksa gambar asli"
     }
   ]
 }

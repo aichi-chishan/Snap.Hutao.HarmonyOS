@@ -445,8 +445,8 @@ function environment() {
     await assert.rejects(service.readMetadataFile('../other.json'), /未知|不安全/);
     assert.equal(service.getInstance().remoteVersion(), '');
   });
-  await test('automatic updates acquire one trusted manifest, coalesce startup triggers and honor successful checks', async () => {
-    const env = environment();
+  await test('automatic compact metadata updates coalesce startup triggers and honor successful checks', async () => {
+    const env = environment(); env.files.delete('icons/Test/sample.png');
     const factory = () => env.runtime()('../../service/GameDataService').GameDataService.getInstance();
     const first = factory();
     const results = await Promise.all([first.autoCheckAndUpdate(), first.autoCheckAndUpdate()]);
@@ -465,6 +465,39 @@ function environment() {
     assert.equal(next.remoteVersion(),'one');
     assert.equal(env.requests.length,before+2,'unchanged revision needs only a branch lookup and manifest');
     assert.ok(env.lastCheck > Date.now() - 60000);
+  });
+  await test('legacy artwork is opt-in: cold start reads exactly the branch and manifest, manual requests still verify every item',async()=>{
+    const env=environment(),load=env.runtime(),facade=load('../../service/GameDataService').GameDataService;
+    const svc=facade.getInstance();
+    assert.equal(await svc.autoCheckAndUpdate(),false);
+    assert.equal(facade.updateStatus().state,'available');
+    assert.equal(facade.updateStatus().automatic,true);assert.equal(facade.updateStatus().total,raw.size);
+    assert.equal(facade.updateStatus().done,0);assert.equal(env.requests.length,2);
+    assert.equal(env.requests.filter(isItemUrl).length,0);
+    assert.equal(env.writeCalls.some(p=>p.includes('/staging/')),false);
+    assert.ok(env.lastCheck>0);assert.equal(svc.pendingState(),'none');
+    await svc.updateAll();
+    assert.equal(facade.updateStatus().state,'completed');assert.equal(facade.updateStatus().automatic,false);
+    assert.equal(env.requests.filter(isItemUrl).length,raw.size);assert.equal(svc.pendingState(),'remote');
+    const large=parsed(A,'two',2);
+    large.items=large.items.filter(i=>i.type==='text');
+    assert.equal(P.needsManualDownload(large),false);
+    large.items.push({type:'text',size:0,path:'metadata/locale_en.json'});
+    assert.equal(P.needsManualDownload(large),true);
+    large.items.at(-1).size=16*1024*1024;
+    assert.equal(P.needsManualDownload(large),true);
+  });
+  await test('reject incoming older rosters without dropping an existing snapshot or assuming traveler skill IDs',async()=>{
+    const env=environment(),U=await env.updater();
+    await U.update();const before=pointerBytes(env);
+    const key='metadata/avatar_meta.json',data=JSON.parse(raw.get(key).toString());
+    P.validateAvatarCoverage(JSON.stringify(data));
+    for(const id of [10000007,10000136]){
+      const stale=data.filter(a=>a.id!==id);env.revision=B;
+      env.files.set(key,Buffer.from(JSON.stringify(stale)));
+      await assert.rejects(U.update(),/资源包缺少/);
+      assert.deepEqual(pointerBytes(env),before);
+    }
   });
   await test('a failed automatic check stays retryable, and only explicit retry can publish the next snapshot',async()=>{
     const env=environment(), load=env.runtime();

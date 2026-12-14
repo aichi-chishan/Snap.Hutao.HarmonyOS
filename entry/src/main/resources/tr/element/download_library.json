@@ -21,6 +21,10 @@
       "value": "Listelerde çevrimdışı önizlemeler kullanılır. Büyük görseller açıldığında indirilip doğrulanır. Önbelleği temizlemek çevrimdışı görselleri ve dışa aktarılan dosyaları korur."
     },
     {
+      "name": "library_optional",
+      "value": "Tam pakette %d dosya var. Ayarlar > Depolama bölümünden indirebilirsiniz."
+    },
+    {
       "name": "library_partial",
       "value": "Bazı dosyalar işlenemedi. Ağı veya klasörü kontrol edip yeniden deneyin."
     },
@@ -37,6 +41,10 @@
       "value": "İndirme klasörü kullanılamıyor. Uygulama alanı kullanılıyor."
     },
     {
+      "name": "library_resume",
+      "value": "İndirmeye devam et"
+    },
+    {
       "name": "library_saved",
       "value": "İndirilenler içindeki “导出” klasörüne kaydedildi"
     },
@@ -47,6 +55,10 @@
     {
       "name": "library_title",
       "value": "İndirme klasörü"
+    },
+    {
+      "name": "library_verify",
+      "value": "Görselleri doğrula"
     }
   ]
 }
