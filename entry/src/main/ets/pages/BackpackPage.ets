@@ -167,6 +167,23 @@ export struct BackpackPage {
     this.sheetMode = mode;
     this.showSheet = true;
   }
+  private contentWidthChanged(width: number): void {
+    if (!Number.isFinite(width) || width <= 0) { return; }
+    const wide: boolean = width >= 840;
+    if (wide === this.isWide) { return; }
+    this.isWide = wide;
+    const selected: BackpackItem | undefined = this.selected;
+    if (wide && this.sheetMode === 'details') {
+      this.showSheet = false;
+    } else if (!wide && !this.showSheet && selected !== undefined &&
+      selected.archiveId === this.vm.currentId && this.vm.items.some((item: BackpackItem): boolean =>
+        item.archiveId === selected.archiveId && item.instanceId === selected.instanceId &&
+        item.rawJson === selected.rawJson)) {
+      // The compact sheet and wide details share the selected row and any unsaved quantity.
+      this.openSheet('details');
+    }
+  }
+
   private openScore(): void {
     if (!this.available()) { return; }
     try {
@@ -944,11 +961,7 @@ export struct BackpackPage {
         }
       }.width('100%').height('100%')
     }.width('100%').height('100%')
-      .onAreaChange((_old: Area, area: Area) => {
-        const wide: boolean = Number(area.width) >= 840;
-        if (wide && !this.isWide && this.sheetMode === 'details') { this.showSheet = false; }
-        this.isWide = wide;
-      })
+      .onAreaChange((_old: Area, area: Area): void => { this.contentWidthChanged(Number(area.width)); })
       .onKeyEvent((event: KeyEvent): void => { this.searchKey(event); })
       .bindSheet($$this.showSheet, this.sheetContent(), { height: '80%', showClose: true,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })

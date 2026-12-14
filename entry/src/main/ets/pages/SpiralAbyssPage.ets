@@ -538,7 +538,10 @@ export struct SpiralAbyssPage {
       .width('100%')
       .height('100%')
       .padding({ left: 12, right: 12, top: this.embedMode ? 8 : 0, bottom: 12 })
-      .onAreaChange((_old: Area, area: Area): void => { this.isWide = Number(area.width) >= 840; })
+      .onAreaChange((_old: Area, area: Area): void => {
+        const width: number = Number(area.width);
+        if (Number.isFinite(width) && width > 0) { this.isWide = width >= 840; }
+      })
     }
     .width('100%')
     .height('100%')

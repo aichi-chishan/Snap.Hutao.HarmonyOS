@@ -623,8 +623,9 @@ export struct GachaLogPage {
 
   /** 内容宽度决定祈愿总览断点。 */
   onPoolAreaChange(widthVp: number, heightVp: number): void {
+    if (!Number.isFinite(widthVp) || widthVp <= 0) { return; }
     this.areaWidth = widthVp;
-    this.areaHeight = heightVp;
+    if (Number.isFinite(heightVp) && heightVp > 0) { this.areaHeight = heightVp; }
     this.isWide = widthVp >= POOL_SINGLE_COLUMN_VP;
   }
 

@@ -314,6 +314,7 @@ export struct WikiMonsterPage {
   }
 
   private updateWidth(width: number): void {
+    if (!Number.isFinite(width) || width <= 0) { return; }
     const wide: boolean = width >= 840;
     if (wide === this.isWide) { return; }
     this.isWide = wide;

@@ -342,7 +342,7 @@ test('a full backpack needs one sort for repeated category searches, including a
 test('backpack search honors preedit and panel ownership, keeps terms on Escape, and resets replacement mode',()=>{
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
   const methods=['current','available','selectCategory','applyFilters','canFind','requestFind','searchKey','search','submitSearch',
-    'cancelSearchTimer','openSheet'].map(name=>{
+    'cancelSearchTimer','openSheet','contentWidthChanged'].map(name=>{
     const start=page.indexOf('  private '+name+'(');assert.ok(start>=0,name);
     const block=page.slice(start),end=block.indexOf('\n');
     return block.slice(0,block.slice(0,end).endsWith('}')?end:block.indexOf('\n  }')+4);
@@ -377,6 +377,19 @@ test('backpack search honors preedit and panel ownership, keeps terms on Escape,
   assert.equal(target.searchKey(key(2022,true)),false);target.showSheet=false;
   target.searchNames=['one','two','three','four','five'];assert.equal(target.searchKey(key(2022,true)),false);
   assert.equal(stops,2);
+  target.showSheet=false;target.isWide=true;target.editCount='123';
+  target.selected={archiveId:1,instanceId:'local:1',rawJson:'title'};target.vm.items=[{...target.selected}];
+  for(const transient of [0,-1,NaN,Infinity]){
+    target.contentWidthChanged(transient);assert.equal(target.isWide,true);assert.equal(target.showSheet,false);
+  }
+  target.contentWidthChanged(839.9);assert.equal(target.isWide,false);assert.equal(target.showSheet,true);
+  assert.equal(target.sheetMode,'details');assert.equal(target.editCount,'123');
+  target.contentWidthChanged(840);assert.equal(target.showSheet,false);assert.equal(target.isWide,true);
+  target.openSheet('manual');target.contentWidthChanged(500);
+  assert.equal(target.sheetMode,'manual');assert.equal(target.showSheet,true);
+  target.contentWidthChanged(920);assert.equal(target.showSheet,true);
+  target.showSheet=false;target.vm.items[0].rawJson='new snapshot';
+  target.contentWidthChanged(500);assert.equal(target.showSheet,false);
   assert.match(page,/\.onKeyPreIme\(\(event: KeyEvent\): boolean => this\.searchKey\(event\)\)/);
   assert.match(page,/Text\(this\.filterLabel\(choice\)\)[\s\S]{0,300}\.accessibilityLevel\('no'\)[\s\S]{0,300}\.accessibilityGroup\(true\)\.accessibilityDescription\(\$r\('app\.string\.ui_action_remove'\)\)/);
   assert.doesNotMatch(page,/\.accessibilityText\(this\.filterLabel/);
@@ -751,7 +764,7 @@ test('detached and superseded viewmodel reads never overwrite newer selection',a
   view.invalidate();release([new BackpackItem()]);await pending;assert.equal(view.items.length,0);assert.equal(view.currentId,0);
   Service.getItems=original;
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
-  for(const marker of ['LazyForEach(this.source','Number(area.width) >= 840','this.vm.reviewFile(archive, text','JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES','JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES','document.write(paths[0]','this.vm.invalidate()'])assert.ok(page.includes(marker),marker);
+  for(const marker of ['LazyForEach(this.source','this.contentWidthChanged(Number(area.width))','this.vm.reviewFile(archive, text','JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES','JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES','document.write(paths[0]','this.vm.invalidate()'])assert.ok(page.includes(marker),marker);
   assert.match(page,/\.bindSheet\([\s\S]*systemMaterial: UiSurface\.dialogMaterial\(this\.surfaceMode, this\.surfaceLevel\)/);
   assert.equal(/isLoggedIn|UserService|Yae|http\.request/.test(page),false);
 });

@@ -1358,7 +1358,8 @@ export struct CultivationPage {
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     .backgroundColor(Color.Transparent)
     .onAreaChange((oldValue: Area, newValue: Area) => {
-      this.isWide = (newValue.width as number) >= 840;
+      const width: number = Number(newValue.width);
+      if (Number.isFinite(width) && width > 0) { this.isWide = width >= 840; }
     })
     }
     .width('100%')

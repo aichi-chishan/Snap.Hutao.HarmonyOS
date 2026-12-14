@@ -588,6 +588,9 @@ function strictModelTypes() {
     }
     target.poolCards=target.poolCards.slice(0,3);
     target.onPoolAreaChange(970,480);
+    for(const width of [0,-10,NaN,Infinity])target.onPoolAreaChange(width,0);
+    assert.equal(target.areaWidth,970);assert.equal(target.areaHeight,480);assert.equal(target.isWide,true);
+    target.onPoolAreaChange(970,NaN);assert.equal(target.areaHeight,480);
     assert.equal(target.widePoolCardWidth(),302);
     target.onPoolAreaChange(1000,480);
     assert.equal(target.widePoolCardWidth(),312);

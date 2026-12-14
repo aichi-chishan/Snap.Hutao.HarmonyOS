@@ -553,7 +553,8 @@ export struct DailyNotePage {
       .rowsGap(DailyNotePage.EXP_GAP)
       .width('100%')
       .onAreaChange((oldValue: Area, newValue: Area) => {
-        this.expGridW = Number(newValue.width);
+        const width: number = Number(newValue.width);
+        if (Number.isFinite(width) && width > 0) { this.expGridW = width; }
       })
     }
   }
@@ -984,8 +985,10 @@ export struct DailyNotePage {
           .width('100%')
           .layoutWeight(1)
           .onAreaChange((oldValue: Area, newValue: Area) => {
-            this.isWide = (newValue.width as number) >= 840;
-            this.compactActions = Number(newValue.width) < 360;
+            const width: number = Number(newValue.width);
+            if (!Number.isFinite(width) || width <= 0) { return; }
+            this.isWide = width >= 840;
+            this.compactActions = width < 360;
           })
         }
       }

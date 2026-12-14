@@ -667,7 +667,8 @@ export struct CalendarPage {
       .width('100%')
       .height('100%')
       .onAreaChange((_oldValue: Area, area: Area) => {
-        this.isWide = (area.width as number) >= 840;
+        const width: number = Number(area.width);
+        if (Number.isFinite(width) && width > 0) { this.isWide = width >= 840; }
       })
       .bindSheet($$this.showMatSheet, this.matSheet(), {
         title: { title: '材料详情' },

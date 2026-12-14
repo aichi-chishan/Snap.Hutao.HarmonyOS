@@ -1244,9 +1244,14 @@ export struct CharacterPage {
       }
       .width('100%').height('100%')
       .onAreaChange((_old: Area, area: Area) => {
-        const nextWide: boolean = Number(area.width) >= 840;
-        if (this.isWide && !nextWide && this.currentDetail !== undefined) { this.showMobileDetail = true; }
-        this.contentWidth = Number(area.width); this.isWide = nextWide;
+        const width: number = Number(area.width);
+        if (!Number.isFinite(width) || width <= 0) { return; }
+        const nextWide: boolean = width >= 840;
+        if (this.isWide && !nextWide && this.currentDetail !== undefined && !this.selectingForPlan) {
+          this.showMobileDetail = true;
+        }
+        this.contentWidth = width;
+        this.isWide = nextWide;
       })
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), {
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), title: { title: '加入养成计划' },
