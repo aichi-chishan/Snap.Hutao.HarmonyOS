@@ -80,6 +80,7 @@ export struct DailyNotePage {
   @State showUidSettings: boolean = false;
   @State noteAutoRefresh: boolean = PreferencesStore.getAutoRefreshEnabled();
   @State systemReminders: boolean = DailyNoteReminderService.isEnabled();
+  @State changingReminders: boolean = false;
   @StorageLink('dailyNoteReminderError') reminderError: string = '';
   @State webhookInput: string = DailyNoteService.webhookUrl();
   @State noteInterval: number = PreferencesStore.getRefreshIntervalMinutes();
@@ -113,6 +114,7 @@ export struct DailyNotePage {
   private ownerTimer: number = -1;
   private attached: boolean = false;
   private viewer: number = 0;
+  private settingsRequest: number = 0;
   private cardSource: SimpleDataSource<NoteCardEntry> = new SimpleDataSource<NoteCardEntry>([]);
 
   private ownsViewer(viewer: number): boolean { return this.attached && this.viewer === viewer; }
@@ -144,7 +146,11 @@ export struct DailyNotePage {
   }
 
   onVisibilityChanged(): void {
-    if (!this.active || !this.isLoggedIn || !this.pageVisible) { this.showAttendance = false; }
+    if (!this.active || !this.isLoggedIn || !this.pageVisible) {
+      this.settingsRequest++;
+      this.showAttendance = false;
+      this.showUidSettings = false;
+    }
     this.syncNoteClock();
     if (this.initialRefreshPending && this.canDisplayNotes()) { this.refreshMissing(this.viewer); }
   }
@@ -227,29 +233,38 @@ export struct DailyNotePage {
   }
 
   private async toggleSystemReminders(enabled: boolean): Promise<void> {
+    if (this.changingReminders || !this.canDisplayNotes() || !this.showNoteSettings ||
+      enabled === this.systemReminders) { return; }
+    const viewer: number = this.viewer;
+    this.changingReminders = true;
+    this.systemReminders = enabled;
     try {
       if (enabled && !NotificationHelper.isEnabled()) {
         const host = this.getUIContext().getHostContext();
-        if (host === undefined || !await NotificationHelper.requestPermission(host as common.UIAbilityContext)) {
-          this.systemReminders = false;
+        const granted: boolean = host !== undefined &&
+          await NotificationHelper.requestPermission(host as common.UIAbilityContext);
+        if (!this.ownsViewer(viewer) || !this.showNoteSettings) { return; }
+        this.allowNotify = granted;
+        if (!granted) {
           this.toast('未获得通知授权，代理提醒未启用');
           return;
         }
       }
-      await DailyNoteReminderService.setEnabled(enabled);
-      this.systemReminders = enabled;
-      if (enabled) {
-        const refreshed: boolean = await this.vm.refresh(this.currentUid);
-        if (!refreshed) {
-          this.toast(this.vm.message.length > 0 ? this.vm.message : '便笺刷新失败，尚未安排新的提醒');
-        } else {
-          this.toast(this.reminderError.length > 0 ? this.reminderError : '代理提醒已启用，将按最新便笺安排');
-        }
+      if (enabled) { await this.vm.enableTrackedReminders(); }
+      else { await DailyNoteReminderService.setEnabled(false); }
+      if (this.ownsViewer(viewer) && enabled && DailyNoteReminderService.isEnabled()) {
+        this.toast('代理提醒已启用，将按追踪角色的最新便笺安排');
       }
     } catch (e) {
-      this.systemReminders = DailyNoteReminderService.isEnabled();
-      this.reminderError = (e as Error).message;
-      this.toast(this.reminderError);
+      if (this.ownsViewer(viewer)) {
+        this.reminderError = (e as Error).message;
+        this.toast(this.reminderError);
+      }
+    } finally {
+      if (this.attached) {
+        this.systemReminders = DailyNoteReminderService.isEnabled();
+        this.changingReminders = false;
+      }
     }
   }
 
@@ -680,11 +695,14 @@ export struct DailyNotePage {
 
   private onCardNotify(entry: NoteCardEntry): void {
     const viewer: number = this.viewer;
+    const request: number = ++this.settingsRequest;
     this.vm.openUidSettings(entry.userId, entry.uid).then((ready: boolean): void => {
-      if (!this.ownsViewer(viewer)) { return; }
+      if (!this.ownsViewer(viewer) || request !== this.settingsRequest || !this.canDisplayNotes()) { return; }
       if (ready) { this.showUidSettings = true; }
       else { this.toast('请先刷新该角色的便笺'); }
-    }).catch((): void => { if (this.ownsViewer(viewer)) { this.toast('无法读取通知设置'); } });
+    }).catch((): void => {
+      if (this.ownsViewer(viewer) && request === this.settingsRequest) { this.toast('无法读取通知设置'); }
+    });
   }
 
   private onCardLaunch(entry: NoteCardEntry): void {
@@ -1020,6 +1038,8 @@ export struct DailyNotePage {
           Text('系统代理提醒').fontSize(14).fontColor($r('app.color.text_primary'))
           Blank()
           Toggle({ type: ToggleType.Switch, isOn: this.systemReminders }).attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            .enabled(!this.changingReminders)
+            .hoverEffect(HoverEffect.Highlight)
             .onChange((enabled: boolean) => { this.toggleSystemReminders(enabled); })
         }.width('100%')
         Text('按上次便笺估算树脂、宝钱、派遣和参量质变仪的到期时间。退出应用后由系统提醒；游戏内消耗后需刷新校正。')

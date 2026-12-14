@@ -261,6 +261,7 @@ export class DailyNoteRepo {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('daily_notes');
     pred.equalTo('user_id', userId);
     pred.equalTo('uid', uid);
-    await RelationalStoreHelper.update('daily_notes', values, pred);
+    const affected: number = await RelationalStoreHelper.update('daily_notes', values, pred);
+    if (affected < 1) { throw new Error('便笺记录已变化，请重新刷新后设置通知'); }
   }
 }

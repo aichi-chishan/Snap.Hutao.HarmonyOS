@@ -51,5 +51,9 @@ const Repo = moduleResult.exports.DailyNoteRepo;
   assert.equal(updated.refresh_time, 1797111000123, 'a delayed write preserves the capture time used by countdowns');
   assert.equal(Object.keys(updated).some(key => key.includes('threshold') || key === 'notify_flags'), false,
     'cache refresh cannot overwrite a threshold or notification toggle saved concurrently');
+  helper.update = async () => 0;
+  await assert.rejects(Repo.updateThresholds(1,'100000001',120,1800,31),/便笺记录已变化/);
+  helper.update = async () => 1;
+  await Repo.updateThresholds(1,'100000001',120,1800,31);
   console.log('background-daily-persistence: PASS (cancellation boundaries and threshold preservation)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

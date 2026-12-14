@@ -11,6 +11,7 @@ function harness() {
   const storage = new Map();
   const prefs = {
     getCurrentUid: () => state.uid,
+    getBackupJournal: () => state.journal??'',
     getTrackedUids: () => [...state.tracked],
     setTrackedUids: (_owner, ids) => { state.events.push('track'); state.tracked = [...ids]; },
     getString: (_key, fallback) => fallback,
@@ -21,7 +22,7 @@ function harness() {
     removeCardEntry: async (userId, uid) => {
       assert.ok(!state.tracked.includes(uid));state.removed = [userId,uid];return true;
     },
-    trackedEntries: async () => state.tracked.map(uid => ({ userId: 1, uid, nickname: 'fixture',
+    trackedEntries: async () => state.targets ?? state.tracked.map(uid => ({ userId: 1, uid, nickname: 'fixture',
       region: 'cn_gf01', level: 60, record: state.record })),
     refresh: async () => {
       state.events.push('fetch');
@@ -36,13 +37,24 @@ function harness() {
     '../service/LocalizedGameDataService': { LocalizedGameDataService: { current: () => 'zh-Hans', readJson: async () => [] } },
     '../model/DailyNote': { DailyNoteChapterMetadata: { fromJson: () => [] } },
     '../service/DailyNoteService': { DailyNoteService: { getInstance: () => daily }, NotifyFlags: { ALL: 31 }, KEY_NOTE_VERSION: 'dailyNoteVersion' },
-    '../data/repo/DailyNoteRepo': { DailyNoteRepo: { get: async () => state.record } },
+    '../data/repo/UserRepo': { UserRepo: { getUserById:async id=>id===state.user.id?state.user:undefined } },
+    '../data/repo/DailyNoteRepo': { DailyNoteRepo: {
+      get: async (id,uid) => state.get ? state.get(id,uid) : state.record,
+      updateThresholds:async(id,uid,resin,home,flags)=>{
+        if(state.write)await state.write(id,uid,resin,home,flags);
+        Object.assign(state.record,{resinNotifyThreshold:resin,homeCoinNotifyThreshold:home,notifyFlags:flags});
+      }
+    } },
     '../service/UserService': { UserService: { getInstance: () => ({ getCurrentUser: () => state.user }) } },
     '../data/prefs/PreferencesStore': { PreferencesStore: prefs },
     '../model/BackgroundTask': { BackgroundTaskPolicy: { owns: () => true } },
     '../common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01', isCnUid: uid => /^[1-5]\d{8}$/.test(uid) } },
     '../service/DailyNoteReminderService': { DailyNoteReminderService: {
-      sync: async (owner,uid) => { state.scheduled = [owner,uid,state.tracked.includes(uid)]; },
+      setEnabled:async flag=>{state.enabled=flag;},isEnabled:()=>!!state.enabled,
+      sync: async (owner,uid) => {
+        state.scheduled = [owner,uid,state.tracked.includes(uid)];
+        if(state.onSchedule)await state.onSchedule(owner,uid);
+      },
       cancelUid: async (owner,uid) => { state.cancelled = [owner,uid,state.tracked.includes(uid)]; } } },
     '../common/Logger': { Logger: { warn() {} } },
   };
@@ -164,4 +176,74 @@ test('card publications and foreground requests no longer use the abandoned glob
   assert.match(page,/this\.vm\.invalidate\(\)/);
   assert.match(page,/this\.cardSource\.notifyDataReload\(cards\)/);
   assert.equal((service.match(/RiskVerifier\.tryResolveRisk\(/g)||[]).length,1);
+});
+
+async function notificationFixture(){
+  const fixture=harness(),{state,model}=fixture;
+  state.tracked=[state.uid];
+  state.record={note:{maxResin:200,maxHomeCoin:2400,rawJson:'{}',archonQuests:[]},
+    resinNotifyThreshold:120,homeCoinNotifyThreshold:1800,notifyFlags:31};
+  assert.equal(await model.openUidSettings(1,state.uid),true);
+  return fixture;
+}
+
+test('notification settings roll back the latest failed edit to the last committed row, including queued writes',async()=>{
+  const {state,model}=await notificationFixture();
+  let i=0;
+  state.write=async()=>{if(++i!==1)throw Error('disk full');};
+  const first=model.setUidResinThreshold(180),second=model.setUidHomeThreshold(2000);
+  await first;await assert.rejects(second,/disk full/);
+  assert.equal(model.settingsResinThreshold,180);assert.equal(model.settingsHomeThreshold,1800);
+  assert.equal(state.record.resinNotifyThreshold,180);assert.equal(state.record.homeCoinNotifyThreshold,1800);
+  await assert.rejects(model.toggleUidFlag(2),/disk full/);assert.equal(model.settingsNotifyFlags,31);
+  for(const invalid of [0,3,32,1.5,NaN])await model.toggleUidFlag(invalid);
+  assert.equal(i,3);
+  state.journal='in progress';await assert.rejects(model.setUidResinThreshold(100),/不可用/);
+  assert.equal(model.settingsResinThreshold,180);assert.equal(i,3);
+  state.journal='';state.tracked=[];await assert.rejects(model.toggleUidFlag(8),/不可用/);
+  assert.equal(model.settingsNotifyFlags,31);assert.equal(i,3);
+  assert.equal(await model.openUidSettings(1,state.uid),false);
+});
+
+test('an earlier rejected save does not overwrite a newer edit, and reopening waits for the last write',async()=>{
+  const {state,model}=await notificationFixture();
+  let release,calls=0;
+  state.write=async()=>{
+    if(++calls===1)throw Error('conflict');
+    await new Promise(resolve=>{release=resolve;});
+  };
+  const old=assert.rejects(model.setUidResinThreshold(130),/conflict/);
+  const current=model.setUidResinThreshold(170);
+  await old;assert.equal(model.settingsResinThreshold,170);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(typeof release,'function');
+  let settled=false;
+  const reopen=model.openUidSettings(1,state.uid).then(ok=>{settled=true;return ok;});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(settled,false);
+  release();await current;assert.equal(await reopen,true);
+  assert.equal(model.settingsResinThreshold,170);assert.equal(state.record.resinNotifyThreshold,170);
+});
+
+test('late notification reads are rejected after a newer request or removal from tracking',async()=>{
+  const {state,model}=await notificationFixture();
+  let release;
+  state.get=async()=>{await new Promise(resolve=>{release=resolve;});return state.record;};
+  const pending=model.openUidSettings(1,state.uid);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(typeof release,'function');
+  state.tracked=[];release();assert.equal(await pending,false);assert.equal(model.settingsUid,'');
+  state.tracked=[state.uid];state.get=undefined;
+  const first=model.openUidSettings(1,state.uid),second=model.openUidSettings(1,state.uid);
+  assert.equal(await first,false);assert.equal(await second,true);assert.equal(model.settingsUid,state.uid);
+});
+
+test('enabling reminders covers all cached tracked owners without refreshing a selected role or forwarding data',async()=>{
+  const {state,model}=harness(),scheduled=[];
+  state.targets=[{userId:1,uid:state.uid,record:{}},{userId:2,uid:state.uid,record:{}},
+    {userId:2,uid:'100000002'}];
+  state.onSchedule=async(owner,uid)=>{scheduled.push([owner,uid]);if(owner===1)throw Error('limit');};
+  await assert.rejects(model.enableTrackedReminders(),/limit/);
+  assert.deepEqual(scheduled,[[1,state.uid],[2,state.uid]]);
+  assert.deepEqual(state.events,[]);
+  scheduled.length=0;state.onSchedule=async owner=>{scheduled.push(owner);state.enabled=false;};
+  await model.enableTrackedReminders();
+  assert.deepEqual(scheduled,[1]);assert.equal(state.enabled,false);
 });

@@ -277,7 +277,9 @@ async function main() {
   const planned = DailyNote.fromJson({ current_resin: 100, max_resin: 200, resin_recovery_time: '48000',
     current_home_coin: 1000, max_home_coin: 2400, home_coin_recovery_time: '14000',
     expeditions: [{ status: 'Ongoing', remained_time: '3600' }, { status: 'Finished', remained_time: '0' }] });
-  const timers = DailyNoteReminderPlan.build(planned, 19, 120, 1800);
+  assert.equal(DailyNoteReminderPlan.build(planned, 19, 120, 1800).length, 0, 'a legacy snapshot without capture time is not a fresh estimate');
+  planned.refreshTime = Date.now();
+  const timers = DailyNoteReminderPlan.build(planned, 19, 120, 1800, planned.refreshTime);
   assert.equal(timers.find(p => p.kind === 0).seconds, 9600);
   assert.equal(timers.find(p => p.kind === 1).seconds, 3600);
   assert.equal(timers.find(p => p.kind === 4).seconds, 8000);
@@ -301,15 +303,22 @@ async function main() {
       publishReminder: async request => { if (rejectReminder) throw { code: 1700002, message: 'quota' };
         const id = nextReminder++; scheduled.push({ reminderId: id, reminderReq: request }); return id; } } });
   mocks.set('@kit.BackgroundTasksKit', { reminderAgentManager: mocks.get('@kit.NotificationKit').reminderAgentManager });
-  mock('data/prefs/PreferencesStore', { PreferencesStore: { getBool: () => agentEnabled, setBool: (key, value) => { agentEnabled = value; } } });
+  mock('data/prefs/PreferencesStore', { PreferencesStore: {
+    getBool: () => agentEnabled, setBool: (key, value) => { agentEnabled = value; },
+    getTrackedUids: id => id === 1 ? [noteUid] : [], getBackupJournal: () => ''
+  } });
+  mock('data/repo/DailyNoteRepo', { DailyNoteRepo: { get: async (id, uid) => {
+    assert.equal(id, 1); assert.equal(uid, noteUid);
+    return { note: planned, notifyFlags: 19, resinNotifyThreshold: 120, homeCoinNotifyThreshold: 1800 };
+  } } });
   const reminderService = load('service/DailyNoteReminderService').DailyNoteReminderService;
   await reminderService.setEnabled(true);
-  await reminderService.sync(1, '100000001', planned, { notifyFlags: 19, resinNotifyThreshold: 120, homeCoinNotifyThreshold: 1800 });
+  await reminderService.sync(1, noteUid);
   assert.equal(scheduled.length, 4);
-  await reminderService.sync(1, '100000001', planned, { notifyFlags: 19, resinNotifyThreshold: 120, homeCoinNotifyThreshold: 1800 });
+  await reminderService.sync(1, noteUid);
   assert.equal(scheduled.length, 4, 'Replacing a snapshot must cancel previous predictions');
   rejectReminder = true;
-  await assert.rejects(() => reminderService.sync(1, '100000001', planned), /数量已达上限/);
+  await assert.rejects(() => reminderService.sync(1, noteUid), /数量已达上限/);
   await reminderService.setEnabled(false);
   assert.equal(scheduled.length, 1);
   assert.equal(scheduled[0].reminderReq.groupId, 'other-feature');
@@ -338,6 +347,8 @@ async function main() {
   assert.equal(notices.length, 2);
   await DailyNoteService.getInstance().evalAndNotify(1, '10002', allDone, { note, notifyFlags: 2 });
   assert.notEqual(notices[1][2], notices[2][2], 'Notifications from separate UIDs must not replace each other');
+  await DailyNoteService.getInstance().evalAndNotify(2, '10001', allDone, { note, notifyFlags: 2 });
+  assert.notEqual(notices[1][2], notices[3][2], 'Equal UIDs held by separate account owners must have distinct slots');
   console.log('PASS: challenge payloads, account isolation, sign-in truth, note persistence and notification transitions');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

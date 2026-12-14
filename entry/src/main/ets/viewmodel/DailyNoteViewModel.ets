@@ -52,6 +52,10 @@ export class DailyNoteViewModel {
   onCardsChanged: ((cards: NoteCardEntry[]) => void) | undefined = undefined;
   private chapters: DailyNoteChapterMetadata[] = [];
   private settingsVersion: number = 0;
+  private settingsEdit: number = 0;
+  private savedResin: number = 0;
+  private savedHome: number = 0;
+  private savedFlags: number = 0;
   private settingsUserId: number = 0;
   private settingsSave: Promise<void> = Promise.resolve();
   note: DailyNote | undefined = undefined;
@@ -315,11 +319,17 @@ export class DailyNoteViewModel {
     entry.archonChapterText = `${numberText} ${title}`.trim();
   }
 
-  /** 打开某 UID 的通知设置（读取现有阈值/开关位；无记录用默认值） */
+  /** 重开时先等已发出的写入完成，防止滑块读回旧阈值。 */
   async openUidSettings(userId: number, uid: string): Promise<boolean> {
     const version: number = ++this.settingsVersion;
+    this.settingsUserId = 0;
+    this.settingsUid = '';
+    await this.settingsSave;
+    if (version !== this.settingsVersion || !PreferencesStore.getTrackedUids(userId).includes(uid)) { return false; }
     const rec: DailyNoteRecord | undefined = await DailyNoteRepo.get(userId, uid);
-    if (version !== this.settingsVersion || rec === undefined) { return false; }
+    if (version !== this.settingsVersion || rec === undefined || !PreferencesStore.getTrackedUids(userId).includes(uid)) {
+      return false;
+    }
     this.settingsUserId = userId;
     this.settingsUid = uid;
     this.settingsResinMax = Math.max(0, Math.floor(rec.note.maxResin));
@@ -327,11 +337,16 @@ export class DailyNoteViewModel {
     this.settingsResinThreshold = Math.min(this.settingsResinMax, Math.max(0, rec.resinNotifyThreshold));
     this.settingsHomeThreshold = Math.min(this.settingsHomeMax, Math.max(0, rec.homeCoinNotifyThreshold));
     this.settingsNotifyFlags = rec.notifyFlags;
+    this.savedResin = this.settingsResinThreshold;
+    this.savedHome = this.settingsHomeThreshold;
+    this.savedFlags = this.settingsNotifyFlags;
     return true;
   }
 
   /** 保存某 UID 的通知设置 */
-  private saveUidSettings(): Promise<void> {
+  private async saveUidSettings(): Promise<void> {
+    const version: number = this.settingsVersion;
+    const edit: number = ++this.settingsEdit;
     const userId: number = this.settingsUserId;
     const uid: string = this.settingsUid;
     const resin: number = this.settingsResinThreshold;
@@ -340,22 +355,51 @@ export class DailyNoteViewModel {
     const work: Promise<void> = this.settingsSave.then(async (): Promise<void> => {
       const user: User | undefined = await UserRepo.getUserById(userId);
       if (user === undefined || !BackgroundTaskPolicy.owns(user, uid, RegionUtil.regionOfUid(uid)) ||
-        PreferencesStore.getBackupJournal().length > 0) { throw new Error('该角色已不可用'); }
+        PreferencesStore.getBackupJournal().length > 0 || !PreferencesStore.getTrackedUids(userId).includes(uid)) {
+        throw new Error('该角色已不可用');
+      }
       await DailyNoteRepo.updateThresholds(userId, uid, resin, home, flags);
-      DailyNoteViewModel.notifyHome();
-      await this.rescheduleReminders(userId, uid);
+      if (version === this.settingsVersion) {
+        this.savedResin = resin;
+        this.savedHome = home;
+        this.savedFlags = flags;
+      }
       if (userId === this.currentUserId && uid === this.currentUid) {
         this.resinThreshold = resin;
         this.homeThreshold = home;
         this.notifyFlags = flags;
       }
     });
-    this.settingsSave = work.catch(() => {});
-    return work;
+    this.settingsSave = work.catch((): void => {
+      if (version !== this.settingsVersion || edit !== this.settingsEdit) { return; }
+      this.settingsResinThreshold = this.savedResin;
+      this.settingsHomeThreshold = this.savedHome;
+      this.settingsNotifyFlags = this.savedFlags;
+    });
+    await work;
+    DailyNoteViewModel.notifyHome();
+    await this.rescheduleReminders(userId, uid);
   }
 
   private static notifyHome(): void {
     AppStorage.setOrCreate<number>(KEY_NOTE_VERSION, (AppStorage.get<number>(KEY_NOTE_VERSION) ?? 0) + 1);
+  }
+
+  /** 开启全局代理提醒时覆盖全部追踪角色。只读已保存的快照，不触发网络刷新或 Webhook。 */
+  async enableTrackedReminders(): Promise<void> {
+    await DailyNoteReminderService.setEnabled(true);
+    const targets: DailyNoteTrackedEntry[] = await DailyNoteService.getInstance().trackedEntries();
+    let firstError: string = '';
+    for (const target of targets) {
+      if (!DailyNoteReminderService.isEnabled() || PreferencesStore.getBackupJournal().length > 0) { return; }
+      if (target.record === undefined) { continue; }
+      try {
+        await DailyNoteReminderService.sync(target.userId, target.uid);
+      } catch (e) {
+        if (!firstError) { firstError = (e as Error).message; }
+      }
+    }
+    if (firstError && DailyNoteReminderService.isEnabled()) { throw new Error(firstError); }
   }
 
   private async rescheduleReminders(userId: number, uid: string): Promise<void> {
@@ -368,20 +412,22 @@ export class DailyNoteViewModel {
 
   /** 每 UID 树脂阈值 */
   async setUidResinThreshold(th: number): Promise<void> {
-    if (!Number.isInteger(th) || th < 0 || th > this.settingsResinMax || th === this.settingsResinThreshold) { return; }
+    if (!this.settingsUid || !Number.isInteger(th) || th < 0 || th > this.settingsResinMax || th === this.settingsResinThreshold) { return; }
     this.settingsResinThreshold = th;
     await this.saveUidSettings();
   }
 
   /** 每 UID 宝钱阈值 */
   async setUidHomeThreshold(th: number): Promise<void> {
-    if (!Number.isInteger(th) || th < 0 || th > this.settingsHomeMax || th === this.settingsHomeThreshold) { return; }
+    if (!this.settingsUid || !Number.isInteger(th) || th < 0 || th > this.settingsHomeMax || th === this.settingsHomeThreshold) { return; }
     this.settingsHomeThreshold = th;
     await this.saveUidSettings();
   }
 
   /** 每 UID 开关位切换 */
   async toggleUidFlag(flag: number): Promise<void> {
+    if (!this.settingsUid || !Number.isInteger(flag) || flag <= 0 || flag > NotifyFlags.ALL ||
+      (flag & (flag - 1)) !== 0) { return; }
     this.settingsNotifyFlags = this.settingsNotifyFlags ^ flag;
     await this.saveUidSettings();
   }
