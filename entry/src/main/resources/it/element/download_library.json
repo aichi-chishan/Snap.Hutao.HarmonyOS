@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Cache · Immagini su richiesta"
+    },
+    {
+      "name": "library_data",
+      "value": "Dati · Originali offline"
+    },
+    {
+      "name": "library_download",
+      "value": "Scarica tutti gli originali"
+    },
+    {
+      "name": "library_exports",
+      "value": "Salva i file di scambio in «导出»"
+    },
+    {
+      "name": "library_hint",
+      "value": "Le anteprime sono offline. Le immagini grandi sono scaricate e verificate su richiesta. Svuotare la cache conserva gli originali offline e le esportazioni."
+    },
+    {
+      "name": "library_partial",
+      "value": "Alcuni file non sono pronti. Verifica rete e cartella e riprova."
+    },
+    {
+      "name": "library_paused",
+      "value": "In pausa. Puoi riprendere."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Solo per esportazioni manuali UIGF, UIAF e UIIF. Altre app potrebbero leggere UID e dati di gioco. Per i backup completi va scelta una destinazione separata."
+    },
+    {
+      "name": "library_private",
+      "value": "Download non disponibili. Uso dello spazio privato."
+    },
+    {
+      "name": "library_saved",
+      "value": "Salvato in «导出» nei download"
+    },
+    {
+      "name": "library_stop",
+      "value": "Pausa"
+    },
+    {
+      "name": "library_title",
+      "value": "Cartella dei download"
+    }
+  ]
+}

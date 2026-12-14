@@ -12,6 +12,7 @@ import { UserService } from '../service/UserService';
 import { DailyNoteService } from '../service/DailyNoteService';
 import { GachaArchiveManageService, GachaArchiveRowInfo } from '../service/GachaArchiveManageService';
 import lazy { GachaLogPage } from './GachaLogPage';
+import lazy { DownloadLibraryPanel } from '../components/DownloadLibraryPanel';
 import lazy { WindowsImportPanel } from '../components/WindowsImportPanel';
 import { Logger } from '../common/Logger';
 import { Motion } from '../common/Motion';
@@ -1352,6 +1353,7 @@ export struct SettingPage {
   private storageSettingsGroup() {
     Column({ space: 8 }) {
       this.groupTitle('storage')
+      DownloadLibraryPanel({ active: this.backgroundControlsActive })
       this.sectionTitle($r('app.string.ui_settings_game_data'))
       Row() {
         Column({ space: 2 }) {

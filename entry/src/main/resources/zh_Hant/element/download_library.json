@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "快取 · 隨選原圖"
+    },
+    {
+      "name": "library_data",
+      "value": "資料 · 離線原圖"
+    },
+    {
+      "name": "library_download",
+      "value": "下載全部原圖"
+    },
+    {
+      "name": "library_exports",
+      "value": "將交換檔案儲存至「导出」"
+    },
+    {
+      "name": "library_hint",
+      "value": "清單使用離線預覽。查看大圖時下載並驗證，清除快取會保留離線原圖和匯出檔案。"
+    },
+    {
+      "name": "library_partial",
+      "value": "部分檔案未完成，請檢查網路或目錄後重試"
+    },
+    {
+      "name": "library_paused",
+      "value": "已暫停，可繼續下載"
+    },
+    {
+      "name": "library_privacy",
+      "value": "僅適用於手動匯出的 UIGF、UIAF 和 UIIF。檔案可能含 UID 和遊戲紀錄，其他應用程式可能讀取。完整備份仍需另選位置。"
+    },
+    {
+      "name": "library_private",
+      "value": "下載目錄無法使用，暫存於應用程式內"
+    },
+    {
+      "name": "library_saved",
+      "value": "已儲存到下載目錄的「导出」資料夾"
+    },
+    {
+      "name": "library_stop",
+      "value": "暫停"
+    },
+    {
+      "name": "library_title",
+      "value": "下載目錄"
+    }
+  ]
+}

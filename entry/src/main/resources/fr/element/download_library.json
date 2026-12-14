@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Cache · Images à la demande"
+    },
+    {
+      "name": "library_data",
+      "value": "Données · Originaux hors ligne"
+    },
+    {
+      "name": "library_download",
+      "value": "Télécharger les originaux"
+    },
+    {
+      "name": "library_exports",
+      "value": "Enregistrer les échanges dans «导出»"
+    },
+    {
+      "name": "library_hint",
+      "value": "Les listes utilisent des aperçus hors ligne. Les images sont téléchargées et vérifiées à la demande. Vider le cache conserve les originaux hors ligne et les exports."
+    },
+    {
+      "name": "library_partial",
+      "value": "Certains fichiers ont échoué. Vérifiez la connexion ou le dossier puis réessayez."
+    },
+    {
+      "name": "library_paused",
+      "value": "En pause. Reprise possible."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Seuls les exports manuels UIGF, UIAF et UIIF sont enregistrés ici. Les autres applications peuvent lire l’UID et les données de jeu. Les sauvegardes complètes demandent un emplacement distinct."
+    },
+    {
+      "name": "library_private",
+      "value": "Dossier indisponible. Stockage privé utilisé."
+    },
+    {
+      "name": "library_saved",
+      "value": "Enregistré dans «导出» sous Téléchargements"
+    },
+    {
+      "name": "library_stop",
+      "value": "Suspendre"
+    },
+    {
+      "name": "library_title",
+      "value": "Dossier de téléchargement"
+    }
+  ]
+}

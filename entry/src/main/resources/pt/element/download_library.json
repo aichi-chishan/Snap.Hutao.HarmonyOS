@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Cache · Imagens sob demanda"
+    },
+    {
+      "name": "library_data",
+      "value": "Dados · Originais offline"
+    },
+    {
+      "name": "library_download",
+      "value": "Baixar todos os originais"
+    },
+    {
+      "name": "library_exports",
+      "value": "Salvar arquivos de troca em «导出»"
+    },
+    {
+      "name": "library_hint",
+      "value": "A lista usa prévias offline. As imagens grandes são baixadas e verificadas sob demanda. Limpar o cache mantém os originais offline e as exportações."
+    },
+    {
+      "name": "library_partial",
+      "value": "Alguns arquivos falharam. Verifique a rede ou pasta e tente de novo."
+    },
+    {
+      "name": "library_paused",
+      "value": "Pausado. É possível retomar."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Somente exportações manuais UIGF, UIAF e UIIF. Outros apps podem ler o UID e os registros. O backup completo exige escolher um destino à parte."
+    },
+    {
+      "name": "library_private",
+      "value": "Pasta indisponível. Usando o armazenamento privado."
+    },
+    {
+      "name": "library_saved",
+      "value": "Salvo em «导出» em Downloads"
+    },
+    {
+      "name": "library_stop",
+      "value": "Pausar"
+    },
+    {
+      "name": "library_title",
+      "value": "Pasta de downloads"
+    }
+  ]
+}

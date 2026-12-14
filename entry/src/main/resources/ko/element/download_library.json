@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "캐시 · 필요할 때 받은 이미지"
+    },
+    {
+      "name": "library_data",
+      "value": "데이터 · 오프라인 원본"
+    },
+    {
+      "name": "library_download",
+      "value": "원본 모두 받기"
+    },
+    {
+      "name": "library_exports",
+      "value": "교환 파일을 ‘导出’에 저장"
+    },
+    {
+      "name": "library_hint",
+      "value": "목록은 오프라인 미리보기를 사용합니다. 큰 이미지는 필요할 때 받아 검증합니다. 캐시를 지워도 오프라인 원본과 내보낸 파일은 유지됩니다."
+    },
+    {
+      "name": "library_partial",
+      "value": "일부 파일을 처리하지 못했습니다. 네트워크나 폴더를 확인한 후 다시 시도하세요"
+    },
+    {
+      "name": "library_paused",
+      "value": "일시 정지됨. 이어받을 수 있습니다"
+    },
+    {
+      "name": "library_privacy",
+      "value": "수동으로 내보낸 UIGF, UIAF, UIIF에만 적용됩니다. 다른 앱에서 UID와 게임 기록을 읽을 수 있습니다. 전체 백업은 저장 위치를 따로 선택합니다."
+    },
+    {
+      "name": "library_private",
+      "value": "다운로드 폴더를 사용할 수 없어 앱에 저장합니다"
+    },
+    {
+      "name": "library_saved",
+      "value": "다운로드 폴더의 ‘导出’에 저장됨"
+    },
+    {
+      "name": "library_stop",
+      "value": "일시 정지"
+    },
+    {
+      "name": "library_title",
+      "value": "다운로드 폴더"
+    }
+  ]
+}

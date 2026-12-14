@@ -13,6 +13,7 @@
  * 快照模式：每次装载/刷新/切池后 syncPoolCards() 整体重建 @State poolCards 数组，
  * 池卡片所有展示字段取自同一 PoolCardData 对象，杜绝“部分统计为 0/切池不刷新”。
  */
+import { ExchangeDestination } from '../service/ExchangeDestination';
 import { LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -1677,6 +1678,13 @@ export struct GachaLogPage {
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       const document: JsonDocument = await JsonDocument.prepare(json, UIGF_MAX_BYTES);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+      const current = (): boolean => this.pageActive && epoch === this.pageEpoch;
+      if (!current()) { return; }
+      if (await ExchangeDestination.save('UIGF', document, current)) {
+        if (current()) { this.showExportOptions = false; this.toast($r('app.string.library_saved')); }
+        return;
+      }
+      if (!current()) { return; }
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = ['uigf_gacha_export.json'];

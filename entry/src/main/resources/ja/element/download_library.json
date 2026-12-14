@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "キャッシュ · 必要時に取得"
+    },
+    {
+      "name": "library_data",
+      "value": "データ · オフライン原画"
+    },
+    {
+      "name": "library_download",
+      "value": "原画をすべて取得"
+    },
+    {
+      "name": "library_exports",
+      "value": "交換ファイルを「导出」に保存"
+    },
+    {
+      "name": "library_hint",
+      "value": "一覧はオフラインのプレビューを使用します。大きな画像は表示時に取得・検証します。キャッシュを消去してもオフライン原画と出力ファイルは残ります。"
+    },
+    {
+      "name": "library_partial",
+      "value": "一部の処理に失敗しました。接続やフォルダーを確認して再試行してください"
+    },
+    {
+      "name": "library_paused",
+      "value": "一時停止中。再開できます"
+    },
+    {
+      "name": "library_privacy",
+      "value": "手動で出力した UIGF、UIAF、UIIF のみ保存します。UID やゲーム記録を他のアプリが読み取れる場合があります。完全バックアップは別途保存先を選択します。"
+    },
+    {
+      "name": "library_private",
+      "value": "ダウンロード先が利用できないためアプリ内に保存します"
+    },
+    {
+      "name": "library_saved",
+      "value": "ダウンロードの「导出」に保存しました"
+    },
+    {
+      "name": "library_stop",
+      "value": "一時停止"
+    },
+    {
+      "name": "library_title",
+      "value": "ダウンロードフォルダー"
+    }
+  ]
+}

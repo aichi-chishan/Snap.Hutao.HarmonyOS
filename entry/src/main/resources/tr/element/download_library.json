@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Önbellek · Gerektikçe indirilenler"
+    },
+    {
+      "name": "library_data",
+      "value": "Veriler · Çevrimdışı görseller"
+    },
+    {
+      "name": "library_download",
+      "value": "Tüm görselleri indir"
+    },
+    {
+      "name": "library_exports",
+      "value": "Dışa aktarımları “导出” klasörüne kaydet"
+    },
+    {
+      "name": "library_hint",
+      "value": "Listelerde çevrimdışı önizlemeler kullanılır. Büyük görseller açıldığında indirilip doğrulanır. Önbelleği temizlemek çevrimdışı görselleri ve dışa aktarılan dosyaları korur."
+    },
+    {
+      "name": "library_partial",
+      "value": "Bazı dosyalar işlenemedi. Ağı veya klasörü kontrol edip yeniden deneyin."
+    },
+    {
+      "name": "library_paused",
+      "value": "Duraklatıldı. Devam edebilirsiniz."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Yalnızca elle dışa aktarılan UIGF, UIAF ve UIIF dosyaları içindir. Diğer uygulamalar UID ve oyun kayıtlarını okuyabilir. Tam yedekler için konum ayrıca seçilir."
+    },
+    {
+      "name": "library_private",
+      "value": "İndirme klasörü kullanılamıyor. Uygulama alanı kullanılıyor."
+    },
+    {
+      "name": "library_saved",
+      "value": "İndirilenler içindeki “导出” klasörüne kaydedildi"
+    },
+    {
+      "name": "library_stop",
+      "value": "Duraklat"
+    },
+    {
+      "name": "library_title",
+      "value": "İndirme klasörü"
+    }
+  ]
+}

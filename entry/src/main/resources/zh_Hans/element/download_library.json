@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "缓存 · 按需原图"
+    },
+    {
+      "name": "library_data",
+      "value": "数据 · 离线原图"
+    },
+    {
+      "name": "library_download",
+      "value": "下载全部原图"
+    },
+    {
+      "name": "library_exports",
+      "value": "将交换文件保存到「导出」"
+    },
+    {
+      "name": "library_hint",
+      "value": "列表使用离线预览。查看大图时按需下载并校验，清理缓存会保留离线原图和导出文件。"
+    },
+    {
+      "name": "library_partial",
+      "value": "部分文件未完成，请检查网络或目录后重试"
+    },
+    {
+      "name": "library_paused",
+      "value": "已暂停，可继续下载"
+    },
+    {
+      "name": "library_privacy",
+      "value": "仅用于主动导出的 UIGF、UIAF 和 UIIF 文件，可能含 UID 和游戏记录。其他应用可能读到这些文件。完整备份仍需另选位置。"
+    },
+    {
+      "name": "library_private",
+      "value": "下载目录不可用，暂存于应用内"
+    },
+    {
+      "name": "library_saved",
+      "value": "已保存到下载目录的「导出」文件夹"
+    },
+    {
+      "name": "library_stop",
+      "value": "暂停"
+    },
+    {
+      "name": "library_title",
+      "value": "下载目录"
+    }
+  ]
+}

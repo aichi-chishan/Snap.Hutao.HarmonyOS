@@ -141,6 +141,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
       async select(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
       async save(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/export.json'];}
     }},
+    ExchangeDestination:{save:async(format,document,current)=>{assert.equal(format,'UIGF');assert.ok(current());return false;}},
     JsonDocument:require('./helpers/json-document.cjs')({
       OpenMode:{READ_WRITE:2}, async open(){state.opens++;return {fd:1};},
       async stat(){return {size:state.exportBytes};},async truncate(){state.exportBytes=0;},async fsync(){},

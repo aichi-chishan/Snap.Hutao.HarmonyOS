@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Cache · Bilder bei Bedarf"
+    },
+    {
+      "name": "library_data",
+      "value": "Daten · Offline-Originale"
+    },
+    {
+      "name": "library_download",
+      "value": "Alle Originale laden"
+    },
+    {
+      "name": "library_exports",
+      "value": "Austauschdateien in „导出“ speichern"
+    },
+    {
+      "name": "library_hint",
+      "value": "Listen nutzen Offline-Vorschauen. Große Bilder werden bei Bedarf geladen und geprüft. Offline-Originale und Exporte bleiben beim Leeren des Caches erhalten."
+    },
+    {
+      "name": "library_partial",
+      "value": "Einige Dateien fehlen. Netzwerk und Ordner prüfen und erneut versuchen."
+    },
+    {
+      "name": "library_paused",
+      "value": "Pausiert. Fortsetzen möglich."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Nur manuelle UIGF-, UIAF- und UIIF-Exporte. Andere Apps können UID und Spieldaten darin lesen. Für vollständige Sicherungen wird der Ort separat gewählt."
+    },
+    {
+      "name": "library_private",
+      "value": "Downloadordner nicht verfügbar. App-Speicher wird verwendet."
+    },
+    {
+      "name": "library_saved",
+      "value": "Unter „导出“ in Downloads gespeichert"
+    },
+    {
+      "name": "library_stop",
+      "value": "Pausieren"
+    },
+    {
+      "name": "library_title",
+      "value": "Downloadordner"
+    }
+  ]
+}

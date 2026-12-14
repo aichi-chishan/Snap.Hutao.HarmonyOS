@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Cache · On-demand images"
+    },
+    {
+      "name": "library_data",
+      "value": "Data · Offline originals"
+    },
+    {
+      "name": "library_download",
+      "value": "Get all originals"
+    },
+    {
+      "name": "library_exports",
+      "value": "Save exchange files to «导出»"
+    },
+    {
+      "name": "library_hint",
+      "value": "Lists use offline previews. Full images are downloaded and verified on demand. Clearing the cache keeps offline originals and exports."
+    },
+    {
+      "name": "library_partial",
+      "value": "Some files failed. Check the network or folder and retry."
+    },
+    {
+      "name": "library_paused",
+      "value": "Paused. Resume at any time."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Only manual UIGF, UIAF and UIIF exports go here. Other apps may read their UID and game records. Full backups still require a separate destination."
+    },
+    {
+      "name": "library_private",
+      "value": "Downloads unavailable. Using private storage."
+    },
+    {
+      "name": "library_saved",
+      "value": "Saved to «导出» in Downloads"
+    },
+    {
+      "name": "library_stop",
+      "value": "Pause"
+    },
+    {
+      "name": "library_title",
+      "value": "Downloads folder"
+    }
+  ]
+}

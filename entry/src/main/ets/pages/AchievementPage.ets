@@ -3,6 +3,7 @@
  * 成就系统：多档案管理 + 完成度统计 + 分类/状态/搜索筛选 + 手动勾选 + UIAF v1.1 导入导出。
  * 元数据优先使用 Snap.Metadata，缺失时使用社区数据集。
  */
+import { ExchangeDestination } from '../service/ExchangeDestination';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { picker } from '@kit.CoreFileKit';
@@ -508,6 +509,13 @@ export struct AchievementPage {
       if (!this.ownsArchive(epoch, archiveId)) { return; }
       const document: JsonDocument = await JsonDocument.prepare(json, UIAF_MAX_BYTES);
       if (!this.ownsArchive(epoch, archiveId)) { return; }
+      const current = (): boolean => this.ownsArchive(epoch, archiveId);
+      if (!current()) { return; }
+      if (await ExchangeDestination.save('UIAF', document, current)) {
+        if (current()) { this.toast($r('app.string.library_saved')); }
+        return;
+      }
+      if (!current()) { return; }
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = [`${name}.json`];

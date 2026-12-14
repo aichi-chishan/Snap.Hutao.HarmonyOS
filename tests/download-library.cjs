@@ -36,7 +36,14 @@ async function harness(t, count = 1) {
     mkdir: p => fsp.mkdir(p),
     listFile: async (p, options) => { assert.equal(options.recursion, false); return (await fsp.readdir(p)).slice(0, options.listNum); },
     mkdtemp: p => fsp.mkdtemp(p.slice(0,-6)),
-    rmdir: p => fsp.rmdir(p), unlink: p => fsp.unlink(p), lstat: p => fsp.lstat(p),
+    rmdir: p => fsp.rmdir(p), unlink: p => fsp.unlink(p),
+    async lstat(p) {
+      const info = await fsp.lstat(p, { bigint: true });
+      // Stage API 26 reports numeric seconds plus optional bigint nanoseconds. Node's Date objects compare by identity.
+      return { size: Number(info.size), ino: Number(info.ino), ctime: Number(info.ctimeMs)/1000, mtime: Number(info.mtimeMs)/1000,
+        ctimeNs: info.ctimeNs, mtimeNs: info.mtimeNs, isFile:()=>info.isFile(), isDirectory:()=>info.isDirectory(),
+        isSymbolicLink:()=>info.isSymbolicLink() };
+    },
     async open(p, flags) { const file = await fsp.open(p, flags); state.files.set(file.fd, file); return file; },
     async stat(fd) { return state.files.get(fd).stat(); },
     async close(file) { state.files.delete(file.fd); await file.close(); },
@@ -90,6 +97,9 @@ async function harness(t, count = 1) {
           destroy() { state.opens--; },
         };
       } } },
+    'data/prefs/PreferencesStore': { PreferencesStore: {
+      getBool: (_,fallback)=>state.optIn??fallback, setBool: (_,value)=>{state.optIn=value;}
+    } },
     'common/AppContext': { AppContextProvider:{ getFilesDir:()=>privateBase, getAppContext:()=>context, getResourceManager:()=>manager } },
   };
   const modules = new Map();
@@ -114,7 +124,8 @@ async function harness(t, count = 1) {
   const library = Library.getInstance();
   const image = (id = 0, current = () => true, allow = true) => library.image('AvatarIcon','Avatar_'+id,current,allow);
   const file = (id = 0, area = Area.CACHE) => path.join(base,area,'AvatarIcon','Avatar_'+id+'-'+digest(png).slice(0,16)+'.png');
-  return { state, base, privateBase, index, Workspace, Area, Manifest, Library, JsonDocument, library, image, file };
+  const { ExchangeDestination } = load('service/ExchangeDestination');
+  return { state, base, privateBase, index, ExchangeDestination, Workspace, Area, Manifest, Library, JsonDocument, library, image, file };
 }
 
 test('one system-owned folder, three distinct areas and no persistent writes outside it', async t => {
@@ -220,4 +231,37 @@ test('partial pack cancellation, resume, verification and cache cleanup respect 
   assert.deepEqual(await fsp.readFile(h.file(0,h.Area.DATA)),png);
   assert.equal(await h.image(),'file://'+h.file(0,h.Area.DATA));
   assert.equal(status.savedCount,12);assert.equal(h.state.opens+h.state.files.size,0);unsubscribe();
+});
+
+test('exchange opt-in is device local and never redirects a full backup', async t => {
+  const h=await harness(t);
+  const dest=h.ExchangeDestination,doc=await h.JsonDocument.prepare('{"list":[]}',512);
+  assert.equal(dest.enabled(),false);
+  assert.equal(await dest.save('UIGF',doc,()=>true),false);
+  assert.equal(h.state.saves,0);
+  assert.equal(dest.select(true),true);
+  await assert.rejects(dest.save('backup',doc,()=>true));
+  assert.equal(await dest.save('UIAF',doc,()=>false),false);
+  for (const kind of ['UIGF','UIAF','UIIF']) assert.equal(await dest.save(kind,doc,()=>true),true);
+  assert.deepEqual((await fsp.readdir(path.join(h.base,h.Area.EXPORT))).map(file=>file.slice(0,4)).sort(),['UIAF','UIGF','UIIF']);
+  assert.equal(dest.select(false),true);
+  assert.equal(await dest.save('UIIF',doc,()=>true),false);
+  const settings = fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
+  assert.doesNotMatch(settings.slice(settings.indexOf('  async exportBackup()'),settings.indexOf('  private async confirmRestoreBackup')),
+    /ExchangeDestination|DownloadLibraryService|exportDocument/);
+});
+
+test('cache cleanup notices a same-size replacement after digest verification',async t=>{
+  const h=await harness(t);
+  await h.image();
+  const directory=await h.Workspace.open(),target=h.file();
+  const replaced=await directory.removeCache('AvatarIcon',path.basename(target),png.length,async bytes=>{
+    assert.equal(digest(bytes),digest(png));
+    await fsp.rename(target,target+'.preserved');
+    await fsp.writeFile(target,Buffer.alloc(png.length));
+    return true;
+  },()=>true);
+  assert.equal(replaced,false);
+  assert.deepEqual(await fsp.readFile(target),Buffer.alloc(png.length));
+  assert.deepEqual(await fsp.readFile(target+'.preserved'),png);
 });

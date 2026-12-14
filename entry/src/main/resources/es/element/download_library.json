@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Caché · Imágenes bajo demanda"
+    },
+    {
+      "name": "library_data",
+      "value": "Datos · Originales sin conexión"
+    },
+    {
+      "name": "library_download",
+      "value": "Descargar originales"
+    },
+    {
+      "name": "library_exports",
+      "value": "Guardar intercambios en «导出»"
+    },
+    {
+      "name": "library_hint",
+      "value": "Las listas usan vistas previas sin conexión. Los originales se descargan y verifican al abrirlos. Vaciar la caché conserva los originales sin conexión y las exportaciones."
+    },
+    {
+      "name": "library_partial",
+      "value": "Faltan archivos. Revisa la red o carpeta e inténtalo de nuevo."
+    },
+    {
+      "name": "library_paused",
+      "value": "En pausa. Puedes reanudar."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Solo para exportaciones manuales de UIGF, UIAF y UIIF. Otras apps podrían leer el UID y los registros. Las copias completas requieren elegir otra ubicación."
+    },
+    {
+      "name": "library_private",
+      "value": "Descargas no disponible. Se usa el almacenamiento privado."
+    },
+    {
+      "name": "library_saved",
+      "value": "Guardado en «导出» en Descargas"
+    },
+    {
+      "name": "library_stop",
+      "value": "Pausar"
+    },
+    {
+      "name": "library_title",
+      "value": "Carpeta de descargas"
+    }
+  ]
+}

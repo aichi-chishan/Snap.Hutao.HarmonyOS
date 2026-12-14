@@ -1,3 +1,4 @@
+import { ExchangeDestination } from '../service/ExchangeDestination';
 import { common } from '@kit.AbilityKit';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
@@ -459,6 +460,13 @@ export struct BackpackPage {
       const text: string = await this.vm.exportArchive(archive.id);
       if (!this.current(epoch) || this.vm.currentId !== archive.id) { return; }
       const document: JsonDocument = await JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES);
+      const current = (): boolean => this.current(epoch) && this.vm.currentId === archive.id;
+      if (!current()) { return; }
+      if (await ExchangeDestination.save('UIIF', document, current)) {
+        if (current()) { this.toast($r('app.string.library_saved')); }
+        return;
+      }
+      if (!current()) { return; }
       const context: common.Context | undefined = this.getUIContext().getHostContext();
       if (context === undefined || !this.current(epoch)) { return; }
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);

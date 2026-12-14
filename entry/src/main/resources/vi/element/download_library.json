@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "library_cache",
+      "value": "Bộ nhớ đệm · Ảnh theo yêu cầu"
+    },
+    {
+      "name": "library_data",
+      "value": "Dữ liệu · Ảnh gốc ngoại tuyến"
+    },
+    {
+      "name": "library_download",
+      "value": "Tải tất cả ảnh gốc"
+    },
+    {
+      "name": "library_exports",
+      "value": "Lưu tệp trao đổi vào «导出»"
+    },
+    {
+      "name": "library_hint",
+      "value": "Danh sách dùng ảnh xem trước ngoại tuyến. Ảnh lớn được tải và kiểm tra khi mở. Xóa bộ nhớ đệm vẫn giữ ảnh gốc ngoại tuyến và tệp xuất."
+    },
+    {
+      "name": "library_partial",
+      "value": "Một số tệp bị lỗi. Kiểm tra mạng hoặc thư mục rồi thử lại."
+    },
+    {
+      "name": "library_paused",
+      "value": "Đã tạm dừng. Có thể tiếp tục."
+    },
+    {
+      "name": "library_privacy",
+      "value": "Chỉ dành cho tệp UIGF, UIAF và UIIF xuất thủ công. Ứng dụng khác có thể đọc UID và lịch sử chơi. Cần chọn nơi lưu riêng cho bản sao đầy đủ."
+    },
+    {
+      "name": "library_private",
+      "value": "Không mở được thư mục. Đang dùng bộ nhớ riêng."
+    },
+    {
+      "name": "library_saved",
+      "value": "Đã lưu vào «导出» trong thư mục tải xuống"
+    },
+    {
+      "name": "library_stop",
+      "value": "Tạm dừng"
+    },
+    {
+      "name": "library_title",
+      "value": "Thư mục tải xuống"
+    }
+  ]
+}
