@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "アプリの使用容量"
+    },
+    {
       "name": "library_cache",
       "value": "キャッシュ · 必要時に取得"
     },
@@ -21,8 +25,16 @@
       "value": "一覧はオフラインのプレビューを使用します。大きな画像は表示時に取得・検証します。キャッシュを消去してもオフライン原画と出力ファイルは残ります。"
     },
     {
+      "name": "library_local_cache",
+      "value": "キャッシュ"
+    },
+    {
       "name": "library_optional",
       "value": "全 %d ファイルのパックは「設定 > ストレージ」からダウンロードできます。"
+    },
+    {
+      "name": "library_package",
+      "value": "アプリ"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "ダウンロードフォルダー"
+    },
+    {
+      "name": "library_user_data",
+      "value": "アプリデータ"
     },
     {
       "name": "library_verify",

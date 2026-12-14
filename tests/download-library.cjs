@@ -64,7 +64,7 @@ async function harness(t, count = 1) {
   } };
   const context = {};
   const kit = {
-    '@kit.CoreFileKit': { fileIo,
+    '@kit.CoreFileKit': { fileIo, storageStatistics: { getCurrentBundleStats: async () => state.stats?.() },
       picker: { DocumentPickerMode: { DOWNLOAD: 1 }, DocumentSaveOptions: class {},
         DocumentViewPicker: class {
           constructor(c) { assert.equal(c, context); }
@@ -108,7 +108,7 @@ async function harness(t, count = 1) {
     if (modules.has(name)) return modules.get(name);
     const file = path.join(root,name+'.ets');
     if (!chunks.has(file)) {
-      const r = ts.transpileModule(fs.readFileSync(file,'utf8'),{reportDiagnostics:true,
+      const r = ts.transpileModule(fs.readFileSync(file,'utf8').replace(/^@Observed\s*$/gm,''),{reportDiagnostics:true,
         compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
       assert.equal(r.diagnostics.length,0); chunks.set(file,r.outputText);
     }
@@ -125,7 +125,7 @@ async function harness(t, count = 1) {
   const image = (id = 0, current = () => true, allow = true) => library.image('AvatarIcon','Avatar_'+id,current,allow);
   const file = (id = 0, area = Area.CACHE) => path.join(base,area,'AvatarIcon','Avatar_'+id+'-'+digest(png).slice(0,16)+'.png');
   const { ExchangeDestination } = load('service/ExchangeDestination');
-  return { state, base, privateBase, index, ExchangeDestination, Workspace, Area, Manifest, Library, JsonDocument, library, image, file };
+  return { state, base, privateBase, index, ExchangeDestination, load, Workspace, Area, Manifest, Library, JsonDocument, library, image, file };
 }
 
 test('one system-owned folder, three distinct areas and no persistent writes outside it', async t => {
@@ -264,4 +264,33 @@ test('cache cleanup notices a same-size replacement after digest verification',a
   assert.equal(replaced,false);
   assert.deepEqual(await fsp.readFile(target),Buffer.alloc(png.length));
   assert.deepEqual(await fsp.readFile(target+'.preserved'),png);
+});
+
+test('system usage counts app plus data only; slow or unsupported stats do not corrupt a later screen',async t=>{
+  const h = await harness(t);
+  const Usage = h.load('service/ApplicationStorageUsage').ApplicationStorageUsage;
+  const View = h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel;
+  for(const malformed of [{appSize:-1,cacheSize:0,dataSize:5},{appSize:3,dataSize:5,cacheSize:6},
+    {appSize:Infinity,dataSize:7,cacheSize:1},{appSize:1,dataSize:NaN,cacheSize:0}]){
+    h.state.stats=()=>malformed;
+    assert.equal(await Usage.read(),undefined);
+  }
+  h.state.stats=()=>{throw Error('unsupported')};
+  assert.equal(await Usage.read(),undefined);
+  const old=gate(),latest=gate();
+  const view=new View();
+  h.state.stats=()=>old.promise;
+  view.attach();
+  h.state.stats=()=>({appSize:150,dataSize:60,cacheSize:20});
+  await view.measure();
+  assert.equal(view.usage.total,210);assert.equal(view.usage.data-view.usage.cache,40);
+  old.resolve({appSize:500,dataSize:0,cacheSize:0});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(view.usage.total,210,'old measurement cannot replace the current usage');
+  const pending=view.usage;
+  h.state.stats=()=>latest.promise;const detached=view.measure();view.detach();
+  latest.resolve({appSize:20,dataSize:2,cacheSize:1});await detached;
+  assert.equal(view.usage,pending);
+  assert.equal(view.size(2**30),'1.00 GiB');
+  await h.library.start();
 });

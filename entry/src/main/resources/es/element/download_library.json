@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Almacenamiento de la app"
+    },
+    {
       "name": "library_cache",
       "value": "Caché · Imágenes bajo demanda"
     },
@@ -21,8 +25,16 @@
       "value": "Las listas usan vistas previas sin conexión. Los originales se descargan y verifican al abrirlos. Vaciar la caché conserva los originales sin conexión y las exportaciones."
     },
     {
+      "name": "library_local_cache",
+      "value": "Caché"
+    },
+    {
       "name": "library_optional",
       "value": "El paquete tiene %d archivos. Descárgalo en Ajustes > Almacenamiento."
+    },
+    {
+      "name": "library_package",
+      "value": "Aplicación"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Carpeta de descargas"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Datos de la app"
     },
     {
       "name": "library_verify",

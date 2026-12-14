@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Dung lượng ứng dụng"
+    },
+    {
       "name": "library_cache",
       "value": "Bộ nhớ đệm · Ảnh theo yêu cầu"
     },
@@ -21,8 +25,16 @@
       "value": "Danh sách dùng ảnh xem trước ngoại tuyến. Ảnh lớn được tải và kiểm tra khi mở. Xóa bộ nhớ đệm vẫn giữ ảnh gốc ngoại tuyến và tệp xuất."
     },
     {
+      "name": "library_local_cache",
+      "value": "Bộ nhớ đệm"
+    },
+    {
       "name": "library_optional",
       "value": "Gói đầy đủ có %d tệp. Tải thủ công trong Cài đặt > Bộ nhớ."
+    },
+    {
+      "name": "library_package",
+      "value": "Ứng dụng"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Thư mục tải xuống"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Dữ liệu ứng dụng"
     },
     {
       "name": "library_verify",

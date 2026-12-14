@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "App-Speicher"
+    },
+    {
       "name": "library_cache",
       "value": "Cache · Bilder bei Bedarf"
     },
@@ -21,8 +25,16 @@
       "value": "Listen nutzen Offline-Vorschauen. Große Bilder werden bei Bedarf geladen und geprüft. Offline-Originale und Exporte bleiben beim Leeren des Caches erhalten."
     },
     {
+      "name": "library_local_cache",
+      "value": "App-Cache"
+    },
+    {
       "name": "library_optional",
       "value": "Das Paket enthält %d Dateien. Manueller Download unter Einstellungen > Speicher."
+    },
+    {
+      "name": "library_package",
+      "value": "App"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Downloadordner"
+    },
+    {
+      "name": "library_user_data",
+      "value": "App-Daten"
     },
     {
       "name": "library_verify",

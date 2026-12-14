@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Uygulama alanı"
+    },
+    {
       "name": "library_cache",
       "value": "Önbellek · Gerektikçe indirilenler"
     },
@@ -21,8 +25,16 @@
       "value": "Listelerde çevrimdışı önizlemeler kullanılır. Büyük görseller açıldığında indirilip doğrulanır. Önbelleği temizlemek çevrimdışı görselleri ve dışa aktarılan dosyaları korur."
     },
     {
+      "name": "library_local_cache",
+      "value": "Önbellek"
+    },
+    {
       "name": "library_optional",
       "value": "Tam pakette %d dosya var. Ayarlar > Depolama bölümünden indirebilirsiniz."
+    },
+    {
+      "name": "library_package",
+      "value": "Uygulama"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "İndirme klasörü"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Uygulama verileri"
     },
     {
       "name": "library_verify",

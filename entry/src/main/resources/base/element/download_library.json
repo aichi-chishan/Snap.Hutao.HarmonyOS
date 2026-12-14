@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "应用占用"
+    },
+    {
       "name": "library_cache",
       "value": "缓存 · 按需原图"
     },
@@ -21,8 +25,16 @@
       "value": "列表使用离线预览。查看大图时按需下载并校验，清理缓存会保留离线原图和导出文件。"
     },
     {
+      "name": "library_local_cache",
+      "value": "应用缓存"
+    },
+    {
       "name": "library_optional",
       "value": "完整资源包有 %d 项，可在「设置 > 存储空间」手动下载。"
+    },
+    {
+      "name": "library_package",
+      "value": "程序"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "下载目录"
+    },
+    {
+      "name": "library_user_data",
+      "value": "应用数据"
     },
     {
       "name": "library_verify",

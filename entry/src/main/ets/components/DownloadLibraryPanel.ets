@@ -4,7 +4,7 @@ import { DownloadLibraryViewModel } from '../viewmodel/DownloadLibraryViewModel'
 /** Windows-style storage rows. Keep the labels inside their host glass even over bright wallpaper. */
 @Component
 export struct DownloadLibraryPanel {
-  @Prop @Watch('invalidateReview') active: boolean = false;
+  @Prop @Watch('onActiveChanged') active: boolean = false;
   @StorageProp('materialMode') private mode: number = 0;
   @StorageProp('materialLevel') private level: number = -1;
   @State private vm: DownloadLibraryViewModel = new DownloadLibraryViewModel();
@@ -12,9 +12,14 @@ export struct DownloadLibraryPanel {
   private epoch: number = 0;
   private mounted: boolean = false;
 
-  aboutToAppear(): void { this.mounted = true; this.vm.attach(); }
-  aboutToDisappear(): void { this.mounted = false; this.invalidateReview(); this.vm.detach(); }
-  private invalidateReview(): void { this.epoch++; this.reviewing = false; }
+  aboutToAppear(): void { this.mounted = true; this.onActiveChanged(); }
+  aboutToDisappear(): void { this.mounted = false; this.epoch++; this.vm.detach(); }
+
+  private onActiveChanged(): void {
+    this.epoch++;
+    this.reviewing = false;
+    if (this.mounted && this.active) { this.vm.attach(); } else { this.vm.detach(); }
+  }
 
   private actionLabel(): Resource {
     if (this.vm.status.savedCount <= 0) { return $r('app.string.library_download'); }
@@ -53,6 +58,58 @@ export struct DownloadLibraryPanel {
   }
 
   @Builder
+  private systemUsage() {
+    if (this.vm.usage !== undefined) {
+      Column({ space: 8 }) {
+        Row({ space: 12 }) {
+          Text($r('app.string.library_app_space')).fontSize(15).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(this.vm.size(this.vm.usage.total)).fontSize(16).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+        }.width('100%').accessibilityGroup(true)
+        if (this.vm.usage.total > 0) {
+          Row() {
+            if (this.vm.usage.app > 0) {
+              Row().layoutWeight(this.vm.usage.app / this.vm.usage.total * 100)
+                .height(6).backgroundColor($r('app.color.app_primary'))
+            }
+            if (this.vm.usage.data > this.vm.usage.cache) {
+              Row().layoutWeight((this.vm.usage.data - this.vm.usage.cache) / this.vm.usage.total * 100)
+                .height(6).backgroundColor($r('app.color.three_star'))
+            }
+            if (this.vm.usage.cache > 0) {
+              Row().layoutWeight(this.vm.usage.cache / this.vm.usage.total * 100)
+                .height(6).backgroundColor($r('app.color.five_star'))
+            }
+          }.width('100%').borderRadius(3).clip(true).accessibilityLevel('no')
+        }
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.storageLabel(0)
+          this.storageLabel(1)
+          this.storageLabel(2)
+        }.width('100%')
+      }.width('100%')
+      Divider().color($r('app.color.inset_stroke'))
+    }
+  }
+
+  @Builder
+  private storageLabel(slot: number) {
+    if (this.vm.usage !== undefined) {
+      Row({ space: 6 }) {
+        Circle({ width: 8, height: 8 }).fill(slot === 0 ? $r('app.color.app_primary') :
+          slot === 1 ? $r('app.color.three_star') : $r('app.color.five_star')).accessibilityLevel('no')
+        Text(slot === 0 ? $r('app.string.library_package') :
+          slot === 1 ? $r('app.string.library_user_data') : $r('app.string.library_local_cache'))
+          .fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text(this.vm.size(slot === 0 ? this.vm.usage.app :
+          slot === 1 ? this.vm.usage.data - this.vm.usage.cache : this.vm.usage.cache))
+          .fontSize(12).fontColor($r('app.color.text_primary'))
+      }.margin({ right: 18, top: 4 }).accessibilityGroup(true)
+    }
+  }
+
+  @Builder
   private metric(saved: boolean) {
     Row({ space: 12 }) {
       Text(saved ? $r('app.string.library_data') : $r('app.string.library_cache'))
@@ -67,6 +124,7 @@ export struct DownloadLibraryPanel {
 
   build() {
     Column({ space: 10 }) {
+      this.systemUsage()
       Row({ space: 12 }) {
         Column({ space: 5 }) {
           Text($r('app.string.library_title')).fontSize(15).fontWeight(FontWeight.Medium)

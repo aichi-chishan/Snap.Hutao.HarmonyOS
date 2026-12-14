@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Armazenamento do app"
+    },
+    {
       "name": "library_cache",
       "value": "Cache · Imagens sob demanda"
     },
@@ -21,8 +25,16 @@
       "value": "A lista usa prévias offline. As imagens grandes são baixadas e verificadas sob demanda. Limpar o cache mantém os originais offline e as exportações."
     },
     {
+      "name": "library_local_cache",
+      "value": "Cache do app"
+    },
+    {
       "name": "library_optional",
       "value": "O pacote tem %d arquivos. Baixe em Configurações > Armazenamento."
+    },
+    {
+      "name": "library_package",
+      "value": "Aplicativo"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Pasta de downloads"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Dados do app"
     },
     {
       "name": "library_verify",

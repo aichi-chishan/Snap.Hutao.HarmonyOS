@@ -1016,7 +1016,8 @@ export struct BackpackPage {
     }.width('100%').height('100%')
       .onAreaChange((_old: Area, area: Area): void => { this.contentWidthChanged(Number(area.width)); })
       .onKeyEvent((event: KeyEvent): void => { this.searchKey(event); })
-      .bindSheet($$this.showSheet, this.sheetContent(), { height: '80%', showClose: true,
+      .bindSheet($$this.showSheet, this.sheetContent(), {
+        height: this.isWide && this.sheetMode === 'create' ? 336 : '80%', showClose: true,
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 600 : undefined,
         blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),

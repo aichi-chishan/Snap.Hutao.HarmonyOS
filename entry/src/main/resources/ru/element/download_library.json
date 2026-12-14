@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Размер приложения"
+    },
+    {
       "name": "library_cache",
       "value": "Кэш · Изображения по запросу"
     },
@@ -21,8 +25,16 @@
       "value": "Списки используют локальные миниатюры. Большие изображения загружаются и проверяются по запросу. Очистка кэша сохраняет офлайн-оригиналы и экспортированные файлы."
     },
     {
+      "name": "library_local_cache",
+      "value": "Кэш"
+    },
+    {
       "name": "library_optional",
       "value": "В пакете %d файлов. Загрузите его в разделе «Настройки > Хранилище»."
+    },
+    {
+      "name": "library_package",
+      "value": "Программа"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Папка загрузок"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Данные"
     },
     {
       "name": "library_verify",

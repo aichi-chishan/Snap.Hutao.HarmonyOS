@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "App storage"
+    },
+    {
       "name": "library_cache",
       "value": "Cache · On-demand images"
     },
@@ -21,8 +25,16 @@
       "value": "Lists use offline previews. Full images are downloaded and verified on demand. Clearing the cache keeps offline originals and exports."
     },
     {
+      "name": "library_local_cache",
+      "value": "App cache"
+    },
+    {
       "name": "library_optional",
       "value": "The full pack has %d files. Download it manually in Settings > Storage."
+    },
+    {
+      "name": "library_package",
+      "value": "App"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Downloads folder"
+    },
+    {
+      "name": "library_user_data",
+      "value": "App data"
     },
     {
       "name": "library_verify",

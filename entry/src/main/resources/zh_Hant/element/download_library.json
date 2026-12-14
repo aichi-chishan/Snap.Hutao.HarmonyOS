@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "應用程式占用"
+    },
+    {
       "name": "library_cache",
       "value": "快取 · 隨選原圖"
     },
@@ -21,8 +25,16 @@
       "value": "清單使用離線預覽。查看大圖時下載並驗證，清除快取會保留離線原圖和匯出檔案。"
     },
     {
+      "name": "library_local_cache",
+      "value": "應用程式快取"
+    },
+    {
       "name": "library_optional",
       "value": "完整資源包共 %d 項，可在「設定 > 儲存空間」手動下載。"
+    },
+    {
+      "name": "library_package",
+      "value": "程式"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "下載目錄"
+    },
+    {
+      "name": "library_user_data",
+      "value": "應用程式資料"
     },
     {
       "name": "library_verify",

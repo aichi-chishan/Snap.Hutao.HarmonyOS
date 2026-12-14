@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Ruang aplikasi"
+    },
+    {
       "name": "library_cache",
       "value": "Cache · Gambar sesuai kebutuhan"
     },
@@ -21,8 +25,16 @@
       "value": "Daftar memakai pratinjau luring. Gambar besar diunduh dan diperiksa saat dibuka. Hapus cache tetap menyimpan gambar luring dan ekspor."
     },
     {
+      "name": "library_local_cache",
+      "value": "Cache aplikasi"
+    },
+    {
       "name": "library_optional",
       "value": "Paket berisi %d berkas. Unduh manual di Pengaturan > Penyimpanan."
+    },
+    {
+      "name": "library_package",
+      "value": "Aplikasi"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Folder unduhan"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Data aplikasi"
     },
     {
       "name": "library_verify",

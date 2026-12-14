@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "พื้นที่ของแอป"
+    },
+    {
       "name": "library_cache",
       "value": "แคช · รูปที่โหลดเมื่อใช้"
     },
@@ -21,8 +25,16 @@
       "value": "รายการใช้ภาพตัวอย่างออฟไลน์ ภาพใหญ่จะดาวน์โหลดและตรวจสอบเมื่อเปิด การล้างแคชจะเก็บภาพออฟไลน์และไฟล์ส่งออกไว้"
     },
     {
+      "name": "library_local_cache",
+      "value": "แคชแอป"
+    },
+    {
       "name": "library_optional",
       "value": "แพ็กเต็มมี %d ไฟล์ ดาวน์โหลดได้ที่การตั้งค่า > พื้นที่เก็บข้อมูล"
+    },
+    {
+      "name": "library_package",
+      "value": "แอป"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "โฟลเดอร์ดาวน์โหลด"
+    },
+    {
+      "name": "library_user_data",
+      "value": "ข้อมูลแอป"
     },
     {
       "name": "library_verify",

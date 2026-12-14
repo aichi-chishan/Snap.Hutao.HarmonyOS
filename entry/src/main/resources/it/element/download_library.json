@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "library_app_space",
+      "value": "Spazio dell’app"
+    },
+    {
       "name": "library_cache",
       "value": "Cache · Immagini su richiesta"
     },
@@ -21,8 +25,16 @@
       "value": "Le anteprime sono offline. Le immagini grandi sono scaricate e verificate su richiesta. Svuotare la cache conserva gli originali offline e le esportazioni."
     },
     {
+      "name": "library_local_cache",
+      "value": "Cache app"
+    },
+    {
       "name": "library_optional",
       "value": "Il pacchetto ha %d file. Scaricalo in Impostazioni > Spazio di archiviazione."
+    },
+    {
+      "name": "library_package",
+      "value": "App"
     },
     {
       "name": "library_partial",
@@ -55,6 +67,10 @@
     {
       "name": "library_title",
       "value": "Cartella dei download"
+    },
+    {
+      "name": "library_user_data",
+      "value": "Dati app"
     },
     {
       "name": "library_verify",
