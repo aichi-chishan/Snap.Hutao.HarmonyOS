@@ -1,7 +1,7 @@
 import { CharacterNameCardSkill } from './CharacterNameCard';
 import { CharacterSkillViewModel } from '../viewmodel/CharacterSkillViewModel';
 import { AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
-import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, InsetSurfaceModifier } from '../common/UiSurface';
 import { MetaIcon } from './MetaIcon';
 
 /** 名片天赋详情只使用已验证的等级；独立图鉴中的等级选择不会改动角色快照。 */
@@ -22,7 +22,8 @@ export struct CharacterSkillSheet {
   }
 
   private specialLabel(): string {
-    return this.getUIContext().getHostContext()?.resourceManager.getStringSync($r('app.string.character_skill_special').id) ?? '';
+    try { return this.getUIContext().getHostContext()?.resourceManager.getStringSync($r('app.string.character_skill_special').id) ?? ''; }
+    catch (_) { return ''; }
   }
 
   @Builder
@@ -59,7 +60,7 @@ export struct CharacterSkillSheet {
               .fontColor($r('app.color.app_primary_text')).width('100%')
             Text(this.vm.specialDescription).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
           }.width('100%').padding(12)
-            .attributeModifier(new CardSurfaceModifier(this.mode, this.level)).borderRadius(8)
+            .attributeModifier(new InsetSurfaceModifier()).borderRadius(8)
         }
         if (this.vm.loading) {
           LoadingProgress().width(28).height(28).color($r('app.color.app_primary'))
@@ -80,12 +81,13 @@ export struct CharacterSkillSheet {
             }, (row: AvatarSkillParameterRow, index: number): string =>
               `${index}_${row.label}_${row.value}_${row.isSpecial}`)
           }.width('100%').padding(6)
-            .attributeModifier(new CardSurfaceModifier(this.mode, this.level)).borderRadius(8)
+            .attributeModifier(new InsetSurfaceModifier()).borderRadius(8)
         } else {
           Text($r('app.string.character_skill_missing')).fontSize(13)
             .fontColor($r('app.color.text_secondary')).width('100%')
         }
       }.width('100%').padding({ left: 20, right: 20, top: 10, bottom: 32 })
     }.width('100%').height('100%').align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 }

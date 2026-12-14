@@ -13,7 +13,7 @@ function harness(available = true, supported = true) {
     isImmersiveMaterialSupported: () => supported,
     ImmersiveMaterial: class { constructor(options) { this.options = options; } } };
   const mocks = {
-    '@kit.ArkUI': { uiMaterial }, '@kit.BasicServicesKit': { deviceInfo: { apiAvailable: () => available } },
+    '@kit.ArkUI': { uiMaterial, LengthMetrics: { vp: value => ({ value, unit: 'vp' }) } }, '@kit.BasicServicesKit': { deviceInfo: { apiAvailable: () => available } },
     '../data/prefs/PreferencesStore': { PreferencesStore: {
       getMaterialMode: () => state.mode, getMaterialLevel: () => state.level,
       setMaterialMode: value => state.mode = value, setMaterialLevel: value => state.level = value,
@@ -67,13 +67,15 @@ test('custom cards stay readable and immediately change glass level without unsu
   assert.equal(h.node.effect.color, 'app.color.card_surface');
   assert.equal(h.node.effect.radius, 16);
   assert.equal(h.node.blur, undefined, 'do not add another preset material mask');
-  assert.equal(h.node.shadowValue.radius, 6);
+  assert.equal(h.node.shadowValue.radius, 8);
   new h.CardSurfaceModifier(1, 1).applyNormalAttribute(h.node);
   assert.equal(h.node.material, 'empty-material');
   assert.equal(h.node.effect.radius, 18);
-  assert.equal(h.node.effect.color, 'app.color.card_surface');
+  assert.equal(h.node.effect.color, 'app.color.card_glass');
+  assert.equal(h.node.stroke.color, 'app.color.card_stroke');
+  assert.equal(h.node.radius, h.UiSurface.CARD_RADIUS);
   assert.equal(h.node.background, 'transparent');
-  assert.equal(h.node.shadowValue.radius, 6);
+  assert.equal(h.node.shadowValue.radius, 8);
 });
 
 test('settings publish the new value before synchronizing legacy ambient settings', () => {
@@ -96,9 +98,9 @@ test('action buttons use themed text and compact frosted or accent surfaces when
   assert.equal(node.buttonFontSize, 13);
   assert.equal(node.foreground, 'app.color.text_primary');
   assert.equal(node.background, 'transparent');
-  assert.equal(node.effect.color, 'app.color.card_surface');
-  assert.equal(node.effect.radius, 24);
-  assert.equal(node.stroke.color, 'app.color.card_stroke');
+  assert.equal(node.effect.color, 'app.color.control_glass');
+  assert.equal(node.effect.radius, 12);
+  assert.equal(node.stroke.color, 'app.color.control_stroke');
   assert.equal(node.radius, AppButtonModifier.CORNER_RADIUS);
   assert.equal(node.insets.left, 12);
   assert.equal(node.hover, 'highlight');
@@ -114,7 +116,8 @@ test('action buttons use themed text and compact frosted or accent surfaces when
 
   new AppButtonModifier(0, 2).applyNormalAttribute(node);
   assert.equal(node.background, 'transparent');
-  assert.equal(node.effect.radius, 16);
+  assert.equal(node.effect.radius, 6);
+  assert.equal(node.effect.color, 'app.color.control_surface');
   assert.equal(node.stroke.width, 0.5);
   new AppButtonModifier(0, 2, false, true).applyNormalAttribute(node);
   assert.equal(node.buttonType, 'capsule', 'explicit capsule variants keep their native shape');
@@ -126,7 +129,9 @@ test('action buttons use themed text and compact frosted or accent surfaces when
 test('native controls and Select menus explicitly disable application-default immersive material', () => {
   const h = harness();
   new h.SelectMaterialModifier(1, 2).applyNormalAttribute(h.node);
-  assert.equal(h.node.menuMaterial, h.node.material);
+  assert.equal(h.node.menuMaterial.options.style, 3, 'menu uses the overlay tier');
+  assert.equal(h.node.material.options.style, 2, 'closed select stays a control');
+  assert.equal(h.node.effect.radius, 12);
   new h.SelectMaterialModifier(0, 2).applyNormalAttribute(h.node);
   assert.equal(h.node.material, 'empty-material');
   assert.equal(h.node.menuMaterial, 'empty-material');
@@ -140,13 +145,13 @@ test('shell keeps glass while native dialogs check both API availability and har
   const h = harness();
   new h.ShellSurfaceModifier(1, -1).applyNormalAttribute(h.node);
   assert.equal(h.node.material, 'empty-material');
-  assert.equal(h.node.effect.radius, 4);
+  assert.equal(h.node.effect.radius, 16);
   assert.equal(h.node.effect.color, 'app.color.nav_surface');
   assert.equal(h.node.background, 'transparent');
   assert.equal(h.node.shadowValue.radius, 0, 'adjoining shell surfaces must not paint shadows over each other');
   new h.ShellSurfaceModifier(1, 2).applyNormalAttribute(h.node);
   assert.equal(h.node.material, 'empty-material');
-  assert.equal(h.node.effect.radius, 8);
+  assert.equal(h.node.effect.radius, 22);
   assert.equal(h.UiSurface.material(h.SurfaceClass.OVERLAY_MODAL, 1, 2).options.style, 3);
   const noHardware = harness(true, false);
   assert.equal(noHardware.UiSurface.dialogMaterial(), 'empty-material');
@@ -154,7 +159,7 @@ test('shell keeps glass while native dialogs check both API availability and har
   new unsupported.CardSurfaceModifier(1, 2).applyNormalAttribute(unsupported.node);
   assert.equal(unsupported.node.nativeCalls, 0);
   assert.equal(unsupported.node.background, 'transparent');
-  assert.equal(unsupported.node.effect.color, 'app.color.card_surface');
+  assert.equal(unsupported.node.effect.color, 'app.color.card_glass');
 });
 
 test('UI surface calls read observable settings and homepage cards share the same material path', () => {
@@ -197,7 +202,78 @@ test('shell uses one continuous backdrop and wallpaper stays sharp like the Wind
     for (const name of ['nav_surface', 'nav_selected']) {
       const value = colors.find(item => item.name === name)?.value;
       assert.match(value, /^#[0-9a-f]{8}$/i);
-      assert.ok(parseInt(value.slice(1, 3), 16) <= 32, `${theme} ${name} keeps a light tint`);
+      const alpha = parseInt(value.slice(1, 3), 16);
+      if (name === 'nav_surface') assert.ok(alpha >= 96 && alpha <= 144, theme + ' nav stays translucent on bright wallpaper');
+      else assert.ok(alpha > 0 && alpha <= 45, theme + ' selection does not obscure the shell');
     }
+  }
+});
+
+test('settings rows use a single inset, native active state and no extra blur on their host', () => {
+  const h = harness();
+  for (const selected of [false, true, false]) {
+    new h.InsetSurfaceModifier(selected).applyNormalAttribute(h.node);
+    assert.equal(h.node.effect, undefined);
+    assert.equal(h.node.shadowValue, undefined);
+    assert.equal(h.node.background, selected ? 'app.color.app_primary_bg' : 'app.color.card_inner_tint');
+    assert.equal(h.node.stroke.color, selected ? 'app.color.app_primary' : 'app.color.inset_stroke');
+    assert.equal(h.node.radius, h.UiSurface.INSET_RADIUS);
+  }
+  const settings = fs.readFileSync(path.join(root, 'pages/SettingPage.ets'), 'utf8');
+  for (const id of ['appearance', 'storage', 'verification', 'ai', 'account', 'home', 'other']) {
+    const start = settings.indexOf('private ' + id + 'SettingsGroup()');
+    assert.ok(start >= 0, id);
+    const section = settings.slice(start, settings.indexOf('\n  }', start));
+    assert.equal((section.match(/new CardSurfaceModifier\(/g) || []).length, 1, id);
+    assert.ok(section.includes("this.groupPositions.set('" + id + "'"), 'relative anchor belongs to the section');
+  }
+  assert.match(settings, /accessibilitySelected\(this.materialLevelNum === value\)/);
+});
+
+test('all glass tiers distinguish buttons from surfaces, keep muted text readable and share edge metrics', () => {
+  const { UiSurface: surface, SurfaceClass } = harness();
+  for (const mode of [0, 1]) {
+    for (const level of [-1, 0, 1, 2]) {
+      const control = surface.controlEffect(mode, level);
+      const card = surface.surfaceEffect(SurfaceClass.CONTENT_SURFACE, mode, level);
+      const overlay = surface.surfaceEffect(SurfaceClass.OVERLAY_MODAL, mode, level);
+      assert.ok(0 < control.radius && control.radius < card.radius && card.radius < overlay.radius);
+    }
+  }
+  assert.equal(surface.scrollEdge(true).fadingEdgeLength.value, 10);
+  assert.equal(surface.scrollEdge().fadingEdgeLength.value, 20);
+  assert.equal(surface.scrollEdge(), surface.scrollEdge(false));
+  const rgb = value => value.slice(-6).match(/../g).map(x => parseInt(x, 16));
+  function tint(value, bg) {
+    const a = parseInt(value.slice(1, 3), 16) / 255;
+    return rgb(value).map((v, i) => v * a + bg[i] * (1 - a));
+  }
+  function luminance(c) {
+    const v = c.map(x => x / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  for (const theme of ['base', 'dark']) {
+    const entries = JSON.parse(fs.readFileSync(path.join(root, '../resources', theme, 'element/color.json'))).color;
+    const colors = Object.fromEntries(entries.map(c => [c.name, c.value]));
+    for (const name of ['card_surface', 'card_glass', 'sheet_material_tint']) {
+      const backdrop = theme === 'dark' ? [165, 165, 165] : [100, 100, 100];
+      const card = tint(colors[name], backdrop);
+      for (const [ink, bg] of [['text_primary', card], ['text_secondary', card],
+        ['text_primary', tint(colors.control_glass, card)], ['on_accent', rgb(colors.app_primary)]]) {
+        const a = luminance(bg), b = luminance(rgb(colors[ink]));
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        assert.ok(ratio >= 4.5, [theme, name, ink, ratio].join(' '));
+      }
+    }
+  }
+});
+
+test('bounded home, roster, filter and sheet scroll owners enable the shared ArkUI edge treatment', () => {
+  for (const [file, minimum] of Object.entries({ 'pages/Index': 3, 'pages/CharacterPage': 3, 'pages/GachaLogPage': 3,
+    'components/HomeSignInCard': 1, 'components/HomeCalendarCard': 2, 'components/HomeAnnouncementCard': 1,
+    'components/CharacterFilterBox': 2, 'components/CharacterSkillSheet': 1, 'pages/WikiAvatarPage': 3,
+    'pages/WikiMonsterPage': 3, 'pages/WikiWeaponPage': 3, 'pages/BackpackPage': 2, 'pages/AchievementPage': 2 })) {
+    const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8');
+    assert.ok((source.match(/\.fadingEdge\([^,]+, UiSurface\.scrollEdge\(/g) || []).length >= minimum, file);
   }
 });

@@ -850,6 +850,7 @@ export struct AchievementPage {
           `achievement_${row.archiveId}_${this.listRevision}_${row.entry.id}`)
       }
     }.layoutWeight(1).height('100%').cachedCount(5).scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       .padding({ left: this.isWide ? 0 : 16, right: 16, bottom: 16 })
   }
 
@@ -877,6 +878,7 @@ export struct AchievementPage {
         }
       }, (entry: CategoryStats): string => `category_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
     }.width(276).height('100%').padding({ left: 16, bottom: 16 }).scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   @Builder
@@ -912,6 +914,7 @@ export struct AchievementPage {
         }, (entry: CategoryStats): string => `grid_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
       }.columnsTemplate(`repeat(${this.categoryColumns}, 1fr)`).columnsGap(12).rowsGap(12)
         .width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 }).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
     }
   }
 
@@ -982,6 +985,7 @@ export struct AchievementPage {
             }, (entry: CategoryStats): string => `cat_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
           }
         }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+          .fadingEdge(true, UiSurface.scrollEdge(true))
       }
     }.width('100%')
   }

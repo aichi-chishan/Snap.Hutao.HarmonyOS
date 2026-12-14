@@ -2,7 +2,7 @@ import { bundleManager, Want } from '@kit.AbilityKit';
 import { formInfo, formProvider } from '@kit.FormKit';
 import { DailyCardBackgroundViewModel } from '../viewmodel/DailyCardBackgroundViewModel';
 import { DailyCardBackground } from '../service/DailyCardBackgroundService';
-import { AppButtonModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier } from '../common/UiSurface';
 import { SimpleDataSource } from './SimpleDataSource';
 import { MetaIcon } from './MetaIcon';
 
@@ -128,6 +128,7 @@ export struct DailyCardBackgroundPicker {
         }, (item: DailyCardBackground): string => `${item.avatarId}:${item.name}:${item.icon}:${item.picture}`)
       }
     }.width('100%').height('100%').scrollBar(BarState.Auto).cachedCount(2)
+      .fadingEdge(true, UiSurface.scrollEdge())
       .padding({ left: 16, right: 16, bottom: 12 })
   }
 }

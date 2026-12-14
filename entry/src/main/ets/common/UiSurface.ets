@@ -9,7 +9,7 @@
  * 状态经 AppStorage（materialMode / materialLevel）发布，壳层与页面即时响应；
  * 偏好持久化在 PreferencesStore，并回写旧键 app.ambient_strength 保证旧备份兼容。
  */
-import { uiMaterial } from '@kit.ArkUI';
+import { LengthMetrics, uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { Logger } from './Logger';
@@ -46,6 +46,22 @@ export enum SurfaceClass {
 
 /** 卡片/中性表面的柔和阴影（普通材质的高级感来源之一；避免大片纯色扁平） */
 export class UiSurface {
+  static readonly CARD_RADIUS: number = 12;
+  static readonly CONTROL_RADIUS: number = 8;
+  static readonly INSET_RADIUS: number = 8;
+  private static longEdge: FadingEdgeOptions | undefined = undefined;
+  private static shortEdge: FadingEdgeOptions | undefined = undefined;
+
+  /** ArkUI controls which edge is clipped. Short horizontal strips keep more space for labels. */
+  static scrollEdge(compact: boolean = false): FadingEdgeOptions {
+    if (compact) {
+      if (UiSurface.shortEdge === undefined) { UiSurface.shortEdge = { fadingEdgeLength: LengthMetrics.vp(10) }; }
+      return UiSurface.shortEdge;
+    }
+    if (UiSurface.longEdge === undefined) { UiSurface.longEdge = { fadingEdgeLength: LengthMetrics.vp(20) }; }
+    return UiSurface.longEdge;
+  }
+
   private static apiImmersive: boolean | undefined = undefined;
   private static supportedImmersive: boolean | undefined = undefined;
 
@@ -180,19 +196,36 @@ export class UiSurface {
   /** 自绘表面只使用一层带底色的局部磨砂，不再叠加预设材质的蒙版。 */
   static surfaceEffect(surface: SurfaceClass, mode: number, level: number): BackgroundEffectOptions {
     const shell: boolean = surface === SurfaceClass.SHELL_NAV;
-    let radius: number = shell ? 4 : 16;
+    let radius: number = shell ? 12 : 16;
     if (mode === MaterialMode.IMMERSIVE) {
-      if (level === MaterialLevel.LOW) { radius = shell ? 2 : 12; }
-      else if (level === MaterialLevel.HIGH) { radius = shell ? 8 : 24; }
-      else { radius = shell ? 4 : 18; }
+      if (level === MaterialLevel.LOW) { radius = shell ? 8 : 12; }
+      else if (level === MaterialLevel.HIGH) { radius = shell ? 22 : 24; }
+      else { radius = shell ? 16 : 18; }
     }
     if (surface === SurfaceClass.OVERLAY_MODAL) { radius += 8; }
     return {
       radius: radius,
-      saturation: 1,
+      saturation: mode === MaterialMode.IMMERSIVE ? 1.12 : 1,
       brightness: 1,
-      color: shell ? $r('app.color.nav_surface') : $r('app.color.card_surface'),
+      color: shell ? $r('app.color.nav_surface') :
+        (mode === MaterialMode.IMMERSIVE ? $r('app.color.card_glass') : $r('app.color.card_surface')),
     };
+  }
+
+  /** Content controls are lighter than their host card. Avoid a second card shadow and thick blur. */
+  static controlEffect(mode: number, level: number): BackgroundEffectOptions {
+    const glass: boolean = mode === MaterialMode.IMMERSIVE;
+    const radius: number = glass ? (level === MaterialLevel.LOW ? 4 : level === MaterialLevel.HIGH ? 12 : 8) : 6;
+    return { radius: radius, saturation: glass ? 1.1 : 1, brightness: 1,
+      color: glass ? $r('app.color.control_glass') : $r('app.color.control_surface') };
+  }
+
+  static applyControl<T>(instance: CommonMethod<T>, mode: number, level: number): void {
+    instance.backgroundColor(Color.Transparent);
+    instance.backgroundEffect(UiSurface.controlEffect(mode, level));
+    instance.borderWidth(0.5);
+    instance.borderColor($r('app.color.control_stroke'));
+    instance.shadow({ radius: 0 });
   }
 
   /** 既有浮层调用兼容用的系统磨砂预设，新自绘表面使用 surfaceEffect。 */
@@ -235,6 +268,11 @@ export class SurfaceModifier implements AttributeModifier<CommonAttribute> {
     if (UiSurface.immersiveApiAvailable()) { instance.systemMaterial(uiMaterial.Material.empty); }
     instance.backgroundColor(Color.Transparent);
     instance.backgroundEffect(UiSurface.surfaceEffect(this.surface, this.mode, this.level));
+    if (this.surface === SurfaceClass.CONTENT_SURFACE || this.surface === SurfaceClass.OVERLAY_MODAL) {
+      instance.borderWidth(0.5);
+      instance.borderColor($r('app.color.card_stroke'));
+      instance.borderRadius(UiSurface.CARD_RADIUS);
+    }
     instance.shadow(this.shadowEnabled ? SurfaceModifier.shadowOf(this.surface) : { radius: 0 });
   }
 
@@ -245,7 +283,7 @@ export class SurfaceModifier implements AttributeModifier<CommonAttribute> {
     if (surface === SurfaceClass.SHELL_NAV || surface === SurfaceClass.FLOATING_BAR) {
       return { radius: 10, offsetY: 2, color: $r('app.color.card_shadow') };
     }
-    return { radius: 6, offsetY: 2, color: $r('app.color.card_shadow') };
+    return { radius: 8, offsetY: 2, color: $r('app.color.card_shadow') };
   }
 }
 
@@ -256,14 +294,31 @@ export class CardSurfaceModifier extends SurfaceModifier {
   }
 }
 
+/** One tinted inset on an already frosted card. Never sample the wallpaper a second time for a row. */
+export class InsetSurfaceModifier implements AttributeModifier<CommonAttribute> {
+  private readonly selected: boolean;
+  constructor(selected: boolean = false) { this.selected = selected; }
+
+  applyNormalAttribute(instance: CommonAttribute): void {
+    instance.backgroundColor(this.selected ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'));
+    instance.borderWidth(this.selected ? 1 : 0.5);
+    instance.borderColor(this.selected ? $r('app.color.app_primary') : $r('app.color.inset_stroke'));
+    instance.borderRadius(UiSurface.INSET_RADIUS);
+  }
+}
+
 /** 页面工具栏、表单和弹窗共用的原生按钮样式。 */
 export class AppButtonModifier implements AttributeModifier<ButtonAttribute> {
-  static readonly CORNER_RADIUS: number = 6;
-  private readonly surface: CardSurfaceModifier | undefined;
+  static readonly CORNER_RADIUS: number = UiSurface.CONTROL_RADIUS;
+  private readonly mode: number;
+  private readonly level: number;
+  private readonly primary: boolean;
   private readonly capsule: boolean;
 
   constructor(mode: number, level: number, primary: boolean = false, capsule: boolean = false) {
-    this.surface = primary ? undefined : new CardSurfaceModifier(mode, level, false);
+    this.mode = mode;
+    this.level = level;
+    this.primary = primary;
     this.capsule = capsule;
   }
 
@@ -273,11 +328,10 @@ export class AppButtonModifier implements AttributeModifier<ButtonAttribute> {
     instance.fontSize(13);
     instance.padding({ left: 12, right: 12 });
     instance.hoverEffect(HoverEffect.Highlight);
-    if (this.surface !== undefined) {
-      this.surface.applyTo(instance);
+    if (!this.primary) {
+      if (UiSurface.immersiveApiAvailable()) { instance.systemMaterial(uiMaterial.Material.empty); }
+      UiSurface.applyControl(instance, this.mode, this.level);
       instance.fontColor($r('app.color.text_primary'));
-      instance.borderWidth(0.5);
-      instance.borderColor($r('app.color.card_stroke'));
     } else {
       if (UiSurface.immersiveApiAvailable()) { instance.systemMaterial(uiMaterial.Material.empty); }
       instance.backgroundEffect(undefined);
@@ -325,8 +379,9 @@ export class SelectMaterialModifier implements AttributeModifier<SelectAttribute
     if (UiSurface.immersiveApiAvailable()) {
       const material: uiMaterial.Material | undefined = UiSurface.controlMaterial(this.mode, this.level);
       instance.systemMaterial(material);
-      instance.menuSystemMaterial(material);
+      instance.menuSystemMaterial(UiSurface.dialogMaterial(this.mode, this.level));
     }
+    UiSurface.applyControl(instance, this.mode, this.level);
     instance.borderRadius(AppButtonModifier.CORNER_RADIUS);
     instance.fontColor($r('app.color.text_primary'));
     instance.hoverEffect(HoverEffect.Highlight);

@@ -775,6 +775,7 @@ export struct GachaLogPage {
     }
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Auto)
+    .fadingEdge(true, UiSurface.scrollEdge(true))
     .edgeEffect(EdgeEffect.Spring)
     .width('100%')
     .height(44)
@@ -1117,6 +1118,7 @@ export struct GachaLogPage {
     .lanes(card.list ? 1 : this.summaryColumns(), 3)
     .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, card.list))
     .cachedCount(card.list ? 4 : 2).scrollBar(BarState.Auto)
+    .fadingEdge(true, UiSurface.scrollEdge())
     .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
     .onAreaChange((_old: Area, area: Area): void => {
       const width: number = Math.floor(Number(area.width));
@@ -1403,6 +1405,7 @@ export struct GachaLogPage {
           }, (item: GachaItem): string =>
             `${item.archiveId}_${item.gachaType}_${item.gachaId}_${item.time}_${item.itemId}_${item.name}_${item.rankType}_${item.itemType}_${this.appliedLocaleVersion}`)
         }.width('100%').height(420).cachedCount(5).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge())
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
     }
@@ -1814,6 +1817,7 @@ export struct GachaLogPage {
           this.exportOptionsPanel()
         }
       }.width('100%').constraintSize({ maxHeight: '48%' }).align(Alignment.Top).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       Column() {
         if (this.showImportPreview || this.showExportOptions) {
           UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, selectUid: (uid: string, checked: boolean): void => {
@@ -1881,6 +1885,7 @@ export struct GachaLogPage {
         }
       }
     }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%').height(44)
+      .fadingEdge(true, UiSurface.scrollEdge(true))
       .align(Alignment.TopStart)
   }
 
@@ -2086,6 +2091,7 @@ export struct GachaLogPage {
                 .width('100%')
                 .constraintSize({ maxHeight: this.areaHeight * 0.4 })
                 .scrollBar(BarState.Auto)
+                .fadingEdge(true, UiSurface.scrollEdge())
                 .align(Alignment.TopStart)
             }
             this.poolCardsArea()

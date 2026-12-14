@@ -623,6 +623,7 @@ export struct BackpackPage {
             }, (name: string): string => name)
           }
         }.width('100%').height(44).align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+          .fadingEdge(true, UiSurface.scrollEdge(true))
       }
       Row({ space: 8 }) {
         if (this.isWide) {
@@ -632,6 +633,7 @@ export struct BackpackPage {
                 (category: number): string => 'bag-category-' + category)
             }
           }.layoutWeight(1).height(44).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
+            .fadingEdge(true, UiSurface.scrollEdge(true))
             .align(Alignment.Start)
         } else {
           Select(this.options(this.categoryLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
@@ -952,9 +954,11 @@ export struct BackpackPage {
                 LazyForEach(this.source, (item: BackpackItem) => { ListItem() { this.itemRow(item) } },
                   (item: BackpackItem): string => this.vm.itemKey(item))
               }.layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
+                .fadingEdge(true, UiSurface.scrollEdge())
             }
             if (this.isWide) {
               Scroll() { this.details() }.width(340).height('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(12)
+              .fadingEdge(true, UiSurface.scrollEdge())
             }
           }.layoutWeight(1).padding({ left: 16, right: 16, bottom: 12 }).alignItems(VerticalAlign.Top)
         }

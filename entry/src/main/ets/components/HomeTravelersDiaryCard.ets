@@ -1,3 +1,4 @@
+import { UiSurface } from '../common/UiSurface';
 import { Motion } from '../common/Motion';
 import { LedgerDayData, LedgerIncomeSource, LedgerMonthData } from '../model/Ledger';
 import { LedgerViewModel } from '../viewmodel/LedgerViewModel';
@@ -117,6 +118,7 @@ export struct HomeTravelersDiaryCard {
             }, (source: LedgerIncomeSource, index: number): string => `${index}_${source.actionId}_${source.action}_${source.num}_${source.percent}`)
           }.width('100%')
         }.layoutWeight(1).constraintSize({ maxHeight: '100%' }).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge())
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
     }.width('100%').height('100%').padding({ bottom: 14 })

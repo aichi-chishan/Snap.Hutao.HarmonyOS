@@ -46,7 +46,7 @@
     },
     {
       "name": "text_secondary",
-      "value": "#6B6B75"
+      "value": "#55555F"
     },
     {
       "name": "divider",
@@ -102,11 +102,11 @@
     },
     {
       "name": "nav_surface",
-      "value": "#18FFFFFF"
+      "value": "#80FFFFFF"
     },
     {
       "name": "nav_selected",
-      "value": "#14000000"
+      "value": "#1B34265F"
     },
     {
       "name": "text_tertiary",
@@ -114,7 +114,7 @@
     },
     {
       "name": "text_hint",
-      "value": "#B0B0B6"
+      "value": "#676872"
     },
     {
       "name": "ambient_gradient_start",
@@ -154,7 +154,7 @@
     },
     {
       "name": "card_inner_tint",
-      "value": "#0A000000"
+      "value": "#0C242537"
     },
     {
       "name": "cultivate_highlight",
@@ -170,15 +170,15 @@
     },
     {
       "name": "card_surface",
-      "value": "#B3FFFFFF"
+      "value": "#E0FCFCFF"
     },
     {
       "name": "card_stroke",
-      "value": "#29000000"
+      "value": "#200E1224"
     },
     {
       "name": "sheet_material_tint",
-      "value": "#BFFFFFFF"
+      "value": "#E6FAFAFD"
     },
     {
       "name": "overlay_scrim",
@@ -199,6 +199,26 @@
     {
       "name": "element_icon_background",
       "value": "#FF3F4854"
+    },
+    {
+      "name": "card_glass",
+      "value": "#CBFCFCFF"
+    },
+    {
+      "name": "control_glass",
+      "value": "#89FFFFFF"
+    },
+    {
+      "name": "control_surface",
+      "value": "#BDFFFFFF"
+    },
+    {
+      "name": "control_stroke",
+      "value": "#2E161629"
+    },
+    {
+      "name": "inset_stroke",
+      "value": "#16181630"
     }
   ]
 }

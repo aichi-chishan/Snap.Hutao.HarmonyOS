@@ -8,7 +8,7 @@ import { SignInInfo, SignInReward } from '../model/SignInInfo';
 import { NavIcon } from './NavIcon';
 import { MetaIcon } from './MetaIcon';
 import { MetaMaterial, WikiMetaService } from '../service/WikiMetaService';
-import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
 import { FrameCallback } from '@kit.ArkUI';
 
 class SignInRewardScrollFrame extends FrameCallback {
@@ -213,6 +213,7 @@ export struct HomeSignInCard {
         .height(this.fillHeight ? undefined : HomeSignInCard.gridHeight(this.info.rewards.length))
         .layoutWeight(this.fillHeight ? 1 : 0)
         .scrollBar(this.fillHeight ? BarState.Auto : BarState.Off)
+        .fadingEdge(this.fillHeight, UiSurface.scrollEdge())
         .enableScrollInteraction(this.fillHeight)
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
 

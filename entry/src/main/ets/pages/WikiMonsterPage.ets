@@ -1,6 +1,6 @@
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
 import { wikiNameBar } from '../components/WikiNameBar';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from '../common/UiSurface';
 /**
  * WikiMonsterPage.ets（@Entry）
  * 怪物资料（对齐 Windows WikiMonsterPage）：列表/详情双栏（宽屏）/ 单栏切换（窄屏）。
@@ -492,6 +492,7 @@ export struct WikiMonsterPage {
           }, (m: WikiMonsterMeta) => `grid_${m.describeId}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(4).rowsGap(4).cachedCount(4).width('100%').layoutWeight(1)
+          .fadingEdge(true, UiSurface.scrollEdge())
       } else {
         List({ space: 2 }) {
           LazyForEach(this.listSource, (m: WikiMonsterMeta) => {
@@ -503,6 +504,7 @@ export struct WikiMonsterPage {
           }, (m: WikiMonsterMeta) => `m_${m.describeId}_${this.appliedLocaleVersion}`)
         }
         .cachedCount(5).width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       }
     }
     .width(this.isWide ? 216 : '100%').height('100%').padding(6)
@@ -536,6 +538,7 @@ export struct WikiMonsterPage {
       }
       .height('100%').layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }

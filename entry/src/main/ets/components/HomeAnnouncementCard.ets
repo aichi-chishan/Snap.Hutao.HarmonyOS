@@ -1,7 +1,7 @@
 import { AnnouncementTile } from './AnnouncementTile';
 import { Announcement, AnnouncementGroup } from '../model/Announcement';
 import { NavIcon } from './NavIcon';
-import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
 
 /** 首页官方公告分类与横幅。 */
 @Component
@@ -77,6 +77,7 @@ export struct HomeAnnouncementCard {
     .layoutWeight(this.contentWidth >= 840 ? 1 : 0)
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
+    .fadingEdge(true, UiSurface.scrollEdge(true))
     .align(Alignment.Start)
   }
 
@@ -135,6 +136,7 @@ export struct HomeAnnouncementCard {
         .constraintSize({ maxHeight: this.contentWidth >= 840 ? 380 : 330 })
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
     }

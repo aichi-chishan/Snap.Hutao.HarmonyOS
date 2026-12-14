@@ -6,6 +6,7 @@
  *  - 本地祈愿统计（HomePoolSummary）：池名 + 总抽数 + 五星/四星统计（离线可用）
  * 整卡可点击 → 祈愿页。
  */
+import { UiSurface } from '../common/UiSurface';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActivityLabels } from './ActivityLabels';
 import { ActCalendarEntry } from '../model/ActCalendarEntry';
@@ -127,6 +128,7 @@ export struct HomeGachaBannerCard {
           .width('100%')
           .scrollable(ScrollDirection.Horizontal)
           .scrollBar(BarState.Off)
+          .fadingEdge(true, UiSurface.scrollEdge(true))
           .align(Alignment.Start)
         } else if (this.summary !== undefined) {
           Row({ space: 10 }) {

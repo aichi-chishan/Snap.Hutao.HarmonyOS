@@ -22,7 +22,7 @@ import { GameDataService, GameDataUpdateStatus } from '../service/GameDataServic
 import { GameDataUpdater } from '../data/remote/GameDataUpdater';
 import { RiskVerifyService } from '../service/RiskVerifyService';
 import { AiSettings } from '../components/AiSettings';
-import { AppButtonModifier, UiSurface, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface, InsetSurfaceModifier, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass } from '../common/UiSurface';
 import { BackupService, BackupReview, BackupResult } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
@@ -61,6 +61,7 @@ export struct SettingPage {
   @State showGroupIndex: boolean = false;
   @State private transferWidth: number = 0;
   private readonly settingsScroller: Scroller = new Scroller();
+  @State private selectedGroup: string = 'appearance';
   private readonly groupPositions: Map<string, number> = new Map<string, number>();
   @State themeMode: string = 'system';
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
@@ -522,8 +523,9 @@ export struct SettingPage {
         })
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 6, bottom: 6 })
+    .padding({ left: 14, right: 14, top: 10, bottom: 10 })
     .alignItems(VerticalAlign.Center)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
   }
 
   private setContentWidth(width: number): void {
@@ -545,7 +547,7 @@ export struct SettingPage {
       .fontWeight(FontWeight.Medium)
       .fontColor($r('app.color.text_secondary'))
       .width('100%')
-      .margin({ top: 14, bottom: 6 })
+      .margin({ top: 6, bottom: 2 })
   }
 
   private groupLabel(id: string): Resource {
@@ -570,16 +572,25 @@ export struct SettingPage {
         .fontColor($r('app.color.text_primary'))
     }
     .width('100%')
-    .margin({ top: 18, bottom: 2 })
+    .margin({ bottom: 4 })
     .alignItems(VerticalAlign.Center)
-    .onAreaChange((_old: Area, area: Area) => {
-      this.groupPositions.set(id, Number(area.position.y));
-    })
+  }
+
+  private updateGroup(): void {
+    if (!this.showGroupIndex) { return; }
+    const offset: number = this.settingsScroller.currentOffset().yOffset + 20;
+    let active: string = SETTING_GROUPS[0];
+    for (const id of SETTING_GROUPS) {
+      const position: number | undefined = this.groupPositions.get(id);
+      if (position !== undefined && position <= offset) { active = id; }
+    }
+    this.selectedGroup = this.settingsScroller.isAtEnd() ? SETTING_GROUPS[SETTING_GROUPS.length - 1] : active;
   }
 
   private scrollToGroup(id: string): void {
     const position: number | undefined = this.groupPositions.get(id);
     if (position === undefined || !Number.isFinite(position)) { return; }
+    this.selectedGroup = id;
     this.settingsScroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, position - 12), animation: false });
   }
 
@@ -598,8 +609,9 @@ export struct SettingPage {
             .width('100%')
             .constraintSize({ minHeight: 44 })
             .padding({ left: 10, right: 10 })
-            .backgroundColor(Color.Transparent)
-            .borderRadius(8)
+            .backgroundColor(this.selectedGroup === id ? $r('app.color.app_primary_bg') : Color.Transparent)
+            .borderRadius(UiSurface.INSET_RADIUS)
+            .accessibilitySelected(this.selectedGroup === id)
             .accessibilityGroup(true)
             .hoverEffect(HoverEffect.Highlight).onClick(() => this.scrollToGroup(id))
         }, (id: string): string => id)
@@ -609,6 +621,7 @@ export struct SettingPage {
       .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum, false))
       .border({ width: 1, color: $r('app.color.card_stroke'), radius: 12 })
     }
+    .fadingEdge(true, UiSurface.scrollEdge())
     .width(152)
     .height('100%')
     .padding({ left: 4, right: 12, top: 16 })
@@ -660,7 +673,7 @@ export struct SettingPage {
         })
     }
     .width('100%').padding(14)
-    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum)).borderRadius(8)
+    .attributeModifier(new InsetSurfaceModifier())
   }
 
   @Builder
@@ -676,8 +689,7 @@ export struct SettingPage {
         }
         .width('100%')
         .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-        .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-        .border({ width: 1, color: $r('app.color.card_stroke'), radius: 12 })
+        .attributeModifier(new InsetSurfaceModifier())
       } else {
         this.sectionTitle($r('app.string.ui_section_language'))
         this.localeSelect()
@@ -747,8 +759,7 @@ export struct SettingPage {
         })
     }
     .width('100%').padding(14).constraintSize({ minHeight: 52 })
-    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum)).borderRadius(12)
-    .border({ width: 1, color: $r('app.color.card_stroke') })
+    .attributeModifier(new InsetSurfaceModifier())
   }
 
   @Builder
@@ -1125,7 +1136,7 @@ export struct SettingPage {
       Text($r('app.string.ui_settings_video_fallback'))
         .fontSize(12).fontColor($r('app.color.text_secondary'))
     }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
-      .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum)).borderRadius(12)
+      .attributeModifier(new InsetSurfaceModifier())
     this.sectionTitle($r('app.string.ui_section_calendar'))
     Row({ space: 12 }) {
       Text($r('app.string.ui_setting_apperance_first_day_of_week_header')).fontColor($r('app.color.text_primary')).layoutWeight(1)
@@ -1135,69 +1146,52 @@ export struct SettingPage {
           CalendarWeekService.setFirstDayOfWeek(index);
           AppStorage.setOrCreate('calendarSettingsVersion', Date.now());
         }).hoverEffect(HoverEffect.Highlight)
-    }.width('100%').padding(14).attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum)).borderRadius(12)
+    }.width('100%').padding(14).attributeModifier(new InsetSurfaceModifier())
   }
 
   @Builder
   themeChip(mode: string, label: ResourceStr) {
-    Text(label)
+    Button(label, { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
       .fontSize(14)
       .fontColor(this.themeMode === mode ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
-      .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-      .margin({ right: 8, bottom: 4 })
-      .backgroundColor(this.themeMode === mode ? $r('app.color.app_primary_bg') : $r('app.color.card_surface'))
-      .border({ width: 1, radius: 10,
-        color: this.themeMode === mode ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
-      .hoverEffect(HoverEffect.Highlight)
-      .onClick(() => {
-        this.applyTheme(mode);
-      })
+      .padding({ left: 14, right: 14, top: 8, bottom: 8 }).margin({ right: 6, bottom: 4 })
+      .constraintSize({ minWidth: 60, minHeight: 44 })
+      .attributeModifier(new InsetSurfaceModifier(this.themeMode === mode))
+      .accessibilitySelected(this.themeMode === mode).hoverEffect(HoverEffect.Highlight)
+      .onClick(() => { this.applyTheme(mode); })
   }
 
-  /** 界面材质模式滑块段（对齐 Windows「材质：默认/液态玻璃」切换；普通材质=磨砂半透明+阴影非纯色） */
   @Builder
   materialModeChip(value: number, label: Resource, desc: Resource) {
-    Column({ space: 4 }) {
-      Text(label)
-        .fontSize(14)
-        .fontWeight(this.materialModeNum === value ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(this.materialModeNum === value ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
-      Text(desc)
-        .fontSize(10)
-        .fontColor($r('app.color.text_secondary'))
+    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Column({ space: 4 }) {
+        Text(label).fontSize(14).fontWeight(FontWeight.Medium).textAlign(TextAlign.Center)
+          .fontColor(this.materialModeNum === value ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
+        Text(desc).fontSize(12).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+      }.width('100%')
     }
-    .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-    .backgroundColor(this.materialModeNum === value ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
-    .border({ width: 1, radius: 10,
-      color: this.materialModeNum === value ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
-    .layoutWeight(1)
-    .alignItems(HorizontalAlign.Center)
-    .hoverEffect(HoverEffect.Highlight)
-    .accessibilityText(label)
+    .padding({ left: 8, right: 8, top: 10, bottom: 10 })
+    .attributeModifier(new InsetSurfaceModifier(this.materialModeNum === value))
+    .layoutWeight(1).constraintSize({ minHeight: 64 })
+    .hoverEffect(HoverEffect.Highlight).accessibilityGroup(true)
+    .accessibilityText(label).accessibilityDescription(desc).accessibilitySelected(this.materialModeNum === value)
     .onClick(() => {
       if (this.materialModeNum !== value) {
-        this.materialModeNum = value;
         UiSurface.setMode(value === 1 ? MaterialMode.IMMERSIVE : MaterialMode.NORMAL);
-        this.toast(value === 1 ? '界面材质：高级材质（沉浸光感）' : '界面材质：普通材质');
       }
     })
   }
 
-  /** 高级材质级别档（跟随系统推荐 / 低 / 中 / 高；仅高级材质模式可选） */
   @Builder
   materialLevelChip(value: number, label: Resource) {
-    Text(label)
-      .fontSize(12)
-      .fontColor(this.materialLevelNum === value ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-      .borderRadius(10)
-      .backgroundColor(this.materialLevelNum === value ? $r('app.color.app_primary_bg') : Color.Transparent)
-      .hoverEffect(HoverEffect.Highlight)
-      .accessibilityText(label)
-      .onClick(() => {
-        this.materialLevelNum = value;
-        UiSurface.setLevel(value as MaterialLevel);
-      })
+    Button(label, { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+      .fontSize(13)
+      .fontColor(this.materialLevelNum === value ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
+      .padding({ left: 12, right: 12, top: 6, bottom: 6 }).margin({ right: 6, bottom: 4 })
+      .constraintSize({ minHeight: 44, minWidth: 48 })
+      .attributeModifier(new InsetSurfaceModifier(this.materialLevelNum === value))
+      .hoverEffect(HoverEffect.Highlight).accessibilitySelected(this.materialLevelNum === value)
+      .onClick(() => { if (this.materialLevelNum !== value) { UiSurface.setLevel(value as MaterialLevel); } })
   }
 
   @Builder
@@ -1209,7 +1203,7 @@ export struct SettingPage {
           .fontColor($r('app.color.text_primary'))
         if (subtitle !== '') {
           Text(subtitle)
-            .fontSize(11)
+            .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
         }
       }
@@ -1221,11 +1215,736 @@ export struct SettingPage {
     }
     .width('100%')
     .padding(14)
-    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-    .borderRadius(12)
-    .border({ width: 1, color: $r('app.color.card_stroke') })
+    .attributeModifier(new InsetSurfaceModifier())
     .hoverEffect(HoverEffect.Highlight)
     .onClick(action)
+  }
+
+  @Builder
+  private appearanceSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('appearance')
+      this.localeSection()
+      this.sectionTitle($r('app.string.ui_section_theme'))
+      this.themeSection()
+
+      Row({ space: 12 }) {
+        Column({ space: 4 }) {
+          Text($r('app.string.ui_settings_reduce_motion'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_settings_reduced_motion_info'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.reduceMotion }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
+          .constraintSize({ minWidth: 44, minHeight: 44 })
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.ui_settings_reduce_motion'))
+          .onChange((enabled: boolean) => {
+            this.applyReduceMotion(enabled);
+          })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      .borderRadius(12)
+
+      this.sectionTitle($r('app.string.ui_section_material'))
+      Row({ space: 8 }) {
+        this.materialModeChip(0, $r('app.string.ui_settings_normal_material'), $r('app.string.ui_material_frosted'))
+        this.materialModeChip(1, $r('app.string.ui_settings_immersive_material'), $r('app.string.ui_material_system_glass'))
+      }
+      .width('100%')
+
+      if (this.materialModeNum === 1) {
+        Column({ space: 8 }) {
+          Text($r('app.string.ui_settings_material_level'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+          Flex({ wrap: FlexWrap.Wrap }) {
+            this.materialLevelChip(-1, $r('app.string.ui_language_system'))
+            this.materialLevelChip(0, $r('app.string.ui_settings_page_option_reasoning_effort_low'))
+            this.materialLevelChip(1, $r('app.string.ui_settings_page_option_reasoning_effort_medium'))
+            this.materialLevelChip(2, $r('app.string.ui_settings_page_option_reasoning_effort_high'))
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding({ top: 4 })
+      }
+      Text($r('app.string.ui_settings_material_scope')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        .width('100%')
+      this.backgroundMediaSection()
+      Column({ space: 8 }) {
+        this.wallpaperSelector()
+        if (this.dailyWallpaperState === 'loading') {
+          Text($r('app.string.ui_common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        } else if (this.dailyWallpaperState === 'unavailable') {
+          Text(CommonOutcomeText.text(new CommonOutcome(CommonOutcomeId.NetworkUnavailable), AppLocaleService.current()))
+            .fontSize(12).fontColor($r('app.color.text_secondary'))
+        } else if (this.bgCopyright.length > 0 || this.bgSourceUrl.length > 0) {
+          Row({ space: 8 }) {
+            Column({ space: 2 }) {
+              Text($r('app.string.ui_wallpaper_copyright')).fontSize(14).fontColor($r('app.color.text_primary'))
+              if (this.bgCopyright.length > 0) {
+                Text(this.bgCopyright).fontSize(12).fontColor($r('app.color.text_secondary'))
+              }
+            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+            if (this.bgSourceUrl.length > 0) { Text('›').fontSize(18).fontColor($r('app.color.text_secondary')) }
+          }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 8, right: 8 })
+          .focusable(this.bgSourceUrl.length > 0).accessibilityGroup(true)
+          .hoverEffect(this.bgSourceUrl.length > 0 ? HoverEffect.Highlight : HoverEffect.None)
+          .onClick((): void => { this.openWallpaperSource(); })
+        }
+
+        if (this.bgType === 'local') {
+          Row() {
+            Column({ space: 2 }) {
+              Text($r('app.string.ui_setting_background_image_custom_folder_header'))
+                .fontSize(14)
+                .fontColor($r('app.color.text_primary'))
+              Text(this.bgFolderPath.length > 0 ? this.bgFolderPath : $r('app.string.ui_settings_no_wallpaper'))
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            if (this.bgFolderPath.length > 0) {
+              Button($r('app.string.ui_action_clear'), { type: ButtonType.Normal })
+                .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+                .fontSize(12).constraintSize({ minHeight: 44 }).margin({ right: 6 })
+                .enabled(!this.bgFolderPicking).accessibilityText($r('app.string.media_reset_folder'))
+                .onClick(() => { this.resetBackgroundSelection(false); })
+            }
+            Button($r('app.string.ui_action_choose'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+              .fontSize(12).constraintSize({ minHeight: 44 }).enabled(!this.bgFolderPicking)
+              .onClick(() => {
+                this.pickBgFolder();
+              })
+          }
+          .width('100%')
+          .padding({ top: 4, bottom: 4 })
+        }
+
+        Text($r('app.string.ui_settings_wallpaper_sources'))
+          .fontSize(10)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('appearance', Number(area.position.y)); })
+  }
+
+  @Builder
+  private storageSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('storage')
+      this.sectionTitle($r('app.string.ui_settings_game_data'))
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_settings_data_source'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_settings_verified_data'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      Row() {
+          Text($r('app.string.ui_settings_data_source'))
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+        Blank()
+        Text(this.dataVersion.length > 0
+          ? `当前版本 ${this.dataVersion}`
+          : '未更新（使用内置数据）')
+          .fontSize(10)
+          .fontColor($r('app.color.text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '55%' })
+        Button($r('app.string.ui_action_edit'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+          .enabled(!this.dataBusy && !this.dataChecking)
+          .constraintSize({ minHeight: 44 })
+          .fontSize(12)
+          .onClick(() => {
+            this.urlInput = this.dataUrl;
+            this.showUrlEdit = true;
+          })
+      }
+      .width('100%')
+      .padding({ left: 14, right: 14, top: 2, bottom: 4 })
+      if (this.dataHasUpdate.length > 0) {
+        Row() {
+          Text(this.dataHasUpdate)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+            .layoutWeight(1)
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, top: 2, bottom: 2 })
+      }
+      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+        Button(this.dataChecking ? $r('app.string.ui_update_checking') : $r('app.string.ui_check_update'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+          .enabled(!this.dataBusy && !this.dataChecking)
+          .fontSize(13)
+          .constraintSize({ minHeight: 44 })
+          .margin({ right: 10 })
+          .onClick(() => {
+            this.checkDataUpdate();
+          })
+        Button(this.dataBusy ? $r('app.string.ui_settings_processing') : $r('app.string.ui_settings_download_verify'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum, true))
+          .enabled(!this.dataBusy && !this.dataChecking)
+          .fontSize(13)
+          .constraintSize({ minHeight: 44 })
+          .onClick(() => {
+            this.updateGameData();
+          })
+        if (this.dataCanCancel || this.dataCancelling) {
+          Button(this.dataCancelling ? $r('app.string.ui_settings_cancelling') : $r('app.string.ui_settings_cancel_update'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+            .enabled(this.dataCanCancel)
+            .fontSize(13)
+            .constraintSize({ minHeight: 44 })
+            .margin({ left: 8 })
+            .onClick(() => { this.cancelGameData(); })
+        }
+        if (this.dataBusy) {
+          LoadingProgress()
+            .width(18)
+            .height(18)
+            .color($r('app.color.app_primary'))
+            .margin({ left: 10 })
+        } else if (this.dataTotal > 0) {
+          Text(`${this.dataDone}/${this.dataTotal}`)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+            .margin({ left: 10 })
+        }
+      }
+      .width('100%')
+      .padding(14)
+
+      if (this.dataPhase.length > 0) {
+        Text(this.dataPhase).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }
+      if (this.dataPending.length > 0) {
+        Text(this.dataPending).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }
+      Flex({ wrap: FlexWrap.Wrap }) {
+        Button($r('app.string.ui_settings_previous_data'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+          .constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 8 })
+          .enabled(this.dataCanRollback && !this.dataBusy && !this.dataChecking)
+          .onClick(() => { this.changeSavedData(true).catch(() => { if (this.dataViewActive) { this.toast('无法完成确认，请重试'); } }); })
+        Button($r('app.string.ui_settings_reset_builtin'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+          .constraintSize({ minHeight: 44 }).margin({ bottom: 8 })
+          .enabled(!this.dataBusy && !this.dataChecking)
+          .onClick(() => { this.changeSavedData(false).catch(() => { if (this.dataViewActive) { this.toast('无法完成确认，请重试'); } }); })
+      }.width('100%')
+
+      this.sectionTitle($r('app.string.ui_section_wish'))
+      this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_OVERVIEW)
+      this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_HISTORY)
+      this.gachaDisplayOption(PreferencesStore.KEY_GACHA_UNOBTAINED)
+      this.sectionTitle($r('app.string.ui_section_wish_data'))
+      Button('UIGF 导入与导出', { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+        .width('100%').height(44).enabled(!this.gachaActionBusy && !this.backupBusy)
+        .onClick((): void => { this.showUigfTransfer = true; })
+        .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
+          width: this.transferWidth || undefined,
+          title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
+          systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+          blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
+          backgroundColor: $r('app.color.sheet_material_tint'),
+        })
+      if (this.gachaReading) {
+        Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      } else if (this.gachaReadFailed) {
+        Button($r('app.string.common_error'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).height(44)
+          .onClick(() => { this.loadGachaRows(); })
+      } else if (this.gachaRows.length === 0) {
+        Text($r('app.string.ui_settings_no_wish_archives'))
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+          .padding({ top: 6, bottom: 6 })
+      } else {
+        Column({ space: 8 }) {
+          ForEach(this.gachaRows, (row: GachaArchiveRowInfo) => {
+            Row({ space: 8 }) {
+              Column({ space: 2 }) {
+                Text(`UID ${row.uid}`)
+                  .fontSize(14)
+                  .fontColor($r('app.color.text_primary'))
+                Text(`${row.count} 条记录`)
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_secondary'))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Text($r('app.string.ui_account_insights_delete'))
+                .fontSize(12)
+                .fontColor($r('app.color.danger'))
+                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .borderRadius(10)
+                .attributeModifier(new InsetSurfaceModifier())
+                .enabled(!this.gachaActionBusy && !this.backupBusy).hoverEffect(HoverEffect.Highlight)
+                .onClick(() => { this.confirmGachaRemoval(row); })
+            }
+            .width('100%')
+          }, (row: GachaArchiveRowInfo) => `gr_${row.id}_${row.uid}_${row.count}`)
+        }
+        .width('100%')
+        .padding(14)
+        .attributeModifier(new InsetSurfaceModifier())
+      }
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_settings_delete_wish'))
+            .fontSize(15)
+            .fontColor($r('app.color.danger'))
+          Text($r('app.string.ui_settings_delete_wish_confirm'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text($r('app.string.ui_action_clear'))
+          .fontSize(12)
+          .fontColor($r('app.color.danger'))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .borderRadius(10)
+          .border({ width: 1, color: $r('app.color.danger') })
+          .enabled(this.gachaRows.length > 0 && !this.gachaActionBusy && !this.backupBusy && !this.gachaReadFailed && !this.gachaReading)
+          .hoverEffect(HoverEffect.Highlight)
+          .onClick(() => { this.confirmGachaRemoval(); })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+
+      this.sectionTitle($r('app.string.ui_settings_cache'))
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_action_clear_cache'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text(this.mediaCacheSize.length > 0 ? $r('app.string.ui_settings_cache_size', this.mediaCacheSize)
+            : $r('app.string.ui_common_loading'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Button(this.mediaCacheBusy ? $r('app.string.ui_common_loading') : $r('app.string.ui_action_clear_cache'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+          .fontSize(12)
+          .constraintSize({ minHeight: 44 })
+          .enabled(!this.mediaCacheBusy)
+          .onClick(() => {
+            this.clearMediaCache();
+          })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+
+      Column({ space: 8 }) {
+        Text($r('app.string.media_check_scope')).fontSize(13).fontColor($r('app.color.text_secondary'))
+        if (this.checkingIcons) {
+          Text($r('app.string.media_comparing')).fontSize(12).fontColor($r('app.color.app_primary_text'))
+        } else if (this.iconCleanupSummary !== undefined) {
+          if (this.iconCleanupSummary.cancelled) {
+            Text($r('app.string.ui_update_cancelled')).fontSize(12).fontColor($r('app.color.text_secondary'))
+          }
+          Flex({ wrap: FlexWrap.Wrap }) {
+            Text($r('app.string.media_removed', this.iconCleanupSummary.removed))
+              .fontSize(13).fontColor($r('app.color.app_primary_text')).margin({ right: 10 })
+            Text(MediaCacheService.formatSize(this.iconCleanupSummary.bytes))
+              .fontSize(13).fontColor($r('app.color.text_secondary'))
+          }
+          if (this.iconCleanupSummary.errors > 0) {
+            Text($r('app.string.media_unchecked', this.iconCleanupSummary.errors))
+              .fontSize(12).fontColor($r('app.color.danger'))
+          }
+        }
+        Button({ type: ButtonType.Normal }) {
+          Text(this.checkingIcons ? $r('app.string.common_cancel') : $r('app.string.media_duplicates'))
+            .fontSize(13).fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
+        }
+          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+          .constraintSize({ minHeight: 44 }).width('100%').padding(8)
+          .enabled(this.checkingIcons ? !this.cancelIconCheck : !this.mediaCacheBusy)
+          .onClick((): void => {
+            if (this.checkingIcons) { this.cancelIconCheck = true; }
+            else { this.clearMediaCache(true); }
+          })
+      }
+      .width('100%').padding(14).alignItems(HorizontalAlign.Start)
+      .attributeModifier(new InsetSurfaceModifier())
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('storage', Number(area.position.y)); })
+  }
+
+  @Builder
+  private verificationSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('verification')
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_setting_geetest_custom_url_header'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          if (this.geetestInput.length > 0) {
+            Text(this.geetestInput).fontSize(12).fontColor($r('app.color.text_secondary'))
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text(this.geetestInput.length > 0 ? $r('app.string.ui_action_edit') : $r('app.string.ui_settings_configure'))
+          .fontSize(12)
+          .fontColor($r('app.color.app_primary_text'))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .borderRadius(10)
+          .border({ width: 1, color: $r('app.color.app_primary') })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      .hoverEffect(HoverEffect.Highlight)
+      .onClick(() => {
+        this.geetestInput = RiskVerifyService.getCustomCompositeUrl();
+        this.showGeetestEdit = true;
+      })
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('verification', Number(area.position.y)); })
+  }
+
+  @Builder
+  private aiSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('ai')
+      AiSettings()
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('ai', Number(area.position.y)); })
+  }
+
+  @Builder
+  private accountSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('account')
+      this.rowItem($r('app.string.ui_section_account'), '', () => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/UserPage' });
+      })
+      this.rowItem($r('app.string.ui_ai_insights'), '', () => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' });
+      })
+      if (this.isLoggedIn) {
+        Row() {
+          Text($r('app.string.ui_setting_hutao_passport_logout_action'))
+            .fontSize(15)
+            .fontColor($r('app.color.danger'))
+          Blank()
+        }
+        .width('100%')
+        .padding(14)
+        .attributeModifier(new InsetSurfaceModifier())
+        .onClick(() => {
+          UserService.getInstance().logout().then(() => {
+            this.toast('已退出登录');
+          });
+        })
+      }
+
+      this.sectionTitle($r('app.string.ui_section_sign_in'))
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_card_sign_in_auto_sign_in'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_settings_auto_sign_info'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text(this.autoSignIn ? $r('app.string.ui_action_enable') : $r('app.string.ui_action_disable'))
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+        Toggle({ type: ToggleType.Switch, isOn: this.autoSignIn }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
+          .margin({ left: 10 })
+          .onChange((isOn: boolean) => {
+            this.autoSignIn = isOn;
+            PreferencesStore.setAutoSignInEnabled(isOn);
+          })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+
+      BackgroundTaskSettings({ active: this.backgroundControlsActive })
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('account', Number(area.position.y)); })
+  }
+
+  @Builder
+  private homeSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('home')
+      this.sectionTitle($r('app.string.ui_section_home_cards'))
+      Text($r('app.string.ui_setting_home_card_description'))
+        .fontSize(12)
+        .fontColor($r('app.color.text_secondary'))
+        .width('100%')
+        .padding({ bottom: 4 })
+      ForEach(this.homeCardRows, (row: HomeCardRow) => {
+        Row({ space: 8 }) {
+          Text(row.name)
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+            .layoutWeight(1)
+          Text('↑')
+            .fontSize(18)
+            .fontColor($r('app.color.text_secondary'))
+            .width(30)
+            .height(30)
+            .textAlign(TextAlign.Center)
+            .borderRadius(15)
+            .backgroundColor($r('app.color.card_inner_tint'))
+            .hoverEffect(HoverEffect.Highlight)
+            .onClick(() => {
+              this.moveHomeCard(row, -1);
+            })
+          Text('↓')
+            .fontSize(18)
+            .fontColor($r('app.color.text_secondary'))
+            .width(30)
+            .height(30)
+            .textAlign(TextAlign.Center)
+            .borderRadius(15)
+            .backgroundColor($r('app.color.card_inner_tint'))
+            .hoverEffect(HoverEffect.Highlight)
+            .onClick(() => {
+              this.moveHomeCard(row, 1);
+            })
+          Text(row.presented ? $r('app.string.ui_setting_empty_history_visible_on') : $r('app.string.ui_setting_empty_history_visible_off'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+          Toggle({ type: ToggleType.Switch, isOn: row.presented }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
+            .onChange((isOn: boolean) => {
+              this.toggleHomeCard(row, isOn);
+            })
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+        .attributeModifier(new InsetSurfaceModifier())
+      }, (row: HomeCardRow) => `${row.key}_${row.presented}_${row.order}`)
+
+      this.sectionTitle($r('app.string.ui_section_home_calendar'))
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_setting_home_announcement_act_is_enable_header'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_setting_home_announcement_act_is_enable_description'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text(this.homeActCalendarShown ? $r('app.string.ui_setting_empty_history_visible_on') : $r('app.string.ui_setting_empty_history_visible_off'))
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+        Toggle({ type: ToggleType.Switch, isOn: this.homeActCalendarShown }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
+          .margin({ left: 10 })
+          .onChange((isOn: boolean) => {
+            this.homeActCalendarShown = isOn;
+            PreferencesStore.setHomeActCalendar(isOn);
+            AppStorage.setOrCreate<boolean>('homeActCalendarShown', isOn);
+          })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_setting_home_announcement_act_preview_header'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_setting_home_announcement_act_preview_description'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text(this.homeActPreview ? $r('app.string.ui_setting_empty_history_visible_on') : $r('app.string.ui_setting_empty_history_visible_off'))
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+        Toggle({ type: ToggleType.Switch, isOn: this.homeActPreview }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
+          .margin({ left: 10 })
+          .onChange((isOn: boolean) => {
+            this.homeActPreview = isOn;
+            PreferencesStore.setHomeActPreview(isOn);
+            AppStorage.setOrCreate<boolean>('homeActPreview', isOn);
+          })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('home', Number(area.position.y)); })
+  }
+
+  @Builder
+  private otherSettingsGroup() {
+    Column({ space: 8 }) {
+      this.groupTitle('other')
+      this.webShareSetting()
+      this.sectionTitle($r('app.string.ui_section_backup'))
+      if (this.backupBusy) {
+        Text($r('app.string.ui_settings_processing')).fontSize(13).fontColor($r('app.color.text_secondary'))
+      }
+      Button($r('app.string.win_import'), { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+        .width('100%').constraintSize({ minHeight: 44 }).enabled(!this.gachaActionBusy && !this.backupBusy)
+        .onClick((): void => { this.showWindowsImport = true; })
+        .bindSheet($$this.showWindowsImport, this.windowsImportSheet(), {
+          width: this.transferWidth || undefined,
+          title: { title: $r('app.string.win_import') }, height: '90%', showClose: true, dragBar: true,
+          systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+          blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
+          backgroundColor: $r('app.color.sheet_material_tint'),
+        })
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_settings_export_backup'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.ui_settings_backup_credentials'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text($r('app.string.ui_action_export'))
+          .fontSize(12)
+          .fontColor($r('app.color.app_primary_text'))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .borderRadius(10)
+          .border({ width: 1, color: $r('app.color.app_primary') })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      .hoverEffect(HoverEffect.Highlight)
+      .enabled(!this.backupBusy && !this.gachaActionBusy).focusable(true).accessibilityGroup(true)
+      .onClick((): void => { this.exportBackup(); })
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_settings_restore_backup'))
+            .fontSize(15)
+            .fontColor($r('app.color.danger'))
+          Text($r('app.string.ui_settings_restore_scope'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text($r('app.string.ui_action_restore'))
+          .fontSize(12)
+          .fontColor($r('app.color.danger'))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .borderRadius(10)
+          .border({ width: 1, color: $r('app.color.danger') })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      .hoverEffect(HoverEffect.Highlight)
+      .enabled(!this.backupBusy && !this.gachaActionBusy).focusable(true).accessibilityGroup(true)
+      .onClick((): void => { this.restoreBackup(); })
+
+      this.sectionTitle($r('app.string.ui_settings_feedback'))
+      this.rowItem($r('app.string.ui_settings_help'), '', () => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/HelpPage' });
+      })
+      this.rowItem('GitHub Issues', '', () => {
+        SupportService.openIssues().catch(() => { this.toast('暂时无法打开反馈页面'); });
+      })
+      this.sectionTitle($r('app.string.ui_section_about'))
+      this.rowItem(`胡桃工具箱（鸿蒙版）${this.appVersion.length > 0 ? ` v${this.appVersion}` : ''}`,
+        '多账号与服务器 · 本地数据存储', () => {
+        this.toast(`胡桃工具箱 Snap.Hutao.HarmonyOS v${this.appVersion}`);
+      })
+      Row() {
+        Column({ space: 2 }) {
+          Text($r('app.string.ui_check_update'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Text($r('app.string.ui_setting_key_shortcut_virtual_key_code_action'))
+          .fontSize(12)
+          .fontColor($r('app.color.app_primary_text'))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .borderRadius(10)
+          .border({ width: 1, color: $r('app.color.app_primary') })
+      }
+      .width('100%')
+      .padding(14)
+      .attributeModifier(new InsetSurfaceModifier())
+      .hoverEffect(HoverEffect.Highlight)
+      .onClick(() => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/UpdatePage' });
+      })
+    }
+    .width('100%').padding(this.showGroupIndex ? 14 : 12)
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+    .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('other', Number(area.position.y)); })
   }
 
   build() {
@@ -1234,717 +1953,28 @@ export struct SettingPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column() {
       this.header()
-      this.userCard()
+      Row() { this.userCard() }
+        .width('100%').padding({ left: 16, right: 16, bottom: 6 })
       Row() {
       Scroll(this.settingsScroller) {
         Column({ space: 10 }) {
-          this.groupTitle('appearance')
-          this.localeSection()
-          this.sectionTitle($r('app.string.ui_section_theme'))
-          this.themeSection()
-
-          Row({ space: 12 }) {
-            Column({ space: 4 }) {
-              Text($r('app.string.ui_settings_reduce_motion'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text($r('app.string.ui_settings_reduced_motion_info'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.reduceMotion }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
-              .constraintSize({ minWidth: 44, minHeight: 44 })
-              .hoverEffect(HoverEffect.Highlight)
-              .accessibilityText($r('app.string.ui_settings_reduce_motion'))
-              .onChange((enabled: boolean) => {
-                this.applyReduceMotion(enabled);
-              })
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          .borderRadius(12)
-
-          this.sectionTitle($r('app.string.ui_section_material'))
-          Row({ space: 10 }) {
-            this.materialModeChip(0, $r('app.string.ui_settings_normal_material'), $r('app.string.ui_material_frosted'))
-            this.materialModeChip(1, $r('app.string.ui_settings_immersive_material'), $r('app.string.ui_material_system_glass'))
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          if (this.materialModeNum === 1) {
-            Column({ space: 8 }) {
-              Text($r('app.string.ui_settings_material_level'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
-              Row({ space: 6 }) {
-                this.materialLevelChip(-1, $r('app.string.ui_language_system'))
-                this.materialLevelChip(0, $r('app.string.ui_settings_page_option_reasoning_effort_low'))
-                this.materialLevelChip(1, $r('app.string.ui_settings_page_option_reasoning_effort_medium'))
-                this.materialLevelChip(2, $r('app.string.ui_settings_page_option_reasoning_effort_high'))
-              }
-              .width('100%')
-            }
-            .width('100%')
-            .padding({ left: 14, right: 14 })
-          }
-          Text($r('app.string.ui_settings_material_scope')).fontSize(11).fontColor($r('app.color.text_secondary'))
-            .width('100%').padding({ left: 14, right: 14 })
-          this.backgroundMediaSection()
-          Column({ space: 8 }) {
-            this.wallpaperSelector()
-            if (this.dailyWallpaperState === 'loading') {
-              Text($r('app.string.ui_common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
-            } else if (this.dailyWallpaperState === 'unavailable') {
-              Text(CommonOutcomeText.text(new CommonOutcome(CommonOutcomeId.NetworkUnavailable), AppLocaleService.current()))
-                .fontSize(12).fontColor($r('app.color.text_secondary'))
-            } else if (this.bgCopyright.length > 0 || this.bgSourceUrl.length > 0) {
-              Row({ space: 8 }) {
-                Column({ space: 2 }) {
-                  Text($r('app.string.ui_wallpaper_copyright')).fontSize(14).fontColor($r('app.color.text_primary'))
-                  if (this.bgCopyright.length > 0) {
-                    Text(this.bgCopyright).fontSize(12).fontColor($r('app.color.text_secondary'))
-                  }
-                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                if (this.bgSourceUrl.length > 0) { Text('›').fontSize(18).fontColor($r('app.color.text_secondary')) }
-              }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 8, right: 8 })
-              .focusable(this.bgSourceUrl.length > 0).accessibilityGroup(true)
-              .hoverEffect(this.bgSourceUrl.length > 0 ? HoverEffect.Highlight : HoverEffect.None)
-              .onClick((): void => { this.openWallpaperSource(); })
-            }
-
-            if (this.bgType === 'local') {
-              Row() {
-                Column({ space: 2 }) {
-                  Text($r('app.string.ui_setting_background_image_custom_folder_header'))
-                    .fontSize(14)
-                    .fontColor($r('app.color.text_primary'))
-                  Text(this.bgFolderPath.length > 0 ? this.bgFolderPath : $r('app.string.ui_settings_no_wallpaper'))
-                    .fontSize(11)
-                    .fontColor($r('app.color.text_secondary'))
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-                if (this.bgFolderPath.length > 0) {
-                  Button($r('app.string.ui_action_clear'), { type: ButtonType.Normal })
-                    .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-                    .fontSize(12).constraintSize({ minHeight: 44 }).margin({ right: 6 })
-                    .enabled(!this.bgFolderPicking).accessibilityText($r('app.string.media_reset_folder'))
-                    .onClick(() => { this.resetBackgroundSelection(false); })
-                }
-                Button($r('app.string.ui_action_choose'), { type: ButtonType.Normal })
-                  .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-                  .fontSize(12).constraintSize({ minHeight: 44 }).enabled(!this.bgFolderPicking)
-                  .onClick(() => {
-                    this.pickBgFolder();
-                  })
-              }
-              .width('100%')
-              .padding({ top: 4, bottom: 4 })
-            }
-
-            Text($r('app.string.ui_settings_wallpaper_sources'))
-              .fontSize(10)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          this.groupTitle('storage')
-          this.sectionTitle($r('app.string.ui_settings_game_data'))
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_settings_data_source'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text($r('app.string.ui_settings_verified_data'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          Row() {
-              Text($r('app.string.ui_settings_data_source'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-            Blank()
-            Text(this.dataVersion.length > 0
-              ? `当前版本 ${this.dataVersion}`
-              : '未更新（使用内置数据）')
-              .fontSize(10)
-              .fontColor($r('app.color.text_primary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .constraintSize({ maxWidth: '55%' })
-            Button($r('app.string.ui_action_edit'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .enabled(!this.dataBusy && !this.dataChecking)
-              .constraintSize({ minHeight: 44 })
-              .fontSize(12)
-              .onClick(() => {
-                this.urlInput = this.dataUrl;
-                this.showUrlEdit = true;
-              })
-          }
-          .width('100%')
-          .padding({ left: 14, right: 14, top: 2, bottom: 4 })
-          if (this.dataHasUpdate.length > 0) {
-            Row() {
-              Text(this.dataHasUpdate)
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-                .layoutWeight(1)
-            }
-            .width('100%')
-            .padding({ left: 14, right: 14, top: 2, bottom: 2 })
-          }
-          Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-            Button(this.dataChecking ? $r('app.string.ui_update_checking') : $r('app.string.ui_check_update'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .enabled(!this.dataBusy && !this.dataChecking)
-              .fontSize(13)
-              .constraintSize({ minHeight: 44 })
-              .margin({ right: 10 })
-              .onClick(() => {
-                this.checkDataUpdate();
-              })
-            Button(this.dataBusy ? $r('app.string.ui_settings_processing') : $r('app.string.ui_settings_download_verify'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum, true))
-              .enabled(!this.dataBusy && !this.dataChecking)
-              .fontSize(13)
-              .constraintSize({ minHeight: 44 })
-              .onClick(() => {
-                this.updateGameData();
-              })
-            if (this.dataCanCancel || this.dataCancelling) {
-              Button(this.dataCancelling ? $r('app.string.ui_settings_cancelling') : $r('app.string.ui_settings_cancel_update'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-                .enabled(this.dataCanCancel)
-                .fontSize(13)
-                .constraintSize({ minHeight: 44 })
-                .margin({ left: 8 })
-                .onClick(() => { this.cancelGameData(); })
-            }
-            if (this.dataBusy) {
-              LoadingProgress()
-                .width(18)
-                .height(18)
-                .color($r('app.color.app_primary'))
-                .margin({ left: 10 })
-            } else if (this.dataTotal > 0) {
-              Text(`${this.dataDone}/${this.dataTotal}`)
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-                .margin({ left: 10 })
-            }
-          }
-          .width('100%')
-          .padding(14)
-
-          if (this.dataPhase.length > 0) {
-            Text(this.dataPhase).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-          }
-          if (this.dataPending.length > 0) {
-            Text(this.dataPending).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-          }
-          Flex({ wrap: FlexWrap.Wrap }) {
-            Button($r('app.string.ui_settings_previous_data'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 8 })
-              .enabled(this.dataCanRollback && !this.dataBusy && !this.dataChecking)
-              .onClick(() => { this.changeSavedData(true).catch(() => { if (this.dataViewActive) { this.toast('无法完成确认，请重试'); } }); })
-            Button($r('app.string.ui_settings_reset_builtin'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .constraintSize({ minHeight: 44 }).margin({ bottom: 8 })
-              .enabled(!this.dataBusy && !this.dataChecking)
-              .onClick(() => { this.changeSavedData(false).catch(() => { if (this.dataViewActive) { this.toast('无法完成确认，请重试'); } }); })
-          }.width('100%')
-
-          this.sectionTitle($r('app.string.ui_section_wish'))
-          this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_OVERVIEW)
-          this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_HISTORY)
-          this.gachaDisplayOption(PreferencesStore.KEY_GACHA_UNOBTAINED)
-          this.sectionTitle($r('app.string.ui_section_wish_data'))
-          Button('UIGF 导入与导出', { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-            .width('100%').height(44).enabled(!this.gachaActionBusy && !this.backupBusy)
-            .onClick((): void => { this.showUigfTransfer = true; })
-            .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
-              width: this.transferWidth || undefined,
-              title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
-              systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
-              blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
-              backgroundColor: $r('app.color.sheet_material_tint'),
-            })
-          if (this.gachaReading) {
-            Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
-          } else if (this.gachaReadFailed) {
-            Button($r('app.string.common_error'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).height(44)
-              .onClick(() => { this.loadGachaRows(); })
-          } else if (this.gachaRows.length === 0) {
-            Text($r('app.string.ui_settings_no_wish_archives'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-              .padding({ top: 6, bottom: 6 })
-          } else {
-            Column({ space: 8 }) {
-              ForEach(this.gachaRows, (row: GachaArchiveRowInfo) => {
-                Row({ space: 8 }) {
-                  Column({ space: 2 }) {
-                    Text(`UID ${row.uid}`)
-                      .fontSize(14)
-                      .fontColor($r('app.color.text_primary'))
-                    Text(`${row.count} 条记录`)
-                      .fontSize(11)
-                      .fontColor($r('app.color.text_secondary'))
-                  }
-                  .alignItems(HorizontalAlign.Start)
-                  .layoutWeight(1)
-                  Text($r('app.string.ui_account_insights_delete'))
-                    .fontSize(12)
-                    .fontColor($r('app.color.danger'))
-                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                    .borderRadius(10)
-                    .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-                    .border({ width: 1, color: $r('app.color.card_stroke') })
-                    .enabled(!this.gachaActionBusy && !this.backupBusy).hoverEffect(HoverEffect.Highlight)
-                    .onClick(() => { this.confirmGachaRemoval(row); })
-                }
-                .width('100%')
-              }, (row: GachaArchiveRowInfo) => `gr_${row.id}_${row.uid}_${row.count}`)
-            }
-            .width('100%')
-            .padding(14)
-            .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-            .borderRadius(12)
-            .border({ width: 1, color: $r('app.color.card_stroke') })
-          }
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_settings_delete_wish'))
-                .fontSize(15)
-                .fontColor($r('app.color.danger'))
-              Text($r('app.string.ui_settings_delete_wish_confirm'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text($r('app.string.ui_action_clear'))
-              .fontSize(12)
-              .fontColor($r('app.color.danger'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .borderRadius(10)
-              .border({ width: 1, color: $r('app.color.danger') })
-              .enabled(this.gachaRows.length > 0 && !this.gachaActionBusy && !this.backupBusy && !this.gachaReadFailed && !this.gachaReading)
-              .hoverEffect(HoverEffect.Highlight)
-              .onClick(() => { this.confirmGachaRemoval(); })
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          this.sectionTitle($r('app.string.ui_settings_cache'))
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_action_clear_cache'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text(this.mediaCacheSize.length > 0 ? $r('app.string.ui_settings_cache_size', this.mediaCacheSize)
-                : $r('app.string.ui_common_loading'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Button(this.mediaCacheBusy ? $r('app.string.ui_common_loading') : $r('app.string.ui_action_clear_cache'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .fontSize(12)
-              .constraintSize({ minHeight: 44 })
-              .enabled(!this.mediaCacheBusy)
-              .onClick(() => {
-                this.clearMediaCache();
-              })
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          Column({ space: 8 }) {
-            Text($r('app.string.media_check_scope')).fontSize(13).fontColor($r('app.color.text_secondary'))
-            if (this.checkingIcons) {
-              Text($r('app.string.media_comparing')).fontSize(12).fontColor($r('app.color.app_primary_text'))
-            } else if (this.iconCleanupSummary !== undefined) {
-              if (this.iconCleanupSummary.cancelled) {
-                Text($r('app.string.ui_update_cancelled')).fontSize(12).fontColor($r('app.color.text_secondary'))
-              }
-              Flex({ wrap: FlexWrap.Wrap }) {
-                Text($r('app.string.media_removed', this.iconCleanupSummary.removed))
-                  .fontSize(13).fontColor($r('app.color.app_primary_text')).margin({ right: 10 })
-                Text(MediaCacheService.formatSize(this.iconCleanupSummary.bytes))
-                  .fontSize(13).fontColor($r('app.color.text_secondary'))
-              }
-              if (this.iconCleanupSummary.errors > 0) {
-                Text($r('app.string.media_unchecked', this.iconCleanupSummary.errors))
-                  .fontSize(12).fontColor($r('app.color.danger'))
-              }
-            }
-            Button({ type: ButtonType.Normal }) {
-              Text(this.checkingIcons ? $r('app.string.common_cancel') : $r('app.string.media_duplicates'))
-                .fontSize(13).fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
-            }
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .constraintSize({ minHeight: 44 }).width('100%').padding(8)
-              .enabled(this.checkingIcons ? !this.cancelIconCheck : !this.mediaCacheBusy)
-              .onClick((): void => {
-                if (this.checkingIcons) { this.cancelIconCheck = true; }
-                else { this.clearMediaCache(true); }
-              })
-          }
-          .width('100%').padding(14).alignItems(HorizontalAlign.Start)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          this.groupTitle('verification')
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_setting_geetest_custom_url_header'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              if (this.geetestInput.length > 0) {
-                Text(this.geetestInput).fontSize(11).fontColor($r('app.color.text_secondary'))
-                  .maxLines(2)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text(this.geetestInput.length > 0 ? $r('app.string.ui_action_edit') : $r('app.string.ui_settings_configure'))
-              .fontSize(12)
-              .fontColor($r('app.color.app_primary_text'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .borderRadius(10)
-              .border({ width: 1, color: $r('app.color.app_primary') })
-          }
-          .width('100%')
-          .padding(14)
-          .borderRadius(12)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => {
-            this.geetestInput = RiskVerifyService.getCustomCompositeUrl();
-            this.showGeetestEdit = true;
-          })
-
-          this.groupTitle('ai')
-          AiSettings()
-
-          this.groupTitle('account')
-          this.rowItem($r('app.string.ui_section_account'), '', () => {
-            this.getUIContext().getRouter().pushUrl({ url: 'pages/UserPage' });
-          })
-          this.rowItem($r('app.string.ui_ai_insights'), '', () => {
-            this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' });
-          })
-          if (this.isLoggedIn) {
-            Row() {
-              Text($r('app.string.ui_setting_hutao_passport_logout_action'))
-                .fontSize(15)
-                .fontColor($r('app.color.danger'))
-              Blank()
-            }
-            .width('100%')
-            .padding(14)
-            .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-            .borderRadius(12)
-            .border({ width: 1, color: $r('app.color.card_stroke') })
-            .onClick(() => {
-              UserService.getInstance().logout().then(() => {
-                this.toast('已退出登录');
-              });
-            })
-          }
-
-          this.sectionTitle($r('app.string.ui_section_sign_in'))
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_card_sign_in_auto_sign_in'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text($r('app.string.ui_settings_auto_sign_info'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text(this.autoSignIn ? $r('app.string.ui_action_enable') : $r('app.string.ui_action_disable'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-            Toggle({ type: ToggleType.Switch, isOn: this.autoSignIn }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
-              .margin({ left: 10 })
-              .onChange((isOn: boolean) => {
-                this.autoSignIn = isOn;
-                PreferencesStore.setAutoSignInEnabled(isOn);
-              })
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          BackgroundTaskSettings({ active: this.backgroundControlsActive })
-
-          this.groupTitle('home')
-          this.sectionTitle($r('app.string.ui_section_home_cards'))
-          Text($r('app.string.ui_setting_home_card_description'))
-            .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-            .padding({ bottom: 4 })
-          ForEach(this.homeCardRows, (row: HomeCardRow) => {
-            Row({ space: 8 }) {
-              Text(row.name)
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-                .layoutWeight(1)
-              Text('↑')
-                .fontSize(18)
-                .fontColor($r('app.color.text_secondary'))
-                .width(30)
-                .height(30)
-                .textAlign(TextAlign.Center)
-                .borderRadius(15)
-                .backgroundColor($r('app.color.card_inner_tint'))
-                .hoverEffect(HoverEffect.Highlight)
-                .onClick(() => {
-                  this.moveHomeCard(row, -1);
-                })
-              Text('↓')
-                .fontSize(18)
-                .fontColor($r('app.color.text_secondary'))
-                .width(30)
-                .height(30)
-                .textAlign(TextAlign.Center)
-                .borderRadius(15)
-                .backgroundColor($r('app.color.card_inner_tint'))
-                .hoverEffect(HoverEffect.Highlight)
-                .onClick(() => {
-                  this.moveHomeCard(row, 1);
-                })
-              Text(row.presented ? $r('app.string.ui_setting_empty_history_visible_on') : $r('app.string.ui_setting_empty_history_visible_off'))
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-              Toggle({ type: ToggleType.Switch, isOn: row.presented }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
-                .onChange((isOn: boolean) => {
-                  this.toggleHomeCard(row, isOn);
-                })
-            }
-            .width('100%')
-            .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-            .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-            .borderRadius(12)
-            .border({ width: 1, color: $r('app.color.card_stroke') })
-          }, (row: HomeCardRow) => `${row.key}_${row.presented}_${row.order}`)
-
-          this.sectionTitle($r('app.string.ui_section_home_calendar'))
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_setting_home_announcement_act_is_enable_header'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text($r('app.string.ui_setting_home_announcement_act_is_enable_description'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text(this.homeActCalendarShown ? $r('app.string.ui_setting_empty_history_visible_on') : $r('app.string.ui_setting_empty_history_visible_off'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-            Toggle({ type: ToggleType.Switch, isOn: this.homeActCalendarShown }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
-              .margin({ left: 10 })
-              .onChange((isOn: boolean) => {
-                this.homeActCalendarShown = isOn;
-                PreferencesStore.setHomeActCalendar(isOn);
-                AppStorage.setOrCreate<boolean>('homeActCalendarShown', isOn);
-              })
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_setting_home_announcement_act_preview_header'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text($r('app.string.ui_setting_home_announcement_act_preview_description'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text(this.homeActPreview ? $r('app.string.ui_setting_empty_history_visible_on') : $r('app.string.ui_setting_empty_history_visible_off'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-            Toggle({ type: ToggleType.Switch, isOn: this.homeActPreview }).attributeModifier(new ControlMaterialModifier(this.materialModeNum, this.materialLevelNum))
-              .margin({ left: 10 })
-              .onChange((isOn: boolean) => {
-                this.homeActPreview = isOn;
-                PreferencesStore.setHomeActPreview(isOn);
-                AppStorage.setOrCreate<boolean>('homeActPreview', isOn);
-              })
-          }
-          .width('100%')
-          .padding(14)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .borderRadius(12)
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-
-          this.groupTitle('other')
-          this.webShareSetting()
-          this.sectionTitle($r('app.string.ui_section_backup'))
-          if (this.backupBusy) {
-            Text($r('app.string.ui_settings_processing')).fontSize(13).fontColor($r('app.color.text_secondary'))
-          }
-          Button($r('app.string.win_import'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-            .width('100%').constraintSize({ minHeight: 44 }).enabled(!this.gachaActionBusy && !this.backupBusy)
-            .onClick((): void => { this.showWindowsImport = true; })
-            .bindSheet($$this.showWindowsImport, this.windowsImportSheet(), {
-              width: this.transferWidth || undefined,
-              title: { title: $r('app.string.win_import') }, height: '90%', showClose: true, dragBar: true,
-              systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
-              blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.materialModeNum, this.materialLevelNum),
-              backgroundColor: $r('app.color.sheet_material_tint'),
-            })
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_settings_export_backup'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-              Text($r('app.string.ui_settings_backup_credentials'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text($r('app.string.ui_action_export'))
-              .fontSize(12)
-              .fontColor($r('app.color.app_primary_text'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .borderRadius(10)
-              .border({ width: 1, color: $r('app.color.app_primary') })
-          }
-          .width('100%')
-          .padding(14)
-          .borderRadius(12)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          .hoverEffect(HoverEffect.Highlight)
-          .enabled(!this.backupBusy && !this.gachaActionBusy).focusable(true).accessibilityGroup(true)
-          .onClick((): void => { this.exportBackup(); })
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_settings_restore_backup'))
-                .fontSize(15)
-                .fontColor($r('app.color.danger'))
-              Text($r('app.string.ui_settings_restore_scope'))
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text($r('app.string.ui_action_restore'))
-              .fontSize(12)
-              .fontColor($r('app.color.danger'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .borderRadius(10)
-              .border({ width: 1, color: $r('app.color.danger') })
-          }
-          .width('100%')
-          .padding(14)
-          .borderRadius(12)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          .hoverEffect(HoverEffect.Highlight)
-          .enabled(!this.backupBusy && !this.gachaActionBusy).focusable(true).accessibilityGroup(true)
-          .onClick((): void => { this.restoreBackup(); })
-
-          this.sectionTitle($r('app.string.ui_settings_feedback'))
-          this.rowItem($r('app.string.ui_settings_help'), '', () => {
-            this.getUIContext().getRouter().pushUrl({ url: 'pages/HelpPage' });
-          })
-          this.rowItem('GitHub Issues', '', () => {
-            SupportService.openIssues().catch(() => { this.toast('暂时无法打开反馈页面'); });
-          })
-          this.sectionTitle($r('app.string.ui_section_about'))
-          this.rowItem(`胡桃工具箱（鸿蒙版）${this.appVersion.length > 0 ? ` v${this.appVersion}` : ''}`,
-            '多账号与服务器 · 本地数据存储', () => {
-            this.toast(`胡桃工具箱 Snap.Hutao.HarmonyOS v${this.appVersion}`);
-          })
-          Row() {
-            Column({ space: 2 }) {
-              Text($r('app.string.ui_check_update'))
-                .fontSize(15)
-                .fontColor($r('app.color.text_primary'))
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Text($r('app.string.ui_setting_key_shortcut_virtual_key_code_action'))
-              .fontSize(12)
-              .fontColor($r('app.color.app_primary_text'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .borderRadius(10)
-              .border({ width: 1, color: $r('app.color.app_primary') })
-          }
-          .width('100%')
-          .padding(14)
-          .borderRadius(12)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-          .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => {
-            this.getUIContext().getRouter().pushUrl({ url: 'pages/UpdatePage' });
-          })
+          this.appearanceSettingsGroup()
+          this.storageSettingsGroup()
+          this.verificationSettingsGroup()
+          this.aiSettingsGroup()
+          this.accountSettingsGroup()
+          this.homeSettingsGroup()
+          this.otherSettingsGroup()
         }
         .width('100%')
-        .padding(16)
+        .padding({ left: 16, right: 16, top: 10, bottom: 20 })
         .alignItems(HorizontalAlign.Center)
       }
       .layoutWeight(1)
       .height('100%')
       .align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge())
+      .onScrollStop((): void => this.updateGroup())
       if (this.showGroupIndex) { this.groupIndex() }
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
 

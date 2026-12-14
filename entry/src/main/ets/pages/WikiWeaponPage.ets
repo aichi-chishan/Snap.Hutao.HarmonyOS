@@ -643,6 +643,7 @@ export struct WikiWeaponPage {
           }, (w: WikiWeaponMeta) => `grid_${w.id}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(4).rowsGap(4).cachedCount(4).width('100%').layoutWeight(1)
+          .fadingEdge(true, UiSurface.scrollEdge())
       } else {
         List({ space: 2 }) {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
@@ -654,6 +655,7 @@ export struct WikiWeaponPage {
           }, (w: WikiWeaponMeta) => `w_${w.id}_${this.appliedLocaleVersion}`)
         }
         .cachedCount(5).width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       }
     }
     .width(this.isWide ? 216 : '100%').height('100%').padding(6)
@@ -686,6 +688,7 @@ export struct WikiWeaponPage {
       }
       .height('100%').layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }

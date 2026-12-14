@@ -98,6 +98,7 @@ export struct HomeActCard {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       .width('100%')
     }
     .width('100%')

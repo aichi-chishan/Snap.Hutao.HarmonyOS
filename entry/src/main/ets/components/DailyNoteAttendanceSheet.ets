@@ -1,3 +1,4 @@
+import { UiSurface } from '../common/UiSurface';
 import { AttendanceReward, AttendanceStatus, DailyTaskStatus } from '../model/DailyNote';
 import { DateUtil } from '../common/DateUtil';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
@@ -97,5 +98,6 @@ export struct DailyNoteAttendanceSheet {
         }
       }.width('100%').padding({ top: 12, left: 20, right: 20, bottom: 32 })
     }.width('100%').height('100%').align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 }

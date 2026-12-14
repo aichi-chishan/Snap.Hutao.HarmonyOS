@@ -673,12 +673,14 @@ export struct CharacterPage {
             }, (item: CharacterListItem): string => this.rosterKey(item))
           }.width('100%')
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge())
       } else {
         List({ space: 2 }) {
           ForEach(this.filteredItems(), (item: CharacterListItem) => {
             ListItem() { this.characterRow(item) }
           }, (item: CharacterListItem): string => this.rosterKey(item))
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge())
       }
       if (this.selectingForPlan) {
         Row({ space: 4 }) {
@@ -1255,6 +1257,7 @@ export struct CharacterPage {
         }
       }.width('100%').padding({ bottom: 16, right: this.isWide ? 4 : 0 })
     }.width('100%').height('100%').scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   build() {

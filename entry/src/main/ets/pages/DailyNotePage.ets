@@ -813,6 +813,7 @@ export struct DailyNotePage {
     .layoutWeight(1)
     .padding({ left: 16, right: 16, top: 16, bottom: 16 })
     .scrollBar(BarState.Auto)
+    .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   // ==================== 半窗设置 ====================

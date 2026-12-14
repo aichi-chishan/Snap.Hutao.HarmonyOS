@@ -1023,6 +1023,7 @@ export struct WikiAvatarPage {
           }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}`)
         }
       }.layoutWeight(1).height(44).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
+        .fadingEdge(true, UiSurface.scrollEdge(true))
       Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .height(44).fontSize(12).onClick((): void => { this.clearFilters(); })
@@ -1042,6 +1043,7 @@ export struct WikiAvatarPage {
             }
           }, (token: WikiAvatarToken): string => `${token.key()}_${token.icon}_${this.appliedLocaleVersion}`)
         }.width('100%').height(this.suggestionHeight()).cachedCount(1).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge(true))
       } else {
         Text($r('app.string.common_empty')).fontSize(12).fontColor($r('app.color.text_secondary')).padding(12)
       }
@@ -1077,6 +1079,7 @@ export struct WikiAvatarPage {
           }, (a: WikiAvatarMeta) => `grid_${a.id}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(8).rowsGap(8).cachedCount(4).width('100%').layoutWeight(1)
+          .fadingEdge(true, UiSurface.scrollEdge())
       } else {
       List({ space: 4 }) {
         LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
@@ -1091,6 +1094,7 @@ export struct WikiAvatarPage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       }
     }
     .width(this.isWide ? 216 : '100%')
@@ -1145,6 +1149,7 @@ export struct WikiAvatarPage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }
@@ -1207,6 +1212,7 @@ export struct WikiAvatarPage {
               }, (c: AvatarCostumeMeta) => `${this.current?.id ?? 0}_${c.id}_${this.appliedLocaleVersion}`)
             }
           }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto).align(Alignment.Start)
+            .fadingEdge(true, UiSurface.scrollEdge(true))
         }
 
         if (this.costumeFrontIconOf().length > 0) {
@@ -1441,6 +1447,7 @@ export struct WikiAvatarPage {
               this.appliedLocaleVersion + '_' + this.skillTabWidth() + '_' + (this.selectedSkillId === skill.id))
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto).width('100%')
+          .fadingEdge(true, UiSurface.scrollEdge(true))
           .onAreaChange((_old: Area, area: Area): void => { this.updateSkillWidth(Number(area.width)); })
         Flex({ wrap: FlexWrap.Wrap }) {
           Column({ space: 8 }) {
