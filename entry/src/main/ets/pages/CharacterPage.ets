@@ -16,6 +16,7 @@ import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { CharacterFilterBox } from '../components/CharacterFilterBox';
+import { CharacterSkillSheet } from '../components/CharacterSkillSheet';
 import { CharacterNameCard, CharacterNameCardData, CharacterNameCardSkill,
   CharacterNameCardConstellation } from '../components/CharacterNameCard';
 import { NavIcon } from '../components/NavIcon';
@@ -67,7 +68,9 @@ export struct CharacterPage {
   @State relicSetNames: Map<number, string> = new Map<number, string>();
   private detailScroller: Scroller = new Scroller();
   /** 当前选中角色详情（页面 @State 驱动刷新；VM 内 @Observed 深属性不触发刷新） */
-  @State currentDetail: CharacterDetail | undefined = undefined;
+  @State @Watch('closeSkillSheet') currentDetail: CharacterDetail | undefined = undefined;
+  @State showSkillSheet: boolean = false;
+  @State selectedSkill: CharacterNameCardSkill | undefined = undefined;
   @State showScoreSheet: boolean = false;
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private scoreEditAvatarId: number = 0;
@@ -85,6 +88,7 @@ export struct CharacterPage {
   private metadataSequence: number = 0;
 
   accountChanged(): void {
+    this.closeSkillSheet();
     this.showArchives = false;
     this.showScoreSheet = false;
     this.showPlanSheet = false; this.draftVm.cancel(); this.planSelectedIds = [];
@@ -96,6 +100,7 @@ export struct CharacterPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.closeSkillSheet();
     this.showArchives = false;
     this.vm.dispose();
     this.metadataSequence++;
@@ -116,7 +121,7 @@ export struct CharacterPage {
     this.reload();
   }
 
-  private onLocaleChanged(): void { this.loadDisplayMetadata(); }
+  private onLocaleChanged(): void { this.closeSkillSheet(); this.loadDisplayMetadata(); }
 
   private async loadDisplayMetadata(): Promise<void> {
     if (!this.attached) { return; }
@@ -135,7 +140,7 @@ export struct CharacterPage {
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   private onRouteVisibility(): void {
-    if (this.routeVisible) { this.onPageShow(); }
+    if (this.routeVisible) { this.onPageShow(); } else { this.closeSkillSheet(); }
   }
 
   onPageShow(): void {
@@ -164,7 +169,7 @@ export struct CharacterPage {
     const previousId: number = this.currentDetail?.id ?? 0;
     this.selectedId = this.vm.selectedId;
     const detail: CharacterDetail | undefined = this.vm.detailOfSelected();
-    if (this.currentDetail !== detail) { this.detailRevision++; }
+    if (this.currentDetail !== detail) { this.closeSkillSheet(); this.detailRevision++; }
     this.currentDetail = detail;
     if (this.currentDetail !== undefined && this.currentDetail.id !== previousId) {
       this.vm.loadScoreOptions(this.currentDetail.id);
@@ -173,6 +178,7 @@ export struct CharacterPage {
 
   /** 选择角色：VM 切换 + 页面回填（守卫过期竞态结果，点击 id 与选中态不一致时丢弃） */
   selectCharacter(id: number, reveal: boolean = true): void {
+    this.closeSkillSheet();
     if (reveal) { this.showMobileDetail = true; }
     Logger.info(TAG, `selectCharacter id=${id}`);
     this.showScoreSheet = false;
@@ -197,6 +203,7 @@ export struct CharacterPage {
 
   private openArchive(view: CharacterArchiveView): void {
     if (!this.attached || !this.showArchives) { return; }
+    this.closeSkillSheet();
     this.showArchives = false;
     this.showScoreSheet = false;
     this.showPlanSheet = false;
@@ -320,7 +327,21 @@ export struct CharacterPage {
     return meta?.sideIcon || meta?.icon || item.icon;
   }
 
+  private openSkillSheet(skill: CharacterNameCardSkill): void {
+    if (!this.attached || !this.routeVisible || !this.currentDetail || this.currentDetail.id !== skill.avatarId ||
+      this.selectedId !== skill.avatarId || skill.detailRevision !== this.detailRevision ||
+      skill.localeRevision !== this.localeVersion || this.showArchives || this.showPlanSheet || this.showScoreSheet) { return; }
+    this.selectedSkill = skill;
+    this.showSkillSheet = true;
+  }
+
+  private closeSkillSheet(): void {
+    this.showSkillSheet = false;
+    this.selectedSkill = undefined;
+  }
+
   onBackPress(): boolean {
+    if (this.showSkillSheet) { this.closeSkillSheet(); return true; }
     if (!this.isWide && this.showMobileDetail) { this.showMobileDetail = false; return true; }
     return false;
   }
@@ -861,14 +882,27 @@ export struct CharacterPage {
     card.weaponLevel = detail.weapon.level; card.weaponRarity = detail.weapon.rarity;
     card.refinement = detail.weapon.affixLevel;
     const metadata: MetaSkill[] = this.currentSkills();
+    const resolved: ResolvedAvatarSkill[] = SkillLevelService.resolve(detail);
     for (const kind of ['A', 'E', 'Q']) {
       const skill: CharacterNameCardSkill = new CharacterNameCardSkill();
-      const index: number = metadata.findIndex((item: MetaSkill): boolean => SkillLevelService.kindOfMetaSkill(detail, item) === kind);
-      if (index >= 0) {
-        const item: MetaSkill = metadata[index];
-        skill.id = index + 1; skill.name = item.n; skill.icon = item.i;
-        skill.description = WikiMetaService.cleanText(item.d);
-        skill.levelText = this.skillLevelAt(index);
+      skill.avatarId = detail.id;
+      skill.detailRevision = this.detailRevision;
+      skill.localeRevision = this.localeVersion;
+      const known: ResolvedAvatarSkill | undefined = resolved.find((row: ResolvedAvatarSkill): boolean => row.kind === kind);
+      const meta: MetaSkill | undefined = metadata.find((item: MetaSkill): boolean => known === undefined
+        ? item.k === kind : (item.canonicalName || item.n) === known.name && item.i === known.icon);
+      if (known !== undefined) {
+        skill.id = known.skillId;
+        skill.groupId = known.groupId;
+        skill.displayLevel = known.displayLevel;
+        skill.name = known.name;
+        skill.icon = known.icon;
+        skill.levelText = SkillLevelService.formatSkill(known);
+      }
+      if (meta !== undefined) {
+        skill.name = meta.n;
+        skill.icon = meta.i;
+        skill.description = WikiMetaService.cleanText(meta.d);
       }
       card.skills.push(skill);
     }
@@ -892,8 +926,15 @@ export struct CharacterPage {
   @Builder
   detailHeader() {
     CharacterNameCard({ data: this.nameCardData(), compact: !this.isWide, cardHeight: this.isWide ? Math.min(400, Math.max(320, (this.contentWidth - 244) * 0.46)) : 300,
-      onSkill: (skill: CharacterNameCardSkill) => { this.showCharacterInfo(skill.name + ' · ' + skill.levelText, skill.description); },
+      onSkill: (skill: CharacterNameCardSkill): void => this.openSkillSheet(skill),
       onConstellation: (entry: CharacterNameCardConstellation) => { this.showCharacterInfo(entry.name, entry.description); } })
+  }
+
+  @Builder
+  skillSheet() {
+    if (this.selectedSkill !== undefined) {
+      CharacterSkillSheet({ skill: this.selectedSkill })
+    }
   }
 
   @Builder
@@ -1255,6 +1296,15 @@ export struct CharacterPage {
         }
         this.contentWidth = width;
         this.isWide = nextWide;
+      })
+      .bindSheet($$this.showSkillSheet, this.skillSheet(), {
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,
+        title: { title: $r('app.string.character_skill_title') },
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+        backgroundColor: $r('app.color.sheet_material_tint'),
+        onDisappear: (): void => { if (!this.showSkillSheet) { this.selectedSkill = undefined; } },
       })
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), {
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), title: { title: '加入养成计划' },

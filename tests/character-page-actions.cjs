@@ -329,3 +329,87 @@ test('property rows, export text, score presets and sorting share native labels 
   dictionary=strings('zh_Hans');assert.equal(page.propertyText('20'),'暴击率');
   assert.equal(page.propertyText('FIGHT_PROP_CRITICAL_HURT'),'暴击伤害');
 });
+
+test('name card joins combat slots by identity once and keeps untranslated IDs separate from presentation', () => {
+  const card = fs.readFileSync('entry/src/main/ets/components/CharacterNameCard.ets', 'utf8');
+  const classes = card.slice(card.indexOf('export class CharacterNameCardSkill'), card.indexOf('@Component'));
+  const text = classes + '\nexport class Model {\n' + method('nameCardData') + '\n}';
+  const out = ts.transpileModule(text, { reportDiagnostics: true,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  assert.equal(out.diagnostics.length, 0);
+  let calls = 0;
+  const known = [
+    { kind: 'Q', skillId: 10019, groupId: 239, name: '神里流·霜灭', icon: 'Skill_E_Ayaka', displayLevel: 11 },
+    { kind: 'A', skillId: 10024, groupId: 231, name: '神里流·倾', icon: 'Skill_A_01', displayLevel: 6 },
+    { kind: 'E', skillId: 10018, groupId: 232, name: '神里流·冰华', icon: 'Skill_S_Ayaka_01', displayLevel: -1 },
+  ];
+  const context = { exports: {}, SkillLevelService: { resolve(detail) { calls++; return detail.id === 10000002 ? known : []; },
+    formatSkill: row => row.kind === 'Q' ? 'Lv.8+3' : 'Lv.' + row.displayLevel },
+    WikiMetaService: { iconOfAvatar: () => '', iconOfWeapon: () => '', cleanText: t => t.replace(/<[^>]+>/g, '') } };
+  vm.runInNewContext(out.outputText, context);
+  const page = new context.exports.Model();
+  Object.assign(page, { currentDetail: { id: 10000002, weapon: {}, reliquaries: [], constellations: [] },
+    detailRevision: 7, localeVersion: 2, avatarName: () => '', currentNameCardPic: () => '', currentWeaponName: () => '',
+    currentSkills: () => [
+      { k: 'Q', n: 'Wrong', i: 'Skill_E_Ayaka', d: 'unrelated' },
+      { k: 'X', canonicalName: '神里流·霜灭', n: 'Soumetsu', i: 'Skill_E_Ayaka', d: '<i>storm</i>' },
+    ] });
+  const data = page.nameCardData();
+  assert.equal(calls, 1);
+  assert.deepEqual(Array.from(data.skills, s => [s.id, s.groupId, s.displayLevel]),
+    [[10024, 231, 6], [10018, 232, -1], [10019, 239, 11]]);
+  assert.ok(data.skills.every(s => s.avatarId === 10000002 && s.detailRevision === 7 && s.localeRevision === 2));
+  const q = data.skills[2];
+  assert.equal(q.name, 'Soumetsu');
+  assert.equal(q.levelText, 'Lv.8+3');
+  assert.equal(q.description, 'storm');
+  page.currentDetail.id = 10000005;
+  assert.ok(page.nameCardData().skills.every(s => s.id === 0 && s.groupId === 0 && s.displayLevel === -1));
+});
+
+test('talent sheet owns back before phone detail and releases the previous snapshot, page and locale', async () => {
+  const { page } = harness();
+  const skill = { avatarId: 10000021, detailRevision: 4, localeRevision: 2 };
+  Object.assign(page, { currentDetail: page.vm.items[0], selectedId: skill.avatarId, routeVisible: true,
+    detailRevision: 4, localeVersion: 2, showMobileDetail: true, isWide: false });
+  for (const other of [{ avatarId: 10000046 }, { detailRevision: 3 }, { localeRevision: 1 }]) {
+    page.openSkillSheet({ ...skill, ...other });
+    assert.equal(page.showSkillSheet, false);
+  }
+  for (const key of ['showArchives', 'showPlanSheet', 'showScoreSheet']) {
+    page[key] = true;
+    page.openSkillSheet(skill);
+    assert.equal(page.showSkillSheet, false);
+    page[key] = false;
+  }
+  page.openSkillSheet(skill);
+  assert.equal(page.selectedSkill, skill);
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.showMobileDetail, true);
+  assert.equal(page.selectedSkill, undefined);
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.showMobileDetail, false);
+  page.openSkillSheet(skill);
+  page.routeVisible = false; page.onRouteVisibility();
+  page.openSkillSheet(skill);
+  assert.equal(page.showSkillSheet, false);
+  page.routeVisible = true;
+  page.openSkillSheet(skill);
+  page.vm.selectedId = skill.avatarId;
+  page.vm.items[0] = { ...page.vm.items[0], level: 90 };
+  page.syncDetail();
+  assert.equal(page.selectedSkill, undefined);
+  page.openSkillSheet(skill);
+  assert.equal(page.showSkillSheet, false);
+  const updated = { ...skill, detailRevision: page.detailRevision };
+  page.openSkillSheet(updated);
+  assert.equal(page.showSkillSheet, true);
+  page.localeVersion++;
+  page.onLocaleChanged();
+  page.openSkillSheet(updated);
+  assert.equal(page.showSkillSheet, false);
+  page.aboutToDisappear();
+  page.openSkillSheet({ ...updated, localeRevision: page.localeVersion });
+  assert.equal(page.selectedSkill, undefined);
+  await flush();
+});

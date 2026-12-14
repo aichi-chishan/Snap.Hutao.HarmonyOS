@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Attributs au niv. %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Impossible de vérifier le niveau ou les attributs de cette aptitude."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Effet spécial"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Détails de l’aptitude"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Niveau inconnu"
+    }
+  ]
+}

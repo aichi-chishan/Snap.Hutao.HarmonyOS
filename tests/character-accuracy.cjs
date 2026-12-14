@@ -103,6 +103,10 @@ test('the committed source fixture regenerates the exact reference and covers ev
     }
   }
   for(const [id,extra] of [[10000136,[3,3,0]],[10000137,[3,3,0]],[10000140,[0,3,3]],[10000143,[0,3,3]]]){
+    const atThree=id===10000137?[3,0,0]:[0,3,0];
+    const third=skills.resolve(character(id,3,atThree.map(level=>level+8)));
+    assert.deepEqual(third.map(row=>row.extraLevel),atThree);
+    assert.deepEqual(third.map(row=>row.baseLevel),[8,8,8]);
     const actor=character(id,5,extra.map(level=>level+8));
     const resolved=skills.resolve(actor);
     assert.deepEqual(resolved.map(row=>row.baseLevel),[8,8,8]);

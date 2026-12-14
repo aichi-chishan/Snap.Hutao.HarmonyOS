@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Werte auf Stufe %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Talentstufe oder Werte konnten nicht bestätigt werden."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Sondereffekt"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Talentdetails"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Stufe unbekannt"
+    }
+  ]
+}

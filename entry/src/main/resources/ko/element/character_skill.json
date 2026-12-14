@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "현재 계수 · Lv.%d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "특성의 현재 레벨 또는 계수를 확인할 수 없습니다."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "특수 효과"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "특성 상세"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "레벨 알 수 없음"
+    }
+  ]
+}

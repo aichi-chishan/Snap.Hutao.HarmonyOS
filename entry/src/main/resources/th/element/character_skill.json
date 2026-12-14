@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "ค่าสถานะที่ Lv. %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "ไม่สามารถยืนยันระดับหรือค่าสถานะของพรสวรรค์ได้"
+    },
+    {
+      "name": "character_skill_special",
+      "value": "เอฟเฟกต์พิเศษ"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "รายละเอียดพรสวรรค์"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "ไม่ทราบระดับ"
+    }
+  ]
+}

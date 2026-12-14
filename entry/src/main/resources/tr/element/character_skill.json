@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Sv. %d özellikleri"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Yeteneğin seviyesi veya özellikleri doğrulanamadı."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Özel etki"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Yetenek ayrıntıları"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Seviye bilinmiyor"
+    }
+  ]
+}

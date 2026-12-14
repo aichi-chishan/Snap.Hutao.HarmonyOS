@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "目前倍率 · Lv.%d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "無法確認此天賦的目前等級或倍率"
+    },
+    {
+      "name": "character_skill_special",
+      "value": "特殊效果"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "天賦詳情"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "等級未知"
+    }
+  ]
+}

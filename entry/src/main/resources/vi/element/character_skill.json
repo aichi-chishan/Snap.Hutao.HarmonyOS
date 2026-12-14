@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Thuộc tính cấp %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Không thể xác nhận cấp hoặc thuộc tính của thiên phú."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Hiệu ứng đặc biệt"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Chi tiết thiên phú"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Chưa rõ cấp"
+    }
+  ]
+}

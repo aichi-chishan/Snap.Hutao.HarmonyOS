@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Характеристики на ур. %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Не удалось подтвердить уровень или характеристики таланта."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Особый эффект"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Сведения о таланте"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Уровень неизвестен"
+    }
+  ]
+}

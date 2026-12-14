@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Attributi al liv. %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Impossibile verificare il livello o gli attributi del talento."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Effetto speciale"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Dettagli talento"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Livello sconosciuto"
+    }
+  ]
+}

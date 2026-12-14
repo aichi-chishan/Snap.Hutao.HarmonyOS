@@ -26,6 +26,10 @@
 6. `CalculateService.fillSyncedDetails` 使用计算器明确的 `group_id` 与基础等级，提交 delta 的 `id=group_id`；战绩 `skill_id` 不能当作计算器 ID。武器缺准确突破时，请求同 UID 的新角色详情，严格核对角色 ID、武器 ID、当前等级和阶段，绝不使用旧详情缓存补值。任何部分失败不修改传入 delta
 7. 若新详情仍缺值或已换武器，提示在草稿中手动确认本次突破；手动值属于计划输入，不写回在线原始数据
 
+### 角色名片的天赋详情
+
+点击普通攻击、战技或爆发打开[参数面板](../entry/src/main/ets/components/CharacterSkillSheet.ets)。[详情状态](../entry/src/main/ets/viewmodel/CharacterSkillViewModel.ets)按角色、技能 ID、技能组和图标交叉匹配当前语言的参数表。名片显示 `8+3` 时取第 11 级的倍率。缺少可靠等级时保留说明，避免显示图鉴默认的第 10 级。特殊效果与专属参数分开展示。关闭、换角色、替换同角色快照或切换语言均使原请求失效。
+
 ## 验证与限制
 
 - `NODE_PATH= TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript/lib/typescript.js" node --test tests/character-accuracy.cjs tests/character-cache.test.mjs`

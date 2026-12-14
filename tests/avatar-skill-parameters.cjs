@@ -14,6 +14,7 @@ function harness(beforeRead) {
   const reads = [];
   const modules = new Map();
   const boundaries = {
+    'service/WikiMetaService': { WikiMetaService: { cleanText: value => value.replace(/<[^>]+>/g, '') } },
     'common/Logger': { Logger: { warn() {} } },
     'service/AppLocaleService': { AppLocaleService: { current: () => locale } },
     'service/GameDataService': { GameDataService: { async readMetadataFile(name) {
@@ -26,7 +27,7 @@ function harness(beforeRead) {
     if (boundaries[name]) return boundaries[name];
     if (modules.has(name)) return modules.get(name);
     const filename = path.join(source, name + '.ets');
-    const result = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { reportDiagnostics: true,
+    const result = ts.transpileModule(fs.readFileSync(filename, 'utf8').replace(/^@Observed\s*$/gm, ''), { reportDiagnostics: true,
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } });
     assert.equal(result.diagnostics.length, 0, name);
     const mod = { exports: {} };
@@ -36,6 +37,7 @@ function harness(beforeRead) {
     return mod.exports;
   }
   return { reads, setLocale: value => { locale = value; },
+    view: () => new (load('viewmodel/CharacterSkillViewModel').CharacterSkillViewModel)(),
     model: load('model/AvatarWikiSkill'), service: load('service/AvatarSkillParameterService').AvatarSkillParameterService };
 }
 
@@ -163,4 +165,74 @@ test('a late failure for the previous language cannot evict a successful newer o
   h.setLocale('ja');const active=await h.service.forAvatar(10000002);
   release();await stale;assert.equal(await h.service.forAvatar(10000002),active);
   assert.equal(h.reads.length,2);
+});
+
+test('name-card talents use the displayed level once, keep special rows and reject unverified identities', async () => {
+  const h = harness();
+  const view = h.view();
+  await view.load(10000022, 10221, 2231, 'Skill_A_02', 10);
+  assert.equal(view.name, '神代射术');
+  assert.ok(view.specialDescription.length > 0);
+  assert.doesNotMatch(view.description + view.specialDescription, /<color/);
+  assert.equal(view.rows[0].value, '40.3%+40.3%');
+  assert.deepEqual(view.rows.filter(row => row.isSpecial).map(row => row.label), ['飓风箭伤害']);
+
+  const burst = [10000002, 10019, 239, 'Skill_E_Ayaka'];
+  const skill = (await h.service.forAvatar(10000002)).find(row => row.id === 10019);
+  await view.load(...burst, 11);
+  assert.equal(view.name, '神里流·霜灭');
+  assert.equal(view.specialDescription, '');
+  assert.deepEqual(view.rows, h.service.rows(skill, 11));
+  for (const wrong of [8, 10, 14]) assert.notDeepEqual(view.rows, h.service.rows(skill, wrong));
+  for (const invalid of [0, -1, 1.5, NaN, 16]) {
+    await view.load(...burst, invalid);
+    assert.equal(view.name, skill.name);
+    assert.equal(view.rows.length, 0);
+    assert.equal(view.failed, false);
+  }
+  for (const [index, replacement] of [[0, 10000005], [0, NaN], [1, 10018], [2, 232], [3, 'Skill_A_01']]) {
+    const other = [...burst];
+    other[index] = replacement;
+    await view.load(...other, 11);
+    assert.equal(view.name, '');
+    assert.equal(view.rows.length, 0);
+    assert.equal(view.loading, false);
+  }
+  assert.equal(h.reads.length, 1);
+});
+
+test('a superseded or detached talent never publishes a late locale result, retry loads the same skill', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let fail = true;
+  const h = harness(async name => {
+    if (name === 'avatar_skill_en.json') await gate;
+    if (name === 'avatar_skill_ja.json' && fail) { fail = false; throw Error('transient'); }
+  });
+  const view = h.view();
+  const detached = h.view();
+  h.setLocale('en');
+  const old = view.load(10000022, 10221, 2231, 'Skill_A_02', 10);
+  const lost = detached.load(10000002, 10024, 231, 'Skill_A_01', 6);
+  assert.ok(view.loading && detached.loading);
+  detached.invalidate();
+  const request = [10000002, 10024, 231, 'Skill_A_01', 6];
+  h.setLocale('ja');
+  await view.load(...request);
+  assert.equal(view.failed, true);
+  assert.equal(view.loading, false);
+  assert.deepEqual(view.rows, []);
+  await view.load(...request);
+  const current = view.rows;
+  assert.ok(current.length > 0);
+  release();
+  await Promise.all([old, lost]);
+  assert.equal(view.name, '神里流・傾き');
+  assert.equal(view.rows, current);
+  assert.equal(view.failed, false);
+  assert.equal(view.loading, false);
+  assert.equal(detached.loading, false);
+  assert.equal(detached.name, '');
+  assert.equal(detached.rows.length, 0);
+  assert.equal(h.reads.length, 3);
 });

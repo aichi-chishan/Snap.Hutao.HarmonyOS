@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Atribut pada Lv. %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "Level atau atribut talenta tidak dapat diverifikasi."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Efek khusus"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Detail Talenta"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Level tidak diketahui"
+    }
+  ]
+}

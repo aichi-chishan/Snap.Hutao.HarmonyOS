@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_skill_level",
+      "value": "Attributes at Lv. %d"
+    },
+    {
+      "name": "character_skill_missing",
+      "value": "The current talent level or its attributes could not be verified."
+    },
+    {
+      "name": "character_skill_special",
+      "value": "Special effect"
+    },
+    {
+      "name": "character_skill_title",
+      "value": "Talent details"
+    },
+    {
+      "name": "character_skill_unknown",
+      "value": "Unknown level"
+    }
+  ]
+}

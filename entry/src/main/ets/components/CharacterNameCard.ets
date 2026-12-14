@@ -9,7 +9,13 @@ const HIT_TARGET: number = 44;
 const WIDE_SKILL_WIDTH: number = 108;
 
 export class CharacterNameCardSkill {
+  /** 卡片和参数表使用同一个角色、技能和等级快照。 */
+  avatarId: number = 0;
+  detailRevision: number = 0;
+  localeRevision: number = 0;
   id: number = 0;
+  groupId: number = 0;
+  displayLevel: number = -1;
   name: string = '';
   icon: string = '';
   levelText: string = '';
