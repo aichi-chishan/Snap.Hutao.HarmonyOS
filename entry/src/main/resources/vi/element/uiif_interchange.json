@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "Tệp không có vật phẩm. Tiếp tục sẽ xóa hết vật phẩm trong hồ sơ túi đã chọn."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Vật phẩm hiện có sẽ thay thế · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "Đã xuất UIIF với các trường gốc và từng trang bị riêng biệt"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "Đã lưu %1$d vật phẩm vào %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "Xem trước khi nhập UIIF"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Thay toàn bộ hồ sơ. Trang bị trùng vẫn được giữ riêng. Trạng thái khóa bị thiếu vẫn là chưa rõ."
+    }
+  ]
+}

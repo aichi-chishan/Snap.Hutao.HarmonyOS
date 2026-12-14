@@ -1,6 +1,7 @@
-import { BackpackCategory, BackpackImport, BackpackItem, BackpackManualInput } from './BackpackData';
+import { BackpackCategory, BackpackImport, BackpackItem, BackpackManualInput, BackpackStoredItem,
+  UiifFile, UiifReview } from './BackpackData';
 
-import { InterchangeJson as BackpackJson } from './InterchangeJson';
+import { InterchangeJson as BackpackJson, InterchangeSource } from './InterchangeJson';
 export { InterchangeJson as BackpackJson } from './InterchangeJson';
 
 export class UIIFCodec {
@@ -92,7 +93,9 @@ export class UIIFCodec {
         const affixes: string | undefined = equip.get('affixMap');
         if (affixes !== undefined && affixes !== 'null') {
           BackpackJson.fields(affixes).forEach((value: string, key: string) => {
-            item.affixMap.set(UIIFCodec.uint(key, 'affixMap 属性 ID', 1), UIIFCodec.uint(value, 'affixMap 等级'));
+            const id: number = UIIFCodec.uint(key, 'affixMap 属性 ID', 1);
+            if (item.affixMap.has(id)) { throw new Error('affixMap 属性 ID 重复'); }
+            item.affixMap.set(id, UIIFCodec.uint(value, 'affixMap 等级'));
           });
         }
       } else {
@@ -139,10 +142,28 @@ export class UIIFCodec {
   }
 
   static parse(text: string): BackpackImport {
+    return UIIFCodec.scan(text);
+  }
+
+  /** Only raw item slices, counts and the original header cross the native taskpool boundary. */
+  static inspect(text: string, checkpoint: () => void): UiifFile {
+    const file: UiifFile = new UiifFile();
+    const parsed: BackpackImport = UIIFCodec.scan(text, file, checkpoint);
+    file.documentJson = parsed.documentJson;
+    file.weaponCount = parsed.weaponCount;
+    file.reliquaryCount = parsed.reliquaryCount;
+    file.materialCount = parsed.materialCount;
+    file.furnitureCount = parsed.furnitureCount;
+    return file;
+  }
+
+  private static scan(text: string, file?: UiifFile, checkpoint?: () => void): BackpackImport {
     if (text.length === 0 || text.length > UIIFCodec.MAX_FILE_BYTES || UIIFCodec.byteLength(text) > UIIFCodec.MAX_FILE_BYTES) {
       throw new Error('UIIF 文件为空或超过 16 MiB');
     }
-    BackpackJson.validate(text);
+    checkpoint?.();
+    BackpackJson.validate(text, 0, checkpoint);
+    checkpoint?.();
     const fields: Map<string, string> = BackpackJson.fields(text);
     const infoRaw: string | undefined = fields.get('info');
     if (infoRaw === undefined) { throw new Error('缺少 UIIF info'); }
@@ -160,8 +181,6 @@ export class UIIFCodec {
     }
     const list: string | undefined = fields.get('list');
     if (list === undefined) { throw new Error('缺少 UIIF list'); }
-    const entries: string[] = BackpackJson.elements(list);
-    if (entries.length > UIIFCodec.MAX_ITEMS) { throw new Error('背包条目超过 50000 项'); }
     const result: BackpackImport = new BackpackImport();
     result.source = UIIFCodec.optionalString(info, 'export_app') || 'UIIF 文件';
     result.uid = UIIFCodec.optionalString(info, 'uid') || UIIFCodec.optionalString(fields, 'uid');
@@ -170,28 +189,106 @@ export class UIIFCodec {
     if (rootUid.length > 0 && result.uid !== rootUid) { throw new Error('文件中的 UID 扩展冲突'); }
     const guids: Set<string> = new Set<string>();
     const stackables: Set<string> = new Set<string>();
-    for (let i: number = 0; i < entries.length; i++) {
-      let item: BackpackItem;
-      try { item = UIIFCodec.parseItem(entries[i], i); }
-      catch (e) { throw new Error(`第 ${i + 1} 项：${(e as Error).message}`); }
-      if (item.guid.length > 0) {
-        if (guids.has(item.guid)) { throw new Error(`重复实例 guid：${item.guid}`); }
-        guids.add(item.guid);
-      }
-      if (item.kind === 'material' || item.kind === 'furniture') {
-        const key: string = `${item.kind}:${item.itemId}`;
-        if (stackables.has(key)) { throw new Error(`重复堆叠物品：${key}，请先核对数量`); }
-        stackables.add(key);
-      }
-      if (item.kind === 'weapon') { result.weaponCount++; }
-      if (item.kind === 'reliquary') { result.reliquaryCount++; }
-      if (item.kind === 'material') { result.materialCount++; }
-      if (item.kind === 'furniture') { result.furnitureCount++; }
-      result.items.push(item);
-    }
+    BackpackJson.forEachElement(list, (raw: string, index: number): void => {
+      if (index % 256 === 0) { checkpoint?.(); }
+      const item: BackpackItem = UIIFCodec.readRow(raw, index, guids, stackables, result);
+      if (file !== undefined) { file.rows.push(raw); }
+      else { result.items.push(item); }
+    }, UIIFCodec.MAX_ITEMS);
+    checkpoint?.();
     fields.set('list', '[]');
     result.documentJson = BackpackJson.object(fields);
     return result;
+  }
+
+  private static readRow(raw: string, index: number, guids: Set<string>, stackables: Set<string>,
+    result: BackpackImport): BackpackItem {
+    let item: BackpackItem;
+    try { item = UIIFCodec.parseItem(raw, index); }
+    catch (e) { throw new Error(`第 ${index + 1} 项：${(e as Error).message}`); }
+    if (item.guid.length > 0) {
+      if (guids.has(item.guid)) { throw new Error(`重复实例 guid：${item.guid}`); }
+      guids.add(item.guid);
+    }
+    if (item.kind === 'material' || item.kind === 'furniture') {
+      const key: string = `${item.kind}:${item.itemId}`;
+      if (stackables.has(key)) { throw new Error(`重复堆叠物品：${key}，请先核对数量`); }
+      stackables.add(key);
+    }
+    if (item.kind === 'weapon') { result.weaponCount++; }
+    if (item.kind === 'reliquary') { result.reliquaryCount++; }
+    if (item.kind === 'material') { result.materialCount++; }
+    if (item.kind === 'furniture') { result.furnitureCount++; }
+    return item;
+  }
+
+  static review(file: UiifFile, uid: string): UiifReview {
+    UIIFCodec.validateUid(uid);
+    if (!file || typeof file.documentJson !== 'string' || !Array.isArray(file.rows) ||
+      file.rows.length > UIIFCodec.MAX_ITEMS) { throw new Error('UIIF 解析结果不完整'); }
+    const header: BackpackImport = UIIFCodec.parse(file.documentJson);
+    if (header.items.length !== 0 || header.documentJson !== file.documentJson) {
+      throw new Error('UIIF 档案头不完整或包含额外物品');
+    }
+    if (header.uid && header.uid !== uid) { throw new Error('文件 UID 与当前档案不符，请切换或创建正确的档案'); }
+    const summary: UiifReview = new UiifReview();
+    summary.uid = header.uid;
+    summary.source = header.source === 'UIIF 文件' ? 'UIIF v1.0' : InterchangeSource.label(header.source);
+    summary.weaponCount = file.weaponCount;
+    summary.reliquaryCount = file.reliquaryCount;
+    summary.materialCount = file.materialCount;
+    summary.furnitureCount = file.furnitureCount;
+    for (const count of [file.weaponCount, file.reliquaryCount, file.materialCount, file.furnitureCount]) {
+      if (!Number.isInteger(count) || count < 0 || count > UIIFCodec.MAX_ITEMS) {
+        throw new Error('UIIF 解析数量无效');
+      }
+      summary.total += count;
+    }
+    if (summary.total !== file.rows.length) { throw new Error('UIIF 条目数量不匹配'); }
+    return summary;
+  }
+
+  /** Recheck exact per-row syntax and identities in slices before opening the replacement transaction. */
+  static async storageRows(file: UiifFile, uid: string, check: () => void,
+    categoryOf: (id: number) => BackpackCategory): Promise<BackpackStoredItem[]> {
+    check();
+    const review: UiifReview = UIIFCodec.review(file, uid);
+    const counts: BackpackImport = new BackpackImport();
+    const items: BackpackStoredItem[] = [];
+    const guids: Set<string> = new Set<string>();
+    const stackables: Set<string> = new Set<string>();
+    let bytes: number = UIIFCodec.byteLength(file.documentJson);
+    let slice: number = 0;
+    for (let i: number = 0; i < review.total; i++) {
+      if (i > 0 && (i % 256 === 0 || slice >= 131072)) {
+        await new Promise<void>((resolve): void => { setTimeout(resolve, 0); });
+        check();
+        slice = 0;
+      }
+      const raw: string = file.rows[i];
+      if (typeof raw !== 'string' || raw.length === 0 || raw.length > UIIFCodec.MAX_FILE_BYTES) {
+        throw new Error('UIIF 物品数据无效');
+      }
+      bytes += UIIFCodec.byteLength(raw) + (i > 0 ? 1 : 0);
+      if (bytes > UIIFCodec.MAX_FILE_BYTES) { throw new Error('背包内容超过 16 MiB'); }
+      slice += raw.length;
+      BackpackJson.validate(raw, 2, undefined, true);
+      const item: BackpackItem = UIIFCodec.readRow(raw, i, guids, stackables, counts);
+      const row: BackpackStoredItem = new BackpackStoredItem();
+      row.itemId = item.itemId;
+      row.instanceId = item.instanceId;
+      row.kind = item.kind;
+      row.category = item.kind === 'material' ? categoryOf(item.itemId) : item.category;
+      if (!UIIFCodec.validCategory(row.kind, row.category)) { throw new Error('背包分类无效'); }
+      row.rawJson = raw;
+      items.push(row);
+    }
+    if (counts.weaponCount !== review.weaponCount || counts.reliquaryCount !== review.reliquaryCount ||
+      counts.materialCount !== review.materialCount || counts.furnitureCount !== review.furnitureCount) {
+      throw new Error('UIIF 内容与预览不一致');
+    }
+    check();
+    return items;
   }
 
   static export(documentJson: string, items: BackpackItem[]): string {
@@ -221,6 +318,7 @@ export class UIIFCodec {
     const text: string = UIIFCodec.compose(documentJson, items);
     const parsed: BackpackImport = UIIFCodec.parse(text);
     if (parsed.uid.length > 0 && parsed.uid !== uid) { throw new Error('UIIF UID 与目标档案不一致'); }
+    if (parsed.items.length !== items.length) { throw new Error('物品数与原始列表不一致'); }
     const identities: Set<string> = new Set<string>();
     for (let i: number = 0; i < items.length; i++) {
       const item: BackpackItem = items[i];

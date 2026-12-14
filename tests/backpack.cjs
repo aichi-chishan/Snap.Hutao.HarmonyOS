@@ -60,9 +60,22 @@ const store={
 const testWeapon={id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1,
   description:'<color=#ffffff>剑的故事</color>'};
 const detailCatalogs=new Map(),rawReads=[];
+const native={calls:0,cancels:0};
+class Task {
+  constructor(run,...args){this.run=run;this.args=args;this.cancelled=false;}
+  static isCanceled(){return Boolean(native.active?.cancelled);}
+}
+const taskpool={Task,cancel(task){native.cancels++;task.cancelled=true;},async execute(task){
+  native.calls++;
+  if(native.fail)throw Error('worker unavailable');
+  if(native.gate)await native.gate;
+  native.active=task;
+  try{return native.output??structuredClone(task.run(...task.args));}
+  finally{native.active=undefined;}
+}};
 const mocks={
   '@kit.ArkData':{relationalStore:{getRdbStore:async()=>store,SecurityLevel:{S1:1},RdbPredicates:Pred}},
-  '@kit.ArkTS':{util:{TextDecoder:{create:()=>({decodeToString:bytes=>new TextDecoder().decode(bytes)})}}},
+  '@kit.ArkTS':{taskpool,util:{TextDecoder:{create:()=>({decodeToString:bytes=>new TextDecoder().decode(bytes)})}}},
   '@kit.BasicServicesKit':{},
   Logger:{info(){},warn(){},debug(){}},
   AppContextProvider:{getResourceManager:()=>({getRawFileContent:async name=>{
@@ -92,13 +105,13 @@ const cache=new Map();
 function load(relative) {
   const file=path.resolve(root,relative.endsWith('.ets')?relative:relative+'.ets');
   if(cache.has(file))return cache.get(file);
-  const compiled=ts.transpileModule(fs.readFileSync(file,'utf8').replace(/^@Observed\s*$/gm,''),
+  const compiled=ts.transpileModule(fs.readFileSync(file,'utf8').replace(/^@(?:Observed|Concurrent)\s*$/gm,''),
     {fileName:file.replace(/\.ets$/,'.ts'),compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0,file);
   const module={exports:{}};cache.set(file,module.exports);
   const requireLocal=id=>{if(mocks[id])return mocks[id];const name=path.basename(id);if(name==='AppContext')return {AppContextProvider:mocks.AppContextProvider};if(mocks[name])return {[name]:mocks[name]};
     assert.ok(id.startsWith('.'),'unexpected native dependency: '+id);return load(path.resolve(path.dirname(file),id));};
-  vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{Date:TestClock})(requireLocal,module,module.exports);
+  vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{Date:TestClock,setTimeout,clearTimeout})(requireLocal,module,module.exports);
   return module.exports;
 }
 const {UIIFCodec:Codec,BackpackJson}=load('model/UIIFCodec');
@@ -339,6 +352,95 @@ test('import validates before delete and atomically replaces selected UID only',
   assert.ok(loaded.find(item=>item.kind==='furniture').name.length>0);
 });
 
+test('the native UIIF path reviews counts only, preserves raw extensions and accepts duplicate equipment with distinct identity',async()=>{
+  const id=await Repo.createArchive('原始档案','100000003');
+  try{
+    const view=new ViewModel();await view.load(id);const before=await Service.exportArchive(id);
+    const raw=weapon.replace('{"itemId"', '{"guid":18446744073709551615,"future":18446744073709551614,"itemId"');
+    const text=uiif([raw,weapon,material,relic,furniture],'{"uiif_version":"v1.0","export_app":"Source\\nApp","uid":"100000003"}');
+    const review=decision=>view.reviewFile(view.currentArchive(),text,decision,()=>true);
+    const opens=native.calls;
+    assert.equal(await review(async summary=>{
+      assert.equal(summary.source,'Source App');assert.equal(summary.uid,'100000003');
+      assert.deepEqual([summary.total,summary.weaponCount,summary.reliquaryCount,summary.materialCount,summary.furnitureCount],[5,2,1,1,1]);
+      assert.equal('rows' in summary,false);assert.equal('documentJson' in summary,false);
+      return false;
+    }),undefined);
+    assert.equal(native.calls,opens+1);assert.equal(await Service.exportArchive(id),before);
+    assert.equal(await review(async summary=>{summary.total=50000;summary.uid='700000001';return true;}),5);
+    assert.equal(native.calls,opens+2);assert.equal(view.importJob,undefined);assert.equal(view.allItems.length,5);
+    const output=await Service.exportArchive(id);
+    assert.ok(output.includes(raw));assert.deepEqual(Codec.parse(output).items.map(item=>item.rawJson).join(';'),[raw,weapon,material,relic,furniture].join(';'));
+    assert.equal((await Repo.getItems(id))[0].instanceId,'guid:18446744073709551615');
+    assert.equal((await Repo.getItems(id))[1].instanceId,'local:2');
+    let called=false;
+    await assert.rejects(view.reviewFile(view.currentArchive(),uiif([weapon],'{"uiif_version":"v1.0","uid":"700000001"}'),
+      async()=>{called=true;return true;},()=>true),/UID/);
+    assert.equal(called,false);
+    assert.equal(await view.reviewFile(view.currentArchive(),uiif([]),async summary=>{assert.equal(summary.total,0);return false;},()=>true),undefined);
+    assert.equal(await Service.exportArchive(id),output);
+  }finally{await Repo.deleteArchive(id);await Repo.selectArchive(first);}
+});
+test('canceling a decoder, a late decision or a changed target never replaces the active backpack',async()=>{
+  const id=await Repo.createArchive('取消测试','100000003');
+  try{
+    const view=new ViewModel();await view.load(id);const before=await Service.exportArchive(id),prior=writes;
+    const attempt=async confirm=>view.reviewFile(view.currentArchive(),uiif([weapon]),confirm,()=>true);
+    let release;
+    native.gate=new Promise(done=>{release=done;});
+    const old=attempt(async()=>{throw Error('unexpected stale decision');});
+    view.invalidate();view.activate();assert.ok(native.cancels>0);
+    await assert.rejects(attempt(async()=>true),/仍在处理/);
+    native.gate=undefined;release();assert.equal(await old,undefined);
+    assert.equal(await attempt(async()=>{view.invalidate();view.activate();return true;}),undefined);
+    let active=true;
+    assert.equal(await view.reviewFile(view.currentArchive(),uiif([weapon]),async()=>{active=false;return true;},()=>active),undefined);
+    native.fail=true;await assert.rejects(attempt(async()=>true),/worker unavailable/);native.fail=false;
+    assert.equal(writes,prior);
+    await assert.rejects(attempt(async()=>{
+      db.prepare('UPDATE backpack_archives SET updated_at=updated_at+1 WHERE id=?').run(id);return true;
+    }),/已变更/);
+    assert.equal(await Service.exportArchive(id),before);
+    await view.load(id);assert.equal(await attempt(async()=>true),1);
+  }finally{native.gate=undefined;native.fail=false;await Repo.deleteArchive(id);await Repo.selectArchive(first);}
+});
+test('worker row counts, exact syntax, duplicate keys and per-row identities are checked before the delete',async()=>{
+  const id=await Repo.createArchive('校验测试','100000003');
+  const check=()=>{};
+  try{
+    const view=new ViewModel();await view.load(id);
+    const original=await Service.exportArchive(id),prior=writes;
+    for(const fault of ['count','negative','type','mixed','corrupt','duplicate','bad-header']){
+      const file=Codec.inspect(uiif([weapon,material]),check);
+      if(fault==='count')file.rows.pop();
+      if(fault==='negative')file.weaponCount=-1;
+      if(fault==='type')file.rows[0]=furniture;
+      if(fault==='mixed')file.rows[0]=weapon+','+material;
+      if(fault==='corrupt')file.rows[0]='{';
+      if(fault==='duplicate')file.rows[0]=material;
+      if(fault==='bad-header')file.documentJson=uiif([relic]);
+      native.output=file;
+      await assert.rejects(view.reviewFile(view.currentArchive(),uiif([weapon]),async()=>true,()=>true));
+      native.output=undefined;
+    }
+    const withDuplicate=weapon.replace('"111501":4','"111501":4,"0111501":3');
+    assert.throws(()=>Codec.parse(uiif([withDuplicate])),/重复/);
+    const tampered=Codec.parse(uiif([weapon]));tampered.items[0].rawJson+=','+material;
+    assert.throws(()=>Codec.validateSnapshot('100000003',tampered.documentJson,tampered.items),/物品数/);
+    assert.equal(writes,prior);assert.equal(await Service.exportArchive(id),original);
+    let ticks=0;const long=uiif(Array.from({length:1150},()=>weapon));
+    assert.throws(()=>Codec.inspect(long,()=>{if(++ticks===4)throw Error('decoder canceled');}),/decoder canceled/);
+    const file=Codec.inspect(long,check);assert.equal(file.rows.length,1150);assert.equal('items' in file,false);
+    ticks=0;await assert.rejects(Codec.storageRows(file,'100000003',()=>{if(++ticks===3)throw Error('staging canceled');},()=>Category.Unknown),/staging canceled/);
+    const approved=await Codec.storageRows(file,'100000003',check,()=>Category.Unknown);
+    assert.equal(approved.length,1150);assert.equal(approved.at(-1).instanceId,'local:1150');
+    assert.equal('score' in approved[0],false);assert.equal('affixMap' in approved[0],false);
+    assert.equal(writes,prior);
+    assert.equal(await view.reviewFile(view.currentArchive(),long,async()=>true,()=>true),1150);
+    assert.equal((await Repo.getItems(id)).length,1150);
+  }finally{native.output=undefined;await Repo.deleteArchive(id);await Repo.selectArchive(first);}
+});
+
 test('snapshot reads and export retain mixed GUID and local insertion order beyond ten rows with one validation pass',async()=>{
   const archive=await Repo.createArchive('order','100000002');
   const rows=Array.from({length:23},(_,index)=>weapon.replace('"level":90','"level":'+(index+1)));
@@ -531,7 +633,7 @@ test('detached and superseded viewmodel reads never overwrite newer selection',a
   view.invalidate();release([new BackpackItem()]);await pending;assert.equal(view.items.length,0);assert.equal(view.currentId,0);
   Service.getItems=original;
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
-  for(const marker of ['LazyForEach(this.source','Number(area.width) >= 840','archive.id, prepared','JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES','JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES','document.write(paths[0]','this.vm.invalidate()'])assert.ok(page.includes(marker),marker);
+  for(const marker of ['LazyForEach(this.source','Number(area.width) >= 840','this.vm.reviewFile(archive, text','JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES','JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES','document.write(paths[0]','this.vm.invalidate()'])assert.ok(page.includes(marker),marker);
   assert.match(page,/\.bindSheet\([\s\S]*systemMaterial: UiSurface\.dialogMaterial\(this\.surfaceMode, this\.surfaceLevel\)/);
   assert.equal(/isLoggedIn|UserService|Yae|http\.request/.test(page),false);
 });

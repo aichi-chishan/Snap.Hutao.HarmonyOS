@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "檔案中的物品清單為空。繼續將清空所選背包存檔。"
+    },
+    {
+      "name": "uiif_existing",
+      "value": "將取代的現有物品 · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "已匯出 UIIF，保留原始欄位與裝備實例"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "已儲存 %1$d 項至 %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "預覽 UIIF 匯入"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "將取代整份存檔。相同裝備逐件保留，未提供的鎖定狀態顯示為未知。"
+    }
+  ]
+}

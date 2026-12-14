@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "Die Datei enthält keine Gegenstände. Beim Fortfahren wird dieses Rucksackarchiv geleert."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Zu ersetzende Gegenstände · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF mit Originalfeldern und einzelnen Ausrüstungsgegenständen exportiert"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "%1$d Gegenstände in %2$s gespeichert"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "UIIF-Import prüfen"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Das gesamte Archiv wird ersetzt. Gleiche Ausrüstung bleibt getrennt, fehlende Sperrangaben bleiben unbekannt."
+    }
+  ]
+}

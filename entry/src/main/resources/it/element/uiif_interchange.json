@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "Il file non contiene oggetti. Continuando, svuoterai l’archivio dello zaino selezionato."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Oggetti da sostituire · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF esportato con i campi originali e gli equipaggiamenti distinti"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "Salvati %1$d oggetti in %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "Anteprima importazione UIIF"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Sostituisce tutto l’archivio. Gli equipaggiamenti uguali restano distinti. Lo stato di blocco mancante resta sconosciuto."
+    }
+  ]
+}

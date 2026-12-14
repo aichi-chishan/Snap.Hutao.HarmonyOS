@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "Dosyada eşya yok. Devam ederseniz seçili çanta arşivi boşaltılır."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Değiştirilecek mevcut eşya · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF, özgün alanlar ve ayrı ekipmanlarla dışa aktarıldı"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "%1$d eşya %2$s arşivine kaydedildi"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "UIIF içe aktarma önizlemesi"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Arşivin tamamı değiştirilir. Aynı ekipmanlar ayrı tutulur. Eksik kilit durumu bilinmiyor olarak kalır."
+    }
+  ]
+}

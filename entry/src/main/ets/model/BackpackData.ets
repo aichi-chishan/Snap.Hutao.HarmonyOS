@@ -17,17 +17,21 @@ export class BackpackArchive {
   documentJson: string = '{"info":{"uiif_version":"v1.0"},"list":[]}';
 }
 
-export class BackpackItem {
-  /** Derived view only; never written into the original UIIF item. */
-  score: BackpackScoreResult = new BackpackScoreResult();
-  displayVersion: number = 0;
-  archiveId: number = 0;
+/** Only persistence fields are retained while an approved file is staged for writing. */
+export class BackpackStoredItem {
   /** Local identity, never a rounded number or the shared itemId of duplicate equipment. */
   instanceId: string = '';
   itemId: number = 0;
   kind: string = '';
   category: BackpackCategory = BackpackCategory.Unknown;
   rawJson: string = '';
+}
+
+export class BackpackItem extends BackpackStoredItem {
+  /** Derived view only; never written into the original UIIF item. */
+  score: BackpackScoreResult = new BackpackScoreResult();
+  displayVersion: number = 0;
+  archiveId: number = 0;
   guid: string = '';
   count: number = 1;
   level: number = 0;
@@ -92,6 +96,27 @@ export class BackpackImport {
   targetUid: string = '';
   targetCreatedAt: number = 0;
   targetUpdatedAt: number = 0;
+}
+
+/** Compact native preview. Raw extension numbers never pass through a JS number. */
+export class UiifFile {
+  documentJson: string = '';
+  rows: string[] = [];
+  weaponCount: number = 0;
+  reliquaryCount: number = 0;
+  materialCount: number = 0;
+  furnitureCount: number = 0;
+}
+
+/** Read-only display data by value. The page never owns a list of imported items. */
+export class UiifReview {
+  uid: string = '';
+  source: string = '';
+  weaponCount: number = 0;
+  reliquaryCount: number = 0;
+  materialCount: number = 0;
+  furnitureCount: number = 0;
+  total: number = 0;
 }
 
 export class BackpackArchiveSnapshot {

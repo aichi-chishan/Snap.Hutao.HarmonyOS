@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "파일에 아이템이 없습니다. 계속하면 선택한 가방 기록이 비워집니다."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "교체할 기존 아이템 · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "원본 필드와 개별 장비를 유지하여 UIIF로 내보냈습니다"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "아이템 %1$d개를 %2$s에 저장했습니다"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "UIIF 가져오기 미리 보기"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "전체 기록을 교체합니다. 같은 장비는 각각 유지되며 잠금 정보가 없으면 알 수 없음으로 표시됩니다."
+    }
+  ]
+}

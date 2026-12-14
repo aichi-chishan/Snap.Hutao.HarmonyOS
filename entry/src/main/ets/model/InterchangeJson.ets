@@ -107,14 +107,20 @@ export class InterchangeJson {
     return `{${pairs.join(',')}}`;
   }
 
-  static validate(text: string, depth: number = 0): void {
+  static validate(text: string, depth: number = 0, checkpoint?: () => void, standalone: boolean = false): void {
     if (depth > 64) { throw new Error('JSON 嵌套超过 64 层'); }
-    if (depth === 0) { JSON.parse(text); }
+    if (depth === 0 || standalone) {
+      try { JSON.parse(text); }
+      catch (_) { throw new Error('JSON 语法无效'); }
+    }
     const raw: string = text.trim();
     if (raw[0] === '{') {
-      InterchangeJson.fields(raw).forEach((value: string) => InterchangeJson.validate(value, depth + 1));
+      InterchangeJson.fields(raw).forEach((value: string) => InterchangeJson.validate(value, depth + 1, checkpoint));
     } else if (raw[0] === '[') {
-      InterchangeJson.forEachElement(raw, (value: string): void => InterchangeJson.validate(value, depth + 1));
+      InterchangeJson.forEachElement(raw, (value: string, index: number): void => {
+        if (index % 256 === 0) { checkpoint?.(); }
+        InterchangeJson.validate(value, depth + 1, checkpoint);
+      });
     }
   }
 

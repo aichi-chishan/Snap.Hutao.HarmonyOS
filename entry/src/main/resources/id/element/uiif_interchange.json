@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "Berkas ini tidak berisi item. Jika dilanjutkan, arsip tas yang dipilih akan dikosongkan."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Item lama yang akan diganti · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF diekspor dengan data asli dan setiap perlengkapan terpisah"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "Menyimpan %1$d item ke %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "Pratinjau impor UIIF"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Seluruh arsip akan diganti. Perlengkapan yang sama tetap terpisah. Status kunci yang tidak tercantum tetap tidak diketahui."
+    }
+  ]
+}

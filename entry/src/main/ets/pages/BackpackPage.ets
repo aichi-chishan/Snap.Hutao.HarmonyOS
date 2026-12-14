@@ -4,7 +4,7 @@ import { picker } from '@kit.CoreFileKit';
 import { InventoryReview } from '../service/InventoryService';
 import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { JsonDocument } from '../data/local/JsonDocument';
-import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport, BackpackItem,
+import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, UiifReview, BackpackItem,
   BackpackManualInput, BackpackSortRule } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackViewModel } from '../viewmodel/BackpackViewModel';
@@ -83,7 +83,7 @@ export struct BackpackPage {
     this.cancelSearchTimer();
   }
 
-  private toast(message: string): void { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: message, duration: 2400 }); }
+  private toast(message: ResourceStr): void { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: message, duration: 2400 }); }
   private available(): boolean { return this.attached && !this.busy && !this.vm.loading; }
   private onSelectionChanged(): void { this.vm.inspect(this.selected); }
   private refreshList(): void {
@@ -326,6 +326,33 @@ export struct BackpackPage {
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
+  private async confirmUiif(archive: BackpackArchive, summary: UiifReview): Promise<boolean> {
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    if (!context) { return false; }
+    const label = (resource: Resource): string => context.resourceManager.getStringSync(resource.id);
+    const count = (resource: Resource, value: number): string => label(resource).replace(/%(?:1\$)?d/, value.toString());
+    const lines: string[] = [
+      label($r('app.string.ach_target')) + ' · ' + archive.name + ' · UID ' + archive.uid,
+      label($r('app.string.ach_source_app')) + ' · ' + summary.source,
+      summary.uid ? 'UID · ' + summary.uid : label($r('app.string.win_bag_owner')),
+      count($r('app.string.win_bag_weapons'), summary.weaponCount) + '   ' +
+        count($r('app.string.win_bag_relics'), summary.reliquaryCount),
+      count($r('app.string.win_materials'), summary.materialCount) + '   ' +
+        count($r('app.string.win_bag_furniture'), summary.furnitureCount),
+      count($r('app.string.uiif_existing'), this.vm.allItems.length),
+      label(summary.total === 0 ? $r('app.string.uiif_empty_replace') : $r('app.string.uiif_replace_note')),
+    ];
+    const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+      systemMaterial: UiSurface.dialogMaterial(),
+      title: $r('app.string.uiif_preview'), message: lines.join('\n'),
+      buttons: [
+        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+        { text: $r('app.string.ach_mode_replace'), color: $r('app.color.danger') },
+      ],
+    }).catch((): undefined => undefined);
+    return choice?.index === 1;
+  }
+
   private async importFile(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     if (!this.available() || archive === undefined) { return; }
@@ -342,13 +369,12 @@ export struct BackpackPage {
       const text: string = await JsonDocument.read(paths[0], UIIFService.MAX_FILE_BYTES,
         (): boolean => this.current(epoch) && this.vm.currentId === archive.id);
       if (!this.current(epoch) || this.vm.currentId !== archive.id) { return; }
-      const prepared: BackpackImport = await this.vm.prepare(text);
-      if (!this.current(epoch) || prepared.targetUpdatedAt !== archive.updatedAt || prepared.targetCreatedAt !== archive.createdAt) { return; }
-      if (prepared.uid.length > 0 && prepared.uid !== archive.uid) { throw new Error('文件 UID 与当前档案不符，请切换或创建正确的档案'); }
-      const origin: string = prepared.uid.length === 0 ? '文件未提供 UID，请确认属于此档案。' : `文件 UID：${prepared.uid}`;
-      if (!await this.confirm('预览 UIIF 导入', `${archive.name} · UID ${archive.uid}\n${origin}\n武器 ${prepared.weaponCount} · 圣遗物 ${prepared.reliquaryCount}\n材料 ${prepared.materialCount} · 摆设 ${prepared.furnitureCount}\n将替换当前档案的 ${this.vm.allItems.length} 项，重复装备会保留为独立实例。缺失的锁定状态保持未知。`, '替换此档案')) { return; }
-      await this.vm.importSnapshot(archive.id, prepared); if (!this.current(epoch)) { return; } this.refreshList();
-      this.toast(`已保存 ${prepared.items.length} 项至 ${archive.name}`);
+      const total: number | undefined = await this.vm.reviewFile(archive, text,
+        (summary: UiifReview): Promise<boolean> => this.confirmUiif(archive, summary),
+        (): boolean => this.current(epoch) && this.vm.currentId === archive.id);
+      if (!this.current(epoch) || total === undefined) { return; }
+      this.refreshList();
+      this.toast($r('app.string.uiif_imported', total, archive.name));
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -369,7 +395,7 @@ export struct BackpackPage {
       const paths: string[] = await documentPicker.save(options);
       if (paths.length === 0 || !this.current(epoch)) { return; }
       await document.write(paths[0], (): boolean => this.current(epoch) && this.vm.currentId === archive.id);
-      if (this.current(epoch)) { this.toast('UIIF 已导出，原始字段与装备实例均已保留'); }
+      if (this.current(epoch)) { this.toast($r('app.string.uiif_exported')); }
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -454,10 +480,10 @@ export struct BackpackPage {
         Flex({ wrap: FlexWrap.Wrap }) {
           Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).onClick(() => this.importFile())
+            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.importFile())
           Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).onClick(() => this.exportFile())
+            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.exportFile())
           Button('手动添加', { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).margin({ right: 8, bottom: 6 }).onClick(() => this.openSheet('manual'))

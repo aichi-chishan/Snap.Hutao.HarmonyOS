@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "The file contains no items. Continuing will empty this backpack archive."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Existing items to replace · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF exported with original fields and separate equipment items"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "Saved %1$d items to %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "Preview UIIF import"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Replaces this entire archive. Duplicate equipment stays separate. Missing lock states remain unknown."
+    }
+  ]
+}

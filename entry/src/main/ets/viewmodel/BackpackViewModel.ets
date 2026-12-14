@@ -1,7 +1,8 @@
 import { BackpackArchive, BackpackChange, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
-  BackpackItem, BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
+  BackpackItem, BackpackItemDetails, BackpackManualInput, UiifReview } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { InventoryReview } from '../service/InventoryService';
+import { UiifImportJob } from '../service/UiifImportJob';
 import { BackpackService } from '../service/BackpackService';
 import { CultivateProject } from '../data/repo/CultivationRepo';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoreSettings, BackpackScoring } from '../model/BackpackScore';
@@ -28,12 +29,25 @@ export class BackpackViewModel {
   private displayRevision: number = 0;
   private readonly searchIndex: Map<BackpackItem, string> = new Map<BackpackItem, string>();
   private active: boolean = true;
+  private importJob: UiifImportJob | undefined = undefined;
 
   activate(): void { this.active = true; }
-  invalidate(): void { this.active = false; this.generation++; this.loading = false; this.searchIndex.clear(); }
+  invalidate(): void {
+    this.active = false;
+    this.cancelImport();
+    this.generation++;
+    this.loading = false;
+    this.searchIndex.clear();
+  }
+
+  cancelImport(): void {
+    this.importJob?.cancel();
+    this.importJob = undefined;
+  }
 
   async load(preferredId: number = 0): Promise<void> {
     if (!this.active) { return; }
+    this.cancelImport();
     const generation: number = ++this.generation;
     this.loading = true;
     this.message = '';
@@ -184,6 +198,39 @@ export class BackpackViewModel {
     await BackpackService.deleteArchive(archive.id, archive);
     await this.reloadAfter(generation);
   }
+  async reviewFile(archive: BackpackArchive, text: string, confirm: (summary: UiifReview) => Promise<boolean>,
+    current: () => boolean): Promise<number | undefined> {
+    if (!this.active || this.loading || archive.id !== this.currentId || !current()) { return undefined; }
+    const generation: number = this.generation;
+    const owner: BackpackArchive = new BackpackArchive();
+    owner.id = archive.id;
+    owner.uid = archive.uid;
+    owner.name = archive.name;
+    owner.createdAt = archive.createdAt;
+    owner.updatedAt = archive.updatedAt;
+    this.cancelImport();
+    const job: UiifImportJob = BackpackService.createImportJob();
+    this.importJob = job;
+    const owns = (): boolean => this.active && this.generation === generation && this.currentId === owner.id &&
+      this.importJob === job && current();
+    const check = (): void => {
+      if (!owns()) { throw new Error('背包预览已取消'); }
+    };
+    try {
+      const total: number | undefined = await BackpackService.reviewFile(owner, text, job, check, confirm);
+      if (total === undefined || !owns()) { return undefined; }
+      this.importJob = undefined;
+      await this.reloadAfter(generation, owner.id);
+      return total;
+    } catch (error) {
+      if (!owns()) { return undefined; }
+      if (error instanceof Error) { throw error; }
+      throw new Error((error as Error).message ?? '背包导入失败');
+    } finally {
+      if (this.importJob === job) { this.importJob = undefined; }
+    }
+  }
+
   async prepare(text: string): Promise<BackpackImport> {
     const archive: BackpackArchive | undefined = this.currentArchive();
     const generation: number = this.generation;

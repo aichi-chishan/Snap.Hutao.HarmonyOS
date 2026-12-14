@@ -1,10 +1,11 @@
 import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackCategory, BackpackImport, BackpackItem,
-  BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
+  BackpackItemDetails, BackpackManualInput, UiifFile, UiifReview } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackRepo } from '../data/repo/BackpackRepo';
 import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryReview, InventoryService } from './InventoryService';
 import { CultivateProject, CultivationRepo } from '../data/repo/CultivationRepo';
+import { UiifImportJob } from './UiifImportJob';
 import { UIIFService } from './UIIFService';
 import { AppContextProvider } from '../common/AppContext';
 import { util } from '@kit.ArkTS';
@@ -233,6 +234,24 @@ export class BackpackService {
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('backpack/filters.json');
     const data: BackpackFilterMetadata = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as BackpackFilterMetadata;
     return data;
+  }
+
+  static createImportJob(): UiifImportJob { return new UiifImportJob(); }
+
+  static async reviewFile(archive: BackpackArchive, text: string, job: UiifImportJob, check: () => void,
+    confirm: (summary: UiifReview) => Promise<boolean>): Promise<number | undefined> {
+    const file: UiifFile = await job.read(text, check);
+    check();
+    const summary: UiifReview = UIIFService.review(file, archive.uid);
+    const total: number = summary.total;
+    const hasMaterials: boolean = summary.materialCount > 0;
+    if (!await confirm(summary)) { return undefined; }
+    check();
+    const references: Map<string, BackpackReference> | undefined = hasMaterials ? await BackpackService.catalog() : undefined;
+    check();
+    await BackpackRepo.replaceReviewed(archive, file, check, (id: number): BackpackCategory =>
+      BackpackCatalog.category(id, references?.get(`material:${id}`)?.type));
+    return total;
   }
 
   static async prepareImport(text: string): Promise<BackpackImport> {

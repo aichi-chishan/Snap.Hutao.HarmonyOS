@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackItem, BackpackImport } from '../../model/BackpackData';
+import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackItem, BackpackImport,
+  BackpackCategory, BackpackStoredItem, UiifFile } from '../../model/BackpackData';
 import { UIIFCodec as UIIFService } from '../../model/UIIFCodec';
 import { InventoryMaterialReference } from '../../model/InventoryMaterialReference';
 import { InventoryRepo, InventorySnapshot } from './InventoryRepo';
@@ -161,7 +162,7 @@ export class BackpackRepo {
     finally { remaining.close(); }
   }
 
-  private static writeSnapshot(archive: BackpackArchive, documentJson: string, items: BackpackItem[], source: string): void {
+  private static writeSnapshot(archive: BackpackArchive, documentJson: string, items: BackpackStoredItem[], source: string): void {
     const id: number = archive.id;
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     BackpackRepo.clearItems(store, id);
@@ -169,7 +170,7 @@ export class BackpackRepo {
       const batch: relationalStore.ValuesBucket[] = [];
       const end: number = Math.min(items.length, i + 500);
       for (let j: number = i; j < end; j++) {
-        const item: BackpackItem = items[j];
+        const item: BackpackStoredItem = items[j];
         const row: relationalStore.ValuesBucket = {
           'archive_id': id, 'instance_id': item.instanceId, 'item_id': item.itemId,
           'kind': item.kind, 'category': item.category, 'raw_json': item.rawJson,
@@ -189,11 +190,26 @@ export class BackpackRepo {
       throw new Error('目标档案已更改，请重新选择文件并确认导入');
     }
     UIIFService.validateSnapshot(archive.uid, prepared.documentJson, prepared.items);
+    BackpackRepo.commitReplacement(archive, prepared.documentJson, prepared.items, prepared.source);
+  }
+
+  static async replaceReviewed(archive: BackpackArchive, file: UiifFile, check: () => void,
+    categoryOf: (id: number) => BackpackCategory): Promise<void> {
+    const header: string = file.documentJson;
+    const rows: BackpackStoredItem[] = await UIIFService.storageRows(file, archive.uid, check, categoryOf);
+    check();
+    if (file.documentJson !== header) { throw new Error('UIIF 档案头已更改'); }
+    const source: string = UIIFService.review(file, archive.uid).source;
+    BackpackRepo.commitReplacement(archive, header, rows, source);
+  }
+
+  private static commitReplacement(expected: BackpackArchive, documentJson: string,
+    items: BackpackStoredItem[], source: string): void {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      BackpackRepo.archiveSync(id, archive);
-      BackpackRepo.writeSnapshot(archive, prepared.documentJson, prepared.items, prepared.source);
+      const archive: BackpackArchive = BackpackRepo.archiveSync(expected.id, expected);
+      BackpackRepo.writeSnapshot(archive, documentJson, items, source);
       store.commit();
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }

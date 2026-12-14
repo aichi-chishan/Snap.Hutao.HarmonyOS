@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "ファイルにアイテムがありません。続行すると、選択したバッグのデータは空になります。"
+    },
+    {
+      "name": "uiif_existing",
+      "value": "置き換える既存アイテム · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "元のフィールドと個々の装備を保持して UIIF をエクスポートしました"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "%1$d 件を %2$s に保存しました"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "UIIF インポートの確認"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "データ全体を置き換えます。同じ装備も個別に保持し、ロック情報がない場合は不明と表示します。"
+    }
+  ]
+}

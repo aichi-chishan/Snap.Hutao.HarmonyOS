@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "文件中的物品列表为空。继续将清空所选背包档案。"
+    },
+    {
+      "name": "uiif_existing",
+      "value": "将替换的现有物品 · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "已导出 UIIF，保留原始字段与装备实例"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "已保存 %1$d 项至 %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "预览 UIIF 导入"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "将替换整个档案。相同装备逐件保留，文件缺失的锁定状态显示为未知。"
+    }
+  ]
+}

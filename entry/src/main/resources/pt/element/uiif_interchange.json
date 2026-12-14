@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "O arquivo não contém itens. Continuar esvaziará a mochila selecionada."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Itens atuais a substituir · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF exportado com campos originais e equipamentos individuais"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "%1$d itens salvos em %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "Prévia da importação UIIF"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Todo o arquivo será substituído. Equipamentos repetidos ficam separados. Bloqueios ausentes permanecem desconhecidos."
+    }
+  ]
+}

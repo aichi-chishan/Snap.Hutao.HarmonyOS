@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "uiif_empty_replace",
+      "value": "Ce fichier ne contient aucun objet. Continuer videra le profil de sac sélectionné."
+    },
+    {
+      "name": "uiif_existing",
+      "value": "Objets actuels à remplacer · %d"
+    },
+    {
+      "name": "uiif_exported",
+      "value": "UIIF exporté avec les champs d’origine et les équipements distincts"
+    },
+    {
+      "name": "uiif_imported",
+      "value": "%1$d objets enregistrés dans %2$s"
+    },
+    {
+      "name": "uiif_preview",
+      "value": "Aperçu de l’import UIIF"
+    },
+    {
+      "name": "uiif_replace_note",
+      "value": "Le profil entier sera remplacé. Les équipements identiques restent distincts. Un verrouillage absent reste inconnu."
+    }
+  ]
+}
