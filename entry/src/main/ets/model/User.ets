@@ -238,7 +238,15 @@ export class User {
     const u: User = new User();
     u.id = this.id;
     u.isOversea = this.isOversea;
-    u.applyCookie(this.fullCookie());
+    // 原样复制所有版本字段，避免重新构造和解析凭据，且不把空字段补成其他版本的值。
+    u.accountMidV2 = this.accountMidV2;
+    u.accountIdV2 = this.accountIdV2;
+    u.cookieTokenV2 = this.cookieTokenV2;
+    u.ltuidV2 = this.ltuidV2;
+    u.ltmidV2 = this.ltmidV2;
+    u.ltokenV2 = this.ltokenV2;
+    u.stuidV2 = this.stuidV2;
+    u.stokenV2 = this.stokenV2;
     u.mid = this.mid;
     u.aid = this.aid;
     u.accountId = this.accountId;
@@ -251,7 +259,14 @@ export class User {
     u.avatar = this.avatar;
     u.isSelected = this.isSelected;
     u.createdAt = this.createdAt;
-    u.roles = this.roles.slice();
+    u.roles = this.roles.map((role: UserGameRole): UserGameRole => {
+      const copy: UserGameRole = UserGameRole.of(role.gameUid, role.region, role.nickname, role.level);
+      copy.id = role.id;
+      copy.userId = role.userId;
+      copy.isDefault = role.isDefault;
+      copy.isChosen = role.isChosen;
+      return copy;
+    });
     return u;
   }
 }

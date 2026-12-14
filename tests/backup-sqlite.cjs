@@ -65,7 +65,10 @@ function harness() {
   const mocks = {
     '@kit.ArkData':{ relationalStore:{ getRdbStore:async()=>store, SecurityLevel:{S1:1}, TransactionType:{IMMEDIATE:1}, RdbPredicates:Predicates } },
     Logger:{ info(){}, warn(){} },
-    TokenVault:{ loadCookie:async id=>state.vault[id]??'', saveCookie:async(id,cookie)=>{ state.vaultWrites++; if(state.failVault)throw Error('injected vault failure'); state.vault[id]=cookie; }, removeCookie:async id=>{ delete state.vault[id]; } },
+    TokenVault:{ loadCookie:async(id,strict=false)=>{
+      if(state.onVaultRead)state.onVaultRead(id,strict);
+      return state.vault[id]??'';
+    }, saveCookie:async(id,cookie)=>{ state.vaultWrites++; if(state.failVault)throw Error('injected vault failure'); state.vault[id]=cookie; }, removeCookie:async id=>{ delete state.vault[id]; } },
     PreferencesStore:{ KEY_CURRENT_USER_ID:'app.current_user_id', KEY_CURRENT_UID:'app.current_uid', exportPortable:()=>clone(state.prefs),
       getBackupJournal:()=>state.journal, saveBackupJournal:async text=>{ state.journalWrites++; state.journal=text; },
       replacePortable:async value=>{ state.preferenceWrites++; state.prefs=clone(value); if(state.failPrefs){ state.failPrefs=false; throw Error('injected preferences failure'); } }, getRefreshIntervalMinutes:()=>30,
@@ -150,6 +153,55 @@ test('form role projection uses one parameterized SQLite query and excludes unre
     assert.equal(h.state.resultSets,before+1);
     assert.deepEqual(Array.from(roles,r=>[r.userId,r.gameUid,r.region,r.nickname,r.isDefault]).sort(),[
       [1,'100000001','cn_gf01','',true],[1,'500000001','cn_qd01','second',false],[2,'100000001','cn_gf01','other owner',true]]);
+  }finally{h.close();}
+});
+
+test('one owner-role snapshot replaces per-account queries and closes before vault access',async()=>{
+  const h=harness();await h.init();
+  try{
+    const repo=h.load('data/repo/UserRepo').UserRepo;
+    const insert=h.db.prepare('INSERT INTO user_accounts(id,aid,is_selected,created_at,display_nickname) VALUES(?,?,?,?,?)');
+    const role=h.db.prepare('INSERT INTO user_game_roles(user_id,game_uid,region,nickname,level,is_default,is_chosen) VALUES(?,?,?,?,?,?,?)');
+    for(let id=1;id<=128;id++){
+      insert.run(id,String(id),id===42?1:0,Math.floor(id/2),id===8?null:'account '+id);
+      if(id===8)continue;
+      role.run(id,'100000001','cn_gf01','role '+id,60,0,1);
+      role.run(id,'500000002','cn_qd01','default '+id,48,1,0);
+    }
+    role.run(501,'100000002','cn_gf01','orphan',1,1,1);
+    const calls=[],vault=[];
+    const query=h.store.querySql;
+    h.store.querySql=async(sql,args)=>{
+      assert.doesNotMatch(sql,/token|cookie|u\.\*|r\.\*/i);
+      const rs=await query(sql,args),get=rs.getColumnIndex;
+      const call={args:[...args],lookups:0};calls.push(call);
+      rs.getColumnIndex=name=>{call.lookups++;return get(name);};
+      return rs;
+    };
+    h.state.onVaultRead=(id,strict)=>{
+      assert.equal(h.state.resultSets,h.state.closedSets,'no open cursor while accessing the vault');
+      vault.push([id,strict]);
+    };
+    const all=await repo.getAllUsers();
+    assert.equal(all.length,128);assert.equal(vault.length,128);assert.equal(new Set(vault.map(p=>p[0])).size,128);
+    assert.deepEqual(calls,[{args:[],lookups:15}]);
+    assert.deepEqual(Array.from(all,user=>user.id),Array.from({length:128},(_,i)=>128-i));
+    assert.equal(all.find(u=>u.id===8).roles.length,0);assert.equal(all.find(u=>u.id===8).displayName,'');
+    assert.equal(all.find(u=>u.isSelected).id,42);
+    for(const user of all.filter(u=>u.id!==8)){
+      assert.equal(user.roles.length,2);
+      assert.deepEqual(Array.from(user.roles,r=>[r.userId,r.gameUid,r.nickname,r.isDefault,r.isChosen]),[
+        [user.id,'500000002','default '+user.id,true,false],[user.id,'100000001','role '+user.id,false,true]]);
+    }
+    const current=await repo.getUserById(42,true);
+    assert.equal(current.roles[0].nickname,'default 42');assert.deepEqual(calls.at(-1),{args:[42],lookups:15});
+    assert.deepEqual(vault.at(-1),[42,true]);
+    assert.equal(await repo.getUserById(501),undefined);assert.equal(vault.length,129);
+    for(const id of [0,-1,NaN,3.1,Infinity])assert.equal(await repo.getUserById(id),undefined);
+    assert.equal(calls.length,3);
+    h.store.querySql=async(sql,args)=>{const rs=await query(sql,args);rs.getLong=()=>{throw Error('unreadable');};return rs;};
+    await assert.rejects(repo.getAllUsers(),/读取本地账号和角色失败/);assert.equal(vault.length,129);
+    assert.equal(h.state.resultSets,h.state.closedSets);
   }finally{h.close();}
 });
 

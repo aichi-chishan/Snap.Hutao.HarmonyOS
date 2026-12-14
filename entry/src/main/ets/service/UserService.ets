@@ -69,6 +69,9 @@ export class UserService {
   private pendingLoginRevision: number = -1;
   private replacementRevision: number = -1;
   private mutationTail: Promise<void> = Promise.resolve();
+  private listRead: Promise<User[]> | undefined = undefined;
+  private listRevision: number = -1;
+  private listBarrier: Promise<void> | undefined = undefined;
   private selectedTokenCompletion: SelectedTokenCompletion | undefined = undefined;
   private invalidationHook: ((reason: string) => Promise<boolean>) | undefined = undefined;
   private revisionListeners: Array<(revision: number) => void> = [];
@@ -77,20 +80,37 @@ export class UserService {
     return this.transitionPending ? undefined : this.currentUser;
   }
 
+  /** 同步打开账号页与侧栏时共享在途读取。切换会话或进入新的写队列后不沿用旧结果。 */
   async getSavedUsers(): Promise<User[]> {
-    await this.mutationTail;
-    return this.readSavedUsers();
+    const barrier: Promise<void> = this.mutationTail;
+    if (this.listRead === undefined || this.listRevision !== this.revision || this.listBarrier !== barrier) {
+      this.listRevision = this.revision;
+      this.listBarrier = barrier;
+      this.listRead = barrier.then((): Promise<User[]> => this.readSavedUsers());
+    }
+    const request: Promise<User[]> = this.listRead;
+    try {
+      const users: User[] = await request;
+      return users.map((user: User): User => user.clone());
+    } finally {
+      if (this.listRead === request) {
+        this.listRead = undefined;
+        this.listBarrier = undefined;
+      }
+    }
   }
 
   private async readSavedUsers(): Promise<User[]> {
     const users: User[] = await UserRepo.getAllUsers();
     const order: number[] = PreferencesStore.getUserOrder();
     if (order.length === 0) { return users; }
-    return users.sort((left: User, right: User): number => {
-      const leftIndex: number = order.indexOf(left.id);
-      const rightIndex: number = order.indexOf(right.id);
-      return (leftIndex < 0 ? order.length : leftIndex) - (rightIndex < 0 ? order.length : rightIndex);
-    });
+    const positions: Map<number, number> = new Map<number, number>();
+    for (let index: number = 0; index < order.length; index++) {
+      if (!positions.has(order[index])) { positions.set(order[index], index); }
+    }
+    // 保留首次出现的自定义位置，未设置的账号沿用查询顺序。
+    return users.sort((left: User, right: User): number =>
+      (positions.get(left.id) ?? order.length) - (positions.get(right.id) ?? order.length));
   }
 
   async moveSavedUser(userId: number, direction: number): Promise<void> {
@@ -186,21 +206,6 @@ export class UserService {
     return task;
   }
 
-  /** User.clone() shares role objects; detach them before changing defaults. */
-  private detached(user: User): User {
-    const copy: User = user.clone();
-    copy.roles = [];
-    for (const role of user.roles) {
-      const item: UserGameRole = UserGameRole.of(role.gameUid, role.region, role.nickname, role.level);
-      item.id = role.id;
-      item.userId = role.userId;
-      item.isDefault = role.isDefault;
-      item.isChosen = role.isChosen;
-      copy.roles.push(item);
-    }
-    return copy;
-  }
-
   /** Called only inside the mutation queue; repairs a select/default write already dispatched. */
   private async repairSelection(): Promise<void> {
     const user: User | undefined = this.currentUser;
@@ -261,7 +266,7 @@ export class UserService {
         await this.queueMutation(async () => { await this.selectAndPublish(undefined, '', revision); });
         return false;
       }
-      const user: User = this.detached(loaded);
+      const user: User = loaded.clone();
       const uid: string = this.resolveDefaultUid(user);
       await this.queueMutation(async () => {
         await this.selectAndPublish(user, uid, revision);
@@ -307,7 +312,7 @@ export class UserService {
       const loaded: User | undefined = await UserRepo.getCurrentUser();
       this.assertRevision(revision);
       const user: User | undefined = loaded !== undefined && !loaded.isOversea && loaded.hasCookie()
-        ? this.detached(loaded) : undefined;
+        ? loaded.clone() : undefined;
       const uid: string = user === undefined ? '' : this.resolveDefaultUid(user);
       await this.queueMutation(async () => { await this.selectAndPublish(user, uid, revision); });
     } catch (e) {
@@ -495,7 +500,7 @@ export class UserService {
       this.assertRevision(revision);
       const old: User | undefined = existingId > 0 ? await UserRepo.getUserById(existingId, true) : undefined;
       this.assertRevision(revision);
-      const saved: User = old === undefined ? parsed : this.detached(old);
+      const saved: User = old === undefined ? parsed : old.clone();
       if (old !== undefined) {
         saved.applyCookie(rawCookie);
         if (parsed.mid.length > 0 && parsed.mid === old.mid) { this.reuseOmittedTokens(saved, old, rawCookie); }
@@ -620,7 +625,7 @@ export class UserService {
     const revision: number = this.revision;
     const owner: User | undefined = this.selectedOwner(user);
     if (user.stoken.length === 0 && user.stokenV2.length === 0) { return false; }
-    const snapshot: User = this.detached(user);
+    const snapshot: User = user.clone();
     if (!await this.completeTokenChainInner(snapshot, true, revision, isActive)) { return false; }
     await this.publishTokens(user, snapshot, owner, revision, true, isActive);
     return true;
@@ -863,7 +868,7 @@ export class UserService {
       await this.completeSelectedTokenChain(user, owner, revision, this.cookieExchangeDue(owner.id));
       return;
     }
-    const snapshot: User = this.detached(user);
+    const snapshot: User = user.clone();
     const cookieExchanged: boolean = await this.completeTokenChainInner(snapshot, false, revision);
     await this.publishTokens(user, snapshot, undefined, revision, cookieExchanged);
   }
@@ -892,7 +897,7 @@ export class UserService {
   }
 
   private async requestSelectedTokens(owner: User, revision: number, refreshDue: boolean): Promise<void> {
-    const snapshot: User = this.detached(owner);
+    const snapshot: User = owner.clone();
     const cookieExchanged: boolean = await this.completeTokenChainInner(snapshot, false, revision, undefined, refreshDue);
     await this.publishTokens(owner, snapshot, owner, revision, cookieExchanged);
   }
@@ -935,7 +940,7 @@ export class UserService {
     this.assertAvailable();
     if (user.isOversea) { throw new Error('仅支持国服米游社账号'); }
     const revision: number = this.revision;
-    const snapshot: User = this.detached(user);
+    const snapshot: User = user.clone();
     await this.loadUserFullInfo(snapshot, revision);
     await this.queueMutation(async () => {
       await this.storeUserMetadata(snapshot, revision);
@@ -989,7 +994,7 @@ export class UserService {
     this.assertAvailable();
     if (user.isOversea) { throw new Error('仅支持国服米游社账号'); }
     const revision: number = this.revision;
-    const snapshot: User = this.detached(user);
+    const snapshot: User = user.clone();
     snapshot.roles = await this.fetchRoles(snapshot, revision);
     this.resolveDefaultUid(snapshot);
     await this.queueMutation(async () => { await this.storeRoles(snapshot, revision); });
@@ -1075,7 +1080,7 @@ export class UserService {
       if (loaded === undefined) { throw new Error('账号不存在'); }
       if (loaded.isOversea) { throw new Error('仅支持国服米游社账号'); }
       if (!loaded.hasCookie()) { throw new Error('该账号缺少登录凭证，请重新登录'); }
-      const user: User = this.detached(loaded);
+      const user: User = loaded.clone();
       const uid: string = this.resolveDefaultUid(user);
       await this.queueMutation(async () => {
         await this.commitUser(user, uid, revision, false, true);
@@ -1151,7 +1156,7 @@ export class UserService {
     const revision: number = this.beginChange();
     try {
       await this.prepareChange('refreshRoles', revision);
-      const user: User = this.detached(selected);
+      const user: User = selected.clone();
       user.roles = await this.fetchRoles(user, revision);
       const uid: string = this.resolveDefaultUid(user);
       await this.queueMutation(async () => {
@@ -1171,7 +1176,7 @@ export class UserService {
       this.assertRevision(revision);
       if (loaded === undefined) { throw new Error('账号不存在'); }
       if (loaded.isOversea || !RegionUtil.isCnUid(uid)) { throw new Error('请选择国服角色'); }
-      const user: User = this.detached(loaded);
+      const user: User = loaded.clone();
       let found: boolean = false;
       for (const role of user.roles) {
         role.isDefault = role.gameUid === uid;

@@ -81,59 +81,82 @@ export class UserRepo {
     }
   }
 
-  private static rowToUser(rs: relationalStore.ResultSet): User {
-    const u: User = new User();
-    u.id = rs.getLong(rs.getColumnIndex('id'));
-    u.mid = rs.getString(rs.getColumnIndex('mid'));
-    u.aid = rs.getString(rs.getColumnIndex('aid'));
-    u.isOversea = rs.getLong(rs.getColumnIndex('is_oversea')) === 1;
-    u.displayName = rs.getString(rs.getColumnIndex('display_nickname'));
-    u.avatar = rs.getString(rs.getColumnIndex('avatar'));
-    u.isSelected = rs.getLong(rs.getColumnIndex('is_selected')) === 1;
-    u.createdAt = rs.getLong(rs.getColumnIndex('created_at'));
-    return u;
+  /** 一次查询固定账号与角色的同一份快照，不在打开的游标上等待凭据读取。 */
+  private static async readUsers(id: number, strict: boolean): Promise<User[]> {
+    const sql: string =
+      "SELECT u.id, COALESCE(u.mid,'') AS mid, COALESCE(u.aid,'') AS aid, u.is_oversea, " +
+      "COALESCE(u.display_nickname,'') AS display_nickname, COALESCE(u.avatar,'') AS avatar, " +
+      "u.is_selected, u.created_at, COALESCE(r.id,0) AS role_id, r.game_uid, r.region, " +
+      "COALESCE(r.nickname,'') AS nickname, r.level, r.is_default, r.is_chosen " +
+      'FROM user_accounts u LEFT JOIN user_game_roles r ON r.user_id=u.id ' +
+      (id > 0 ? 'WHERE u.id=? ' : '') +
+      'ORDER BY u.created_at DESC, u.id DESC, r.is_default DESC, r.id';
+    const args: number[] = id > 0 ? [id] : [];
+    const rows: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(sql, args);
+    const users: User[] = [];
+    try {
+      const ownerId: number = rows.getColumnIndex('id');
+      const mid: number = rows.getColumnIndex('mid');
+      const aid: number = rows.getColumnIndex('aid');
+      const oversea: number = rows.getColumnIndex('is_oversea');
+      const name: number = rows.getColumnIndex('display_nickname');
+      const avatar: number = rows.getColumnIndex('avatar');
+      const selected: number = rows.getColumnIndex('is_selected');
+      const created: number = rows.getColumnIndex('created_at');
+      const roleId: number = rows.getColumnIndex('role_id');
+      const uid: number = rows.getColumnIndex('game_uid');
+      const region: number = rows.getColumnIndex('region');
+      const nickname: number = rows.getColumnIndex('nickname');
+      const level: number = rows.getColumnIndex('level');
+      const primary: number = rows.getColumnIndex('is_default');
+      const chosen: number = rows.getColumnIndex('is_chosen');
+      let owner: User | undefined = undefined;
+      while (rows.goToNextRow()) {
+        const userId: number = rows.getLong(ownerId);
+        if (owner === undefined || owner.id !== userId) {
+          owner = new User();
+          owner.id = userId;
+          owner.mid = rows.getString(mid);
+          owner.aid = rows.getString(aid);
+          owner.isOversea = rows.getLong(oversea) === 1;
+          owner.displayName = rows.getString(name);
+          owner.avatar = rows.getString(avatar);
+          owner.isSelected = rows.getLong(selected) === 1;
+          owner.createdAt = rows.getLong(created);
+          users.push(owner);
+        }
+        const rowId: number = rows.getLong(roleId);
+        if (rowId <= 0) { continue; }
+        const role: UserGameRole = new UserGameRole();
+        role.id = rowId;
+        role.userId = userId;
+        role.gameUid = rows.getString(uid);
+        role.region = rows.getString(region);
+        role.nickname = rows.getString(nickname);
+        role.level = rows.getLong(level);
+        role.isDefault = rows.getLong(primary) === 1;
+        role.isChosen = rows.getLong(chosen) === 1;
+        owner.roles.push(role);
+      }
+    } catch (_) {
+      throw new Error('读取本地账号和角色失败，请重试');
+    } finally {
+      rows.close();
+    }
+    for (const user of users) {
+      user.applyCookie(await TokenVault.loadCookie(user.id, strict));
+    }
+    return users;
   }
 
   static async getAllUsers(): Promise<User[]> {
-    const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('user_accounts');
-    predicates.orderByDesc('created_at');
-    predicates.orderByDesc('id');
-    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(predicates);
-    const list: User[] = [];
-    try {
-      while (rs.goToNextRow()) {
-        list.push(UserRepo.rowToUser(rs));
-      }
-    } finally {
-      rs.close();
-    }
-    // 为每个账号装载 Cookie（密文解密）与角色
-    for (let i = 0; i < list.length; i++) {
-      const cookie: string = await TokenVault.loadCookie(list[i].id);
-      list[i].applyCookie(cookie);
-      list[i].roles = await UserRepo.getRolesByUserId(list[i].id);
-    }
-    return list;
+    return await UserRepo.readUsers(0, false);
   }
 
   static async getUserById(id: number, strict: boolean = false): Promise<User | undefined> {
-    const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('user_accounts');
-    predicates.equalTo('id', id);
-    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(predicates);
-    let u: User | undefined = undefined;
-    try {
-      if (rs.goToFirstRow()) {
-        u = UserRepo.rowToUser(rs);
-      }
-    } finally {
-      rs.close();
-    }
-    if (u !== undefined) {
-      const cookie: string = await TokenVault.loadCookie(u.id, strict);
-      u.applyCookie(cookie);
-      u.roles = await UserRepo.getRolesByUserId(u.id);
-    }
-    return u;
+    if (!Number.isSafeInteger(id) || id <= 0) { return undefined; }
+    const users: User[] = await UserRepo.readUsers(id, strict);
+    return users[0];
   }
 
   /** 将某账号设为当前（清除其他账号 is_selected） */
@@ -240,20 +263,7 @@ export class UserRepo {
     return list;
   }
 
-  /** 保存默认 UID 到 preferences 并更新角色标记 */
-  static async setDefaultUid(userId: number, uid: string): Promise<void> {
-    PreferencesStore.setCurrentUid(uid);
-    const roles: UserGameRole[] = await UserRepo.getRolesByUserId(userId);
-    for (let i = 0; i < roles.length; i++) {
-      const role: UserGameRole = roles[i];
-      const isDef: boolean = role.gameUid === uid;
-      const values: relationalStore.ValuesBucket = { 'is_default': isDef ? 1 : 0, 'is_chosen': isDef ? 1 : 0 };
-      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('user_game_roles');
-      pred.equalTo('id', role.id);
-      await RelationalStoreHelper.update('user_game_roles', values, pred);
-    }
-  }
-
+  // 默认角色选择由 UserService.setDefaultUid 校验归属并在同一事务中保存。
   static async getDefaultRole(userId: number): Promise<UserGameRole | undefined> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('user_game_roles');
     pred.equalTo('user_id', userId);
@@ -271,7 +281,7 @@ export class UserRepo {
         role.nickname = rs.getString(rs.getColumnIndex('nickname'));
         role.level = rs.getLong(rs.getColumnIndex('level'));
         role.isDefault = true;
-        role.isChosen = true;
+        role.isChosen = rs.getLong(rs.getColumnIndex('is_chosen')) === 1;
       }
     } finally {
       rs.close();

@@ -213,3 +213,48 @@ if (require.main === module) (async()=>{
   const source=fs.readFileSync(path.join(root,'service/UserService.ets'),'utf8');const logs=source.split('\n').filter(line=>line.includes('Logger.'));for(const line of logs)assert.doesNotMatch(line,/\$\{(?:user|uid|saved|existingId|stuid|nickname|avatar|account|\(e|.*\.message)/);
  });
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+test('overlapping saved-account reads share exactly one lookup but detach returned rows and roles',async()=>{
+  const h=harness();await h.seed();h.user(2);h.state.order=[2,2,1];
+  const gate=h.gate('all',0),read=h.repo.getAllUsers;
+  let calls=0;
+  h.repo.getAllUsers=async()=>{calls++;return read();};
+  const requests=Array.from({length:12},()=>h.service.getSavedUsers());
+  await flush();assert.equal(calls,1);gate.resolve();
+  const lists=await Promise.all(requests);
+  for(const users of lists)assert.deepEqual(Array.from(users,row=>row.id),[2,1]);
+  assert.equal(new Set(lists.map(users=>users[0])).size,12);
+  assert.equal(new Set(lists.map(users=>users[0].roles[0])).size,12);
+  lists[0][0].roles[0].isDefault=false;
+  assert.equal(lists[1][0].roles[0].isDefault,true);
+  assert.equal(h.service.listRead,undefined);assert.equal(h.service.listBarrier,undefined);
+  await h.service.getSavedUsers();assert.equal(calls,2,'completed credential-bearing rows are never memoized');
+  h.repo.getAllUsers=async()=>{throw Error('transient');};
+  await assert.rejects(h.service.getSavedUsers(),/transient/);
+  assert.equal(h.service.listRead,undefined);
+  h.repo.getAllUsers=read;assert.equal((await h.service.getSavedUsers()).length,2);
+});
+
+test('a delayed account read cannot displace a new read after reordering or switching sessions',async()=>{
+  const h=harness();await h.seed();h.user(2);
+  const gate=h.gate('all',0),old=h.service.getSavedUsers();await flush();
+  await h.service.moveSavedUser(2,-1);
+  const afterMove=await h.service.getSavedUsers();
+  assert.deepEqual(Array.from(afterMove,row=>row.id),[2,1]);
+  const nextGate=h.gate('all',0),queued=h.service.getSavedUsers();await flush();
+  const owned=h.service.listRead;
+  gate.resolve();await old;assert.equal(h.service.listRead,owned);
+  await h.service.switchUser(2);
+  const current=await h.service.getSavedUsers();assert.equal(current.find(user=>user.isSelected).id,2);
+  nextGate.resolve();await queued;assert.equal(h.service.listRead,undefined);
+});
+
+test('account clones preserve every scalar and role independently without serializing credentials',()=>{
+  const h=harness();const item=h.user(1),before=Object.keys(item);
+  item.roles[0].userId=1;item.roles[0].id=23;item.roles[0].isChosen=false;
+  item.fullCookie=()=>{throw Error('cloning must not serialize credentials');};
+  const copy=item.clone();
+  for(const key of before)if(key!=='roles')assert.ok(copy[key]===item[key],key);
+  assert.notEqual(copy.roles[0],item.roles[0]);
+  for(const field of Object.keys(item.roles[0]))assert.equal(copy.roles[0][field],item.roles[0][field],field);
+});

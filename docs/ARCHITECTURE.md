@@ -109,6 +109,8 @@ oh-package*.json5                 工程依赖与锁定文件
 
 ## 数据和运行状态的边界
 
+**账号列表。** `UserRepo` 在一次查询中按账号 ID 关联角色，保留无角色的账号，默认角色排在前面。游标关闭后才从资产存储读取凭据。账号页和侧栏只共享当前写队列与会话版本下的在途读取，完成后不缓存账号列表。各调用方使用角色对象互相独立的副本。
+
 **账号。** `UserService` 持有已提交的账号对象、当前 UID、会话 revision 和切换事务队列；`AppStorage.currentUserId/currentUid/currentUserName/currentUserAvatar` 是给 UI 的发布值。请求在开始时固定账号/UID/revision，`ChallengeSession`、各 VM 的 generation 或任务 guard 在返回前确认归属。跨账号便笺/签到按记录所属账号执行，不通过切换当前 UI 账号完成。
 
 **持久化。** [RelationalStoreHelper](../entry/src/main/ets/data/db/RelationalStoreHelper.ets) 管 `snap_hutao.db` 及有序迁移，Repo 管业务表；`BackgroundTaskRepo` 单独管理 `hutao_background/snap_hutao_background.db`，保存任务状态、epoch 与操作租约。`PreferencesStore` 使用 `snap_hutao_prefs`，承载设置及部分按 UID 的 JSON 缓存。账号 Cookie 经 `TokenVault` 放入系统 Asset Store。AI 设置/会话在 `filesDir/ai-workspace`，用户导入视频在 `filesDir/background-video`；这些与可清理的 `cacheDir` 图标/媒体缓存分开。签到、活动、公告当前显示由服务/VM 读取，主库仍保留相关历史表结构。
