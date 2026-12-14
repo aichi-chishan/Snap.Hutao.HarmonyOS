@@ -57,6 +57,7 @@ export class WikiAvatarMeta {
   constellation: string = '';
   vision: string = '';
   visionName: string = '';
+  visionTitle: string = '';
   cv: string[] = [];
   skills: MetaSkill[] = [];
   talents: MetaSkill[] = [];
@@ -303,9 +304,10 @@ export class WikiMetaService {
         a.association = Number(o['association'] ?? associations[String(a.id)] ?? 0);
         a.birth = String(o['birth'] ?? '');
         a.birthText = String(o['birthText'] ?? a.birth);
-        a.constellation = String(o['constellation'] ?? '');
+        a.constellation = String(o['profileConstellation'] ?? o['constellation'] ?? '');
         a.vision = String(o['vision'] ?? '');
-        a.visionName = String(o['visionName'] ?? a.vision);
+        a.visionName = String(o['profileVision'] ?? o['visionName'] ?? a.vision);
+        a.visionTitle = String(o['visionTitle'] ?? '');
         const cv = (o['cv'] as Object[]) ?? [];
         for (const c of cv) {
           a.cv.push(String(c));

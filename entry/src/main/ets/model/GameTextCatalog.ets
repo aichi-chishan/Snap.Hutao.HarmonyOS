@@ -260,6 +260,15 @@ export class GameTextCatalog {
       }
       return document;
     }
+    // FetterInfo display overrides must never replace the canonical vision used for filtering or cultivation.
+    const profiles: Map<number, Record<string, Object>> | undefined = name === 'avatar_meta.json'
+      ? new Map<number, Record<string, Object>>() : undefined;
+    if (profiles !== undefined) {
+      for (const profile of GameTextCatalog.rows(this.files['avatar_profile.json'])) {
+        const id: Object = profile['id'];
+        if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) { profiles.set(id, profile); }
+      }
+    }
     for (const row of GameTextCatalog.rows(document)) {
       if (name !== 'Chapter.json') {
         if (row['name'] !== undefined) { GameTextCatalog.canonical(row, 'name'); }
@@ -268,6 +277,12 @@ export class GameTextCatalog {
       }
       const translated: Record<string, Object> | undefined = translations.get(GameTextCatalog.key(name, row));
       if (translated !== undefined) { GameTextCatalog.row(name, row, translated); }
+      if (profiles !== undefined) {
+        const profile: Record<string, Object> | undefined = profiles.get(row['id'] as number);
+        if (profile !== undefined) {
+          GameTextCatalog.texts(row, profile, ['visionTitle', 'profileVision', 'profileConstellation']);
+        }
+      }
     }
     return document;
   }

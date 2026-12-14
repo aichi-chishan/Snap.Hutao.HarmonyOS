@@ -1331,7 +1331,8 @@ export struct WikiAvatarPage {
   }
 
 
-  private profileLabel(slot: number): Resource {
+  private profileLabel(slot: number): ResourceStr {
+    if (slot === 2 && this.current?.visionTitle) { return this.current.visionTitle; }
     const labels: Resource[] = [
       $r('app.string.wiki_birthday'), $r('app.string.wiki_country'), $r('app.string.wiki_vision'),
       $r('app.string.ui_character_constellation'), $r('app.string.wiki_cv_chinese'), $r('app.string.wiki_cv_japanese'),

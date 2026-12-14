@@ -113,7 +113,29 @@ const specialPlaceholders = {
       const chapterText = pack.files['Chapter.json'];
       assert.deepEqual(chapterText.map(row => row.Id), baseChapters.map(row => row.Id), locale);
       assert.deepEqual(chapterText.at(-1), { Id: 2015, Number: '', Title: '' }, locale);
-      const avatar = (await h.wiki.getAvatars()).find(row => row.id === baseAvatar.id);
+      const roster=await h.wiki.getAvatars();
+      const profiles=pack.files['avatar_profile.json'];
+      const identities=pack.files['avatar_meta.json'].map(item=>item.id).filter(id=>id!==10000005&&id!==10000007);
+      assert.deepEqual(profiles.map(item=>item.id),identities,locale+' profile identities');
+      const byId=new Map(roster.map(item=>[item.id,item]));
+      for(const row of profiles){
+        const item=byId.get(row.id);
+        assert.ok(item&&row.visionTitle,locale+' profile '+row.id);
+        assert.equal(item.visionTitle,row.visionTitle);
+        if(row.profileVision)assert.equal(item.visionName,row.profileVision);
+        if(row.profileConstellation)assert.equal(item.constellation,row.profileConstellation);
+      }
+      for(const id of [10000030,10000087,10000125])assert.doesNotMatch(byId.get(id).constellation,/[?？]/,locale);
+      for(const id of [10000030,10000052,10000073,10000106,10000125]){
+        assert.equal(byId.get(id).visionTitle,byId.get(10000022).visionTitle,locale+' Windows Gnosis priority');
+      }
+      if(locale==='zh-Hans'){
+        assert.deepEqual([10000030,10000087,10000125].map(id=>byId.get(id).constellation),
+          ['岩王帝君座','原海巨灵座','御月鸽座']);
+        assert.equal(byId.get(10000087).visionTitle,'古龙大权');assert.equal(byId.get(10000116).visionTitle,'月之轮');
+        assert.equal(byId.get(10000125).visionTitle,'神之心');assert.equal(byId.get(10000114).visionTitle,'神之眼');
+      }
+      const avatar = byId.get(baseAvatar.id);
       const expected = pack.files['avatar_meta.json'].find(row => row.id === baseAvatar.id);
       assert.equal(avatar.name, expected.name, locale);
       assert.equal(avatar.canonicalName, baseAvatar.name);
@@ -233,6 +255,40 @@ const specialPlaceholders = {
     assert.equal((await h.wiki.getAvatars()).find(item=>item.id===baseAvatar.id).name,'胡桃');
     assert.match((await detail.describe({kind:'material',itemId:104003},'zh-Hans')).description,/20000/);
     assert.ok(h.state.reads.includes('metadata/locale_zh-Hans.json.z'));assert.ok(h.state.reads.includes('backpack/materials/zh-Hans.json.z'));
+  });
+  await test('profile overlays keep canonical fields immutable and skip unknown identities',async()=>{
+    const h=harness('en',true);
+    h.state.remote.set('metadata/locale_en.json',JSON.stringify({schema:1,locale:'en',files:{
+      'avatar_profile.json':[
+        {id:10000030,visionTitle:'',profileVision:'Geo+',profileConstellation:'',icon:'untrusted',vision:'火',hpBase:0},
+        {id:'10000087',visionTitle:'invalid string identity'},
+        {id:10000125,visionTitle:'Revised title'},{id:99999999,visionTitle:'missing'}
+      ]}}));
+    const roster=await h.wiki.getAvatars(),item=roster.find(row=>row.id===10000030);
+    const base=json('avatar_meta.json').find(row=>row.id===10000030);
+    assert.equal(item.constellation,'Lapis Dei');assert.equal(item.visionTitle,'Gnosis');assert.equal(item.visionName,'Geo+');
+    assert.equal(item.vision,base.vision);assert.equal(item.hpBase,base.hpBase);assert.equal(item.icon,base.icon);
+    assert.equal(roster.find(row=>row.id===10000087).visionTitle,"Ancient Dragon's Authority");
+    assert.equal(roster.find(row=>row.id===10000125).visionTitle,'Revised title');
+    assert.equal(roster.some(row=>row.id===99999999),false);
+    assert.equal(h.state.reads.filter(name=>name.includes('avatar_profile')).length,0);
+  });
+  await test('the metadata generator follows Windows title precedence and separates unlocked display values',()=>{
+    const script=`
+from runpy import run_path
+ns=run_path('scripts/generate-game-locales.py')
+profile=ns['avatar_profile']
+resources={'ViewPageWiKiAvatarGnosisTitle':'Gnosis','ViewPageWiKiAvatarVisionTitle':'Vision'}
+assert ns['GNOSIS_AVATARS']=={10000022,10000030,10000052,10000073,10000106,10000125}
+info={'VisionOverrideLocked':'Locked','VisionOverrideUnlocked':'Unlocked','VisionAfter':'Hydro','ConstellationAfter':'New'}
+assert profile({'Id':10000125,'FetterInfo':info},resources)=={'id':10000125,'visionTitle':'Gnosis','profileVision':'Hydro','profileConstellation':'New'}
+assert profile({'Id':7,'FetterInfo':info},resources)['visionTitle']=='Unlocked'
+del info['VisionOverrideUnlocked']
+assert profile({'Id':7,'FetterInfo':info},resources)['visionTitle']=='Locked'
+assert profile({'Id':7},resources)=={'id':7,'visionTitle':'Vision'}
+`;
+    const result=require('node:child_process').spawnSync(process.platform==='win32'?'python':'python3',['-B','-c',script],{cwd:root,encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
   });
   await test('sparse remote locale keeps bundled rows, fields, tokens and name tables', async () => {
     const h = harness('en');

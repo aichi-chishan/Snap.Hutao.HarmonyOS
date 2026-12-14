@@ -99,6 +99,25 @@ def skill_texts(rows):
     ]
 
 
+# Remastered ae39e13 AvatarIds.GnosisAvatars takes precedence over FetterInfo overrides.
+GNOSIS_AVATARS = {10000022, 10000030, 10000052, 10000073, 10000106, 10000125}
+
+
+def avatar_profile(avatar, resources):
+    """Keep the spoiler-unlocked display fields separate from filter and calculation identities."""
+    identity = avatar["Id"]
+    info = avatar.get("FetterInfo") or {}
+    title = info.get("VisionOverrideUnlocked") or info.get("VisionOverrideLocked")
+    if identity in GNOSIS_AVATARS:
+        title = resources["ViewPageWiKiAvatarGnosisTitle"]
+    row = {"id": identity, "visionTitle": title or resources["ViewPageWiKiAvatarVisionTitle"]}
+    if info.get("VisionAfter"):
+        row["profileVision"] = info["VisionAfter"]
+    if info.get("ConstellationAfter"):
+        row["profileConstellation"] = info["ConstellationAfter"]
+    return row
+
+
 def avatar_text(avatar, source, birthday_format):
     identity = avatar["Id"]
     info = avatar.get("FetterInfo") or {}
@@ -197,6 +216,7 @@ def collect_text(directory, canonical_avatars, resources, described_materials, c
             card_icons.add(card["Icon"])
     chapters = read_archon_chapters(directory)
     return {
+        "avatar_profile.json": [avatar_profile(localized_avatars[key], resources) for key in sorted(localized_avatars)],
         "avatar_meta.json": avatar_rows,
         "weapon_meta.json": [weapon_text(row) for row in read_rows(directory, "Weapon.json")],
         "monster_meta.json": [monster_text(row) for row in read_rows(directory, "Monster.json")],

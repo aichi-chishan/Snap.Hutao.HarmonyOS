@@ -6,6 +6,10 @@
 
 角色/武器按 ID，怪物按 `describeId`，名片按图标，祈愿按 `Type+From+To+Order` 匹配。语音与故事的上游结构没有 ID，语言文件记录位置编号和对应中文标题；同名语音额外核对中文原文，避免不同版本排序变化时串位。数值、图标、ID、材料关系和进度不参与覆盖。富文本中的旅行者、流浪者、时区和性别代词使用 Windows 同语言资源词条，语音/故事恢复上游完整文本。
 
+### 角色元素来源和命座
+
+语言包中的 `avatar_profile.json` 随角色表一起读取，按 ID 叠加 `visionTitle`、`profileVision` 与 `profileConstellation` 三个显示字段。取值依据 [FetterInfo](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Avatar/FetterInfo.cs) 和 [AvatarIds.GnosisAvatars](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Avatar/AvatarIds.cs#L160-L168)。指定的六名角色优先使用 Windows 神之心标题，其余依次采用已解锁、未解锁和默认标题。角色的元素标识、数值与素材归属不变。维护时随上游复核 `GNOSIS_AVATARS`，其余显示值由同一语言生成器从 [7.2 元数据](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata/tree/fb3e2692579495c6b181403da01fde1e5b8f9193/Genshin) 读取。
+
 ## 离线校验角色图鉴
 
 从工程根目录运行以下命令。生成器默认读取 `scripts/data/` 的两份快照和应用内置的中英文角色数据。安装 `ci` 目录的 TypeScript 依赖后，主机回归也使用同一批输入。
