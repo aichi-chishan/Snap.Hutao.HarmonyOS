@@ -128,7 +128,9 @@ const hapChecker = path.resolve(__dirname, '../ci/check-hap.py');
 const hapPath = path.join(temp, 'fixture.hap');
 const app = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../AppScope/app.json5'),'utf8')).app;
 const manifest = {app:{...app,debug:true,minAPIVersion:260000026,targetAPIVersion:260000026,apiReleaseType:'Release'},
-  module:{name:'entry',deviceTypes:['phone','tablet','2in1']}};
+  module:{name:'entry',deviceTypes:['phone','tablet','2in1'],metadata:[
+    {name:'configColorModeChangePerformanceInArkUI',value:'true'},
+    {name:'ohos.arkui.UIMaterial.state',value:'enable'}]}};
 function makeHap(value,revision='',bytecode='compiled') {
   const generated=spawnSync('python3',['-c',"import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('module.json',sys.argv[2]); z.writestr('ets/modules.abc',sys.argv[4]); sys.argv[3] and z.writestr('resources/rawfile/build-revision.txt',sys.argv[3]); z.close()",hapPath,JSON.stringify(value),revision,bytecode]);
   assert.equal(generated.status,0);
@@ -154,6 +156,11 @@ if (!hasPython3) {
   for(const patch of [{bundleName:'other'}, {versionName:'9.9.9.9'}, {versionCode:1}, {debug:false}]) {
     makeHap({...manifest,app:{...manifest.app,...patch}},revision+'\n');
     assert.notEqual(checkHap(revision).status,0,'Mismatched app identity or build mode fails');
+  }
+  const [theme,material]=manifest.module.metadata;
+  for(const metadata of [[],[theme],[material],[theme,theme,material],[{...theme,value:true},material]]) {
+    makeHap({...manifest,module:{...manifest.module,metadata}},revision+'\n');
+    assert.notEqual(checkHap(revision).status,0,'missing, duplicated or incorrectly typed theme metadata fails');
   }
   makeHap({...manifest,module:{...manifest.module,name:'other'}},revision+'\n');
   assert.notEqual(checkHap(revision).status,0,'Wrong entry module fails');

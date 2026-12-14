@@ -34,10 +34,14 @@ if revision is not None:
             raise SystemExit('HAP does not match the checked out '+key)
     if module.get('name') != 'entry' or app.get('debug') is not True:
         raise SystemExit('Expected the entry debug HAP')
+    for key, value in [('configColorModeChangePerformanceInArkUI', 'true'), ('ohos.arkui.UIMaterial.state', 'enable')]:
+        packed_values = [item.get('value') for item in module.get('metadata', []) if item.get('name') == key]
+        if packed_values != [value]:
+            raise SystemExit('Unexpected or duplicate packed module metadata: '+key)
 with hap.open('rb') as stream:sha=hashlib.file_digest(stream,'sha256').hexdigest()
 if revision is not None:
     # CI saves stdout verbatim as hap.json. Keep the small human-facing receipt in the job log.
-    print(f'Verified HAP revision={revision} bytes={hap.stat().st_size} sha256={sha} api=26 devices=phone,tablet,2in1',
+    print(f'Verified HAP revision={revision} bytes={hap.stat().st_size} sha256={sha} api=26 devices=phone,tablet,2in1 theme=optimized',
           file=sys.stderr)
 print(json.dumps({'bytes':hap.stat().st_size,'sha256':sha,'sourceRevision':revision,'packedText':packed,
                   'app':app,'module':module},indent=2))

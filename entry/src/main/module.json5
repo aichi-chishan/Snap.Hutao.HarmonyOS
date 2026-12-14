@@ -18,6 +18,10 @@
       {
         "name": "ohos.arkui.UIMaterial.state",
         "value": "enable"
+      },
+      {
+        "name": "configColorModeChangePerformanceInArkUI",
+        "value": "true"
       }
     ],
     "requestPermissions": [

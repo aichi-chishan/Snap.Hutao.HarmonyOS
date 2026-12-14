@@ -4,10 +4,8 @@
  */
 import { LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
-import { ConfigurationConstant } from '@kit.AbilityKit';
 import { bundleManager } from '@kit.AbilityKit';
 import { JsonDocument } from '../data/local/JsonDocument';
-import { window } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { UserService } from '../service/UserService';
@@ -451,56 +449,19 @@ export struct SettingPage {
   }
 
   applyTheme(mode: string): void {
-    PreferencesStore.setThemeMode(mode);
-    this.themeMode = mode;
+    if (mode !== 'system' && mode !== 'dark' && mode !== 'light') { return; }
     const host = this.getUIContext().getHostContext();
-    if (host === undefined) {
-      return;
-    }
+    if (host === undefined) { return; }
+    const previous: string = PreferencesStore.getThemeMode();
     try {
-      const appCtx: common.ApplicationContext = host.getApplicationContext();
-      if (mode === 'light') {
-        appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
-      } else if (mode === 'dark') {
-        appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
-      } else {
-        appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-      }
-      // 同步深浅色状态（驱动壁纸遮罩/状态栏图标色）
-      let sysDark: boolean = false;
-      let applyOk: boolean = false;
-      try {
-        const cfg = appCtx.resourceManager.getConfigurationSync();
-        // resourceManager.ColorMode：DARK=0；仅显式为深色才判深色（浅色/未设置均非深色）
-        sysDark = cfg !== undefined && cfg.colorMode === 0;
-        applyOk = true;
-      } catch (e) {
-        Logger.warn(TAG, 'read sys colorMode fail');
-      }
-      const isDark: boolean = mode === 'dark' || (mode !== 'light' && sysDark);
-      AppStorage.setOrCreate<boolean>('isDarkMode', isDark);
-      // setColorMode 后配置异步生效：跟随系统模式延迟重读兜底，避免读到旧配置导致主题错判
-      if (mode !== 'light' && mode !== 'dark') {
-        setTimeout(() => {
-          try {
-            const lateCfg = appCtx.resourceManager.getConfigurationSync();
-            if (lateCfg !== undefined) {
-              const lateDark: boolean = lateCfg.colorMode === 0;
-              AppStorage.setOrCreate<boolean>('isDarkMode', lateDark);
-            }
-          } catch (e) {
-            Logger.warn(TAG, 'late read sys colorMode fail');
-          }
-        }, 150);
-      }
-      // 状态栏图标色 + 窗口根底色同步深浅色
-      window.getLastWindow(host).then((win: window.Window) => {
-        EntryAbility.applySystemBarColors(win);
-        EntryAbility.applyWindowBackdrop(win);
-      }).catch(() => {
-      });
-    } catch (e) {
+      PreferencesStore.setThemeMode(mode);
+      EntryAbility.changeTheme(host.getApplicationContext(), mode);
+      this.themeMode = mode;
+    } catch (_) {
+      this.themeMode = previous;
+      PreferencesStore.setThemeMode(previous);
       Logger.warn(TAG, 'applyTheme fail');
+      this.toast($r('app.string.ui_save_failed'));
     }
   }
 
@@ -1185,7 +1146,6 @@ export struct SettingPage {
         color: this.themeMode === mode ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
       .hoverEffect(HoverEffect.Highlight)
       .onClick(() => {
-        this.themeMode = mode;
         this.applyTheme(mode);
       })
   }

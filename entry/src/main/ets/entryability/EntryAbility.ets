@@ -1,5 +1,6 @@
 import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want, common } from '@kit.AbilityKit';
 import { bundleManager } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ComponentContent, OverlayManager, UIContext, window } from '@kit.ArkUI';
 import { RelationalStoreHelper } from '../data/db/RelationalStoreHelper';
@@ -25,6 +26,10 @@ const TAG = 'EntryAbility';
 export default class EntryAbility extends UIAbility {
   private static runtimeInitialization: Promise<void> | undefined = undefined;
   private static deferredServicesStarted: boolean = false;
+  /** 仅登记内容与布局均就绪的主窗口。主题偏好是应用级，不能对最近弹出的子窗口调色。 */
+  private static readonly appearanceWindows: Set<window.Window> = new Set<window.Window>();
+  private static themeRead: number = -1;
+  private static themeRevision: number = 0;
   private windowStage: window.WindowStage | undefined = undefined;
   private mainWindow: window.Window | undefined = undefined;
   private windowLayoutReady: boolean = false;
@@ -52,20 +57,54 @@ export default class EntryAbility extends UIAbility {
     AppLocaleService.onConfigurationUpdate(newConfig.language);
     // 跟随系统主题时，系统深浅切换实时同步（驱动壁纸遮罩/窗口底色/页面配色）
     const mode: string = PreferencesStore.isReady() ? PreferencesStore.getThemeMode() : 'system';
-    if (mode !== 'light' && mode !== 'dark') {
-      const sysDark: boolean = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-      AppStorage.setOrCreate<boolean>('isDarkMode', sysDark);
-      try {
-        const mainWindow: window.Window | undefined = this.mainWindow;
-        if (mainWindow !== undefined && this.windowLayoutReady) {
-          EntryAbility.applySystemBarColors(mainWindow);
-          // 窗口根底色随主题同步（不透明，修复透明窗口合成异常发黄问题）
-          EntryAbility.applyWindowBackdrop(mainWindow);
-        }
-      } catch (e) {
-        hilog.warn(DOMAIN, TAG, 'config update bar color fail');
-      }
+    if (mode === 'light' || mode === 'dark') { return; }
+    const colorMode: ConfigurationConstant.ColorMode | undefined = newConfig.colorMode;
+    if (colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_DARK &&
+      colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) { return; }
+    EntryAbility.cancelThemeRead();
+    EntryAbility.publishTheme(colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+  }
+
+  private static cancelThemeRead(): void {
+    EntryAbility.themeRevision++;
+    if (EntryAbility.themeRead >= 0) { clearTimeout(EntryAbility.themeRead); }
+    EntryAbility.themeRead = -1;
+  }
+
+  private static publishTheme(dark: boolean): void {
+    if (AppStorage.get<boolean>('isDarkMode') === dark) { return; }
+    AppStorage.setOrCreate<boolean>('isDarkMode', dark);
+    for (const win of EntryAbility.appearanceWindows) {
+      EntryAbility.applyWindowBackdrop(win);
+      EntryAbility.applySystemBarColors(win);
     }
+  }
+
+  /** AppStorage 同步壁纸、自绘内容和 UI 材质。系统配置可能在 setColorMode 返回后才到达。 */
+  static changeTheme(app: common.ApplicationContext, mode: string): void {
+    EntryAbility.cancelThemeRead();
+    const revision: number = EntryAbility.themeRevision;
+    const value: ConfigurationConstant.ColorMode = mode === 'dark' ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK :
+      mode === 'light' ? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+    app.setColorMode(value);
+    if (value !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
+      EntryAbility.publishTheme(mode === 'dark');
+      return;
+    }
+    if (revision !== EntryAbility.themeRevision) { return; }
+    const read = (): void => {
+      if (revision !== EntryAbility.themeRevision || PreferencesStore.getThemeMode() !== 'system') { return; }
+      try {
+        const color: number = app.resourceManager.getConfigurationSync().colorMode;
+        if (color === 0 || color === 1) { EntryAbility.publishTheme(color === 0); }
+      } catch (_) { hilog.warn(DOMAIN, TAG, 'read system color mode failed'); }
+    };
+    read();
+    EntryAbility.themeRead = setTimeout((): void => {
+      if (revision !== EntryAbility.themeRevision) { return; }
+      EntryAbility.themeRead = -1;
+      read();
+    }, 150);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
@@ -138,6 +177,7 @@ export default class EntryAbility extends UIAbility {
       mainWindow.setWindowLayoutFullScreen(true).then(() => {
         if (this.mainWindow !== mainWindow) { return; }
         this.windowLayoutReady = true;
+        EntryAbility.appearanceWindows.add(mainWindow);
         // 状态栏图标色随深浅色切换（浅色=深图标 / 深色=白图标）
         EntryAbility.applySystemBarColors(mainWindow);
         // 窗口根底色随主题（不透明；窗口就绪后设置，过早调用报 1300002）
@@ -216,6 +256,10 @@ export default class EntryAbility extends UIAbility {
     this.windowStage = undefined;
     this.mainWindow = undefined;
     this.windowLayoutReady = false;
+    if (mainWindow !== undefined) {
+      EntryAbility.appearanceWindows.delete(mainWindow);
+      if (EntryAbility.appearanceWindows.size === 0) { EntryAbility.cancelThemeRead(); }
+    }
     this.startupPending = false;
     this.startupErrorLoaded = false;
     this.stopStartupRetry();
@@ -265,14 +309,18 @@ export default class EntryAbility extends UIAbility {
 
   /** 透明系统栏 + 图标色随深浅色（供启动与主题切换时调用） */
   static applySystemBarColors(mainWindow: window.Window): void {
-    const isDark: boolean = AppStorage.get<boolean>('isDarkMode') ?? false;
-    mainWindow.setWindowSystemBarProperties({
-      statusBarColor: '#00000000',
-      navigationBarColor: '#00000000',
-      statusBarContentColor: isDark ? '#FFFFFF' : '#1A1A1A',
-    }).catch((e: Error) => {
-      hilog.warn(DOMAIN, TAG, 'setWindowSystemBarProperties fail: %{public}s', e.message);
-    });
+    try {
+      if (deviceInfo.deviceType === '2in1') { return; }
+      const isDark: boolean = AppStorage.get<boolean>('isDarkMode') ?? false;
+      mainWindow.setWindowSystemBarProperties({
+        statusBarColor: '#00000000',
+        navigationBarColor: '#00000000',
+        statusBarContentColor: isDark ? '#FFFFFF' : '#1A1A1A',
+      }).catch((): void => { hilog.warn(DOMAIN, TAG, 'system bar color update rejected'); });
+    } catch (_) {
+      // Some window modes throw before returning a Promise. Other window setup must still complete.
+      hilog.warn(DOMAIN, TAG, 'system bar colors unavailable');
+    }
   }
 
   /** 读取状态栏(TOP)/底部导航指示区(BOTTOM)高度，转换为 vp 写入 AppStorage */
@@ -281,7 +329,7 @@ export default class EntryAbility extends UIAbility {
     try {
       const widthPx: number = mainWindow.getWindowProperties().windowRect.width;
       const widthVp: number = Math.ceil(mainWindow.getUIContext().px2vp(widthPx));
-      AppStorage.setOrCreate<number>('windowWidthVp', widthVp);
+      if (Number.isFinite(widthVp) && widthVp > 0) { AppStorage.setOrCreate<number>('windowWidthVp', widthVp); }
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'publishWindowWidth fail: %{public}s', JSON.stringify(e));
     }
@@ -468,7 +516,7 @@ export default class EntryAbility extends UIAbility {
       }
       const isDark: boolean = mode === 'dark' ||
         (mode !== 'light' && sysMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
-      AppStorage.setOrCreate<boolean>('isDarkMode', isDark);
+      EntryAbility.publishTheme(isDark);
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'set colorMode fail: %{public}s', JSON.stringify(e));
     }

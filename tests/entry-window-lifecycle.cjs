@@ -10,10 +10,10 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 function fixture() {
   const storage = new Map(), contents = [], warnings = [], timers = new Map();
   const retryListeners = new Map();
-  const prefs = { ready: true };
+  const prefs = { ready: true, mode:'system' };
   let timerId = 0;
   const kit = {
-    UIAbility: class {}, ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 0, COLOR_MODE_LIGHT: 1, COLOR_MODE_NOT_SET: -1 } },
+    deviceInfo:{deviceType:'tablet'},UIAbility: class {}, ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 0, COLOR_MODE_LIGHT: 1, COLOR_MODE_NOT_SET: -1 } },
     bundleManager: { BundleFlag: { GET_BUNDLE_INFO_DEFAULT: 0 }, getBundleInfoForSelfSync: () => ({ versionName: 'test' }) },
     window: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_NAVIGATION_INDICATOR: 1, TYPE_KEYBOARD: 2 }, PixelUnit: { PX: 0, VP: 1 } },
     hilog: { info() {}, warn(...args) { warnings.push(args); }, error() {} },
@@ -48,7 +48,7 @@ function fixture() {
     if (id.endsWith('/Logger')) return { Logger: { ...kit.hilog, flush: async () => {} } };
     if (id.endsWith('/PreferencesStore')) return { PreferencesStore: {
       isReady: () => prefs.ready,
-      getThemeMode: () => { assert.ok(prefs.ready, 'unavailable preferences must not be read'); return 'system'; },
+      getThemeMode: () => { assert.ok(prefs.ready, 'unavailable preferences must not be read'); return prefs.mode; },
       getReduceMotionEnabled: () => false,
     } };
     if (id.endsWith('/Motion')) return { Motion: { setReducedMotion() {} } };
@@ -67,7 +67,7 @@ function fixture() {
     off(event, listener) { assert.ok(listener); retryListeners.get(event)?.delete(listener); },
     emit(event) { for (const listener of retryListeners.get(event) ?? []) listener(); },
   } };
-  return { EntryAbility, ability, storage, contents, warnings, risk: RiskVerifyService.getInstance(), timers, retryListeners, prefs };
+  return { EntryAbility, ability, kit, storage, contents, warnings, risk: RiskVerifyService.getInstance(), timers, retryListeners, prefs };
 }
 
 function windowStage({ scale = 3, failRemove = false, failAdd = false, rejectLimits = false } = {}) {
@@ -85,8 +85,8 @@ function windowStage({ scale = 3, failRemove = false, failAdd = false, rejectLim
     setWindowDecorHeight() {}, setWindowDecorVisible() {},
     getTitleButtonRect: () => ({ right: 25, width: 240 }),
     setWindowLayoutFullScreen: () => layout.promise,
-    setWindowSystemBarProperties() { calls.push(['bars']); return Promise.resolve(); },
-    setWindowBackgroundColor() { calls.push(['backdrop']); },
+    setWindowSystemBarProperties(options) { calls.push(['bars',options]); return Promise.resolve(); },
+    setWindowBackgroundColor(color) { calls.push(['backdrop',color]); },
     getWindowAvoidArea: type => ({ topRect: { height: type === 0 ? 90 : 0 }, bottomRect: { height: type === 1 ? 60 : 0 } }),
   };
   const stage = { getMainWindowSync: () => window, loadContent(page) {
@@ -321,4 +321,65 @@ test('wide shell keeps controls below the system bar and shared tabs apply the t
       assert.equal(evaluate(padding, phone).top, inset, 'phone tabs keep their existing inset');
     }
   }
+});
+
+test('color state ignores partial configuration events and superseded system reads',async()=>{
+  const {EntryAbility,ability,prefs,timers,storage}=fixture(),win=windowStage();
+  let system=0,reads=0;
+  const app={setColorMode(){},resourceManager:{getConfigurationSync:()=>{reads++;return {colorMode:system};}}};
+  ability.context.config.colorMode=0;
+  ability.onWindowStageCreate(win.stage);await flush();win.stage.loaded({code:0});await flush();
+  assert.equal(storage.get('isDarkMode'),true,'cold dark state precedes the first frame');
+  win.layout.resolve();await flush();
+  assert.equal(EntryAbility.appearanceWindows.size,1);
+  assert.deepEqual(win.calls.find(call=>call[0]==='backdrop'),['backdrop','#FF141418']);
+  assert.equal(win.calls.find(call=>call[0]==='bars')[1].statusBarContentColor,'#FFFFFF');
+  ability.onConfigurationUpdate({language:'en'});ability.onConfigurationUpdate({colorMode:-1});
+  assert.equal(storage.get('isDarkMode'),true);
+  EntryAbility.changeTheme(app,'system');assert.equal(reads,1);
+  const stale=[...timers.values()][0];
+  prefs.mode='light';EntryAbility.changeTheme(app,'light');
+  assert.equal(timers.size,0);stale();assert.equal(reads,1);
+  assert.equal(storage.get('isDarkMode'),false);
+  ability.onConfigurationUpdate({colorMode:0});assert.equal(storage.get('isDarkMode'),false);
+  prefs.mode='system';EntryAbility.changeTheme(app,'system');
+  assert.equal(storage.get('isDarkMode'),true);const delayed=[...timers.values()][0];
+  ability.onConfigurationUpdate({colorMode:1});delayed();
+  assert.equal(storage.get('isDarkMode'),false);assert.equal(timers.size,0);
+  assert.deepEqual(win.calls.filter(c=>c[0]==='backdrop').at(-1),['backdrop','#FFF2F0EC']);
+  system=1;EntryAbility.changeTheme(app,'system');
+  const destroyed=[...timers.values()][0];system=0;
+  ability.onWindowStageWillDestroy(win.stage);win.destroy();
+  assert.equal(EntryAbility.appearanceWindows.size,0);assert.equal(timers.size,0);
+  destroyed();assert.equal(storage.get('isDarkMode'),false);
+});
+
+test('appearance updates target only live main windows even when the bar API throws',async()=>{
+  const {EntryAbility,ability,kit,storage}=fixture();
+  const second=new EntryAbility();second.context=ability.context;
+  const a=windowStage(),b=windowStage();
+  a.window.setWindowSystemBarProperties=()=>{throw Error('unsupported');};
+  a.window.getWindowProperties=()=>({windowRect:{width:2400,height:1600}});
+  ability.onWindowStageCreate(a.stage);second.onWindowStageCreate(b.stage);await flush();
+  for(const w of [a,b]){w.stage.loaded({code:0});w.layout.resolve();}
+  await flush();assert.equal(EntryAbility.appearanceWindows.size,2);
+  assert.equal(storage.get('windowWidthVp'),800);assert.ok(a.calls.some(c=>c[0]==='backdrop'));
+  const count=w=>w.calls.filter(c=>c[0]==='backdrop').length;
+  const before=[count(a),count(b)];ability.onConfigurationUpdate({colorMode:0});
+  second.onConfigurationUpdate({colorMode:0});
+  assert.deepEqual([count(a),count(b)],[before[0]+1,before[1]+1],'each window repainted once');
+  ability.onWindowStageWillDestroy(a.stage);a.destroy();
+  const bars=b.calls.filter(c=>c[0]==='bars').length;
+  kit.deviceInfo.deviceType='2in1';second.onConfigurationUpdate({colorMode:1});
+  assert.equal(b.calls.filter(c=>c[0]==='bars').length,bars);
+  assert.deepEqual([count(a),count(b)],[before[0]+1,before[1]+2]);
+  second.onWindowStageWillDestroy(b.stage);assert.equal(EntryAbility.appearanceWindows.size,0);
+});
+
+test('a late valid system read still corrects an early color before the next OS configuration event',()=>{
+  const {EntryAbility,timers,storage}=fixture();
+  let color=1;
+  EntryAbility.changeTheme({setColorMode(){},resourceManager:{getConfigurationSync:()=>({colorMode:color})}},'system');
+  assert.equal(storage.get('isDarkMode'),false);
+  color=0;[...timers.values()][0]();assert.equal(storage.get('isDarkMode'),true);
 });
