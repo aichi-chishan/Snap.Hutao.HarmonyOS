@@ -1,7 +1,8 @@
 """Fail closed on absent, corrupt or incorrectly targeted unsigned HAP output."""
 from pathlib import Path
 import hashlib,json,re,sys,zipfile
-from bundled_text import verify_hap
+from bundled_text import verify_hap, PROJECT, RAW
+from managed_assets import verify_images
 hap=Path(sys.argv[1])
 revision=sys.argv[2] if len(sys.argv)>2 else None
 if not hap.is_file() or hap.stat().st_size == 0:
@@ -13,6 +14,9 @@ with zipfile.ZipFile(hap) as archive:
         raise SystemExit('Expected exactly one HAP manifest')
     manifest=json.loads(archive.read('module.json'))
     packed=verify_hap(archive) if '--packed' in sys.argv[3:] else None
+    images=verify_images(archive, PROJECT/RAW, revision) if packed else None
+    if images:
+        print('Verified image library '+json.dumps(images),file=sys.stderr)
     if revision is not None:
         if archive.namelist().count('ets/modules.abc') != 1 or archive.getinfo('ets/modules.abc').file_size == 0:
             raise SystemExit('Missing, empty or duplicate compiled entry module')
@@ -43,5 +47,5 @@ if revision is not None:
     # CI saves stdout verbatim as hap.json. Keep the small human-facing receipt in the job log.
     print(f'Verified HAP revision={revision} bytes={hap.stat().st_size} sha256={sha} api=26 devices=phone,tablet,2in1 theme=optimized',
           file=sys.stderr)
-print(json.dumps({'bytes':hap.stat().st_size,'sha256':sha,'sourceRevision':revision,'packedText':packed,
+print(json.dumps({'bytes':hap.stat().st_size,'sha256':sha,'sourceRevision':revision,'packedText':packed,'images':images,
                   'app':app,'module':module},indent=2))

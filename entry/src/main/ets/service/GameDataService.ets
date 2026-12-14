@@ -149,9 +149,9 @@ export class GameDataService {
     return languageFile ? GameDataManifestPolicy.stripBom(text) : text;
   }
 
-  /** The updater also groups avatar_skill_* with language data. Only locale_* is packed. */
+  /** Both large language tables are packed only in CI. Live updates remain verified JSON. */
   private static bundledMetadata(path: string): Promise<Uint8Array> {
-    return path.startsWith('metadata/locale_') ? BundledText.read(path) :
+    return GameDataManifestPolicy.isLanguagePath(path) ? BundledText.read(path) :
       AppContextProvider.getResourceManager().getRawFileContent(path);
   }
 

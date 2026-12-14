@@ -28,7 +28,7 @@ export class BundledText {
   }
 
   static async read(path: string): Promise<Uint8Array> {
-    if (!/^(metadata\/locale_|backpack\/materials\/)([a-z]{2}|zh-Han[st])\.json$/.test(path)) {
+    if (!/^(metadata\/(locale_|avatar_skill_)|backpack\/materials\/)([a-z]{2}|zh-Han[st])\.json$/.test(path)) {
       throw new Error('Unknown language resource');
     }
     const slash: number = path.lastIndexOf('/');

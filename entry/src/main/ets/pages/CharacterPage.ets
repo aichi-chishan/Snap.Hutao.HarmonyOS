@@ -1258,6 +1258,15 @@ export struct CharacterPage {
       }.width('100%').padding({ bottom: 16, right: this.isWide ? 4 : 0 })
     }.width('100%').height('100%').scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge())
+      .bindSheet($$this.showSkillSheet, this.skillSheet(), {
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,
+        title: { title: $r('app.string.character_skill_title') },
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+        backgroundColor: $r('app.color.sheet_material_tint'),
+        onDisappear: (): void => { if (!this.showSkillSheet) { this.selectedSkill = undefined; } },
+      })
   }
 
   build() {
@@ -1299,15 +1308,6 @@ export struct CharacterPage {
         }
         this.contentWidth = width;
         this.isWide = nextWide;
-      })
-      .bindSheet($$this.showSkillSheet, this.skillSheet(), {
-        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
-        width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,
-        title: { title: $r('app.string.character_skill_title') },
-        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-        backgroundColor: $r('app.color.sheet_material_tint'),
-        onDisappear: (): void => { if (!this.showSkillSheet) { this.selectedSkill = undefined; } },
       })
       .bindSheet($$this.showPlanSheet, this.planPickerSheet(), {
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), title: { title: '加入养成计划' },

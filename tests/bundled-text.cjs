@@ -42,9 +42,9 @@ function harness() {
   return {reader:exports.BundledText,state,files,reads,scans};
 }
 
-test('the CI packer and ArkTS reader agree for a full game language and a backpack language',async()=>{
+test('the CI packer and ArkTS reader agree for a full game language, combat talents and a backpack language',async()=>{
   const h=harness();
-  for(const file of ['metadata/locale_th.json','backpack/materials/zh-Hans.json']){
+  for(const file of ['metadata/locale_th.json','metadata/avatar_skill_ja.json','backpack/materials/zh-Hans.json']){
     const raw=fs.readFileSync(path.join(root,'resources/rawfile',file));
     const args=['-B','-c','import sys; from ci.bundled_text import pack, verify; raw=sys.stdin.buffer.read(); frame=pack(raw); verify(frame,raw); sys.stdout.buffer.write(frame)'];
     const result=spawnSync('python3',args,{cwd:path.join(__dirname,'..'),input:raw,maxBuffer:20*1024*1024});
@@ -54,9 +54,9 @@ test('the CI packer and ArkTS reader agree for a full game language and a backpa
     assert.ok(Buffer.from(decoded).equals(raw));
     assert.ok(h.files.get(file+'.z').byteLength<raw.length);
   }
-  assert.equal(h.state.created,2);
+  assert.equal(h.state.created,3);
   assert.deepEqual(h.scans,['metadata','backpack/materials']);
-  assert.deepEqual(h.reads,['metadata/locale_th.json.z','backpack/materials/zh-Hans.json.z']);
+  assert.deepEqual(h.reads,['metadata/locale_th.json.z','metadata/avatar_skill_ja.json.z','backpack/materials/zh-Hans.json.z']);
 });
 
 test('plain and packed files coexist, concurrent directory probes coalesce, offsets and retry are honored',async()=>{

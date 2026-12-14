@@ -971,6 +971,7 @@ export struct DailyNotePage {
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 16 })
     }.width('100%').height('100%').align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   /** 顶栏「通知设置」半窗：自动刷新开关 + 间隔（沿用现有间隔枚举，见汇报） */
@@ -1077,6 +1078,7 @@ export struct DailyNotePage {
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 16 })
     }.width('100%').height('100%').align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   build() {
@@ -1109,6 +1111,15 @@ export struct DailyNotePage {
           .width('100%')
           .padding({ left: 16, right: 16, top: 8 })
 
+          .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
+            preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+            width: this.isWide ? 660 : undefined,
+            title: { title: $r('app.string.note_widgets') }, showClose: true, dragBar: true, height: '85%',
+            systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+            blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+            backgroundColor: $r('app.color.sheet_material_tint'),
+          })
+
           // 内容区：错误横幅 + 加载态 + 追踪卡瀑布流（宽屏断点读内容区自身宽度 >=840）
           Column() {
             if (this.lastNoteError.length > 0) {
@@ -1136,42 +1147,44 @@ export struct DailyNotePage {
             this.isWide = width >= 840;
             this.compactActions = width < 360;
           })
+          .bindSheet($$this.showAttendance, this.attendanceSheet(), {
+            preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+            width: this.isWide ? 560 : undefined,
+            title: { title: $r('app.string.note_points_title') }, showClose: true, dragBar: true,
+            height: this.isWide ? '82%' : undefined,
+            detents: this.isWide ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
+            systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+            blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+            backgroundColor: $r('app.color.sheet_material_tint'),
+          })
         }
       }
       .width('100%')
       .height('100%')
       .backgroundColor(Color.Transparent)
       .onKeyEvent((event: KeyEvent): void => this.onNoteKey(event))
+      .bindSheet($$this.showNoteSettings, this.noteSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? 560 : undefined,
+        title: { title: $r('app.string.note_notify_header') },
+        showClose: true,
+        dragBar: true,
+        height: this.isWide ? '82%' : undefined,
+        detents: this.isWide ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
+        blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
+        backgroundColor: $r('app.color.sheet_material_tint'),
+      })
     }
     .width('100%')
     .height('100%')
-    // Windows 风格：设置均以半屏小窗呈现（不覆盖全屏）
-    .bindSheet($$this.showAttendance, this.attendanceSheet(), {
-      title: { title: $r('app.string.note_points_title') }, showClose: true, dragBar: true,
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      backgroundColor: $r('app.color.sheet_material_tint'),
-    })
-    .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
-      title: { title: $r('app.string.note_widgets') }, showClose: true, dragBar: true, height: '85%',
-      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      backgroundColor: $r('app.color.sheet_material_tint'),
-    })
-    .bindSheet($$this.showNoteSettings, this.noteSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      title: { title: $r('app.string.note_notify_header') },
-      showClose: true,
-      dragBar: true,
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
-      backgroundColor: $r('app.color.sheet_material_tint'),
-    })
     .bindSheet($$this.showUidSettings, this.uidSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+      preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+      width: this.isWide ? 560 : undefined,
       title: { title: $r('app.string.ui_daily_note_notification_setting') },
       showClose: true,
       dragBar: true,
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+      height: this.isWide ? '82%' : undefined,
+      detents: this.isWide ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
       blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: $r('app.color.sheet_material_tint'),
     })

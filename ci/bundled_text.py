@@ -1,4 +1,4 @@
-"""Stage a fresh, unsigned CI project. Only the two large per-language text tables are compressed."""
+"""Stage a fresh, unsigned CI project. Keep source files intact while packing language data and preview images."""
 from pathlib import Path
 import shutil
 import struct
@@ -9,7 +9,7 @@ import zlib
 PROJECT = Path(__file__).resolve().parents[1]
 RAW = Path("entry/src/main/resources/rawfile")
 LOCALES = ("zh-Hans", "zh-Hant", "en", "de", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "th", "tr", "vi")
-TABLES = tuple(f"{prefix}{locale}.json" for prefix in ("metadata/locale_", "backpack/materials/") for locale in LOCALES)
+TABLES = tuple(f"{prefix}{locale}.json" for prefix in ("metadata/locale_", "metadata/avatar_skill_", "backpack/materials/") for locale in LOCALES)
 MAX_BYTES = 16 * 1024 * 1024
 
 
@@ -49,6 +49,8 @@ def verify_hap(archive):
 
 
 def stage(output):
+    from managed_assets import stage_icon, write_index
+    records = []
     output = output.resolve()
     if output == PROJECT or PROJECT in output.parents:
         raise ValueError("Stage outside the source checkout")
@@ -65,6 +67,8 @@ def stage(output):
             raise ValueError("Unexpected project input " + filename)
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)
+        if relative.is_relative_to(RAW) and stage_icon(relative.relative_to(RAW), source, target, records):
+            continue
         if relative in packed:
             content = source.read_bytes()
             frame = pack(content)
@@ -77,6 +81,8 @@ def stage(output):
         raise ValueError("Missing tracked language resources")
     shutil.copyfile(PROJECT / "ci/build-profile.ci.json5", output / "build-profile.json5")
     shutil.copyfile(PROJECT / RAW / "build-revision.txt", output / RAW / "build-revision.txt")
+    write_index(output / RAW, records)
+    print(f"Indexed {len(records)} full-size illustrations and icons")
     print(f"Verified {len(TABLES)} lossless text resources in a fresh build directory")
 
 

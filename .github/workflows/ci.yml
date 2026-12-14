@@ -104,6 +104,11 @@ jobs:
         run: bash ci/install-clt.sh "$RUNNER_TEMP/harmonyos-clt"
         env:
           DEVECO_CLT_URL: ${{ vars.DEVECO_CLT_URL }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned offline preview encoder
+        run: python3 -m pip install --only-binary=:all: --no-deps Pillow==12.2.0
       - name: Identify the source revision of this HAP
         run: |
           set -euo pipefail

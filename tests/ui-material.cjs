@@ -277,3 +277,21 @@ test('bounded home, roster, filter and sheet scroll owners enable the shared Ark
     assert.ok((source.match(/\.fadingEdge\([^,]+, UiSurface\.scrollEdge\(/g) || []).length >= minimum, file);
   }
 });
+
+test('each ArkUI sheet has its own anchor, including character talents and all four note surfaces', () => {
+  for (const dir of ['components', 'pages']) {
+    for (const name of fs.readdirSync(path.join(root, dir)).filter(name => name.endsWith('.ets'))) {
+      const source = fs.readFileSync(path.join(root, dir, name), 'utf8').replaceAll('\r\n', '\n');
+      // Strip the argument list of each bindSheet. Two consecutive modifiers on a node replace one another.
+      const hosts = source.replace(/\.bindSheet\(\$\$this\.\w+,[\s\S]*?\}\)(?=\s*(?:\n|$))/g, '.sheet()');
+      assert.doesNotMatch(hosts, /\.sheet\(\)\s*\.sheet\(\)/, name);
+      if (name === 'CharacterPage.ets') {
+        assert.match(source, /Scroll\(this.detailScroller\)[\s\S]*?\.bindSheet\(\$\$this.showSkillSheet[\s\S]*?\n  build\(\)/);
+      }
+      if (name === 'DailyNotePage.ets') {
+        assert.equal((source.match(/\.bindSheet\(/g) || []).length, 4);
+        assert.match(source, /this.toolbarActions\(\)[\s\S]*?\.bindSheet\(\$\$this.showCardBackground[\s\S]*?this.noteWaterfall\(\)/);
+      }
+    }
+  }
+});

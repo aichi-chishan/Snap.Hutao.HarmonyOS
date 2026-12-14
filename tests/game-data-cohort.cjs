@@ -505,7 +505,7 @@ function environment() {
       assert.equal(await bundled.readMetadataFile(names[index]), optional[index]);
     }
     assert.deepEqual(Array.from(await bundled.readLanguageFiles('avatar_skill_en.json')),[optional.at(-1)],
-      'skill parameters remain plain even though the update policy treats them as language data');
+      'the plain source tree still supplies skill parameters without packed variants');
     const updater = await env.updater();
     await updater.update(); // The existing manifest contains only its required files.
     const remote = env.runtime()('../../service/GameDataService').GameDataService;
