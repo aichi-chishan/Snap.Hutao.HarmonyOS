@@ -378,6 +378,8 @@ test('backpack search honors preedit and panel ownership, keeps terms on Escape,
   target.searchNames=['one','two','three','four','five'];assert.equal(target.searchKey(key(2022,true)),false);
   assert.equal(stops,2);
   assert.match(page,/\.onKeyPreIme\(\(event: KeyEvent\): boolean => this\.searchKey\(event\)\)/);
+  assert.match(page,/Text\(this\.filterLabel\(choice\)\)[\s\S]{0,300}\.accessibilityLevel\('no'\)[\s\S]{0,300}\.accessibilityGroup\(true\)\.accessibilityDescription\(\$r\('app\.string\.ui_action_remove'\)\)/);
+  assert.doesNotMatch(page,/\.accessibilityText\(this\.filterLabel/);
   assert.match(page,/ForEach\(this\.categories/);assert.match(page,/this\.vm\.categoryCounts\[category \+ 1\]/);
 });
 

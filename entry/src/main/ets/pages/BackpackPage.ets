@@ -660,12 +660,12 @@ export struct BackpackPage {
             Button({ type: ButtonType.Normal }) {
               Row({ space: 4 }) {
                 Text(this.filterLabel(choice)).fontSize(12).fontColor($r('app.color.text_primary'))
-                Text('×').fontSize(12).fontColor($r('app.color.text_primary'))
+                Text('×').fontSize(12).fontColor($r('app.color.text_primary')).accessibilityLevel('no')
               }
             }
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
               .height(44).margin({ right: 6, bottom: 6 })
-              .accessibilityText(this.filterLabel(choice)).accessibilityDescription($r('app.string.ui_action_remove'))
+              .accessibilityGroup(true).accessibilityDescription($r('app.string.ui_action_remove'))
               .hoverEffect(HoverEffect.Highlight)
               .onClick(() => this.removeFilter(choice))
           }, (choice: BackpackFilterChoice): string => `${choice.kind}:${choice.code}:${choice.label}`)
