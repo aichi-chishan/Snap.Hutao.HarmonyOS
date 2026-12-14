@@ -126,7 +126,7 @@ test('manual expansion survives a resize within compact width and a transient ze
   page.updateShellWidth(839); assert.equal(page.sidebarFold, true);
   page.sidebarFold = false; page.updateShellWidth(719); page.updateShellWidth(1200);
   assert.equal(page.sidebarFold, false); assert.deepEqual(syncs, [true, false, true]);
-  assert.equal((shell.match(/this\.updateShellWidth\(Number\(area.width\)\)/g) || []).length, 2);
+  assert.equal((shell.match(/this\.updateShellWidth\(Number\(area.width\)\)/g) || []).length, 1);
 });
 test('Ctrl+F reaches only the selected visible embedded catalog from either pane',()=>{
   const page=Object.assign(new Index(),{isWide:true,homeRouteVisible:true,wikiFindRequests:[0,0,0]});
@@ -229,8 +229,12 @@ test('compact Back first closes a child detail and then goes home, with callback
     assert.ok(shell.includes(name+'Page({ embedMode: true, embeddedBack: this.embeddedBack'));
   }
 });
-test('the wide outer Stack handles focus left there after touch navigation',()=>{
-  const body=shell.slice(shell.indexOf('  wideShell() {'),shell.indexOf('  shellBackdrop() {'));
+test('the persistent outer Stack handles touch focus, wallpaper continuity and width changes',()=>{
+  const body=shell.slice(shell.indexOf('  build() {'),shell.indexOf('  phoneShell() {'));
+  assert.equal((shell.match(/WallpaperLayer\(/g)||[]).length,1);
+  assert.ok(body.indexOf('WallpaperLayer(')>=0&&body.indexOf('WallpaperLayer(')<body.indexOf('if (this.isWide'));
+  assert.ok(body.indexOf('this.updateShellWidth')>body.indexOf('this.phoneShell()'));
+  assert.doesNotMatch(body,/\.padding\(/);
   assert.equal((body.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);
   assert.ok(body.lastIndexOf('this.onPaneKey(event, false)')>body.indexOf('this.updateShellWidth'));
   assert.equal((shell.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);

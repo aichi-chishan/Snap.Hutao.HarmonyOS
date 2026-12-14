@@ -688,76 +688,75 @@ class DashCardSpec {
   }
 
   build() {
-    if (this.isWide || this.compactPage()) {
-      this.wideShell()
-    } else {
-      this.phoneShell()
+    Stack({ alignContent: Alignment.TopStart }) {
+      // Keep the selected wallpaper, video controller and the window-size observer outside the changing shell.
+      WallpaperLayer({ bgType: this.bgType, folderPath: this.bgFolderPath })
+      if (this.isWide || this.compactPage()) {
+        this.wideShell()
+      } else {
+        this.phoneShell()
+      }
     }
+    .width('100%')
+    .height('100%')
+    .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
+    // Touch navigation can leave focus on the outer Stack. Child panes consume their shortcuts first.
+    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
   }
 
   /** 宽窄判定统一阈值（vp）：与 detectWideScreen 一致，避免 720/840 竞态 */
   private static readonly WIDE_VP: number = 720;
 
-  /** 窄屏：底部 HdsTabs 悬浮页签（手机）；最底全屏壁纸层，内容/悬浮页签浮上（对齐 Windows 透明页面栈） */
+  /** 窄屏主页面沿用悬浮页签。 */
   @Builder
   phoneShell() {
-    Stack({ alignContent: Alignment.TopStart }) {
-      // 全屏壁纸层（手机壳最底层，与宽屏壳同构；渐变 + 本地胡桃横幅 + 可选）
-      WallpaperLayer({ bgType: this.bgType, folderPath: this.bgFolderPath })
-
-      HdsTabs({ controller: this.controller, index: this.phoneTab }) {
-        TabContent() {
-          this.homeTab()
-        }
-        .tabBar(this.bottomTab(0, 'Announcement', $r('app.string.tab_home')))
-
-        TabContent() {
-          this.gachaTab()
-        }
-        .tabBar(this.bottomTab(1, 'GachaLog', $r('app.string.tab_gacha')))
-
-        TabContent() {
-          this.noteTab()
-        }
-        .tabBar(this.bottomTab(2, 'DailyNote', $r('app.string.tab_note')))
-
-        TabContent() {
-          this.mineTab()
-        }
-        .tabBar(this.bottomTab(3, 'Passport', $r('app.string.tab_mine')))
+    HdsTabs({ controller: this.controller, index: this.phoneTab }) {
+      TabContent() {
+        this.homeTab()
       }
-      .barOverlap(true)
-      .vertical(false)
-      .barPosition(BarPosition.End)
-      .onChange((index: number): void => this.acceptPhoneTab(index))
-      .barFloatingStyle({
-        barBottomMargin: 20,
-        gradientMask: { maskColor: $r('app.color.mask_scrim'), maskHeight: 96 },
-        // API<26 传 IMMERSIVE 材质参数不生效：只在 API26+ 传入，低版本回退 barBackgroundBlurStyle
-        systemMaterialEffect: this.materialEffect(),
-      })
-      // 普通材质（或 API<26 材质不可用）时悬浮页签用系统组件材质 COMPONENT_THICK
-      // 给半透明玻璃底兜底；沉浸材质生效路径用 NONE 不叠加
-      .barBackgroundBlurStyle(this.materialEffect().materialType === hdsMaterial.MaterialType.NONE
-        ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, {
-        colorMode: this.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-      })
-      .barBackgroundColor(Color.Transparent)
-      .width('100%')
-      .height('100%')
-      .backgroundColor(Color.Transparent)
-      .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
+      .tabBar(this.bottomTab(0, 'Announcement', $r('app.string.tab_home')))
+
+      TabContent() {
+        this.gachaTab()
+      }
+      .tabBar(this.bottomTab(1, 'GachaLog', $r('app.string.tab_gacha')))
+
+      TabContent() {
+        this.noteTab()
+      }
+      .tabBar(this.bottomTab(2, 'DailyNote', $r('app.string.tab_note')))
+
+      TabContent() {
+        this.mineTab()
+      }
+      .tabBar(this.bottomTab(3, 'Passport', $r('app.string.tab_mine')))
     }
+    .barOverlap(true)
+    .vertical(false)
+    .barPosition(BarPosition.End)
+    .onChange((index: number): void => this.acceptPhoneTab(index))
+    .barFloatingStyle({
+      barBottomMargin: 20,
+      gradientMask: { maskColor: $r('app.color.mask_scrim'), maskHeight: 96 },
+      // API<26 传 IMMERSIVE 材质参数不生效：只在 API26+ 传入，低版本回退 barBackgroundBlurStyle
+      systemMaterialEffect: this.materialEffect(),
+    })
+    // 普通材质（或 API<26 材质不可用）时悬浮页签用系统组件材质 COMPONENT_THICK
+    // 给半透明玻璃底兜底；沉浸材质生效路径用 NONE 不叠加
+    .barBackgroundBlurStyle(this.materialEffect().materialType === hdsMaterial.MaterialType.NONE
+      ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, {
+      colorMode: this.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+    })
+    .barBackgroundColor(Color.Transparent)
     .width('100%')
     .height('100%')
+    .backgroundColor(Color.Transparent)
   }
 
-  /** 宽屏：全屏壁纸底 + 顶部自定义 TitleBar + 左侧分组导航（可折叠）+ 右侧内容区 */
+  /** 桌面标题栏、分组导航与内容区。窄屏延续页保留标题栏和内容。 */
   @Builder
   wideShell() {
     Stack({ alignContent: Alignment.TopStart }) {
-      // 全屏壁纸层（覆盖整个窗口，含侧边栏与标题栏底下）
-      WallpaperLayer({ bgType: this.bgType, folderPath: this.bgFolderPath })
       this.shellBackdrop()
 
       Column() {
@@ -787,14 +786,9 @@ class DashCardSpec {
       .height('100%')
       // 沉浸式窗口的状态栏由内容层避让，壁纸保持全屏；桌面标题栏高 40vp，窄屏保留页高 44vp。
       .padding({ top: this.topAvoidVp })
-
-      // 底部指示点：内容区背景半透明达标的视觉 (宽屏无底部tab，保留)
     }
     .width('100%')
     .height('100%')
-    .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
-    // Touch navigation can leave focus on the outer Stack. Child panes consume their shortcuts first.
-    .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
   }
 
   /** 顶部与侧栏共用连续的轻磨砂，两块背景不相叠；前景只负责布局和交互。 */

@@ -295,14 +295,20 @@ test('wide shell keeps controls below the system bar and shared tabs apply the t
     assert.ok(begin >= 0 && end > begin);
     return source.slice(begin, end);
   };
+  const root = section('build', 'phoneShell');
   const shell = section('wideShell', 'topBar');
   // The inset belongs to the foreground Column, outside the fixed-height toolbar;
   // the wallpaper remains the first Stack sibling and continues behind the system bar.
   const contentPadding = shell.match(/Column\(\) \{\s*\/\/[^\n]*\n\s*this\.topBar\(\)[\s\S]*?\n {6}\}\n {6}\.width\('100%'\)\n {6}\.height\('100%'\)\s*(?:\/\/[^\n]*\n\s*)?\.padding\((\{[^}]*\})\)/);
   assert.ok(contentPadding, 'the complete foreground Column must consume the dynamic system top inset');
-  assert.ok(shell.indexOf('WallpaperLayer(') < shell.indexOf('Column()'));
-  assert.equal((shell.match(/\.padding\(/g) ?? []).length, 1, 'the background Stack must not inherit the content inset');
-  assert.match(section('topBar', 'sideNav'), /\.height\(40\)/, 'padding must not shrink the 36vp toolbar buttons');
+  assert.match(root,/Stack\([\s\S]+WallpaperLayer\([\s\S]+if \(this\.isWide \|\| this\.compactPage\(\)\)/);
+  assert.doesNotMatch(root,/\.padding\(/,'root wallpaper keeps the full viewport');
+  assert.equal((shell.match(/\.padding\(\{ top:/g)??[]).length,1);
+  assert.match(shell,/\.padding\(\{ bottom: this\.isWide \? 0 : this\.bottomAvoidVp \}\)/);
+  const toolbar = section('topBar','sideNav');
+  assert.match(toolbar,/\.height\(this\.isWide \? 40 : 44\)/);
+  assert.match(toolbar,/\.height\(this\.isWide \? 36 : 44\)/,'the compact back control has a full 44 vp target');
+  assert.match(toolbar,/\.visibility\(this\.isWide \? Visibility\.Visible : Visibility\.None\)/);
   const evaluate = (expression, state) => Function(`return (${expression});`).call(state);
   const tabPaddings = [section('gachaTab', 'noteTab'), section('noteTab', 'mineTab')]
     .map(tab => { const match = tab.match(/\.padding\((\{[^}]*\})\)/); assert.ok(match); return match[1]; });

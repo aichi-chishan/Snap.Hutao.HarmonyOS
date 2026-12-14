@@ -177,7 +177,11 @@ test('shell uses one continuous backdrop and wallpaper stays sharp like the Wind
   const shell = index.slice(index.indexOf('  wideShell() {'), index.indexOf('  shellBackdrop() {'));
   const backdrop = index.slice(index.indexOf('  shellBackdrop() {'), index.indexOf('  topBar() {'));
   const sideNav = index.slice(index.indexOf('  sideNav() {'), index.indexOf('  navItemHome('));
-  assert.ok(shell.indexOf('WallpaperLayer(') < shell.indexOf('this.shellBackdrop()'));
+  const rootStack = index.slice(index.indexOf('  build() {'),index.indexOf('  phoneShell() {'));
+  assert.ok(rootStack.includes('WallpaperLayer('));
+  assert.ok(rootStack.indexOf('WallpaperLayer(')<rootStack.indexOf('this.wideShell()'));
+  assert.ok(rootStack.indexOf('WallpaperLayer(')<rootStack.indexOf('this.phoneShell()'));
+  assert.doesNotMatch(shell,/WallpaperLayer\(/);
   assert.ok(shell.indexOf('this.shellBackdrop()') < shell.indexOf('this.topBar()'));
   assert.match(shell, /\.padding\(\{ top: this\.topAvoidVp \}\)/, 'keep the verified status-bar inset on the foreground');
   assert.equal((backdrop.match(/\.attributeModifier\(this\.panelMaterial\(\)\)/g) || []).length, 2);
