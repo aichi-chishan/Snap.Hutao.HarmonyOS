@@ -842,9 +842,9 @@ export struct GachaLogPage {
             .borderRadius(4)
         }.width('100%').height('100%')
         Row({ space: 4 }) {
-          Text(this.guaranteeLabelOf(slot)).fontSize(11).fontColor(this.guaranteeColorOf(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.guaranteeLabelOf(slot)).fontSize(11).fontColor(this.guaranteeTextOf(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Row() {
-            Text(`${this.sinceOfType(gachaType, slot)}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.guaranteeColorOf(slot)).maxLines(1)
+            Text(`${this.sinceOfType(gachaType, slot)}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.guaranteeTextOf(slot)).maxLines(1)
           }.layoutWeight(1).justifyContent(FlexAlign.Center)
         }.width('100%').padding({ left: 7, right: 7 }).alignItems(VerticalAlign.Center)
       }
@@ -913,6 +913,12 @@ export struct GachaLogPage {
     return $r('app.color.three_star');
   }
 
+  private guaranteeTextOf(slot: number): Resource {
+    if (slot === 0) { return $r('app.color.five_star_text'); }
+    if (slot === 1) { return $r('app.color.four_star_text'); }
+    return $r('app.color.three_star_text');
+  }
+
   private guaranteeDescOfType(gachaType: number, slot: number): string {
     const card: PoolCardData | undefined = this.cardOfType(gachaType);
     return card === undefined ? '' : this.guaranteeDescOf(card, slot);
@@ -974,18 +980,18 @@ export struct GachaLogPage {
   }
 
   private statValueColorOf(slot: number): Resource {
-    if (slot === 5) { return $r('app.color.five_star'); }
-    if (slot === 4) { return $r('app.color.four_star'); }
-    if (slot === 3) { return $r('app.color.three_star'); }
-    if (slot === 6) { return $r('app.color.success'); }
+    if (slot === 5) { return $r('app.color.five_star_text'); }
+    if (slot === 4) { return $r('app.color.four_star_text'); }
+    if (slot === 3) { return $r('app.color.three_star_text'); }
+    if (slot === 6) { return $r('app.color.success_text'); }
     return $r('app.color.text_primary');
   }
 
   private statCaptionColorOf(slot: number): Resource {
-    if (slot === 5) { return $r('app.color.five_star'); }
-    if (slot === 4) { return $r('app.color.four_star'); }
-    if (slot === 3) { return $r('app.color.three_star'); }
-    if (slot === 6) { return $r('app.color.success'); }
+    if (slot === 5) { return $r('app.color.five_star_text'); }
+    if (slot === 4) { return $r('app.color.four_star_text'); }
+    if (slot === 3) { return $r('app.color.three_star_text'); }
+    if (slot === 6) { return $r('app.color.success_text'); }
     return $r('app.color.text_secondary');
   }
 
@@ -1373,7 +1379,7 @@ export struct GachaLogPage {
   starPlaceholder(rank: number) {
     Text(rank === 5 ? '★' : (rank === 4 ? '◆' : '·'))
       .fontSize(16)
-      .fontColor(rank === 5 ? $r('app.color.app_primary') : (rank === 4 ? $r('app.color.notice_on') : $r('app.color.text_secondary')))
+      .fontColor(rank === 5 ? $r('app.color.app_primary') : (rank === 4 ? $r('app.color.notice_text') : $r('app.color.text_secondary')))
       .width(36)
       .height(36)
       .textAlign(TextAlign.Center)
@@ -1555,7 +1561,7 @@ export struct GachaLogPage {
           if (o.failed) {
             Text(o.errorText)
               .fontSize(11)
-              .fontColor($r('app.color.danger'))
+              .fontColor($r('app.color.danger_text'))
               .layoutWeight(2)
               .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1577,7 +1583,7 @@ export struct GachaLogPage {
       if (this.resultOrEmpty().error.length > 0) {
         Text(this.resultOrEmpty().error)
           .fontSize(11)
-          .fontColor($r('app.color.danger'))
+          .fontColor($r('app.color.danger_text'))
           .width('100%')
       }
       Button('重新刷新').attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
@@ -2302,7 +2308,7 @@ export struct GachaLogPage {
       Row({ space: 6 }) {
         Text('◆')
           .fontSize(10)
-          .fontColor(rank === 5 ? $r('app.color.five_star') : rank === 4 ? $r('app.color.four_star') : $r('app.color.text_secondary'))
+          .fontColor(rank === 5 ? $r('app.color.five_star_text') : rank === 4 ? $r('app.color.four_star_text') : $r('app.color.text_secondary'))
         Text(rank === 5 ? $r('app.string.ui_model_intrinsic_item_quality_orange') : rank === 4 ? $r('app.string.ui_model_intrinsic_item_quality_purple') : $r('app.string.ui_model_intrinsic_item_quality_blue'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)

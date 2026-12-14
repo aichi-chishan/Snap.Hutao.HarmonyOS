@@ -212,7 +212,7 @@ export struct LedgerPage {
       .width('100%')
       if (this.vm.stale) {
         Text(`显示上次获取的 ${this.vm.ledger?.month ?? 0} 月数据 · ${this.vm.message}`)
-          .fontSize(12).fontColor($r('app.color.danger')).width('100%')
+          .fontSize(12).fontColor($r('app.color.danger_text')).width('100%')
       } else if (this.vm.loading && this.vm.ledger !== undefined) {
         Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       }

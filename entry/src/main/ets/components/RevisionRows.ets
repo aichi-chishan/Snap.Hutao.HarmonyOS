@@ -55,8 +55,8 @@ export struct RevisionPathRow {
         .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.entry.file !== undefined) {
         Text(this.status(this.entry.file)).fontSize(12).fontColor($r('app.color.text_secondary'))
-        Text(`+${this.entry.file.additions}`).fontSize(12).fontColor($r('app.color.success'))
-        Text(`−${this.entry.file.deletions}`).fontSize(12).fontColor($r('app.color.danger'))
+        Text(`+${this.entry.file.additions}`).fontSize(12).fontColor($r('app.color.success_text'))
+        Text(`−${this.entry.file.deletions}`).fontSize(12).fontColor($r('app.color.danger_text'))
       } else {
         Text(`${this.entry.count}  ›`).fontSize(13).fontColor($r('app.color.text_secondary'))
       }

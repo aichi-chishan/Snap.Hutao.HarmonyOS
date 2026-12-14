@@ -523,14 +523,17 @@ function strictModelTypes() {
     class MetaIconSource {attach(...args){icons.push(args);}detach(){icons.push('released');}}
     const output={};vm.runInNewContext(compiled.outputText,{exports:output,MetaIconSource,State(){},Prop(){},StorageProp:()=>()=>{},$r:id=>({id})});
     const cell=new output.GachaSummaryCell();
-    const palette={'app.color.success':0xff112233,'app.color.danger':0xff335577};
+    const palette={'app.color.success':0xff112233,'app.color.danger':0xff335577,
+      'app.color.success_text':0xff556677,'app.color.danger_text':0xff778899};
     cell.getUIContext=()=>({getHostContext:()=>({resourceManager:{getColorSync:id=>palette[id]}})});
     cell.aboutToReuse({item:{list:true,name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
     assert.equal(cell.tip(),'甲 · 2026-10-05');assert.equal(cell.progressColor(false),palette['app.color.success']);
+    assert.equal(cell.progressColor(false,true),palette['app.color.success_text']);
     cell.aboutToRecycle();
     cell.aboutToReuse({item:{list:false,name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',count:190,threshold:180}});
     assert.deepEqual(icons,[['AvatarIcon','first',40,false,true],'released',['EquipIcon','second',40,false,true]]);
     assert.equal(cell.item.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
+    assert.equal(cell.progressColor(true,true),palette['app.color.danger_text']);
     assert.equal(cell.progressColor(true),palette['app.color.danger']);palette['app.color.danger']=0xff123456;
     assert.equal(cell.progressColor(false),0xff123456);assert.match(source,/\.bindTips\(this\.tip\(\)/);
   });

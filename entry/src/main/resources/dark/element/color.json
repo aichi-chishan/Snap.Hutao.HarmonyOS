@@ -231,6 +231,30 @@
     {
       "name": "field_stroke",
       "value": "#38FFFFFF"
+    },
+    {
+      "name": "success_text",
+      "value": "#A4EDBE"
+    },
+    {
+      "name": "danger_text",
+      "value": "#FFBCC1"
+    },
+    {
+      "name": "notice_text",
+      "value": "#FFDEAD"
+    },
+    {
+      "name": "five_star_text",
+      "value": "#FFE5AC"
+    },
+    {
+      "name": "four_star_text",
+      "value": "#E2D4FF"
+    },
+    {
+      "name": "three_star_text",
+      "value": "#C2E2FF"
     }
   ]
 }

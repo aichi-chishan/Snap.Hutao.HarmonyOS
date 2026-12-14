@@ -39,7 +39,7 @@ struct CharacterArchiveRowView {
       .onClick((): void => { this.onChoose(this.archive.id); })
       Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.mode, this.level))
-        .fontColor($r('app.color.danger')).height(44).onClick((): void => { this.onRemove(this.archive.id); })
+        .fontColor($r('app.color.danger_text')).height(44).onClick((): void => { this.onRemove(this.archive.id); })
     }.width('100%').padding({ left: 4, right: 10 }).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.mode, this.level))
   }

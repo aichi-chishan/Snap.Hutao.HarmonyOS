@@ -368,7 +368,7 @@ export struct HardChallengePage {
       if (challenge.monster.tags.length > 0) {
         Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(4), cross: LengthMetrics.vp(4) } }) {
           ForEach(challenge.monster.tags, (tag: HardChallengeMonsterTag) => {
-            Text(WikiMetaService.cleanText(tag.desc)).fontSize(10).fontColor($r('app.color.notice_on'))
+            Text(WikiMetaService.cleanText(tag.desc)).fontSize(10).fontColor($r('app.color.notice_text'))
               .padding({ left: 5, right: 5, top: 2, bottom: 2 })
               .border({ width: 1, radius: 5, color: $r('app.color.divider') })
           }, (tag: HardChallengeMonsterTag): string => `${tag.type}_${tag.desc}`)

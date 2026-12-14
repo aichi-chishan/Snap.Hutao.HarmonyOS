@@ -210,7 +210,7 @@ export struct CalendarPage {
           .backgroundColor(entry.type === ActCalendarType.CARD_POOL ? $r('app.color.app_primary') : $r('app.color.notice_on'))
         Text(ActivityLabels.status(entry, this.now))
           .fontSize(10)
-          .fontColor(entry.isOngoing(this.now) ? $r('app.color.success') : $r('app.color.text_secondary'))
+          .fontColor(entry.isOngoing(this.now) ? $r('app.color.success_text') : $r('app.color.text_secondary'))
           .margin({ top: 4 })
       }
       .width(72)
@@ -517,7 +517,7 @@ export struct CalendarPage {
           if ((this.vm.selectedDay()?.birthdays.length ?? 0) > 0) {
             Text(`${this.vm.selectedDay()?.birthdays.length ?? 0} 位角色生日`)
               .fontSize(11)
-              .fontColor($r('app.color.notice_on'))
+              .fontColor($r('app.color.notice_text'))
           }
         }
         .width('100%')

@@ -799,7 +799,7 @@ export struct CharacterPage {
         Text('+' + relic.level + ' · ' + '★'.repeat(Math.max(0, Math.min(5, relic.rarity))))
           .fontSize(12).fontColor($r('app.color.text_secondary'))
         Text(this.relicScoreOf(relic).toFixed(1) + ' 分').fontSize(16).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.five_star'))
+          .fontColor($r('app.color.five_star_text'))
       }.width('100%')
       Divider().color($r('app.color.card_stroke'))
       Row({ space: 8 }) {
@@ -813,7 +813,7 @@ export struct CharacterPage {
             Text(CharacterPage.relicPropLabel(property.propertyType)).fontSize(12).fontColor($r('app.color.text_secondary'))
               .layoutWeight(1).maxLines(2)
             Text(property.value).fontSize(13).fontColor($r('app.color.text_primary'))
-            Text(String(property.times + 1)).fontSize(11).fontColor($r('app.color.four_star'))
+            Text(String(property.times + 1)).fontSize(11).fontColor($r('app.color.four_star_text'))
               .width(18).height(18).textAlign(TextAlign.Center).borderRadius(9)
               .border({ width: 1, color: $r('app.color.four_star') })
               .accessibilityText('包含初始词条，共 ' + (property.times + 1) + ' 次')

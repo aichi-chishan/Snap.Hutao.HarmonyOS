@@ -248,7 +248,7 @@ export struct AnnouncementPage {
         Text($r('app.string.announcement_official')).fontSize(12).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ left: 16, right: 16, bottom: 8 })
         if (this.vm.message.length > 0 && this.vm.filtered.length > 0) {
-          Text($r('app.string.announcement_retained')).fontSize(12).fontColor($r('app.color.danger')).padding(12)
+          Text($r('app.string.announcement_retained')).fontSize(12).fontColor($r('app.color.danger_text')).padding(12)
         }
         this.categoryTabs()
         if (this.vm.loading && this.vm.filtered.length === 0) {

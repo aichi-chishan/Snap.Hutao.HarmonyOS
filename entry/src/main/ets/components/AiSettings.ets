@@ -118,7 +118,7 @@ export struct AiSettings {
               .height(44).margin({ right: 8, bottom: 4 })
               .onClick(() => { this.vm.copyProvider(); })
             Button($r('app.string.ui_settings_page_label_delete_profile'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
               .height(44).margin({ right: 8, bottom: 4 })
               .onClick(() => { this.vm.deleteProvider(); })
           }
@@ -158,11 +158,11 @@ export struct AiSettings {
                 .height(44).margin({ right: 8, bottom: 4 })
                 .onClick(() => { this.vm.test(); })
               Button($r('app.string.ui_settings_page_label_delete_model'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
                 .height(44).margin({ right: 8, bottom: 4 })
                 .onClick(() => { this.vm.deleteModels(false); })
               Button($r('app.string.ui_settings_page_label_clear_models'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
                 .height(44).margin({ right: 8, bottom: 4 })
                 .onClick(() => { this.vm.deleteModels(true); })
             }

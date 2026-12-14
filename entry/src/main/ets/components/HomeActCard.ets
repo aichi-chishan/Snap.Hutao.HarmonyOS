@@ -142,7 +142,7 @@ export struct HomeActCard {
         Row({ space: 4 }) {
           Text(this.statusText())
             .fontSize(12).fontWeight(FontWeight.Medium).layoutWeight(1)
-            .fontColor(this.entry.isOngoing(this.nowMs) ? $r('app.color.success') : $r('app.color.notice_on'))
+            .fontColor(this.entry.isOngoing(this.nowMs) ? $r('app.color.success_text') : $r('app.color.notice_text'))
           if (this.entry.endTime > 0 && this.entry.outbreakEnd <= this.nowMs) {
             Text($r('app.string.event_last_day', GameCalendarRules.formatDate(this.entry.endTime, this.offsetHours, false)))
               .fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -160,7 +160,7 @@ export struct HomeActCard {
 
         if (this.entry.progressLine().length > 0) {
           Text(this.entry.progressLine())
-            .fontSize(11).fontColor($r('app.color.notice_on'))
+            .fontSize(11).fontColor($r('app.color.notice_text'))
             .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       }.width('100%').focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.onTap())

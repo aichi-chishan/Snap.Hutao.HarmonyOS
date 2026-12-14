@@ -432,7 +432,7 @@ export struct UserPage {
             this.accountListCard()
 
             Button($r('app.string.ui_setting_hutao_passport_logout_action'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
               .width('100%')
               .height(44)
               .enabled(!this.actionPending)

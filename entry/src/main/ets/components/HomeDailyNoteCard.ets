@@ -214,13 +214,13 @@ export struct HomeDailyNoteCard {
         if (this.cardWidth >= 320) {
           Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.refreshTimeText()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
+          Text(this.refreshTimeText()).fontSize(11).fontColor(this.stale() ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
         } else {
           Column({ space: 1 }) {
             Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.refreshTimeText()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
+            Text(this.refreshTimeText()).fontSize(11).fontColor(this.stale() ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         }

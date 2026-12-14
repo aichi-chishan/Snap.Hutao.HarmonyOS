@@ -234,7 +234,7 @@ export struct SpiralAbyssPage {
         Text(`第 ${floor.index} 层`).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Blank()
         if (floor.hasRecord) {
-          Text(`★ ${floor.star}`).fontSize(13).fontColor($r('app.color.notice_on'))
+          Text(`★ ${floor.star}`).fontSize(13).fontColor($r('app.color.notice_text'))
         }
       }.width('100%')
 
@@ -259,7 +259,7 @@ export struct SpiralAbyssPage {
             Text(`第 ${level.index} 间`).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             Blank()
             if (level.hasRecord) {
-              Text(`★ ${level.star}`).fontSize(13).fontColor($r('app.color.notice_on'))
+              Text(`★ ${level.star}`).fontSize(13).fontColor($r('app.color.notice_text'))
             }
           }.width('100%')
           if (this.isWide) {

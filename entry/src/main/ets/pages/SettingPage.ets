@@ -1522,7 +1522,7 @@ export struct SettingPage {
               .layoutWeight(1)
               Text($r('app.string.ui_account_insights_delete'))
                 .fontSize(12)
-                .fontColor($r('app.color.danger'))
+                .fontColor($r('app.color.danger_text'))
                 .padding({ left: 12, right: 12, top: 6, bottom: 6 })
                 .borderRadius(10)
                 .attributeModifier(new InsetSurfaceModifier())
@@ -1540,7 +1540,7 @@ export struct SettingPage {
         Column({ space: 2 }) {
           Text($r('app.string.ui_settings_delete_wish'))
             .fontSize(15)
-            .fontColor($r('app.color.danger'))
+            .fontColor($r('app.color.danger_text'))
           Text($r('app.string.ui_settings_delete_wish_confirm'))
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
@@ -1549,7 +1549,7 @@ export struct SettingPage {
         .layoutWeight(1)
         Text($r('app.string.ui_action_clear'))
           .fontSize(12)
-          .fontColor($r('app.color.danger'))
+          .fontColor($r('app.color.danger_text'))
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
           .borderRadius(10)
           .border({ width: 1, color: $r('app.color.danger') })
@@ -1603,7 +1603,7 @@ export struct SettingPage {
           }
           if (this.iconCleanupSummary.errors > 0) {
             Text($r('app.string.media_unchecked', this.iconCleanupSummary.errors))
-              .fontSize(12).fontColor($r('app.color.danger'))
+              .fontSize(12).fontColor($r('app.color.danger_text'))
           }
         }
         Button({ type: ButtonType.Normal }) {
@@ -1692,7 +1692,7 @@ export struct SettingPage {
         Row() {
           Text($r('app.string.ui_setting_hutao_passport_logout_action'))
             .fontSize(15)
-            .fontColor($r('app.color.danger'))
+            .fontColor($r('app.color.danger_text'))
           Blank()
         }
         .width('100%')
@@ -1899,7 +1899,7 @@ export struct SettingPage {
         Column({ space: 2 }) {
           Text($r('app.string.ui_settings_restore_backup'))
             .fontSize(15)
-            .fontColor($r('app.color.danger'))
+            .fontColor($r('app.color.danger_text'))
           Text($r('app.string.ui_settings_restore_scope'))
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
@@ -1908,7 +1908,7 @@ export struct SettingPage {
         .layoutWeight(1)
         Text($r('app.string.ui_action_restore'))
           .fontSize(12)
-          .fontColor($r('app.color.danger'))
+          .fontColor($r('app.color.danger_text'))
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
           .borderRadius(10)
           .border({ width: 1, color: $r('app.color.danger') })

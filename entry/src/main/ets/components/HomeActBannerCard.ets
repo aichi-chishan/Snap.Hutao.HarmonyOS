@@ -83,7 +83,7 @@ export struct HomeActBannerCard {
               Text(ActivityLabels.status(this.entry, this.nowMs))
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(this.isOngoing() ? $r('app.color.success') : $r('app.color.notice_on'))
+                .fontColor(this.isOngoing() ? $r('app.color.success_text') : $r('app.color.notice_text'))
             }
           }
           .width('100%')

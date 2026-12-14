@@ -137,7 +137,7 @@ struct SignInPage {
         Text(this.vm.info?.signedToday ? '已签' : '未签')
           .fontSize(34)
           .fontWeight(FontWeight.Bold)
-          .fontColor(this.vm.info?.signedToday ? $r('app.color.success') : $r('app.color.notice_on'))
+          .fontColor(this.vm.info?.signedToday ? $r('app.color.success_text') : $r('app.color.notice_text'))
         Text('今日状态')
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
@@ -280,7 +280,7 @@ struct SignInPage {
                 } else {
                   Text(this.vm.message)
                     .fontSize(13)
-                    .fontColor($r('app.color.danger'))
+                    .fontColor($r('app.color.danger_text'))
                   Button($r('app.string.common_retry'), { type: ButtonType.Normal })
                     .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
                     .fontSize(13)

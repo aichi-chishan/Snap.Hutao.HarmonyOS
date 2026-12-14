@@ -186,7 +186,7 @@ export struct WindowsImportPanel {
               .accessibilityText($r('app.string.win_bag_uid')).type(InputType.Number).width('100%')
               .onChange((uid: string): void => { this.vm.backpackUid = uid.trim(); })
             if (this.vm.backpackUid.length > 0 && !this.vm.canConfirm()) {
-              Text($r('app.string.win_bag_uid')).fontSize(13).fontColor($r('app.color.danger'))
+              Text($r('app.string.win_bag_uid')).fontSize(13).fontColor($r('app.color.danger_text'))
             }
           } else {
             Text($r('app.string.win_completed', this.vm.completed)).fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -218,7 +218,7 @@ export struct WindowsImportPanel {
       if (this.vm.issue !== WindowsImportIssue.None) {
         ListItem() {
           Text(this.issue()).fontSize(14)
-            .fontColor(this.vm.issue === WindowsImportIssue.Empty ? $r('app.color.text_secondary') : $r('app.color.danger'))
+            .fontColor(this.vm.issue === WindowsImportIssue.Empty ? $r('app.color.text_secondary') : $r('app.color.danger_text'))
         }
       }
       if (this.vm.busy || this.vm.saving) {
@@ -241,7 +241,7 @@ export struct WindowsImportPanel {
             Column({ space: 4 }) {
               Text(this.vm.result.kind === WindowsArchiveKind.Scores ? $r('app.string.win_scores') : this.vm.result.title)
                 .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-              Text($r('app.string.win_inserted', this.vm.result.inserted)).fontSize(14).fontColor($r('app.color.success'))
+              Text($r('app.string.win_inserted', this.vm.result.inserted)).fontSize(14).fontColor($r('app.color.success_text'))
               if (this.vm.result.skipped > 0) {
                 Text(this.vm.result.kind === WindowsArchiveKind.Scores ? $r('app.string.win_score_ignored', this.vm.result.skipped) :
                   $r('app.string.win_skipped', this.vm.result.skipped)).fontSize(13).fontColor($r('app.color.text_secondary'))

@@ -147,7 +147,7 @@ export struct HomeSignInCard {
           Text('✓')
             .fontSize(12)
             .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.success'))
+            .fontColor($r('app.color.success_text'))
         }
         Stack({ alignContent: Alignment.BottomEnd }) {
           Text(`×${reward.count}`)

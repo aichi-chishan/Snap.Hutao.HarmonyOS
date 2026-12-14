@@ -106,7 +106,7 @@ export struct ReliquaryScoreEditor {
           .onClick(() => this.addProfile())
         if (this.selectedIndex >= BackpackScoreProfile.CUSTOM_PRESET) {
           Button('删除配置', { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
             .height(44)
             .onClick(() => this.stageDelete())
         }
@@ -124,7 +124,7 @@ export struct ReliquaryScoreEditor {
       this.weightRow(6)
       Text('固定生命值、攻击力和防御力不计分。').fontSize(12).fontColor($r('app.color.text_secondary'))
       if (this.warning.length > 0) {
-        Text(this.warning).fontSize(12).fontColor($r('app.color.danger'))
+        Text(this.warning).fontSize(12).fontColor($r('app.color.danger_text'))
       }
       Row({ space: 8 }) {
         Button($r('app.string.common_cancel'), { type: ButtonType.Normal })

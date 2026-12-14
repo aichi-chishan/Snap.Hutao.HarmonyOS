@@ -437,10 +437,10 @@ export struct DailyNotePage {
     Row({ space: 6 }) {
       Text('⚠')
         .fontSize(12)
-        .fontColor($r('app.color.danger'))
+        .fontColor($r('app.color.danger_text'))
       Text(this.lastNoteError)
         .fontSize(11)
-        .fontColor($r('app.color.danger'))
+        .fontColor($r('app.color.danger_text'))
         .layoutWeight(1)
         .maxLines(2)
       Text($r('app.string.ui_daily_note_refresh'))
@@ -470,7 +470,7 @@ export struct DailyNotePage {
         .color($r('app.color.app_primary'))
       Text(this.vm.message.length > 0 ? this.vm.message : $r('app.string.note_loading'))
         .fontSize(13)
-        .fontColor(this.vm.message.length > 0 ? $r('app.color.danger') : $r('app.color.text_secondary'))
+        .fontColor(this.vm.message.length > 0 ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)
     }
     .width('100%')
@@ -630,7 +630,7 @@ export struct DailyNotePage {
         }
         Text(DailyNoteLabels.expedition(item.source, item.captured, this.displayNow))
           .fontSize(14)
-          .fontColor(item.source.isFinished() ? $r('app.color.success') : $r('app.color.text_primary'))
+          .fontColor(item.source.isFinished() ? $r('app.color.success_text') : $r('app.color.text_primary'))
           .maxLines(2).layoutWeight(1).minFontSize(11).maxFontSize(14)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -774,8 +774,7 @@ export struct DailyNotePage {
 
       Text(this.refreshTimeText(entry))
         .fontSize(12)
-        .opacity(0.7)
-        .fontColor(this.refreshTimeStale(entry) ? $r('app.color.danger') : $r('app.color.text_primary'))
+        .fontColor(this.refreshTimeStale(entry) ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
     }
     .width('100%')
     .padding(DailyNotePage.CARD_PADDING)
@@ -946,7 +945,7 @@ export struct DailyNotePage {
           } else {
             Text('已授权')
               .fontSize(12)
-              .fontColor($r('app.color.success'))
+              .fontColor($r('app.color.success_text'))
           }
         }
         .width('100%')
@@ -1045,7 +1044,7 @@ export struct DailyNotePage {
         Text('按上次便笺估算树脂、宝钱、派遣和参量质变仪的到期时间。退出应用后由系统提醒；游戏内消耗后需刷新校正。')
           .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
         if (this.reminderError.length > 0) {
-          Text(this.reminderError).fontSize(12).fontColor($r('app.color.notice_on')).width('100%')
+          Text(this.reminderError).fontSize(12).fontColor($r('app.color.notice_text')).width('100%')
         }
 
         Text($r('app.string.note_webhook_url'))

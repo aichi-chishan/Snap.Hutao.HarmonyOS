@@ -36,7 +36,7 @@ export struct LoginStatusBar {
           } else {
             Text(this.currentUserName.length > 0 ? this.currentUserName.substring(0, 1) : '?')
               .fontSize(18)
-              .fontColor($r('sys.color.font_on_primary'))
+              .fontColor($r('app.color.on_accent'))
               .width(40)
               .height(40)
               .textAlign(TextAlign.Center)
@@ -91,7 +91,7 @@ export struct LoginStatusBar {
             .borderRadius(12)
             .constraintSize({ maxWidth: '40%' })
             .backgroundColor($r('app.color.app_primary'))
-            .fontColor($r('sys.color.font_on_primary'))
+            .fontColor($r('app.color.on_accent'))
         }
       }
       .width('100%')

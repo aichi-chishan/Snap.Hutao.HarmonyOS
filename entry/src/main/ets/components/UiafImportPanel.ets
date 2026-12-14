@@ -60,7 +60,7 @@ export struct UiafImportPanel {
     Row({ space: 8 }) {
       Text(label).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
       Text(this.value(slot).toString()).fontSize(15).fontWeight(FontWeight.Medium)
-        .fontColor(slot >= 2 && this.value(slot) > 0 ? $r('app.color.danger') : $r('app.color.text_primary'))
+        .fontColor(slot >= 2 && this.value(slot) > 0 ? $r('app.color.danger_text') : $r('app.color.text_primary'))
     }.layoutWeight(1)
   }
 
@@ -113,7 +113,7 @@ export struct UiafImportPanel {
             this.modeButton(UiafImportStrategy.Overwrite)
           }.width('100%')
           Text(this.explanation()).fontSize(13).width('100%')
-            .fontColor(this.strategy === UiafImportStrategy.Overwrite ? $r('app.color.danger') : $r('app.color.text_secondary'))
+            .fontColor(this.strategy === UiafImportStrategy.Overwrite ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
           this.summary()
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 4, bottom: 6 })
       }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)

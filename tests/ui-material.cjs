@@ -259,6 +259,10 @@ test('all glass tiers distinguish buttons from surfaces, keep muted text readabl
       const backdrop = theme === 'dark' ? [165, 165, 165] : [100, 100, 100];
       const card = tint(colors[name], backdrop);
       for (const [ink, bg] of [['text_primary', card], ['text_secondary', card],
+        ['danger_text',card],['success_text',card],['notice_text',card],
+        ['five_star_text',tint('#33'+colors.five_star.slice(-6),card)],
+        ['four_star_text',tint('#33'+colors.four_star.slice(-6),card)],
+        ['three_star_text',tint('#33'+colors.three_star.slice(-6),card)],
         ['text_primary', tint(colors.control_glass, card)], ['on_accent', rgb(colors.app_primary)]]) {
         const a = luminance(bg), b = luminance(rgb(colors[ink]));
         const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);

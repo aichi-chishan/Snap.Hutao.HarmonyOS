@@ -82,6 +82,10 @@ export struct HomeGachaCard {
     return slot.isFive ? $r('app.color.five_star') : $r('app.color.four_star');
   }
 
+  private pityText(slot: PityBarSlot): Resource {
+    return slot.isFive ? $r('app.color.five_star_text') : $r('app.color.four_star_text');
+  }
+
   @Builder
   pityBar(slot: PityBarSlot) {
     // 渲染期经私有方法现算抽数/阈值/色值：summary 按引用传入，数据变化随父级重建刷新
@@ -93,10 +97,10 @@ export struct HomeGachaCard {
         .color(this.pityTint(slot)).backgroundColor(Color.Transparent).opacity(0.23)
       Row({ space: 2 }) {
         Text(slot.isFive ? $r('app.string.ui_home_pity_five') : $r('app.string.ui_home_pity_four'))
-          .fontSize(11).fontColor(this.pityTint(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .fontSize(11).fontColor(this.pityText(slot)).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
         Text(`${this.pityCount(slot)}`).fontSize(12).fontWeight(FontWeight.Medium)
-          .fontColor(this.pityTint(slot)).maxLines(1)
+          .fontColor(this.pityText(slot)).maxLines(1)
       }.width('100%').padding({ left: 5, right: 5 })
     }.width('100%').height(32).border({ width: 1, color: $r('app.color.card_stroke'), radius: 4 })
     .clip(true).accessibilityGroup(true)

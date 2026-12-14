@@ -252,7 +252,7 @@ export struct RevisionHistoryPanel {
   @Builder
   actions() {
     if (this.vm.message !== RevisionMessage.None) {
-      Text(this.statusLabel(this.vm.message)).fontSize(13).fontColor($r('app.color.danger'))
+      Text(this.statusLabel(this.vm.message)).fontSize(13).fontColor($r('app.color.danger_text'))
     }
     if (this.vm.busy) {
       Row({ space: 8 }) {

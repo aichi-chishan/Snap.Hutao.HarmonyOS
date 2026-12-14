@@ -577,7 +577,7 @@ export struct BackpackPage {
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openScore())
           Button($r('app.string.bag_delete'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
             .height(44).margin({ bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteArchive())
         }.enabled(this.available())
       }
@@ -676,7 +676,7 @@ export struct BackpackPage {
           .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('filters'))
       }.width('100%')
       if (this.vm.scoreSettings.warning.length > 0) {
-        Text(this.vm.scoreSettings.warning).fontSize(12).fontColor($r('app.color.danger')).width('100%')
+        Text(this.vm.scoreSettings.warning).fontSize(12).fontColor($r('app.color.danger_text')).width('100%')
       }
       Row() {
         Text($r('app.string.bag_count', this.vm.items.length, this.vm.categoryCounts[this.categoryIndex] ?? 0))
@@ -869,7 +869,7 @@ export struct BackpackPage {
             .onSelect((index: number) => this.categorize(index))
         }
         Button('移除此项记录', { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
           .height(44).enabled(this.available()).onClick(() => this.removeItem())
         Text('原始 UIIF 条目').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text(this.selected.rawJson.substring(0, 4000)).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
@@ -981,7 +981,7 @@ export struct BackpackPage {
       Column() {
         this.header()
         if (this.vm.message.length > 0) {
-          Text(this.vm.message).fontColor($r('app.color.danger')).padding(12)
+          Text(this.vm.message).fontColor($r('app.color.danger_text')).padding(12)
           Button($r('app.string.common_retry'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).enabled(this.available()).onClick(() => this.reload())
