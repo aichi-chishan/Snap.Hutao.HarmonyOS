@@ -13,6 +13,7 @@ function note(resin = 50) {
     currentExpeditionNum: 0, maxExpeditionNum: 5, expeditions: [],
     resinDiscountUsedNum: () => 1, resinReached: threshold => resin >= threshold,
     homeCoinReached: threshold => 100 >= threshold, dailyTask: { isAllFinished: () => false },
+    homeCoinRecoveryTargetText: () => '将于 11.16 19:00 达到存储上限',
     formattedHomeCoin: () => '100/2400',
     formattedTask: () => '1/4', formattedResinDiscount: () => '1/3',
     resinRecoveryTargetText: () => '将于 11.16 18:00 全部恢复',
@@ -71,6 +72,7 @@ function harness() {
   // Other Home domains are irrelevant to these note ownership/presentation tests.
   for (const method of ['loadGacha', 'loadSignIn', 'loadActs', 'loadAnnouncements', 'loadChallenges']) home[method] = async () => {};
   mocks.DateUtil = load('common/DateUtil');
+  mocks.AnnouncementClock = load('viewmodel/AnnouncementClock');
   const { DailyNote } = load('model/DailyNote');
   const { HomeDailyNoteCard } = load('components/HomeDailyNoteCard', true);
   return { state, home, HomeNoteEntry, DailyNote, Card: HomeDailyNoteCard, card: new HomeDailyNoteCard() };

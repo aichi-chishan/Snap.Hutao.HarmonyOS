@@ -1145,6 +1145,7 @@ class DashCardSpec {
                 })
               } else if (key === 'dailynote') {
                 HomeDailyNoteCard({
+                  active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   fillHeight: this.isWide,
                   entries: this.homeVm.noteEntries,
                   loaded: this.homeVm.noteLoaded,
@@ -1791,7 +1792,8 @@ class DashCardSpec {
   @Builder
   noteTab() {
     Column() {
-      DailyNotePage({ active: this.isWide ? this.currentIndex === 3 : this.phoneTab === 2, onOpenLaunch: (uid: string): void => {
+      DailyNotePage({ active: this.isWide ? this.currentIndex === 3 : this.phoneTab === 2,
+        pageVisible: this.homeRouteVisible, onOpenLaunch: (uid: string): void => {
         if (this.isWide) { this.switchTo(14, uid); return; }
         const params: NoteLaunchParams = new NoteLaunchParams(uid);
         this.getUIContext().getRouter().pushUrl({ url: 'pages/LaunchGamePage', params: params })

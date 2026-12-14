@@ -1,4 +1,5 @@
 import { DailyNote, Expedition } from '../model/DailyNote';
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { HomeNoteEntry } from '../viewmodel/HomeViewModel';
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { DateUtil } from '../common/DateUtil';
@@ -11,7 +12,9 @@ export struct HomeDailyNoteCard {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
   @Prop @Watch('onEntriesChanged') entries: HomeNoteEntry[] = [];
-  @Prop loaded: boolean = false;
+  @StorageProp('appForeground') @Watch('syncNoteClock') foreground: boolean = true;
+  @Prop @Watch('syncNoteClock') active: boolean = true;
+  @Prop @Watch('syncNoteClock') loaded: boolean = false;
   @Prop refreshing: boolean = false;
   @Prop fillHeight: boolean = false;
   onTap: () => void = () => {};
@@ -19,19 +22,46 @@ export struct HomeDailyNoteCard {
 
   @State pageIndex: number = 0;
   @State cardWidth: number = 0;
+  @State displayNow: number = Date.now();
   private displayedKey: string = '';
+  private attached: boolean = false;
+  private inViewport: boolean = false;
+  private readonly displayClock: AnnouncementClock = new AnnouncementClock((): void => this.syncNoteClock());
 
   private static readonly LABELS: string[] = ['树脂', '洞天宝钱', '每日委托', '周本折扣', '参变仪'];
   private static readonly ICONS: string[] = ['UI_ItemIcon_106', 'UI_ItemIcon_204',
     'UI_MarkQuest_Events_Proce', 'UI_MarkTower', 'UI_ItemIcon_220021'];
 
   aboutToAppear(): void {
+    this.attached = true;
     this.onEntriesChanged();
+  }
+
+  aboutToDisappear(): void {
+    this.attached = false;
+    this.inViewport = false;
+    this.displayClock.cancel();
+  }
+
+  private updateViewport(visible: boolean): void {
+    this.inViewport = visible;
+    this.syncNoteClock();
+  }
+
+  syncNoteClock(): void {
+    if (!this.attached || !this.inViewport || !this.foreground || !this.active || !this.loaded) {
+      this.displayClock.cancel();
+      return;
+    }
+    const now: number = Date.now();
+    this.displayNow = now;
+    this.displayClock.schedule(this.currentEntry()?.note?.nextDisplayChange(now, false) ?? 0);
   }
 
   onEntriesChanged(): void {
     if (this.entries.length === 0) {
       this.pageIndex = 0;
+      this.displayClock.cancel();
       return;
     }
     const displayedKey: string = this.displayedKey;
@@ -45,13 +75,14 @@ export struct HomeDailyNoteCard {
     if (entry === undefined) { return; }
     this.pageIndex = index;
     this.displayedKey = HomeDailyNoteCard.ownerKey(entry);
+    this.syncNoteClock();
   }
 
   private static ownerKey(entry: HomeNoteEntry): string {
     return `${entry.userId}:${entry.uid}`;
   }
 
-  private static value(entry: HomeNoteEntry, slot: number): string {
+  private static value(entry: HomeNoteEntry, slot: number, now: number = Date.now()): string {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return ''; }
     switch (slot) {
@@ -59,7 +90,7 @@ export struct HomeDailyNoteCard {
       case 1: return note.formattedHomeCoin();
       case 2: return note.formattedTask();
       case 3: return note.formattedResinDiscount();
-      default: return note.transformerMainText();
+      default: return note.transformerMainText(now);
     }
   }
 
@@ -84,7 +115,8 @@ export struct HomeDailyNoteCard {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return HomeDailyNoteCard.ownerKey(entry); }
     const blocks: string[] = HomeDailyNoteCard.LABELS.map((_label: string, slot: number): string =>
-      `${HomeDailyNoteCard.value(entry, slot)}:${HomeDailyNoteCard.hasDot(entry, slot)}`);
+      `${HomeDailyNoteCard.value(entry, slot, note.refreshTime)}:${HomeDailyNoteCard.hasDot(entry, slot)}:` +
+      HomeDailyNoteCard.blockDescription(entry, slot, note.refreshTime));
     return `${HomeDailyNoteCard.ownerKey(entry)}_${note.refreshTime}_${blocks.join('|')}_${HomeDailyNoteCard.expeditionSummary(note)}`;
   }
 
@@ -101,9 +133,18 @@ export struct HomeDailyNoteCard {
     return refreshTime > 0 ? `刷新于 ${DateUtil.formatTimestamp(refreshTime).substring(5).replace('-', '.')}` : '尚未刷新';
   }
 
-  private static blockDescription(entry: HomeNoteEntry, slot: number): string {
-    if (slot === 0) { return entry.note?.resinRecoveryTargetText() ?? ''; }
-    if (slot === 4) { return entry.note?.transformerSubText() ?? ''; }
+  private stale(): boolean {
+    return DateUtil.isNoteStale(this.currentEntry()?.note?.refreshTime ?? 0, this.displayNow);
+  }
+
+  private displayedRefreshTime(): string {
+    return this.stale() ? `已过期 · ${this.refreshTimeText()}` : this.refreshTimeText();
+  }
+
+  private static blockDescription(entry: HomeNoteEntry, slot: number, now: number): string {
+    if (slot === 0) { return entry.note?.resinRecoveryTargetText(now) ?? ''; }
+    if (slot === 1) { return entry.note?.homeCoinRecoveryTargetText(now) ?? ''; }
+    if (slot === 4) { return entry.note?.transformerSubText(now) ?? ''; }
     return '';
   }
 
@@ -113,7 +154,7 @@ export struct HomeDailyNoteCard {
       Column({ space: slot === 0 ? 5 : 2 }) {
         MetaIcon({ category: slot === 2 || slot === 3 ? 'Mark' : 'ItemIcon',
           name: HomeDailyNoteCard.ICONS[slot], iconSize: slot === 0 ? 64 : 24, remoteFallback: true })
-        Text(HomeDailyNoteCard.value(entry, slot))
+        Text(HomeDailyNoteCard.value(entry, slot, this.displayNow))
           .fontSize(slot === 0 ? 15 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .minFontSize(10).maxFontSize(slot === 0 ? 15 : 12)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
@@ -128,8 +169,8 @@ export struct HomeDailyNoteCard {
     .backgroundColor($r('app.color.card_inner_tint'))
     .border({ width: 1, radius: 6, color: $r('app.color.card_stroke') })
     .accessibilityGroup(true)
-    .accessibilityText(`${HomeDailyNoteCard.LABELS[slot]} ${HomeDailyNoteCard.value(entry, slot)}`)
-    .accessibilityDescription(HomeDailyNoteCard.blockDescription(entry, slot))
+    .accessibilityText(`${HomeDailyNoteCard.LABELS[slot]} ${HomeDailyNoteCard.value(entry, slot, this.displayNow)}`)
+    .accessibilityDescription(HomeDailyNoteCard.blockDescription(entry, slot, this.displayNow))
   }
 
   @Builder
@@ -167,13 +208,13 @@ export struct HomeDailyNoteCard {
         if (this.cardWidth >= 320) {
           Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.refreshTimeText()).fontSize(10).fontColor($r('app.color.text_secondary'))
+          Text(this.displayedRefreshTime()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
         } else {
           Column({ space: 1 }) {
             Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.refreshTimeText()).fontSize(10).fontColor($r('app.color.text_secondary'))
+            Text(this.displayedRefreshTime()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         }
@@ -228,6 +269,10 @@ export struct HomeDailyNoteCard {
       }
     }.width('100%').height(this.fillHeight ? '100%' : undefined).padding(12).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-      .onAreaChange((_old: Area, area: Area): void => { this.cardWidth = Number(area.width); })
+      .onVisibleAreaChange([0], (visible: boolean): void => this.updateViewport(visible))
+      .onAreaChange((_old: Area, area: Area): void => {
+        const width: number = Number(area.width);
+        if (Number.isFinite(width) && width > 0) { this.cardWidth = width; }
+      })
   }
 }

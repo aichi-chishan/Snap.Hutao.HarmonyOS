@@ -6,6 +6,7 @@
  */
 import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { DailyNoteViewModel, NoteCardEntry } from '../viewmodel/DailyNoteViewModel';
 import { DailyNote, Expedition } from '../model/DailyNote';
 import { NotificationHelper } from '../data/local/NotificationHelper';
@@ -39,19 +40,27 @@ class ExpRowData {
   avatar: string = '';
   /** 本地无图标时的远端回退 URL（接口 avatar_side_icon；哈希命名时用） */
   avatarUrl: string = '';
-  text: string = '';
-  done: boolean = false;
-  passed: number = 0;
-  total: number = 1;
+  source: Expedition;
+  captured: number;
+
+  constructor(expedition: Expedition, refreshMs: number) {
+    this.source = expedition;
+    this.captured = refreshMs;
+    this.avatar = expedition.iconName();
+    this.avatarUrl = expedition.iconUrl();
+  }
 }
 
 @Component
 export struct DailyNotePage {
-  @Prop active: boolean = true;
+  @Prop @Watch('onVisibilityChanged') active: boolean = true;
+  @Prop @Watch('onVisibilityChanged') pageVisible: boolean = true;
+  @StorageProp('appForeground') @Watch('onVisibilityChanged') foreground: boolean = true;
+  @State displayNow: number = Date.now();
   onOpenLaunch: (uid: string) => void = () => {};
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
-  @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
+  @StorageLink('isLoggedIn') @Watch('onVisibilityChanged') isLoggedIn: boolean = false;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @State vm: DailyNoteViewModel = new DailyNoteViewModel();
@@ -91,6 +100,10 @@ export struct DailyNotePage {
   private static readonly ROW_RADIUS: number = 4;
   /** 参变仪进度条上限：7 天秒数（对齐 Windows Maximum=604800） */
   private static readonly TRANSFORMER_MAX: number = 604800;
+  private firstCard: number = 0;
+  private lastCard: number = -1;
+  private initialRefreshPending: boolean = false;
+  private readonly displayClock: AnnouncementClock = new AnnouncementClock((): void => this.syncNoteClock());
   private ownerTimer: number = -1;
   private attached: boolean = false;
   private viewer: number = 0;
@@ -98,9 +111,43 @@ export struct DailyNotePage {
 
   private ownsViewer(viewer: number): boolean { return this.attached && this.viewer === viewer; }
 
+  private canDisplayNotes(): boolean {
+    return this.attached && this.active && this.pageVisible && this.foreground && this.isLoggedIn &&
+      this.currentUid.length > 0;
+  }
+
+  private syncNoteClock(): void {
+    if (!this.canDisplayNotes() || this.vm.cards.length === 0) { this.displayClock.cancel(); return; }
+    const now: number = Date.now();
+    this.displayNow = now;
+    const end: number = Math.min(this.vm.cards.length - 1, Math.max(this.lastCard, 0));
+    let next: number = 0;
+    for (let index: number = Math.min(this.firstCard, end); index <= end; index++) {
+      const at: number = this.vm.cards[index].note?.nextDisplayChange(now, true) ?? 0;
+      if (at > now && (next === 0 || at < next)) { next = at; }
+    }
+    this.displayClock.schedule(next);
+  }
+
+  private onCardRange(first: number, last: number): void {
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 0 || last < first ||
+      (this.firstCard === first && this.lastCard === last)) { return; }
+    this.firstCard = first;
+    this.lastCard = last;
+    this.syncNoteClock();
+  }
+
+  onVisibilityChanged(): void {
+    this.syncNoteClock();
+    if (this.initialRefreshPending && this.canDisplayNotes()) { this.refreshMissing(this.viewer); }
+  }
+
   onOwnerChanged(): void {
     if (!this.attached) { return; }
     const viewer: number = ++this.viewer;
+    this.initialRefreshPending = false;
+    this.firstCard = 0;
+    this.lastCard = -1;
     this.showCardBackground = false;
     this.showUidSettings = false;
     this.showNoteSettings = false;
@@ -114,6 +161,8 @@ export struct DailyNotePage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.initialRefreshPending = false;
+    this.displayClock.cancel();
     this.viewer++;
     clearTimeout(this.ownerTimer);
     this.vm.onCardsChanged = undefined;
@@ -138,16 +187,31 @@ export struct DailyNotePage {
     const uid: string = this.currentUid;
     try {
       await this.vm.reloadFromCache(uid);
-      if (!this.ownsViewer(viewer) || !refreshMissing || !this.active || !this.isLoggedIn || !uid ||
-        this.currentUid !== uid || this.vm.note !== undefined || !this.vm.cards.some((entry: NoteCardEntry): boolean =>
-          entry.userId === this.ownerId && entry.uid === uid)) { return; }
-      const ok: boolean = await this.vm.refresh(uid);
-      if (!ok && this.ownsViewer(viewer)) { this.toast(this.vm.message); }
+      if (this.ownsViewer(viewer) && refreshMissing) {
+        this.initialRefreshPending = true;
+        await this.refreshMissing(viewer);
+      }
     } catch (_) {
       if (this.ownsViewer(viewer)) {
         this.vm.loaded = true;
         this.toast('无法读取便笺，请重试');
       }
+    }
+  }
+
+  /** 手机页签可能提前挂载。首次可见时只补一次当前角色的空快照，计时回调不联网。 */
+  private async refreshMissing(viewer: number): Promise<void> {
+    if (!this.ownsViewer(viewer) || !this.initialRefreshPending || !this.canDisplayNotes()) { return; }
+    this.initialRefreshPending = false;
+    const uid: string = this.currentUid;
+    if (this.vm.note !== undefined || this.vm.isRefreshing || this.vm.trackedBusy ||
+      !this.vm.cards.some((entry: NoteCardEntry): boolean => entry.userId === this.ownerId && entry.uid === uid &&
+        entry.tracked && entry.note === undefined)) { return; }
+    try {
+      const ok: boolean = await this.vm.refresh(uid);
+      if (!ok && this.ownsViewer(viewer)) { this.toast(this.vm.message); }
+    } catch (_) {
+      if (this.ownsViewer(viewer)) { this.toast('便笺刷新失败，请重试'); }
     }
   }
 
@@ -182,7 +246,10 @@ export struct DailyNotePage {
     this.attached = true;
     const viewer: number = ++this.viewer;
     this.vm.onCardsChanged = (cards: NoteCardEntry[]): void => {
-      if (this.attached) { this.cardSource.notifyDataReload(cards); }
+      if (this.attached) {
+        this.syncNoteClock();
+        this.cardSource.notifyDataReload(cards);
+      }
     };
     this.vm.syncAutoRefresh();
     this.allowNotify = NotificationHelper.isEnabled();
@@ -415,10 +482,10 @@ export struct DailyNotePage {
     rows.push(archon);
     // 2 树脂
     rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_106',
-      n.formattedResin(), n.resinRecoveryTargetText(), n.currentResin, n.maxResin));
+      n.formattedResin(), n.resinRecoveryTargetText(this.displayNow), n.currentResin, n.maxResin));
     // 3 洞天宝钱
     rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_204',
-      n.formattedHomeCoin(), n.homeCoinRecoveryTargetText(), n.currentHomeCoin, n.maxHomeCoin));
+      n.formattedHomeCoin(), n.homeCoinRecoveryTargetText(this.displayNow), n.currentHomeCoin, n.maxHomeCoin));
     // 4 每日委托
     rows.push(this.makeRow('Mark',
       n.isExtraTaskRewardReceived ? 'UI_MarkQuest_Events_Proce' : 'UI_MarkQuest_Events_Start',
@@ -427,9 +494,11 @@ export struct DailyNotePage {
     rows.push(this.makeRow('Mark', 'UI_MarkTower',
       n.formattedResinDiscount(), '本周已消耗减半次数', n.resinDiscountUsedNum(), n.resinDiscountNumLimit));
     // 6 参量质变仪
-    rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_220021',
-      n.transformerMainText(), n.transformerSubText(), n.transformerElapsedSecond(),
-      DailyNotePage.TRANSFORMER_MAX));
+    const transformer: NoteRowData = this.makeRow('ItemIcon', 'UI_ItemIcon_220021',
+      n.transformerMainText(this.displayNow), n.transformerSubText(this.displayNow),
+      n.transformerElapsedSecond(this.displayNow), DailyNotePage.TRANSFORMER_MAX);
+    transformer.showProgress = n.hasTransformerProgress();
+    rows.push(transformer);
     return rows;
   }
 
@@ -477,17 +546,6 @@ export struct DailyNotePage {
     .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
-  private makeExpRow(exp: Expedition, refreshMs: number): ExpRowData {
-    const item: ExpRowData = new ExpRowData();
-    item.avatar = exp.iconName();
-    item.avatarUrl = exp.iconUrl();
-    item.done = exp.isFinished();
-    item.text = exp.finishText(refreshMs);
-    item.total = exp.totalSecond();
-    item.passed = exp.passedSecond(refreshMs);
-    return item;
-  }
-
   /** 派遣列数（对齐 Windows UniformPanel.MeasureOverride：floor((W+gap)/(minItem+gap))） */
   private updateExpWidth(width: number): void {
     if (Number.isFinite(width) && width > 0) { this.expGridW = width; }
@@ -503,7 +561,8 @@ export struct DailyNotePage {
   @Builder
   expRow(item: ExpRowData) {
     Stack({ alignContent: Alignment.Center }) {
-      Progress({ value: item.passed, total: item.total, type: ProgressType.Linear })
+      Progress({ value: item.source.passedSecond(item.captured, this.displayNow),
+        total: item.source.totalSecond(), type: ProgressType.Linear })
         .width('100%')
         .height(40)
         .style({ strokeWidth: 40, strokeRadius: DailyNotePage.ROW_RADIUS })
@@ -523,9 +582,9 @@ export struct DailyNotePage {
           .width(32)
           .height(32)
         }
-        Text(item.text)
+        Text(item.source.finishText(item.captured, this.displayNow))
           .fontSize(14)
-          .fontColor(item.done ? $r('app.color.success') : $r('app.color.text_primary'))
+          .fontColor(item.source.isFinished() ? $r('app.color.success') : $r('app.color.text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -548,9 +607,9 @@ export struct DailyNotePage {
       Grid() {
         ForEach(entry.note.expeditions, (exp: Expedition) => {
           GridItem() {
-            this.expRow(this.makeExpRow(exp, entry.note?.refreshTime ?? 0))
+            this.expRow(new ExpRowData(exp, entry.note?.refreshTime ?? 0))
           }
-        }, (exp: Expedition, idx: number) => `exp_${idx}_${exp.status}_${exp.remainedTime}`)
+        }, (exp: Expedition, idx: number) => `exp_${idx}_${exp.avatarSideIcon}_${exp.status}_${exp.remainedTime}`)
       }
       .columnsTemplate(this.expTemplate())
       .columnsGap(DailyNotePage.EXP_GAP)
@@ -578,14 +637,14 @@ export struct DailyNotePage {
     const d: Date = new Date(entry.note.refreshTime);
     const t: string = `${DateUtil.pad2(d.getMonth() + 1)}.${DateUtil.pad2(d.getDate())} ` +
       `${DateUtil.pad2(d.getHours())}:${DateUtil.pad2(d.getMinutes())}:${DateUtil.pad2(d.getSeconds())}`;
-    return DateUtil.isNoteStale(entry.note.refreshTime)
+    return DateUtil.isNoteStale(entry.note.refreshTime, this.displayNow)
       ? `已过期 · 刷新于 ${t}`
       : `刷新于 ${t}（估算）`;
   }
 
   /** 卡底刷新时间颜色（过期醒目，其余次要文本） */
   private refreshTimeStale(entry: NoteCardEntry): boolean {
-    return entry.note !== undefined && DateUtil.isNoteStale(entry.note.refreshTime);
+    return entry.note !== undefined && DateUtil.isNoteStale(entry.note.refreshTime, this.displayNow);
   }
 
   private onCardRemove(entry: NoteCardEntry): void {
@@ -657,11 +716,11 @@ export struct DailyNotePage {
       .height(40)
       .alignItems(VerticalAlign.Center)
 
-      // 6 行 shimmer 行（键值含变化字段，刷新后整卡重建）
+      // 计时只替换变化的行，保留其余图标和卡片。
       Column({ space: 6 }) {
         ForEach(this.cardRows(entry), (row: NoteRowData) => {
           this.noteRow(row)
-        }, (row: NoteRowData, idx: number) => `row_${idx}_${row.main}_${row.sub}`)
+        }, (row: NoteRowData, idx: number) => `row_${idx}_${row.icon}_${row.main}_${row.sub}_${row.progress}_${row.max}_${row.showProgress}`)
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
@@ -701,6 +760,7 @@ export struct DailyNotePage {
       }, (entry: NoteCardEntry) => this.cardKey(entry))
     }
     .columnsTemplate(this.isWide ? `repeat(auto-fill,${DailyNotePage.CARD_WIDTH}vp)` : '1fr')
+    .onScrollIndex((first: number, last: number): void => this.onCardRange(first, last))
     .cachedCount(2)
     .columnsGap(12)
     .rowsGap(12)

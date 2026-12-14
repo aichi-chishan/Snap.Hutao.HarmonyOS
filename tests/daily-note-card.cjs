@@ -232,7 +232,7 @@ test('an explicitly completed archon status fills its row without guessing progr
     formattedHomeCoin: () => '', homeCoinRecoveryTargetText: () => '', currentHomeCoin: 0, maxHomeCoin: 2400,
     formattedTask: () => '', extraTaskRewardDescription: () => '', finishedTaskNum: 0, totalTaskNum: 4,
     formattedResinDiscount: () => '', resinDiscountUsedNum: () => 0, resinDiscountNumLimit: 3,
-    transformerMainText: () => '', transformerSubText: () => '', transformerElapsedSecond: () => 0,
+    transformerMainText: () => '', transformerSubText: () => '', transformerElapsedSecond: () => 0, hasTransformerProgress: () => false,
   };
   const finished = view.cardRows({ note, archonProgress: 54, archonTotal: 54, archonChapterText: '' })[0];
   assert.equal(finished.main, '全部完成'); assert.equal(finished.progress, finished.max);
