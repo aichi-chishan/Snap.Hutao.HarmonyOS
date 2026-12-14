@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Thêm ghi chú thời gian thực"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Sẽ đạt giới hạn lưu trữ vào %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Có thể đã đạt giới hạn. Hãy làm mới."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Bảo Tiền Động Thiên đã đạt giới hạn lưu trữ"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Ngưỡng thông báo Tiền tệ Cõi"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Ủy thác mỗi ngày"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Dùng lại sau %1$d ngày %2$d giờ %3$d phút"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Dùng lại sau %1$d giờ %2$d phút"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Dùng lại sau %d phút"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Dùng lại sau %d giây"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Đang hồi chiêu"
+    },
+    {
+      "name": "note_currency",
+      "value": "Tiền động tiên"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Số lần đã dùng ưu đãi giảm một nửa tuần này"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Giảm giá tuần"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Đã làm mới %s · Ước tính"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Có thể đã xong. Làm mới để kiểm tra."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Có thể đã đầy. Làm mới để kiểm tra."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Có thể đã sẵn sàng"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Thông báo hoàn thành Thám Hiểm Phái Đi"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Phái đi %1$d/%2$d · Đã xong %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d giờ %2$d phút"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Phái đi thám hiểm"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Chưa mở khóa động thiên"
+    },
+    {
+      "name": "note_loading",
+      "value": "Đang lấy thông tin Ghi chú thời gian thực, vui lòng chờ"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Chưa có tiến độ ủy thác"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Chưa rõ thời gian hồi"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Chưa có tiến độ nhiệm vụ"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Chưa nhận được Máy Biến Đổi Tham Số"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Chưa nhận được"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Chưa làm mới"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Làm mới và thông báo"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Cài đặt thông báo Ghi chú thời gian thực"
+    },
+    {
+      "name": "note_open",
+      "value": "Mở Ghi Chú Thời Gian Thực"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Tất cả Nhiệm Vụ Ma Thần đã hoàn thành"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Đã hoàn thành"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Chưa mở khóa"
+    },
+    {
+      "name": "note_ready",
+      "value": "Sẵn sàng"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Làm mới ghi chú cho mọi nhân vật đang theo dõi"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Làm mới ghi chú để xác nhận"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Nhấn Làm mới ở trên để tải dữ liệu"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Khoảng thời gian làm mới"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Làm mới lúc %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Đang làm mới…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Gỡ vai trò"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Sẽ được hồi phục hoàn toàn vào %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Nguyên Thủy Nhựa đã hồi phục hoàn toàn"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Ngưỡng thông báo Nhựa nguyên chất"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Dưới 1 phút"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Đã cũ · Làm mới lúc %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Đã nhận thưởng 「Ủy thác hằng ngày」"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Số lượng Ủy Thác hôm nay chưa đủ"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Chưa nhận thưởng «Ủy Thác Hằng Ngày»"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Nhấn nút thêm ở trên để theo dõi UID này"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Thêm nhân vật ở Ghi Chú Thời Gian Thực"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Bộ Biến Đổi Tham Số"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Thông báo Bộ Biến Đổi Tham Số"
+    },
+    {
+      "name": "note_usable",
+      "value": "Có thể sử dụng"
+    },
+    {
+      "name": "note_verify",
+      "value": "Xác minh người dùng và Tài khoản hiện tại"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL Webhook của Ghi chú thời gian thực"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Tiện ích"
+    }
+  ]
+}

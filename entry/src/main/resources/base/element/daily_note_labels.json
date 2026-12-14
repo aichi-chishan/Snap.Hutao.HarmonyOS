@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "添加实时便笺"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "将于 %s 达到存储上限"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "预计已达上限，请刷新"
+    },
+    {
+      "name": "note_coin_full",
+      "value": "洞天宝钱已达存储上限"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "洞天宝钱提醒阈值"
+    },
+    {
+      "name": "note_commissions",
+      "value": "每日委托"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "%1$d 天 %2$d 时 %3$d 分后可再次使用"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "%1$d 时 %2$d 分后可再次使用"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "%d 分后可再次使用"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "%d 秒后可再次使用"
+    },
+    {
+      "name": "note_cooling",
+      "value": "冷却中"
+    },
+    {
+      "name": "note_currency",
+      "value": "洞天宝钱"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "本周已消耗减半次数"
+    },
+    {
+      "name": "note_discounts",
+      "value": "周本折扣"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "刷新于 %s（估算）"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "预计已完成，请刷新"
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "预计已回满，请刷新"
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "预计已就绪"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "探索派遣完成提醒"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "派遣 %1$d/%2$d · 已完成 %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d 时 %2$d 分"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "探索派遣"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "尚未解锁洞天"
+    },
+    {
+      "name": "note_loading",
+      "value": "正在获取实时便笺信息，请稍候"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "暂无委托进度"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "暂无冷却时间"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "暂无任务进度"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "尚未获得参量质变仪"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "尚未获得"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "尚未刷新"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "刷新与通知"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "实时便笺通知设置"
+    },
+    {
+      "name": "note_open",
+      "value": "打开实时便笺"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "所有魔神任务已完成"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "全部完成"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "尚未开启"
+    },
+    {
+      "name": "note_ready",
+      "value": "已准备完成"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "刷新所有追踪角色的实时便笺"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "请刷新便笺以确认"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "点顶栏「立即刷新」拉取数据"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "刷新间隔时间"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "刷新于 %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "刷新中…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "移除追踪"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "将于 %s 全部恢复"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "原粹树脂已完全恢复"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "原粹树脂提醒阈值"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "不足 1 分"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "已过期 · 刷新于 %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "「每日委托」奖励已领取"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "今日完成委托数量不足"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "「每日委托」奖励未领取"
+    },
+    {
+      "name": "note_track_current",
+      "value": "点顶部「添加实时便笺」把当前 UID 加入追踪"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "在实时便笺页添加追踪角色"
+    },
+    {
+      "name": "note_transformer",
+      "value": "参量质变仪"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "参量质变仪提醒"
+    },
+    {
+      "name": "note_usable",
+      "value": "可使用"
+    },
+    {
+      "name": "note_verify",
+      "value": "验证当前用户与角色"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "实时便笺 Webhook URL"
+    },
+    {
+      "name": "note_widgets",
+      "value": "桌面卡片"
+    }
+  ]
+}

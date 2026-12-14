@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "リアルタイムノートを追加"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "%s に上限到達"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "上限到達の見込み。更新してください。"
+    },
+    {
+      "name": "note_coin_full",
+      "value": "洞天宝銭が上限に達しました"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "洞天宝銭の通知の閾値"
+    },
+    {
+      "name": "note_commissions",
+      "value": "デイリー依頼"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "%1$d 日 %2$d 時間 %3$d 分 後に再使用可能"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "%1$d 時間 %2$d 分 後に再使用可能"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "%d 分 後に再使用可能"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "%d 秒 後に再使用可能"
+    },
+    {
+      "name": "note_cooling",
+      "value": "クールタイム中"
+    },
+    {
+      "name": "note_currency",
+      "value": "洞天宝銭"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "今週使用した消費半減回数"
+    },
+    {
+      "name": "note_discounts",
+      "value": "週ボス割引"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "%s 更新（推定）"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "完了見込み。更新してください。"
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "全回復の見込みです。更新してください。"
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "準備完了の見込み"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "探索派遣完了の通知"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "探索派遣 %1$d/%2$d · 完了 %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d 時間 %2$d 分"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "探索派遣"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "塵歌壺が未解放です"
+    },
+    {
+      "name": "note_loading",
+      "value": "リアルタイムノートの情報を取得中、しばらくお待ちください"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "依頼の進捗データなし"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "待ち時間不明"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "任務の進捗データなし"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "参量物質変化器を持っていません"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "未獲得"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "未更新"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "更新と通知"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "リアルタイムノートの通知設定"
+    },
+    {
+      "name": "note_open",
+      "value": "リアルタイムノートを開く"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "すべての魔神任務が完了しました"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "すべて完了"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "未解放"
+    },
+    {
+      "name": "note_ready",
+      "value": "準備完了"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "追跡中の全キャラのノートを更新"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "ノートを更新して確認してください"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "上部の更新ボタンでデータを取得"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "更新間隔"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "更新日時 %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "更新中…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "カードを削除"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "%s に全回復"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "天然樹脂は完全に回復しました"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "天然樹脂の通知の閾値"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "1 分未満"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "期限切れ · %s 更新"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "デイリー依頼報酬は受領済み"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "今日の依頼完了数が足りません"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "依頼報酬はまだ受取っていません"
+    },
+    {
+      "name": "note_track_current",
+      "value": "上部の追加ボタンでこの UID を追跡できます"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "リアルタイムノートでキャラを追加"
+    },
+    {
+      "name": "note_transformer",
+      "value": "参量物質変化器"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "参量物質変化器の通知"
+    },
+    {
+      "name": "note_usable",
+      "value": "使用可能"
+    },
+    {
+      "name": "note_verify",
+      "value": "現在のユーザーとキャラを認証"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "リアルタイムノート Webhook URL"
+    },
+    {
+      "name": "note_widgets",
+      "value": "ウィジェット"
+    }
+  ]
+}

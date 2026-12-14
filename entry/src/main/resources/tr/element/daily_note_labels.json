@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Gerçek Zamanlı Not Ekle"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "%s tarihinde depolama sınırına ulaşacak"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Sınır dolmuş olabilir. Yenile."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Sera Parası depolama sınırına ulaştı"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Diyar Hazinesi Hatırlatma Eşiği"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Günlük Görevler"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "%1$d g %2$d sa %3$d dk sonra hazır"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "%1$d sa %2$d dk sonra hazır"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "%d dk sonra hazır"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "%d sn sonra hazır"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Soğuyor"
+    },
+    {
+      "name": "note_currency",
+      "value": "Diyarın Para Birimi"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Bu Hafta Harcanan Yarı Fiyat İndirim Sayısı"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Haftalık indirimler"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "%s güncellendi · Tahmini"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Tamamlanmış olabilir. Yenile."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Muhtemelen dolu. Kontrol etmek için yenile."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Hazır olabilir"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Keşif Seferi Tamamlama Hatırlatıcısı"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Seferler %1$d/%2$d · %3$d tamamlandı"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d saat %2$d dakika"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Keşif Seferleri"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Açık Dünya Yerleşkesi henüz açılmadı"
+    },
+    {
+      "name": "note_loading",
+      "value": "Gerçek Zamanlı Notlar bilgileri alınıyor, lütfen bekleyin"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Komisyon ilerlemesi bilinmiyor"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Bekleme süresi bilinmiyor"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Görev ilerlemesi bilinmiyor"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Parametrik Dönüştürücü henüz alınmadı"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Henüz alınmadı"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Henüz yenilenmedi"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Yenileme ve bildirimler"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Gerçek Zamanlı Not Bildirim Ayarları"
+    },
+    {
+      "name": "note_open",
+      "value": "Gerçek Zamanlı Notları aç"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Tüm Archon Görevleri Tamamlandı"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Tamamlandı"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Kilitli"
+    },
+    {
+      "name": "note_ready",
+      "value": "Hazır"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Takip edilen tüm karakterlerin notlarını yenile"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Kontrol etmek için notları yenile"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Verileri yüklemek için yukarıdan yenile"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Yenileme Aralığı"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "%s tarihinde yenilendi"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Yenileniyor…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Rolü Kaldır"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "%s tarihinde tamamen dolacak"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Orijinal Reçine tamamen doldu"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Orijinal Reçine Hatırlatma Eşiği"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "1 dk.dan az"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Güncel değil · %s güncellendi"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "「Günlük Görev」 ödülü alındı"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Günlük Görevler tamamlanmadı"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "「Günlük Görev」 ödülü alınmadı"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Bu UID'yi takip etmek için üstteki ekleme düğmesini kullan"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Gerçek Zamanlı Notlar'da karakter ekle"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Parametrik Dönüştürücü"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Parametrik Dönüştürücü Hatırlatıcı"
+    },
+    {
+      "name": "note_usable",
+      "value": "Kullanılabilir"
+    },
+    {
+      "name": "note_verify",
+      "value": "Geçerli Kullanıcıyı ve Rolü Doğrula"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "Gerçek Zamanlı Not Webhook URL'si"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widget'lar"
+    }
+  ]
+}

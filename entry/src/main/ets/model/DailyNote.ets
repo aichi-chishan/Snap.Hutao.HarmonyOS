@@ -132,12 +132,17 @@ export class Expedition {
     return this.isFinished() ? 0 : secondsAtCapture(this.remainedTime, refreshMs);
   }
 
+  /** -1 表示未知，0 仅表示预计已到期或服务器确认完成。 */
+  remainingSeconds(refreshMs: number, now: number): number {
+    if (this.isFinished()) { return 0; }
+    const seconds: number = this.secondsAtRefresh(refreshMs);
+    return seconds > 0 ? Math.max(0, seconds - elapsedSeconds(refreshMs, now)) : -1;
+  }
+
   /** 已进行秒数（对齐 Windows PassedTime = TotalTime - RemainedTime） */
   passedSecond(refreshMs: number = 0, now: number = Date.now()): number {
-    if (this.isFinished()) { return this.totalSecond(); }
-    const duration: number = this.secondsAtRefresh(refreshMs);
-    if (duration <= 0) { return 0; }
-    return Math.max(0, this.totalSecond() - Math.max(0, duration - elapsedSeconds(refreshMs, now)));
+    const remaining: number = this.remainingSeconds(refreshMs, now);
+    return remaining < 0 ? 0 : Math.max(0, this.totalSecond() - remaining);
   }
 
   /** side icon 裸文件名：去掉 query/fragment 与 .png（哈希文件名保持原样） */
@@ -204,9 +209,8 @@ export class Expedition {
     if (this.isFinished()) {
       return '已完成';
     }
-    const duration: number = this.secondsAtRefresh(refreshMs);
-    if (duration <= 0) { return '--'; }
-    const remainSec: number = duration - elapsedSeconds(refreshMs, now);
+    const remainSec: number = this.remainingSeconds(refreshMs, now);
+    if (remainSec < 0) { return '--'; }
     if (remainSec <= 0) { return '预计已完成，请刷新'; }
     if (remainSec < 60) { return '不足 1 分'; }
     const h: number = Math.floor(remainSec / 3600);
@@ -560,7 +564,7 @@ export class DailyNote {
     return target <= now ? '预计已达上限，请刷新' : `将于 ${DailyNote.targetClockText(target)} 达到存储上限`;
   }
 
-  private homeCoinRecoveryAt(): number {
+  homeCoinRecoveryAt(): number {
     const sec: number = this.homeCoinRecoverySeconds();
     if (sec <= 0 || this.maxHomeCoin <= 0) { return 0; }
     return (this.refreshTime > 0 ? this.refreshTime : Date.now()) + sec * 1000;
@@ -591,21 +595,26 @@ export class DailyNote {
     return `${this.resinDiscountUsedNum()}/${this.resinDiscountNumLimit}`;
   }
 
+  transformerRemainingSeconds(now: number): number {
+    if (this.transformer.isReady()) { return 0; }
+    const seconds: number = this.transformer.secondsAtRefresh();
+    return seconds > 0 ? Math.max(0, seconds - elapsedSeconds(this.refreshTime, now)) : -1;
+  }
+
   /** 参变仪主文本（对齐 Windows Transformer.ObtainedAndReachedFormatted） */
   transformerMainText(now: number = Date.now()): string {
     if (!this.transformer.hasTransformer()) { return '尚未获得'; }
     if (this.transformer.isReady()) { return '可使用'; }
-    const seconds: number = this.transformer.secondsAtRefresh();
-    if (seconds <= 0) { return '暂无冷却时间'; }
-    return seconds <= elapsedSeconds(this.refreshTime, now) ? '预计已就绪' : '冷却中';
+    const remaining: number = this.transformerRemainingSeconds(now);
+    if (remaining < 0) { return '暂无冷却时间'; }
+    return remaining === 0 ? '预计已就绪' : '冷却中';
   }
 
   transformerSubText(now: number = Date.now()): string {
     if (!this.transformer.hasTransformer()) { return '尚未获得参量质变仪'; }
     if (this.transformer.isReady()) { return '已准备完成'; }
-    const seconds: number = this.transformer.secondsAtRefresh();
-    if (seconds <= 0) { return '请刷新便笺以确认'; }
-    const remaining: number = seconds - elapsedSeconds(this.refreshTime, now);
+    const remaining: number = this.transformerRemainingSeconds(now);
+    if (remaining < 0) { return '请刷新便笺以确认'; }
     if (remaining <= 0) { return '预计已就绪，请刷新'; }
     return `${this.transformer.text(remaining)}后可再次使用`;
   }
@@ -615,10 +624,8 @@ export class DailyNote {
   }
 
   transformerElapsedSecond(now: number = Date.now()): number {
-    if (this.transformer.isReady()) { return TransformerRecovery.PERIOD_SECONDS; }
-    const seconds: number = this.transformer.secondsAtRefresh();
-    if (seconds <= 0) { return 0; }
-    return TransformerRecovery.PERIOD_SECONDS - Math.max(0, seconds - elapsedSeconds(this.refreshTime, now));
+    const remaining: number = this.transformerRemainingSeconds(now);
+    return remaining < 0 ? 0 : TransformerRecovery.PERIOD_SECONDS - remaining;
   }
 
   /** 最近一次可见文案变化。主页只显示派遣的确认数量，不为单项派遣驱动计时器。 */
@@ -660,7 +667,7 @@ export class DailyNote {
   }
 
   /** Absolute local target, formatted as MM.dd HH:mm. */
-  private static targetClockText(targetMs: number): string {
+  static targetClockText(targetMs: number): string {
     const d: Date = new Date(targetMs);
     return `${DateUtil.pad2(d.getMonth() + 1)}.${DateUtil.pad2(d.getDate())} ` +
       `${DateUtil.pad2(d.getHours())}:${DateUtil.pad2(d.getMinutes())}`;
@@ -675,7 +682,7 @@ export class DailyNote {
     return secondsAtCapture(this.homeCoinRecoveryTime, this.refreshTime);
   }
 
-  private resinRecoveryAt(): number {
+  resinRecoveryAt(): number {
     const sec: number = this.resinRecoverySeconds();
     if (sec <= 0 || this.maxResin <= 0) { return 0; }
     const anchor: number = this.refreshTime > 0 ? this.refreshTime : Date.now();

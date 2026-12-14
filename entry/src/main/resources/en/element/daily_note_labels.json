@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Add Real-Time Note"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Full at %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Likely at capacity. Refresh to confirm."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Realm Currency has reached the storage limit"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Realm Currency Notification Threshold"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Daily Commission"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Ready in %1$d d %2$d h %3$d min"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Ready in %1$d h %2$d min"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Ready in %d min"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Ready in %d s"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Cooling down"
+    },
+    {
+      "name": "note_currency",
+      "value": "Realm Currency"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Weekly discounts used"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Weekly discounts"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Updated %s · Estimate"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Likely done. Refresh to confirm."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Likely full. Refresh to confirm."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Likely ready"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Expedition Completion Notification"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Expeditions %1$d/%2$d · %3$d done"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d h %2$d min"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Expeditions"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Serenitea Pot not Unlocked"
+    },
+    {
+      "name": "note_loading",
+      "value": "Fetching Realtime Notes data, please wait"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Commission progress unavailable"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Cooldown unknown"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Quest progress unavailable"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Transformer not obtained"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Not obtained"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Not refreshed"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Refresh and notifications"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Realtime Notes Notification Settings"
+    },
+    {
+      "name": "note_open",
+      "value": "Open Realtime Notes"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "All Archon Quests completed"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Completed"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Locked"
+    },
+    {
+      "name": "note_ready",
+      "value": "Ready"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Refresh notes for all tracked roles"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Refresh notes to confirm"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Select Refresh above to load data"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Refresh Interval"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Refreshed at %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Refreshing…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Stop tracking"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Fully replenished at %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Original Resin is Full"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Original Resin Notification Threshold"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Under 1 min"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Outdated · Updated %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Daily Commission Reward claimed"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Daily commissions incomplete"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Daily Commission Reward not claimed"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Use Add Real-Time Note above to track this UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Add a role in Realtime Notes"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Parametric Transformer"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Parametric Transformer Notification"
+    },
+    {
+      "name": "note_usable",
+      "value": "Available"
+    },
+    {
+      "name": "note_verify",
+      "value": "Verify Current User and Role"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "Realtime Note Webhook URL"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widgets"
+    }
+  ]
+}

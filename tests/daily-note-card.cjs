@@ -5,6 +5,8 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const root = path.join(__dirname, '../entry/src/main/ets');
+const { labels, resources } = require('./helpers/daily-note-labels.cjs');
+const { DailyNote, DailyNoteLabels } = labels();
 const pageSource = fs.readFileSync(path.join(root, 'pages/DailyNotePage.ets'), 'utf8').replaceAll('\r\n', '\n');
 
 function compile(source, dependencies = {}) {
@@ -13,7 +15,7 @@ function compile(source, dependencies = {}) {
   }, reportDiagnostics: true });
   assert.equal(compiled.diagnostics.length, 0);
   const module = { exports: {} };
-  vm.runInNewContext(compiled.outputText, { module, exports: module.exports, Observed: type => type,
+  vm.runInNewContext(compiled.outputText, { module, exports: module.exports, Observed: type => type, $r:resources(),DailyNoteLabels,
     require: name => dependencies[name.split('/').at(-1)] ?? {} });
   return module.exports;
 }
@@ -224,20 +226,13 @@ test('both native linear progress fills use the reference small corner instead o
 });
 
 test('an explicitly completed archon status fills its row without guessing progress for an ongoing chapter', () => {
-  const Page = page(); const view = new Page(); let complete = true;
-  const note = {
-    archonQuestFinished: () => complete, archonQuestMainText: () => complete ? '全部完成' : '进行中',
-    archonQuestSubText: () => complete ? '所有魔神任务已完成' : '接口返回的当前章节',
-    formattedResin: () => '', resinRecoveryTargetText: () => '', currentResin: 0, maxResin: 200,
-    formattedHomeCoin: () => '', homeCoinRecoveryTargetText: () => '', currentHomeCoin: 0, maxHomeCoin: 2400,
-    dailyTask: { attendanceVisible: false }, formattedTask: () => '', extraTaskRewardDescription: () => '', finishedTaskNum: 0, totalTaskNum: 4,
-    formattedResinDiscount: () => '', resinDiscountUsedNum: () => 0, resinDiscountNumLimit: 3,
-    transformerMainText: () => '', transformerSubText: () => '', transformerElapsedSecond: () => 0, hasTransformerProgress: () => false,
-  };
+  const Page = page(); const view = new Page();
+  let note = DailyNote.fromJson({archon_quest_progress:{list:[]}});
   const finished = view.cardRows({ note, archonProgress: 54, archonTotal: 54, archonChapterText: '' })[0];
   assert.equal(finished.main, '全部完成'); assert.equal(finished.progress, finished.max);
   assert.equal(finished.showProgress, true);
-  complete = false;
+  note=DailyNote.fromJson({archon_quest_progress:{list:[
+    {status:'Ongoing',chapter_title:'接口返回的当前章节'}]}});
   const ongoing = view.cardRows({ note, archonProgress: 52, archonTotal: 54, archonChapterText: '元数据章节名' })[0];
   assert.equal(ongoing.main, '进行中'); assert.equal(ongoing.sub, '元数据章节名');
   assert.equal(ongoing.progress, 52); assert.equal(ongoing.max, 54); assert.equal(ongoing.showProgress, true);

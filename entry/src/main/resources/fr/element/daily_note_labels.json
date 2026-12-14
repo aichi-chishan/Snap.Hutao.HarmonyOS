@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Ajouter un pense-bête en temps réel"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Atteindra la limite de stockage à %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Limite probablement atteinte. Actualisez."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Les pièces de royaume ont atteint la limite de stockage"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Seuil de notification des Espèces du royaume"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Commissions quotidiennes"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Disponible dans %1$d j %2$d h %3$d min"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Disponible dans %1$d h %2$d min"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Disponible dans %d min"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Disponible dans %d s"
+    },
+    {
+      "name": "note_cooling",
+      "value": "En recharge"
+    },
+    {
+      "name": "note_currency",
+      "value": "Monnaie du royaume"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Réductions de coût utilisées cette semaine"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Réductions hebdomadaires"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Actualisé à %s · Estimation"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Probablement terminé. Actualisez pour vérifier."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Probablement au maximum. Actualisez pour vérifier."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Probablement prêt"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Rappel de fin d'expédition"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Expéditions %1$d/%2$d · %3$d terminées"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d h %2$d min"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Expéditions"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "La Sérénithéière n'est pas débloquée"
+    },
+    {
+      "name": "note_loading",
+      "value": "Obtention des informations de Notes en temps réel, veuillez patienter"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Progression des missions indisponible"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Délai inconnu"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Progression indisponible"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Le transmutateur paramétrique n'a pas encore été obtenu"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Non obtenu"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Non rafraîchie"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Actualisation et notifications"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Paramètres de notification des notes quotidiennes"
+    },
+    {
+      "name": "note_open",
+      "value": "Ouvrir les notes en temps réel"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Toutes les quêtes d'Archons sont terminées"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Terminer"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Pas encore ouvert"
+    },
+    {
+      "name": "note_ready",
+      "value": "Prêt"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Actualiser les notes de tous les personnages suivis"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Actualisez les notes pour vérifier"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Actualisez en haut pour charger les données"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Intervalle de rafraîchissement"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Rafraîchie à %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Actualisation…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Supprimer le rôle"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Sera entièrement restauré à %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "La Résine originelle est complètement restaurée"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Seuil de notification de la résine originelle"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Moins de 1 min"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Périmé · Mis à jour à %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Récompense de « Commissions quotidiennes » récupérée"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Le nombre de commissions quotidiennes terminées aujourd'hui est insuffisant"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Récompense de « Commissions quotidiennes » non récupérée"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Utilisez le bouton Ajouter pour suivre cet UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Ajoutez un personnage dans les notes en temps réel"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Transformateur paramétrique"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Notification du Transformateur Paramétrique"
+    },
+    {
+      "name": "note_usable",
+      "value": "Disponible"
+    },
+    {
+      "name": "note_verify",
+      "value": "Vérifier l'utilisateur et le Personnage actuel"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL du webhook des notes quotidiennes"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widgets"
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import { DateUtil } from '../common/DateUtil';
 import { DesktopNavigation } from '../common/DesktopNavigation';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
+import { DailyNoteLabels } from '../components/DailyNoteLabels';
 import { DailyNoteAttendanceSheet } from '../components/DailyNoteAttendanceSheet';
 import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -29,8 +30,8 @@ import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurfa
 class NoteRowData {
   category: string = 'ItemIcon';
   icon: string = '';
-  main: string = '';
-  sub: string = '';
+  main: ResourceStr = '';
+  sub: ResourceStr = '';
   progress: number = 0;
   max: number = 1;
   showProgress: boolean = true;
@@ -296,18 +297,18 @@ export struct DailyNotePage {
 
   // ==================== 顶部 CommandBar 操作卡 ====================
 
-  private barLabel(slot: number): string {
-    if (slot === DailyNotePage.BAR_BACKGROUND) { return '桌面卡片'; }
+  private barLabel(slot: number): Resource {
+    if (slot === DailyNotePage.BAR_BACKGROUND) { return $r('app.string.note_widgets'); }
     if (slot === DailyNotePage.BAR_REFRESH) {
-      return this.vm.isRefreshing || this.vm.trackedBusy ? '刷新中...' : '立即刷新';
+      return this.vm.isRefreshing || this.vm.trackedBusy ? $r('app.string.note_refreshing') : $r('app.string.ui_daily_note_refresh');
     }
     if (slot === DailyNotePage.BAR_VERIFY) {
-      return '验证当前用户与角色';
+      return $r('app.string.note_verify');
     }
     if (slot === DailyNotePage.BAR_ADD) {
-      return '添加实时便笺';
+      return $r('app.string.note_add_entry');
     }
-    return '通知设置';
+    return $r('app.string.ui_daily_note_notification_setting');
   }
 
   /** 顶栏图标：返回 NavIcon 可识别的系统符号名（替代 emoji，随主题色且不随字体漂移） */
@@ -322,7 +323,8 @@ export struct DailyNotePage {
   }
 
   private onNoteKey(event: KeyEvent): void {
-    if (!this.active || !this.isLoggedIn || this.currentUid.length === 0 || this.showNoteSettings ||
+    if (!this.active || !this.pageVisible || !this.foreground || !this.isLoggedIn || this.currentUid.length === 0 ||
+      this.showNoteSettings ||
       this.showCardBackground || this.showUidSettings || this.showAttendance || !DesktopNavigation.isRefresh(event)) { return; }
     event.stopPropagation();
     if (this.vm.loaded && !this.vm.isRefreshing && !this.vm.trackedBusy) {
@@ -382,7 +384,8 @@ export struct DailyNotePage {
         }
         if (this.isWide || (!this.compactActions && slot === DailyNotePage.BAR_REFRESH)) {
           Text(this.barLabel(slot))
-            .fontSize(13)
+            .fontSize(13).maxLines(2).constraintSize({ maxWidth: this.isWide ? 110 : 76 })
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
             .fontColor($r('app.color.text_primary'))
         }
       }
@@ -395,8 +398,8 @@ export struct DailyNotePage {
     .backgroundColor(Color.Transparent)
     .borderRadius(6)
     .enabled((slot !== DailyNotePage.BAR_REFRESH && slot !== DailyNotePage.BAR_ADD) || (!this.vm.isRefreshing && !this.vm.trackedBusy))
-    .accessibilityText(slot === DailyNotePage.BAR_VERIFY ? '验证当前用户与角色'
-      : slot === DailyNotePage.BAR_REFRESH ? '刷新所有追踪角色的实时便笺' : this.barLabel(slot))
+    .accessibilityText(slot === DailyNotePage.BAR_VERIFY ? $r('app.string.note_verify')
+      : slot === DailyNotePage.BAR_REFRESH ? $r('app.string.note_refresh_all') : this.barLabel(slot))
     .hoverEffect(HoverEffect.Highlight)
     .onClick(() => {
       this.onBarAction(slot);
@@ -451,7 +454,7 @@ export struct DailyNotePage {
         .width(36)
         .height(36)
         .color($r('app.color.app_primary'))
-      Text(this.vm.message.length > 0 ? this.vm.message : '加载中...')
+      Text(this.vm.message.length > 0 ? this.vm.message : $r('app.string.note_loading'))
         .fontSize(13)
         .fontColor(this.vm.message.length > 0 ? $r('app.color.danger') : $r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)
@@ -462,7 +465,7 @@ export struct DailyNotePage {
 
   // ==================== 每 UID 追踪卡 ====================
 
-  private makeRow(category: string, icon: string, main: string, sub: string,
+  private makeRow(category: string, icon: string, main: ResourceStr, sub: ResourceStr,
     progress: number, max: number): NoteRowData {
     const row: NoteRowData = new NoteRowData();
     row.category = category;
@@ -479,7 +482,8 @@ export struct DailyNotePage {
     const rows: NoteRowData[] = [];
     const n: DailyNote | undefined = entry.note;
     if (n === undefined) {
-      const empty: NoteRowData = this.makeRow('ItemIcon', '', '尚未刷新', '点顶栏「立即刷新」拉取数据', 0, 1);
+      const empty: NoteRowData = this.makeRow('ItemIcon', '', $r('app.string.note_not_refreshed'),
+        $r('app.string.note_refresh_hint'), 0, 1);
       empty.showProgress = false;
       rows.push(empty);
       return rows;
@@ -487,20 +491,21 @@ export struct DailyNotePage {
     // 1 魔神任务（rawfile icons/Mark 无 Main_Start/Proce → MetaIcon 占位/云端兜底）
     const archon: NoteRowData = this.makeRow('Mark',
       n.archonQuestFinished() ? 'UI_MarkQuest_Main_Proce' : 'UI_MarkQuest_Main_Start',
-      n.archonQuestMainText(), entry.archonChapterText || n.archonQuestSubText(),
+      DailyNoteLabels.quest(n), n.archonQuestFinished() ? $r('app.string.note_quest_complete') :
+        (entry.archonChapterText || n.archonQuestSubText()),
       entry.archonProgress, entry.archonTotal);
     archon.showProgress = entry.archonProgress >= 0 && entry.archonTotal > 0;
     rows.push(archon);
     // 2 树脂
     rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_106',
-      n.formattedResin(), n.resinRecoveryTargetText(this.displayNow), n.currentResin, n.maxResin));
+      n.formattedResin(), DailyNoteLabels.resin(n, this.displayNow), n.currentResin, n.maxResin));
     // 3 洞天宝钱
     rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_204',
-      n.formattedHomeCoin(), n.homeCoinRecoveryTargetText(this.displayNow), n.currentHomeCoin, n.maxHomeCoin));
+      DailyNoteLabels.coin(n), DailyNoteLabels.coinRecovery(n, this.displayNow), n.currentHomeCoin, n.maxHomeCoin));
     // 4 每日委托
     const daily: NoteRowData = this.makeRow('Mark',
       n.isExtraTaskRewardReceived ? 'UI_MarkQuest_Events_Proce' : 'UI_MarkQuest_Events_Start',
-      n.formattedTask(), n.extraTaskRewardDescription(), n.finishedTaskNum, n.totalTaskNum);
+      n.formattedTask(), DailyNoteLabels.commission(n), n.finishedTaskNum, n.totalTaskNum);
     daily.showProgress = n.totalTaskNum > 0;
     if (n.dailyTask.attendanceVisible && entry.tracked) {
       daily.attendanceOwner = entry.userId;
@@ -509,10 +514,10 @@ export struct DailyNotePage {
     rows.push(daily);
     // 5 周本折扣（方向对齐 Windows：已消耗/上限）
     rows.push(this.makeRow('Mark', 'UI_MarkTower',
-      n.formattedResinDiscount(), '本周已消耗减半次数', n.resinDiscountUsedNum(), n.resinDiscountNumLimit));
+      n.formattedResinDiscount(), $r('app.string.note_discount_used'), n.resinDiscountUsedNum(), n.resinDiscountNumLimit));
     // 6 参量质变仪
     const transformer: NoteRowData = this.makeRow('ItemIcon', 'UI_ItemIcon_220021',
-      n.transformerMainText(this.displayNow), n.transformerSubText(this.displayNow),
+      DailyNoteLabels.transformer(n, this.displayNow), DailyNoteLabels.cooldown(n, this.displayNow),
       n.transformerElapsedSecond(this.displayNow), DailyNotePage.TRANSFORMER_MAX);
     transformer.showProgress = n.hasTransformerProgress();
     rows.push(transformer);
@@ -543,9 +548,8 @@ export struct DailyNotePage {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(row.sub)
             .fontSize(12)
-            .opacity(0.6)
-            .fontColor($r('app.color.text_primary'))
-            .maxLines(1)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
@@ -567,7 +571,7 @@ export struct DailyNotePage {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height(48)
+    .constraintSize({ minHeight: 48 })
     .borderRadius(DailyNotePage.ROW_RADIUS)
     .clip(true)
     .backgroundColor($r('app.color.card_inner_tint'))
@@ -610,10 +614,10 @@ export struct DailyNotePage {
           .width(32)
           .height(32)
         }
-        Text(item.source.finishText(item.captured, this.displayNow))
+        Text(DailyNoteLabels.expedition(item.source, item.captured, this.displayNow))
           .fontSize(14)
           .fontColor(item.source.isFinished() ? $r('app.color.success') : $r('app.color.text_primary'))
-          .maxLines(1)
+          .maxLines(2).layoutWeight(1).minFontSize(11).maxFontSize(14)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .width('100%')
@@ -639,6 +643,7 @@ export struct DailyNotePage {
           }
         }, (exp: Expedition, idx: number) => `exp_${idx}_${exp.avatarSideIcon}_${exp.status}_${exp.remainedTime}`)
       }
+      .accessibilityDescription($r('app.string.note_expeditions'))
       .columnsTemplate(this.expTemplate())
       .columnsGap(DailyNotePage.EXP_GAP)
       .rowsGap(DailyNotePage.EXP_GAP)
@@ -658,16 +663,8 @@ export struct DailyNotePage {
   }
 
   /** 卡底刷新时间（Windows RefreshTimeFormatted 绝对时间 + UX11 估算/过期标注可区分） */
-  private refreshTimeText(entry: NoteCardEntry): string {
-    if (entry.note === undefined || entry.note.refreshTime <= 0) {
-      return '尚未刷新';
-    }
-    const d: Date = new Date(entry.note.refreshTime);
-    const t: string = `${DateUtil.pad2(d.getMonth() + 1)}.${DateUtil.pad2(d.getDate())} ` +
-      `${DateUtil.pad2(d.getHours())}:${DateUtil.pad2(d.getMinutes())}:${DateUtil.pad2(d.getSeconds())}`;
-    return DateUtil.isNoteStale(entry.note.refreshTime, this.displayNow)
-      ? `已过期 · 刷新于 ${t}`
-      : `刷新于 ${t}（估算）`;
+  private refreshTimeText(entry: NoteCardEntry): Resource {
+    return DailyNoteLabels.refreshed(entry.note?.refreshTime ?? 0, this.displayNow, true);
   }
 
   /** 卡底刷新时间颜色（过期醒目，其余次要文本） */
@@ -724,7 +721,7 @@ export struct DailyNotePage {
           .width(40)
           .height(40)
           .hoverEffect(HoverEffect.Highlight)
-          .accessibilityText('移除该便笺追踪')
+          .accessibilityText($r('app.string.note_remove_entry'))
           .accessibilityLevel('yes')
           .onClick(() => { this.onCardRemove(entry); })
         }
@@ -734,7 +731,7 @@ export struct DailyNotePage {
         .width(40)
         .height(40)
         .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText('该角色的通知设置')
+        .accessibilityText($r('app.string.note_notify_settings'))
         .accessibilityLevel('yes')
         .onClick(() => {
           this.onCardNotify(entry);
@@ -749,7 +746,8 @@ export struct DailyNotePage {
         ForEach(this.cardRows(entry), (row: NoteRowData) => {
           this.noteRow(row)
         }, (row: NoteRowData, idx: number) =>
-          `row_${idx}_${row.icon}_${row.main}_${row.sub}_${row.progress}_${row.max}_${row.showProgress}_` +
+          `row_${idx}_${row.icon}_${DailyNoteLabels.key(row.main)}_${DailyNoteLabels.key(row.sub)}_` +
+          `${row.progress}_${row.max}_${row.showProgress}_` +
           `${row.attendanceOwner}_${row.attendanceUid}`)
       }
       .width('100%')
@@ -838,20 +836,30 @@ export struct DailyNotePage {
     DailyCardBackgroundPicker()
   }
 
+  private flagLabel(flag: number): Resource {
+    switch (flag) {
+      case NotifyFlags.RESIN: return $r('app.string.widget_resin');
+      case NotifyFlags.EXPEDITION: return $r('app.string.note_expedition_notify');
+      case NotifyFlags.DAILY_TASK: return $r('app.string.note_commissions');
+      case NotifyFlags.TRANSFORMER: return $r('app.string.note_transformer_notify');
+      default: return $r('app.string.note_currency');
+    }
+  }
+
   @Builder
-  flagToggle(label: string, flag: number) {
-    Row({ space: 8 }) {
-      Text(this.vm.settingsNotifyFlags & flag ? '☑' : '☐')
-        .fontSize(16)
-        .fontColor(this.vm.settingsNotifyFlags & flag ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-      Text(label)
-        .fontSize(14)
-        .fontColor($r('app.color.text_primary'))
+  flagToggle(flag: number) {
+    Row({ space: 12 }) {
+      Text(this.flagLabel(flag))
+        .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: (this.vm.settingsNotifyFlags & flag) !== 0 })
+        .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .accessibilityText(this.flagLabel(flag))
         .hoverEffect(HoverEffect.Highlight)
-        .onClick(() => {
+        .onChange((enabled: boolean): void => {
+          if (((this.vm.settingsNotifyFlags & flag) !== 0) === enabled) { return; }
           this.vm.toggleUidFlag(flag).catch((error: Error): void => { this.toast(error.message); });
         })
-    }
+    }.width('100%').constraintSize({ minHeight: 44 })
   }
 
   private thresholdMax(resin: boolean): number { return resin ? this.vm.settingsResinMax : this.vm.settingsHomeMax; }
@@ -862,15 +870,15 @@ export struct DailyNotePage {
   thresholdSlider(resin: boolean) {
     Column({ space: 4 }) {
       Row() {
-        Text(resin ? '树脂阈值' : '宝钱阈值').fontSize(13).fontColor($r('app.color.text_secondary'))
-        Blank()
+        Text(resin ? $r('app.string.note_resin_threshold') : $r('app.string.note_coin_threshold'))
+          .fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1).margin({ right: 8 })
         Text(`${this.thresholdValue(resin)} / ${this.thresholdMax(resin)}`).fontSize(13).fontColor($r('app.color.text_primary'))
       }.width('100%')
       if (this.thresholdMax(resin) > 0) {
         Slider({ value: this.thresholdValue(resin), min: 0, max: this.thresholdMax(resin), step: 1 })
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .width('100%').showTips(true)
-          .accessibilityText(resin ? '树脂提醒阈值' : '洞天宝钱提醒阈值')
+          .accessibilityText(resin ? $r('app.string.note_resin_threshold') : $r('app.string.note_coin_threshold'))
           .onChange((value: number, mode: SliderChangeMode) => {
             if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
               const saved: Promise<void> = resin ? this.vm.setUidResinThreshold(Math.round(value))
@@ -885,176 +893,170 @@ export struct DailyNotePage {
   /** 每卡「通知设置」半窗：每 UID 通知开关位 + 树脂/宝钱阈值（沿用原每 UID 设置 UI） */
   @Builder
   uidSettingsSheet() {
-    Column({ space: 12 }) {
-      Row() {
-        Text('通知对象')
-          .fontSize(13)
-          .fontColor($r('app.color.text_secondary'))
-        Blank()
-        Text(`UID ${this.vm.settingsUid}`)
-          .fontSize(13)
-          .fontColor($r('app.color.text_primary'))
-      }
-      .width('100%')
-
-      Row() {
-        Text('系统通知')
-          .fontSize(15)
-          .fontColor($r('app.color.text_primary'))
-        Blank()
-        if (!this.allowNotify) {
-          Button('授权通知', { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-            .fontSize(12)
-            .height(44)
-            .onClick(() => {
-              const host = this.getUIContext().getHostContext();
-              if (host === undefined) {
-                return;
-              }
-              NotificationHelper.requestPermission(host as common.UIAbilityContext).then((ok: boolean) => {
-                this.allowNotify = ok;
-                this.toast(ok ? '通知已授权' : '授权失败，可到系统设置开启');
-              });
-            })
-        } else {
-          Text('已授权')
-            .fontSize(12)
-            .fontColor($r('app.color.success'))
+    Scroll() {
+      Column({ space: 12 }) {
+        Row() {
+          Text('通知对象')
+            .fontSize(13)
+            .fontColor($r('app.color.text_secondary'))
+          Blank()
+          Text(`UID ${this.vm.settingsUid}`)
+            .fontSize(13)
+            .fontColor($r('app.color.text_primary'))
         }
-      }
-      .width('100%')
-
-      Row({ space: 10 }) {
-        Column({ space: 6 }) {
-          this.flagToggle('树脂', NotifyFlags.RESIN)
-          this.flagToggle('派遣', NotifyFlags.EXPEDITION)
-          this.flagToggle('每日', NotifyFlags.DAILY_TASK)
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-        Column({ space: 6 }) {
-          this.flagToggle('参变仪', NotifyFlags.TRANSFORMER)
-          this.flagToggle('洞天宝钱', NotifyFlags.HOME_COIN)
-          Text(' ')
-            .fontSize(14)
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-      }
-      .width('100%')
-
-      this.thresholdSlider(true)
-      this.thresholdSlider(false)
-
-      Text('树脂/宝钱达到阈值或派遣/每日委托完成时发送系统通知（随自动刷新检测，需先授权通知）。')
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
         .width('100%')
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 8, bottom: 16 })
+
+        Row() {
+          Text('系统通知')
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Blank()
+          if (!this.allowNotify) {
+            Button('授权通知', { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+              .fontSize(12)
+              .height(44)
+              .onClick(() => {
+                const host = this.getUIContext().getHostContext();
+                if (host === undefined) {
+                  return;
+                }
+                NotificationHelper.requestPermission(host as common.UIAbilityContext).then((ok: boolean) => {
+                  this.allowNotify = ok;
+                  this.toast(ok ? '通知已授权' : '授权失败，可到系统设置开启');
+                });
+              })
+          } else {
+            Text('已授权')
+              .fontSize(12)
+              .fontColor($r('app.color.success'))
+          }
+        }
+        .width('100%')
+
+        Column() {
+          this.flagToggle(NotifyFlags.RESIN)
+          this.flagToggle(NotifyFlags.EXPEDITION)
+          this.flagToggle(NotifyFlags.DAILY_TASK)
+          this.flagToggle(NotifyFlags.TRANSFORMER)
+          this.flagToggle(NotifyFlags.HOME_COIN)
+        }.width('100%')
+
+        this.thresholdSlider(true)
+        this.thresholdSlider(false)
+
+        Text('树脂/宝钱达到阈值或派遣/每日委托完成时发送系统通知（随自动刷新检测，需先授权通知）。')
+          .fontSize(11)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 8, bottom: 16 })
+    }.width('100%').height('100%').align(Alignment.Top)
   }
 
   /** 顶栏「通知设置」半窗：自动刷新开关 + 间隔（沿用现有间隔枚举，见汇报） */
   @Builder
   noteSettingsSheet() {
-    Column({ space: 12 }) {
-      Row() {
-        Text($r('app.string.ui_daily_note_setting_auto_refresh'))
-          .fontSize(15)
-          .fontColor($r('app.color.text_primary'))
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.noteAutoRefresh }).attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-          .onChange((isOn: boolean) => {
-            this.noteAutoRefresh = isOn;
-            PreferencesStore.setAutoRefreshEnabled(isOn);
-            if (isOn) {
-              DailyNoteService.getInstance().startAutoRefresh(this.noteInterval);
-            } else {
-              DailyNoteService.getInstance().stopAutoRefresh();
-            }
-          })
-      }
-      .width('100%')
-
-      Column({ space: 4 }) {
-        if (!PreferencesStore.DAILY_NOTE_REFRESH_INTERVALS.includes(this.noteInterval)) {
-          Text(`当前间隔 ${this.noteInterval} 分钟`).fontSize(12).fontColor($r('app.color.text_secondary'))
+    Scroll() {
+      Column({ space: 12 }) {
+        Row() {
+          Text($r('app.string.ui_daily_note_setting_auto_refresh'))
+            .fontSize(15)
+            .fontColor($r('app.color.text_primary'))
+          Blank()
+          Toggle({ type: ToggleType.Switch, isOn: this.noteAutoRefresh }).attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            .onChange((isOn: boolean) => {
+              this.noteAutoRefresh = isOn;
+              PreferencesStore.setAutoRefreshEnabled(isOn);
+              if (isOn) {
+                DailyNoteService.getInstance().startAutoRefresh(this.noteInterval);
+              } else {
+                DailyNoteService.getInstance().stopAutoRefresh();
+              }
+            })
         }
-        ForEach(PreferencesStore.DAILY_NOTE_REFRESH_INTERVALS, (min: number) => {
-          Row({ space: 8 }) {
-            Text(this.noteInterval === min ? '◉' : '○')
-              .fontSize(14)
-              .fontColor(this.noteInterval === min ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-            Text(`每 ${min} 分钟自动刷新`)
-              .fontSize(14)
-              .fontColor(this.noteInterval === min ? $r('app.color.app_primary') : $r('app.color.text_primary'))
-            Blank()
-            if (this.noteInterval === min) {
-              Text('✓')
-                .fontSize(13)
-                .fontColor($r('app.color.app_primary_text'))
-            }
+        .width('100%')
+
+        Column({ space: 4 }) {
+          Text($r('app.string.note_refresh_interval')).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+          if (!PreferencesStore.DAILY_NOTE_REFRESH_INTERVALS.includes(this.noteInterval)) {
+            Text(`当前间隔 ${this.noteInterval} 分钟`).fontSize(12).fontColor($r('app.color.text_secondary'))
           }
+          ForEach(PreferencesStore.DAILY_NOTE_REFRESH_INTERVALS, (min: number) => {
+            Row({ space: 8 }) {
+              Text(this.noteInterval === min ? '◉' : '○')
+                .fontSize(14)
+                .fontColor(this.noteInterval === min ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
+              Text(`每 ${min} 分钟自动刷新`)
+                .fontSize(14)
+                .fontColor(this.noteInterval === min ? $r('app.color.app_primary') : $r('app.color.text_primary'))
+              Blank()
+              if (this.noteInterval === min) {
+                Text('✓')
+                  .fontSize(13)
+                  .fontColor($r('app.color.app_primary_text'))
+              }
+            }
+            .width('100%')
+            .padding({ left: 6, right: 6, top: 9, bottom: 9 })
+            .borderRadius(10)
+            .backgroundColor(this.noteInterval === min ? $r('app.color.app_primary_bg') : $r('app.color.page_background'))
+            .enabled(this.noteAutoRefresh)
+            .opacity(this.noteAutoRefresh ? 1 : 0.45)
+            .hoverEffect(HoverEffect.Highlight)
+            .onClick(() => {
+              this.noteInterval = min;
+              PreferencesStore.setRefreshIntervalMinutes(min);
+              if (this.noteAutoRefresh) {
+                DailyNoteService.getInstance().startAutoRefresh(min);
+              }
+            })
+          }, (min: number) => `${min}`)
+        }
+        .width('100%')
+
+        Row() {
+          Text('系统代理提醒').fontSize(14).fontColor($r('app.color.text_primary'))
+          Blank()
+          Toggle({ type: ToggleType.Switch, isOn: this.systemReminders }).attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            .onChange((enabled: boolean) => { this.toggleSystemReminders(enabled); })
+        }.width('100%')
+        Text('按上次便笺估算树脂、宝钱、派遣和参量质变仪的到期时间。退出应用后由系统提醒；游戏内消耗后需刷新校正。')
+          .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+        if (this.reminderError.length > 0) {
+          Text(this.reminderError).fontSize(12).fontColor($r('app.color.notice_on')).width('100%')
+        }
+
+        Text($r('app.string.note_webhook_url'))
+          .fontSize(14)
+          .fontColor($r('app.color.text_primary'))
           .width('100%')
-          .padding({ left: 6, right: 6, top: 9, bottom: 9 })
-          .borderRadius(10)
-          .backgroundColor(this.noteInterval === min ? $r('app.color.app_primary_bg') : $r('app.color.page_background'))
-          .enabled(this.noteAutoRefresh)
-          .opacity(this.noteAutoRefresh ? 1 : 0.45)
-          .hoverEffect(HoverEffect.Highlight)
+        TextInput({ text: this.webhookInput, placeholder: 'https://example.com/daily-note' })
+          .onChange((value: string) => { this.webhookInput = value; })
+        Text('配置后，每次刷新会发送 UID 和便笺数据。留空关闭。')
+          .fontSize(11)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+        Button('保存 Webhook', { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
           .onClick(() => {
-            this.noteInterval = min;
-            PreferencesStore.setRefreshIntervalMinutes(min);
-            if (this.noteAutoRefresh) {
-              DailyNoteService.getInstance().startAutoRefresh(min);
+            try {
+              DailyNoteService.setWebhookUrl(this.webhookInput);
+              this.toast(this.webhookInput.trim().length > 0 ? 'Webhook 已保存' : 'Webhook 已关闭');
+            } catch (e) {
+              this.toast((e as Error).message);
             }
           })
-        }, (min: number) => `${min}`)
+
+        Text('自动刷新在应用运行时获取服务器数据；桌面卡片刷新由系统调度。系统代理提醒按最近快照执行，无需保持应用运行。')
+          .fontSize(11)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
       }
       .width('100%')
-
-      Row() {
-        Text('系统代理提醒').fontSize(14).fontColor($r('app.color.text_primary'))
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.systemReminders }).attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-          .onChange((enabled: boolean) => { this.toggleSystemReminders(enabled); })
-      }.width('100%')
-      Text('按上次便笺估算树脂、宝钱、派遣和参量质变仪的到期时间。退出应用后由系统提醒；游戏内消耗后需刷新校正。')
-        .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-      if (this.reminderError.length > 0) {
-        Text(this.reminderError).fontSize(12).fontColor($r('app.color.notice_on')).width('100%')
-      }
-
-      Text('便笺 Webhook')
-        .fontSize(14)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-      TextInput({ text: this.webhookInput, placeholder: 'https://example.com/daily-note' })
-        .onChange((value: string) => { this.webhookInput = value; })
-      Text('配置后，每次刷新会发送 UID 和便笺数据。留空关闭。')
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
-      Button('保存 Webhook', { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
-        .onClick(() => {
-          try {
-            DailyNoteService.setWebhookUrl(this.webhookInput);
-            this.toast(this.webhookInput.trim().length > 0 ? 'Webhook 已保存' : 'Webhook 已关闭');
-          } catch (e) {
-            this.toast((e as Error).message);
-          }
-        })
-
-      Text('自动刷新在应用运行时获取服务器数据；桌面卡片刷新由系统调度。系统代理提醒按最近快照执行，无需保持应用运行。')
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 8, bottom: 16 })
+      .padding({ left: 16, right: 16, top: 8, bottom: 16 })
+    }.width('100%').height('100%').align(Alignment.Top)
   }
 
   build() {
@@ -1098,7 +1100,7 @@ export struct DailyNotePage {
             if (this.vm.cards.length > 0) {
               this.noteWaterfall()
             } else if (this.vm.loaded && !this.vm.isRefreshing) {
-              Text('点顶部「添加实时便笺」把当前 UID 加入追踪')
+              Text($r('app.string.note_track_current'))
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
                 .width('100%')
@@ -1132,13 +1134,13 @@ export struct DailyNotePage {
       backgroundColor: $r('app.color.sheet_material_tint'),
     })
     .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
-      title: { title: '实时便笺桌面卡片' }, showClose: true, dragBar: true, height: '85%',
+      title: { title: $r('app.string.note_widgets') }, showClose: true, dragBar: true, height: '85%',
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
       blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: $r('app.color.sheet_material_tint'),
     })
     .bindSheet($$this.showNoteSettings, this.noteSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      title: { title: '刷新与通知' },
+      title: { title: $r('app.string.note_notify_header') },
       showClose: true,
       dragBar: true,
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
@@ -1146,7 +1148,7 @@ export struct DailyNotePage {
       backgroundColor: $r('app.color.sheet_material_tint'),
     })
     .bindSheet($$this.showUidSettings, this.uidSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      title: { title: '通知设置' },
+      title: { title: $r('app.string.ui_daily_note_notification_setting') },
       showClose: true,
       dragBar: true,
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],

@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
+const {resources}=require('./helpers/daily-note-labels.cjs');
 const root = path.resolve(__dirname, '../entry/src/main/ets');
 const read = file => fs.readFileSync(path.join(root, file+'.ets'), 'utf8').replaceAll('\r\n','\n');
 const anchor = Date.UTC(2026,11,14,7,52,42,123);
@@ -22,7 +23,7 @@ function setup() {
     },
     clearTimeout(id) { timers.delete(id); },
     Prop(){},State(){},Watch:()=>()=>{},StorageProp:()=>()=>{},StorageLink:()=>()=>{},
-    $r:key=>key
+    $r:resources()
   };
   class Notes {
     cards = [];
@@ -61,6 +62,7 @@ function setup() {
   load('common/DateUtil');
   load('viewmodel/AnnouncementClock');
   const {DailyNote}=load('model/DailyNote');
+  load('components/DailyNoteLabels');
   const {DailyNotePage}=load('pages/DailyNotePage',component('DailyNotePage',source)+
     methods('  private openAttendance(', '  @Builder\n  attendanceSheet()')+
     methods('  private makeRow(', '  /** shimmer 行：')+
@@ -119,7 +121,7 @@ test('visible note cards share one wake-up and projected text never changes comp
   assert.equal(at(),anchor+7200001);
   tick(7200000);assert.equal(page.refreshTimeStale(primary),false);
   tick(7200001);assert.equal(page.refreshTimeStale(primary),true);
-  assert.match(card.displayedRefreshTime(),/已过期/);assert.equal(at(),0);
+  assert.match(card.refreshTimeText(),/已过期/);assert.equal(at(),0);
   assert.deepEqual(io,{reads:1,refreshes:0,reloads:1});
   card.aboutToDisappear();page.aboutToDisappear();
 });
@@ -168,7 +170,7 @@ test('preloaded phone tabs may fill only their own empty tracked role once when 
   }
   const old=page.viewer;page.aboutToDisappear();
   await page.readCache(old,true);assert.equal(io.refreshes,1);
-  assert.match(source,/item\.source\.finishText\(item\.captured, this\.displayNow\)/);
+  assert.match(source,/DailyNoteLabels\.expedition\(item\.source, item\.captured, this\.displayNow\)/);
   assert.match(source,/item\.source\.passedSecond\(item\.captured, this\.displayNow\)/);
   assert.match(source,/\.onScrollIndex\(/);
   assert.match(read('pages/Index'),/pageVisible: this\.homeRouteVisible/);
@@ -206,7 +208,7 @@ test('encounter sheet ticks independently, preserves fractional points and cance
   Object.assign(sheet,{active:true,task:note.dailyTask,captured:anchor});
   sheet.aboutToAppear();
   assert.equal(sheet.countdownText(),'1.01:01:01');assert.equal(at(),anchor+1000);
-  assert.equal(sheet.statusText(note.dailyTask.attendanceRewards[0].status),'app.string.note_points_pending');
+  assert.equal(sheet.statusText(note.dailyTask.attendanceRewards[0].status),'等待领取');
   tick(1700);assert.equal(sheet.countdownText(),'1.01:01:00');assert.equal(at(),anchor+2000);
   sheet.active=false;sheet.syncCountdown();assert.equal(at(),0);
   tick(90060499);sheet.active=true;sheet.syncCountdown();

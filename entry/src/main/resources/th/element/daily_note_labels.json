@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "เพิ่มบันทึกเรียลไทม์"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "จะถึงขีดจำกัดการเก็บใน %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "คาดว่าถึงขีดจำกัดแล้ว รีเฟรชเพื่อยืนยัน"
+    },
+    {
+      "name": "note_coin_full",
+      "value": "เหรียญเซเรไนต์ถึงขีดจำกัดการเก็บแล้ว"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "เกณฑ์การแจ้งเตือนเงินในบ้าน"
+    },
+    {
+      "name": "note_commissions",
+      "value": "ภารกิจประจำวัน"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "พร้อมใน %1$d วัน %2$d ชม. %3$d นาที"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "พร้อมใน %1$d ชม. %2$d นาที"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "พร้อมใน %d นาที"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "พร้อมใน %d วินาที"
+    },
+    {
+      "name": "note_cooling",
+      "value": "กำลังระบายความร้อน"
+    },
+    {
+      "name": "note_currency",
+      "value": "เงินใน Serenitea Pot"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "จำนวนครั้งที่ลดครึ่งหนึ่งที่ใช้ไปในสัปดาห์นี้"
+    },
+    {
+      "name": "note_discounts",
+      "value": "ส่วนลดรายสัปดาห์"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "อัปเดต %s · ค่าประมาณ"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "คาดว่าเสร็จแล้ว รีเฟรชเพื่อยืนยัน"
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "คาดว่าเต็มแล้ว รีเฟรชเพื่อยืนยัน"
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "คาดว่าพร้อมแล้ว"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "การแจ้งเตือนเมื่อการสำรวจเสร็จสิ้น"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "การสำรวจ %1$d/%2$d · เสร็จ %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d ชั่วโมง %2$d นาที"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "การสำรวจ"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "ยังไม่ได้ปลดล็อก Serenitea Pot"
+    },
+    {
+      "name": "note_loading",
+      "value": "กำลังดึงข้อมูลบันทึกแบบเรียลไทม์ โปรดรอ"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "ไม่มีข้อมูลความคืบหน้างาน"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "ไม่ทราบเวลารอ"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "ไม่มีข้อมูลความคืบหน้าภารกิจ"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "ยังไม่ได้รับ Parametric Transformer"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "ยังไม่ได้รับ"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "ยังไม่ได้รีเฟรช"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "การรีเฟรชและการแจ้งเตือน"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "การตั้งค่าการแจ้งเตือนบันทึกประจำวันแบบเรียลไทม์"
+    },
+    {
+      "name": "note_open",
+      "value": "เปิดบันทึกแบบเรียลไทม์"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "ทำภารกิจ Archon ทั้งหมดเสร็จสิ้นแล้ว"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "สำเร็จทั้งหมด"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "ยังไม่เปิด"
+    },
+    {
+      "name": "note_ready",
+      "value": "พร้อมแล้ว"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "รีเฟรชบันทึกของตัวละครที่ติดตามทั้งหมด"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "รีเฟรชบันทึกเพื่อยืนยัน"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "แตะรีเฟรชด้านบนเพื่อโหลดข้อมูล"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "ช่วงเวลารีเฟรช"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "อัปเดตล่าสุด %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "กำลังรีเฟรช…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "ลบบทบาท"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "จะฟื้นฟูทั้งหมดใน %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Original Resin ฟื้นฟูเต็มแล้ว"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "เกณฑ์การแจ้งเตือน Original Resin"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "น้อยกว่า 1 นาที"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "ข้อมูลเก่า · อัปเดต %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "รางวัล“ภารกิจประจำวัน”เคลมแล้ว"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "ภารกิจประจำวันวันนี้ไม่สำเร็จ"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "รางวัล“ภารกิจประจำวัน”ยังไม่ได้เคลม"
+    },
+    {
+      "name": "note_track_current",
+      "value": "ใช้ปุ่มเพิ่มด้านบนเพื่อติดตาม UID นี้"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "เพิ่มตัวละครในบันทึกแบบเรียลไทม์"
+    },
+    {
+      "name": "note_transformer",
+      "value": "เครื่องแปลงสาร"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "การแจ้งเตือน Parametric Transformer"
+    },
+    {
+      "name": "note_usable",
+      "value": "พร้อมใช้งาน"
+    },
+    {
+      "name": "note_verify",
+      "value": "ตรวจสอบผู้ใช้และบทบาทปัจจุบัน"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL เว็บฮุกบันทึกประจำวันแบบเรียลไทม์"
+    },
+    {
+      "name": "note_widgets",
+      "value": "วิดเจ็ต"
+    }
+  ]
+}

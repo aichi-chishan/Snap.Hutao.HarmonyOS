@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "실시간 메모 추가"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "%s에 저장 상한에 도달함"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "한도 도달 예상 · 새로 고침"
+    },
+    {
+      "name": "note_coin_full",
+      "value": "동천 보전이 저장 상한에 도달함"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "原粹树脂提醒阈值"
+    },
+    {
+      "name": "note_commissions",
+      "value": "일일 의뢰"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "%1$d일 %2$d시간 %3$d분 후 사용 가능"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "%1$d시간 %2$d분 후 사용 가능"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "%d분 후 사용 가능"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "%d초 후 사용 가능"
+    },
+    {
+      "name": "note_cooling",
+      "value": "쿨타임"
+    },
+    {
+      "name": "note_currency",
+      "value": "선계 화폐"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "이번 주 사용한 반값 혜택 횟수"
+    },
+    {
+      "name": "note_discounts",
+      "value": "주간 할인"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "%s 갱신 · 예상"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "완료 예상 · 새로 고침"
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "최대치로 예상됩니다. 새로 고침하세요."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "준비 완료 예상"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "탐색 파견 완료 알림"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "탐사 파견 %1$d/%2$d · 완료 %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d시 %2$d분"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "탐색 파견"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "선계가 아직 해제되지 않음"
+    },
+    {
+      "name": "note_loading",
+      "value": "실시간 비망록 정보를 가져오는 중입니다. 잠시 기다려 주세요"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "의뢰 진행 정보 없음"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "대기 시간 정보 없음"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "임무 진행 정보 없음"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "아직 참량 변환기를 획득하지 않음"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "아직 획득하지 않음"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "아직 새로 고침되지 않음"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "새로 고침 및 알림"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "실시간 메모 알림 설정"
+    },
+    {
+      "name": "note_open",
+      "value": "실시간 메모 열기"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "모든 마신 임무 완료"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "전부 완료"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "아직 시작 안 함"
+    },
+    {
+      "name": "note_ready",
+      "value": "준비 완료"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "추적 중인 모든 캐릭터의 메모 새로 고침"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "메모를 새로 고침해 확인하세요"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "위의 새로 고침 버튼을 눌러 주세요"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "동기화 주기"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "%s에 새로고침됨"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "새로 고치는 중…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "캐릭터 제거"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "%s에 모두 회복됨"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "원소 레진 완전 회복"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "선계 화폐 한도 알림"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "1분 미만"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "오래된 정보 · %s 갱신"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "「일일 의뢰」 보상 획득 완료"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "일일 의뢰 횟수 부족"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "「일일 의뢰」 보상을 받지 않음"
+    },
+    {
+      "name": "note_track_current",
+      "value": "위의 추가 버튼으로 현재 UID를 추적하세요"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "실시간 메모에서 캐릭터를 추가하세요"
+    },
+    {
+      "name": "note_transformer",
+      "value": "파라메트릭 변환기"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "매개 변수 변환기 알림"
+    },
+    {
+      "name": "note_usable",
+      "value": "사용 가능"
+    },
+    {
+      "name": "note_verify",
+      "value": "현재 사용자와 캐릭터 확인"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "실시간 메모 Webhook URL"
+    },
+    {
+      "name": "note_widgets",
+      "value": "위젯"
+    }
+  ]
+}

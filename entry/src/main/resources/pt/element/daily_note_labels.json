@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Adicionar Lembretes"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Estará cheio %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Talvez no limite. Atualize para confirmar."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Moedas do Paraíso Mágico atingiram o limite de armazenamento"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Limite de alarme de moeda do paraíso"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Missão diária"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Disponível em %1$d d %2$d h %3$d min"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Disponível em %1$d h %2$d min"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Disponível em %d min"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Disponível em %d s"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Recarregando"
+    },
+    {
+      "name": "note_currency",
+      "value": "Moeda do Paraíso"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Redução de custos usada"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Descontos semanais"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Atualizado em %s · Estimativa"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Pode ter terminado. Atualize para confirmar."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Pode estar no máximo. Atualize para confirmar."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Pode estar pronto"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Notificação de recompensa de expedição"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Expedições %1$d/%2$d · %3$d concluídas"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d h %2$d min"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Expedições"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Bule de Relachá não desbloqueado"
+    },
+    {
+      "name": "note_loading",
+      "value": "Obtendo dados de lembrete em tempo real, aguarde"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Progresso das comissões indisponível"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Recarga desconhecida"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Progresso da missão indisponível"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Transformador não obtido"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Não obtido"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Não atualizado"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Atualização e notificações"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Configurações de notificação de lembrete em tempo real"
+    },
+    {
+      "name": "note_open",
+      "value": "Abrir notas em tempo real"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Todas as missões de arconte concluídas"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Concluído"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Bloqueado"
+    },
+    {
+      "name": "note_ready",
+      "value": "Pronto"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Atualizar notas de todos os personagens acompanhados"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Atualize as notas para confirmar"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Toque em Atualizar para carregar dados"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Duração da atualização"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Atualizado em %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Atualizando…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Remover personagem"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Será reabastecido em %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "A resina original está cheia"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Limite de alarme de resina original"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Menos de 1 min"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Desatualizado · Atualizado em %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Recompensa de comissão diária resgatada"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Missões diárias incompletas"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Recompensa de missão diária não resgatada"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Use o botão de adicionar para acompanhar este UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Adicione um personagem nas notas em tempo real"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Transformador Paramétrico"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Notificação de Transformador Paramétrico"
+    },
+    {
+      "name": "note_usable",
+      "value": "Disponível"
+    },
+    {
+      "name": "note_verify",
+      "value": "Verificar o usuário e o personagem atuais"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL do webhook do lembrete de tempo real"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widgets"
+    }
+  ]
+}

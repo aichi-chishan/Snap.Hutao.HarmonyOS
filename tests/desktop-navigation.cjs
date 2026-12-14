@@ -81,7 +81,7 @@ test('switching focus only consumes F6 in the wide shell, without navigating or 
 test('only unmodified F5 or Ctrl+R keydown refresh visible, idle pages', () => {
   let loads = 0;
   const page = Object.assign(new Index(), { isWide: true, currentIndex: 0, phoneTab: 0, reloadHome: () => loads++ });
-  const note = Object.assign(new DailyNotePage(), { active: true, isLoggedIn: true, currentUid: '100000001',
+  const note = Object.assign(new DailyNotePage(), { active: true, pageVisible: true, foreground: true, isLoggedIn: true, currentUid: '100000001',
     vm: { loaded: true }, onBarAction: slot => { assert.equal(slot, DailyNotePage.BAR_REFRESH); loads++; } });
   for (const e of [
     event(key.KEYCODE_R), event(key.KEYCODE_R, ['Ctrl', 'Shift']), event(key.KEYCODE_F5, ['Alt']),
@@ -101,6 +101,7 @@ test('only unmodified F5 or Ctrl+R keydown refresh visible, idle pages', () => {
   page.isWide = false; page.phoneTab = 3; page.onHomeKey(f5());
   for (const changes of [{ active: false }, { currentUid: '' }, { isLoggedIn: false }, { showNoteSettings: true },
     { showCardBackground: true }, { showUidSettings: true }, { vm: { loaded: false } },
+    { foreground: false }, { pageVisible: false }, { showAttendance: true },
     { vm: { loaded: true, trackedBusy: true } }, { vm: { loaded: true, isRefreshing: true } }]) {
     Object.assign(new DailyNotePage(), note, changes).onNoteKey(f5());
   }

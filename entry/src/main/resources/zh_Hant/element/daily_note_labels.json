@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "新增即時便箋"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "將於 %s 達到儲存上限"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "預計已達上限，請重新整理"
+    },
+    {
+      "name": "note_coin_full",
+      "value": "洞天寶錢已達儲存上限"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "洞天寶錢提醒閾值"
+    },
+    {
+      "name": "note_commissions",
+      "value": "每日委託"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "%1$d 天 %2$d 時 %3$d 分後可再次使用"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "%1$d 時 %2$d 分後可再次使用"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "%d 分後可再次使用"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "%d 秒後可再次使用"
+    },
+    {
+      "name": "note_cooling",
+      "value": "冷卻中"
+    },
+    {
+      "name": "note_currency",
+      "value": "洞天寶錢"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "本週已消耗減半次數"
+    },
+    {
+      "name": "note_discounts",
+      "value": "週本折扣"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "重新整理於 %s（估算）"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "預計已完成，請重新整理"
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "預計已回滿，請重新整理"
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "預計已就緒"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "探索派遣完成提醒"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "派遣 %1$d/%2$d · 已完成 %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d 時 %2$d 分"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "探索派遣"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "尚未解鎖洞天"
+    },
+    {
+      "name": "note_loading",
+      "value": "正在獲取即時便箋資訊，請稍候"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "暫無委託進度"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "暫無冷卻時間"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "暫無任務進度"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "尚未獲得參數質變儀"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "尚未獲得"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "尚未重新整理"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "重新整理與通知"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "即時便箋通知設定"
+    },
+    {
+      "name": "note_open",
+      "value": "開啟即時便箋"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "所有魔神任務已完成"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "全部完成"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "尚未開啟"
+    },
+    {
+      "name": "note_ready",
+      "value": "已準備完成"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "重新整理所有追蹤角色的即時便箋"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "請重新整理便箋以確認"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "點選上方「立即重新整理」取得資料"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "重新整理間隔時間"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "重新整理於 %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "正在重新整理…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "移除追蹤"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "將於 %s 全部恢復"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "原粹樹脂已完全恢復"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "原粹樹脂提醒閾值"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "不足 1 分"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "已過期 · 重新整理於 %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "「每日委託」獎勵已領取"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "今日完成委託數量不足"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "「每日委託」獎勵未領取"
+    },
+    {
+      "name": "note_track_current",
+      "value": "點選上方「新增即時便箋」追蹤目前的 UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "在即時便箋頁新增追蹤角色"
+    },
+    {
+      "name": "note_transformer",
+      "value": "參數質變儀"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "參數質變儀提醒"
+    },
+    {
+      "name": "note_usable",
+      "value": "可使用"
+    },
+    {
+      "name": "note_verify",
+      "value": "驗證目前使用者與角色"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "即時便箋 Webhook URL"
+    },
+    {
+      "name": "note_widgets",
+      "value": "桌面卡片"
+    }
+  ]
+}

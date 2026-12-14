@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Echtzeit-Notiz hinzufügen"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Erreicht das Speicherlimit am %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Limit vermutlich erreicht. Aktualisieren."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Serenitea-Münzen haben das Speicherlimit erreicht"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Schwellenwert für die Benachrichtigung über Reichtum der Kanne"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Tägliche Aufträge"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Bereit in %1$d T. %2$d Std. %3$d Min."
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Bereit in %1$d Std. %2$d Min."
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Bereit in %d Min."
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Bereit in %d Sek."
+    },
+    {
+      "name": "note_cooling",
+      "value": "Wird abgekühlt"
+    },
+    {
+      "name": "note_currency",
+      "value": "Reichs-Mora"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Verbrauchte Halbierungschancen diese Woche"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Wochenrabatte"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Stand %s · Geschätzt"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Vermutlich fertig. Aktualisieren."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Vermutlich voll. Bitte aktualisieren."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Wohl bereit"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Benachrichtigung über Abschluss von Expeditionen"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Expeditionen %1$d/%2$d · %3$d fertig"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d Std. %2$d Min."
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Expeditionen"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Reich der Träume noch nicht freigeschaltet"
+    },
+    {
+      "name": "note_loading",
+      "value": "Echtzeitnotizen werden abgerufen, bitte warten"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Kein Fortschritt verfügbar"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Abklingzeit unbekannt"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Kein Auftragsfortschritt verfügbar"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Parametrischer Wandler nicht erhalten"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Nicht erhalten"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Noch nicht aktualisiert"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Aktualisierung und Mitteilungen"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Benachrichtigungseinstellungen für Echtzeit-Notizen"
+    },
+    {
+      "name": "note_open",
+      "value": "Echtzeit-Notizen öffnen"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Alle Archontenaufträge abgeschlossen"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Abgeschlossen"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Noch nicht freigeschaltet"
+    },
+    {
+      "name": "note_ready",
+      "value": "Bereit"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Alle verfolgten Notizen aktualisieren"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Zum Prüfen Notizen aktualisieren"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Zum Laden oben aktualisieren"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Aktualisierungsintervall"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Aktualisiert am %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Aktualisierung…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Rolle entfernen"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Wiederhergestellt am %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Ursprüngliches Harz vollständig wiederhergestellt"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Schwellenwert für die Benachrichtigung über Ursprüngliches Harz"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Unter 1 Min."
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Veraltet · Stand %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Belohnung für „Tägliche Aufträge“ abgeholt"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Tägliche Aufträge nicht abgeschlossen"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Belohnung für „Tägliche Aufträge“ nicht abgeholt"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Über die Schaltfläche oben diese UID verfolgen"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Charakter in Echtzeit-Notizen hinzufügen"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Parametrischer Wandler"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Benachrichtigung über den Parametrischen Wandler"
+    },
+    {
+      "name": "note_usable",
+      "value": "Verfügbar"
+    },
+    {
+      "name": "note_verify",
+      "value": "Aktuellen Benutzer und Rolle verifizieren"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "Webhook-URL für Echtzeit-Notizen"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widgets"
+    }
+  ]
+}

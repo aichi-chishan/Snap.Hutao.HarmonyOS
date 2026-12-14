@@ -3,6 +3,7 @@ import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { HomeNoteEntry } from '../viewmodel/HomeViewModel';
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { DateUtil } from '../common/DateUtil';
+import { DailyNoteLabels } from './DailyNoteLabels';
 import { MetaIcon } from './MetaIcon';
 import { NavIcon } from './NavIcon';
 
@@ -28,7 +29,6 @@ export struct HomeDailyNoteCard {
   private inViewport: boolean = false;
   private readonly displayClock: AnnouncementClock = new AnnouncementClock((): void => this.syncNoteClock());
 
-  private static readonly LABELS: string[] = ['树脂', '洞天宝钱', '每日委托', '周本折扣', '参变仪'];
   private static readonly ICONS: string[] = ['UI_ItemIcon_106', 'UI_ItemIcon_204',
     'UI_MarkQuest_Events_Proce', 'UI_MarkTower', 'UI_ItemIcon_220021'];
 
@@ -82,15 +82,15 @@ export struct HomeDailyNoteCard {
     return `${entry.userId}:${entry.uid}`;
   }
 
-  private static value(entry: HomeNoteEntry, slot: number, now: number = Date.now()): string {
+  private static value(entry: HomeNoteEntry, slot: number, now: number = Date.now()): ResourceStr {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return ''; }
     switch (slot) {
       case 0: return `${note.currentResin}/${note.maxResin}`;
-      case 1: return note.formattedHomeCoin();
+      case 1: return DailyNoteLabels.coin(note);
       case 2: return note.formattedTask();
       case 3: return note.formattedResinDiscount();
-      default: return note.transformerMainText(now);
+      default: return DailyNoteLabels.transformer(note, now);
     }
   }
 
@@ -106,18 +106,19 @@ export struct HomeDailyNoteCard {
     }
   }
 
-  private static expeditionSummary(note: DailyNote): string {
+  private static expeditionSummary(note: DailyNote): Resource {
     const finished: number = note.expeditions.filter((entry: Expedition): boolean => entry.isFinished()).length;
-    return `派遣 ${note.currentExpeditionNum}/${note.maxExpeditionNum} · 已完成 ${finished}`;
+    return $r('app.string.note_expedition_summary', note.currentExpeditionNum, note.maxExpeditionNum, finished);
   }
 
   private static entryKey(entry: HomeNoteEntry): string {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return HomeDailyNoteCard.ownerKey(entry); }
-    const blocks: string[] = HomeDailyNoteCard.LABELS.map((_label: string, slot: number): string =>
-      `${HomeDailyNoteCard.value(entry, slot, note.refreshTime)}:${HomeDailyNoteCard.hasDot(entry, slot)}:` +
-      HomeDailyNoteCard.blockDescription(entry, slot, note.refreshTime));
-    return `${HomeDailyNoteCard.ownerKey(entry)}_${note.refreshTime}_${blocks.join('|')}_${HomeDailyNoteCard.expeditionSummary(note)}`;
+    const blocks: string[] = HomeDailyNoteCard.ICONS.map((_icon: string, slot: number): string =>
+      `${DailyNoteLabels.key(HomeDailyNoteCard.value(entry, slot, note.refreshTime))}:${HomeDailyNoteCard.hasDot(entry, slot)}:` +
+      DailyNoteLabels.key(HomeDailyNoteCard.blockDescription(entry, slot, note.refreshTime)));
+    return `${HomeDailyNoteCard.ownerKey(entry)}_${note.refreshTime}_${blocks.join('|')}_` +
+      DailyNoteLabels.key(HomeDailyNoteCard.expeditionSummary(note));
   }
 
   private currentEntry(): HomeNoteEntry | undefined {
@@ -128,24 +129,29 @@ export struct HomeDailyNoteCard {
     return this.currentEntry()?.uid ?? $r('app.string.card_daily_note_title');
   }
 
-  private refreshTimeText(): string {
-    const refreshTime: number = this.currentEntry()?.note?.refreshTime ?? 0;
-    return refreshTime > 0 ? `刷新于 ${DateUtil.formatTimestamp(refreshTime).substring(5).replace('-', '.')}` : '尚未刷新';
+  private refreshTimeText(): Resource {
+    return DailyNoteLabels.refreshed(this.currentEntry()?.note?.refreshTime ?? 0, this.displayNow, false);
   }
 
   private stale(): boolean {
     return DateUtil.isNoteStale(this.currentEntry()?.note?.refreshTime ?? 0, this.displayNow);
   }
 
-  private displayedRefreshTime(): string {
-    return this.stale() ? `已过期 · ${this.refreshTimeText()}` : this.refreshTimeText();
+  private blockText(entry: HomeNoteEntry, slot: number): string {
+    const label: Resource = DailyNoteLabels.block(slot);
+    const value: ResourceStr = HomeDailyNoteCard.value(entry, slot, this.displayNow);
+    const manager = this.getUIContext().getHostContext()?.resourceManager;
+    if (!manager) { return typeof value === 'string' ? value : ''; }
+    return manager.getStringSync(label.id) + ' ' + (typeof value === 'string' ? value : manager.getStringSync(value.id));
   }
 
-  private static blockDescription(entry: HomeNoteEntry, slot: number, now: number): string {
-    if (slot === 0) { return entry.note?.resinRecoveryTargetText(now) ?? ''; }
-    if (slot === 1) { return entry.note?.homeCoinRecoveryTargetText(now) ?? ''; }
-    if (slot === 4) { return entry.note?.transformerSubText(now) ?? ''; }
-    return '';
+  private static blockDescription(entry: HomeNoteEntry, slot: number, now: number): ResourceStr {
+    if (!entry.note) { return ''; }
+    if (slot === 0) { return DailyNoteLabels.resin(entry.note, now); }
+    if (slot === 1) { return DailyNoteLabels.coinRecovery(entry.note, now); }
+    if (slot === 2) { return DailyNoteLabels.commission(entry.note); }
+    if (slot === 3) { return $r('app.string.note_discount_used'); }
+    return DailyNoteLabels.cooldown(entry.note, now);
   }
 
   @Builder
@@ -169,7 +175,7 @@ export struct HomeDailyNoteCard {
     .backgroundColor($r('app.color.card_inner_tint'))
     .border({ width: 1, radius: 6, color: $r('app.color.card_stroke') })
     .accessibilityGroup(true)
-    .accessibilityText(`${HomeDailyNoteCard.LABELS[slot]} ${HomeDailyNoteCard.value(entry, slot, this.displayNow)}`)
+    .accessibilityText(this.blockText(entry, slot))
     .accessibilityDescription(HomeDailyNoteCard.blockDescription(entry, slot, this.displayNow))
   }
 
@@ -193,7 +199,7 @@ export struct HomeDailyNoteCard {
             .fontColor($r('app.color.text_secondary')).width('100%')
         }
       } else {
-        Text('尚未刷新便笺').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.note_not_refreshed')).fontSize(12).fontColor($r('app.color.text_secondary'))
           .width('100%').layoutWeight(1).textAlign(TextAlign.Center)
       }
     }.width('100%').height('100%').padding({ bottom: this.entries.length > 1 ? 16 : 0 })
@@ -208,20 +214,20 @@ export struct HomeDailyNoteCard {
         if (this.cardWidth >= 320) {
           Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.displayedRefreshTime()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
+          Text(this.refreshTimeText()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
         } else {
           Column({ space: 1 }) {
             Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.displayedRefreshTime()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
+            Text(this.refreshTimeText()).fontSize(10).fontColor(this.stale() ? $r('app.color.danger') : $r('app.color.text_secondary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         }
       }
       .layoutWeight(1).height(44).padding({ left: 8, right: 2 })
       .focusable(true).hoverEffect(HoverEffect.Highlight).accessibilityGroup(true)
-      .accessibilityDescription('打开实时便笺').onClick(() => this.onTap())
+      .accessibilityDescription($r('app.string.note_open')).onClick(() => this.onTap())
       Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
         if (this.refreshing) {
           LoadingProgress().width(18).height(18).color($r('app.color.app_primary'))
@@ -231,7 +237,7 @@ export struct HomeDailyNoteCard {
       }
       .width(44).height(44).padding(0).borderRadius(6).backgroundColor(Color.Transparent)
       .hoverEffect(HoverEffect.Highlight).enabled(this.entries.length > 0 && !this.refreshing)
-      .accessibilityText(this.refreshing ? '便笺刷新中' : '刷新全部追踪便笺').onClick(() => this.onRefresh())
+      .accessibilityText(this.refreshing ? $r('app.string.note_refreshing') : $r('app.string.note_refresh_all')).onClick(() => this.onRefresh())
     }
     .width('100%').height(44).flexShrink(0)
     .backgroundColor($r('app.color.card_inner_tint'))
@@ -245,11 +251,11 @@ export struct HomeDailyNoteCard {
       if (!this.loaded) {
         Column({ space: 8 }) {
           LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
-          Text('便笺加载中').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.note_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
         }.width('100%').height(this.fillHeight ? undefined : 120)
           .layoutWeight(this.fillHeight ? 1 : 0).justifyContent(FlexAlign.Center)
       } else if (this.entries.length === 0) {
-        Text('在实时便笺页添加追踪角色').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.note_track_hint')).fontSize(12).fontColor($r('app.color.text_secondary'))
           .width('100%').height(this.fillHeight ? undefined : 120)
           .layoutWeight(this.fillHeight ? 1 : 0).textAlign(TextAlign.Center)
       } else {

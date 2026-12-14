@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Aggiungi appunto in tempo reale"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Raggiungerà il limite di archiviazione il %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Limite forse raggiunto. Aggiorna."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Monete della Serentezza hanno raggiunto il limite di archiviazione"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Soglia promemoria Monete del Regno"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Incarichi giornalieri"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Disponibile tra %1$d g %2$d h %3$d min"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Disponibile tra %1$d h %2$d min"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Disponibile tra %d min"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Disponibile tra %d s"
+    },
+    {
+      "name": "note_cooling",
+      "value": "In ricarica"
+    },
+    {
+      "name": "note_currency",
+      "value": "Monete del Regno"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Numero di dimezzamenti settimanali dei consumi già utilizzati"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Sconti settimanali"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Aggiornato %s · Stima"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Probabilmente completata. Aggiorna."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Probabilmente al massimo. Aggiorna per confermare."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Forse pronto"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Promemoria completamento spedizioni"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Spedizioni %1$d/%2$d · %3$d finite"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d h %2$d min"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Spedizioni"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "La Serenteiera non è stata ancora sbloccata"
+    },
+    {
+      "name": "note_loading",
+      "value": "Recupero delle informazioni delle Note in tempo reale, attendere prego"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Progressi incarichi non disponibili"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Ricarica sconosciuta"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Progressi missione non disponibili"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Non hai ancora ottenuto il Trasformatore Parametrico"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Non ottenuto"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Non aggiornato"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Aggiornamento e notifiche"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Impostazioni notifiche Note in tempo reale"
+    },
+    {
+      "name": "note_open",
+      "value": "Apri le note in tempo reale"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Tutte le missioni Archon completate"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Completato"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Non aperto"
+    },
+    {
+      "name": "note_ready",
+      "value": "Pronto"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Aggiorna le note di tutti i personaggi seguiti"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Aggiorna le note per verificare"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Aggiorna in alto per caricare i dati"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Intervallo di aggiornamento"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Aggiornato il %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Aggiornamento…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Rimuovi ruolo"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Completamente ripristinata il %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Resina originaria completamente rigenerata"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Soglia promemoria Resina originale"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Meno di 1 min"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Dati obsoleti · Aggiornati %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Ricompensa per «Incarichi giornalieri» riscattata"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Incarichi giornalieri insufficienti"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Ricompensa per «Incarichi giornalieri» non riscattata"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Usa il pulsante in alto per seguire questo UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Aggiungi un personaggio nelle note in tempo reale"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Trasformatore Parametrico"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Promemoria Trasformatore Parametrico"
+    },
+    {
+      "name": "note_usable",
+      "value": "Disponibile"
+    },
+    {
+      "name": "note_verify",
+      "value": "Verifica utente e ruolo correnti"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL Webhook per Note in tempo reale"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widget"
+    }
+  ]
+}

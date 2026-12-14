@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Добавить заметку в реальном времени"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Лимит будет достигнут %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Возможно, лимит достигнут. Обновите."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Сокровищница обители достигла предела хранения"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Порог уведомления о сокровищах обители"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Ежедневные поручения"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Будет готов через %1$d д %2$d ч %3$d мин"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Будет готов через %1$d ч %2$d мин"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Будет готов через %d мин"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Будет готов через %d с"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Перезаряжается"
+    },
+    {
+      "name": "note_currency",
+      "value": "Сокровища обители"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Использовано попыток сокращения смолы"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Скидки недели"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Обновлено %s · Оценка"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Вероятно, завершено. Обновите данные."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Вероятно, запас полон. Обновите данные."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Вероятно, готов"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Уведомление о завершении экспедиций"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Экспедиции %1$d/%2$d · Завершено %3$d"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d ч %2$d мин"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Экспедиции"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Чайник безмятежности ещё не открыт"
+    },
+    {
+      "name": "note_loading",
+      "value": "Получение данных заметок в реальном времени, пожалуйста, подождите"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Нет данных о поручениях"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Время неизвестно"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Нет данных о заданиях"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Параметрический преобразователь не получен"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Не получен"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Не обновлено"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Обновление и уведомления"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Настройки уведомлений заметок в реальном времени"
+    },
+    {
+      "name": "note_open",
+      "value": "Открыть заметки"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Все задания Архонтов завершены"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Завершено"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Недоступно"
+    },
+    {
+      "name": "note_ready",
+      "value": "Готов"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Обновить заметки всех отслеживаемых персонажей"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Обновите заметки для проверки"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Нажмите «Обновить» для загрузки данных"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Интервал обновления"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Обновлено %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Обновление…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Прекратить отслеживание"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Восстановится %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Смола заполнена"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Порог уведомления о первородной смоле"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Меньше минуты"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Устарело · Обновлено %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Ежедневная награда собрана"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Ежедневные поручения ещё не выполнены"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Ежедневная награда не собрана"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Нажмите «Добавить» вверху для отслеживания этого UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Добавьте персонажа в заметках"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Параметрический преобразователь"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Уведомление о параметрическом преобразователе"
+    },
+    {
+      "name": "note_usable",
+      "value": "Доступно"
+    },
+    {
+      "name": "note_verify",
+      "value": "Подтвердить текущего пользователя и роль"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL вебхука для заметок в реальном времени"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Виджеты"
+    }
+  ]
+}

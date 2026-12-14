@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Añadir nota en tiempo real"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Alcanzará el límite de almacenamiento el %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Posible límite alcanzado. Actualiza."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Monedas de la Mansión han alcanzado el límite de almacenamiento"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Umbral de recordatorio de Monedas del Reino"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Encargos diarios"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Disponible en %1$d d %2$d h %3$d min"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Disponible en %1$d h %2$d min"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Disponible en %d min"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Disponible en %d s"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Enfriando"
+    },
+    {
+      "name": "note_currency",
+      "value": "Monedas del reino"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Veces que se ha usado la reducción de coste esta semana"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Descuentos semanales"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Actualizado %s · Estimación"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Parece haber terminado. Actualiza para confirmar."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Parece estar al máximo. Actualiza para confirmar."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Parece listo"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Recordatorio de finalización de expedición"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Expediciones %1$d/%2$d · %3$d listas"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d h %2$d min"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Expediciones"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Relajatetera no desbloqueada"
+    },
+    {
+      "name": "note_loading",
+      "value": "Obteniendo datos de notas en tiempo real, espera"
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Progreso de encargos no disponible"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Recarga desconocida"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Progreso de la misión no disponible"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "No se ha obtenido el transmutador paramétrico"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "No obtenido"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "No se ha actualizado"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Actualización y avisos"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Ajustes de notificaciones de Notas en tiempo real"
+    },
+    {
+      "name": "note_open",
+      "value": "Abrir notas en tiempo real"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Todas las misiones de Arconte completadas"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Completado"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Bloqueado"
+    },
+    {
+      "name": "note_ready",
+      "value": "Listo"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Actualizar notas de todos los personajes seguidos"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Actualiza las notas para confirmar"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Pulsa Actualizar para cargar datos"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Intervalo de actualización"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Actualizado el %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Actualizando…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Eliminar rol"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Se repondrá completamente el %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Resina original totalmente recuperada"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Umbral de recordatorio de Resina original"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Menos de 1 min"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Sin actualizar desde %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Recompensa de «Comisión diaria» reclamada"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "No se han completado suficientes encargos diarios hoy"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Recompensa de «Comisión diaria» no reclamada"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Usa el botón de añadir para seguir este UID"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Añade un personaje en Notas en tiempo real"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Transformador paramétrico"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Recordatorio del Transformador paramétrico"
+    },
+    {
+      "name": "note_usable",
+      "value": "Disponible"
+    },
+    {
+      "name": "note_verify",
+      "value": "Verificar usuario y rol actual"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "URL de Webhook de Notas en Tiempo Real"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widgets"
+    }
+  ]
+}

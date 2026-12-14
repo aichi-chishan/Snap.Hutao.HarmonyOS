@@ -1,0 +1,244 @@
+{
+  "string": [
+    {
+      "name": "note_add_entry",
+      "value": "Tambah Catatan Realtime"
+    },
+    {
+      "name": "note_coin_at",
+      "value": "Akan penuh pada %s"
+    },
+    {
+      "name": "note_coin_estimate",
+      "value": "Mungkin mencapai batas. Muat ulang."
+    },
+    {
+      "name": "note_coin_full",
+      "value": "Realm Currency telah mencapai batas penyimpanan"
+    },
+    {
+      "name": "note_coin_threshold",
+      "value": "Batas Alarm Mata Uang Realm"
+    },
+    {
+      "name": "note_commissions",
+      "value": "Komisi Harian"
+    },
+    {
+      "name": "note_cooldown_days",
+      "value": "Siap dalam %1$d hr %2$d jam %3$d mnt"
+    },
+    {
+      "name": "note_cooldown_hours",
+      "value": "Siap dalam %1$d jam %2$d mnt"
+    },
+    {
+      "name": "note_cooldown_minutes",
+      "value": "Siap dalam %d mnt"
+    },
+    {
+      "name": "note_cooldown_seconds",
+      "value": "Siap dalam %d dtk"
+    },
+    {
+      "name": "note_cooling",
+      "value": "Cooling down"
+    },
+    {
+      "name": "note_currency",
+      "value": "Realm Currency"
+    },
+    {
+      "name": "note_discount_used",
+      "value": "Biaya Setengah Digunakan"
+    },
+    {
+      "name": "note_discounts",
+      "value": "Diskon mingguan"
+    },
+    {
+      "name": "note_estimated_at",
+      "value": "Diperbarui %s · Perkiraan"
+    },
+    {
+      "name": "note_estimated_done",
+      "value": "Mungkin sudah selesai. Muat ulang."
+    },
+    {
+      "name": "note_estimated_full",
+      "value": "Mungkin sudah penuh. Muat ulang untuk memastikan."
+    },
+    {
+      "name": "note_estimated_ready",
+      "value": "Mungkin siap"
+    },
+    {
+      "name": "note_expedition_notify",
+      "value": "Pemberitahuan Hadiah Ekspedisi"
+    },
+    {
+      "name": "note_expedition_summary",
+      "value": "Ekspedisi %1$d/%2$d · %3$d selesai"
+    },
+    {
+      "name": "note_expedition_time",
+      "value": "%1$d jam %2$d menit"
+    },
+    {
+      "name": "note_expeditions",
+      "value": "Ekspedisi"
+    },
+    {
+      "name": "note_home_locked",
+      "value": "Serenitea Pot belum Terbuka"
+    },
+    {
+      "name": "note_loading",
+      "value": "Mengambil data Catatan Realtime, mohon tunggu."
+    },
+    {
+      "name": "note_no_commissions",
+      "value": "Progres komisi tidak tersedia"
+    },
+    {
+      "name": "note_no_cooldown",
+      "value": "Waktu tunggu tidak diketahui"
+    },
+    {
+      "name": "note_no_quest",
+      "value": "Progres misi tidak tersedia"
+    },
+    {
+      "name": "note_no_transformer",
+      "value": "Transformer tidak diperoleh"
+    },
+    {
+      "name": "note_not_owned",
+      "value": "Tidak didapat"
+    },
+    {
+      "name": "note_not_refreshed",
+      "value": "Belum diperbarui"
+    },
+    {
+      "name": "note_notify_header",
+      "value": "Pembaruan dan notifikasi"
+    },
+    {
+      "name": "note_notify_settings",
+      "value": "Pengaturan Notifikasi Catatan Realtime"
+    },
+    {
+      "name": "note_open",
+      "value": "Buka Catatan Real-Time"
+    },
+    {
+      "name": "note_quest_complete",
+      "value": "Semua Quest Archon Telah Selesai"
+    },
+    {
+      "name": "note_quest_finished",
+      "value": "Selesai"
+    },
+    {
+      "name": "note_quest_locked",
+      "value": "Terkunci"
+    },
+    {
+      "name": "note_ready",
+      "value": "Siap"
+    },
+    {
+      "name": "note_refresh_all",
+      "value": "Perbarui catatan semua karakter yang diikuti"
+    },
+    {
+      "name": "note_refresh_check",
+      "value": "Muat ulang catatan untuk memastikan"
+    },
+    {
+      "name": "note_refresh_hint",
+      "value": "Pilih Perbarui di atas untuk memuat data"
+    },
+    {
+      "name": "note_refresh_interval",
+      "value": "Durasi Refresh"
+    },
+    {
+      "name": "note_refreshed_at",
+      "value": "Diperbarui pada %s"
+    },
+    {
+      "name": "note_refreshing",
+      "value": "Memperbarui…"
+    },
+    {
+      "name": "note_remove_entry",
+      "value": "Hapus role"
+    },
+    {
+      "name": "note_resin_at",
+      "value": "Akan diisi ulang pada %s"
+    },
+    {
+      "name": "note_resin_full",
+      "value": "Original Resin telah penuh"
+    },
+    {
+      "name": "note_resin_threshold",
+      "value": "Batas Alarm Mata Uang Realm"
+    },
+    {
+      "name": "note_short_minute",
+      "value": "Kurang dari 1 mnt"
+    },
+    {
+      "name": "note_stale_at",
+      "value": "Kedaluwarsa · Diperbarui %s"
+    },
+    {
+      "name": "note_task_claimed",
+      "value": "Hadiah Komisi Harian Sudah Diklaim"
+    },
+    {
+      "name": "note_task_pending",
+      "value": "Komisi Harian Belum Selesai"
+    },
+    {
+      "name": "note_task_unclaimed",
+      "value": "Hadiah Komisi Harian Belum Diklaim"
+    },
+    {
+      "name": "note_track_current",
+      "value": "Gunakan tombol tambah di atas untuk mengikuti UID ini"
+    },
+    {
+      "name": "note_track_hint",
+      "value": "Tambahkan karakter di Catatan Real-Time"
+    },
+    {
+      "name": "note_transformer",
+      "value": "Parametric Transformer"
+    },
+    {
+      "name": "note_transformer_notify",
+      "value": "Pemberitahuan Parametric Transformer"
+    },
+    {
+      "name": "note_usable",
+      "value": "Tersedia"
+    },
+    {
+      "name": "note_verify",
+      "value": "Verifikasi Pengguna dan Role Saat Ini"
+    },
+    {
+      "name": "note_webhook_url",
+      "value": "Catatan Realtime Webhook URL"
+    },
+    {
+      "name": "note_widgets",
+      "value": "Widget"
+    }
+  ]
+}

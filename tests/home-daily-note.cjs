@@ -7,18 +7,16 @@ const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript
 const root = path.join(__dirname, '../entry/src/main/ets');
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
+const { labels, resources } = require('./helpers/daily-note-labels.cjs');
+const pool=labels();
 function note(resin = 50) {
-  return { currentResin: resin, maxResin: 200, currentHomeCoin: 100, maxHomeCoin: 2400,
-    finishedTaskNum: 1, totalTaskNum: 4, resinDiscountNumLimit: 3, refreshTime: 10,
-    currentExpeditionNum: 0, maxExpeditionNum: 5, expeditions: [],
-    resinDiscountUsedNum: () => 1, resinReached: threshold => resin >= threshold,
-    homeCoinReached: threshold => 100 >= threshold, dailyTask: { isAllFinished: () => false },
-    homeCoinRecoveryTargetText: () => '将于 11.16 19:00 达到存储上限',
-    formattedHomeCoin: () => '100/2400',
-    formattedTask: () => '1/4', formattedResinDiscount: () => '1/3',
-    resinRecoveryTargetText: () => '将于 11.16 18:00 全部恢复',
-    transformerMainText: () => '冷却中', transformerSubText: () => '3 天后可再次使用',
-    transformer: { hasTransformer: () => true, text: () => '3 天', isReady: () => false } };
+  const item = pool.DailyNote.fromJson({
+    current_resin:resin,max_resin:200,current_home_coin:100,max_home_coin:2400,finished_task_num:1,total_task_num:4,
+    resin_discount_num_limit:3,remain_resin_discount_num:2,max_expedition_num:5,
+    transformer:{obtained:true,recovery_time:{Day:3}}
+  });
+  item.refreshTime=10;
+  return item;
 }
 
 function harness() {
@@ -63,7 +61,7 @@ function harness() {
     const module = { exports: {} };
     vm.runInNewContext(compiled.outputText, { module, exports: module.exports, Observed: type => type,
       Prop() {}, State() {}, Watch: () => () => {}, StorageProp: () => () => {},
-      $r: name => name,
+      $r: resources(),
       require: id => mocks[id.split('/').at(-1)] ?? {} });
     return module.exports;
   }
@@ -73,7 +71,8 @@ function harness() {
   for (const method of ['loadGacha', 'loadSignIn', 'loadActs', 'loadAnnouncements', 'loadChallenges']) home[method] = async () => {};
   mocks.DateUtil = load('common/DateUtil');
   mocks.AnnouncementClock = load('viewmodel/AnnouncementClock');
-  const { DailyNote } = load('model/DailyNote');
+  const { DailyNote } = pool;
+  mocks.DailyNoteLabels = pool;
   const { HomeDailyNoteCard } = load('components/HomeDailyNoteCard', true);
   return { state, home, HomeNoteEntry, DailyNote, Card: HomeDailyNoteCard, card: new HomeDailyNoteCard() };
 }
@@ -115,7 +114,7 @@ test('card selection and rendering keys distinguish equal UIDs owned by differen
 
 test('note card title follows the displayed account-role and its own refresh timestamp', () => {
   const { HomeNoteEntry, card } = harness();
-  assert.equal(card.heading(), 'app.string.card_daily_note_title');
+  assert.equal(card.heading(), '实时便笺');
   assert.equal(card.refreshTimeText(), '尚未刷新');
   const first = new HomeNoteEntry();
   first.userId = 1; first.uid = '100000001'; first.note = note();
@@ -123,7 +122,7 @@ test('note card title follows the displayed account-role and its own refresh tim
   const second = new HomeNoteEntry();
   second.userId = 2; second.uid = '100000002'; second.note = note(140);
   second.note.refreshTime = new Date(2026, 10, 16, 19, 20, 38).getTime();
-  card.entries = [first, second]; card.aboutToAppear();
+  card.entries = [first, second]; card.aboutToAppear(); card.displayNow=second.note.refreshTime;
   assert.equal(card.heading(), first.uid);
   assert.equal(card.refreshTimeText(), '刷新于 11.16 18:19:37');
   card.selectPage(1);
