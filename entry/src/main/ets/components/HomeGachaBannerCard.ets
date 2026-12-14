@@ -6,6 +6,8 @@
  *  - 本地祈愿统计（HomePoolSummary）：池名 + 总抽数 + 五星/四星统计（离线可用）
  * 整卡可点击 → 祈愿页。
  */
+import { GameCalendarRules } from '../service/GameCalendarRules';
+import { ActivityLabels } from './ActivityLabels';
 import { ActCalendarEntry } from '../model/ActCalendarEntry';
 import { HomePoolSummary } from '../service/GachaHomeStatService';
 import { PressCard } from './PressCard';
@@ -21,6 +23,8 @@ class UpIconCell {
 export struct HomeGachaBannerCard {
   /** 网络卡池数据（优先，非空则用） */
   @Prop pool: ActCalendarEntry = new ActCalendarEntry();
+  @Prop nowMs: number = Date.now();
+  @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
   /** 本地祈愿统计（pool 为空时兜底） */
   @Prop summary: HomePoolSummary | undefined = undefined;
   /** plain：无独立卡片壳（嵌入合框时用，由外层容器统一画卡面） */
@@ -40,16 +44,8 @@ export struct HomeGachaBannerCard {
     return '';
   }
 
-  /** 剩余时间文案（对齐 Windows "剩余时间：9 天 18 小时"） */
-  remainText(): string {
-    const now: number = Date.now();
-    if (this.pool.startTime > 0) {
-      if (this.pool.startTime > now) {
-        return `剩余时间：${ActCalendarEntry.timeSpan(this.pool.startTime - now)}`;
-      }
-      return `剩余时间：${ActCalendarEntry.timeSpan(this.pool.endTime - now)}`;
-    }
-    return '';
+  remainText(): Resource {
+    return ActivityLabels.countdown(this.pool, this.nowMs);
   }
 
   /** 同一卡池先显示角色，再显示武器。 */
@@ -94,7 +90,7 @@ export struct HomeGachaBannerCard {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          if (this.remainText().length > 0) {
+          if (this.pool.startTime > 0 || this.pool.endTime > 0) {
             Text(this.remainText())
               .fontSize(12)
               .fontFamily('HarmonyOS Sans')
@@ -171,7 +167,8 @@ export struct HomeGachaBannerCard {
 
         // 日期区间（网络卡池）
         if (this.pool.startTime > 0 || this.pool.endTime > 0) {
-          Text(`${HomeGachaBannerCard.timestamp(this.pool.startTime)} 至 ${HomeGachaBannerCard.timestamp(this.pool.endTime)}`)
+          Text(`${GameCalendarRules.formatDate(this.pool.startTime, this.offsetHours)} – ` +
+            GameCalendarRules.formatDate(this.pool.endTime, this.offsetHours))
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
             .maxLines(1)
@@ -208,17 +205,5 @@ export struct HomeGachaBannerCard {
   /** 文件名 → 图标类别（武器 EquipIcon，其余 AvatarIcon） */
   static upIconCategory(name: string): string {
     return name.includes('Equip') || name.startsWith('UI_EquipIcon') ? 'EquipIcon' : 'AvatarIcon';
-  }
-
-  private static timestamp(ts: number): string {
-    if (ts <= 0) {
-      return '--';
-    }
-    const d: Date = new Date(ts);
-    return `${d.getFullYear()}/${HomeGachaBannerCard.pad(d.getMonth() + 1)}/${HomeGachaBannerCard.pad(d.getDate())}`;
-  }
-
-  private static pad(n: number): string {
-    return n < 10 ? `0${n}` : `${n}`;
   }
 }

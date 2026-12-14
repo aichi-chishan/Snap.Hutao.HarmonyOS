@@ -3,6 +3,8 @@
  * 主页活动横幅卡（对齐 Windows 主页活动卡：渊月螺旋/幽境危战·星芒之役 等）：
  * 顶部类型图标 + 名称、剩余时间、日期区间、进度徽标。整卡可点击 → 活动日历。
  */
+import { GameCalendarRules } from '../service/GameCalendarRules';
+import { ActivityLabels } from './ActivityLabels';
 import { ActCalendarEntry, ActCalendarType } from '../model/ActCalendarEntry';
 import { PressCard } from './PressCard';
 import { NavIcon } from './NavIcon';
@@ -10,6 +12,8 @@ import { NavIcon } from './NavIcon';
 @Component
 export struct HomeActBannerCard {
   @Prop entry: ActCalendarEntry = new ActCalendarEntry();
+  @Prop nowMs: number = Date.now();
+  @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
   /** plain：无独立卡片壳（嵌入合框时用） */
   @Prop plain: boolean = false;
   /** plain 模式固定行高（0=按内容自适应），与左列池行等高 */
@@ -18,24 +22,15 @@ export struct HomeActBannerCard {
   };
 
   isOngoing(): boolean {
-    return this.entry.isOngoing(Date.now());
+    return this.entry.isOngoing(this.nowMs);
   }
 
   private hasDates(): boolean {
     return this.entry.startTime > 0 && this.entry.endTime > 0;
   }
 
-  /** 剩余时间（进行中=距结束；否则距开始） */
-  remainText(): ResourceStr {
-    if (!this.hasDates()) { return $r('app.string.ui_calendar_time_pending'); }
-    const now: number = Date.now();
-    if (!this.isOngoing()) {
-      if (this.entry.startTime > now) {
-        return `剩余时间：${ActCalendarEntry.timeSpan(this.entry.startTime - now)}`;
-      }
-      return '已结束';
-    }
-    return `剩余时间：${ActCalendarEntry.timeSpan(this.entry.endTime - now)}`;
+  remainText(): Resource {
+    return ActivityLabels.countdown(this.entry, this.nowMs);
   }
 
   build() {
@@ -85,7 +80,7 @@ export struct HomeActBannerCard {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1)
             if (this.hasDates()) {
-              Text(this.entry.statusText(Date.now()))
+              Text(ActivityLabels.status(this.entry, this.nowMs))
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.isOngoing() ? $r('app.color.success') : $r('app.color.notice_on'))
@@ -101,7 +96,8 @@ export struct HomeActBannerCard {
             .width('100%')
 
           if (this.hasDates()) {
-            Text(`${HomeActBannerCard.timestamp(this.entry.startTime)} 至 ${HomeActBannerCard.timestamp(this.entry.endTime)}`)
+            Text(`${GameCalendarRules.formatDate(this.entry.startTime, this.offsetHours)} – ` +
+              GameCalendarRules.formatDate(this.entry.endTime, this.offsetHours))
               .fontSize(9)
               .fontColor($r('app.color.text_secondary'))
               .maxLines(1)
@@ -114,16 +110,4 @@ export struct HomeActBannerCard {
       }
       .width('100%')
     }
-
-  private static timestamp(ts: number): string {
-    if (ts <= 0) {
-      return '--';
-    }
-    const d: Date = new Date(ts);
-    return `${d.getFullYear()}/${HomeActBannerCard.pad(d.getMonth() + 1)}/${HomeActBannerCard.pad(d.getDate())}`;
-  }
-
-  private static pad(n: number): string {
-    return n < 10 ? `0${n}` : `${n}`;
-  }
 }

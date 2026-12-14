@@ -4,6 +4,8 @@
  * + 按时间排序列表（活动/卡池/签到条目）；周视图与材料不依赖登录。
  */
 import { LengthMetrics } from '@kit.ArkUI';
+import { ActivityLabels } from '../components/ActivityLabels';
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { CalendarViewModel } from '../viewmodel/CalendarViewModel';
 import { ActCalendarEntry, ActCalendarType, ActRewardEntry } from '../model/ActCalendarEntry';
 import { GameCalendarRules } from '../service/GameCalendarRules';
@@ -44,31 +46,49 @@ export struct CalendarPage {
   @State selectedMat: CalendarWeekMaterial | undefined = undefined;
   @State showMatSheet: boolean = false;
   private attached: boolean = false;
-  private clockTimer: number = -1;
+  @StorageProp('appForeground') @Watch('tick') foreground: boolean = true;
+  private visible: boolean = true;
+  private readonly clock: AnnouncementClock = new AnnouncementClock((): void => this.tick());
 
   aboutToAppear(): void {
     this.attached = true;
+    this.visible = true;
     this.vm.clearActivities();
     this.refresh();
-    this.clockTimer = setInterval(() => {
-      this.now = Date.now();
-      const today: CalendarWeekDay | undefined = this.vm.week?.days.find((day: CalendarWeekDay): boolean => day.isToday);
-      if (today !== undefined && GameCalendarRules.serverDay(this.now, this.displayOffset()) !==
-        GameCalendarRules.serverDay(today.dateMs, this.displayOffset())) {
-        this.loadWeek();
-      }
-    }, 60000);
+    this.planNextTick();
+  }
+
+  onPageShow(): void { if (!this.visible) { this.visible = true; this.tick(); } }
+  onPageHide(): void { this.visible = false; this.clock.cancel(); }
+
+  private planNextTick(): void {
+    if (!this.attached || !this.visible || !this.foreground) { this.clock.cancel(); return; }
+    const now: number = Date.now();
+    this.now = now;
+    const offset: number = this.displayOffset();
+    const tomorrow: number = GameCalendarRules.startOfServerDay(GameCalendarRules.serverDay(now, offset) + 1, offset);
+    const next: number = ActCalendarEntry.nextChange(this.vm.entries, now);
+    this.clock.schedule(next > 0 ? Math.min(tomorrow, next) : tomorrow);
+  }
+
+  private tick(): void {
+    this.planNextTick();
+    if (!this.attached || !this.visible || !this.foreground) { return; }
+    const today: CalendarWeekDay | undefined = this.vm.week?.days.find((day: CalendarWeekDay): boolean => day.isToday);
+    if (!today || GameCalendarRules.serverDay(this.now, this.displayOffset()) !==
+      GameCalendarRules.serverDay(today.dateMs, this.displayOffset())) { this.loadWeek(); }
   }
 
   aboutToDisappear(): void {
     this.attached = false;
     this.closeMaterial();
-    clearInterval(this.clockTimer);
+    this.clock.cancel();
     this.vm.dispose();
   }
 
   onOwnerChanged(): void {
     this.vm.clearActivities();
+    this.planNextTick();
     this.loadData();
   }
 
@@ -82,8 +102,14 @@ export struct CalendarPage {
   }
 
   async loadWeek(): Promise<void> {
-    this.now = Date.now();
-    await this.vm.loadWeek(this.now);
+    const requestedAt: number = Date.now();
+    this.now = requestedAt;
+    await this.vm.loadWeek(requestedAt);
+    this.planNextTick();
+    if (this.attached && this.visible && this.foreground && !this.vm.weekMessage &&
+      GameCalendarRules.serverDay(this.now, this.displayOffset()) !== GameCalendarRules.serverDay(requestedAt, this.displayOffset())) {
+      this.clock.schedule(this.now + 1);
+    }
     if (!this.attached || !this.showMatSheet || this.selectedMat === undefined) { return; }
     const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(this.selectedMat.id);
     if (material === undefined || this.vm.weekMessage.length > 0) { this.closeMaterial(); }
@@ -122,7 +148,7 @@ export struct CalendarPage {
     const uid: string = this.currentUid;
     const userId: number = this.currentUserId;
     this.vm.load(uid, (): boolean => this.attached && this.isLoggedIn &&
-      this.currentUid === uid && this.currentUserId === userId);
+      this.currentUid === uid && this.currentUserId === userId).then((): void => this.planNextTick());
   }
 
   private displayOffset(): number {
@@ -178,7 +204,7 @@ export struct CalendarPage {
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
           .borderRadius(8)
           .backgroundColor(entry.type === ActCalendarType.CARD_POOL ? $r('app.color.app_primary') : $r('app.color.notice_on'))
-        Text(entry.statusText(this.now))
+        Text(ActivityLabels.status(entry, this.now))
           .fontSize(10)
           .fontColor(entry.isOngoing(this.now) ? $r('app.color.success') : $r('app.color.text_secondary'))
           .margin({ top: 4 })
@@ -202,8 +228,8 @@ export struct CalendarPage {
           GameCalendarRules.formatMonthDay(entry.endTime, this.displayOffset()))
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
-        if (entry.isOngoing(this.now)) {
-          Text(`剩余 ${ActCalendarEntry.timeSpan(entry.endTime - this.now)}`)
+        if (entry.startTime > 0 && entry.endTime >= this.now) {
+          Text(ActivityLabels.countdown(entry, this.now))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
         }
@@ -238,7 +264,7 @@ export struct CalendarPage {
                 Text(`×${reward.num}`).fontSize(10).fontColor($r('app.color.text_secondary'))
               }
               .accessibilityText(`${reward.name} ${reward.num}`)
-            }, (reward: ActRewardEntry, idx: number) => `${reward.itemId}_${idx}`)
+            }, (reward: ActRewardEntry, idx: number) => `${reward.itemId}_${idx}_${reward.num}_${reward.icon}_${reward.name}`)
           }
           .margin({ top: 4 })
         }
@@ -610,7 +636,7 @@ export struct CalendarPage {
         }
         ForEach(this.vm.entries, (entry: ActCalendarEntry) => {
           this.calendarRow(entry)
-        }, (entry: ActCalendarEntry) => `${entry.type}_${entry.id}_${entry.name}_${entry.startTime}`)
+        }, (entry: ActCalendarEntry, index: number): string => `${this.vm.activityRevision}_${index}_${entry.type}_${entry.id}`)
       }
     }
     .width('100%')

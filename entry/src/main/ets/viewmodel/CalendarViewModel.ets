@@ -9,6 +9,7 @@ import { ActCalendarEntry } from '../model/ActCalendarEntry';
 @Observed
 export class CalendarViewModel {
   entries: ActCalendarEntry[] = [];
+  activityRevision: number = 0;
   loading: boolean = false;
   message: string = '';
   week: CalendarWeekData | undefined = undefined;
@@ -20,6 +21,7 @@ export class CalendarViewModel {
   clearActivities(): void {
     this.activityGeneration++;
     this.entries = [];
+    this.activityRevision++;
     this.message = '';
     this.loading = false;
   }
@@ -57,7 +59,7 @@ export class CalendarViewModel {
     this.message = '';
     try {
       const entries: ActCalendarEntry[] = await CalendarService.getInstance().fetchCalendar(uid, owns);
-      if (owns()) { this.entries = entries; }
+      if (owns()) { this.entries = entries; this.activityRevision++; }
     } catch (e) {
       if (owns()) { this.message = (e as Error).message; }
     } finally {

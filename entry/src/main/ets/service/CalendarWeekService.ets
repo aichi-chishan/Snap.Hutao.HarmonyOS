@@ -101,6 +101,12 @@ export class CalendarWeekService {
       GameCalendarRules.DEFAULT_OFFSET_HOURS));
   }
 
+  static async activeOffset(): Promise<number> {
+    const project: CultivateProject | undefined = await CalendarWeekService.currentProject();
+    return project === undefined ? CalendarWeekService.getGlobalOffset()
+      : GameCalendarRules.normalizeOffset(project.serverTimeZoneOffset);
+  }
+
   static setGlobalOffset(offsetHours: number): void {
     PreferencesStore.setNumber(GLOBAL_OFFSET_KEY, GameCalendarRules.normalizeOffset(offsetHours));
   }

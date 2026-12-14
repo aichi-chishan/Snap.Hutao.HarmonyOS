@@ -3,6 +3,7 @@
  * 主页日历卡（对齐 Windows CalendarCard）：
  * 七日周历及活动结束标记，支持在首页查看所选日的轮换材料和角色生日。
  */
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { PressCard } from './PressCard';
 import { NavIcon } from './NavIcon';
 import { MetaIcon } from './MetaIcon';
@@ -17,7 +18,7 @@ import { openCalendarWiki } from './CalendarWikiNavigation';
 export struct HomeCalendarCard {
   /** 活动或卡池结束时间戳，按周历时区归入对应日期。 */
   @Prop eventDays: number[] = [];
-  /** 今日活动名称（最多 2 条） */
+  /** 上层共享的活动时钟在活动开始或结束时更新名单。 */
   @Prop todayActs: string[] = [];
   onTap: () => void = () => {
   };
@@ -32,26 +33,39 @@ export struct HomeCalendarCard {
   @StorageProp('helpLocaleVersion') @Watch('loadWeek') localeVersion: number = 0;
   private sequence: number = 0;
   private attached: boolean = false;
-  private clockTimer: number = -1;
+  @StorageProp('appForeground') @Watch('syncDay') foreground: boolean = true;
+  @Prop @Watch('syncDay') active: boolean = true;
+  private readonly dayAlarm: AnnouncementClock = new AnnouncementClock((): void => this.syncDay());
 
   aboutToAppear(): void {
     this.attached = true;
     this.loadWeek();
-    this.clockTimer = setInterval(() => {
-      const offset: number = this.week?.offsetHours ?? GameCalendarRules.DEFAULT_OFFSET_HOURS;
-      const today: CalendarWeekDay | undefined = this.week?.days.find((day: CalendarWeekDay): boolean => day.isToday);
-      if (today !== undefined && GameCalendarRules.serverDay(Date.now(), offset) !==
-        GameCalendarRules.serverDay(today.dateMs, offset)) {
-        this.loadWeek();
-      }
-    }, 60000);
+  }
+
+  private syncDay(): void {
+    if (!this.attached || !this.active || !this.foreground) { this.dayAlarm.cancel(); return; }
+    const offset: number = this.week?.offsetHours ?? GameCalendarRules.DEFAULT_OFFSET_HOURS;
+    const today: CalendarWeekDay | undefined = this.week?.days.find((day: CalendarWeekDay): boolean => day.isToday);
+    if (!today || GameCalendarRules.serverDay(Date.now(), offset) !== GameCalendarRules.serverDay(today.dateMs, offset)) {
+      this.loadWeek();
+    } else { this.scheduleDay(); }
+  }
+
+  private scheduleDay(): void {
+    if (!this.attached || !this.active || !this.foreground || !this.week) { this.dayAlarm.cancel(); return; }
+    const offset: number = this.week.offsetHours;
+    const now: number = Date.now();
+    const day: number = GameCalendarRules.serverDay(now, offset);
+    const shown: CalendarWeekDay | undefined = this.week.days.find((item: CalendarWeekDay): boolean => item.isToday);
+    this.dayAlarm.schedule(shown && GameCalendarRules.serverDay(shown.dateMs, offset) !== day
+      ? now + 1 : GameCalendarRules.startOfServerDay(day + 1, offset));
   }
 
   aboutToDisappear(): void {
     this.attached = false;
     this.sequence++;
     this.popupMaterial = undefined;
-    clearInterval(this.clockTimer);
+    this.dayAlarm.cancel();
   }
 
   async loadWeek(): Promise<void> {
@@ -62,6 +76,7 @@ export struct HomeCalendarCard {
       if (sequence !== this.sequence) { return; }
       const selected: CalendarWeekDay | undefined = this.selectedDay();
       this.week = week;
+      this.scheduleDay();
       if (selected === undefined || selected.isToday ||
         !week.days.some((day: CalendarWeekDay): boolean => day.dateMs === this.selectedDateMs)) {
         this.selectDate(week.days.find((day: CalendarWeekDay): boolean => day.isToday)?.dateMs ?? 0);
@@ -72,6 +87,7 @@ export struct HomeCalendarCard {
     } catch (e) {
       if (sequence === this.sequence) {
         this.week = undefined;
+        this.dayAlarm.cancel();
         this.popupMaterial = undefined;
       }
     }
@@ -192,7 +208,7 @@ export struct HomeCalendarCard {
             .onClick(() => {
               this.selectDate(day.dateMs);
             })
-          }, (day: CalendarWeekDay) => `wk_${day.dateMs}_${day.isToday}_${this.localeVersion}`)
+          }, (day: CalendarWeekDay) => `wk_${day.dateMs}_${day.isToday}_${this.localeVersion}_${this.hasEvent(day)}`)
         }
         .width('100%')
         .height(48)
@@ -263,7 +279,7 @@ export struct HomeCalendarCard {
             }
             if (this.selectedDay()?.isToday === true && this.todayActs.length > 0) {
               Scroll() {
-                Text(`今日活动：${this.todayActs.join(' / ')}`)
+                Text($r('app.string.event_today', this.todayActs.join(' / ')))
                   .fontSize(12)
                   .fontColor($r('app.color.app_primary_text'))
                   .maxLines(1)

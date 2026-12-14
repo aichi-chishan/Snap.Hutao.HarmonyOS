@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "Đang tiến hành"
+    },
+    {
+      "name": "event_end_days",
+      "value": "Kết thúc sau %1$d ngày %2$d giờ"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "Kết thúc sau %1$d giờ %2$d phút"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "Kết thúc sau %d giây"
+    },
+    {
+      "name": "event_ended",
+      "value": "Đã kết thúc"
+    },
+    {
+      "name": "event_last_day",
+      "value": "Kết thúc %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "Bắt đầu sau %1$d ngày %2$d giờ"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "Bắt đầu sau %1$d giờ %2$d phút"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "Bắt đầu sau %d giây"
+    },
+    {
+      "name": "event_today",
+      "value": "Hôm nay · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "Chưa bắt đầu"
+    }
+  ]
+}

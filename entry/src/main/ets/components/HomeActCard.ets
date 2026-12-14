@@ -7,6 +7,8 @@
  * 卡片底部按活动类型显示进度行（深境螺旋星数/剧诗最高回合/幽境危战/探索度）。
  * 可点击 → 活动日历。
  */
+import { GameCalendarRules } from '../service/GameCalendarRules';
+import { ActivityLabels } from './ActivityLabels';
 import { ActCalendarEntry, ActCalendarType, ActRewardEntry } from '../model/ActCalendarEntry';
 import { NavIcon } from './NavIcon';
 import { MetaIcon } from './MetaIcon';
@@ -17,6 +19,8 @@ export struct HomeActCard {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop entry: ActCalendarEntry = new ActCalendarEntry();
+  @Prop nowMs: number = Date.now();
+  @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
   @State showRewardSheet: boolean = false;
   onTap: () => void = () => {
   };
@@ -25,9 +29,9 @@ export struct HomeActCard {
     return this.entry.type === ActCalendarType.CARD_POOL;
   }
 
-  statusText(): string {
-    const now: number = Date.now();
-    return this.entry.statusText(now);
+  statusText(): Resource {
+    return this.entry.startTime > this.nowMs && this.entry.endTime >= this.entry.startTime
+      ? ActivityLabels.countdown(this.entry, this.nowMs) : ActivityLabels.status(this.entry, this.nowMs);
   }
 
   /** 首奖励（Windows RewardList[0]） */
@@ -137,9 +141,12 @@ export struct HomeActCard {
         Row({ space: 4 }) {
           Text(this.statusText())
             .fontSize(12).fontWeight(FontWeight.Medium)
-            .fontColor(this.entry.isOngoing(Date.now()) ? $r('app.color.success') : $r('app.color.notice_on'))
+            .fontColor(this.entry.isOngoing(this.nowMs) ? $r('app.color.success') : $r('app.color.notice_on'))
           Blank()
-          Text(HomeActCard.formatDate(this.entry.endTime)).fontSize(12).fontColor($r('app.color.text_secondary'))
+          if (this.entry.endTime > 0) {
+            Text($r('app.string.event_last_day', GameCalendarRules.formatDate(this.entry.endTime, this.offsetHours, false)))
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
+          }
         }.width('100%')
 
         if (this.entry.avatarIcons.length > 0) {
@@ -170,13 +177,5 @@ export struct HomeActCard {
       blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel),
       backgroundColor: UiSurface.immersiveActive() ? Color.Transparent : $r('app.color.sheet_material_tint'),
     })
-  }
-
-  private static formatDate(ts: number): string {
-    if (ts <= 0) {
-      return '';
-    }
-    const d: Date = new Date(ts);
-    return `${d.getMonth() + 1}.${d.getDate()} 结束`;
   }
 }

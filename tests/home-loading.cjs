@@ -79,7 +79,7 @@ function loadIndex(home, state) {
     return source.slice(start, end + 6);
   });
   const code = ts.transpileModule(`class Index { static detectWideScreen() { return true; } static pickGreeting() { return ''; }
-    loadDashCards() {} ${methods.join('\n')} } result = Index;`, {
+    loadDashCards() {} syncActivityClock() {} refreshActivityOffset() {} ${methods.join('\n')} } result = Index;`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const globals = {
@@ -91,7 +91,8 @@ function loadIndex(home, state) {
     result: undefined,
   };
   vm.runInNewContext(code, globals);
-  return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, homeReloading: false });
+  return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, homeReloading: false,
+    activityClock: {cancel() {}}, offsetRequest: 0 });
 }
 
 test('Home publishes local statistics while network is pending and requests only displayed remote domains', async () => {

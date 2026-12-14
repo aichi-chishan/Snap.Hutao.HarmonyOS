@@ -63,6 +63,9 @@ import { HomeViewModel } from '../viewmodel/HomeViewModel';
 import { Logger } from '../common/Logger';
 import { SignInService, SignInResult } from '../service/SignInService';
 import { ChallengeSession } from '../service/ChallengeSession';
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
+import { CalendarWeekService } from '../service/CalendarWeekService';
+import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActCalendarEntry, ActCalendarType } from '../model/ActCalendarEntry';
 import { HomePoolSummary } from '../service/GachaHomeStatService';
 
@@ -77,7 +80,15 @@ class DashCardSpec {
   struct Index {
     /** 主页仪表盘数据容器 */
     @State homeVm: HomeViewModel = new HomeViewModel();
-    @State private homeRouteVisible: boolean = true;
+    @State @Watch('syncActivityClock') private homeRouteVisible: boolean = true;
+    @StorageProp('appForeground') @Watch('syncActivityClock') activityForeground: boolean = true;
+    @StorageProp('calendarSettingsVersion') @Watch('refreshActivityOffset') calendarVersion: number = 0;
+    @StorageProp('cultivationDataVersion') @Watch('refreshActivityOffset') activityProjectVersion: number = 0;
+    @State private activityNow: number = Date.now();
+    @State private activityOffset: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
+    private activityOwner: boolean = false;
+    private offsetRequest: number = 0;
+    private readonly activityClock: AnnouncementClock = new AnnouncementClock((): void => this.syncActivityClock());
     @State private wikiFindRequests: number[] = [0, 0, 0];
     @State private achievementFindRequest: number = 0;
     @State private backpackFindRequest: number = 0;
@@ -96,11 +107,11 @@ class DashCardSpec {
     @StorageProp('isDarkMode') isDark: boolean = false;
     @StorageProp('reduceMotion') reduceMotion: boolean = false;
     /** 当前选中页（宽屏 canonical 索引；手机页签索引独立存放于 phoneTab，跨断点互不串页） */
-    @State currentIndex: number = 0;
+    @State @Watch('syncActivityClock') currentIndex: number = 0;
     /** 手机底部页签索引（0=首页 1=祈愿 2=便笺 3=我的）；与 currentIndex 分离，避免跨 720vp 断点时错页 */
-    @State phoneTab: number = 0;
+    @State @Watch('syncActivityClock') phoneTab: number = 0;
     /** 宽屏侧边栏（窗口宽度 >=720vp） */
-    @State isWide: boolean = false;
+    @State @Watch('syncActivityClock') isWide: boolean = false;
     /** 界面材质模式/级别（UiSurface 令牌层发布；设置页变更即时联动壳层——修复旧级别设置不生效） */
     @StorageProp('materialMode') materialModeNum: number = 0;
     @StorageProp('materialLevel') materialLevelNum: number = -1;
@@ -136,7 +147,7 @@ class DashCardSpec {
     /** 欢迎语文案（对齐 Windows GreetingText：随机彩蛋 / 启动次数） */
     @State greeting: ResourceStr = $r('app.string.ui_home_greeting');
     /** 前瞻直播兑换码弹层（对齐 Windows 主页兑换码 Flyout） */
-    @State showHomeCodes: boolean = false;
+    @State @Watch('syncActivityClock') showHomeCodes: boolean = false;
     @State homeCodes: MiyoliveCode[] = [];
     @State homeCodesLoading: boolean = false;
     /** 是否正在通过自绘 TitleBar 拖拽窗口（避免重复触发 startMoving） */
@@ -153,6 +164,10 @@ class DashCardSpec {
       AppStorage.setOrCreate<string>('bgFolderPath', PreferencesStore.getBackgroundFolderPath());
       // 立即检测宽屏（PC/平板>普通手机）：屏幕宽度 vp 判断，避免等待 onAreaChange 首帧
       this.isWide = Index.detectWideScreen();
+      this.activityOwner = true;
+      this.homeVm.onActivitiesChanged = (): void => this.syncActivityClock();
+      this.refreshActivityOffset();
+      this.syncActivityClock();
       this.greeting = Index.pickGreeting();
       this.loadDashCards();
       if (this.stopWatchingHomeSession === undefined) {
@@ -162,11 +177,38 @@ class DashCardSpec {
     }
 
     aboutToDisappear(): void {
+      this.activityOwner = false;
+      this.offsetRequest++;
+      this.homeVm.onActivitiesChanged = (): void => {};
+      this.activityClock.cancel();
       this.stopWatchingHomeSession?.();
       this.stopWatchingHomeSession = undefined;
       this.homeVm.invalidate();
       this.homeRequestSequence++;
       this.homeReloading = false;
+    }
+
+    private syncActivityClock(): void {
+      if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.showHomeCodes ||
+        (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0)) {
+        this.activityClock.cancel();
+        return;
+      }
+      const now: number = Date.now();
+      this.activityNow = now;
+      this.activityClock.schedule(ActCalendarEntry.nextChange(this.homeVm.acts, now));
+    }
+
+    private refreshActivityOffset(): void {
+      if (!this.activityOwner) { return; }
+      const request: number = ++this.offsetRequest;
+      CalendarWeekService.activeOffset().then((offset: number): void => {
+        if (this.activityOwner && request === this.offsetRequest) { this.activityOffset = offset; }
+      }).catch((): void => {
+        if (this.activityOwner && request === this.offsetRequest) {
+          this.activityOffset = GameCalendarRules.DEFAULT_OFFSET_HOURS;
+        }
+      });
     }
 
     /**
@@ -1120,6 +1162,7 @@ class DashCardSpec {
               } else if (key === 'calendar') {
                 HomeCalendarCard({
                   fillHeight: this.isWide,
+                  active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   eventDays: this.calendarEventDays(),
                   todayActs: this.todayActNames(),
                   onTap: () => {
@@ -1184,16 +1227,16 @@ class DashCardSpec {
 
             if (this.phoneActivities().length > 0) {
               Grid() {
-                ForEach(this.phoneActivities(), (act: ActCalendarEntry) => {
+                ForEach(this.phoneActivities(), (act: ActCalendarEntry, idx: number) => {
                   GridItem() {
                     HomeActCard({
-                      entry: act,
+                      entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
                       onTap: () => {
                         router.pushUrl({ url: 'pages/CalendarPage' });
                       },
                     })
                   }
-                }, (act: ActCalendarEntry) => `home_act_${act.id}_${act.type}_${act.name}_${act.startTime}_${act.endTime}_${act.avatarIcons.join('|')}_${act.weaponIcons.join('|')}`)
+                }, (act: ActCalendarEntry, idx: number) => `home_act_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
               }
               .columnsTemplate('1fr 1fr')
               .columnsGap(10)
@@ -1344,7 +1387,7 @@ class DashCardSpec {
                   ForEach(this.poolBanners(), (pool: ActCalendarEntry, idx: number) => {
                     Column() {
                       HomeGachaBannerCard({
-                        pool: pool,
+                        pool: pool, nowMs: this.activityNow, offsetHours: this.activityOffset,
                         plain: true,
                         rowHeight: Index.ACT_POOL_ROW_H,
                         onTap: () => {
@@ -1361,7 +1404,7 @@ class DashCardSpec {
                     .onClick(() => {
                       this.switchTo(1);
                     })
-                  }, (pool: ActCalendarEntry) => `pool_${pool.id}_${pool.startTime}_${pool.endTime}_${pool.avatarIcons.join('|')}_${pool.weaponIcons.join('|')}`)
+                  }, (pool: ActCalendarEntry, idx: number) => `pool_${this.homeVm.activityRevision}_${idx}_${pool.id}`)
                 } else if (this.localPoolSummaries().length > 0) {
                   ForEach(this.localPoolSummaries(), (p: HomePoolSummary, idx: number) => {
                     Column() {
@@ -1405,7 +1448,7 @@ class DashCardSpec {
                   ForEach(this.actBannersFiltered(), (act: ActCalendarEntry, idx: number) => {
                     Column() {
                       HomeActBannerCard({
-                        entry: act,
+                        entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
                         plain: true,
                         rowHeight: Index.ACT_ENTRY_ROW_H,
                         onTap: () => {
@@ -1422,7 +1465,7 @@ class DashCardSpec {
                     .onClick(() => {
                       router.pushUrl({ url: 'pages/CalendarPage' });
                     })
-                  }, (act: ActCalendarEntry) => `ab_${act.type}_${act.name}_${act.startTime}`)
+                  }, (act: ActCalendarEntry, idx: number) => `ab_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
                 } else {
                   this.emptyWideCard('暂无活动与挑战', '登录并同步后显示', 120)
                 }
@@ -1626,7 +1669,7 @@ class DashCardSpec {
 
   /** 今日进行中的活动/卡池名称（主页日历卡徽标） */
   private todayActNames(): string[] {
-    const now: number = Date.now();
+    const now: number = this.activityNow;
     const out: string[] = [];
     for (const a of this.homeVm.acts) {
       if (a.isOngoing(now)) {

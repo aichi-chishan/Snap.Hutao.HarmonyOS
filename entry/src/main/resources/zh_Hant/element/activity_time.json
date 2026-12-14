@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "進行中"
+    },
+    {
+      "name": "event_end_days",
+      "value": "%1$d 天 %2$d 小時後結束"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "%1$d 小時 %2$d 分鐘後結束"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "%d 秒後結束"
+    },
+    {
+      "name": "event_ended",
+      "value": "已結束"
+    },
+    {
+      "name": "event_last_day",
+      "value": "%s 結束"
+    },
+    {
+      "name": "event_start_days",
+      "value": "%1$d 天 %2$d 小時後開始"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "%1$d 小時 %2$d 分鐘後開始"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "%d 秒後開始"
+    },
+    {
+      "name": "event_today",
+      "value": "今日活動 · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "未開啟"
+    }
+  ]
+}

@@ -81,6 +81,8 @@ export class HomeViewModel {
 
   /** 首页活动与卡池使用完整响应，预告筛选由首页展示层处理。 */
   acts: ActCalendarEntry[] = [];
+  activityRevision: number = 0;
+  onActivitiesChanged: () => void = (): void => {};
   actsLoaded: boolean = false;
 
   /** 首页按官方分类展示各组的完整列表。 */
@@ -133,6 +135,8 @@ export class HomeViewModel {
       this.noteEntries = [];
       this.signInfo = undefined;
       this.acts = [];
+      this.activityRevision++;
+      this.onActivitiesChanged();
       this.gachaLoaded = false;
       this.noteLoaded = false;
       this.signLoaded = false;
@@ -276,6 +280,8 @@ export class HomeViewModel {
         const all: ActCalendarEntry[] = await CalendarService.getInstance().fetchCalendar(uid, current, CalendarEntryOrder.Home);
         if (!current()) { return; }
         this.acts = all;
+        this.activityRevision++;
+        this.onActivitiesChanged();
       }
       this.actsLoaded = true;
     } catch (e) {

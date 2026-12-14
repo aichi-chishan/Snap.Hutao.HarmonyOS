@@ -98,6 +98,13 @@ function createFixture() {
       Date: FixtureDate,
       $r: id => ({ id }),
       AppStorage: { get: key => fixture.storage.get(key), setOrCreate: (key, value) => fixture.storage.set(key, value) },
+      setTimeout: (callback,delay) => {
+        const id=++timerId;
+        fixture.timers.set(id,()=>{fixture.timers.delete(id);callback();});
+        fixture.delay=delay;
+        return id;
+      },
+      clearTimeout: id => fixture.timers.delete(id),
       setInterval: callback => {
         const id = ++timerId;
         fixture.timers.set(id, callback);
@@ -110,6 +117,7 @@ function createFixture() {
   }
   return {
     fixture,
+    calendarEndpoint: mocks.CalendarService.CalendarService,
     service: load('service/CalendarWeekService').CalendarWeekService,
     rules: load('service/GameCalendarRules').GameCalendarRules,
     Ledger: load('model/Ledger').Ledger,
@@ -261,7 +269,7 @@ test('home calendar follows the server-day rollover, preserves selected dates an
   assert.equal(card.hasEvent(card.selectedDay()), true);
 
   fixture.now = Date.parse('2026-11-09T16:01:00Z');
-  for (const callback of fixture.timers.values()) callback();
+  for (const callback of [...fixture.timers.values()]) callback();
   await flush();
   assert.equal(card.selectedDay().monthDay, '11/10');
   assert.equal(card.selectedMaterials()[0].id, 104370);
@@ -442,6 +450,86 @@ test('home material selection follows refreshed data and clears when its day or 
   card.aboutToDisappear();
   await card.openConsumer(material.id, material.consumers[0]);
   assert.equal(card.popupMaterial, undefined);
+});
+
+test('home and the full page share one server-midnight timer and stop it when hidden',async()=>{
+  const {fixture,load}=createFixture();
+  const card=new (load('components/HomeCalendarCard').HomeCalendarCard)();
+  const page=new (load('pages/CalendarPage').CalendarPage)();
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  card.aboutToAppear();page.aboutToAppear();page.onPageShow();await settle();
+  assert.equal(fixture.timers.size,1);assert.equal(fixture.delay,600000);
+  assert.equal(page.vm.selectedDay().monthDay,'11/9');
+  page.onPageHide();assert.equal(fixture.timers.size,1);
+  card.active=false;card.syncDay();assert.equal(fixture.timers.size,0);
+  fixture.now=Date.parse('2026-11-09T16:00:01Z');
+  page.onPageShow();card.active=true;card.syncDay();await settle();
+  assert.equal(page.vm.selectedDay().monthDay,'11/10');assert.equal(card.selectedDay().monthDay,'11/10');
+  assert.equal(fixture.timers.size,1);assert.equal(fixture.delay,86399000);
+  card.foreground=false;card.syncDay();page.foreground=false;page.tick();assert.equal(fixture.timers.size,0);
+  card.aboutToDisappear();page.aboutToDisappear();
+});
+
+test('activity countdown ticks follow the displayed unit and the inclusive end, including updates without new network data',async()=>{
+  const {fixture,load}=createFixture(),Entry=load('model/ActCalendarEntry').ActCalendarEntry;
+  const labels=load('components/ActivityLabels').ActivityLabels;
+  const now=fixture.now;
+  const entry=Object.assign(new Entry(),{id:'live',startTime:now+90000,endTime:now+151000});
+  assert.equal(Entry.nextChange([],now),0);
+  assert.equal(Entry.nextChange([entry],now),now+30001);
+  assert.equal(labels.status(entry,now).id,'app.string.event_upcoming');
+  assert.equal(labels.countdown(entry,now).id,'app.string.announcement_starts_minutes');
+  assert.equal(Entry.nextChange([entry],entry.startTime-1),entry.startTime);
+  assert.equal(labels.status(entry,entry.startTime).id,'app.string.event_active');
+  assert.equal(Entry.nextChange([entry],entry.startTime),entry.startTime+1001);
+  assert.equal(labels.countdown(entry,entry.endTime-10).id,'app.string.event_end_seconds');
+  assert.equal(entry.isOngoing(entry.endTime),true);
+  assert.equal(Entry.nextChange([entry],entry.endTime),entry.endTime+1);
+  assert.equal(labels.countdown(entry,entry.endTime+1).id,'app.string.event_ended');
+  assert.equal(Entry.nextChange([entry],entry.endTime+1),0);
+  const later=Object.assign(new Entry(),{startTime:now+90005000,endTime:now+99000000});
+  assert.equal(Entry.nextChange([later],now),now+5001);
+  assert.equal(Entry.nextChange([later,entry],now),now+5001);
+  const page=new (load('pages/CalendarPage').CalendarPage)();
+  page.aboutToAppear();await new Promise(resolve=>setImmediate(resolve));page.vm.entries=[entry];page.planNextTick();
+  assert.equal(fixture.timers.size,1);assert.equal(fixture.delay,30001);
+  fixture.now=entry.startTime;
+  for(const callback of [...fixture.timers.values()])callback();
+  assert.equal(page.now,entry.startTime);assert.equal(fixture.delay,1001);
+  fixture.now=entry.endTime+1;
+  for(const callback of [...fixture.timers.values()])callback();
+  assert.equal(page.now,entry.endTime+1);assert.equal(fixture.delay,600000-151001);
+  page.aboutToDisappear();assert.equal(fixture.timers.size,0);
+});
+
+test('malformed nested calendar rows cannot discard an entire response, valid icons retain order',()=>{
+  const {load,rules}=createFixture(),Entry=load('model/ActCalendarEntry').ActCalendarEntry;
+  const pool=Entry.fromCardPool({avatars:[null,[],false,{icon:'A'}, {icon:42}, {icon:' B '}],
+    weapon:[null,{}, {icon:'C'}],start_timestamp:[],end_timestamp:true});
+  assert.deepEqual(Array.from(pool.avatarIcons),['A','B']);assert.deepEqual(Array.from(pool.weaponIcons),['C']);
+  assert.deepEqual([pool.startTime,pool.endTime],[0,0]);
+  const entry=Entry.fromAct({reward_list:[null,[],{},false,{item_id:'201',name:'Reward',num:'50'},{name:'Other',num:'bad'}],
+    start_timestamp:'1767225600',end_timestamp:1767225700000});
+  assert.equal(entry.rewards.length,2);assert.equal(entry.rewards[0].num,50);assert.equal(entry.rewards[1].num,0);
+  assert.equal(rules.formatDate(entry.startTime,8),'2026/01/01');
+  assert.equal(rules.formatDate(entry.startTime,-5),'2025/12/31');
+  assert.equal(rules.formatDate(entry.startTime,-5,false),'12.31');
+});
+
+test('accepted activity responses update stable-ID rows, while stale or replaced owners cannot publish progress',async()=>{
+  const {load,calendarEndpoint:endpoint}=createFixture();const model=new (load('viewmodel/CalendarViewModel').CalendarViewModel)();
+  const reads=[];endpoint.getInstance=()=>({fetchCalendar:()=>new Promise(resolve=>reads.push(resolve))});
+  const stale=model.load('A',()=>true),fresh=model.load('A',()=>true);
+  const base={id:'same',name:'Same activity',startTime:1};
+  reads[1]([{...base,finished:true}]);await fresh;
+  assert.equal(model.activityRevision,1);assert.equal(model.entries[0].finished,true);
+  reads[0]([{...base,finished:false}]);await stale;
+  assert.equal(model.activityRevision,1);assert.equal(model.entries[0].finished,true);
+  const changed=model.load('A',()=>true);reads[2]([{...base,finished:false}]);await changed;
+  assert.equal(model.activityRevision,2);assert.equal(model.entries[0].finished,false);
+  model.clearActivities();assert.equal(model.activityRevision,3);assert.equal(model.entries.length,0);
+  const source=fs.readFileSync(path.resolve(root,'pages/CalendarPage.ets'),'utf8');
+  assert.match(source,/this\.vm\.activityRevision.*index.*entry\.type.*entry\.id/);
 });
 
 test('calendar weekday text uses the shared Settings resources in server date order', async () => {

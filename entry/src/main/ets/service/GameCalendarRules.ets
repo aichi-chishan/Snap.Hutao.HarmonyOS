@@ -76,6 +76,13 @@ export class GameCalendarRules {
     return day * GameCalendarRules.DAY_MS - offsetHours * GameCalendarRules.HOUR_MS;
   }
 
+  static formatDate(ms: number, offsetHours: number, withYear: boolean = true): string {
+    if (!Number.isFinite(ms) || ms <= 0) { return '--'; }
+    const date: Date = new Date(ms + offsetHours * GameCalendarRules.HOUR_MS);
+    if (!withYear) { return `${date.getUTCMonth() + 1}.${date.getUTCDate()}`; }
+    return `${date.getUTCFullYear()}/${DateUtil.pad2(date.getUTCMonth() + 1)}/${DateUtil.pad2(date.getUTCDate())}`;
+  }
+
   static formatMonthDay(ms: number, offsetHours: number): string {
     if (!Number.isFinite(ms) || ms <= 0) { return '--'; }
     const date: Date = new Date(ms + offsetHours * GameCalendarRules.HOUR_MS);

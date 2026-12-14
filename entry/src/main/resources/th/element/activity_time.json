@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "กำลังดำเนินอยู่"
+    },
+    {
+      "name": "event_end_days",
+      "value": "สิ้นสุดใน %1$d วัน %2$d ชม."
+    },
+    {
+      "name": "event_end_hours",
+      "value": "สิ้นสุดใน %1$d ชม. %2$d นาที"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "สิ้นสุดใน %d วินาที"
+    },
+    {
+      "name": "event_ended",
+      "value": "สิ้นสุดแล้ว"
+    },
+    {
+      "name": "event_last_day",
+      "value": "สิ้นสุด %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "เริ่มใน %1$d วัน %2$d ชม."
+    },
+    {
+      "name": "event_start_hours",
+      "value": "เริ่มใน %1$d ชม. %2$d นาที"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "เริ่มใน %d วินาที"
+    },
+    {
+      "name": "event_today",
+      "value": "วันนี้ · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "ยังไม่เริ่ม"
+    }
+  ]
+}

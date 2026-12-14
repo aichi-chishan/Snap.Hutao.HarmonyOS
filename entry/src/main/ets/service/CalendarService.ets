@@ -114,14 +114,14 @@ export class CalendarService {
   private static addActs(entries: ActCalendarEntry[], raw: Object): void {
     if (!Array.isArray(raw)) { return; }
     for (const item of raw as Object[]) {
-      if (item !== null && typeof item === 'object') { entries.push(ActCalendarEntry.fromAct(item)); }
+      if (item !== null && typeof item === 'object' && !Array.isArray(item)) { entries.push(ActCalendarEntry.fromAct(item)); }
     }
   }
 
   private static addCardPools(entries: ActCalendarEntry[], raw: Object): void {
     if (!Array.isArray(raw)) { return; }
     for (const item of raw as Object[]) {
-      if (item !== null && typeof item === 'object') { entries.push(ActCalendarEntry.fromCardPool(item)); }
+      if (item !== null && typeof item === 'object' && !Array.isArray(item)) { entries.push(ActCalendarEntry.fromCardPool(item)); }
     }
   }
 }

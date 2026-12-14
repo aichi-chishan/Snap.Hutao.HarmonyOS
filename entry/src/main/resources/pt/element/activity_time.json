@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "Em andamento"
+    },
+    {
+      "name": "event_end_days",
+      "value": "Termina em %1$d d %2$d h"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "Termina em %1$d h %2$d min"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "Termina em %d s"
+    },
+    {
+      "name": "event_ended",
+      "value": "Encerrado"
+    },
+    {
+      "name": "event_last_day",
+      "value": "Fim em %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "Começa em %1$d d %2$d h"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "Começa em %1$d h %2$d min"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "Começa em %d s"
+    },
+    {
+      "name": "event_today",
+      "value": "Hoje · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "Não iniciado"
+    }
+  ]
+}

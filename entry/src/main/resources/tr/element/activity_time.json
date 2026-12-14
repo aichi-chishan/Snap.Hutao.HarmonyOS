@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "Devam Ediyor"
+    },
+    {
+      "name": "event_end_days",
+      "value": "Bitmesine %1$d gün %2$d sa."
+    },
+    {
+      "name": "event_end_hours",
+      "value": "Bitmesine %1$d sa. %2$d dk."
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "Bitmesine %d sn."
+    },
+    {
+      "name": "event_ended",
+      "value": "Bitti"
+    },
+    {
+      "name": "event_last_day",
+      "value": "Bitiş %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "Başlamasına %1$d gün %2$d sa."
+    },
+    {
+      "name": "event_start_hours",
+      "value": "Başlamasına %1$d sa. %2$d dk."
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "Başlamasına %d sn."
+    },
+    {
+      "name": "event_today",
+      "value": "Bugün · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "Henüz Başlamadı"
+    }
+  ]
+}

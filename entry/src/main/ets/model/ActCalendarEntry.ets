@@ -116,6 +116,23 @@ export class ActCalendarEntry {
     return this.startTime > 0 && this.startTime <= nowMs && nowMs <= this.endTime;
   }
 
+  /** Next wall-clock instant at which a displayed countdown, start or inclusive end changes. */
+  static nextChange(entries: ActCalendarEntry[], now: number): number {
+    if (!Number.isFinite(now)) { return 0; }
+    let next: number = 0;
+    for (const entry of entries) {
+      if (!Number.isFinite(entry.startTime) || entry.startTime <= 0) { continue; }
+      const before: boolean = entry.startTime > now;
+      const target: number = before ? entry.startTime : entry.endTime;
+      if (!Number.isFinite(target) || target < now || target <= 0) { continue; }
+      const remaining: number = target - now;
+      const unit: number = remaining >= 86400000 ? 3600000 : (remaining >= 60000 ? 60000 : 1000);
+      const change: number = Math.min(target + (before ? 0 : 1), now + remaining % unit + 1);
+      if (next === 0 || change < next) { next = change; }
+    }
+    return next;
+  }
+
   /** 状态文案 */
   statusText(nowMs: number): string {
     if (this.startTime > nowMs) {
@@ -237,36 +254,27 @@ export class ActCalendarEntry {
     entry.status = Number(item['pool_status'] ?? 0);
     entry.countdownSeconds = Number(item['countdown_seconds'] ?? 0);
     entry.jumpUrl = String(item['jump_url'] ?? '');
-    const avatars = item['avatars'] as Array<Object>;
-    if (avatars !== undefined && avatars !== null) {
-      for (let i = 0; i < avatars.length; i++) {
-        const av = avatars[i] as Record<string, Object>;
-        const icon: string = String(av['icon'] ?? '');
-        if (icon.length > 0) {
-          entry.avatarIcons.push(icon);
-        }
-      }
-    }
-    const weapons = item['weapon'] as Array<Object>;
-    if (weapons !== undefined && weapons !== null) {
-      for (let i = 0; i < weapons.length; i++) {
-        const w = weapons[i] as Record<string, Object>;
-        const icon: string = String(w['icon'] ?? '');
-        if (icon.length > 0) {
-          entry.weaponIcons.push(icon);
-        }
-      }
-    }
+    entry.avatarIcons = ActCalendarEntry.icons(item['avatars']);
+    entry.weaponIcons = ActCalendarEntry.icons(item['weapon']);
     return entry;
   }
 
-  private static toMs(v: Object): number {
-    if (v === undefined || v === null) {
-      return 0;
+  private static icons(raw: Object): string[] {
+    const icons: string[] = [];
+    if (!Array.isArray(raw)) { return icons; }
+    for (const value of raw as Object[]) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) { continue; }
+      const icon: Object = (value as Record<string, Object>)['icon'];
+      if (typeof icon === 'string' && icon.trim().length > 0) { icons.push(icon.trim()); }
     }
-    const n: number = Number(v);
-    const ts: number = Number.isFinite(n) && n > 0 ? n : 0;
-    return ts > 100000000000 ? ts : ts * 1000;
+    return icons;
+  }
+
+  private static toMs(value: Object): number {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) { return 0; }
+    const stamp: number = Number(value);
+    if (!Number.isSafeInteger(stamp) || stamp <= 0 || stamp > 253402300799999) { return 0; }
+    return stamp > 100000000000 ? stamp : stamp * 1000;
   }
 
   private static activityType(raw: Object): number {
@@ -287,19 +295,19 @@ export class ActCalendarEntry {
 
   /** reward_list 数组解析（act_list 项；卡池无此字段） */
   private static parseRewards(entry: ActCalendarEntry, raw: Object): void {
-    const list = raw as Array<Object>;
-    if (list === undefined || list === null) {
-      return;
-    }
+    if (!Array.isArray(raw)) { return; }
+    const list: Object[] = raw as Object[];
     for (let i = 0; i < list.length; i++) {
+      if (list[i] === null || typeof list[i] !== 'object' || Array.isArray(list[i])) { continue; }
       const r = list[i] as Record<string, Object>;
       const reward: ActRewardEntry = new ActRewardEntry();
       reward.itemId = String(r['item_id'] ?? '');
       reward.name = String(r['name'] ?? '');
       reward.icon = String(r['icon'] ?? '');
-      reward.num = Number(r['num'] ?? 0);
+      const amount: number = Number(r['num'] ?? 0);
+      reward.num = Number.isSafeInteger(amount) && amount > 0 ? amount : 0;
       reward.rarity = ActCalendarEntry.rarityOf(r['rarity']);
-      entry.rewards.push(reward);
+      if (reward.itemId || reward.icon || reward.name) { entry.rewards.push(reward); }
     }
   }
 

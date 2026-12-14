@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "진행 중"
+    },
+    {
+      "name": "event_end_days",
+      "value": "종료까지 %1$d일 %2$d시간"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "종료까지 %1$d시간 %2$d분"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "종료까지 %d초"
+    },
+    {
+      "name": "event_ended",
+      "value": "종료"
+    },
+    {
+      "name": "event_last_day",
+      "value": "%s 종료"
+    },
+    {
+      "name": "event_start_days",
+      "value": "시작까지 %1$d일 %2$d시간"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "시작까지 %1$d시간 %2$d분"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "시작까지 %d초"
+    },
+    {
+      "name": "event_today",
+      "value": "오늘의 이벤트 · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "시작 전"
+    }
+  ]
+}

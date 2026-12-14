@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "In corso"
+    },
+    {
+      "name": "event_end_days",
+      "value": "Termina tra %1$d g %2$d h"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "Termina tra %1$d h %2$d min"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "Termina tra %d s"
+    },
+    {
+      "name": "event_ended",
+      "value": "Terminato"
+    },
+    {
+      "name": "event_last_day",
+      "value": "Termina il %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "Inizia tra %1$d g %2$d h"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "Inizia tra %1$d h %2$d min"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "Inizia tra %d s"
+    },
+    {
+      "name": "event_today",
+      "value": "Oggi · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "Non ancora aperto"
+    }
+  ]
+}

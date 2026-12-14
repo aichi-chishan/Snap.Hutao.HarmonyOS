@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "Sedang berlangsung"
+    },
+    {
+      "name": "event_end_days",
+      "value": "Berakhir dalam %1$d hr %2$d jam"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "Berakhir dalam %1$d jam %2$d mnt"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "Berakhir dalam %d dtk"
+    },
+    {
+      "name": "event_ended",
+      "value": "Berakhir"
+    },
+    {
+      "name": "event_last_day",
+      "value": "Berakhir %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "Mulai dalam %1$d hr %2$d jam"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "Mulai dalam %1$d jam %2$d mnt"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "Mulai dalam %d dtk"
+    },
+    {
+      "name": "event_today",
+      "value": "Hari ini · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "Belum dimulai"
+    }
+  ]
+}

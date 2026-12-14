@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "event_active",
+      "value": "В процессе"
+    },
+    {
+      "name": "event_end_days",
+      "value": "До конца %1$d дн. %2$d ч"
+    },
+    {
+      "name": "event_end_hours",
+      "value": "До конца %1$d ч %2$d мин"
+    },
+    {
+      "name": "event_end_seconds",
+      "value": "До конца %d с"
+    },
+    {
+      "name": "event_ended",
+      "value": "Завершено"
+    },
+    {
+      "name": "event_last_day",
+      "value": "До %s"
+    },
+    {
+      "name": "event_start_days",
+      "value": "До начала %1$d дн. %2$d ч"
+    },
+    {
+      "name": "event_start_hours",
+      "value": "До начала %1$d ч %2$d мин"
+    },
+    {
+      "name": "event_start_seconds",
+      "value": "До начала %d с"
+    },
+    {
+      "name": "event_today",
+      "value": "Сегодня · %s"
+    },
+    {
+      "name": "event_upcoming",
+      "value": "Ожидается"
+    }
+  ]
+}
