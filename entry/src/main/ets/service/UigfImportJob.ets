@@ -1,8 +1,9 @@
-/** API24 taskpool admission stays occupied until native execution AND hydration settle. */
+/** The taskpool admission stays occupied until native execution AND hydration settle. */
 import { taskpool } from '@kit.ArkTS';
 import { prepareUigfImport } from '../data/taskpool/UigfImportWorker';
 import { UigfBounds } from '../model/UigfBounds';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
+import { WishItemCatalog } from './WishItemCatalog';
 import { UigfImportTransfer } from './UigfImportTransfer';
 
 export class UigfImportJob {
@@ -54,7 +55,7 @@ export class UigfImportJob {
             if (this.cancelled || !waiting) { throw new Error('UIGF 解析已取消'); }
             if (Date.now() >= deadline) { throw new Error('UIGF 后台解析超时，请拆分文件后重试'); }
           };
-          prepared = await UigfImportTransfer.adopt(wire as string[], check);
+          prepared = await UigfImportTransfer.adopt(wire as string[], check, WishItemCatalog.restoreRanks);
           check();
           waiting = false;
           resolve(prepared);

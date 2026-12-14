@@ -5,17 +5,24 @@ import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { UigfArchivePreview, UigfImportPreparation, UigfImportPreview } from '../model/UigfImportPreparation';
 import { UigfBounds } from '../model/UigfBounds';
-import { UigfCodec } from './UigfCodec';
+import { UigfCodec, UigfImportDraft } from './UigfCodec';
 
 export class UigfImportTransfer {
-  static readonly FORMAT: string = 'uigf-records-3';
+  static readonly FORMAT: string = 'uigf-records-4';
   static readonly ERROR: string = 'uigf-error-2';
   private static readonly HEADER_FIELDS: number = 7;
   private static readonly ROW_FIELDS: number = 9;
 
   static encode(prepared: UigfImportPreparation, checkpoint: () => void): string[] {
-    const archives: Map<string, GachaItem[]> = prepared.select();
-    const source: InterchangeSource = prepared.header();
+    const draft: UigfImportDraft = new UigfImportDraft();
+    draft.archives = prepared.select();
+    draft.source = prepared.header();
+    return UigfImportTransfer.encodeDraft(draft, checkpoint);
+  }
+
+  static encodeDraft(draft: UigfImportDraft, checkpoint: () => void): string[] {
+    const archives: Map<string, GachaItem[]> = draft.archives;
+    const source: InterchangeSource = draft.source;
     const wire: string[] = [UigfImportTransfer.FORMAT, source.version, String(archives.size), source.app,
       source.appVersion, source.exportedAt?.toString() ?? '', source.exportTime];
     let units: number = 64 + source.app.length + source.appVersion.length + source.exportTime.length;
@@ -29,7 +36,7 @@ export class UigfImportTransfer {
         if (++rows > UigfBounds.MAX_ROWS) { throw new UigfError('UIGF 记录超过 262144 条限制'); }
         if (rows % 256 === 0) { checkpoint(); }
         const fields: string[] = [item.gachaId, String(item.gachaType), String(item.itemId), String(item.count),
-          item.time, item.name, item.itemType, String(item.rankType), String(item.scheduleId)];
+          item.time, item.name, item.itemType, item.rankType === 0 ? 'lookup' : String(item.rankType), String(item.scheduleId)];
         for (const value of fields) {
           if (value.length > UigfBounds.MAX_FIELD_UNITS) { throw new UigfError('UIGF 记录字段超过 4096 字符限制'); }
           units += value.length;
@@ -43,7 +50,8 @@ export class UigfImportTransfer {
   }
 
   /** Native structured clone supplies strings; restore models in bounded slices, never JSON.parse. */
-  static async adopt(wire: string[], checkpoint: () => void): Promise<UigfImportPreparation> {
+  static async adopt(wire: string[], checkpoint: () => void,
+    restoreRanks?: (items: GachaItem[], check: () => void) => Promise<void>): Promise<UigfImportPreparation> {
     checkpoint();
     if (!Array.isArray(wire) || wire.length < 2) { throw new UigfError('UIGF 后台结果无效'); }
     if (wire[0] === UigfImportTransfer.ERROR) {
@@ -55,6 +63,7 @@ export class UigfImportTransfer {
       wire[0] !== UigfImportTransfer.FORMAT || !UigfCodec.supportsImportVersion(wire[1])) { throw new UigfError('UIGF 后台结果无效'); }
     const archiveCount: number = UigfImportTransfer.integer(wire[2], 1, UigfBounds.MAX_ARCHIVES);
     const archives: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
+    const missing: GachaItem[] = [];
     const preview: UigfImportPreview = new UigfImportPreview();
     preview.version = wire[1];
     const source: InterchangeSource = preview.source;
@@ -107,9 +116,12 @@ export class UigfImportTransfer {
           if (UigfCodec.normalizeTime(item.time, timezone, timezone) !== item.time) { throw new UigfError('UIGF 后台时间无效'); }
           item.name = wire[cursor++];
           item.itemType = wire[cursor++];
-          item.rankType = UigfImportTransfer.integer(wire[cursor++], 1, 5);
+          const rank: string = wire[cursor++];
+          const omitted: boolean = rank === 'lookup';
+          item.rankType = omitted ? 0 : UigfImportTransfer.integer(rank, 1, 5);
           item.scheduleId = UigfImportTransfer.integer(wire[cursor++], 0, Number.MAX_SAFE_INTEGER);
-          UigfCodec.validateItem(item);
+          UigfCodec.validateItem(item, omitted);
+          if (omitted) { missing.push(item); }
           const beyond: boolean = GachaType.isBeyond(item.gachaType);
           const key: string = GachaItem.recordKey(item);
           if (ids.has(key)) { throw new UigfError('UIGF 后台结果包含重复记录'); }
@@ -129,6 +141,20 @@ export class UigfImportTransfer {
         preview.uids.push(uid);
       }
       if (cursor !== wire.length) { throw new UigfError('UIGF 后台结果包含多余数据'); }
+      if (missing.length > 0) {
+        if (restoreRanks === undefined) { throw new UigfError('UIGF 记录缺少星级'); }
+        checkpoint();
+        await restoreRanks(missing, checkpoint);
+        checkpoint();
+        for (let i: number = 0; i < missing.length; i++) {
+          if (i > 0 && i % 1024 === 0) {
+            await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+            checkpoint();
+          }
+          UigfCodec.validateItem(missing[i]);
+        }
+        preview.restoredRanks = missing.length;
+      }
       preview.totalCount = total;
       preview.archiveCount = archiveCount;
       checkpoint();

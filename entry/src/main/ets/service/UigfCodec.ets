@@ -6,10 +6,23 @@ import { GachaType } from '../model/GachaType';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
 import { UigfBounds } from '../model/UigfBounds';
 
+/** A draft can hold rows with an omitted rank. Only complete records may reach a selectable preview. */
+export class UigfImportDraft {
+  source: InterchangeSource = new InterchangeSource();
+  archives: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
+  missingRanks: GachaItem[] = [];
+
+  prepare(): UigfImportPreparation {
+    for (const row of this.missingRanks) { UigfCodec.validateItem(row); }
+    return new UigfImportPreparation(this.source.version, this.archives, undefined, this.source);
+  }
+}
+
 export class UigfCodec {
   static readonly VERSIONS: string[] = ['v2.2', 'v2.3', 'v2.4', 'v3.0', 'v4.0', 'v4.1', 'v4.2'];
   private checkpoint: (() => void) | undefined = undefined;
   private rowCount: number = 0;
+  private omittedRank: boolean = false;
 
   static supportsImportVersion(version: string): boolean {
     return version === 'v2.0' || version === 'v2.1' || UigfCodec.VERSIONS.includes(version);
@@ -17,11 +30,16 @@ export class UigfCodec {
 
   /** Parse once for preview. Validation covers every UID before any selection or database write. */
   prepareImport(text: string, checkpoint?: () => void): UigfImportPreparation {
+    return this.parseDraft(text, checkpoint).prepare();
+  }
+
+  parseDraft(text: string, checkpoint?: () => void): UigfImportDraft {
     if (text.length === 0 || text.length > UigfImportPreparation.MAX_TEXT_CODE_UNITS) {
       throw new UigfError('UIGF 文件为空或超过 32 Mi 字符限制');
     }
     this.checkpoint = checkpoint;
     this.rowCount = 0;
+    this.omittedRank = false;
     UigfBounds.preflight(text, checkpoint);
     let root: Record<string, Object>;
     try { root = JSON.parse(text) as Record<string, Object>; }
@@ -39,7 +57,8 @@ export class UigfCodec {
     if (info['version'] !== undefined && info['uigf_version'] !== undefined && info['version'] !== info['uigf_version']) {
       throw new UigfError('UIGF 版本字段不一致');
     }
-    const pending: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
+    const draft: UigfImportDraft = new UigfImportDraft();
+    const pending: Map<string, GachaItem[]> = draft.archives;
     const indexes: Map<string, Map<string, GachaItem>> = new Map<string, Map<string, GachaItem>>();
     if (version.startsWith('v4.')) {
       if (root['hk4e'] === undefined && root['hk4e_ugc'] === undefined) { throw new UigfError('UIGF 缺少 hk4e/hk4e_ugc'); }
@@ -55,10 +74,20 @@ export class UigfCodec {
       };
       this.parseSections([section], false, pending, indexes);
     }
+    if (pending.size === 0) { throw new UigfError('UIGF 没有可导入的原神归档'); }
     for (const uid of pending.keys()) {
-      pending.set(uid, Array.from((indexes.get(uid) ?? new Map<string, GachaItem>()).values()));
+      const rows: GachaItem[] = Array.from((indexes.get(uid) ?? new Map<string, GachaItem>()).values());
+      pending.set(uid, rows);
+      if (this.omittedRank) {
+        for (let i: number = 0; i < rows.length; i++) {
+          if (i % 1024 === 0) { checkpoint?.(); }
+          // A compatible duplicate may already have supplied the rank.
+          if (rows[i].rankType === 0) { draft.missingRanks.push(rows[i]); }
+        }
+      }
     }
-    const source: InterchangeSource = new InterchangeSource();
+    const source: InterchangeSource = draft.source;
+    source.version = version;
     source.app = InterchangeSource.label(info['export_app']);
     source.appVersion = InterchangeSource.label(info['export_app_version']);
     const timestamp: Object | undefined = info['export_timestamp'];
@@ -74,7 +103,7 @@ export class UigfCodec {
         catch (_) { /* Unknown optional source metadata does not invalidate the recorded wishes. */ }
       }
     }
-    return new UigfImportPreparation(version, pending, undefined, source);
+    return draft;
   }
 
   private parseSections(raw: Object | undefined, isUgc: boolean,
@@ -135,7 +164,10 @@ export class UigfCodec {
           throw new UigfError(`记录 ${cursor} 缺少有效 item_id`);
         }
         item.count = UigfCodec.number(it['count'] ?? 1, '数量');
-        item.rankType = UigfCodec.number(it['rank_type'] ?? 0, '星级');
+        const rank: Object | undefined = it['rank_type'];
+        const omitted: boolean = rank === undefined || rank === null || rank === '';
+        if (omitted) { this.omittedRank = true; }
+        item.rankType = omitted ? 0 : UigfCodec.number(rank, '星级');
         if (typeof it['time'] !== 'string') { throw new UigfError('祈愿时间必须为字符串'); }
         item.time = UigfCodec.normalizeTime(it['time'] as string, timezone,
           UigfCodec.timezoneOfUid(uid));
@@ -149,7 +181,7 @@ export class UigfCodec {
         if (isUgc && (!Number.isSafeInteger(item.scheduleId) || item.scheduleId < 0)) {
           throw new UigfError(`记录 ${cursor} 的卡池期次无效`);
         }
-        UigfCodec.validateItem(item);
+        UigfCodec.validateItem(item, omitted);
         const key: string = GachaItem.recordKey(item);
         const previous: GachaItem | undefined = known.get(key);
         if (previous !== undefined) {
@@ -178,13 +210,14 @@ export class UigfCodec {
     throw new UigfError(`${label}必须为精确的十进制整数`);
   }
 
-  static validateItem(item: GachaItem): void {
+  static validateItem(item: GachaItem, omittedRank: boolean = false): void {
     if (!/^[0-9]+$/.test(item.gachaId) || !(GachaType.isValid(item.gachaType) || item.gachaType === 400)) { throw new UigfError('祈愿记录包含无效卡池或 ID'); }
     const minRank: number = GachaType.isBeyond(item.gachaType) ? 1 : 3;
     const invalid: string[] = [];
     if (!Number.isSafeInteger(item.itemId) || item.itemId <= 0) { invalid.push(`物品 ID（item_id=${item.itemId}）`); }
     if (!Number.isSafeInteger(item.count) || item.count <= 0) { invalid.push(`数量（count=${item.count}）`); }
-    if (!Number.isInteger(item.rankType) || item.rankType < minRank || item.rankType > 5) {
+    if (!(omittedRank && item.rankType === 0) &&
+      (!Number.isInteger(item.rankType) || item.rankType < minRank || item.rankType > 5)) {
       invalid.push(`星级（rank_type=${item.rankType}）`);
     }
     if (!Number.isSafeInteger(item.scheduleId) || item.scheduleId < 0) { invalid.push(`期次（schedule_id=${item.scheduleId}）`); }

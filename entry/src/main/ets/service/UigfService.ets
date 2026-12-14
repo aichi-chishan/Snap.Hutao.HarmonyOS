@@ -8,7 +8,8 @@ import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { GachaArchive } from '../model/GachaArchive';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
-import { UigfCodec } from './UigfCodec';
+import { WishItemCatalog } from './WishItemCatalog';
+import { UigfCodec, UigfImportDraft } from './UigfCodec';
 import { UigfExportCodec } from './UigfExportCodec';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
 import { AppConstants } from '../common/Constants';
@@ -89,7 +90,7 @@ export class UigfService {
       `beyond=${beyondRows}/${beyondUnique} pools=${pools}`);
   }
 
-  /** Pure synchronous adapter for trusted/host callers. Native page uses UigfImportJob. */
+  /** Synchronous adapter for self-contained files. The native page resolves optional ranks in UigfImportJob. */
   prepareImport(text: string): UigfImportPreparation {
     return new UigfCodec().prepareImport(text);
   }
@@ -122,7 +123,11 @@ export class UigfService {
   async importFromText(text: string, selectedUids?: string[], fillGaps: boolean = false): Promise<UigfImportResult> {
     let prepared: UigfImportPreparation | undefined = undefined;
     try {
-      prepared = this.prepareImport(text);
+      const draft: UigfImportDraft = new UigfCodec().parseDraft(text);
+      if (draft.missingRanks.length > 0) {
+        await WishItemCatalog.restoreRanks(draft.missingRanks, (): void => {});
+      }
+      prepared = draft.prepare();
       return await this.importPrepared(prepared, selectedUids, undefined, fillGaps);
     } catch (e) {
       const result: UigfImportResult = new UigfImportResult();

@@ -2,14 +2,12 @@ import { UigfError } from '../../model/UigfError';
 import { fileIo } from '@kit.CoreFileKit';
 import { taskpool, util } from '@kit.ArkTS';
 import { UigfBounds } from '../../model/UigfBounds';
-import { UigfImportPreparation } from '../../model/UigfImportPreparation';
-import { UigfCodec } from '../../service/UigfCodec';
+import { UigfCodec, UigfImportDraft } from '../../service/UigfCodec';
 import { UigfImportTransfer } from '../../service/UigfImportTransfer';
 
-/** Primitive URI/text/deadline in; fully validated primitive records out. No database dependency. */
+/** Primitive URI/text/deadline in; bounded strings out. Missing ranks require a catalog check before preview. No database dependency. */
 @Concurrent
 export function prepareUigfImport(source: string, isFile: boolean, deadline: number): string[] {
-  let prepared: UigfImportPreparation | undefined = undefined;
   try {
     const check: () => void = (): void => {
       if (taskpool.Task.isCanceled()) { throw new UigfError('UIGF 解析已取消'); }
@@ -31,12 +29,12 @@ export function prepareUigfImport(source: string, isFile: boolean, deadline: num
       } finally { fileIo.closeSync(file); }
     }
     check();
-    prepared = new UigfCodec().prepareImport(text, check);
-    return UigfImportTransfer.encode(prepared, check);
+    const draft: UigfImportDraft = new UigfCodec().parseDraft(text, check);
+    return UigfImportTransfer.encodeDraft(draft, check);
   } catch (e) {
     const message: string = (e as Error).message;
     // Do not leak paths, document provider errors or raw JSON parser fragments to the UI.
     return [UigfImportTransfer.ERROR, e instanceof UigfError && typeof message === 'string'
       ? message.substring(0, 512) : 'UIGF 文件无法读取或后台解析失败，请重新选择文件'];
-  } finally { prepared?.dispose(); }
+  }
 }

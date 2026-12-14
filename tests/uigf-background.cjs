@@ -47,6 +47,91 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     state.bytes=undefined;state.text=file();state.statCalls=0;state.closeError=true;state.closeMessage='文档权限失败 /private/provider/token';
     await assert.rejects(model.prepareImportFile('/private/invalid.json'),/无法读取或后台解析失败/);assert.equal(state.opens,state.closes);assert.equal(state.parseCalls,0);
   });
+  await test('Windows optional rank fields resolve from separate local catalogs before review and survive SQLite and export',async()=>{
+    const {state,Model,service,snapshot}=harness();
+    const avatar=JSON.parse(await state.readCatalog('avatar_meta.json')).find(item=>item.quality===5&&item.name);
+    const weapon=JSON.parse(await state.readCatalog('weapon_meta.json')).find(item=>item.rankLevel===3&&item.name);
+    const beyond=JSON.parse(await state.readCatalog('BeyondItem.json')).find(item=>item.RankLevel===2&&item.Name);
+    const first=row(big,{item_id:avatar.id,rank_type:undefined,name:'Provided name',item_type:'Character'});
+    const second=row('42',{item_id:weapon.id,rank_type:null,name:undefined,item_type:undefined});
+    const other={id:big,op_gacha_type:1000,item_id:beyond.Id,rank_type:'',schedule_id:78,time:first.time};
+    const input=file([section(A,[first,second])],[section(A,[other])]);
+    const model=new Model();state.text=input;
+    assert.equal(await model.prepareImportFile('/catalog.json'),true);
+    assert.equal(state.workerParseCalls,1);assert.equal(state.begins,0);assert.equal(state.opens,state.closes);
+    assert.deepEqual(state.catalogReads,['avatar_meta.json','weapon_meta.json','BeyondItem.json']);
+    assert.equal(model.importPreview.restoredRanks,3);assert.equal(model.importPreview.totalCount,3);
+    const rows=model.preparedImport.select([A]).get(A);
+    assert.equal(rows.find(item=>item.itemId===avatar.id).name,'Provided name');
+    assert.equal(rows.find(item=>item.itemId===avatar.id).itemType,'Character');
+    assert.equal(rows.find(item=>item.itemId===weapon.id).name,weapon.name);
+    assert.equal(rows.find(item=>item.itemId===weapon.id).itemType,'武器');
+    assert.equal(rows.find(item=>item.itemId===beyond.Id).name,beyond.Name);
+    const preparedReads=state.catalogReads.length;
+    assert.equal((await model.confirmImport()).ok,true);assert.equal(state.catalogReads.length,preparedReads);
+    assert.deepEqual(snapshot().items.map(item=>item.rank_type).sort(),[2,3,5]);
+    const output=JSON.parse(await service.buildExportJson([A]));
+    assert.equal(output.hk4e_ugc[0].list[0].rank_type,'2');assert.equal(output.hk4e_ugc[0].list[0].id,big);
+    assert.equal(output.hk4e[0].list.find(item=>item.id===big).rank_type,'5');
+    const again=await service.importFromText(input);
+    assert.equal(again.ok,true);assert.equal(again.inserted,0);assert.equal(state.catalogReads.length,preparedReads);
+  });
+  await test('duplicate ranks, invalid explicit fields, unknown IDs and other game namespaces cannot fabricate a rank',async()=>{
+    const {state,Model,service}=harness(),model=new Model();
+    const missing=row('9',{rank_type:undefined,item_id:10000046});
+    const duplicate=file([section(A,[missing,{...missing,rank_type:5}])]);
+    assert.equal(await model.prepareImport(duplicate),true);assert.equal(model.importPreview.restoredRanks,0);
+    assert.equal(model.importPreview.totalCount,1);assert.equal(state.catalogReads.length,0);
+    for(const value of [0,'0',-1,'-1',2,6,'105',true,' ',[],{}]){
+      await assert.rejects(model.prepareImport(file([section(A,[{...missing,rank_type:value}])])));
+      assert.equal(model.importPreview.archiveCount,0);assert.equal(state.catalogReads.length,0);
+    }
+    const unknown=file([section(A,[row('1')]),section(B,[{...missing,item_id:4294967295}])]);
+    await assert.rejects(model.prepareImport(unknown),/星级/);
+    assert.equal((await service.importFromText(unknown,[A])).ok,false);
+    const other=file([],[section(A,[{...missing,op_gacha_type:'1000',rank_type:null}])]);
+    await assert.rejects(model.prepareImport(other),/星级/);assert.equal(state.begins,0);
+    assert.equal(model.preparedImport,undefined);
+  });
+  await test('a missing rank cannot be adopted until a trusted catalog supplies a valid result',async()=>{
+    const {Model,load,state}=harness(),Transfer=load('service/UigfImportTransfer').UigfImportTransfer;
+    const Codec=load('service/UigfCodec').UigfCodec;
+    const source=file([section(A,[row('2',{rank_type:undefined,item_id:10000046})])]);
+    const draft=new Codec().parseDraft(source);
+    assert.throws(()=>draft.prepare(),/星级/);
+    const wire=Transfer.encodeDraft(draft,()=>{});
+    await assert.rejects(Transfer.adopt(wire,()=>{}),/星级/);
+    await assert.rejects(Transfer.adopt(wire,()=>{},async rows=>{rows[0].rankType=2;}),/星级/);
+    const invalid=wire.slice();invalid[16]='0';
+    await assert.rejects(Transfer.adopt(invalid,()=>{},async()=>{assert.fail('invalid token was not rejected');}),/数值/);
+    assert.equal(state.begins,0);
+  });
+  await test('catalog errors and changing data versions invalidate missing-rank previews and a canceled owner stays canceled',async()=>{
+    for(const action of ['change','cancel','retry','ambiguous']){
+      const {Model,state}=harness(),model=new Model(),gate=deferred(),started=deferred();
+      const catalog=state.readCatalog;
+      const sample=file([section(A,[row('2',{item_id:10000046,rank_type:undefined})])]);
+      if(action==='retry'){
+        state.readCatalog=async()=>{throw Error('unavailable');};
+        await assert.rejects(model.prepareImport(sample),/图鉴/);state.readCatalog=catalog;
+        assert.equal(await model.prepareImport(sample),true);
+        assert.equal(state.catalogReads.filter(name=>name==='avatar_meta.json').length,2);
+      }else if(action==='ambiguous'){
+        state.readCatalog=async name=>name==='avatar_meta.json'?'[{"id":10000046,"name":"a","quality":5}]':
+          '[{"id":10000046,"name":"b","rankLevel":4}]';
+        await assert.rejects(model.prepareImport(sample),/歧义/);
+      }else{
+        state.readCatalog=async name=>{started.resolve();await gate.promise;return catalog(name);};
+        const preparing=model.prepareImport(sample);await started.promise;
+        if(action==='cancel')model.clearImport();else state.metadataVersion='changed';
+        gate.resolve();
+        if(action==='cancel')assert.equal(await preparing,false);
+        else await assert.rejects(preparing,/游戏数据已更新/);
+        await flush();assert.equal(model.preparedImport,undefined);assert.equal(model.importPreview.archiveCount,0);
+      }
+      assert.equal(state.begins,0);
+    }
+  });
   await test('preflight rejects depth, malformed JSON, unknown versions and size before any database access',async()=>{
     const {Model,state,load}=harness();const Bounds=load('model/UigfBounds').UigfBounds;assert.equal(Bounds.MAX_DEPTH,32);assert.equal(Bounds.MAX_ROWS,262144);assert.equal(Bounds.MAX_WIRE_UNITS,48*1024*1024);
     const model=new Model();for(const text of ['['.repeat(33)+']'.repeat(33),'{',file().replace('v4.2','v99.0'),' '.repeat(Bounds.MAX_TEXT_UNITS+1)])await assert.rejects(model.prepareImport(text));
@@ -130,7 +215,7 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     assert.equal(before.source.exportedAt,1767225600);assert.equal(before.source.exportTime,'');
     before.source.app='changed';assert.equal(prepared.preview().source.app,'Test  Tool');
     prepared.preview=()=>{throw Error('no row recount in worker');};
-    const wire=Transfer.encode(prepared,()=>{});assert.equal(wire[0],'uigf-records-3');
+    const wire=Transfer.encode(prepared,()=>{});assert.equal(wire[0],'uigf-records-4');
     assert.ok(wire.every(field=>!field.includes('not-on-wire')));
     const adopted=await Transfer.adopt(wire,()=>{});assert.deepEqual(plain(adopted.header()),plain(prepared.header()));
     const reissued=adopted.preview();reissued.source.app='changed';assert.equal(adopted.preview().source.app,'Test  Tool');

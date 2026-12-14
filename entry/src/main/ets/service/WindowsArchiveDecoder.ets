@@ -5,67 +5,14 @@ import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsArchiveT
   WindowsImportIssue, WindowsPreview } from '../model/WindowsArchive';
 import { GameDataService } from './GameDataService';
 import { UigfCodec } from './UigfCodec';
-
-class WindowsItem {
-  name: string;
-  type: string;
-  rank: number;
-
-  constructor(name: string, type: string, rank: number) {
-    this.name = name;
-    this.type = type;
-    this.rank = rank;
-  }
-}
-
-/** Only the compact name/type/rank index is retained, never the selected database or its records. */
-class WindowsWishIndex {
-  private static version: string = '';
-  private static indexes: Map<string, Promise<Map<number, WindowsItem>>> = new Map<string, Promise<Map<number, WindowsItem>>>();
-
-  static async read(file: string): Promise<Map<number, WindowsItem>> {
-    const version: string = GameDataService.getInstance().remoteVersion();
-    if (version !== WindowsWishIndex.version) {
-      WindowsWishIndex.indexes.clear();
-      WindowsWishIndex.version = version;
-    }
-    let pending: Promise<Map<number, WindowsItem>> | undefined = WindowsWishIndex.indexes.get(file);
-    if (pending === undefined) {
-      pending = WindowsWishIndex.load(file);
-      WindowsWishIndex.indexes.set(file, pending);
-    }
-    try { return await pending; }
-    catch (_) {
-      if (WindowsWishIndex.indexes.get(file) === pending) { WindowsWishIndex.indexes.delete(file); }
-      throw new WindowsImportError(WindowsImportIssue.Metadata);
-    }
-  }
-
-  private static async load(file: string): Promise<Map<number, WindowsItem>> {
-    const list: Record<string, Object>[] = JSON.parse(await GameDataService.readMetadataFile(file)) as Record<string, Object>[];
-    const index: Map<number, WindowsItem> = new Map<number, WindowsItem>();
-    const beyond: boolean = file === 'BeyondItem.json';
-    const avatar: boolean = file === 'avatar_meta.json';
-    for (const row of list) {
-      const id: number = Number(row[beyond ? 'Id' : 'id']);
-      const name: string = String(row[beyond ? 'Name' : 'name'] ?? '');
-      const rank: number = Number(row[beyond ? 'RankLevel' : avatar ? 'quality' : 'rankLevel']);
-      if (!name || !Number.isSafeInteger(id) || id < 1 || !Number.isInteger(rank) || rank < 1 || rank > 5) { continue; }
-      if (index.has(id)) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
-      const type: string = beyond ? String(row['TypeDescription'] ?? '') : (avatar ? '角色' : '武器');
-      index.set(id, new WindowsItem(name, type, rank));
-    }
-    if (!index.size) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
-    return index;
-  }
-}
+import { WishItemCatalog, WishItemInfo } from './WishItemCatalog';
 
 /** Converts one archive in memory. Data are published only after the entire preview has validated. */
 export class WindowsArchiveDecoder implements WindowsArchiveSink {
   private preview: WindowsPreview;
-  private standard: Map<number, WindowsItem> = new Map<number, WindowsItem>();
-  private weapons: Map<number, WindowsItem> = new Map<number, WindowsItem>();
-  private beyond: Map<number, WindowsItem> = new Map<number, WindowsItem>();
+  private standard: Map<number, WishItemInfo> = new Map<number, WishItemInfo>();
+  private weapons: Map<number, WishItemInfo> = new Map<number, WishItemInfo>();
+  private beyond: Map<number, WishItemInfo> = new Map<number, WishItemInfo>();
   private wishes: Map<string, GachaItem> = new Map<string, GachaItem>();
   private ids: Set<number> = new Set<number>();
   private version: string = '';
@@ -75,11 +22,15 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
   async initialize(): Promise<void> {
     if (this.preview.archive.kind !== WindowsArchiveKind.Wishes) { return; }
     this.version = GameDataService.getInstance().remoteVersion();
-    if (this.preview.archive.count > 0) {
-      this.standard = await WindowsWishIndex.read('avatar_meta.json');
-      this.weapons = await WindowsWishIndex.read('weapon_meta.json');
+    try {
+      if (this.preview.archive.count > 0) {
+        this.standard = await WishItemCatalog.read('avatar_meta.json');
+        this.weapons = await WishItemCatalog.read('weapon_meta.json');
+      }
+      if (this.preview.archive.extra > 0) { this.beyond = await WishItemCatalog.read('BeyondItem.json'); }
+    } catch (_) {
+      throw new WindowsImportError(WindowsImportIssue.Metadata);
     }
-    if (this.preview.archive.extra > 0) { this.beyond = await WindowsWishIndex.read('BeyondItem.json'); }
   }
 
   wish(id: string, type: string, query: string, item: string, time: string, schedule: string, beyond: boolean): void {
@@ -96,7 +47,7 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
     value.itemId = WindowsField.number(item, 1);
     value.time = WindowsArchiveTime.serverTime(time);
     value.scheduleId = WindowsField.number(schedule, 0, beyond ? Number.MAX_SAFE_INTEGER : 0);
-    const meta: WindowsItem | undefined = beyond ? this.beyond.get(value.itemId) :
+    const meta: WishItemInfo | undefined = beyond ? this.beyond.get(value.itemId) :
       (this.standard.get(value.itemId) ?? this.weapons.get(value.itemId));
     if (meta === undefined || (!beyond && meta.rank < 3)) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
     value.name = meta.name;

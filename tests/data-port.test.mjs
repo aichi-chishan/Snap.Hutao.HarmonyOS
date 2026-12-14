@@ -48,7 +48,12 @@ const gachaIdentityUrl=await ets('service/GachaItemIdentityService.ets',{
   './LocalizedGameDataService':url('export const LocalizedGameDataService={names:async()=>new Map()};'),
   './WikiMetaService':url('export const WikiMetaService={getAvatars:async()=>[],getWeapons:async()=>[]};'),
 });
+const wishCatalogUrl=await ets('service/WishItemCatalog.ets',{
+  '../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfBounds':uigfBoundsUrl,
+  './GameDataService':url("export const GameDataService={getInstance:()=>({remoteVersion:()=>''}),readMetadataFile:async()=> '[]'};"),
+});
 const {UigfService}=await import(await ets('service/UigfService.ets',{
+  './WishItemCatalog':wishCatalogUrl,
   '../data/repo/GachaRepo':url('export const GachaRepo=globalThis.__dataPort.gachaRepo;'),
   '../model/GachaArchive':await ets('model/GachaArchive.ets'),
   '../model/UigfImportPreparation':preparationUrl,

@@ -34,7 +34,8 @@ function harness(){
   const state={parseCalls:0,begins:0,commits:0,rollbacks:0,batches:0,failBatch:0,shortBatch:0,failArchive:0,resultSets:0,closedSets:0,readIds:[],changes:[]};
   state.logs=[];
   state.avatarMetadata=[];state.weaponMetadata=[];state.wishEvents=[];state.wishEventReads=0;
-  state.metadataVersion='';state.names=new Map();
+  state.metadataVersion='';state.names=new Map();state.catalogReads=[];
+  state.readCatalog=async name=>fs.readFileSync(path.join(root,'../resources/rawfile/metadata',name),'utf8').replace(/^\uFEFF/,'');
   state.languageReads=[];state.wishReplies=[];state.wishRequests=[];state.wishLanguage='zh-cn';
   const store={
     beginTransaction(){state.begins++;db.exec('BEGIN');},commit(){state.commits++;db.exec('COMMIT');},rollBack(){state.rollbacks++;db.exec('ROLLBACK');},
@@ -66,7 +67,8 @@ function harness(){
         state.wishEventReads++;return state.wishEvents;
       },
         getAvatars:async()=>state.avatarMetadata,getWeapons:async()=>state.weaponMetadata}};
-      if(id.endsWith('/GameDataService'))return {GameDataService:{getInstance:()=>({remoteVersion:()=>state.metadataVersion})}};
+      if(id.endsWith('/GameDataService'))return {GameDataService:{getInstance:()=>({remoteVersion:()=>state.metadataVersion}),
+        readMetadataFile:async name=>{state.catalogReads.push(name);return state.readCatalog(name);}}};
       if(id.endsWith('/LocalizedGameDataService'))return {LocalizedGameDataService:{names:async(table,locale)=>{
         state.languageReads.push(`${table}:${locale}`);return state.names.get(`${table}:${locale}`)??new Map();
       }}};

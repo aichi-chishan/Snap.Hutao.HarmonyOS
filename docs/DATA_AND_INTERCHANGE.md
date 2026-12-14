@@ -59,7 +59,8 @@
 
 ### UIGF
 
-- 原生预览由 [UigfImportJob](../entry/src/main/ets/service/UigfImportJob.ets) 启动 TaskPool：文件读取、UTF-8 解码、全 UID 校验、时间规范化和重复检查在 worker 中完成。主线程分批恢复已验证记录；确认只选择 UID 并提交保留的 preparation，不重新解析文件。所选 UID 在一次同步事务中导入，任一批次失败全部回滚。
+- 原生预览由 [UigfImportJob](../entry/src/main/ets/service/UigfImportJob.ets) 启动 TaskPool：文件读取、UTF-8 解码、所有 UID 的格式校验、时间规范化和重复检查在 worker 中完成。主线程分批恢复记录；确认只选择 UID 并提交保留的 preparation，不重新解析文件。所选 UID 在一次同步事务中导入，任一批次失败全部回滚。
+- Windows 的[常规记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/InterChange/GachaLog/Hk4eItem.cs)和[颂愿记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/InterChange/GachaLog/Hk4eUGCItem.cs)可省略 `rank_type`。导入时先按 UID 和原始编号去重。仍缺星级的记录按分区和物品 ID 查询[本机图鉴](../entry/src/main/ets/service/WishItemCatalog.ets)。只补空缺的星级、名称和类别，保留原文件已有的显示文本。未知或有歧义的 ID、显式非法星级、查找时游戏数据版本变化都会阻止整个文件进入确认。已提供合法星级的文件不要求 ID 已在图鉴中收录。
 - 默认导入仅追加早于各查询池本地最旧 ID 的记录；“补齐缺失记录”可追加其他未见 ID，不覆盖同 ID 冲突。显式空选择或未知 UID 不会退回“全部导入”。
 - v2/v3 只能导出单 UID；v4.0/v4.1 不支持颂愿，v4.2 分为 `hk4e` 与 `hk4e_ugc`。仅有颂愿的 UID 仍写 `hk4e` 空列表供 Windows 选择。不能表示的版本、字段或 Windows 数值范围会明确拒绝导出。
 - [UigfBounds](../entry/src/main/ets/model/UigfBounds.ets)：文件和直接文本均以 UTF-8 计算 32 MiB 上限、原始记录 262144 条、1024 个 UID、32 层嵌套、字段 4096 字符、后台传输 48 Mi 字符、等待 30 秒。原始行上限在去重前检查。解析前检查原神分区的重复键和整数字面量，避免 JSON 解析覆盖同名字段或把小数舍入成整数。

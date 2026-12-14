@@ -15,6 +15,7 @@ export class UigfImportPreview {
   source: InterchangeSource = new InterchangeSource();
   version: string = '';
   archiveCount: number = 0;
+  restoredRanks: number = 0;
   totalCount: number = 0;
   archives: UigfArchivePreview[] = [];
   uids: string[] = [];
@@ -71,6 +72,7 @@ export class UigfImportPreparation {
     result.source = this.header();
     result.totalCount = source.totalCount;
     result.archiveCount = source.archiveCount;
+    result.restoredRanks = source.restoredRanks;
     result.uids = source.uids.slice();
     result.archives = source.archives.map((entry: UigfArchivePreview): UigfArchivePreview => {
       const copy: UigfArchivePreview = new UigfArchivePreview();
