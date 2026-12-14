@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function verifyLint(reportPath, scanPath, markerPath) {
+function verifyLint(reportPath, scanPath, markerPath, recordLocation) {
   const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
   if (marker.version !== 1 || !Number.isFinite(marker.startedAtMs) || marker.startedAtMs <= 0 || marker.startedAtMs > Date.now() ||
       !Number.isInteger(marker.minimumSourceFiles) || marker.minimumSourceFiles <= 0 ||
@@ -61,6 +61,12 @@ function verifyLint(reportPath, scanPath, markerPath) {
         throw new Error('Malformed lint message or unknown severity');
       }
       totals[message.severity]++;
+      if (typeof recordLocation === 'function') {
+        // Don't echo arbitrary diagnostics, checkout paths or runner commands in the location listing.
+        const fileLabel = relative.split(path.sep).join('/').replace(/[^a-zA-Z0-9._/-]/g, '_').slice(0, 256);
+        const rule = message.rule.replace(/[^a-zA-Z0-9._/@-]/g, '_').slice(0, 160);
+        recordLocation('Lint ' + message.severity + ' ' + fileLabel + ':' + message.line + ' ' + rule);
+      }
       if (message.severity === 'error') errors.push(`${file.filePath}:${message.line}: ${message.rule}: ${message.message}`);
     }
   }

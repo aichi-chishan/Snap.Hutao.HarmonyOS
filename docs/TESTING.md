@@ -5,9 +5,9 @@
 独立开发分支推送后使用 `gh workflow run ci.yml --ref <分支名>`。核对运行的提交 SHA 与待测分支一致。验收时检查四个任务的实际结果，跳过原生任务的运行无法验证 ArkTS、资源和 HAP。
 
 - `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。`Repo invariants` 检查配置、仓库边界和隐私项。
-- `Lint (0 errors gate)` 保留 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
+- `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
 - `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。仅将 `metadata/locale_*.json` 与 `backpack/materials/*.json` 编为带长度前缀的 zlib 资源。原始语言表仍保留在检出目录。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
-- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、构建提交号和全部 30 份语言文件的解压内容。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes` 和 `packedText` 分别对应提交、未签名包摘要、HAP 本体字节数和文本资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
+- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号和全部 30 份语言文件的解压内容。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes` 和 `packedText` 分别对应提交、未签名包摘要、HAP 本体字节数和文本资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
 
 在 API 26 设备复测压缩包时，离线冷启动后切换简中、英文和泰文，查看角色技能、材料描述和套装效果，再验证切换语言和稀疏语言更新回退。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
 

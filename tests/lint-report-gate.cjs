@@ -35,6 +35,12 @@ function rejects(change, pattern) {
   reset(); change(); assert.throws(() => verifyLint(reportPath, scanPath, markerPath), pattern);
 }
 reset(); assert.deepEqual(verifyLint(reportPath, scanPath, markerPath), { scanned: 1, error: 0, warn: 1, suggestion: 0, errors: [] });
+const sampleLocations=[];
+verifyLint(reportPath,scanPath,markerPath,line=>sampleLocations.push(line));
+assert.deepEqual(sampleLocations,['Lint warn entry/src/main/ets/Probe.ets:1 @security/no-unsafe-hash']);
+const unexpected=report('warn');unexpected[0].messages[0].rule='rule\n::notice::test';
+fs.writeFileSync(reportPath,JSON.stringify(unexpected));
+verifyLint(reportPath,scanPath,markerPath,line=>{assert.doesNotMatch(line,/\n|::|Fixture diagnostic/);});
 reset(); fs.writeFileSync(reportPath, JSON.stringify(report('suggestion'))); assert.equal(verifyLint(reportPath, scanPath, markerPath).suggestion, 1);
 reset(); fs.writeFileSync(reportPath, JSON.stringify(report('error')));
 assert.equal(verifyLint(reportPath, scanPath, markerPath).error, 1);
@@ -120,9 +126,11 @@ assert.match(workflow, /hvigorw clean --no-daemon/); assert.match(workflow, /ci\
 
 const hapChecker = path.resolve(__dirname, '../ci/check-hap.py');
 const hapPath = path.join(temp, 'fixture.hap');
-const manifest = {app:{minAPIVersion:260000026,targetAPIVersion:260000026,apiReleaseType:'Release'},module:{deviceTypes:['phone','tablet','2in1']}};
-function makeHap(value,revision='') {
-  const generated=spawnSync('python3',['-c',"import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('module.json',sys.argv[2]); sys.argv[3] and z.writestr('resources/rawfile/build-revision.txt',sys.argv[3]); z.close()",hapPath,JSON.stringify(value),revision]);
+const app = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../AppScope/app.json5'),'utf8')).app;
+const manifest = {app:{...app,debug:true,minAPIVersion:260000026,targetAPIVersion:260000026,apiReleaseType:'Release'},
+  module:{name:'entry',deviceTypes:['phone','tablet','2in1']}};
+function makeHap(value,revision='',bytecode='compiled') {
+  const generated=spawnSync('python3',['-c',"import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('module.json',sys.argv[2]); z.writestr('ets/modules.abc',sys.argv[4]); sys.argv[3] and z.writestr('resources/rawfile/build-revision.txt',sys.argv[3]); z.close()",hapPath,JSON.stringify(value),revision,bytecode]);
   assert.equal(generated.status,0);
 }
 if (!hasPython3) {
@@ -138,7 +146,19 @@ if (!hasPython3) {
   makeHap(manifest,revision+'\n');
   const checked=checkHap(revision);
   assert.equal(checked.status,0);assert.equal(JSON.parse(checked.stdout).sourceRevision,revision);
+  const receipt=JSON.parse(checked.stdout);
+  assert.ok(String(checked.stderr).includes('Verified HAP revision='+revision+' bytes='+receipt.bytes+' sha256='+receipt.sha256));
+  assert.equal(receipt.bytes,fs.statSync(hapPath).size);
+  assert.equal(receipt.sha256,require('node:crypto').createHash('sha256').update(fs.readFileSync(hapPath)).digest('hex'));
   assert.notEqual(checkHap('b'.repeat(40)).status,0,'A stale HAP from a different checkout fails');
+  for(const patch of [{bundleName:'other'}, {versionName:'9.9.9.9'}, {versionCode:1}, {debug:false}]) {
+    makeHap({...manifest,app:{...manifest.app,...patch}},revision+'\n');
+    assert.notEqual(checkHap(revision).status,0,'Mismatched app identity or build mode fails');
+  }
+  makeHap({...manifest,module:{...manifest.module,name:'other'}},revision+'\n');
+  assert.notEqual(checkHap(revision).status,0,'Wrong entry module fails');
+  makeHap(manifest,revision+'\n','');
+  assert.notEqual(checkHap(revision).status,0,'Empty ArkTS bytecode fails');
   makeHap(manifest,'bad\n');assert.notEqual(checkHap('bad').status,0,'Malformed revision rejected even if it matches');
   const buildJob=workflow.split(/^  build:\s*$/m)[1]?.split(/^  [\w-]+:\s*$/m)[0]??'';
   assert.match(buildJob,/git rev-parse HEAD > entry\/src\/main\/resources\/rawfile\/build-revision\.txt[\s\S]+hvigorw assembleHap[\s\S]+ci\/check-hap\.py .+\.hap "\$GITHUB_SHA"/);

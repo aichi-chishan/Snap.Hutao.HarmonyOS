@@ -9,9 +9,13 @@ if not hap.is_file() or hap.stat().st_size == 0:
 with zipfile.ZipFile(hap) as archive:
     bad=archive.testzip()
     if bad:raise SystemExit('HAP CRC failure: '+bad)
+    if archive.namelist().count('module.json') != 1:
+        raise SystemExit('Expected exactly one HAP manifest')
     manifest=json.loads(archive.read('module.json'))
     packed=verify_hap(archive) if '--packed' in sys.argv[3:] else None
     if revision is not None:
+        if archive.namelist().count('ets/modules.abc') != 1 or archive.getinfo('ets/modules.abc').file_size == 0:
+            raise SystemExit('Missing, empty or duplicate compiled entry module')
         name='resources/rawfile/build-revision.txt'
         if not re.fullmatch('[0-9a-f]{40}',revision) or archive.namelist().count(name)!=1:
             raise SystemExit('Expected one build revision for the checked out commit')
@@ -22,6 +26,18 @@ if (app.get('minAPIVersion'),app.get('targetAPIVersion'),app.get('apiReleaseType
     raise SystemExit('Unexpected packaged API compatibility')
 if set(module.get('deviceTypes',[])) != {'phone','tablet','2in1'}:
     raise SystemExit('Unexpected packaged device types')
+if revision is not None:
+    app_source=Path(__file__).resolve().parents[1]/'AppScope'/'app.json5'
+    expected=json.loads(app_source.read_text(encoding='utf-8-sig'))['app']
+    for key in ('bundleName','versionName','versionCode'):
+        if expected.get(key) is None or app.get(key)!=expected[key]:
+            raise SystemExit('HAP does not match the checked out '+key)
+    if module.get('name') != 'entry' or app.get('debug') is not True:
+        raise SystemExit('Expected the entry debug HAP')
 with hap.open('rb') as stream:sha=hashlib.file_digest(stream,'sha256').hexdigest()
+if revision is not None:
+    # CI saves stdout verbatim as hap.json. Keep the small human-facing receipt in the job log.
+    print(f'Verified HAP revision={revision} bytes={hap.stat().st_size} sha256={sha} api=26 devices=phone,tablet,2in1',
+          file=sys.stderr)
 print(json.dumps({'bytes':hap.stat().st_size,'sha256':sha,'sourceRevision':revision,'packedText':packed,
                   'app':app,'module':module},indent=2))

@@ -55,7 +55,13 @@ try {
     fs.utimesSync(copiedScan, original.atime, original.mtime);
   }
   // Check evidence even when the process fails, so partial reports remain diagnosable.
-  const result = verifyLint(reportPath, copiedScan, markerPath);
+  const locations = [];
+  const result = verifyLint(reportPath, copiedScan, markerPath, location => {
+    if (locations.length < 200) locations.push(location);
+  });
+  for (const location of locations.sort()) console.log(location);
+  const omitted = result.error + result.warn + result.suggestion - locations.length;
+  if (omitted > 0) console.log('Additional lint locations in lint-evidence: ' + omitted);
   fs.writeFileSync(path.join(evidence, 'summary.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
   if (run.error || run.status !== 0 || result.error > 0) process.exitCode = 1;
