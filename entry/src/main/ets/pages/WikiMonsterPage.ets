@@ -18,7 +18,6 @@ import { MetaIcon } from '../components/MetaIcon';
 import { BaseValueService, MonsterBaseValues } from '../service/BaseValueService';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
-@Entry
 @Component
 export struct WikiMonsterPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
@@ -624,5 +623,17 @@ export struct WikiMonsterPage {
     if (slot === 0) { return this.curHp; }
     if (slot === 1) { return this.curAtk; }
     return this.curDef;
+  }
+}
+
+@Entry
+@Component
+struct WikiMonsterPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(11); }
+
+  build() {
+    WikiMonsterPage({ embeddedBack: this.backHandlers })
   }
 }

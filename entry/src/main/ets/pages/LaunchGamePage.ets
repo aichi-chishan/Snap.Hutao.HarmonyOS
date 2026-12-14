@@ -9,7 +9,6 @@ export class NoteLaunchParams {
   constructor(uid: string) { this.noteUid = uid; }
 }
 
-@Entry
 @Component
 export struct LaunchGamePage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -145,5 +144,13 @@ export struct LaunchGamePage {
     }
     .width('100%').height('100%')
     .backgroundColor(this.embedMode ? Color.Transparent : $r('app.color.page_background'))
+  }
+}
+
+@Entry
+@Component
+struct LaunchGamePageRoute {
+  build() {
+    LaunchGamePage()
   }
 }

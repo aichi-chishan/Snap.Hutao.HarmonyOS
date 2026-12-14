@@ -49,11 +49,11 @@ class HomeCardRow {
   order: number = 0;
 }
 
-@Entry
 @Component
 export struct SettingPage {
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('syncLocale') localeVersion: number = 0;
   @State localeIndex: number = 0;
@@ -769,6 +769,10 @@ export struct SettingPage {
   }
 
   /** Detach observation without cancelling foreground work or writing torn-down State. */
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
+  }
+
   onPageShow(): void { this.backgroundControlsActive = true; }
 
   onPageHide(): void { this.backgroundControlsActive = false; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
@@ -2095,5 +2099,18 @@ export struct SettingPage {
     }
     .width('100%')
     .height('100%')
+  }
+}
+
+@Entry
+@Component
+struct SettingPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    SettingPage({ routeVisible: this.routeVisible })
   }
 }

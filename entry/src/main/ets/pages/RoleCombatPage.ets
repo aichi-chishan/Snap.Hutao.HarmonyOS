@@ -19,7 +19,6 @@ import { DateUtil } from '../common/DateUtil';
 import { Logger } from '../common/Logger';
 import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct RoleCombatPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -27,6 +26,7 @@ export struct RoleCombatPage {
   @StorageProp('helpLocaleVersion') @Watch('loadIcons') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
@@ -75,6 +75,10 @@ export struct RoleCombatPage {
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); }
+  }
+
   onPageShow(): void {
     if (RiskUiHelper.hasPendingChallenge()) {
       this.refreshData(false);
@@ -856,5 +860,22 @@ export struct RoleCombatPage {
     const p = (n: number): string => `${n}`.padStart(2, '0');
     return `${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())} `
       + `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+  }
+}
+
+@Entry
+@Component
+struct RoleCombatPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(7); }
+
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    RoleCombatPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
   }
 }

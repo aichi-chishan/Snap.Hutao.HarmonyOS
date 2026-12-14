@@ -56,6 +56,14 @@ export class WishHistoryViewModel {
       (this.snapshot.nextStart > 0 && now >= this.snapshot.nextStart);
   }
 
+  /** 名称变更、期次结束和下一期开启共用一个前台闹钟。没有可变标签时不轮询。 */
+  nextDisplayChange(): number {
+    if (!this.attached || this.loading || !this.loaded || !this.snapshot.metadataAvailable) { return 0; }
+    const start: number = this.snapshot.nextStart;
+    const next: number = start > 0 ? Math.min(start, this.nextChange) : this.nextChange;
+    return next < Number.MAX_SAFE_INTEGER && next > 0 ? next : 0;
+  }
+
   updateClock(now: number): boolean {
     if (!this.attached || this.loading || this.needsReload(now) ||
       (now >= this.displayTime && now < this.nextChange)) { return false; }

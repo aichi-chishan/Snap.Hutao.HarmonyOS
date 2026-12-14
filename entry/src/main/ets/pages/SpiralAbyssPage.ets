@@ -16,13 +16,13 @@ import { WikiMetaService } from '../service/WikiMetaService';
 import { TowerMetadataService, TowerBuff, TowerWaveView, ChamberWaves, TowerMonsterView } from '../service/TowerMetadataService';
 import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct SpiralAbyssPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
@@ -64,6 +64,10 @@ export struct SpiralAbyssPage {
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); }
+  }
+
   onPageShow(): void {
     if (RiskUiHelper.hasPendingChallenge()) {
       this.reload();
@@ -655,5 +659,22 @@ export struct SpiralAbyssPage {
     .width('100%')
     .padding(2)
     .border({ width: 1, radius: 8, color: $r('app.color.card_stroke') })
+  }
+}
+
+@Entry
+@Component
+struct SpiralAbyssPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(6); }
+
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    SpiralAbyssPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
   }
 }

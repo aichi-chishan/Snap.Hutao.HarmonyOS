@@ -7,12 +7,12 @@ import { AppLocaleService } from '../service/AppLocaleService';
 import { HelpViewModel } from '../viewmodel/HelpViewModel';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, ControlMaterialModifier } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct HelpPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
   @State vm: HelpViewModel = new HelpViewModel();
@@ -29,6 +29,10 @@ export struct HelpPage {
     CommonOutcomeId.PermissionRequired, CommonOutcomeId.InvalidFile, CommonOutcomeId.LoginExpired, CommonOutcomeId.Unsupported];
 
   aboutToAppear(): void { this.activate(); }
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
+  }
+
   onPageShow(): void { this.activate(); }
   onPageHide(): void { this.detach(); }
   aboutToDisappear(): void { this.detach(); }
@@ -215,5 +219,18 @@ export struct HelpPage {
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.wallpaper_base'))
       .onAreaChange((_old: Area, area: Area) => { this.isWide = Number(area.width) >= 840; })
+  }
+}
+
+@Entry
+@Component
+struct HelpPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    HelpPage({ routeVisible: this.routeVisible })
   }
 }

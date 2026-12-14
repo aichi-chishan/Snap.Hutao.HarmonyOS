@@ -1048,7 +1048,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 4) {
         PageContainer() {
-          CharacterPage({ embedMode: true, embeddedBack: this.embeddedBack })
+          CharacterPage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible })
           }
       } else if (this.currentIndex === 5) {
         PageContainer() {
@@ -1056,15 +1056,15 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 6) {
         PageContainer() {
-          SpiralAbyssPage({ embedMode: true, embeddedBack: this.embeddedBack })
+          SpiralAbyssPage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible })
           }
       } else if (this.currentIndex === 7) {
         PageContainer() {
-          RoleCombatPage({ embedMode: true, embeddedBack: this.embeddedBack })
+          RoleCombatPage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible })
           }
       } else if (this.currentIndex === 8) {
         PageContainer() {
-          HardChallengePage({ embedMode: true, embeddedBack: this.embeddedBack })
+          HardChallengePage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible })
           }
       } else if (this.currentIndex === 9) {
         PageContainer() {
@@ -1080,7 +1080,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 12) {
         PageContainer() {
-          UserPage({ embedMode: true })
+          UserPage({ embedMode: true, routeVisible: this.homeRouteVisible })
           }
       } else if (this.currentIndex === 14) {
         PageContainer() {
@@ -1088,7 +1088,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 18) {
         PageContainer() {
-          WishHistoryPage({ embedMode: true })
+          WishHistoryPage({ embedMode: true, routeVisible: this.homeRouteVisible })
         }
       } else if (this.currentIndex === 17) {
         PageContainer() {
@@ -1104,7 +1104,7 @@ class DashCardSpec {
           }
       } else {
         PageContainer() {
-          SettingPage({ embedMode: true })
+          SettingPage({ embedMode: true, routeVisible: this.homeRouteVisible })
           }
       }
     }
@@ -1799,6 +1799,7 @@ class DashCardSpec {
   gachaTab() {
     Column() {
       GachaLogPage({ requestedArchiveUid: this.requestedArchiveUid,
+        routeVisible: this.homeRouteVisible && (this.isWide ? this.currentIndex === 1 : this.phoneTab === 1),
         onArchiveOpened: (uid: string): void => {
           if (uid === this.requestedArchiveUid) { this.requestedArchiveUid = ''; }
         } })

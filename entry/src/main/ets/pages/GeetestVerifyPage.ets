@@ -43,7 +43,7 @@ class GeetestJsProxy {
 
 @Entry
 @Component
-export struct GeetestVerifyPage {
+struct GeetestVerifyPage {
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   private controller: webview.WebviewController = new webview.WebviewController();
   @State statusText: string = '加载人机验证中...';

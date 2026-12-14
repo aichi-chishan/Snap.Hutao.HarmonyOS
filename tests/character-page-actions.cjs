@@ -92,7 +92,7 @@ function harness() {
     UiSurface: { UiSurface: { dialogMaterial: () => undefined }, AppButtonModifier: class {} },
   };
   const text = source.slice(0, source.indexOf('  @Builder'))
-    .replace(/@Entry\s*@Component\s*export struct CharacterPage/, 'export class CharacterPage') +
+    .replace(/@Component\s*export struct CharacterPage/, 'export class CharacterPage') +
     ['addCurrentToPlan', 'openCharacterDraft', 'addCurrentWithWeapon', 'openBatchCharacterDraft',
       'exportDetailText', 'exportAllText'].map(method).join('\n') +
     ['exportMenu', 'cultivationMenu', 'rosterActions'].map(menuMethod).join('\n') +
@@ -304,7 +304,7 @@ test('the row menu prepares the clicked role, its weapon or both, independently 
 
 test('property rows, export text, score presets and sorting share native labels without translating a user profile',()=>{
   const statStart=source.indexOf('  static relicPropLabel(');
-  const logic=source.slice(source.indexOf('const SORT_LABELS:'),source.indexOf('\n@Entry',source.indexOf('const SORT_LABELS:')))+
+  const logic=source.slice(source.indexOf('const SORT_LABELS:'),source.indexOf('\n@Component\nexport struct CharacterPage',source.indexOf('const SORT_LABELS:')))+
     '\nclass CharacterPage {\n'+method('propertyText')+'\n'+method('scoreLabel')+'\n'+
     source.slice(statStart,source.indexOf('  @Builder',statStart))+'}\nresult=CharacterPage;labels=SORT_LABELS;';
   const output=ts.transpileModule(logic,{compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});

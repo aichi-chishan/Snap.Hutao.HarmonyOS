@@ -30,7 +30,6 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, Select
 
 const UIAF_MAX_BYTES: number = 32 * 1024 * 1024;
 
-@Entry
 @Component
 export struct AchievementPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -1037,5 +1036,13 @@ export struct AchievementPage {
     }.width('100%').padding(12).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
       .alignItems(VerticalAlign.Center)
+  }
+}
+
+@Entry
+@Component
+struct AchievementPageRoute {
+  build() {
+    AchievementPage()
   }
 }

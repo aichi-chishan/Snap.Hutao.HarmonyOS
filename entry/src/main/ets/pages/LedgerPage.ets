@@ -9,7 +9,6 @@ import { ErrorHint } from '../components/ErrorHint';
 import { Loading } from '../components/Loading';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct LedgerPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -263,5 +262,13 @@ export struct LedgerPage {
       })
     }
     .width('100%').height('100%')
+  }
+}
+
+@Entry
+@Component
+struct LedgerPageRoute {
+  build() {
+    LedgerPage()
   }
 }

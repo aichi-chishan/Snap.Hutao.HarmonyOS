@@ -30,7 +30,6 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, Select
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
-@Entry
 @Component
 export struct CultivationPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -1363,5 +1362,13 @@ export struct CultivationPage {
     }
     .width('100%')
     .height('100%')
+  }
+}
+
+@Entry
+@Component
+struct CultivationPageRoute {
+  build() {
+    CultivationPage()
   }
 }

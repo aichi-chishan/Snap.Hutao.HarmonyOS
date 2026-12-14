@@ -6,12 +6,12 @@ import { UpdateViewModel } from '../viewmodel/UpdateViewModel';
 import { AppUpdateService } from '../service/AppUpdateService';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct UpdatePage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State vm: UpdateViewModel = new UpdateViewModel();
   @State isWide: boolean = false;
@@ -20,6 +20,10 @@ export struct UpdatePage {
   @State skippedTag: string = '';
   private attached: boolean = false;
   aboutToAppear(): void { this.activate(); }
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
+  }
+
   onPageShow(): void { this.activate(); }
   onPageHide(): void { this.detach(); }
   aboutToDisappear(): void { this.detach(); }
@@ -228,5 +232,18 @@ export struct UpdatePage {
       }.layoutWeight(1).width('100%').scrollBar(BarState.Auto)
     }.width('100%').height('100%').backgroundColor($r('app.color.wallpaper_base'))
       .onAreaChange((_old: Area, area: Area) => { this.isWide = Number(area.width) >= 840; })
+  }
+}
+
+@Entry
+@Component
+struct UpdatePageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    UpdatePage({ routeVisible: this.routeVisible })
   }
 }

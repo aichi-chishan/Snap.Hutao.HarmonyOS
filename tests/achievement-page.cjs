@@ -75,7 +75,7 @@ function harness(){
     async write(fd,buffer){assert.ok(buffer instanceof ArrayBuffer);const bytes=Buffer.from(buffer);state.exportBytes+=bytes.byteLength;
       state.writes.push(bytes.toString('utf8'));return state.shortWrite?bytes.byteLength-1:bytes.byteLength;},async close(){state.closes++;}};
   let logic=source.slice(0,source.indexOf('  build() {'))+'\n}';
-  logic=logic.replace(/^@Entry\n@Component\n/m,'').replace('export struct AchievementPage','export class AchievementPage');
+  logic=logic.replace(/^@Component\n/m,'').replace('export struct AchievementPage','export class AchievementPage');
   const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{

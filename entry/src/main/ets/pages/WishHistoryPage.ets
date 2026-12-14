@@ -6,17 +6,19 @@ import { WishBannerImage } from '../components/WishBannerImage';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { MetaIcon } from '../components/MetaIcon';
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { EmptyState } from '../components/EmptyState';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct WishHistoryPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
+  @StorageProp('appForeground') @Watch('onRouteVisibility') foreground: boolean = true;
   @Prop showHeader: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State vm: WishHistoryViewModel = new WishHistoryViewModel();
@@ -31,32 +33,40 @@ export struct WishHistoryPage {
   ];
   private attached: boolean = false;
   private pageSequence: number = 0;
-  private refreshTimer: number = -1;
+  private mounted: boolean = false;
+  private readonly clock: AnnouncementClock = new AnnouncementClock((): void => this.tick(Date.now()));
 
-  aboutToAppear(): void { this.activate(); }
-  aboutToDisappear(): void { this.detach(); }
+  aboutToAppear(): void { this.mounted = true; this.onRouteVisibility(); }
+  aboutToDisappear(): void { this.mounted = false; this.detach(); }
+  private onRouteVisibility(): void {
+    if (!this.mounted) { return; }
+    if (this.routeVisible && this.foreground) { this.onPageShow(); } else { this.onPageHide(); }
+  }
+
   onPageShow(): void { this.activate(); }
   onPageHide(): void { this.detach(); }
 
   private activate(): void {
-    if (this.attached) { return; }
+    if (this.attached || !this.mounted || !this.routeVisible || !this.foreground) { return; }
     this.attached = true;
     this.vm.activate();
-    this.reload();
-    this.refreshTimer = setInterval((): void => this.tick(Date.now()), 60000);
+    const now: number = Date.now();
+    if (this.vm.needsReload(now) || this.localeVersion !== this.appliedLocaleVersion) { this.reload(true, now); }
+    else { this.tick(now); }
   }
 
   private tick(now: number): void {
     if (!this.attached || this.vm.loading) { return; }
-    if (this.vm.needsReload(now)) { this.reload(true, now); }
-    else if (this.vm.updateClock(now)) { this.source.notifyDataReload(this.vm.items); }
+    if (this.vm.needsReload(now)) { this.reload(true, now); return; }
+    if (this.vm.updateClock(now)) { this.source.notifyDataReload(this.vm.items); }
+    this.clock.schedule(this.vm.nextDisplayChange());
   }
 
   private detach(): void {
     this.attached = false;
     this.pageSequence++;
     this.vm.invalidate();
-    if (this.refreshTimer >= 0) { clearInterval(this.refreshTimer); this.refreshTimer = -1; }
+    this.clock.cancel();
   }
 
   private onLocaleChanged(): void { this.reload(false); }
@@ -64,10 +74,12 @@ export struct WishHistoryPage {
   private async reload(allowDownloads: boolean = true, now: number = Date.now()): Promise<void> {
     if (!this.attached) { return; }
     const sequence: number = ++this.pageSequence;
+    this.clock.cancel();
     const accepted: boolean = await this.vm.load(now);
     if (accepted && this.attached && sequence === this.pageSequence) {
       this.appliedLocaleVersion = this.localeVersion;
       this.syncSources(allowDownloads);
+      this.clock.schedule(this.vm.nextDisplayChange());
     }
   }
 
@@ -306,5 +318,18 @@ export struct WishHistoryPage {
       }.width('100%').height('100%')
     }.width('100%').height('100%')
       .onAreaChange((_old: Area, area: Area) => { this.isWide = Number(area.width) >= 840; })
+  }
+}
+
+@Entry
+@Component
+struct WishHistoryPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    WishHistoryPage({ routeVisible: this.routeVisible })
   }
 }

@@ -14,13 +14,13 @@ interface UserTravelToolParams {
   kind: string;
 }
 
-@Entry
 @Component
 export struct UserPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State vm: UserViewModel = new UserViewModel();
   @State actionPending: boolean = false;
@@ -35,6 +35,10 @@ export struct UserPage {
       this.vm.load();
     });
     this.vm.load();
+  }
+
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); }
   }
 
   onPageShow(): void {
@@ -497,5 +501,18 @@ export struct UserPage {
       }, (user: UserAccountItem): string => user.key())
     }
     .width('100%')
+  }
+}
+
+@Entry
+@Component
+struct UserPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    UserPage({ routeVisible: this.routeVisible })
   }
 }

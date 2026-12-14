@@ -110,7 +110,7 @@ function pageHarness(kind='toolbox') {
     backward(){state.back++;}
   };
   const source=fs.readFileSync(path.join(root,'pages/OfficialWebPage.ets'),'utf8').replaceAll('\r\n','\n');
-  const methods=source.slice(0,source.indexOf('  build() {')).replace('@Entry\n@Component\nexport struct','export class')+'}';
+  const methods=source.slice(0,source.indexOf('  build() {')).replace('@Entry\n@Component\nstruct','export class')+'}';
   const code=ts.transpileModule(methods,{reportDiagnostics:true,compilerOptions:{
     experimentalDecorators:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
   assert.equal(code.diagnostics.length,0);

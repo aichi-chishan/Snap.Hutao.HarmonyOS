@@ -22,13 +22,13 @@ import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurfa
 const ANNOUNCEMENT_CN_REGIONS: string[] = ['cn_gf01', 'cn_qd01'];
 const ANNOUNCEMENT_CN_REGION_NAMES: Resource[] = [$r('app.string.announcement_cn_official'), $r('app.string.announcement_cn_bilibili')];
 
-@Entry
 @Component
 export struct AnnouncementPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageLink('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageLink('currentUserId') @Watch('onOwnerChanged') currentUserId: number = 0;
@@ -53,6 +53,10 @@ export struct AnnouncementPage {
     };
     this.loadRegion(AppLocaleService.apiLanguageCode());
   }
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
+  }
+
   onPageShow(): void { this.pageVisible = true; }
   onPageHide(): void { this.pageVisible = false; }
   aboutToDisappear(): void {
@@ -295,5 +299,18 @@ export struct AnnouncementPage {
     .onAreaChange((oldValue: Area, newValue: Area) => {
       this.updateColumns(Number(newValue.width));
     })
+  }
+}
+
+@Entry
+@Component
+struct AnnouncementPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    AnnouncementPage({ routeVisible: this.routeVisible })
   }
 }

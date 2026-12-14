@@ -172,7 +172,6 @@ export struct SplashArtView {
   }
 }
 
-@Entry
 @Component
 export struct WikiAvatarPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
@@ -1805,4 +1804,16 @@ export struct WikiAvatarPage {
 
 
 
+}
+
+@Entry
+@Component
+struct WikiAvatarPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(9); }
+
+  build() {
+    WikiAvatarPage({ embeddedBack: this.backHandlers })
+  }
 }

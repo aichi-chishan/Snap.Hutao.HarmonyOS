@@ -37,7 +37,6 @@ struct BackpackFilterSelect {
   }
 }
 
-@Entry
 @Component
 export struct BackpackPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -965,5 +964,13 @@ export struct BackpackPage {
       .onKeyEvent((event: KeyEvent): void => { this.searchKey(event); })
       .bindSheet($$this.showSheet, this.sheetContent(), { height: '80%', showClose: true,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+  }
+}
+
+@Entry
+@Component
+struct BackpackPageRoute {
+  build() {
+    BackpackPage()
   }
 }

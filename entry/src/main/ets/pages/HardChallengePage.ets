@@ -19,7 +19,6 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { Logger } from '../common/Logger';
 import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct HardChallengePage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -27,6 +26,7 @@ export struct HardChallengePage {
   @StorageProp('helpLocaleVersion') @Watch('loadIcons') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
@@ -76,6 +76,10 @@ export struct HardChallengePage {
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); }
+  }
+
   onPageShow(): void {
     if (RiskUiHelper.hasPendingChallenge()) {
       this.refreshData(false);
@@ -602,5 +606,22 @@ export struct HardChallengePage {
       return '--';
     }
     return `${sec} 秒`;
+  }
+}
+
+@Entry
+@Component
+struct HardChallengePageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(8); }
+
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    HardChallengePage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
   }
 }

@@ -15,7 +15,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a,b) 
 const flush = async () => { for(let i=0;i<50;i++)await Promise.resolve(); };
 function harness() {
   const modules=new Map();
-  const state={events:[],avatars:[],weapons:[],reads:[],routes:[],bannerRequests:[],timers:new Map(),cleared:[],nextTimer:0};
+  const state={events:[],avatars:[],weapons:[],reads:[],routes:[],bannerRequests:[],timers:new Map(),cleared:[],nextTimer:0,now:NOW,delays:[]};
   const metadata={
     GachaEventMeta:class {},WikiAvatarMeta:class {},WikiWeaponMeta:class {},
     WikiMetaService:{getGachaEvents:async()=>{state.reads.push('events');return state.events;},
@@ -24,8 +24,9 @@ function harness() {
   };
   const globals={Observed:v=>v,Entry:v=>v,Component:v=>v,Prop:()=>{},State:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},
     $r:(name,...args)=>({name,args}),
-    setInterval:callback=>{const id=++state.nextTimer;state.timers.set(id,callback);return id;},
-    clearInterval:id=>{state.cleared.push(id);state.timers.delete(id);}};
+    Date:class extends Date {static now(){return state.now;}},
+    setTimeout:(callback,delay)=>{const id=++state.nextTimer;state.delays.push(delay);state.timers.set(id,callback);return id;},
+    clearTimeout:id=>{state.cleared.push(id);state.timers.delete(id);}};
   function load(name) {
     if(modules.has(name))return modules.get(name);
     if(name==='service/WikiMetaService')return metadata;
@@ -159,11 +160,13 @@ function strictTypes() {
   });
   await test('page timers, repeated attachment and stale detached callbacks are owned',async()=>{
     const {service:S,state,page}=harness();const pending=[];S.load=()=>{const gate=deferred();pending.push(gate);return gate.promise;};const target=page();
-    target.aboutToAppear();target.onPageShow();assert.equal(pending.length,1);assert.equal(state.timers.size,1);state.timers.values().next().value();assert.equal(pending.length,1,'timer does not interrupt loading');
+    target.aboutToAppear();target.onPageShow();assert.equal(pending.length,1);
+    assert.equal(state.timers.size,0,'no timer until the first completed read');
     target.onPageHide();assert.equal(state.timers.size,0);target.onPageShow();assert.equal(pending.length,2);const before=target.source.reloads;
     pending[0].resolve(S.build([event()],[],[],NOW));await flush();assert.equal(target.source.reloads,before);assert.equal(target.vm.loading,true);
     pending[1].resolve(S.build([event(),event({from:NOW+1000,to:NOW+DAY})],[],[],NOW));await flush();
-    assert.equal(target.source.reloads,before+1);target.tick(NOW+999);assert.equal(pending.length,2);
+    assert.equal(target.source.reloads,before+1);assert.equal(state.timers.size,1);assert.equal(state.delays.at(-1),1000);
+    target.tick(NOW+999);assert.equal(pending.length,2);
     target.tick(NOW+1000);assert.equal(pending.length,3);
     target.aboutToDisappear();pending[2].reject(Error('late'));await flush();assert.equal(target.source.reloads,before+1);assert.equal(state.timers.size,0);
   });
@@ -207,6 +210,23 @@ function strictTypes() {
     assert.ok(item.histories.every(row=>row.pools.length===1));
     assert.equal(item.lastTime,NOW-DAY);
     assert.equal(S.nextLabelChange([item],NOW),NOW+DAY);
+  });
+  await test('hidden tabs and the background release alarms and resume the previous selection without repeating metadata work',async()=>{
+    const {service:S,state,page}=harness();const target=page();
+    let loads=0;
+    S.load=async now=>{loads++;return S.build([event({from:NOW-DAY,to:NOW+DAY+3000})],[meta(10000022)],[],now);};
+    target.routeVisible=false;target.aboutToAppear();await flush();assert.equal(loads,0);
+    target.routeVisible=true;target.onRouteVisibility();await flush();
+    assert.equal(loads,1);assert.equal(state.timers.size,1);assert.equal(state.delays.at(-1),3001);
+    target.select(target.vm.items[0]);const prior=target.selected;const stale=[...state.timers.values()][0];
+    target.routeVisible=false;target.onRouteVisibility();assert.equal(state.timers.size,0);
+    state.now=NOW+4000;stale();assert.equal(state.timers.size,0);
+    target.routeVisible=true;target.onRouteVisibility();await flush();assert.equal(target.selected,prior);
+    assert.equal(loads,1);assert.equal(target.vm.displayTime,state.now);
+    target.foreground=false;target.onRouteVisibility();assert.equal(state.timers.size,0);
+    target.foreground=true;target.onRouteVisibility();await flush();assert.equal(loads,1);assert.equal(state.timers.size,1);
+    target.aboutToDisappear();target.onRouteVisibility();assert.equal(state.timers.size,0);
+    assert.doesNotMatch(pageSource,/setInterval\(/);
   });
   await test('page Wiki navigation carries only verified known item identity',async()=>{
     const {service:S,state,page}=harness();const target=page();S.load=async()=>S.build([event({upOrange:[10000022,10000029,11509]})],[meta(10000022)],[meta(11509)],NOW);

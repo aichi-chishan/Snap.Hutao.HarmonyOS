@@ -629,7 +629,7 @@ function strictModelTypes() {
     assert.match(card,/\.height\(this\.isWide \? LayoutPolicy\.matchParent : LayoutPolicy\.wrapContent\)/);
   });
   await test('the fifth pivot mounts the offline featured history in its own viewport',()=>{
-    assert.match(pageSource,/if \(!this\.beyondMode && this\.pivotIndex === 4[^\{]*\{\s*Column\(\) \{\s*WishHistoryPage\(\{ embedMode: true, showHeader: false \}\)\s*\}\.width\('100%'\)\.layoutWeight\(1\)\s*\} else \{\s*Scroll\(\)/);
+    assert.match(pageSource,/if \(!this\.beyondMode && this\.pivotIndex === 4[^\{]*\{\s*Column\(\) \{\s*WishHistoryPage\(\{ embedMode: true, showHeader: false, routeVisible: this\.routeVisible \}\)\s*\}\.width\('100%'\)\.layoutWeight\(1\)\s*\} else \{\s*Scroll\(\)/);
     assert.match(pageSource,/this\.pivotIndex === 4 && !this\.vm\.isPreparingImport && !this\.vm\.isRefreshing/);
     assert.match(pageSource,/this\.pivotIndex === 5\) \{\s*this\.distributionPanel\(\)/);
     assert.doesNotMatch(pageSource,/countdownSection/);

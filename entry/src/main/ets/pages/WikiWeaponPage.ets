@@ -74,7 +74,6 @@ struct WikiWeaponArt {
   }
 }
 
-@Entry
 @Component
 export struct WikiWeaponPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
@@ -849,6 +848,18 @@ export struct WikiWeaponPage {
         })
       Text($r('app.string.ui_after_ascension')).fontSize(12).fontColor($r('app.color.text_secondary'))
     }
+  }
+}
+
+@Entry
+@Component
+struct WikiWeaponPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(10); }
+
+  build() {
+    WikiWeaponPage({ embeddedBack: this.backHandlers })
   }
 }
 

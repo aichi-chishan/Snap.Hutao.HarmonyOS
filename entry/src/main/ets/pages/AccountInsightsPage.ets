@@ -13,13 +13,13 @@ import { AiWorkspace } from '../components/AiWorkspace';
 import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 import { AiWorkspaceViewModel } from '../viewmodel/AiWorkspaceViewModel';
 
-@Entry
 @Component
 export struct AccountInsightsPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('currentUid') @Watch('onUidChanged') currentUid: string = '';
   @State insightUid: string = '';
@@ -36,6 +36,7 @@ export struct AccountInsightsPage {
 
   aboutToAppear(): void {
     this.active = true;
+    this.visible = this.routeVisible;
     this.insightUid = this.currentUid;
     this.workspace.load(this.insightUid, '');
     this.reload();
@@ -46,6 +47,10 @@ export struct AccountInsightsPage {
     this.visible = false;
     this.sequence++;
     this.workspace.leave();
+  }
+
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
   }
 
   onPageShow(): void {
@@ -278,5 +283,18 @@ export struct AccountInsightsPage {
     .width('100%')
     .height('100%')
     .onAreaChange((_old: Area, area: Area) => { this.isWide = Number(area.width) >= 840; })
+  }
+}
+
+@Entry
+@Component
+struct AccountInsightsPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    AccountInsightsPage({ routeVisible: this.routeVisible })
   }
 }

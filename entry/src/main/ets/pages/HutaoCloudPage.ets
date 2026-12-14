@@ -13,7 +13,6 @@ import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { CardSurfaceModifier } from '../common/UiSurface';
 
-@Entry
 @Component
 export struct HutaoCloudPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -40,5 +39,13 @@ export struct HutaoCloudPage {
       .width('100%').height('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: 16, right: 16, bottom: 16 })
     }.width('100%').height('100%')
+  }
+}
+
+@Entry
+@Component
+struct HutaoCloudPageRoute {
+  build() {
+    HutaoCloudPage()
   }
 }

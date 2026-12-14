@@ -42,13 +42,13 @@ const SORT_LABELS: Resource[] = [
   $r('app.string.ui_stat_atk'), $r('app.string.ui_stat_def'), $r('app.string.ui_stat_em'),
 ];
 
-@Entry
 @Component
 export struct CharacterPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
@@ -134,6 +134,10 @@ export struct CharacterPage {
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); }
+  }
+
   onPageShow(): void {
     if (this.currentDetail !== undefined) { this.vm.loadScoreOptions(this.currentDetail.id); }
     if (!this.vm.archiveId && RiskUiHelper.hasPendingChallenge()) {
@@ -1257,5 +1261,22 @@ export struct CharacterPage {
         showClose: true, dragBar: true, height: '90%', onDisappear: (): void => { this.draftVm.cancel(); },
         blurStyle: UiSurface.blurStyle(SurfaceClass.OVERLAY_MODAL, this.surfaceMode, this.surfaceLevel), backgroundColor: $r('app.color.sheet_material_tint') })
     }.width('100%').height('100%')
+  }
+}
+
+@Entry
+@Component
+struct CharacterPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(4); }
+
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    CharacterPage({ embeddedBack: this.backHandlers, routeVisible: this.routeVisible })
   }
 }

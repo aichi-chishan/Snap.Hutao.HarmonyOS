@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const source = fs.readFileSync('entry/src/main/ets/pages/WikiWeaponPage.ets','utf8').replaceAll('\r\n','\n');
-const prefix = source.slice(0,source.indexOf('\n@Entry\n')).replace('@Component\n','')
+const prefix = source.slice(0,source.indexOf('\n@Component\nexport struct WikiWeaponPage')).replace('@Component\n','')
   .replace('struct WikiWeaponArt','export class WikiWeaponArt')
   // Strip only the ArkUI container block grammar; resolver and Image callbacks stay unchanged.
   .replace('Stack() {','Stack(); {').replace("}.width('100%').height('100%')",'}');

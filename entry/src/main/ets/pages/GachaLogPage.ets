@@ -107,6 +107,7 @@ class PoolCardData {
 export struct GachaLogPage {
   /** 设置页只挂载文件互通面板，不拉取账号数据或构建祈愿统计。 */
   @Prop transferOnly: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @Prop @Watch('onArchiveRequested') requestedArchiveUid: string = '';
   onArchiveOpened: (uid: string) => void = () => {};
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
@@ -195,6 +196,10 @@ export struct GachaLogPage {
     this.showExportOptions = false;
     this.vm.invalidateRequests();
     this.vm.onProgressChanged = () => {};
+  }
+
+  private onRouteVisibility(): void {
+    if (!this.routeVisible) { this.closeUrlInput(); }
   }
 
   onDisplaySettingsChanged(): void {
@@ -2089,7 +2094,7 @@ export struct GachaLogPage {
         } else if (!this.beyondMode && this.pivotIndex === 4 && !this.vm.isPreparingImport && !this.vm.isRefreshing &&
           !this.showUrlInput) {
           Column() {
-            WishHistoryPage({ embedMode: true, showHeader: false })
+            WishHistoryPage({ embedMode: true, showHeader: false, routeVisible: this.routeVisible })
           }.width('100%').layoutWeight(1)
         } else {
           Scroll() {

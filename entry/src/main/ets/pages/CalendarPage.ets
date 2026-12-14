@@ -25,13 +25,13 @@ import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurfac
 const OFFSET_OPTIONS: SelectOption[] = GameCalendarRules.OFFSET_HOURS.map((hours: number): SelectOption =>
   ({ value: GameCalendarRules.offsetLabel(hours) }));
 
-@Entry
 @Component
 export struct CalendarPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') currentUserId: number = 0;
@@ -56,6 +56,10 @@ export struct CalendarPage {
     this.vm.clearActivities();
     this.refresh();
     this.planNextTick();
+  }
+
+  private onRouteVisibility(): void {
+    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
   }
 
   onPageShow(): void { if (!this.visible) { this.visible = true; this.tick(); } }
@@ -682,5 +686,18 @@ export struct CalendarPage {
     }
     .width('100%')
     .height('100%')
+  }
+}
+
+@Entry
+@Component
+struct CalendarPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
+  build() {
+    CalendarPage({ routeVisible: this.routeVisible })
   }
 }

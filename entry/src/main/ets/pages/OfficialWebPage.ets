@@ -34,7 +34,7 @@ class OfficialWebPageActions implements OfficialWebActions {
 
 @Entry
 @Component
-export struct OfficialWebPage {
+struct OfficialWebPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
