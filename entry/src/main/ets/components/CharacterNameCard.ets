@@ -1,4 +1,5 @@
 import { CardSurfaceModifier } from '../common/UiSurface';
+import { NameCardImage } from './NameCardImage';
 import { MetaIcon } from './MetaIcon';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 
@@ -333,8 +334,7 @@ export struct CharacterNameCard {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.picture.length > 0 && this.picture === this.data.nameCardPic) {
-        Image($rawfile(`icons/NameCardPic/${this.picture}.png`))
-          .width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false).accessibilityLevel('no')
+        NameCardImage({ picture: this.picture, bannerHeight: '100%', decorative: true })
       }
       Column().width('100%').height('100%').backgroundColor($r('app.color.image_scrim'))
         .accessibilityLevel('no')

@@ -11,6 +11,7 @@ import { BundledIconCache } from '../data/local/BundledIconCache';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
 import { fileUri } from '@kit.CoreFileKit';
 import { StandardIconService } from '../data/remote/StandardIconService';
+import { DownloadLibraryService } from '../service/DownloadLibraryService';
 import { GameDataService } from '../service/GameDataService';
 import { Logger } from '../common/Logger';
 
@@ -35,6 +36,7 @@ export class MetaIconFrame {
 
 /** One resolver per mounted image owner. Reusable cells own the native Image without a child component. */
 export class MetaIconSource {
+  private preview: string = '';
   private usingUpdate: boolean = false;
   private category: string = '';
   private name: string = '';
@@ -84,7 +86,10 @@ export class MetaIconSource {
     if (!this.attached || frame.token !== this.resolveToken || !this.src || this.nextFrameId !== frame.id) { return; }
     this.publishSource('');
     // 热更新资源只回退一次。直接 URI 不参与缓存恢复，受管图标在下次解析时校验。
-    if (this.usingUpdate) {
+    if (this.preview.length > 0) {
+      this.publishSource(this.preview);
+      this.preview = '';
+    } else if (this.usingUpdate) {
       this.usingUpdate = false;
       this.resolveBundled(frame.token);
     } else if (/^[A-Za-z0-9_-]+$/.test(this.name)) {
@@ -96,6 +101,7 @@ export class MetaIconSource {
     if (!this.attached) { return; }
     const token: number = ++this.resolveToken;
     this.usingUpdate = false;
+    this.preview = '';
     this.publishSource('');
     if (this.name.length === 0) {
       return;
@@ -131,7 +137,17 @@ export class MetaIconSource {
     const path: string = await BundledIconCache.resolve(category, name, current);
     if (!current()) { return; }
     if (path.length > 0) {
-      this.publishSource(fileUri.getUriFromPath(path));
+      const preview: string = fileUri.getUriFromPath(path);
+      this.publishSource(preview);
+      // Small inline cells never trigger a large transfer. Keep the visible preview while a detail image loads.
+      if (this.iconSize < 48) { return; }
+      const frame: number = this.nextFrameId;
+      const wanted = (): boolean => current() && this.nextFrameId === frame && this.iconSize >= 48;
+      const original: string = await DownloadLibraryService.getInstance().image(category, name, wanted);
+      if (original && wanted()) {
+        this.preview = preview;
+        this.publishSource(original);
+      }
     } else if (this.remoteFallback) {
       await this.tryRemote(category, name, token);
     }

@@ -51,6 +51,7 @@ function fixture() {
       getThemeMode: () => { assert.ok(prefs.ready, 'unavailable preferences must not be read'); return prefs.mode; },
       getReduceMotionEnabled: () => false,
     } };
+    if (id.endsWith('/DownloadLibraryService')) return { DownloadLibraryService: { getInstance: () => ({ stop() {} }) } };
     if (id.endsWith('/Motion')) return { Motion: { setReducedMotion() {} } };
     if (id.endsWith('/AppLocaleService')) return { AppLocaleService: { initialize() {}, onConfigurationUpdate() {} } };
     if (id.endsWith('/DailyNoteService')) return { DailyNoteService: { getInstance: () => ({ setForeground() {} }) } };

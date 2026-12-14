@@ -5,6 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ComponentContent, OverlayManager, UIContext, window } from '@kit.ArkUI';
 import { RelationalStoreHelper } from '../data/db/RelationalStoreHelper';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
+import { DownloadLibraryService } from '../service/DownloadLibraryService';
 import { BackupService } from '../service/BackupService';
 import { UserService } from '../service/UserService';
 import { BackgroundTaskService } from '../service/BackgroundTaskService';
@@ -49,6 +50,7 @@ export default class EntryAbility extends UIAbility {
     this.releaseWindowResources();
     AutoSignInService.getInstance().setForeground(false);
     DailyNoteService.getInstance().setForeground(false);
+    DownloadLibraryService.getInstance().stop();
     hilog.info(DOMAIN, TAG, 'Ability onDestroy');
     Logger.flush();
   }
@@ -425,6 +427,8 @@ export default class EntryAbility extends UIAbility {
   private static startDeferredServices(): void {
     if (EntryAbility.deferredServicesStarted) { return; }
     EntryAbility.deferredServicesStarted = true;
+    // Do not wait on the user-managed download folder before showing the first frame.
+    DownloadLibraryService.getInstance().start().catch((): void => { hilog.warn(DOMAIN, TAG, 'artwork folder unavailable'); });
     UserService.getInstance().refreshSession().catch((): void => {
       hilog.warn(DOMAIN, TAG, 'session refresh deferred');
     });

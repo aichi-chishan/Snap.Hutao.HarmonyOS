@@ -49,6 +49,7 @@ function harness(kind) {
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
     '../viewmodel/CultivationDraftViewModel':{CultivationDraftViewModel:class {cancel(){state.cancelled++;}}},
     '../service/WikiMetaService':{WikiMetaService:metadata},
+    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
     '../service/NameCardPictureService':{NameCardPictureService:{resolve:async pic=>state.noPicture?'':pic}},
     '../service/AppLocaleService':{AppLocaleService:{current:()=>state.locale}},
     '../service/WikiAvatarFilter':loadPure('entry/src/main/ets/service/WikiAvatarFilter.ets'),

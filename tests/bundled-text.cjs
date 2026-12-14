@@ -44,12 +44,17 @@ function harness() {
 
 test('the CI packer and ArkTS reader agree for a full game language, combat talents and a backpack language',async()=>{
   const h=harness();
+  const originals = new Map();
   for(const file of ['metadata/locale_th.json','metadata/avatar_skill_ja.json','backpack/materials/zh-Hans.json']){
     const raw=fs.readFileSync(path.join(root,'resources/rawfile',file));
     const args=['-B','-c','import sys; from ci.bundled_text import pack, verify; raw=sys.stdin.buffer.read(); frame=pack(raw); verify(frame,raw); sys.stdout.buffer.write(frame)'];
     const result=spawnSync('python3',args,{cwd:path.join(__dirname,'..'),input:raw,maxBuffer:20*1024*1024});
     if(result.error?.code==='ENOENT') { h.files.set(file+'.z',pack(raw)); }
     else { assert.equal(result.status,0,result.stderr?.toString());h.files.set(file+'.z',Uint8Array.from(result.stdout)); }
+    originals.set(file, raw);
+  }
+  // A HAP directory is immutable. Install both metadata frames before populating its cached index.
+  for(const [file, raw] of originals){
     const decoded=await h.reader.read(file);
     assert.ok(Buffer.from(decoded).equals(raw));
     assert.ok(h.files.get(file+'.z').byteLength<raw.length);

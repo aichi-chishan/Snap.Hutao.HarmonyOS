@@ -14,7 +14,9 @@ const deferred = () => { let resolve,reject;const promise=new Promise((a,b)=>{re
 const raws=[],cdns=[],dirs=[],writes=[],accesses=[];
 let failMkdir=false;let shortWrite=false;let stagingId=0;let remoteIcon='';let onMkdir=()=>{};const disk=new Set();
 let bundleUpdateTime=100;let bundleReads=0;
+let loadOriginal=async()=>'';
 const mocks={
+ DownloadLibraryService:{DownloadLibraryService:{getInstance:()=>({image:(...args)=>loadOriginal(...args)})}},
  CachedImageProbe:require('./helpers/cached-image-probe.cjs')(),
  '@kit.AbilityKit':{bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},async getBundleInfoForSelf(){bundleReads++;return {versionCode:7,updateTime:bundleUpdateTime}}}},
  '@kit.CoreFileKit':{fileUri:{getUriFromPath:p=>'uri:'+p},fileIo:{
@@ -183,6 +185,18 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  row.source.detach();row.source.attach('ItemIcon','file://replacement',44,true,false);displayed.onError();
  const replacement=expectImage(row);assert.equal(replacement.source,'file://replacement');assert.equal(replacement.width,44);
  assert.equal(replacement.objectFit,'Cover');
+ const large=new C();large.category='MonsterIcon';large.name='hero_detail';large.iconSize=96;
+ const high=deferred();let interested;
+ loadOriginal=(cat,name,current)=>{assert.equal(cat,'MonsterIcon');assert.equal(name,'hero_detail');interested=current;return high.promise;};
+ large.aboutToAppear();await flush();raws.at(-1).resolve(new Uint8Array([1]));await flush();
+ const preview=expectImage(large);assert.match(preview.source,/rawicons/);assert.equal(interested(),true);
+ high.resolve('file://original.png');await flush();const hd=expectImage(large);assert.equal(hd.source,'file://original.png');
+ preview.onError();assert.equal(expectImage(large).source,hd.source);
+ hd.onError();assert.equal(expectImage(large).source,preview.source,'removed original falls back to the preview');
+ const late=deferred();loadOriginal=()=>late.promise;
+ large.name='old_detail';large.onMetaChanged();await flush();raws.at(-1).resolve(new Uint8Array([1]));await flush();
+ large.name='file://next.png';large.onMetaChanged();late.resolve('file://previous.png');await flush();
+ assert.equal(expectImage(large).source,'file://next.png');
  assert.match(original,/@Prop @Watch\('onMetaChanged'\) remoteFallback/);
  assert.match(original,/@Prop @Watch\('onRenderChanged'\) iconSize/);
  assert.match(original,/@Prop @Watch\('onRenderChanged'\) circular/);

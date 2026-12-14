@@ -30,6 +30,8 @@ import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarToken } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
+import { DownloadLibraryService } from '../service/DownloadLibraryService';
+import { NameCardImage } from '../components/NameCardImage';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
@@ -135,6 +137,10 @@ export struct SplashArtView {
     if (!this.current(token)) { return ''; }
     try {
       let path: string = await BundledIconCache.resolve(category, name, (): boolean => this.current(token));
+      if (!path && this.current(token) && category === SPLASH_ICON_CATEGORY) {
+        const uri: string = await DownloadLibraryService.getInstance().image(category, name, (): boolean => this.current(token));
+        if (this.current(token) && uri.length > 0) { return uri; }
+      }
       if (this.current(token) && path.length === 0) { path = await StandardIconService.ensure(category, name); }
       return this.current(token) && path.length > 0 ? fileUri.getUriFromPath(path) : '';
     } catch (e) {
@@ -1723,10 +1729,7 @@ export struct WikiAvatarPage {
         if (this.ncPicture.length > 0) {
           // 胶囊横幅：右侧大图 + 左侧头像圆框（对齐 Windows 90 高圆角 45 布局）
           Stack({ alignContent: Alignment.Start }) {
-            Image($rawfile(`icons/NameCardPic/${this.ncPicture}.png`))
-              .height(90)
-              .width('100%')
-              .objectFit(ImageFit.Cover).draggable(false).copyOption(CopyOptions.LocalDevice)
+            NameCardImage({ picture: this.ncPicture, bannerHeight: 90 })
             Row() {
               MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: 56 })
             }
@@ -1741,10 +1744,7 @@ export struct WikiAvatarPage {
         // 大图卡：全幅名片 + 左下角图标/名称/描述浮层（对齐 Windows AcrylicSecondaryGridCardStyle）
         Stack({ alignContent: Alignment.BottomStart }) {
           if (this.ncPicture.length > 0) {
-            Image($rawfile(`icons/NameCardPic/${this.ncPicture}.png`))
-              .width('100%')
-              .objectFit(ImageFit.Cover).draggable(false).copyOption(CopyOptions.LocalDevice)
-              .borderRadius(12)
+            NameCardImage({ picture: this.ncPicture }).borderRadius(12).clip(true)
           }
           Row({ space: 12 }) {
             MetaIcon({ category: 'NameCardIcon', name: this.current.nameCardIcon, iconSize: 52 })

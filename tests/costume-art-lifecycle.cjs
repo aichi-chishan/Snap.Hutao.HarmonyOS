@@ -54,6 +54,7 @@ function harness() {
       getCacheDir: () => state.cacheDir,
       getResourceManager: () => ({ getRawFileContent: name => { const d = deferred(); local.push({ name, ...d }); return d.promise; } }),
     } },
+    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
     '../data/remote/StandardIconService': { StandardIconService: {
       ensure: (category, name) => { const d = deferred(); remote.push({ category, name, ...d }); return d.promise; },
     } },
