@@ -181,6 +181,8 @@ for (const [name, key] of [['Loading', 'common_loading'], ['EmptyState', 'common
   control.text = '';
   assert.equal(control.displayText().key, 'app.string.' + key);
   assert.match(source(name), /Text\(this\.displayText\(\)\)/);
+  assert.match(source(name), /new CardSurfaceModifier\(this.surfaceMode, this.surfaceLevel, false\)/,
+    name + ' text must not be rendered directly over arbitrary wallpapers');
   assert.match(source(name), /\.textAlign\(TextAlign.Center\)/);
   assert.match(source(name), /\.width\('100%'\)/);
 }

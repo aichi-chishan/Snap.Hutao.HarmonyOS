@@ -2,14 +2,15 @@
  * ErrorHint.ets
  * 统一错误态组件（含重试）。
  */
-import { AppButtonModifier } from '../common/UiSurface';
+import { NavIcon } from './NavIcon';
+import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
 
 @Component
 export struct ErrorHint {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop text: ResourceStr = '';
-  @Prop icon: string = '⚠️';
+  @Prop icon: string = 'Warning';
   onRetry: () => void = () => {
   };
 
@@ -19,12 +20,10 @@ export struct ErrorHint {
 
   build() {
     Column({ space: 10 }) {
-      Text(this.icon)
-        .fontSize(44)
-        .accessibilityLevel('no')
+      NavIcon({ name: this.icon, iconSize: 32, symbolColor: $r('app.color.danger') }).accessibilityLevel('no')
       Text(this.displayText())
         .fontSize(13)
-        .fontColor($r('app.color.danger'))
+        .fontColor($r('app.color.text_primary'))
         .textAlign(TextAlign.Center)
         .width('100%')
       Button({ type: ButtonType.Normal }) {
@@ -43,7 +42,9 @@ export struct ErrorHint {
         })
     }
     .width('100%')
-    .padding({ top: 48, bottom: 48 })
+    .constraintSize({ maxWidth: 480 })
+    .padding({ top: 24, bottom: 24, left: 18, right: 18 })
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
     .justifyContent(FlexAlign.Center)
   }
 }

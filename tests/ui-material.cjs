@@ -365,3 +365,16 @@ test('native sheets own their material; normal and unsupported systems receive a
     }
   }
 });
+
+test('selected view glyphs use accent ink, and an empty backpack has one accessible primary action',()=>{
+  const achievements=fs.readFileSync(path.join(root,'pages/AchievementPage.ets'),'utf8');
+  const switcher=achievements.slice(achievements.indexOf('  viewButton('),achievements.indexOf('  archiveSelector('));
+  assert.match(switcher,/sys\.symbol\.list_bullet/);
+  assert.match(switcher,/sys\.symbol\.square_grid_2x2/);
+  assert.match(switcher,/app\.color\.on_accent/);
+  assert.match(switcher,/accessibilitySelected/);
+  const bag=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
+  const first=bag.slice(bag.indexOf('private firstArchive('),bag.indexOf('  categoryTab('));
+  for (const field of ['bag_empty','bag_header_hint','bag_create_title','CardSurfaceModifier']) assert.ok(first.includes(field));
+  assert.equal((first.match(/this\.openSheet\('create'\)/g)||[]).length,1);
+});

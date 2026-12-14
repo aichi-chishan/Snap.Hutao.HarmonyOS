@@ -2,8 +2,12 @@
  * Loading.ets
  * 统一加载态组件。
  */
+import { CardSurfaceModifier } from '../common/UiSurface';
+
 @Component
 export struct Loading {
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop text: ResourceStr = '';
 
   private displayText(): ResourceStr {
@@ -24,7 +28,9 @@ export struct Loading {
         .width('100%')
     }
     .width('100%')
-    .padding({ top: 48, bottom: 48 })
+    .constraintSize({ maxWidth: 480 })
+    .padding({ top: 24, bottom: 24, left: 18, right: 18 })
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
     .justifyContent(FlexAlign.Center)
   }
 }

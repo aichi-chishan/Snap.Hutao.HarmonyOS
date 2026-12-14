@@ -1,5 +1,5 @@
 import { WikiLabel } from './WikiDisplay';
-import { CardSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier } from '../common/UiSurface';
 
 @Component
 export struct WikiFilterGroup {
@@ -21,11 +21,9 @@ export struct WikiFilterGroup {
       Text(this.title).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.options, (option: string) => {
-          Button(WikiLabel.display(option), { type: ButtonType.Normal }).height(44).fontSize(13).buttonStyle(ButtonStyleMode.NORMAL)
-            .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-            .fontColor(this.selected.includes(option) ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
-            .border({ width: 1, radius: 10,
-              color: this.selected.includes(option) ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+          Button(WikiLabel.display(option), { type: ButtonType.Normal }).height(44)
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.selected.includes(option)))
+            .accessibilitySelected(this.selected.includes(option))
             .margin({ right: 8, bottom: 8 }).hoverEffect(HoverEffect.Highlight)
             .accessibilityDescription(this.selected.includes(option) ? $r('app.string.ui_option_selected') : $r('app.string.ui_option_unselected'))
             .onClick(() => this.toggle(option))

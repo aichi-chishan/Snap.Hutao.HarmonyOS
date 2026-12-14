@@ -16,6 +16,7 @@ import { CultivateProject } from '../data/repo/CultivationRepo';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { EmptyState } from '../components/EmptyState';
+import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { ReliquaryScoreEditor } from '../components/ReliquaryScoreEditor';
@@ -549,10 +550,12 @@ export struct BackpackPage {
   header() {
     Column({ space: 10 }) {
       PageHeader({ title: $r('app.string.ui_nav_backpack'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
-        Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .height(44).hoverEffect(HoverEffect.Highlight)
-          .enabled(this.available()).onClick(() => this.openSheet('create'))
+        if (this.vm.archives.length > 0) {
+          Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .height(44).hoverEffect(HoverEffect.Highlight)
+            .enabled(this.available()).onClick(() => this.openSheet('create'))
+        }
       }
       if (this.vm.archives.length > 0 && !(this.searchFocused && this.keyboardTopVp > 0)) {
         Select(this.archiveOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.archiveIndex()).value(this.title()).width('100%')
@@ -578,10 +581,26 @@ export struct BackpackPage {
             .height(44).margin({ bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteArchive())
         }.enabled(this.available())
       }
-      if (this.vm.archives.length === 0) {
-        Text($r('app.string.bag_header_hint')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      }
     }
+  }
+
+  @Builder
+  private firstArchive() {
+    Scroll() {
+      Column({ space: 14 }) {
+        NavIcon({ name: 'Backpack', iconSize: 60 }).accessibilityLevel('no')
+        Text($r('app.string.bag_empty')).fontSize(18).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center).width('100%')
+        Text($r('app.string.bag_header_hint')).fontSize(14).fontColor($r('app.color.text_secondary'))
+          .textAlign(TextAlign.Center).width('100%')
+        Button($r('app.string.bag_create_title'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+          .constraintSize({ minHeight: 44, minWidth: 152 }).margin({ top: 4 })
+          .hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('create'))
+      }.width('100%').constraintSize({ maxWidth: 480 }).padding(this.isWide ? 32 : 20)
+        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    }.layoutWeight(1).width('100%').align(Alignment.Center)
+      .fadingEdge(true, UiSurface.scrollEdge()).padding({ left: 16, right: 16, top: 8, bottom: 32 })
   }
 
   @Builder
@@ -953,7 +972,7 @@ export struct BackpackPage {
           }
         } else { this.details() }
       }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
-    }.width('100%').height('100%')
+    }.width('100%').height('100%').fadingEdge(true, UiSurface.scrollEdge())
   }
 
   build() {
@@ -974,7 +993,7 @@ export struct BackpackPage {
           }.padding(8)
         }
         if (this.vm.archives.length === 0 && !this.vm.loading) {
-          EmptyState({ text: $r('app.string.bag_empty') })
+          this.firstArchive()
         } else {
           this.filters()
           Row({ space: 12 }) {

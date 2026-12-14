@@ -257,7 +257,7 @@ export struct AnnouncementPage {
           if (this.vm.message.length > 0) {
             ErrorHint({ text: this.vm.message, onRetry: (): void => { this.vm.load(this.vm.context, true); } })
           } else {
-            EmptyState({ icon: '📢', text: $r('app.string.announcement_empty') })
+            EmptyState({ icon: 'Announcement', text: $r('app.string.announcement_empty') })
           }
         } else {
           if (this.vm.loading) {

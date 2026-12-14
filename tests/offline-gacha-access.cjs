@@ -115,7 +115,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     const start=pageSource.indexOf(`class ${name}`);
     return pageSource.slice(start,pageSource.indexOf('\n}',start)+2);
   });
-  const breakpoints=pageSource.match(/^const (?:POOL_SINGLE_COLUMN_VP|POOL_MIN_CARD_WIDTH|POOL_CARD_GAP|POOL_VIEW_INSET): number = \d+;$/gm);
+  const breakpoints=pageSource.match(/^const (?:POOL_SINGLE_COLUMN_VP|POOL_MIN_CARD_WIDTH|POOL_COMPACT_CARD_WIDTH|POOL_CARD_GAP|POOL_VIEW_INSET): number = \d+;$/gm);
   const compiled=ts.transpileModule(`${breakpoints.join('\n')}\n${dataClasses.join('\n')}\nclass GachaLogPage {\n${names.map(method).join('\n')}\n}\nexport { GachaLogPage as Page };`,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0,'page methods');
   const pageModule={exports:{}};
@@ -586,17 +586,23 @@ function strictModelTypes() {
     target.appliedLocaleVersion++;target.syncPoolCards();assert.notEqual(target.poolCards[0].key,current.key);
     assert.equal(target.summaryHeight(current,true),40);assert.equal(target.summaryHeight(current,false),64);
   });
-  await test('wide overview keeps every card in one row with the Windows minimum width and spacing',()=>{
+  await test('wide overview fits complete cards down to the compact tablet threshold and preserves desktop scroll below it',()=>{
     const {page}=harness();const {target}=page();
     target.poolCards=[301,302,200,500].map(gachaType=>({gachaType}));
     target.onPoolAreaChange(839.9,650);
     assert.equal(target.isWide,false);
-    for(const [width,cardWidth] of [[840,302],[900,302],[1200,302],[1288,302],[1368,322]]){
+    for(const [width,cardWidth] of [[840,302],[900,302],[1167,302],[1168,272],[1200,280],[1288,302],[1368,322]]){
       target.onPoolAreaChange(width,650);
       assert.equal(target.isWide,true);
       assert.equal(target.widePoolCardWidth(),cardWidth);
     }
     target.poolCards=target.poolCards.slice(0,3);
+    for(const width of [880,900,929.78,930,969.99]){
+      target.onPoolAreaChange(width,650);
+      const card=target.widePoolCardWidth();
+      assert.ok(card>=272 && card*3+2*16+2*16<=width);
+      assert.ok(width-(card*3+64)<3,'no partially clipped third pool on MatePad');
+    }
     target.onPoolAreaChange(970,480);
     for(const width of [0,-10,NaN,Infinity])target.onPoolAreaChange(width,0);
     assert.equal(target.areaWidth,970);assert.equal(target.areaHeight,480);assert.equal(target.isWide,true);

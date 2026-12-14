@@ -55,6 +55,7 @@ const COMBINED_MODE_LABEL: string = '合并显示限定金总抽数';
 /** 宽屏按 Windows HorizontalEqualPanel 展示，窄屏纵向排列。 */
 const POOL_SINGLE_COLUMN_VP: number = 840;
 const POOL_MIN_CARD_WIDTH: number = 302;
+const POOL_COMPACT_CARD_WIDTH: number = 272;
 const POOL_CARD_GAP: number = 16;
 const POOL_VIEW_INSET: number = 16;
 
@@ -559,7 +560,10 @@ export struct GachaLogPage {
   private widePoolCardWidth(): number {
     const count: number = Math.max(1, this.poolCards.length);
     const viewport: number = this.areaWidth - 2 * POOL_VIEW_INSET;
-    return Math.max(POOL_MIN_CARD_WIDTH, (viewport - (count - 1) * POOL_CARD_GAP) / count);
+    // Four 44-vp header controls and their spacing still leave room for the pool title at 272 vp.
+    // Fit all cards in the pane when possible. Otherwise keep the desktop width for horizontal browsing.
+    const fitted: number = Math.floor((viewport - (count - 1) * POOL_CARD_GAP) / count);
+    return fitted >= POOL_COMPACT_CARD_WIDTH ? fitted : POOL_MIN_CARD_WIDTH;
   }
 
   /** 该池统计详情是否已折叠（对齐 Windows Expander：默认展开，仅折叠统计详情） */
@@ -1132,8 +1136,9 @@ export struct GachaLogPage {
   poolViewBtn(card: PoolCardData, isListMode: boolean) {
     Button() {
       Stack({ alignContent: Alignment.Bottom }) {
-        Text(isListMode ? '≡' : '▦').fontSize(16).height(44)
-          .fontColor(this.isPoolListView(card) === isListMode ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+        SymbolGlyph(isListMode ? $r('sys.symbol.list_bullet') : $r('sys.symbol.square_grid_2x2'))
+          .fontSize(17).height(44)
+          .fontColor([this.isPoolListView(card) === isListMode ? $r('app.color.text_primary') : $r('app.color.text_secondary')])
         if (this.isPoolListView(card) === isListMode) {
           Row().width(14).height(2).borderRadius(1).backgroundColor($r('app.color.app_primary')).margin({ bottom: 4 })
         }
@@ -1199,9 +1204,10 @@ export struct GachaLogPage {
             this.poolViewBtn(card, false)
           }.borderRadius(6).border({ width: 1, color: $r('app.color.card_stroke') })
         }
-        Button(this.isPoolCollapsed(card) ? '⌄' : '⌃').type(ButtonType.Normal).buttonStyle(ButtonStyleMode.NORMAL)
-          .fontSize(16)
-          .fontColor($r('app.color.text_secondary'))
+        Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          SymbolGlyph(this.isPoolCollapsed(card) ? $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_up'))
+            .fontSize(16).fontColor([$r('app.color.text_primary')])
+        }
           .width(44).height(44).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.isPoolCollapsed(card) ? '展开统计' : '折叠统计')
           .hoverEffect(HoverEffect.Highlight)
@@ -1311,6 +1317,7 @@ export struct GachaLogPage {
       }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge(true))
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.TopStart)
@@ -1371,7 +1378,7 @@ export struct GachaLogPage {
       .height(36)
       .textAlign(TextAlign.Center)
       .borderRadius(18)
-      .backgroundColor(rank === 5 ? $r('app.color.app_primary_bg') : $r('app.color.card_background'))
+      .backgroundColor(rank === 5 ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
       .border({ width: 1, color: rank === 5 ? $r('app.color.app_primary') : $r('app.color.divider') })
   }
 
@@ -1901,7 +1908,7 @@ export struct GachaLogPage {
   toolbarActions() {
     Button() {
       Row({ space: 4 }) {
-        Text('↻').fontSize(17).fontColor($r('app.color.text_primary'))
+        SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(17).fontColor([$r('app.color.text_primary')])
         if (this.isWide) {
           Text($r('app.string.common_refresh')).fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1)
         }

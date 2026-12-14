@@ -635,8 +635,7 @@ export struct CalendarPage {
           ErrorHint({ text: this.vm.message, onRetry: () => this.loadData() })
         } else if (this.vm.entries.length === 0) {
           EmptyState({
-            icon: '🗓️',
-            text: this.getUIContext().getHostContext()?.resourceManager.getStringSync($r('app.string.ui_home_no_events').id) ?? ''
+            icon: 'Calendar', text: $r('app.string.ui_home_no_events')
           })
         }
         ForEach(this.vm.entries, (entry: ActCalendarEntry) => {

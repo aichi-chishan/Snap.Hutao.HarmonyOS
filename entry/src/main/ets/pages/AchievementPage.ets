@@ -779,30 +779,15 @@ export struct AchievementPage {
 
   @Builder
   viewButton(slot: number) {
-    // 对齐 Windows LayoutSwitch：图标段无文字（图自己画：列表三横线 / 网格四方块），
-    // 文案只留 accessibilityText——固定宽文字钮会把两字压成省略号。
     Button({ type: ButtonType.Normal }) {
-      if (slot === 0) {
-        Column({ space: 3 }) {
-          Row() {}.width(14).height(2).backgroundColor(this.gridMode ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
-          Row() {}.width(14).height(2).backgroundColor(this.gridMode ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
-          Row() {}.width(14).height(2).backgroundColor(this.gridMode ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
-        }.width(14).alignItems(HorizontalAlign.Start)
-      } else {
-        Column({ space: 3 }) {
-          Row({ space: 3 }) {
-            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
-            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
-          }
-          Row({ space: 3 }) {
-            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
-            Row() {}.width(6).height(6).backgroundColor(this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')).borderRadius(1)
-          }
-        }
-      }
+      SymbolGlyph(slot === 0 ? $r('sys.symbol.list_bullet') : $r('sys.symbol.square_grid_2x2'))
+        .fontSize(17).fontColor([this.gridMode === (slot === 1) ? $r('app.color.on_accent') : $r('app.color.text_secondary')])
+        .accessibilityLevel('no')
     }
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.gridMode === (slot === 1)))
-      .width(44).height(44).accessibilityText(slot === 0 ? $r('app.string.ui_list_view') : $r('app.string.ui_grid_view'))
+      .width(44).height(44).padding(0)
+      .accessibilityText(slot === 0 ? $r('app.string.ui_list_view') : $r('app.string.ui_grid_view'))
+      .accessibilitySelected(this.gridMode === (slot === 1))
       .hoverEffect(HoverEffect.Highlight).accessibilityLevel('yes').onClick(() => { this.gridMode = slot === 1; })
   }
 
@@ -931,11 +916,9 @@ export struct AchievementPage {
 
   @Builder
   statusChip(label: Resource, value: number) {
-    Button(label, { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
-      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-      .fontColor(this.statusFilter === value ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-      .border({ width: 1, radius: 10,
-        color: this.statusFilter === value ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+    Button(label, { type: ButtonType.Normal }).height(44)
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.statusFilter === value))
+      .fontSize(12).accessibilitySelected(this.statusFilter === value)
       .margin({ right: 6, bottom: 6 }).hoverEffect(HoverEffect.Highlight)
       .onClick(() => { this.statusFilter = value; this.rebuildEntries(true); })
   }
@@ -944,11 +927,9 @@ export struct AchievementPage {
   categoryChip(id: number) {
     // 文案渲染期按 id 现算：统计数字变化时随重渲染刷新（多参传可变文案会陈旧，官方规则）
     // （@Builder 体内禁止声明变量，经私有方法计算）
-    Button(this.chipText(id), { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
-      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-      .fontColor(this.categoryFilter === id ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-      .border({ width: 1, radius: 10,
-        color: this.categoryFilter === id ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+    Button(this.chipText(id), { type: ButtonType.Normal }).height(44)
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.categoryFilter === id))
+      .fontSize(12).accessibilitySelected(this.categoryFilter === id)
       .hoverEffect(HoverEffect.Highlight).onClick(() => this.chooseCategory(id))
   }
 
@@ -969,19 +950,15 @@ export struct AchievementPage {
           this.statusChip($r('app.string.common_all'), 0)
           this.statusChip($r('app.string.ach_done'), 1)
           this.statusChip($r('app.string.ach_pending'), 2)
-          Button($r('app.string.ui_achievement_incomplete_first'), { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
-            .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-            .fontColor($r('app.color.text_primary'))
-            .border({ width: 1, radius: 10,
-              color: this.uncompletedFirst ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+          Button($r('app.string.ui_achievement_incomplete_first'), { type: ButtonType.Normal }).height(44)
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.uncompletedFirst))
+            .fontSize(12).accessibilitySelected(this.uncompletedFirst)
             .margin({ right: 6, bottom: 6 }).hoverEffect(HoverEffect.Highlight)
             .onClick(() => this.toggleSort())
           if (this.dailyQuestCount > 0) {
-            Button($r('app.string.ach_daily'), { type: ButtonType.Normal }).height(44).fontSize(12).buttonStyle(ButtonStyleMode.NORMAL)
-              .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-              .fontColor($r('app.color.text_primary'))
-              .border({ width: 1, radius: 10,
-                color: this.dailyQuestOnly ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+            Button($r('app.string.ach_daily'), { type: ButtonType.Normal }).height(44)
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.dailyQuestOnly))
+              .fontSize(12).accessibilitySelected(this.dailyQuestOnly)
               .margin({ right: 6, bottom: 6 }).hoverEffect(HoverEffect.Highlight)
               .onClick(() => { this.toggleDaily(); })
           }

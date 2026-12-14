@@ -205,7 +205,8 @@ export struct WishHistoryPage {
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(5)
           .fadingEdge(true, UiSurface.scrollEdge())
       }
-    }.width('100%').height('100%')
+    }.width('100%').height('100%').padding(12)
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder
@@ -285,13 +286,16 @@ export struct WishHistoryPage {
               .onClick(() => { this.reload(); })
           }
         }
-        Column({ space: 5 }) {
+        Row() {
+          Column({ space: 5 }) {
           Text(this.metadataText()).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
           Text('按卡池结束时间计算间隔，日期为东八区；仅展示已有记录，不预测未来复刻')
             .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
           if (this.vm.loaded && this.vm.snapshot.metadataAvailable) {
             Text(this.ignoredText()).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
           }
+          }.width('100%').padding(12)
+            .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
         }.width('100%').padding({ left: 16, right: 16 })
         if (this.vm.loading) {
           Column({ space: 10 }) {
