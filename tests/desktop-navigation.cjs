@@ -157,11 +157,18 @@ test('Ctrl+F targets the current achievements pane and leaves other tabs and mod
     const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,content);assert.equal(e.stopped(),1);
     const chord=event(key.KEYCODE_F,['Ctrl','Shift']);page.onPaneKey(chord,content);assert.equal(chord.stopped(),0);
   }
-  for(const [visible,wide]of [[false,true],[true,false]]){
-    page.homeRouteVisible=visible;page.isWide=wide;
+  for(const wide of [true,false]){
+    page.homeRouteVisible=false;page.isWide=wide;
     const e=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(e,false);assert.equal(e.stopped(),0);
   }
   assert.equal(page.achievementFindRequest,2);
+  page.homeRouteVisible=true;
+  const retained=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(retained,false);
+  assert.equal(retained.stopped(),1,'the still-mounted compact page owns its search field');
+  assert.equal(page.achievementFindRequest,3);
+  page.currentIndex=1;
+  const ordinary=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(ordinary,true);
+  assert.equal(ordinary.stopped(),0);assert.equal(page.achievementFindRequest,3);
   assert.deepEqual(page.wikiFindRequests,[0,0,0]);
   assert.ok(shell.includes('AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })'));
 });
