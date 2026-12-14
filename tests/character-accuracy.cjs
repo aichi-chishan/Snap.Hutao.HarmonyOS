@@ -68,9 +68,9 @@ function character(id, count, levels) {
   });
 }
 
-test('pinned catalog preserves all 118 source identities, group IDs and constellation rules', () => {
-  assert.equal(fixtures.commit, 'b3aef3dbe0299e512654bb296930b3b6571fc87f');
-  assert.equal(AvatarSkillCatalog.profiles.length, 118);
+test('pinned catalog preserves all 122 source identities, group IDs and constellation rules', () => {
+  assert.equal(fixtures.commit, 'fb3e2692579495c6b181403da01fde1e5b8f9193');
+  assert.equal(AvatarSkillCatalog.profiles.length, 122);
   for (const ref of fixtures.avatars) {
     assert.match(ref.sha, /^[a-f0-9]{40}$/);
     const profile = AvatarSkillCatalog.profiles.find(value => value.avatarId === ref.id);
@@ -79,6 +79,39 @@ test('pinned catalog preserves all 118 source identities, group IDs and constell
     assert.deepEqual(profile.constellations.map(value => [value.id, value.extraLevel]),
       ref.talents.map(value => [value.id, value.level]));
     assert.equal(profile.normalAttackExtra, ref.bonus);
+  }
+});
+test('the committed source fixture regenerates the exact reference and covers every shipped combat skill',()=>{
+  const build=require('node:child_process').spawnSync(process.platform==='win32'?'python':'python3',
+    ['-B','scripts/generate-character-skill-reference.py','--check-generated'],{
+      cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(build.status,0,build.stderr);
+  const dir=path.join(root,'../resources/rawfile/metadata');
+  const files=fs.readdirSync(dir).filter(name=>/^avatar_skill_.+\.json$/.test(name));
+  assert.equal(files.length,15);
+  const bundled=new Map(JSON.parse(fs.readFileSync(path.join(dir,'avatar_meta.json'),'utf8')).map(a=>[a.id,a]));
+  for(const file of files){
+    const {avatars}=JSON.parse(fs.readFileSync(path.join(dir,file),'utf8'));
+    assert.deepEqual(Object.keys(avatars).map(Number),fixtures.avatars.map(a=>a.id),file);
+    for(const actor of fixtures.avatars){
+      const current=avatars[String(actor.id)];
+      for(const ref of actor.skills){
+        const match=current.filter(skill=>skill.id===ref.id&&skill.groupId===ref.group&&skill.icon===ref.icon);
+        assert.equal(match.length,1,file+' '+actor.id+' '+ref.kind);
+        assert.ok(match[0].levels.length>1);
+      }
+    }
+  }
+  for(const [id,extra] of [[10000136,[3,3,0]],[10000137,[3,3,0]],[10000140,[0,3,3]],[10000143,[0,3,3]]]){
+    const actor=character(id,5,extra.map(level=>level+8));
+    const resolved=skills.resolve(actor);
+    assert.deepEqual(resolved.map(row=>row.baseLevel),[8,8,8]);
+    assert.deepEqual(resolved.map(row=>row.extraLevel),extra);
+    for(const row of resolved){
+      const meta=bundled.get(id).skills.find(s=>s.i===row.icon && s.n===row.name);
+      assert.ok(meta,id+' '+row.name);
+      assert.equal(skills.forMetaSkill(actor,meta).skillId,row.skillId);
+    }
   }
 });
 test('reordered combat skills and extra sprint do not change identity or base/extra split', () => {

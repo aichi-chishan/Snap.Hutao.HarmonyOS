@@ -1,18 +1,20 @@
 # 角色技能与武器状态精度（F03 / F04）
 
-状态：客户端逻辑与离线夹具验证已实现；真实账号、真实设备验收另行进行。最低 API 24、目标 API 26 不变。旅行者及未知技能库保持未知，不能据此声明所有元素变体已齐全。
+状态：客户端逻辑与离线夹具验证已实现；真实账号、真实设备验收另行进行。兼容和目标版本均为 API 26。旅行者及未知技能库保持未知，不能据此声明所有元素变体已齐全。
 
 ## 固定依据与数据边界
 
-- Windows 对齐对象为社区维护版 `SnapHutaoRemasteringProject/Snap.Hutao.Remastered@3f0d1f363a8226cccd76f0f66f599e729b0f214c`
-- [SummaryAvatarFactory](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/3f0d1f363a8226cccd76f0f66f599e729b0f214c/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/SummaryAvatarFactory.cs)：按技能 ID、命座 ExtraLevel 关联，达达利亚 GroupId 3323 的普通攻击 +1，使用武器实际 PromoteLevel
-- [AvatarViewBuilderSkillExtension](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/3f0d1f363a8226cccd76f0f66f599e729b0f214c/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/Builder/AvatarViewBuilderSkillExtension.cs)：战绩详情 level 已含额外等级，基础等级必须减去已知加成，不能再次叠加
-- [GroupCalculable](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/3f0d1f363a8226cccd76f0f66f599e729b0f214c/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Takumi/Event/Calculate/GroupCalculable.cs)：计算器响应的 `group_id` 转为升级请求的 `id`，与战绩 `skill_id` 分开
-- [SkillDepot](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/3f0d1f363a8226cccd76f0f66f599e729b0f214c/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Avatar/SkillDepot.cs)：可升级技能使用 `Proud.Parameters.Count > 1`，跳过额外冲刺/跳跃后再合入 EnergySkill
-- 独立参考表来自 [Snap.Metadata](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata/tree/b3aef3dbe0299e512654bb296930b3b6571fc87f/Genshin/CHS/Avatar) 的 118 个角色文件；`tests/fixtures/character-skill-reference.json` 固定每个源文件的 Git blob SHA、投影字段、元数据与 Windows 提交
+- Windows 对齐对象为社区维护版 `SnapHutaoRemasteringProject/Snap.Hutao.Remastered@ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb`
+- [SummaryAvatarFactory](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/SummaryAvatarFactory.cs)：按技能 ID、命座 ExtraLevel 关联，达达利亚 GroupId 3323 的普通攻击 +1，使用武器实际 PromoteLevel
+- [AvatarViewBuilderSkillExtension](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/Builder/AvatarViewBuilderSkillExtension.cs)：战绩详情 level 已含额外等级，基础等级必须减去已知加成，不能再次叠加
+- [GroupCalculable](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Takumi/Event/Calculate/GroupCalculable.cs)：计算器响应的 `group_id` 转为升级请求的 `id`，与战绩 `skill_id` 分开
+- [SkillDepot](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Avatar/SkillDepot.cs)：可升级技能使用 `Proud.Parameters.Count > 1`，跳过额外冲刺/跳跃后再合入 EnergySkill
+- 独立参考表来自 [Snap.Metadata](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata/tree/fb3e2692579495c6b181403da01fde1e5b8f9193/Genshin/CHS/Avatar) 的 122 个角色文件；`tests/fixtures/character-skill-reference.json` 固定每个源文件的 Git blob SHA、投影字段、元数据与 Windows 提交
 - `AvatarSkillReference.ets` 是随应用编译的有限参考，不属于 17 文件在线元数据队列。本次没有改变队列 schema、替换其生成物或放宽更新校验
 - 未验证到旅行者完整技能库文件或 SkillDepot ID 映射。10000005/10000007、未知角色、显式未知 skill_depot_id 均不猜测 A/E/Q 身份；新版本需要有来源地扩充参考表
-- 可使用 `python scripts/generate-character-skill-reference.py /path/to/Snap.Metadata --check` 对本地固定提交逐文件验证投影与 ArkTS。脚本不联网、不接受不同 HEAD、不读取工作树中可能被修改的元数据
+- 可使用 `python scripts/generate-character-skill-reference.py /path/to/Snap.Metadata --check` 对本地固定提交逐文件验证投影与 ArkTS。脚本只读固定提交中的 Git 对象，不要求切换当前数据仓工作树。GitHub CI 还会检查固定夹具能否生成相同的 ArkTS 身份表，并对比 15 种语言下的技能 ID、组 ID 和图标
+
+2026-12-14 对齐随包 7.2。原 118 名角色的等级映射和加成字段未变化，补入米提亚、瓦列里、沃雅妮莎和薇斯纳。未知技能库和旅行者仍保留未知值。
 
 ## 实现语义
 
@@ -27,6 +29,6 @@
 ## 验证与限制
 
 - `NODE_PATH= TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript/lib/typescript.js" node --test tests/character-accuracy.cjs tests/character-cache.test.mjs`
-- 生产解析器、技能解析、导出与计算器逻辑在网络/系统边界 mock 下执行，覆盖 118 角色参考、乱序/额外技能、C3/C5 普攻/战技/爆发变体、达达利亚、未知与冲突命座、旅行者/未知库拒绝、全部突破边界、低星上限、换武器/等级变化、原子失败保护
+- 生产解析器、技能解析、导出与计算器逻辑在网络/系统边界 mock 下执行，覆盖 122 角色参考、乱序/额外技能、C3/C5 普攻/战技/爆发变体、达达利亚、未知与冲突命座、旅行者/未知库拒绝、全部突破边界、低星上限、换武器/等级变化、原子失败保护
 - `scripts/test-challenge-regressions.cjs` 在本次修改后通过
 - Host 测试不替代官方 ArkTS 编译、真实账号协议或设备 UI 验收；完整构建由汇总流程统一运行

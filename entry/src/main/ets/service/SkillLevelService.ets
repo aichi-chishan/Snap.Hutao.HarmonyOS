@@ -16,6 +16,7 @@ export class ResolvedAvatarSkill {
 }
 
 export class SkillLevelService {
+  private static readonly profiles: Map<number, AvatarSkillProfile> = new Map<number, AvatarSkillProfile>();
   /** The pinned source contains no depot IDs. Explicit unverified depots remain unknown. */
   static referenceSkills(avatarId: number, skillDepotId: number = 0): AvatarSkillReference[] {
     const profile: AvatarSkillProfile | undefined = SkillLevelService.profile(avatarId, skillDepotId);
@@ -91,7 +92,10 @@ export class SkillLevelService {
     if (skillDepotId !== 0) {
       return undefined;
     }
-    return AvatarSkillCatalog.profiles.find((profile: AvatarSkillProfile): boolean => profile.avatarId === avatarId);
+    if (SkillLevelService.profiles.size === 0) {
+      for (const profile of AvatarSkillCatalog.profiles) { SkillLevelService.profiles.set(profile.avatarId, profile); }
+    }
+    return SkillLevelService.profiles.get(avatarId);
   }
 
   private static extraLevel(detail: CharacterDetail, profile: AvatarSkillProfile, kind: string): number {

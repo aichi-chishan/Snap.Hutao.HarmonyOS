@@ -6,23 +6,21 @@ import json
 import subprocess
 from pathlib import Path
 
-COMMIT = 'b3aef3dbe0299e512654bb296930b3b6571fc87f'
+COMMIT = 'fb3e2692579495c6b181403da01fde1e5b8f9193'
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', type=Path, help='Local Snap.Metadata repository root')
-    parser.add_argument('--check', action='store_true', help='Verify pinned projection; do not write')
-    args = parser.parse_args()
-    revision = subprocess.check_output(['git', '-C', str(args.source), 'rev-parse', 'HEAD'], text=True).strip()
-    if revision != COMMIT:
-        raise SystemExit(f'Expected {COMMIT}, got {revision}; review a new source version before updating')
-    fixture_path = ROOT / 'tests/fixtures/character-skill-reference.json'
-    fixture = json.loads(fixture_path.read_text())
-    for expected in fixture['avatars']:
+def verify_source(source, avatars):
+    # Read immutable blobs, even if a maintainer is working on a different game release.
+    git = ['git', '-C', str(source)]
+    paths = subprocess.check_output(git + ['ls-tree', '-r', '--name-only', COMMIT, '--', 'Genshin/CHS/Avatar/'],
+                                    text=True).splitlines()
+    expected_paths = [f"Genshin/CHS/Avatar/{row['id']}.json" for row in avatars]
+    if sorted(path for path in paths if path.endswith('.json')) != sorted(expected_paths):
+        raise SystemExit('The pinned source and skill reference contain different avatars')
+    for expected in avatars:
         relative = f"Genshin/CHS/Avatar/{expected['id']}.json"
-        raw = subprocess.check_output(['git', '-C', str(args.source), 'show', f'{COMMIT}:{relative}'])
+        raw = subprocess.check_output(git + ['show', f'{COMMIT}:{relative}'])
         blob = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
         avatar = json.loads(raw)
         depot = avatar['SkillDepot']
@@ -41,8 +39,25 @@ def main():
         }
         if projected != expected:
             raise SystemExit(f'Pinned reference differs: {relative}')
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', nargs='?', type=Path, help='Local Snap.Metadata repository root')
+    parser.add_argument('--check', action='store_true', help='Verify pinned projection and ArkTS without writing')
+    parser.add_argument('--check-generated', action='store_true', help='Only compare ArkTS with the committed fixture')
+    args = parser.parse_args()
+    fixture_path = ROOT / 'tests/fixtures/character-skill-reference.json'
+    fixture = json.loads(fixture_path.read_text(encoding='utf-8'))
+    if fixture['commit'] != COMMIT:
+        raise SystemExit('Unexpected fixture revision')
+    if not args.check_generated:
+        if args.source is None:
+            parser.error('source is required to verify the metadata blobs')
+        verify_source(args.source, fixture['avatars'])
     target = ROOT / 'entry/src/main/ets/model/AvatarSkillReference.ets'
-    existing = target.read_text()
+    existing = target.read_text(encoding='utf-8')
+    if COMMIT not in existing.split('export class', 1)[0]:
+        raise SystemExit('ArkTS skill reference is pinned to a different source')
     prefix = existing[:existing.index('  static readonly profiles:')]
     lines = []
     quote = lambda value: json.dumps(value, ensure_ascii=False)
@@ -54,12 +69,13 @@ def main():
                             for t in avatar['talents'])
         lines.append(f"    new AvatarSkillProfile({avatar['id']}, {quote(avatar['name'])}, [{skills}], [{talents}], {avatar['bonus']}),")
     result = prefix + '  static readonly profiles: AvatarSkillProfile[] = [\n' + '\n'.join(lines) + '\n  ];\n}\n'
-    if args.check:
+    if args.check or args.check_generated:
         if existing != result:
             raise SystemExit('Generated ArkTS differs from the pinned fixture')
     else:
-        target.write_text(result)
-    print(f"PASS: {len(fixture['avatars'])} pinned avatar blobs and generated identity reference")
+        target.write_text(result, encoding='utf-8')
+    source_check = 'fixture' if args.check_generated else 'pinned Git blobs'
+    print(f"PASS: {len(fixture['avatars'])} avatars in {source_check} and generated identity reference")
 
 
 if __name__ == '__main__':

@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "repository": "SnapHutaoRemasteringProject/Snap.Metadata",
-  "commit": "b3aef3dbe0299e512654bb296930b3b6571fc87f",
-  "windowsCommit": "3f0d1f363a8226cccd76f0f66f599e729b0f214c",
+  "commit": "fb3e2692579495c6b181403da01fde1e5b8f9193",
+  "windowsCommit": "ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb",
   "avatars": [
     {
       "id": 10000002,
-      "sha": "d26cb47902b462b40a8a0339746dbdf1b78ff833",
+      "sha": "2d5c14276263e452344e79bad3c8631c25fb8cef",
       "name": "神里绫华",
       "skillDepotId": 0,
       "skills": [
@@ -68,7 +68,7 @@
     },
     {
       "id": 10000003,
-      "sha": "331ad7688d48c9d6dee10e76a228c50004ab23c9",
+      "sha": "cca82ef48540cd8132a97fb4eaafd9cb4ca99188",
       "name": "琴",
       "skillDepotId": 0,
       "skills": [
@@ -130,7 +130,7 @@
     },
     {
       "id": 10000006,
-      "sha": "19dc44556fe6e8e12b8bea262731c4997fd203b9",
+      "sha": "51993486e89845a3c5d330455f987172fe0647e4",
       "name": "丽莎",
       "skillDepotId": 0,
       "skills": [
@@ -192,7 +192,7 @@
     },
     {
       "id": 10000014,
-      "sha": "d0d453d29c74cf6ed615e63b49b157a93aa36524",
+      "sha": "adac80038f1adbe1161c6f036175410d5e3a76d3",
       "name": "芭芭拉",
       "skillDepotId": 0,
       "skills": [
@@ -254,7 +254,7 @@
     },
     {
       "id": 10000015,
-      "sha": "f94f400b94ccd1fc0bf443688b5298e7fb161efc",
+      "sha": "f7f44fff4b2ed3d0ea9b701a5faf830ad1eae59b",
       "name": "凯亚",
       "skillDepotId": 0,
       "skills": [
@@ -316,7 +316,7 @@
     },
     {
       "id": 10000016,
-      "sha": "c43bf85e08d20a0eb93e4d07ad32bdb5aac18f0a",
+      "sha": "12dea275495a4c076be7f623817dfdcae5e24b95",
       "name": "迪卢克",
       "skillDepotId": 0,
       "skills": [
@@ -378,7 +378,7 @@
     },
     {
       "id": 10000020,
-      "sha": "a8d7d75b7c603e1e3a50474a0ca43e836db72b70",
+      "sha": "277f72a21be7c23bf378c5e4502cd4cd7d27a409",
       "name": "雷泽",
       "skillDepotId": 0,
       "skills": [
@@ -440,7 +440,7 @@
     },
     {
       "id": 10000021,
-      "sha": "88a452087aae8936edb822a1147f8a2adeb51ad2",
+      "sha": "e1c031232aedbe21497fc181e3a33b5f8d8216d1",
       "name": "安柏",
       "skillDepotId": 0,
       "skills": [
@@ -502,7 +502,7 @@
     },
     {
       "id": 10000022,
-      "sha": "b909d44e4cd80a50bc63ef2dc6f8f3e8c3db1b22",
+      "sha": "58b6820f498edd88e45a008b264d52486a55e3ac",
       "name": "温迪",
       "skillDepotId": 0,
       "skills": [
@@ -564,7 +564,7 @@
     },
     {
       "id": 10000023,
-      "sha": "43f0b728565d4551acdadbd113ba86847c1caf7a",
+      "sha": "8c31e289aaa43995078a97e0850d0c35bcab3458",
       "name": "香菱",
       "skillDepotId": 0,
       "skills": [
@@ -626,7 +626,7 @@
     },
     {
       "id": 10000024,
-      "sha": "fad81596ef6313c37a77cd4dc0ea7b4c3dfa7a9a",
+      "sha": "e4e23bfd9b6a0980f5a058907a6390b66be809c8",
       "name": "北斗",
       "skillDepotId": 0,
       "skills": [
@@ -688,7 +688,7 @@
     },
     {
       "id": 10000025,
-      "sha": "a21a1a87cf4a6202e76acf065cd984c6ca7bbb7a",
+      "sha": "e723e7b651c3b11d1b2afcfad08237246655378b",
       "name": "行秋",
       "skillDepotId": 0,
       "skills": [
@@ -750,7 +750,7 @@
     },
     {
       "id": 10000026,
-      "sha": "41928528920fdab621d9e378651129f348857147",
+      "sha": "5d58ec5e282dcdc684c6d7c8692802388d3d61ce",
       "name": "魈",
       "skillDepotId": 0,
       "skills": [
@@ -812,7 +812,7 @@
     },
     {
       "id": 10000027,
-      "sha": "72b173e4860950c8a62137077a569f8130a5f06e",
+      "sha": "cc6905059aed741c6b7525684416dec6e545759c",
       "name": "凝光",
       "skillDepotId": 0,
       "skills": [
@@ -874,7 +874,7 @@
     },
     {
       "id": 10000029,
-      "sha": "e9a12a106ed9fbeb815f5b13c2b9a83421d87f94",
+      "sha": "6638d73e06c5c1fb3da48dca077bc25cfe940b66",
       "name": "可莉",
       "skillDepotId": 0,
       "skills": [
@@ -936,7 +936,7 @@
     },
     {
       "id": 10000030,
-      "sha": "3b743cd3d9e97d0e45f192cce491cd51e0530fb9",
+      "sha": "4091037c6cb73b85b70bef509a2668bcf349e5d5",
       "name": "钟离",
       "skillDepotId": 0,
       "skills": [
@@ -998,7 +998,7 @@
     },
     {
       "id": 10000031,
-      "sha": "0cab7d9c3c10f953067030336ec2c3f5f7aa869d",
+      "sha": "9bc2ebc1a8175058695f9242694bf3a1a45bcafc",
       "name": "菲谢尔",
       "skillDepotId": 0,
       "skills": [
@@ -1060,7 +1060,7 @@
     },
     {
       "id": 10000032,
-      "sha": "d8407a4e7b81fc788c6a377bad334542fe26f1b9",
+      "sha": "46554e11eea7f495e85f2056ebe9eca547adacf8",
       "name": "班尼特",
       "skillDepotId": 0,
       "skills": [
@@ -1122,7 +1122,7 @@
     },
     {
       "id": 10000033,
-      "sha": "e2b2136e98424b0e652426ac8c8a76083a2ded69",
+      "sha": "e0170fce6adedf7ce07f7cee6e66ca1cd676bd4e",
       "name": "达达利亚",
       "skillDepotId": 0,
       "skills": [
@@ -1184,7 +1184,7 @@
     },
     {
       "id": 10000034,
-      "sha": "21ff7aaf493980f2622d3f39fab98194aa206925",
+      "sha": "8ff3f3278a60333b9112083afbfedc42b88ed94b",
       "name": "诺艾尔",
       "skillDepotId": 0,
       "skills": [
@@ -1246,7 +1246,7 @@
     },
     {
       "id": 10000035,
-      "sha": "fed69352f387a37bc19f3656d2152382b6f4f5f8",
+      "sha": "faf59d3a18a9be10457542aaa977c8592e443e6a",
       "name": "七七",
       "skillDepotId": 0,
       "skills": [
@@ -1308,7 +1308,7 @@
     },
     {
       "id": 10000036,
-      "sha": "f9d87f1d613157e857d34c10e929fa58949c5db9",
+      "sha": "565665b9e95a818ad93cf27b169a72d204dbd37b",
       "name": "重云",
       "skillDepotId": 0,
       "skills": [
@@ -1370,7 +1370,7 @@
     },
     {
       "id": 10000037,
-      "sha": "df355fb71a2858d89334a205bfe38a6636d36d0e",
+      "sha": "7a30895916ba2a545497d658a1e7779ebf3fae0f",
       "name": "甘雨",
       "skillDepotId": 0,
       "skills": [
@@ -1432,7 +1432,7 @@
     },
     {
       "id": 10000038,
-      "sha": "4d8565152eea1487c12b946816f60b3770492214",
+      "sha": "6234ae26168abc885f4fa432f259e1251bb4ff19",
       "name": "阿贝多",
       "skillDepotId": 0,
       "skills": [
@@ -1494,7 +1494,7 @@
     },
     {
       "id": 10000039,
-      "sha": "bcf11c8c9b76a17b2f2b5e68a851e596f2bc5320",
+      "sha": "1e02ea1da961f918a7099fc1bb90c45ab57d00b2",
       "name": "迪奥娜",
       "skillDepotId": 0,
       "skills": [
@@ -1556,7 +1556,7 @@
     },
     {
       "id": 10000041,
-      "sha": "42dc176f4f13e5c026638c3c0657fc009bdc3f20",
+      "sha": "24afa79db6f0a4eea4d8eafdcf354a43ba33c081",
       "name": "莫娜",
       "skillDepotId": 0,
       "skills": [
@@ -1618,7 +1618,7 @@
     },
     {
       "id": 10000042,
-      "sha": "6dd34bf40e871a9b541a574fed2f377b576cd6d1",
+      "sha": "cea63df94ce317d0dde63466d1fcc781a451a0e3",
       "name": "刻晴",
       "skillDepotId": 0,
       "skills": [
@@ -1680,7 +1680,7 @@
     },
     {
       "id": 10000043,
-      "sha": "172dcc171e31d345ec88fa18c4c44cb6b6927a4d",
+      "sha": "17c297e4c998085feb4d4c54d7309cefb7322dcc",
       "name": "砂糖",
       "skillDepotId": 0,
       "skills": [
@@ -1742,7 +1742,7 @@
     },
     {
       "id": 10000044,
-      "sha": "37aff458cb9d8216778b5538d1675e1fb8a63d2a",
+      "sha": "983e6b36e15ca456b44c79bc78d313f77eca6bc9",
       "name": "辛焱",
       "skillDepotId": 0,
       "skills": [
@@ -1804,7 +1804,7 @@
     },
     {
       "id": 10000045,
-      "sha": "bf9605c50d1169af8e73a49cc47cc9b5022142ef",
+      "sha": "6993569cd505593066defae39a1faabacfbe9a45",
       "name": "罗莎莉亚",
       "skillDepotId": 0,
       "skills": [
@@ -1866,7 +1866,7 @@
     },
     {
       "id": 10000046,
-      "sha": "3856f4e08daaf37abf6bd9f9144bea1e40de6b0c",
+      "sha": "ff85fb363f44f486157d329c08c293ebc144ad2d",
       "name": "胡桃",
       "skillDepotId": 0,
       "skills": [
@@ -1928,7 +1928,7 @@
     },
     {
       "id": 10000047,
-      "sha": "a3b08bee9103266265de4216a3613493d7aae3f6",
+      "sha": "0b3a71075365f49e00a5c2942aabc27435ba2626",
       "name": "枫原万叶",
       "skillDepotId": 0,
       "skills": [
@@ -1990,7 +1990,7 @@
     },
     {
       "id": 10000048,
-      "sha": "cf6c2be4c75ebbffde43a79519c0b72eecaaa574",
+      "sha": "8d1e524aa75d381fcb6ede5794d0e1cd125778ed",
       "name": "烟绯",
       "skillDepotId": 0,
       "skills": [
@@ -2052,7 +2052,7 @@
     },
     {
       "id": 10000049,
-      "sha": "d81c8aa76c485ffb8f7a310655a8122112210cff",
+      "sha": "f41f1efd5b6bf7b749465357727219c92fc7365c",
       "name": "宵宫",
       "skillDepotId": 0,
       "skills": [
@@ -2114,7 +2114,7 @@
     },
     {
       "id": 10000050,
-      "sha": "2668f8e7709706fd08f64f2e0ddb054e2e884964",
+      "sha": "e22896788f48bb9e965e8dec9c17dc870ecdd8ef",
       "name": "托马",
       "skillDepotId": 0,
       "skills": [
@@ -2176,7 +2176,7 @@
     },
     {
       "id": 10000051,
-      "sha": "84320bd9320e46dcb0454452063f2e430ef26d0c",
+      "sha": "ae888cf7ec8eb84c9a5dfe5416b0f65af0db7a4e",
       "name": "优菈",
       "skillDepotId": 0,
       "skills": [
@@ -2238,7 +2238,7 @@
     },
     {
       "id": 10000052,
-      "sha": "f779e93cc0ec503bde290848464a86e6bf53a04e",
+      "sha": "2e24d0abd18668af73719c25fe22b201795aee4c",
       "name": "雷电将军",
       "skillDepotId": 0,
       "skills": [
@@ -2300,7 +2300,7 @@
     },
     {
       "id": 10000053,
-      "sha": "1c95c1ceae1b69772dc92df5292ad4375ea2d54b",
+      "sha": "1a56371e38cee88f145d0f751c9ef3a21a61aaf6",
       "name": "早柚",
       "skillDepotId": 0,
       "skills": [
@@ -2362,7 +2362,7 @@
     },
     {
       "id": 10000054,
-      "sha": "703fb05596bc251c6d399d3aa02e943671d26841",
+      "sha": "ebb9638548efb08979801c3c2de4b6d9a250d0f9",
       "name": "珊瑚宫心海",
       "skillDepotId": 0,
       "skills": [
@@ -2424,7 +2424,7 @@
     },
     {
       "id": 10000055,
-      "sha": "9683dea96a4eea3aae860146eae9988149ae4546",
+      "sha": "0aa94ba2a40f8734548e1938675dd7f3f7395c4b",
       "name": "五郎",
       "skillDepotId": 0,
       "skills": [
@@ -2486,7 +2486,7 @@
     },
     {
       "id": 10000056,
-      "sha": "7b39a07246f1ae002134b7628c970fabc8c546d9",
+      "sha": "45cc0df6e4c4c7d847c0c27053b26e9601ae9cc6",
       "name": "九条裟罗",
       "skillDepotId": 0,
       "skills": [
@@ -2548,7 +2548,7 @@
     },
     {
       "id": 10000057,
-      "sha": "ec8e2b15152ae7d330ac8c00974977fa8d686ae6",
+      "sha": "8ef9361b872f3c739b6255bec04e2712302b216a",
       "name": "荒泷一斗",
       "skillDepotId": 0,
       "skills": [
@@ -2610,7 +2610,7 @@
     },
     {
       "id": 10000058,
-      "sha": "3c89c369f2d9652ac652290267f4f87449762b36",
+      "sha": "146612887e71fb1f41b9be89ea2db95f7584c67e",
       "name": "八重神子",
       "skillDepotId": 0,
       "skills": [
@@ -2672,7 +2672,7 @@
     },
     {
       "id": 10000059,
-      "sha": "819c20a36cb4b7f8b41d43403956376be8302014",
+      "sha": "9230bbccc167882b223a7e0dfa9ef048a75799aa",
       "name": "鹿野院平藏",
       "skillDepotId": 0,
       "skills": [
@@ -2734,7 +2734,7 @@
     },
     {
       "id": 10000060,
-      "sha": "7f389e8c579e9bbc1771c880737ecff93d843582",
+      "sha": "0ed64b76655b39f37018c0f8a08524526d0e77bf",
       "name": "夜兰",
       "skillDepotId": 0,
       "skills": [
@@ -2796,7 +2796,7 @@
     },
     {
       "id": 10000061,
-      "sha": "75b7fd8bcaa77f47c5c6a22392ff5d288a8277d2",
+      "sha": "f4e8137c1e9382df27b38d75848f9b8a514afa39",
       "name": "绮良良",
       "skillDepotId": 0,
       "skills": [
@@ -2858,7 +2858,7 @@
     },
     {
       "id": 10000062,
-      "sha": "0cb3ecdf0890b0190a341863b0c49418b3901b67",
+      "sha": "86066bd725f9972da8540f9cae92968981f10ead",
       "name": "埃洛伊",
       "skillDepotId": 0,
       "skills": [
@@ -2920,7 +2920,7 @@
     },
     {
       "id": 10000063,
-      "sha": "ea55578f9c0921472d9a4854f92d0469fa323fba",
+      "sha": "88d6f616ee98cf1b242dac2cf72e42b21e95f7a8",
       "name": "申鹤",
       "skillDepotId": 0,
       "skills": [
@@ -2982,7 +2982,7 @@
     },
     {
       "id": 10000064,
-      "sha": "4ecba761674d9872e7bbaa6e44a5066a0f775a5b",
+      "sha": "385113b2f0b128c91dd47241a10a6d4443be2ce7",
       "name": "云堇",
       "skillDepotId": 0,
       "skills": [
@@ -3044,7 +3044,7 @@
     },
     {
       "id": 10000065,
-      "sha": "973262befac355c10c0363d00202377289be3f2f",
+      "sha": "c0a33ec586d3dd045b851a5b8552e052f037bcd2",
       "name": "久岐忍",
       "skillDepotId": 0,
       "skills": [
@@ -3106,7 +3106,7 @@
     },
     {
       "id": 10000066,
-      "sha": "766e641cc3af7e99b20b5894cc484f91508ddf38",
+      "sha": "d727b50436a20b03dc128421a7e43be79585d413",
       "name": "神里绫人",
       "skillDepotId": 0,
       "skills": [
@@ -3168,7 +3168,7 @@
     },
     {
       "id": 10000067,
-      "sha": "82673ea9344e9b28d32f1f456c8df1f9d5022228",
+      "sha": "25a67fb532a3ecf1fa9f4cbf9c14c424aeea84b0",
       "name": "柯莱",
       "skillDepotId": 0,
       "skills": [
@@ -3230,7 +3230,7 @@
     },
     {
       "id": 10000068,
-      "sha": "bace8181b8ccfce244f7437287ad50da4d23e472",
+      "sha": "ed1b553ac4a999c017228bc1c98f93ad393f9d50",
       "name": "多莉",
       "skillDepotId": 0,
       "skills": [
@@ -3292,7 +3292,7 @@
     },
     {
       "id": 10000069,
-      "sha": "35ce55d51a7b93d7ad1038d4a9f2801fcbcb4e42",
+      "sha": "deafe0ec710d1551220fac7de9713546787b41ac",
       "name": "提纳里",
       "skillDepotId": 0,
       "skills": [
@@ -3354,7 +3354,7 @@
     },
     {
       "id": 10000070,
-      "sha": "777de4783b54da89434ede561b297f768598af05",
+      "sha": "833c4d70059af8c803cd8d9c18827e0b4678006d",
       "name": "妮露",
       "skillDepotId": 0,
       "skills": [
@@ -3416,7 +3416,7 @@
     },
     {
       "id": 10000071,
-      "sha": "328c1527ae6c1954d3d45599b8237d49433b28d7",
+      "sha": "1e9fadf504cd59affd2ab01935e574e229646f47",
       "name": "赛诺",
       "skillDepotId": 0,
       "skills": [
@@ -3478,7 +3478,7 @@
     },
     {
       "id": 10000072,
-      "sha": "708bfae4de5d061560c9efcc6ca452a56c70139c",
+      "sha": "247e61578858ec4b3eadfdaa1812291e7e93483c",
       "name": "坎蒂丝",
       "skillDepotId": 0,
       "skills": [
@@ -3540,7 +3540,7 @@
     },
     {
       "id": 10000073,
-      "sha": "1e013cdd0f5e3024e6f620270c9bc6dc5a0fdb48",
+      "sha": "bf590c5535ebe1033d4b93b5f065bfa9b39b97cc",
       "name": "纳西妲",
       "skillDepotId": 0,
       "skills": [
@@ -3602,7 +3602,7 @@
     },
     {
       "id": 10000074,
-      "sha": "671c0f6aa0aac4a090b72237eacacf8a08cc8baf",
+      "sha": "54b99e32492b3c90e0882977eaef1d6ce29a200f",
       "name": "莱依拉",
       "skillDepotId": 0,
       "skills": [
@@ -3664,7 +3664,7 @@
     },
     {
       "id": 10000075,
-      "sha": "0ce221318962f9c76953150a4a720d0f305a651e",
+      "sha": "90f0c477e524b1e951ace1ab295a28085df4e948",
       "name": "流浪者",
       "skillDepotId": 0,
       "skills": [
@@ -3726,7 +3726,7 @@
     },
     {
       "id": 10000076,
-      "sha": "e6e8dd012879da2c090d70aa1195d1858063dee7",
+      "sha": "a49e236227ce4a35d1799643d29bc2fed7e19c98",
       "name": "珐露珊",
       "skillDepotId": 0,
       "skills": [
@@ -3788,7 +3788,7 @@
     },
     {
       "id": 10000077,
-      "sha": "20d1aef31e184ada84b2e0b8a941fd40d84eb505",
+      "sha": "12c330560296823d51f53fa502a90829892658d6",
       "name": "瑶瑶",
       "skillDepotId": 0,
       "skills": [
@@ -3850,7 +3850,7 @@
     },
     {
       "id": 10000078,
-      "sha": "4dc29133ba84dda475b78f10cf61e3b6bcfce85d",
+      "sha": "fe6aea3cb791995fe9bd96d0807a7f26edcea649",
       "name": "艾尔海森",
       "skillDepotId": 0,
       "skills": [
@@ -3912,7 +3912,7 @@
     },
     {
       "id": 10000079,
-      "sha": "a19094d2ffb345eb60bfe33bfc04733d2098e436",
+      "sha": "8e0671ead487642aa9203c414dd38fe989cd960f",
       "name": "迪希雅",
       "skillDepotId": 0,
       "skills": [
@@ -3974,7 +3974,7 @@
     },
     {
       "id": 10000080,
-      "sha": "66e4d6491ccb539db2f776b0bcb751669364e176",
+      "sha": "46f2a49bccc46031ca3d432d79350623f3372b01",
       "name": "米卡",
       "skillDepotId": 0,
       "skills": [
@@ -4036,7 +4036,7 @@
     },
     {
       "id": 10000081,
-      "sha": "5627cd3a49ed53503104302aad4bb83192bdba30",
+      "sha": "2b1536caef4ab33d920c709da8af47c682b8dda7",
       "name": "卡维",
       "skillDepotId": 0,
       "skills": [
@@ -4098,7 +4098,7 @@
     },
     {
       "id": 10000082,
-      "sha": "62bc48d51be06396311ea7fbab8c40d62f2140ec",
+      "sha": "1f6b635a724cbeb074e79f21e1f0ac578aea9b64",
       "name": "白术",
       "skillDepotId": 0,
       "skills": [
@@ -4160,7 +4160,7 @@
     },
     {
       "id": 10000083,
-      "sha": "cd0f85a625e6d300d3cb2369d0917e72007103dc",
+      "sha": "5e0c8efcee584c062534353f4026cc583f4fdf1a",
       "name": "琳妮特",
       "skillDepotId": 0,
       "skills": [
@@ -4222,7 +4222,7 @@
     },
     {
       "id": 10000084,
-      "sha": "8733002d4d0c4bd3861575e57ee8c3bb0539e49d",
+      "sha": "98f4732d5d3b332a75793d110044452c3d1c0428",
       "name": "林尼",
       "skillDepotId": 0,
       "skills": [
@@ -4284,7 +4284,7 @@
     },
     {
       "id": 10000085,
-      "sha": "1bb091930cff3ef1e6134e3679ebcb28116cf92d",
+      "sha": "39526333945403689d210a17038fcc44eeaee0b4",
       "name": "菲米尼",
       "skillDepotId": 0,
       "skills": [
@@ -4346,7 +4346,7 @@
     },
     {
       "id": 10000086,
-      "sha": "c2d7f8972b477b2002ce8e94f4ca8a7f98c8477f",
+      "sha": "86741bbf1bf9c8250d7ef4b7629b7d64fa4ed5a2",
       "name": "莱欧斯利",
       "skillDepotId": 0,
       "skills": [
@@ -4408,7 +4408,7 @@
     },
     {
       "id": 10000087,
-      "sha": "07f3de36e8e6525eea0724bb39995bfa39ae5733",
+      "sha": "716db62ea8fce027b04f7c9d9e11abde0c71d2b4",
       "name": "那维莱特",
       "skillDepotId": 0,
       "skills": [
@@ -4470,7 +4470,7 @@
     },
     {
       "id": 10000088,
-      "sha": "8368640e8b11bf5e2d3bf254d114dbe8b88ed32a",
+      "sha": "3eae2204abafeed6a5f644c13d96b133bb495f3f",
       "name": "夏洛蒂",
       "skillDepotId": 0,
       "skills": [
@@ -4532,7 +4532,7 @@
     },
     {
       "id": 10000089,
-      "sha": "dea6d4e8f8d527487bba2d8975202397811a3cf6",
+      "sha": "3adc3513b125f9a43f84a1e79dd0ce3b6c86d8f9",
       "name": "芙宁娜",
       "skillDepotId": 0,
       "skills": [
@@ -4594,7 +4594,7 @@
     },
     {
       "id": 10000090,
-      "sha": "193394c82f9d126b45a1bed9dfd4e46444e65a0b",
+      "sha": "5621d55207741eb7934597adf9faae0986b48326",
       "name": "夏沃蕾",
       "skillDepotId": 0,
       "skills": [
@@ -4656,7 +4656,7 @@
     },
     {
       "id": 10000091,
-      "sha": "75675b5cb62553f8b472f42895b79b9ccdaa8403",
+      "sha": "b9b8f69de74efe0ea369e2b33f9aa2362d91f580",
       "name": "娜维娅",
       "skillDepotId": 0,
       "skills": [
@@ -4718,7 +4718,7 @@
     },
     {
       "id": 10000092,
-      "sha": "6c9c849ae3829f1c4489be065e0a8417fb561e6b",
+      "sha": "23917945206efeb6ab5ea672b767c21b6400185c",
       "name": "嘉明",
       "skillDepotId": 0,
       "skills": [
@@ -4780,7 +4780,7 @@
     },
     {
       "id": 10000093,
-      "sha": "7b0dec75ad9f2dd6cf0d9cef2d1038482ba33fb0",
+      "sha": "d21dc17410161ab6d236ea8d0377a0e233d851e3",
       "name": "闲云",
       "skillDepotId": 0,
       "skills": [
@@ -4842,7 +4842,7 @@
     },
     {
       "id": 10000094,
-      "sha": "04b5b317791c7cf920c3abb4e030a64124dc12ef",
+      "sha": "911f4541bb0d51252994872dd9b07afe2dc00abc",
       "name": "千织",
       "skillDepotId": 0,
       "skills": [
@@ -4904,7 +4904,7 @@
     },
     {
       "id": 10000095,
-      "sha": "215fc43175e20975466f848ac358a44905b464b5",
+      "sha": "689fcc15fe9c74ef0ba344744e4dc23173b5cd9f",
       "name": "希格雯",
       "skillDepotId": 0,
       "skills": [
@@ -4966,7 +4966,7 @@
     },
     {
       "id": 10000096,
-      "sha": "8059118f4b3556cb4f0ba76d700fc17ff8252a64",
+      "sha": "6f78f32c25819a6e42a3d5e45493a899c0ac4d47",
       "name": "阿蕾奇诺",
       "skillDepotId": 0,
       "skills": [
@@ -5028,7 +5028,7 @@
     },
     {
       "id": 10000097,
-      "sha": "483e36504c95e12e79e8d4818ff1b49807561b71",
+      "sha": "b09d1a4598dac1eb18fa3f2e8d3f313d6a58af72",
       "name": "赛索斯",
       "skillDepotId": 0,
       "skills": [
@@ -5090,7 +5090,7 @@
     },
     {
       "id": 10000098,
-      "sha": "2f422e89a217e23131c36b98420c0470d487f6c7",
+      "sha": "4804d5b65374d1173366824a0a790483f80eca6e",
       "name": "克洛琳德",
       "skillDepotId": 0,
       "skills": [
@@ -5152,7 +5152,7 @@
     },
     {
       "id": 10000099,
-      "sha": "36ea00872b12e47ebc82f12be232dbd29eaab2a5",
+      "sha": "af1fb15489eac660363d7354ac3d0d869e47adbd",
       "name": "艾梅莉埃",
       "skillDepotId": 0,
       "skills": [
@@ -5214,7 +5214,7 @@
     },
     {
       "id": 10000100,
-      "sha": "6edd14db64cbff7ff05ad765980b6abf99aa9789",
+      "sha": "5d0b26518074426426b63d58a1bbb35b2f612562",
       "name": "卡齐娜",
       "skillDepotId": 0,
       "skills": [
@@ -5276,7 +5276,7 @@
     },
     {
       "id": 10000101,
-      "sha": "870d7b026b60d4f6d6ddd7680305e3e52b224d0a",
+      "sha": "ae54ceeecf184e6f901aee4d03815ce1e3253932",
       "name": "基尼奇",
       "skillDepotId": 0,
       "skills": [
@@ -5338,7 +5338,7 @@
     },
     {
       "id": 10000102,
-      "sha": "fa16ccd26fa2274f2e54b826c55a4ea5227b98cc",
+      "sha": "bfe15afd986a6046f5b3ef28473d1dc4edd56c5c",
       "name": "玛拉妮",
       "skillDepotId": 0,
       "skills": [
@@ -5400,7 +5400,7 @@
     },
     {
       "id": 10000103,
-      "sha": "797b0b298270f992c015fd40dfdc1a4bf2b1bd0d",
+      "sha": "772bb07e22f2d57cdfa93768056b0e5199bb0dd1",
       "name": "希诺宁",
       "skillDepotId": 0,
       "skills": [
@@ -5462,7 +5462,7 @@
     },
     {
       "id": 10000104,
-      "sha": "819f1e6aecf790c227afd62330d486f9a6af9651",
+      "sha": "2d8dd628c14a859dafc176566c5bb2b134e394aa",
       "name": "恰斯卡",
       "skillDepotId": 0,
       "skills": [
@@ -5524,7 +5524,7 @@
     },
     {
       "id": 10000105,
-      "sha": "5b7fcf7781962b67128ddce459e823a4c8ce71c1",
+      "sha": "6413be603f04fe3f76dfc79fb837bfb77b153c95",
       "name": "欧洛伦",
       "skillDepotId": 0,
       "skills": [
@@ -5586,7 +5586,7 @@
     },
     {
       "id": 10000106,
-      "sha": "d38c714310b9e43f878519977731afab3feec340",
+      "sha": "caf076c3537d18df939a9471b0bfdaf0c9d04c77",
       "name": "玛薇卡",
       "skillDepotId": 0,
       "skills": [
@@ -5648,7 +5648,7 @@
     },
     {
       "id": 10000107,
-      "sha": "e1951f534c36a118b68ea31980f6297df8466005",
+      "sha": "f6c9e90018203fa41ce912ee1ac9247a3af6bbc5",
       "name": "茜特菈莉",
       "skillDepotId": 0,
       "skills": [
@@ -5710,7 +5710,7 @@
     },
     {
       "id": 10000108,
-      "sha": "83b262007cc664ba235883ab18210b56fe040ba4",
+      "sha": "08469b6a1e4f060c85c8f880f3b4b1b20088aa50",
       "name": "蓝砚",
       "skillDepotId": 0,
       "skills": [
@@ -5772,7 +5772,7 @@
     },
     {
       "id": 10000109,
-      "sha": "9079abb9634017e48e9918557bb0d19a7f6b6736",
+      "sha": "e7903c2fd87bd535f982e74bc8b93d6d54a32a83",
       "name": "梦见月瑞希",
       "skillDepotId": 0,
       "skills": [
@@ -5834,7 +5834,7 @@
     },
     {
       "id": 10000110,
-      "sha": "dd78f093b59f4824156818a35bdd3c6e9578e8f0",
+      "sha": "a06cf14fd2fe01db7e53b1ffacf15a8abc547eb2",
       "name": "伊安珊",
       "skillDepotId": 0,
       "skills": [
@@ -5896,7 +5896,7 @@
     },
     {
       "id": 10000111,
-      "sha": "4c53137c5b4674c86d84a6906a03db81f5c926dd",
+      "sha": "6d0a9a8280bdbbff216313cdd74eb11db9d1dd17",
       "name": "瓦雷莎",
       "skillDepotId": 0,
       "skills": [
@@ -5958,7 +5958,7 @@
     },
     {
       "id": 10000112,
-      "sha": "aaa44bd97be9288cd6c1034c9c9fb2bc945b718a",
+      "sha": "3359a20d338e0de27ff42fc6d0a18887cb26eac5",
       "name": "爱可菲",
       "skillDepotId": 0,
       "skills": [
@@ -6020,7 +6020,7 @@
     },
     {
       "id": 10000113,
-      "sha": "3a43012132f8dd72df00eb7fa0c49b50751e1660",
+      "sha": "f9b4c80a86e8ab750a4842768a5c2c747e550dc6",
       "name": "伊法",
       "skillDepotId": 0,
       "skills": [
@@ -6082,7 +6082,7 @@
     },
     {
       "id": 10000114,
-      "sha": "79d602de021b022226a819afb0ac7ae4dcc6cb4d",
+      "sha": "58891ed4874a6cb5383018419ae231eecdb5a911",
       "name": "丝柯克",
       "skillDepotId": 0,
       "skills": [
@@ -6144,7 +6144,7 @@
     },
     {
       "id": 10000115,
-      "sha": "05630cbb12498c39be50d0d9577ed21d9f39d52a",
+      "sha": "5573d6537786568bae84ad6372b79137d72daece",
       "name": "塔利雅",
       "skillDepotId": 0,
       "skills": [
@@ -6206,7 +6206,7 @@
     },
     {
       "id": 10000116,
-      "sha": "1317124ff33b3de722e56fd572f84aa6b1384b8a",
+      "sha": "ad5ad95f76ad255153d543d3af713cbf4d299649",
       "name": "伊涅芙",
       "skillDepotId": 0,
       "skills": [
@@ -6268,7 +6268,7 @@
     },
     {
       "id": 10000119,
-      "sha": "8349c61644c522c341cd9a4be6c982df1b9bea4f",
+      "sha": "21e0d9498a856c19f53b55d6bceb9f34218a40a4",
       "name": "菈乌玛",
       "skillDepotId": 0,
       "skills": [
@@ -6330,7 +6330,7 @@
     },
     {
       "id": 10000120,
-      "sha": "c773028f2e31cdc61235c1ff9de7d615c4322bf9",
+      "sha": "10757fac320a87210c80fdebd0ab888908409436",
       "name": "菲林斯",
       "skillDepotId": 0,
       "skills": [
@@ -6392,7 +6392,7 @@
     },
     {
       "id": 10000121,
-      "sha": "07fe59d9efd51b71d46eff5e163058009d5a6018",
+      "sha": "24f44555d615d15545554bec008d817688b86880",
       "name": "爱诺",
       "skillDepotId": 0,
       "skills": [
@@ -6454,7 +6454,7 @@
     },
     {
       "id": 10000122,
-      "sha": "2fdb42608a8dea4fc2e76acb0c5e27494cae9c4a",
+      "sha": "db0f625eb3e1a8559031e70fb3de041f5fdc8785",
       "name": "奈芙尔",
       "skillDepotId": 0,
       "skills": [
@@ -6516,7 +6516,7 @@
     },
     {
       "id": 10000123,
-      "sha": "cae291ef0e5cc7fef4ed144c8c38e437d646cfab",
+      "sha": "72033ee79d17e92600ba11169d5adfabbf1aa53b",
       "name": "杜林",
       "skillDepotId": 0,
       "skills": [
@@ -6578,7 +6578,7 @@
     },
     {
       "id": 10000124,
-      "sha": "86d0cc2a26aed1db50a777587bd554ceac7e4820",
+      "sha": "19da10b138b5b764298d4e658c7ae64aa4f04982",
       "name": "雅珂达",
       "skillDepotId": 0,
       "skills": [
@@ -6640,7 +6640,7 @@
     },
     {
       "id": 10000125,
-      "sha": "069c9a0ece7176e5b2036976b1f1e8e482770d87",
+      "sha": "a381891a3833e2f700660780f999918f9c113766",
       "name": "哥伦比娅",
       "skillDepotId": 0,
       "skills": [
@@ -6702,7 +6702,7 @@
     },
     {
       "id": 10000126,
-      "sha": "b9dad7d9ee66427793477adb8b9c0bc7c2b0eccb",
+      "sha": "02db4f5cc338b603d999030268b1e3b77b54a621",
       "name": "兹白",
       "skillDepotId": 0,
       "skills": [
@@ -6764,7 +6764,7 @@
     },
     {
       "id": 10000127,
-      "sha": "678301ca51f7e6a18471ae9a8c713774e8c300c6",
+      "sha": "b2c36be1d80e4302457a3afcf79520c7de37da4d",
       "name": "叶洛亚",
       "skillDepotId": 0,
       "skills": [
@@ -6826,7 +6826,7 @@
     },
     {
       "id": 10000128,
-      "sha": "a89e81544663917f12bd6c607f9970349417a91c",
+      "sha": "42743d21dab858afb92084248addfeabe1a2ef6c",
       "name": "法尔伽",
       "skillDepotId": 0,
       "skills": [
@@ -6888,7 +6888,7 @@
     },
     {
       "id": 10000129,
-      "sha": "e3e07b623edf50311cd1fe905376f14e2c8c30eb",
+      "sha": "208b8901bf558242ab0d01946b5fefaf8bc018a2",
       "name": "洛恩",
       "skillDepotId": 0,
       "skills": [
@@ -6950,7 +6950,7 @@
     },
     {
       "id": 10000130,
-      "sha": "98ba9796784c3d4305543a9525c38a6a7afb14e7",
+      "sha": "f501e6c49f1743a03a0a36dd63e9f0dfe6358ddf",
       "name": "莉奈娅",
       "skillDepotId": 0,
       "skills": [
@@ -7012,7 +7012,7 @@
     },
     {
       "id": 10000131,
-      "sha": "f79763d27b65edcd1e77dd1caba44d4ebfd26333",
+      "sha": "60924e0ba540a1873bb0025fc789bad04d0f04f5",
       "name": "尼可",
       "skillDepotId": 0,
       "skills": [
@@ -7074,7 +7074,7 @@
     },
     {
       "id": 10000132,
-      "sha": "b4f8c046dfc90592f26f97a6b0add140aa957920",
+      "sha": "0820d2cd84628aa84236db511c752d318798a001",
       "name": "布伦妮",
       "skillDepotId": 0,
       "skills": [
@@ -7136,7 +7136,7 @@
     },
     {
       "id": 10000133,
-      "sha": "b1c949c87f2f37f6464c94e5c2aeee35c4867e80",
+      "sha": "54ffd73853244a9c274751217deb637c21f56ac5",
       "name": "桑多涅",
       "skillDepotId": 0,
       "skills": [
@@ -7197,8 +7197,256 @@
       ]
     },
     {
+      "id": 10000136,
+      "sha": "3b3def4b3fd3236b614eb2339906e018c0d1840d",
+      "name": "米提亚",
+      "skillDepotId": 0,
+      "skills": [
+        {
+          "id": 11361,
+          "group": 13631,
+          "kind": "A",
+          "name": "链式反应",
+          "icon": "Skill_A_Catalyst_MD"
+        },
+        {
+          "id": 11362,
+          "group": 13632,
+          "kind": "E",
+          "name": "律定·变量侦测",
+          "icon": "Skill_S_Mitya_01"
+        },
+        {
+          "id": 11364,
+          "group": 13639,
+          "kind": "Q",
+          "name": "解析·递变之理",
+          "icon": "Skill_E_Mitya_01"
+        }
+      ],
+      "bonus": 0,
+      "talents": [
+        {
+          "id": 1361,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1362,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1363,
+          "index": 2,
+          "level": 3
+        },
+        {
+          "id": 1364,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1365,
+          "index": 1,
+          "level": 3
+        },
+        {
+          "id": 1366,
+          "index": 0,
+          "level": 0
+        }
+      ]
+    },
+    {
+      "id": 10000137,
+      "sha": "f5278f87888484e9a00dd1d5720634ee7ef76d82",
+      "name": "瓦列里",
+      "skillDepotId": 0,
+      "skills": [
+        {
+          "id": 30601,
+          "group": 13731,
+          "kind": "A",
+          "name": "近卫战法·盾剑攻斥",
+          "icon": "Skill_A_01"
+        },
+        {
+          "id": 30602,
+          "group": 13732,
+          "kind": "E",
+          "name": "攻势防御·堡垒骤进",
+          "icon": "Skill_S_Valeriy_01"
+        },
+        {
+          "id": 30605,
+          "group": 13739,
+          "kind": "Q",
+          "name": "火力焦点·雷霰急袭",
+          "icon": "Skill_E_Valeriy_01"
+        }
+      ],
+      "bonus": 0,
+      "talents": [
+        {
+          "id": 1371,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1372,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1373,
+          "index": 1,
+          "level": 3
+        },
+        {
+          "id": 1374,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1375,
+          "index": 2,
+          "level": 3
+        },
+        {
+          "id": 1376,
+          "index": 0,
+          "level": 0
+        }
+      ]
+    },
+    {
+      "id": 10000140,
+      "sha": "b7efc459891dd350c36ea170ebbb9ebeb437285f",
+      "name": "沃雅妮莎",
+      "skillDepotId": 0,
+      "skills": [
+        {
+          "id": 11401,
+          "group": 14031,
+          "kind": "A",
+          "name": "水色咏叹",
+          "icon": "Skill_A_Catalyst_MD"
+        },
+        {
+          "id": 11402,
+          "group": 14032,
+          "kind": "E",
+          "name": "宣叙·晨声纷流",
+          "icon": "Skill_S_Vodyanitsa_01"
+        },
+        {
+          "id": 11405,
+          "group": 14039,
+          "kind": "Q",
+          "name": "终奏·伴尔沉沦",
+          "icon": "Skill_E_Vodyanitsa_01"
+        }
+      ],
+      "bonus": 0,
+      "talents": [
+        {
+          "id": 1401,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1402,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1403,
+          "index": 2,
+          "level": 3
+        },
+        {
+          "id": 1404,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1405,
+          "index": 9,
+          "level": 3
+        },
+        {
+          "id": 1406,
+          "index": 0,
+          "level": 0
+        }
+      ]
+    },
+    {
+      "id": 10000143,
+      "sha": "1fd386f6fb153e731b95d143bd98353fb56a654e",
+      "name": "薇斯纳",
+      "skillDepotId": 0,
+      "skills": [
+        {
+          "id": 11431,
+          "group": 14331,
+          "kind": "A",
+          "name": "巡风剑舞",
+          "icon": "Skill_A_01"
+        },
+        {
+          "id": 11432,
+          "group": 14332,
+          "kind": "E",
+          "name": "操典·制胜有道",
+          "icon": "Skill_S_Vesna_01"
+        },
+        {
+          "id": 11435,
+          "group": 14339,
+          "kind": "Q",
+          "name": "致礼·献予女皇陛下",
+          "icon": "Skill_E_Vesna_01"
+        }
+      ],
+      "bonus": 0,
+      "talents": [
+        {
+          "id": 1431,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1432,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1433,
+          "index": 2,
+          "level": 3
+        },
+        {
+          "id": 1434,
+          "index": 0,
+          "level": 0
+        },
+        {
+          "id": 1435,
+          "index": 9,
+          "level": 3
+        },
+        {
+          "id": 1436,
+          "index": 0,
+          "level": 0
+        }
+      ]
+    },
+    {
       "id": 10000148,
-      "sha": "fc7083ae839450c421f2de26d352f2afc4af0584",
+      "sha": "7ec52fbf32e7eb3ed52977969078daa0a394439f",
       "name": "阿罗夏",
       "skillDepotId": 0,
       "skills": [
@@ -7260,7 +7508,7 @@
     },
     {
       "id": 10000150,
-      "sha": "14881a16bc4440936a7df33a516e526c95dad331",
+      "sha": "6f360f5db26b3bf12931e82a38662c85b216bd93",
       "name": "奥黛塔",
       "skillDepotId": 0,
       "skills": [
