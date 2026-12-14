@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Add sort rule"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Enter backpack archive name"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Select Backpack Archive"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Ascending"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Use automatic category"
+    },
+    {
+      "name": "bag_count",
+      "value": "Items · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Create Archive"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Create Backpack Archive"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Delete Archive"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Are you sure you want to delete this archive? This cannot be undone."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Descending"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Create an archive to manage backpack items"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Slot"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Equip state"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Equipped"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "You can keep several offline snapshots for the same UID."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filter and sort"
+    },
+    {
+      "name": "bag_food",
+      "value": "Food"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "ATK Food"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "DEF Food"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Delicious"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Recovery Food"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Suspicious"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Food quality"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normal"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Food type"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Utility Food"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Furnishings"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Gadgets"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Offline archives support UIIF and manual entries. Missing states appear as unknown."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "Item ID"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Lock"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Locked"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Add manually"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Mark"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Marked"
+    },
+    {
+      "name": "bag_material",
+      "value": "Materials"
+    },
+    {
+      "name": "bag_name",
+      "value": "Name"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "No items yet. Import UIIF or add items manually."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "No matching items"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Not defined by Sanctifying Elixir"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Precious Items"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Defined by Sanctifying Elixir"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Substats Defined by Sanctifying Elixir"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Quest"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Remove search term"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Reset filters and sort"
+    },
+    {
+      "name": "bag_score",
+      "value": "Score"
+    },
+    {
+      "name": "bag_search",
+      "value": "Search by name, item ID or instance ID"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Set"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Circlet of Logos"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Flower of Life"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Goblet of Eonothem"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Plume of Death"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Sands of Eon"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Sort Method"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Sync project stock"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Preview and sync"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Uncategorized"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Unequipped"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Defined substats unknown"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Equip state unknown"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Lock state unknown"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Mark state unknown"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Unlocked"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Unmarked"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Upgrade Items"
+    }
+  ]
+}

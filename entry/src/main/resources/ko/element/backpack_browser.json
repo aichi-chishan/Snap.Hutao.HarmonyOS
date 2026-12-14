@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "정렬 조건 추가"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "배낭 아카이브 이름을 입력하세요"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "배낭 아이템 아카이브 선택"
+    },
+    {
+      "name": "bag_asc",
+      "value": "오름차순"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "자동 분류로 복원"
+    },
+    {
+      "name": "bag_count",
+      "value": "아이템 · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "아카이브 생성"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "배낭 아카이브 생성"
+    },
+    {
+      "name": "bag_delete",
+      "value": "아카이브 삭제"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "이 배낭 아카이브를 제거하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+    },
+    {
+      "name": "bag_desc",
+      "value": "내림차순"
+    },
+    {
+      "name": "bag_empty",
+      "value": "아이템 관리를 위해 배낭 아카이브를 먼저 생성하세요"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "부위"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "장착 상태"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "장착됨"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "한 UID에 여러 오프라인 기록을 보관할 수 있습니다."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "필터 및 정렬"
+    },
+    {
+      "name": "bag_food",
+      "value": "음식"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "공격류 요리"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "방어류 요리"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "맛있는"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "회복류 요리"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "이상한"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "요리 품질"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "평범한"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "요리 종류"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "기능류 요리"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "장식"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "소도구"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "오프라인 기록은 UIIF 및 수동 입력을 지원합니다. 없는 정보는 알 수 없음으로 표시됩니다."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "아이템 ID"
+    },
+    {
+      "name": "bag_lock",
+      "value": "잠금"
+    },
+    {
+      "name": "bag_locked",
+      "value": "잠김"
+    },
+    {
+      "name": "bag_manual",
+      "value": "직접 추가"
+    },
+    {
+      "name": "bag_mark",
+      "value": "표시"
+    },
+    {
+      "name": "bag_marked",
+      "value": "표시됨"
+    },
+    {
+      "name": "bag_material",
+      "value": "재료"
+    },
+    {
+      "name": "bag_name",
+      "value": "이름"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "아이템이 없습니다. UIIF를 가져오거나 직접 추가하세요."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "일치하는 아이템 없음"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "축성의 서리가 아닌 정의"
+    },
+    {
+      "name": "bag_precious",
+      "value": "귀중한 아이템"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "축성의 서리 정의"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "축성의 서리로 정의된 옵션"
+    },
+    {
+      "name": "bag_quest",
+      "value": "임무"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "검색어 제거"
+    },
+    {
+      "name": "bag_reset",
+      "value": "필터 및 정렬 초기화"
+    },
+    {
+      "name": "bag_score",
+      "value": "평점"
+    },
+    {
+      "name": "bag_search",
+      "value": "이름, 아이템 ID 또는 개별 ID로 검색"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "세트"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "이성의 관"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "생명의 꽃"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "공간의 잔"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "죽음의 깃털"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "시간의 모래"
+    },
+    {
+      "name": "bag_sort",
+      "value": "정렬 방식"
+    },
+    {
+      "name": "bag_sync",
+      "value": "육성 재고 동기화"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "확인 후 동기화"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "미분류"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "미장착"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "지정 옵션 미상"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "장착 상태 미상"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "잠금 상태 미상"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "표시 상태 미상"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "잠기지 않음"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "표시되지 않음"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "육성 재료"
+    }
+  ]
+}

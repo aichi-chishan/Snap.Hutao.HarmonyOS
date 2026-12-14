@@ -165,7 +165,7 @@ test('both pages use the scoring editor and the backpack refreshes score-aware l
   const source = fs.readFileSync(path.join(root, 'pages/BackpackPage.ets'), 'utf8');
   const character = fs.readFileSync(path.join(root, 'pages/CharacterPage.ets'), 'utf8');
   const editor = fs.readFileSync(path.join(root, 'components/ReliquaryScoreEditor.ets'), 'utf8');
-  assert.match(source, /Button\('评分设置'[,)]/);
+  assert.match(source, /Button\(\$r\('app\.string\.ui_character_configure_score'\)/);
   assert.match(source, /\.onClick\(\(\) => this\.openScore\(\)\)/);
   assert.match(source, /ReliquaryScoreEditor\(/); assert.match(character, /ReliquaryScoreEditor\(/);
   assert.match(editor, /Slider\(\{ value: this\.draft\.weights\[index\], min: 0, max: 1, step: 0\.1 \}\)/);

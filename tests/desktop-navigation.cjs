@@ -163,6 +163,20 @@ test('Ctrl+F targets the current achievements pane and leaves other tabs and mod
   assert.deepEqual(page.wikiFindRequests,[0,0,0]);
   assert.ok(shell.includes('AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })'));
 });
+test('Ctrl+F is scoped to the mounted backpack tab and never triggers another page search',()=>{
+  const page=Object.assign(new Index(),{isWide:true,homeRouteVisible:true,currentIndex:17,
+    backpackFindRequest:0,achievementFindRequest:0,wikiFindRequests:[0,0,0]});
+  for(const pane of [false,true]){
+    const press=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(press,pane);
+    assert.equal(press.stopped(),1);
+    const chord=event(key.KEYCODE_F,['Ctrl','Alt']);page.onPaneKey(chord,pane);assert.equal(chord.stopped(),0);
+  }
+  page.homeRouteVisible=false;
+  const hidden=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(hidden,false);assert.equal(hidden.stopped(),0);
+  assert.equal(page.backpackFindRequest,2);assert.equal(page.achievementFindRequest,0);
+  assert.deepEqual(page.wikiFindRequests,[0,0,0]);
+  assert.ok(shell.includes('BackpackPage({ embedMode: true, findRequest: this.backpackFindRequest })'));
+});
 test('the wide outer Stack handles focus left there after touch navigation',()=>{
   const body=shell.slice(shell.indexOf('  wideShell() {'),shell.indexOf('  shellBackdrop() {'));
   assert.equal((body.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);

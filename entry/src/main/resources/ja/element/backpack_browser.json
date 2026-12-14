@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "並び順を追加"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "バックパックアーカイブの名前を入力してください"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "バックパックアイテムアーカイブを選択"
+    },
+    {
+      "name": "bag_asc",
+      "value": "昇順"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "自動分類に戻す"
+    },
+    {
+      "name": "bag_count",
+      "value": "アイテム · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "アーカイブを作成"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "バックパックアーカイブの作成"
+    },
+    {
+      "name": "bag_delete",
+      "value": "アーカイブを削除"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "このバックパックアーカイブを削除しますか？この操作は元に戻せません。"
+    },
+    {
+      "name": "bag_desc",
+      "value": "降順"
+    },
+    {
+      "name": "bag_empty",
+      "value": "アイテムを管理するには先にバックパックアーカイブを作成してください"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "装備部位"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "装備状態"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "装備中"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "同じ UID で複数のオフラインデータを保存できます。"
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "絞り込みと並び順"
+    },
+    {
+      "name": "bag_food",
+      "value": "食べ物"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "攻撃系料理"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "防御系料理"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "美味しい"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "回復系料理"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "微妙な"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "料理の品質"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "普通の"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "料理の種類"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "機能系料理"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "調度品"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "小道具"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "オフラインデータは UIIF と手動入力に対応しています。記載されていない状態は不明と表示します。"
+    },
+    {
+      "name": "bag_item_id",
+      "value": "アイテム ID"
+    },
+    {
+      "name": "bag_lock",
+      "value": "ロック"
+    },
+    {
+      "name": "bag_locked",
+      "value": "ロック済み"
+    },
+    {
+      "name": "bag_manual",
+      "value": "手動追加"
+    },
+    {
+      "name": "bag_mark",
+      "value": "マーク"
+    },
+    {
+      "name": "bag_marked",
+      "value": "マーク済み"
+    },
+    {
+      "name": "bag_material",
+      "value": "素材"
+    },
+    {
+      "name": "bag_name",
+      "value": "名前"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "アイテムがありません。UIIF を読み込むか手動で追加してください。"
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "一致するアイテムはありません"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "祝聖の霜以外の定義"
+    },
+    {
+      "name": "bag_precious",
+      "value": "貴重品"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "祝聖の霜による定義"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "祝聖の霜で定義されたステータス"
+    },
+    {
+      "name": "bag_quest",
+      "value": "任務"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "検索語を削除"
+    },
+    {
+      "name": "bag_reset",
+      "value": "絞り込みと並び順をリセット"
+    },
+    {
+      "name": "bag_score",
+      "value": "スコア"
+    },
+    {
+      "name": "bag_search",
+      "value": "名前・アイテム ID・個体 ID で検索"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "セット"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "理の冠"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "生の花"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "空の杯"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "死の羽"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "時の砂"
+    },
+    {
+      "name": "bag_sort",
+      "value": "並べ替え方法"
+    },
+    {
+      "name": "bag_sync",
+      "value": "育成在庫を同期"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "確認して同期"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "未分類"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "未装備"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "指定サブ効果不明"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "装備状態不明"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "ロック状態不明"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "マーク状態不明"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "ロック解除"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "マークなし"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "育成アイテム"
+    }
+  ]
+}

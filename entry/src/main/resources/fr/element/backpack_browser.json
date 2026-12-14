@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Ajouter un tri"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Veuillez entrer le nom de l'archive de l'inventaire"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Sélectionner l'archive d'objets d'inventaire"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Croissant"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Classement automatique"
+    },
+    {
+      "name": "bag_count",
+      "value": "Objets · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Créer une archive"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Créer une archive d'inventaire"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Supprimer l'archive"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Voulez-vous vraiment supprimer cette archive d'inventaire ? Cette action est irréversible."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Décroissant"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Veuillez d'abord créer une archive d'inventaire pour gérer les objets"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Emplacement"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "État d’équipement"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Équipé"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Plusieurs copies locales peuvent partager le même UID."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filtrer et trier"
+    },
+    {
+      "name": "bag_food",
+      "value": "Nourriture"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Plat d'attaque"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Plat de défense"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Délicieux"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Plat de soin"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Suspect"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Qualité du plat"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normal"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Type de plat"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Plat utilitaire"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Meubles"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Gadgets"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Les profils hors ligne acceptent les fichiers UIIF et les ajouts manuels. Les états manquants restent inconnus."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID d’objet"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Verrouillé"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Verrouillé"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Ajout manuel"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Marquage"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Marqué"
+    },
+    {
+      "name": "bag_material",
+      "value": "Matériaux"
+    },
+    {
+      "name": "bag_name",
+      "value": "Nom"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Aucun objet. Importez un fichier UIIF ou ajoutez des objets manuellement."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Aucun objet correspondant"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Non défini par l'Élixir sanctificateur"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Objets précieux"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Défini par l'Élixir sanctificateur"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Affixes définis par l'Élixir sanctificateur"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Quêtes"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Supprimer le terme"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Réinitialiser les filtres et le tri"
+    },
+    {
+      "name": "bag_score",
+      "value": "Note"
+    },
+    {
+      "name": "bag_search",
+      "value": "Chercher un nom, un ID d’objet ou d’instance"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Set"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Diadème de Logos"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Fleur de la vie"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Coupe d'éonothème"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Plume de la mort"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Sables du temps"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Méthode de tri"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Synchroniser le stock"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Vérifier et synchroniser"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Sans catégorie"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Non équipé"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Stats définies inconnues"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Équipement inconnu"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Verrouillage inconnu"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Marquage inconnu"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Déverrouillé"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Non marqué"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Objets d'amélioration"
+    }
+  ]
+}

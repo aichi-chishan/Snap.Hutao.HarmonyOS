@@ -6,6 +6,8 @@ import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, UiifReview, BackpackItem,
   BackpackManualInput, BackpackSortRule } from '../model/BackpackData';
+import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { BackpackLabels } from '../components/BackpackLabels';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackViewModel } from '../viewmodel/BackpackViewModel';
 import { UIIFService } from '../service/UIIFService';
@@ -30,7 +32,7 @@ struct BackpackFilterSelect {
   build() {
     Select(this.labels.map((label: ResourceStr): SelectOption => ({ value: label })))
       .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-      .selected(0).value(this.labels[0]).width('100%')
+      .selected(0).value(this.labels[0]).width('100%').hoverEffect(HoverEffect.Highlight)
       .onSelect((index: number) => this.onChoose(index))
   }
 }
@@ -41,6 +43,13 @@ export struct BackpackPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('requestFind') findRequest: number = 0;
+  @StorageProp('keyboardTopVp') keyboardTopVp: number = 0;
+  @State searchFocused: boolean = false;
+  private composing: boolean = false;
+  private readonly findFocus: SearchFocus = new SearchFocus();
+  private readonly listScroll: Scroller = new Scroller();
+  private readonly categories: number[] = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
   @State vm: BackpackViewModel = new BackpackViewModel();
@@ -80,6 +89,9 @@ export struct BackpackPage {
     this.attached = false;
     this.attachment++;
     this.vm.invalidate();
+    this.findFocus.cancel();
+    this.composing = false;
+    this.searchFocused = false;
     this.cancelSearchTimer();
   }
 
@@ -90,7 +102,11 @@ export struct BackpackPage {
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
   }
-  private async reload(): Promise<void> { await this.vm.load(); if (this.attached) { this.refreshList(); } }
+  private async reload(): Promise<void> {
+    const epoch: number = this.attachment;
+    await this.vm.load();
+    if (this.current(epoch)) { this.refreshList(); }
+  }
   private async refreshLocalizedItems(): Promise<void> {
     if (!this.attached) { return; }
     const refreshed: boolean = await this.vm.refreshDisplay();
@@ -120,11 +136,7 @@ export struct BackpackPage {
   private options(names: ResourceStr[]): SelectOption[] {
     return names.map((name: ResourceStr): SelectOption => { const option: SelectOption = { value: name }; return option; });
   }
-  private categoryLabel(category: number): ResourceStr {
-    if (category === BackpackCategory.Weapon) { return $r('app.string.ui_backpack_category_weapon'); }
-    if (category === BackpackCategory.Reliquary) { return $r('app.string.ui_backpack_category_reliquary'); }
-    return category < 0 ? '全部分类' : BackpackCatalog.CATEGORY_NAMES[category];
-  }
+  private categoryLabel(category: number): ResourceStr { return BackpackLabels.category(category); }
   private categoryLabels(): ResourceStr[] {
     const labels: ResourceStr[] = [];
     for (let category: number = -1; category < BackpackCatalog.CATEGORY_NAMES.length; category++) {
@@ -133,7 +145,8 @@ export struct BackpackPage {
     return labels;
   }
   private manualKindLabels(): ResourceStr[] {
-    return ['材料', this.categoryLabel(BackpackCategory.Weapon), this.categoryLabel(BackpackCategory.Reliquary), '摆设'];
+    return [this.categoryLabel(BackpackCategory.Material), this.categoryLabel(BackpackCategory.Weapon),
+      this.categoryLabel(BackpackCategory.Reliquary), this.categoryLabel(BackpackCategory.Furniture)];
   }
   private archiveOptions(): SelectOption[] {
     return this.options(this.vm.archives.map((archive: BackpackArchive): string => `${archive.name} · ${archive.uid}`));
@@ -141,9 +154,19 @@ export struct BackpackPage {
   private archiveIndex(): number { return this.vm.archives.findIndex((archive: BackpackArchive): boolean => archive.id === this.vm.currentId); }
   private title(): string {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
-    return archive === undefined ? '选择或创建离线档案' : `${archive.name} · UID ${archive.uid}`;
+    return archive === undefined ? this.getUIContext().getHostContext()?.resourceManager.getStringSync(
+      $r('app.string.bag_archive_select').id) ?? 'UID' : `${archive.name} · UID ${archive.uid}`;
   }
-  private openSheet(mode: string): void { this.sheetMode = mode; this.showSheet = true; }
+  private openSheet(mode: string): void {
+    if (!this.available()) { return; }
+    this.findFocus.cancel();
+    if (mode === 'sync') {
+      this.replaceMaterials = false;
+      if (this.projectIndex >= this.vm.projects.length) { this.projectIndex = 0; }
+    }
+    this.sheetMode = mode;
+    this.showSheet = true;
+  }
   private openScore(): void {
     if (!this.available()) { return; }
     try {
@@ -166,17 +189,10 @@ export struct BackpackPage {
       .filter((key: string): boolean => !this.sortRules.some((rule: BackpackSortRule): boolean => rule.key === key));
   }
 
-  private sortLabel(key: string): ResourceStr {
-    switch (key) {
-      case 'rarity': return $r('app.string.ui_backpack_sort_quality');
-      case 'level': return $r('app.string.ui_base_value_slider_level');
-      case 'count': return $r('app.string.ui_backpack_sort_count');
-      default: return BackpackCatalog.SORT_LABELS[key];
-    }
-  }
+  private sortLabel(key: string): ResourceStr { return BackpackLabels.sort(key); }
 
   private sortLabels(): ResourceStr[] {
-    const labels: ResourceStr[] = ['添加排序条件'];
+    const labels: ResourceStr[] = [$r('app.string.bag_add_sort')];
     for (const key of this.availableSortKeys()) { labels.push(this.sortLabel(key)); }
     return labels;
   }
@@ -208,15 +224,7 @@ export struct BackpackPage {
       !this.filterChoices.some((selected: BackpackFilterChoice): boolean => selected.kind === choice.kind && selected.code === choice.code));
   }
 
-  private filterLabel(choice: BackpackFilterChoice): ResourceStr {
-    if (choice.kind === BackpackFilterKind.Rarity) {
-      const stars: ResourceStr[] = [$r('app.string.ui_model_intrinsic_item_quality_white'),
-        $r('app.string.ui_model_intrinsic_item_quality_green'), $r('app.string.ui_model_intrinsic_item_quality_blue'),
-        $r('app.string.ui_model_intrinsic_item_quality_purple'), $r('app.string.ui_model_intrinsic_item_quality_orange')];
-      return stars[choice.code - 1] ?? choice.label;
-    }
-    return choice.label;
-  }
+  private filterLabel(choice: BackpackFilterChoice): ResourceStr { return BackpackLabels.choice(choice); }
 
   private filterLabels(kind: BackpackFilterKind, title: ResourceStr): ResourceStr[] {
     const labels: ResourceStr[] = [title];
@@ -252,6 +260,8 @@ export struct BackpackPage {
   }
 
   private selectCategory(index: number): void {
+    if (!this.available() || !Number.isInteger(index) || index < 0 || index >= this.categories.length ||
+      index === this.categoryIndex) { return; }
     this.categoryIndex = index;
     this.filterChoices = [];
     this.sortRules = [];
@@ -271,16 +281,58 @@ export struct BackpackPage {
       this.selected = undefined;
     }
     this.source.notifyDataReload(this.vm.items);
+    if (this.vm.items.length > 0) {
+      try { this.listScroll.scrollToIndex(0); } catch (_) { /* The empty state may still own the slot. */ }
+    }
   }
   private cancelSearchTimer(): void {
     if (this.searchTimer >= 0) { clearTimeout(this.searchTimer); this.searchTimer = -1; }
   }
-  private search(value: string): void {
+  private canFind(): boolean {
+    return this.available() && !this.showSheet && !this.composing &&
+      this.vm.currentId > 0 && this.searchNames.length < BackpackFilter.MAX_NAMES;
+  }
+
+  private requestFind(): void {
+    if (!this.canFind()) { return; }
+    this.findFocus.request((): void => {
+      if (!this.canFind()) { return; }
+      try { this.getUIContext().getFocusController().requestFocus('backpack-search'); }
+      catch (_) { /* The search field may have been detached during a layout change. */ }
+    });
+  }
+
+  private searchKey(event: KeyEvent): boolean {
+    if (!this.canFind()) { return false; }
+    if (!this.embedMode && DesktopNavigation.isFind(event)) {
+      this.requestFind();
+    } else if (DesktopNavigation.isEscape(event) && this.keyword.length > 0) {
+      this.findFocus.cancel();
+      this.search('');
+    } else { return false; }
+    event.stopPropagation();
+    return true;
+  }
+
+  private search(value: string, preview?: PreviewText): void {
+    if (!this.attached || this.showSheet) { return; }
+    const wasComposing: boolean = this.composing;
+    this.composing = (preview?.value.length ?? 0) > 0;
+    if (this.composing) { this.cancelSearchTimer(); return; }
+    if (!wasComposing && value === this.keyword) { return; }
     this.keyword = value;
     this.cancelSearchTimer();
-    this.searchTimer = setTimeout(() => { this.searchTimer = -1; this.applyFilters(); }, 180);
+    if (value === '') { this.applyFilters(); return; }
+    const epoch: number = this.attachment;
+    this.searchTimer = setTimeout((): void => {
+      if (this.current(epoch) && this.keyword === value && !this.composing) {
+        this.searchTimer = -1;
+        this.applyFilters();
+      }
+    }, 180);
   }
   private submitSearch(value: string): void {
+    if (!this.canFind()) { return; }
     this.searchNames = BackpackFilter.withName(this.searchNames, value);
     this.keyword = '';
     this.applyFilters();
@@ -296,7 +348,7 @@ export struct BackpackPage {
     this.sortRules = [];
     this.applyFilters();
   }
-  private async confirm(title: string, message: string, action: string): Promise<boolean> {
+  private async confirm(title: ResourceStr, message: string, action: ResourceStr): Promise<boolean> {
     if (!this.attached) { return false; }
     const epoch: number = this.attachment;
     const result: ShowDialogSuccessResponse = await this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
@@ -321,7 +373,11 @@ export struct BackpackPage {
     const epoch: number = this.attachment;
     this.busy = true;
     try {
-      if (!await this.confirm('删除背包档案', `删除「${archive.name}」(UID ${archive.uid}) 的全部物品？此操作无法撤销，请先导出或备份。`, '删除档案')) { return; }
+      const context: common.Context | undefined = this.getUIContext().getHostContext();
+      if (!context) { return; }
+      const warning: string = context.resourceManager.getStringSync($r('app.string.bag_delete_warning').id);
+      if (!await this.confirm($r('app.string.bag_delete'), `${archive.name} · UID ${archive.uid}\n${warning}`,
+        $r('app.string.bag_delete'))) { return; }
       await this.vm.remove(archive); if (!this.current(epoch)) { return; } this.refreshList();
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
@@ -471,12 +527,12 @@ export struct BackpackPage {
       PageHeader({ title: $r('app.string.ui_nav_backpack'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
         Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .height(44)
+          .height(44).hoverEffect(HoverEffect.Highlight)
           .enabled(this.available()).onClick(() => this.openSheet('create'))
       }
-      if (this.vm.archives.length > 0) {
+      if (this.vm.archives.length > 0 && !(this.searchFocused && this.keyboardTopVp > 0)) {
         Select(this.archiveOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.archiveIndex()).value(this.title()).width('100%')
-          .enabled(this.available()).onSelect((index: number) => { this.selectArchive(index); })
+          .enabled(this.available()).hoverEffect(HoverEffect.Highlight).onSelect((index: number) => { this.selectArchive(index); })
         Flex({ wrap: FlexWrap.Wrap }) {
           Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -484,34 +540,54 @@ export struct BackpackPage {
           Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.exportFile())
-          Button('手动添加', { type: ButtonType.Normal })
+          Button($r('app.string.bag_manual'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).onClick(() => this.openSheet('manual'))
-          Button('同步养成库存', { type: ButtonType.Normal })
+            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openSheet('manual'))
+          Button($r('app.string.bag_sync'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).onClick(() => this.openSheet('sync'))
-          Button('评分设置', { type: ButtonType.Normal })
+            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openSheet('sync'))
+          Button($r('app.string.ui_character_configure_score'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).onClick(() => this.openScore())
-          Button('删除档案', { type: ButtonType.Normal })
+            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openScore())
+          Button($r('app.string.bag_delete'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger'))
-            .height(44).margin({ bottom: 6 }).onClick(() => this.deleteArchive())
+            .height(44).margin({ bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteArchive())
         }.enabled(this.available())
       }
-      Text('离线文件与手动记录 · 不读取游戏内存 · UIIF 缺失字段显示为未知')
-        .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      if (this.vm.archives.length === 0) {
+        Text($r('app.string.bag_header_hint')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }
     }
+  }
+
+  @Builder
+  categoryTab(category: number) {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 6 }) {
+        Text(this.categoryLabel(category)).fontSize(13).maxLines(1)
+          .fontColor(this.categoryIndex === category + 1 ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
+        Text(String(this.vm.categoryCounts[category + 1] ?? 0)).fontSize(11).fontColor($r('app.color.text_secondary'))
+      }
+    }
+    .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+    .height(44).padding({ left: 12, right: 12 }).borderRadius(10)
+    .border({ width: 1, color: this.categoryIndex === category + 1 ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+    .accessibilityGroup(true).accessibilitySelected(this.categoryIndex === category + 1)
+    .hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick((): void => this.selectCategory(category + 1))
   }
 
   @Builder
   filters() {
     Column({ space: 8 }) {
-      Search({ value: this.keyword, placeholder: '搜索名称、物品 ID 或实例 ID' })
+      Search({ value: this.keyword, placeholder: $r('app.string.bag_search') })
         .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-        .enabled(this.searchNames.length < BackpackFilter.MAX_NAMES)
+        .id('backpack-search').enabled(this.available() && this.searchNames.length < BackpackFilter.MAX_NAMES)
+        .onFocus((): void => { this.searchFocused = true; })
+        .onBlur((): void => { this.searchFocused = false; this.composing = false; })
+        .onKeyPreIme((event: KeyEvent): boolean => this.searchKey(event))
         .searchButton($r('app.string.ui_settings_page_label_add_profile'),
           { fontSize: 13, fontColor: $r('app.color.app_primary_text') })
-        .onChange((value: string) => this.search(value))
+        .onChange((value: string, preview?: PreviewText): void => this.search(value, preview))
         .onSubmit((value: string): void => this.submitSearch(value))
       if (this.searchNames.length > 0) {
         Scroll() {
@@ -525,28 +601,44 @@ export struct BackpackPage {
                 }
               }
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .height(44).constraintSize({ maxWidth: 224 })
-              .accessibilityGroup(true).accessibilityDescription('移除此搜索词')
+              .height(44).constraintSize({ maxWidth: 224 }).hoverEffect(HoverEffect.Highlight)
+              .accessibilityGroup(true).accessibilityDescription($r('app.string.bag_remove_search'))
               .onClick(() => this.removeSearchName(name))
             }, (name: string): string => name)
           }
         }.width('100%').height(44).align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
       }
-      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-        Select(this.options(this.categoryLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.categoryIndex)
-          .value(this.categoryLabel(this.categoryIndex - 1))
-          .margin({ right: 8, bottom: 6 }).onSelect((index: number) => this.selectCategory(index))
-        Button(this.filterChoices.length > 0 ? $r('app.string.ui_filter_count', this.filterChoices.length) :
-          '筛选与排序', { type: ButtonType.Normal })
+      Row({ space: 8 }) {
+        if (this.isWide) {
+          Scroll() {
+            Row({ space: 6 }) {
+              ForEach(this.categories, (category: number) => { this.categoryTab(category) },
+                (category: number): string => 'bag-category-' + category)
+            }
+          }.layoutWeight(1).height(44).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
+            .align(Alignment.Start)
+        } else {
+          Select(this.options(this.categoryLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            .selected(this.categoryIndex).value(this.categoryLabel(this.categoryIndex - 1))
+            .layoutWeight(1).height(44).enabled(this.available()).hoverEffect(HoverEffect.Highlight)
+            .onSelect((index: number) => this.selectCategory(index))
+        }
+        Button(this.filterChoices.length + this.sortRules.length > 0 ?
+          $r('app.string.ui_filter_count', this.filterChoices.length + this.sortRules.length) :
+          $r('app.string.bag_filter_sort'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .height(44).margin({ bottom: 6 })
-          .enabled(this.available()).onClick(() => this.openSheet('filters'))
-      }
+          .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('filters'))
+      }.width('100%')
       if (this.vm.scoreSettings.warning.length > 0) {
         Text(this.vm.scoreSettings.warning).fontSize(12).fontColor($r('app.color.danger')).width('100%')
       }
-      Text(`${this.vm.items.length} / ${this.vm.allItems.length} 项 · 未识别物品保留原始 ID 与数据`)
-        .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      Row() {
+        Text($r('app.string.bag_count', this.vm.items.length, this.vm.categoryCounts[this.categoryIndex] ?? 0))
+          .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        if (this.isWide && this.searchNames.length < BackpackFilter.MAX_NAMES) {
+          Text('Ctrl+F').fontSize(11).fontColor($r('app.color.text_secondary'))
+        }
+      }.width('100%')
     }.padding({ left: 16, right: 16, bottom: 10 })
   }
 
@@ -573,42 +665,43 @@ export struct BackpackPage {
             }
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
               .height(44).margin({ right: 6, bottom: 6 })
-              .accessibilityText(`移除${choice.label}筛选`)
+              .accessibilityText(this.filterLabel(choice)).accessibilityDescription($r('app.string.ui_action_remove'))
+              .hoverEffect(HoverEffect.Highlight)
               .onClick(() => this.removeFilter(choice))
           }, (choice: BackpackFilterChoice): string => `${choice.kind}:${choice.code}:${choice.label}`)
         }.width('100%')
       }
       this.filterControl(BackpackFilterKind.Rarity, $r('app.string.ui_backpack_sort_quality'))
       if (this.categoryIndex === BackpackCategory.Weapon + 1) {
-        this.filterControl(BackpackFilterKind.WeaponType, '按武器类型筛选')
+        this.filterControl(BackpackFilterKind.WeaponType, $r('app.string.wiki_weapon_type'))
       }
       if (this.categoryIndex === BackpackCategory.Reliquary + 1) {
-        this.filterControl(BackpackFilterKind.EquipType, '按圣遗物部位筛选')
-        this.filterControl(BackpackFilterKind.Set, '按套装筛选')
-        this.filterControl(BackpackFilterKind.Mark, '按标记状态筛选')
-        this.filterControl(BackpackFilterKind.Purchased, '按定向词条筛选')
+        this.filterControl(BackpackFilterKind.EquipType, $r('app.string.bag_equip_type'))
+        this.filterControl(BackpackFilterKind.Set, $r('app.string.bag_set_name'))
+        this.filterControl(BackpackFilterKind.Mark, $r('app.string.bag_mark'))
+        this.filterControl(BackpackFilterKind.Purchased, $r('app.string.bag_purchased_title'))
       }
       if (this.categoryIndex === BackpackCategory.Weapon + 1 || this.categoryIndex === BackpackCategory.Reliquary + 1) {
-        this.filterControl(BackpackFilterKind.Equipped, '按装备状态筛选')
+        this.filterControl(BackpackFilterKind.Equipped, $r('app.string.bag_equipment_state'))
       }
       if (this.categoryIndex === 0 || this.categoryIndex === BackpackCategory.Weapon + 1 || this.categoryIndex === BackpackCategory.Reliquary + 1) {
-        this.filterControl(BackpackFilterKind.Lock, '按锁定状态筛选')
+        this.filterControl(BackpackFilterKind.Lock, $r('app.string.bag_lock'))
       }
       if (this.categoryIndex === BackpackCategory.Food + 1) {
-        this.filterControl(BackpackFilterKind.FoodType, '按料理类型筛选')
-        this.filterControl(BackpackFilterKind.FoodQuality, '按料理品质筛选')
+        this.filterControl(BackpackFilterKind.FoodType, $r('app.string.bag_food_type'))
+        this.filterControl(BackpackFilterKind.FoodQuality, $r('app.string.bag_food_quality'))
       }
-      Text('排序').fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.bag_sort')).fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
       ForEach(this.sortRules, (rule: BackpackSortRule) => {
         Row({ space: 8 }) {
           Text(this.sortLabel(rule.key)).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          Button(rule.descending ? '降序' : '升序', { type: ButtonType.Normal })
+          Button(rule.descending ? $r('app.string.bag_desc') : $r('app.string.bag_asc'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).fontSize(12)
+            .height(44).fontSize(12).hoverEffect(HoverEffect.Highlight)
             .onClick(() => this.changeSortRule(rule.key, false))
           Button($r('app.string.ui_action_remove'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).fontSize(12)
+            .height(44).fontSize(12).hoverEffect(HoverEffect.Highlight)
             .onClick(() => this.changeSortRule(rule.key, true))
         }.width('100%')
       }, (rule: BackpackSortRule): string => `${rule.key}:${rule.descending}`)
@@ -616,9 +709,9 @@ export struct BackpackPage {
         BackpackFilterSelect({ labels: this.sortLabels(),
           onChoose: (index: number) => this.addSortRule(index) })
       }
-      Button('重置筛选与排序', { type: ButtonType.Normal })
+      Button($r('app.string.bag_reset'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .height(44).onClick(() => this.resetFilters())
+        .height(44).hoverEffect(HoverEffect.Highlight).onClick(() => this.resetFilters())
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -686,10 +779,10 @@ export struct BackpackPage {
             Text(`主词条 ID · ${this.selected.mainPropId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
           }
           if (this.selected.purchasedAppendPropIds === undefined || this.selected.purchasedAppendPropIds.length === 0) {
-            Text(this.selected.purchasedAppendPropIds === undefined ? '定向词条未知' : '未购定向词条')
+            Text(this.selected.purchasedAppendPropIds === undefined ? $r('app.string.bag_unknown_defined') : $r('app.string.bag_not_purchased'))
               .fontSize(13).fontColor($r('app.color.text_secondary'))
           } else {
-            Text('定向词条').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text($r('app.string.bag_purchased_title')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             Text(this.vm.purchasedStatNames(this.selected.purchasedAppendPropIds).join('、'))
               .fontSize(13).fontColor($r('app.color.text_secondary'))
           }
@@ -721,8 +814,10 @@ export struct BackpackPage {
         }
         if (this.selected.kind === 'material') {
           Text('本地分类（随应用备份保留）').fontSize(12).fontColor($r('app.color.text_secondary'))
-          Select(this.options(['养成道具', '食物', '材料', '小道具', '任务', '贵重道具', '恢复自动分类'])).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-            .value(BackpackCatalog.CATEGORY_NAMES[this.selected.category]).enabled(this.available())
+          Select(this.options([this.categoryLabel(2), this.categoryLabel(3), this.categoryLabel(4), this.categoryLabel(5),
+            this.categoryLabel(6), this.categoryLabel(7), $r('app.string.bag_auto_category')]))
+            .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).hoverEffect(HoverEffect.Highlight)
+            .value(this.categoryLabel(this.selected.category)).enabled(this.available())
             .onSelect((index: number) => this.categorize(index))
         }
         Button('移除此项记录', { type: ButtonType.Normal })
@@ -752,13 +847,13 @@ export struct BackpackPage {
         } else if (this.sheetMode === 'filters') {
           this.filterSheet()
         } else if (this.sheetMode === 'create') {
-          Text('创建离线背包档案').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-          Text('UID 由你明确指定，不需要登录；同一 UID 可以保留不同时间的快照。').fontSize(13).fontColor($r('app.color.text_secondary'))
-          TextInput({ text: this.newName, placeholder: '档案名称，例如 主号 · 10 月背包' }).maxLength(80)
+          Text($r('app.string.bag_create_title')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.bag_file_id')).fontSize(13).fontColor($r('app.color.text_secondary'))
+          TextInput({ text: this.newName, placeholder: $r('app.string.bag_archive_name') }).maxLength(80)
             .enterKeyType(EnterKeyType.Next).onChange((value: string) => this.newName = value)
-          TextInput({ text: this.newUid, placeholder: '9 或 10 位游戏 UID' }).type(InputType.Number).maxLength(10)
+          TextInput({ text: this.newUid, placeholder: $r('app.string.win_bag_uid') }).type(InputType.Number).maxLength(10)
             .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.newUid = value).onSubmit(() => this.createArchive())
-          Button('创建档案', { type: ButtonType.Normal })
+          Button($r('app.string.bag_create'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).width('100%').enabled(this.available()).onClick(() => this.createArchive())
         } else if (this.sheetMode === 'manual') {
@@ -766,7 +861,7 @@ export struct BackpackPage {
           Select(this.options(this.manualKindLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
             .selected(this.manualKind).value(this.manualKindLabels()[this.manualKind])
             .onSelect((index: number) => this.manualKind = index)
-          TextInput({ text: this.manualId, placeholder: '物品 ID' }).type(InputType.Number).onChange((value: string) => this.manualId = value)
+          TextInput({ text: this.manualId, placeholder: $r('app.string.bag_item_id') }).type(InputType.Number).onChange((value: string) => this.manualId = value)
           if (this.manualKind === 0 || this.manualKind === 3) {
             TextInput({ text: this.manualCount, placeholder: '数量，0 表示已确认没有' }).type(InputType.Number)
               .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualCount = value).onSubmit(() => this.saveManual())
@@ -791,7 +886,7 @@ export struct BackpackPage {
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).width('100%').enabled(this.available()).onClick(() => this.saveManual())
         } else if (this.sheetMode === 'sync') {
-          Text('同步材料到养成项目').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.bag_sync')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           Text(this.title()).fontSize(13).fontColor($r('app.color.text_secondary'))
           if (this.vm.projects.length === 0) {
             EmptyState({ text: '暂无养成项目，请先在养成计算中创建项目' })
@@ -800,10 +895,10 @@ export struct BackpackPage {
               .value(this.vm.projects[this.projectIndex]?.name ?? '选择项目').onSelect((index: number) => this.projectIndex = index)
             Row({ space: 8 }) {
               Checkbox({ name: 'replace' }).select(this.replaceMaterials).onChange((value: boolean) => this.replaceMaterials = value)
-              Text('替换项目库存（默认合并）').fontSize(14).fontColor($r('app.color.text_primary'))
+              Text($r('app.string.stock_replace')).fontSize(14).fontColor($r('app.color.text_primary'))
             }
-            Text('合并只更新此背包中明确给出的材料数量。替换会移除目标项目里未出现的库存记录。').fontSize(13).fontColor($r('app.color.text_secondary'))
-            Button('预览并同步', { type: ButtonType.Normal })
+            Text(this.replaceMaterials ? $r('app.string.stock_replace_note') : $r('app.string.stock_bag_note')).fontSize(13).fontColor($r('app.color.text_secondary'))
+            Button($r('app.string.bag_sync_preview'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
               .height(44).width('100%').enabled(this.available()).onClick(() => this.syncMaterials())
           }
@@ -826,18 +921,18 @@ export struct BackpackPage {
         if (this.vm.loading || this.busy) {
           Row({ space: 8 }) {
             LoadingProgress().width(24).height(24)
-            Text('正在读取或保存…').fontSize(12).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.ui_common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
           }.padding(8)
         }
         if (this.vm.archives.length === 0 && !this.vm.loading) {
-          EmptyState({ text: '创建档案后，可导入 UIIF v1.0 文件或手动添加\n武器、圣遗物、材料与摆设' })
+          EmptyState({ text: $r('app.string.bag_empty') })
         } else {
           this.filters()
           Row({ space: 12 }) {
             if (this.vm.items.length === 0 && !this.vm.loading) {
-              Column() { EmptyState({ text: this.vm.allItems.length === 0 ? '此档案还没有物品，导入文件即可开始' : '没有匹配的物品，试试其他筛选条件' }) }.layoutWeight(1)
+              Column() { EmptyState({ text: this.vm.allItems.length === 0 ? $r('app.string.bag_no_items') : $r('app.string.bag_no_matches') }) }.layoutWeight(1)
             } else {
-              List({ space: 8 }) {
+              List({ space: 8, scroller: this.listScroll }) {
                 LazyForEach(this.source, (item: BackpackItem) => { ListItem() { this.itemRow(item) } },
                   (item: BackpackItem): string => this.vm.itemKey(item))
               }.layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
@@ -854,6 +949,7 @@ export struct BackpackPage {
         if (wide && !this.isWide && this.sheetMode === 'details') { this.showSheet = false; }
         this.isWide = wide;
       })
+      .onKeyEvent((event: KeyEvent): void => { this.searchKey(event); })
       .bindSheet($$this.showSheet, this.sheetContent(), { height: '80%', showClose: true,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }

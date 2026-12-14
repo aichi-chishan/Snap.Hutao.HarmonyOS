@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Aggiungi criterio"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Inserisci il nome dell'archivio dell'inventario"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Seleziona archivio oggetti inventario"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Crescente"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Categoria automatica"
+    },
+    {
+      "name": "bag_count",
+      "value": "Oggetti · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Crea archivio"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Crea archivio dell'inventario"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Elimina archivio"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Sei sicuro di voler eliminare questo archivio dell'inventario? L'operazione è irreversibile."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Decrescente"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Crea prima un archivio dell'inventario per gestire gli oggetti"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Parte"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Stato equipaggiamento"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Equipaggiato"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Puoi tenere più copie offline per lo stesso UID."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filtra e ordina"
+    },
+    {
+      "name": "bag_food",
+      "value": "Cibo"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Cucina d'attacco"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Cucina difensiva"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Delizioso"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Cucina curativa"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Sospetto"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Qualità della pietanza"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normale"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Tipo di pietanza"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Cucina funzionale"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Arredamento"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Gadget"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Gli archivi offline supportano UIIF e inserimento manuale. Gli stati assenti risultano sconosciuti."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID oggetto"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Bloccato"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Bloccato"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Aggiungi a mano"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Contrassegno"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Contrassegnato"
+    },
+    {
+      "name": "bag_material",
+      "value": "Materiali"
+    },
+    {
+      "name": "bag_name",
+      "value": "Nome"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Nessun oggetto. Importa UIIF o aggiungi manualmente."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Nessun oggetto corrispondente"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Non definito da Elisir Santificante"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Oggetti preziosi"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Definito da Elisir Santificante"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Affissi definiti da Elisir Santificante"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Missioni"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Rimuovi termine"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Reimposta filtri e ordine"
+    },
+    {
+      "name": "bag_score",
+      "value": "Punteggio"
+    },
+    {
+      "name": "bag_search",
+      "value": "Cerca per nome, ID oggetto o ID istanza"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Set"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Corona della ragione"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Fiore della vita"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Calice dell'etere"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Piuma della morte"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Sabbie del tempo"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Ordina per"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Sincronizza scorte"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Anteprima e sincronizza"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Senza categoria"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Non equipaggiato"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Attributi definiti sconosciuti"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Stato equipaggiamento ignoto"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Blocco sconosciuto"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Contrassegno sconosciuto"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Sbloccato"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Non contrassegnato"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Oggetti di sviluppo"
+    }
+  ]
+}

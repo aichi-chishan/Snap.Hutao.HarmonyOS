@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "新增排序條件"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "請輸入背包存檔的名稱"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "選擇背包物品存檔"
+    },
+    {
+      "name": "bag_asc",
+      "value": "升冪"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "恢復自動分類"
+    },
+    {
+      "name": "bag_count",
+      "value": "物品 · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "創建存檔"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "創建背包存檔"
+    },
+    {
+      "name": "bag_delete",
+      "value": "刪除存檔"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "確定要移除此背包存檔嗎？此操作不可逆。"
+    },
+    {
+      "name": "bag_desc",
+      "value": "降冪"
+    },
+    {
+      "name": "bag_empty",
+      "value": "請先創建背包存檔以管理物品"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "部位"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "裝備狀態"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "已裝備"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "存檔依 UID 區分，同一 UID 可建立多個離線快照。"
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "篩選與排序"
+    },
+    {
+      "name": "bag_food",
+      "value": "食物"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "攻擊類料理"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "防禦類料理"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "美味的"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "回復類料理"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "奇怪的"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "料理品質"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "普通的"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "料理類型"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "功能類料理"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "擺設"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "小道具"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "離線存檔支援 UIIF 與手動記錄，未提供的狀態顯示為未知。"
+    },
+    {
+      "name": "bag_item_id",
+      "value": "物品 ID"
+    },
+    {
+      "name": "bag_lock",
+      "value": "鎖定"
+    },
+    {
+      "name": "bag_locked",
+      "value": "已鎖定"
+    },
+    {
+      "name": "bag_manual",
+      "value": "手動新增"
+    },
+    {
+      "name": "bag_mark",
+      "value": "標記"
+    },
+    {
+      "name": "bag_marked",
+      "value": "已標記"
+    },
+    {
+      "name": "bag_material",
+      "value": "材料"
+    },
+    {
+      "name": "bag_name",
+      "value": "名稱"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "此存檔尚無物品，可匯入 UIIF 或手動新增"
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "沒有符合條件的物品"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "非祝聖之霜定義"
+    },
+    {
+      "name": "bag_precious",
+      "value": "貴重道具"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "祝聖之霜定義"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "祝聖之霜定義的詞條"
+    },
+    {
+      "name": "bag_quest",
+      "value": "任務"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "移除此搜尋詞"
+    },
+    {
+      "name": "bag_reset",
+      "value": "重設篩選與排序"
+    },
+    {
+      "name": "bag_score",
+      "value": "評分"
+    },
+    {
+      "name": "bag_search",
+      "value": "搜尋名稱、物品 ID 或實例 ID"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "套裝"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "理之冠"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "生之花"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "空之杯"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "死之羽"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "時之沙"
+    },
+    {
+      "name": "bag_sort",
+      "value": "排序方式"
+    },
+    {
+      "name": "bag_sync",
+      "value": "同步養成庫存"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "預覽並同步"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "未分類"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "未裝備"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "定向詞條未知"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "裝備狀態未知"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "鎖定狀態未知"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "標記狀態未知"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "未鎖定"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "未標記"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "養成道具"
+    }
+  ]
+}

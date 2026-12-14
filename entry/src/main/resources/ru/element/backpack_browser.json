@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Добавить правило"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Введите название архива инвентаря"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Выберите архив предметов инвентаря"
+    },
+    {
+      "name": "bag_asc",
+      "value": "По возрастанию"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Автокатегория"
+    },
+    {
+      "name": "bag_count",
+      "value": "Предметы · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Создать архив"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Создать архив инвентаря"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Удалить архив"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Вы уверены, что хотите удалить этот архив инвентаря? Это действие нельзя отменить."
+    },
+    {
+      "name": "bag_desc",
+      "value": "По убыванию"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Сначала создайте архив инвентаря для управления предметами"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Тип экипировки"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Статус экипировки"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Экипировано"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Для одного UID можно сохранить несколько локальных копий."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Фильтры и сортировка"
+    },
+    {
+      "name": "bag_food",
+      "value": "Еда"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Атакующие"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Защитные"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Вкусное"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Восстанавливающие"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Странное"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Качество блюда"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Обычное"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Тип блюда"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Функциональные"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Декорации"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Гаджеты"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Локальные архивы поддерживают UIIF и ручной ввод. Отсутствующие статусы отмечены как неизвестные."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID предмета"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Блокировка"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Заблокировано"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Добавить вручную"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Метка"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Помечено"
+    },
+    {
+      "name": "bag_material",
+      "value": "Материалы"
+    },
+    {
+      "name": "bag_name",
+      "value": "Название"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Предметов нет. Импортируйте UIIF или добавьте предметы вручную."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Нет подходящих предметов"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Не определено освящающим эликсиром"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Ценные предметы"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Определено освящающим эликсиром"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Характеристики, определённые освящающим эликсиром"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Задания"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Убрать запрос"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Сбросить фильтры и сортировку"
+    },
+    {
+      "name": "bag_score",
+      "value": "Рейтинг"
+    },
+    {
+      "name": "bag_search",
+      "value": "Поиск по названию, ID предмета или экземпляра"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Набор"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Корона разума"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Цветок жизни"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Кубок пространства"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Перо смерти"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Пески времени"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Сортировка"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Синхр. запасов"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Проверить и применить"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Без категории"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Не экипировано"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Заданные характеристики неизвестны"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Статус экипировки неизвестен"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Блокировка неизвестна"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Метка неизвестна"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Не заблокировано"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Не помечено"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Предметы развития"
+    }
+  ]
+}

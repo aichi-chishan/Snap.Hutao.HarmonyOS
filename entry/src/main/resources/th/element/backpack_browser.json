@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "เพิ่มเงื่อนไขการจัดเรียง"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "โปรดป้อนชื่อที่เก็บถาวรกระเป๋า"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "เลือกที่เก็บถาวรไอเทมในกระเป๋า"
+    },
+    {
+      "name": "bag_asc",
+      "value": "น้อยไปมาก"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "จัดหมวดหมู่อัตโนมัติ"
+    },
+    {
+      "name": "bag_count",
+      "value": "ไอเทม · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "สร้างที่เก็บถาวร"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "สร้างที่เก็บถาวรกระเป๋า"
+    },
+    {
+      "name": "bag_delete",
+      "value": "ลบที่เก็บถาวร"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "คุณแน่ใจว่าต้องการลบที่เก็บถาวรกระเป๋านี้หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้"
+    },
+    {
+      "name": "bag_desc",
+      "value": "มากไปน้อย"
+    },
+    {
+      "name": "bag_empty",
+      "value": "โปรดสร้างที่เก็บถาวรกระเป๋าก่อนเพื่อจัดการไอเทม"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "ตำแหน่ง"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "สถานะการสวมใส่"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "สวมใส่แล้ว"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "เก็บข้อมูลออฟไลน์หลายชุดสำหรับ UID เดียวกันได้"
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "กรองและจัดเรียง"
+    },
+    {
+      "name": "bag_food",
+      "value": "อาหาร"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "อาหารโจมตี"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "อาหารป้องกัน"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "อร่อย"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "อาหารฟื้นฟู"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "พิลึก"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "คุณภาพอาหาร"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "ธรรมดา"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "ประเภทอาหาร"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "อาหารฟังก์ชัน"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "ของตกแต่ง"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "อุปกรณ์"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "ข้อมูลออฟไลน์รองรับ UIIF และการป้อนเอง สถานะที่ไม่มีข้อมูลจะแสดงเป็นไม่ทราบ"
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID ไอเทม"
+    },
+    {
+      "name": "bag_lock",
+      "value": "ล็อก"
+    },
+    {
+      "name": "bag_locked",
+      "value": "ล็อกแล้ว"
+    },
+    {
+      "name": "bag_manual",
+      "value": "เพิ่มเอง"
+    },
+    {
+      "name": "bag_mark",
+      "value": "เครื่องหมาย"
+    },
+    {
+      "name": "bag_marked",
+      "value": "ทำเครื่องหมายแล้ว"
+    },
+    {
+      "name": "bag_material",
+      "value": "วัสดุ"
+    },
+    {
+      "name": "bag_name",
+      "value": "ชื่อ"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "ยังไม่มีไอเทม นำเข้า UIIF หรือเพิ่มเอง"
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "ไม่พบไอเทมที่ตรงกัน"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "ไม่ได้กำหนดโดยน้ำอมฤตศักดิ์สิทธิ์"
+    },
+    {
+      "name": "bag_precious",
+      "value": "ไอเทมมีค่า"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "กำหนดโดยน้ำอมฤตศักดิ์สิทธิ์"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "คุณสมบัติที่กำหนดโดยน้ำอมฤตศักดิ์สิทธิ์"
+    },
+    {
+      "name": "bag_quest",
+      "value": "เควสต์"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "ลบคำค้นหา"
+    },
+    {
+      "name": "bag_reset",
+      "value": "รีเซ็ตตัวกรองและการจัดเรียง"
+    },
+    {
+      "name": "bag_score",
+      "value": "คะแนน"
+    },
+    {
+      "name": "bag_search",
+      "value": "ค้นหาชื่อ ID ไอเทม หรือ ID ชิ้น"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "เซ็ต"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "มงกุฎแห่งปัญญา"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "ดอกไม้แห่งชีวิต"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "จอกแห่งห้วงลึก"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "ขนนกแห่งความตาย"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "นาฬิกาทรายแห่งกาลเวลา"
+    },
+    {
+      "name": "bag_sort",
+      "value": "เรียงตาม"
+    },
+    {
+      "name": "bag_sync",
+      "value": "ซิงค์คลังโครงการ"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "ตรวจสอบและซิงค์"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "ไม่จัดหมวดหมู่"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "ยังไม่ได้สวมใส่"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "ไม่ทราบค่าสถานะรองที่กำหนด"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "ไม่ทราบสถานะการสวมใส่"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "ไม่ทราบสถานะล็อก"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "ไม่ทราบสถานะทำเครื่องหมาย"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "ไม่ได้ล็อก"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "ไม่ได้ทำเครื่องหมาย"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "ไอเทมเสริมพลัง"
+    }
+  ]
+}

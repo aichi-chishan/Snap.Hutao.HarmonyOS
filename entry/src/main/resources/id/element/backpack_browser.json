@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Tambah aturan urutan"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Masukkan nama arsip inventori"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Pilih arsip item inventori"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Menaik"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Kategori otomatis"
+    },
+    {
+      "name": "bag_count",
+      "value": "Item · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Buat Arsip"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Buat Arsip Inventori"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Hapus Arsip"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Yakin ingin menghapus arsip inventori ini? Tindakan ini tidak dapat dikembalikan."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Menurun"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Silakan buat arsip inventori terlebih dahulu untuk mengelola item"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Slot Peralatan"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Status pemakaian"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Terpasang"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Satu UID dapat memiliki beberapa salinan offline."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filter dan urutkan"
+    },
+    {
+      "name": "bag_food",
+      "value": "Makanan"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Masakan Serangan"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Masakan Pertahanan"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Lezat"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Masakan Pemulihan"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Aneh"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Kualitas makanan"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normal"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Jenis makanan"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Masakan Utilitas"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Perabotan"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Alat"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Arsip offline mendukung UIIF dan entri manual. Status yang tidak ada ditampilkan sebagai tidak diketahui."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID item"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Kunci"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Terkunci"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Tambah manual"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Tandai"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Ditandai"
+    },
+    {
+      "name": "bag_material",
+      "value": "Material"
+    },
+    {
+      "name": "bag_name",
+      "value": "Nama"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Belum ada item. Impor UIIF atau tambahkan manual."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Tidak ada item yang cocok"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Bukan Definisi Sanctifying Elixir"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Item Berharga"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Definisi Sanctifying Elixir"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Atribut yang Ditentukan Sanctifying Elixir"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Misi"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Hapus kata kunci"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Atur ulang filter dan urutan"
+    },
+    {
+      "name": "bag_score",
+      "value": "Skor"
+    },
+    {
+      "name": "bag_search",
+      "value": "Cari nama, ID item, atau ID instans"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Set"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Mahkota Logos"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Bunga Kehidupan"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Piala Eonothem"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Bulu Kematian"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Pasir Eon"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Urut Berdasarkan"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Sinkronkan stok proyek"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Tinjau dan sinkronkan"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Tanpa kategori"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Tidak Terpasang"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Substat pilihan tidak diketahui"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Status pemakaian tidak diketahui"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Status kunci tidak diketahui"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Status tanda tidak diketahui"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Tidak Terkunci"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Tidak Ditandai"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Item Peningkatan"
+    }
+  ]
+}

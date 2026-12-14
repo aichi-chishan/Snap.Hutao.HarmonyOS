@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Sortierregel hinzufügen"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Bitte geben Sie den Namen des Inventararchivs ein"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Inventararchiv auswählen"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Aufsteigend"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Automatisch zuordnen"
+    },
+    {
+      "name": "bag_count",
+      "value": "Gegenstände · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Archiv erstellen"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Inventararchiv erstellen"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Archiv löschen"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Möchten Sie dieses Inventararchiv wirklich entfernen? Dieser Vorgang kann nicht rückgängig gemacht werden."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Absteigend"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Bitte erstellen Sie zuerst ein Inventararchiv, um Gegenstände zu verwalten"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Slot"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Ausrüstungsstatus"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Ausgerüstet"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Für eine UID können mehrere lokale Schnappschüsse gespeichert werden."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filtern und sortieren"
+    },
+    {
+      "name": "bag_food",
+      "value": "Nahrung"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Angriffsgerichte"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Verteidigungsgerichte"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Köstliche"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Heilgerichte"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Seltsame"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Gerichtqualität"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normale"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Gerichtart"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Funktionsgerichte"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Möbel"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Gadgets"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Lokale Archive unterstützen UIIF und manuelle Einträge. Fehlende Angaben sind als unbekannt markiert."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "Gegenstands-ID"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Sperren"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Gesperrt"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Manuell hinzufügen"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Markierung"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Markiert"
+    },
+    {
+      "name": "bag_material",
+      "value": "Materialien"
+    },
+    {
+      "name": "bag_name",
+      "value": "Name"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Noch leer. UIIF importieren oder Gegenstände manuell hinzufügen."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Keine passenden Gegenstände"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Nicht mit Heiligendem Elixier definiert"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Wertvolle Gegenstände"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Mit Heiligendem Elixier definiert"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Mit Heiligendem Elixier definierte Attribute"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Aufträge"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Suchbegriff entfernen"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Filter und Sortierung zurücksetzen"
+    },
+    {
+      "name": "bag_score",
+      "value": "Bewertung"
+    },
+    {
+      "name": "bag_search",
+      "value": "Name, Gegenstands-ID oder Instanz-ID suchen"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Set"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Haarreif der Vernunft"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Blume des Lebens"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Kelch der Leere"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Feder des Todes"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Sand der Zeit"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Sortierweise"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Projektbestand abgleichen"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Prüfen und übernehmen"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Ohne Kategorie"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Nicht ausgerüstet"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Festgelegte Attribute unbekannt"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Ausrüstungsstatus unbekannt"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Sperrstatus unbekannt"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Markierung unbekannt"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Nicht gesperrt"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Nicht markiert"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Verbesserungsgegenstände"
+    }
+  ]
+}

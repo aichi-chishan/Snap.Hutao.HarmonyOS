@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Sıralama kuralı ekle"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Lütfen envanter arşivinin adını girin"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Envanter öğesi arşivini seçin"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Artan"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Otomatik kategori"
+    },
+    {
+      "name": "bag_count",
+      "value": "Eşyalar · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Arşiv Oluştur"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Envanter Arşivi Oluştur"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Arşivi Sil"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Bu envanter arşivini kaldırmak istediğinizden emin misiniz? Bu işlem geri alınamaz."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Azalan"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Öğeleri yönetmek için lütfen önce bir envanter arşivi oluşturun"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Parça"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Kuşanma durumu"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Kuşanılmış"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Aynı UID için birden fazla çevrimdışı kopya tutabilirsiniz."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filtrele ve sırala"
+    },
+    {
+      "name": "bag_food",
+      "value": "Yemek"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Saldırı Yemekleri"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Savunma Yemekleri"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Leziz"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "İyileştirici Yemekler"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Tuhaf"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Yemek kalitesi"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normal"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Yemek türü"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Fayda Yemekleri"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Mobilya"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Aletler"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Çevrimdışı arşivler UIIF ve elle girişi destekler. Eksik durumlar bilinmiyor olarak görünür."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "Eşya kimliği"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Kilitli"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Kilitli"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Elle ekle"
+    },
+    {
+      "name": "bag_mark",
+      "value": "İşaret"
+    },
+    {
+      "name": "bag_marked",
+      "value": "İşaretli"
+    },
+    {
+      "name": "bag_material",
+      "value": "Malzemeler"
+    },
+    {
+      "name": "bag_name",
+      "value": "İsim"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Henüz eşya yok. UIIF içe aktarın veya elle ekleyin."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Eşleşen eşya yok"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Kutsal İksir tanımı olmayan"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Değerli Eşya"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Kutsal İksir tanımı"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Kutsal İksir ile tanımlanan özellikler"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Görevler"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Arama terimini kaldır"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Filtreleri ve sıralamayı sıfırla"
+    },
+    {
+      "name": "bag_score",
+      "value": "Puan"
+    },
+    {
+      "name": "bag_search",
+      "value": "Ad, eşya veya örnek kimliği ara"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Set"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Logos Tacı"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Can Çiçeği"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Boşluk Kadehi"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Ölüm Tüyü"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Zaman Kumu"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Sıralama Yöntemi"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Proje stokunu eşitle"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "İncele ve eşitle"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Kategorisiz"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Kuşanılmamış"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Tanımlı alt özellikler bilinmiyor"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Kuşanma durumu bilinmiyor"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Kilit durumu bilinmiyor"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "İşaret durumu bilinmiyor"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Kilitli Değil"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "İşaretsiz"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Yükseltme Eşyası"
+    }
+  ]
+}

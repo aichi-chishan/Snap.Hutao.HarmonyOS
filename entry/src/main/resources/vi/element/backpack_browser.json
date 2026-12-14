@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Thêm cách sắp xếp"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Vui lòng nhập tên cho kho lưu trữ túi"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Chọn kho lưu trữ vật phẩm trong túi"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Tăng dần"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Phân loại tự động"
+    },
+    {
+      "name": "bag_count",
+      "value": "Vật phẩm · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Tạo kho lưu trữ"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Tạo kho lưu trữ túi"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Xóa kho lưu trữ"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Bạn có chắc chắn muốn xóa kho lưu trữ túi này không? Hành động này không thể hoàn tác."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Giảm dần"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Vui lòng tạo kho lưu trữ túi trước để quản lý vật phẩm"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Vị trí"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Trạng thái trang bị"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Đã trang bị"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Bạn có thể lưu nhiều bản ngoại tuyến cho cùng một UID."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Lọc và sắp xếp"
+    },
+    {
+      "name": "bag_food",
+      "value": "Thực phẩm"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Món tấn công"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Món phòng ngự"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Ngon"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Món hồi phục"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Kỳ lạ"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Chất lượng món ăn"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Bình thường"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Loại món ăn"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Món chức năng"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Đồ trang trí"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Tiểu đạo cụ"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Hồ sơ ngoại tuyến hỗ trợ UIIF và nhập thủ công. Trạng thái bị thiếu được hiển thị là chưa rõ."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID vật phẩm"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Khóa"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Đã khóa"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Thêm thủ công"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Đánh dấu"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Đã đánh dấu"
+    },
+    {
+      "name": "bag_material",
+      "value": "Nguyên liệu"
+    },
+    {
+      "name": "bag_name",
+      "value": "Tên"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Chưa có vật phẩm. Nhập UIIF hoặc thêm thủ công."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Không có vật phẩm phù hợp"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Không phải định nghĩa Tinh Chất Thánh Hóa"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Đạo cụ quý giá"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Định nghĩa Tinh Chất Thánh Hóa"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Dòng thuộc tính do Tinh Chất Thánh Hóa định nghĩa"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Nhiệm vụ"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Xóa từ khóa"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Đặt lại bộ lọc và sắp xếp"
+    },
+    {
+      "name": "bag_score",
+      "value": "Điểm số"
+    },
+    {
+      "name": "bag_search",
+      "value": "Tìm theo tên, ID vật phẩm hoặc ID cá thể"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Bộ"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Nón Lý Trí"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Hoa Sự Sống"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Ly Không Gian"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Lông Vũ Tử Thần"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Cát Thời Gian"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Sắp xếp"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Đồng bộ kho"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Xem và đồng bộ"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Chưa phân loại"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Chưa trang bị"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Chưa rõ thuộc tính chỉ định"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Chưa rõ trang bị"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Chưa rõ khóa"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Chưa rõ đánh dấu"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Chưa khóa"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Chưa đánh dấu"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Đạo cụ tăng cường"
+    }
+  ]
+}

@@ -339,6 +339,70 @@ test('a full backpack needs one sort for repeated category searches, including a
     assert.equal(sorts,1);assert.equal(search.size,50000);
   }finally{Catalog.order=baseline;}
 });
+test('backpack search honors preedit and panel ownership, keeps terms on Escape, and resets replacement mode',()=>{
+  const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=['current','available','selectCategory','applyFilters','canFind','requestFind','searchKey','search','submitSearch',
+    'cancelSearchTimer','openSheet'].map(name=>{
+    const start=page.indexOf('  private '+name+'(');assert.ok(start>=0,name);
+    const block=page.slice(start),end=block.indexOf('\n');
+    return block.slice(0,block.slice(0,end).endsWith('}')?end:block.indexOf('\n  }')+4);
+  });
+  const nav=fs.readFileSync(path.join(root,'common/DesktopNavigation.ets'),'utf8');
+  const output=ts.transpileModule(nav+'\nexport class Page {\n'+methods.join('\n')+'\n}',{
+    reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
+  assert.equal(output.diagnostics.length,0);
+  const exports={},timers=new Map(),focus=[];let serial=0,calls=0,stops=0;
+  const key=(keyCode,ctrl=false)=>({type:0,keyCode,metaKey:0,getModifierKeyState:parts=>ctrl&&parts[0]==='Ctrl',stopPropagation(){stops++;}});
+  const tick=()=>{const batch=[...timers.values()];timers.clear();for(const action of batch)action();};
+  vm.runInNewContext(output.outputText,{exports,BackpackFilter,KeyType:{Down:0},require:id=>{
+    assert.equal(id,'@kit.InputKit');return {KeyCode:{KEYCODE_F:2022,KEYCODE_ESCAPE:2070}};
+  },setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);}});
+  const target=Object.assign(new exports.Page(),{attachment:1,attached:true,embedMode:false,searchTimer:-1,composing:false,busy:false,
+    showSheet:false,categoryIndex:0,categories:[-1,0,1,2],filterChoices:[],sortRules:[],searchNames:[],keyword:'',
+    findFocus:new exports.SearchFocus(),getUIContext:()=>({getFocusController:()=>({requestFocus:id=>focus.push(id)})}),
+    vm:{currentId:1,items:[],projects:[{id:3}],filter:new BackpackFilter(),applyFilter(){calls++;}},
+    source:{notifyDataReload(){}},listScroll:{scrollToIndex(){}}});
+  assert.equal(target.searchKey(key(2022,true)),true);tick();assert.deepEqual(focus,['backpack-search']);
+  target.search('ti',{value:'ti'});target.submitSearch('ti');assert.equal(calls,0);assert.equal(timers.size,0);
+  assert.equal(target.searchKey(key(2070)),false);
+  target.search('天空',{value:''});target.submitSearch('天空');assert.deepEqual(Array.from(target.searchNames),['天空']);
+  assert.equal(calls,1);assert.equal(timers.size,0);
+  target.search('test');target.search('new');assert.equal(timers.size,1);assert.equal(target.searchKey(key(2070)),true);
+  assert.equal(target.keyword,'');assert.equal(timers.size,0);assert.equal(calls,2);
+  assert.deepEqual(Array.from(target.searchNames),['天空']);
+  target.selectCategory(1);target.sortRules=['test'];target.selectCategory(1);
+  assert.deepEqual(target.sortRules,['test']);target.selectCategory(-1);assert.equal(target.categoryIndex,1);
+  target.requestFind();target.replaceMaterials=true;target.projectIndex=2;target.openSheet('sync');tick();
+  assert.equal(target.projectIndex,0);assert.equal(target.replaceMaterials,false);assert.equal(focus.length,1);
+  assert.equal(target.searchKey(key(2022,true)),false);target.showSheet=false;
+  target.searchNames=['one','two','three','four','five'];assert.equal(target.searchKey(key(2022,true)),false);
+  assert.equal(stops,2);
+  assert.match(page,/\.onKeyPreIme\(\(event: KeyEvent\): boolean => this\.searchKey\(event\)\)/);
+  assert.match(page,/ForEach\(this\.categories/);assert.match(page,/this\.vm\.categoryCounts\[category \+ 1\]/);
+});
+
+test('category, status, equipment and food labels follow enum codes and preserve the source labels',()=>{
+  const source=fs.readFileSync(path.join(root,'components/BackpackLabels.ets'),'utf8');
+  const result=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
+  assert.equal(result.diagnostics.length,0);
+  const exports={};
+  vm.runInNewContext(result.outputText,{exports,$r:name=>name,require:name=>name.endsWith('/WikiDisplay')?
+    {WikiLabel:{display:label=>'wiki:'+label}}:load('model/BackpackData')});
+  const labels=exports.BackpackLabels;
+  assert.equal(labels.category(-1),'app.string.ach_all_categories');
+  assert.equal(labels.category(Category.Furniture),'app.string.bag_furniture');
+  assert.equal(labels.category(Category.Unknown),'app.string.bag_uncategorized');
+  for(const [kind,code,key]of [[FilterKind.EquipType,1,'slot_flower'],[FilterKind.EquipType,5,'slot_circlet'],
+    [FilterKind.FoodType,3,'food_utility'],[FilterKind.FoodQuality,0,'food_low'],[FilterKind.Lock,0,'unlocked'],
+    [FilterKind.Lock,2,'unknown_lock'],[FilterKind.Mark,1,'marked'],[FilterKind.Equipped,0,'unequipped'],
+    [FilterKind.Purchased,2,'unknown_defined'],[FilterKind.Purchased,1,'purchased']]){
+    const choice=new BackpackFilterChoice(kind,code,'legacy');
+    assert.equal(labels.choice(choice),'app.string.bag_'+key);assert.equal(choice.label,'legacy');assert.equal(choice.code,code);
+  }
+  assert.equal(labels.choice(new BackpackFilterChoice(FilterKind.Set,999,'My set')),'My set');
+  assert.equal(labels.choice(new BackpackFilterChoice(FilterKind.WeaponType,1,'Test')),'wiki:Test');
+});
+
 test('all bundled relic references have a rarity-specific sort order, including valid zeroes',()=>{
   const {reliquaries,relicOrder}=JSON.parse(fs.readFileSync(path.join(rawRoot,'backpack/filters.json'),'utf8'));
   const reference=JSON.parse(fs.readFileSync(path.join(rawRoot,'backpack/reference.json'),'utf8'));

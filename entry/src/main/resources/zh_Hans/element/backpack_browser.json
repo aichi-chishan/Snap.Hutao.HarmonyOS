@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "添加排序条件"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "请输入背包存档的名称"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "选择背包物品存档"
+    },
+    {
+      "name": "bag_asc",
+      "value": "升序"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "恢复自动分类"
+    },
+    {
+      "name": "bag_count",
+      "value": "物品 · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "创建存档"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "创建背包存档"
+    },
+    {
+      "name": "bag_delete",
+      "value": "删除存档"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "确定要移除此背包存档吗？此操作不可逆。"
+    },
+    {
+      "name": "bag_desc",
+      "value": "降序"
+    },
+    {
+      "name": "bag_empty",
+      "value": "请先创建背包存档以管理物品"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "部位"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "装备状态"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "已装备"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "档案以 UID 区分，可为同一 UID 创建多个离线快照。"
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "筛选与排序"
+    },
+    {
+      "name": "bag_food",
+      "value": "食物"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "攻击类料理"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "防御类料理"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "美味的"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "回复类料理"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "奇怪的"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "料理品质"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "普通的"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "料理类型"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "功能类料理"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "摆设"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "小道具"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "离线档案支持 UIIF 和手动记录，文件未提供的状态显示为未知。"
+    },
+    {
+      "name": "bag_item_id",
+      "value": "物品 ID"
+    },
+    {
+      "name": "bag_lock",
+      "value": "锁定"
+    },
+    {
+      "name": "bag_locked",
+      "value": "已锁定"
+    },
+    {
+      "name": "bag_manual",
+      "value": "手动添加"
+    },
+    {
+      "name": "bag_mark",
+      "value": "标记"
+    },
+    {
+      "name": "bag_marked",
+      "value": "已标记"
+    },
+    {
+      "name": "bag_material",
+      "value": "材料"
+    },
+    {
+      "name": "bag_name",
+      "value": "名称"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "此档案暂无物品，可导入 UIIF 或手动添加"
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "没有匹配的物品"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "非祝圣之霜定义"
+    },
+    {
+      "name": "bag_precious",
+      "value": "贵重道具"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "祝圣之霜定义"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "祝圣之霜定义的词条"
+    },
+    {
+      "name": "bag_quest",
+      "value": "任务"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "移除此搜索词"
+    },
+    {
+      "name": "bag_reset",
+      "value": "重置筛选与排序"
+    },
+    {
+      "name": "bag_score",
+      "value": "评分"
+    },
+    {
+      "name": "bag_search",
+      "value": "搜索名称、物品 ID 或实例 ID"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "套装"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "理之冠"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "生之花"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "空之杯"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "死之羽"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "时之沙"
+    },
+    {
+      "name": "bag_sort",
+      "value": "排序方式"
+    },
+    {
+      "name": "bag_sync",
+      "value": "同步养成库存"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "预览并同步"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "未分类"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "未装备"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "定向词条未知"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "装备状态未知"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "锁定状态未知"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "标记状态未知"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "未锁定"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "未标记"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "养成道具"
+    }
+  ]
+}

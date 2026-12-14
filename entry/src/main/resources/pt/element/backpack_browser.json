@@ -1,0 +1,272 @@
+{
+  "string": [
+    {
+      "name": "bag_add_sort",
+      "value": "Adicionar critério"
+    },
+    {
+      "name": "bag_archive_name",
+      "value": "Digite o nome do arquivo de inventário"
+    },
+    {
+      "name": "bag_archive_select",
+      "value": "Selecionar arquivo de inventário"
+    },
+    {
+      "name": "bag_asc",
+      "value": "Crescente"
+    },
+    {
+      "name": "bag_auto_category",
+      "value": "Categoria automática"
+    },
+    {
+      "name": "bag_count",
+      "value": "Itens · %1$d / %2$d"
+    },
+    {
+      "name": "bag_create",
+      "value": "Criar arquivo"
+    },
+    {
+      "name": "bag_create_title",
+      "value": "Criar arquivo de inventário"
+    },
+    {
+      "name": "bag_delete",
+      "value": "Excluir arquivo"
+    },
+    {
+      "name": "bag_delete_warning",
+      "value": "Tem certeza de que deseja remover este arquivo de inventário? Esta ação é irreversível."
+    },
+    {
+      "name": "bag_desc",
+      "value": "Decrescente"
+    },
+    {
+      "name": "bag_empty",
+      "value": "Crie um arquivo de inventário primeiro para gerenciar itens"
+    },
+    {
+      "name": "bag_equip_type",
+      "value": "Peça"
+    },
+    {
+      "name": "bag_equipment_state",
+      "value": "Estado de equipamento"
+    },
+    {
+      "name": "bag_equipped",
+      "value": "Equipado"
+    },
+    {
+      "name": "bag_file_id",
+      "value": "Você pode manter várias cópias locais para o mesmo UID."
+    },
+    {
+      "name": "bag_filter_sort",
+      "value": "Filtrar e ordenar"
+    },
+    {
+      "name": "bag_food",
+      "value": "Comida"
+    },
+    {
+      "name": "bag_food_attack",
+      "value": "Culinária de Ataque"
+    },
+    {
+      "name": "bag_food_defense",
+      "value": "Culinária de Defesa"
+    },
+    {
+      "name": "bag_food_great",
+      "value": "Delicioso"
+    },
+    {
+      "name": "bag_food_heal",
+      "value": "Culinária de Cura"
+    },
+    {
+      "name": "bag_food_low",
+      "value": "Estranho"
+    },
+    {
+      "name": "bag_food_quality",
+      "value": "Qualidade da comida"
+    },
+    {
+      "name": "bag_food_standard",
+      "value": "Normal"
+    },
+    {
+      "name": "bag_food_type",
+      "value": "Tipo de comida"
+    },
+    {
+      "name": "bag_food_utility",
+      "value": "Culinária Funcional"
+    },
+    {
+      "name": "bag_furniture",
+      "value": "Decorações"
+    },
+    {
+      "name": "bag_gadget",
+      "value": "Utensílios"
+    },
+    {
+      "name": "bag_header_hint",
+      "value": "Arquivos locais aceitam UIIF e entradas manuais. Estados ausentes aparecem como desconhecidos."
+    },
+    {
+      "name": "bag_item_id",
+      "value": "ID do item"
+    },
+    {
+      "name": "bag_lock",
+      "value": "Bloqueado"
+    },
+    {
+      "name": "bag_locked",
+      "value": "Trancado"
+    },
+    {
+      "name": "bag_manual",
+      "value": "Adicionar à mão"
+    },
+    {
+      "name": "bag_mark",
+      "value": "Marcado"
+    },
+    {
+      "name": "bag_marked",
+      "value": "Marcado"
+    },
+    {
+      "name": "bag_material",
+      "value": "Materiais"
+    },
+    {
+      "name": "bag_name",
+      "value": "Nome"
+    },
+    {
+      "name": "bag_no_items",
+      "value": "Sem itens. Importe UIIF ou adicione itens à mão."
+    },
+    {
+      "name": "bag_no_matches",
+      "value": "Nenhum item correspondente"
+    },
+    {
+      "name": "bag_not_purchased",
+      "value": "Não definido por Essência Santificadora"
+    },
+    {
+      "name": "bag_precious",
+      "value": "Itens Valiosos"
+    },
+    {
+      "name": "bag_purchased",
+      "value": "Definição de Essência Santificadora"
+    },
+    {
+      "name": "bag_purchased_title",
+      "value": "Atributos definidos por Essência Santificadora"
+    },
+    {
+      "name": "bag_quest",
+      "value": "Missões"
+    },
+    {
+      "name": "bag_remove_search",
+      "value": "Remover termo"
+    },
+    {
+      "name": "bag_reset",
+      "value": "Redefinir filtros e ordem"
+    },
+    {
+      "name": "bag_score",
+      "value": "Avaliação"
+    },
+    {
+      "name": "bag_search",
+      "value": "Pesquisar nome, ID do item ou da instância"
+    },
+    {
+      "name": "bag_set_name",
+      "value": "Conjunto"
+    },
+    {
+      "name": "bag_slot_circlet",
+      "value": "Coroa da Razão"
+    },
+    {
+      "name": "bag_slot_flower",
+      "value": "Flor da Vida"
+    },
+    {
+      "name": "bag_slot_goblet",
+      "value": "Cálice de Eonothem"
+    },
+    {
+      "name": "bag_slot_plume",
+      "value": "Pluma da Morte"
+    },
+    {
+      "name": "bag_slot_sands",
+      "value": "Areia do Tempo"
+    },
+    {
+      "name": "bag_sort",
+      "value": "Modo de ordenação"
+    },
+    {
+      "name": "bag_sync",
+      "value": "Sincronizar estoque"
+    },
+    {
+      "name": "bag_sync_preview",
+      "value": "Revisar e sincronizar"
+    },
+    {
+      "name": "bag_uncategorized",
+      "value": "Sem categoria"
+    },
+    {
+      "name": "bag_unequipped",
+      "value": "Não equipado"
+    },
+    {
+      "name": "bag_unknown_defined",
+      "value": "Atributos definidos desconhecidos"
+    },
+    {
+      "name": "bag_unknown_equipped",
+      "value": "Equipamento desconhecido"
+    },
+    {
+      "name": "bag_unknown_lock",
+      "value": "Bloqueio desconhecido"
+    },
+    {
+      "name": "bag_unknown_mark",
+      "value": "Marcação desconhecida"
+    },
+    {
+      "name": "bag_unlocked",
+      "value": "Destrancado"
+    },
+    {
+      "name": "bag_unmarked",
+      "value": "Não marcado"
+    },
+    {
+      "name": "bag_upgrade",
+      "value": "Itens de Aprimoramento"
+    }
+  ]
+}
