@@ -306,9 +306,22 @@ export class DailyNote {
 
   /** 从 dailyNote API data 解析 */
   static fromJson(data: Object): DailyNote {
+    return DailyNote.decode(data, JSON.stringify(data));
+  }
+
+  /** 缓存保留原始字节对应的字符串，不再将已解析的数据重新序列化。 */
+  static fromStoredJson(raw: string): DailyNote {
+    const data: Object = JSON.parse(raw) as Object;
+    if (data === null || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).length === 0) {
+      throw new Error('便笺缓存缺少快照');
+    }
+    return DailyNote.decode(data, raw);
+  }
+
+  private static decode(data: Object, raw: string): DailyNote {
     const obj = data as Record<string, Object>;
     const note: DailyNote = new DailyNote();
-    note.rawJson = JSON.stringify(data);
+    note.rawJson = raw;
     note.currentResin = number(obj['current_resin'], 0);
     note.maxResin = number(obj['max_resin'], 160);
     // 注意：resin_recovery_time 是「距树脂回满的秒数」（对齐 Windows DailyNote.ResinRecoveryTime:int），

@@ -113,6 +113,8 @@ oh-package*.json5                 工程依赖与锁定文件
 
 **持久化。** [RelationalStoreHelper](../entry/src/main/ets/data/db/RelationalStoreHelper.ets) 管 `snap_hutao.db` 及有序迁移，Repo 管业务表；`BackgroundTaskRepo` 单独管理 `hutao_background/snap_hutao_background.db`，保存任务状态、epoch 与操作租约。`PreferencesStore` 使用 `snap_hutao_prefs`，承载设置及部分按 UID 的 JSON 缓存。账号 Cookie 经 `TokenVault` 放入系统 Asset Store。AI 设置/会话在 `filesDir/ai-workspace`，用户导入视频在 `filesDir/background-video`；这些与可清理的 `cacheDir` 图标/媒体缓存分开。签到、活动、公告当前显示由服务/VM 读取，主库仍保留相关历史表结构。
 
+**便笺快照。** `DailyNoteRepo.listTracked` 通过本地账号和角色 UID 查找各自最新的快照，同一时间取行号较大者。查询列索引只定位一次，优先直接解析 `raw_json`，无有效原始快照时再读旧版的独立字段。未缓存角色仍保留在列表中。读取路径和 [SQLite 回归](../tests/backup-sqlite.cjs) 都不需要读取账号登录字段。
+
 **便笺展示时钟。** `DailyNote.nextDisplayChange` 以抓取时间为锚点，计算树脂、洞天宝钱、派遣、参变仪与过期提示下一次需要变化的时刻。首页只调度当前可见角色，便笺页只扫描瀑布流可见范围。两者与活动和公告复用 `AnnouncementClock`，页面被遮挡、退到后台或销毁时取消。估算只更新展示，不能修改服务器返回的完成状态、红点、快照或提醒计划。
 
 **后台与桌面卡片。** `BackgroundTaskService` 为便笺和签到各维护一种系统调度任务，运行时枚举相应追踪记录/已存国服角色；前台定时器复用服务与按账号/UID 的操作租约。关闭开关、移除账号、还原或切换会话会使旧 guard 失效。`FormSnapshot` 只保存展示字段和所属账号/UID/epoch；`DailyNoteService` 验证后向 `widgets/pages/DailyNoteCard` 推送，卡片本身不持有登录凭据。详细策略见 [后台任务](NATIVE_BACKGROUND_TASKS_2026-10-05.md)。

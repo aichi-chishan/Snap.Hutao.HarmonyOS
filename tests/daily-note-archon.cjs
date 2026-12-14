@@ -173,3 +173,29 @@ test('missing optional metadata and unfetched notes keep their truthful display 
   state.note = undefined; await view.load(''); entry = view.buildCardEntries()[0];
   assert.equal(entry.note, undefined); assert.equal(entry.archonProgress, -1);
 });
+
+test('stored snapshots preserve the capture payload while malformed and empty data use the original columns',()=>{
+  const {record}=harness();
+  const raw=' { "current_resin": 178, "max_resin": 200, "extension": 18446744073709551615 } ';
+  const legacy={current_resin:64,max_resin:160,refresh_time:1797000000123,resin_notify_threshold:70,
+    home_coin_notify_threshold:1700,notify_flags:17,finished_task_num:1,total_task_num:4,current_expedition_num:2,
+    expeditions_json:JSON.stringify([null,{status:'Finished'}]),
+    transformer_json:JSON.stringify({obtained:true,minute:2}),
+    archon_json:JSON.stringify([{id:1705,status:'Ongoing'}])};
+  for(const value of [raw,'','{broken','null','[]','{}','true','123']){
+    const rec=record({...legacy,raw_json:value});
+    assert.equal(rec.note.refreshTime,legacy.refresh_time);
+    assert.equal(rec.resinNotifyThreshold,70);assert.equal(rec.homeCoinNotifyThreshold,1700);
+    assert.equal(rec.notifyFlags,17);
+    if(value===raw){
+      assert.equal(rec.note.currentResin,178);assert.equal(rec.note.rawJson,raw,'avoid a second serialization or integer rounding');
+      assert.equal(rec.note.hasArchonQuestProgress,false);assert.equal(rec.note.expeditions.length,0);
+    }else{
+      assert.equal(rec.note.currentResin,64);assert.equal(rec.note.rawJson,'');
+      assert.equal(rec.note.dailyTask.finishedTaskNum,1);
+      assert.equal(rec.note.transformer.secondsAtRefresh(),120);
+      assert.equal(rec.note.finishedExpeditionCount(),1);assert.equal(rec.note.allExpeditionsFinished(),false);
+      assert.equal(rec.note.archonQuests[0].id,1705);
+    }
+  }
+});

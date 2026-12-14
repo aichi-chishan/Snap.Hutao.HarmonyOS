@@ -11,7 +11,10 @@ const TAG: string = 'DailyNoteRepo';
 
 /** DB 行包装：便笺数据 + 阈值 + 开关位 */
 export class DailyNoteRecord {
-  note: DailyNote = new DailyNote();
+  note: DailyNote;
+
+  constructor(note: DailyNote = new DailyNote()) { this.note = note; }
+
   resinNotifyThreshold: number = 120;
   homeCoinNotifyThreshold: number = 1800;
   /** 位：0=树脂 1=派遣 2=每日 3=参变仪 4=洞天宝钱 */
@@ -25,6 +28,23 @@ export class DailyNoteTrackedEntry {
   region: string = '';
   level: number = 0;
   record: DailyNoteRecord | undefined = undefined;
+}
+
+/** 仅在当前结果集内复用，旧版独立列留到需要回退时再读取。 */
+class NoteColumns {
+  readonly raw: number;
+  readonly time: number;
+  readonly resin: number;
+  readonly coin: number;
+  readonly flags: number;
+
+  constructor(rs: relationalStore.ResultSet) {
+    this.raw = rs.getColumnIndex('raw_json');
+    this.time = rs.getColumnIndex('refresh_time');
+    this.resin = rs.getColumnIndex('resin_notify_threshold');
+    this.coin = rs.getColumnIndex('home_coin_notify_threshold');
+    this.flags = rs.getColumnIndex('notify_flags');
+  }
 }
 
 export class DailyNoteRepo {
@@ -101,8 +121,9 @@ export class DailyNoteRepo {
       "COALESCE(r.nickname,'') AS role_name, COALESCE(r.level,0) AS role_level, " +
       'CASE WHEN d.id IS NULL THEN 0 ELSE 1 END AS has_note, d.* ' +
       'FROM user_accounts u JOIN user_game_roles r ON u.id=r.user_id ' +
-      'LEFT JOIN daily_notes d ON d.user_id=r.user_id AND d.uid=r.game_uid ' +
-      'WHERE u.is_oversea=0 ORDER BY u.created_at DESC, u.id DESC, r.is_default DESC, r.id, d.refresh_time DESC, d.id DESC';
+      'LEFT JOIN daily_notes d ON d.id=(SELECT n.id FROM daily_notes n ' +
+      'WHERE n.user_id=r.user_id AND n.uid=r.game_uid ORDER BY n.refresh_time DESC, n.id DESC LIMIT 1) ' +
+      'WHERE u.is_oversea=0 ORDER BY u.created_at DESC, u.id DESC, r.is_default DESC, r.id';
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(sql);
     const entries: DailyNoteTrackedEntry[] = [];
     const seen: Set<string> = new Set<string>();
@@ -113,6 +134,7 @@ export class DailyNoteRepo {
       const nameColumn: number = rs.getColumnIndex('role_name');
       const levelColumn: number = rs.getColumnIndex('role_level');
       const noteColumn: number = rs.getColumnIndex('has_note');
+      const columns: NoteColumns = new NoteColumns(rs);
       while (rs.goToNextRow()) {
         const userId: number = rs.getLong(userColumn);
         const uid: string = rs.getString(uidColumn);
@@ -126,7 +148,7 @@ export class DailyNoteRepo {
         entry.region = region;
         entry.nickname = rs.getString(nameColumn);
         entry.level = rs.getLong(levelColumn);
-        if (rs.getLong(noteColumn) === 1) { entry.record = DailyNoteRepo.rowToRecord(rs); }
+        if (rs.getLong(noteColumn) === 1) { entry.record = DailyNoteRepo.rowToRecord(rs, columns); }
         entries.push(entry);
       }
     } finally { rs.close(); }
@@ -150,24 +172,25 @@ export class DailyNoteRepo {
     return rec;
   }
 
-  static async getByUid(uid: string): Promise<DailyNoteRecord | undefined> {
-    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('daily_notes');
-    pred.equalTo('uid', uid);
-    pred.limitAs(1);
-    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
-    let rec: DailyNoteRecord | undefined = undefined;
-    try {
-      if (rs.goToFirstRow()) {
-        rec = DailyNoteRepo.rowToRecord(rs);
+  private static rowToRecord(rs: relationalStore.ResultSet, columns: NoteColumns = new NoteColumns(rs)): DailyNoteRecord {
+    const raw: string = rs.getString(columns.raw);
+    let note: DailyNote | undefined = undefined;
+    if (raw.length > 0) {
+      try {
+        note = DailyNote.fromStoredJson(raw);
+      } catch (_) {
+        Logger.warn(TAG, 'daily note payload invalid, falling back to legacy columns');
       }
-    } finally {
-      rs.close();
     }
+    const rec: DailyNoteRecord = new DailyNoteRecord(note ?? DailyNoteRepo.readLegacyNote(rs));
+    rec.note.refreshTime = rs.getLong(columns.time);
+    rec.resinNotifyThreshold = rs.getLong(columns.resin);
+    rec.homeCoinNotifyThreshold = rs.getLong(columns.coin);
+    rec.notifyFlags = rs.getLong(columns.flags);
     return rec;
   }
 
-  private static rowToRecord(rs: relationalStore.ResultSet): DailyNoteRecord {
-    const rec: DailyNoteRecord = new DailyNoteRecord();
+  private static readLegacyNote(rs: relationalStore.ResultSet): DailyNote {
     const note: DailyNote = new DailyNote();
     note.currentResin = rs.getLong(rs.getColumnIndex('current_resin'));
     note.maxResin = rs.getLong(rs.getColumnIndex('max_resin'));
@@ -189,15 +212,16 @@ export class DailyNoteRepo {
     note.homeCoinRecoveryTime = rs.getString(rs.getColumnIndex('home_coin_recovery_time'));
     note.currentExpeditionNum = rs.getLong(rs.getColumnIndex('current_expedition_num'));
     note.maxExpeditionNum = rs.getLong(rs.getColumnIndex('max_expedition_num'));
-    note.refreshTime = rs.getLong(rs.getColumnIndex('refresh_time'));
     // JSON 反序列化
     const expJson: string = rs.getString(rs.getColumnIndex('expeditions_json'));
     if (expJson.length > 0) {
       try {
         const arr = JSON.parse(expJson) as Array<Object>;
+        if (!Array.isArray(arr)) { throw new Error('派遣记录格式错误'); }
         for (let i = 0; i < arr.length; i++) {
           const e = arr[i] as Record<string, Object>;
           const exp: Expedition = new Expedition();
+          if (!e || typeof e !== 'object') { note.expeditions.push(exp); continue; }
           exp.avatarSideIcon = String(e['avatarSideIcon'] ?? '');
           exp.status = String(e['status'] ?? '');
           exp.remainedTime = String(e['remainedTime'] ?? '');
@@ -224,23 +248,7 @@ export class DailyNoteRepo {
     note.archonQuests = DailyNote.archonListFromJson(rs.getString(rs.getColumnIndex('archon_json')));
     // 旧列中的空数组也可能来自缺失字段；完成状态需由原始接口中的显式空列表确认。
     note.hasArchonQuestProgress = note.archonQuests.length > 0;
-    const raw: string = rs.getString(rs.getColumnIndex('raw_json'));
-    if (raw.length > 0) {
-      try {
-        const complete: DailyNote = DailyNote.fromJson(JSON.parse(raw));
-        complete.refreshTime = note.refreshTime;
-        rec.note = complete;
-      } catch (e) {
-        Logger.warn(TAG, 'daily note payload invalid, falling back to legacy columns');
-        rec.note = note;
-      }
-    } else {
-      rec.note = note;
-    }
-    rec.resinNotifyThreshold = rs.getLong(rs.getColumnIndex('resin_notify_threshold'));
-    rec.homeCoinNotifyThreshold = rs.getLong(rs.getColumnIndex('home_coin_notify_threshold'));
-    rec.notifyFlags = rs.getLong(rs.getColumnIndex('notify_flags'));
-    return rec;
+    return note;
   }
 
   static async updateThresholds(userId: number, uid: string,

@@ -172,9 +172,20 @@ test('tracked-note projection reads 100 roles in one query, preserving distinct 
     note.run(1,uid,99,'{"current_resin":13,"max_resin":200}');
     const repo=h.load('data/repo/DailyNoteRepo').DailyNoteRepo;
     const base=h.state.resultSets;
-    const query=h.store.querySql;h.store.querySql=(sql,args)=>{
+    let returned=0,indices=0,rawReads=0,legacyReads=0;
+    const query=h.store.querySql;h.store.querySql=async(sql,args)=>{
       assert.doesNotMatch(sql,/cookie|token|u\.\*|\bu\.(?:mid|aid|avatar)\b/i);
-      return query(sql,args);
+      const rs=await query(sql,args);
+      const next=rs.goToNextRow,index=rs.getColumnIndex,str=rs.getString;
+      rs.goToNextRow=()=>{if(!next())return false;returned++;return true;};
+      rs.getColumnIndex=name=>{indices++;return index(name);};
+      rs.getString=i=>{
+        const name=rs.columnNames[i];
+        if(name==='raw_json')rawReads++;
+        if(['archon_json','transformer_json','expeditions_json'].includes(name))legacyReads++;
+        return str(i);
+      };
+      return rs;
     };
     const rows=await repo.listTracked((id,key,region)=>id!==3&&key&&(region==='cn_gf01'||region==='cn_qd01'));
     assert.equal(h.state.resultSets,base+1);assert.equal(rows.length,100);
@@ -183,6 +194,10 @@ test('tracked-note projection reads 100 roles in one query, preserving distinct 
     assert.equal(rows.find(row=>row.userId===4).record,undefined);
     assert.equal(rows.find(row=>row.userId===1).record.note.currentResin,12);
     assert.equal(rows.find(row=>row.userId===2).record.note.currentResin,2);
+    assert.equal(returned,101,'the query returns one row per role before tracking preferences');
+    assert.equal(indices,11,'resolve projection indices once for the whole result set');
+    assert.equal(rawReads,98,'skip untracked, missing and obsolete snapshots');
+    assert.equal(legacyReads,0,'a complete snapshot skips all three legacy JSON columns');
     await assert.rejects(repo.listTracked(()=>{throw Error('preference unavailable');}),/unavailable/);
     assert.equal(h.state.resultSets,h.state.closedSets);
   }finally{h.close();}
