@@ -45,6 +45,30 @@
       "value": "対象外の装備と調度品"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "元の数量を保持"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "バッグに記載の育成素材のみ、数量 0 の記録も含めて更新します。"
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "バッグのデータを選択し、プロジェクトの在庫変更を確認します。"
+    },
+    {
+      "name": "stock_removed",
+      "value": "削除する在庫記録"
+    },
+    {
+      "name": "stock_replace",
+      "value": "在庫を置換"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "バッグに 1 個以上ある育成素材だけを残し、それ以外の在庫記録は削除します。"
+    },
+    {
       "name": "stock_title",
       "value": "計画の所持数"
     },

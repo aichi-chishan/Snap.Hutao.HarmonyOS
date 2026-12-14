@@ -45,6 +45,30 @@
       "value": "Equipos y decoraciones omitidos"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Se conservan"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Solo se actualizarán los materiales de mejora indicados, incluso los de cantidad 0."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Elige un archivo de mochila para revisar los cambios en el inventario del proyecto."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Registros que se eliminarán"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Reemplazar inventario"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Solo se conservarán materiales de mejora de la mochila con cantidad positiva. Se eliminarán los demás registros."
+    },
+    {
       "name": "stock_title",
       "value": "Inventario del plan"
     },

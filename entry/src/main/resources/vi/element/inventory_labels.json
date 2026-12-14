@@ -45,6 +45,30 @@
       "value": "Trang bị và đồ trang trí bị bỏ qua"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Giữ nguyên"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Chỉ cập nhật nguyên liệu nâng cấp được liệt kê trong túi, kể cả số lượng 0."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Chọn hồ sơ túi để xem thay đổi trong kho dự án."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Bản ghi sẽ xóa"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Thay kho"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Chỉ giữ nguyên liệu nâng cấp có số lượng lớn hơn 0 trong túi. Các bản ghi kho khác sẽ bị xóa."
+    },
+    {
       "name": "stock_title",
       "value": "Kho kế hoạch"
     },

@@ -45,6 +45,30 @@
       "value": "Ausrüstung und Möbel übersprungen"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Unverändert beibehalten"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Nur aufgeführte Aufwertungsmaterialien aktualisieren, auch bei Menge 0."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Rucksackarchiv wählen, um die Änderungen am Projektbestand zu prüfen."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Zu entfernende Bestände"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Bestand ersetzen"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Nur im Rucksack vorhandene Aufwertungsmaterialien mit positiver Menge bleiben erhalten. Alle anderen Bestände werden entfernt."
+    },
+    {
       "name": "stock_title",
       "value": "Planbestand"
     },

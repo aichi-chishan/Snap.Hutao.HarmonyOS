@@ -3,6 +3,7 @@ import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackItem, BackpackImport } from '../../model/BackpackData';
 import { UIIFCodec as UIIFService } from '../../model/UIIFCodec';
 import { InventoryMaterialReference } from '../../model/InventoryMaterialReference';
+import { InventoryRepo, InventorySnapshot } from './InventoryRepo';
 import { CultivateProject } from './CultivationRepo';
 
 /** Imports validate full snapshots. Edits keep other instances untouched in a synchronous transaction. */
@@ -102,7 +103,7 @@ export class BackpackRepo {
     store.beginTransaction();
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
-      if (store.deleteSync(BackpackRepo.itemPredicate(id)) < 0) { throw new Error('删除物品失败'); }
+      BackpackRepo.clearItems(store, id);
       if (store.deleteSync(BackpackRepo.archivePredicate(id)) !== 1) { throw new Error('删除背包档案失败'); }
       if (archive.isSelected) {
         const remaining: BackpackArchive[] = BackpackRepo.readArchives(store.querySync(
@@ -117,17 +118,24 @@ export class BackpackRepo {
   private static readItems(rs: relationalStore.ResultSet): BackpackItem[] {
     const items: BackpackItem[] = [];
     try {
-      while (rs.goToNextRow()) {
-        const item: BackpackItem = UIIFService.parseItem(rs.getString(rs.getColumnIndex('raw_json')), items.length);
-        item.archiveId = rs.getLong(rs.getColumnIndex('archive_id'));
-        item.instanceId = rs.getString(rs.getColumnIndex('instance_id'));
-        item.category = rs.getLong(rs.getColumnIndex('category'));
-        if (item.itemId !== rs.getLong(rs.getColumnIndex('item_id')) ||
-          item.kind !== rs.getString(rs.getColumnIndex('kind')) || !UIIFService.validCategory(item.kind, item.category)) {
+      if (!rs.goToNextRow()) { return items; }
+      const raw: number = rs.getColumnIndex('raw_json');
+      const archive: number = rs.getColumnIndex('archive_id');
+      const instance: number = rs.getColumnIndex('instance_id');
+      const category: number = rs.getColumnIndex('category');
+      const itemId: number = rs.getColumnIndex('item_id');
+      const kind: number = rs.getColumnIndex('kind');
+      do {
+        const item: BackpackItem = UIIFService.parseItem(rs.getString(raw), items.length);
+        item.archiveId = rs.getLong(archive);
+        item.instanceId = rs.getString(instance);
+        item.category = rs.getLong(category);
+        if (item.itemId !== rs.getLong(itemId) || item.kind !== rs.getString(kind) ||
+          !UIIFService.validCategory(item.kind, item.category)) {
           throw new Error('背包记录与原始数据不一致');
         }
         items.push(item);
-      }
+      } while (rs.goToNextRow());
     } finally { rs.close(); }
     return items;
   }
@@ -145,20 +153,30 @@ export class BackpackRepo {
     return snapshot;
   }
 
+  private static clearItems(store: relationalStore.RdbStore, id: number): void {
+    if (store.deleteSync(BackpackRepo.itemPredicate(id)) < 0) { throw new Error('删除物品失败'); }
+    const remaining: relationalStore.ResultSet = store.querySqlSync(
+      'SELECT 1 FROM backpack_items WHERE archive_id=? LIMIT 1', [id]);
+    try { if (remaining.goToFirstRow()) { throw new Error('背包物品未完整删除，操作已回滚'); } }
+    finally { remaining.close(); }
+  }
+
   private static writeSnapshot(archive: BackpackArchive, documentJson: string, items: BackpackItem[], source: string): void {
     const id: number = archive.id;
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    const rows: relationalStore.ValuesBucket[] = items.map((item: BackpackItem): relationalStore.ValuesBucket => {
-      const row: relationalStore.ValuesBucket = {
-        'archive_id': id, 'instance_id': item.instanceId, 'item_id': item.itemId,
-        'kind': item.kind, 'category': item.category, 'raw_json': item.rawJson,
-      };
-      return row;
-    });
-    store.deleteSync(BackpackRepo.itemPredicate(id));
-    for (let i: number = 0; i < rows.length; i += 500) {
-      const chunk: relationalStore.ValuesBucket[] = rows.slice(i, i + 500);
-      if (store.batchInsertSync('backpack_items', chunk) !== chunk.length) { throw new Error('背包写入不完整'); }
+    BackpackRepo.clearItems(store, id);
+    for (let i: number = 0; i < items.length; i += 500) {
+      const batch: relationalStore.ValuesBucket[] = [];
+      const end: number = Math.min(items.length, i + 500);
+      for (let j: number = i; j < end; j++) {
+        const item: BackpackItem = items[j];
+        const row: relationalStore.ValuesBucket = {
+          'archive_id': id, 'instance_id': item.instanceId, 'item_id': item.itemId,
+          'kind': item.kind, 'category': item.category, 'raw_json': item.rawJson,
+        };
+        batch.push(row);
+      }
+      if (store.batchInsertSync('backpack_items', batch) !== batch.length) { throw new Error('背包写入不完整'); }
     }
     BackpackRepo.advance(archive, source, documentJson);
   }
@@ -174,6 +192,7 @@ export class BackpackRepo {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
+      BackpackRepo.archiveSync(id, archive);
       BackpackRepo.writeSnapshot(archive, prepared.documentJson, prepared.items, prepared.source);
       store.commit();
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
@@ -298,9 +317,28 @@ export class BackpackRepo {
     return BackpackRepo.editItem('remove', id, instanceId, expectedRawJson, expected);
   }
 
+  private static readMaterials(store: relationalStore.RdbStore, id: number, replace: boolean): Map<number, number> {
+    const pred: relationalStore.RdbPredicates = BackpackRepo.itemPredicate(id);
+    pred.and().equalTo('kind', 'material');
+    const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(pred));
+    const incoming: Map<number, number> = new Map<number, number>();
+    for (const item of items) {
+      if (!InventoryMaterialReference.includes(item.itemId) || (replace && item.count === 0)) { continue; }
+      const count: number = (incoming.get(item.itemId) ?? 0) + item.count;
+      if (!Number.isSafeInteger(count) || count > 4294967295) { throw new Error('材料库存数量超出范围'); }
+      incoming.set(item.itemId, count);
+    }
+    return incoming;
+  }
+
+  static previewMaterials(expected: BackpackArchive, replace: boolean): Map<number, number> {
+    BackpackRepo.archiveSync(expected.id, expected);
+    return BackpackRepo.readMaterials(RelationalStoreHelper.getStore(), expected.id, replace);
+  }
+
   /** Read the chosen archive and project within one transaction; no login/account inference. */
   static async syncMaterials(id: number, projectId: number, replace: boolean,
-    expectedArchive?: BackpackArchive, expectedProject?: CultivateProject): Promise<number> {
+    expectedArchive?: BackpackArchive, expectedProject?: CultivateProject, reviewed?: InventorySnapshot): Promise<number> {
     BackpackRepo.id(projectId);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
@@ -316,35 +354,13 @@ export class BackpackRepo {
       const project: relationalStore.ResultSet = store.querySync(target);
       try { if (!project.goToFirstRow()) { throw new Error('养成项目已变更或删除，请重新选择'); } }
       finally { project.close(); }
-      const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(BackpackRepo.snapshotOrder(id)));
-      const inventory: Map<number, number> = new Map<number, number>();
-      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory').equalTo('project_id', projectId);
-      if (!replace) {
-        const current: relationalStore.ResultSet = store.querySync(pred);
-        try {
-          while (current.goToNextRow()) {
-            inventory.set(current.getLong(current.getColumnIndex('item_id')), current.getLong(current.getColumnIndex('count')));
-          }
-        } finally { current.close(); }
+      if (reviewed !== undefined && (expectedProject === undefined || reviewed.id !== projectId ||
+        reviewed.createdAt !== expectedProject.createdAt || reviewed.name !== expectedProject.name ||
+        reviewed.offset !== expectedProject.serverTimeZoneOffset)) {
+        throw new Error('养成项目已变更，请重新确认');
       }
-      const incoming: Map<number, number> = new Map<number, number>();
-      for (const item of items) {
-        if (item.kind !== 'material' || !InventoryMaterialReference.includes(item.itemId) || (replace && item.count === 0)) { continue; }
-        const count: number = (incoming.get(item.itemId) ?? 0) + item.count;
-        if (!Number.isSafeInteger(count) || count > 4294967295) { throw new Error('材料库存数量超出范围'); }
-        incoming.set(item.itemId, count);
-      }
-      incoming.forEach((count: number, itemId: number): void => { inventory.set(itemId, count); });
-      const rows: relationalStore.ValuesBucket[] = [];
-      inventory.forEach((value: number, itemId: number) => {
-        const row: relationalStore.ValuesBucket = { 'project_id': projectId, 'item_id': itemId, 'count': value };
-        rows.push(row);
-      });
-      store.deleteSync(pred);
-      for (let i: number = 0; i < rows.length; i += 500) {
-        const chunk: relationalStore.ValuesBucket[] = rows.slice(i, i + 500);
-        if (store.batchInsertSync('cultivate_inventory', chunk) !== chunk.length) { throw new Error('材料快照写入不完整'); }
-      }
+      const incoming: Map<number, number> = BackpackRepo.readMaterials(store, id, replace);
+      InventoryRepo.writeCountsInTransaction(store, projectId, incoming, replace, reviewed);
       store.commit();
       return incoming.size;
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }

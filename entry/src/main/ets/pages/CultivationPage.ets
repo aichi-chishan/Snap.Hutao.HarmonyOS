@@ -12,7 +12,8 @@ import { CultivationFilterKind, CultivationFilterToken } from '../model/Cultivat
 import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
-import { router, ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { router } from '@kit.ArkUI';
+import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { InventoryReview } from '../service/InventoryService';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
@@ -783,27 +784,7 @@ export struct CultivationPage {
   }
 
   private async confirmInventory(summary: InventoryReview): Promise<boolean> {
-    const context: common.Context | undefined = this.getUIContext().getHostContext();
-    if (!context) { return false; }
-    const row = (label: Resource, count: number): string => context.resourceManager.getStringSync(label.id) + ' · ' + count;
-    const details: string[] = [
-      summary.project, summary.origin,
-      row($r('app.string.stock_new'), summary.added),
-      row($r('app.string.stock_changed'), summary.changed),
-      row($r('app.string.stock_same'), summary.unchanged),
-      row($r('app.string.stock_zero'), summary.zero),
-      row($r('app.string.stock_kept'), summary.kept),
-      row($r('app.string.stock_skipped'), summary.skipped),
-    ];
-    const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
-      systemMaterial: UiSurface.dialogMaterial(), title: $r('app.string.stock_preview'),
-      message: details.join('\n'),
-      buttons: [
-        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
-        { text: $r('app.string.stock_merge'), color: $r('app.color.app_primary') },
-      ],
-    }).catch((): undefined => undefined);
-    return choice?.index === 1;
+    return InventoryReviewDialog.show(this.getUIContext(), summary);
   }
 
   private async importInventoryFile(): Promise<void> {
@@ -1057,13 +1038,19 @@ export struct CultivationPage {
       const sheets: SheetInfo[] = archives.map((archive: BackpackArchive): SheetInfo => {
         const sheet: SheetInfo = { title: `${archive.name} · ${archive.uid}`, action: (): void => {
           if (this.showInventory && this.editInventory && version === this.vm.inventoryRevision && this.acceptReview(review, projectId)) {
-            this.vm.syncBackpackInventory(archive.id, projectId, archive).then((message: string) => this.finishPlanAction(message));
+            const selected: number = this.review;
+            const owns = (): boolean => this.ownsInventoryRead(selected, projectId) && version === this.vm.inventoryRevision;
+            this.vm.syncBackpackInventory(archive, projectId,
+              (summary: InventoryReview): Promise<boolean> => InventoryReviewDialog.show(this.getUIContext(), summary, true, true),
+              owns).then((message: string): void => {
+                if (this.ownsInventoryRead(selected, projectId)) { this.finishPlanAction(message); }
+              });
           }
         } };
         return sheet;
       });
       this.getUIContext().showActionSheet({ systemMaterial: UiSurface.dialogMaterial(),
-        title: '选择背包档案', message: '用所选档案的养成材料替换当前项目库存。',
+        title: $r('app.string.stock_from_bag'), message: $r('app.string.stock_choose_bag'),
         sheets: sheets, confirm: { value: $r('app.string.common_cancel'), action: (): void => {} }
       });
     } catch (e) { if (this.attached) { this.toast((e as Error).message); } }

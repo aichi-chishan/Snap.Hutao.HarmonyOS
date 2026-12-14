@@ -45,6 +45,30 @@
       "value": "Equipaggiamento e arredi ignorati"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Valori mantenuti"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Aggiorna solo i materiali di potenziamento elencati, anche con quantità pari a zero."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Scegli un archivio dello zaino per esaminare le modifiche alle scorte del progetto."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Voci da rimuovere"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Sostituisci scorte"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Verranno conservati solo i materiali di potenziamento con quantità positiva nello zaino. Le altre voci saranno rimosse."
+    },
+    {
       "name": "stock_title",
       "value": "Inventario del piano"
     },

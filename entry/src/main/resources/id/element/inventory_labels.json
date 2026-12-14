@@ -45,6 +45,30 @@
       "value": "Peralatan dan perabot dilewati"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Tetap seperti semula"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Perbarui hanya material peningkatan yang tercantum, termasuk yang berjumlah 0."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Pilih arsip tas untuk meninjau perubahan stok proyek."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Catatan yang akan dihapus"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Ganti stok"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Hanya material peningkatan di tas dengan jumlah positif yang disimpan. Catatan stok lainnya akan dihapus."
+    },
+    {
       "name": "stock_title",
       "value": "Inventaris rencana"
     },

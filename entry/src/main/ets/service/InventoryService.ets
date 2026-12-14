@@ -21,14 +21,9 @@ export class InventoryService {
     return InventoryFileCodec.counts(InventoryFileCodec.read(text));
   }
 
-  static async mergeReviewed(file: InventoryFile, expected: InventorySnapshot,
-    confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<number> {
-    if (!current()) { return 0; }
-    const incoming: Map<number, number> = InventoryFileCodec.counts(file);
+  static compare(incoming: Map<number, number>, expected: InventorySnapshot): InventoryReview {
     const summary: InventoryReview = new InventoryReview();
     summary.project = expected.name;
-    summary.origin = (file.uiif ? 'UIIF v1.0' : 'JSON') + (file.uid ? ` · UID ${file.uid}` : '');
-    summary.skipped = file.skipped;
     incoming.forEach((count: number, id: number): void => {
       const previous: number | undefined = expected.counts.get(id);
       if (previous === undefined) { summary.added++; }
@@ -37,6 +32,16 @@ export class InventoryService {
       if (count === 0) { summary.zero++; }
     });
     summary.kept = expected.counts.size - summary.unchanged - summary.changed;
+    return summary;
+  }
+
+  static async mergeReviewed(file: InventoryFile, expected: InventorySnapshot,
+    confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<number> {
+    if (!current()) { return 0; }
+    const incoming: Map<number, number> = InventoryFileCodec.counts(file);
+    const summary: InventoryReview = InventoryService.compare(incoming, expected);
+    summary.origin = (file.uiif ? 'UIIF v1.0' : 'JSON') + (file.uid ? ` · UID ${file.uid}` : '');
+    summary.skipped = file.skipped;
     if (!await confirm(summary) || !current()) { return 0; }
     await InventoryRepo.mergeInventory(expected.id, incoming, expected);
     return incoming.size;

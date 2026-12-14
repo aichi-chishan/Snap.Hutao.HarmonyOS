@@ -45,6 +45,30 @@
       "value": "Atlanan ekipman ve dekorasyonlar"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Korunan"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Sadece listelenen geliştirme malzemeleri, sıfır miktarlar dahil, güncellenir."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Proje stokundaki değişiklikleri incelemek için bir çanta arşivi seçin."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Kaldırılacak kayıtlar"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Stoku değiştir"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Yalnızca çantada miktarı sıfırdan büyük olan geliştirme malzemeleri kalır. Diğer stok kayıtları silinir."
+    },
+    {
       "name": "stock_title",
       "value": "Plan envanteri"
     },

@@ -2,6 +2,8 @@ import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackCateg
   BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackRepo } from '../data/repo/BackpackRepo';
+import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
+import { InventoryReview, InventoryService } from './InventoryService';
 import { CultivateProject, CultivationRepo } from '../data/repo/CultivationRepo';
 import { UIIFService } from './UIIFService';
 import { AppContextProvider } from '../common/AppContext';
@@ -253,6 +255,23 @@ export class BackpackService {
     const items: BackpackItem[] = snapshot.items;
     return UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
   }
+  /** Only counts and labels are presented. No transaction or database cursor spans a user decision. */
+  static async syncReviewed(archive: BackpackArchive, project: CultivateProject, replace: boolean,
+    confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean,
+    expected?: InventorySnapshot): Promise<number | undefined> {
+    if (!current()) { return undefined; }
+    const snapshot: InventorySnapshot = expected ?? new InventorySnapshot(project.id, project.name, project.createdAt,
+      project.serverTimeZoneOffset, await InventoryRepo.getInventory(project.id));
+    if (!current()) { return undefined; }
+    if (snapshot.id !== project.id || snapshot.name !== project.name || snapshot.createdAt !== project.createdAt ||
+      snapshot.offset !== project.serverTimeZoneOffset) { throw new Error('养成项目已更改，请刷新后重试'); }
+    const incoming: Map<number, number> = BackpackRepo.previewMaterials(archive, replace);
+    const summary: InventoryReview = InventoryService.compare(incoming, snapshot);
+    summary.origin = `${archive.name} · UID ${archive.uid}`;
+    if (!await confirm(summary) || !current()) { return undefined; }
+    return BackpackRepo.syncMaterials(archive.id, project.id, replace, archive, project, snapshot);
+  }
+
   static syncMaterials(id: number, projectId: number, replace: boolean,
     expectedArchive?: BackpackArchive, expectedProject?: CultivateProject): Promise<number> {
     return BackpackRepo.syncMaterials(id, projectId, replace, expectedArchive, expectedProject);

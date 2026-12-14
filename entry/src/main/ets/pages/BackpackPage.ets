@@ -1,6 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
+import { InventoryReview } from '../service/InventoryService';
+import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport, BackpackItem,
   BackpackManualInput, BackpackSortRule } from '../model/BackpackData';
@@ -391,11 +393,10 @@ export struct BackpackPage {
     this.busy = true;
     try {
       const replace: boolean = this.replaceMaterials;
-      const verb: string = replace ? '替换' : '合并';
-      const hint: string = replace ? '项目中未出现在此背包的库存数量将被移除。' : '只更新背包中出现的材料；其他材料数量保留。';
-      if (!await this.confirm(`${verb}材料库存`, `来源：${archive.name} · UID ${archive.uid}\n目标：${project.name}\n${hint}\n装备和摆设不计入材料库存。`, `${verb}库存`)) { return; }
-      const count: number = await this.vm.syncMaterials(archive, project, replace);
-      if (!this.current(epoch)) { return; }
+      const count: number | undefined = await this.vm.syncMaterials(archive, project, replace,
+        (summary: InventoryReview): Promise<boolean> => InventoryReviewDialog.show(this.getUIContext(), summary, true, replace),
+        (): boolean => this.current(epoch) && this.showSheet && this.vm.projects[this.projectIndex]?.id === project.id);
+      if (!this.current(epoch) || count === undefined) { return; }
       this.showSheet = false; this.toast(`已向「${project.name}」同步 ${count} 种材料`);
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }

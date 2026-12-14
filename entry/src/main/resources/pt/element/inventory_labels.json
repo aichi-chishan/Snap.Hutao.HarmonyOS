@@ -45,6 +45,30 @@
       "value": "Equipamentos e móveis ignorados"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Mantidos"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Atualizar apenas os materiais de aprimoramento listados, inclusive quantidades iguais a zero."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Escolha um arquivo da mochila para conferir as alterações no estoque do projeto."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Registros a remover"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Substituir estoque"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Serão mantidos apenas os materiais de aprimoramento com quantidade positiva na mochila. Os demais registros serão removidos."
+    },
+    {
       "name": "stock_title",
       "value": "Estoque do plano"
     },

@@ -45,6 +45,30 @@
       "value": "跳过装备与摆设"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "保留原值"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "只同步背包中列出的养成材料，包含数量为 0 的记录。"
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "选择背包档案，预览替换项目库存后的变化。"
+    },
+    {
+      "name": "stock_removed",
+      "value": "移除库存记录"
+    },
+    {
+      "name": "stock_replace",
+      "value": "替换库存"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "只保留背包中数量大于 0 的养成材料。其余库存记录将被移除。"
+    },
+    {
       "name": "stock_title",
       "value": "项目库存"
     },

@@ -6,7 +6,8 @@ const ts=require(process.env.TYPESCRIPT_PATH||'../ci/node_modules/typescript');
 const loadDocument=require('./helpers/json-document.cjs');
 const source=fs.readFileSync('entry/src/main/ets/pages/CultivationPage.ets','utf8').replaceAll('\r\n','\n');
 function harness() {
-  const code='class Page {\n'+source.slice(source.indexOf('  private acceptReview('),source.indexOf('  @Builder\n  draftSheet()'))+
+  const review=fs.readFileSync('entry/src/main/ets/components/InventoryReviewDialog.ets','utf8');
+  const code=review.slice(review.indexOf('export class InventoryReviewDialog')).replace('export class','class')+'\nclass Page {\n'+source.slice(source.indexOf('  private acceptReview('),source.indexOf('  @Builder\n  draftSheet()'))+
     source.slice(source.indexOf('  private ownsInventoryRead('),source.indexOf('  private refreshMaterials()'))+'\n} result=Page;';
   const compiled=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022}});
   assert.equal(compiled.diagnostics.length,0);

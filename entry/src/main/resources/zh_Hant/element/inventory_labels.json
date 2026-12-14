@@ -45,6 +45,30 @@
       "value": "略過裝備與擺設"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "保留原值"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "只同步背包中列出的養成材料，包含數量為 0 的紀錄。"
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "選擇背包存檔，預覽取代專案庫存後的變更。"
+    },
+    {
+      "name": "stock_removed",
+      "value": "移除庫存紀錄"
+    },
+    {
+      "name": "stock_replace",
+      "value": "取代庫存"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "只保留背包中數量大於 0 的養成材料。其餘庫存紀錄將被移除。"
+    },
+    {
       "name": "stock_title",
       "value": "專案庫存"
     },

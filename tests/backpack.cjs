@@ -45,7 +45,16 @@ const store={
   updateSync(row,pred){writes++;if(pred.table===failTable)throw Error('injected storage failure');return Number(db.prepare(`UPDATE ${pred.table} SET ${Object.keys(row).map(key=>`${key}=?`).join(',')}${pred.where()}`).run(...Object.values(row),...pred.values).changes);},
   insertSync(table,row){writes++;if(table===failTable)throw Error('injected storage failure');const keys=Object.keys(row);
     return Number(db.prepare(`INSERT INTO ${table} (${keys}) VALUES (${keys.map(()=>'?')})`).run(...Object.values(row)).lastInsertRowid);},
-  batchInsertSync(table,rows){rows.forEach(row=>this.insertSync(table,row));return rows.length;},
+  batchInsertSync(table,rows){
+    assert.ok(rows.length<=500);
+    if(table==='cultivate_inventory'){
+      if(failTable===table)throw Error('injected storage failure');
+      const put=db.prepare('INSERT OR REPLACE INTO cultivate_inventory(project_id,item_id,count) VALUES(?,?,?)');
+      for(const row of rows){writes++;put.run(row.project_id,row.item_id,row.count);}
+      return rows.length;
+    }
+    rows.forEach(row=>this.insertSync(table,row));return rows.length;
+  },
   async insert(table,row){return this.insertSync(table,row);}
 };
 const testWeapon={id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1,
@@ -381,6 +390,62 @@ test('material snapshot merge/replace is project-scoped, equipment/furniture exc
   await Service.syncMaterials(second,1,true);assert.deepEqual(rows(),[{project_id:1,item_id:104003,count:99},{project_id:2,item_id:99,count:20}]);
 });
 
+test('reviewed backpack merge touches only listed materials, checks changes and keeps zero quantities distinct',async()=>{
+  const id=await Service.createArchive('计数档案','100000003');
+  db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(31,'独立项目',31)");
+  db.exec('INSERT INTO cultivate_inventory(project_id,item_id,count) VALUES(31,99,10),(31,104002,7)');
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([weapon,relic,furniture,material,
+      '{"itemId":104002,"material":{"count":10}}'])));
+    const archive=await Repo.getArchive(id),project=(await Service.getProjects()).find(p=>p.id===31);
+    const preview=(replace,confirm,current=()=>true)=>Service.syncReviewed(archive,project,replace,confirm,current);
+    const get=()=>clone(db.prepare('SELECT rowid,item_id,count FROM cultivate_inventory WHERE project_id=31 ORDER BY item_id').all());
+    const before=get();let seen;
+    assert.equal(await preview(false,async summary=>{seen=summary;return false;}),undefined);
+    assert.deepEqual([seen.added,seen.changed,seen.unchanged,seen.kept,seen.zero],[1,1,0,1,1]);
+    assert.deepEqual(get(),before);
+    let active=true;
+    assert.equal(await preview(true,async summary=>{
+      assert.deepEqual([summary.added,summary.changed,summary.kept,summary.zero],[0,1,1,0]);
+      active=false;return true;
+    },()=>active),undefined);
+    assert.deepEqual(get(),before);
+    await assert.rejects(preview(false,async()=>{
+      db.exec('UPDATE cultivate_inventory SET count=93 WHERE project_id=31 AND item_id=104002');return true;
+    }),/库存已更改/);
+    assert.equal(get()[1].count,93);
+    db.exec("CREATE TRIGGER pin_unrelated BEFORE DELETE ON cultivate_inventory WHEN OLD.project_id=31 AND OLD.item_id=99 BEGIN SELECT RAISE(ABORT,'unrelated row was deleted'); END;");
+    assert.equal(await preview(false,async()=>{
+      db.exec('UPDATE cultivate_inventory SET count=99 WHERE project_id=31 AND item_id=99');return true;
+    }),2);
+    assert.deepEqual(get().map(r=>r.count),[99,10,0]);assert.equal(get()[0].rowid,before[0].rowid);
+    db.exec('DROP TRIGGER pin_unrelated');
+    await assert.rejects(preview(true,async()=>{
+      db.exec('INSERT INTO cultivate_inventory VALUES(31,100,2)');return true;
+    }),/库存已更改/);
+    assert.deepEqual(get().map(r=>r.count),[99,2,10,0]);
+    assert.equal(await preview(true,async summary=>{assert.equal(summary.kept,3);return true;}),1);
+    assert.deepEqual(get().map(r=>[r.item_id,r.count]),[[104002,10]]);
+    await assert.rejects(preview(false,async()=>{
+      db.prepare('UPDATE backpack_archives SET updated_at=updated_at+1 WHERE id=?').run(id);return true;
+    }),/档案已变更/);
+    assert.deepEqual(get().map(r=>[r.item_id,r.count]),[[104002,10]]);
+  }finally{
+    db.exec('DROP TRIGGER IF EXISTS pin_unrelated; DELETE FROM cultivate_inventory WHERE project_id=31; DELETE FROM cultivate_projects WHERE id=31');
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
+});
+test('partial backpack deletion never mixes old and new snapshots or leaves orphaned items',async()=>{
+  const id=await Service.createArchive('防回归','100000003');
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([weapon,relic,material])));
+    const before=await Service.exportArchive(id),archive=await Repo.getArchive(id);
+    db.exec("CREATE TRIGGER hold_one BEFORE DELETE ON backpack_items WHEN OLD.archive_id="+id+" AND OLD.kind='reliquary' BEGIN SELECT RAISE(IGNORE); END;");
+    await assert.rejects(Service.importSnapshot(id,await Service.prepareImport(uiif([furniture]))),/未完整删除/);
+    await assert.rejects(Repo.deleteArchive(id),/未完整删除/);
+    assert.equal(await Service.exportArchive(id),before);assert.equal((await Repo.getArchive(id)).updatedAt,archive.updatedAt);
+  }finally{db.exec('DROP TRIGGER IF EXISTS hold_one');await Repo.deleteArchive(id);await Repo.selectArchive(first);}
+});
 test('count editing preserves unknown exact numbers, classification persists, and deleting one instance keeps its twin',async()=>{
   const raw='{"itemId":104003,"material":{"count":1,"future":18446744073709551615},"extension":"retain"}';
   const changed=Codec.changeCount(Codec.parse(uiif([raw])).items[0],'0');
@@ -405,7 +470,7 @@ test('reviewed material sync and deletion reject re-used source and target IDs b
   const inventory=()=>clone(db.prepare('SELECT * FROM cultivate_inventory ORDER BY project_id,item_id').all());
   const before=inventory();
   db.prepare('UPDATE backpack_archives SET updated_at=updated_at+1 WHERE id=?').run(first);
-  await assert.rejects(view.syncMaterials(source,target,true),/档案已变更/);
+  await assert.rejects(view.syncMaterials(source,target,true,async()=>true,()=>true),/档案已变更/);
   await assert.rejects(view.remove(source),/档案已变更/);
   const input=new BackpackManualInput();input.kind='material';input.itemId='104001';input.count='2';
   await assert.rejects(view.addManual(input),/档案已变更/);
@@ -416,7 +481,7 @@ test('reviewed material sync and deletion reject re-used source and target IDs b
   assert.deepEqual(inventory(),before);
   db.prepare('UPDATE cultivate_projects SET created_at=? WHERE id=1').run(target.createdAt);
   view.invalidate();
-  await assert.rejects(view.syncMaterials(source,target,true),/档案已改变/);
+  await assert.rejects(view.syncMaterials(source,target,true,async()=>true,()=>true),/档案已改变/);
   await assert.rejects(view.remove(source),/档案已改变/);
 });
 
@@ -428,15 +493,22 @@ test('leaving and remounting a backpack page invalidates the old confirmation an
     const end=block.indexOf('\n');
     return block.slice(0,block.slice(0,end).endsWith('}')?end:block.indexOf('\n  }')+4);
   });
-  const output=ts.transpileModule('export class Page {\n'+methods.join('\n')+'\n}',
+  const review=fs.readFileSync(path.join(root,'components/InventoryReviewDialog.ets'),'utf8');
+  const output=ts.transpileModule(review.slice(review.indexOf('export class InventoryReviewDialog'))+'\nexport class Page {\n'+methods.join('\n')+'\n}',
     {reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
   assert.equal(output.diagnostics.length,0);
-  const globals={exports:{},UiSurface:{dialogMaterial(){}},$r:k=>k};vm.runInNewContext(output.outputText,globals);
+  const globals={exports:{},UiSurface:{dialogMaterial(){}},$r:id=>({id})};vm.runInNewContext(output.outputText,globals);
   const decisions=[],syncs=[];
-  const page=Object.assign(new globals.exports.Page(),{attached:true,attachment:1,busy:false,projectIndex:0,replaceMaterials:false,
+  const page=Object.assign(new globals.exports.Page(),{attached:true,attachment:1,busy:false,showSheet:true,projectIndex:0,replaceMaterials:false,
     vm:{projects:[{id:1,name:'test'}],currentArchive:()=>({id:2,name:'reviewed',uid:'100000001'}),
-      syncMaterials:async(...args)=>{syncs.push(args);return 1;}},toast(){},
-    getUIContext:()=>({getPromptAction:()=>({showDialog:()=>new Promise(resolve=>decisions.push(resolve))})})});
+      syncMaterials:async(...args)=>{
+        const summary={origin:'test',project:'reviewed',added:1,changed:0,unchanged:0,zero:0,kept:2};
+        if(!await args[3](summary)||!args[4]())return undefined;
+        syncs.push(args);return 1;
+      }},toast(){},
+    getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),
+      getPromptAction:()=>({showDialog:opts=>{assert.match(opts.message,/stock_bag_kept · 2/);
+        assert.equal(opts.buttons[1].text.id,'app.string.stock_merge');return new Promise(resolve=>decisions.push(resolve));}})})});
   const late=page.syncMaterials();page.attachment++;page.busy=false;const next=page.syncMaterials();
   decisions[0]({index:1});await late;assert.equal(page.busy,true);assert.equal(syncs.length,0);
   page.replaceMaterials=true;decisions[1]({index:1});await next;assert.equal(page.busy,false);
@@ -627,6 +699,9 @@ test('a 50,000-item archive edits one row and its version without decoding or re
     await assert.rejects(Service.removeItem(id,'local:1',current.raw_json,saved),/injected/);
     await assert.rejects(Service.updateCount(id,'local:1','0',current.raw_json,saved),/injected/);
     failTable='';assert.deepEqual(row(),current);assert.equal((await Repo.getArchive(id)).updatedAt,saved.updatedAt);
+    parsed=0;
+    const quantities=Repo.previewMaterials(saved,false);
+    assert.equal(quantities.get(104003),4294967295);assert.equal(parsed,1,'only the material was decoded in a 50000-item bag');
     await Service.removeItem(id,'local:2');
     await Service.addManual(id,manual);
     assert.deepEqual(last(),baseline);assert.equal(db.prepare('SELECT COUNT(*) n FROM backpack_items WHERE archive_id=?').get(id).n,50000);

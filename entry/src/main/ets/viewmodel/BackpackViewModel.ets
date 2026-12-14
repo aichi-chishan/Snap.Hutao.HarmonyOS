@@ -1,6 +1,7 @@
 import { BackpackArchive, BackpackChange, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
   BackpackItem, BackpackItemDetails, BackpackManualInput } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
+import { InventoryReview } from '../service/InventoryService';
 import { BackpackService } from '../service/BackpackService';
 import { CultivateProject } from '../data/repo/CultivationRepo';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoreSettings, BackpackScoring } from '../model/BackpackScore';
@@ -213,9 +214,13 @@ export class BackpackViewModel {
     await this.publishChange(generation, change);
   }
   exportArchive(id: number): Promise<string> { return BackpackService.exportArchive(id); }
-  async syncMaterials(archive: BackpackArchive, project: CultivateProject, replace: boolean): Promise<number> {
+  async syncMaterials(archive: BackpackArchive, project: CultivateProject, replace: boolean,
+    confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<number | undefined> {
     if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }
-    return BackpackService.syncMaterials(archive.id, project.id, replace, archive, project);
+    const generation: number = this.generation;
+    const owns = (): boolean => this.active && !this.loading && generation === this.generation &&
+      archive.id === this.currentId && current();
+    return BackpackService.syncReviewed(archive, project, replace, confirm, owns);
   }
   private requireItemArchive(item: BackpackItem): BackpackArchive {
     const archive: BackpackArchive | undefined = this.currentArchive();

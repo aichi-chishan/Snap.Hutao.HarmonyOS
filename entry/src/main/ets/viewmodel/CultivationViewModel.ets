@@ -519,12 +519,17 @@ export class CultivationViewModel {
     });
   }
 
-  async syncBackpackInventory(archiveId: number, projectId: number, expected?: BackpackArchive): Promise<string> {
+  async syncBackpackInventory(archive: BackpackArchive, projectId: number,
+    confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<string> {
+    const owner: number = this.revision;
     return this.writePlan(projectId, async (): Promise<string> => {
       const project: CultivateProject | undefined = this.projects.find((item: CultivateProject): boolean => item.id === projectId);
-      if (project === undefined) { throw new Error('养成项目已变更'); }
-      const count: number = await BackpackService.syncMaterials(archiveId, projectId, true, expected, project);
-      return `已从背包同步 ${count} 种养成材料`;
+      if (!project) { throw new Error('养成项目已变更'); }
+      const snapshot: InventorySnapshot = this.reviewedInventory(projectId);
+      const owns = (): boolean => owner === this.revision && this.inventorySnapshot === snapshot &&
+        this.currentProjectId === projectId && current();
+      const count: number | undefined = await BackpackService.syncReviewed(archive, project, true, confirm, owns, snapshot);
+      return count === undefined ? '' : `已从背包同步 ${count} 种养成材料`;
     });
   }
 

@@ -116,28 +116,43 @@ export class InventoryRepo {
     store.beginTransaction();
     try {
       InventoryRepo.requireProject(store, projectId, expected);
-      if (expected !== undefined) { InventoryRepo.checkCounts(store, expected, inventory, replace); }
-      if (replace) {
-        const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory')
-          .equalTo('project_id', projectId);
-        if (store.deleteSync(pred) < 0) { throw new Error('无法清空项目库存'); }
-      }
-      // The composite primary key is (project_id, item_id). Each supplied key is intentionally replaced.
-      let batch: relationalStore.ValuesBucket[] = [];
-      for (const itemId of inventory.keys()) {
-        const values: relationalStore.ValuesBucket = { 'project_id': projectId, 'item_id': itemId, 'count': inventory.get(itemId)! };
-        batch.push(values);
-        if (batch.length === 500) {
-          InventoryRepo.insert(store, batch);
-          batch = [];
-        }
-      }
-      if (batch.length > 0) { InventoryRepo.insert(store, batch); }
+      InventoryRepo.writeCountsInTransaction(store, projectId, inventory, replace, expected);
       store.commit();
     } catch (e) {
       store.rollBack();
       throw new Error(e instanceof Error ? e.message : '库存写入失败，已回滚');
     }
+  }
+
+  /** Caller holds the transaction and has verified the project identity and input bounds. */
+  static writeCountsInTransaction(store: relationalStore.RdbStore, projectId: number,
+    inventory: Map<number, number>, replace: boolean, expected?: InventorySnapshot): void {
+    if (expected !== undefined) {
+      if (expected.id !== projectId) { throw new Error('养成项目已更改，请重新确认'); }
+      InventoryRepo.checkCounts(store, expected, inventory, replace);
+    }
+    if (replace) {
+      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory')
+        .equalTo('project_id', projectId);
+      const removed: number = store.deleteSync(pred);
+      if (removed < 0 || (expected !== undefined && removed !== expected.counts.size)) {
+        throw new Error('未能完整清空项目库存');
+      }
+      const remaining: relationalStore.ResultSet = store.querySync(pred, ['item_id']);
+      try { if (remaining.goToFirstRow()) { throw new Error('未能完整清空项目库存'); } }
+      finally { remaining.close(); }
+    }
+    // The composite primary key is (project_id, item_id). Each supplied key is intentionally replaced.
+    let batch: relationalStore.ValuesBucket[] = [];
+    for (const itemId of inventory.keys()) {
+      const values: relationalStore.ValuesBucket = { 'project_id': projectId, 'item_id': itemId, 'count': inventory.get(itemId)! };
+      batch.push(values);
+      if (batch.length === 500) {
+        InventoryRepo.insert(store, batch);
+        batch = [];
+      }
+    }
+    if (batch.length > 0) { InventoryRepo.insert(store, batch); }
   }
 
   private static insert(store: relationalStore.RdbStore, batch: relationalStore.ValuesBucket[]): void {

@@ -45,6 +45,30 @@
       "value": "Équipement et mobilier ignorés"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Valeurs conservées"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Mettre à jour uniquement les matériaux d’amélioration indiqués, y compris les quantités nulles."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Choisissez un profil de sac pour examiner les modifications du stock du projet."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Stocks à supprimer"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Remplacer le stock"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Seuls les matériaux d’amélioration du sac en quantité positive seront conservés. Les autres entrées seront supprimées."
+    },
+    {
       "name": "stock_title",
       "value": "Stock du plan"
     },

@@ -210,4 +210,15 @@ await test('a preview cannot substitute rows or overwrite changes made after rev
   const committed=await InventoryRepo.getInventory(1);
   assert.equal(committed.get(1),77);assert.equal(committed.get(6000),0);assert.equal(committed.get(5000),0);
 });
+await test('a partially cleared inventory rolls back every deletion and never adds the incoming batch',async()=>{
+  await InventoryRepo.replaceInventory(1,new Map([[7,11],[8,10]]));
+  const before=await InventoryRepo.getInventory(1);
+  const expected=new InventorySnapshot(1,'A',11,8,new Map(before));
+  db.exec('CREATE TRIGGER keep_one BEFORE DELETE ON cultivate_inventory WHEN OLD.project_id=1 AND OLD.item_id=7 BEGIN SELECT RAISE(IGNORE); END;');
+  try{
+    await assert.rejects(InventoryRepo.replaceInventory(1,new Map([[9,1]]),expected),/完整清空/);
+    await assert.rejects(InventoryRepo.clear(1),/完整清空/);
+    assert.deepEqual(await InventoryRepo.getInventory(1),before);
+  }finally{db.exec('DROP TRIGGER keep_one');}
+});
 db.close();

@@ -45,6 +45,30 @@
       "value": "Equipment and furnishings skipped"
     },
     {
+      "name": "stock_bag_kept",
+      "value": "Kept as is"
+    },
+    {
+      "name": "stock_bag_note",
+      "value": "Update only the listed upgrade materials, including zero quantities."
+    },
+    {
+      "name": "stock_choose_bag",
+      "value": "Choose a backpack archive to review changes to this project’s stock."
+    },
+    {
+      "name": "stock_removed",
+      "value": "Stock entries to remove"
+    },
+    {
+      "name": "stock_replace",
+      "value": "Replace stock"
+    },
+    {
+      "name": "stock_replace_note",
+      "value": "Only upgrade materials with a positive quantity in the backpack will remain. All other stock entries will be removed."
+    },
+    {
       "name": "stock_title",
       "value": "Plan inventory"
     },
