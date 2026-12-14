@@ -3,7 +3,6 @@
  * 深境螺旋：总览（总星数/最深楼层/战斗场次）+ 层列表（每层星级、每半场出战角色）。
  */
 import { EmbeddedBack } from '../common/DesktopNavigation';
-import { router } from '@kit.ArkUI';
 import { SpiralAbyssViewModel } from '../viewmodel/SpiralAbyssViewModel';
 import { ChallengePeriod } from '../model/ChallengePeriod';
 import { SpiralAbyssData, SpiralAbyssFloor, SpiralAbyssLevel, SpiralAbyssAvatar, SpiralAbyssBattle, SpiralAbyssRank } from '../model/SpiralAbyss';
@@ -149,7 +148,7 @@ export struct SpiralAbyssPage {
     if (this.isLoggedIn) {
       ChallengePeriodActions({ split: this.isWide, refreshEnabled: this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
-        onInsights: (): void => { router.pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
+        onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
         onRefresh: (): void => { this.reload(); },
         onSwitchTab: (): void => { this.selectTab(!this.showStatistics); } })
     }
@@ -166,7 +165,7 @@ export struct SpiralAbyssPage {
       Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')

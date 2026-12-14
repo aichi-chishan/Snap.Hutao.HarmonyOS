@@ -34,7 +34,7 @@ export class AigisSession {
     try {
       const decoder: util.Base64Helper = new util.Base64Helper();
       const bytes: Uint8Array = decoder.decodeSync(rawHeader);
-      const json: string = util.TextDecoder.create('utf-8').decodeWithStream(bytes);
+      const json: string = util.TextDecoder.create('utf-8').decodeToString(bytes);
       const obj = JSON.parse(json) as Record<string, Object>;
       const session: AigisChallenge = new AigisChallenge();
       session.sessionId = String(obj['session_id'] ?? '');
@@ -45,10 +45,9 @@ export class AigisSession {
         session.gt = String(dataObj['gt'] ?? '');
         session.challenge = String(dataObj['challenge'] ?? '');
       }
-      Logger.info(TAG, `parse ok session=${session.sessionId} gt=${session.gt.length > 0}`);
       return session.isValid() ? session : undefined;
-    } catch (e) {
-      Logger.warn(TAG, `parse fail: ${(e as Error).message}`);
+    } catch (_) {
+      Logger.warn(TAG, 'invalid verification response');
       return undefined;
     }
   }

@@ -56,7 +56,9 @@ function harness() {
     Policy:load('model/LocalePolicy').LocalePolicy,Out:load('model/CommonOutcome'),Text:load('model/CommonOutcomeText').CommonOutcomeText,
     Diagnostic:load('model/DiagnosticPolicy'),Support:load('service/SupportService').SupportService,
     Locale:load('service/AppLocaleService').AppLocaleService,Model:load('viewmodel/HelpViewModel').HelpViewModel,
-    page:()=>new (load('pages/HelpPage').HelpPage)()};
+    page:()=>Object.assign(new (load('pages/HelpPage').HelpPage)(),{
+      getUIContext:()=>({getRouter:()=>kits['@kit.ArkUI'].router})
+    })};
 }
 function strictTypes() {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-offline-help-'));

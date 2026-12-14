@@ -12,7 +12,6 @@ import { CultivationFilterKind, CultivationFilterToken } from '../model/Cultivat
 import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
-import { router } from '@kit.ArkUI';
 import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { InventoryReview } from '../service/InventoryService';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
@@ -244,7 +243,7 @@ export struct CultivationPage {
       Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')

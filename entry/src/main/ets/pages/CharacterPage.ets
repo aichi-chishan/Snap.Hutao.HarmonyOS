@@ -4,7 +4,6 @@
  * 宽屏：左列表 + 右详情；窄屏：列表 + 详情顺序展示。
  */
 import { EmbeddedBack } from '../common/DesktopNavigation';
-import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterViewModel';
@@ -546,7 +545,7 @@ export struct CharacterPage {
       Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')

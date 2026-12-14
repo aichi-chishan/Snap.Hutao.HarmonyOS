@@ -8,7 +8,6 @@ import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
  * 图标：rawfile/icons（离线）。区块：简介(元素/武器/生日/命座/CV)、养成材料、基础属性曲线(滑条+突破)、天赋技能、命座、料理、语音、故事。
  */
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { WikiMetaService, WikiAvatarMeta, AvatarCostumeMeta, MetaSkill, MetaText, MetaMaterial, NameCardMeta } from '../service/WikiMetaService';
 import { StandardIconService } from '../data/remote/StandardIconService';
@@ -296,7 +295,7 @@ export struct WikiAvatarPage {
     // Embedded pages share Index's router context; it must never select a Wiki item.
     if (this.embedMode) { return; }
     try {
-      const params: WishHistoryWikiParams | undefined = router.getParams() as WishHistoryWikiParams | undefined;
+      const params: WishHistoryWikiParams | undefined = this.getUIContext().getRouter().getParams() as WishHistoryWikiParams | undefined;
       if (params !== undefined && params !== null && params.itemId !== undefined) {
         this.routeRequested = true;
         if (typeof params.itemId === 'number' && Number.isInteger(params.itemId)
@@ -693,7 +692,7 @@ export struct WikiAvatarPage {
   }
 
   private back(): void {
-    if (!this.onBackPress()) { router.back(); }
+    if (!this.onBackPress()) { this.getUIContext().getRouter().back(); }
   }
 
   /** Leave a full result row, the match count and padding below the suggestions when space permits. */

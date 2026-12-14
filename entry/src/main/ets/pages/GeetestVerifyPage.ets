@@ -6,7 +6,6 @@
  *   path — 触发风控的接口路径，注册和提交验证保持一致。
  *   replayKey — 完成时写入的 AppStorage 键（默认 pendingRiskChallenge）
  */
-import { router } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { GeetestSubmitInput, RiskVerifyService } from '../service/RiskVerifyService';
@@ -58,7 +57,7 @@ export struct GeetestVerifyPage {
   });
 
   aboutToAppear(): void {
-    const params = router.getParams() as GeetestVerifyParams;
+    const params = this.getUIContext().getRouter().getParams() as GeetestVerifyParams;
     this.gt = params?.gt ?? '';
     this.challenge = params?.challenge ?? '';
     this.challengePath = params?.path ?? '';
@@ -176,7 +175,7 @@ initGeetest({
       AppStorage.setOrCreate<string>(this.replayKey, challenge);
       this.statusText = '验证完成，返回重试';
       setTimeout(() => {
-        router.back();
+        this.getUIContext().getRouter().back();
       }, 500);
     } catch (e) {
       Logger.warn(TAG, `handleValidate fail ${(e as Error).message}`);

@@ -13,7 +13,7 @@
  * 快照模式：每次装载/刷新/切池后 syncPoolCards() 整体重建 @State poolCards 数组，
  * 池卡片所有展示字段取自同一 PoolCardData 对象，杜绝“部分统计为 0/切池不刷新”。
  */
-import { router, LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { JsonDocument } from '../data/local/JsonDocument';
@@ -395,12 +395,12 @@ export struct GachaLogPage {
       } },
       { value: this.vm.fullRefresh ? $r('app.string.ui_gacha_full_refresh_selected') : $r('app.string.ui_gacha_full_refresh'),
         enabled: idle, action: () => { this.vm.fullRefresh = !this.vm.fullRefresh; } },
-      { value: $r('app.string.ui_ai_insights'), action: () => { router.pushUrl({ url: 'pages/AccountInsightsPage' }); } },
+      { value: $r('app.string.ui_ai_insights'), action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }); } },
       { value: $r('app.string.ui_settings_delete_wish_archive'), enabled: idle && this.vm.currentArchiveId > 0,
         action: () => { this.removeLocalArchive(); } },
     ];
     if (!this.isLoggedIn) {
-      actions.push({ value: '登录以在线刷新', action: () => { router.pushUrl({ url: 'pages/LoginPage' }); } });
+      actions.push({ value: '登录以在线刷新', action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }); } });
     }
     if (!this.beyondMode) {
       actions.push({ value: $r('app.string.ui_gacha_pivot_statistics'), action: () => { this.selectPivot(5); } });

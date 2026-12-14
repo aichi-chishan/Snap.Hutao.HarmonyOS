@@ -2,7 +2,6 @@
  * LoginStatusBar.ets
  * 全局登录状态展示：已登录显示昵称/头像，未登录显示「去登录」，点击跳转。
  */
-import { router } from '@kit.ArkUI';
 import { CardSurfaceModifier } from '../common/UiSurface';
 
 @Component
@@ -14,7 +13,10 @@ export struct LoginStatusBar {
   @StorageProp('currentUserAvatar') currentUserAvatar: string = '';
 
   private openAccount(): void {
-    router.pushUrl({ url: this.isLoggedIn ? 'pages/UserPage' : 'pages/LoginPage' });
+    const ui = this.getUIContext();
+    ui.getRouter().pushUrl({ url: this.isLoggedIn ? 'pages/UserPage' : 'pages/LoginPage' }).catch((): void => {
+      ui.getPromptAction().showToast({ message: $r('app.string.ui_open_failed') });
+    });
   }
 
   build() {

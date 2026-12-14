@@ -4,7 +4,6 @@
  * 数据源：role_combat 接口（need_detail=true）。
  */
 import { EmbeddedBack } from '../common/DesktopNavigation';
-import { router } from '@kit.ArkUI';
 import { RoleCombatViewModel } from '../viewmodel/RoleCombatViewModel';
 import { RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar, RoleCombatBuff, RoleCombatEnemy, RoleCombatAvatarStat } from '../model/RoleCombat';
 import { ChallengePeriod } from '../model/ChallengePeriod';
@@ -203,7 +202,7 @@ export struct RoleCombatPage {
     if (this.isLoggedIn) {
       ChallengePeriodActions({ split: this.isWide, refreshEnabled: this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
-        onInsights: (): void => { router.pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
+        onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
         onRefresh: (): void => { this.refreshData(true); },
         onSwitchTab: (): void => { this.selectTab(!this.showStatistics); } })
     }
@@ -220,7 +219,7 @@ export struct RoleCombatPage {
       Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')

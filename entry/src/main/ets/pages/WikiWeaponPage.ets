@@ -1,4 +1,3 @@
-import { router } from '@kit.ArkUI';
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
 import { wikiNameBar } from '../components/WikiNameBar';
 import { fileUri } from '@kit.CoreFileKit';
@@ -159,7 +158,7 @@ export struct WikiWeaponPage {
     // Embedded pages share Index's router context; it must never select a Wiki item.
     if (this.embedMode) { return; }
     try {
-      const params: WishHistoryWikiParams | undefined = router.getParams() as WishHistoryWikiParams | undefined;
+      const params: WishHistoryWikiParams | undefined = this.getUIContext().getRouter().getParams() as WishHistoryWikiParams | undefined;
       if (params !== undefined && params !== null && params.itemId !== undefined) {
         this.routeRequested = true;
         if (typeof params.itemId === 'number' && Number.isInteger(params.itemId)
@@ -392,7 +391,7 @@ export struct WikiWeaponPage {
   }
 
   private back(): void {
-    if (!this.onBackPress()) { router.back(); }
+    if (!this.onBackPress()) { this.getUIContext().getRouter().back(); }
   }
 
   private filterCount(): number {

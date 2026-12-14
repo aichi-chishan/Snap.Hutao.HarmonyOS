@@ -5,7 +5,6 @@
  * 首页：每日背景（可开关）+ 登录状态 + 功能入口；我的：账号入口 + 设置。
  * 状态栏：自动读取本机状态栏高度（topAvoidVp），背景延伸、内容整体下移不重叠。
  */
-import { router } from '@kit.ArkUI';
 import { curves, display, window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { MiyoliveCode } from '../model/MiyoliveCode';
@@ -81,6 +80,7 @@ class DashCardSpec {
     /** 主页仪表盘数据容器 */
     @State homeVm: HomeViewModel = new HomeViewModel();
     @State @Watch('syncActivityClock') private homeRouteVisible: boolean = true;
+    private openingRoute: boolean = false;
     @StorageProp('appForeground') @Watch('syncActivityClock') activityForeground: boolean = true;
     @StorageProp('calendarSettingsVersion') @Watch('refreshActivityOffset') calendarVersion: number = 0;
     @StorageProp('cultivationDataVersion') @Watch('refreshActivityOffset') activityProjectVersion: number = 0;
@@ -449,7 +449,7 @@ class DashCardSpec {
           this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: result.message });
         }
         if (result.shouldOpenOfficialPage()) {
-          await router.pushUrl({ url: 'pages/OfficialWebPage', params: { kind: 'sign-in' } });
+          await this.getUIContext().getRouter().pushUrl({ url: 'pages/OfficialWebPage', params: { kind: 'sign-in' } });
         } else {
           this.reloadHome(true);
         }
@@ -461,6 +461,25 @@ class DashCardSpec {
         this.homeSigning = false;
       }
     }
+
+  /** 只让当前窗口发起跳转，快速双击不重复入栈。 */
+  private async openPage(url: string, params?: Object): Promise<void> {
+    if (!this.homeRouteVisible || this.openingRoute) { return; }
+    this.openingRoute = true;
+    try {
+      await this.getUIContext().getRouter().pushUrl({ url: url, params: params });
+    } catch (_) {
+      if (this.homeRouteVisible) {
+        try {
+          this.getUIContext().getPromptAction().showToast({
+            systemMaterial: UiSurface.dialogMaterial(), message: $r('app.string.ui_open_failed')
+          });
+        } catch (_) { /* 窗口已释放。 */ }
+      }
+    } finally {
+      this.openingRoute = false;
+    }
+  }
 
   /** 首帧宽度 vp：优先 AppStorage 的主窗口宽度（EntryAbility 发布，分屏/自由窗口准确）；
    *  取不到再回退物理屏宽（旧逻辑）。后续由 onAreaChange 按窗口宽纠正。 */
@@ -836,11 +855,11 @@ class DashCardSpec {
       .accessibilityText($r('app.string.ui_plugin_setting_back_button'))
       .accessibilityLevel('yes')
       .onClick(() => {
-        const state = router.getState();
+        const state = this.getUIContext().getRouter().getState();
         const idx: number = state !== undefined ? state.index : 1;
         if (idx > 1) {
           // 有 router 深层页面：先返回
-          router.back();
+          this.getUIContext().getRouter().back();
         } else {
           this.returnFromEmbeddedPage();
         }
@@ -1140,7 +1159,7 @@ class DashCardSpec {
                 HomeAchievementCard({
                   fillHeight: this.isWide,
                   onTap: () => {
-                    if (this.isWide) { this.switchTo(2); } else { router.pushUrl({ url: 'pages/AchievementPage' }); }
+                    if (this.isWide) { this.switchTo(2); } else { this.openPage('pages/AchievementPage'); }
                   },
                 })
               } else if (key === 'dailynote') {
@@ -1167,7 +1186,7 @@ class DashCardSpec {
                 HomeTravelersDiaryCard({
                   fillHeight: this.isWide,
                   onTap: () => {
-                    if (this.isWide) { this.switchTo(15); } else { router.pushUrl({ url: 'pages/LedgerPage' }); }
+                    if (this.isWide) { this.switchTo(15); } else { this.openPage('pages/LedgerPage'); }
                   },
                 })
               } else if (key === 'calendar') {
@@ -1177,7 +1196,7 @@ class DashCardSpec {
                   eventDays: this.calendarEventDays(),
                   todayActs: this.todayActNames(),
                   onTap: () => {
-                    router.pushUrl({ url: 'pages/CalendarPage' });
+                    this.openPage('pages/CalendarPage');
                   },
                 })
               } else {
@@ -1189,13 +1208,13 @@ class DashCardSpec {
                   signing: this.homeSigning,
                   todayDay: this.todayDay,
                   onTap: () => {
-                    router.pushUrl({ url: 'pages/SignInPage' });
+                    this.openPage('pages/SignInPage');
                   },
                   onSignIn: () => {
                     this.doHomeSignIn();
                   },
                   onResignIn: () => {
-                    router.pushUrl({ url: 'pages/SignInPage' });
+                    this.openPage('pages/SignInPage');
                   },
                 })
               }
@@ -1231,7 +1250,7 @@ class DashCardSpec {
                 .fontSize(12)
                 .fontColor($r('app.color.app_primary_text'))
                 .onClick(() => {
-                  router.pushUrl({ url: 'pages/CalendarPage' });
+                  this.openPage('pages/CalendarPage');
                 })
             }
             .width('100%')
@@ -1243,7 +1262,7 @@ class DashCardSpec {
                     HomeActCard({
                       entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
                       onTap: () => {
-                        router.pushUrl({ url: 'pages/CalendarPage' });
+                        this.openPage('pages/CalendarPage');
                       },
                     })
                   }
@@ -1273,10 +1292,10 @@ class DashCardSpec {
             onTapAnnouncement: (item: Announcement) => {
               const params: AnnouncementDetailParams = { annId: item.id, title: item.title, url: item.url, banner: item.banner,
                 region: item.sourceRegion, language: item.sourceLanguage, level: item.sourceLevel };
-              router.pushUrl({ url: 'pages/AnnouncementDetailPage', params: params });
+              this.openPage('pages/AnnouncementDetailPage', params);
             },
             onTapMore: () => {
-              router.pushUrl({ url: 'pages/AnnouncementPage' });
+              this.openPage('pages/AnnouncementPage');
             },
             onRedeem: () => {
               this.openHomeCodes();
@@ -1308,7 +1327,7 @@ class DashCardSpec {
                 if (this.isWide) {
                   this.switchTo(4);
                 } else {
-                  router.pushUrl({ url: 'pages/CharacterPage' });
+                  this.openPage('pages/CharacterPage');
                 }
               })
             }
@@ -1317,33 +1336,33 @@ class DashCardSpec {
                 if (this.isWide) {
                   this.switchTo(6);
                 } else {
-                  router.pushUrl({ url: 'pages/SpiralAbyssPage' });
+                  this.openPage('pages/SpiralAbyssPage');
                 }
               })
             }
             GridItem() {
               this.entryTile('CheckIn', $r('app.string.ui_section_sign_in'), $r('app.string.ui_desc_sign_in'), () => {
-                router.pushUrl({ url: 'pages/SignInPage' });
+                this.openPage('pages/SignInPage');
               })
             }
             GridItem() {
               this.entryTile('Database', $r('app.string.ui_section_calendar'), $r('app.string.ui_desc_calendar'), () => {
-                router.pushUrl({ url: 'pages/CalendarPage' });
+                this.openPage('pages/CalendarPage');
               })
             }
             GridItem() {
               this.entryTile('Announcement', $r('app.string.ui_nav_announcements'), $r('app.string.ui_desc_announcements'), () => {
-                router.pushUrl({ url: 'pages/AnnouncementPage' });
+                this.openPage('pages/AnnouncementPage');
               })
             }
             GridItem() {
               this.entryTile('Achievement', $r('app.string.ui_nav_achievement'), $r('app.string.ui_desc_achievement'), () => {
-                router.pushUrl({ url: 'pages/AchievementPage' });
+                this.openPage('pages/AchievementPage');
               })
             }
             GridItem() {
               this.entryTile('Setting', $r('app.string.page_title_setting'), $r('app.string.ui_desc_settings'), () => {
-                router.pushUrl({ url: 'pages/SettingPage' });
+                this.openPage('pages/SettingPage');
               })
             }
           }
@@ -1463,7 +1482,7 @@ class DashCardSpec {
                         plain: true,
                         rowHeight: Index.ACT_ENTRY_ROW_H,
                         onTap: () => {
-                          router.pushUrl({ url: 'pages/CalendarPage' });
+                          this.openPage('pages/CalendarPage');
                         },
                       })
                       if (idx < this.actBannersFiltered().length - 1) {
@@ -1474,7 +1493,7 @@ class DashCardSpec {
                     }
                     .width('100%')
                     .onClick(() => {
-                      router.pushUrl({ url: 'pages/CalendarPage' });
+                      this.openPage('pages/CalendarPage');
                     })
                   }, (act: ActCalendarEntry, idx: number) => `ab_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
                 } else {
@@ -1528,10 +1547,10 @@ class DashCardSpec {
           onTapAnnouncement: (item: Announcement) => {
             const params: AnnouncementDetailParams = { annId: item.id, title: item.title, url: item.url, banner: item.banner,
                 region: item.sourceRegion, language: item.sourceLanguage, level: item.sourceLevel };
-              router.pushUrl({ url: 'pages/AnnouncementDetailPage', params: params });
+              this.openPage('pages/AnnouncementDetailPage', params);
           },
           onTapMore: () => {
-            router.pushUrl({ url: 'pages/AnnouncementPage' });
+            this.openPage('pages/AnnouncementPage');
           },
           onRedeem: () => {
             this.openHomeCodes();
@@ -1824,71 +1843,71 @@ class DashCardSpec {
         // 手机「我的」即全功能目录；祈愿/便笺已是底部页签，不再重复列出。
         // 「胡桃通行证」置顶（对齐 Windows 主页下方的置顶组）
         this.entryCard('Passport', $r('app.string.ui_nav_passport'), $r('app.string.ui_desc_passport'), () => {
-          router.pushUrl({ url: 'pages/HutaoCloudPage' });
+          this.openPage('pages/HutaoCloudPage');
         })
 
         this.navSectionTitle($r('app.string.ui_group_tools'))
         this.entryCard('LaunchGame', $r('app.string.ui_nav_launch'), $r('app.string.ui_desc_launch'), () => {
-          router.pushUrl({ url: 'pages/LaunchGamePage' });
+          this.openPage('pages/LaunchGamePage');
         })
         this.entryCard('Achievement', $r('app.string.ui_nav_achievement'), $r('app.string.ui_desc_achievement'), () => {
-          router.pushUrl({ url: 'pages/AchievementPage' });
+          this.openPage('pages/AchievementPage');
         })
         this.entryCard('AvatarProperty', $r('app.string.ui_nav_character'), $r('app.string.ui_desc_character'), () => {
-          router.pushUrl({ url: 'pages/CharacterPage' });
+          this.openPage('pages/CharacterPage');
         })
         this.entryCard('Cultivation', $r('app.string.ui_nav_cultivation'), $r('app.string.ui_desc_cultivation'), () => {
-          router.pushUrl({ url: 'pages/CultivationPage' });
+          this.openPage('pages/CultivationPage');
         })
         this.entryCard('Backpack', $r('app.string.ui_nav_backpack'), $r('app.string.ui_desc_backpack'), () => {
-          router.pushUrl({ url: 'pages/BackpackPage' });
+          this.openPage('pages/BackpackPage');
         })
         this.entryCard('GachaLog', $r('app.string.ui_nav_banner_history'), $r('app.string.ui_desc_banner_history'), () => {
-          router.pushUrl({ url: 'pages/WishHistoryPage' });
+          this.openPage('pages/WishHistoryPage');
         })
 
         this.navSectionTitle($r('app.string.ui_group_period'))
         this.entryCard('SpiralAbyss', $r('app.string.ui_nav_abyss'), $r('app.string.ui_desc_abyss'), () => {
-          router.pushUrl({ url: 'pages/SpiralAbyssPage' });
+          this.openPage('pages/SpiralAbyssPage');
         })
         this.entryCard('RoleCombat', $r('app.string.ui_nav_theater'), $r('app.string.ui_desc_theater'), () => {
-          router.pushUrl({ url: 'pages/RoleCombatPage' });
+          this.openPage('pages/RoleCombatPage');
         })
         this.entryCard('HardChallenge', $r('app.string.ui_nav_challenge'), $r('app.string.ui_desc_challenge'), () => {
-          router.pushUrl({ url: 'pages/HardChallengePage' });
+          this.openPage('pages/HardChallengePage');
         })
 
         this.navSectionTitle($r('app.string.ui_group_data'))
         this.entryCard('WikiAvatar', $r('app.string.ui_nav_wiki_avatar'), $r('app.string.ui_desc_wiki_avatar'), () => {
-          router.pushUrl({ url: 'pages/WikiAvatarPage' });
+          this.openPage('pages/WikiAvatarPage');
         })
         this.entryCard('WikiWeapon', $r('app.string.ui_nav_wiki_weapon'), $r('app.string.ui_desc_wiki_weapon'), () => {
-          router.pushUrl({ url: 'pages/WikiWeaponPage' });
+          this.openPage('pages/WikiWeaponPage');
         })
         this.entryCard('WikiMonster', $r('app.string.ui_nav_wiki_monster'), $r('app.string.ui_desc_wiki_monster'), () => {
-          router.pushUrl({ url: 'pages/WikiMonsterPage' });
+          this.openPage('pages/WikiMonsterPage');
         })
         this.entryCard('TravelersDiary', $r('app.string.ui_nav_ledger'), $r('app.string.ui_desc_ledger'), () => {
-          router.pushUrl({ url: 'pages/LedgerPage' });
+          this.openPage('pages/LedgerPage');
         })
 
         this.navSectionTitle('日常')
         this.entryCard('CheckIn', $r('app.string.ui_section_sign_in'), $r('app.string.ui_desc_sign_in'), () => {
-          router.pushUrl({ url: 'pages/SignInPage' });
+          this.openPage('pages/SignInPage');
         })
         this.entryCard('Database', $r('app.string.ui_section_calendar'), $r('app.string.ui_desc_calendar'), () => {
-          router.pushUrl({ url: 'pages/CalendarPage' });
+          this.openPage('pages/CalendarPage');
         })
         this.entryCard('Announcement', $r('app.string.ui_nav_announcements'), $r('app.string.ui_desc_announcements'), () => {
-          router.pushUrl({ url: 'pages/AnnouncementPage' });
+          this.openPage('pages/AnnouncementPage');
         })
 
         this.navSectionTitle($r('app.string.ui_group_system'))
         this.entryCard('Passport', $r('app.string.ui_section_account'), $r('app.string.ui_desc_account'), () => {
-          router.pushUrl({ url: 'pages/UserPage' });
+          this.openPage('pages/UserPage');
         })
         this.entryCard('Setting', $r('app.string.page_title_setting'), $r('app.string.ui_desc_settings'), () => {
-          router.pushUrl({ url: 'pages/SettingPage' });
+          this.openPage('pages/SettingPage');
         })
       }
       .width('100%')

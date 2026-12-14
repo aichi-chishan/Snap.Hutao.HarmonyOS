@@ -2,7 +2,7 @@
  * SettingPage.ets（@Entry）
  * 设置：主题、沉浸光感、每日背景、便笺自动刷新、祈愿数据管理（清空/删除归档）、账号与数据入口、退出登录。
  */
-import { router, LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { bundleManager } from '@kit.AbilityKit';
@@ -556,7 +556,7 @@ export struct SettingPage {
         .height(44)
         .accessibilityText(this.isLoggedIn ? '打开账号与数据' : '前往登录')
         .onClick(() => {
-          router.pushUrl({ url: this.isLoggedIn ? 'pages/UserPage' : 'pages/LoginPage' }).catch(() => {
+          this.getUIContext().getRouter().pushUrl({ url: this.isLoggedIn ? 'pages/UserPage' : 'pages/LoginPage' }).catch(() => {
           });
         })
     }
@@ -1705,10 +1705,10 @@ export struct SettingPage {
 
           this.groupTitle('account')
           this.rowItem($r('app.string.ui_section_account'), '', () => {
-            router.pushUrl({ url: 'pages/UserPage' });
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/UserPage' });
           })
           this.rowItem($r('app.string.ui_ai_insights'), '', () => {
-            router.pushUrl({ url: 'pages/AccountInsightsPage' });
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' });
           })
           if (this.isLoggedIn) {
             Row() {
@@ -1939,7 +1939,7 @@ export struct SettingPage {
 
           this.sectionTitle($r('app.string.ui_settings_feedback'))
           this.rowItem($r('app.string.ui_settings_help'), '', () => {
-            router.pushUrl({ url: 'pages/HelpPage' });
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/HelpPage' });
           })
           this.rowItem('GitHub Issues', '', () => {
             SupportService.openIssues().catch(() => { this.toast('暂时无法打开反馈页面'); });
@@ -1971,7 +1971,7 @@ export struct SettingPage {
           .border({ width: 1, color: $r('app.color.card_stroke') })
           .hoverEffect(HoverEffect.Highlight)
           .onClick(() => {
-            router.pushUrl({ url: 'pages/UpdatePage' });
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/UpdatePage' });
           })
         }
         .width('100%')

@@ -1,4 +1,3 @@
-import { router } from '@kit.ArkUI';
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
 import { wikiNameBar } from '../components/WikiNameBar';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from '../common/UiSurface';
@@ -372,7 +371,7 @@ export struct WikiMonsterPage {
   }
 
   private back(): void {
-    if (!this.onBackPress()) { router.back(); }
+    if (!this.onBackPress()) { this.getUIContext().getRouter().back(); }
   }
 
   private setGridMode(grid: boolean): void {

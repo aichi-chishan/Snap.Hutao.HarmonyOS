@@ -44,7 +44,9 @@ function harness(){
   const origText=origSource.slice(0,origSource.indexOf('  build() {')).replace('@Component\nexport struct','export class')+'}';
   const Detail=compile(pageText,kit).AnnouncementDetailPage;
   const Original=compile(origText,kit).AnnouncementOriginal;
-  return {state,api,detail:new Detail(),original:new Original(),pageSource,origSource};
+  const detail=new Detail();
+  detail.getUIContext=()=>({getRouter:()=>kit['@kit.ArkUI'].router});
+  return {state,api,detail,original:new Original(),pageSource,origSource};
 }
 test('a missing article can retry in place and waits for the controller before rendering',async()=>{
   const {state,detail}=harness();detail.aboutToAppear();

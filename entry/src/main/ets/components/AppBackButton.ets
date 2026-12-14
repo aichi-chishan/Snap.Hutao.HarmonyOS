@@ -3,7 +3,6 @@
  * 全局统一返回按钮：左上角气泡 + 箭头。
  * 供各页面 header 复用，风格统一。
  */
-import { router } from '@kit.ArkUI';
 import { CardSurfaceModifier } from '../common/UiSurface';
 
 @Component
@@ -12,9 +11,9 @@ export struct AppBackButton {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 图标按钮必须提供可读名称；调用方可传入自己的本地化文案。 */
   @Prop accessibilityLabel: ResourceStr = $r('app.string.ui_plugin_setting_back_button');
-  /** 自定义返回动作（默认 router.back） */
+  /** 自定义返回动作（默认返回当前窗口） */
   onBack: (() => void) = () => {
-    router.back();
+    this.getUIContext().getRouter().back();
   };
 
   private spokenLabel(): string {

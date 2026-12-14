@@ -4,7 +4,7 @@
  * 数据源：hard_challenge 接口（need_detail=true）。
  */
 import { EmbeddedBack } from '../common/DesktopNavigation';
-import { router, LengthMetrics } from '@kit.ArkUI';
+import { LengthMetrics } from '@kit.ArkUI';
 import { HardChallengeViewModel } from '../viewmodel/HardChallengeViewModel';
 import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeDataEntry } from '../model/HardChallenge';
 import { ChallengePeriod } from '../model/ChallengePeriod';
@@ -231,7 +231,7 @@ export struct HardChallengePage {
     if (this.isLoggedIn) {
       ChallengePeriodActions({ split: this.isWide, refreshEnabled: this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
-        onInsights: (): void => { router.pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
+        onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
         onRefresh: (): void => { this.refreshData(true); },
         onSwitchTab: (): void => { this.selectTab(!this.showStatistics); } })
     }
@@ -248,7 +248,7 @@ export struct HardChallengePage {
       Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')

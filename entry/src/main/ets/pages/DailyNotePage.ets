@@ -4,7 +4,6 @@
  * 每个追踪角色一张状态卡；宽屏按 308vp 原生瀑布流排列，窄屏单列。
  * 卡片呈现任务、树脂、宝钱、派遣与刷新时间。
  */
-import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { DailyNoteViewModel, NoteCardEntry } from '../viewmodel/DailyNoteViewModel';
@@ -302,7 +301,7 @@ export struct DailyNotePage {
       Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
         .onClick(() => {
-          router.pushUrl({ url: 'pages/LoginPage' });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
         })
     }
     .width('100%')
@@ -364,7 +363,7 @@ export struct DailyNotePage {
     }
     if (slot === DailyNotePage.BAR_VERIFY) {
       if (this.isLoggedIn && this.currentUid.length > 0) {
-        router.pushUrl({ url: 'pages/OfficialWebPage', params: { kind: 'daily-note' } }).catch(() => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/OfficialWebPage', params: { kind: 'daily-note' } }).catch(() => {
           this.toast('无法打开米游社验证页面');
         });
       } else { this.toast('请先登录并选择国服角色'); }
@@ -1096,7 +1095,7 @@ export struct DailyNotePage {
             Button('去「账号与数据」选择', { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
               .onClick(() => {
-                router.pushUrl({ url: 'pages/UserPage' });
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/UserPage' });
               })
           }
           .width('100%')

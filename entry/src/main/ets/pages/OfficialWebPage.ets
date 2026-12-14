@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { router, UIContext } from '@kit.ArkUI';
+import { UIContext } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { image } from '@kit.ImageKit';
 import { AppConstants } from '../common/Constants';
@@ -60,7 +60,7 @@ export struct OfficialWebPage {
 
   aboutToAppear(): void {
     try {
-      const params: Record<string, Object> | undefined = router.getParams() as Record<string, Object> | undefined;
+      const params: Record<string, Object> | undefined = this.getUIContext().getRouter().getParams() as Record<string, Object> | undefined;
       this.title = this.vm.select(params?.['kind'], this.currentUid);
       webview.WebviewController.enableWholeWebPageDrawing();
       this.active = true;
@@ -154,7 +154,7 @@ export struct OfficialWebPage {
   }
 
   private backOrClose(): void {
-    if (!this.backInWeb()) { router.back(); }
+    if (!this.backInWeb()) { this.getUIContext().getRouter().back(); }
   }
 
   onBackPress(): boolean { return this.backInWeb(); }
@@ -290,7 +290,7 @@ export struct OfficialWebPage {
             Button($r('app.string.ui_action_close'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
               .fontSize(13).constraintSize({ minHeight: 44 })
-              .onClick((): void => { router.back(); })
+              .onClick((): void => { this.getUIContext().getRouter().back(); })
           }
         }
       }

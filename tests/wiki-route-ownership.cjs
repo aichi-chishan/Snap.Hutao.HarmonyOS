@@ -68,6 +68,8 @@ function harness(kind) {
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
   const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{$r:id=>id,State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
+  const getRouter=()=>mocks['@kit.ArkUI'].router;
+  page.getUIContext=()=>({getRouter});
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
   page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
   if(kind==='Avatar'){page.calcAvatarBase=()=>{};}
@@ -342,7 +344,7 @@ function harness(kind) {
     state.items=[{...seed,id:10000136,name:'米提亚',canonicalName:'米提亚'},
       {...seed,id:10000002,name:'神里绫华',canonicalName:'神里绫华'}];
     const links=[],notices=[];
-    page.getUIContext=()=>({getHostContext:()=>({openLink:async url=>links.push(url)}),
+    page.getUIContext=()=>({getRouter:()=>({getParams:()=>state.params}),getHostContext:()=>({openLink:async url=>links.push(url)}),
       getPromptAction:()=>({showToast:options=>notices.push(options.message)})});
     state.params={itemId:10000136};page.aboutToAppear();await flush();
     await page.openStrategy('mys');assert.match(links[0],/\/channel\/map\/39\/535\?/);
@@ -372,7 +374,7 @@ function harness(kind) {
     });
     await test(kind+': find waits for the input, ignores sheets and releases pending focus on detach',async()=>{
       const {page,state,source,timers,ids}=harness(kind),focus=[];
-      page.getUIContext=()=>({getFocusController:()=>({requestFocus:key=>focus.push(key)})});
+      page.getUIContext=()=>({getRouter:()=>({getParams:()=>state.params}),getFocusController:()=>({requestFocus:key=>focus.push(key)})});
       const evt=(code,ctrl=false)=>({type:0,keyCode:code,metaKey:0,getModifierKeyState:keys=>ctrl&&keys[0]==='Ctrl',
         stopPropagation(){this.stopped=true;}});
       page.aboutToAppear();await flush();

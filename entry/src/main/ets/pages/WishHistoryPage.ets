@@ -1,4 +1,3 @@
-import { router } from '@kit.ArkUI';
 import { WishHistoryCategory, WishHistoryItem, WishHistoryOccurrence, WishHistoryPool,
   WishHistoryWikiParams } from '../model/WishHistory';
 import { WishHistoryViewModel } from '../viewmodel/WishHistoryViewModel';
@@ -101,7 +100,7 @@ export struct WishHistoryPage {
     const item: WishHistoryItem | undefined = this.selected;
     if (!this.attached || item === undefined || !item.known) { return; }
     const params: WishHistoryWikiParams = { itemId: item.id };
-    router.pushUrl({ url: item.iconCategory === 'AvatarIcon' ? 'pages/WikiAvatarPage' : 'pages/WikiWeaponPage',
+    this.getUIContext().getRouter().pushUrl({ url: item.iconCategory === 'AvatarIcon' ? 'pages/WikiAvatarPage' : 'pages/WikiWeaponPage',
       params: params }).catch(() => {
       if (this.attached) { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: '无法打开图鉴，请稍后重试' }); }
     });

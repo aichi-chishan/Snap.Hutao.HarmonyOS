@@ -1,4 +1,3 @@
-import { router } from '@kit.ArkUI';
 import { PageHeader } from '../components/PageHeader';
 import { HelpDocument } from '../model/HelpDocument';
 import { HelpText } from '../model/HelpText';
@@ -80,7 +79,7 @@ export struct HelpPage {
     const route: string = this.vm.route();
     if (!this.attached || route.length === 0) { return; }
     const sequence: number = this.pageSequence;
-    router.pushUrl({ url: route }).catch(() => {
+    this.getUIContext().getRouter().pushUrl({ url: route }).catch(() => {
       if (this.attached && sequence === this.pageSequence) { this.vm.outcome = new CommonOutcome(CommonOutcomeId.Failed); }
     });
   }

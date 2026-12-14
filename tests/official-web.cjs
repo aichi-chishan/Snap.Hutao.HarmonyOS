@@ -122,7 +122,9 @@ function pageHarness(kind='toolbox') {
       if(id.endsWith('/UiSurface'))return {UiSurface:{}};
       return h.load(id.startsWith('@')?id:path.posix.normalize(path.posix.join('pages',id)));
     }});
-  const page=new exports.OfficialWebPage();page.currentUid=h.state.uid;page.aboutToAppear();page.attached=true;
+  const page=new exports.OfficialWebPage();
+  page.getUIContext=()=>({getRouter:()=>({getParams:()=>({kind}),back:()=>{state.exits++;}})});
+  page.currentUid=h.state.uid;page.aboutToAppear();page.attached=true;
   assert.equal(page.showWeb,true,page.failure);
   return { ...h, page, controller:state };
 }

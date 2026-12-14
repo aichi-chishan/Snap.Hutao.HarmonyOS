@@ -7,7 +7,6 @@
  * - baseUrl 用 https 米游社域，避免 data: 文档源下图片加载受 CORS 限制
  * getAnnContent 失败时回退提示 + 「打开原文」（官方页面）。
  */
-import { router } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { AnnouncementDetailParams } from '../model/RouteParams';
 import { AnnouncementService } from '../service/AnnouncementService';
@@ -63,7 +62,7 @@ struct AnnouncementDetailPage {
 
   aboutToAppear(): void {
     this.attached = true;
-    const params: AnnouncementDetailParams = router.getParams() as AnnouncementDetailParams;
+    const params: AnnouncementDetailParams = this.getUIContext().getRouter().getParams() as AnnouncementDetailParams;
     this.title = typeof params?.title === 'string' ? params.title : '';
     this.annId = params?.annId ?? 0;
     this.banner = typeof params?.banner === 'string' ? params.banner : '';
@@ -186,7 +185,7 @@ ${c}
   }
 
   private back(): void {
-    if (!this.onBackPress()) { router.back(); }
+    if (!this.onBackPress()) { this.getUIContext().getRouter().back(); }
   }
 
   private interceptArticle(event: OnLoadInterceptEvent): boolean {

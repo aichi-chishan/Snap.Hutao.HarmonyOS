@@ -9,7 +9,7 @@ const shell = read('pages/Index');
 const notes = read('pages/DailyNotePage');
 const key = { KEYCODE_F: 2022, KEYCODE_R: 2034, KEYCODE_F5: 2094, KEYCODE_F6: 2095, KEYCODE_ESCAPE: 2070 };
 function method(source, name) {
-  const start = ['  private ','  private static ','  '].map(prefix=>source.indexOf(prefix + name + '('))
+  const start = ['  private ','  private async ','  private static ','  '].map(prefix=>source.indexOf(prefix + name + '('))
     .find(position=>position>=0)??-1;
   const end = source.indexOf('\n  }', start);
   assert.ok(start >= 0 && end > start, name);
@@ -18,7 +18,7 @@ function method(source, name) {
 const source = read('common/DesktopNavigation') + '\nexport class Index {\n' +
   shell.match(/private static readonly WIDE_VP: number = \d+;/)[0] + '\n' +
   ['phoneTabToIndex','indexToPhoneTab','compactPage','syncPhoneTabForCurrentPage','acceptPhoneTab','returnFromEmbeddedPage',
-    'onBackPress','updateShellWidth','onPaneKey','onHomeKey'].map(name => method(shell, name)).join('\n') +
+    'openPage','onBackPress','updateShellWidth','onPaneKey','onHomeKey'].map(name => method(shell, name)).join('\n') +
   '\n}\nexport class DailyNotePage {\n' + notes.match(/private static readonly BAR_REFRESH: number = \d+;/)[0] +
   '\n' + method(notes, 'onNoteKey') + '\n}';
 const compiled = ts.transpileModule(source, { compilerOptions: {
@@ -27,6 +27,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: {
 assert.equal(compiled.diagnostics.length, 0);
 const result = {};
 vm.runInNewContext(compiled.outputText, { exports: result, KeyType: { Down: 0 },
+  UiSurface:{dialogMaterial:()=>undefined},$r:name=>name,
   require: name => { assert.equal(name, '@kit.InputKit'); return { KeyCode: key }; } });
 const { DesktopNavigation: nav, EmbeddedBack, Index, DailyNotePage } = result;
 function event(keyCode, modifiers = [], extra = {}) {
@@ -246,4 +247,24 @@ test('the persistent outer Stack handles touch focus, wallpaper continuity and w
   assert.equal((body.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);
   assert.ok(body.lastIndexOf('this.onPaneKey(event, false)')>body.indexOf('this.updateShellWidth'));
   assert.equal((shell.match(/this\.onPaneKey\(event, false\)/g)||[]).length,1);
+});
+
+test('shell routing belongs to the invoking window and releases double-click protection after a failure',async()=>{
+  const visits=[],errors=[];
+  const windowPage=(owner,action)=>Object.assign(new Index(),{
+    homeRouteVisible:true,openingRoute:false,getUIContext:()=>({
+      getRouter:()=>({pushUrl:async route=>{visits.push([owner,route.url,route.params?.id]);await action();}}),
+      getPromptAction:()=>({showToast:notice=>errors.push([owner,notice.message])})
+    })
+  });
+  let resume;
+  const wait=new Promise(resolve=>{resume=resolve;});
+  const a=windowPage(1,()=>wait),b=windowPage(2,()=>{throw Error('window unavailable');});
+  const first=a.openPage('pages/AnnouncementDetailPage',{id:42});
+  await a.openPage('pages/UserPage');await b.openPage('pages/HelpPage');
+  assert.deepEqual(visits,[[1,'pages/AnnouncementDetailPage',42],[2,'pages/HelpPage',undefined]]);
+  assert.deepEqual(errors,[[2,'app.string.ui_open_failed']]);assert.equal(b.openingRoute,false);
+  b.homeRouteVisible=false;await b.openPage('pages/LoginPage');assert.equal(visits.length,2);
+  resume();await first;assert.equal(a.openingRoute,false);
+  await a.openPage('pages/UserPage');assert.equal(visits.length,3);
 });

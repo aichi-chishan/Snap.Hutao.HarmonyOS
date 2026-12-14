@@ -8,6 +8,7 @@ const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript
 const root = path.resolve(__dirname, '../entry/src/main');
 const source = name => fs.readFileSync(path.join(root, 'ets/components', `${name}.ets`), 'utf8').replaceAll('\r\n','\n');
 const routes = [];
+const getRouter = () => ({back:()=>{backs++;},pushUrl:async route=>{routes.push(route.url);}});
 let backs = 0;
 const decoratorFactory = () => () => {};
 function component(name) {
@@ -26,7 +27,6 @@ function component(name) {
     if (id.endsWith('/Motion')) return { Motion: {
       springFast: () => 'shared-spring', easeOut: duration => ({ duration, curve: 'shared-ease' }),
     } };
-    if (id === '@kit.ArkUI') return { router: { back: () => { backs++; }, pushUrl: route => { routes.push(route.url); } } };
     throw Error(`Unexpected dependency: ${id}`);
   }, module, module.exports);
   return module.exports[name];
@@ -120,7 +120,7 @@ backButton.getUIContext = () => ({getHostContext:()=>({resourceManager:{getStrin
 backButton.accessibilityLabel={id:7};assert.equal(backButton.spokenLabel(),'Back');
 backButton.accessibilityLabel={id:8};assert.equal(backButton.spokenLabel(),'Go up');
 backButton.accessibilityLabel='返回角色列表';assert.equal(backButton.spokenLabel(),'返回角色列表');
-backButton.accessibilityLabel={id:7};backButton.getUIContext=()=>({getHostContext:()=>undefined});
+backButton.accessibilityLabel={id:7};backButton.getUIContext=()=>({getRouter,getHostContext:()=>undefined});
 assert.equal(backButton.spokenLabel(),'返回');
 backButton.onBack();
 assert.equal(backs, 1);
@@ -131,6 +131,7 @@ assert.equal(backs, 1);
 
 const LoginStatusBar = component('LoginStatusBar');
 const login = new LoginStatusBar();
+login.getUIContext=()=>({getRouter});
 login.openAccount();
 login.isLoggedIn = true;
 login.currentUserName = 'A';

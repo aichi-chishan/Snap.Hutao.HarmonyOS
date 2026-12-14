@@ -45,7 +45,9 @@ function harness() {
   const model=load('model/WishHistory');
   const service=load('service/WishHistoryService').WishHistoryService;
   const Model=load('viewmodel/WishHistoryViewModel').WishHistoryViewModel;
-  return {state,model,service,Model,page:()=>new (load('pages/WishHistoryPage').WishHistoryPage)()};
+  return {state,model,service,Model,page:()=>Object.assign(new (load('pages/WishHistoryPage').WishHistoryPage)(),{
+    getUIContext:()=>({getRouter:()=>load('@kit.ArkUI').router})
+  })};
 }
 function event(extra={}) { return {name:'测试祈愿',version:'6.0',order:1,type:301,from:NOW-20*DAY,to:NOW-10*DAY,banner:'https://example.com/banner.png',upOrange:[10000022],upPurple:[],...extra}; }
 function meta(id,name='已知物品') { return {id,name,icon:`icon_${id}`}; }

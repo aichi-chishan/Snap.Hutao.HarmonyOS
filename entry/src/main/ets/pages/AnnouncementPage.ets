@@ -2,7 +2,6 @@
  * AnnouncementPage.ets（@Entry）
  * 游戏公告：动态类型页签（Windows Announcement Pivot style）+ 网格卡片，点击打开详情。
  */
-import { router } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AnnouncementViewModel } from '../viewmodel/AnnouncementViewModel';
 import { Announcement, AnnouncementGroup } from '../model/Announcement';
@@ -216,7 +215,7 @@ export struct AnnouncementPage {
       annId: item.id, title: item.title, url: item.url, banner: item.banner,
       region: item.sourceRegion, language: item.sourceLanguage, level: item.sourceLevel,
     };
-    router.pushUrl({ url: 'pages/AnnouncementDetailPage', params: params })
+    this.getUIContext().getRouter().pushUrl({ url: 'pages/AnnouncementDetailPage', params: params })
       .catch((): void => this.toast($r('app.string.announcement_open_error')));
   }
 
