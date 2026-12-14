@@ -7,7 +7,7 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { NavIcon } from '../components/NavIcon';
 import { ErrorHint } from '../components/ErrorHint';
 import { Loading } from '../components/Loading';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 
 @Component
 export struct LedgerPage {
@@ -255,6 +255,7 @@ export struct LedgerPage {
           .padding({ left: 16, right: 16, bottom: 16 })
         }
         .width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       }
       .width('100%').height('100%')
       .onAreaChange((_oldValue: Area, area: Area) => {

@@ -233,6 +233,7 @@ export struct UpdatePage {
           }.width('100%').padding(16)
         }
       }.layoutWeight(1).width('100%').scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
     }.width('100%').height('100%').backgroundColor($r('app.color.wallpaper_base'))
       .onAreaChange((_old: Area, area: Area) => { this.isWide = Number(area.width) >= 840; })
   }

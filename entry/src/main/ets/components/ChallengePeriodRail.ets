@@ -94,6 +94,7 @@ export struct ChallengePeriodRail {
     .height('100%')
     .padding(4)
     .scrollBar(BarState.Auto)
+    .fadingEdge(true, UiSurface.scrollEdge())
     .backgroundColor($r('app.color.card_inner_tint'))
   }
 }

@@ -320,7 +320,9 @@ test('nested activity panes expose only clipped edges, avoid per-frame state cha
   assert.doesNotMatch(page,/linearGradientBlur\(|new ScrollBlurModifier/);
   assert.equal((page.match(/this\.activityEdges\((true|false)\)/g)||[]).length,2);
   assert.equal((page.match(/\.backgroundEffect\(UiSurface\.edgeEffect\(/g)||[]).length,2);
-  assert.match(page,/activityEdges\(pools: boolean\)[\s\S]*?HitTestMode\.None/);
+  const decoration=page.slice(page.indexOf('private activityEdges('),page.indexOf('  homeTabWide()'));
+  assert.match(decoration,/Blank\(\)\.hitTestBehavior\(HitTestMode\.None\)/);
+  assert.match(decoration,/\.hitTestBehavior\(HitTestMode\.BLOCK_DESCENDANTS\)/,'decorative containers must also exclude the spacer');
 });
 
 test('native inputs share a readable field and a focus outline without sampling the card twice', () => {

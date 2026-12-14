@@ -9,7 +9,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { EmptyState } from '../components/EmptyState';
 import { SimpleDataSource } from '../components/SimpleDataSource';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
 
 @Component
 export struct WishHistoryPage {
@@ -184,9 +184,8 @@ export struct WishHistoryPage {
     }
     .width('100%')
     .constraintSize({ minHeight: 80 })
-    .backgroundColor(this.vm.selectedId === item.id ? $r('app.color.app_primary_bg') : $r('app.color.card_surface'))
-    .border({ width: 1, color: this.vm.selectedId === item.id ? $r('app.color.app_primary') : $r('app.color.card_stroke'), radius: 12 })
-    .borderRadius(12)
+    .attributeModifier(new InsetSurfaceModifier(this.vm.selectedId === item.id))
+    .accessibilitySelected(this.vm.selectedId === item.id)
     .hoverEffect(HoverEffect.Highlight)
     .accessibilityText(`${item.name}，${WishHistoryService.countdown(item, this.vm.displayTime)}，查看 ${item.histories.length} 次 UP 历史`)
     .onClick(() => { this.select(item); })
@@ -204,6 +203,7 @@ export struct WishHistoryPage {
             ListItem() { this.itemRow(item) }
           }, (item: WishHistoryItem): string => `${item.id}_${this.vm.snapshot.asOf}_${this.appliedLocaleVersion}_${this.vm.selectedId === item.id}_${WishHistoryService.countdown(item, this.vm.displayTime)}`)
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(5)
+          .fadingEdge(true, UiSurface.scrollEdge())
       }
     }.width('100%').height('100%')
   }
@@ -266,6 +266,7 @@ export struct WishHistoryPage {
             ListItem() { this.historyRow(history) }
           }, (history: WishHistoryOccurrence): string => this.historyKey(history))
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(2)
+          .fadingEdge(true, UiSurface.scrollEdge())
       } else {
         EmptyState({ text: '选择角色或武器，查看历次 UP 卡池' })
       }

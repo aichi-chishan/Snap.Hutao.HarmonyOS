@@ -1,5 +1,5 @@
 import { WikiNameToken } from '../model/WikiNameSearch';
-import { AppButtonModifier } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface } from '../common/UiSurface';
 import { MetaIcon } from './MetaIcon';
 
 export interface WikiNameBarOptions {
@@ -28,6 +28,7 @@ export function wikiNameBar($$: WikiNameBarOptions) {
           }, (token: WikiNameToken): string => `${token.key}_${token.label}_${token.hint}`)
         }
       }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        .fadingEdge(true, UiSurface.scrollEdge(true))
     }
     if ($$.suggestions.length > 0) {
       Scroll() {
@@ -51,6 +52,7 @@ export function wikiNameBar($$: WikiNameBarOptions) {
           }, (item: WikiNameToken): string => `${item.key}_${item.label}_${item.hint}_${item.icon}`)
         }
       }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge(true))
     }
   }.alignItems(HorizontalAlign.Start).width('100%').margin({ top: 6 })
 }

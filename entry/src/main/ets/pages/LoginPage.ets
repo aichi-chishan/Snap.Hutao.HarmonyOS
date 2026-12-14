@@ -415,6 +415,7 @@ struct LoginPage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
     }
     .width('100%')
     .constraintSize({ maxWidth: 460 })
@@ -458,6 +459,7 @@ struct LoginPage {
           .align(Alignment.Top)
           .layoutWeight(1)
           .scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge())
         }
         .width('100%')
         .height('100%')

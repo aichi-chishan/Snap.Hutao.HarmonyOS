@@ -5,7 +5,7 @@ import { LocalePolicy } from '../model/LocalePolicy';
 import { CommonOutcome, CommonOutcomeId } from '../model/CommonOutcome';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { HelpViewModel } from '../viewmodel/HelpViewModel';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, ControlMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, ControlMaterialModifier, FieldSurfaceModifier, UiSurface } from '../common/UiSurface';
 
 @Component
 export struct HelpPage {
@@ -131,6 +131,7 @@ export struct HelpPage {
         }, (doc: HelpDocument) => `${this.vm.locale}_${doc.id}`)
       }.width('100%')
     }.width('100%').height('100%').scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   @Builder
@@ -203,6 +204,7 @@ export struct HelpPage {
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 
   build() {

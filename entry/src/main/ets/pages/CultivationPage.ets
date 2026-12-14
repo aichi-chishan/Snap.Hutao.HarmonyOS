@@ -438,6 +438,7 @@ export struct CultivationPage {
       }
       .scrollable(ScrollDirection.Horizontal)
       .scrollBar(BarState.Off)
+      .fadingEdge(true, UiSurface.scrollEdge(true))
       .layoutWeight(1)
       Text('＋')
         .fontSize(16)

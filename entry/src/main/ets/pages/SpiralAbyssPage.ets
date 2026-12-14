@@ -383,7 +383,7 @@ export struct SpiralAbyssPage {
                   .height(30)
                   .borderRadius(15)
                   .objectFit(ImageFit.Cover)
-                  .backgroundColor($r('app.color.card_background'))
+                  .backgroundColor($r('app.color.icon_placeholder'))
               } else if (r.avatarIcon.length > 0) {
                 MetaIcon({ category: 'AvatarIcon', name: r.avatarIcon, iconSize: 30 })
                   .borderRadius(15)
@@ -517,6 +517,7 @@ export struct SpiralAbyssPage {
         .height('100%')
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       }
     }
     .width('100%')
@@ -628,6 +629,7 @@ export struct SpiralAbyssPage {
           this.statsCard(this.vm.abyss)
         }.width('100%').padding(8)
       }.width('100%').constraintSize({ maxHeight: 420 }).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
     }
   }
 
@@ -639,6 +641,7 @@ export struct SpiralAbyssPage {
       } else {
         Scroll() { this.floorTabs() }
           .width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+          .fadingEdge(true, UiSurface.scrollEdge(true))
       }
     }
   }

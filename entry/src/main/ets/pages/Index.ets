@@ -1389,6 +1389,7 @@ class DashCardSpec {
       .width('100%')
       .height('100%')
       .align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge(true))
       .backgroundColor(Color.Transparent)
       // 前瞻直播兑换码弹层（覆盖全页）
       this.homeCodeSheet()
@@ -1407,14 +1408,14 @@ class DashCardSpec {
           .backgroundEffect(UiSurface.edgeEffect(this.materialModeNum, this.materialLevelNum))
           .hitTestBehavior(HitTestMode.None)
       }
-      Blank()
+      Blank().hitTestBehavior(HitTestMode.None)
       if (UiSurface.edgeVisible(pools ? this.poolEdges : this.eventEdges, false, this.materialModeNum, this.materialLevelNum)) {
         Column().height(12).width('100%')
           .backgroundEffect(UiSurface.edgeEffect(this.materialModeNum, this.materialLevelNum))
           .hitTestBehavior(HitTestMode.None)
       }
     }
-    .width('100%').height('100%').hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+    .width('100%').height('100%').hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS).accessibilityLevel('no-hide-descendants')
   }
 
   /**
@@ -1613,6 +1614,7 @@ class DashCardSpec {
     .width('100%')
     .height('100%')
     .align(Alignment.Top)
+    .fadingEdge(true, UiSurface.scrollEdge(true))
     .onAreaChange((_old: Area, area: Area): void => { this.homeViewportH = Number(area.height); })
   }
 
@@ -1962,6 +1964,7 @@ class DashCardSpec {
     .width('100%')
     .height('100%')
     .align(Alignment.Top)
-    .backgroundColor($r('app.color.page_background'))
+    .fadingEdge(true, UiSurface.scrollEdge(true))
+    .backgroundColor(Color.Transparent)
   }
 }

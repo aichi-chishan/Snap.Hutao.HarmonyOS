@@ -519,6 +519,7 @@ export struct HardChallengePage {
         .height('100%')
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       }
     }
     .width('100%')

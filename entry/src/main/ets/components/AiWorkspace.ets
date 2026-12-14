@@ -319,6 +319,7 @@ export struct AiWorkspace {
             if (this.followingTail && previous.height !== current.height) { this.transcriptScroller.scrollEdge(Edge.Bottom); }
           })
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
         .onWillScroll((_x: number, y: number, _state: ScrollState, source: ScrollSource): void => {
           this.userScrollPending = y !== 0 && source !== ScrollSource.SCROLLER &&
             source !== ScrollSource.SCROLLER_ANIMATION && source !== ScrollSource.EDGE_EFFECT;
@@ -420,6 +421,7 @@ export struct AiWorkspace {
         Scroll() {
           AiSettings()
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge())
       } else if (this.vm.loading) {
         LoadingProgress().width(32).height(32).color($r('app.color.app_primary'))
       } else if (this.vm.systemMode) {

@@ -1,5 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import { CardSurfaceModifier } from '../common/UiSurface';
+import { CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 import { GachaItemCount } from '../model/GachaStatistics';
 import { HistoryUpItem, HistoryWishView } from '../service/GachaHistoryService';
 import { WishBannerImage } from './WishBannerImage';
@@ -116,6 +116,7 @@ export struct GachaPeriodBrowser {
     .listDirection(this.wide ? Axis.Vertical : Axis.Horizontal)
     .width(this.wide ? 288 : '100%').height(this.wide ? Math.min(444, this.periods.length * 90) : 92)
     .cachedCount(2).scrollBar(BarState.Auto)
+    .fadingEdge(true, UiSurface.scrollEdge())
     .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
   }
 

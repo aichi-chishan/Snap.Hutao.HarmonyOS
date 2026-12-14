@@ -378,7 +378,7 @@ export struct CalendarPage {
         .padding(3)
         .border({ width: 1.5, color: CalendarPage.matColor(mat.rank) })
         .borderRadius(8)
-        .backgroundColor($r('app.color.card_background'))
+        .backgroundColor($r('app.color.card_inner_tint'))
       Text(mat.name)
         .fontSize(9)
         .fontColor($r('app.color.text_primary'))
@@ -495,6 +495,7 @@ export struct CalendarPage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
       }
     }
     .width('100%')
@@ -667,6 +668,7 @@ export struct CalendarPage {
         .layoutWeight(1)
         .align(Alignment.Top)
         .scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge())
       }
       .width('100%')
       .height('100%')

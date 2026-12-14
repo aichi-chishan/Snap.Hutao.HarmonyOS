@@ -1,3 +1,4 @@
+import { UiSurface } from '../common/UiSurface';
 import { GachaArchive } from '../model/GachaArchive';
 import { UigfArchivePreview } from '../model/UigfImportPreparation';
 import { GachaLogViewModel } from '../viewmodel/GachaLogViewModel';
@@ -80,5 +81,6 @@ export struct UigfArchiveList {
         }
       }, (archive: UigfArchivePreview): string => `${archive.uid}_${archive.totalCount}_${archive.beyondCount}`)
     }.width('100%').height('100%').cachedCount(2).scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge())
   }
 }
