@@ -4,8 +4,13 @@ import { LibraryImageSource } from '../data/remote/LibraryImageSource';
 import { JsonDocument } from '../data/local/JsonDocument';
 
 class ImageRequest {
-  owners: (() => boolean)[] = [];
-  task: Promise<string> | undefined = undefined;
+  readonly owners: (() => boolean)[];
+  readonly task: Promise<string>;
+
+  constructor(owners: (() => boolean)[], task: Promise<string>) {
+    this.owners = owners;
+    this.task = task;
+  }
 }
 
 /** Public artwork is optional. The compiled catalog and bundled previews are always authoritative. */
@@ -119,24 +124,22 @@ export class DownloadLibraryService {
     if (!directory || !catalog || !image || !current() || this.state.phase === 'clearing') { return ''; }
     if (!allowNetwork && !this.saved.has(image.path) && !this.cached.has(image.path)) { return ''; }
     const key: string = image.path + (allowNetwork ? ':fetch' : ':disk');
+    const generation: number = this.generation;
     const shared: ImageRequest | undefined = this.pending.get(key);
-    if (shared?.task !== undefined) {
+    if (shared !== undefined) {
       shared.owners.push(current);
       const uri: string = await shared.task;
-      return current() ? uri : '';
+      return generation === this.generation && current() ? uri : '';
     }
-    if (this.queue.length > 48 || (this.recentlyFailed.get(image.path) ?? 0) > Date.now()) { return ''; }
-    const generation: number = this.generation;
-    const request: ImageRequest = new ImageRequest();
-    request.owners.push(current);
-    const wanted = (): boolean => generation === this.generation && request.owners.some((owner: () => boolean): boolean => owner());
+    if (this.queue.length >= 48 || (this.recentlyFailed.get(image.path) ?? 0) > Date.now()) { return ''; }
+    const owners: (() => boolean)[] = [current];
+    const wanted = (): boolean => generation === this.generation && owners.some((owner: () => boolean): boolean => owner());
+    const task: Promise<string> = this.resolve(catalog, directory, image, false, allowNetwork, wanted).catch((): string => '');
+    const request: ImageRequest = new ImageRequest(owners, task);
     this.pending.set(key, request);
-    request.task = this.resolve(catalog, directory, image, false, allowNetwork, wanted).catch((): string => '')
-      .finally((): void => {
-        if (this.pending.get(key) === request) { this.pending.delete(key); }
-        this.publish();
-      });
-    const result: string = await request.task;
+    const result: string = await task;
+    if (this.pending.get(key) === request) { this.pending.delete(key); }
+    this.publish();
     if (!result && allowNetwork && wanted()) { this.recentlyFailed.set(image.path, Date.now() + 30000); }
     return current() && generation === this.generation ? result : '';
   }

@@ -885,11 +885,13 @@ export struct CharacterPage {
     card.refinement = detail.weapon.affixLevel;
     const metadata: MetaSkill[] = this.currentSkills();
     const resolved: ResolvedAvatarSkill[] = SkillLevelService.resolve(detail);
+    const detailRevision: number = this.detailRevision;
+    const localeRevision: number = this.localeVersion;
     for (const kind of ['A', 'E', 'Q']) {
       const skill: CharacterNameCardSkill = new CharacterNameCardSkill();
       skill.avatarId = detail.id;
-      skill.detailRevision = this.detailRevision;
-      skill.localeRevision = this.localeVersion;
+      skill.detailRevision = detailRevision;
+      skill.localeRevision = localeRevision;
       const known: ResolvedAvatarSkill | undefined = resolved.find((row: ResolvedAvatarSkill): boolean => row.kind === kind);
       const meta: MetaSkill | undefined = metadata.find((item: MetaSkill): boolean => known === undefined
         ? item.k === kind : (item.canonicalName || item.n) === known.name && item.i === known.icon);

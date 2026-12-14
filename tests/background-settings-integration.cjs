@@ -43,6 +43,7 @@ function lifecycle(){
  const gameData={initializeSnapshot:async()=>event('metadata'),getInstance:()=>({autoCheckAndUpdate:async()=>{event('gamedata-auto-check');return false;}})};
  const deps={'@kit.AbilityKit':{UIAbility:class{},ConfigurationConstant:{ColorMode:{}}},'@kit.PerformanceAnalysisKit':{hilog:{info(){},warn(){},error(){}}},'@kit.ArkUI':{},RelationalStoreHelper:{RelationalStoreHelper:{init:async()=>event('database')}},PreferencesStore:{PreferencesStore:{init:async()=>event('preferences'),bumpLaunchTimes:()=>event('launch')}},BackupService:{BackupService:{getInstance:()=>({recoverInterruptedRestore:async()=>{event('recover');assert.ok(state.hook);if(state.recoveryError)throw Error('journal recovery incomplete')}})}},UserService:{UserService:{getInstance:()=>user}},BackgroundTaskService:{BackgroundTaskService:bg},NotificationHelper:{NotificationHelper:{init:async()=>event('notification-slot')}},DailyNoteService:{DailyNoteService:{getInstance:()=>({setForeground:active=>event(active?'resume-note-schedule':'pause-note-schedule'),bootstrapAutoRefresh:async()=>event('foreground-daily'),clearCardSnapshot:async()=>event('clear-card')})}},AutoSignInService:{AutoSignInService:{getInstance:()=>signIn}},AppContext:{AppContextProvider:{init:()=>event('context')}},Motion:{Motion:{}},GameDataService:{GameDataService:gameData},RiskVerifyModal:{},UiSurface:{UiSurface:{publish:()=>event('material')}}};
  deps['@kit.BasicServicesKit']={deviceInfo:{deviceType:'tablet'}};
+ deps.DownloadLibraryService={DownloadLibraryService:{getInstance:()=>({start:async()=>event('public-library'),stop:()=>{state.stops=(state.stops||0)+1;}})}};
  deps.AppLocaleService={AppLocaleService:{initialize:()=>event('locale'),onConfigurationUpdate(){}}};
  deps.Logger={Logger:{flush:async()=>{}}};
  deps.RiskVerifyService={RiskVerifyService:{getInstance:()=>({cancel(){}})}};
@@ -120,7 +121,9 @@ function lifecycle(){
   assert.equal(h.state.events.includes('notification-slot'),false);
   assert.equal(h.state.events.includes('startup-sign'),false);
   assert.equal(h.state.events.includes('gamedata-auto-check'),false,'metadata auto-check waits for the deferred timer');
+  assert.ok(!h.state.events.includes('public-library'),'opening the download directory must not block runtime init');
   h.Ability.startDeferredServices();h.Ability.startDeferredServices();await flush();
+  assert.equal(h.state.events.filter(x=>x==='public-library').length,1);
   assert.equal(h.state.events.filter(x=>x==='credentials').length,1);
   assert.equal(h.state.events.filter(x=>x==='reconcile').length,1);
   assert.equal(h.state.events.filter(x=>x==='startup-sign').length,1);
@@ -167,6 +170,7 @@ function lifecycle(){
   h.Ability.startDeferredServices();await flush();
   assert.ok(h.state.events.indexOf('startup-sign')<h.state.events.indexOf('resume-sign-schedule'));
   ability.onBackground();
+  assert.equal(h.state.stops,1,'backgrounding stops an explicit image pack');
   assert.deepEqual(h.state.events.slice(-2),['pause-sign-schedule','pause-note-schedule']);
   ability.onForeground();
   assert.equal(h.state.events.filter(event=>event==='resume-sign-schedule').length,2);

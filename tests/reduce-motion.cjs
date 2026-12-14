@@ -66,6 +66,7 @@ const mocks = {
   BackupService: { BackupService: { getInstance: () => ({ recoverInterruptedRestore: async () => {
     if (recoveryValue !== undefined) live.set('app.reduce_motion', recoveryValue);
   } }) } },
+  DownloadLibraryService: { DownloadLibraryService: { getInstance: () => ({ start: async () => {}, stop() {} }) } },
   GameDataService: { GameDataService: { initializeSnapshot: async () => {}, getInstance: () => ({ autoCheckAndUpdate: async () => false }) } },
   BackgroundTaskService: { BackgroundTaskService: { init: async () => {}, reconcile: async () => {}, reset: async () => {}, stopAndInvalidate: async () => true } },
   NotificationHelper: { NotificationHelper: { init: async () => {} } },

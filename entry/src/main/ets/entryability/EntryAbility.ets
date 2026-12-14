@@ -563,6 +563,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('appForeground', false);
     AutoSignInService.getInstance().setForeground(false);
     DailyNoteService.getInstance().setForeground(false);
+    DownloadLibraryService.getInstance().stop();
     hilog.info(DOMAIN, TAG, 'Ability onBackground');
     Logger.flush();
   }
