@@ -1,5 +1,5 @@
 import { picker } from '@kit.CoreFileKit';
-import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { DesktopNavigation } from '../common/DesktopNavigation';
 import { WindowsArchive, WindowsArchiveKind, WindowsImportIssue } from '../model/WindowsArchive';
 import { WindowsImportViewModel } from '../viewmodel/WindowsImportViewModel';
@@ -181,6 +181,8 @@ export struct WindowsImportPanel {
             Text($r('app.string.win_bag_furniture', this.vm.furniture)).fontSize(13).fontColor($r('app.color.text_secondary'))
             Text($r('app.string.win_bag_owner')).fontSize(14).fontColor($r('app.color.text_primary'))
             TextInput({ text: this.vm.backpackUid, placeholder: $r('app.string.win_bag_uid') })
+              .attributeModifier(new FieldSurfaceModifier(this.mode, this.level))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .accessibilityText($r('app.string.win_bag_uid')).type(InputType.Number).width('100%')
               .onChange((uid: string): void => { this.vm.backpackUid = uid.trim(); })
             if (this.vm.backpackUid.length > 0 && !this.vm.canConfirm()) {

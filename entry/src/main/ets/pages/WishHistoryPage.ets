@@ -9,7 +9,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { EmptyState } from '../components/EmptyState';
 import { SimpleDataSource } from '../components/SimpleDataSource';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
 @Component
 export struct WishHistoryPage {
@@ -151,10 +151,10 @@ export struct WishHistoryPage {
         .accessibilityText($r('app.string.ui_filter'))
         .onSelect((index: number) => { this.filter(index, this.vm.keyword); })
       Search({ value: this.vm.keyword, placeholder: '搜索名称或物品 ID' })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .height(44)
         .maxLength(80)
-        .fontColor($r('app.color.text_primary'))
-        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .onChange((value: string) => { this.filter(this.vm.category, value); })
       Text(`距上次 UP 结束最久优先 · ${this.vm.items.length} 项`)
         .fontSize(12)

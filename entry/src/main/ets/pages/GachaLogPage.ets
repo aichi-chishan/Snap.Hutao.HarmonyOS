@@ -42,7 +42,7 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { Logger } from '../common/Logger';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 import { WishHistoryPage } from './WishHistoryPage';
 
 const GACHA_TAG: string = 'GachaLogPage';
@@ -1964,6 +1964,8 @@ export struct GachaLogPage {
           })
       }.width('100%')
       TextInput({ placeholder: $r('app.string.wish_url_placeholder'), text: this.urlInput })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .type(InputType.Password).showPasswordIcon(true).enableAutoFill(false)
         .fontSize(13).height(44).accessibilityText($r('app.string.wish_url_title'))
         .enabled(!this.vm.isRefreshing && !this.vm.isTransferring)

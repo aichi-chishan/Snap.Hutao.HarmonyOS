@@ -20,7 +20,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { ReliquaryScoreEditor } from '../components/ReliquaryScoreEditor';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoring, BackpackSubStat } from '../model/BackpackScore';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 import { WikiMetaService } from '../service/WikiMetaService';
 
 @Component
@@ -604,7 +604,8 @@ export struct BackpackPage {
   filters() {
     Column({ space: 8 }) {
       Search({ value: this.keyword, placeholder: $r('app.string.bag_search') })
-        .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .id('backpack-search').enabled(this.available() && this.searchNames.length < BackpackFilter.MAX_NAMES)
         .onFocus((): void => { this.searchFocused = true; })
         .onBlur((): void => { this.searchFocused = false; this.composing = false; })
@@ -831,7 +832,9 @@ export struct BackpackPage {
         }
         if (this.selected.kind === 'material' || this.selected.kind === 'furniture') {
           Row({ space: 8 }) {
-            TextInput({ text: this.editCount, placeholder: $r('app.string.ui_backpack_sort_count') }).type(InputType.Number)
+            TextInput({ text: this.editCount, placeholder: $r('app.string.ui_backpack_sort_count') })
+              .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
               .layoutWeight(1).onChange((value: string) => this.editCount = value)
             Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
@@ -875,9 +878,13 @@ export struct BackpackPage {
         } else if (this.sheetMode === 'create') {
           Text($r('app.string.bag_create_title')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           Text($r('app.string.bag_file_id')).fontSize(13).fontColor($r('app.color.text_secondary'))
-          TextInput({ text: this.newName, placeholder: $r('app.string.bag_archive_name') }).maxLength(80)
+          TextInput({ text: this.newName, placeholder: $r('app.string.bag_archive_name') })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).maxLength(80)
             .enterKeyType(EnterKeyType.Next).onChange((value: string) => this.newName = value)
-          TextInput({ text: this.newUid, placeholder: $r('app.string.win_bag_uid') }).type(InputType.Number).maxLength(10)
+          TextInput({ text: this.newUid, placeholder: $r('app.string.win_bag_uid') })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).maxLength(10)
             .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.newUid = value).onSubmit(() => this.createArchive())
           Button($r('app.string.bag_create'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
@@ -887,23 +894,39 @@ export struct BackpackPage {
           Select(this.options(this.manualKindLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
             .selected(this.manualKind).value(this.manualKindLabels()[this.manualKind])
             .onSelect((index: number) => this.manualKind = index)
-          TextInput({ text: this.manualId, placeholder: $r('app.string.bag_item_id') }).type(InputType.Number).onChange((value: string) => this.manualId = value)
+          TextInput({ text: this.manualId, placeholder: $r('app.string.bag_item_id') })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualId = value)
           if (this.manualKind === 0 || this.manualKind === 3) {
-            TextInput({ text: this.manualCount, placeholder: '数量，0 表示已确认没有' }).type(InputType.Number)
+            TextInput({ text: this.manualCount, placeholder: '数量，0 表示已确认没有' })
+              .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
               .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualCount = value).onSubmit(() => this.saveManual())
           } else {
             Text(this.manualKind === 2 ? 'UIIF 原始等级：1 = +0，21 = +20' : '武器等级与突破等级').fontSize(12).fontColor($r('app.color.text_secondary'))
             TextInput({ text: this.manualLevel, placeholder: $r('app.string.ui_base_value_slider_level') })
+              .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .type(InputType.Number).onChange((value: string) => this.manualLevel = value)
             if (this.manualKind === 1) {
-              TextInput({ text: this.manualPromote, placeholder: '突破等级' }).type(InputType.Number).onChange((value: string) => this.manualPromote = value)
-              TextInput({ text: this.manualAffix, placeholder: '精炼词条 ID（可不填）' }).type(InputType.Number).onChange((value: string) => this.manualAffix = value)
+              TextInput({ text: this.manualPromote, placeholder: '突破等级' })
+                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualPromote = value)
+              TextInput({ text: this.manualAffix, placeholder: '精炼词条 ID（可不填）' })
+                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualAffix = value)
               Text('精炼索引：0 = 1 阶，4 = 5 阶').fontSize(12).fontColor($r('app.color.text_secondary'))
-              TextInput({ text: this.manualRank, placeholder: '精炼索引' }).type(InputType.Number)
+              TextInput({ text: this.manualRank, placeholder: '精炼索引' })
+                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
                 .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualRank = value).onSubmit(() => this.saveManual())
             } else {
-              TextInput({ text: this.manualMain, placeholder: '主词条 ID' }).type(InputType.Number).onChange((value: string) => this.manualMain = value)
+              TextInput({ text: this.manualMain, placeholder: '主词条 ID' })
+                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualMain = value)
               TextInput({ text: this.manualAppend, placeholder: '副词条 ID，以逗号或空格分隔，可留空' })
+                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualAppend = value).onSubmit(() => this.saveManual())
             }
           }

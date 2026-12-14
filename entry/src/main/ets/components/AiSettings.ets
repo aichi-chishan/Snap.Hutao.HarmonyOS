@@ -1,4 +1,4 @@
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { AiSettingsViewModel } from '../viewmodel/AiSettingsViewModel';
 import { AiWorkspaceChoice } from '../viewmodel/AiWorkspaceViewModel';
 
@@ -34,21 +34,35 @@ export struct AiSettings {
   @Builder
   modelFields() {
     Column({ space: 8 }) {
-      TextInput({ placeholder: $r('app.string.ui_settings_page_label_profile_model_id'), text: this.vm.modelCode }).height(44)
+      TextInput({ placeholder: $r('app.string.ui_settings_page_label_profile_model_id'), text: this.vm.modelCode })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
         .onChange((value: string) => { this.vm.modelCode = value; })
-      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_name'), text: this.vm.modelName }).height(44)
+      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_name'), text: this.vm.modelName })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
         .onChange((value: string) => { this.vm.modelName = value; })
       Row({ space: 8 }) {
-        TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_temperature'), text: this.vm.temperature }).height(44).layoutWeight(1)
+        TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_temperature'), text: this.vm.temperature })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44).layoutWeight(1)
           .onChange((value: string) => { this.vm.temperature = value; })
-        TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_top_p'), text: this.vm.topP }).height(44).layoutWeight(1)
+        TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_top_p'), text: this.vm.topP })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44).layoutWeight(1)
           .onChange((value: string) => { this.vm.topP = value; })
       }.width('100%')
-      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_max_input_tokens'), text: this.vm.maxInputTokens }).height(44).type(InputType.Number)
+      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_max_input_tokens'), text: this.vm.maxInputTokens })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44).type(InputType.Number)
         .onChange((value: string) => { this.vm.maxInputTokens = value; })
-      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_max_context_window_tokens'), text: this.vm.maxContextTokens }).height(44).type(InputType.Number)
+      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_max_context_window_tokens'), text: this.vm.maxContextTokens })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44).type(InputType.Number)
         .onChange((value: string) => { this.vm.maxContextTokens = value; })
-      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_max_output_tokens'), text: this.vm.maxOutputTokens }).height(44).type(InputType.Number)
+      TextInput({ placeholder: $r('app.string.ui_settings_page_label_model_max_output_tokens'), text: this.vm.maxOutputTokens })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44).type(InputType.Number)
         .onChange((value: string) => { this.vm.maxOutputTokens = value; })
       if (this.vm.protocol !== 2) {
         Row({ space: 8 }) {
@@ -110,13 +124,19 @@ export struct AiSettings {
           }
         }.width('100%')
         if (this.vm.providerId.length > 0) {
-          TextInput({ placeholder: $r('app.string.ui_settings_page_label_profile_name'), text: this.vm.providerName }).height(44)
+          TextInput({ placeholder: $r('app.string.ui_settings_page_label_profile_name'), text: this.vm.providerName })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
             .onChange((value: string) => { this.vm.providerName = value; })
           Select(AI_PROTOCOL_OPTIONS).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.vm.protocol).width('100%').constraintSize({ minHeight: 44 })
             .accessibilityText($r('app.string.ui_settings_page_label_profile_provider_type')).onSelect((index: number, _value: string) => { this.vm.protocol = index; })
-          TextInput({ placeholder: $r('app.string.ui_ai_endpoint_placeholder'), text: this.vm.endpoint }).height(44)
+          TextInput({ placeholder: $r('app.string.ui_ai_endpoint_placeholder'), text: this.vm.endpoint })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
             .onChange((value: string) => { this.vm.endpoint = value; })
-          TextInput({ placeholder: $r('app.string.ui_ai_key_placeholder'), text: this.vm.apiKey }).height(44)
+          TextInput({ placeholder: $r('app.string.ui_ai_key_placeholder'), text: this.vm.apiKey })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
             .type(InputType.Password).onChange((value: string) => { this.vm.apiKey = value; })
           if (this.vm.models.length > 0) {
             Select(this.options(this.vm.models)).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.index(this.vm.models, this.vm.modelId))
@@ -149,11 +169,17 @@ export struct AiSettings {
           }.width('100%')
           if (this.vm.modelId.length > 0) { this.modelFields() }
         }
-        TextInput({ placeholder: $r('app.string.ui_settings_page_label_agent_user_name'), text: this.vm.userName }).height(44)
+        TextInput({ placeholder: $r('app.string.ui_settings_page_label_agent_user_name'), text: this.vm.userName })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
           .onChange((value: string) => { this.vm.userName = value; })
-        TextArea({ placeholder: $r('app.string.ui_settings_page_label_agent_system_prompt'), text: this.vm.systemPrompt }).height(72)
+        TextArea({ placeholder: $r('app.string.ui_settings_page_label_agent_system_prompt'), text: this.vm.systemPrompt })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(72)
           .onChange((value: string) => { this.vm.systemPrompt = value; })
-        TextInput({ placeholder: $r('app.string.ui_settings_page_label_agent_maximum_iterations_per_request'), text: this.vm.maximumIterations }).height(44).type(InputType.Number)
+        TextInput({ placeholder: $r('app.string.ui_settings_page_label_agent_maximum_iterations_per_request'), text: this.vm.maximumIterations })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44).type(InputType.Number)
           .onChange((value: string) => { this.vm.maximumIterations = value; })
         Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))

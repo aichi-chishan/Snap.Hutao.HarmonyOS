@@ -26,7 +26,7 @@ import { NavIcon } from '../components/NavIcon';
 import { BackpackArchive } from '../model/BackpackData';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService } from '../service/WikiMetaService';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
@@ -481,8 +481,9 @@ export struct CultivationPage {
     Scroll() {
       Column({ space: 14 }) {
         Text('新建养成计划').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-        TextInput({ text: this.projectName, placeholder: '项目名称' }).maxLength(80)
-          .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        TextInput({ text: this.projectName, placeholder: '项目名称' })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).maxLength(80)
           .onChange((value: string) => this.projectName = value)
         Text($r('app.string.ui_server_time_zone')).fontSize(13).fontColor($r('app.color.text_secondary'))
         Select(this.selectOptions(GameCalendarRules.OFFSET_HOURS.map((offset: number): string => GameCalendarRules.offsetLabel(offset))))
@@ -965,8 +966,9 @@ export struct CultivationPage {
         if (this.inventoryEditId > 0 && !this.inventoryReading) {
           Row({ space: 6 }) {
             Text(`#${this.inventoryEditId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
-            TextInput({ text: this.inventoryCountText, placeholder: '持有数量' }).type(InputType.Number).layoutWeight(1)
-              .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            TextInput({ text: this.inventoryCountText, placeholder: '持有数量' })
+              .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).layoutWeight(1)
               .onChange((value: string) => this.inventoryCountText = value)
               .onSubmit(() => this.saveInventoryCount())
             Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
@@ -986,7 +988,8 @@ export struct CultivationPage {
         }
       }
       Search({ value: this.materialQuery, placeholder: '搜索材料名称或 ID' })
-        .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .onChange((value: string) => { this.materialQuery = value; this.refreshMaterials(); })
       if (this.materialRowCount === 0) {
         Text(this.materialQuery.length > 0 ? '没有匹配的材料' : '当前项目暂无所需材料')
@@ -1119,7 +1122,8 @@ export struct CultivationPage {
   planFilters() {
     Row({ space: 8 }) {
       Search({ value: this.planSearch, placeholder: '搜索培养目标' })
-        .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .layoutWeight(1)
         .enabled(this.planTokens.length < CultivationFilterToken.LIMIT)
         .searchButton($r('app.string.ui_settings_page_label_add_profile'),

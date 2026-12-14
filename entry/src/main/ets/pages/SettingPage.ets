@@ -23,7 +23,7 @@ import { GameDataService, GameDataUpdateStatus } from '../service/GameDataServic
 import { GameDataUpdater } from '../data/remote/GameDataUpdater';
 import { RiskVerifyService } from '../service/RiskVerifyService';
 import { AiSettings } from '../components/AiSettings';
-import { AppButtonModifier, UiSurface, InsetSurfaceModifier, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface, InsetSurfaceModifier, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
 import { BackupService, BackupReview, BackupResult } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
@@ -1993,6 +1993,8 @@ export struct SettingPage {
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
             TextInput({ placeholder: 'https://raw.githubusercontent.com/aichi-chishan/snap-hutao-data/main/manifest-hutao.json', text: this.urlInput })
+              .attributeModifier(new FieldSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .fontSize(12)
               .constraintSize({ minHeight: 44 })
               .width('100%')
@@ -2084,6 +2086,8 @@ export struct SettingPage {
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
             TextInput({ placeholder: 'https://your.api/geetest?gt={0}&challenge={1}', text: this.geetestInput })
+              .attributeModifier(new FieldSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .fontSize(12)
               .height(40)
               .width('100%')

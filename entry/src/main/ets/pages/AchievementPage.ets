@@ -27,7 +27,7 @@ import { PageToolbar } from '../components/PageToolbar';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { PageBackdrop } from '../components/PageBackdrop';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
 const UIAF_MAX_BYTES: number = 32 * 1024 * 1024;
 
@@ -719,8 +719,9 @@ export struct AchievementPage {
       }
       if (this.showCreate) {
         Row({ space: 8 }) {
-          TextInput({ text: this.newName, placeholder: $r('app.string.ach_name') }).fontSize(13).height(44).layoutWeight(1)
-            .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+          TextInput({ text: this.newName, placeholder: $r('app.string.ach_name') })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).fontSize(13).height(44).layoutWeight(1)
             .enabled(!this.busy)
             .enterKeyType(EnterKeyType.Done).onChange((value: string) => { this.newName = value; })
             .onSubmit(() => this.createArchive())
@@ -819,8 +820,9 @@ export struct AchievementPage {
 
   @Builder
   searchBox() {
-    TextInput({ text: this.keyword, placeholder: $r('app.string.ach_search') }).fontSize(13).height(44)
-      .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
+    TextInput({ text: this.keyword, placeholder: $r('app.string.ach_search') })
+      .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+      .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).fontSize(13).height(44)
       .layoutWeight(1).accessibilityText($r('app.string.ach_search'))
       .id('achievement-search').cancelButton({ style: CancelButtonStyle.INPUT })
       .enterKeyType(EnterKeyType.Search).onSubmit((): void => { this.submitSearch(); })

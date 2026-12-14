@@ -1,5 +1,5 @@
 import { pasteboard } from '@kit.BasicServicesKit';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 import { AiTranscriptRow, AiWorkspaceChoice, AiWorkspaceViewModel } from '../viewmodel/AiWorkspaceViewModel';
 import { AiMarkdown } from './AiMarkdown';
 import { AiSettings } from './AiSettings';
@@ -352,7 +352,9 @@ export struct AiWorkspace {
           systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel)
         })
       }
-      TextArea({ placeholder: $r('app.string.ui_agent_page_label_placeholder'), text: this.vm.input }).height(64).width('100%')
+      TextArea({ placeholder: $r('app.string.ui_agent_page_label_placeholder'), text: this.vm.input })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(64).width('100%')
         .enabled(!this.vm.busy && this.vm.approvalName.length === 0)
         .enterKeyType(EnterKeyType.Send).onSubmit((_key: EnterKeyType) => { this.vm.send(); })
         .onChange((value: string) => { this.vm.input = value; })

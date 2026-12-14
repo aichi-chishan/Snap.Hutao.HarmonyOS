@@ -24,7 +24,7 @@ import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
-import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
 
 class WikiWeaponArtFrame {
   source: string;
@@ -554,6 +554,8 @@ export struct WikiWeaponPage {
         this.viewButton(true)
       }
       TextInput({ text: this.keyword, placeholder: $r('app.string.ui_wi_ki_weapon_auto_suggest_box_place_holder') })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .id('wiki-weapon-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
         .enabled(this.filterCount() < 5)

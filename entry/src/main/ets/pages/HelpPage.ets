@@ -5,7 +5,7 @@ import { LocalePolicy } from '../model/LocalePolicy';
 import { CommonOutcome, CommonOutcomeId } from '../model/CommonOutcome';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { HelpViewModel } from '../viewmodel/HelpViewModel';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, ControlMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, ControlMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 
 @Component
 export struct HelpPage {
@@ -106,8 +106,10 @@ export struct HelpPage {
       if (this.vm.outcome.id === CommonOutcomeId.LocaleFailed) {
         Text(this.vm.message()).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
-      Search({ value: this.vm.query, placeholder: this.label('search') }).height(44)
-        .maxLength(120).fontColor($r('app.color.text_primary')).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+      Search({ value: this.vm.query, placeholder: this.label('search') })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).height(44)
+        .maxLength(120)
         .onChange((value: string) => { this.vm.setQuery(value); this.sync(); })
     }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 16, right: 16, bottom: 12 })
   }

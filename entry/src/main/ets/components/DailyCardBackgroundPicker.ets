@@ -2,7 +2,7 @@ import { bundleManager, Want } from '@kit.AbilityKit';
 import { formInfo, formProvider } from '@kit.FormKit';
 import { DailyCardBackgroundViewModel } from '../viewmodel/DailyCardBackgroundViewModel';
 import { DailyCardBackground } from '../service/DailyCardBackgroundService';
-import { UiSurface, AppButtonModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { SimpleDataSource } from './SimpleDataSource';
 import { MetaIcon } from './MetaIcon';
 
@@ -95,6 +95,8 @@ export struct DailyCardBackgroundPicker {
       Text('所有实时便笺桌面卡片共用一张背景，无需拥有对应角色。')
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       TextInput({ text: this.vm.query, placeholder: '输入角色名、英文代号或 ID' })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .height(44).fontSize(14)
         .onChange((text: string): void => { this.vm.query = text; this.updateList(); })
       Button(this.vm.selected.length === 0 ? '无背景  ✓' : '无背景', { type: ButtonType.Normal })

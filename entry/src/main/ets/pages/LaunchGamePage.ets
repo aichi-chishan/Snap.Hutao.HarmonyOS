@@ -1,4 +1,4 @@
-import { AppButtonModifier } from '../common/UiSurface';
+import { AppButtonModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { GameLauncherService, GamePackage, GameLaunchResult } from '../service/GameLauncherService';
 import { PageHeader } from '../components/PageHeader';
 import { RegionUtil } from '../common/Constants';
@@ -111,17 +111,25 @@ export struct LaunchGamePage {
           Text('填写游戏提供的公开启动链接，或已确认的 HarmonyOS 应用入口。配置后可从主页一键启动。')
             .fontSize(14).fontColor($r('app.color.text_secondary'))
           TextInput({ text: this.gameName, placeholder: '游戏名称' })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
             .maxLength(80).enabled(!this.launching)
             .onChange((value: string) => { this.gameName = value; })
           TextInput({ text: this.launchUri, placeholder: '公开启动链接（优先使用）' })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
             .maxLength(2048).enabled(!this.launching)
             .onChange((value: string) => { this.launchUri = value; })
           Text('没有启动链接时，填写应用提供的 Bundle 与 Ability 名称。')
             .fontSize(13).fontColor($r('app.color.text_secondary'))
           TextInput({ text: this.bundleName, placeholder: 'HarmonyOS Bundle 名称' })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
             .maxLength(255).enabled(!this.launching)
             .onChange((value: string) => { this.bundleName = value; })
           TextInput({ text: this.abilityName, placeholder: '公开 Ability 名称' })
+            .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
             .maxLength(255).enabled(!this.launching)
             .onChange((value: string) => { this.abilityName = value; })
           Row({ space: 12 }) {

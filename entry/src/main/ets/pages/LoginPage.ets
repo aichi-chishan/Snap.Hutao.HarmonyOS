@@ -6,7 +6,7 @@ import { LoginMode, LoginViewModel } from '../viewmodel/LoginViewModel';
 import { QTapButton } from '../components/QTapButton';
 import { NavIcon } from '../components/NavIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
-import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
 const TAG: string = 'LoginPage';
 
@@ -268,12 +268,13 @@ struct LoginPage {
           .fontSize(15)
           .fontColor($r('app.color.text_primary'))
         TextInput({ placeholder: '请输入手机号', text: this.vm.mobileInput })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
           .type(InputType.PhoneNumber)
           .maxLength(11)
           .enabled(!this.vm.busy)
           .layoutWeight(1)
           .fontSize(15)
-          .backgroundColor($r('app.color.card_inner_tint'))
           .onChange((value: string) => {
             this.vm.updateMobile(value);
           })
@@ -288,12 +289,13 @@ struct LoginPage {
       .width('100%')
 
       TextInput({ placeholder: '请输入 6 位验证码', text: this.vm.captchaInput })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .type(InputType.Number)
         .maxLength(6)
         .enabled(!this.vm.busy)
         .width('100%')
         .fontSize(15)
-        .backgroundColor($r('app.color.card_inner_tint'))
         .enterKeyType(EnterKeyType.Done)
         .onChange((value: string) => {
           this.vm.captchaInput = value;
@@ -322,10 +324,11 @@ struct LoginPage {
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
       TextArea({ placeholder: '粘贴形如 account_id=..; cookie_token=..; ltoken=..; ltuid=..; stoken=..; stuid=..; mid=.. 的 Cookie', text: this.vm.cookieInput })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .height(110)
         .enabled(!this.vm.busy)
         .fontSize(13)
-        .backgroundColor($r('app.color.card_inner_tint'))
         .onChange((value: string) => {
           this.vm.cookieInput = value;
         })

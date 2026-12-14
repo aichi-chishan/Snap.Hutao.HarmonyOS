@@ -1,6 +1,6 @@
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
 import { wikiNameBar } from '../components/WikiNameBar';
-import { UiSurface, AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 /**
  * WikiMonsterPage.ets（@Entry）
  * 怪物资料（对齐 Windows WikiMonsterPage）：列表/详情双栏（宽屏）/ 单栏切换（窄屏）。
@@ -432,6 +432,8 @@ export struct WikiMonsterPage {
         this.viewButton(true)
       }
       TextInput({ text: this.keyword, placeholder: $r('app.string.wiki_search_monster') })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .id('wiki-monster-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
         .enabled(this.nameTokens.length < 5)

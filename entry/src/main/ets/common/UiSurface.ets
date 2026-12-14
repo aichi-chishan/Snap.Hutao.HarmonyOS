@@ -44,7 +44,66 @@ export enum SurfaceClass {
   CONTENT_SURFACE = 3
 }
 
-/** 卡片/中性表面的柔和阴影（普通材质的高级感来源之一；避免大片纯色扁平） */
+/** Track scroll geometry outside observed state. Publish only when a clipped edge changes. */
+export class ScrollEdgeTracker {
+  private viewport: number = 0;
+  private extent: number = 0;
+  private offset: number = 0;
+  private edges: number = 0;
+  private readonly changed: (edges: number) => void;
+
+  constructor(changed: (edges: number) => void) { this.changed = changed; }
+  resizeViewport(height: number): void { this.viewport = height; this.update(); }
+  resizeContent(height: number): void { this.extent = height; this.update(); }
+  move(delta: number): void { if (Number.isFinite(delta)) { this.offset += delta; this.update(); } }
+  alignTo(offset: number): void { if (Number.isFinite(offset)) { this.offset = offset; this.update(); } }
+  reset(): void { this.viewport = 0; this.extent = 0; this.offset = 0; this.update(); }
+
+  private update(): void {
+    let mask: number = 0;
+    if (Number.isFinite(this.viewport) && Number.isFinite(this.extent) && this.viewport > 0 && this.extent > 0) {
+      const end: number = Math.max(this.extent - this.viewport, 0);
+      this.offset = Math.min(Math.max(this.offset, 0), end);
+      // Ignore rounding between vp and physical pixels. Very short panes only need native fading.
+      if (this.viewport >= 96 && end > 1) {
+        mask = (this.offset > 1 ? 1 : 0) + (end - this.offset > 1 ? 2 : 0);
+      }
+    }
+    if (this.edges !== mask) {
+      this.edges = mask;
+      this.changed(mask);
+    }
+  }
+}
+
+export class ScrollBlurModifier implements AttributeModifier<CommonAttribute> {
+  private readonly mask: number;
+  private readonly mode: number;
+  private readonly level: number;
+
+  constructor(mask: number, mode: number, level: number) {
+    this.mask = mask;
+    this.mode = mode;
+    this.level = level;
+  }
+
+  applyNormalAttribute(instance: CommonAttribute): void {
+    if (this.mask < 1 || this.mask > 3 || (this.mode === MaterialMode.IMMERSIVE && this.level === MaterialLevel.LOW)) {
+      instance.linearGradientBlur(undefined, undefined);
+      return;
+    }
+    // Local foreground blur, confined to the outer 7% of a clipped card. Never blur the page or wallpaper.
+    const radius: number = this.mode !== MaterialMode.IMMERSIVE ? 6 : this.level === MaterialLevel.HIGH ? 12 : 8;
+    const top: number = this.mask === 1 || this.mask === 3 ? 1 : 0;
+    const bottom: number = this.mask >= 2 ? 1 : 0;
+    instance.linearGradientBlur(radius, {
+      fractionStops: [[top, 0], [0, 0.07], [0, 0.93], [bottom, 1]],
+      direction: GradientDirection.Bottom
+    });
+  }
+}
+
+/** Shared native material and frosted surfaces. */
 export class UiSurface {
   static readonly CARD_RADIUS: number = 12;
   static readonly CONTROL_RADIUS: number = 8;
@@ -291,6 +350,26 @@ export class SurfaceModifier implements AttributeModifier<CommonAttribute> {
 export class CardSurfaceModifier extends SurfaceModifier {
   constructor(mode: number = UiSurface.mode(), level: number = UiSurface.level(), shadowEnabled: boolean = true) {
     super(SurfaceClass.CONTENT_SURFACE, mode, level, shadowEnabled);
+  }
+}
+
+/** TextInput, TextArea and Search share the same recessed well. The parent card owns the blur. */
+export class FieldSurfaceModifier implements AttributeModifier<CommonAttribute> {
+  private readonly glass: boolean;
+
+  constructor(mode: number, level: number) {
+    this.glass = mode === MaterialMode.IMMERSIVE && level !== MaterialLevel.LOW;
+  }
+
+  applyNormalAttribute(instance: CommonAttribute): void {
+    instance.backgroundColor(this.glass ? $r('app.color.field_glass') : $r('app.color.field_surface'));
+    instance.borderWidth(1);
+    instance.borderColor($r('app.color.field_stroke'));
+    instance.borderRadius(UiSurface.CONTROL_RADIUS);
+  }
+
+  applyFocusedAttribute(instance: CommonAttribute): void {
+    instance.borderColor($r('app.color.app_primary'));
   }
 }
 

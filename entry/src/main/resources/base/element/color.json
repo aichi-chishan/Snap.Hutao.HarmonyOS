@@ -114,7 +114,7 @@
     },
     {
       "name": "text_hint",
-      "value": "#676872"
+      "value": "#555662"
     },
     {
       "name": "ambient_gradient_start",
@@ -219,6 +219,18 @@
     {
       "name": "inset_stroke",
       "value": "#16181630"
+    },
+    {
+      "name": "field_surface",
+      "value": "#DFFFFFFF"
+    },
+    {
+      "name": "field_glass",
+      "value": "#C7FFFFFF"
+    },
+    {
+      "name": "field_stroke",
+      "value": "#3C16162B"
     }
   ]
 }

@@ -35,7 +35,7 @@ import { NameCardImage } from '../components/NameCardImage';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
-import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
 
 /** 立绘 CDN 类目（对齐 Windows GachaAvatarImgConverter：2048×1024 横版完整立绘） */
 const SPLASH_IMG_CATEGORY: string = 'GachaAvatarImg';
@@ -976,6 +976,8 @@ export struct WikiAvatarPage {
       }
       Row({ space: 2 }) {
         TextInput({ text: this.keyword, placeholder: $r('app.string.ui_wi_ki_avatar_auto_suggest_box_place_holder') })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
           .id('wiki-avatar-search')
           .fontSize(13).height(40).layoutWeight(1).enterKeyType(EnterKeyType.Search)
           .enabled(!this.loading && this.filterTokens.length < WikiAvatarFilter.LIMIT)

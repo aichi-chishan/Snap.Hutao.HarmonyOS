@@ -13,7 +13,7 @@ import { HdsTabs, HdsTabsController, hdsMaterial, SystemMaterialParams } from '@
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { DesktopNavigation, EmbeddedBack } from '../common/DesktopNavigation';
 import { Motion } from '../common/Motion';
-import { UiSurface, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, ScrollEdgeTracker, ScrollBlurModifier, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
 import { LoginStatusBar } from '../components/LoginStatusBar';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 import { HomeHeroBanner } from '../components/HomeHeroBanner';
@@ -138,6 +138,12 @@ class DashCardSpec {
     /** 主页内容区宽度（UniformPanel 式响应列数：列数 = floor((W+gap)/(minItem+gap))） */
     @State homeW: number = 0;
     @State homeViewportH: number = 0;
+    @State private poolEdges: number = 0;
+    @State private eventEdges: number = 0;
+    private readonly poolScroller: Scroller = new Scroller();
+    private readonly eventScroller: Scroller = new Scroller();
+    private readonly poolTracker: ScrollEdgeTracker = new ScrollEdgeTracker((value: number): void => { this.poolEdges = value; });
+    private readonly eventTracker: ScrollEdgeTracker = new ScrollEdgeTracker((value: number): void => { this.eventEdges = value; });
     /** 主页游戏活动区域设置（对齐 Windows：日历显示默认开 / 未在进行中活动默认关） */
     @StorageProp('homeActCalendarShown') homeActCalendarShown: boolean = true;
     @StorageProp('homeActPreview') homeActPreview: boolean = false;
@@ -1413,7 +1419,7 @@ class DashCardSpec {
         // Windows 的活动区开关同时控制卡池与活动；内容在限高面板内滚动。
         if (this.homeActCalendarShown) {
           Row({ space: 8 }) {
-            Scroll() {
+            Scroll(this.poolScroller) {
               Column() {
                 if (this.poolBanners().length > 0) {
                   ForEach(this.poolBanners(), (pool: ActCalendarEntry, idx: number) => {
@@ -1467,15 +1473,21 @@ class DashCardSpec {
               .width('100%')
               .padding(4)
               .alignItems(HorizontalAlign.Start)
+              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.poolTracker.resizeContent(Number(size.height)))
             }
             .layoutWeight(1)
             .height('100%')
             .scrollBar(BarState.Auto)
             .fadingEdge(true, UiSurface.scrollEdge())
+            .attributeModifier(new ScrollBlurModifier(this.poolEdges, this.materialModeNum, this.materialLevelNum))
+            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.poolTracker.resizeViewport(Number(size.height)))
+            .onDidScroll((_x: number, y: number): void => this.poolTracker.move(y))
+            .onScrollStop((): void => this.poolTracker.alignTo(this.poolScroller.currentOffset().yOffset))
+            .onDisAppear((): void => this.poolTracker.reset())
             .align(Alignment.TopStart)
             .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
 
-            Scroll() {
+            Scroll(this.eventScroller) {
               Column() {
                 if (this.actBannersFiltered().length > 0) {
                   ForEach(this.actBannersFiltered(), (act: ActCalendarEntry, idx: number) => {
@@ -1506,11 +1518,17 @@ class DashCardSpec {
               .width('100%')
               .padding(4)
               .alignItems(HorizontalAlign.Start)
+              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.eventTracker.resizeContent(Number(size.height)))
             }
             .layoutWeight(1)
             .height('100%')
             .scrollBar(BarState.Auto)
             .fadingEdge(true, UiSurface.scrollEdge())
+            .attributeModifier(new ScrollBlurModifier(this.eventEdges, this.materialModeNum, this.materialLevelNum))
+            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.eventTracker.resizeViewport(Number(size.height)))
+            .onDidScroll((_x: number, y: number): void => this.eventTracker.move(y))
+            .onScrollStop((): void => this.eventTracker.alignTo(this.eventScroller.currentOffset().yOffset))
+            .onDisAppear((): void => this.eventTracker.reset())
             .align(Alignment.TopStart)
             .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
           }

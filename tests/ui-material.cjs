@@ -30,9 +30,10 @@ function harness(available = true, supported = true) {
     $r: name => name, Color: { Transparent: 'transparent' }, BlurStyle: { NONE: 'none', COMPONENT_THIN: 'thin',
       COMPONENT_REGULAR: 'regular', COMPONENT_THICK: 'thick', COMPONENT_ULTRA_THICK: 'ultra-thick' },
     ButtonStyleMode: { NORMAL: 'normal' }, ButtonType: { Normal: 'rectangle', Capsule: 'capsule' },
-    HoverEffect: { Highlight: 'highlight' },
+    HoverEffect: { Highlight: 'highlight' }, GradientDirection: { Bottom: 'bottom' },
     require: id => { assert.ok(id in mocks, id); return mocks[id]; } });
   const node = { material: undefined, background: '', blur: undefined, effect: undefined, shadowValue: undefined, nativeCalls: 0,
+    linearGradientBlur(radius, options) { this.gradient = options; this.blurRadius = radius; },
     systemMaterial(value) { this.material = value; this.nativeCalls++; },
     backgroundColor(value) { this.background = value; },
     backgroundBlurStyle(value) { this.blur = value; this.effect = undefined; },
@@ -292,6 +293,53 @@ test('each ArkUI sheet has its own anchor, including character talents and all f
         assert.equal((source.match(/\.bindSheet\(/g) || []).length, 4);
         assert.match(source, /this.toolbarActions\(\)[\s\S]*?\.bindSheet\(\$\$this.showCardBackground[\s\S]*?this.noteWaterfall\(\)/);
       }
+    }
+  }
+});
+
+test('nested activity panes expose only clipped edges, avoid per-frame state changes and reset after reuse', () => {
+  const h = harness(), changes = [];
+  const tracker = new h.ScrollEdgeTracker(edges => changes.push(edges));
+  tracker.resizeContent(240); tracker.resizeViewport(300);
+  assert.deepEqual(changes, []);
+  tracker.resizeViewport(160);
+  assert.deepEqual(changes, [2]);
+  for (let i = 0; i < 80; i++) tracker.move(1);
+  assert.deepEqual(changes, [2, 3, 1]);
+  tracker.alignTo(80.25); tracker.move(15); tracker.alignTo(0);
+  tracker.resizeContent(42); tracker.reset();
+  assert.deepEqual(changes, [2, 3, 1, 2, 0]);
+  tracker.resizeViewport(80); tracker.resizeContent(140); tracker.move(30);
+  assert.equal(changes.at(-1), 0);
+  for (const [mask, top, bottom] of [[1,1,0],[2,0,1],[3,1,1]]) {
+    new h.ScrollBlurModifier(mask,1,2).applyNormalAttribute(h.node);
+    assert.equal(h.node.blurRadius,12);
+    assert.deepEqual(Array.from(h.node.gradient.fractionStops, entry => Array.from(entry)),
+      [[top,0],[0,0.07],[0,0.93],[bottom,1]]);
+  }
+  new h.ScrollBlurModifier(0,1,2).applyNormalAttribute(h.node);
+  assert.equal(h.node.gradient,undefined);
+  new h.ScrollBlurModifier(3,1,0).applyNormalAttribute(h.node);
+  assert.equal(h.node.gradient,undefined,'low material level uses only native fading');
+});
+
+test('native inputs share a readable field and a focus outline without sampling the card twice', () => {
+  const { FieldSurfaceModifier, node, UiSurface } = harness();
+  const field = new FieldSurfaceModifier(1,2);
+  field.applyNormalAttribute(node);
+  assert.equal(node.background,'app.color.field_glass');
+  assert.equal(node.radius,UiSurface.CONTROL_RADIUS);
+  assert.equal(node.effect,undefined);
+  field.applyFocusedAttribute(node);
+  assert.equal(node.stroke.color,'app.color.app_primary');
+  new FieldSurfaceModifier(1,0).applyNormalAttribute(node);
+  assert.equal(node.stroke.color,'app.color.field_stroke');
+  assert.equal(node.background,'app.color.field_surface');
+  for (const dir of ['components','pages']) {
+    for (const name of fs.readdirSync(path.join(root,dir)).filter(n=>n.endsWith('.ets'))) {
+      const source=fs.readFileSync(path.join(root,dir,name),'utf8');
+      const inputs=(source.match(/^\s*(?:TextInput|TextArea|Search)\(\{/gm)||[]).length;
+      if (inputs) assert.equal((source.match(/new FieldSurfaceModifier\(/g)||[]).length,inputs,name);
     }
   }
 });

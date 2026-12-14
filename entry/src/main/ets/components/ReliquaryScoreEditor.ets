@@ -1,4 +1,4 @@
-import { AppButtonModifier, ControlMaterialModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, ControlMaterialModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { BackpackScoreProfile } from '../model/BackpackScore';
 
 @Component
@@ -111,7 +111,9 @@ export struct ReliquaryScoreEditor {
             .onClick(() => this.stageDelete())
         }
       }.width('100%')
-      TextInput({ text: this.nameText, placeholder: $r('app.string.ui_backpack_reliquary_score_config_name_header') }).maxLength(80).width('100%')
+      TextInput({ text: this.nameText, placeholder: $r('app.string.ui_backpack_reliquary_score_config_name_header') })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).maxLength(80).width('100%')
         .onChange((value: string) => this.rename(value))
       this.weightRow(0)
       this.weightRow(1)

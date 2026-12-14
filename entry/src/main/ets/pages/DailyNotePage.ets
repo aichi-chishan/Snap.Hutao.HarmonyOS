@@ -23,7 +23,7 @@ import { DailyNoteAttendanceSheet } from '../components/DailyNoteAttendanceSheet
 import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
-import {AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass} from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, SurfaceClass, FieldSurfaceModifier } from '../common/UiSurface';
 
 /** shimmer 行渲染数据（单实例传入 @Builder，保证动态渲染；进度条 Max/Value） */
 class NoteRowData {
@@ -1054,6 +1054,8 @@ export struct DailyNotePage {
           .fontColor($r('app.color.text_primary'))
           .width('100%')
         TextInput({ text: this.webhookInput, placeholder: 'https://example.com/daily-note' })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
           .onChange((value: string) => { this.webhookInput = value; })
         Text('配置后，每次刷新会发送 UID 和便笺数据。留空关闭。')
           .fontSize(11)

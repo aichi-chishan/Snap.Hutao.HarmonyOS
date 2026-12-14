@@ -2,7 +2,7 @@ import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewMode
 import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, CultivationSaveMode, CultivationSkillDraft } from '../model/CultivationDraft';
 import { CultivateProject, CultivationPreparedEntry } from '../data/repo/CultivationRepo';
 import { CalItem } from '../model/Calculate';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 
 /** The same review surface is used before first save, on edit, and after current-progress sync. */
 @Component
@@ -57,8 +57,9 @@ export struct CultivationDraftEditor {
     Column({ space: 4 }) {
       Text(label).fontSize(12).fontColor($r('app.color.text_secondary'))
       TextInput({ text: this.batchFieldText(field), placeholder: `1–${CultivationBatchTargets.maxLevel(field)}` })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .type(InputType.Number).height(44).fontSize(14)
-        .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
         .enabled(!this.vm.busy && !this.vm.saved).onChange((text: string) => this.vm.changeBatchTarget(field, text))
     }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
@@ -85,6 +86,8 @@ export struct CultivationDraftEditor {
     Column({ space: 4 }) {
       Text(label).fontSize(11).fontColor($r('app.color.text_secondary'))
       TextInput({ text: this.fieldText(index, field, skill), placeholder: '待确认' })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .type(InputType.Number).height(44).fontSize(14)
         .enabled(!this.vm.busy && !this.vm.saved)
         .onChange((text: string) => this.vm.change(index, field, text, skill))

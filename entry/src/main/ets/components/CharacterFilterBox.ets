@@ -1,5 +1,5 @@
 import { KeyCode } from '@kit.InputKit';
-import { CardSurfaceModifier, SurfaceClass, UiSurface } from '../common/UiSurface';
+import { CardSurfaceModifier, SurfaceClass, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
 
 let nextFilterInputId: number = 0;
@@ -275,10 +275,7 @@ export struct CharacterFilterBox {
                 .width(44).height(44).padding(0).borderRadius(6).hoverEffect(HoverEffect.Highlight)
                 .focusOnTouch(false).accessibilityText(`删除筛选 ${token.label}`).onClick(() => this.removeToken(token))
               }
-              .borderRadius(6)
-              .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-              .border({ width: this.selectedKey === token.key ? 1 : 0.5,
-                color: this.selectedKey === token.key ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+              .attributeModifier(new InsetSurfaceModifier(this.selectedKey === token.key))
             }, (token: CharacterFilterToken): string => token.key)
           }.padding({ left: 4, right: 4 })
         }
@@ -286,9 +283,8 @@ export struct CharacterFilterBox {
         .fadingEdge(true, UiSurface.scrollEdge(true))
       }
     }
-    .width('100%').borderRadius(6)
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-    .border({ width: 0.5, color: $r('app.color.card_stroke') })
+    .width('100%')
+    .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .onAreaChange((_oldArea: Area, area: Area) => {
       const widthVp: number = Number(area.width);
       if (widthVp > 0) { this.popupWidth = Math.min(480, widthVp); }
