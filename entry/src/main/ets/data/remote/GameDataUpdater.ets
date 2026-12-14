@@ -1,6 +1,7 @@
 /** Foreground-only, operation-pinned immutable cohorts. No resume queue, mirror or live-file deletion. */
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { taskpool } from '@kit.ArkTS';
 import { AppContextProvider } from '../../common/AppContext';
 import { PreferencesStore } from '../prefs/PreferencesStore';
@@ -271,8 +272,19 @@ export class GameDataUpdater {
       revision = GameDataManifestPolicy.text(GameDataManifestPolicy.object(commits[0], 'commit')['sha'], 'sha');
       if (!GameDataManifestPolicy.isRevision(revision)) { throw new Error('数据源未返回可信提交版本'); }
     }
-    const bytes: Uint8Array = await GameDataUpdater.getBytes(
-      `${GameDataManifestPolicy.RAW_ROOT}${revision}/${source.file}`, GameDataManifestPolicy.MAX_MANIFEST_BYTES, operation);
+    let bytes: Uint8Array;
+    try {
+      bytes = await GameDataUpdater.getBytes(
+        `${GameDataManifestPolicy.RAW_ROOT}${revision}/${source.file}`, GameDataManifestPolicy.MAX_MANIFEST_BYTES, operation);
+    } catch (error) {
+      if (operation !== undefined) { GameDataUpdater.checkOperation(operation); }
+      const code: number = (error as BusinessError).code;
+      if (code !== 2300006 && code !== 2300007 && code !== 2300028) { throw error as Error; }
+      if (GameDataUpdater.manifestUrl() !== selected) { throw new Error('检查期间数据源已变化，请重试'); }
+      // Resolve the branch only once. No redirects, auth, mutable ref, or second chance for malformed/HTTP responses.
+      const url: string = `https://api.github.com/repos/${GameDataManifestPolicy.REPOSITORY}/contents/${source.file}?ref=${revision}`;
+      bytes = await GameDataUpdater.getBytes(url, GameDataManifestPolicy.MAX_MANIFEST_BYTES, operation, true);
+    }
     if (operation !== undefined) { GameDataUpdater.checkOperation(operation); }
     if (GameDataUpdater.manifestUrl() !== selected) { throw new Error('检查期间数据源已变化，请重试'); }
     return GameDataManifestPolicy.parse(GameDataUpdater.io().decode(bytes), source, revision);
@@ -414,16 +426,21 @@ export class GameDataUpdater {
   }
 
   /** Native destroy requests stop; admission stays held until the original request promise settles. */
-  private static async getBytes(url: string, limit: number, operation?: GameDataUpdateOperation): Promise<Uint8Array> {
+  private static async getBytes(url: string, limit: number, operation?: GameDataUpdateOperation,
+    rawContent: boolean = false): Promise<Uint8Array> {
     if (operation !== undefined) { GameDataUpdater.checkOperation(operation); }
     const client: http.HttpRequest = http.createHttp();
     if (operation !== undefined) { operation.requests.add(client); }
     try {
       if (operation !== undefined) { GameDataUpdater.checkOperation(operation); }
+      const checking: boolean = operation?.status.state === 'preparing' || operation === undefined;
+      const automatic: boolean = checking && operation?.status.automatic === true;
       const result: http.HttpResponse = await client.request(url, {
         method: http.RequestMethod.GET, expectDataType: http.HttpDataType.ARRAY_BUFFER,
-        header: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'SnapHutaoHarmonyOS' },
-        connectTimeout: 15000, readTimeout: 60000, maxRedirects: 0, maxLimit: limit, usingCache: false,
+        header: { 'Accept': rawContent ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+          'User-Agent': 'SnapHutaoHarmonyOS' },
+        connectTimeout: automatic ? 4500 : checking ? 8000 : 15000,
+        readTimeout: automatic ? 10000 : checking ? 20000 : 60000, maxRedirects: 0, maxLimit: limit, usingCache: false,
       });
       if (operation !== undefined) { GameDataUpdater.checkOperation(operation); }
       if (result.responseCode !== http.ResponseCode.OK || !(result.result instanceof ArrayBuffer)) { throw new Error(`数据下载 HTTP ${result.responseCode}`); }

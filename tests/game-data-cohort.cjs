@@ -156,7 +156,7 @@ function environment() {
         state.activeHTTP++; state.peakHTTP = Math.max(state.peakHTTP, state.activeHTTP);
         if (isItem) { state.activeItems++; state.peakItems = Math.max(state.peakItems, state.activeItems); }
         const itemPath = isItem ? url.slice(P.RAW_ROOT.length + 41) : '';
-        state.requests.push(url); assert.equal(options.maxRedirects, 0); assert.equal(options.usingCache, false); assert.ok(options.maxLimit <= P.maxFileBytes(itemPath));
+        state.observeOptions?.(url,options);state.requests.push(url); assert.equal(options.maxRedirects, 0); assert.equal(options.usingCache, false); assert.ok(options.maxLimit <= P.maxFileBytes(itemPath));
         try {
           return await new Promise((resolve, reject) => {
             rejectPending = reject;
@@ -168,7 +168,13 @@ function environment() {
               if (destroyed && state.abortSupported) throw new Error('native request aborted');
               if (state.failUrl && url.endsWith(state.failUrl)) return { responseCode: 500, result: new ArrayBuffer(0) };
               let bytes;
-              if (url.startsWith('https://api.github.com/repos/')) bytes = encode(JSON.stringify([{ sha: state.revision }]));
+              if(url.includes('/contents/manifest-hutao.json?ref=')){
+                assert.equal(url,'https://api.github.com/repos/aichi-chishan/snap-hutao-data/contents/manifest-hutao.json?ref='+state.revision);
+                assert.equal(options.header.Accept,'application/vnd.github.raw+json');
+                assert.equal(options.maxLimit,P.MAX_MANIFEST_BYTES);assert.equal(options.maxRedirects,0);
+                assert.deepEqual(Object.keys(options.header).sort(),['Accept','User-Agent']);
+                bytes=state.fallbackBytes??encode(JSON.stringify(manifest(state.revision,state.version,state.schema,state.files)));
+              } else if (url.startsWith('https://api.github.com/repos/')) bytes = encode(JSON.stringify([{ sha: state.revision }]));
               else if (url === `${P.RAW_ROOT}${state.revision}/manifest-hutao.json`) bytes = encode('\uFEFF' + JSON.stringify(manifest(state.revision, state.version, state.schema, state.files)));
               else { const prefix = P.RAW_ROOT + state.revision + '/'; assert.ok(url.startsWith(prefix), 'unpinned URL: ' + url); bytes = state.files.get(url.slice(prefix.length)); assert.ok(bytes, url); }
               return { responseCode: 200, result: Uint8Array.from(bytes).buffer };
@@ -498,6 +504,31 @@ function environment() {
       await assert.rejects(U.update(),/资源包缺少/);
       assert.deepEqual(pointerBytes(env),before);
     }
+  });
+  await test('only transport failures can retry the small manifest through Contents at the exact resolved commit',async()=>{
+    for(const code of [2300006,2300007,2300028]){
+      const env=environment(),api=env.runtime()('../../service/GameDataService').GameDataService;
+      env.requestHook=url=>{if(url.endsWith('/manifest-hutao.json'))throw Object.assign(Error('transport'),{code});};
+      env.observeOptions=(_url,options)=>{assert.equal(options.connectTimeout,4500);assert.equal(options.readTimeout,10000);};
+      await api.getInstance().autoCheckAndUpdate();
+      assert.equal(api.updateStatus().state,'available');assert.equal(env.requests.length,3);
+      assert.equal(env.requests.filter(url=>url.includes('/commits?')).length,1);
+      assert.ok(env.requests.at(-1).endsWith('?ref='+A));assert.equal(env.activeHTTP,0);
+    }
+    const env=environment(),U=await env.updater();
+    env.requestHook=url=>{if(url.endsWith('/manifest-hutao.json'))throw Object.assign(Error('untrusted'),{code:2300060});};
+    await assert.rejects(U.fetchManifest(),/untrusted/);assert.equal(env.requests.length,2);
+    env.requestHook=url=>{if(url.endsWith('/manifest-hutao.json'))throw Object.assign(Error('transport'),{code:2300028});};
+    env.fallbackBytes=encode('{"items":[]}');
+    await assert.rejects(U.fetchManifest());assert.equal(env.requests.length,5);assert.equal(env.activeHTTP,0);
+    env.requestHook=url=>{
+      if(!url.endsWith('/manifest-hutao.json'))return;
+      U.cancelUpdate();throw Object.assign(Error('late timeout'),{code:2300028});
+    };
+    const count=env.requests.length;
+    await assert.rejects(U.update(),/取消/);
+    assert.equal(env.requests.length,count+2,'cancel cannot start another request');
+    assert.equal(env.activeHTTP,0);assert.equal(pointerBytes(env),undefined);
   });
   await test('a failed automatic check stays retryable, and only explicit retry can publish the next snapshot',async()=>{
     const env=environment(), load=env.runtime();
