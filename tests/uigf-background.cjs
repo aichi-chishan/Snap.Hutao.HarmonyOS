@@ -250,6 +250,29 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     assert.throws(()=>Transfer.encode(prepared,()=>{}),/传输/);await assert.rejects(Transfer.adopt(wire,()=>{}),/传输/);Bounds.MAX_WIRE_UNITS=limit;
     await assert.rejects(Transfer.adopt(wire,()=>{throw Error('owner expired');}),/owner expired/);assert.equal(state.parseCalls,before);
   });
+  await test('ordered repository rows need no second index and untrusted duplicate cursors retain logical conflict checks',()=>{
+    const {load,service}=harness();
+    const Export=load('service/UigfExportCodec').UigfExportCodec,Item=load('model/GachaItem').GachaItem;
+    const base=file([section(A,[row('1'),row('2'),row('3')])],[section(A,[{
+      id:'2',op_gacha_type:1000,item_id:250001,rank_type:3,item_name:'Test',time:'2026-10-05 10:00:00',schedule_id:4}])]);
+    const rows=service.prepareImport(base).select().get(A);
+    const source=[rows[0],rows[1],rows[3],rows[2]];
+    const before=plain(source);let projections=0;
+    const original=Item.logicalRecords;Item.logicalRecords=(...args)=>{projections++;return original.apply(Item,args);};
+    try{
+      const encoder=new Export('v4.2','fixture');encoder.append(A,source);
+      assert.equal(projections,0);assert.equal(JSON.parse(encoder.finish()).hk4e_ugc[0].list.length,1);
+      assert.match(encoder.snapshot(),/rows=4 unique=4 standard=3\/3 beyond=1\/1/);
+      const duplicate={...rows[1],gachaId:'0002'};
+      const test=new Export('v4.2','fixture');test.append(A,[...source,duplicate]);
+      assert.equal(projections,1);assert.equal(JSON.parse(test.finish()).hk4e[0].list.length,3);
+      assert.match(test.snapshot(),/rows=5 unique=4 standard=4\/3 beyond=1\/1/);
+      assert.deepEqual(plain(source),before);
+      const conflict=new Export('v4.2','fixture');
+      assert.throws(()=>conflict.append(A,[...source,{...duplicate,itemId:1234}]),/冲突/);
+      assert.throws(()=>conflict.finish(),/不完整/);
+    }finally{Item.logicalRecords=original;}
+  });
   await test('all seven exporters roundtrip normalized records and use schema string item IDs',async()=>{
     const {service,snapshot}=harness();await service.importFromText(file([section(A,[row('123',{name:'试作武器',item_type:'武器'})])]));
     const expected=plain(snapshot());for(const version of ['v2.2','v2.3','v2.4','v3.0','v4.0','v4.1','v4.2']){

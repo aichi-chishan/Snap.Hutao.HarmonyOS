@@ -5,7 +5,6 @@
  */
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItem } from '../model/GachaItem';
-import { GachaType } from '../model/GachaType';
 import { GachaArchive } from '../model/GachaArchive';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
 import { WishItemCatalog } from './WishItemCatalog';
@@ -33,61 +32,45 @@ export class UigfService {
   }
 
   /** Select before reading records. A legacy export never silently drops another UID. */
-  async buildExportJson(selectedUids?: string[], version: string = 'v4.2'): Promise<string> {
+  async buildExportJson(selectedUids?: string[], version: string = 'v4.2', reviewed?: GachaArchive[],
+    current?: () => boolean): Promise<string> {
     const requested: string[] | undefined = selectedUids?.slice();
-    if (UigfCodec.VERSIONS.indexOf(version) < 0) { throw new Error('不支持的 UIGF 导出版本'); }
-    const archives: GachaArchive[] = await GachaRepo.getAllArchives();
-    const selected: string[] = UigfImportPreparation.selectedUids(archives.map((entry: GachaArchive): string => entry.uid), requested);
-    if (!version.startsWith('v4.') && selected.length !== 1) { throw new Error(`${version} 只能导出单个 UID，请修改选择`); }
-    const records: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
+    const check = (): void => {
+      if (current !== undefined && !current()) { throw new Error('祈愿导出已取消'); }
+    };
+    check();
+    const encoder: UigfExportCodec = new UigfExportCodec(version, AppConstants.APP_VERSION);
+    const archives: GachaArchive[] = reviewed ?? await GachaRepo.getAllArchives();
+    check();
+    const selected: Set<string> = new Set<string>(UigfImportPreparation.selectedUids(
+      archives.map((entry: GachaArchive): string => entry.uid), requested));
+    if (!version.startsWith('v4.') && selected.size !== 1) { throw new Error(`${version} 只能导出单个 UID，请修改选择`); }
+    if (selected.size > UigfImportPreparation.MAX_ARCHIVES) { throw new Error('UIGF 最多导出 1024 个归档'); }
+    const targets: Map<string, number> = new Map<string, number>();
     for (const archive of archives) {
-      if (selected.indexOf(archive.uid) >= 0) {
-        const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(await GachaRepo.getItemsByArchive(archive.id));
-        records.set(archive.uid, items);
+      if (!selected.has(archive.uid)) { continue; }
+      if (targets.has(archive.uid) || !Number.isSafeInteger(archive.id) || archive.id < 1) {
+        throw new Error('祈愿归档无效，请刷新后重试');
       }
+      targets.set(archive.uid, archive.id);
     }
-    const json: string = UigfExportCodec.build(records, version, AppConstants.APP_VERSION);
-    UigfService.logExportSnapshot(records);
+    for (const uid of targets.keys()) {
+      const rows: GachaItem[] = await GachaRepo.getItemsByArchive(targets.get(uid) ?? 0);
+      check();
+      const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(rows);
+      check();
+      encoder.append(uid, items);
+    }
+    // Recheck the cheap archive headers after asynchronous reads. A replacement cannot inherit the reviewed UID.
+    const verified: GachaArchive[] = await GachaRepo.getAllArchives();
+    check();
+    for (const archive of verified) {
+      if (targets.get(archive.uid) === archive.id) { targets.delete(archive.uid); }
+    }
+    if (targets.size > 0) { throw new Error('祈愿归档已变更，请重新选择导出范围'); }
+    const json: string = encoder.finish();
+    Logger.info('UigfService', encoder.snapshot());
     return json;
-  }
-
-  private static logExportSnapshot(records: Map<string, GachaItem[]>): void {
-    const poolRows: Map<number, number> = new Map<number, number>();
-    const poolUnique: Map<number, number> = new Map<number, number>();
-    let standardRows: number = 0;
-    let standardUnique: number = 0;
-    let beyondRows: number = 0;
-    let beyondUnique: number = 0;
-    for (const items of records.values()) {
-      // Keep the same per-UID standard/Beyond identity scope as the import preview.
-      const standardIds: Set<string> = new Set<string>();
-      const beyondIds: Set<string> = new Set<string>();
-      const poolIds: Map<number, Set<string>> = new Map<number, Set<string>>();
-      for (const item of items) {
-        if (GachaType.isBeyond(item.gachaType)) {
-          beyondRows++;
-          beyondIds.add(item.gachaId);
-        } else {
-          standardRows++;
-          standardIds.add(item.gachaId);
-        }
-        const type: number = GachaType.queryTypeOf(item.gachaType);
-        poolRows.set(type, (poolRows.get(type) ?? 0) + 1);
-        const ids: Set<string> = poolIds.get(type) ?? new Set<string>();
-        ids.add(item.gachaId);
-        poolIds.set(type, ids);
-      }
-      standardUnique += standardIds.size;
-      beyondUnique += beyondIds.size;
-      poolIds.forEach((ids: Set<string>, type: number): void => {
-        poolUnique.set(type, (poolUnique.get(type) ?? 0) + ids.size);
-      });
-    }
-    const pools: string = GachaType.QUERY_ORDER.concat(GachaType.BEYOND_ORDER).map((type: number): string =>
-      `${type}:${poolRows.get(type) ?? 0}/${poolUnique.get(type) ?? 0}`).join(',');
-    Logger.info('UigfService', `export snapshot archives=${records.size} rows=${standardRows + beyondRows} ` +
-      `unique=${standardUnique + beyondUnique} standard=${standardRows}/${standardUnique} ` +
-      `beyond=${beyondRows}/${beyondUnique} pools=${pools}`);
   }
 
   /** Synchronous adapter for self-contained files. The native page resolves optional ranks in UigfImportJob. */

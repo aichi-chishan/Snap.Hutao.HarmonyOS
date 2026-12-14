@@ -1640,7 +1640,8 @@ export struct GachaLogPage {
     const epoch: number = this.pageEpoch;
     this.vm.isTransferring = true;
     try {
-      const json: string = await UigfService.getInstance().buildExportJson(this.vm.exportUids.slice(), this.vm.exportVersion);
+      const json: string = await UigfService.getInstance().buildExportJson(this.vm.exportUids.slice(), this.vm.exportVersion,
+        this.vm.archives, (): boolean => this.pageActive && epoch === this.pageEpoch);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       const document: JsonDocument = await JsonDocument.prepare(json, UIGF_MAX_BYTES);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
@@ -1657,7 +1658,7 @@ export struct GachaLogPage {
       this.toast(`导出成功（UIGF ${this.vm.exportVersion}）`);
     } catch (e) {
       const message: string = `导出失败：${(e as Error).message}`;
-      Logger.warn('GachaLogPage', message);
+      Logger.warn('GachaLogPage', 'UIGF export did not complete');
       if (this.pageActive && epoch === this.pageEpoch) { this.toast(message); }
     } finally { this.vm.isTransferring = false; }
   }

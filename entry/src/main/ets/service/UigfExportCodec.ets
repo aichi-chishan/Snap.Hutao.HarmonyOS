@@ -62,71 +62,138 @@ class UigfInfo {
   version: string = 'v4.2';
 }
 
+class UigfExportTotals {
+  standard: number = 0;
+  beyond: number = 0;
+  pools: Map<number, number> = new Map<number, number>();
+
+  add(item: GachaItem): void {
+    if (GachaType.isBeyond(item.gachaType)) { this.beyond++; } else { this.standard++; }
+    const pool: number = GachaType.queryTypeOf(item.gachaType);
+    this.pools.set(pool, (this.pools.get(pool) ?? 0) + 1);
+  }
+
+  total(): number { return this.standard + this.beyond; }
+}
+
+/** Own only projected output. The caller can release the source rows after each UID. */
 export class UigfExportCodec {
-  /** Explicit version projection of already selected normalized local archives. */
-  static build(archives: Map<string, GachaItem[]>, version: string, appVersion: string): string {
+  private static readonly FIELDS: Set<string> = new Set<string>(['id', 'archiveId', 'uid', 'gachaId', 'gachaType',
+    'itemId', 'count', 'time', 'name', 'itemType', 'rankType', 'scheduleId']);
+  private complete: boolean = true;
+  private readonly root: UigfRoot = new UigfRoot();
+  private readonly uids: Set<string> = new Set<string>();
+  private readonly input: UigfExportTotals = new UigfExportTotals();
+  private readonly output: UigfExportTotals = new UigfExportTotals();
+
+  constructor(version: string, appVersion: string) {
     if (UigfCodec.VERSIONS.indexOf(version) < 0) { throw new Error('不支持的 UIGF 导出版本'); }
-    const legacy: boolean = !version.startsWith('v4.');
-    if (archives.size === 0) { throw new Error('请至少选择一个 UID'); }
+    this.root.info.export_timestamp = Math.floor(Date.now() / 1000);
+    this.root.info.export_app = 'Snap.Hutao.HarmonyOS';
+    this.root.info.export_app_version = appVersion;
+    this.root.info.version = version;
+  }
+
+  static build(archives: Map<string, GachaItem[]>, version: string, appVersion: string): string {
+    const encoder: UigfExportCodec = new UigfExportCodec(version, appVersion);
     if (archives.size > UigfBounds.MAX_ARCHIVES) { throw new Error('UIGF 最多导出 1024 个归档'); }
-    if (legacy && archives.size !== 1) { throw new Error(`${version} 只能保存单个 UID，请只选择一个归档或使用 v4.2`); }
-    let total: number = 0;
-    const root: UigfRoot = new UigfRoot();
-    root.info.export_timestamp = Math.floor(Date.now() / 1000);
-    root.info.export_app = 'Snap.Hutao.HarmonyOS';
-    root.info.export_app_version = appVersion;
-    root.info.version = version;
-    for (const uid of archives.keys()) {
-      if (!/^[1-9][0-9]{8,9}$/.test(uid) || Number(uid) > 4294967295) { throw new Error('导出 UID 超出有效范围'); }
-      const raw: GachaItem[] = archives.get(uid) ?? [];
-      for (const item of raw) { UigfExportCodec.checkFields(item); }
-      const items: GachaItem[] = GachaItem.logicalRecords(raw, `UID ${uid}`);
-      total += items.length;
-      if (total > UigfBounds.MAX_ROWS) { throw new Error('UIGF 导出超过 262144 条记录限制'); }
-      const entry: UigfEntry = new UigfEntry();
-      const ugcEntry: UigfUgcEntry = new UigfUgcEntry();
-      entry.uid = Number(uid);
-      ugcEntry.uid = entry.uid;
-      entry.timezone = UigfCodec.timezoneOfUid(uid);
-      ugcEntry.timezone = entry.timezone;
-      for (const it of items) {
-        UigfExportCodec.checkRepresentable(it, version);
-        if (it.uid.length > 0 && it.uid !== uid) { throw new Error('记录 UID 与导出归档不一致'); }
-        if (UigfCodec.normalizeTime(it.time, entry.timezone, entry.timezone) !== it.time) { throw new Error('导出时间不是归档服务器的标准本地时间，不能保真导出'); }
-        if (GachaType.isBeyond(it.gachaType)) {
-          const u: UigfUgcItem = new UigfUgcItem();
-          if (it.count !== 1) { u.count = String(it.count); }
-          u.id = it.gachaId;
-          u.schedule_id = String(it.scheduleId);
-          u.item_type = it.itemType;
-          u.item_id = String(it.itemId);
-          u.item_name = it.name;
-          u.rank_type = String(it.rankType);
-          u.time = it.time;
-          u.op_gacha_type = String(it.gachaType);
-          ugcEntry.list.push(u);
-        } else {
-          const u: UigfItem = new UigfItem();
-          const typeStr: string = String(it.gachaType);
-          u.gacha_type = typeStr;
-          u.uigf_gacha_type = String(GachaType.queryTypeOf(it.gachaType));
-          u.item_id = String(it.itemId);
-          u.count = String(it.count > 0 ? it.count : 1);
-          u.time = it.time;
-          u.name = it.name;
-          u.item_type = it.itemType;
-          u.rank_type = String(it.rankType);
-          u.id = it.gachaId;
-          entry.list.push(u);
+    if (!version.startsWith('v4.') && archives.size > 1) { throw new Error(`${version} 只能保存单个 UID，请只选择一个归档或使用 v4.2`); }
+    for (const uid of archives.keys()) { encoder.append(uid, archives.get(uid) ?? []); }
+    return encoder.finish();
+  }
+
+  /** The repository already returns canonical cursors sorted by ID then namespace. Validate before reusing them. */
+  private projectedRows(uid: string, rows: GachaItem[]): GachaItem[] {
+    let ordered: boolean = true;
+    let previous: GachaItem | undefined = undefined;
+    for (const item of rows) {
+      UigfExportCodec.checkFields(item);
+      this.input.add(item);
+      if (ordered) {
+        if (item.gachaId.length > 1 && item.gachaId[0] === '0') { ordered = false; }
+        if (previous !== undefined) {
+          const order: number = GachaItem.compareIds(previous.gachaId, item.gachaId);
+          if (order > 0 || (order === 0 && (GachaType.isBeyond(previous.gachaType) || !GachaType.isBeyond(item.gachaType)))) {
+            ordered = false;
+          }
         }
       }
-      // Windows 从 hk4e 建立 UID 选择列表，即使该 UID 只有颂愿记录。
-      root.hk4e.push(entry);
-      if (ugcEntry.list.length > 0) {
-        root.hk4e_ugc.push(ugcEntry);
+      previous = item;
+    }
+    return ordered ? rows : GachaItem.logicalRecords(rows, `UID ${uid}`);
+  }
+
+  append(uid: string, raw: GachaItem[]): void {
+    if (!this.complete) { throw new Error('祈愿导出已中止'); }
+    this.complete = false;
+    const root: UigfRoot = this.root;
+    const version: string = root.info.version;
+    if (!/^[1-9][0-9]{8,9}$/.test(uid) || Number(uid) > 4294967295) { throw new Error('导出 UID 超出有效范围'); }
+    if (this.uids.has(uid)) { throw new Error('导出 UID 重复'); }
+    if (this.uids.size >= UigfBounds.MAX_ARCHIVES) { throw new Error('UIGF 最多导出 1024 个归档'); }
+    if (!version.startsWith('v4.') && this.uids.size > 0) { throw new Error(`${version} 只能保存单个 UID，请只选择一个归档或使用 v4.2`); }
+    const items: GachaItem[] = this.projectedRows(uid, raw);
+    if (this.output.total() + items.length > UigfBounds.MAX_ROWS) { throw new Error('UIGF 导出超过 262144 条记录限制'); }
+    const entry: UigfEntry = new UigfEntry();
+    const ugcEntry: UigfUgcEntry = new UigfUgcEntry();
+    entry.uid = Number(uid);
+    ugcEntry.uid = entry.uid;
+    entry.timezone = UigfCodec.timezoneOfUid(uid);
+    ugcEntry.timezone = entry.timezone;
+    for (const it of items) {
+      this.output.add(it);
+      UigfExportCodec.checkRepresentable(it, version);
+      if (it.uid.length > 0 && it.uid !== uid) { throw new Error('记录 UID 与导出归档不一致'); }
+      if (UigfCodec.normalizeTime(it.time, entry.timezone, entry.timezone) !== it.time) { throw new Error('导出时间不是归档服务器的标准本地时间，不能保真导出'); }
+      if (GachaType.isBeyond(it.gachaType)) {
+        const u: UigfUgcItem = new UigfUgcItem();
+        if (it.count !== 1) { u.count = String(it.count); }
+        u.id = it.gachaId;
+        u.schedule_id = String(it.scheduleId);
+        u.item_type = it.itemType;
+        u.item_id = String(it.itemId);
+        u.item_name = it.name;
+        u.rank_type = String(it.rankType);
+        u.time = it.time;
+        u.op_gacha_type = String(it.gachaType);
+        ugcEntry.list.push(u);
+      } else {
+        const u: UigfItem = new UigfItem();
+        const typeStr: string = String(it.gachaType);
+        u.gacha_type = typeStr;
+        u.uigf_gacha_type = String(GachaType.queryTypeOf(it.gachaType));
+        u.item_id = String(it.itemId);
+        u.count = String(it.count > 0 ? it.count : 1);
+        u.time = it.time;
+        u.name = it.name;
+        u.item_type = it.itemType;
+        u.rank_type = String(it.rankType);
+        u.id = it.gachaId;
+        entry.list.push(u);
       }
     }
-    if (legacy) {
+    // Windows 从 hk4e 建立 UID 选择列表，即使该 UID 只有颂愿记录。
+    root.hk4e.push(entry);
+    if (ugcEntry.list.length > 0) {
+      root.hk4e_ugc.push(ugcEntry);
+    }
+    this.uids.add(uid);
+    this.complete = true;
+  }
+
+  snapshot(): string {
+    const pools: string = GachaType.QUERY_ORDER.concat(GachaType.BEYOND_ORDER).map((type: number): string =>
+      `${type}:${this.input.pools.get(type) ?? 0}/${this.output.pools.get(type) ?? 0}`).join(',');
+    return `export snapshot archives=${this.uids.size} rows=${this.input.total()} unique=${this.output.total()} ` +
+      `standard=${this.input.standard}/${this.output.standard} beyond=${this.input.beyond}/${this.output.beyond} pools=${pools}`;
+  }
+
+  finish(): string {
+    if (!this.complete) { throw new Error('祈愿导出不完整'); }
+    if (this.uids.size === 0) { throw new Error('请至少选择一个 UID'); }
+    const version: string = this.root.info.version;
+    const root: UigfRoot = this.root;
+    if (!version.startsWith('v4.')) {
       const single: UigfEntry = root.hk4e[0];
       const info: Record<string, Object> = {
         'uid': String(single.uid), 'uigf_version': version,
@@ -136,12 +203,12 @@ export class UigfExportCodec {
         'region_time_zone': single.timezone
       };
       const legacyRoot: Record<string, Object> = { 'info': info, 'list': single.list };
-      return InterchangeJson.stringify(legacyRoot, total, UigfBounds.MAX_BYTES, 'UIGF');
+      return InterchangeJson.stringify(legacyRoot, this.output.total(), UigfBounds.MAX_BYTES, 'UIGF');
     }
     // hk4e_ugc is a v4.2 field even if its array is empty.
     const modernRoot: Record<string, Object> = { 'info': root.info, 'hk4e': root.hk4e };
     if (version === 'v4.2') { modernRoot['hk4e_ugc'] = root.hk4e_ugc; }
-    return InterchangeJson.stringify(modernRoot, total, UigfBounds.MAX_BYTES, 'UIGF');
+    return InterchangeJson.stringify(modernRoot, this.output.total(), UigfBounds.MAX_BYTES, 'UIGF');
   }
 
   private static checkRepresentable(item: GachaItem, version: string): void {
@@ -161,9 +228,8 @@ export class UigfExportCodec {
   }
 
   private static checkFields(item: GachaItem): void {
-    const allowed: string[] = ['id', 'archiveId', 'uid', 'gachaId', 'gachaType', 'itemId', 'count', 'time', 'name', 'itemType', 'rankType', 'scheduleId'];
     for (const key of Object.keys(item)) {
-      if (allowed.indexOf(key) < 0) { throw new Error('记录包含未支持字段，无法保证无损导出'); }
+      if (!UigfExportCodec.FIELDS.has(key)) { throw new Error('记录包含未支持字段，无法保证无损导出'); }
     }
   }
 }

@@ -110,6 +110,25 @@ function strictGraphTypes(){
     assert.equal(root.hk4e[0].list[0].id,big);assert.equal(root.hk4e[0].list[0].gacha_type,'400');assert.equal(root.hk4e[0].list[0].uigf_gacha_type,'301');assert.equal(root.hk4e[0].list[0].time,'2026-10-05 03:00:00');
     assert.equal(root.hk4e_ugc[0].list[0].count,'3');assert.equal(root.hk4e_ugc[0].list[0].schedule_id,'123');assert.equal((await service.importFromText(output)).inserted,0);
   });
+  await test('export freezes reviewed identities, rejects replacement, and stops between UID reads on detach',async()=>{
+    const {service,state,repo,db}=harness();await service.importFromText(file([section(A,[row()]),section(B,[row('8')])]));
+    const reviewed=await repo.getAllArchives();
+    const original=repo.getItemsByArchive.bind(repo);
+    let current=true;
+    repo.getItemsByArchive=async id=>{const rows=await original(id);current=false;return rows;};
+    state.readIds=[];
+    await assert.rejects(service.buildExportJson([A,B],'v4.2',reviewed,()=>current),/取消/);
+    assert.deepEqual(state.readIds,[reviewed[0].id]);
+    repo.getItemsByArchive=async id=>{
+      const rows=await original(id);
+      db.prepare('UPDATE gacha_archives SET uid=? WHERE id=?').run(C,id);
+      return rows;
+    };
+    await assert.rejects(service.buildExportJson([A],'v4.2',reviewed),/归档已变更/);
+    repo.getItemsByArchive=original;
+    const exported=JSON.parse(await service.buildExportJson([B],'v4.2',reviewed));
+    assert.deepEqual(exported.hk4e.map(archive=>String(archive.uid)),[B]);
+  });
   await test('selected export refuses empty/unknown UID selection and retains intentionally empty archives',async()=>{
     const {state,service}=harness();await service.importFromText(file([section(A,[]),section(B,[row()])]));state.readIds=[];
     await assert.rejects(service.buildExportJson([]),/至少选择/);await assert.rejects(service.buildExportJson([C]),/所选 UID/);assert.equal(state.readIds.length,0);
@@ -203,6 +222,6 @@ function strictGraphTypes(){
     const service=fs.readFileSync(path.join(root,'service/UigfService.ets'),'utf8');const method=service.slice(service.indexOf('  async importPrepared('),service.indexOf('  /** Backwards-compatible'));
     assert.doesNotMatch(method,/JSON\.parse|prepareImport\(/);
     const repo=fs.readFileSync(path.join(root,'data/repo/GachaRepo.ets'),'utf8');const transaction=repo.slice(repo.indexOf('  static async importArchives('),repo.indexOf('  private static archiveUidSync('));assert.doesNotMatch(transaction,/\bawait\b/);
-    const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');assert.match(page,/this\.importPreviewPanel\(\)/);assert.match(page,/this\.exportOptionsPanel\(\)/);assert.match(page,/buildExportJson\(this\.vm\.exportUids\.slice\(\), this\.vm\.exportVersion\)/);
+    const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');assert.match(page,/this\.importPreviewPanel\(\)/);assert.match(page,/this\.exportOptionsPanel\(\)/);assert.match(page,/buildExportJson\(this\.vm\.exportUids\.slice\(\), this\.vm\.exportVersion,\s*this\.vm\.archives, \(\): boolean => this\.pageActive && epoch === this\.pageEpoch\)/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

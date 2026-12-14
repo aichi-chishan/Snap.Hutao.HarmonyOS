@@ -26,7 +26,7 @@
 
 [GachaItem.recordIndex/logicalRecords](../entry/src/main/ets/model/GachaItem.ets) 是共用读投影，[GachaRepo](../entry/src/main/ets/data/repo/GachaRepo.ets) 的全档、按池、计数、游标和分页都经此投影。兼容重复行只计一条；历史缺字段在副本中补齐，同已知物品 ID 的展示名称别名可以合并。不同物品 ID、原始池号、时间、数量、星级或期次等内容冲突会带记录 ID、冲突字段和数据库行号报错，导出也不会吞掉冲突。
 
-这个投影不删除或改写 SQLite 原始行。首页、总览、历史、收藏、UIGF 导出和导入预览按逻辑记录条数统计，物品 `count` 保留为数量字段，不乘成抽数。历史列表的 100000 条上限作用于投影后的精确游标倒序结果；完整统计和导出不因列表上限截断。
+读取时按数据库原始顺序直接建立去重索引。整次非空查询只定位一次 11 个列号，计数无需排序，分池明细只排序选定池。仍检查整份归档的同号冲突。这个投影不删除或改写 SQLite 原始行。首页、总览、历史、收藏、UIGF 导出和导入预览按逻辑记录条数统计，物品 `count` 保留为数量字段，不乘成抽数。历史列表的 100000 条上限作用于投影后的精确游标倒序结果；完整统计和导出不因列表上限截断。
 
 在线入口在 [GachaLogService](../entry/src/main/ets/service/GachaLogService.ets)：SToken 鉴权或手工祈愿 URL，归档以响应 UID 校验。普通接口每页 20 条，颂愿每页 5 条；增量水位涵盖已存的 `400` 等原始子池。网络类失败每页最多 3 次请求，鉴权和风控错误不按网络错误重试。重复页、交叠记录和写入前均再次核对身份。
 
@@ -62,6 +62,7 @@
 - 原生预览由 [UigfImportJob](../entry/src/main/ets/service/UigfImportJob.ets) 启动 TaskPool：文件读取、UTF-8 解码、所有 UID 的格式校验、时间规范化和重复检查在 worker 中完成。主线程分批恢复记录；确认只选择 UID 并提交保留的 preparation，不重新解析文件。所选 UID 在一次同步事务中导入，任一批次失败全部回滚。
 - Windows 的[常规记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/InterChange/GachaLog/Hk4eItem.cs)和[颂愿记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/InterChange/GachaLog/Hk4eUGCItem.cs)可省略 `rank_type`。导入时先按 UID 和原始编号去重。仍缺星级的记录按分区和物品 ID 查询[本机图鉴](../entry/src/main/ets/service/WishItemCatalog.ets)。只补空缺的星级、名称和类别，保留原文件已有的显示文本。未知或有歧义的 ID、显式非法星级、查找时游戏数据版本变化都会阻止整个文件进入确认。已提供合法星级的文件不要求 ID 已在图鉴中收录。
 - 默认导入仅追加早于各查询池本地最旧 ID 的记录；“补齐缺失记录”可追加其他未见 ID，不覆盖同 ID 冲突。显式空选择或未知 UID 不会退回“全部导入”。
+- 导出先捕获所选档案的 UID 与本机编号，逐份处理，写出前重新读取归档列表核对两者。已排序的逻辑记录直接投影。非标准顺序或带前导零的游标仍走完整去重和冲突检查。导出摘要复用同一批计数，不复制所有游标集合。
 - v2/v3 只能导出单 UID；v4.0/v4.1 不支持颂愿，v4.2 分为 `hk4e` 与 `hk4e_ugc`。仅有颂愿的 UID 仍写 `hk4e` 空列表供 Windows 选择。不能表示的版本、字段或 Windows 数值范围会明确拒绝导出。
 - [UigfBounds](../entry/src/main/ets/model/UigfBounds.ets)：文件和直接文本均以 UTF-8 计算 32 MiB 上限、原始记录 262144 条、1024 个 UID、32 层嵌套、字段 4096 字符、后台传输 48 Mi 字符、等待 30 秒。原始行上限在去重前检查。解析前检查原神分区的重复键和整数字面量，避免 JSON 解析覆盖同名字段或把小数舍入成整数。
 - 时间按文件时区换算为 UID 对应服务器时间。预览会显示来源应用、版本、导出时间和 UIGF 版本。旧版仅有导出时间文本时按文件原有钟点显示。导入只保存已支持的原神记录字段，不保存源导出器元信息、其他游戏分区或任意扩展。v4.2 的非单位颂愿 `count` 作为扩展保留，其他消费者可能忽略它。
