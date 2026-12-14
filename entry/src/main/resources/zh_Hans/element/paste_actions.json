@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "未获得粘贴授权，请再次点击系统粘贴按钮"
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "请粘贴包含 authkey 的祈愿链接"
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "输入或粘贴祈愿链接"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "请输入 URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "链接含临时凭据，请勿分享。点击导入后才会查询祈愿记录。"
+    },
+    {
+      "name": "wish_url_title",
+      "value": "手动输入祈愿记录 URL"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Einfügen nicht erlaubt. Tippe erneut auf die Systemtaste zum Einfügen."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Füge eine Gebets-URL mit authkey ein."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "URL manuell eingeben"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "URL eingeben"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Behalte den privaten Link für dich. Erst beim Import wird der Verlauf abgerufen."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Wunschverlaufs-URL manuell eingeben"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "No se autorizó el pegado. Vuelve a pulsar Pegar."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Pega una URL del historial con authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Introducir URL manualmente"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Ingresar URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "No compartas este enlace privado. El historial se consulta al importar."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Ingresar manualmente la URL del historial de deseos"
+    }
+  ]
+}

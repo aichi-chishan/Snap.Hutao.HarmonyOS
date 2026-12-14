@@ -117,6 +117,7 @@ export struct GachaLogPage {
   @StorageProp('gachaDataVersion') @Watch('onArchiveDataChanged') dataVersion: number = 0;
   @StorageLink('isLoggedIn') @Watch('onLoginStateChanged') isLoggedIn: boolean = false;
   @StorageLink('currentUid') @Watch('onUidChanged') currentUid: string = '';
+  @StorageProp('currentUserId') @Watch('closeUrlInput') urlUserId: number = 0;
   private pageActive: boolean = false;
   private pageEpoch: number = 0;
   private historyGeneration: number = 0;
@@ -126,6 +127,8 @@ export struct GachaLogPage {
   @State @Watch('onTransferPanelChanged') showExportOptions: boolean = false;
   @State private showUigfSheet: boolean = false;
   @State urlInput: string = '';
+  @State readingUrl: boolean = false;
+  private urlRead: number = 0;
   @State initialized: boolean = false;
   @State private loadFailed: boolean = false;
   private poolSelectionRequest: number = 0;
@@ -184,6 +187,7 @@ export struct GachaLogPage {
   aboutToDisappear(): void {
     this.invalidatePoolSelection();
     this.pageActive = false;
+    this.closeUrlInput();
     this.metadataSequence++;
     this.pageEpoch++;
     this.historyGeneration++;
@@ -253,8 +257,7 @@ export struct GachaLogPage {
 
   /** 登录只影响自动鉴权刷新，不关闭本地归档。 */
   onLoginStateChanged(): void {
-    this.urlInput = '';
-    this.showUrlInput = false;
+    this.closeUrlInput();
     this.showImportPreview = false;
     this.showExportOptions = false;
     this.vm.clearImport();
@@ -263,8 +266,7 @@ export struct GachaLogPage {
   }
 
   onUidChanged(): void {
-    this.urlInput = '';
-    this.showUrlInput = false;
+    this.closeUrlInput();
     this.showImportPreview = false;
     this.showExportOptions = false;
     this.vm.clearImport();
@@ -291,6 +293,7 @@ export struct GachaLogPage {
     const epoch: number = ++this.pageEpoch;
     const requested: string = this.transferOnly ? '' : this.requestedArchiveUid;
     if (requested.length > 0) {
+      this.closeUrlInput();
       this.beyondMode = false;
       this.pivotIndex = 0;
       this.vm.currentPoolType = GachaType.AVATAR_EVENT;
@@ -335,6 +338,7 @@ export struct GachaLogPage {
   private async chooseLocalArchive(id: number): Promise<void> {
     if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     const epoch: number = ++this.pageEpoch;
+    this.closeUrlInput();
     this.showImportPreview = false;
     this.showExportOptions = false;
     this.resetLocalView();
@@ -386,8 +390,9 @@ export struct GachaLogPage {
     const actions: MenuElement[] = [
       { value: $r('app.string.uigf_import'), enabled: idle, action: () => { this.uigfImport(); } },
       { value: $r('app.string.uigf_export'), enabled: idle && this.vm.archives.length > 0, action: () => { this.prepareUigfExport(); } },
-      { value: '输入祈愿链接', enabled: idle, action: () => { this.showUrlInput = !this.showUrlInput; } },
-      { value: '粘贴祈愿链接', enabled: idle, action: () => { this.importFromClipboard(); } },
+      { value: $r('app.string.wish_url_menu'), enabled: idle, action: () => {
+        if (this.showUrlInput) { this.closeUrlInput(); } else { this.showUrlInput = true; }
+      } },
       { value: this.vm.fullRefresh ? $r('app.string.ui_gacha_full_refresh_selected') : $r('app.string.ui_gacha_full_refresh'),
         enabled: idle, action: () => { this.vm.fullRefresh = !this.vm.fullRefresh; } },
       { value: $r('app.string.ui_ai_insights'), action: () => { router.pushUrl({ url: 'pages/AccountInsightsPage' }); } },
@@ -459,7 +464,7 @@ export struct GachaLogPage {
     this.resetLocalView();
     this.syncAll();
     this.toast(ok ? `导入完成：${this.vm.message}` : `导入失败：${this.vm.message}`);
-    if (ok) { this.showUrlInput = false; this.urlInput = ''; }
+    if (ok) { this.closeUrlInput(); }
     if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
   }
 
@@ -629,7 +634,7 @@ export struct GachaLogPage {
     this.isWide = widthVp >= POOL_SINGLE_COLUMN_VP;
   }
 
-  toast(msg: string): void {
+  toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
   }
 
@@ -1585,24 +1590,42 @@ export struct GachaLogPage {
     });
   }
 
-  /** 从系统剪贴板读取祈愿 URL（含 authkey）并导入 */
-  async importFromClipboard(): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+  private closeUrlInput(): void {
+    this.urlRead++;
+    this.readingUrl = false;
+    this.showUrlInput = false;
+    this.urlInput = '';
+  }
+
+  private editUrl(value: string): void {
+    if (!this.pageActive || !this.showUrlInput || value === this.urlInput) { return; }
+    this.urlRead++;
+    this.readingUrl = false;
+    this.urlInput = value;
+  }
+
+  /** 用户明确授权后填入草稿。提交前不访问链接，不将原文放入日志或提示。 */
+  async importFromClipboard(result: PasteButtonOnClickResult): Promise<void> {
+    if (!this.pageActive || !this.showUrlInput || this.readingUrl || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (result !== PasteButtonOnClickResult.SUCCESS) { this.toast($r('app.string.paste_denied')); return; }
     const epoch: number = this.pageEpoch;
+    const read: number = ++this.urlRead;
+    this.readingUrl = true;
+    const current = (): boolean => this.pageActive && epoch === this.pageEpoch && read === this.urlRead &&
+      this.showUrlInput && !this.vm.isRefreshing && !this.vm.isTransferring;
     try {
-      const data: string = await pasteboard.getSystemPasteboard().getData().then((pd: pasteboard.PasteData) => {
-        return pd.getPrimaryText();
-      });
-      if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      if (data.length === 0 || !data.includes('authkey=')) {
-        this.toast('剪贴板中没有检测到祈愿链接（需包含 authkey）');
+      const clipboard: pasteboard.PasteData = await pasteboard.getSystemPasteboard().getData();
+      if (!current()) { return; }
+      const value: string = clipboard.getPrimaryText().trim();
+      if (!value.startsWith('https://') || !/[?&]authkey=[^&#\s]+/.test(value) || /\s/.test(value)) {
+        this.toast($r('app.string.wish_url_invalid'));
         return;
       }
-      this.urlInput = data;
-      this.showUrlInput = true;
-      this.toast('已从剪贴板读取链接，点击「导入」开始拉取');
-    } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch) { this.toast(`读取剪贴板失败：${(e as Error).message}`); }
+      this.urlInput = value;
+    } catch (_) {
+      if (current()) { this.toast($r('app.string.ui_read_failed')); }
+    } finally {
+      if (read === this.urlRead) { this.readingUrl = false; }
     }
   }
 
@@ -1911,29 +1934,34 @@ export struct GachaLogPage {
   @Builder
   urlInputPanel() {
     Column({ space: 10 }) {
-      Text('粘贴祈愿链接（含 authkey）')
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-      TextArea({ placeholder: 'https://public-operation-hk4e.mihoyo.com/gacha_info/api/getGachaLog?...', text: this.urlInput })
-        .height(90)
-        .fontSize(12)
-        .onChange((value: string) => {
-          this.urlInput = value;
-        })
+      Row({ space: 8 }) {
+        Text($r('app.string.wish_url_title'))
+          .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        PasteButton()
+          .constraintSize({ minHeight: 44 })
+          .enabled(!this.readingUrl && !this.vm.isTransferring && !this.vm.isRefreshing)
+          .accessibilityDescription($r('app.string.wish_url_menu'))
+          .onClick((_event: ClickEvent, result: PasteButtonOnClickResult): void => {
+            this.importFromClipboard(result);
+          })
+      }.width('100%')
+      TextInput({ placeholder: $r('app.string.wish_url_placeholder'), text: this.urlInput })
+        .type(InputType.Password).showPasswordIcon(true).enableAutoFill(false)
+        .fontSize(13).height(44).accessibilityText($r('app.string.wish_url_title'))
+        .enabled(!this.vm.isRefreshing && !this.vm.isTransferring)
+        .onChange((value: string): void => this.editUrl(value))
+      Text($r('app.string.wish_url_review')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       Row({ space: 10 }) {
         Button($r('app.string.common_cancel'))
           .layoutWeight(1)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .constraintSize({ minHeight: 44 })
-          .onClick(() => {
-            this.showUrlInput = false;
-          })
+          .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+          .onClick((): void => this.closeUrlInput())
         Button($r('app.string.ui_action_import'))
           .layoutWeight(1)
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-          .constraintSize({ minHeight: 44 })
+          .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+          .enabled(!this.readingUrl && !this.vm.isRefreshing && !this.vm.isTransferring && this.urlInput.length > 0)
           .onClick(() => {
             this.submitUrlImport();
           })

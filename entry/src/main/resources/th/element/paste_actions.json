@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "ไม่ได้รับอนุญาตให้วาง แตะปุ่มวางของระบบอีกครั้ง"
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "วาง URL ประวัติการอธิษฐานที่มี authkey"
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "ป้อน URL ด้วยตนเอง"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "ป้อน URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "อย่าแชร์ลิงก์ส่วนตัวนี้ ระบบจะดึงประวัติเมื่อคุณเลือกนำเข้า"
+    },
+    {
+      "name": "wish_url_title",
+      "value": "ป้อน URL ประวัติการอธิษฐานด้วยตนเอง"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "貼り付けが許可されませんでした。もう一度「貼り付け」を押してください。"
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "authkey を含む祈願履歴の URL を貼り付けてください。"
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "手動で URL を入力"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "URL を入力してください"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "この非公開リンクを共有しないでください。インポート時にのみ履歴を取得します。"
+    },
+    {
+      "name": "wish_url_title",
+      "value": "祈願履歴 URL を手動で入力する"
+    }
+  ]
+}

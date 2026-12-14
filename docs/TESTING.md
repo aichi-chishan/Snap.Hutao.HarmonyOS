@@ -73,6 +73,7 @@ GitHub 上的 Linux 回归、仓库检查和无签名 HAP 构建通过。原生 
 | 周历和图鉴跳转 | 在首页及日历页选择非今天的日期，点击生日角色、天赋书或武器材料的使用者，核对图鉴目标。增删培养目标后复查周历高亮，切换语言后核对打开的材料详情 |
 | 挑战和图鉴 | 切换期次、层/间、阵容和统计，比较已记录战绩与公告数据。图鉴检查属性等级、突破前后、技能与掉落。快速拖动等级滑条并切换对象，验证最后一次选择生效。连续切换角色和服装，检查横版立绘缺失时的竖版回退 |
 | 图鉴头像和技能 | [路由与生命周期](../tests/wiki-route-ownership.cjs)覆盖预读不改变当前选择、旧滑动回调、技能失败后重试和暂时不可测的宽度。[参数表](../tests/avatar-skill-parameters.cjs)核对 15 种语言中角色、技能顺序和各级数值，单次失败后允许重读。真机还需复核服装名横向滚动 |
+| 授权粘贴 | [UIAF](../tests/achievement-page.cjs) 和[手动祈愿链接](../tests/offline-gacha-access.cjs)检查菜单不读剪贴板、系统拒绝、切换档案、手动修改、取消及退出。实机使用合成样本验证 [PasteButton](https://developer.huawei.com/consumer/cn/doc/harmonyOS-references/ts-security-components-pastebutton/) 点击授权。祈愿链接默认掩码，确认导入前不查询。成就仍需选择合并策略 |
 | 角色资料 | [多语言回归](../tests/game-metadata-localization.cjs)核对 122 名角色的元素来源标题、解锁后命座、神之心优先级与稀疏覆盖。切换语言时应同步变化，角色筛选和养成引用仍使用原始元素 |
 | 图鉴搜索 | 用中文原名、当前语言名称和怪物头衔查找。对比点选候选和回车提交关键词，核对同名怪物、五项上限、移除筛选、切换语言和窄窗返回列表 |
 | 本地图片 | 用触屏长按、鼠标右键和键盘分别检查图鉴立绘、名片大图、缓存图标和祈愿横幅的[系统图片复制](https://developer.huawei.com/consumer/cn/doc/harmonyos-references-V14/ts-basic-components-image-V14)。核对横滑与单击、深色遮罩、缺图与网络直连图。使用布伦妮或缺失名片的测试数据检查文字和图标回退 |

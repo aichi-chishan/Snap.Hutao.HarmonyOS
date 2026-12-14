@@ -68,6 +68,7 @@ export struct AchievementPage {
   private reviewChoice: UiafImportStrategy | undefined = undefined;
   private resolveReview: ((strategy?: UiafImportStrategy) => void) | undefined = undefined;
   @State showFilters: boolean = false;
+  @State private pasteArchiveId: number = -1;
   @State dailyQuestOnly: boolean = false;
   @State dailyQuestCount: number = 0;
   private listVm: AchievementListViewModel | undefined = undefined;
@@ -97,6 +98,7 @@ export struct AchievementPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.pasteArchiveId = -1;
     this.findFocus.cancel();
     this.composing = false;
     this.importVm.cancel();
@@ -117,6 +119,7 @@ export struct AchievementPage {
   }
 
   async reload(): Promise<void> {
+    this.pasteArchiveId = -1;
     const sequence: number = ++this.archiveSequence;
     const epoch: number = this.pageEpoch;
     this.loading = true;
@@ -294,6 +297,7 @@ export struct AchievementPage {
     this.busy = true;
     const epoch: number = this.pageEpoch;
     try {
+      this.pasteArchiveId = -1;
       await AchievementService.selectArchive(id, this.archiveSnapshot(id));
       if (!this.attached || epoch !== this.pageEpoch) { return; }
       this.currentArchiveId = id;
@@ -365,11 +369,17 @@ export struct AchievementPage {
     }
   }
 
-  /** 剪贴板导入 UIAF（对齐 Windows ImportUIAFFromClipboardCommand：剪贴板 JSON 直接解析） */
-  async importUiafFromClipboard(): Promise<void> {
-    if (!this.attached || this.busy || this.currentArchiveId < 0) {
-      return;
-    }
+  private offerClipboardImport(): void {
+    if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0) { return; }
+    this.pasteArchiveId = this.currentArchiveId;
+  }
+
+  /** 菜单仅展开系统安全控件。临时授权成功后才读取当前剪贴板，不请求常驻权限。 */
+  async importUiafFromClipboard(result: PasteButtonOnClickResult): Promise<void> {
+    if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0 ||
+      this.pasteArchiveId !== this.currentArchiveId) { return; }
+    if (result !== PasteButtonOnClickResult.SUCCESS) { this.toast($r('app.string.paste_denied')); return; }
+    this.pasteArchiveId = -1;
     const archiveId: number = this.currentArchiveId;
     const epoch: number = this.pageEpoch;
     this.busy = true;
@@ -393,6 +403,7 @@ export struct AchievementPage {
 
   /** 选择文件导入 UIAF */
   async importUiaf(): Promise<void> {
+    this.pasteArchiveId = -1;
     if (!this.attached || this.busy || this.currentArchiveId < 0) {
       return;
     }
@@ -516,7 +527,7 @@ export struct AchievementPage {
   private importActions(): MenuElement[] {
     const enabled: boolean = !this.busy && this.currentArchiveId >= 0;
     return [
-      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
+      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.offerClipboardImport(); } },
       { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
     ];
   }
@@ -527,7 +538,7 @@ export struct AchievementPage {
       { value: $r('app.string.ach_add_archive'), enabled: !this.busy, action: () => { this.showCreate = !this.showCreate; } },
       { value: $r('app.string.ach_drop_archive'), enabled: enabled, action: () => { this.deleteCurrentArchive(); } },
       { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
-      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.importUiafFromClipboard(); } },
+      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.offerClipboardImport(); } },
       { value: this.label($r('app.string.ui_action_export')) + ' UIAF', enabled: enabled, action: () => { this.exportUiaf(); } },
       { value: this.uncompletedFirst ? $r('app.string.ach_default_order') : $r('app.string.ui_achievement_incomplete_first'), enabled: enabled, action: () => { this.toggleSort(); } },
       { value: this.showFilters ? $r('app.string.ach_filter_hide') : $r('app.string.ach_filter_show'), enabled: enabled, action: () => { this.showFilters = !this.showFilters; } },
@@ -599,7 +610,9 @@ export struct AchievementPage {
 
   private onSearchKey(event: KeyEvent): boolean {
     if (!this.attached || this.busy || this.loading || this.composing || this.currentArchiveId < 0) { return false; }
-    if (!this.embedMode && DesktopNavigation.isFind(event)) {
+    if (this.pasteArchiveId >= 0 && DesktopNavigation.isEscape(event)) {
+      this.pasteArchiveId = -1;
+    } else if (!this.embedMode && DesktopNavigation.isFind(event)) {
       this.onFindRequested();
     } else if (DesktopNavigation.isEscape(event) && !this.showCreate && this.keyword.length > 0) {
       this.findFocus.cancel();
@@ -657,6 +670,24 @@ export struct AchievementPage {
   }
 
   @Builder
+  pasteControls() {
+    Row({ space: 8 }) {
+      Text($r('app.string.ach_import_clipboard')).fontSize(13)
+        .fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        .height(44).fontSize(13).hoverEffect(HoverEffect.Highlight)
+        .onClick((): void => { this.pasteArchiveId = -1; })
+      PasteButton()
+        .constraintSize({ minHeight: 44 }).enabled(!this.busy && !this.loading)
+        .accessibilityDescription($r('app.string.ach_import_clipboard'))
+        .onClick((_event: ClickEvent, result: PasteButtonOnClickResult): void => {
+          this.importUiafFromClipboard(result);
+        })
+    }.width('100%').padding({ top: 4, bottom: 4 })
+  }
+
+  @Builder
   header() {
     Column({ space: 8 }) {
       PageToolbar({ embedMode: this.embedMode,
@@ -671,6 +702,7 @@ export struct AchievementPage {
           this.exportButton()
         }.width('100%')
       }
+      if (this.currentArchiveId >= 0 && this.pasteArchiveId === this.currentArchiveId) { this.pasteControls() }
       if (this.currentArchiveId >= 0 && !this.isWide) {
         Row({ space: 8 }) {
           this.searchBox()

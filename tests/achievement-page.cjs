@@ -20,7 +20,7 @@ function format(resource){
 function harness(){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
-    input:'',clipboard:'',choice:1,readCount:0};
+    input:'',clipboard:'',clipboardReads:0,choice:1,readCount:0};
   const modules=new Map();
   const pool={Task:class{
     constructor(run,...args){this.run=run;this.args=args;}
@@ -80,7 +80,7 @@ function harness(){
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{
     Scroller:class{scrollToIndex(index){state.scrolls.push(index);}},
-    State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:(id,...args)=>({id,args}),Error,Date,
+    PasteButtonOnClickResult:{SUCCESS:0,TEMPORARY_AUTHORIZATION_FAILED:1},State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:(id,...args)=>({id,args}),Error,Date,
     setTimeout(fn){const id=++state.timerId;state.timers.set(id,fn);return id;},clearTimeout(id){state.timers.delete(id);},
     ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},
   })(id=>{
@@ -93,7 +93,7 @@ function harness(){
     if(id.endsWith('/UiSurface'))return {UiSurface:{dialogMaterial:()=>undefined}};
     if(id==='@kit.CoreFileKit')return {fileIo,picker};
     if(id.endsWith('/JsonDocument'))return {JsonDocument:require('./helpers/json-document.cjs')(fileIo,state.allocations)};
-    if(id==='@kit.BasicServicesKit')return {pasteboard:{getSystemPasteboard:()=>({getData:async()=>{if(state.clipboardGate)await state.clipboardGate.promise;return {getPrimaryText:()=>state.clipboard};}})}};
+    if(id==='@kit.BasicServicesKit')return {pasteboard:{getSystemPasteboard:()=>({getData:async()=>{state.clipboardReads++;if(state.clipboardGate)await state.clipboardGate.promise;return {getPrimaryText:()=>state.clipboard};}})}};
     throw Error('Unexpected runtime dependency '+id);
   },module,module.exports);
   const page=new module.exports.AchievementPage();page.attached=true;
@@ -232,6 +232,18 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       if(decision==='delete')assert.equal(page.currentArchiveId,22);assert.equal(page.busy,false);
     }
   });
+  await test('only a successful system paste for the still selected archive can read UIAF content',async()=>{
+    const {page,state}=harness();await page.reload();
+    const paste=()=>page.pageActions().find(action=>action.value.id==='app.string.ach_import_clipboard').action();
+    await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,0);
+    paste();assert.equal(state.clipboardReads,0);assert.equal(page.pasteArchiveId,11);
+    await page.importUiafFromClipboard(1);assert.equal(state.clipboardReads,0);
+    await page.switchArchive(22);await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,0);
+    paste();await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,1);
+    await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,1);
+    assert.equal(state.reviews.length,0);assert.equal(page.busy,false);
+    assert.match(source,/PasteButton\(\)[\s\S]*?this\.importUiafFromClipboard\(result\)/);
+  });
   await test('file and clipboard imports keep all three UIAF strategies and close the input before overwrite confirmation',async()=>{
     for(const strategy of [0,1,2]){
       const {page,state}=harness();await page.reload();state.strategy=strategy;
@@ -246,7 +258,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
         for(const pair of ['文件记录 · 2','新增 · 1','更新 · 1','从已完成变为未完成 · 1',
           '移除 · '+(strategy===2?2:0),'导入后完成数 · '+(strategy===2?'0/5':'1/5')])assert.ok(text.includes(pair),pair);
       }
-      state.clipboard=uiaf([{id:102,current:300,status:3,timestamp:1700000002}]);state.strategy=1;await page.importUiafFromClipboard();
+      state.clipboard=uiaf([{id:102,current:300,status:3,timestamp:1700000002}]);state.strategy=1;page.offerClipboardImport();await page.importUiafFromClipboard(0);
       assert.equal(state.records.get(11).get(102).status,3);assert.equal(page.stats.done,3-strategy);
     }
     const {page,state}=harness();await page.reload();state.strategy=2;state.choice=0;state.input=uiaf([]);
@@ -327,7 +339,8 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       const {page,state}=harness();await page.reload();const gate=deferred();state.input=uiaf([]);state.clipboard=state.input;
       if(operation==='file')state.selectGate=gate;if(operation==='clipboard')state.clipboardGate=gate;
       if(operation==='overwrite'){state.strategy=2;state.dialogGate=gate;}
-      const pending=operation==='clipboard'?page.importUiafFromClipboard():page.importUiaf();await turn();page.aboutToDisappear();
+      if(operation==='clipboard')page.offerClipboardImport();
+      const pending=operation==='clipboard'?page.importUiafFromClipboard(0):page.importUiaf();await turn();page.aboutToDisappear();
       gate.resolve(operation==='file'?['/picked.json']:{index:1});await pending;
       assert.equal(state.calls.filter(call=>call[0]==='import').length,0);assert.equal(page.busy,false);
       if(operation==='file')assert.equal(state.opens.length,0);

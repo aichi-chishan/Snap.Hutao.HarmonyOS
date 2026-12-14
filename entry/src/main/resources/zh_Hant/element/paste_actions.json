@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "未取得貼上授權，請再次點選系統貼上按鈕"
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "請貼上含 authkey 的祈願連結"
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "輸入或貼上祈願連結"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "請輸入 URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "連結含臨時憑證，請勿分享。點選匯入後才會查詢祈願紀錄。"
+    },
+    {
+      "name": "wish_url_title",
+      "value": "手動輸入祈願紀錄 URL"
+    }
+  ]
+}

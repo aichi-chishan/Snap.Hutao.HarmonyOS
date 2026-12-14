@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Akses ditolak. Ketuk tombol Tempel sistem lagi."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Tempel URL riwayat permohonan yang berisi authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Masukan URL Secara Manual"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Masukan URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Jangan bagikan tautan pribadi ini. Riwayat diambil setelah Anda memilih Impor."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Masukan histori wish URL secara manual"
+    }
+  ]
+}

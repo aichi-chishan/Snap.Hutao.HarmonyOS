@@ -106,6 +106,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const model=new Model();
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
   names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
+  names.push('closeUrlInput','editUrl','importFromClipboard');
   names.push('onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('summaryColumns','summaryHeight','cellData','isPoolListView','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
@@ -126,7 +127,15 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const exports={};vm.runInNewContext(cellCode,{exports});
   const {GachaSummaryCellData}=exports;
   const UIGF_EXPORT_OPTIONS=load('service/UigfCodec').UigfCodec.VERSIONS.slice().reverse().map(value=>({value}));
-  vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,LazyProjection,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
+  vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,
+    PasteButtonOnClickResult:{SUCCESS:0,TEMPORARY_AUTHORIZATION_FAILED:1},
+    pasteboard:{getSystemPasteboard:()=>({getData:async()=>{
+      state.clipReads=(state.clipReads??0)+1;
+      if(state.clipGate)await state.clipGate.promise;
+      if(state.clipError)throw Error('clipboard contains private information');
+      return {getPrimaryText:()=>state.clipboard};
+    }})},
+    LazyProjection,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
     Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({buildHistory:async()=>state.nextHistory ? state.nextHistory.promise : []})},
     picker:{DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
       async select(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
@@ -142,7 +151,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     },state.allocations)
   })(pageModule,pageModule.exports);
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
-    vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,
+    vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,urlRead:0,readingUrl:false,
     historyWishes:[],poolCards:[],poolViewList:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
     metadataSequence:0,localeVersion:0,appliedLocaleVersion:0,bannerPreloads:0,beyondMode:false,areaWidth:0,areaHeight:0,showCombinedAvatarPulls:false,ratioPools:[],
     toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},syncProgress(){},
@@ -721,6 +730,43 @@ function strictModelTypes() {
     assert.match(method('uigfImport'),/await this\.vm\.prepareImportFile\(uris\[0\]\)/);
     assert.match(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/this\.load\(this\.gameAccountUid, result\.uid, includeStats\)/);
     assert.doesNotMatch(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/getOrCreateArchive/);
+  });
+  await test('a system paste only fills the current wish draft and never submits it',async()=>{
+    const {state,page}=harness();const {target,toasts}=page();
+    const value='https://example.invalid/?authkey=sample';
+    state.clipboard=value;
+    await target.importFromClipboard(0);assert.equal(state.clipReads,undefined);
+    target.archiveActions().find(item=>item.value==='app.string.wish_url_menu').action();
+    assert.equal(target.showUrlInput,true);assert.equal(state.clipReads,undefined);
+    await target.importFromClipboard(1);assert.equal(state.clipReads,undefined);
+    assert.equal(toasts.at(-1),'app.string.paste_denied');
+    await target.importFromClipboard(0);assert.equal(target.urlInput,value);assert.equal(state.clipReads,1);
+    assert.equal(state.urlCalls.length,0);assert.equal(toasts.join('').includes('sample'),false);
+    for(const text of ['https://example.invalid/?authkey=','other text','http://example.invalid/?authkey=sample']){
+      state.clipboard=text;await target.importFromClipboard(0);assert.equal(target.urlInput,value);
+      assert.equal(toasts.at(-1),'app.string.wish_url_invalid');
+    }
+    state.clipError=true;await target.importFromClipboard(0);assert.equal(toasts.at(-1),'app.string.ui_read_failed');
+    target.closeUrlInput();assert.equal(target.urlInput,'');assert.equal(target.showUrlInput,false);
+    assert.match(pageSource,/PasteButton\(\)[\s\S]+?this\.importFromClipboard\(result\)/);
+    assert.match(pageSource,/\.type\(InputType\.Password\).*enableAutoFill\(false\)/);
+    assert.doesNotMatch(fs.readFileSync(path.join(root,'../module.json5'),'utf8'),/ohos\.permission\.READ_PASTEBOARD/);
+  });
+  await test('late paste cannot cross manual edits, cancellation, user changes, archive changes or detach',async()=>{
+    for(const operation of ['edit','close','logout','archive','detach']){
+      const {state,page}=harness(),{target}=page();
+      target.showUrlInput=true;state.clipGate=deferred();state.clipboard='https://example.invalid/?authkey=sample';
+      const read=target.importFromClipboard(0);await target.importFromClipboard(0);
+      assert.equal(state.clipReads,1);assert.equal(target.readingUrl,true);
+      if(operation==='edit')target.editUrl('typed manually');
+      if(operation==='close'){target.closeUrlInput();target.showUrlInput=true;}
+      if(operation==='logout')target.onLoginStateChanged();
+      if(operation==='archive')await target.chooseLocalArchive(1);
+      if(operation==='detach')target.aboutToDisappear();
+      state.clipGate.resolve();await read;
+      assert.equal(target.urlInput,operation==='edit'?'typed manually':'');
+      assert.equal(target.readingUrl,false);assert.equal(state.urlCalls.length,0);
+    }
   });
   await test('toolbar menu keeps offline import and export enabled and ratio tabs are per-pool',async()=>{
     const {model,page}=harness();

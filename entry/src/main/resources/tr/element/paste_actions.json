@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Yapıştırma izni verilmedi. Sistemin Yapıştır düğmesine tekrar dokun."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "authkey içeren dilek geçmişi URL’sini yapıştır."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "URL'yi manuel olarak girin"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Lütfen URL girin"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Bu özel bağlantıyı paylaşma. Geçmiş yalnızca içe aktarma sırasında alınır."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Dilek Kaydı URL'sini Manuel Girin"
+    }
+  ]
+}

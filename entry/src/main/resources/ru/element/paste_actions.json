@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Вставка запрещена. Нажмите системную кнопку «Вставить» ещё раз."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Вставьте ссылку на историю молитв с authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Ввести URL вручную"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Пожалуйста, введите URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Не передавайте эту личную ссылку. История загружается только при импорте."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Ввести URL истории молитв вручную"
+    }
+  ]
+}

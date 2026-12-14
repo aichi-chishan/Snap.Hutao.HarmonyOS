@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Không được phép dán. Hãy nhấn lại nút Dán của hệ thống."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Dán liên kết lịch sử cầu nguyện có chứa authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Nhập URL thủ công"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Nhập URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Không chia sẻ liên kết riêng tư này. Lịch sử chỉ được tải khi chọn Nhập."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Nhập URL nhật ký cầu nguyện thủ công"
+    }
+  ]
+}

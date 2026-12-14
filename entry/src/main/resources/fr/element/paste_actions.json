@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Collage non autorisé. Touchez à nouveau le bouton Coller."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Collez l’adresse de l’historique des vœux contenant authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Saisir l'URL manuellement"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Veuillez saisir l'URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Ne partagez pas ce lien privé. L’historique sera chargé à l’importation."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Saisir manuellement l'URL de l'historique des vœux"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Colagem não autorizada. Toque novamente em Colar."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Cole uma URL do histórico de orações contendo authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Inserir URL manualmente"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Insira o URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Não compartilhe este link privado. O histórico só é obtido ao importar."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Insira manualmente o URL do histórico de orações"
+    }
+  ]
+}

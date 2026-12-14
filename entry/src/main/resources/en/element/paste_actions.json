@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Paste access was denied. Tap the system Paste button again."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Paste a wish history URL containing authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Enter or paste wish URL"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Input URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Keep this private link to yourself. History is fetched only after you select Import."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Input Wish History URL Manually"
+    }
+  ]
+}

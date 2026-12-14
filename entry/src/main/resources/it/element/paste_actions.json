@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "paste_denied",
+      "value": "Autorizzazione negata. Tocca di nuovo Incolla."
+    },
+    {
+      "name": "wish_url_invalid",
+      "value": "Incolla un URL della cronologia con authkey."
+    },
+    {
+      "name": "wish_url_menu",
+      "value": "Inserisci URL manualmente"
+    },
+    {
+      "name": "wish_url_placeholder",
+      "value": "Inserisci URL"
+    },
+    {
+      "name": "wish_url_review",
+      "value": "Non condividere questo link privato. La cronologia verrà caricata quando scegli Importa."
+    },
+    {
+      "name": "wish_url_title",
+      "value": "Inserisci manualmente URL dello storico dei desideri"
+    }
+  ]
+}
