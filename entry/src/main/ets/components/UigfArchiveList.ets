@@ -91,7 +91,7 @@ export struct UigfArchiveList {
             checked: this.importing ? this.vm.importSelection.checked[archive.uid] === true :
               this.vm.exportSelection.checked[archive.uid] === true,
             disabled: this.vm.isTransferring || this.vm.isRefreshing, selectUid: this.selectUid,
-          })
+          }).reuseId(this.importing ? (archive.conflict ? 'wish-conflict' : 'wish-import') : 'wish-export')
         }
       }, (archive: UigfArchivePreview): string => `${this.revision}_${archive.uid}_${archive.totalCount}_${archive.beyondCount}`)
     }.width('100%').height('100%').cachedCount(2).scrollBar(BarState.Auto)

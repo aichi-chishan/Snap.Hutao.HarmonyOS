@@ -401,7 +401,8 @@ export class GachaRepo {
       return inserted;
     } catch (e) {
       store.rollBack();
-      if (e instanceof GachaRecordConflict || e instanceof GachaImportChanged) { throw e; }
+      if (e instanceof GachaRecordConflict) { throw e; }
+      if (e instanceof GachaImportChanged) { throw e; }
       throw new Error(e instanceof Error ? e.message : '导入祈愿记录失败，全部变更已回滚');
     }
   }
