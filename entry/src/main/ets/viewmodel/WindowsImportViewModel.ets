@@ -1,3 +1,4 @@
+import { GachaImportProgress } from '../model/GachaArchive';
 import { RegionUtil } from '../common/Constants';
 import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError, WindowsImportIssue,
   WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
@@ -24,6 +25,16 @@ export class WindowsImportViewModel {
   issue: WindowsImportIssue = WindowsImportIssue.None;
   busy: boolean = false;
   saving: boolean = false;
+  writeStatus: GachaImportProgress | undefined = undefined;
+  stoppingWrite: boolean = false;
+
+  canCancelWrite(): boolean {
+    return this.writeStatus !== undefined && !this.writeStatus.committing && !this.stoppingWrite;
+  }
+
+  cancelImportWrite(): void {
+    if (this.canCancelWrite()) { this.stoppingWrite = true; }
+  }
   private attached: boolean = false;
   private sequence: number = 0;
   private uri: string = '';
@@ -37,6 +48,8 @@ export class WindowsImportViewModel {
     this.sequence++;
     this.busy = false;
     this.saving = false;
+    this.writeStatus = undefined;
+    this.stoppingWrite = false;
     this.clear();
   }
 
@@ -145,9 +158,14 @@ export class WindowsImportViewModel {
     const sequence: number = ++this.sequence;
     const key: string = this.selected.key();
     this.saving = true;
+    this.stoppingWrite = false;
     this.issue = WindowsImportIssue.None;
     try {
-      const result: WindowsImportResult = await WindowsImportService.commit(this.preview, this.backpackUid);
+      const check = (): void => {
+        if (!this.current(sequence) || this.stoppingWrite) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
+      };
+      const result: WindowsImportResult = await WindowsImportService.commit(this.preview, this.backpackUid, check,
+        (status: GachaImportProgress): void => { check(); this.writeStatus = status; });
       if (!this.current(sequence)) { return; }
       this.saving = false;
       this.dismissPreview();
@@ -164,6 +182,8 @@ export class WindowsImportViewModel {
         }
         this.issue = issue;
       }
-    } finally { if (this.current(sequence)) { this.saving = false; } }
+    } finally {
+      if (this.current(sequence)) { this.saving = false; this.writeStatus = undefined; this.stoppingWrite = false; }
+    }
   }
 }

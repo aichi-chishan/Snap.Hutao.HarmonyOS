@@ -4,7 +4,7 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { GachaArchive, GachaArchiveRowInfo, GachaImportAction, GachaImportChanged, GachaImportImpact } from '../../model/GachaArchive';
+import { GachaArchive, GachaArchiveRowInfo, GachaImportAction, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../../model/GachaArchive';
 import { GachaItem, GachaRecordConflict } from '../../model/GachaItem';
 import { GachaType } from '../../model/GachaType';
 
@@ -370,10 +370,100 @@ export class GachaRepo {
     return results;
   }
 
-  /** 全文件预检后，一次同步事务提交全部所选 UID；不在事务中 await，也不修改输入记录。 */
+  /** A dedicated transaction owns all selected UIDs, even across asynchronous batch boundaries. */
+  private static async importReviewed(pending: Map<string, GachaItem[]>, fillGaps: boolean,
+    reviews: Map<string, GachaImportImpact>, check?: () => void,
+    progress?: (status: GachaImportProgress) => void): Promise<number> {
+    let total: number = 0;
+    for (const entry of pending) {
+      const review: GachaImportImpact | undefined = reviews.get(entry[0]);
+      if (!/^[1-9][0-9]{8,9}$/.test(entry[0]) || !review || review.uid !== entry[0] ||
+        review.conflict || review.actions.length !== entry[1].length) { throw new GachaImportChanged(); }
+      total += entry[1].length;
+    }
+    progress?.(new GachaImportProgress(0, total));
+    check?.();
+    const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
+    const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
+    try {
+      check?.();
+      const headers: Map<string, number> = new Map<string, number>();
+      const rs: relationalStore.ResultSet = await tx.query(new relationalStore.RdbPredicates('gacha_archives'), ['id', 'uid']);
+      try {
+        while (rs.goToNextRow()) {
+          const uid: string = rs.getString(1);
+          if (!pending.has(uid)) { continue; }
+          const id: number = rs.getLong(0);
+          if (headers.has(uid) || !Number.isSafeInteger(id) || id <= 0) { throw new GachaImportChanged(); }
+          headers.set(uid, id);
+        }
+      } finally { rs.close(); }
+      let processed: number = 0;
+      let inserted: number = 0;
+      let published: number = 0;
+      for (const entry of pending) {
+        check?.();
+        const uid: string = entry[0];
+        const input: GachaItem[] = entry[1];
+        const review: GachaImportImpact | undefined = reviews.get(uid);
+        let archiveId: number = headers.get(uid) ?? 0;
+        if (!review || review.archiveId !== archiveId) { throw new GachaImportChanged(); }
+        const known: Map<string, GachaItem> = archiveId === 0 ? new Map<string, GachaItem>() :
+          await GachaRepo.archiveIndex(archiveId, check, tx);
+        if (archiveId === 0) {
+          const values: relationalStore.ValuesBucket = { 'uid': uid, 'is_selected': 0 };
+          archiveId = await tx.insert('gacha_archives', values);
+          if (!Number.isSafeInteger(archiveId) || archiveId <= 0) { throw new Error('创建祈愿档案失败'); }
+        }
+        check?.();
+        const oldest: Map<number, string> = GachaRepo.watermarks(known);
+        for (let start: number = 0; start < input.length; start += 500) {
+          const batch: relationalStore.ValuesBucket[] = [];
+          const end: number = Math.min(start + 500, input.length);
+          for (let index: number = start; index < end; index++) {
+            const item: GachaItem = input[index];
+            const action: GachaImportAction = GachaRepo.action(uid, item, known, oldest);
+            if (review.actions[index] !== action) { throw new GachaImportChanged(); }
+            if (action === GachaImportAction.Present || (!fillGaps && action === GachaImportAction.Gap)) { continue; }
+            const values: relationalStore.ValuesBucket = GachaRepo.valuesOf(item);
+            values['archive_id'] = archiveId;
+            batch.push(values);
+            known.set(GachaItem.recordKey(item), item);
+          }
+          if (batch.length > 0) {
+            if (await tx.batchInsert('gacha_items', batch) !== batch.length) { throw new Error('祈愿记录未完整写入'); }
+            inserted += batch.length;
+          } else if (end < input.length) {
+            // A run of already-known rows must not monopolize the UI task.
+            await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+          }
+          check?.();
+          processed += end - start;
+          if (processed - published >= 500 && processed < total) {
+            progress?.(new GachaImportProgress(processed, total));
+            published = processed;
+            check?.();
+          }
+        }
+      }
+      check?.();
+      progress?.(new GachaImportProgress(processed, total, true));
+      check?.();
+      await tx.commit();
+      return inserted;
+    } catch (error) {
+      await tx.rollback();
+      if (error instanceof Error) { throw error; }
+      throw new Error('祈愿写入失败，已撤回所有批次');
+    }
+  }
+
+  /** Reviewed UI paths use a transaction object. The one-shot adapter keeps its synchronous transaction. */
   static async importArchives(pending: Map<string, GachaItem[]>, fillGaps: boolean = false,
-    reviews?: Map<string, GachaImportImpact>): Promise<number> {
+    reviews?: Map<string, GachaImportImpact>, check?: () => void,
+    progress?: (status: GachaImportProgress) => void): Promise<number> {
     if (pending.size === 0) { throw new Error('请至少选择一个 UID'); }
+    if (reviews !== undefined) { return GachaRepo.importReviewed(pending, fillGaps, reviews, check, progress); }
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     let inserted: number = 0;
     store.beginTransaction();
@@ -387,22 +477,18 @@ export class GachaRepo {
         try {
           if (archiveRs.goToFirstRow()) { archiveId = archiveRs.getLong(archiveRs.getColumnIndex('id')); }
         } finally { archiveRs.close(); }
-        const reviewed: GachaImportImpact | undefined = reviews?.get(uid);
-        if (reviews !== undefined && (reviewed === undefined || reviewed.uid !== uid ||
-          reviewed.archiveId !== archiveId || reviewed.conflict)) { throw new GachaImportChanged(); }
         if (archiveId <= 0) {
           const values: relationalStore.ValuesBucket = { 'uid': uid, 'is_selected': 0 };
           archiveId = store.insertSync('gacha_archives', values);
           if (archiveId <= 0) { throw new Error('创建祈愿档案失败'); }
         }
-        inserted += GachaRepo.insertNewRecords(store, archiveId, uid, pending.get(uid) ?? [], fillGaps, reviewed);
+        inserted += GachaRepo.insertNewRecords(store, archiveId, uid, pending.get(uid) ?? [], fillGaps);
       }
       store.commit();
       return inserted;
     } catch (e) {
       store.rollBack();
       if (e instanceof GachaRecordConflict) { throw e; }
-      if (e instanceof GachaImportChanged) { throw e; }
       throw new Error(e instanceof Error ? e.message : '导入祈愿记录失败，全部变更已回滚');
     }
   }
@@ -418,21 +504,19 @@ export class GachaRepo {
   }
 
   private static insertNewRecords(store: relationalStore.RdbStore, archiveId: number, uid: string,
-    items: GachaItem[], fillGaps: boolean, reviewed?: GachaImportImpact): number {
+    items: GachaItem[], fillGaps: boolean): number {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
     pred.equalTo('archive_id', archiveId);
     pred.orderByAsc('id');
     const known: Map<string, GachaItem> = GachaRepo.readIndex(store.querySync(pred), `UID ${uid}`);
-    const oldest: Map<number, string> = !fillGaps || reviewed !== undefined ?
+    const oldest: Map<number, string> = !fillGaps ?
       GachaRepo.watermarks(known) : new Map<number, string>();
     const batch: relationalStore.ValuesBucket[] = [];
     let inserted: number = 0;
     const incoming: GachaItem[] = GachaItem.logicalRecords(items, `UID ${uid}`);
-    if (reviewed !== undefined && reviewed.actions.length !== incoming.length) { throw new GachaImportChanged(); }
     for (let index: number = 0; index < incoming.length; index++) {
       const item: GachaItem = incoming[index];
       const action: GachaImportAction = GachaRepo.action(uid, item, known, oldest);
-      if (reviewed !== undefined && reviewed.actions[index] !== action) { throw new GachaImportChanged(); }
       if (action === GachaImportAction.Present || (!fillGaps && action === GachaImportAction.Gap)) { continue; }
       const values: relationalStore.ValuesBucket = GachaRepo.valuesOf(item);
       values['archive_id'] = archiveId;
@@ -543,11 +627,12 @@ export class GachaRepo {
     return GachaRepo.sortByCursor(Array.from(records.values()), false);
   }
 
-  private static async archiveIndex(archiveId: number, check?: () => void): Promise<Map<string, GachaItem>> {
+  private static async archiveIndex(archiveId: number, check?: () => void,
+    tx?: relationalStore.Transaction): Promise<Map<string, GachaItem>> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
     pred.equalTo('archive_id', archiveId);
     pred.orderByAsc('id');
-    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
+    const rs: relationalStore.ResultSet = tx !== undefined ? await tx.query(pred) : await RelationalStoreHelper.query(pred);
     const records: Map<string, GachaItem> = new Map<string, GachaItem>();
     const context: string = `归档 ${archiveId}`;
     try {

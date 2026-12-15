@@ -147,6 +147,22 @@
     {
       "name": "uigf_gap_only",
       "value": "The missing records are newer than the start of local history. Choose Fill gaps."
+    },
+    {
+      "name": "uigf_writing",
+      "value": "Checking and writing · %1$d / %2$d"
+    },
+    {
+      "name": "uigf_committing",
+      "value": "Saving selected archives…"
+    },
+    {
+      "name": "uigf_stopping",
+      "value": "Rolling back pending batches…"
+    },
+    {
+      "name": "uigf_stopped",
+      "value": "Import cancelled. Nothing was saved. You can try again."
     }
   ]
 }

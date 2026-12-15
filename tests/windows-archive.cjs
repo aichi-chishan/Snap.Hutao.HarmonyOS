@@ -267,6 +267,26 @@ test('existing records merge across gaps, repeats are idempotent, and conflictin
   h.close();
 });
 
+test('Windows wish import can cancel after a committed-to-transaction batch and retry without the selected source',async()=>{
+  const h=make(),{model:m,I,w}=h;h.seed();
+  for(let id=100;id<608;id++)h.addWish(String(id));
+  await h.choose();await select(h,1);const opens=w.opened;
+  assert.equal(m.incoming,511);
+  let cancellable=false;
+  h.state.afterBatch=async()=>{
+    cancellable=m.canCancelWrite();m.cancelImportWrite();
+  };
+  await m.confirm();
+  assert.equal(cancellable,true);assert.equal(m.issue,I.Cancelled);assert.equal(m.canConfirm(),true);
+  assert.equal(h.state.rollbacks,1);assert.deepEqual(h.snapshot(),{archives:[],items:[]});
+  assert.equal(w.observed.has('gachaDataVersion'),false);assert.equal(m.writeStatus,undefined);
+  h.state.afterBatch=undefined;w.change++;
+  h.state.beforeCommit=()=>{assert.equal(m.canCancelWrite(),false);m.cancelImportWrite();};
+  await m.confirm();
+  assert.equal(m.result.inserted,511);assert.equal(h.state.commits,1);
+  assert.deepEqual(h.state.ownedBatches,[500,500,11]);assert.equal(w.opened,opens);h.close();
+});
+
 test('achievement import preserves progress, status, epoch and the year-1 sentinel in a new unselected archive',async()=>{
   const h=make(),{model:m,w}=h;h.seed();
   h.db.exec("INSERT INTO achievement_archives VALUES(5,'原档',1,11),(6,'原档 (2)',0,12)");

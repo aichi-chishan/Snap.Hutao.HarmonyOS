@@ -3,6 +3,7 @@ import { UiSurface, AppButtonModifier, CardSurfaceModifier, FieldSurfaceModifier
 import { DesktopNavigation } from '../common/DesktopNavigation';
 import { WindowsArchive, WindowsArchiveKind, WindowsImportIssue } from '../model/WindowsArchive';
 import { WindowsImportViewModel } from '../viewmodel/WindowsImportViewModel';
+import { WishImportProgress } from './WishImportProgress';
 import { SimpleDataSource } from './SimpleDataSource';
 
 interface WindowsArchiveCountsOptions {
@@ -115,7 +116,8 @@ export struct WindowsImportPanel {
   }
 
   private cancel(): void {
-    if (!this.attached || this.vm.saving) { return; }
+    if (!this.attached) { return; }
+    if (this.vm.saving) { this.vm.cancelImportWrite(); return; }
     this.generation++;
     this.vm.cancel();
     this.rows.notifyDataReload(this.vm.archives);
@@ -136,7 +138,8 @@ export struct WindowsImportPanel {
       case WindowsImportIssue.Conflict: return $r('app.string.win_conflict');
       case WindowsImportIssue.Write: return $r('app.string.win_write_error');
       case WindowsImportIssue.Empty: return $r('app.string.win_none');
-      case WindowsImportIssue.Cancelled: return $r('app.string.ui_update_cancelled');
+      case WindowsImportIssue.Cancelled: return this.vm.selected?.kind === WindowsArchiveKind.Wishes ?
+        $r('app.string.uigf_stopped') : $r('app.string.ui_update_cancelled');
       default: return $r('app.string.win_invalid');
     }
   }
@@ -235,8 +238,12 @@ export struct WindowsImportPanel {
         ListItem() {
           Row({ space: 10 }) {
             LoadingProgress().width(24).height(24)
-            Text($r('app.string.common_loading')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-            if (!this.vm.saving) {
+            if (this.vm.writeStatus !== undefined) {
+              WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite }).layoutWeight(1)
+            } else {
+              Text($r('app.string.common_loading')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            }
+            if (!this.vm.saving || this.vm.canCancelWrite()) {
               Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
                 .attributeModifier(new AppButtonModifier(this.mode, this.level)).height(44)
                 .onClick((): void => this.cancel())
@@ -286,7 +293,8 @@ export struct WindowsImportPanel {
     }.width('100%').height('100%').padding({ left: 16, right: 16, top: 8, bottom: 16 })
       .onAreaChange((_old: Area, area: Area): void => { this.wide = Number(area.width) >= 840; })
       .onKeyEvent((event: KeyEvent): void => {
-        if (!this.vm.saving && (this.vm.busy || this.vm.selected !== undefined) && DesktopNavigation.isEscape(event)) {
+        if ((!this.vm.saving || this.vm.canCancelWrite()) && (this.vm.busy || this.vm.selected !== undefined) &&
+          DesktopNavigation.isEscape(event)) {
           event.stopPropagation();
           this.cancel();
         }

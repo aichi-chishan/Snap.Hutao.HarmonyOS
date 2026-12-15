@@ -147,6 +147,22 @@
     {
       "name": "uigf_gap_only",
       "value": "缺失记录均在本机最早记录之后，请选择补齐缺失记录。"
+    },
+    {
+      "name": "uigf_writing",
+      "value": "正在核对并写入 · %1$d / %2$d"
+    },
+    {
+      "name": "uigf_committing",
+      "value": "正在提交已选档案…"
+    },
+    {
+      "name": "uigf_stopping",
+      "value": "正在撤回未提交的批次…"
+    },
+    {
+      "name": "uigf_stopped",
+      "value": "已取消导入，未写入记录。可以重新确认。"
     }
   ]
 }

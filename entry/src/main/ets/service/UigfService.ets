@@ -5,7 +5,7 @@
  */
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
-import { GachaArchive, GachaImportChanged, GachaImportImpact } from '../model/GachaArchive';
+import { GachaArchive, GachaImportCancelled, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
 import { WishItemCatalog } from './WishItemCatalog';
 import { UigfCodec, UigfImportDraft } from './UigfCodec';
@@ -23,6 +23,7 @@ export class UigfImportResult {
   skipped: number = 0;
   archiveCount: number = 0;
   reviewChanged: boolean = false;
+  cancelled: boolean = false;
 }
 
 export class UigfService {
@@ -86,13 +87,14 @@ export class UigfService {
 
   /** Confirm the retained validated payload. No JSON parsing and no selection-dependent validation shortcut. */
   async importPrepared(prepared: UigfImportPreparation, selectedUids?: string[], checkCurrent?: () => void,
-    fillGaps: boolean = false, reviews?: Map<string, GachaImportImpact>): Promise<UigfImportResult> {
+    fillGaps: boolean = false, reviews?: Map<string, GachaImportImpact>,
+    progress?: (status: GachaImportProgress) => void): Promise<UigfImportResult> {
     const result: UigfImportResult = new UigfImportResult();
     try {
       checkCurrent?.();
       const pending: Map<string, GachaItem[]> = prepared.select(selectedUids);
       checkCurrent?.();
-      const inserted: number = await GachaRepo.importArchives(pending, fillGaps, reviews);
+      const inserted: number = await GachaRepo.importArchives(pending, fillGaps, reviews, checkCurrent, progress);
       let total: number = 0;
       for (const items of pending.values()) { total += items.length; }
       result.inserted = inserted;
@@ -103,6 +105,7 @@ export class UigfService {
       result.ok = true;
       result.message = `导入完成：${result.archiveCount} 个归档，新增 ${result.inserted} 条，跳过 ${result.skipped} 条`;
     } catch (e) {
+      result.cancelled = e instanceof GachaImportCancelled;
       result.reviewChanged = reviews !== undefined && (e instanceof GachaImportChanged || e instanceof GachaRecordConflict);
       result.message = `导入失败：${(e as Error).message}`;
     }

@@ -9,7 +9,7 @@ import { WindowsBackpackRepo } from '../data/repo/WindowsBackpackRepo';
 import { WindowsBackpack } from '../model/WindowsBackpack';
 import { BackpackKindLookup, BackpackService } from './BackpackService';
 import { GameDataService } from './GameDataService';
-import { GachaImportChanged, GachaImportImpact } from '../model/GachaArchive';
+import { GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
 import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
   WindowsImportIssue, WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
@@ -86,7 +86,8 @@ export class WindowsImportService {
   }
 
   /** Confirm exactly the snapshot shown to the user. Never reopen a selected file at commit time. */
-  static async commit(preview: WindowsPreview, backpackUid: string = ''): Promise<WindowsImportResult> {
+  static async commit(preview: WindowsPreview, backpackUid: string = '', check?: () => void,
+    progress?: (status: GachaImportProgress) => void): Promise<WindowsImportResult> {
     const archive: WindowsArchive = preview.archive;
     const result: WindowsImportResult = new WindowsImportResult();
     result.title = archive.title;
@@ -97,7 +98,7 @@ export class WindowsImportService {
         const pending: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
         pending.set(archive.title, preview.wishes);
         if (preview.wishReview === undefined) { throw new WindowsImportError(WindowsImportIssue.Data); }
-        result.inserted = await GachaRepo.importArchives(pending, true, preview.wishReview);
+        result.inserted = await GachaRepo.importArchives(pending, true, preview.wishReview, check, progress);
         result.skipped = archive.count + archive.extra - result.inserted;
       } else if (archive.kind === WindowsArchiveKind.Achievements &&
         preview.achievements.length > 0 && preview.achievements.length === archive.count) {

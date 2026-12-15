@@ -5,7 +5,7 @@
 import { GachaLogService, RefreshResult } from '../service/GachaLogService';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaType } from '../model/GachaType';
-import { GachaArchive, GachaImportImpact } from '../model/GachaArchive';
+import { GachaArchive, GachaImportCancelled, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
 import { GachaItem } from '../model/GachaItem';
 import { GachaHistorySnapshot, GachaStatistics, PoolStatistics } from '../model/GachaStatistics';
 import { GachaStatisticsService } from '../service/GachaStatisticsService';
@@ -41,6 +41,17 @@ export class GachaLogViewModel {
   /** 本地归档与登录账号是两个独立上下文。 */
   currentUid: string = '';
   gameAccountUid: string = '';
+  writeStatus: GachaImportProgress | undefined = undefined;
+  stoppingWrite: boolean = false;
+
+  canCancelWrite(): boolean {
+    return this.writeStatus !== undefined && !this.writeStatus.committing && !this.stoppingWrite;
+  }
+
+  cancelImportWrite(): void {
+    if (this.canCancelWrite()) { this.stoppingWrite = true; }
+  }
+
   isTransferring: boolean = false;
   importPreview: UigfImportPreview = new UigfImportPreview();
   importSelection: UigfUidSelection = new UigfUidSelection();
@@ -257,6 +268,8 @@ export class GachaLogViewModel {
     this.importJob?.cancel();
     this.importJob = undefined;
     this.isPreparingImport = false;
+    this.writeStatus = undefined;
+    this.stoppingWrite = false;
     this.preparedImport?.dispose();
     this.preparedImport = undefined;
     this.importReviews = new Map<string, GachaImportImpact>();
@@ -271,16 +284,22 @@ export class GachaLogViewModel {
     const generation: number = this.importGeneration;
     const operation: number = this.operationGeneration;
     const selection: string[] = this.importUids.slice();
+    this.stoppingWrite = false;
     this.isTransferring = true;
     try {
       const check = (): void => {
+        if (this.stoppingWrite) { throw new GachaImportCancelled(); }
         if (generation !== this.importGeneration || operation !== this.operationGeneration || prepared !== this.preparedImport) {
           throw new Error('UIGF 预览已失效，未写入数据');
         }
       };
       if (this.importTotals.blocked > 0) { throw new Error('所选归档存在冲突，请取消勾选后再导入'); }
       const result: UigfImportResult = await UigfService.getInstance().importPrepared(prepared, selection,
-        check, fillGaps, this.importReviews);
+        check, fillGaps, this.importReviews, (status: GachaImportProgress): void => {
+          check();
+          this.writeStatus = status;
+        });
+      if (generation === this.importGeneration) { this.writeStatus = undefined; }
       if (result.reviewChanged) {
         check();
         await this.compareImport(prepared, check, selection);
@@ -297,7 +316,10 @@ export class GachaLogViewModel {
         }
       }
       return result;
-    } finally { this.isTransferring = false; }
+    } finally {
+      if (generation === this.importGeneration) { this.writeStatus = undefined; this.stoppingWrite = false; }
+      this.isTransferring = false;
+    }
   }
 
   /** 归档统计与选中的历史池无关。 */

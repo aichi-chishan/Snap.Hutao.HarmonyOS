@@ -25,6 +25,7 @@ import { gachaPoolLabel } from '../common/GachaPoolLabel';
 import { GachaItem } from '../model/GachaItem';
 import { GachaArchive } from '../model/GachaArchive';
 import { InterchangeSourceFields } from '../components/InterchangeSourceFields';
+import { WishImportProgress } from '../components/WishImportProgress';
 import { UigfArchiveList } from '../components/UigfArchiveList';
 import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
 import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
@@ -1762,7 +1763,8 @@ export struct GachaLogPage {
     try {
       const result = await this.vm.confirmImport(fillGaps, !this.transferOnly);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      this.toast(result.reviewChanged ? $r('app.string.uigf_review_changed') : result.message);
+      this.toast(result.cancelled ? $r('app.string.uigf_stopped') :
+        result.reviewChanged ? $r('app.string.uigf_review_changed') : result.message);
       if (result.ok) {
         this.showImportPreview = false;
         if (this.transferOnly) { return; }
@@ -1799,7 +1801,8 @@ export struct GachaLogPage {
   }
 
   private cancelUigfReview(): void {
-    if (this.vm.isTransferring || this.vm.isRefreshing) { return; }
+    if (this.vm.isRefreshing) { return; }
+    if (this.vm.isTransferring) { this.vm.cancelImportWrite(); return; }
     if (this.showImportPreview) { this.vm.clearImport(); }
     if (this.showExportOptions) { this.vm.exportUids = []; }
     this.showImportPreview = false;
@@ -1892,18 +1895,22 @@ export struct GachaLogPage {
       }.width('100%').constraintSize({ maxHeight: '48%' }).align(Alignment.Top).scrollBar(BarState.Auto)
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       Column() {
+        if (this.vm.writeStatus !== undefined) {
+          WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite })
+        }
         if (this.showImportPreview || this.showExportOptions) {
           UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, revision: this.vm.importRevision,
             selectUid: (uid: string, checked: boolean): void => {
-            this.changeUigfSelection(uid, checked, this.showImportPreview);
-          } })
+              this.changeUigfSelection(uid, checked, this.showImportPreview);
+            } }).layoutWeight(1)
         }
       }.width('100%').layoutWeight(1)
       Row({ space: 8 }) {
         Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(48).layoutWeight(1).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
-          .enabled(!this.vm.isTransferring && !this.vm.isRefreshing).hoverEffect(HoverEffect.Highlight)
+          .enabled(!this.vm.isRefreshing && (!this.vm.isTransferring || this.vm.canCancelWrite()))
+          .hoverEffect(HoverEffect.Highlight)
           .onClick((): void => { this.cancelUigfReview(); })
         if (this.showImportPreview) {
           Button($r('app.string.uigf_confirm_added', this.vm.importTotals.earlier), { type: ButtonType.Normal })

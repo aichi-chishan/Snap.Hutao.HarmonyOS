@@ -22,7 +22,15 @@ function strictGraphTypes(){
     type ValuesBucket=Record<string,string|number|boolean|Uint8Array|null>;
     class RdbPredicates{constructor(table:string);equalTo(key:string,value:string|number):RdbPredicates;in(key:string,values:Array<string|number>):RdbPredicates;orderByAsc(key:string):RdbPredicates;orderByDesc(key:string):RdbPredicates;limitAs(value:number):RdbPredicates;offsetAs(value:number):RdbPredicates;}
     interface ResultSet{goToFirstRow():boolean;goToNextRow():boolean;getColumnIndex(key:string):number;getLong(index:number):number;getString(index:number):string;close():void;}
-    interface RdbStore{querySql(sql:string,args?:number[]):Promise<ResultSet>;querySqlSync(sql:string,args?:number[]):ResultSet;beginTransaction():void;commit():void;rollBack():void;querySync(pred:RdbPredicates):ResultSet;insertSync(table:string,value:ValuesBucket):number;batchInsertSync(table:string,rows:ValuesBucket[]):number;updateSync(values:ValuesBucket,pred:RdbPredicates):number;deleteSync(pred:RdbPredicates):number;}
+    enum TransactionType{IMMEDIATE}
+    interface TransactionOptions{transactionType:TransactionType;}
+    interface Transaction{
+      query(pred:RdbPredicates,columns?:string[]):Promise<ResultSet>;
+      insert(table:string,row:ValuesBucket):Promise<number>;
+      batchInsert(table:string,rows:ValuesBucket[]):Promise<number>;
+      commit():Promise<void>;rollback():Promise<void>;
+    }
+    interface RdbStore{createTransaction(options:TransactionOptions):Promise<Transaction>;querySql(sql:string,args?:number[]):Promise<ResultSet>;querySqlSync(sql:string,args?:number[]):ResultSet;beginTransaction():void;commit():void;rollBack():void;querySync(pred:RdbPredicates):ResultSet;insertSync(table:string,value:ValuesBucket):number;batchInsertSync(table:string,rows:ValuesBucket[]):number;updateSync(values:ValuesBucket,pred:RdbPredicates):number;deleteSync(pred:RdbPredicates):number;}
   }}`);
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,skipLibCheck:true};
   const host=ts.createCompilerHost(options),base={fileExists:host.fileExists,readFile:host.readFile,getSourceFile:host.getSourceFile,directoryExists:host.directoryExists};
@@ -212,9 +220,79 @@ function strictGraphTypes(){
     await model.prepareImport(file([section(B,[row()]) ]));model.invalidateRequests();await assert.rejects(model.confirmImport(),/预览/);
     await model.prepareImport(file([section(B,[row()]) ]));await model.prepareImport(file([section(C,[row('2')]) ]));const count=state.parseCalls;const result=await model.confirmImport();assert.equal(result.ok,true);assert.equal(state.parseCalls,count);assert.equal(model.currentUid,C);assert.equal(model.gameAccountUid,'');assert.equal(model.importPreview.archiveCount,0);
   });
+  await test('a cancelled selected import rolls back all UID batches, keeps the preview and retries without parsing',async()=>{
+    const {Model,state,db,snapshot}=harness(),model=new Model();
+    const entries=Array.from({length:1003},(_,index)=>row(String(index+1)));
+    await model.prepareImport(file([section(A,entries),section(B,[row('9')])]));
+    const parses=state.parseCalls,prepared=model.preparedImport;
+    const phases=[];
+    state.afterBatch=async batch=>{
+      phases.push([batch,model.writeStatus.processed,model.writeStatus.total,model.canCancelWrite()]);
+      if(batch===2){model.cancelImportWrite();model.cancelImportWrite();assert.equal(model.stoppingWrite,true);}
+    };
+    const first=await model.confirmImport(true,false);
+    assert.equal(first.ok,false);assert.equal(first.cancelled,true);assert.equal(model.writeStatus,undefined);
+    assert.deepEqual(phases,[[1,0,1004,true],[2,500,1004,true]]);
+    assert.deepEqual(snapshot(),{archives:[],items:[]});assert.equal(state.rollbacks,1);
+    assert.equal(state.changes.length,0);assert.equal(model.preparedImport,prepared);
+    assert.equal(model.stoppingWrite,false);assert.equal(model.isTransferring,false);
+    state.afterBatch=undefined;
+    let sealed=false;
+    state.beforeCommit=async()=>{
+      assert.equal(model.writeStatus.committing,true);assert.equal(model.writeStatus.processed,1004);
+      assert.equal(model.canCancelWrite(),false);model.cancelImportWrite();
+      assert.equal(model.stoppingWrite,false);sealed=true;
+    };
+    const saved=await model.confirmImport(true,false);
+    assert.equal(sealed,true);assert.equal(saved.ok,true,saved.message);assert.equal(saved.inserted,1004);
+    assert.equal(state.commits,1);assert.equal(state.ownedBegins,2);
+    assert.deepEqual(state.ownedBatches,[500,500,500,500,3,1]);
+    assert.equal(state.parseCalls,parses);assert.equal(snapshot().items.length,1004);
+    assert.equal(model.writeStatus,undefined);assert.equal(model.preparedImport,undefined);
+    assert.equal(state.resultSets,state.closedSets);db.close();
+  });
+  await test('a stale page or account before the commit point retracts all batches and releases its cursor',async()=>{
+    for(const reason of ['dismiss','account','short']){
+      const {Model,state,db,snapshot}=harness(),model=new Model();
+      const entries=Array.from({length:1001},(_,index)=>row(String(index+1)));
+      await model.prepareImport(file([section(A,[row('8')]),section(B,entries)]));
+      if(reason==='short')state.shortBatch=3;
+      state.afterBatch=async batch=>{
+        if(batch!==2)return;
+        if(reason==='dismiss')model.invalidateRequests();
+        if(reason==='account')await model.load(C);
+      };
+      const result=await model.confirmImport(true,false);
+      assert.equal(result.ok,false,reason);assert.equal(state.commits,0);assert.equal(state.rollbacks,1);
+      assert.deepEqual(snapshot(),{archives:[],items:[]});
+      assert.equal(state.changes.length,0);assert.equal(state.resultSets,state.closedSets);
+      assert.equal(model.writeStatus,undefined);assert.equal(model.isTransferring,false);db.close();
+    }
+  });
+  await test('a large all-overlap import still yields and can be stopped before commit',async()=>{
+    const {Model,state,db,service,snapshot}=harness(),model=new Model();
+    const text=file([section(A,Array.from({length:2048},(_,index)=>row(String(index+1))))]);
+    assert.equal((await service.importFromText(text)).inserted,2048);
+    const before=snapshot();
+    await model.prepareImport(text);
+    const seen=[];
+    const result=await service.importPrepared(model.preparedImport,[A],()=>{
+      if(seen.at(-1)===500)throw new Error('stop while checking');
+    },true,model.importReviews,progress=>seen.push(progress.processed));
+    assert.equal(result.ok,false);assert.deepEqual(seen,[0,500]);assert.deepEqual(snapshot(),before);
+    assert.equal(state.resultSets,state.closedSets);assert.equal(state.rollbacks,1);
+    db.close();
+  });
   await test('owner fence runs before transaction and a committed stale result cannot clear a newer preview',async()=>{
     const {state,service,Model}=harness();const prepared=service.prepareImport(file());assert.equal((await service.importPrepared(prepared,[A],()=>{throw Error('owner changed');})).ok,false);assert.equal(state.begins,0);
-    const model=new Model();await model.prepareImport(file());const pending=model.confirmImport();model.invalidateRequests();await model.prepareImport(file([section(B,[row('2')]) ]));assert.equal((await pending).ok,true);assert.deepEqual(plain(model.importUids),[B]);assert.equal(model.importPreview.archiveCount,1);assert.equal(state.changes.length,1);
+    const model=new Model();await model.prepareImport(file());
+    let done,committed;
+    const gate=new Promise(resolve=>{done=resolve;}),entered=new Promise(resolve=>{committed=resolve;});
+    state.afterCommit=()=>{committed();return gate;};
+    const pending=model.confirmImport();await entered;
+    assert.equal(state.commits,1);assert.equal(model.canCancelWrite(),false);
+    model.invalidateRequests();await model.prepareImport(file([section(B,[row('2')]) ]));done();
+    assert.equal((await pending).ok,true);assert.deepEqual(plain(model.importUids),[B]);assert.equal(model.importPreview.archiveCount,1);assert.equal(state.changes.length,1);
   });
   await test('post-commit view reload failure keeps the successful import result truthful',async()=>{
     const {Model,snapshot}=harness();const model=new Model();await model.prepareImport(file());model.load=async()=>{throw Error('view failed');};const result=await model.confirmImport();assert.equal(result.ok,true);assert.equal(result.inserted,1);assert.match(result.message,/重新打开页面/);assert.equal(snapshot().items.length,1);
@@ -312,10 +390,13 @@ function strictGraphTypes(){
     assert.equal(Object.keys(model.importSelection.checked).length,0);
     assert.equal(Object.keys(model.exportSelection.checked).length,0);
   });
-  await test('confirmation source has no reparse and repository transaction contains no await',()=>{
+  await test('confirmation uses one dedicated transaction without a reparse and the one-shot adapter never yields inside its global transaction',()=>{
     const service=fs.readFileSync(path.join(root,'service/UigfService.ets'),'utf8');const method=service.slice(service.indexOf('  async importPrepared('),service.indexOf('  /** Backwards-compatible'));
     assert.doesNotMatch(method,/JSON\.parse|prepareImport\(/);
     const repo=fs.readFileSync(path.join(root,'data/repo/GachaRepo.ets'),'utf8');const transaction=repo.slice(repo.indexOf('  static async importArchives('),repo.indexOf('  private static archiveUidSync('));assert.doesNotMatch(transaction,/\bawait\b/);
+    const reviewed=repo.slice(repo.indexOf('  private static async importReviewed('),repo.indexOf('  static async importArchives('));
+    assert.match(reviewed,/createTransaction\(options\)/);assert.match(reviewed,/await tx\.commit\(\)/);
+    assert.match(reviewed,/await tx\.rollback\(\)/);assert.doesNotMatch(reviewed,/beginTransaction\(|\.batchInsertSync\(/);
     const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');assert.match(page,/this\.importPreviewPanel\(\)/);assert.match(page,/this\.exportOptionsPanel\(\)/);assert.match(page,/buildExportJson\(this\.vm\.exportUids\.slice\(\), this\.vm\.exportVersion,\s*this\.vm\.archives, \(\): boolean => this\.pageActive && epoch === this\.pageEpoch\)/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

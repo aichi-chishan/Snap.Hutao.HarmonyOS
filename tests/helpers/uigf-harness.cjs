@@ -51,6 +51,33 @@ function harness(){
       return new ResultSet(rows,state);
     },
     async querySql(sql,args=[]) {return this.querySqlSync(sql,args);},
+    async createTransaction(options) {
+      assert.equal(options.transactionType,1);
+      db.exec('BEGIN IMMEDIATE');state.begins++;state.ownedBegins=(state.ownedBegins??0)+1;
+      let open=true;
+      return {
+        async query(pred,columns) {
+          assert.ok(open);
+          if(columns){assert.deepEqual(Array.from(columns),['id','uid']);return new ResultSet(db.prepare('SELECT id,uid FROM gacha_archives').all(),state);}
+          return store.querySync(pred);
+        },
+        async insert(table,values){assert.ok(open);return store.insertSync(table,values);},
+        async batchInsert(table,rows){
+          assert.ok(open);assert.ok(rows.length>0&&rows.length<=500);
+          const n=store.batchInsertSync(table,rows);
+          (state.ownedBatches??=[]).push(rows.length);
+          if(state.afterBatch)await state.afterBatch(state.batches);
+          return n;
+        },
+        async commit(){
+          assert.ok(open);
+          if(state.beforeCommit)await state.beforeCommit();
+          store.commit();open=false;
+          if(state.afterCommit)await state.afterCommit();
+        },
+        async rollback(){assert.ok(open);store.rollBack();open=false;},
+      };
+    },
     beginTransaction(){state.begins++;db.exec('BEGIN');},commit(){state.commits++;db.exec('COMMIT');},rollBack(){state.rollbacks++;db.exec('ROLLBACK');},
     querySync(pred){if(pred.table==='gacha_items'&&pred.conditions.includes('archive_id=?'))state.readIds.push(pred.values[0]);return new ResultSet(db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order}${pred.limit}${pred.offset}`).all(...pred.values),state);},
     insertSync(table,values){if(table==='gacha_archives'&&state.failArchive===Number(values.uid))throw Error('archive insert failed');return Number(db.prepare(`INSERT INTO ${table} (${Object.keys(values)}) VALUES (${Object.keys(values).map(()=>'?')})`).run(...Object.values(values)).lastInsertRowid);},
@@ -68,7 +95,7 @@ function harness(){
     vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{...sdk.globals,Error,Date,Observed:value=>value,JSON:{parse:(...args)=>{state.parseCalls++;if(state.inWorker)state.workerParseCalls=(state.workerParseCalls??0)+1;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])}})(id=>{
       if(id==='@kit.ArkTS')return sdk.arkTS;
       if(id==='@kit.CoreFileKit')return sdk.files;
-      if(id==='@kit.ArkData')return {relationalStore:{RdbPredicates:Predicates}};
+      if(id==='@kit.ArkData')return {relationalStore:{RdbPredicates:Predicates,TransactionType:{IMMEDIATE:1}}};
       if(id.endsWith('/RelationalStoreHelper'))return {RelationalStoreHelper:helper};
       if(id.endsWith('/Logger'))return {Logger:{info(tag,message){state.logs.push([tag,message]);},warn(tag,message){state.logs.push([tag,message]);}}};
       if(id.endsWith('/PreferencesStore'))return {PreferencesStore:{KEY_GACHA_UNOBTAINED:'gacha.unobtained_visible',

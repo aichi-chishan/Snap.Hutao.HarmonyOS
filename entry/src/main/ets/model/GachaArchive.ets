@@ -17,6 +17,10 @@ export class GachaArchiveRowInfo extends GachaArchive {
 
 export enum GachaImportAction { Earlier, Gap, Present }
 
+export class GachaImportCancelled extends Error {
+  constructor() { super('已取消祈愿导入'); }
+}
+
 export class GachaImportChanged extends Error {
   constructor() { super('本地祈愿记录已变化，请重新核对预览'); }
 }
@@ -35,5 +39,18 @@ export class GachaImportImpact {
     this.uid = uid;
     this.archiveId = archiveId;
     this.actions = new Uint8Array(count);
+  }
+}
+
+/** Processed rows include overlaps. Insert counts are published only after commitment. */
+export class GachaImportProgress {
+  readonly processed: number;
+  readonly total: number;
+  readonly committing: boolean;
+
+  constructor(processed: number, total: number, committing: boolean = false) {
+    this.processed = processed;
+    this.total = total;
+    this.committing = committing;
   }
 }
