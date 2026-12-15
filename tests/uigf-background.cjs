@@ -397,15 +397,24 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     state.weaponMetadata=[{id:11501,canonicalName:'风鹰剑',name:'风鹰剑',rankLevel:5,icon:'weapon'}];
     state.wishEvents=[301,400].map(type=>({type,from:Date.parse('2026-10-05T00:00:00Z'),
       to:Date.parse('2026-10-06T00:00:00Z'),upOrange:[10000042],upPurple:[]}));
+    // Independent reference: the pinned BeyondItem row for 250013 is two-star. Neither imported
+    // value is authoritative for the displayed statistics, and neither may be rewritten in SQLite.
+    const rawBeyond=await repo.getItemsByType(archive.id,2000);
+    assert.deepEqual(plain(rawBeyond.map(item=>item.rankType)),[5,4]);
+    const projected=async input=>{
+      const items=await Identity.resolveMissing(input);
+      for(const item of items)if(item.itemId===250013&&Type.isBeyond(item.gachaType))item.rankType=2;
+      return items;
+    };
     const expectedPools=[];
     for(const type of Type.QUERY_ORDER.concat(Type.BEYOND_ORDER)){
-      const rows=await Identity.resolveMissing(await repo.getItemsByType(archive.id,type));
+      const rows=await projected(await repo.getItemsByType(archive.id,type));
       expectedPools.push(Statistics.buildPool(rows,type,state.wishEvents,8));
     }
     const expectedCollection=Collection.count(await Identity.resolveMissing(await repo.getItemsByArchive(archive.id)),
       state.avatarMetadata,state.weaponMetadata,state.wishEvents,false);
     const expectedHistory=await Identity.resolveMissing(await repo.getItems(archive.id,301,100000,0));
-    const expectedBeyond=await Identity.resolveMissing(await repo.getItems(archive.id,2000,100000,0));
+    const expectedBeyond=await projected(await repo.getItems(archive.id,2000,100000,0));
     state.readIds=[];
     const model=new Model();
     await model.load('');
@@ -423,6 +432,8 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     assert.equal(state.wishEventReads,1);
     assert.equal(model.stats,stats);
     assert.deepEqual(plain(model.items),plain(expectedBeyond));
+    assert.deepEqual(plain(model.items.map(item=>item.rankType)),[2,2]);
+    assert.deepEqual(plain(rawBeyond.map(item=>item.rankType)),[5,4]);
     assert.deepEqual(snapshot(),before);
   });
   await test('same-rarity alias collisions remain invalid and the active metadata version invalidates recovery',async()=>{

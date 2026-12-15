@@ -515,6 +515,25 @@ function strictModelTypes() {
     const invalid=stats.buildPool(pulls([3,4],301).map((row,index)=>({...row,time:index?'bad':'2026-13-01'})),301,[],8);
     assert.deepEqual([invalid.totalCount,invalid.startDate,invalid.endDate],[2,'','']);
   });
+  await test('archive dates follow Gregorian leap rules and retain the written day across ISO offsets',()=>{
+    const {GachaStatisticsService:stats}=harness();
+    const row=pulls([3],200)[0];
+    const range=time=>{
+      const pool=stats.buildPool([{...row,time}],200,[],8);
+      return [pool.startDate,pool.endDate];
+    };
+    for(const time of ['0001-01-01','2000-02-29','2024-02-29 12:34:56','2400-02-29T18:15Z',
+      '2026-01-01T00:30:00+14:00','2026-12-31T23:59:59.123-0530','2026-04-30T23:59:59Z']){
+      const day=time.slice(0,10).replaceAll('-','.');
+      assert.deepEqual(range(time),[day,day],time);
+    }
+    for(const time of ['0000-01-01','1900-02-29','2100-02-29','2025-02-29','2026-04-31','2026-11-31',
+      '2026-00-01','2026-01-00','2026-01-32','2026/01/01','202x-01-02','2026-01-01T',
+      '2026-01-01 24:00:00','2026-01-01T13:60:00','2026-01-01T13:59:60Z',
+      '2026-01-01T13:00:00+14:30','2026-01-01T23:59:59-0560','2026-01-01T12:00:00Zjunk']){
+      assert.deepEqual(range(time),['',''],time);
+    }
+  });
   await test('permanent Beyond summary tracks four and three stars separately from lower ranks',async()=>{
     const {state,model,page,GachaPoolRules:rules}=harness();const {target}=page();
     state.rows=pulls([1,3,2,4,2,3,3,4,2],1000);

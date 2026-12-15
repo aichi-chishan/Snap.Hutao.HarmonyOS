@@ -5,6 +5,10 @@ import { GachaEventIndex } from './GachaEventIndex';
 import { GachaEventMeta } from './WikiMetaService';
 
 export class GachaStatisticsService {
+  // The first ten characters have already been checked by dayKey. Validate the clock without converting its offset.
+  private static readonly ARCHIVE_TIME: RegExp =
+    /^.{10}[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:(?:0\d|1[0-3]):?[0-5]\d|14:?00))?$/;
+
   /** 输入为按祈愿 ID 升序排列的同一查询池记录。 */
   static buildPool(items: GachaItem[], gachaType: number, events: GachaEventMeta[], timezone: number): PoolStatistics {
     return GachaStatisticsService.buildIndexedPool(items, gachaType, new GachaEventIndex(events, timezone));
@@ -17,8 +21,8 @@ export class GachaStatisticsService {
     pool.typeName = GachaType.nameOf(gachaType);
     pool.totalCount = items.length;
     if (items.length === 0) { return pool; }
-    let firstDay: string = '';
-    let lastDay: string = '';
+    let firstDay: number = 0;
+    let lastDay: number = 0;
     const queryType: number = GachaType.queryTypeOf(gachaType);
     const summarizePurple: boolean = GachaType.isBeyond(queryType);
     const summarizeBlue: boolean = queryType === GachaType.UGC_STANDARD;
@@ -27,9 +31,9 @@ export class GachaStatisticsService {
     let featuredCount: number = 0;
     for (const item of items) {
       // Imported IDs need not follow calendar order. Compare archive-local dates without reordering pulls.
-      const day: string = typeof item.time === 'string' ? item.time.substring(0, 10) : '';
-      if (day.length === 10 && (day < firstDay || day > lastDay) && GachaStatisticsService.validDay(item.time, day)) {
-        if (firstDay === '' || day < firstDay) { firstDay = day; }
+      const day: number = GachaStatisticsService.dayKey(item.time);
+      if (day > 0 && (day < firstDay || day > lastDay) && GachaStatisticsService.validDay(item.time, day)) {
+        if (firstDay === 0 || day < firstDay) { firstDay = day; }
         if (day > lastDay) { lastDay = day; }
       }
       pool.sinceLastFive++;
@@ -72,8 +76,8 @@ export class GachaStatisticsService {
       pool.fiveDetails.push(detail);
       pool.summaryItems.push(detail);
     }
-    pool.startDate = firstDay.replace(/-/g, '.');
-    pool.endDate = lastDay.replace(/-/g, '.');
+    pool.startDate = GachaStatisticsService.dayLabel(firstDay);
+    pool.endDate = GachaStatisticsService.dayLabel(lastDay);
     if (pool.fiveStarCount > 0) { pool.averageOrangePull = (items.length - pool.sinceLastFive) / pool.fiveStarCount; }
     pool.hasUpMark = featuredCount > 0;
     if (pool.hasUpMark) { pool.averageUpOrangePull = featuredSpans / featuredCount; }
@@ -111,11 +115,38 @@ export class GachaStatisticsService {
     return type === GachaType.CHRONICLE && (avatar || weapon);
   }
 
-  /** Only validate a potential new endpoint. Keep the archive calendar day, regardless of device timezone. */
-  private static validDay(time: string, day: string): boolean {
-    if (!/^\d{4}-\d{2}-\d{2}(?:$|[ T])/.test(time) ||
-      (time.length > 10 && !Number.isFinite(Date.parse(time.replace(' ', 'T'))))) { return false; }
-    const stamp: number = Date.parse(`${day}T00:00:00Z`);
-    return Number.isFinite(stamp) && new Date(stamp).toISOString().substring(0, 10) === day;
+  /** Read YYYYMMDD directly from the archive without allocating date strings per pull. */
+  private static dayKey(time: string): number {
+    if (typeof time !== 'string' || time.length < 10) { return 0; }
+    let key: number = 0;
+    for (let index: number = 0; index < 10; index++) {
+      const code: number = time.charCodeAt(index);
+      if (index === 4 || index === 7) {
+        if (code !== 45) { return 0; } // '-'
+        continue;
+      }
+      const digit: number = code - 48; // '0'
+      if (digit < 0 || digit > 9) { return 0; }
+      key = key * 10 + digit;
+    }
+    return key;
+  }
+
+  /** Only a possible new endpoint needs Gregorian calendar and optional clock validation. */
+  private static validDay(time: string, key: number): boolean {
+    const year: number = Math.floor(key / 10000);
+    const month: number = Math.floor(key / 100) % 100;
+    const day: number = key % 100;
+    if (year < 1 || month < 1 || month > 12 || day < 1) { return false; }
+    const leap: boolean = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days: number = month === 2 ? (leap ? 29 : 28) :
+      (month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31);
+    return day <= days && (time.length === 10 || GachaStatisticsService.ARCHIVE_TIME.test(time));
+  }
+
+  private static dayLabel(key: number): string {
+    if (key === 0) { return ''; }
+    const digits: string = String(key).padStart(8, '0');
+    return `${digits.substring(0, 4)}.${digits.substring(4, 6)}.${digits.substring(6)}`;
   }
 }
