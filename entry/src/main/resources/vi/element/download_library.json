@@ -5,6 +5,10 @@
       "value": "Dung lượng ứng dụng"
     },
     {
+      "name": "library_blocked",
+      "value": "Kept %d files that did not match the library. Review them, move them elsewhere, then refresh. One affected file is shown below."
+    },
+    {
       "name": "library_cache",
       "value": "Bộ nhớ đệm · Ảnh theo yêu cầu"
     },

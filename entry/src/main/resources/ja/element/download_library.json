@@ -5,6 +5,10 @@
       "value": "アプリの使用容量"
     },
     {
+      "name": "library_blocked",
+      "value": "Kept %d files that did not match the library. Review them, move them elsewhere, then refresh. One affected file is shown below."
+    },
+    {
       "name": "library_cache",
       "value": "キャッシュ · 必要時に取得"
     },

@@ -5,6 +5,10 @@
       "value": "Almacenamiento de la app"
     },
     {
+      "name": "library_blocked",
+      "value": "Kept %d files that did not match the library. Review them, move them elsewhere, then refresh. One affected file is shown below."
+    },
+    {
       "name": "library_cache",
       "value": "Caché · Imágenes bajo demanda"
     },
