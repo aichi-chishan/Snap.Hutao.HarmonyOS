@@ -174,6 +174,63 @@ test('Ctrl+F targets the current achievements pane and leaves other tabs and mod
   assert.deepEqual(page.wikiFindRequests,[0,0,0]);
   assert.ok(shell.includes('AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })'));
 });
+test('Ctrl+F routes from either pane only to the current character or cultivation search', () => {
+  const owner = Object.assign(new Index(), { isWide: true, homeRouteVisible: true, characterFindRequest: 0,
+    cultivationFindRequest: 0, achievementFindRequest: 0, backpackFindRequest: 0 });
+  for (const index of [4, 5]) {
+    owner.currentIndex = index;
+    for (const wide of [true, false]) {
+      owner.isWide = wide;
+      for (const pane of [true, false]) {
+        const press = event(key.KEYCODE_F, ['Ctrl']); owner.onPaneKey(press, pane); assert.equal(press.stopped(), 1);
+        const other = event(key.KEYCODE_F, ['Ctrl', 'Shift']); owner.onPaneKey(other, pane); assert.equal(other.stopped(), 0);
+      }
+    }
+    owner.homeRouteVisible = false;
+    const hidden = event(key.KEYCODE_F, ['Ctrl']); owner.onPaneKey(hidden, true); assert.equal(hidden.stopped(), 0);
+    owner.homeRouteVisible = true;
+  }
+  assert.deepEqual([owner.characterFindRequest, owner.cultivationFindRequest, owner.achievementFindRequest, owner.backpackFindRequest],
+    [4, 4, 0, 0]);
+  for (const name of ['character', 'cultivation']) assert.ok(shell.includes('findRequest: this.' + name + 'FindRequest'));
+});
+
+test('cultivation search cycles between mounted fields and keeps input composition, filters and selection independent', () => {
+  const source = read('pages/CultivationPage');
+  const text = 'export class Page {\n' + ['canFind', 'requestFind', 'onPlanKey', 'changeSearch', 'escapeSearch']
+    .map(name => method(source, name)).join('\n') + '\n}';
+  const built = ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    reportDiagnostics: true });
+  assert.equal(built.diagnostics.length, 0);
+  const exports = {}; vm.runInNewContext(built.outputText, { exports, DesktopNavigation: nav, CultivationFilterToken: { LIMIT: 5 } });
+  const focuses = [], queries = [];
+  let pending;
+  const page = Object.assign(new exports.Page(), { attached: true, foreground: true, routeVisible: true, composingSearch: false,
+    planFieldFocused: false, planTokens: [], planSearch: 'old', targetQuery: '', selectedOnly: true,
+    vm: { planEntries: [1], selectedCount: 3, loading: false },
+    findFocus: { request(cb) { pending = cb; }, cancel() { pending = undefined; } },
+    getUIContext: () => ({ getFocusController: () => ({ requestFocus: name => focuses.push(name) }) }),
+    refreshTargetRows() { queries.push(this.targetQuery); } });
+  const find = () => { page.onPlanKey(event(key.KEYCODE_F, ['Ctrl'])); pending?.(); pending = undefined; };
+  find(); page.planFieldFocused = true; find();
+  page.planFieldFocused = false; page.planTokens = [1, 2, 3, 4, 5]; find();
+  page.planTokens = [1]; page.vm.planEntries = []; find();
+  assert.deepEqual(focuses, ['cultivation-plan', 'cultivation-candidates', 'cultivation-candidates', 'cultivation-candidates']);
+  page.changeSearch(false, 'shen', { value: 'shen' }); find();
+  assert.equal(page.escapeSearch(false, event(key.KEYCODE_ESCAPE)), false);
+  assert.equal(page.targetQuery, ''); assert.deepEqual(queries, []);
+  page.changeSearch(false, '神里'); assert.equal(page.escapeSearch(false, event(key.KEYCODE_ESCAPE)), true);
+  assert.deepEqual(queries, ['神里', '']); assert.equal(page.planSearch, 'old');
+  assert.equal(page.escapeSearch(true, event(key.KEYCODE_ESCAPE)), true);
+  assert.equal(page.planSearch, ''); assert.equal(page.planTokens.length, 1);
+  assert.equal(page.selectedOnly, true); assert.equal(page.vm.selectedCount, 3);
+  for (const modal of ['showInventory', 'showCreateProject', 'showDraft']) {
+    page.requestFind(); page[modal] = true; pending(); pending = undefined; find(); page[modal] = false;
+  }
+  assert.equal(focuses.length, 4);
+  assert.ok(source.includes(".id('cultivation-plan')") && source.includes(".id('cultivation-candidates')"));
+});
+
 test('Ctrl+F is scoped to the mounted backpack tab and never triggers another page search',()=>{
   const page=Object.assign(new Index(),{isWide:true,homeRouteVisible:true,currentIndex:17,
     backpackFindRequest:0,achievementFindRequest:0,wikiFindRequests:[0,0,0]});

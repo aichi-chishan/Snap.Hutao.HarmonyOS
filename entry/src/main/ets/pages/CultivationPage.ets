@@ -27,6 +27,7 @@ import { BackpackArchive } from '../model/BackpackData';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService } from '../service/WikiMetaService';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
+import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
@@ -36,6 +37,10 @@ export struct CultivationPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('requestFind') findRequest: number = 0;
+  private readonly findFocus: SearchFocus = new SearchFocus();
+  private planFieldFocused: boolean = false;
+  private composingSearch: boolean = false;
   @Prop @Watch('syncMaterialClock') routeVisible: boolean = true;
   @StorageProp('appForeground') @Watch('syncMaterialClock') foreground: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
@@ -79,7 +84,50 @@ export struct CultivationPage {
   /** 内容区宽 >=840 双栏（对齐 WikiAvatarPage 断点写法） */
   @State isWide: boolean = false;
 
+  private canFind(): boolean {
+    return this.attached && this.foreground && this.routeVisible && !this.composingSearch &&
+      !this.showInventory && !this.showCreateProject && !this.showDraft && !this.vm.loading;
+  }
+
+  private requestFind(): void {
+    if (!this.canFind()) { return; }
+    const plan: boolean = !this.planFieldFocused && this.vm.planEntries.length > 0 &&
+      this.planTokens.length < CultivationFilterToken.LIMIT;
+    this.findFocus.request((): void => {
+      if (!this.canFind()) { return; }
+      const visiblePlan: boolean = plan && this.vm.planEntries.length > 0 &&
+        this.planTokens.length < CultivationFilterToken.LIMIT;
+      try {
+        this.getUIContext().getFocusController().requestFocus(visiblePlan ? 'cultivation-plan' : 'cultivation-candidates');
+      } catch (_) { /* The page or search field was detached. */ }
+    });
+  }
+
+  private onPlanKey(event: KeyEvent): void {
+    if (!this.embedMode && this.canFind() && DesktopNavigation.isFind(event)) {
+      this.requestFind();
+      event.stopPropagation();
+    }
+  }
+
+  private changeSearch(plan: boolean, text: string, preview?: PreviewText): void {
+    this.composingSearch = (preview?.value.length ?? 0) > 0;
+    if (this.composingSearch) { return; }
+    if (plan) { this.planSearch = text; }
+    else if (this.targetQuery !== text) { this.targetQuery = text; this.refreshTargetRows(); }
+  }
+
+  private escapeSearch(plan: boolean, event: KeyEvent): boolean {
+    if (!this.canFind() || !DesktopNavigation.isEscape(event) || !(plan ? this.planSearch : this.targetQuery)) { return false; }
+    this.findFocus.cancel();
+    this.changeSearch(plan, '');
+    event.stopPropagation();
+    return true;
+  }
+
   accountChanged(): void {
+    this.findFocus.cancel();
+    this.composingSearch = false;
     this.review++;
     this.editingProject = 0;
     this.showDraft = false;
@@ -101,6 +149,7 @@ export struct CultivationPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.findFocus.cancel();
     if (this.accountReload >= 0) { clearTimeout(this.accountReload); this.accountReload = -1; }
     this.materialClock.cancel();
     this.review++;
@@ -1132,13 +1181,17 @@ export struct CultivationPage {
   planFilters() {
     Row({ space: 8 }) {
       Search({ value: this.planSearch, placeholder: '搜索培养目标' })
+        .id('cultivation-plan')
+        .onFocus((): void => { this.planFieldFocused = true; })
+        .onBlur((): void => { this.planFieldFocused = false; this.composingSearch = false; })
+        .onKeyPreIme((event: KeyEvent): boolean => this.escapeSearch(true, event))
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .layoutWeight(1)
         .enabled(this.planTokens.length < CultivationFilterToken.LIMIT)
         .searchButton($r('app.string.ui_settings_page_label_add_profile'),
           { fontSize: 13, fontColor: $r('app.color.app_primary_text') })
-        .onChange((value: string): void => { this.planSearch = value; })
+        .onChange((value: string, preview?: PreviewText): void => this.changeSearch(true, value, preview))
         .onSubmit((value: string): void => this.commitPlanSearch(value))
       Button(this.showPlanFilters ? $r('app.string.ui_info_bar_panel_contract_content') :
         (this.effectivePlanTokens().length > 0 ? $r('app.string.ui_filter_count', this.effectivePlanTokens().length)
@@ -1291,7 +1344,11 @@ export struct CultivationPage {
         $r('app.string.cultivate_search') : $r('app.string.cultivate_search_offline') })
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-        .onChange((value: string): void => { this.targetQuery = value; this.refreshTargetRows(); })
+        .id('cultivation-candidates')
+        .onFocus((): void => { this.planFieldFocused = false; })
+        .onBlur((): void => { this.composingSearch = false; })
+        .onKeyPreIme((event: KeyEvent): boolean => this.escapeSearch(false, event))
+        .onChange((value: string, preview?: PreviewText): void => this.changeSearch(false, value, preview))
       Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
         Row({ space: 2 }) {
           Checkbox({ name: 'selected-candidates' }).select(this.selectedOnly)
@@ -1408,6 +1465,7 @@ export struct CultivationPage {
       blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     .backgroundColor(Color.Transparent)
+    .onKeyEvent((event: KeyEvent): void => this.onPlanKey(event))
     .onAreaChange((oldValue: Area, newValue: Area) => {
       const width: number = Number(newValue.width);
       if (Number.isFinite(width) && width > 0) { this.isWide = width >= 840; }

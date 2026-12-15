@@ -3,7 +3,7 @@
  * 我的角色：角色列表 + 选中角色详情（武器/圣遗物/面板属性）。
  * 宽屏：左列表 + 右详情；窄屏：列表 + 详情顺序展示。
  */
-import { EmbeddedBack } from '../common/DesktopNavigation';
+import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopNavigation';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterViewModel';
@@ -38,6 +38,7 @@ import { BackpackScoreEdit, BackpackScoreProfile, CharacterScoreOption } from '.
 import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface} from '../common/UiSurface';
 
 const TAG: string = 'CharacterPage';
+let nextRosterId: number = 0;
 const VIEW_MODE_KEY: string = 'Control.PanelSelector.AvatarPropertyPage.Summary.Avatars';
 const SORT_KEY: string = 'Snap::Hutao::AvatarProperty::SortDescriptionKind';
 const SORT_LABELS: Resource[] = [
@@ -52,6 +53,9 @@ export struct CharacterPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('requestFind') findRequest: number = 0;
+  private readonly findFocus: SearchFocus = new SearchFocus();
+  private readonly filterId: string = `character-roster-${++nextRosterId}`;
   @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
@@ -101,6 +105,7 @@ export struct CharacterPage {
   private metadataSequence: number = 0;
 
   accountChanged(): void {
+    this.findFocus.cancel();
     this.closeSkillSheet();
     this.constellationVm.releaseRows();
     this.detailRevision++;
@@ -116,6 +121,7 @@ export struct CharacterPage {
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
     this.rosterPosition.detach();
+    this.findFocus.cancel();
     this.rosterOwner = undefined;
     this.closeSkillSheet();
     this.constellationVm.invalidate();
@@ -158,7 +164,29 @@ export struct CharacterPage {
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   private onRouteVisibility(): void {
-    if (this.routeVisible) { this.onPageShow(); } else { this.closeSkillSheet(); }
+    if (this.routeVisible) { this.onPageShow(); } else { this.findFocus.cancel(); this.closeSkillSheet(); }
+  }
+
+  private canFind(): boolean {
+    return this.attached && this.routeVisible && (this.isLoggedIn || this.vm.archiveId > 0) &&
+      !this.showArchives && !this.showScoreSheet && !this.showSkillSheet && !this.showPlanSheet;
+  }
+
+  private requestFind(): void {
+    if (!this.canFind()) { return; }
+    if (!this.isWide) { this.showMobileDetail = false; }
+    this.findFocus.request((): void => {
+      if (!this.canFind() || (!this.isWide && this.showMobileDetail)) { return; }
+      try { this.getUIContext().getFocusController().requestFocus(this.filterId); }
+      catch (_) { /* The toolbar can be replaced during a resize. */ }
+    });
+  }
+
+  private onCharacterKey(event: KeyEvent): void {
+    if (!this.embedMode && this.canFind() && DesktopNavigation.isFind(event)) {
+      this.requestFind();
+      event.stopPropagation();
+    }
   }
 
   onPageShow(): void {
@@ -515,7 +543,7 @@ export struct CharacterPage {
         this.sortSelect()
         this.scoreSelect()
         this.scoreButton()
-        CharacterFilterBox({ tokens: this.charTokens }).layoutWeight(1)
+        CharacterFilterBox({ tokens: this.charTokens, inputId: this.filterId }).layoutWeight(1)
       } else {
         Text(String(this.rosterCount) + ' 位角色').fontSize(12).fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1)
@@ -648,7 +676,7 @@ export struct CharacterPage {
             this.scoreSelect()
             this.scoreButton()
           } else {
-            CharacterFilterBox({ tokens: this.charTokens }).layoutWeight(1)
+            CharacterFilterBox({ tokens: this.charTokens, inputId: this.filterId }).layoutWeight(1)
             this.sortSelect()
           }
         }.width('100%').padding({ left: 8, right: 8, top: 2, bottom: 2 })
@@ -1422,6 +1450,7 @@ export struct CharacterPage {
         }
       }
       .width('100%').height('100%')
+      .onKeyEvent((event: KeyEvent): void => this.onCharacterKey(event))
       .onAreaChange((_old: Area, area: Area) => {
         const width: number = Number(area.width);
         if (!Number.isFinite(width) || width <= 0) { return; }

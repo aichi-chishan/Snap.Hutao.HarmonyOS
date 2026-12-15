@@ -93,6 +93,8 @@ class DashCardSpec {
     @State private wikiFindRequests: number[] = [0, 0, 0];
     @State private achievementFindRequest: number = 0;
     @State private backpackFindRequest: number = 0;
+    @State private characterFindRequest: number = 0;
+    @State private cultivationFindRequest: number = 0;
     @StorageProp('helpLocaleVersion') @Watch('onAnnouncementLanguageChanged') languageVersion: number = 0;
     @State private requestedArchiveUid: string = '';
     private invalidatedGachaPools: HomePoolSummary[] | undefined = undefined;
@@ -683,16 +685,16 @@ class DashCardSpec {
   private onPaneKey(event: KeyEvent, inContent: boolean): void {
     if (!this.isWide && !this.compactPage()) { return; }
     if (inContent && this.currentIndex === 0) { this.onHomeKey(event); }
-    if (this.homeRouteVisible && (this.currentIndex === 2 || this.currentIndex === 17) && DesktopNavigation.isFind(event)) {
+    if (this.homeRouteVisible && DesktopNavigation.isFind(event)) {
       if (this.currentIndex === 2) { this.achievementFindRequest++; }
-      else { this.backpackFindRequest++; }
-      event.stopPropagation();
-      return;
-    }
-    if (this.homeRouteVisible && this.currentIndex >= 9 && this.currentIndex <= 11 && DesktopNavigation.isFind(event)) {
-      const changes: number[] = this.wikiFindRequests.slice();
-      changes[this.currentIndex - 9]++;
-      this.wikiFindRequests = changes;
+      else if (this.currentIndex === 4) { this.characterFindRequest++; }
+      else if (this.currentIndex === 5) { this.cultivationFindRequest++; }
+      else if (this.currentIndex === 17) { this.backpackFindRequest++; }
+      else if (this.currentIndex >= 9 && this.currentIndex <= 11) {
+        const changes: number[] = this.wikiFindRequests.slice();
+        changes[this.currentIndex - 9]++;
+        this.wikiFindRequests = changes;
+      } else { return; }
       event.stopPropagation();
       return;
     }
@@ -1073,11 +1075,12 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 4) {
         PageContainer() {
-          CharacterPage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible })
+          CharacterPage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible,
+            findRequest: this.characterFindRequest })
           }
       } else if (this.currentIndex === 5) {
         PageContainer() {
-          CultivationPage({ embedMode: true, routeVisible: this.homeRouteVisible })
+          CultivationPage({ embedMode: true, routeVisible: this.homeRouteVisible, findRequest: this.cultivationFindRequest })
           }
       } else if (this.currentIndex === 6) {
         PageContainer() {

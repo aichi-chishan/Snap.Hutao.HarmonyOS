@@ -39,8 +39,8 @@ function propertyLabelMethods() {
   return '\n' + method('propertyText') + '\n' + source.slice(start, end);
 }
 function rosterRuntime(state) {
-  const source = ['SimpleDataSource', 'WikiCatalogPosition'].map(name =>
-    fs.readFileSync('entry/src/main/ets/components/' + name + '.ets', 'utf8')).join('\n');
+  const source = ['components/SimpleDataSource', 'components/WikiCatalogPosition', 'common/DesktopNavigation'].map(name =>
+    fs.readFileSync('entry/src/main/ets/' + name + '.ets', 'utf8')).join('\n');
   const output = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
   }, reportDiagnostics: true });
@@ -48,13 +48,18 @@ function rosterRuntime(state) {
   const exports = {};
   vm.runInNewContext(output.outputText, { exports, ScrollAlign: { CENTER: 'center' },
     Scroller: class { scrollToIndex(index) { state.positions.push([this, index]); } },
-    require: id => { assert.equal(id, '@kit.ArkUI'); return { FrameCallback: class {} }; } });
+    setTimeout: callback => { state.pending.push(callback); return state.pending.length; },
+    clearTimeout: () => {}, KeyType: { Down: 0 },
+    require: id => {
+      if (id === '@kit.InputKit') return { KeyCode: { KEYCODE_F: 2022 } };
+      assert.equal(id, '@kit.ArkUI'); return { FrameCallback: class {} };
+    } });
   return exports;
 }
 
 function harness() {
   const calls = [], preferences = new Map();
-  const state = { frames: [], positions: [], networkGate: undefined, clipboard: [], exportLabels: [], messages: [], menu: new Map() };
+  const state = { frames: [], positions: [], pending: [], focus: [], networkGate: undefined, clipboard: [], exportLabels: [], messages: [], menu: new Map() };
   function control(label) {
     const item = {
       available: true,
@@ -98,6 +103,7 @@ function harness() {
   const roster = rosterRuntime(state);
   const dependencies = {
     SimpleDataSource: roster,
+    DesktopNavigation: roster,
     WikiCatalogPosition: roster,
     CharacterViewModel: { CharacterViewModel: CharacterModel, CharacterSortKind: { Default: 0, Level: 1 } },
     CharacterConstellationViewModel: {
@@ -151,7 +157,8 @@ function harness() {
     throw Error('Unexpected runtime dependency: ' + id);
   }, module, module.exports);
   const page = new module.exports.CharacterPage();
-  page.getUIContext = () => ({ postFrameCallback: frame => state.frames.push(frame) });
+  page.getUIContext = () => ({ postFrameCallback: frame => state.frames.push(frame),
+    getFocusController: () => ({ requestFocus: id => state.focus.push(id) }) });
   page.attached = true; page.currentUid = '100000001';
   page.toast = message => state.messages.push(message);
   page.vm.items = [{ id: 10000021, name: 'Alpha', level: 60 }, { id: 10000046, name: 'Beta', level: 80 }];
@@ -173,6 +180,25 @@ test('equal-level replacements refresh the visible roster, context-menu weapon, 
   page.vm.archiveId=10;assert.notEqual(page.rosterKey(row),key);
   const archived=page.rosterKey(row);page.vm.archiveId=11;assert.notEqual(page.rosterKey(row),archived);
   assert.match(source,/this\.detailRevision\+\+/);assert.doesNotMatch(source,/JSON\.stringify\(relic\.subProperties\)/);
+});
+
+test('Ctrl+F reveals the compact roster without changing the selected character or stealing focus from a sheet', () => {
+  const { page, state } = harness();
+  const run = () => { for (const callback of state.pending.splice(0)) callback(); };
+  let handled = 0;
+  const event = { keyCode: 2022, type: 0, metaKey: 0,
+    getModifierKeyState: flags => flags.includes('Ctrl'), stopPropagation: () => handled++ };
+  page.showMobileDetail = true; page.selectedId = 10000046;
+  page.onCharacterKey(event); run(); assert.equal(handled, 0);
+  page.vm.archiveId = 4; page.onCharacterKey(event);
+  assert.equal(handled, 1); assert.equal(page.showMobileDetail, false);
+  run(); assert.deepEqual(state.focus, [page.filterId]); assert.equal(page.selectedId, 10000046);
+  page.embedMode = true; page.onCharacterKey(event); run(); assert.equal(handled, 1);
+  for (const field of ['showSkillSheet','showArchives','showScoreSheet','showPlanSheet']) {
+    page.requestFind(); page[field] = true; run(); page.requestFind(); run(); page[field] = false;
+  }
+  page.requestFind(); page.aboutToDisappear(); run(); assert.equal(state.focus.length, 1);
+  assert.equal(source.match(/CharacterFilterBox\(\{ tokens: this\.charTokens, inputId: this\.filterId/g).length, 2);
 });
 
 test('virtual roster shares rows across views, restores selection and discards replaced callbacks', async () => {

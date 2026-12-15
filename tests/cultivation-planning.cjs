@@ -244,7 +244,7 @@ test('project time zone and seven banner dates change the active cards at midnig
   let alarm = 0, refreshes = 0;
   const page = Object.assign(new exports.Page(), {
     vm: model, attached: true, routeVisible: true, foreground: true, editInventory: false, review: 0,
-    materialClock: { schedule(at) { alarm = at; }, cancel() { alarm = 0; } },
+    findFocus: { cancel() {} }, materialClock: { schedule(at) { alarm = at; }, cancel() { alarm = 0; } },
     refreshMaterials() { refreshes++; }, draftVm: { cancel() {} },
   });
   page.syncMaterialClock();

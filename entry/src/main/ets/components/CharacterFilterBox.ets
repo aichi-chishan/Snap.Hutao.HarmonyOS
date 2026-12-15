@@ -15,7 +15,7 @@ export struct CharacterFilterBox {
   @State activeSuggestion: number = -1;
   @State popupVisible: boolean = false;
   @State popupWidth: number = 280;
-  private readonly inputId: string = `character-filter-${++nextFilterInputId}`;
+  inputId: string = `character-filter-${++nextFilterInputId}`;
   private attached: boolean = false;
   private focused: boolean = false;
   private composing: boolean = false;
