@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "돌파 %d단계"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "아이템 상세 정보 보기"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "주옵션 #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "강화 %d회"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "피해 보너스"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "내성 증가"
+    }
+  ]
+}

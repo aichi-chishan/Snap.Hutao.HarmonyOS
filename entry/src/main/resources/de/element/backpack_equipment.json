@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "Aufstieg %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "Gegenstandsdetails anzeigen"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "Hauptattribut Nr. %d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "Verbesserungen × %d"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "Schadensbonus"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "Widerstandsbonus"
+    }
+  ]
+}

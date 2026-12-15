@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "Ascension %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "Lihat detail item"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "Stat utama #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "Peningkatan × %d"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "Bonus DMG"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "Bonus RES"
+    }
+  ]
+}

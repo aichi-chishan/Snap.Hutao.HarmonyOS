@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "突破段階 %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "アイテムの詳細を表示"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "メイン効果 #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "強化 %d 回"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "ダメージアップ"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "耐性アップ"
+    }
+  ]
+}

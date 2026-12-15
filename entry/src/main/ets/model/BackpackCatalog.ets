@@ -157,7 +157,9 @@ export class BackpackCatalog {
       const a: string = rule.key === 'name' ? left.name : left.setName;
       const b: string = rule.key === 'name' ? right.name : right.setName;
       if ((a.length === 0) !== (b.length === 0)) { return a.length === 0 ? 1 : -1; }
-      return rule.descending ? b.localeCompare(a) : a.localeCompare(b);
+      // Windows string.CompareOrdinal compares UTF-16 code units independently of the device locale.
+      const order: number = a === b ? 0 : (a < b ? -1 : 1);
+      return rule.descending ? -order : order;
     }
     const a: number | undefined = BackpackCatalog.sortValue(left, rule.key);
     const b: number | undefined = BackpackCatalog.sortValue(right, rule.key);
@@ -172,17 +174,20 @@ export class BackpackCatalog {
       case 'level': return item.level;
       case 'count': return item.count;
       case 'rarity': return item.rarity > 0 ? item.rarity : undefined;
-      case 'refinement': {
-        let rank: number = 0;
-        for (const index of item.affixMap.values()) { rank = Math.max(rank, index + 1); }
-        return rank > 0 ? rank : (item.refinementRank !== undefined ? item.refinementRank + 1 : undefined);
-      }
+      case 'refinement': return BackpackCatalog.weaponRank(item);
       case 'weaponType': return item.weaponType > 0 ? item.weaponType : undefined;
       case 'equipType': return item.equipType > 0 ? item.equipType : undefined;
       case 'lock': return item.isLocked === undefined ? undefined : Number(item.isLocked);
       case 'mark': return item.isMarked === undefined ? undefined : Number(item.isMarked);
       default: return item.itemId;
     }
+  }
+
+  /** UIIF affix indices and Windows archive refinement indices are both zero based. */
+  static weaponRank(item: BackpackItem): number | undefined {
+    let rank: number = 0;
+    for (const index of item.affixMap.values()) { rank = Math.max(rank, index + 1); }
+    return rank > 0 ? rank : (item.refinementRank !== undefined ? item.refinementRank + 1 : undefined);
   }
 
   static detail(item: BackpackItem): string {

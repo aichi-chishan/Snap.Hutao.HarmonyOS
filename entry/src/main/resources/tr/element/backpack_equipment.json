@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "Yükseltme aşaması %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "Eşya ayrıntılarını göster"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "Ana özellik #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "Geliştirme × %d"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "Hasar Bonusu"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "Direnç Bonusu"
+    }
+  ]
+}

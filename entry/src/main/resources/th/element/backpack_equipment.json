@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "เลื่อนขั้นระดับ %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "ดูรายละเอียดไอเทม"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "ค่าสถานะหลัก #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "เสริมพลัง %d ครั้ง"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "โบนัสความเสียหาย"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "เพิ่มความต้านทาน"
+    }
+  ]
+}

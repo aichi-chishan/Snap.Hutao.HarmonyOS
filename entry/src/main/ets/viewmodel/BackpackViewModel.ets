@@ -65,8 +65,18 @@ export class BackpackViewModel {
       const projects: CultivateProject[] = await BackpackService.getProjects();
       const selected: BackpackArchive | undefined = archives.find((archive: BackpackArchive): boolean => archive.id === preferredId) ??
         archives.find((archive: BackpackArchive): boolean => archive.isSelected) ?? archives[0];
-      const items: BackpackItem[] = selected === undefined ? [] : await BackpackService.getItems(selected.id);
       if (generation !== this.generation) { return; }
+      let items: BackpackItem[] = [];
+      if (selected !== undefined) {
+        // A locale notification can arrive before the new archive is published. Retry only its
+        // display read, coalescing notifications and leaving the old archive visible until ready.
+        let request: number;
+        do {
+          request = this.displayRequest;
+          items = await BackpackService.getItems(selected.id);
+          if (!this.active || generation !== this.generation) { return; }
+        } while (request !== this.displayRequest);
+      }
       this.archives = archives;
       this.projects = projects;
       this.currentId = selected?.id ?? 0;
@@ -82,7 +92,7 @@ export class BackpackViewModel {
     const request: number = ++this.displayRequest;
     const generation: number = this.generation;
     const id: number = this.currentId;
-    if (!this.active || id <= 0) { return false; }
+    if (!this.active || this.loading || id <= 0) { return false; }
     this.displayPending++;
     try {
       const items: BackpackItem[] = await BackpackService.getItems(id);
@@ -132,12 +142,36 @@ export class BackpackViewModel {
   }
 
   private refreshSetChoices(items: BackpackItem[]): void {
-    const sets: Map<number, string> = new Map<number, string>();
+    // Windows BackpackFilterTokenBuilder visits the lowest SortOrder first. The same set can
+    // have several orders by rarity, including zero. Keep equal orders in source order.
+    const sets: Map<number, BackpackItem> = new Map<number, BackpackItem>();
     for (const item of items) {
-      if (item.setId > 0 && item.setName.length > 0) { sets.set(item.setId, item.setName); }
+      if (item.kind !== 'reliquary' || item.setId <= 0 || !item.setName) { continue; }
+      const picked: BackpackItem | undefined = sets.get(item.setId);
+      if (picked !== undefined) {
+        if ((picked.relicOrder ?? Number.MAX_SAFE_INTEGER) <= (item.relicOrder ?? Number.MAX_SAFE_INTEGER)) { continue; }
+        sets.delete(item.setId);
+      }
+      sets.set(item.setId, item);
     }
-    this.setChoices = Array.from(sets.keys()).sort((left: number, right: number): number => left - right)
-      .map((id: number): BackpackFilterChoice => new BackpackFilterChoice(BackpackFilterKind.Set, id, sets.get(id) ?? ''));
+    const names: Map<string, number> = new Map<string, number>();
+    for (const item of sets.values()) { names.set(item.setName, (names.get(item.setName) ?? 0) + 1); }
+    this.setChoices = Array.from(sets.values()).sort((left: BackpackItem, right: BackpackItem): number =>
+      (left.relicOrder ?? Number.MAX_SAFE_INTEGER) - (right.relicOrder ?? Number.MAX_SAFE_INTEGER))
+      .map((item: BackpackItem): BackpackFilterChoice => new BackpackFilterChoice(BackpackFilterKind.Set, item.setId,
+        (names.get(item.setName) ?? 0) > 1 ? `${item.setName} · #${item.setId}` : item.setName));
+
+    // Keep other filters when changing archives. A set no longer present cannot be selected here.
+    if (this.filter.choices.some((choice: BackpackFilterChoice): boolean => choice.kind === BackpackFilterKind.Set)) {
+      const selected: BackpackFilterChoice[] = [];
+      for (const choice of this.filter.choices) {
+        if (choice.kind !== BackpackFilterKind.Set) { selected.push(choice); continue; }
+        const current: BackpackFilterChoice | undefined = this.setChoices.find((candidate: BackpackFilterChoice): boolean =>
+          candidate.code === choice.code);
+        if (current !== undefined) { selected.push(current); }
+      }
+      this.filter.choices = selected;
+    }
   }
 
   /** Replacement snapshots can reuse an instance ID while changing lock, affixes or other details. */
@@ -171,6 +205,11 @@ export class BackpackViewModel {
     if (avatarId === 0) { return '未装备'; }
     const name: string = BackpackService.equippedAvatar(avatarId)?.name ?? '';
     return `已装备 · ${name || `角色 ID ${avatarId}`}`;
+  }
+
+  equippedAvatarName(avatarId: number | undefined): string {
+    if (avatarId === undefined || avatarId <= 0) { return ''; }
+    return BackpackService.equippedAvatar(avatarId)?.name || `#${avatarId}`;
   }
 
   equippedAvatarIcon(avatarId: number | undefined): string {

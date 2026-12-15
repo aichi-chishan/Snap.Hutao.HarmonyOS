@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "Возвышение %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "Показать сведения о предмете"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "Основная характеристика № %d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "Улучшения × %d"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "Бонус урона"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "Повышение сопротивления"
+    }
+  ]
+}

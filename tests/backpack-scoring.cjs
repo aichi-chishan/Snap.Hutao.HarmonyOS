@@ -28,7 +28,7 @@ function load(relative) {
   vm.runInThisContext('(function(require,module,exports){' + compiled.outputText + '\n})', { filename: file })(requireLocal, module, module.exports);
   return module.exports;
 }
-const { BackpackScoreProfile: Profile, BackpackScoring: Scoring } = load('model/BackpackScore');
+const { BackpackScoreProfile: Profile, BackpackScoring: Scoring, BackpackStatState: State } = load('model/BackpackScore');
 const { BackpackScoreService: Settings } = load('service/BackpackScoreService');
 const { BackpackItem, BackpackFilter } = load('model/BackpackData');
 const { BackpackCatalog } = load('model/BackpackCatalog');
@@ -61,6 +61,29 @@ test('decimal percentages normalize once, repeated IDs add rolls, flat values ha
   const zero = Profile.create(5); zero.weights = [0, 0, 0, 0, 0, 0, 0];
   const emptyScore = Scoring.calculate(ids, zero); assert.equal(emptyScore.available, true); assert.equal(emptyScore.value, 0);
   assert.match(Scoring.label(emptyScore), /^0\.0 分/);
+});
+test('equipment cards merge rolls before rounding and keep inactive, critical and weighted stats distinct', () => {
+  const ids = [501202, 501202, 501061, 501051, 501051, 501242];
+  const attack = Profile.create(1), mastery = Profile.create(4);
+  const scored = Scoring.calculate(ids, attack, [501201, 501222, 501223]);
+  const display = stat => [stat.property, Scoring.statAmount(stat), stat.rolls, stat.state];
+  assert.deepEqual(scored.stats.map(display), [
+    [20, '6.2%', 2, State.Crit], [6, '4.1%', 1, State.Effective],
+    [5, '27', 2, State.Ineffective], [28, '19', 1, State.Ineffective],
+  ]);
+  assert.deepEqual(scored.inactive.map(display), [[22, '6.2%', 0, State.Inactive]]);
+  close(scored.value, 6.22 * 2 + 4.08 * 1.33);
+  const alternative = Scoring.calculate(ids, mastery);
+  assert.equal(alternative.stats[1].state, State.Ineffective);
+  assert.equal(alternative.stats[3].state, State.Effective);
+  close(alternative.value, 6.22 * 2 + 18.65 * .33);
+  const special = Scoring.calculate([991001, 987001, 979001, 989001, 992001], attack);
+  assert.deepEqual(special.stats.map(Scoring.statAmount), ['80.0%', '80.0%', '80.0%', '50.0%', '80.0%']);
+  assert.equal(special.value, 0);
+  assert.equal(special.stats.every(stat => stat.state === State.Ineffective), true);
+  const partial = Scoring.calculate([501202, 99999999], attack);
+  assert.equal(partial.available, false);
+  assert.equal(partial.stats[0].state, State.Crit, 'a missing affix leaves its known neighbours readable');
 });
 test('every scaling preset uses the expected coefficient and unknown affixes never masquerade as zero', () => {
   close(Scoring.calculate([501064], Profile.create(1)).value, 5.83 * 1.33);

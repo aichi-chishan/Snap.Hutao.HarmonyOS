@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "Đột phá bậc %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "Xem chi tiết vật phẩm"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "Chỉ số chính #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "Cường hóa %d lần"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "Tăng sát thương"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "Tăng kháng"
+    }
+  ]
+}

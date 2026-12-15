@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "Ascension %d"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "View item details"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "Main stat #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "Upgrades × %d"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "DMG Bonus"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "RES Bonus"
+    }
+  ]
+}

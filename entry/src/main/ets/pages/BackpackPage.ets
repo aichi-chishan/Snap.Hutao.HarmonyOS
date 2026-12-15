@@ -20,7 +20,7 @@ import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { ReliquaryScoreEditor } from '../components/ReliquaryScoreEditor';
-import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoring, BackpackSubStat } from '../model/BackpackScore';
+import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoring, BackpackStatState, BackpackSubStat } from '../model/BackpackScore';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 import { WikiMetaService } from '../service/WikiMetaService';
 
@@ -56,6 +56,7 @@ export struct BackpackPage {
   @State vm: BackpackViewModel = new BackpackViewModel();
   @State busy: boolean = false;
   @State isWide: boolean = false;
+  @State private itemColumns: number = 1;
   @State keyword: string = '';
   @State searchNames: string[] = [];
   @State categoryIndex: number = 0;
@@ -100,6 +101,7 @@ export struct BackpackPage {
   private available(): boolean { return this.attached && !this.busy && !this.vm.loading; }
   private onSelectionChanged(): void { this.vm.inspect(this.selected); }
   private refreshList(): void {
+    this.filterChoices = this.vm.filter.choices;
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
   }
@@ -118,11 +120,7 @@ export struct BackpackPage {
         item.archiveId === selected.archiveId && item.instanceId === selected.instanceId && item.rawJson === selected.rawJson);
       if (this.selected === undefined && this.sheetMode === 'details') { this.showSheet = false; }
     }
-    const sets: Map<number, string> = new Map<number, string>();
-    for (const choice of this.vm.setChoices) { sets.set(choice.code, choice.label); }
-    this.filterChoices = this.filterChoices.map((choice: BackpackFilterChoice): BackpackFilterChoice =>
-      choice.kind === BackpackFilterKind.Set ? new BackpackFilterChoice(choice.kind, choice.code, sets.get(choice.code) ?? choice.label) : choice);
-    this.vm.filter.choices = this.filterChoices;
+    this.filterChoices = this.vm.filter.choices;
     this.source.notifyDataReload(this.vm.items);
   }
   private localeChanged(): void { this.refreshLocalizedItems(); }
@@ -170,6 +168,8 @@ export struct BackpackPage {
   }
   private contentWidthChanged(width: number): void {
     if (!Number.isFinite(width) || width <= 0) { return; }
+    const columns: number = width >= 1200 ? 2 : 1;
+    if (this.itemColumns !== columns) { this.itemColumns = columns; }
     const wide: boolean = width >= 840;
     if (wide === this.isWide) { return; }
     this.isWide = wide;
@@ -766,26 +766,148 @@ export struct BackpackPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
+  private rowType(item: BackpackItem): ResourceStr {
+    if (item.kind === 'weapon' && item.weaponType > 0) {
+      return BackpackLabels.choice(new BackpackFilterChoice(BackpackFilterKind.WeaponType, item.weaponType,
+        WikiMetaService.weaponTypeName(item.weaponType)));
+    }
+    if (item.kind === 'reliquary' && item.equipType > 0) {
+      return BackpackLabels.choice(new BackpackFilterChoice(BackpackFilterKind.EquipType, item.equipType, `#${item.equipType}`));
+    }
+    return this.categoryLabel(item.category);
+  }
+
+  private subStatColor(stat: BackpackSubStat): ResourceColor {
+    if (stat.state === BackpackStatState.Crit) { return $r('app.color.app_primary_text'); }
+    if (stat.state === BackpackStatState.Effective) { return $r('app.color.text_primary'); }
+    return $r('app.color.text_secondary');
+  }
+
+  private rowSelected(item: BackpackItem): boolean {
+    const selected: BackpackItem | undefined = this.selected;
+    return this.isWide && selected !== undefined && selected.archiveId === item.archiveId &&
+      selected.instanceId === item.instanceId && selected.rawJson === item.rawJson;
+  }
+
   @Builder
-  itemRow(item: BackpackItem) {
-    Row({ space: 12 }) {
-      MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 44, remoteFallback: false, passive: true })
-      Column({ space: 5 }) {
-        Text(item.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (item.kind === 'reliquary') {
-          Text(BackpackScoring.label(item.score)).fontSize(12).fontColor($r('app.color.app_primary_text')).maxLines(2)
+  private relicStat(stat: BackpackSubStat) {
+    Row({ space: 8 }) {
+      Text(BackpackLabels.subStat(stat.property))
+        .fontSize(12).fontColor(this.subStatColor(stat)).layoutWeight(1)
+      if (stat.state === BackpackStatState.Inactive) {
+        Text($r('app.string.bag_pending_stat', BackpackScoring.statAmount(stat)))
+          .fontSize(12).fontColor(this.subStatColor(stat)).textAlign(TextAlign.End).constraintSize({ maxWidth: '55%' })
+      } else {
+        Text(BackpackScoring.statAmount(stat))
+          .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.subStatColor(stat))
+        Text($r('app.string.bag_relic_upgrades', stat.rolls - 1))
+          .fontSize(11).fontColor(this.subStatColor(stat)).textAlign(TextAlign.End).constraintSize({ maxWidth: '38%' })
+      }
+    }.width('100%')
+  }
+
+  @Builder
+  private relicStats(item: BackpackItem) {
+    Column({ space: 5 }) {
+      ForEach(item.score.stats, (stat: BackpackSubStat) => {
+        this.relicStat(stat)
+      }, (stat: BackpackSubStat): string => `${stat.property}:${stat.rawValue}:${stat.rolls}:${stat.state}`)
+      ForEach(item.score.inactive, (stat: BackpackSubStat) => {
+        this.relicStat(stat)
+      }, (stat: BackpackSubStat): string => `pending_${stat.property}:${stat.rawValue}`)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private itemHeader(item: BackpackItem) {
+    Row({ space: 10 }) {
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 48, passive: true, previewOnly: true })
+        if (this.vm.equippedAvatarIcon(item.equippedAvatarId).length > 0) {
+          MetaIcon({ category: 'AvatarIcon', name: this.vm.equippedAvatarIcon(item.equippedAvatarId),
+            iconSize: 24, remoteFallback: false, passive: true })
+            .borderRadius(12).backgroundColor($r('app.color.card_inner_tint'))
         }
-        Text(BackpackCatalog.detail(item)).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
-        Row({ space: 4 }) {
-          Text(this.categoryLabel(item.category)).fontSize(11).fontColor($r('app.color.text_secondary'))
-          Text(`· #${item.itemId}${item.isLocked === true ? ' · 已锁定' : ''}`).fontSize(11).fontColor($r('app.color.text_secondary'))
+      }.accessibilityLevel('no')
+      Column({ space: 4 }) {
+        Row({ space: 6 }) {
+          Text(item.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          if (item.kind === 'reliquary') {
+            Text(`+${Math.max(0, item.level - 1)}`).fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          } else if (item.kind === 'weapon') {
+            Text(`Lv.${item.level}`).fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          } else {
+            Text(`× ${item.count}`).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          }
+        }.width('100%')
+        Text() {
+          Span(this.rowType(item))
+          if (item.rarity > 0) { Span(' · ' + '★'.repeat(Math.min(5, item.rarity))) }
+          Span(` · #${item.itemId}`)
+        }.fontSize(11).fontColor($r('app.color.text_secondary'))
+        if (item.kind === 'weapon') {
+          Text() {
+            Span($r('app.string.bag_equipment_ascension', item.promoteLevel))
+            if (BackpackCatalog.weaponRank(item) !== undefined) {
+              Span(' · ')
+              Span($r('app.string.wiki_refinement_rank', BackpackCatalog.weaponRank(item) ?? 0))
+            }
+          }.fontSize(12).fontColor($r('app.color.text_primary'))
+        } else if (item.setName.length > 0) {
+          Text(item.setName).fontSize(12).fontColor($r('app.color.text_primary'))
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      Text('›').fontSize(24).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+      Text('›').fontSize(22).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+    }.width('100%')
+  }
+
+  @Builder
+  private itemStatus(item: BackpackItem) {
+    Flex({ wrap: FlexWrap.Wrap }) {
+      if ((item.equippedAvatarId ?? 0) > 0) {
+        Text() {
+          Span($r('app.string.bag_equipped'))
+          Span(' · ' + this.vm.equippedAvatarName(item.equippedAvatarId))
+        }.fontSize(12).fontColor($r('app.color.app_primary_text')).margin({ right: 10 })
+      }
+      if (item.isLocked === true) {
+        Text($r('app.string.bag_locked')).fontSize(12).fontColor($r('app.color.text_secondary')).margin({ right: 10 })
+      }
+      if (item.isMarked === true) {
+        Text($r('app.string.bag_marked')).fontSize(12).fontColor($r('app.color.app_primary_text')).margin({ right: 10 })
+      }
+      if ((item.purchasedAppendPropIds?.length ?? 0) > 0) {
+        Text($r('app.string.bag_purchased')).fontSize(12).fontColor($r('app.color.app_primary_text'))
+      }
+    }.width('100%')
+  }
+
+  @Builder
+  itemRow(item: BackpackItem) {
+    Column({ space: 7 }) {
+      this.itemHeader(item)
+      if ((item.equippedAvatarId ?? 0) > 0 || item.isLocked === true || item.isMarked === true ||
+        (item.purchasedAppendPropIds?.length ?? 0) > 0) {
+        this.itemStatus(item)
+      }
+      if (item.kind === 'reliquary') {
+        Divider().color($r('app.color.divider'))
+        Row({ space: 8 }) {
+          Text(item.mainStat || $r('app.string.bag_relic_main_id', item.mainPropId))
+            .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text() {
+            Span($r('app.string.bag_score'))
+            Span(item.score.available ? ' ' + item.score.value.toFixed(1) : ' —')
+          }.fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
+        }.width('100%')
+        this.relicStats(item)
+      }
     }.width('100%').padding(12).borderRadius(12).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-      .border({ width: 1, color: $r('app.color.card_stroke') }).hoverEffect(HoverEffect.Highlight)
+      .border({ width: 1, color: this.rowSelected(item) ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
+      .hoverEffect(HoverEffect.Highlight)
       .focusable(true).enabled(this.available()).onClick(() => { this.selected = item; this.editCount = String(item.count); if (!this.isWide) { this.openSheet('details'); } })
-      .accessibilityText(`${item.name}，${BackpackCatalog.detail(item)}，查看详情`)
+      .accessibilityGroup(true).accessibilitySelected(this.rowSelected(item)).accessibilityDescription($r('app.string.bag_equipment_details'))
   }
 
   @Builder
@@ -839,18 +961,16 @@ export struct BackpackPage {
           }
           Text(`副词条原始 ID（含重复强化记录）：\n${this.selected.appendPropIds.length > 0 ? this.selected.appendPropIds.join('、') : '无记录'}`)
             .fontSize(13).fontColor($r('app.color.text_secondary'))
-          Text(BackpackScoring.label(this.selected.score)).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
-          ForEach(this.selected.score.stats, (stat: BackpackSubStat) => {
-            Text(BackpackScoring.statLabel(stat)).fontSize(13).fontColor($r('app.color.text_primary'))
-          }, (stat: BackpackSubStat) => `${stat.property}:${stat.rawValue}:${stat.rolls}`)
-          ForEach(this.selected.score.inactive, (stat: BackpackSubStat) => {
-            Text($r('app.string.bag_pending_stat', BackpackScoring.statValue(stat)))
-              .fontSize(13).fontColor($r('app.color.text_secondary'))
-          }, (stat: BackpackSubStat): string => `pending_${stat.property}:${stat.rawValue}`)
-          if (this.selected.score.inactiveUnknownIds.length > 0) {
-            Text($r('app.string.bag_pending_stat', '#' + this.selected.score.inactiveUnknownIds.join(', #')))
-              .fontSize(13).fontColor($r('app.color.text_secondary'))
-          }
+          ForEach([this.selected], (item: BackpackItem) => {
+            Column({ space: 8 }) {
+              Text(BackpackScoring.label(item.score)).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
+              this.relicStats(item)
+              if (item.score.inactiveUnknownIds.length > 0) {
+                Text($r('app.string.bag_pending_stat', '#' + item.score.inactiveUnknownIds.join(', #')))
+                  .fontSize(13).fontColor($r('app.color.text_secondary'))
+              }
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }, (item: BackpackItem): string => this.vm.itemKey(item))
           Text('原始等级减 1 为显示等级。背包评分使用独立预设，仅计算副词条；未识别的词条会使评分不可用。')
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }
@@ -1008,7 +1128,7 @@ export struct BackpackPage {
               List({ space: 8, scroller: this.listScroll }) {
                 LazyForEach(this.source, (item: BackpackItem) => { ListItem() { this.itemRow(item) } },
                   (item: BackpackItem): string => this.vm.itemKey(item))
-              }.layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
+              }.lanes(this.itemColumns, 8).layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
                 .fadingEdge(true, UiSurface.scrollEdge())
             }
             if (this.isWide) {

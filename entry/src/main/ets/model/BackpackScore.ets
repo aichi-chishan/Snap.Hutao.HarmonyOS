@@ -67,10 +67,15 @@ export class CharacterScoreOption {
   }
 }
 
+export enum BackpackStatState {
+  Inactive, Ineffective, Effective, Crit,
+}
+
 export class BackpackSubStat {
   property: number = 0;
   rawValue: number = 0;
   rolls: number = 0;
+  state: BackpackStatState = BackpackStatState.Inactive;
 }
 
 export class BackpackScoreResult {
@@ -117,7 +122,12 @@ export class BackpackScoring {
       if (reference === undefined) { result.unknownIds.push(id); continue; }
       let stat: BackpackSubStat | undefined = merged.get(reference[1]);
       if (stat === undefined) {
-        stat = new BackpackSubStat(); stat.property = reference[1]; merged.set(stat.property, stat);
+        stat = new BackpackSubStat();
+        stat.property = reference[1];
+        const slot: number = BackpackScoreProfile.PROPERTIES.indexOf(stat.property);
+        stat.state = stat.property === 20 || stat.property === 22 ? BackpackStatState.Crit :
+          (slot >= 0 && profile.weights[slot] > 0 ? BackpackStatState.Effective : BackpackStatState.Ineffective);
+        merged.set(stat.property, stat);
       }
       stat.rawValue += reference[2];
       stat.rolls++;
@@ -163,14 +173,21 @@ export class BackpackScoring {
     return `${BackpackScoring.statValue(stat)} · 强化 ${Math.max(0, stat.rolls - 1)} 次`;
   }
 
+  /** Windows displays the merged value as P1 or F0. Keep the full input precision for scoring. */
+  static statAmount(stat: BackpackSubStat): string {
+    // FightPropertyExtension.IsFightPropPercent also covers properties with no configurable score weight.
+    const id: number = stat.property;
+    const percentage: boolean = id === 3 || id === 6 || id === 9 || id === 11 || (id >= 20 && id <= 27) ||
+      id === 29 || id === 30 || (id >= 40 && id <= 47) || (id >= 50 && id <= 56) || id === 80 || id === 81;
+    return percentage ? `${(stat.rawValue * 100).toFixed(1)}%` : stat.rawValue.toFixed(0);
+  }
+
   static statValue(stat: BackpackSubStat): string {
     const slot: number = BackpackScoreProfile.PROPERTIES.indexOf(stat.property);
     let name: string = slot >= 0 ? BackpackScoreProfile.LABELS[slot] : `属性 ${stat.property}`;
     if (stat.property === 2) { name = '生命值'; }
     if (stat.property === 5) { name = '攻击力'; }
     if (stat.property === 8) { name = '防御力'; }
-    const percentage: boolean = slot >= 0 && stat.property !== 28;
-    const value: string = percentage ? `${(stat.rawValue * 100).toFixed(1)}%` : stat.rawValue.toFixed(1);
-    return `${name} ${value}`;
+    return `${name} ${BackpackScoring.statAmount(stat)}`;
   }
 }

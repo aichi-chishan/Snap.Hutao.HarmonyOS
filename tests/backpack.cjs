@@ -287,6 +287,53 @@ test('category defaults match weapon quality and level, relic level and set orde
   assert.deepEqual(ids(Category.Weapon),[3,2,1]);
 });
 
+test('name and set sorting use Windows ordinal order with stable ties and missing labels last', () => {
+  const labels = ['a', 'Ä', 'Z', 'A', 'aa', '😀', 'A', ''];
+  const items = labels.map((name, i) => Object.assign(new BackpackItem(), {
+    kind: 'reliquary', category: Category.Reliquary, name, setName: labels[7 - i],
+    instanceId: 'local:' + i, itemId: 75544, level: 21, relicOrder: 0,
+  }));
+  const filter = new BackpackFilter(), index = new BackpackOrderIndex();
+  index.reset(items);
+  filter.category = Category.Reliquary;
+  const order = (key, descending) => {
+    filter.sortRules = [new BackpackSortRule(key, descending)];
+    return Array.from(index.matches(filter, new Map()), row => Number(row.instanceId.slice(6)));
+  };
+  assert.deepEqual(order('name', false), [3, 6, 2, 0, 4, 1, 5, 7]);
+  assert.deepEqual(order('name', true), [5, 1, 4, 0, 2, 3, 6, 7]);
+  assert.deepEqual(order('set', false), [1, 4, 5, 7, 3, 6, 2, 0]);
+  assert.deepEqual(order('set', true), [2, 6, 3, 7, 5, 1, 4, 0]);
+  assert.deepEqual(items.map(row => row.name), labels);
+});
+
+test('set choices use the lowest represented rarity order and preserve distinct IDs through renaming and removal', () => {
+  const piece = (setId, setName, relicOrder, instanceId) => Object.assign(new BackpackItem(), {
+    kind: 'reliquary', category: Category.Reliquary, setId, setName, relicOrder, instanceId,
+    itemId: 75544, level: 21, rarity: 5, name: 'Flower',
+  });
+  const rows = [piece(300, 'Same', 58, 'a'), piece(90, 'Third', 3, 'b'), piece(301, 'Same', 0, 'c'),
+    piece(300, 'Same', 0, 'd'), piece(20, 'Unknown order', undefined, 'e'), piece(5, 'Fourth', 4, 'f')];
+  const view = new ViewModel();
+  view.filter.category = Category.Reliquary;
+  view.recalculateScores(rows);
+  assert.deepEqual(Array.from(view.setChoices, choice => choice.code), [301, 300, 90, 5, 20]);
+  assert.deepEqual(Array.from(view.setChoices.slice(0, 2), choice => choice.label), ['Same · #301', 'Same · #300']);
+  const rarity = new BackpackFilterChoice(FilterKind.Rarity, 5, 'five');
+  view.filter.choices = [view.setChoices[1], rarity];
+  view.filter.names = ['Flower'];
+  view.applyFilter();
+  assert.deepEqual(Array.from(view.items, item => item.instanceId), ['d', 'a']);
+  view.recalculateScores([piece(300, 'Translated', 42, 'a'), rows[1]]);
+  assert.equal(view.filter.choices[0].label, 'Translated');
+  assert.deepEqual(Array.from(view.items, item => item.instanceId), ['a']);
+  view.recalculateScores([rows[1]]);
+  assert.deepEqual(Array.from(view.filter.choices), [rarity]);
+  assert.deepEqual(view.filter.names, ['Flower']);
+  assert.deepEqual(Array.from(view.items, item => item.instanceId), ['b']);
+  assert.deepEqual(rows.map(item => item.instanceId), ['a', 'b', 'c', 'd', 'e', 'f']);
+});
+
 test('default category orders keep identical pieces in source order and never sort a filtered copy again',()=>{
   const rows=Codec.parse(uiif(new Array(38).fill(weapon))).items;
   const filter=new BackpackFilter();filter.category=Category.Weapon;
@@ -342,7 +389,7 @@ test('a full backpack needs one sort for repeated category searches, including a
 test('backpack search honors preedit and panel ownership, keeps terms on Escape, and resets replacement mode',()=>{
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
   const methods=['current','available','selectCategory','applyFilters','canFind','requestFind','searchKey','search','submitSearch',
-    'cancelSearchTimer','openSheet','contentWidthChanged'].map(name=>{
+    'cancelSearchTimer','openSheet','contentWidthChanged','rowSelected'].map(name=>{
     const start=page.indexOf('  private '+name+'(');assert.ok(start>=0,name);
     const block=page.slice(start),end=block.indexOf('\n');
     return block.slice(0,block.slice(0,end).endsWith('}')?end:block.indexOf('\n  }')+4);
@@ -379,17 +426,24 @@ test('backpack search honors preedit and panel ownership, keeps terms on Escape,
   assert.equal(stops,2);
   target.showSheet=false;target.isWide=true;target.editCount='123';
   target.selected={archiveId:1,instanceId:'local:1',rawJson:'title'};target.vm.items=[{...target.selected}];
+  assert.equal(target.rowSelected(target.vm.items[0]),true);
+  assert.equal(target.rowSelected({...target.selected,instanceId:'local:2'}),false);
+  assert.equal(target.rowSelected({...target.selected,archiveId:2}),false);
+  assert.equal(target.rowSelected({...target.selected,rawJson:'replacement'}),false);
   for(const transient of [0,-1,NaN,Infinity]){
     target.contentWidthChanged(transient);assert.equal(target.isWide,true);assert.equal(target.showSheet,false);
   }
   target.contentWidthChanged(839.9);assert.equal(target.isWide,false);assert.equal(target.showSheet,true);
+  assert.equal(target.rowSelected(target.vm.items[0]),false);
   assert.equal(target.sheetMode,'details');assert.equal(target.editCount,'123');
   target.contentWidthChanged(840);assert.equal(target.showSheet,false);assert.equal(target.isWide,true);
   target.openSheet('manual');target.contentWidthChanged(500);
   assert.equal(target.sheetMode,'manual');assert.equal(target.showSheet,true);
   target.contentWidthChanged(920);assert.equal(target.showSheet,true);
+  target.contentWidthChanged(1199.9);assert.equal(target.itemColumns,1);
+  target.contentWidthChanged(1200);assert.equal(target.itemColumns,2);assert.equal(target.showSheet,true);
   target.showSheet=false;target.vm.items[0].rawJson='new snapshot';
-  target.contentWidthChanged(500);assert.equal(target.showSheet,false);
+  target.contentWidthChanged(500);assert.equal(target.showSheet,false);assert.equal(target.itemColumns,1);
   assert.match(page,/\.onKeyPreIme\(\(event: KeyEvent\): boolean => this\.searchKey\(event\)\)/);
   assert.match(page,/Text\(this\.filterLabel\(choice\)\)[\s\S]{0,300}\.accessibilityLevel\('no'\)[\s\S]{0,300}\.accessibilityGroup\(true\)\.accessibilityDescription\(\$r\('app\.string\.ui_action_remove'\)\)/);
   assert.doesNotMatch(page,/\.accessibilityText\(this\.filterLabel/);
@@ -416,6 +470,43 @@ test('category, status, equipment and food labels follow enum codes and preserve
   }
   assert.equal(labels.choice(new BackpackFilterChoice(FilterKind.Set,999,'My set')),'My set');
   assert.equal(labels.choice(new BackpackFilterChoice(FilterKind.WeaponType,1,'Test')),'wiki:Test');
+  const { ReliquaryAffixReference } = load('model/ReliquaryAffixReference');
+  for (const [, property] of ReliquaryAffixReference.rows) {
+    assert.match(labels.subStat(property), /^app\.string\.(ui_stat_|bag_stat_)/, String(property));
+  }
+  assert.equal(labels.subStat(20), 'app.string.ui_stat_cr');
+  assert.equal(labels.subStat(22), 'app.string.ui_stat_c_dmg');
+  assert.equal(labels.subStat(40), 'app.string.ui_stat_db_fire');
+  assert.equal(labels.subStat(50), 'app.string.ui_stat_res_fire');
+  assert.equal(labels.subStat(999), '#999');
+});
+
+test('backpack equipment cards use translated labels and keep a single lazy list on all form factors', () => {
+  const page = fs.readFileSync(path.join(root, 'pages/BackpackPage.ets'), 'utf8');
+  const labels = fs.readFileSync(path.join(root, 'components/BackpackLabels.ets'), 'utf8');
+  const keys = ['bag_equipment_ascension', 'bag_equipment_details', 'bag_relic_main_id', 'bag_relic_upgrades',
+    'bag_stat_damage_bonus', 'bag_stat_resistance_bonus'];
+  for (const key of keys) assert.ok((page + labels).includes('app.string.' + key), key);
+  const locales = ['base', ...Array.from(load('model/LocalePolicy').LocalePolicy.locales(), tag => tag.replace('-', '_'))];
+  assert.equal(locales.length, 16);
+  for (const locale of locales) {
+    const filename = path.resolve(root, '../resources', locale, 'element/backpack_equipment.json');
+    const strings = JSON.parse(fs.readFileSync(filename, 'utf8')).string;
+    assert.deepEqual(strings.map(entry => entry.name), keys, locale);
+    for (const { name, value } of strings) {
+      assert.ok(value.trim().length > 0, locale + ' ' + name);
+      const numeric = [keys[0], keys[2], keys[3]].includes(name);
+      assert.deepEqual(value.match(/%./g) || [], numeric ? ['%d'] : [], locale + ' ' + name);
+    }
+  }
+  assert.match(page, /\.lanes\(this\.itemColumns, 8\)/);
+  const cards = page.slice(page.indexOf('  private relicStat('), page.indexOf('  details()'));
+  for (const token of ['item.score.stats', 'item.score.inactive', 'stat.rolls - 1', 'this.vm.equippedAvatarIcon(',
+    'this.vm.equippedAvatarName(', 'item.setName', 'item.isMarked', 'item.isLocked', 'item.purchasedAppendPropIds',
+    'BackpackCatalog.weaponRank(item)', 'item.score.available', 'CardSurfaceModifier', 'HoverEffect.Highlight']) {
+    assert.ok(cards.includes(token), token);
+  }
+  assert.doesNotMatch(cards, /BackpackScoring\.calculate|\.getItems\(/);
 });
 
 test('all bundled relic references have a rarity-specific sort order, including valid zeroes',()=>{
@@ -805,6 +896,43 @@ test('detached and superseded viewmodel reads never overwrite newer selection',a
   assert.equal(/isLoggedIn|UserService|Yae|http\.request/.test(page),false);
 });
 
+test('locale changes during archive selection retry the chosen archive only and publish once', async () => {
+  const original = Service.getItems, entered = Promise.withResolvers(), pending = Promise.withResolvers();
+  const selected = await Service.createArchive('language switch', '100000001');
+  const calls = [];
+  try {
+    const view = new ViewModel();
+    await view.load(first);
+    const before = view.allItems;
+    const make = name => Object.assign(new BackpackItem(), {
+      name, archiveId: selected, kind: 'weapon', itemId: 11501, category: Category.Weapon, instanceId: 'local:1',
+    });
+    Service.getItems = async id => {
+      calls.push(id);
+      if (calls.length === 1) { entered.resolve(); return pending.promise; }
+      return [make('Translated')];
+    };
+    const loading = view.load(selected);
+    await entered.promise;
+    assert.equal(await view.refreshDisplay(), false);
+    assert.equal(await view.refreshDisplay(), false);
+    assert.deepEqual(calls, [selected]);
+    assert.equal(view.allItems, before);
+    assert.equal(view.currentId, first);
+    const previousRevision = view.displayRevision;
+    pending.resolve([make('Old label')]);
+    await loading;
+    assert.equal(view.currentId, selected);
+    assert.deepEqual(calls, [selected, selected]);
+    assert.equal(view.displayRevision, previousRevision + 1);
+    assert.equal(view.items[0].name, 'Translated');
+    assert.equal(view.loading, false);
+  } finally {
+    Service.getItems = original;
+    await Repo.deleteArchive(selected);
+  }
+});
+
 test('pinned item metadata supplies weapon type, artifact set and slot, and recipe output quality',async()=>{
   const archive=await Service.createArchive('过滤元数据','100000001');
   await Service.importSnapshot(archive,await Service.prepareImport(uiif([weapon,relic,'{"itemId":108011,"material":{"count":2}}'])));
@@ -1094,7 +1222,19 @@ test('equipment details display actual FightProperty names, avatar portraits and
     assert.equal(model.equippedAvatarIcon(19999999),'');
     assert.equal(model.equippedAvatarLabel(undefined),'装备状态未知');
     assert.equal(model.equippedAvatarLabel(0),'未装备');
+    assert.equal(model.equippedAvatarName(undefined), '');
+    assert.equal(model.equippedAvatarName(0), '');
+    assert.equal(model.equippedAvatarName(19999999), '#19999999');
+    assert.equal(model.equippedAvatarName(10000046), '胡桃');
     assert.equal(item.rawJson,equipped);
     assert.equal(await Service.exportArchive(archive),baseline);
   } finally { await Repo.deleteArchive(archive); }
+});
+
+test('scrolling through equipment keeps the preview and only inspecting it requests a larger image',()=>{
+  const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
+  const header=page.split('\n').find(line=>line.includes('MetaIcon({ category: item.iconCategory'));
+  assert.ok(header?.includes('previewOnly: true')&&header.includes('passive: true'));
+  const selected=page.split('\n').find(line=>line.includes('MetaIcon({ category: this.selected.iconCategory'));
+  assert.ok(selected?.includes('iconSize: 48')&&!selected.includes('previewOnly: true'));
 });

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "bag_equipment_ascension",
+      "value": "突破 %d 階"
+    },
+    {
+      "name": "bag_equipment_details",
+      "value": "檢視物品詳情"
+    },
+    {
+      "name": "bag_relic_main_id",
+      "value": "主屬性 #%d"
+    },
+    {
+      "name": "bag_relic_upgrades",
+      "value": "強化 %d 次"
+    },
+    {
+      "name": "bag_stat_damage_bonus",
+      "value": "傷害加成"
+    },
+    {
+      "name": "bag_stat_resistance_bonus",
+      "value": "抗性提升"
+    }
+  ]
+}

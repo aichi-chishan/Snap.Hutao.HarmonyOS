@@ -3,6 +3,45 @@ import { WikiLabel } from './WikiDisplay';
 
 /** Translate only the presentation. Filter codes, material classification and UIIF fields stay language-independent. */
 export class BackpackLabels {
+  static subStat(property: number): ResourceStr {
+    switch (property) {
+      case 2:
+      case 3: return $r('app.string.ui_stat_hp');
+      case 5:
+      case 6: return $r('app.string.ui_stat_atk');
+      case 8:
+      case 9: return $r('app.string.ui_stat_def');
+      case 11: return $r('app.string.ui_stat_movement_speed');
+      case 20: return $r('app.string.ui_stat_cr');
+      case 22: return $r('app.string.ui_stat_c_dmg');
+      case 23: return $r('app.string.ui_stat_ce');
+      case 24: return $r('app.string.bag_stat_damage_bonus');
+      case 25: return $r('app.string.bag_stat_resistance_bonus');
+      case 26: return $r('app.string.ui_stat_hb');
+      case 27: return $r('app.string.ui_stat_hdb');
+      case 28: return $r('app.string.ui_stat_em');
+      case 29: return $r('app.string.ui_stat_res_physical');
+      case 30: return $r('app.string.ui_stat_db_physical');
+      case 40: return $r('app.string.ui_stat_db_fire');
+      case 41: return $r('app.string.ui_stat_db_elec');
+      case 42: return $r('app.string.ui_stat_db_water');
+      case 43: return $r('app.string.ui_stat_db_grass');
+      case 44: return $r('app.string.ui_stat_db_wind');
+      case 45: return $r('app.string.ui_stat_db_rock');
+      case 46: return $r('app.string.ui_stat_db_ice');
+      case 50: return $r('app.string.ui_stat_res_fire');
+      case 51: return $r('app.string.ui_stat_res_elec');
+      case 52: return $r('app.string.ui_stat_res_water');
+      case 53: return $r('app.string.ui_stat_res_grass');
+      case 54: return $r('app.string.ui_stat_res_wind');
+      case 55: return $r('app.string.ui_stat_res_rock');
+      case 56: return $r('app.string.ui_stat_res_ice');
+      case 80: return $r('app.string.ui_stat_skill_cd_reduce');
+      case 81: return $r('app.string.ui_stat_shield_strength');
+      default: return `#${property}`;
+    }
+  }
+
   static category(id: number): Resource {
     switch (id) {
       case -1: return $r('app.string.ach_all_categories');
