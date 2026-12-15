@@ -14,6 +14,7 @@ import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { InventoryReview } from '../service/InventoryService';
+import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
 import { elementName } from '../model/CharacterData';
@@ -36,6 +37,8 @@ export struct CultivationPage {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('syncMaterialClock') routeVisible: boolean = true;
+  @StorageProp('appForeground') @Watch('syncMaterialClock') foreground: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') @Watch('accountChanged') isLoggedIn: boolean = false;
@@ -63,6 +66,7 @@ export struct CultivationPage {
   @State showPlanFilters: boolean = false;
   @State planTokens: CultivationFilterToken[] = [];
   private inventorySource: SimpleDataSource<InventoryMaterialView> = new SimpleDataSource<InventoryMaterialView>([]);
+  private readonly materialClock: AnnouncementClock = new AnnouncementClock((): void => this.syncMaterialClock());
   private attached: boolean = false;
   private review: number = 0;
   private editingProject: number = 0;
@@ -80,6 +84,7 @@ export struct CultivationPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.materialClock.cancel();
     this.review++;
     this.editingProject = 0;
     this.draftVm.cancel();
@@ -124,11 +129,27 @@ export struct CultivationPage {
   }
 
   private refreshSavedPlan(): void {
-    this.vm.loadPlan().then(() => { if (this.attached) { this.refreshMaterials(); } });
+    if (this.attached) { this.vm.loadPlan().then((): void => this.planReady()); }
   }
 
   private localeChanged(): void {
-    if (this.attached) { this.vm.refreshDisplay().then(() => { if (this.attached) { this.refreshMaterials(); } }); }
+    if (this.attached) { this.vm.refreshDisplay().then((): void => this.planReady()); }
+  }
+
+  private planReady(): void {
+    if (!this.attached) { return; }
+    this.syncMaterialClock();
+    this.refreshMaterials();
+  }
+
+  private syncMaterialClock(): void {
+    if (!this.attached || !this.foreground || !this.routeVisible || this.vm.planEntries.length === 0) {
+      this.materialClock.cancel();
+      return;
+    }
+    const now: number = Date.now();
+    if (this.vm.refreshMaterialRotation(now) && !this.editInventory) { this.refreshMaterials(); }
+    this.materialClock.schedule(this.vm.nextMaterialChange(now));
   }
 
   private openTargetSource(url: string): void {
@@ -186,7 +207,10 @@ export struct CultivationPage {
 
   private async createProject(): Promise<void> {
     const offset: number = GameCalendarRules.OFFSET_HOURS[this.projectOffsetIndex];
-    if (await this.vm.createProject(this.projectName, offset)) { this.showCreateProject = false; }
+    if (await this.vm.createProject(this.projectName, offset)) {
+      this.showCreateProject = false;
+      this.planReady();
+    }
     this.toast(this.vm.planMessage);
   }
 
@@ -431,7 +455,7 @@ export struct CultivationPage {
               .hoverEffect(HoverEffect.Highlight)
               .onClick(() => {
                 this.review++;
-                this.vm.selectProject(p.id).then(() => this.refreshMaterials());
+                this.vm.selectProject(p.id).then((): void => this.planReady());
               })
           }, (p: CultivateProject) => `proj_${p.id}_${p.name}`)
         }
@@ -566,7 +590,38 @@ export struct CultivationPage {
     })
   }
 
-  /** 单个培养条目卡（角色 + 等级目标 + 材料勾选清单） */
+  @Builder
+  planProgress(entry: CultivateEntry) {
+    Flex({ wrap: FlexWrap.Wrap }) {
+      if (this.vm.entryRotation(entry) >= 0) {
+        Text($r('app.string.ui_cultivation_available_today'))
+          .fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
+          .margin({ right: 10, bottom: 3 })
+      }
+      if (this.vm.entryProgress(entry).levels.length > 0) {
+        Text() {
+          Span(this.vm.entryProgress(entry).levels)
+          if (this.vm.entryProgress(entry).promoteOnly) {
+            Span(' · ')
+            Span($r('app.string.ui_cultivation_promote_only'))
+          }
+        }
+        .fontSize(12).fontColor($r('app.color.text_primary'))
+        .margin({ right: 10, bottom: 3 })
+      }
+      ForEach(this.vm.entryProgress(entry).talents, (talent: string) => {
+        Text(talent).fontSize(12).fontColor($r('app.color.text_primary'))
+          .margin({ right: 10, bottom: 3 })
+      }, (talent: string): string => talent)
+      if (!this.vm.entryProgress(entry).hasDetails) {
+        Text($r('app.string.ui_cultivation_levels_unavailable'))
+          .fontSize(11).fontColor($r('app.color.text_secondary'))
+      }
+    }
+    .width('100%')
+  }
+
+  /** 单个培养条目卡（角色或武器、进度、材料勾选清单） */
   @Builder
   planEntryCard(entry: CultivateEntry) {
     Column({ space: 8 }) {
@@ -605,9 +660,11 @@ export struct CultivationPage {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-          Text(`Lv.${entry.level || '—'} → Lv.${entry.targetLevel || '—'} · 已备齐 ${entry.finishedCount()}/${entry.items.length}`)
-            .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
+          if (entry.items.length > 0) {
+            Text($r('app.string.ui_cultivation_materials_ready', `${entry.finishedCount()}/${entry.items.length}`))
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -628,8 +685,7 @@ export struct CultivationPage {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      Text(entry.inputJson.length > 0 ? '完整目标已保存，可编辑或重新同步当前进度' : '旧计划：需重新确认完整输入')
-        .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+      this.planProgress(entry)
       Divider()
         .color($r('app.color.divider'))
       ForEach(entry.items, (item: CultivateEntryItem) => {
@@ -845,7 +901,7 @@ export struct CultivationPage {
       this.inventoryEditId = 0;
       this.inventoryCountText = '';
     }
-    this.refreshMaterials();
+    this.planReady();
     this.toast(message);
   }
 
@@ -900,7 +956,7 @@ export struct CultivationPage {
           Text(row.name).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           if (row.availableToday && !this.editInventory) {
-            Text('今日可刷').fontSize(11).fontColor($r('app.color.app_primary_text'))
+            Text($r('app.string.ui_cultivation_available_today')).fontSize(11).fontColor($r('app.color.app_primary_text'))
           }
         }
         .width('100%')
@@ -1210,7 +1266,7 @@ export struct CultivationPage {
         ForEach(this.filteredPlanEntries(), (entry: CultivateEntry) => {
           this.planEntryCard(entry)
         }, (entry: CultivateEntry) =>
-          `plan_${entry.projectId}_${entry.id}_${entry.presentationRevision}_${this.vm.materialLabelVersion}_${this.vm.entryName(entry)}`)
+          `plan_${entry.projectId}_${entry.id}_${entry.presentationRevision}_${this.vm.materialLabelVersion}_${this.vm.entryName(entry)}_t${this.vm.entryRotation(entry)}`)
       }
     }
     .width('100%')
@@ -1368,9 +1424,14 @@ export struct CultivationPage {
 @Entry
 @Component
 struct CultivationPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
   build() {
     Stack() {
-      CultivationPage()
+      CultivationPage({ routeVisible: this.routeVisible })
     }.width('100%').height('100%')
   }
 }

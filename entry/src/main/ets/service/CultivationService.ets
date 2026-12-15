@@ -285,7 +285,8 @@ export class CultivationService {
   }
 
   /** Refresh current progress for the project's avatar entries from the game record. */
-  static async prepareProjectProgress(uid: string, entries: CultivateEntry[]): Promise<CultivationProgressUpdate> {
+  static async prepareProjectProgress(uid: string, entries: CultivateEntry[],
+    isCurrent?: () => boolean): Promise<CultivationProgressUpdate> {
     if (!/^\d{9,10}$/.test(uid)) { throw new Error('请先登录并选择游戏 UID'); }
     const update: CultivationProgressUpdate = new CultivationProgressUpdate();
     const saved: CultivationDraft[] = [];
@@ -305,7 +306,7 @@ export class CultivationService {
         ids.add(draft.avatarId);
       } catch (e) { update.skipped++; }
     }
-    const details: Map<number, CharacterDetail> = await CultivationService.fetchProgressDetails(uid, Array.from(ids));
+    const details: Map<number, CharacterDetail> = await CultivationService.fetchProgressDetails(uid, Array.from(ids), isCurrent);
     const changed: CultivationDraft[] = [];
     for (const draft of saved) {
       const detail: CharacterDetail | undefined = details.get(draft.avatarId);
@@ -324,7 +325,9 @@ export class CultivationService {
     for (let i: number = 0; i < ids.length; i += 20) {
       if (isCurrent !== undefined && !isCurrent()) { throw new Error('账号已切换，请重新选择角色'); }
       const batch: number[] = ids.slice(i, i + 20);
-      for (const detail of await CharacterService.getInstance().fetchDetail(uid, batch)) {
+      const records: CharacterDetail[] = await CharacterService.getInstance().fetchDetail(uid, batch, undefined, isCurrent);
+      if (isCurrent !== undefined && !isCurrent()) { throw new Error('账号已切换，请重新选择角色'); }
+      for (const detail of records) {
         if (!batch.includes(detail.id) || duplicates.has(detail.id)) { continue; }
         if (details.has(detail.id)) { details.delete(detail.id); duplicates.add(detail.id); }
         else { details.set(detail.id, detail); }

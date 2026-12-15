@@ -1,4 +1,6 @@
-import { CultivationDraft } from '../model/CultivationDraft';
+import { CultivationDraft, CultivationSkillDraft } from '../model/CultivationDraft';
+import { AvatarSkillReference } from '../model/AvatarSkillReference';
+import { SkillLevelService } from '../service/SkillLevelService';
 import { CultivationProgressUpdate, CultivationService } from '../service/CultivationService';
 import { CultivationPreparedEntry, CultivationSaveReport } from '../data/repo/CultivationRepo';
 import { UserService } from '../service/UserService';
@@ -68,6 +70,51 @@ export class InventoryMaterialView {
   availableToday: boolean = false;
 }
 
+/** Read a saved goal once, without assuming that the three skills were stored in A/E/Q order. */
+export class CultivationEntryProgress {
+  levels: string = '';
+  talents: string[] = [];
+  promoteOnly: boolean = false;
+  hasDetails: boolean = false;
+
+  constructor(entry: CultivateEntry) {
+    if (entry.level > 0 || entry.targetLevel > 0) {
+      this.levels = CultivationEntryProgress.range(entry.level, entry.targetLevel, 'Lv.');
+    }
+    if (!entry.inputJson) { return; }
+    let draft: CultivationDraft;
+    try {
+      draft = CultivationDraft.decode(entry.inputJson);
+    } catch (_) { return; }
+    if (draft.itemId !== entry.avatarId || draft.current !== entry.level || draft.target !== entry.targetLevel ||
+      (draft.kind === 'avatar') !== (entry.avatarId >= 10000000)) { return; }
+    if (draft.kind === 'avatar') {
+      if (draft.avatarId !== entry.avatarId) { return; }
+      const references: AvatarSkillReference[] = SkillLevelService.referenceSkills(draft.avatarId);
+      if (references.length !== 3) { return; }
+      const changes: string[] = [];
+      for (const reference of references) {
+        const skill: CultivationSkillDraft | undefined = draft.skills.find((input: CultivationSkillDraft): boolean =>
+          input.groupId === reference.groupId);
+        if (skill === undefined) { return; }
+        if (skill.current !== skill.target) {
+          changes.push(`${reference.kind} ${CultivationEntryProgress.range(skill.current, skill.target, '')}`);
+        }
+      }
+      this.talents = changes;
+    }
+    this.promoteOnly = draft.current === draft.target && draft.targetPromote > draft.promote;
+    this.hasDetails = true;
+  }
+
+  private static range(current: number, target: number, prefix: string): string {
+    if (current === target) { return `${prefix}${current}`; }
+    // A sync may have passed the saved goal. Do not present it as a downgrade.
+    const arrow: string = target > 0 && current > target ? '≥' : '→';
+    return `${prefix}${current || '—'} ${arrow} ${prefix}${target || '—'}`;
+  }
+}
+
 @Observed
 export class CultivationViewModel {
   /** 候选（全部角色） */
@@ -95,6 +142,11 @@ export class CultivationViewModel {
   private entryRequest: number = 0;
   private projectListRequest: number = 0;
   private bannerEvents: GachaEventMeta[] = [];
+  private progressByEntry: Map<number, CultivationEntryProgress> = new Map<number, CultivationEntryProgress>();
+  private rotationWeekday: number = -1;
+  private todayMaterials: Set<number> = new Set<number>();
+  private todayEntries: Set<number> = new Set<number>();
+  private displayEntries: CultivateEntry[] = [];
   private avatarMetadata: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
   private weaponMetadata: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
   private materialNames: Map<number, string> = new Map<number, string>();
@@ -329,6 +381,11 @@ export class CultivationViewModel {
     if (this.currentProjectId !== id) {
       this.currentProjectId = id;
       this.planEntries = [];
+      this.displayEntries = [];
+      this.progressByEntry.clear();
+      this.todayEntries.clear();
+      this.todayMaterials.clear();
+      this.rotationWeekday = -1;
       this.inventoryRows = [];
       this.inventorySnapshot = undefined;
       this.inventoryRevision++;
@@ -349,16 +406,64 @@ export class CultivationViewModel {
   }
 
   /** 周日及活动全开时沿用周日规则，非轮换材料仍不标记。 */
-  private materialWeekday(): number {
+  private materialWeekday(now: number): number {
     const offset: number = this.currentProjectOffset();
-    const now: number = Date.now();
     const weekday: number = new Date(now + (offset - 4) * 3600000).getUTCDay();
     return weekday === 0 || GameCalendarRules.allMaterialsOpen(now, this.bannerEvents, offset) ? 0 : weekday;
   }
 
+  /** Banner dates change at server midnight, rotating domains at 04:00. */
+  nextMaterialChange(now: number): number {
+    const offset: number = this.currentProjectOffset();
+    const midnight: number = GameCalendarRules.startOfServerDay(GameCalendarRules.serverDay(now, offset) + 1, offset);
+    const reset: number = GameCalendarRules.startOfServerDay(GameCalendarRules.serverDay(now, offset - 4) + 1, offset - 4);
+    return Math.min(midnight, reset);
+  }
+
+  /** Display-only rollover keeps pending inventory edits and their optimistic concurrency snapshot valid. */
+  refreshMaterialRotation(now: number): boolean {
+    const weekday: number = this.materialWeekday(now);
+    if (weekday === this.rotationWeekday) { return false; }
+    this.applyMaterialRotation(weekday, this.inventoryRows.slice());
+    return true;
+  }
+
+  private applyMaterialRotation(weekday: number, rows: InventoryMaterialView[]): void {
+    const materials: Set<number> = new Set<number>();
+    for (const row of rows) {
+      row.availableToday = ResinStatisticsService.isItemOfToday(row.itemId, weekday);
+      if (row.availableToday) { materials.add(row.itemId); }
+    }
+    // Windows CultivateEntryView.IsToday includes checked items. Keep repository order within each group.
+    const today: CultivateEntry[] = [];
+    const other: CultivateEntry[] = [];
+    const ids: Set<number> = new Set<number>();
+    for (const entry of this.planEntries) {
+      if (entry.items.some((item: CultivateEntryItem): boolean => materials.has(item.itemId))) {
+        today.push(entry);
+        ids.add(entry.id);
+      } else {
+        other.push(entry);
+      }
+    }
+    this.rotationWeekday = weekday;
+    this.todayMaterials = materials;
+    this.todayEntries = ids;
+    this.inventoryRows = rows;
+    this.displayEntries = today.concat(other);
+  }
+
   isTodayItem(itemId: number): boolean {
-    if (ResinStatisticsService.dayPairOf(itemId) === 0) { return false; }
-    return ResinStatisticsService.isItemOfToday(itemId, this.materialWeekday());
+    return this.todayMaterials.has(itemId);
+  }
+
+  /** Mixed-family entries can stay at the top while a different item inside becomes available. */
+  entryRotation(entry: CultivateEntry): number {
+    return this.todayEntries.has(entry.id) ? this.rotationWeekday : -1;
+  }
+
+  entryProgress(entry: CultivateEntry): CultivationEntryProgress {
+    return this.progressByEntry.get(entry.id) ?? new CultivationEntryProgress(entry);
   }
 
   async reloadEntries(): Promise<void> {
@@ -410,28 +515,34 @@ export class CultivationViewModel {
           if (!item.finished) { row.required += item.count; }
         }
       }
-      const weekday: number = this.materialWeekday();
       const names: Map<number, string> = new Map<number, string>();
       for (const row of rows.values()) {
         row.known = counts.has(row.itemId);
         row.current = counts.get(row.itemId) ?? 0;
         row.shortfall = stats.materialShortfalls.get(row.itemId) ?? 0;
-        row.availableToday = ResinStatisticsService.isItemOfToday(row.itemId, weekday);
         names.set(row.itemId, row.name);
       }
       this.materialNames = names;
       const previous: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
+      const progress: Map<number, CultivationEntryProgress> = new Map<number, CultivationEntryProgress>();
       for (const old of this.planEntries) { previous.set(old.id, old); }
       for (const entry of entries) {
         const old: CultivateEntry | undefined = previous.get(entry.id);
-        entry.presentationRevision = old !== undefined && entry.sameContent(old) ? old.presentationRevision : request;
+        if (old !== undefined && entry.sameContent(old)) {
+          entry.presentationRevision = old.presentationRevision;
+          progress.set(entry.id, this.entryProgress(old));
+        } else {
+          entry.presentationRevision = request;
+          progress.set(entry.id, new CultivationEntryProgress(entry));
+        }
       }
+      this.progressByEntry = progress;
       this.planEntries = entries;
       const project: CultivateProject | undefined = this.projects.find((value: CultivateProject): boolean => value.id === projectId);
       this.inventorySnapshot = project === undefined ? undefined :
         new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts);
       this.inventoryRevision++;
-      this.inventoryRows = Array.from(rows.values());
+      this.applyMaterialRotation(this.materialWeekday(Date.now()), Array.from(rows.values()));
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
     } catch (e) {
@@ -475,7 +586,7 @@ export class CultivationViewModel {
   }
 
   filteredEntries(tokens: CultivationFilterToken[]): CultivateEntry[] {
-    if (tokens.length === 0) { return this.planEntries; }
+    if (tokens.length === 0) { return this.displayEntries; }
     const names: string[] = CultivationViewModel.filterValues(tokens, CultivationFilterKind.Name)
       .map((name: string): string => name.toLocaleLowerCase());
     const targets: string[] = CultivationViewModel.filterValues(tokens, CultivationFilterKind.Target);
@@ -484,7 +595,7 @@ export class CultivationViewModel {
     const elements: string[] = CultivationViewModel.filterValues(tokens, CultivationFilterKind.Element);
     const hasSharedGroup: boolean = names.length > 0 || targets.length > 0 || qualities.length > 0 || weaponTypes.length > 0;
 
-    return this.planEntries.filter((entry: CultivateEntry): boolean => {
+    return this.displayEntries.filter((entry: CultivateEntry): boolean => {
       const isAvatar: boolean = entry.avatarId >= 10000000;
       // Windows ignores the element group for a weapon, but an entry must match at least one applicable group.
       const checkElement: boolean = isAvatar && elements.length > 0;
@@ -573,26 +684,37 @@ export class CultivationViewModel {
     });
   }
 
-  private requireAccount(revision: number, accountId: number): void {
-    if (revision !== this.revision || accountId !== (UserService.getInstance().getCurrentUser()?.id ?? 0)) {
-      throw new Error('账号已切换，请重新同步');
-    }
+  /** One session owns every batch, including retries and the final write after local calculation. */
+  private syncOwner(): () => boolean {
+    const revision: number = this.revision;
+    const projectId: number = this.currentProjectId;
+    const uid: string = this.loadedUid;
+    const users: UserService = UserService.getInstance();
+    const accountId: number = users.getCurrentUser()?.id ?? 0;
+    const session: number = users.sessionRevision();
+    return (): boolean => revision === this.revision && projectId === this.currentProjectId &&
+      uid === (AppStorage.get<string>('currentUid') ?? '') && !users.isSessionTransitionPending() &&
+      session === users.sessionRevision() && accountId === (users.getCurrentUser()?.id ?? 0);
+  }
+
+  private requireAccount(isCurrent: () => boolean): void {
+    if (!isCurrent()) { throw new Error('账号已切换，请重新同步'); }
   }
 
   async syncInventory(): Promise<string> {
     const uid: string = this.loadedUid;
     const projectId: number = this.currentProjectId;
-    const revision: number = this.revision;
-    const accountId: number = UserService.getInstance().getCurrentUser()?.id ?? 0;
+    const isCurrent: () => boolean = this.syncOwner();
     return this.writePlan(projectId, async (): Promise<string> => {
       if (uid.length === 0) { throw new Error('请先登录并选择游戏 UID'); }
+      this.requireAccount(isCurrent);
       const expected: InventorySnapshot = this.reviewedInventory(projectId);
       const calculator: CalculateService = CalculateService.getInstance();
       const catalog: CalculateInventoryCatalog = await calculator.fetchInventoryCatalog();
       const deltas: CalAvatarDelta[] = await CultivationService.inventoryCalculatorInputs(catalog);
-      this.requireAccount(revision, accountId);
+      this.requireAccount(isCurrent);
       const result: CalBatchResult = await calculator.batchCompute(deltas, uid);
-      this.requireAccount(revision, accountId);
+      this.requireAccount(isCurrent);
       const count: number = await InventoryService.syncFromCalculator(projectId, result, expected);
       return `已同步计算器返回的 ${count} 种材料库存`;
     });
@@ -600,11 +722,11 @@ export class CultivationViewModel {
 
   async syncProjectProgress(): Promise<string> {
     const projectId: number = this.currentProjectId;
-    const revision: number = this.revision;
-    const accountId: number = UserService.getInstance().getCurrentUser()?.id ?? 0;
+    const isCurrent: () => boolean = this.syncOwner();
     return this.writePlan(projectId, async (): Promise<string> => {
-      const update: CultivationProgressUpdate = await CultivationService.prepareProjectProgress(this.loadedUid, this.planEntries);
-      this.requireAccount(revision, accountId);
+      const update: CultivationProgressUpdate = await CultivationService.prepareProjectProgress(
+        this.loadedUid, this.planEntries, isCurrent);
+      this.requireAccount(isCurrent);
       if (update.entries.length === 0) { return `没有可更新的角色进度，跳过 ${update.skipped} 项`; }
       const report: CultivationSaveReport = await CultivationService.save(projectId, update.entries, true);
       return `已同步 ${report.updated} 个角色目标的当前进度，跳过 ${update.skipped} 项`;

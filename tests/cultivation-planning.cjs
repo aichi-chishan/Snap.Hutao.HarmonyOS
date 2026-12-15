@@ -16,7 +16,7 @@ function harness() {
     CREATE TABLE cultivate_items(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER,item_id INTEGER,name TEXT,icon TEXT,count INTEGER,finished INTEGER);
     CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
     INSERT INTO cultivate_projects(id,name,created_at) VALUES(1,'One',1),(2,'Two',2);`);
-  const state = { uid:'100000001', user:1, begins:0, commits:0, rollbacks:0, inserts:0, failAfter:0, shortTable:'', shortDelete:false, open:0, closed:0, fetchList:async()=>[], fetchDetail:async()=>[], gate:undefined };
+  const state = { uid:'100000001', user:1, session:1, switching:false, begins:0, commits:0, rollbacks:0, inserts:0, failAfter:0, shortTable:'', shortDelete:false, open:0, closed:0, fetchList:async()=>[], fetchDetail:async()=>[], gate:undefined };
   const settings = new Map(), storage = new Map();
   class Pred {
     constructor(table){this.table=table;this.terms=[];this.values=[];this.order='';}
@@ -69,7 +69,8 @@ function harness() {
     RelationalStoreHelper:{getStore:()=>store,query:async pred=>query(pred)},
     Logger:{info(){},warn(){}},ApiClient:{},ApiResponse:class{},HoyolabClient:{},DsSigner:{},RiskVerifier:{},RiskControlError:class extends Error{},
     Constants:{RegionUtil:{regionOfUid:()=> 'cn_gf01'},AppConstants:{}},
-    UserService:{getInstance:()=>({getCurrentUser:()=>({id:state.user})})},
+    UserService:{getInstance:()=>({getCurrentUser:()=>({id:state.user}),sessionRevision:()=>state.session,
+      isSessionTransitionPending:()=>state.switching})},
     CharacterService:{getInstance:()=>({fetchList:(...args)=>state.fetchList(...args),fetchDetail:(...args)=>state.fetchDetail(...args)})},
     BackpackService:{cultivationMaterialMetadata:async()=>new Map()},
     PreferencesStore:{getNumber:(key,fallback)=>settings.get(key)??fallback,setNumber:(key,value)=>settings.set(key,value),
@@ -167,6 +168,110 @@ test('inventory computes a single rotation snapshot for all rows', async () => {
   h.close();
 });
 
+test('today-first cards and statistics use the same 04:00 reset without changing the saved order or pending edits', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const { CultivationFilterKind: Kind, CultivationFilterToken: Token } = h.load('model/CultivationFilterToken');
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES
+    (1,1,10000002,'checked',1), (2,1,11501,'weapon',2), (3,1,10000003,'mixed',3),
+    (4,1,10000046,'mora',4), (5,1,10000048,'tuesday',5);
+    INSERT INTO cultivate_items(entry_id,item_id,count,finished) VALUES
+    (1,104303,1,1), (2,114008,1,0), (3,104301,1,0), (3,104305,1,0), (4,202,20,0), (5,104306,1,0);`);
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  const original = h.snapshot(), reads = h.state.open, revision = model.inventoryRevision;
+  const order = (filter = []) => Array.from(model.filteredEntries(filter), entry => entry.id);
+  const avatars = [new Token(Kind.Target, '1')];
+  const mixed = model.planEntries.find(entry => entry.id === 3);
+  const firstNeeded = () => model.filteredMaterials('', false, true)[0].itemId;
+  const reset = Date.UTC(2024, 0, 1, 20); // Tuesday 04:00 in UTC+8.
+  model.refreshMaterialRotation(reset - 1);
+  assert.equal(model.nextMaterialChange(reset - 1), reset);
+  assert.deepEqual(order(), [3, 1, 5, 4, 2], 'checked items still count for Windows IsToday');
+  assert.deepEqual(order(avatars), [3, 1, 5, 4]);
+  assert.equal(model.entryRotation(mixed), 1);
+  assert.equal(model.isTodayItem(104301), true);
+  assert.equal(firstNeeded(), 104301);
+  assert.equal(model.refreshMaterialRotation(reset), true);
+  assert.equal(model.refreshMaterialRotation(reset + 1), false);
+  assert.equal(model.nextMaterialChange(reset), Date.UTC(2024, 0, 2, 16));
+  assert.deepEqual(order(), [5, 3, 2, 4, 1]);
+  assert.deepEqual(order(avatars), [5, 3, 4, 1]);
+  assert.equal(model.entryRotation(mixed), 2, 'the card key changes even when only its highlighted item changed');
+  assert.equal(model.isTodayItem(104301), false);
+  assert.equal(model.isTodayItem(104305), true);
+  assert.equal(firstNeeded(), 104305);
+  model.refreshMaterialRotation(Date.UTC(2024, 0, 6, 20)); // Sunday
+  assert.deepEqual(order(), [5, 3, 2, 1, 4]);
+  assert.equal(model.isTodayItem(202), false);
+  assert.deepEqual(Array.from(model.planEntries, entry => entry.id), [5, 4, 3, 2, 1]);
+  assert.equal(model.inventoryRevision, revision);
+  assert.equal(h.state.open, reads);
+  assert.equal(h.snapshot(), original);
+  assert.match(await model.setInventoryCount(1, 104305, 7), /已更新库存/);
+  h.close();
+});
+
+test('project time zone and seven banner dates change the active cards at midnight, including after resume', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  h.db.exec(`UPDATE cultivate_projects SET server_timezone_offset=-5 WHERE id=2;
+    INSERT INTO cultivate_entries(id,project_id,avatar_id,created_at) VALUES(1,1,10000002,1),(2,2,11501,2);
+    INSERT INTO cultivate_items(entry_id,item_id,count,finished) VALUES(1,104303,1,0),(2,114008,1,0);`);
+  const hour = 3600000;
+  const midnight = Date.UTC(2024, 0, 2, 5); // Tuesday 00:00 in UTC-5.
+  const end = midnight + 7 * 24 * hour;
+  h.wiki.getGachaEvents = async () => [{ type: 400, from: midnight + 8 * hour }];
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  await model.selectProject(2);
+  assert.deepEqual(Array.from(model.filteredEntries([]), entry => entry.id), [2]);
+  let now = midnight - 1;
+  model.refreshMaterialRotation(now);
+  assert.equal(model.isTodayItem(114008), false);
+  const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const methods = ['private syncMaterialClock', 'aboutToDisappear'].map(name => {
+    const start = source.indexOf('  ' + name + '(');
+    assert.ok(start >= 0);
+    return source.slice(start, source.indexOf('\n  }', start) + 4);
+  });
+  const compiled = ts.transpileModule('export class Page {\n' + methods.join('\n') + '\n}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
+  });
+  assert.equal(compiled.diagnostics.length, 0);
+  const exports = {};
+  vm.runInNewContext(compiled.outputText, { exports, Date: { now: () => now } });
+  let alarm = 0, refreshes = 0;
+  const page = Object.assign(new exports.Page(), {
+    vm: model, attached: true, routeVisible: true, foreground: true, editInventory: false, review: 0,
+    materialClock: { schedule(at) { alarm = at; }, cancel() { alarm = 0; } },
+    refreshMaterials() { refreshes++; }, draftVm: { cancel() {} },
+  });
+  page.syncMaterialClock();
+  assert.equal(alarm, midnight);
+  page.foreground = false; page.syncMaterialClock();
+  assert.equal(alarm, 0);
+  now = midnight; page.foreground = true; page.syncMaterialClock();
+  assert.equal(model.isTodayItem(114008), true);
+  assert.equal(model.entryRotation(model.planEntries[0]), 0);
+  assert.equal(alarm, midnight + 4 * hour);
+  assert.equal(refreshes, 1);
+  now = end - 1; page.syncMaterialClock();
+  assert.equal(alarm, end);
+  assert.equal(refreshes, 1);
+  page.routeVisible = false; page.syncMaterialClock();
+  assert.equal(alarm, 0);
+  now = end; page.routeVisible = true; page.syncMaterialClock();
+  assert.equal(model.isTodayItem(114008), false, 'Tuesday before 04:00 returns to the Monday rotation');
+  assert.equal(refreshes, 2);
+  now = end + 4 * hour; page.editInventory = true; page.syncMaterialClock();
+  assert.equal(model.isTodayItem(114008), true);
+  assert.equal(refreshes, 2, 'manual inventory editing does not reload the list');
+  page.aboutToDisappear();
+  assert.equal(alarm, 0);
+  h.close();
+});
+
 test('an empty project accepts 7.2 inventory before planning and keeps counts isolated across projects', async () => {
   const h = harness();
   const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
@@ -254,6 +359,89 @@ test('project-wide GameRecord sync matches exact skill IDs, retains targets and 
   assert.equal(synced.skills[0].target,6); assert.equal(h.Draft.decode(h.rows('cultivate_entries')[1].input_json).current,1);
   h.close();
 });
+
+test('progress sync stops after one batch on UID, account, session or page changes, including a switch back', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const { SkillLevelService } = h.load('service/SkillLevelService');
+  const roles = (await h.wiki.getAvatars()).filter(avatar =>
+    avatar.cultivationItems.length >= 6 && SkillLevelService.referenceSkills(avatar.id).length === 3).slice(0, 21);
+  assert.equal(roles.length, 21);
+  const insert = h.db.prepare(`INSERT INTO cultivate_entries(project_id,avatar_id,name,level,target_level,created_at,input_json)
+    VALUES (1,?,?,1,90,?,?)`);
+  for (const avatar of roles) {
+    const draft = await h.service.offlineAvatar(avatar.id);
+    insert.run(avatar.id, avatar.name, avatar.id, h.Draft.encode(draft));
+  }
+  const original = h.snapshot();
+  for (const cause of ['uid', 'user', 'switching', 'session', 'detach', 'unchanged']) {
+    h.state.uid = '100000001'; h.state.user = 1; h.state.switching = false;
+    const model = new CultivationViewModel();
+    await model.load(h.state.uid);
+    await model.loadPlan();
+    const gate = defer(), requests = [];
+    h.state.fetchDetail = async (uid, ids, challenge, isCurrent) => {
+      requests.push({ uid, count: ids.length, challenge, isCurrent });
+      return gate.promise;
+    };
+    const pending = model.syncProjectProgress();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].uid, h.state.uid);
+    assert.equal(requests[0].challenge, undefined);
+    assert.equal(requests[0].isCurrent(), true);
+    if (cause === 'uid') h.state.uid = '200000002';
+    if (cause === 'user') h.state.user++;
+    if (cause === 'switching') h.state.switching = true;
+    if (cause === 'session') h.state.session++;
+    if (cause === 'detach') model.invalidate();
+    assert.equal(requests[0].isCurrent(), cause === 'unchanged', cause);
+    gate.resolve([]);
+    const message = await pending;
+    assert.deepEqual(requests.map(request => request.count), cause === 'unchanged' ? [20, 1] : [20], cause);
+    if (cause === 'detach') assert.equal(message, '');
+    else if (cause === 'unchanged') assert.match(message, /跳过 21/);
+    else assert.match(message, /切换/);
+    assert.equal(model.planBusy, false);
+    assert.equal(h.snapshot(), original);
+    assert.equal(h.state.begins, 0);
+  }
+  h.close();
+});
+
+test('an expired session cannot commit a late project calculation or calculator inventory', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const { SkillLevelService } = h.load('service/SkillLevelService');
+  const role = await h.service.offlineAvatar(10000002);
+  await h.service.save(1, await h.service.calculate([role]), false);
+  const model = new CultivationViewModel();
+  await model.load(h.state.uid);
+  await model.loadPlan();
+  const original = h.snapshot(), writes = h.state.begins;
+  const skills = SkillLevelService.referenceSkills(role.itemId).map(skill => ({ skillId: skill.skillId, level: 4 }));
+  h.state.fetchDetail = async () => [{ id: role.itemId, level: 40, promoteLevel: 2,
+    skillDepotId: 0, activedConstellationNum: 0, constellations: [], skills }];
+  const calculate = h.service.calculate;
+  h.service.calculate = async drafts => {
+    const ready = await calculate(drafts);
+    assert.equal(ready.length, 1);
+    h.state.session++;
+    return ready;
+  };
+  assert.match(await model.syncProjectProgress(), /切换/);
+  assert.equal(h.snapshot(), original);
+  h.calculator.fetchInventoryCatalog = async () => ({ avatarIds: [role.itemId], weaponIds: [] });
+  const result = { hasUserInfo: true, overallConsume: [{ id: 104003, hasInventoryData: true, num: 20, lackNum: 3 }] };
+  h.calculator.batchCompute = async () => { h.state.session++; return result; };
+  assert.match(await model.syncInventory(), /切换/);
+  assert.equal(h.state.begins, writes);
+  assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM cultivate_inventory').get().n, 0);
+  h.calculator.batchCompute = async () => result;
+  assert.match(await model.syncInventory(), /已同步/);
+  assert.equal(h.db.prepare('SELECT count FROM cultivate_inventory WHERE item_id=104003').get().count, 17);
+  h.close();
+});
+
 test('unchanged plans reuse a card but a different finished row, quantity or input replaces its presentation',async()=>{
   const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
   h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,level,target_level,created_at) VALUES (7,1,10000003,'琴',40,90,42);
@@ -278,6 +466,51 @@ test('unchanged plans reuse a card but a different finished row, quantity or inp
   const project=vm.projects[0];h.db.exec("UPDATE cultivate_projects SET name='replacement',created_at=13 WHERE id=1");
   const stable=h.snapshot();await assert.rejects(h.repo.deleteProject(1,project),/变更/);
   assert.equal(h.snapshot(),stable);h.close();
+});
+
+test('saved card progress resolves A/E/Q by identity and distinguishes ascension, surpassed goals and missing input', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const role = await h.service.offlineAvatar(10000002), weapon = await h.service.offlineWeapon(11101);
+  Object.assign(role, { current: 80, target: 80, promote: 5, targetPromote: 6 });
+  Object.assign(weapon, { current: 20, target: 20, promote: 0, targetPromote: 1, avatarId: role.itemId });
+  role.skills[0].current = 6;
+  role.skills[1].current = 3; role.skills[1].target = 8;
+  role.skills[2].current = 7; role.skills[2].target = 9;
+  role.skills.reverse();
+  await h.service.save(1, await h.service.calculate([role, weapon]), false);
+  const model = new CultivationViewModel();
+  const progress = id => model.entryProgress(model.planEntries.find(entry => entry.avatarId === id));
+  await model.loadPlan();
+  const original = progress(role.itemId);
+  assert.equal(original.levels, 'Lv.80');
+  assert.equal(original.promoteOnly, true);
+  assert.equal(original.hasDetails, true);
+  assert.deepEqual(plain(original.talents), ['A 6 → 10', 'E 3 → 8', 'Q 7 → 9']);
+  assert.equal(progress(weapon.itemId).promoteOnly, true);
+  assert.deepEqual(plain(progress(weapon.itemId).talents), []);
+  await model.reloadEntries();
+  assert.equal(progress(role.itemId), original, 'unchanged cards reuse their decoded goals');
+  role.current = 90; role.promote = 6;
+  role.skills[0].current = 9; role.skills[1].current = 10;
+  await h.service.save(1, await h.service.calculate([role]), true);
+  await model.reloadEntries();
+  assert.equal(progress(role.itemId).levels, 'Lv.90 ≥ Lv.80');
+  assert.equal(progress(role.itemId).promoteOnly, false);
+  assert.deepEqual(plain(progress(role.itemId).talents), ['A 6 → 10', 'E 10 ≥ 8']);
+  const invalidMapping = h.Draft.copy(role);
+  invalidMapping.skills[0].groupId = 999;
+  for (const input of ['', '{"version":99}', 'bad JSON', h.Draft.encode(weapon), h.Draft.encode(invalidMapping)]) {
+    h.db.prepare('UPDATE cultivate_entries SET input_json=? WHERE avatar_id=?').run(input, role.itemId);
+    const before = h.snapshot();
+    await model.reloadEntries();
+    assert.equal(progress(role.itemId).hasDetails, false);
+    assert.equal(progress(role.itemId).promoteOnly, false);
+    assert.deepEqual(plain(progress(role.itemId).talents), []);
+    assert.equal(progress(weapon.itemId).hasDetails, true);
+    assert.equal(h.snapshot(), before, 'unreadable input cannot mutate the stored goal or materials');
+  }
+  h.close();
 });
 
 test('stale project outcomes and callbacks cannot change an editor or a remounted page',async()=>{
