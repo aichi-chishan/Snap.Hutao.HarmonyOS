@@ -19,18 +19,30 @@ export class CharacterNameCardConstellation {
   specialDescription: string = '';
 }
 
+/** The name card, expanded list and sheet share one projection of an immutable page snapshot. */
+class CharacterConstellationProjection {
+  detail: CharacterDetail | undefined = undefined;
+  metadata: MetaSkill[] | undefined = undefined;
+  key: string = '';
+  rows: CharacterNameCardConstellation[] = [];
+}
+
 /** Only the account-independent reference loads asynchronously. Resolve each row from the current snapshot. */
 @Observed
 export class CharacterConstellationViewModel {
   private catalog: Record<string, CharacterConstellationReference[]> | undefined = undefined;
+  private projection: CharacterConstellationProjection = new CharacterConstellationProjection();
   private revision: number = 0;
   loading: boolean = false;
   failed: boolean = false;
 
   ready(): boolean { return this.catalog !== undefined; }
 
+  releaseRows(): void { this.projection = new CharacterConstellationProjection(); }
+
   invalidate(): void {
     this.revision++;
+    this.releaseRows();
     this.loading = false;
     this.failed = false;
   }
@@ -50,8 +62,22 @@ export class CharacterConstellationViewModel {
     }
   }
 
-  rows(detail: CharacterDetail, metadata: MetaSkill[], detailRevision: number,
-    localeRevision: number): CharacterNameCardConstellation[] {
+  rows(detail: CharacterDetail, metadata: MetaSkill[] | undefined, detailRevision: number,
+    localeRevision: number, source: string = ''): CharacterNameCardConstellation[] {
+    const cache: CharacterConstellationProjection = this.projection;
+    const locale: string = AppLocaleService.current();
+    const key: string = `${source}:${detailRevision}:${localeRevision}:${locale}:${this.ready()}`;
+    if (cache.key === key && cache.detail === detail && cache.metadata === metadata) { return cache.rows; }
+    const rows: CharacterNameCardConstellation[] = this.buildRows(detail, metadata ?? [], detailRevision, localeRevision, locale);
+    cache.detail = detail;
+    cache.metadata = metadata;
+    cache.key = key;
+    cache.rows = rows;
+    return rows;
+  }
+
+  private buildRows(detail: CharacterDetail, metadata: MetaSkill[], detailRevision: number, localeRevision: number,
+    locale: string): CharacterNameCardConstellation[] {
     const states: ResolvedAvatarConstellation[] = SkillLevelService.constellationStates(detail);
     const result: CharacterNameCardConstellation[] = [];
     if (states.length === 0) {
@@ -68,7 +94,6 @@ export class CharacterConstellationViewModel {
       return result.sort((a: CharacterNameCardConstellation, b: CharacterNameCardConstellation): number => a.pos - b.pos);
     }
     const references: CharacterConstellationReference[] = this.catalog?.[String(detail.id)] ?? [];
-    const locale: string = AppLocaleService.current();
     for (const state of states) {
       const matches: Constellation[] = detail.constellations.filter((cell: Constellation): boolean => cell.id === state.id);
       const cell: Constellation | undefined = matches.length === 1 ? matches[0] : undefined;

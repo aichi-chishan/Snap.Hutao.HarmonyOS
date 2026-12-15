@@ -17,6 +17,10 @@ const wiki = {
 };
 const mocks = {
   ApiClient: {}, ApiResponse: class {}, HoyolabClient: {}, DsSigner: {},
+  AppLocaleService: { current: () => 'zh-Hans' },
+  CharacterConstellationService: {
+    load: async () => JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/character/constellations.json'), 'utf8')).avatars,
+  },
   RiskVerifier: {}, RiskControlError: class extends Error {},
   UserService: { getInstance: () => ({ getCurrentUser: () => fixtureUser, sessionRevision: () => 1 }) },
   Constants: { RegionUtil: { regionOfUid: () => 'cn_gf01' }, AppConstants: {} },
@@ -67,6 +71,41 @@ function character(id, count, levels) {
     weapon: { id: 11501, level: 80, rarity: 5, affix_level: 1, promote_level: 6 },
   });
 }
+
+test('constellation projection is shared only within one account, archive, detail and locale snapshot', async () => {
+  const { CharacterConstellationViewModel } = load('viewmodel/CharacterConstellationViewModel');
+  const view = new CharacterConstellationViewModel();
+  const detail = character(10000022, 2, [8, 8, 8]);
+  const metadata = [{ i: 'UI_Talent_S_Venti_01', n: '弦发的苍风', d: 'base' }];
+  const rows = (owner = '100000001:0:', snapshot = detail, revision = 1, locale = 1, meta = metadata) =>
+    view.rows(snapshot, meta, revision, locale, owner);
+  const before = rows();
+  assert.equal(rows(), before);
+  await view.load();
+  const loaded = rows();
+  assert.notEqual(loaded, before);
+  assert.equal(rows(), loaded);
+  assert.match(loaded[0].specialDescription, /飓风箭/);
+  assert.notEqual(rows('100000002:0:'), loaded);
+  const archived = rows('100000002:7:100000001');
+  assert.equal(rows('100000002:7:100000001'), archived);
+  assert.notEqual(rows('100000002:8:100000001'), archived);
+  const live = rows();
+  assert.notEqual(rows(undefined, character(10000022, 2, [8, 8, 8])), live);
+  const refreshed = rows();
+  assert.notEqual(rows(undefined, detail, 2), refreshed);
+  const current = rows();
+  const translated = rows(undefined, detail, 1, 2);
+  assert.notEqual(translated, current);
+  assert.equal(translated[0].localeRevision, 2);
+  assert.notEqual(rows(undefined, detail, 1, 2, metadata.slice()), translated);
+  const cached = rows();
+  view.releaseRows();
+  assert.notEqual(rows(), cached);
+  const detached = rows();
+  view.invalidate();
+  assert.notEqual(rows(), detached);
+});
 
 test('pinned catalog preserves all 122 source identities, group IDs and constellation rules', () => {
   assert.equal(fixtures.commit, 'fb3e2692579495c6b181403da01fde1e5b8f9193');

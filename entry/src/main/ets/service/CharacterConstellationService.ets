@@ -6,19 +6,17 @@ import { CharacterConstellationCatalog, CharacterConstellationReference } from '
 export class CharacterConstellationService {
   private static pending: Promise<Record<string, CharacterConstellationReference[]>> | undefined = undefined;
 
-  static load(): Promise<Record<string, CharacterConstellationReference[]>> {
-    if (CharacterConstellationService.pending === undefined) {
-      CharacterConstellationService.pending = CharacterConstellationService.read()
-        .catch((error: Error): Record<string, CharacterConstellationReference[]> => {
-          CharacterConstellationService.pending = undefined;
-          throw error;
-        });
+  static async load(): Promise<Record<string, CharacterConstellationReference[]>> {
+    if (CharacterConstellationService.pending !== undefined) { return CharacterConstellationService.pending; }
+    try {
+      const read: Promise<Uint8Array> = AppContextProvider.getResourceManager().getRawFileContent('character/constellations.json');
+      CharacterConstellationService.pending = read.then((bytes: Uint8Array): Record<string, CharacterConstellationReference[]> =>
+        CharacterConstellationCatalog.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)));
+      return await CharacterConstellationService.pending;
+    } catch (error) {
+      // Evict failed reads and invalid catalogs so the sheet's retry issues a fresh request.
+      CharacterConstellationService.pending = undefined;
+      throw error as Error;
     }
-    return CharacterConstellationService.pending;
-  }
-
-  private static async read(): Promise<Record<string, CharacterConstellationReference[]>> {
-    const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('character/constellations.json');
-    return CharacterConstellationCatalog.parse(util.TextDecoder.create('utf-8').decodeToString(bytes));
   }
 }

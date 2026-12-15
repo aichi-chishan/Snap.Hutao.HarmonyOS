@@ -11,6 +11,21 @@ export function constellationStatusLabel(entry: CharacterNameCardConstellation |
 @Component
 export struct CharacterConstellationDetails {
   @Prop entry: CharacterNameCardConstellation = new CharacterNameCardConstellation();
+  @State private stackStatus: boolean = true;
+
+  private resizeHeader(widthVp: number): void {
+    if (!Number.isFinite(widthVp) || widthVp <= 0) { return; }
+    const stack: boolean = widthVp < 480;
+    if (stack !== this.stackStatus) { this.stackStatus = stack; }
+  }
+
+  @Builder
+  private statusLabel() {
+    Text(constellationStatusLabel(this.entry)).fontSize(13)
+      .fontColor(this.entry.active ? $r('app.color.app_primary_text') : $r('app.color.text_secondary'))
+      .textAlign(this.stackStatus ? TextAlign.Start : TextAlign.End)
+      .constraintSize({ maxWidth: this.stackStatus ? '100%' : '38%' })
+  }
 
   build() {
     Column({ space: 10 }) {
@@ -26,11 +41,11 @@ export struct CharacterConstellationDetails {
             Text(this.entry.name).fontSize(16).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).width('100%')
           }
-        }.layoutWeight(1)
-        Text(constellationStatusLabel(this.entry)).fontSize(13)
-          .fontColor(this.entry.active ? $r('app.color.app_primary_text') : $r('app.color.text_secondary'))
-          .textAlign(TextAlign.End).constraintSize({ maxWidth: '38%' })
+          if (this.stackStatus) { this.statusLabel() }
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        if (!this.stackStatus) { this.statusLabel() }
       }.width('100%').accessibilityGroup(true)
+        .onAreaChange((_previous: Area, area: Area): void => this.resizeHeader(Number(area.width)))
       Text(this.entry.description || $r('app.string.character_constellation_missing'))
         .fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
       if (this.entry.specialDescription.length > 0) {

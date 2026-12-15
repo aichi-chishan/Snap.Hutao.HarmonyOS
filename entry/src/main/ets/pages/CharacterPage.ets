@@ -92,6 +92,7 @@ export struct CharacterPage {
 
   accountChanged(): void {
     this.closeSkillSheet();
+    this.constellationVm.releaseRows();
     this.detailRevision++;
     this.showArchives = false;
     this.showScoreSheet = false;
@@ -209,6 +210,7 @@ export struct CharacterPage {
   private openArchive(view: CharacterArchiveView): void {
     if (!this.attached || !this.showArchives) { return; }
     this.closeSkillSheet();
+    this.constellationVm.releaseRows();
     this.showArchives = false;
     this.showScoreSheet = false;
     this.showPlanSheet = false;
@@ -256,8 +258,9 @@ export struct CharacterPage {
   private constellationRows(): CharacterNameCardConstellation[] {
     const detail: CharacterDetail | undefined = this.currentDetail;
     if (detail === undefined) { return []; }
-    return this.constellationVm.rows(detail, this.displayAvatar(detail.id)?.talents ?? [],
-      this.detailRevision, this.localeVersion);
+    const source: string = `${this.currentUid}:${this.vm.archiveId}:${this.vm.archiveUid}`;
+    return this.constellationVm.rows(detail, this.displayAvatar(detail.id)?.talents,
+      this.detailRevision, this.localeVersion, source);
   }
 
   private currentConstellation(): CharacterNameCardConstellation {
@@ -869,7 +872,7 @@ export struct CharacterPage {
         ForEach(this.constellationRows(), (entry: CharacterNameCardConstellation) => {
           CharacterConstellationDetails({ entry: entry }).padding(12)
         }, (entry: CharacterNameCardConstellation): string =>
-          `${entry.detailRevision}:${entry.avatarId}:${entry.id}:${entry.pos}:${this.appliedLocaleVersion}:${this.constellationVm.ready()}`)
+          `${entry.detailRevision}:${entry.avatarId}:${entry.id}:${entry.pos}:${entry.localeRevision}:${this.appliedLocaleVersion}:${this.constellationVm.ready()}`)
       }
     }.width('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
   }

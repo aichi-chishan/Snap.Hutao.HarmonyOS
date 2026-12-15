@@ -80,7 +80,11 @@ function harness() {
     CharacterConstellationViewModel: {
       CharacterConstellationViewModel: class {
         invalidate() { this.detached = true; }
-        rows() { return state.constellations || []; }
+        releaseRows() { state.constellations = undefined; }
+        rows(_detail, _metadata, _revision, _locale, owner) {
+          state.constellationOwner = owner;
+          return state.constellations || [];
+        }
       },
       CharacterNameCardConstellation: class {},
     },
@@ -438,6 +442,7 @@ test('constellations share the talent sheet and follow only the currently displa
   assert.equal(page.currentConstellation(), entry);
   state.constellations = [{ ...entry, id: 212, pos: 2 }, { ...entry, name: 'Localized', specialDescription: 'Effect' }];
   assert.equal(page.currentConstellation(), state.constellations[1], 'late metadata updates the selected ID only');
+  const previousOwner = state.constellationOwner;
   page.openSkillSheet(entry);
   assert.equal(page.selectedSkill, undefined, 'a second sheet cannot replace an active constellation');
   assert.equal(page.onBackPress(), true);
@@ -454,6 +459,9 @@ test('constellations share the talent sheet and follow only the currently displa
   assert.equal(page.selectedConstellation, replacement);
   page.currentUid = '500000003';
   page.accountChanged();
+  assert.equal(state.constellations, undefined);
+  page.constellationRows();
+  assert.notEqual(state.constellationOwner, previousOwner);
   page.openConstellationSheet(replacement);
   assert.equal(page.selectedConstellation, undefined, 'same avatar on a different account');
   const current = { ...replacement, detailRevision: page.detailRevision };
@@ -473,4 +481,23 @@ test('constellations share the talent sheet and follow only the currently displa
   page.aboutToDisappear();
   assert.equal(page.constellationVm.detached, true);
   await flush();
+});
+
+test('the measured constellation heading stacks long status text on narrow cards and sheets', () => {
+  const ui = fs.readFileSync('entry/src/main/ets/components/CharacterConstellationDetails.ets', 'utf8');
+  const logic = ui.slice(ui.indexOf('  private resizeHeader('), ui.indexOf('  @Builder'));
+  const result = ts.transpileModule('class Header {\n' + logic + '\n} result = Header;', {
+    reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  });
+  assert.equal(result.diagnostics.length, 0);
+  const env = { result: undefined };
+  vm.runInNewContext(result.outputText, env);
+  const header = new env.result();
+  for (const [width, stack] of [[320, true], [479.5, true], [480, false], [560, false],
+    [0, false], [NaN, false], [375, true], [Infinity, true]]) {
+    header.resizeHeader(width);
+    assert.equal(header.stackStatus, stack, String(width));
+  }
+  assert.match(ui, /this\.resizeHeader\(Number\(area\.width\)\)/);
+  assert.match(ui, /if \(this\.stackStatus\) \{ this\.statusLabel\(\) \}[\s\S]+if \(!this\.stackStatus\)/);
 });
