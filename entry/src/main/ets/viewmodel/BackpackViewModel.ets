@@ -3,6 +3,7 @@ import { BackpackArchive, BackpackChange, BackpackFilter, BackpackFilterChoice, 
 import { BackpackCatalog, BackpackOrderIndex } from '../model/BackpackCatalog';
 import { InventoryReview } from '../service/InventoryService';
 import { UiifImportJob } from '../service/UiifImportJob';
+import { UiifExportJob } from '../service/UiifExportJob';
 import { BackpackService } from '../service/BackpackService';
 import { CultivateProject } from '../data/repo/CultivationRepo';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoreSettings, BackpackScoring } from '../model/BackpackScore';
@@ -32,6 +33,7 @@ export class BackpackViewModel {
   private readonly searchIndex: Map<BackpackItem, string> = new Map<BackpackItem, string>();
   private active: boolean = true;
   private importJob: UiifImportJob | undefined = undefined;
+  private exportJob: UiifExportJob | undefined = undefined;
 
   activate(): void {
     this.active = true;
@@ -41,7 +43,7 @@ export class BackpackViewModel {
   }
   invalidate(): void {
     this.active = false;
-    this.cancelImport();
+    this.cancelFileJobs();
     this.generation++;
     this.loading = false;
     this.searchIndex.clear();
@@ -49,14 +51,16 @@ export class BackpackViewModel {
     this.categoryCounts = [];
   }
 
-  cancelImport(): void {
+  private cancelFileJobs(): void {
     this.importJob?.cancel();
     this.importJob = undefined;
+    this.exportJob?.cancel();
+    this.exportJob = undefined;
   }
 
   async load(preferredId: number = 0): Promise<void> {
     if (!this.active) { return; }
-    this.cancelImport();
+    this.cancelFileJobs();
     const generation: number = ++this.generation;
     this.loading = true;
     this.message = '';
@@ -257,7 +261,7 @@ export class BackpackViewModel {
     owner.name = archive.name;
     owner.createdAt = archive.createdAt;
     owner.updatedAt = archive.updatedAt;
-    this.cancelImport();
+    this.cancelFileJobs();
     const job: UiifImportJob = BackpackService.createImportJob();
     this.importJob = job;
     const owns = (): boolean => this.active && this.generation === generation && this.currentId === owner.id &&
@@ -309,7 +313,25 @@ export class BackpackViewModel {
       (): boolean => this.active && this.generation === generation && id === this.currentId);
     await this.publishChange(generation, change);
   }
-  exportArchive(id: number): Promise<string> { return BackpackService.exportArchive(id); }
+  async exportArchive(id: number): Promise<string> {
+    const archive: BackpackArchive | undefined = this.currentArchive();
+    if (!this.active || this.loading || archive === undefined || archive.id !== id) {
+      throw new Error('背包档案已改变，请重新选择');
+    }
+    this.cancelFileJobs();
+    const generation: number = this.generation;
+    const job: UiifExportJob = BackpackService.createExportJob();
+    this.exportJob = job;
+    try {
+      const text: string = await BackpackService.exportArchive(id, job, archive);
+      if (!this.active || generation !== this.generation || this.currentId !== id || this.exportJob !== job) {
+        throw new Error('已取消背包导出');
+      }
+      return text;
+    } finally {
+      if (this.exportJob === job) { this.exportJob = undefined; }
+    }
+  }
   async syncMaterials(archive: BackpackArchive, project: CultivateProject, replace: boolean,
     confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<number | undefined> {
     if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }

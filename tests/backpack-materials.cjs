@@ -25,7 +25,8 @@ function harness() {
     'data/local/BundledText': { BundledText: { read } },
     'data/repo/BackpackRepo': { BackpackRepo: { getItems: async () => state.items } },
     'data/repo/CultivationRepo': {}, 'data/repo/InventoryRepo': {},
-    'service/InventoryService': {}, 'service/UiifImportJob': {}, 'service/BaseValueService': { Curve3: class {} },
+    'service/InventoryService': {}, 'service/UiifImportJob': {}, 'service/UiifExportJob': {},
+    'service/BaseValueService': { Curve3: class {} },
     'service/AppLocaleService': { AppLocaleService: { current: () => state.locale } },
     'service/GameDataService': { GameDataService: {
       readMetadataFile: async name => (await read('metadata/' + name)).toString('utf8'),

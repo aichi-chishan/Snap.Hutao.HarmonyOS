@@ -17,7 +17,7 @@ export class BackpackArchive {
   documentJson: string = '{"info":{"uiif_version":"v1.0"},"list":[]}';
 }
 
-/** Only persistence fields are retained while an approved file is staged for writing. */
+/** Only persistence fields are needed for file exchange in either direction. */
 export class BackpackStoredItem {
   /** Local identity, never a rounded number or the shared itemId of duplicate equipment. */
   instanceId: string = '';
@@ -121,7 +121,14 @@ export class UiifReview {
 
 export class BackpackArchiveSnapshot {
   archive: BackpackArchive = new BackpackArchive();
-  items: BackpackItem[] = [];
+  items: BackpackStoredItem[] = [];
+}
+
+/** The worker reports the optional UID found in the file for comparison with the local archive. */
+export class UiifExport {
+  uid: string = '';
+  text: string = '';
+  total: number = 0;
 }
 
 export class BackpackFilter {

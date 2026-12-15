@@ -1,8 +1,18 @@
 import { BackpackCategory, BackpackImport, BackpackItem, BackpackManualInput, BackpackStoredItem,
-  UiifFile, UiifReview } from './BackpackData';
+  UiifExport, UiifFile, UiifReview } from './BackpackData';
 
 import { InterchangeJson as BackpackJson, InterchangeSource } from './InterchangeJson';
 export { InterchangeJson as BackpackJson } from './InterchangeJson';
+
+/** Shared by import staging and export. Only identities and counts survive each decoded row. */
+class UiifRowChecks {
+  readonly guids: Set<string> = new Set<string>();
+  readonly stackables: Set<string> = new Set<string>();
+  readonly counts: BackpackImport = new BackpackImport();
+  bytes: number;
+
+  constructor(header: string) { this.bytes = BackpackJson.byteLength(header); }
+}
 
 export class UIIFCodec {
   static readonly MAX_FILE_BYTES: number = 16 * 1024 * 1024;
@@ -248,16 +258,25 @@ export class UIIFCodec {
     return summary;
   }
 
+  private static checkedRow(raw: string, index: number, checks: UiifRowChecks, checkpoint?: () => void): BackpackItem {
+    if (typeof raw !== 'string' || raw.length === 0 || raw.length > UIIFCodec.MAX_FILE_BYTES) {
+      throw new Error('UIIF 物品数据无效');
+    }
+    checks.bytes += UIIFCodec.byteLength(raw) + (index > 0 ? 1 : 0);
+    if (checks.bytes > UIIFCodec.MAX_FILE_BYTES) { throw new Error('背包内容超过 16 MiB'); }
+    // A stored row is one standalone JSON object at depth two under root.list.
+    // Ordinary rows share the batch checkpoint. Large extensions also yield cancellation checks inside arrays.
+    BackpackJson.validate(raw, 2, raw.length >= 131072 ? checkpoint : undefined, true);
+    return UIIFCodec.readRow(raw, index, checks.guids, checks.stackables, checks.counts);
+  }
+
   /** Recheck exact per-row syntax and identities in slices before opening the replacement transaction. */
   static async storageRows(file: UiifFile, uid: string, check: () => void,
     categoryOf: (id: number) => BackpackCategory): Promise<BackpackStoredItem[]> {
     check();
     const review: UiifReview = UIIFCodec.review(file, uid);
-    const counts: BackpackImport = new BackpackImport();
+    const checks: UiifRowChecks = new UiifRowChecks(file.documentJson);
     const items: BackpackStoredItem[] = [];
-    const guids: Set<string> = new Set<string>();
-    const stackables: Set<string> = new Set<string>();
-    let bytes: number = UIIFCodec.byteLength(file.documentJson);
     let slice: number = 0;
     for (let i: number = 0; i < review.total; i++) {
       if (i > 0 && (i % 256 === 0 || slice >= 131072)) {
@@ -266,14 +285,8 @@ export class UIIFCodec {
         slice = 0;
       }
       const raw: string = file.rows[i];
-      if (typeof raw !== 'string' || raw.length === 0 || raw.length > UIIFCodec.MAX_FILE_BYTES) {
-        throw new Error('UIIF 物品数据无效');
-      }
-      bytes += UIIFCodec.byteLength(raw) + (i > 0 ? 1 : 0);
-      if (bytes > UIIFCodec.MAX_FILE_BYTES) { throw new Error('背包内容超过 16 MiB'); }
+      const item: BackpackItem = UIIFCodec.checkedRow(raw, i, checks);
       slice += raw.length;
-      BackpackJson.validate(raw, 2, undefined, true);
-      const item: BackpackItem = UIIFCodec.readRow(raw, i, guids, stackables, counts);
       const row: BackpackStoredItem = new BackpackStoredItem();
       row.itemId = item.itemId;
       row.instanceId = item.instanceId;
@@ -283,6 +296,7 @@ export class UIIFCodec {
       row.rawJson = raw;
       items.push(row);
     }
+    const counts: BackpackImport = checks.counts;
     if (counts.weaponCount !== review.weaponCount || counts.reliquaryCount !== review.reliquaryCount ||
       counts.materialCount !== review.materialCount || counts.furnitureCount !== review.furnitureCount) {
       throw new Error('UIIF 内容与预览不一致');
@@ -297,9 +311,9 @@ export class UIIFCodec {
     return text;
   }
 
-  private static compose(documentJson: string, items: BackpackItem[]): string {
+  private static compose(documentJson: string, items: BackpackStoredItem[]): string {
     const fields: Map<string, string> = BackpackJson.fields(documentJson);
-    fields.set('list', `[${items.map((item: BackpackItem): string => item.rawJson).join(',')}]`);
+    fields.set('list', `[${items.map((item: BackpackStoredItem): string => item.rawJson).join(',')}]`);
     return BackpackJson.object(fields);
   }
 
@@ -309,6 +323,38 @@ export class UIIFCodec {
     if (kind === 'reliquary') { return category === BackpackCategory.Reliquary; }
     if (kind === 'furniture') { return category === BackpackCategory.Furniture; }
     return kind === 'material' && ((category >= 2 && category <= 7) || category === BackpackCategory.Unknown);
+  }
+
+  private static verifyIdentity(item: BackpackStoredItem, raw: BackpackItem, identities: Set<string>): void {
+    if (typeof item.instanceId !== 'string' || item.instanceId.length === 0 || item.instanceId.length > 160 ||
+      identities.has(item.instanceId) || item.itemId !== raw.itemId || item.kind !== raw.kind ||
+      !UIIFCodec.validCategory(item.kind, item.category) || (raw.guid.length > 0 && item.instanceId !== `guid:${raw.guid}`)) {
+      throw new Error('物品身份、类型或分类与原始数据不一致');
+    }
+    identities.add(item.instanceId);
+  }
+
+  /** Validate one row at a time, retaining the original slices and no second collection of display items. */
+  static encodeStored(documentJson: string, items: BackpackStoredItem[], check: () => void): UiifExport {
+    check();
+    if (items.length > UIIFCodec.MAX_ITEMS) { throw new Error('背包条目超过 50000 项'); }
+    const header: BackpackImport = UIIFCodec.scan(documentJson, undefined, check);
+    if (header.items.length !== 0) { throw new Error('档案头不能包含重复的物品列表'); }
+    const checks: UiifRowChecks = new UiifRowChecks(header.documentJson);
+    const identities: Set<string> = new Set<string>();
+    for (let i: number = 0; i < items.length; i++) {
+      if (i % 256 === 0) { check(); }
+      const row: BackpackStoredItem = items[i];
+      const raw: BackpackItem = UIIFCodec.checkedRow(row.rawJson, i, checks, check);
+      UIIFCodec.verifyIdentity(row, raw, identities);
+    }
+    check();
+    const result: UiifExport = new UiifExport();
+    result.uid = header.uid;
+    result.total = items.length;
+    result.text = UIIFCodec.compose(header.documentJson, items);
+    check();
+    return result;
   }
 
   static validateSnapshot(uid: string, documentJson: string, items: BackpackItem[]): string {
@@ -321,14 +367,7 @@ export class UIIFCodec {
     if (parsed.items.length !== items.length) { throw new Error('物品数与原始列表不一致'); }
     const identities: Set<string> = new Set<string>();
     for (let i: number = 0; i < items.length; i++) {
-      const item: BackpackItem = items[i];
-      const raw: BackpackItem = parsed.items[i];
-      if (item.instanceId.length === 0 || item.instanceId.length > 160 || identities.has(item.instanceId) ||
-        item.itemId !== raw.itemId || item.kind !== raw.kind || !UIIFCodec.validCategory(item.kind, item.category) ||
-        (raw.guid.length > 0 && item.instanceId !== `guid:${raw.guid}`)) {
-        throw new Error('物品身份、类型或分类与原始数据不一致');
-      }
-      identities.add(item.instanceId);
+      UIIFCodec.verifyIdentity(items[i], parsed.items[i], identities);
     }
     return text;
   }

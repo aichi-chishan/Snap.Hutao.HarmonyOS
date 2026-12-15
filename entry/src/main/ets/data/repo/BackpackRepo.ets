@@ -146,12 +146,50 @@ export class BackpackRepo {
     return BackpackRepo.readItems(await RelationalStoreHelper.query(BackpackRepo.snapshotOrder(id)));
   }
 
-  /** Capture document metadata and items without yielding between the reads. */
-  static readSnapshot(id: number): BackpackArchiveSnapshot {
+  /** Read the stored columns once in insertion order. Never hold a transaction across a yield. */
+  static async readSnapshot(id: number, check: () => void, expected?: BackpackArchive): Promise<BackpackArchiveSnapshot> {
+    check();
     const snapshot: BackpackArchiveSnapshot = new BackpackArchiveSnapshot();
-    snapshot.archive = BackpackRepo.archiveSync(id);
-    snapshot.items = BackpackRepo.readItems(RelationalStoreHelper.getStore().querySync(BackpackRepo.snapshotOrder(id)));
+    snapshot.archive = BackpackRepo.archiveSync(id, expected);
+    UIIFService.validateUid(snapshot.archive.uid);
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(
+      'SELECT instance_id, item_id, kind, category, raw_json FROM backpack_items WHERE archive_id=? ORDER BY rowid LIMIT ?',
+      [id, UIIFService.MAX_ITEMS + 1]);
+    try {
+      check();
+      const count: number = rs.rowCount;
+      if (count > UIIFService.MAX_ITEMS) { throw new Error('背包条目超过 50000 项'); }
+      let units: number = 0;
+      let slice: number = 0;
+      while (rs.goToNextRow()) {
+        const row: BackpackStoredItem = new BackpackStoredItem();
+        row.instanceId = rs.getString(0);
+        row.itemId = rs.getLong(1);
+        row.kind = rs.getString(2);
+        row.category = rs.getLong(3);
+        row.rawJson = rs.getString(4);
+        // Bound staging before the worker checks the exact UTF-8 length including the header.
+        units += row.rawJson.length + (snapshot.items.length > 0 ? 1 : 0);
+        if (units > UIIFService.MAX_FILE_BYTES) { throw new Error('背包内容超过 16 MiB'); }
+        snapshot.items.push(row);
+        slice += row.rawJson.length;
+        if (snapshot.items.length < count && (snapshot.items.length % 512 === 0 || slice >= 131072)) {
+          await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+          check();
+          slice = 0;
+        }
+      }
+      if (snapshot.items.length !== count) { throw new Error('背包读取不完整，请重新导出'); }
+    } finally { rs.close(); }
+    check();
+    BackpackRepo.verifySnapshot(snapshot.archive);
     return snapshot;
+  }
+
+  /** Both the asynchronous read and the worker must finish against the same archive revision. */
+  static verifySnapshot(expected: BackpackArchive): void {
+    const actual: BackpackArchive = BackpackRepo.archiveSync(expected.id, expected);
+    if (actual.documentJson !== expected.documentJson) { throw new Error('背包档案头已更改，请重新导出'); }
   }
 
   private static clearItems(store: relationalStore.RdbStore, id: number): void {

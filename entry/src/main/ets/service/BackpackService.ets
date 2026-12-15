@@ -6,6 +6,7 @@ import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryReview, InventoryService } from './InventoryService';
 import { CultivateProject, CultivationRepo } from '../data/repo/CultivationRepo';
 import { UiifImportJob } from './UiifImportJob';
+import { UiifExportJob } from './UiifExportJob';
 import { UIIFService } from './UIIFService';
 import { AppContextProvider } from '../common/AppContext';
 import { util } from '@kit.ArkTS';
@@ -251,6 +252,7 @@ export class BackpackService {
   }
 
   static createImportJob(): UiifImportJob { return new UiifImportJob(); }
+  static createExportJob(): UiifExportJob { return new UiifExportJob(); }
 
   static async reviewFile(archive: BackpackArchive, text: string, job: UiifImportJob, check: () => void,
     confirm: (summary: UiifReview) => Promise<boolean>): Promise<number | undefined> {
@@ -282,11 +284,13 @@ export class BackpackService {
     if (isCurrent !== undefined && !isCurrent()) { throw new Error('档案选择已改变，请重新添加'); }
     return BackpackRepo.addManual(id, item, expected);
   }
-  static async exportArchive(id: number): Promise<string> {
-    const snapshot: BackpackArchiveSnapshot = BackpackRepo.readSnapshot(id);
-    const archive: BackpackArchive = snapshot.archive;
-    const items: BackpackItem[] = snapshot.items;
-    return UIIFService.validateSnapshot(archive.uid, archive.documentJson, items);
+  static async exportArchive(id: number, job: UiifExportJob = new UiifExportJob(),
+    expected?: BackpackArchive): Promise<string> {
+    const snapshot: BackpackArchiveSnapshot = await BackpackRepo.readSnapshot(id, (): void => job.check(), expected);
+    const text: string = await job.encode(snapshot);
+    job.check();
+    BackpackRepo.verifySnapshot(snapshot.archive);
+    return text;
   }
   /** Only counts and labels are presented. No transaction or database cursor spans a user decision. */
   static async syncReviewed(archive: BackpackArchive, project: CultivateProject, replace: boolean,

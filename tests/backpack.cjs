@@ -28,7 +28,7 @@ class Pred {
 function resultSet(sql, values=[]) {
   const statement=db.prepare(sql), names=statement.columns().map(column=>column.name), rows=statement.all(...values);
   let index=-1, isClosed=false; opened++;
-  return {columnNames:names,getColumnIndex:name=>names.indexOf(name),goToNextRow:()=>++index<rows.length,
+  return {columnNames:names,rowCount:rows.length,getColumnIndex:name=>names.indexOf(name),goToNextRow:()=>++index<rows.length,
     goToFirstRow:()=>{index=0;return rows.length>0;},getLong:column=>Number(rows[index][names[column]]),
     getString:column=>String(rows[index][names[column]]),getValue:column=>rows[index][names[column]],
     close(){assert.equal(isClosed,false);isClosed=true;closed++;}};
@@ -40,7 +40,7 @@ const store={
   beginTransaction(){db.exec('BEGIN');},commit(){db.exec('COMMIT');},rollBack(){db.exec('ROLLBACK');},
   querySync(pred){return resultSet(`SELECT * FROM ${pred.table}${pred.where()}${pred.order}`,pred.values);},
   querySqlSync(sql,args){return resultSet(sql,args);},
-  async query(pred){return this.querySync(pred);},async querySql(sql){return resultSet(sql);},
+  async query(pred){return this.querySync(pred);},async querySql(sql,args){return resultSet(sql,args);},
   deleteSync(pred){writes++;return Number(db.prepare(`DELETE FROM ${pred.table}${pred.where()}`).run(...pred.values).changes);},
   updateSync(row,pred){writes++;if(pred.table===failTable)throw Error('injected storage failure');return Number(db.prepare(`UPDATE ${pred.table} SET ${Object.keys(row).map(key=>`${key}=?`).join(',')}${pred.where()}`).run(...Object.values(row),...pred.values).changes);},
   insertSync(table,row){writes++;if(table===failTable)throw Error('injected storage failure');const keys=Object.keys(row);
@@ -60,17 +60,17 @@ const store={
 const testWeapon={id:11501,name:'测试单手剑',icon:'UI_EquipIcon_Test',rankLevel:5,weaponType:1,
   description:'<color=#ffffff>剑的故事</color>'};
 const detailCatalogs=new Map(),rawReads=[];
-const native={calls:0,cancels:0};
+const native={imports:0,exports:0,cancels:0};
 class Task {
   constructor(run,...args){this.run=run;this.args=args;this.cancelled=false;}
   static isCanceled(){return Boolean(native.active?.cancelled);}
 }
 const taskpool={Task,cancel(task){native.cancels++;task.cancelled=true;},async execute(task){
-  native.calls++;
+  if(task.run.name==='encodeUiif')native.exports++;else native.imports++;
   if(native.fail)throw Error('worker unavailable');
   if(native.gate)await native.gate;
   native.active=task;
-  try{return native.output??structuredClone(task.run(...task.args));}
+  try{return native.output??structuredClone(task.run(...structuredClone(task.args)));}
   finally{native.active=undefined;}
 }};
 const mocks={
@@ -581,16 +581,16 @@ test('the native UIIF path reviews counts only, preserves raw extensions and acc
     const raw=weapon.replace('{"itemId"', '{"guid":18446744073709551615,"future":18446744073709551614,"itemId"');
     const text=uiif([raw,weapon,material,relic,furniture],'{"uiif_version":"v1.0","export_app":"Source\\nApp","uid":"100000003"}');
     const review=decision=>view.reviewFile(view.currentArchive(),text,decision,()=>true);
-    const opens=native.calls;
+    const opens=native.imports;
     assert.equal(await review(async summary=>{
       assert.equal(summary.source,'Source App');assert.equal(summary.uid,'100000003');
       assert.deepEqual([summary.total,summary.weaponCount,summary.reliquaryCount,summary.materialCount,summary.furnitureCount],[5,2,1,1,1]);
       assert.equal('rows' in summary,false);assert.equal('documentJson' in summary,false);
       return false;
     }),undefined);
-    assert.equal(native.calls,opens+1);assert.equal(await Service.exportArchive(id),before);
+    assert.equal(native.imports,opens+1);assert.equal(await Service.exportArchive(id),before);
     assert.equal(await review(async summary=>{summary.total=50000;summary.uid='700000001';return true;}),5);
-    assert.equal(native.calls,opens+2);assert.equal(view.importJob,undefined);assert.equal(view.allItems.length,5);
+    assert.equal(native.imports,opens+2);assert.equal(view.importJob,undefined);assert.equal(view.allItems.length,5);
     const output=await Service.exportArchive(id);
     assert.ok(output.includes(raw));assert.deepEqual(Codec.parse(output).items.map(item=>item.rawJson).join(';'),[raw,weapon,material,relic,furniture].join(';'));
     assert.equal((await Repo.getItems(id))[0].instanceId,'guid:18446744073709551615');
@@ -668,16 +668,148 @@ test('snapshot reads and export retain mixed GUID and local insertion order beyo
   const rows=Array.from({length:23},(_,index)=>weapon.replace('"level":90','"level":'+(index+1)));
   rows[4]=rows[4].replace('{"itemId"','{"guid":"9223372036854775808","itemId"');
   rows[7]=rows[7].replace('{"itemId"','{"guid":"121","itemId"');
-  const parse=Codec.parse;
+  const parse=Codec.parseItem;
   try{
     await Service.importSnapshot(archive,await Service.prepareImport(uiif(rows)));
     const levels=Array.from({length:23},(_,i)=>i+1);
     assert.deepEqual(Array.from(await Repo.getItems(archive),item=>item.level),levels);
-    let scans=0;
-    Codec.parse=text=>{if(text.includes('11501'))scans++;return parse(text);};
-    const result=await Service.exportArchive(archive);assert.equal(scans,1);
+    let decoded=0;
+    Codec.parseItem=(...args)=>{decoded++;return parse(...args);};
+    const result=await Service.exportArchive(archive);assert.equal(decoded,rows.length);
     assert.deepEqual(JSON.parse(result).list.map(item=>item.equip.weapon.level),levels);
-  }finally{Codec.parse=parse;await Repo.deleteArchive(archive);await Repo.selectArchive(first);}
+  }finally{Codec.parseItem=parse;await Repo.deleteArchive(archive);await Repo.selectArchive(first);}
+});
+
+test('50,000 stored rows are read once and decoded once each in a single export worker',async()=>{
+  const id=await Repo.createArchive('大档导出','100000007');
+  const parse=Codec.parseItem,query=store.querySql;
+  const firstRow=weapon.replace('{"itemId"', '{"guid":18446744073709551615,"future":18446744073709551614,"itemId"');
+  const info='{"uiif_version":"v1.0","export_timestamp":9223372036854775807,"extra":"胡桃🌸"}';
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([firstRow,material],info)));
+    db.prepare("WITH RECURSIVE nums(n) AS (VALUES (3) UNION ALL SELECT n+1 FROM nums WHERE n<50000) "+
+      "INSERT INTO backpack_items(archive_id,instance_id,item_id,kind,category,raw_json) "+
+      "SELECT ?,'local:'||n,11501,'weapon',0,? FROM nums").run(id,weapon);
+    const before=writes,jobs=native.exports;
+    let queries=0,reads=0,decoded=0,mainThread=0,yieldedAt=0;
+    store.querySql=async(sql,args)=>{
+      const rs=await query(sql,args);
+      if(!sql.includes('FROM backpack_items'))return rs;
+      queries++;
+      const raw=rs.getColumnIndex('raw_json'),get=rs.getString;
+      rs.getString=column=>{
+        if(column===raw&&++reads===1)queueMicrotask(()=>{yieldedAt=reads;});
+        return get(column);
+      };
+      return rs;
+    };
+    Codec.parseItem=(...args)=>{
+      if(native.active?.run.name!=='encodeUiif')mainThread++;
+      if(++decoded===1){
+        assert.equal(opened,closed,'release the cursor before starting the worker');
+        const [header,rows]=native.active.args;
+        assert.equal(header,uiif([],info));
+        assert.equal(rows.length,50000);
+        assert.deepEqual(Object.keys(rows[0]).sort(),['category','instanceId','itemId','kind','rawJson']);
+      }
+      return parse(...args);
+    };
+    const text=await Service.exportArchive(id);
+    assert.equal(queries,1);assert.equal(reads,50000);
+    assert.ok(yieldedAt>0&&yieldedAt<=512,'the database read yields in bounded slices');
+    assert.equal(decoded,50000);assert.equal(mainThread,0);assert.equal(native.exports,jobs+1);
+    assert.ok(text===uiif([firstRow,material].concat(new Array(49998).fill(weapon)),info));
+    assert.equal(opened,closed);assert.equal(writes,before);
+    db.prepare("INSERT INTO backpack_items VALUES(?,'manual:1',11501,'weapon',0,?)").run(id,weapon);
+    await assert.rejects(Service.exportArchive(id),/50000/);
+    assert.equal(reads,50000);assert.equal(native.exports,jobs+1);assert.equal(opened,closed);
+  }finally{Codec.parseItem=parse;store.querySql=query;await Repo.deleteArchive(id);await Repo.selectArchive(first);}
+});
+
+test('export refuses inconsistent identities, invalid standalone rows, duplicate keys, wrong UID and excess UTF-8 bytes',async()=>{
+  const id=await Repo.createArchive('逐条检查','100000007');
+  const limit=Codec.MAX_FILE_BYTES;
+  try{
+    const exact=weapon.replace('{"itemId"', '{"guid":18446744073709551615,"extra":"胡桃🌸","itemId"');
+    const input=uiif([exact,weapon,material]);
+    await Service.importSnapshot(id,await Service.prepareImport(input));
+    const update=db.prepare("UPDATE backpack_items SET raw_json=?,item_id=?,kind=?,category=? WHERE archive_id=? AND instance_id='local:2'");
+    const prior=writes;
+    for(const [raw,itemId,kind,category,reason] of [
+      [weapon,11502,'weapon',0,/身份/],[weapon,11501,'reliquary',1,/身份/],[weapon,11501,'weapon',9,/分类/],
+      [weapon.replace('{"itemId"', '{"guid":99,"itemId"'),11501,'weapon',0,/身份/],
+      [exact,11501,'weapon',0,/重复实例/],[material,104003,'material',2,/重复堆叠/],
+      [weapon+','+weapon,11501,'weapon',0,/JSON/],
+      [weapon.replace('{"itemId"', '{"x":{"a":1,"a":2},"itemId"'),11501,'weapon',0,/重复/],
+      [weapon.replace('{"itemId"', '{"x":'+'['.repeat(62)+'0'+']'.repeat(62)+',"itemId"'),11501,'weapon',0,/64/],
+    ]){
+      update.run(raw,itemId,kind,category,id);
+      await assert.rejects(Service.exportArchive(id),reason);
+    }
+    update.run(weapon,11501,'weapon',0,id);
+    const header=db.prepare('UPDATE backpack_archives SET document_json=? WHERE id=?');
+    header.run(uiif([weapon]),id);await assert.rejects(Service.exportArchive(id),/档案头/);
+    header.run(uiif([],'{"uiif_version":"v1.0","uid":"100000008"}'),id);
+    await assert.rejects(Service.exportArchive(id),/UID/);
+    header.run(uiif([]),id);
+    Codec.MAX_FILE_BYTES=Buffer.byteLength(input)-1;
+    await assert.rejects(Service.exportArchive(id),/16 MiB/);
+    Codec.MAX_FILE_BYTES++;
+    assert.equal(await Service.exportArchive(id),input);
+    assert.equal(opened,closed);assert.equal(writes,prior);
+  }finally{Codec.MAX_FILE_BYTES=limit;await Repo.deleteArchive(id);await Repo.selectArchive(first);}
+});
+
+test('export closes interrupted cursors and rejects stale or failed workers before handing text to the page',async()=>{
+  const id=await Repo.createArchive('导出取消','100000007');
+  const query=store.querySql,execute=taskpool.execute;
+  const view=new ViewModel();
+  try{
+    const text=uiif(new Array(520).fill(weapon));
+    await Service.importSnapshot(id,await Service.prepareImport(text));await view.load(id);
+    const before=writes,jobs=native.exports;
+    const revise=()=>db.prepare('UPDATE backpack_archives SET updated_at=updated_at+1 WHERE id=?').run(id);
+    let action='cancel';
+    store.querySql=async(sql,args)=>{
+      const rs=await query(sql,args);
+      if(action==='short')rs.rowCount++;
+      if(action==='cancel')queueMicrotask(()=>view.invalidate());
+      if(action==='change')revise();
+      return rs;
+    };
+    await assert.rejects(view.exportArchive(id),/取消/);assert.equal(view.exportJob,undefined);
+    view.activate();action='short';await assert.rejects(view.exportArchive(id),/读取不完整/);
+    action='change';await assert.rejects(view.exportArchive(id),/变更/);
+    store.querySql=query;assert.equal(opened,closed);assert.equal(native.exports,jobs);
+    await assert.rejects(view.exportArchive(id),/变更/);await view.load(id);
+    native.fail=true;await assert.rejects(view.exportArchive(id),/worker unavailable/);native.fail=false;
+    native.output={uid:'',text:'{}',total:0};await assert.rejects(view.exportArchive(id),/不完整/);native.output=undefined;
+    const parse=Codec.parseItem;
+    let decoded=0;
+    try{
+      Codec.parseItem=(...args)=>{
+        if(++decoded===1)view.invalidate();
+        return parse(...args);
+      };
+      await assert.rejects(view.exportArchive(id),/取消/);
+      assert.ok(decoded>0&&decoded<=256,'a running export checks for cancellation between batches');
+    }finally{Codec.parseItem=parse;view.activate();}
+    const cancels=native.cancels;
+    taskpool.execute=async task=>{
+      const result=await execute(task);
+      if(action==='detach'){view.invalidate();view.activate();}
+      if(action==='replace')revise();
+      return result;
+    };
+    action='detach';await assert.rejects(view.exportArchive(id),/取消/);assert.equal(native.cancels,cancels+1);
+    action='replace';await assert.rejects(view.exportArchive(id),/变更/);assert.equal(view.exportJob,undefined);
+    taskpool.execute=execute;await view.load(id);
+    assert.equal(await view.exportArchive(id),text);
+    assert.equal(opened,closed);assert.equal(writes,before);
+  }finally{
+    native.fail=false;native.output=undefined;store.querySql=query;taskpool.execute=execute;
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
 });
 
 test('manual creation keeps independent equipment IDs and preserves derived category',async()=>{
