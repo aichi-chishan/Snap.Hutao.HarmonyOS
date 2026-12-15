@@ -167,6 +167,57 @@ test('inventory computes a single rotation snapshot for all rows', async () => {
   h.close();
 });
 
+test('an empty project accepts 7.2 inventory before planning and keeps counts isolated across projects', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const { InventoryMaterialReference: reference } = h.load('model/InventoryMaterialReference');
+  const source = JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/metadata/material_meta.json'), 'utf8'));
+  h.wiki.getMaterials = async () => new Map(Object.entries(source).map(([key, entry]) => [Number(key), entry]));
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  assert.equal(model.planEntries.length, 0);
+  assert.equal(model.inventoryRows.length, 523);
+  assert.equal(model.filteredMaterials('', false, false).length, 0);
+  for (const id of [101273, 101274, 104367, 104368, 104370, 104371, 104372, 104373,
+    112148, 112149, 112150, 112153, 112155, 112156, 112157, 112158, 112159, 112160, 113092, 113093,
+    114085, 114086, 114087, 114088, 114089, 114090, 114091, 114092, 114093, 114095, 114096]) {
+    assert.equal(reference.includes(id), true, String(id));
+    const row = model.filteredMaterials(String(id), true, false)[0];
+    assert.equal(row.name, source[id].n);
+    assert.equal(row.known, false);
+  }
+  assert.equal(reference.includes(112001), false);
+  assert.equal(reference.includes(104300), true);
+  assert.deepEqual(plain(model.filteredMaterials(' 荣光 ', true, true).map(row => row.itemId)), [104371, 104372, 104373]);
+  assert.match(await model.setInventoryCount(1, 104371, 9), /已更新库存/);
+  await model.selectProject(2);
+  assert.equal(model.filteredMaterials('104371', true, false)[0].known, false);
+  await model.selectProject(1);
+  assert.equal(model.filteredMaterials('104371', true, false)[0].current, 9);
+  h.close();
+});
+
+test('inventory and default statistics follow Windows material order, today only breaks ties in incomplete-first', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  const order = (editing, incomplete) => plain(model.filteredMaterials('', editing, incomplete).map(row => row.itemId));
+  const expectedHead = [202, 104001, 104002, 104003, 104011, 104012, 104013, 100021];
+  assert.deepEqual(order(true, false).slice(0, 8), expectedHead);
+  const before = plain(model.inventoryRows.map(row => row.itemId));
+  for (const row of model.inventoryRows) {
+    row.planned = [202, 100021, 104003, 104013, 104371, 114096].includes(row.itemId) ? 1 : 0;
+    row.shortfall = [202, 100021, 104371].includes(row.itemId) ? 1 : 0;
+    row.availableToday = [104371, 114096].includes(row.itemId);
+  }
+  assert.deepEqual(order(false, true), [104371, 202, 100021, 114096, 104003, 104013]);
+  assert.deepEqual(order(false, false), [202, 104003, 104013, 100021, 104371, 114096]);
+  assert.deepEqual(order(true, true).slice(0, 8), expectedHead);
+  assert.deepEqual(plain(model.inventoryRows.map(row => row.itemId)), before);
+  h.close();
+});
+
 test('versioned input roundtrip preserves independent targets, current progress and source ownership',async()=>{
   const h=harness();const d=await h.service.offlineAvatar(10000002);d.sourceUid=h.state.uid;d.sourceAt=123;d.entryId=41;d.expectedInput='old';
   d.skills[0].target=6;d.skills[1].target=8;d.skills[2].target=9;
@@ -351,6 +402,41 @@ test('summary deficits and resin use one synthesis result, including the latest 
   assert.equal(stats.materialShortfalls.get(104371),3);
   assert.equal(ResinStatisticsService.dayPairOf(104371),3);
   assert.equal(stats.rows.find(row=>row.kind===ResinCategoryKind.TALENT).runs,1);
+  h.close();
+});
+
+test('each rotating 7.2 series can synthesize every tier and only consumes surplus within its own family', async () => {
+  const h = harness();
+  const { InventoryMaterialReference: reference } = h.load('model/InventoryMaterialReference');
+  const { ROTATIONAL_SERIES: series } = h.load('service/GameCalendarRules');
+  const { ResinStatisticsService: resin, ResinCategoryKind: kind } = h.load('service/ResinStatisticsService');
+  const pairs = plain(reference.CRAFTING_PAIRS);
+  assert.equal(pairs.length, 247);
+  assert.equal(new Set(pairs.map(([lower]) => lower)).size, pairs.length);
+  const inventory = new Map();
+  const items = [];
+  for (const group of series) {
+    const first = group.highestId - (group.isTalent() ? 2 : 3);
+    for (let id = first; id <= group.highestId; id++) {
+      assert.ok(reference.includes(id), String(id));
+      if (id < group.highestId) assert.ok(pairs.some(([from, to]) => from === id && to === id + 1), String(id));
+    }
+    inventory.set(first, group.isTalent() ? 9 : 27);
+    items.push({ itemId: group.highestId, count: 1, finished: false });
+  }
+  for (const first of [112146, 112149, 112152, 112155, 112158]) {
+    inventory.set(first, 9);
+    items.push({ itemId: first + 2, count: 1, finished: false });
+  }
+  const stats = await resin.compute([{ items }], resin.distributionOf(9), inventory);
+  for (const item of items) assert.equal(stats.materialShortfalls.get(item.itemId), 0, String(item.itemId));
+  assert.equal(stats.totalResin, 0);
+  const partial = await resin.compute([{ items: [
+    { itemId: 104371, count: 1, finished: false }, { itemId: 104373, count: 1, finished: false },
+  ] }], resin.distributionOf(9), new Map([[104371, 9], [104368, 90]]));
+  assert.equal(partial.materialShortfalls.get(104371), 0);
+  assert.equal(partial.materialShortfalls.get(104373), 1);
+  assert.equal(partial.rows.find(row => row.kind === kind.TALENT).runs, 1);
   h.close();
 });
 test('resin uses surplus EXP books and signed same-family yields before rounding runs',async()=>{

@@ -834,17 +834,7 @@ export struct CultivationPage {
 
   private refreshMaterials(): void {
     if (!this.attached || !this.showInventory) { return; }
-    const query: string = this.materialQuery.trim().toLocaleLowerCase();
-    const rows: InventoryMaterialView[] = this.vm.inventoryRows.filter((row: InventoryMaterialView): boolean =>
-      (this.editInventory || row.planned > 0) &&
-      (query.length === 0 || row.name.toLocaleLowerCase().includes(query) || String(row.itemId).includes(query)));
-    rows.sort((left: InventoryMaterialView, right: InventoryMaterialView): number => {
-      if (!this.editInventory && this.incompleteFirst && (left.shortfall > 0) !== (right.shortfall > 0)) {
-        return left.shortfall > 0 ? -1 : 1;
-      }
-      if (!this.editInventory && left.availableToday !== right.availableToday) { return left.availableToday ? -1 : 1; }
-      return left.itemId - right.itemId;
-    });
+    const rows: InventoryMaterialView[] = this.vm.filteredMaterials(this.materialQuery, this.editInventory, this.incompleteFirst);
     this.materialRowCount = rows.length;
     this.inventorySource.notifyDataReload(rows);
   }

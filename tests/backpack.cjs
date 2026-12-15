@@ -623,6 +623,42 @@ test('material snapshot merge/replace is project-scoped, equipment/furniture exc
   await Service.syncMaterials(second,1,true);assert.deepEqual(rows(),[{project_id:1,item_id:104003,count:99},{project_id:2,item_id:99,count:20}]);
 });
 
+test('7.2 cultivation materials survive backpack review and replacement even when a bag label is unavailable', async () => {
+  const id = await Service.createArchive('至冬材料', '100000003');
+  db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(32,'至冬计划',32)");
+  db.exec('INSERT INTO cultivate_inventory(project_id,item_id,count) VALUES(32,104003,7),(32,104371,3)');
+  try {
+    const counts = [[101273, 5], [104371, 9], [112160, 2], [113093, 6], [114096, 4]];
+    const materials = counts.concat([[112001, 2], [104372, 0]])
+      .map(([itemId, count]) => JSON.stringify({ itemId, material: { count } }));
+    await Service.importSnapshot(id, await Service.prepareImport(uiif(materials)));
+    const archive = await Repo.getArchive(id);
+    const project = (await Service.getProjects()).find(row => row.id === 32);
+    const readCounts = () => db.prepare('SELECT item_id,count FROM cultivate_inventory WHERE project_id=32 ORDER BY item_id')
+      .all().map(row => [row.item_id, row.count]);
+    const sync = (replace, confirm) => Service.syncReviewed(archive, project, replace, confirm, () => true);
+    assert.equal(await sync(true, async summary => {
+      assert.deepEqual([summary.added, summary.changed, summary.kept, summary.zero], [4, 1, 1, 0]);
+      return false;
+    }), undefined);
+    assert.deepEqual(readCounts(), [[104003, 7], [104371, 3]]);
+    assert.equal(await sync(false, async summary => {
+      assert.equal(summary.zero, 1);
+      return true;
+    }), 6);
+    assert.deepEqual(readCounts(), [[101273, 5], [104003, 7], [104371, 9], [104372, 0], [112160, 2], [113093, 6], [114096, 4]]);
+    assert.equal(await sync(true, async summary => {
+      assert.deepEqual([summary.unchanged, summary.kept], [5, 2]);
+      return true;
+    }), 5);
+    assert.deepEqual(readCounts(), counts);
+  } finally {
+    db.exec('DELETE FROM cultivate_inventory WHERE project_id=32; DELETE FROM cultivate_projects WHERE id=32');
+    await Repo.deleteArchive(id);
+    await Repo.selectArchive(first);
+  }
+});
+
 test('reviewed backpack merge touches only listed materials, checks changes and keeps zero quantities distinct',async()=>{
   const id=await Service.createArchive('计数档案','100000003');
   db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(31,'独立项目',31)");

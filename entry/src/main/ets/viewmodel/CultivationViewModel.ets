@@ -445,6 +445,28 @@ export class CultivationViewModel {
 
   materialName(item: CultivateEntryItem): string { return this.materialNames.get(item.itemId) ?? item.name; }
 
+  /** Windows MaterialIdComparer places Mora, experience books and enhancement ores before other materials. */
+  private static materialOrder(id: number): number {
+    if (id === 202) { return 0; }
+    if (id >= 104001 && id <= 104003) { return id - 104000; }
+    if (id >= 104011 && id <= 104013) { return id - 104007; }
+    return id;
+  }
+
+  filteredMaterials(query: string, editInventory: boolean, incompleteFirst: boolean): InventoryMaterialView[] {
+    const search: string = query.trim().toLocaleLowerCase();
+    const rows: InventoryMaterialView[] = this.inventoryRows.filter((row: InventoryMaterialView): boolean =>
+      (editInventory || row.planned > 0) &&
+      (!search || row.name.toLocaleLowerCase().includes(search) || String(row.itemId).includes(search)));
+    return rows.sort((left: InventoryMaterialView, right: InventoryMaterialView): number => {
+      if (!editInventory && incompleteFirst) {
+        if ((left.shortfall > 0) !== (right.shortfall > 0)) { return left.shortfall > 0 ? -1 : 1; }
+        if (left.availableToday !== right.availableToday) { return left.availableToday ? -1 : 1; }
+      }
+      return CultivationViewModel.materialOrder(left.itemId) - CultivationViewModel.materialOrder(right.itemId);
+    });
+  }
+
   private static filterValues(tokens: CultivationFilterToken[], kind: CultivationFilterKind): string[] {
     const options: string[] = CultivationFilterToken.options(kind);
     return tokens.filter((token: CultivationFilterToken): boolean => token.kind === kind &&
