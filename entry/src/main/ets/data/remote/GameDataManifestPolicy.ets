@@ -30,6 +30,15 @@ export class GameDataSource {
   file: string = 'manifest-hutao.json';
 }
 
+export class GameDataMissingAvatarError extends Error {
+  static readonly MESSAGE: string = '此资源包缺少已支持的角色，当前数据保持不变，请等待数据源更新';
+  readonly avatarId: number;
+  constructor(avatarId: number) {
+    super(GameDataMissingAvatarError.MESSAGE);
+    this.avatarId = avatarId;
+  }
+}
+
 export class GameDataManifestPolicy {
   static readonly REPOSITORY: string = 'aichi-chishan/snap-hutao-data';
   static readonly RAW_ROOT: string = 'https://raw.githubusercontent.com/aichi-chishan/snap-hutao-data/';
@@ -37,6 +46,7 @@ export class GameDataManifestPolicy {
   static readonly MAX_FILE_BYTES: number = 8 * 1024 * 1024;
   private static readonly MAX_LANGUAGE_BYTES: number = 16 * 1024 * 1024;
   static readonly MAX_SNAPSHOT_BYTES: number = 512 * 1024 * 1024;
+  static readonly AVATAR_PATH: string = 'metadata/avatar_meta.json';
   static readonly METADATA: string[] = ['Achievement.json', 'AchievementGoal.json', 'AvatarCurve.json',
     'AvatarPromote.json', 'avatar_meta.json', 'GachaEvent.json', 'material_meta.json', 'MonsterCurve.json',
     'monster_meta.json', 'NameCard.json', 'RoleCombatSchedule.json', 'TowerFloor.json', 'TowerLevel.json',
@@ -194,16 +204,19 @@ export class GameDataManifestPolicy {
     return bytes > 16 * 1024 * 1024;
   }
 
+  static requiredAvatarIds(): number[] {
+    const required: number[] = [10000005, 10000007]; // Travelers have no bundled skill profile.
+    for (const profile of AvatarSkillCatalog.profiles) { required.push(profile.avatarId); }
+    return required;
+  }
+
   /** Only check incoming files. Existing snapshots remain readable and available for explicit rollback. */
   static validateAvatarCoverage(text: string): void {
     const map: Map<string, string> = new Map<string, string>();
-    map.set('metadata/avatar_meta.json', text);
+    map.set(GameDataManifestPolicy.AVATAR_PATH, text);
     const ids: Set<number> = GameDataManifestPolicy.ids(GameDataManifestPolicy.rows(map, 'avatar_meta.json'), 'id');
-    if (!ids.has(10000005) || !ids.has(10000007)) {
-      throw new Error('资源包缺少随包旅行者数据，请使用较新的数据源');
-    }
-    for (const profile of AvatarSkillCatalog.profiles) {
-      if (!ids.has(profile.avatarId)) { throw new Error('资源包缺少已支持的角色，请使用较新的数据源'); }
+    for (const id of GameDataManifestPolicy.requiredAvatarIds()) {
+      if (!ids.has(id)) { throw new GameDataMissingAvatarError(id); }
     }
   }
 

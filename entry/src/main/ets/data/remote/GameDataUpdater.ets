@@ -6,7 +6,7 @@ import { taskpool } from '@kit.ArkTS';
 import { AppContextProvider } from '../../common/AppContext';
 import { PreferencesStore } from '../prefs/PreferencesStore';
 import { Logger } from '../../common/Logger';
-import { GameDataItem, GameDataManifest, GameDataManifestPolicy, GameDataSource, ItemType } from './GameDataManifestPolicy';
+import { GameDataItem, GameDataManifest, GameDataManifestPolicy, GameDataMissingAvatarError, GameDataSource, ItemType } from './GameDataManifestPolicy';
 import { GameDataSnapshot, GameDataSnapshotStore } from './GameDataSnapshotStore';
 import { HarmonySnapshotIo } from './HarmonySnapshotIo';
 import { prepareGameDataSnapshot } from './GameDataSnapshotWorker';
@@ -28,7 +28,7 @@ class GameDataUpdateOperation {
   cancelled: boolean = false;
   failure: Error | undefined = undefined;
   succeeded: boolean = false;
-  deferred: boolean = false;
+  successState: string = 'completed';
   publishing: boolean = false;
   next: number = 0;
   used: number = 0;
@@ -57,6 +57,7 @@ class GameDataFileReservation {
 }
 
 export class GameDataUpdater {
+  private static readonly MISSING_AVATAR_KEY: string = 'gamedata.missing_avatar_v1';
   private static ioValue: HarmonySnapshotIo | undefined = undefined;
   private static storeValue: GameDataSnapshotStore | undefined = undefined;
   private static initializing: Promise<void> | undefined = undefined;
@@ -123,6 +124,35 @@ export class GameDataUpdater {
   static pendingState(): string { return GameDataUpdater.store().pendingState(); }
   static canRollback(): boolean { return !GameDataUpdater.updating && GameDataUpdater.store().canRollback(); }
   static hasUpdate(remote: GameDataManifest): boolean { return remote.sourceRevision !== GameDataUpdater.store().committedRevision(); }
+
+  /** One advisory result only. The descriptor includes the revision-pinned URL and any publisher size/hash. */
+  private static coveragePrefix(source: string, item: GameDataItem): string {
+    return `${source}|${JSON.stringify(item)}|`;
+  }
+  private static requiredAvatar(value: string): boolean {
+    return GameDataManifestPolicy.requiredAvatarIds().some((id: number): boolean => String(id) === value);
+  }
+  static knownIncompatible(manifest: GameDataManifest): boolean {
+    const item: GameDataItem | undefined = manifest.items.find((entry: GameDataItem): boolean =>
+      entry.path === GameDataManifestPolicy.AVATAR_PATH);
+    if (item === undefined) { return false; }
+    try {
+      const marker: string = PreferencesStore.getString(GameDataUpdater.MISSING_AVATAR_KEY, '');
+      const prefix: string = GameDataUpdater.coveragePrefix(GameDataUpdater.manifestUrl(), item);
+      return marker.startsWith(prefix) && GameDataUpdater.requiredAvatar(marker.substring(prefix.length));
+    } catch (_) { return false; }
+  }
+  private static acceptCoverage(source: string, item: GameDataItem, missing: string): void {
+    if (missing !== '0' && !GameDataUpdater.requiredAvatar(missing)) { throw new Error('角色校验收据无效'); }
+    const prefix: string = GameDataUpdater.coveragePrefix(source, item);
+    try {
+      if (missing !== '0') { PreferencesStore.setString(GameDataUpdater.MISSING_AVATAR_KEY, prefix + missing); }
+      else if (PreferencesStore.getString(GameDataUpdater.MISSING_AVATAR_KEY, '').startsWith(prefix)) {
+        PreferencesStore.setString(GameDataUpdater.MISSING_AVATAR_KEY, '');
+      }
+    } catch (_) { Logger.warn(TAG, 'avatar coverage hint unavailable'); }
+    if (missing !== '0') { throw new GameDataMissingAvatarError(Number(missing)); }
+  }
 
   private static metadataName(path: string): string { return path.startsWith('metadata/') ? path : `metadata/${path}`; }
   static readMetadata(relPath: string): string {
@@ -340,20 +370,22 @@ export class GameDataUpdater {
     try { receipt = await GameDataUpdater.verify('file', operation.snapshotId, descriptor, hash); }
     catch (error) { throw new Error(`数据文件 ${item.path} 校验失败：${(error as Error).message}`); }
     GameDataUpdater.checkOperation(operation);
-    if (receipt.length !== 6 || receipt[0] !== 'file' || receipt[1] !== GameDataUpdater.io().root || receipt[2] !== operation.snapshotId ||
+    const roster: boolean = item.path === GameDataManifestPolicy.AVATAR_PATH;
+    if (receipt.length !== (roster ? 7 : 6) || receipt[0] !== 'file' || receipt[1] !== GameDataUpdater.io().root || receipt[2] !== operation.snapshotId ||
       receipt[3] !== descriptor || receipt[4] !== String(bytes.length) || receipt[5] !== hash) { throw new Error('文件校验收据与本次更新不一致'); }
+    if (roster) { GameDataUpdater.acceptCoverage(operation.source, item, receipt[6]); }
     item.size = bytes.length; item.sha256 = hash;
     operation.status.done++; operation.status.bytes += bytes.length; operation.status.current = item.path;
     GameDataUpdater.notify(operation);
   }
   /** Each lane catches its own error. Promise.all below therefore drains every started lane. */
-  private static async lane(operation: GameDataUpdateOperation, manifest: GameDataManifest, staging: string): Promise<void> {
+  private static async lane(operation: GameDataUpdateOperation, items: GameDataItem[], staging: string): Promise<void> {
     while (!operation.cancelled && operation.failure === undefined) {
       const reservation: GameDataFileReservation = new GameDataFileReservation();
       try {
         GameDataUpdater.checkOperation(operation);
-        if (operation.next >= manifest.items.length) { return; }
-        const item: GameDataItem = manifest.items[operation.next];
+        if (operation.next >= items.length) { return; }
+        const item: GameDataItem = items[operation.next];
         const limit: number = item.size > 0 ? item.size : GameDataManifestPolicy.maxFileBytes(item.path);
         if (!GameDataUpdater.reserve(operation, limit, reservation)) { return; }
         operation.next++; operation.status.current = item.path; GameDataUpdater.notify(operation);
@@ -362,6 +394,23 @@ export class GameDataUpdater {
       } catch (error) { GameDataUpdater.fail(operation, error as Error); }
       finally { GameDataUpdater.releaseReservation(operation, reservation); GameDataUpdater.notify(operation); }
     }
+  }
+  private static async download(operation: GameDataUpdateOperation, manifest: GameDataManifest, staging: string,
+    preflight: boolean): Promise<void> {
+    // Keep the original manifest order and the item objects that receive the verified sizes/hashes.
+    const pending: GameDataItem[] = manifest.items.slice();
+    if (preflight) {
+      const index: number = pending.findIndex((item: GameDataItem): boolean => item.path === GameDataManifestPolicy.AVATAR_PATH);
+      if (index < 0) { throw new Error('清单缺少角色数据'); }
+      await GameDataUpdater.lane(operation, pending.splice(index, 1), staging);
+      GameDataUpdater.checkOperation(operation);
+      operation.next = 0;
+    }
+    const lanes: Promise<void>[] = [];
+    for (let index: number = 0; index < Math.min(GameDataUpdater.MAX_PARALLEL, pending.length); index++) {
+      lanes.push(GameDataUpdater.lane(operation, pending, staging));
+    }
+    await Promise.all(lanes); // lanes absorb first failure and stop admission, then all drain
   }
   static async update(onProgress?: (p: UpdateProgress) => void, automatic: boolean = false): Promise<GameDataManifest> {
     if (GameDataUpdater.updating) { throw new Error('已有游戏数据更新任务，请勿重复启动'); }
@@ -379,21 +428,18 @@ export class GameDataUpdater {
       await GameDataUpdater.refreshCommitted(operation); GameDataUpdater.checkOperation(operation);
       manifest = await GameDataUpdater.fetchManifestFor(operation.source, operation); GameDataUpdater.checkOperation(operation);
       operation.status.total = manifest.items.length;
+      const manual: boolean = GameDataManifestPolicy.needsManualDownload(manifest);
       if (!GameDataUpdater.hasUpdate(manifest)) { operation.status.done = operation.status.total; operation.succeeded = true; }
-      else if (automatic && GameDataManifestPolicy.needsManualDownload(manifest)) {
+      else if (automatic && manual) {
         // No staging tree, payload requests, or snapshot publication on this path.
-        operation.deferred = true;
+        operation.successState = GameDataUpdater.knownIncompatible(manifest) ? 'incompatible' : 'available';
         operation.succeeded = true;
       } else {
         operation.snapshotId = `${manifest.sourceRevision}-${Date.now()}-${Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')}`;
         operation.used = GameDataUpdater.io().usedBytes(); GameDataUpdater.space(operation.used, 0);
         const staging: string = GameDataUpdater.store().begin(operation.snapshotId);
         operation.status.state = 'downloading'; GameDataUpdater.notify(operation); GameDataUpdater.checkOperation(operation);
-        const lanes: Promise<void>[] = [];
-        for (let index: number = 0; index < Math.min(GameDataUpdater.MAX_PARALLEL, manifest.items.length); index++) {
-          lanes.push(GameDataUpdater.lane(operation, manifest, staging));
-        }
-        await Promise.all(lanes); // lanes absorb first failure and stop admission, then all drain
+        await GameDataUpdater.download(operation, manifest, staging, manual);
         GameDataUpdater.checkOperation(operation);
         operation.status.state = 'validating'; GameDataUpdater.notify(operation); GameDataUpdater.checkOperation(operation);
         const receipt: Uint8Array = GameDataUpdater.io().encode(JSON.stringify(manifest));
@@ -420,8 +466,9 @@ export class GameDataUpdater {
         if (!operation.succeeded && operation.failure === undefined) { operation.failure = error as Error; }
         Logger.warn(TAG, 'writer close reported an error');
       }
-      operation.status.state = operation.deferred ? 'available' : operation.succeeded ? 'completed' : operation.failure !== undefined ? 'failed' : 'cancelled';
+      operation.status.state = operation.succeeded ? operation.successState : operation.failure !== undefined ? 'failed' : 'cancelled';
       operation.status.error = operation.succeeded ? '' : operation.failure?.message ?? '游戏数据更新已取消';
+      if (operation.status.state === 'incompatible') { operation.status.error = GameDataMissingAvatarError.MESSAGE; }
       operation.status.settled = true; operation.status.canCancel = false;
       GameDataUpdater.lastStatus = GameDataUpdater.copyStatus(operation.status);
       if (GameDataUpdater.operation === operation) { GameDataUpdater.operation = undefined; }

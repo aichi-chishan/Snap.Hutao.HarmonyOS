@@ -82,6 +82,9 @@ async function until(check) {
 const pause = () => new Promise(done => setTimeout(done, 15));
 const pointerBytes = env => { const file = path.join(env.directory, 'gamedata/cohort-v1/active.json'); return fs.existsSync(file) ? fs.readFileSync(file) : undefined; };
 const isItemUrl = url => url.includes('/metadata/') || url.includes('/icons/');
+const rosterPath = 'metadata/avatar_meta.json';
+const isParallelItem = url => isItemUrl(url) && !url.endsWith('/' + rosterPath);
+const isRosterTask = task => task.args[1] === 'file' && JSON.parse(task.args[3]).path === rosterPath;
 const sandboxes = [];
 // Windows forbids file symlinks without elevation; directory junctions need none and lstat
 // still reports them as symlinks, which is the property these cases must exercise.
@@ -474,6 +477,7 @@ function environment() {
   });
   await test('legacy artwork is opt-in: cold start reads exactly the branch and manifest, manual requests still verify every item',async()=>{
     const env=environment(),load=env.runtime(),facade=load('../../service/GameDataService').GameDataService;
+    env.files = new Map([...raw].reverse()); // An image is first in the publisher's order.
     const svc=facade.getInstance();
     assert.equal(await svc.autoCheckAndUpdate(),false);
     assert.equal(facade.updateStatus().state,'available');
@@ -485,6 +489,14 @@ function environment() {
     await svc.updateAll();
     assert.equal(facade.updateStatus().state,'completed');assert.equal(facade.updateStatus().automatic,false);
     assert.equal(env.requests.filter(isItemUrl).length,raw.size);assert.equal(svc.pendingState(),'remote');
+    const payloads = env.requests.filter(isItemUrl);
+    assert.equal(payloads[0], P.RAW_ROOT + A + '/' + rosterPath);
+    assert.equal(new Set(payloads).size, raw.size);
+    assert.equal(env.writeCalls.filter(file => file.endsWith('/' + rosterPath)).length, 1);
+    const saved = JSON.parse(pointerBytes(env)).current;
+    const receipt = JSON.parse(fs.readFileSync(path.join(env.directory, 'gamedata/cohort-v1/snapshots', saved, 'complete.json')));
+    assert.deepEqual(receipt.items.map(item => item.path), [...env.files.keys()]);
+    assert.equal(receipt.items.find(item => item.path === rosterPath).sha256, sha(raw.get(rosterPath)));
     const large=parsed(A,'two',2);
     large.items=large.items.filter(i=>i.type==='text');
     assert.equal(P.needsManualDownload(large),false);
@@ -498,12 +510,85 @@ function environment() {
     await U.update();const before=pointerBytes(env);
     const key='metadata/avatar_meta.json',data=JSON.parse(raw.get(key).toString());
     P.validateAvatarCoverage(JSON.stringify(data));
-    for(const id of [10000007,10000136]){
-      const stale=data.filter(a=>a.id!==id);env.revision=B;
+    for (let i = 0; i < 8; i++) env.files.set('icons/Test/before_' + i + '.png', raw.get('icons/Test/sample.png'));
+    env.files = new Map([...env.files].reverse());
+    for (const [id, revision, schema] of [[10000007, B, 1], [10000136, C, 2]]) {
+      const stale=data.filter(a=>a.id!==id);env.revision=revision;env.schema=schema;
       env.files.set(key,Buffer.from(JSON.stringify(stale)));
+      const start = env.requests.length;
       await assert.rejects(U.update(),/资源包缺少/);
+      assert.deepEqual(env.requests.slice(start).filter(isItemUrl), [P.RAW_ROOT + revision + '/' + key]);
+      assert.equal(U.updateStatus().state, 'failed'); assert.equal(U.updateStatus().activeFiles, 0);
+      assert.equal(U.updateStatus().done, 0); assert.equal(U.updateStatus().bytes, 0);
       assert.deepEqual(pointerBytes(env),before);
     }
+    assert.equal((await env.updater()).localVersion(), 'one');
+  });
+  await test('verified missing roles suppress only matching offers across restarts, and manual retry still verifies', async () => {
+    const env = environment(), U = await env.updater();
+    env.files.set(rosterPath, encode('[{"id":10000005},{"id":10000007}]'));
+    await assert.rejects(U.update(), /资源包缺少/);
+    const load = env.runtime(), api = load('../../service/GameDataService').GameDataService;
+    const service = api.getInstance(), next = load('GameDataUpdater').GameDataUpdater;
+    const start = env.requests.length, writes = env.writeCalls.length;
+    assert.equal(await service.autoCheckAndUpdate(), false);
+    assert.equal(api.updateStatus().state, 'incompatible');
+    assert.equal(api.updateStatus().done, 0); assert.equal(api.updateStatus().settled, true);
+    assert.equal(api.isIncompatibleError(api.updateStatus().error), true);
+    assert.equal(env.requests.length, start + 2); assert.ok(env.lastCheck > 0);
+    await assert.rejects(service.checkUpdateAvailable(), error => api.isIncompatibleError(error.message));
+    assert.equal(env.requests.slice(start).filter(isItemUrl).length, 0);
+    assert.equal(env.writeCalls.length, writes); assert.equal(pointerBytes(env), undefined);
+    const changed = env.runtime();
+    changed('../../model/AvatarSkillReference').AvatarSkillCatalog.profiles.shift();
+    assert.equal(await changed('../../service/GameDataService').GameDataService.getInstance().checkUpdateAvailable(), true,
+      'a retired role requirement cannot keep suppressing the offer');
+    await assert.rejects(service.updateAll(), error => api.isIncompatibleError(error.message));
+    assert.equal(api.updateStatus().state, 'failed');
+    assert.deepEqual(env.requests.slice(start).filter(isItemUrl), [P.RAW_ROOT + A + '/' + rosterPath]);
+    next.setManifestUrl(P.RAW_ROOT + A + '/manifest-hutao.json');
+    assert.equal(await service.checkUpdateAvailable(), true, 'a different source remains unclassified');
+    next.setManifestUrl(next.defaultManifestUrl());
+    env.schema = 2;
+    assert.equal(await service.checkUpdateAvailable(), true, 'a changed file descriptor must be checked again');
+    env.schema = 1; env.revision = B; env.files.set(rosterPath, raw.get(rosterPath));
+    assert.equal(await service.checkUpdateAvailable(), true, 'the same channel version at a new commit can be compatible');
+    await service.updateAll();
+    assert.equal(await service.checkUpdateAvailable(), false);
+    assert.equal((await env.updater()).localVersion(), 'one');
+  });
+  await test('digest failures and corrupted validation receipts never classify or publish an update', async () => {
+    for (const fault of ['sha256', 'stale receipt', 'bad id', 'bad json']) {
+      const env = environment(), U = await env.updater(); env.schema = 2;
+      env.files.set(rosterPath, encode(fault === 'bad json' ? '{' : '[{"id":10000005}]'));
+      if (fault === 'sha256') {
+        env.requestHook = url => { if (url.endsWith('/' + rosterPath)) env.files.set(rosterPath, encode('[{"id":10000007}]')); };
+      }
+      env.workerResultHook = (result, task) => {
+        if (isRosterTask(task) && fault === 'stale receipt') result[2] = B + '-1-00000001';
+        if (isRosterTask(task) && fault === 'bad id') result[6] = '99';
+        return result;
+      };
+      await assert.rejects(U.update(), /校验失败|收据/);
+      assert.deepEqual(env.requests.filter(isItemUrl), [P.RAW_ROOT + A + '/' + rosterPath]);
+      assert.equal(env.prefs.size, 0); assert.equal(pointerBytes(env), undefined);
+      assert.equal(U.knownIncompatible(await U.fetchManifest()), false);
+    }
+  });
+  await test('failure to store or read coverage hints cannot bypass validation or hide an unclassified offer', async () => {
+    const env = environment(), U = await env.updater();
+    env.files.set(rosterPath, encode('[{"id":10000005}]'));
+    const prefs = env.prefs;
+    env.prefs = { get: () => undefined, set: () => { throw new Error('write failed'); } };
+    await assert.rejects(U.update(), /资源包缺少/);
+    env.prefs = prefs;
+    assert.equal(U.knownIncompatible(await U.fetchManifest()), false);
+    await assert.rejects(U.update(), /资源包缺少/);
+    const candidate = await U.fetchManifest();
+    assert.equal(U.knownIncompatible(candidate), true);
+    env.prefs = { get: key => { if (key !== 'gamedata_manifest_url') throw new Error('read failed'); } };
+    assert.equal(U.knownIncompatible(candidate), false);
+    assert.equal(env.requests.filter(isParallelItem).length, 0); assert.equal(pointerBytes(env), undefined);
   });
   await test('only transport failures can retry the small manifest through Contents at the exact resolved commit',async()=>{
     for(const code of [2300006,2300007,2300028]){
@@ -759,7 +844,8 @@ function environment() {
       if (p.done > last) { completed.push(p.current); last = p.done; }
     }
     assert.equal(env.peakItems, 4); assert.ok(env.peakHTTP <= 4);
-    assert.notEqual(completed[0], 'metadata/Achievement.json'); assert.equal(new Set(completed).size, 18);
+    assert.equal(completed[0], rosterPath);
+    assert.notEqual(completed[1], 'metadata/Achievement.json'); assert.equal(new Set(completed).size, 18);
     assert.ok(states.some(state => state.state === 'validating'));
     const status = U.updateStatus(); assert.equal(status.state, 'completed'); assert.equal(status.activeFiles, 0);
     assert.equal(status.done, 18); assert.equal(status.settled, true); assert.equal(status.canCancel, false);
@@ -783,9 +869,41 @@ function environment() {
       assert.equal(env.requests.filter(isItemUrl).length, 0); assert.equal(pointerBytes(env), undefined);
     }
   });
+  await test('cancelling during roster download, hash or verification drains only that file and never admits artwork', async () => {
+    for (const phase of ['download', 'hash', 'worker']) {
+      const env = environment(), U = await env.updater(), other = await env.updater(), gate = deferred();
+      let waiting = false;
+      env.files.set(rosterPath, encode('[{"id":10000005}]'));
+      if (phase === 'download') env.requestBarrier = url => url.endsWith('/' + rosterPath) ? gate.promise : undefined;
+      if (phase === 'hash') env.hashGate = gate.promise;
+      if (phase === 'worker') env.workerBarrier = task => {
+        if (isRosterTask(task)) { waiting = true; return gate.promise; }
+      };
+      const running = outcome(U.update());
+      await until(() => phase === 'download' ? env.activeItems === 1 : phase === 'worker' ? waiting :
+        U.updateStatus().activeFiles === 1 && env.requests.some(isItemUrl) && env.activeHTTP === 0);
+      const id = U.updateStatus().id, stop = U.cancelUpdate(id);
+      assert.equal(U.updateStatus().state, 'cancelling'); assert.equal(U.updateStatus().settled, false);
+      await assert.rejects(other.update(), /另一任务/);
+      gate.resolve(); assert.match((await running).error.message, /取消/);
+      const terminal = await stop;
+      assert.equal(terminal.id, id); assert.equal(terminal.state, 'cancelled'); assert.equal(terminal.activeFiles, 0);
+      assert.deepEqual(env.requests.filter(isItemUrl), [P.RAW_ROOT + A + '/' + rosterPath]);
+      assert.equal(env.prefs.size, 0); assert.equal(pointerBytes(env), undefined);
+    }
+  });
+  await test('reentrant cancellation at the first verified item fences all four download lanes', async () => {
+    const env = environment(), U = await env.updater(); let stop, requested = false;
+    await assert.rejects(U.update(progress => {
+      if (!requested && progress.done === 1) { requested = true; stop = U.cancelUpdate(); }
+    }), /取消/);
+    assert.equal((await stop).state, 'cancelled');
+    assert.deepEqual(env.requests.filter(isItemUrl), [P.RAW_ROOT + A + '/' + rosterPath]);
+    assert.equal(pointerBytes(env), undefined);
+  });
   await test('cancel drains four outstanding HTTP promises before allowing a replacement update', async () => {
     const env = environment(), U = await env.updater(); await U.update(); const before = pointerBytes(env);
-    env.revision = B; env.version = 'two'; const gate = deferred(); env.requestBarrier = url => isItemUrl(url) ? gate.promise : undefined;
+    env.revision = B; env.version = 'two'; const gate = deferred(); env.requestBarrier = url => isParallelItem(url) ? gate.promise : undefined;
     const running = outcome(U.update()); await until(() => env.activeItems === 4);
     const beforeStop = env.requests.filter(isItemUrl).length, id = U.updateStatus().id;
     const stop = U.cancelUpdate(), repeated = U.cancelUpdate(); let settled = false; stop.then(() => { settled = true; });
@@ -798,7 +916,7 @@ function environment() {
   });
   await test('native destroy can settle supported aborts, while late transport callbacks remain unable to write', async () => {
     const env = environment(), U = await env.updater(), gate = deferred(); env.abortSupported = true;
-    env.requestBarrier = url => isItemUrl(url) ? gate.promise : undefined;
+    env.requestBarrier = url => isParallelItem(url) ? gate.promise : undefined;
     const running = outcome(U.update()); await until(() => env.activeItems === 4);
     const stop = await U.cancelUpdate(); assert.equal(stop.state, 'cancelled'); assert.equal(env.activeItems, 0);
     assert.match((await running).error.message, /取消/); const writes = env.writeCalls.length;
@@ -806,8 +924,9 @@ function environment() {
     env.revision = B; env.version = 'two'; await U.update(); assert.equal((await env.updater()).localVersion(), 'two');
   });
   await test('cancel waits for asynchronous native hashes and prevents subsequent staging writes', async () => {
-    const env = environment(), U = await env.updater(), gate = deferred(); env.hashGate = gate.promise;
-    const running = outcome(U.update()); await until(() => U.updateStatus().activeFiles === 4 && env.activeHTTP === 0 && env.requests.filter(isItemUrl).length === 4);
+    const env = environment(), U = await env.updater(), gate = deferred();
+    env.requestHook = url => { if (isParallelItem(url)) env.hashGate = gate.promise; };
+    const running = outcome(U.update()); await until(() => U.updateStatus().activeFiles === 4 && env.activeHTTP === 0 && env.requests.filter(isParallelItem).length === 4);
     const stop = U.cancelUpdate(); let settled = false; stop.then(() => { settled = true; }); const writes = env.writeCalls.length;
     await pause(); assert.equal(settled, false); await assert.rejects(U.update(), /重复/);
     env.hashGate = null; gate.resolve(); assert.match((await running).error.message, /取消/); assert.equal((await stop).state, 'cancelled');
@@ -816,7 +935,7 @@ function environment() {
   await test('cancel during file or final read-only verification drains the awaited workers without publishing', async () => {
     for (const phase of ['file', 'stage']) {
       const env = environment(), U = await env.updater(), gate = deferred(); let waiting = 0;
-      env.workerBarrier = task => { if (task.args[1] === phase) { waiting++; return gate.promise; } };
+      env.workerBarrier = task => { if (task.args[1] === phase && !isRosterTask(task)) { waiting++; return gate.promise; } };
       const running = outcome(U.update()); await until(() => waiting === (phase === 'file' ? 4 : 1));
       const stop = U.cancelUpdate(); let settled = false; stop.then(() => { settled = true; }); await pause();
       assert.equal(settled, false); assert.equal(U.updateStatus().state, 'cancelling'); assert.equal(U.updateStatus().settled, false);
@@ -828,12 +947,12 @@ function environment() {
   await test('first parallel failure stops admission and drains other requests even when native destroy throws', async () => {
     const env = environment(), U = await env.updater(), gate = deferred(); env.destroyThrows = true;
     env.failUrl = 'metadata/Achievement.json';
-    env.requestBarrier = url => isItemUrl(url) && !url.endsWith(env.failUrl) ? gate.promise : undefined;
+    env.requestBarrier = url => isParallelItem(url) && !url.endsWith(env.failUrl) ? gate.promise : undefined;
     const running = outcome(U.update()); await until(() => U.updateStatus().state === 'failed' && env.activeItems > 0);
-    const started = env.requests.filter(isItemUrl).length; assert.ok(started <= 4);
+    const started = env.requests.filter(isParallelItem).length; assert.ok(started <= 4);
     const stop = U.cancelUpdate(); let settled = false; stop.then(() => { settled = true; }); await pause();
     assert.equal(settled, false); assert.equal(U.updateStatus().canCancel, false); assert.equal(U.updateStatus().settled, false);
-    assert.equal(env.requests.filter(isItemUrl).length, started); await assert.rejects(U.update(), /重复/);
+    assert.equal(env.requests.filter(isParallelItem).length, started); await assert.rejects(U.update(), /重复/);
     env.requestBarrier = null; gate.resolve(); assert.match((await running).error.message, /HTTP 500/);
     const result = await stop; assert.equal(result.state, 'failed'); assert.match(result.error, /HTTP 500/);
     assert.equal(result.activeFiles, 0); assert.equal(env.activeHTTP, 0); assert.equal(pointerBytes(env), undefined);
@@ -873,7 +992,7 @@ function environment() {
     }
   });
   await test('status snapshots are copies and old cancellation completion remains bound to its original invocation', async () => {
-    const env = environment(), U = await env.updater(), gate = deferred(); env.requestBarrier = url => isItemUrl(url) ? gate.promise : undefined;
+    const env = environment(), U = await env.updater(), gate = deferred(); env.requestBarrier = url => isParallelItem(url) ? gate.promise : undefined;
     let replacement, started = false;
     const running = outcome(U.update(() => {
       const state = U.updateStatus();
@@ -883,14 +1002,14 @@ function environment() {
     }));
     await until(() => env.activeItems === 4); const copy = U.updateStatus(), original = copy.id;
     copy.state = 'completed'; copy.done = 999; copy.settled = true;
-    assert.equal(U.updateStatus().state, 'downloading'); assert.equal(U.updateStatus().done, 0);
+    assert.equal(U.updateStatus().state, 'downloading'); assert.equal(U.updateStatus().done, 1);
     const stop = U.cancelUpdate(); gate.resolve(); assert.match((await running).error.message, /取消/);
     const result = await stop; assert.equal(result.id, original); assert.equal(result.state, 'cancelled');
     await replacement; assert.notEqual(U.updateStatus().id, original); assert.equal(U.updateStatus().state, 'completed');
   });
   await test('a stale cancel identifier cannot stop a replacement invocation', async () => {
     const env = environment(), U = await env.updater(); await U.update(); const oldId = U.updateStatus().id;
-    env.revision = B; env.version = 'two'; const gate = deferred(); env.requestBarrier = url => isItemUrl(url) ? gate.promise : undefined;
+    env.revision = B; env.version = 'two'; const gate = deferred(); env.requestBarrier = url => isParallelItem(url) ? gate.promise : undefined;
     const running = outcome(U.update()); await until(() => env.activeItems === 4); const currentId = U.updateStatus().id;
     const stale = await U.cancelUpdate(oldId); assert.equal(stale.id, currentId); assert.equal(stale.state, 'downloading');
     assert.equal(U.updateStatus().canCancel, true); const stop = U.cancelUpdate(currentId);
@@ -900,7 +1019,7 @@ function environment() {
     const env = environment(), U = await env.updater(), gate = deferred(), first = [], reopened = [];
     const unsubscribe = U.subscribeUpdate(status => { first.push({ ...status }); status.state = 'tampered'; status.id = -1; });
     assert.equal(first[0].state, 'idle'); assert.equal(U.updateStatus().state, 'idle');
-    env.requestBarrier = url => isItemUrl(url) ? gate.promise : undefined;
+    env.requestBarrier = url => isParallelItem(url) ? gate.promise : undefined;
     const running = outcome(U.update()); await until(() => env.activeItems === 4);
     unsubscribe(); unsubscribe(); const stoppedCount = first.length;
     const detach = U.subscribeUpdate(status => reopened.push({ ...status }));
@@ -914,7 +1033,7 @@ function environment() {
   });
   await test('subscriber exceptions and reentrant registration or cancellation cannot leak stale outer states', async () => {
     const env = environment(), U = await env.updater(), gate = deferred(), observed = [], added = [];
-    env.requestBarrier = url => isItemUrl(url) ? gate.promise : undefined;
+    env.requestBarrier = url => isParallelItem(url) ? gate.promise : undefined;
     let registered = false, removeAdded, requested = false, stop;
     const removes = [U.subscribeUpdate(() => { throw new Error('page listener error'); })];
     removes.push(U.subscribeUpdate(status => {
@@ -945,7 +1064,7 @@ function environment() {
   // Independent reviewer fault probes, preserved here using the shared portable harness.
  await test('independent: staging I/O failure drains already-awaiting file workers before releasing writer ownership', async () => {
   const env=environment(),U=await env.updater(),other=await env.updater(),gate=deferred();let waiting=0,failed=false;
-  env.workerBarrier=task=>{if(task.args[1]==='file'){waiting++;return gate.promise;}};
+  env.workerBarrier=task=>{if(task.args[1]==='file'&&!isRosterTask(task)){waiting++;return gate.promise;}};
   env.ioHook=(event,file)=>{if(event==='write'&&file.includes('/metadata/')&&waiting>=2&&!failed){failed=true;throw new Error('independent staged-write fault');}};
   let terminal=false;const running=outcome(U.update());running.then(()=>terminal=true);
   await until(()=>failed&&U.updateStatus().state==='failed');

@@ -8,7 +8,7 @@ import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../common/AppContext';
 import { GameDataUpdater, UpdateProgress } from '../data/remote/GameDataUpdater';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { GameDataManifestPolicy, ItemType } from '../data/remote/GameDataManifestPolicy';
+import { GameDataManifest, GameDataManifestPolicy, GameDataMissingAvatarError, ItemType } from '../data/remote/GameDataManifestPolicy';
 import { Logger } from '../common/Logger';
 import { BundledText } from '../data/local/BundledText';
 import { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
@@ -191,16 +191,20 @@ export class GameDataService {
     catch (_) { Logger.warn(TAG, 'game data check time unavailable'); }
   }
 
-  /** 检查是否有更新可用（清单可拉取；失败返回 null 表示网络/地址问题） */
+  static isIncompatibleError(message: string): boolean { return message === GameDataMissingAvatarError.MESSAGE; }
+
+  /** 清单或网络问题返回 null。已核实的角色缺失单独提示，允许直接点更新重新校验。 */
   async checkUpdateAvailable(): Promise<boolean | null> {
     try {
       await GameDataService.initializeSnapshot();
-      const manifest = await GameDataUpdater.fetchManifest();
-      return GameDataUpdater.hasUpdate(manifest);
+      const manifest: GameDataManifest = await GameDataUpdater.fetchManifest();
+      if (!GameDataUpdater.hasUpdate(manifest)) { return false; }
+      if (!GameDataUpdater.knownIncompatible(manifest)) { return true; }
     } catch (e) {
       Logger.warn(TAG, `check update fail: ${(e as Error).message}`);
       return null;
     }
+    throw new Error(GameDataMissingAvatarError.MESSAGE);
   }
 
   /** 启动时复用更新器在锁内完成的版本检查，避免分支和清单重复拉取。
