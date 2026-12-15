@@ -37,6 +37,13 @@ export class SimpleDataSource<T> implements IDataSource {
     }
   }
 
+  /** Replace only the requested slot. The data owner must provide a distinct key for changed content. */
+  replaceAt(index: number, item: T): void {
+    if (!Number.isInteger(index) || index < 0 || index >= this.items.length) { return; }
+    this.items[index] = item;
+    for (const listener of this.listeners.slice()) { listener.onDataChange(index); }
+  }
+
   getItems(): T[] {
     return this.items;
   }

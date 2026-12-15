@@ -86,7 +86,7 @@ function loadIndex(home, state, calendar) {
     assert.ok(start >= 0 && end > start, name);
     return source.slice(start, end + 6);
   });
-  for (const name of ['localPoolTap', 'localPoolSummaries', 'switchTo', 'switchPhoneTab', 'phoneTabToIndex']) {
+  for (const name of ['openHomeGacha', 'localPoolTap', 'localPoolSummaries', 'switchTo', 'switchPhoneTab', 'phoneTabToIndex']) {
     const prefix = name === 'phoneTabToIndex' ? '  private static ' : '  private ';
     const start = source.indexOf(prefix + name + '(');
     const end = source.indexOf('\n  }', start);
@@ -282,6 +282,99 @@ test('returning to Home keeps current cards until refreshed and clears them imme
   assert.equal(h.home.announcementGroups.length, 0);
   newer.resolve(); await replacing;
   assert.equal(h.home.signInfo.isSign, true);
+});
+
+function wishPager(home) {
+  const source = fs.readFileSync(path.join(root,'components/HomeGachaCard.ets'),'utf8');
+  const data = fs.readFileSync(path.join(root,'components/SimpleDataSource.ets'),'utf8');
+  const events = { changed: [], reloads: 0 };
+  const component = source.slice(source.indexOf('export struct HomeGachaCard'),source.indexOf('  @Builder'))
+    .replace('export struct','export class') + '\n}';
+  const code = ts.transpileModule(data+'\n'+component, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators:true },
+    reportDiagnostics:true,
+  });
+  assert.equal(code.diagnostics.length,0);
+  const exports = {};
+  vm.runInNewContext(code.outputText,{exports, StorageProp:()=>()=>{}, Watch:()=>()=>{}, State(){}, Prop(){}});
+  const pager = Object.assign(new exports.HomeGachaCard(),{
+    uid:home.gachaUid,pages:home.gachaPages,loadPage:(page,current)=>home.readGachaPage(page,current),
+  });
+  pager.pageSource.registerDataChangeListener({
+    onDataReloaded(){events.reloads++;},onDataChange(index){events.changed.push(index);},
+  });
+  pager.aboutToAppear();pager.markVisible(true);
+  return {pager,events,source};
+}
+
+test('a 1024-archive home reads only the primary, then one visible archive per new swipe',async()=>{
+  const h=harness();
+  h.state.archives=Array.from({length:1024},(_,index)=>({id:index+1,uid:String(100000001+index)}));
+  h.state.uid=h.state.archives[1001].uid;
+  await h.home.reloadGacha(h.state.uid);
+  assert.deepEqual(h.state.reads,[1002]);assert.equal(h.state.archiveReads,1);
+  assert.equal(h.home.gachaPages.length,1024);
+  assert.equal(h.home.gachaPages.filter(page=>page.ready).length,1);
+  const {pager,events,source}=wishPager(h.home), swipe=pager.changePage(pager.pagerRevision);
+  assert.match(source,/LazyForEach\(this\.pageSource/);assert.match(source,/\.maxDisplayCount\(7\)/);
+  assert.equal(pager.pageIndex,1001);assert.equal(pager.visibleUid(),h.state.uid);
+  swipe(500);await flush();assert.deepEqual(h.state.reads,[1002,501]);
+  assert.deepEqual(events.changed,[500]);assert.equal(events.reloads,1);
+  assert.equal(pager.pageSource.getData(500).totalCount(),4);
+  assert.equal(h.home.gachaPages[500].ready,false,'the UI source cannot mutate the header passed by the parent');
+  swipe(1001);swipe(500);swipe(500);swipe(-1);swipe(1024);swipe(2.5);await flush();
+  assert.deepEqual(h.state.reads,[1002,501]);assert.equal(pager.pageIndex,500);
+  pager.refreshLabels();assert.equal(events.reloads,2);assert.deepEqual(h.state.reads,[1002,501]);
+  assert.equal(pager.pageSource.getData(500).totalCount(),4);
+  console.log('HOST_HOME_WISH_PAGER',JSON.stringify({archives:h.home.gachaPages.length,initial:1,
+    afterSwipeAndReturn:h.state.reads.length,updatedSlots:events.changed.length}));
+  pager.aboutToDisappear();
+});
+
+test('lazy wish pages protect the selected UID through rapid swipes, hidden cards, failures and replacement',async()=>{
+  const h=harness();h.state.archives.push({id:2,uid:'100000002'},{id:3,uid:'100000003'});
+  await h.home.reloadGacha(h.state.uid);
+  const {pager,events}=wishPager(h.home), swipe=pager.changePage(pager.pagerRevision);
+  const read=h.repo.getItemsByArchive;let gate=deferred(),fail=false;
+  h.repo.getItemsByArchive=async(id,check)=>{
+    const rows=await read(id);
+    if(id===2){await gate.promise;check();if(fail)throw Error('bad archive');}
+    return rows.slice(0,id);
+  };
+  swipe(1);await flush();swipe(2);await flush();gate.resolve();await flush();
+  assert.deepEqual(events.changed,[2]);assert.equal(pager.visibleUid(),'100000003');
+  assert.equal(pager.pageSource.getData(1).ready,false);
+  gate=deferred();swipe(1);await flush();pager.markVisible(false);gate.resolve();await flush();
+  assert.deepEqual(events.changed,[2]);assert.equal(pager.pageSource.getData(1).ready,false);
+  pager.foreground=false;pager.markVisible(true);await flush();
+  const count=h.state.reads.length;
+  pager.active=false;pager.foreground=true;pager.observePage();swipe(2);await flush();
+  assert.equal(h.state.reads.length,count);assert.equal(pager.pageIndex,1);
+  fail=true;pager.active=true;pager.observePage();await flush();
+  assert.equal(pager.pageSource.getData(1).failed,true);assert.equal(h.home.gachaTotal,4);
+  fail=false;swipe(2);swipe(1);await flush();assert.equal(pager.pageSource.getData(1).ready,true);
+  assert.equal(pager.pageSource.getData(1).totalCount(),2);
+  const header=h.home.gachaPages[1];h.state.archives.reverse();await h.home.reloadGacha(h.state.uid);
+  pager.pages=h.home.gachaPages;pager.replacePages();await flush();
+  swipe(0);assert.equal(pager.visibleUid(),'100000002','old Swiper event cannot redirect a new set');
+  assert.equal(await h.home.readGachaPage(header,()=>true),undefined);
+  const reload=pager.changePage(pager.pagerRevision);
+  pager.aboutToDisappear();reload(0);await flush();
+  assert.equal(pager.pageSource.totalCount(),0);
+});
+
+test('home card opens only a visible, still-mounted archive on phone and desktop',async()=>{
+  const h=harness(),index=h.index();h.state.archives.push({id:2,uid:'100000002'},{id:3,uid:'100000003'});
+  index.aboutToAppear();await flush();
+  const uid=h.state.archives[2].uid;
+  index.isWide=true;index.openHomeGacha('invalid');assert.equal(index.currentIndex,0);
+  index.openHomeGacha(uid);assert.equal(index.requestedArchiveUid,uid);
+  index.currentIndex=0;index.requestedArchiveUid='';index.isWide=false;index.phoneTab=0;
+  index.openHomeGacha(uid);assert.equal(index.requestedArchiveUid,uid);
+  index.requestedArchiveUid='';index.phoneTab=0;index.currentIndex=0;
+  h.state.archives.pop();index.onGachaDataChanged();index.openHomeGacha(uid);
+  assert.equal(index.requestedArchiveUid,'');await flush();index.openHomeGacha(uid);assert.equal(index.requestedArchiveUid,'');
+  index.aboutToDisappear();index.openHomeGacha(h.state.uid);assert.equal(index.requestedArchiveUid,'');
 });
 
 test('Index shares primary and pager reads, prioritizes the active UID and keeps archive order', async () => {

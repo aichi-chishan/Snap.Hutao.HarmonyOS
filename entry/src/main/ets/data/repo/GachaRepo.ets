@@ -641,8 +641,11 @@ export class GachaRepo {
     return GachaRepo.sortByCursor(await GachaRepo.readPool(archiveId, gachaType), false);
   }
 
-  static async getItemsByArchive(archiveId: number, check?: () => void, stamp?: GachaArchiveRowInfo): Promise<GachaItem[]> {
+  static async getItemsByArchive(archiveId: number, check?: () => void, stamp?: GachaArchiveRowInfo,
+    expectedUid: string = ''): Promise<GachaItem[]> {
     const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archiveId, check, undefined, stamp);
+    check?.();
+    if (expectedUid && (await GachaRepo.findArchive(expectedUid))?.id !== archiveId) { throw new GachaImportChanged(); }
     check?.();
     return GachaRepo.sortByCursor(Array.from(records.values()), false);
   }

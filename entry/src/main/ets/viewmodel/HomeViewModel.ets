@@ -147,7 +147,7 @@ export class HomeViewModel {
     };
   }
 
-  invalidate(): void { this.loadGeneration++; }
+  invalidate(): void { this.loadGeneration++; this.gachaLoadRevision++; }
 
   /**
    * 页面可见/登录态变化时调用：聚合加载全部数据源。
@@ -208,6 +208,26 @@ export class HomeViewModel {
     await this.loadGacha(uid, this.loadGeneration);
   }
 
+  /** A stale swipe may outlive a reload, owner change or removal of the card. */
+  async readGachaPage(header: GachaArchiveStatPage, wanted: () => boolean): Promise<GachaArchiveStatPage | undefined> {
+    const revision: number = header.revision;
+    const generation: number = this.loadGeneration;
+    const id: number = header.archiveId;
+    const uid: string = header.uid;
+    const current = (): boolean => wanted() && this.gachaLoadRevision === revision && generation === this.loadGeneration;
+    if (!current() || !this.gachaPages.some((page: GachaArchiveStatPage): boolean => page.revision === revision &&
+      page.archiveId === id && page.uid === uid && !page.ready)) { return undefined; }
+    try {
+      const loaded: GachaArchiveStatPage = await GachaHomeStatService.buildPage(id, uid, revision, current);
+      return current() ? loaded : undefined;
+    } catch (_) {
+      if (!current()) { return undefined; }
+      const failed: GachaArchiveStatPage = new GachaArchiveStatPage();
+      failed.uid = uid; failed.archiveId = id; failed.revision = revision; failed.failed = true;
+      return failed;
+    }
+  }
+
   /** 祈愿统计：本地缓存直接算（不触发网络拉取，主页展示缓存） */
   private async loadGacha(uid: string, generation: number): Promise<void> {
     const revision: number = ++this.gachaLoadRevision;
@@ -221,7 +241,7 @@ export class HomeViewModel {
           this.gachaPools = primary.pools;
           this.gachaTotal = primary.totalCount();
           this.gachaLoaded = true;
-        });
+        }, revision);
       if (current()) { this.gachaPages = pages; }
     } catch (e) {
       if (!current()) { return; }

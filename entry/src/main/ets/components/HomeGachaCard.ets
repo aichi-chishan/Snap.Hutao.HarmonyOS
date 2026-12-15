@@ -2,6 +2,7 @@ import { HomePoolSummary, GachaArchiveStatPage } from '../service/GachaHomeStatS
 import { GachaType } from '../model/GachaType';
 import { GachaPoolRules } from '../model/GachaPoolRules';
 import { gachaPoolLabel } from '../common/GachaPoolLabel';
+import { SimpleDataSource } from './SimpleDataSource';
 import { PressCard } from './PressCard';
 import { NavIcon } from './NavIcon';
 import { Motion } from '../common/Motion';
@@ -17,19 +18,84 @@ class PityBarSlot {
 @Component
 export struct HomeGachaCard {
   @StorageProp('reduceMotion') reduceMotion: boolean = false;
-  @StorageProp('helpLocaleVersion') localeVersion: number = 0;
+  @StorageProp('helpLocaleVersion') @Watch('refreshLabels') localeVersion: number = 0;
+  @StorageProp('appForeground') @Watch('observePage') foreground: boolean = true;
+  @Prop @Watch('observePage') active: boolean = true;
   @Prop fillHeight: boolean = false;
-  @Prop @Watch('onPagesChanged') uid: string = '';
+  @Prop @Watch('replacePages') uid: string = '';
   @Prop pools: HomePoolSummary[] = [];
   @Prop loaded: boolean = false;
-  @Prop @Watch('onPagesChanged') pages: GachaArchiveStatPage[] = [];
+  @Prop @Watch('replacePages') pages: GachaArchiveStatPage[] = [];
   @State pageIndex: number = 0;
   private viewedUid: string = '';
   private preferredUid: string = '';
   onTap: (uid: string) => void = () => {};
 
+  loadPage: (page: GachaArchiveStatPage, wanted: () => boolean) => Promise<GachaArchiveStatPage | undefined> =
+    async (): Promise<GachaArchiveStatPage | undefined> => undefined;
+  private readonly pageSource: SimpleDataSource<GachaArchiveStatPage> = new SimpleDataSource<GachaArchiveStatPage>([]);
+  private attached: boolean = false;
+  private onscreen: boolean = false;
+  private request: number = 0;
+  @State private pagerRevision: number = 0;
+
   aboutToAppear(): void {
+    this.attached = true;
+    this.replacePages();
+  }
+
+  aboutToDisappear(): void {
+    this.attached = false;
+    this.onscreen = false;
+    this.request++;
+    this.pageSource.notifyDataReload([]);
+  }
+
+  private replacePages(): void {
+    if (!this.attached) { return; }
+    this.pagerRevision++;
     this.onPagesChanged();
+    this.pageSource.notifyDataReload(this.pages.slice());
+    this.observePage();
+  }
+
+  private refreshLabels(): void {
+    if (this.attached) { this.pageSource.notifyDataReload(this.pageSource.getItems()); }
+  }
+
+  private markVisible(shown: boolean): void {
+    if (this.onscreen === shown) { return; }
+    this.onscreen = shown;
+    this.observePage();
+  }
+
+  private canRead(): boolean {
+    return this.attached && this.active && this.foreground && this.onscreen;
+  }
+
+  private observePage(): void {
+    const request: number = ++this.request;
+    const index: number = this.pageIndex;
+    if (!this.canRead() || index < 0 || index >= this.pageSource.totalCount()) { return; }
+    const page: GachaArchiveStatPage = this.pageSource.getData(index);
+    if (page.ready) { return; }
+    const current = (): boolean => this.canRead() && this.request === request && this.pageIndex === index &&
+      this.pageSource.getData(index) === page;
+    this.loadPage(page, current).then((result: GachaArchiveStatPage | undefined): void => {
+      if (!current() || result === undefined || result.revision !== page.revision ||
+        result.archiveId !== page.archiveId || result.uid !== page.uid) { return; }
+      this.pageSource.replaceAt(index, result);
+    });
+  }
+
+  private changePage(revision: number): (index: number) => void {
+    return (index: number): void => {
+      if (!this.canRead() || revision !== this.pagerRevision || !Number.isInteger(index) ||
+        index < 0 || index >= this.pages.length || index === this.pageIndex) { return; }
+      this.pageIndex = index;
+      this.viewedUid = this.pages[index].uid;
+      this.observePage();
+    };
   }
 
   onPagesChanged(): void {
@@ -66,7 +132,7 @@ export struct HomeGachaCard {
   private static archivePageKey(page: GachaArchiveStatPage): string {
     const counts: string[] = page.pools.map((row: HomePoolSummary): string =>
       `${row.gachaType}:${row.sinceLastFive}:${row.sinceLastFour}`);
-    return `${page.uid}:${counts.join('|')}`;
+    return `${page.revision}:${page.archiveId}:${page.uid}:${page.ready}:${page.failed}:${counts.join('|')}`;
   }
 
   private pityCount(slot: PityBarSlot): number {
@@ -142,19 +208,25 @@ export struct HomeGachaCard {
 
         if (this.pages.length > 1) {
           Swiper() {
-            ForEach(this.pages, (page: GachaArchiveStatPage) => {
-              Column() { this.poolRow(page.pools) }.padding({ bottom: 12 }).width('100%').height('100%')
+            LazyForEach(this.pageSource, (page: GachaArchiveStatPage) => {
+              Column() {
+                if (page.ready) {
+                  this.poolRow(page.pools)
+                } else if (page.failed) {
+                  Text($r('app.string.common_error')).fontSize(13).fontColor($r('app.color.text_secondary'))
+                } else {
+                  LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
+                    .accessibilityText($r('app.string.common_loading'))
+                }
+              }.padding({ bottom: 12 }).width('100%').height('100%').justifyContent(FlexAlign.Center)
             }, (page: GachaArchiveStatPage): string => `${HomeGachaCard.archivePageKey(page)}_${this.localeVersion}`)
-          }.width('100%').layoutWeight(1).index(this.pageIndex).loop(false)
-          .indicator(new DotIndicator().itemWidth(5).itemHeight(5).selectedItemWidth(7).selectedItemHeight(7)
+          }.width('100%').layoutWeight(1).index(this.pageIndex).loop(false).cachedCount(1)
+          .indicator(new DotIndicator().itemWidth(5).itemHeight(5).selectedItemWidth(7).selectedItemHeight(7).maxDisplayCount(7)
             .color($r('app.color.text_hint')).selectedColor($r('app.color.text_secondary')).bottom(0))
           .duration(this.reduceMotion ? 0 : 240)
           .curve(Motion.springFast())
           .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
-          .onChange((idx: number) => {
-            this.pageIndex = idx;
-            this.viewedUid = this.pages[idx]?.uid ?? '';
-          })
+          .onChange(this.changePage(this.pagerRevision))
         } else if (!this.loaded) {
           Column() { LoadingProgress().width(24).height(24).color($r('app.color.app_primary')) }
             .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
@@ -167,6 +239,7 @@ export struct HomeGachaCard {
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         }
       }.width('100%').height(this.fillHeight ? '100%' : 196).padding(10)
+        .onVisibleAreaChange([0], (shown: boolean): void => this.markVisible(shown))
     }
   }
 }

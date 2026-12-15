@@ -83,9 +83,10 @@ export struct BackpackPage {
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private source: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   @State private loadoutOwner: number = 0;
+  private loadoutEpoch: number = 0;
   private readonly chooseEquipment: (key: string) => void = (key: string): void => {
     const entry: BackpackItem | undefined = this.loadoutSource.getItems().find((item: BackpackItem): boolean =>
-      this.vm.itemKey(item) === key);
+      `${this.loadoutEpoch}:${item.instanceId}` === key);
     if (entry !== undefined) { this.inspectEquipment(entry); }
   };
   private readonly loadoutSource: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
@@ -120,6 +121,7 @@ export struct BackpackPage {
   }
 
   private collapseLoadout(): void {
+    this.loadoutEpoch++;
     this.loadoutOwner = 0;
     this.loadoutSource.notifyDataReload([]);
   }
@@ -130,6 +132,7 @@ export struct BackpackPage {
     if (this.loadoutOwner === owner) { this.collapseLoadout(); return; }
     const equipment: BackpackItem[] = this.vm.equipment(owner);
     if (equipment.length < 2) { return; }
+    this.loadoutEpoch++;
     this.loadoutSource.notifyDataReload(equipment);
     this.loadoutOwner = owner;
   }
@@ -154,6 +157,7 @@ export struct BackpackPage {
     if (!this.attached) { return; }
     const refreshed: boolean = await this.vm.refreshDisplay();
     if (!refreshed || !this.attached) { return; }
+    this.loadoutEpoch++;
     const selected: BackpackItem | undefined = this.selected;
     if (selected !== undefined) {
       const choices: BackpackItem[] = (selected.equippedAvatarId ?? 0) > 0 ?
@@ -977,9 +981,9 @@ export struct BackpackPage {
           ListItem() {
             BackpackLoadoutRow({
               itemName: item.name, iconCategory: item.iconCategory, iconName: item.icon,
-              levelText: item.kind === 'weapon' ? `Lv.${item.level}` : `+${Math.max(0, item.level - 1)}`,
+              levelText: item.kind === 'weapon' ? `Lv.${item.level}` : `+${item.level > 0 ? item.level - 1 : 0}`,
               subtitle: item.mainStat || item.instanceId, activeItem: this.selected?.instanceId === item.instanceId,
-              blocked: !this.attached || this.busy || this.vm.loading, selectionKey: this.vm.itemKey(item),
+              blocked: !this.attached || this.busy || this.vm.loading, selectionKey: `${this.loadoutEpoch}:${item.instanceId}`,
               onInspect: this.chooseEquipment
             }).reuseId('backpack-loadout')
           }

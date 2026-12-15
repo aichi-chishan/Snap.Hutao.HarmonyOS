@@ -67,7 +67,7 @@ import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { CalendarWeekService } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActCalendarEntry } from '../model/ActCalendarEntry';
-import { HomePoolSummary } from '../service/GachaHomeStatService';
+import { GachaArchiveStatPage, HomePoolSummary } from '../service/GachaHomeStatService';
 
 /** 主页仪表板卡片规格（设置页可隐藏/重排，对齐 Windows SettingHomeCardViewModel） */
 class DashCardSpec {
@@ -1178,9 +1178,10 @@ class DashCardSpec {
                   pools: this.homeVm.gachaPools,
                   loaded: this.homeVm.gachaLoaded,
                   pages: this.homeVm.gachaPages,
-                  onTap: (uid: string): void => {
-                    if (this.isWide) { this.switchTo(1, uid); } else { this.switchPhoneTab(1, uid); }
-                  },
+                  active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
+                  loadPage: (page: GachaArchiveStatPage, wanted: () => boolean): Promise<GachaArchiveStatPage | undefined> =>
+                    this.homeVm.readGachaPage(page, wanted),
+                  onTap: (uid: string): void => this.openHomeGacha(uid),
                 })
               } else if (key === 'achievement') {
                 HomeAchievementCard({
@@ -1632,6 +1633,15 @@ class DashCardSpec {
     const actHeight: number = acts * Index.ACT_ENTRY_ROW_H + Math.max(0, acts - 1) * Index.ACT_DIVIDER_H;
     const maxHeight: number = this.homeViewportH > 0 ? Math.min(354.6, this.homeViewportH * 0.45) : 354.6;
     return Math.min(maxHeight, 24 + Math.max(poolHeight, actHeight));
+  }
+
+  private openHomeGacha(uid: string): void {
+    if (!this.activityOwner || !this.homeRouteVisible || this.showHomeCodes ||
+      (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0) ||
+      this.invalidatedGachaPools === this.homeVm.gachaPools) { return; }
+    if (uid !== this.homeVm.gachaUid &&
+      !this.homeVm.gachaPages.some((row: GachaArchiveStatPage): boolean => row.uid === uid)) { return; }
+    if (this.isWide) { this.switchTo(1, uid); } else { this.switchPhoneTab(1, uid); }
   }
 
   /** 本地摘要属于主档案，和仪表板上手动翻到的另一页无关。 */
