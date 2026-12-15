@@ -1,8 +1,8 @@
 /**
  * RoleCombat.ets
- * 幻象真境剧诗/幽境危战（role_combat 接口）模型。
+ * 幻想真境剧诗（role_combat 接口）模型。
  * 对齐 Windows RoleCombat.cs：data[] + is_unlock + links。
- * data[] 每项：detail（rounds_data / backup_avatars / fight_statistics）+ stat + schedule + has_data。
+ * data[] 每项：detail（rounds_data / backup_avatars / fight_statisic）+ stat + schedule + has_data。
  */
 
 /** 每回合出战角色 */
@@ -98,11 +98,13 @@ export class RoleCombatStat {
   heraldry: number = 0;
   maxRoundId: number = 0;
   medalNumber: number = 0;
-  coinNumber: number = 0;
-  /** 助演次数（avatar_bonus_num） */
-  avatarBonusNumber: number = 0;
-  /** 场外声援（rent_cnt） */
-  rentCount: number = 0;
+  /** 旧记录未提供的计数不按实际 0 次展示。 */
+  hasMedalNumber: boolean = false;
+  coinNumber: number | undefined = undefined;
+  /** 场外声援（avatar_bonus_num） */
+  avatarBonusNumber: number | undefined = undefined;
+  /** 助演次数（rent_cnt） */
+  rentCount: number | undefined = undefined;
   /** 塔罗完成数（tarot_finished_cnt） */
   tarotFinishedCount: number = 0;
   getMedalRoundList: number[] = [];
@@ -187,20 +189,23 @@ export class RoleCombatRoot {
         item.detail.fightStatistics = RoleCombatRoot.parseFight(fight);
       }
     }
-    const stat = o['stat'] as Record<string, Object>;
+    const stat: Record<string, Object> = (o['stat'] ?? detail?.['detail_stat']) as Record<string, Object>;
     if (stat !== undefined && stat !== null) {
       item.stat.difficultyId = RoleCombatRoot.number(stat['difficulty_id'], 0);
       item.stat.heraldry = RoleCombatRoot.number(stat['heraldry'], 0);
       item.stat.maxRoundId = RoleCombatRoot.number(stat['max_round_id'], 0);
-      item.stat.medalNumber = RoleCombatRoot.number(stat['medal_num'], 0);
-      item.stat.coinNumber = RoleCombatRoot.number(stat['coin_num'], 0);
-      item.stat.avatarBonusNumber = RoleCombatRoot.number(stat['avatar_bonus_num'], 0);
-      item.stat.rentCount = RoleCombatRoot.number(stat['rent_cnt'], 0);
+      const medalsEarned: number | undefined = RoleCombatRoot.count(stat['medal_num']);
+      item.stat.hasMedalNumber = medalsEarned !== undefined;
+      item.stat.medalNumber = medalsEarned ?? 0;
+      item.stat.coinNumber = RoleCombatRoot.count(stat['coin_num']);
+      item.stat.avatarBonusNumber = RoleCombatRoot.count(stat['avatar_bonus_num']);
+      item.stat.rentCount = RoleCombatRoot.count(stat['rent_cnt']);
       item.stat.tarotFinishedCount = RoleCombatRoot.number(stat['tarot_finished_cnt'], 0);
       const medals = stat['get_medal_round_list'] as Array<Object>;
       if (!summary && medals !== undefined && medals !== null) {
         for (let i = 0; i < medals.length; i++) {
-          item.stat.getMedalRoundList.push(Number(medals[i]) || 0);
+          const roundId: number = RoleCombatRoot.count(medals[i]) ?? 0;
+          if (roundId > 0) { item.stat.getMedalRoundList.push(roundId); }
         }
       }
     }
@@ -302,8 +307,10 @@ export class RoleCombatRoot {
   private static parseFight(obj: Object): RoleCombatFightStatistics {
     const o = obj as Record<string, Object>;
     const f: RoleCombatFightStatistics = new RoleCombatFightStatistics();
-    f.totalUseTime = RoleCombatRoot.number(o['total_use_time'], 0);
-    f.isShowBattleStats = RoleCombatRoot.bool(o['is_show_battle_stats']);
+    f.totalUseTime = RoleCombatRoot.count(o['total_use_time']) ?? 0;
+    // 总用时独立于角色战斗统计。旧档没有开关时仅根据有效角色记录回显。
+    const flag: Object = o['is_show_battle_stats'];
+    if (flag !== undefined && !RoleCombatRoot.bool(flag)) { return f; }
     f.maxDefeat = RoleCombatRoot.parseAvatarStat(o['max_defeat_avatar']);
     f.maxDamage = RoleCombatRoot.parseAvatarStat(o['max_damage_avatar']);
     f.maxTakeDamage = RoleCombatRoot.parseAvatarStat(o['max_take_damage_avatar']);
@@ -311,9 +318,12 @@ export class RoleCombatRoot {
     const shortest = o['shortest_avatar_list'] as Array<Object>;
     if (shortest !== undefined && shortest !== null) {
       for (let i = 0; i < shortest.length; i++) {
-        f.shortestAvatarList.push(RoleCombatRoot.parseAvatarStat(shortest[i]));
+        const avatar: RoleCombatAvatarStat = RoleCombatRoot.parseAvatarStat(shortest[i]);
+        if (avatar.avatarId > 0) { f.shortestAvatarList.push(avatar); }
       }
     }
+    f.isShowBattleStats = RoleCombatRoot.bool(flag) || f.maxDefeat.avatarId > 0 || f.maxDamage.avatarId > 0 ||
+      f.maxTakeDamage.avatarId > 0 || f.shortestAvatarList.length > 0;
     return f;
   }
 
@@ -323,10 +333,16 @@ export class RoleCombatRoot {
       return s;
     }
     const o = obj as Record<string, Object>;
-    s.avatarId = RoleCombatRoot.number(o['avatar_id'], 0);
+    s.avatarId = RoleCombatRoot.count(o['avatar_id']) ?? 0;
     s.icon = RoleCombatRoot.str(o['avatar_icon']);
     s.value = RoleCombatRoot.str(o['value']);
     return s;
+  }
+
+  private static count(v: Object): number | undefined {
+    if (typeof v !== 'number' && (typeof v !== 'string' || v.trim().length === 0)) { return undefined; }
+    const n: number = Number(v);
+    return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
   }
 
   private static number(v: Object, def: number): number {

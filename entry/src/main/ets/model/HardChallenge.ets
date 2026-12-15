@@ -29,7 +29,8 @@ export class HardChallengeSimpleAvatar {
   /** 命座数（对齐 Windows HardChallengeAvatar.Rank） */
   rank: number = 0;
   level: number = 0;
-  isPlus: boolean = false;
+  /** 只有分期 blings 的 is_plus 才表示最终上榜，旧记录可能未提供。 */
+  isPlus: boolean | undefined = undefined;
 }
 
 /** 最速队伍 */
@@ -282,7 +283,9 @@ export class HardChallengeRoot {
     a.rarity = HardChallengeRoot.number(o['rarity'], 0);
     a.rank = HardChallengeRoot.number(o['rank'], 0);
     a.level = HardChallengeRoot.number(o['level'], 0);
-    a.isPlus = HardChallengeRoot.bool(o['is_plus']);
+    if (o['is_plus'] !== undefined && o['is_plus'] !== null) {
+      a.isPlus = HardChallengeRoot.bool(o['is_plus']);
+    }
     if (a.image.length === 0) {
       a.image = HardChallengeRoot.str(o['side_icon']);
     }

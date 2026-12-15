@@ -14,7 +14,7 @@ function method(source,name){
 }
 function harness(){
   const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE challenge_records(kind TEXT,uid TEXT,region TEXT,schedule_id INTEGER,start_time INTEGER,end_time INTEGER,raw_json TEXT,record_time INTEGER,total_star INTEGER DEFAULT 0,UNIQUE(kind,uid,region,schedule_id))');
-  const state={reads:[],selectedUid:uid,revision:0,openSets:0,closedSets:0,hardFetches:0,theaterFetches:0,metadataReady:true,dialogs:[]};
+  const state={reads:[],selectedUid:uid,revision:0,openSets:0,closedSets:0,hardFetches:0,theaterFetches:0,popularityRequests:[],metadataReady:true,dialogs:[]};
   class Predicates{constructor(table){this.table=table;this.where=[];this.values=[];this.order='';}equalTo(column,value){this.where.push(column+'=?');this.values.push(value);return this;}limitAs(n){this.limit=' LIMIT '+n;return this;}orderByDesc(column){this.order=' ORDER BY '+column+' DESC';return this;}}
   class Result{constructor(rows){this.rows=rows;this.index=-1;this.columns=Object.keys(rows[0]??{});state.openSets++;}goToFirstRow(){this.index=0;return this.rows.length>0;}goToNextRow(){return ++this.index<this.rows.length;}getColumnIndex(name){return this.columns.indexOf(name);}getLong(index){return Number(this.rows[this.index][this.columns[index]]??0);}getString(index){return String(this.rows[this.index][this.columns[index]]??'');}close(){state.closedSets++;}}
   const where=pred=>pred.where.length?' WHERE '+pred.where.join(' AND '):'';
@@ -45,6 +45,7 @@ function harness(){
     'service/WikiMetaService':{WikiMetaService:wiki},
     'service/ChallengeSession':{ChallengeSession:{capture(id){if(id!==state.selectedUid)return undefined;const revision=state.revision;return {uid:id,region,isCurrent:()=>state.selectedUid===id&&state.revision===revision};}}},
     'service/RoleCombatService':{RoleCombatService:{getInstance:()=>({fetch:async()=>{state.theaterFetches++;return state.theaterReply;}})}},
+    'service/SpiralAbyssService':{SpiralAbyssService:{getInstance(){throw Error('unexpected abyss network request');}}},
   };
   function load(name){
     if(mocks[name])return mocks[name];if(modules.has(name))return modules.get(name);
@@ -53,7 +54,8 @@ function harness(){
   }
   const Hard=load('model/HardChallenge'),Role=load('model/RoleCombat'),Period=load('model/ChallengePeriod').ChallengePeriod;
   const hardService=load('service/HardChallengeService').HardChallengeService.getInstance();
-  hardService.fetch=async()=>{state.hardFetches++;if(state.fetchGate)await state.fetchGate.promise;return state.hardReply;};hardService.fetchPopularity=async()=>[];
+  hardService.fetch=async()=>{state.hardFetches++;if(state.fetchGate)await state.fetchGate.promise;return state.hardReply;};
+  hardService.fetchPopularity=async id=>{state.popularityRequests.push(id);return state.onPopularity?state.onPopularity(id):[];};
   const hardRepo=load('data/repo/HardChallengeRepo').HardChallengeRepo,roleRepo=load('data/repo/RoleCombatRepo').RoleCombatRepo;
   const hardVm=new (load('viewmodel/HardChallengeViewModel').HardChallengeViewModel)(),roleVm=new (load('viewmodel/RoleCombatViewModel').RoleCombatViewModel)();
   function page(name,methods,viewModel){
@@ -62,12 +64,14 @@ function harness(){
     const module={exports:{}};vm.runInNewContext(output.outputText,{module,exports:module.exports,Error,Date,WikiMetaService:wiki,
       RoleCombatAvatarStat:Role.RoleCombatAvatarStat,DateUtil:{pad2:value=>String(value).padStart(2,'0')},Logger:{warn(){}},UiSurface:{dialogMaterial:()=>undefined},$r:id=>id});
     const instance=new module.exports.Page();Object.assign(instance,{vm:viewModel,attached:true,iconRevision:0,iconSequence:0,challengeColumns:1,moonGridW:0,isWide:false});
-    instance.getUIContext=()=>({getPromptAction:()=>({showDialog:async options=>{state.dialogs.push(options);return {index:0};}})});return instance;
+    instance.getUIContext=()=>({getPromptAction:()=>({showDialog:async options=>{state.dialogs.push(options);return {index:0};}}),
+      getHostContext:()=>({resourceManager:{getStringSync:()=> '攻击地脉镇石'}})});return instance;
   }
-  const hardPage=page('HardChallengePage',['loadIcons','onChallengeAreaChange','showMonsterDetails','damageIcon','formatSeconds'],hardVm);
-  const rolePage=page('RoleCombatPage',['loadIcons','syncScheduleMeta','summaryLabel','summaryValue','statLabel','statValue','statIcon','statIconOf','iconNameOf','medalIcon','formatMinutes','moonCols'],roleVm);
+  const hardPage=page('HardChallengePage',['loadIcons','onChallengeAreaChange','showMonsterDetails','damageIcon','formatSeconds','hasRankedAvatar','avatarPortrait','shownPeriodId','selectPeriod','selectTab'],hardVm);
+  const rolePage=page('RoleCombatPage',['loadIcons','syncScheduleMeta','statSlots','statLabel','statValue','statIcon','statIconOf','iconNameOf','medalIcon','formatMinutes','moonCols','shownPeriodId','selectPeriod'],roleVm);
+  const abyssPage=page('SpiralAbyssPage',['showEnemy','showMechanism','hasRanks','rankListOf','shownPeriodId','selectPeriod','loadIcons','avatarPortrait'],{});
   const snapshot=()=>plain(db.prepare('SELECT * FROM challenge_records ORDER BY kind,schedule_id').all());
-  return {db,state,Hard,Role,Period,hardRepo,roleRepo,hardVm,roleVm,hardPage,rolePage,load,snapshot,actorMap,theaterMetadata};
+  return {db,state,Hard,Role,Period,hardRepo,roleRepo,hardVm,roleVm,hardPage,rolePage,abyssPage,load,snapshot,actorMap,theaterMetadata};
 }
 function hardPeriod(number,end='2026-12-15T03:59:59+08:00'){
   return {schedule:{schedule_id:5269000+number,start_time:String(Date.parse(number===13?'2026-11-11T10:00:00+08:00':'2026-09-30T10:00:00+08:00')/1000),end_time:String(Date.parse(end)/1000),name:number===13?'鲸波之役':'烁煌之役'},
@@ -87,6 +91,70 @@ function theaterPeriod(id=31){
         max_take_damage_avatar:{avatar_id:10000042,value:'30701'},total_coin_consumed:{value:'999999'},shortest_avatar_list:[{avatar_id:10000042,value:'1'}]}}};
 }
 (async()=>{
+  await test('Abyss offline chambers keep both gadget descriptions, monster level and independent wave targets',async()=>{
+    const h=harness(),tower=h.load('service/TowerMetadataService').TowerMetadataService;
+    await tower.preload();
+    const chamber=tower.wavesOf(1,11,3);
+    assert.equal(chamber.monsterLevel,91);
+    assert.equal(chamber.upperGadget.name,'元素试炼仪·冰');
+    assert.equal(chamber.lowerGadget.name,'元素试炼仪·雷');
+    assert.match(chamber.upperGadget.description,/。\n运作时.*冰元素增幅：\n-/);
+    assert.doesNotMatch(chamber.lowerGadget.description,/<br|<color|<\/color>/i);
+    assert.equal(tower.wavesOf(1,11,1).upperGadget.name,'');
+    assert.equal(tower.wavesOf(999999,11,3).lowerGadget.description,'');
+    // Some published packs do not yet assign affixes. Exercise Windows TowerMonster fields separately.
+    const monsters=tower.toWaveViews([{Type:1,Monsters:[
+      {Id:30101,Count:2,AttackMonolith:true,Affixes:[{Name:'词缀',Description:'甲<br/><color=#fff>乙</color>\\n丙'}]},
+      {Id:30101,Count:1},{Id:999999999,Count:4,Affixes:null},
+    ]}],91)[0].monsters;
+    assert.equal(monsters.length,3);assert.equal(monsters[0].name,monsters[1].name);
+    assert.equal(monsters[0].affixes[0].description,'甲\n乙\n丙');
+    assert.equal(monsters[1].attackMonolith,false);assert.equal(monsters[1].affixes.length,0);
+    assert.equal(monsters[2].count,4);assert.equal(monsters[2].icon,'');
+    h.abyssPage.showEnemy(monsters[0],91);h.abyssPage.showEnemy(monsters[1],91);
+    assert.equal(h.state.dialogs[0].title,monsters[0].name);
+    assert.equal(h.state.dialogs[0].message,'Lv. 91  ×2\n\n攻击地脉镇石\n\n词缀\n甲\n乙\n丙');
+    assert.equal(h.state.dialogs[1].message,'Lv. 91  ×1');h.db.close();
+  });
+  await test('late completion of an earlier A-B-A selection cannot clear the pending period or resync a stale detail',async()=>{
+    const h=harness();
+    for(const page of [h.rolePage,h.hardPage,h.abyssPage]) {
+      const requests=[],synced=[];
+      Object.assign(page,{currentUid:uid,pendingPeriodId:0,selectionVersion:0,scrollDetailToTop(){},
+        syncScheduleMeta(){synced.push('theater');},syncEntry(){synced.push('hard');}});
+      page.vm.loadFromHistory=(owner,id)=>{assert.equal(owner,uid);const gate=deferred();requests.push({id,gate});return gate.promise;};
+      page.selectPeriod(31);page.selectPeriod(30);page.selectPeriod(31);
+      assert.deepEqual(requests.map(req=>req.id),[31,30,31]);
+      requests[0].gate.resolve();requests[1].gate.resolve();await turn();
+      assert.equal(page.pendingPeriodId,31);assert.equal(synced.length,0);
+      requests[2].gate.resolve();await turn();assert.equal(page.pendingPeriodId,0);
+      assert.equal(synced.length,page===h.abyssPage?0:1);
+    }
+    h.db.close();
+  });
+  await test('offline startup skips a mismatched schedule in all three archives without rewriting records',async()=>{
+    const h=harness(),abyssRepo=h.load('data/repo/SpiralAbyssRepo').SpiralAbyssRepo;
+    const abyssVm=new (h.load('viewmodel/SpiralAbyssViewModel').SpiralAbyssViewModel)();
+    const abyss={schedule_id:1,max_floor:'11-3',is_unlock:true,damage_rank:[null,{avatar_id:0,value:88}],
+      take_damage_rank:[{avatar_id:10000042,value:23}]};
+    for(const id of [1,2]){
+      await abyssRepo.saveHistory(uid,region,id,100000,200000,20,JSON.stringify({retcode:0,data:abyss}));
+      await h.hardRepo.saveHistory(uid,region,5269010+id,100000,200000,JSON.stringify({data:[hardPeriod(11)]}));
+      await h.roleRepo.saveHistory(uid,region,29+id,100000,200000,JSON.stringify(theaterPeriod(30)));
+    }
+    const before=h.snapshot();
+    await abyssVm.initialize(uid);await h.hardVm.initialize(uid);await h.roleVm.initialize(uid);
+    assert.equal(abyssVm.abyss.scheduleId,1);assert.equal(h.hardVm.scheduleId,5269011);assert.equal(h.roleVm.current().schedule.scheduleId,30);
+    h.abyssPage.vm=abyssVm;assert.equal(h.abyssPage.hasRanks(),true);
+    assert.equal(h.abyssPage.rankListOf(2).length,0);assert.equal(h.abyssPage.rankListOf(3)[0].value,23);
+    for(const [model,id] of [[abyssVm,2],[h.hardVm,5269012],[h.roleVm,31]]){
+      const period=model.history.find(item=>item.scheduleId===id);assert.equal(period.hasRecord,false);
+      assert.equal(period.summary,'');await model.loadFromHistory(uid,id);
+    }
+    assert.equal(abyssVm.publishedOnly,true);assert.equal(h.abyssPage.hasRanks(),false);
+    assert.equal(h.hardVm.single.hasData,false);assert.equal(h.roleVm.current().hasData,false);
+    assert.deepEqual(h.snapshot(),before);assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
   await test('period lists skip battle tree reconstruction while full history keeps all details',()=>{
     const h=harness(),Abyss=h.load('model/SpiralAbyss').SpiralAbyssData;
     const abyss={schedule_id:20,max_floor:'12-3',get floors(){throw Error('unexpected floor decode');}};
@@ -150,6 +218,54 @@ function theaterPeriod(id=31){
     await h.hardVm.initialize(uid);const fallback=h.hardVm.history.find(item=>item.scheduleId===99);assert.equal(fallback.startTime,100000);assert.equal(fallback.endTime,200000);
     await h.hardVm.loadFromHistory(uid,5269013);assert.equal(h.hardVm.single.challenges[0].second,8);h.db.close();
   });
+  await test('Stygian history stays offline, popularity loads on demand and late requests cannot cross account changes',async()=>{
+    const h=harness(),page=h.hardPage,model=h.hardVm,gate=deferred();
+    Object.assign(page,{currentUid:uid,scrollDetailToTop(){}});
+    await model.initialize(uid);await model.loadFromHistory(uid,5269010);page.selectTab(false);
+    assert.deepEqual(h.state.popularityRequests,[]);
+    h.state.onPopularity=()=>gate.promise;
+    page.selectTab(true);page.selectTab(false);page.selectTab(true);
+    assert.deepEqual(h.state.popularityRequests,[uid]);assert.equal(model.popularityLoading,true);
+    const second='100000002';h.state.selectedUid=second;h.state.revision++;page.currentUid=second;
+    h.state.onPopularity=()=>[{avatarId:10000042}];page.selectTab(true);await turn();
+    assert.equal(model.popularity[0].avatarId,10000042);
+    gate.resolve([{avatarId:10000002}]);await turn();
+    assert.equal(model.popularity[0].avatarId,10000042);assert.equal(model.popularityLoading,false);
+    page.selectTab(true);assert.deepEqual(h.state.popularityRequests,[uid,second]);
+    h.state.onPopularity=()=>{throw Error('offline');};
+    await model.loadPopularity(second);assert.equal(model.popularityError,'offline');
+    h.state.onPopularity=()=>[];page.selectTab(true);await turn();page.selectTab(true);
+    assert.equal(model.popularityError,'');assert.equal(model.popularity.length,0);
+    assert.deepEqual(h.state.popularityRequests,[uid,second,second,second]);
+    const expired=deferred();h.state.onPopularity=()=>expired.promise;
+    const pending=model.loadPopularity(second);model.invalidate();h.state.revision++;
+    expired.resolve([{avatarId:10000003}]);await pending;
+    assert.equal(model.popularity.length,0);assert.equal(model.popularityLoading,false);
+    await model.loadPopularity(uid);assert.equal(h.state.popularityRequests.length,5);
+    h.db.close();
+  });
+  await test('Stygian Onslaught distinguishes a period ranking from current popularity and legacy records without is_plus',async()=>{
+    const h=harness(),actor={avatar_id:10000042,image:'https://example.invalid/actor.png',name:'刻晴'};
+    for (const [number,record] of [[13,{...actor,is_plus:true}],[12,{...actor,is_plus:false}],[11,actor]]) {
+      const period=hardPeriod(number);period.blings=[record];
+      period.single.challenge[0].teams=[{avatars:[actor]},{avatars:[{avatar_id:10000002}]}];
+      const raw=JSON.stringify({data:[period],is_unlock:true});
+      await h.hardRepo.saveHistory(uid,region,period.schedule.schedule_id,100000,200000,raw);
+    }
+    const before=h.snapshot();await h.hardVm.initialize(uid);
+    const popularity=h.Hard.HardChallengeRoot.avatarListFromJson([actor]);
+    h.hardVm.popularity=popularity;
+    assert.equal(h.hardPage.hasRankedAvatar(),true);assert.equal(h.hardVm.blings[0].isPlus,true);
+    assert.equal(h.hardPage.avatarPortrait(h.hardVm.blings[0]),h.actorMap.get(actor.avatar_id).icon);
+    assert.deepEqual(Array.from(h.hardVm.single.challenges[0].teams,team=>team.avatars[0].avatarId),[10000042,10000002]);
+    await h.hardVm.loadFromHistory(uid,5269012);
+    assert.equal(h.hardPage.hasRankedAvatar(),false);assert.equal(h.hardVm.blings[0].isPlus,false);
+    await h.hardVm.loadFromHistory(uid,5269011);
+    assert.equal(h.hardVm.blings[0].isPlus,undefined);assert.equal(h.hardPage.hasRankedAvatar(),false);
+    await h.hardVm.loadFromHistory(uid,5269010);
+    assert.equal(h.hardVm.blings.length,0);assert.equal(h.hardVm.popularity,popularity);
+    assert.deepEqual(h.snapshot(),before);assert.equal(h.state.hardFetches,0);h.db.close();
+  });
   await test('three reconstructed boss records retain times, zero constellations, levels and strongest-hit/total-damage identities',async()=>{
     const h=harness(),data=h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:[hardPeriod(13)]}).data;
     assert.deepEqual(Array.from(data.single.challenges,challenge=>[challenge.monster.level,challenge.second,challenge.teams[0].avatars[0].rank]),[[90,8,0],[90,21,0],[90,29,0]]);
@@ -175,6 +291,50 @@ function theaterPeriod(id=31){
     const next=h.Role.RoleCombatRoot.dataItemFromJson(theaterPeriod(30));next.stat.maxRoundId=8;next.stat.tarotFinishedCount=0;next.stat.avatarBonusNumber=4;next.stat.rentCount=9;
     h.roleVm.dataItems=[next];assert.equal(h.rolePage.statValue(6),'第 8 幕');assert.equal(h.rolePage.statValue(7),'4');assert.equal(h.rolePage.statValue(8),'9');h.db.close();
   });
+  await test('theater records keep aggregate results independent of the battle-stat flag and distinguish zero from missing fields',()=>{
+    const h=harness();
+    function display(period) {
+      const item=h.Role.RoleCombatRoot.dataItemFromJson(period);h.roleVm.dataItems=[item];
+      return Array.from(h.rolePage.statSlots(item),slot=>[slot,h.rolePage.statValue(slot)]);
+    }
+    const hidden=theaterPeriod();hidden.detail.fight_statisic.is_show_battle_stats=false;
+    hidden.stat.avatar_bonus_num=0;hidden.stat.rent_cnt='0';
+    assert.deepEqual(display(hidden),[[3,'1335'],[4,'7'],[5,'00:15:01'],[6,'第 10 幕 圣牌 2'],[7,'0'],[8,'0']]);
+    assert.equal(h.rolePage.statIcon(1),'');assert.equal(h.roleVm.current().detail.fightStatistics.shortestAvatarList.length,0);
+    const legacy={has_data:true,detail:{detail_stat:{max_round_id:3,get_medal_round_list:[1,3],coin_num:'',rent_cnt:null},
+      fight_statisic:{max_take_damage_avatar:{avatar_id:10000042,value:'3200'},max_defeat_avatar:{avatar_id:0,value:'7'},
+        shortest_avatar_list:[null,{avatar_id:0},{avatar_id:10000042}]}}};
+    assert.deepEqual(display(legacy),[[2,'3200'],[4,'2'],[6,'第 3 幕']]);
+    assert.deepEqual(Array.from(h.roleVm.current().detail.fightStatistics.shortestAvatarList,actor=>actor.avatarId),[10000042]);
+    assert.deepEqual(display({has_data:true,stat:{coin_num:0,medal_num:'0',avatar_bonus_num:-1}}),[[3,'0'],[4,'0']]);
+    assert.deepEqual(display({has_data:true}),[]);h.db.close();
+  });
+  await test('theater same-period refresh and switching periods preserve the latest roster, order and raw archives',async()=>{
+    const h=harness(),first=theaterPeriod(31),older=theaterPeriod(30);
+    first.detail.backup_avatars.push(
+      {avatar_id:10000040,avatar_type:1,rarity:5,element:'Geo'},
+      {avatar_id:10000043,avatar_type:1,rarity:5,element:'Geo'},
+      {avatar_id:10000044,avatar_type:1,rarity:4,element:'Geo'});
+    const refresh=async list=>{
+      h.state.theaterReply=h.Role.RoleCombatRoot.fromJson({data:list,is_unlock:true});
+      h.state.theaterReply.itemRawJson=list.map(item=>JSON.stringify(item));await h.roleVm.load(uid);
+    };
+    await refresh([older,first]);
+    assert.deepEqual(Array.from(h.roleVm.current().detail.backupAvatars,actor=>actor.avatarId),
+      [10000003,10000002,10000043,10000040,10000042,10000044]);
+    const original=h.roleVm.recordVersion,changed=theaterPeriod(31);
+    changed.detail.backup_avatars[0].level=91;changed.detail.rounds_data[0].is_get_medal=true;
+    changed.stat.medal_num=8;changed.detail.fight_statisic.is_show_battle_stats=false;
+    await refresh([changed]);assert.ok(h.roleVm.recordVersion>original);
+    assert.equal(h.rolePage.statValue(4),'8');assert.equal(h.roleVm.current().detail.roundsData[0].isGetMedal,true);
+    assert.equal(h.rolePage.statIcon(0),'');assert.equal(h.roleVm.current().detail.backupAvatars[2].level,91);
+    const before=h.snapshot();await h.roleVm.loadFromHistory(uid,30);
+    assert.equal(h.rolePage.statValue(4),'7');assert.equal(h.roleVm.current().detail.roundsData[0].isGetMedal,false);
+    assert.equal(h.roleVm.current().detail.backupAvatars[2].level,90);assert.ok(h.rolePage.statIcon(0));
+    await h.roleVm.loadFromHistory(uid,31);assert.equal(h.rolePage.statValue(4),'8');
+    assert.deepEqual(JSON.parse(await h.roleRepo.getRawJson(uid,region,31)),changed);
+    assert.deepEqual(h.snapshot(),before);assert.equal(h.state.theaterFetches,2);h.db.close();
+  });
   await test('earned/unearned standard stars and tarot use all four bundled resources and remote icon URLs remain intact',()=>{
     const h=harness();for(const [tarot,done,name]of [[false,true,'towerStar1'],[false,false,'towerStar2'],[true,true,'tarot4'],[true,false,'tarot5']]){
       const round=new h.Role.RoleCombatRoundData();round.isTarot=tarot;round.isGetMedal=done;assert.equal(h.rolePage.constructor.medalIcon(round),name);
@@ -185,10 +345,17 @@ function theaterPeriod(id=31){
     assert.equal(h.rolePage.constructor.iconNameOf('UI_AvatarIcon_Test.png'),'UI_AvatarIcon_Test');h.db.close();
   });
   await test('metadata completion updates icons only on its current page and period metadata cannot return into another selection',async()=>{
-    const h=harness();for(const page of [h.hardPage,h.rolePage]){
+    const h=harness();for(const page of [h.hardPage,h.rolePage,h.abyssPage]){
       const gate=deferred();h.state.iconGate=gate;page.loadIcons();page.attached=false;page.iconSequence++;gate.resolve();await turn();assert.equal(page.iconRevision,0);page.attached=true;
       h.state.iconGate=undefined;page.loadIcons();await turn();assert.equal(page.iconRevision,1);
     }
+    const url='https://example.invalid/actor.png';
+    assert.equal(h.abyssPage.avatarPortrait(10000042,url),h.actorMap.get(10000042).icon);
+    assert.equal(h.abyssPage.avatarPortrait(999999999,url),url);
+    for (const fallback of ['file:///tmp/image.png','http://example.invalid/icon.png','../unknown.png']) {
+      assert.equal(h.abyssPage.avatarPortrait(999999999,fallback),'');
+    }
+    assert.equal(h.abyssPage.avatarPortrait(999999999,'UI_AvatarIcon_Unknown.png'),'UI_AvatarIcon_Unknown');
     h.roleVm.dataItems=[h.Role.RoleCombatRoot.dataItemFromJson(theaterPeriod(31))];const gate=deferred();h.state.scheduleGate=gate;h.rolePage.syncScheduleMeta();
     h.roleVm.dataItems=[h.Role.RoleCombatRoot.dataItemFromJson(theaterPeriod(30))];h.state.scheduleGate=undefined;h.rolePage.syncScheduleMeta();await turn();gate.resolve();await turn();assert.equal(h.rolePage.scheduleMeta.id,30);h.db.close();
   });

@@ -6,7 +6,7 @@
 import { EmbeddedBack } from '../common/DesktopNavigation';
 import { LengthMetrics } from '@kit.ArkUI';
 import { HardChallengeViewModel } from '../viewmodel/HardChallengeViewModel';
-import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeDataEntry } from '../model/HardChallenge';
+import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeDataEntry, HardChallengeTeam } from '../model/HardChallenge';
 import { ChallengePeriod } from '../model/ChallengePeriod';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
@@ -39,6 +39,7 @@ export struct HardChallengePage {
   @State detailOpen: boolean = false;
   @State showStatistics: boolean = false;
   @State pendingPeriodId: number = 0;
+  private selectionVersion: number = 0;
   private readonly detailScroller: Scroller = new Scroller();
   /** 档位：0=单挑 1=联机（页面 @State 驱动刷新） */
   @State modeIndex: number = 0;
@@ -89,6 +90,7 @@ export struct HardChallengePage {
   loadData(): void {
     this.loadIcons();
     const vm: HardChallengeViewModel = this.vm;
+    if (this.showStatistics) { vm.loadPopularity(this.currentUid, false); }
     vm.initialize(this.currentUid).then((): void => {
       if (this.attached && this.vm === vm) { this.syncEntry(); }
     });
@@ -112,7 +114,7 @@ export struct HardChallengePage {
     if (description.length === 0) { return; }
     this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
       title: challenge.monster.name || challenge.name, message: description,
-      buttons: [{ text: '关闭', color: $r('app.color.text_primary') }],
+      buttons: [{ text: $r('app.string.ui_action_close'), color: $r('app.color.text_primary') }],
     }).catch((): void => {});
   }
 
@@ -185,9 +187,10 @@ export struct HardChallengePage {
     this.detailOpen = true;
     if (this.shownPeriodId() === scheduleId) { return; }
     this.pendingPeriodId = scheduleId;
+    const selection: number = ++this.selectionVersion;
     const vm: HardChallengeViewModel = this.vm;
     vm.loadFromHistory(this.currentUid, scheduleId).then((): void => {
-      if (!this.attached || this.vm !== vm || this.pendingPeriodId !== scheduleId) { return; }
+      if (!this.attached || this.vm !== vm || this.selectionVersion !== selection || this.pendingPeriodId !== scheduleId) { return; }
       this.pendingPeriodId = 0;
       this.syncEntry();
     });
@@ -196,7 +199,10 @@ export struct HardChallengePage {
   private selectTab(statistics: boolean): void {
     this.scrollDetailToTop();
     this.showStatistics = statistics;
-    if (statistics) { this.detailOpen = true; }
+    if (statistics) {
+      this.detailOpen = true;
+      this.vm.loadPopularity(this.currentUid, false);
+    }
   }
 
   private showPeriods(): void {
@@ -259,64 +265,35 @@ export struct HardChallengePage {
     .padding({ top: 80, bottom: 80 })
   }
 
+  private avatarPortrait(avatar: HardChallengeSimpleAvatar): string {
+    return WikiMetaService.iconOfAvatar(avatar.avatarId) || WikiMetaService.iconOfAvatarName(avatar.name) ||
+      (avatar.image.startsWith('https://') ? avatar.image : '');
+  }
+
   @Builder
-  avatarCircle(avatar: HardChallengeSimpleAvatar) {
-    Column({ space: 3 }) {
-      Stack({ alignContent: Alignment.BottomEnd }) {
-        if (WikiMetaService.iconOfAvatar(avatar.avatarId).length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48, circular: true })
-        } else if (WikiMetaService.iconOfAvatarName(avatar.name).length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatarName(avatar.name), iconSize: 48, circular: true })
-        } else if (avatar.image.startsWith('http')) {
-          Image(avatar.image)
-            .width(48)
-            .height(48)
-            .borderRadius(24)
-            .objectFit(ImageFit.Cover)
-            .backgroundColor($r('app.color.app_primary_bg'))
-      } else if (AssetIcon.elemName(avatar.element).length > 0) {
-        Image(AssetIcon.resolve(AssetIcon.elemName(avatar.element)))
-          .width(48)
-          .height(48)
-          .borderRadius(24)
-          .objectFit(ImageFit.Cover)
-          .backgroundColor($r('app.color.app_primary_bg'))
-      } else {
-        Text(avatar.name.length > 0 ? avatar.name.substring(0, 1) : '★')
-          .fontSize(13)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.on_accent'))
-          .width(48)
-          .height(48)
-          .textAlign(TextAlign.Center)
-          .borderRadius(24)
-          .backgroundColor($r('app.color.app_primary'))
-      }
-        // 命座角标（对齐 Windows AvatarView.ActivatedConstellationCount = Rank）
-        if (avatar.rank > 0 && avatar.rank < 6) {
-          Text(`${avatar.rank}命`)
-            .fontSize(10)
-            .fontColor($r('app.color.on_accent'))
-            .padding({ left: 4, right: 4 })
-            .borderRadius(6)
-            .backgroundColor($r('app.color.image_scrim'))
-            .translate({ x: -1, y: -1 })
-        } else if (avatar.rank >= 6) {
-          Text('6命')
-            .fontSize(10)
-            .fontColor($r('app.color.on_accent'))
-            .padding({ left: 4, right: 4 })
-            .borderRadius(6)
+  avatarCircle(avatar: HardChallengeSimpleAvatar, period: boolean) {
+    Column({ space: 4 }) {
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Stack() {
+          if (this.avatarPortrait(avatar).length > 0) {
+            MetaIcon({ category: 'AvatarIcon', name: this.avatarPortrait(avatar), iconSize: 48, previewOnly: true, circular: true })
+          } else if (AssetIcon.elemName(avatar.element).length > 0) {
+            AssetIcon({ name: AssetIcon.elemName(avatar.element), iconSize: 36 })
+          } else {
+            NavIcon({ name: 'AvatarProperty', iconSize: 36 })
+          }
+        }.width(48).height(48).opacity(period && avatar.isPlus === false ? 0.4 : 1)
+        if (period && avatar.isPlus === true) {
+          Text('★').fontSize(12).fontColor($r('app.color.on_accent'))
+            .width(18).height(18).borderRadius(9).textAlign(TextAlign.Center)
             .backgroundColor($r('app.color.app_primary'))
-            .translate({ x: -1, y: -1 })
+            .accessibilityText($r('app.string.challenge_ranked'))
         }
       }
-      Text(avatar.name.length > 4 ? `${avatar.name.substring(0, 4)}…` : avatar.name)
-        .fontSize(10)
-        .fontColor($r('app.color.text_secondary'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
+      Text(WikiMetaService.nameOfAvatarId(avatar.avatarId) || avatar.name)
+        .fontSize(11).fontColor($r('app.color.text_secondary'))
+        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
+    }.width(66)
   }
 
   @Builder
@@ -353,13 +330,13 @@ export struct HardChallengePage {
       .padding(8)
       .border({ width: 1, radius: 6, color: $r('app.color.card_stroke') })
 
-      if (challenge.teams.length > 0) {
+      ForEach(challenge.teams, (team: HardChallengeTeam) => {
         GridRow({ columns: 4, gutter: 4 }) {
-          ForEach(challenge.teams[0].avatars, (avatar: HardChallengeSimpleAvatar, index: number) => {
+          ForEach(team.avatars, (avatar: HardChallengeSimpleAvatar) => {
             GridCol() { this.teamAvatar(avatar) }
           }, (avatar: HardChallengeSimpleAvatar, index: number): string => `${index}_${avatar.avatarId}`)
         }.width('100%')
-      }
+      }, (team: HardChallengeTeam, index: number): string => `${index}_${team.avatars[0]?.avatarId ?? 0}`)
 
       ForEach(challenge.bestAvatars, (best: HardChallengeBestAvatar) => {
         this.damageRow(best)
@@ -387,7 +364,7 @@ export struct HardChallengePage {
     Column({ space: 2 }) {
       Stack({ alignContent: Alignment.TopEnd }) {
         if (WikiMetaService.iconOfAvatar(avatar.avatarId).length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48 })
+          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48, previewOnly: true })
         } else if (avatar.image.startsWith('https://')) {
           Image(avatar.image).width(48).height(48).objectFit(ImageFit.Cover)
         } else {
@@ -401,6 +378,9 @@ export struct HardChallengePage {
         .backgroundColor(avatar.rarity >= 5 ? $r('app.color.five_star') : $r('app.color.four_star'))
       Text(WikiMetaService.nameOfAvatarId(avatar.avatarId) || avatar.name).fontSize(10).width('100%').textAlign(TextAlign.Center)
         .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (avatar.level > 0) {
+        Text(`Lv. ${avatar.level}`).fontSize(10).fontColor($r('app.color.text_secondary'))
+      }
     }.width('100%').alignItems(HorizontalAlign.Center)
   }
 
@@ -451,18 +431,34 @@ export struct HardChallengePage {
   blingSection() {
     if (this.vm.blings.length > 0) {
       Column({ space: 8 }) {
-        Text('耀金角色').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center,
+          space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(4) } }) {
+          Text($r('app.string.challenge_featured')).fontSize(14).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          if (this.hasRankedAvatar()) {
+            Row({ space: 4 }) {
+              Text('★').fontSize(12).fontColor($r('app.color.app_primary_text'))
+              Text($r('app.string.challenge_ranked')).fontSize(12).fontColor($r('app.color.text_secondary'))
+            }
+          }
+        }.width('100%')
+        Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(4), cross: LengthMetrics.vp(8) } }) {
           ForEach(this.vm.blings, (avatar: HardChallengeSimpleAvatar) => {
-            this.avatarCircle(avatar)
-          }, (avatar: HardChallengeSimpleAvatar): string => `${avatar.avatarId}_${this.iconRevision}`)
+            this.avatarCircle(avatar, true)
+          }, (avatar: HardChallengeSimpleAvatar, index: number): string =>
+            `hc_bling_${this.vm.recordVersion}_${index}_${avatar.avatarId}_${avatar.isPlus}_${this.iconRevision}`)
         }.width('100%')
       }
       .width('100%')
       .padding(10)
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
       .border({ width: 1, radius: 8, color: $r('app.color.card_stroke') })
       .alignItems(HorizontalAlign.Start)
     }
+  }
+
+  private hasRankedAvatar(): boolean {
+    return this.vm.blings.some((avatar: HardChallengeSimpleAvatar): boolean => avatar.isPlus === true);
   }
 
   @Builder
@@ -477,7 +473,7 @@ export struct HardChallengePage {
         Button(this.vm.popularityLoading ? $r('app.string.ui_common_loading') : $r('app.string.common_refresh'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).constraintSize({ minHeight: 44 })
           .fontSize(12)
-          .enabled(!this.vm.popularityLoading)
+          .enabled(this.currentUid.length > 0 && !this.vm.popularityLoading)
           .hoverEffect(HoverEffect.Highlight)
           .onClick(() => { this.vm.loadPopularity(this.currentUid); })
       }.width('100%')
@@ -488,8 +484,8 @@ export struct HardChallengePage {
       }
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
         ForEach(this.vm.popularity, (avatar: HardChallengeSimpleAvatar) => {
-          this.avatarCircle(avatar)
-        }, (avatar: HardChallengeSimpleAvatar) => `hc_pop_${avatar.avatarId}_${avatar.image}_${this.iconRevision}`)
+          this.avatarCircle(avatar, false)
+        }, (avatar: HardChallengeSimpleAvatar) => `hc_pop_${avatar.avatarId}_${avatar.name}_${avatar.image}_${this.iconRevision}`)
       }.width('100%')
     }
     .width('100%')
@@ -575,6 +571,7 @@ export struct HardChallengePage {
       if (this.vm.message.length > 0) {
         Text(this.vm.message).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
+      if (!this.showStatistics) { this.blingSection() }
       if (this.currentEntry.hasData) {
         this.modeSelector()
         this.difficultyView()
@@ -591,7 +588,6 @@ export struct HardChallengePage {
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 12 })
       }
       if (this.showStatistics) {
-        this.blingSection()
         this.popularityCard()
       }
     }

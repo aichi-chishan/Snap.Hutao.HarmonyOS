@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Attacca il monolito della linea energetica"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Personaggi in evidenza questa stagione"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "In classifica"
+    }
+  ]
+}

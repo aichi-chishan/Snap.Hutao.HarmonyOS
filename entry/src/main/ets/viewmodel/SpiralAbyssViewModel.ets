@@ -144,8 +144,8 @@ export class SpiralAbyssViewModel {
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime,
         entry.recordTime, entry.totalStar);
       try {
-        period.summary = SpiralAbyssData.historyFloor(JSON.parse(entry.rawJson));
-      } catch (_) {}
+        period.summary = SpiralAbyssData.historyFloor(JSON.parse(entry.rawJson), entry.scheduleId);
+      } catch (_) { period.hasRecord = false; }
       return period;
     });
     return ChallengePeriod.merge(periods, TowerMetadataService.publishedPeriods());
@@ -159,7 +159,9 @@ export class SpiralAbyssViewModel {
       const raw: string = await SpiralAbyssRepo.getRawJson(session.uid, session.region, scheduleId);
       if (!this.current(version, session)) { return; }
       if (raw.length === 0) { throw new Error('暂无该期存档'); }
-      this.applyAbyss(SpiralAbyssData.fromJson(JSON.parse(raw)), true, false);
+      const abyss: SpiralAbyssData = SpiralAbyssData.fromJson(JSON.parse(raw));
+      if (abyss.scheduleId !== scheduleId) { throw new Error('深渊期次不匹配'); }
+      this.applyAbyss(abyss, true, false);
     }
     this.message = '';
   }

@@ -37,7 +37,7 @@ export class MetaIconFrame {
 /** One resolver per mounted image owner. Reusable cells own the native Image without a child component. */
 export class MetaIconSource {
   private preview: string = '';
-  private readonly previewOnly: boolean;
+  private previewOnly: boolean;
   private detailRevision: number = 0;
   private usingUpdate: boolean = false;
   private category: string = '';
@@ -56,7 +56,8 @@ export class MetaIconSource {
     this.previewOnly = previewOnly;
   }
 
-  attach(category: string, name: string, size: number, circular: boolean, remote: boolean): void {
+  attach(category: string, name: string, size: number, circular: boolean, remote: boolean, previewOnly?: boolean): void {
+    this.previewOnly = previewOnly ?? this.previewOnly;
     this.attached = true;
     this.iconSize = size;
     this.circular = circular;
@@ -77,9 +78,11 @@ export class MetaIconSource {
 
   private wantsDetail(): boolean { return !this.previewOnly && this.iconSize >= 48; }
 
-  resize(size: number, circular: boolean): void {
-    if (size === this.iconSize && circular === this.circular) { return; }
+  resize(size: number, circular: boolean, previewOnly?: boolean): void {
+    const preview: boolean = previewOnly ?? this.previewOnly;
+    if (size === this.iconSize && circular === this.circular && preview === this.previewOnly) { return; }
     const wasDetail: boolean = this.wantsDetail();
+    this.previewOnly = preview;
     this.iconSize = size;
     this.circular = circular;
     if (!this.attached || !this.src) { return; }
@@ -228,15 +231,17 @@ export struct MetaIcon {
   @Prop @Watch('onRenderChanged') iconSize: number = 32;
   /** true 时按圆形裁剪（头像场景，objectFit Cover） */
   @Prop @Watch('onRenderChanged') circular: boolean = false;
+  /** 列表和战绩阵容在大尺寸下仍只显示本地预览，避免滚动触发原图下载。 */
+  @Prop @Watch('onRenderChanged') previewOnly: boolean = false;
   /** true 时随包资源缺失可使用静态 CDN。 */
   @Prop @Watch('onMetaChanged') remoteFallback: boolean = false;
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
 
-  aboutToAppear(): void { this.source.attach(this.category, this.name, this.iconSize, this.circular, this.remoteFallback); }
+  aboutToAppear(): void { this.source.attach(this.category, this.name, this.iconSize, this.circular, this.remoteFallback, this.previewOnly); }
   aboutToDisappear(): void { this.source.detach(); }
   onMetaChanged(): void { this.source.change(this.category, this.name, this.remoteFallback); }
-  onRenderChanged(): void { this.source.resize(this.iconSize, this.circular); }
+  onRenderChanged(): void { this.source.resize(this.iconSize, this.circular, this.previewOnly); }
 
   build() {
     InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })

@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "攻击地脉镇石"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "本期耀金角色"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "已上榜"
+    }
+  ]
+}

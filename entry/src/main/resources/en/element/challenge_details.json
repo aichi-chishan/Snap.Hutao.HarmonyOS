@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Attacks the Ley Line Monolith"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Featured characters this season"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "Ranked"
+    }
+  ]
+}

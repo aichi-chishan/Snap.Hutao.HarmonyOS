@@ -17,6 +17,8 @@ import { ChallengeSession } from '../service/ChallengeSession';
 export class HardChallengeViewModel {
   private requestVersion: number = 0;
   private popularityVersion: number = 0;
+  private popularityUid: string = '';
+  private popularityReady: boolean = false;
   isUnlock: boolean = false;
   /** 单挑 DataEntry */
   single: HardChallengeDataEntry = new HardChallengeDataEntry();
@@ -46,7 +48,19 @@ export class HardChallengeViewModel {
   riskChallenge: string = '';
   riskPath: string = '';
 
-  invalidate(): void { this.requestVersion++; this.popularityVersion++; }
+  invalidate(): void {
+    this.requestVersion++;
+    this.resetPopularity();
+  }
+
+  private resetPopularity(): void {
+    this.popularityVersion++;
+    this.popularityUid = '';
+    this.popularityReady = false;
+    this.popularityLoading = false;
+    this.popularityError = '';
+    this.popularity = [];
+  }
 
   private valid(version: number, session: ChallengeSession): boolean {
     return version === this.requestVersion && session.isCurrent();
@@ -68,7 +82,6 @@ export class HardChallengeViewModel {
     } finally {
       if (version === this.requestVersion) { this.loading = false; this.loaded = true; }
     }
-    if (this.valid(version, session)) { this.loadPopularity(uid); }
   }
 
   async load(uid: string): Promise<void> {
@@ -125,15 +138,25 @@ export class HardChallengeViewModel {
     }
   }
 
-  async loadPopularity(uid: string): Promise<void> {
+  /** 历史详情只读本地。首次打开统计再取当期人气，空列表同样视为已取得，失败可重试。 */
+  async loadPopularity(uid: string, refresh: boolean = true): Promise<void> {
     const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
     if (session === undefined) { return; }
+    if (this.popularityUid !== uid) {
+      this.resetPopularity();
+      this.popularityUid = uid;
+    }
+    if (this.popularityLoading || (!refresh && this.popularityReady)) { return; }
     const version: number = ++this.popularityVersion;
     this.popularityLoading = true;
     this.popularityError = '';
+    this.popularityReady = false;
     try {
       const result: HardChallengeSimpleAvatar[] = await HardChallengeService.getInstance().fetchPopularity(uid);
-      if (version === this.popularityVersion && session.isCurrent()) { this.popularity = result; }
+      if (version === this.popularityVersion && session.isCurrent()) {
+        this.popularity = result;
+        this.popularityReady = true;
+      }
     } catch (e) {
       if (version === this.popularityVersion && session.isCurrent()) { this.popularityError = (e as Error).message; }
     } finally {
@@ -177,13 +200,15 @@ export class HardChallengeViewModel {
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, start, end, entry.recordTime);
       try {
         const data: HardChallengeData = HardChallengeRoot.historySummary(JSON.parse(entry.rawJson));
+        period.hasRecord = data.schedule[0]?.scheduleId === entry.scheduleId && (data.single.hasData || data.mp.hasData);
+        if (!period.hasRecord) { return period; }
         period.name = data.schedule[0]?.name ?? '';
         const single: HardChallengeBest | undefined = data.single.hasData ? data.single.best : undefined;
         const multi: HardChallengeBest | undefined = data.mp.hasData ? data.mp.best : undefined;
         const best: HardChallengeBest | undefined =
           (multi?.difficulty ?? 0) > (single?.difficulty ?? 0) ? multi : single ?? multi;
         period.summary = best?.difficultyLabel() ?? '';
-      } catch (_) {}
+      } catch (_) { period.hasRecord = false; }
       return period;
     });
     return ChallengePeriod.merge(periods, metadata);
@@ -203,6 +228,7 @@ export class HardChallengeViewModel {
       if (!this.valid(version, session)) { return; }
       if (raw.length === 0) { throw new Error('暂无该期存档'); }
       const root: HardChallengeRoot = HardChallengeRoot.fromJson(JSON.parse(raw));
+      if (root.data.schedule[0]?.scheduleId !== scheduleId) { throw new Error('幽境危战期次不匹配'); }
       this.applyPeriod(root.data, root.isUnlock, true);
     }
     this.message = '';

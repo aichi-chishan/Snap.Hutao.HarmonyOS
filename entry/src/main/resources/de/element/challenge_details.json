@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Greift den Monolithen der Elemente an"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Hervorgehobene Figuren dieser Saison"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "Platziert"
+    }
+  ]
+}

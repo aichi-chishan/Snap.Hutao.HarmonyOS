@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "地脈鎮石を攻撃"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "今期の注目キャラクター"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "ランクイン"
+    }
+  ]
+}

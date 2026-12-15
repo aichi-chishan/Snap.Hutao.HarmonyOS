@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Ataca o Monólito das Linhas Ley"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Personagens em destaque nesta temporada"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "Na classificação"
+    }
+  ]
+}

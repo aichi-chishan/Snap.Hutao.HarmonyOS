@@ -5,7 +5,7 @@
  */
 import { EmbeddedBack } from '../common/DesktopNavigation';
 import { RoleCombatViewModel } from '../viewmodel/RoleCombatViewModel';
-import { RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar, RoleCombatBuff, RoleCombatEnemy, RoleCombatAvatarStat } from '../model/RoleCombat';
+import { RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar, RoleCombatBuff, RoleCombatEnemy, RoleCombatAvatarStat, RoleCombatFightStatistics } from '../model/RoleCombat';
 import { ChallengePeriod } from '../model/ChallengePeriod';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
@@ -37,6 +37,7 @@ export struct RoleCombatPage {
   @State detailOpen: boolean = false;
   @State showStatistics: boolean = false;
   @State pendingPeriodId: number = 0;
+  private selectionVersion: number = 0;
   private readonly detailScroller: Scroller = new Scroller();
   /** 本期期次元数据（限定元素/特邀/初始可选角色，本地 RoleCombatSchedule.json 按 scheduleId 匹配） */
   @State scheduleMeta: RoleCombatScheduleMeta | undefined = undefined;
@@ -120,9 +121,11 @@ export struct RoleCombatPage {
       return;
     }
     const scheduleId: number = current.schedule.scheduleId;
+    const recordVersion: number = vm.recordVersion;
     if (this.scheduleMeta?.id !== scheduleId) { this.scheduleMeta = undefined; }
     WikiMetaService.getRoleCombatSchedules().then((all: RoleCombatScheduleMeta[]) => {
-      if (!this.attached || this.vm !== vm || this.vm.current()?.schedule.scheduleId !== scheduleId) { return; }
+      if (!this.attached || this.vm !== vm || vm.recordVersion !== recordVersion ||
+        vm.current()?.schedule.scheduleId !== scheduleId) { return; }
       let hit: RoleCombatScheduleMeta | undefined = undefined;
       for (const m of all) {
         if (m.id === current.schedule.scheduleId) {
@@ -134,7 +137,7 @@ export struct RoleCombatPage {
       if (hit === undefined) {
         Logger.warn('RoleCombatPage', `schedule meta miss id=${current.schedule.scheduleId}`);
       }
-    });
+    }).catch((): void => { Logger.warn('RoleCombatPage', 'local schedule metadata unavailable'); });
   }
 
   toast(msg: string): void {
@@ -156,9 +159,10 @@ export struct RoleCombatPage {
     this.detailOpen = true;
     if (this.shownPeriodId() === scheduleId) { return; }
     this.pendingPeriodId = scheduleId;
+    const selection: number = ++this.selectionVersion;
     const vm: RoleCombatViewModel = this.vm;
     vm.loadFromHistory(this.currentUid, scheduleId).then((): void => {
-      if (!this.attached || this.vm !== vm || this.pendingPeriodId !== scheduleId) { return; }
+      if (!this.attached || this.vm !== vm || this.selectionVersion !== selection || this.pendingPeriodId !== scheduleId) { return; }
       this.pendingPeriodId = 0;
       this.syncScheduleMeta();
     });
@@ -246,21 +250,6 @@ export struct RoleCombatPage {
   }
 
   @Builder
-  statCell(slot: number) {
-    Column({ space: 2 }) {
-      Text(this.summaryValue(slot))
-        .fontSize(22)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.app_primary_text'))
-      Text(this.summaryLabel(slot))
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-    }
-    .alignItems(HorizontalAlign.Center)
-    .layoutWeight(1)
-  }
-
-  @Builder
   summaryCard(item: RoleCombatDataItem) {
     Column({ space: 10 }) {
       Text(item.stat.difficultyLabel() || '挑战战绩').fontSize(19).fontWeight(FontWeight.Medium)
@@ -269,17 +258,7 @@ export struct RoleCombatPage {
         Text(`已抵达第 ${item.stat.maxRoundId} 幕${item.stat.tarotFinishedCount > 0 ? ` · 圣牌 ${item.stat.tarotFinishedCount}` : ''}`)
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
-      if (item.detail.fightStatistics.isShowBattleStats ||
-        item.detail.fightStatistics.maxDefeat.value.length > 0 || item.detail.fightStatistics.maxDamage.value.length > 0) {
-        this.moonStatCard(item)
-      } else {
-        GridRow({ columns: this.isWide ? 4 : 2, gutter: 6 }) {
-          GridCol() { this.statCell(0) }
-          GridCol() { this.statCell(1) }
-          GridCol() { this.statCell(2) }
-          GridCol() { this.statCell(3) }
-        }.width('100%')
-      }
+      this.moonStatCard(item)
     }
     .width('100%')
     .padding(12)
@@ -323,7 +302,7 @@ export struct RoleCombatPage {
       Text(label).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(ids, (id: number) => {
-          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(id), iconSize: 48 })
+          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(id), iconSize: 48, previewOnly: true })
             .borderRadius(5).clip(true).margin({ right: 5, bottom: 4 })
             .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false)).accessibilityText(WikiMetaService.nameOfAvatarId(id))
         }, (id: number): string => `${id}_${this.iconRevision}`)
@@ -339,9 +318,9 @@ export struct RoleCombatPage {
     Column({ space: 3 }) {
       Stack({ alignContent: Alignment.TopEnd }) {
         if (WikiMetaService.iconOfAvatar(avatar.avatarId).length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48 })
+          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48, previewOnly: true })
         } else if (avatar.image.length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: avatar.image, iconSize: 48 })
+          MetaIcon({ category: 'AvatarIcon', name: avatar.image, iconSize: 48, previewOnly: true })
         } else if (AssetIcon.elemName(avatar.element).length > 0) {
           AssetIcon({ name: AssetIcon.elemName(avatar.element), iconSize: 48 })
         } else {
@@ -354,7 +333,9 @@ export struct RoleCombatPage {
         }
       }.width(48).height(48).borderRadius(4).clip(true)
         .backgroundColor(avatar.rarity >= 5 ? $r('app.color.five_star') : $r('app.color.four_star'))
-      Text(`Lv.${avatar.level}`).fontSize(10).fontColor($r('app.color.text_secondary'))
+      if (avatar.level > 0) {
+        Text(`Lv.${avatar.level}`).fontSize(10).fontColor($r('app.color.text_secondary'))
+      }
     }.width(54).margin({ right: 4, bottom: 4 })
       .accessibilityText(`${WikiMetaService.nameOfAvatarId(avatar.avatarId) || avatar.name}，等级 ${avatar.level}`)
   }
@@ -439,7 +420,7 @@ export struct RoleCombatPage {
                   .textAlign(TextAlign.Center)
               }
             }
-          }, (enemy: RoleCombatEnemy) => `rc_en_${enemy.name}`)
+          }, (enemy: RoleCombatEnemy, index: number): string => `rc_en_${enemy.name}_${enemy.level}_${index}`)
         }
         .width('100%')
       }
@@ -635,7 +616,10 @@ export struct RoleCombatPage {
         Text(this.vm.message).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
       if (this.vm.current() !== undefined) {
-        this.currentDataSection(this.vm.current() ?? this.vm.dataItems[0])
+        // 期号相同的刷新也可能更新待命等级、星章和回合明细。按本次记录重建整组按值传参的 Builder。
+        ForEach(this.vm.dataItems.slice(0, 1), (cur: RoleCombatDataItem) => {
+          this.currentDataSection(cur)
+        }, (cur: RoleCombatDataItem): string => `rc_period_${cur.schedule.scheduleId}_${this.vm.recordVersion}`)
       } else {
         Text('暂无本地战绩，点击刷新获取').fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 16 })
@@ -665,17 +649,24 @@ export struct RoleCombatPage {
     }.width('100%')
   }
 
-  private summaryLabel(slot: number): string {
-    const labels: string[] = ['奖章数', '金币占用', '总回合', '获得奖章回合'];
-    return labels[slot] ?? '';
-  }
-
-  private summaryValue(slot: number): string {
-    const current: RoleCombatDataItem | undefined = this.vm.current();
-    if (current === undefined) { return '--'; }
-    const values: number[] = [current.stat.medalNumber, current.stat.coinNumber,
-      current.stat.maxRoundId, current.stat.getMedalRoundList.length];
-    return String(values[slot] ?? 0);
+  /** 旧档可能只有总成绩，或只有部分角色明细。场外声援等独立于战斗统计开关。 */
+  private statSlots(cur: RoleCombatDataItem): number[] {
+    const slots: number[] = [];
+    const fight: RoleCombatFightStatistics = cur.detail.fightStatistics;
+    if (fight.isShowBattleStats) {
+      if (fight.maxDefeat.avatarId > 0 && fight.maxDefeat.value.length > 0) { slots.push(0); }
+      if (fight.maxDamage.avatarId > 0 && fight.maxDamage.value.length > 0) { slots.push(1); }
+      if (fight.maxTakeDamage.avatarId > 0 && fight.maxTakeDamage.value.length > 0) { slots.push(2); }
+    }
+    if (cur.stat.coinNumber !== undefined) { slots.push(3); }
+    if (cur.stat.hasMedalNumber || cur.detail.roundsData.length > 0 || cur.stat.getMedalRoundList.length > 0) {
+      slots.push(4);
+    }
+    if (fight.totalUseTime > 0) { slots.push(5); }
+    if (cur.stat.maxRoundId > 0) { slots.push(6); }
+    if (cur.stat.avatarBonusNumber !== undefined) { slots.push(7); }
+    if (cur.stat.rentCount !== undefined) { slots.push(8); }
+    return slots;
   }
 
   private statLabel(slot: number): string {
@@ -691,14 +682,15 @@ export struct RoleCombatPage {
       case 0: return current.detail.fightStatistics.maxDefeat.value || '--';
       case 1: return current.detail.fightStatistics.maxDamage.value || '--';
       case 2: return current.detail.fightStatistics.maxTakeDamage.value || '--';
-      case 3: return String(current.stat.coinNumber);
-      case 4: return String(current.stat.medalNumber);
+      case 3: return String(current.stat.coinNumber ?? '--');
+      case 4: return current.stat.hasMedalNumber ? String(current.stat.medalNumber) :
+        (current.stat.getMedalRoundList.length > 0 ? String(current.stat.getMedalRoundList.length) : '--');
       case 5: return RoleCombatPage.formatMinutes(current.detail.fightStatistics.totalUseTime);
       case 6: return `第 ${current.stat.maxRoundId} 幕` +
         (current.stat.tarotFinishedCount > 0 ? ` 圣牌 ${current.stat.tarotFinishedCount}` : '');
       // Windows XAML：AvatarBonusNumber → 场外声援，RentCount → 助演次数。
-      case 7: return String(current.stat.avatarBonusNumber);
-      case 8: return String(current.stat.rentCount);
+      case 7: return String(current.stat.avatarBonusNumber ?? '--');
+      case 8: return String(current.stat.rentCount ?? '--');
       default: return '';
     }
   }
@@ -742,49 +734,39 @@ export struct RoleCombatPage {
   /** 月谕模式统计卡（对齐 Windows：最多击破/最强一击/…/最快演出） */
   @Builder
   moonStatCard(cur: RoleCombatDataItem) {
-    if (cur.detail.fightStatistics.isShowBattleStats ||
-      cur.detail.fightStatistics.maxDefeat.value.length > 0 ||
-      cur.detail.fightStatistics.maxDamage.value.length > 0) {
-      Column({ space: 10 }) {
-        // 2 列网格：最多击破/最强一击/最多承伤/幻剧之花/星章/总时长/最佳记录/声援/助演/最快
-        Grid() {
-          ForEach([0, 1, 2, 3, 4, 5, 6, 7, 8], (slot: number) => {
-            GridItem() {
-              if (slot === 4 && cur.detail.roundsData.length > 0) { this.medalStrip(cur) }
-              else { this.statValueCell(slot) }
-            }
-          }, (slot: number): string => `rc_stat_${this.vm.recordVersion}_${slot}_${this.iconRevision}`)
-          if (cur.detail.fightStatistics.shortestAvatarList.length > 0) {
-            GridItem() {
-              Row({ space: 4 }) {
-                Text($r('app.string.ui_role_combat_shortest'))
-                  .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
-                  .layoutWeight(1)
-                Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
-                  ForEach(cur.detail.fightStatistics.shortestAvatarList, (st: RoleCombatAvatarStat) => {
-                    MetaIcon({ category: 'AvatarIcon', name: RoleCombatPage.statIconOf(st), iconSize: 32 })
-                  }, (st: RoleCombatAvatarStat, idx: number) => `rc_short_${idx}_${st.avatarId}_${st.icon}_${this.iconRevision}`)
-                }
-              }
-              .width('100%')
-              .padding(12)
-              .borderRadius(10)
-              .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-              .border({ width: 1, color: $r('app.color.divider') })
-            }
-          }
+    GridRow({ columns: this.moonCols(), gutter: 8 }) {
+      ForEach(this.statSlots(cur), (slot: number) => {
+        GridCol() {
+          if (slot === 4 && cur.detail.roundsData.length > 0) { this.medalStrip(cur) }
+          else { this.statValueCell(slot) }
         }
-        .columnsTemplate(Array(this.moonCols()).fill('1fr').join(' '))
-        .columnsGap(8)
-        .rowsGap(8)
-        .width('100%')
-        .onAreaChange((oldValue: Area, newValue: Area) => {
-          this.moonGridW = Number(newValue.width);
-        })
+      }, (slot: number): string => `rc_stat_${this.vm.recordVersion}_${slot}_${this.iconRevision}`)
+      if (cur.detail.fightStatistics.isShowBattleStats && cur.detail.fightStatistics.shortestAvatarList.length > 0) {
+        GridCol() {
+          Row({ space: 4 }) {
+            Text($r('app.string.ui_role_combat_shortest'))
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
+            Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
+              ForEach(cur.detail.fightStatistics.shortestAvatarList, (st: RoleCombatAvatarStat) => {
+                MetaIcon({ category: 'AvatarIcon', name: RoleCombatPage.statIconOf(st), iconSize: 32 })
+                  .accessibilityText(WikiMetaService.nameOfAvatarId(st.avatarId))
+              }, (st: RoleCombatAvatarStat, idx: number): string =>
+                `rc_short_${idx}_${st.avatarId}_${st.icon}_${this.iconRevision}`)
+            }.layoutWeight(1)
+          }
+          .width('100%')
+          .padding(12)
+          .borderRadius(10)
+          .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
+          .border({ width: 1, color: $r('app.color.divider') })
+        }
       }
-      .width('100%')
     }
+    .width('100%')
+    .onAreaChange((_old: Area, area: Area): void => {
+      const width: number = Number(area.width);
+      if (Number.isFinite(width) && width > 0) { this.moonGridW = width; }
+    })
   }
 
   moonCols(): number {
@@ -795,6 +777,9 @@ export struct RoleCombatPage {
   medalStrip(cur: RoleCombatDataItem) {
     Row({ space: 6 }) {
       Text($r('app.string.ui_role_combat_medal_round')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (cur.stat.hasMedalNumber) {
+        Text(this.statValue(4)).fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+      }
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
         ForEach(cur.detail.roundsData, (round: RoleCombatRoundData, index: number) => {
           AssetIcon({ name: RoleCombatPage.medalIcon(round), iconSize: 20 })

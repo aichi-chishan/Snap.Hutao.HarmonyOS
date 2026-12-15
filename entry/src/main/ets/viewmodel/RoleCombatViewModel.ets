@@ -136,11 +136,12 @@ export class RoleCombatViewModel {
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime, entry.recordTime);
       try {
         const item: RoleCombatDataItem = RoleCombatRoot.historySummary(JSON.parse(entry.rawJson));
-        if (item.hasData && item.stat.maxRoundId > 0) {
+        period.hasRecord = item.hasData && item.schedule.scheduleId === entry.scheduleId;
+        if (period.hasRecord && item.stat.maxRoundId > 0) {
           const tarot: string = item.stat.tarotFinishedCount > 0 ? ` 圣牌 ${item.stat.tarotFinishedCount}` : '';
           period.summary = `第 ${item.stat.maxRoundId} 幕${tarot}`;
         }
-      } catch (_) {}
+      } catch (_) { period.hasRecord = false; }
       return period;
     });
     return ChallengePeriod.merge(periods,
@@ -160,7 +161,7 @@ export class RoleCombatViewModel {
       if (!this.valid(version, session)) { return; }
       if (raw.length === 0) { throw new Error('暂无该期存档'); }
       item = RoleCombatRoot.dataItemFromJson(JSON.parse(raw));
-      if (!item.hasData) { throw new Error('暂无该期战绩'); }
+      if (!item.hasData || item.schedule.scheduleId !== scheduleId) { throw new Error('暂无该期战绩'); }
     }
     RoleCombatViewModel.sortBackupAvatars(item);
     this.dataItems = [item];

@@ -235,6 +235,13 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
    assert.match(catalog.src,/rawicons/);catalog.resize(64,false);catalog.detach();
  }
  assert.equal(detailCalls.length,3);
+ const roster=new C();roster.category='AvatarIcon';roster.iconSize=48;roster.name='roster_cell';
+ roster.previewOnly=true;roster.aboutToAppear();await flush();raws.at(-1).resolve(new Uint8Array([8]));await flush();
+ const rosterPreview=expectImage(roster);assert.equal(detailCalls.length,3);
+ roster.previewOnly=false;roster.onRenderChanged();assert.equal(detailCalls.length,4);
+ roster.previewOnly=true;roster.onRenderChanged();assert.equal(detailCalls[3].wanted(),false);
+ detailCalls[3].resolve('file://late_roster.png');await flush();
+ assert.equal(expectImage(roster).source,rosterPreview.source);
  // A missing preview for a listed asset only uses the pinned library, even if remote fallback is enabled.
  const cdnCount=cdns.length;
  isListed=async()=>true;

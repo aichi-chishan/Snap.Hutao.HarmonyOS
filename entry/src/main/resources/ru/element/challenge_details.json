@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Атакует монолит артерий земли"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Избранные персонажи этого сезона"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "В рейтинге"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Tấn công Trấn Thạch Địa Mạch"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Nhân vật nổi bật kỳ này"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "Có tên trên bảng xếp hạng"
+    }
+  ]
+}

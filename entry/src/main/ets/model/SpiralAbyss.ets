@@ -165,8 +165,10 @@ export class SpiralAbyssData {
     return obj;
   }
 
-  static historyFloor(data: Object): string {
-    return String(SpiralAbyssData.payload(data)['max_floor'] ?? '');
+  static historyFloor(data: Object, scheduleId: number = 0): string {
+    const payload: Record<string, Object> = SpiralAbyssData.payload(data);
+    if (scheduleId > 0 && num(payload['schedule_id']) !== scheduleId) { throw new Error('深渊期次不匹配'); }
+    return String(payload['max_floor'] ?? '');
   }
 
   static fromJson(data: Object): SpiralAbyssData {
@@ -210,7 +212,9 @@ export class SpiralAbyssData {
     const arr = v as Array<Object>;
     if (arr !== undefined && arr !== null) {
       for (let i = 0; i < arr.length; i++) {
-        out.push(SpiralAbyssRank.fromJson(arr[i]));
+        if (arr[i] === null || arr[i] === undefined) { continue; }
+        const rank: SpiralAbyssRank = SpiralAbyssRank.fromJson(arr[i]);
+        if (rank.avatarId > 0) { out.push(rank); }
       }
     }
     return out;

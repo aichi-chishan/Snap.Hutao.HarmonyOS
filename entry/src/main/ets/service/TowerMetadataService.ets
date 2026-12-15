@@ -30,12 +30,22 @@ export class TowerMonsterView {
   name: string = '';
   icon: string = '';
   count: number = 1;
+  attackMonolith: boolean = false;
+  affixes: TowerEffect[] = [];
+}
+
+/** 半场机关和怪物词缀均使用 Windows 的 NameDescription 结构。 */
+export class TowerEffect {
+  name: string = '';
+  description: string = '';
 }
 
 /** 半场波次集合 */
 export class ChamberWaves {
   upper: TowerWaveView[] = [];
   lower: TowerWaveView[] = [];
+  upperGadget: TowerEffect = new TowerEffect();
+  lowerGadget: TowerEffect = new TowerEffect();
   monsterLevel: number = 0;
 }
 
@@ -72,6 +82,8 @@ interface TowerLevelRow {
   MonsterLevel: number;
   FirstWaves: TowerWaveRow[];
   SecondWaves: TowerWaveRow[];
+  FirstGadget?: TowerEffectRow;
+  SecondGadget?: TowerEffectRow;
 }
 
 interface TowerWaveRow {
@@ -82,6 +94,13 @@ interface TowerWaveRow {
 interface TowerMonsterRow {
   Id: number;
   Count: number;
+  AttackMonolith?: boolean;
+  Affixes?: TowerEffectRow[];
+}
+
+interface TowerEffectRow {
+  Name: string;
+  Description: string;
 }
 
 interface MonsterMetaRow {
@@ -307,9 +326,19 @@ export class TowerMetadataService {
       return out;
     }
     out.monsterLevel = targetLevel.MonsterLevel;
-    out.upper = TowerMetadataService.toWaveViews(targetLevel.FirstWaves, targetLevel.MonsterLevel);
-    out.lower = TowerMetadataService.toWaveViews(targetLevel.SecondWaves, targetLevel.MonsterLevel);
+    out.upperGadget = TowerMetadataService.effect(targetLevel.FirstGadget);
+    out.lowerGadget = TowerMetadataService.effect(targetLevel.SecondGadget);
+    out.upper = TowerMetadataService.toWaveViews(targetLevel.FirstWaves ?? [], targetLevel.MonsterLevel);
+    out.lower = TowerMetadataService.toWaveViews(targetLevel.SecondWaves ?? [], targetLevel.MonsterLevel);
     return out;
+  }
+
+  private static effect(row: TowerEffectRow | undefined): TowerEffect {
+    const effect: TowerEffect = new TowerEffect();
+    effect.name = WikiMetaService.cleanText(row?.Name ?? '').trim();
+    const description: string = (row?.Description ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/\\n/g, '\n');
+    effect.description = WikiMetaService.cleanText(description).trim();
+    return effect;
   }
 
   private static toWaveViews(waves: TowerWaveRow[], monsterLevel: number): TowerWaveView[] {
@@ -318,29 +347,21 @@ export class TowerMetadataService {
       const view: TowerWaveView = new TowerWaveView();
       view.label = WAVE_LABELS.get(w.Type) ?? '本间怪物';
       view.monsterLevel = monsterLevel;
-      // 去重保序（同类怪物合并数量）
-      const merged: TowerMonsterView[] = [];
-      for (const mo of w.Monsters) {
-        const normId: number = NORMALIZE.has(mo.Id) ? (NORMALIZE.get(mo.Id) as number) : mo.Id;
+      // 同名敌人可能拥有不同词缀或攻击目标。数量按每条元数据的 Count 展示。
+      for (const mo of w.Monsters ?? []) {
+        const normId: number = NORMALIZE.get(mo.Id) ?? mo.Id;
         const meta: MonsterMetaRow | undefined = TowerMetadataService.monsterMap?.get(normId);
-        let dup: TowerMonsterView | undefined = undefined;
-        for (const mv of merged) {
-          if (mv.name === (meta !== undefined ? meta.name : `怪物${normId}`)) {
-            dup = mv;
-            break;
-          }
+        const monster: TowerMonsterView = new TowerMonsterView();
+        monster.name = meta?.name || `未知魔物 ${normId}`;
+        monster.icon = meta?.icon ?? '';
+        monster.count = mo.Count > 0 ? mo.Count : 1;
+        monster.attackMonolith = mo.AttackMonolith === true;
+        for (const row of mo.Affixes ?? []) {
+          const affix: TowerEffect = TowerMetadataService.effect(row);
+          if (affix.name.length > 0 || affix.description.length > 0) { monster.affixes.push(affix); }
         }
-        if (dup !== undefined) {
-          dup.count += mo.Count;
-        } else {
-          const mv: TowerMonsterView = new TowerMonsterView();
-          mv.name = meta !== undefined ? meta.name : `未知魔物 ${normId}`;
-          mv.icon = meta !== undefined ? meta.icon : '';
-          mv.count = mo.Count;
-          merged.push(mv);
-        }
+        view.monsters.push(monster);
       }
-      view.monsters = merged;
       out.push(view);
     }
     return out;

@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "โจมตีเสาหิน Ley Line"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "ตัวละครเด่นประจำฤดูกาล"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "ติดอันดับ"
+    }
+  ]
+}

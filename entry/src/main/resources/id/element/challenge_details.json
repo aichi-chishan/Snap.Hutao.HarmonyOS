@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "challenge_monolith",
+      "value": "Menyerang Monolit Ley Line"
+    },
+    {
+      "name": "challenge_featured",
+      "value": "Karakter unggulan musim ini"
+    },
+    {
+      "name": "challenge_ranked",
+      "value": "Masuk peringkat"
+    }
+  ]
+}

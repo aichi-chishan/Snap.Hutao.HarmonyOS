@@ -13,13 +13,14 @@ import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { WikiMetaService } from '../service/WikiMetaService';
-import { TowerMetadataService, TowerBuff, TowerWaveView, ChamberWaves, TowerMonsterView } from '../service/TowerMetadataService';
+import { TowerMetadataService, TowerBuff, TowerEffect, TowerWaveView, ChamberWaves, TowerMonsterView } from '../service/TowerMetadataService';
 import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 
 @Component
 export struct SpiralAbyssPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
+  @StorageProp('helpLocaleVersion') @Watch('loadIcons') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
   @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
@@ -34,6 +35,9 @@ export struct SpiralAbyssPage {
   @State showStatistics: boolean = false;
   @State showPeriodStats: boolean = false;
   @State pendingPeriodId: number = 0;
+  @State iconRevision: number = 0;
+  private iconSequence: number = 0;
+  private selectionVersion: number = 0;
   private readonly detailScroller: Scroller = new Scroller();
   private attached: boolean = false;
   private ownerTimer: number = -1;
@@ -52,6 +56,7 @@ export struct SpiralAbyssPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(6, (): boolean => this.onBackPress());
     this.attached = true;
+    this.loadIcons();
     this.vm.initialize(this.currentUid);
   }
 
@@ -59,8 +64,24 @@ export struct SpiralAbyssPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.iconSequence++;
     clearTimeout(this.ownerTimer);
     this.vm.invalidate();
+  }
+
+  private loadIcons(): void {
+    if (!this.attached) { return; }
+    const sequence: number = ++this.iconSequence;
+    WikiMetaService.ensureIconMaps().catch((): void => {}).then((): void => {
+      if (this.attached && this.iconSequence === sequence) { this.iconRevision++; }
+    });
+  }
+
+  private avatarPortrait(id: number, fallback: string): string {
+    const local: string = WikiMetaService.iconOfAvatar(id);
+    if (local.length > 0 || this.iconRevision === 0) { return local; }
+    if (fallback.startsWith('https://')) { return fallback; }
+    return /^UI_AvatarIcon_[A-Za-z0-9_-]+(\.png)?$/.test(fallback) ? fallback.replace(/\.png$/, '') : '';
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
@@ -101,9 +122,10 @@ export struct SpiralAbyssPage {
     this.detailOpen = true;
     if (this.shownPeriodId() === scheduleId) { return; }
     this.pendingPeriodId = scheduleId;
+    const selection: number = ++this.selectionVersion;
     const vm: SpiralAbyssViewModel = this.vm;
     vm.loadFromHistory(this.currentUid, scheduleId).then((): void => {
-      if (!this.attached || this.vm !== vm || this.pendingPeriodId !== scheduleId) { return; }
+      if (!this.attached || this.vm !== vm || this.selectionVersion !== selection || this.pendingPeriodId !== scheduleId) { return; }
       this.pendingPeriodId = 0;
     });
   }
@@ -177,7 +199,7 @@ export struct SpiralAbyssPage {
   }
 
   @Builder
-  overviewCard(abyss: SpiralAbyssData) {
+  overviewCard() {
     Column({ space: 10 }) {
       Row() {
         this.overviewCell(0)
@@ -185,8 +207,8 @@ export struct SpiralAbyssPage {
         this.overviewCell(2)
       }
       .width('100%')
-      if (abyss.startTime > 0) {
-        Text(ChallengePeriod.dateRange(abyss.startTime, abyss.endTime))
+      if (this.vm.abyss !== undefined && this.vm.abyss.startTime > 0) {
+        Text(ChallengePeriod.dateRange(this.vm.abyss.startTime, this.vm.abyss.endTime))
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')
@@ -254,30 +276,38 @@ export struct SpiralAbyssPage {
 
       ForEach(floor.levels, (level: SpiralAbyssLevel) => {
         Divider().width('100%').color($r('app.color.divider'))
-        Column({ space: 10 }) {
-          Row() {
-            Text(`第 ${level.index} 间`).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Blank()
-            if (level.hasRecord) {
-              Text(`★ ${level.star}`).fontSize(13).fontColor($r('app.color.notice_text'))
-            }
-          }.width('100%')
-          if (this.isWide) {
-            Row({ space: 12 }) {
-              Column() { this.battleHalf(floor.index, level, 1) }.layoutWeight(1)
-              Column() { this.battleHalf(floor.index, level, 2) }.layoutWeight(1)
-            }.width('100%').alignItems(VerticalAlign.Top)
-          } else {
-            this.battleHalf(floor.index, level, 1)
-            this.battleHalf(floor.index, level, 2)
-          }
-        }.width('100%').padding({ top: 2, bottom: 4 })
-      }, (level: SpiralAbyssLevel): string => level.index.toString())
+        this.chamberSection(level, TowerMetadataService.wavesOf(this.vm.abyss?.scheduleId ?? 0, floor.index, level.index))
+      }, (level: SpiralAbyssLevel): string => `${this.vm.recordVersion}_${floor.index}_${level.index}`)
     }
     .width('100%')
     .padding(12)
     .backgroundColor($r('app.color.card_inner_tint'))
     .border({ width: 1, radius: 8, color: $r('app.color.card_stroke') })
+  }
+
+  @Builder
+  chamberSection(level: SpiralAbyssLevel, chamber: ChamberWaves) {
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Text(`第 ${level.index} 间`).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        if (chamber.monsterLevel > 0) {
+          Text(`Lv. ${chamber.monsterLevel}`).fontSize(12).fontColor($r('app.color.text_secondary'))
+        }
+        Blank()
+        if (level.hasRecord) {
+          Text(`★ ${level.star}`).fontSize(13).fontColor($r('app.color.notice_text'))
+        }
+      }.width('100%')
+      if (this.isWide) {
+        Row({ space: 12 }) {
+          Column() { this.battleHalf(level, chamber, 1) }.layoutWeight(1)
+          Column() { this.battleHalf(level, chamber, 2) }.layoutWeight(1)
+        }.width('100%').alignItems(VerticalAlign.Top)
+      } else {
+        this.battleHalf(level, chamber, 1)
+        this.battleHalf(level, chamber, 2)
+      }
+    }.width('100%').padding({ top: 2, bottom: 4 })
   }
 
   @Builder
@@ -299,7 +329,7 @@ export struct SpiralAbyssPage {
   }
 
   @Builder
-  battleHalf(floorIndex: number, level: SpiralAbyssLevel, half: number) {
+  battleHalf(level: SpiralAbyssLevel, chamber: ChamberWaves, half: number) {
     Column({ space: 6 }) {
       Text(half === 1 ? '上半' : '下半').fontSize(12).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
@@ -308,19 +338,20 @@ export struct SpiralAbyssPage {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.battleOf(level, half)?.avatars ?? [], (avatar: SpiralAbyssAvatar) => {
             this.avatarChip(avatar)
-          }, (avatar: SpiralAbyssAvatar, index: number): string => `${index}_${avatar.id}`)
+          }, (avatar: SpiralAbyssAvatar, index: number): string => `${index}_${avatar.id}_${this.iconRevision}`)
         }.width('100%')
       }
       if ((this.battleOf(level, half)?.timestamp ?? 0) > 0) {
         Text(SpiralAbyssPage.formatBattleTime(this.battleOf(level, half)?.timestamp ?? 0))
           .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
       }
-      ForEach(this.wavesFor(floorIndex, level.index, half), (wave: TowerWaveView, index: number) => {
+      this.gadgetHint(half === 1 ? chamber.upperGadget : chamber.lowerGadget)
+      ForEach(half === 1 ? chamber.upper : chamber.lower, (wave: TowerWaveView, index: number) => {
         Column({ space: 4 }) {
           Text(wave.label).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(wave.monsters, (monster: TowerMonsterView, monsterIndex: number) => {
-              this.waveMonster(monster)
+              this.waveMonster(monster, wave.monsterLevel)
             }, (monster: TowerMonsterView, monsterIndex: number): string => `${monsterIndex}_${monster.name}`)
           }.width('100%')
         }.width('100%').alignItems(HorizontalAlign.Start)
@@ -329,29 +360,73 @@ export struct SpiralAbyssPage {
   }
 
   @Builder
-  waveMonster(monster: TowerMonsterView) {
+  gadgetHint(gadget: TowerEffect) {
+    if (gadget.name.length > 0 && gadget.description.length > 0) {
+      Button(gadget.name, { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        .constraintSize({ minHeight: 44, maxWidth: '100%' })
+        .hoverEffect(HoverEffect.Highlight)
+        .onClick((): void => { this.showMechanism(gadget.name, gadget.description); })
+    } else if (gadget.name.length > 0 || gadget.description.length > 0) {
+      Text(gadget.name || gadget.description).fontSize(12).fontColor($r('app.color.text_secondary'))
+    }
+  }
+
+  private showMechanism(title: string, description: string): void {
+    try {
+      this.getUIContext().getPromptAction().showDialog({
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        title: title, message: description,
+        buttons: [{ text: $r('app.string.ui_action_close'), color: $r('app.color.text_primary') }]
+      }).catch((): void => {});
+    } catch (_) { /* Dialog host already removed. */ }
+  }
+
+  private showEnemy(monster: TowerMonsterView, level: number): void {
+    const details: string[] = [level > 0 ? `Lv. ${level}  ×${monster.count}` : `×${monster.count}`];
+    if (monster.attackMonolith) {
+      try {
+        const warning: string = this.getUIContext().getHostContext()?.resourceManager.getStringSync(
+          $r('app.string.challenge_monolith').id) ?? '';
+        if (warning.length > 0) { details.push(warning); }
+      } catch (_) { /* Keep the remaining enemy details readable. */ }
+    }
+    for (const affix of monster.affixes) {
+      details.push(`${affix.name}\n${affix.description}`.trim());
+    }
+    this.showMechanism(monster.name, details.join('\n\n'));
+  }
+
+  @Builder
+  waveMonster(monster: TowerMonsterView, level: number) {
     Stack({ alignContent: Alignment.BottomEnd }) {
-      if (monster.icon.length > 0) {
-        MetaIcon({ category: 'MonsterIcon', name: monster.icon, iconSize: 34, circular: true })
-      } else {
-        Text(monster.name.substring(0, 1)).fontSize(12).fontColor($r('app.color.text_primary'))
-          .width(34).height(34).textAlign(TextAlign.Center).borderRadius(17).backgroundColor($r('app.color.notice_bg'))
-      }
+      Stack() {
+        if (monster.icon.length > 0) {
+          MetaIcon({ category: 'MonsterIcon', name: monster.icon, iconSize: 38, circular: true })
+        } else {
+          Text(monster.name.substring(0, 1)).fontSize(12).fontColor($r('app.color.text_primary'))
+            .width(38).height(38).textAlign(TextAlign.Center).borderRadius(19).backgroundColor($r('app.color.notice_bg'))
+        }
+      }.width(44).height(44).border({ radius: 22, width: monster.attackMonolith || monster.affixes.length > 0 ? 2 : 0,
+        color: monster.attackMonolith ? $r('app.color.notice_text') : $r('app.color.danger_text') })
       if (monster.count > 1) {
-        Text(`×${monster.count}`).fontSize(9).fontColor(Color.White)
+        Text(`×${monster.count}`).fontSize(10).fontColor($r('app.color.on_accent'))
           .padding({ left: 3, right: 3 }).borderRadius(4).backgroundColor($r('app.color.image_scrim'))
       }
-    }.margin({ right: 5, bottom: 2 }).accessibilityText(monster.name)
+    }.margin({ right: 5, bottom: 2 }).borderRadius(8)
+      .accessibilityText(`${monster.name} ×${monster.count}`)
+      .focusable(true).hoverEffect(HoverEffect.Highlight)
+      .onClick((): void => { this.showEnemy(monster, level); })
   }
 
   @Builder
   avatarChip(av: SpiralAbyssAvatar) {
     Column({ space: 2 }) {
-      if (av.icon.startsWith('http')) {
-        Image(av.icon).width(38).height(38).borderRadius(5).objectFit(ImageFit.Cover)
+      if (this.avatarPortrait(av.id, av.icon).length > 0) {
+        MetaIcon({ category: 'AvatarIcon', name: this.avatarPortrait(av.id, av.icon), iconSize: 38 })
+          .borderRadius(5).clip(true).accessibilityText(WikiMetaService.nameOfAvatarId(av.id))
       } else {
-        MetaIcon({ category: 'AvatarIcon', name: av.icon || WikiMetaService.iconOfAvatar(av.id), iconSize: 38 })
-          .borderRadius(5).clip(true)
+        NavIcon({ name: 'AvatarProperty', iconSize: 38 })
       }
       if (av.level > 0) {
         Text(`Lv.${av.level}`).fontSize(9).fontColor($r('app.color.text_secondary'))
@@ -374,37 +449,22 @@ export struct SpiralAbyssPage {
           .fontSize(12)
           .fontColor($r('app.color.text_primary'))
           .width(52)
-        Row({ space: 6 }) {
-          ForEach(this.rankListOf(slot), (r: SpiralAbyssRank, ri: number) => {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.rankListOf(slot), (r: SpiralAbyssRank) => {
             Column({ space: 2 }) {
-              if (r.avatarIcon.startsWith('http')) {
-                Image(r.avatarIcon)
-                  .width(30)
-                  .height(30)
-                  .borderRadius(15)
-                  .objectFit(ImageFit.Cover)
-                  .backgroundColor($r('app.color.icon_placeholder'))
-              } else if (r.avatarIcon.length > 0) {
-                MetaIcon({ category: 'AvatarIcon', name: r.avatarIcon, iconSize: 30 })
-                  .borderRadius(15)
-                  .clip(true)
-              } else if (WikiMetaService.iconOfAvatar(r.avatarId).length > 0) {
-                MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(r.avatarId), iconSize: 30 })
-                  .borderRadius(15)
-                  .clip(true)
+              if (this.avatarPortrait(r.avatarId, r.avatarIcon).length > 0) {
+                MetaIcon({ category: 'AvatarIcon', name: this.avatarPortrait(r.avatarId, r.avatarIcon),
+                  iconSize: 30, circular: true }).accessibilityText(WikiMetaService.nameOfAvatarId(r.avatarId))
               } else {
-                Image($r('app.media.nav_Announcement'))
-                  .width(30)
-                  .height(30)
-                  .borderRadius(15)
-                  .objectFit(ImageFit.Cover)
+                NavIcon({ name: 'AvatarProperty', iconSize: 30 })
               }
               Text(`${r.value}`)
                 .fontSize(9)
                 .fontColor($r('app.color.text_secondary'))
-            }
-          }, (r: SpiralAbyssRank, ri: number) => `rank_${slot}_${r.avatarId}_${ri}_${r.value}`)
-        }
+            }.margin({ right: 6, bottom: 3 })
+          }, (r: SpiralAbyssRank, ri: number): string =>
+            `rank_${this.vm.recordVersion}_${slot}_${r.avatarId}_${ri}_${r.value}_${this.iconRevision}`)
+        }.layoutWeight(1)
       }
       .width('100%')
       .padding({ top: 4, bottom: 4 })
@@ -429,8 +489,8 @@ export struct SpiralAbyssPage {
 
   /** 深境统计卡（本期 6 项排行；对齐 Windows 分期详情右上统计弹层） */
   @Builder
-  statsCard(abyss: SpiralAbyssData) {
-    if (abyss.revealRank.length > 0 || abyss.defeatRank.length > 0 || abyss.damageRank.length > 0) {
+  statsCard() {
+    if (this.hasRanks()) {
       Column({ space: 4 }) {
         Row({ space: 6 }) {
           NavIcon({ name: 'SpiralAbyss', iconSize: 16 })
@@ -439,7 +499,7 @@ export struct SpiralAbyssPage {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
           Blank()
-          Text(abyss.maxFloor.length > 0 ? `最深 ${abyss.maxFloor}` : '')
+          Text(this.vm.abyss?.maxFloor ? `最深 ${this.vm.abyss.maxFloor}` : '')
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
         }
@@ -459,13 +519,11 @@ export struct SpiralAbyssPage {
     }
   }
 
-  /** 某间某半的敌人波次（Tower 元数据；未预载返回空集合） */
-  wavesFor(floorIndex: number, chamberIndex: number, battleIndex: number): TowerWaveView[] {
-    if (this.vm.abyss === undefined) {
-      return [];
+  private hasRanks(): boolean {
+    for (let slot: number = 0; slot < 6; slot++) {
+      if (this.rankListOf(slot).length > 0) { return true; }
     }
-    const cw: ChamberWaves = TowerMetadataService.wavesOf(this.vm.abyss.scheduleId, floorIndex, chamberIndex);
-    return battleIndex === 1 ? cw.upper : cw.lower;
+    return false;
   }
 
   /** 渊月祝福（塔元数据优先，API 解析兜底） */
@@ -567,8 +625,8 @@ export struct SpiralAbyssPage {
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 16 })
       } else if (this.showStatistics) {
         if (!this.vm.publishedOnly && this.vm.abyss.isUnlock) {
-          this.overviewCard(this.vm.abyss)
-          this.statsCard(this.vm.abyss)
+          this.overviewCard()
+          this.statsCard()
         } else {
           Text('该期暂无本地统计').fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
         }
@@ -625,8 +683,8 @@ export struct SpiralAbyssPage {
     if (this.vm.abyss !== undefined) {
       Scroll() {
         Column({ space: 6 }) {
-          this.overviewCard(this.vm.abyss)
-          this.statsCard(this.vm.abyss)
+          this.overviewCard()
+          this.statsCard()
         }.width('100%').padding(8)
       }.width('100%').constraintSize({ maxHeight: 420 }).scrollBar(BarState.Auto)
         .fadingEdge(true, UiSurface.scrollEdge())
