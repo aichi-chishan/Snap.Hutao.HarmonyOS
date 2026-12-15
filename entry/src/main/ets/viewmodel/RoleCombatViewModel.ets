@@ -4,6 +4,8 @@
  */
 import { RoleCombatRoot, RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar } from '../model/RoleCombat';
 import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengeArchive } from '../model/ChallengeArchive';
+import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { RoleCombatService } from '../service/RoleCombatService';
 import { WikiMetaService, RoleCombatScheduleMeta } from '../service/WikiMetaService';
 import { RoleCombatRepo, RoleCombatHistoryEntry } from '../data/repo/RoleCombatRepo';
@@ -13,7 +15,11 @@ import { ChallengeSession } from '../service/ChallengeSession';
 
 @Observed
 export class RoleCombatViewModel {
+  readonly archive: ChallengeArchive | undefined;
   private requestVersion: number = 0;
+
+  constructor(archive?: ChallengeArchive) { this.archive = archive; }
+
   /** 有数据的档期 */
   dataItems: RoleCombatDataItem[] = [];
   isUnlock: boolean = false;
@@ -37,20 +43,20 @@ export class RoleCombatViewModel {
 
   invalidate(): void { this.requestVersion++; }
 
-  private valid(version: number, session: ChallengeSession): boolean {
-    return version === this.requestVersion && session.isCurrent();
+  private valid(version: number, session: ChallengeHistoryOwner): boolean {
+    return version === this.requestVersion && ChallengeArchiveService.current(session, this.archive);
   }
 
   async initialize(uid: string): Promise<void> {
-    const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
+    const session: ChallengeHistoryOwner | undefined = ChallengeArchiveService.owner('role_combat', uid, this.archive);
     if (session === undefined) { this.loaded = true; return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
     try {
       const history: ChallengePeriod[] = await this.timeline(session);
       if (!this.valid(version, session)) { return; }
-      this.history = history;
-      const latest: ChallengePeriod | undefined = history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? history[0];
+      this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
+      const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
       if (latest !== undefined) { await this.readHistory(session, version, latest.scheduleId); }
     } catch (e) {
       if (this.valid(version, session)) { this.message = '无法读取本地幻想真境剧诗战绩'; }
@@ -60,6 +66,7 @@ export class RoleCombatViewModel {
   }
 
   async load(uid: string): Promise<void> {
+    if (this.archive !== undefined) { return; }
     const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
     if (session === undefined) {
       this.message = '请先登录并绑定 UID';
@@ -118,7 +125,9 @@ export class RoleCombatViewModel {
 
   /** 回看历史期数（本地存档重建，不发网络请求） */
   async loadFromHistory(uid: string, scheduleId: number): Promise<void> {
-    const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
+    if (this.archive !== undefined && !this.history.some((period: ChallengePeriod): boolean =>
+      period.hasRecord && period.scheduleId === scheduleId)) { return; }
+    const session: ChallengeHistoryOwner | undefined = ChallengeArchiveService.owner('role_combat', uid, this.archive);
     if (session === undefined) { return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
@@ -129,8 +138,8 @@ export class RoleCombatViewModel {
     }
   }
 
-  private async timeline(session: ChallengeSession): Promise<ChallengePeriod[]> {
-    const records: RoleCombatHistoryEntry[] = await RoleCombatRepo.listHistory(session.uid, session.region);
+  private async timeline(session: ChallengeHistoryOwner): Promise<ChallengePeriod[]> {
+    const records: RoleCombatHistoryEntry[] = await RoleCombatRepo.listHistory(session.uid, session.region, 0, this.archive !== undefined);
     const metadata: RoleCombatScheduleMeta[] = await WikiMetaService.getRoleCombatSchedules();
     const periods: ChallengePeriod[] = records.map((entry: RoleCombatHistoryEntry): ChallengePeriod => {
       const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime, entry.recordTime);
@@ -148,7 +157,7 @@ export class RoleCombatViewModel {
       metadata.map((entry: RoleCombatScheduleMeta): ChallengePeriod => new ChallengePeriod(entry.id, entry.begin, entry.end)));
   }
 
-  private async readHistory(session: ChallengeSession, version: number, scheduleId: number): Promise<void> {
+  private async readHistory(session: ChallengeHistoryOwner, version: number, scheduleId: number): Promise<void> {
     const period: ChallengePeriod | undefined = this.history.find((entry: ChallengePeriod): boolean => entry.scheduleId === scheduleId);
     let item: RoleCombatDataItem;
     if (period !== undefined && !period.hasRecord) {
@@ -157,7 +166,7 @@ export class RoleCombatViewModel {
       item.schedule.startTime = period.startTime / 1000;
       item.schedule.endTime = period.endTime / 1000;
     } else {
-      const raw: string = await RoleCombatRepo.getRawJson(session.uid, session.region, scheduleId);
+      const raw: string = await RoleCombatRepo.getRawJson(session.uid, session.region, scheduleId, this.archive !== undefined);
       if (!this.valid(version, session)) { return; }
       if (raw.length === 0) { throw new Error('暂无该期存档'); }
       item = RoleCombatRoot.dataItemFromJson(JSON.parse(raw));

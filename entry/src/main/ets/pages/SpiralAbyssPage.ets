@@ -5,6 +5,9 @@
 import { EmbeddedBack } from '../common/DesktopNavigation';
 import { SpiralAbyssViewModel } from '../viewmodel/SpiralAbyssViewModel';
 import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengeArchive } from '../model/ChallengeArchive';
+import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewModel';
+import { ChallengeArchivePicker } from '../components/ChallengeArchivePicker';
 import { SpiralAbyssData, SpiralAbyssFloor, SpiralAbyssLevel, SpiralAbyssAvatar, SpiralAbyssBattle, SpiralAbyssRank } from '../model/SpiralAbyss';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
@@ -29,6 +32,9 @@ export struct SpiralAbyssPage {
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
+  @StorageProp('challengeDataVersion') @Watch('onOwnerChanged') historyVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('onOwnerChanged') restoreVersion: number = 0;
+  @State private archives: ChallengeArchiveViewModel = new ChallengeArchiveViewModel();
   @State vm: SpiralAbyssViewModel = new SpiralAbyssViewModel();
   @State isWide: boolean = false;
   @State detailOpen: boolean = false;
@@ -44,8 +50,15 @@ export struct SpiralAbyssPage {
 
   onOwnerChanged(): void {
     if (!this.attached) { return; }
+    this.archives.refresh('abyss');
+    this.changeSource();
+  }
+
+  private changeSource(archive?: ChallengeArchive): void {
+    if (!this.attached) { return; }
+    this.selectionVersion++;
     this.vm.invalidate();
-    this.vm = new SpiralAbyssViewModel();
+    this.vm = new SpiralAbyssViewModel(archive);
     this.showPeriods();
     this.pendingPeriodId = 0;
     clearTimeout(this.ownerTimer);
@@ -56,6 +69,7 @@ export struct SpiralAbyssPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(6, (): boolean => this.onBackPress());
     this.attached = true;
+    this.archives.refresh('abyss');
     this.loadIcons();
     this.vm.initialize(this.currentUid);
   }
@@ -64,6 +78,7 @@ export struct SpiralAbyssPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.archives.invalidate();
     this.iconSequence++;
     clearTimeout(this.ownerTimer);
     this.vm.invalidate();
@@ -80,7 +95,7 @@ export struct SpiralAbyssPage {
   private avatarPortrait(id: number, fallback: string): string {
     const local: string = WikiMetaService.iconOfAvatar(id);
     if (local.length > 0 || this.iconRevision === 0) { return local; }
-    if (fallback.startsWith('https://')) { return fallback; }
+    if (this.vm.archive === undefined && fallback.startsWith('https://')) { return fallback; }
     return /^UI_AvatarIcon_[A-Za-z0-9_-]+(\.png)?$/.test(fallback) ? fallback.replace(/\.png$/, '') : '';
   }
 
@@ -90,12 +105,13 @@ export struct SpiralAbyssPage {
   }
 
   onPageShow(): void {
-    if (RiskUiHelper.hasPendingChallenge()) {
+    if (this.vm.archive === undefined && RiskUiHelper.hasPendingChallenge()) {
       this.reload();
     }
   }
 
   reload(): void {
+    if (this.vm.archive !== undefined) { return; }
     const vm: SpiralAbyssViewModel = this.vm;
     vm.load(this.currentUid).then((): void => {
       if (!this.attached || this.vm !== vm) { return; }
@@ -148,20 +164,24 @@ export struct SpiralAbyssPage {
       this.showPeriods();
       return true;
     }
+    if (this.vm.archive !== undefined) {
+      this.changeSource();
+      return true;
+    }
     return false;
   }
 
   @Builder
   toolbarLeading() {
-    if (!this.isLoggedIn) {
+    if (!this.isLoggedIn && this.vm.archive === undefined) {
       Text($r('app.string.ui_nav_abyss')).fontSize(16).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1)
     } else if (!this.isWide && this.detailOpen && this.vm.history.length > 0) {
-      Button('‹ 期次', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+      Button($r('app.string.challenge_archive_seasons'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(44).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
         .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText('返回期次列表')
         .onClick(() => this.showPeriods())
-      Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : '分期详情')
+      Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
         .fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     } else {
       ChallengePeriodTabs({ statistics: this.showStatistics,
@@ -171,8 +191,9 @@ export struct SpiralAbyssPage {
 
   @Builder
   toolbarActions() {
-    if (this.isLoggedIn) {
-      ChallengePeriodActions({ split: this.isWide, refreshEnabled: this.currentUid.length > 0 && !this.vm.loading,
+    if (this.isLoggedIn || this.vm.archive !== undefined) {
+      ChallengePeriodActions({ split: this.isWide, imported: this.vm.archive !== undefined,
+        refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
         onRefresh: (): void => { this.reload(); },
@@ -184,7 +205,7 @@ export struct SpiralAbyssPage {
   loginGuide() {
     Column({ space: 14 }) {
       NavIcon({ name: 'SpiralAbyss', iconSize: 60 })
-      Text('需登录后查看深境螺旋')
+      Text($r('app.string.challenge_archive_login'))
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
@@ -575,7 +596,7 @@ export struct SpiralAbyssPage {
         .height('100%')
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')
@@ -591,7 +612,16 @@ export struct SpiralAbyssPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 10 }) {
         PageToolbar({ embedMode: this.embedMode, leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
-        if (!this.isLoggedIn) {
+        if (this.archives.rows.length > 0 || this.archives.failed || this.vm.archive !== undefined) {
+          ChallengeArchivePicker({
+            options: this.archives, selectedUid: this.vm.archive?.uid ?? '',
+            onSelect: (archive?: ChallengeArchive): void => {
+              if (this.routeVisible) { this.changeSource(archive); }
+            },
+            onRetry: (): void => { this.archives.refresh('abyss'); }
+          })
+        }
+        if (!this.isLoggedIn && this.vm.archive === undefined) {
           this.loginGuide()
         } else {
           this.periodPanels()
@@ -621,7 +651,7 @@ export struct SpiralAbyssPage {
         Text(this.vm.message).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
       if (this.vm.abyss === undefined) {
-        Text('暂无本地战绩，点击刷新获取当期与上期')
+        Text(this.vm.archive === undefined ? '暂无本地战绩，点击刷新获取当期与上期' : $r('app.string.challenge_archive_empty'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 16 })
       } else if (this.showStatistics) {
         if (!this.vm.publishedOnly && this.vm.abyss.isUnlock) {

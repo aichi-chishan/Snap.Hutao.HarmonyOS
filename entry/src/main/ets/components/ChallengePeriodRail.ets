@@ -108,7 +108,7 @@ export struct ChallengePeriodTabs {
   tab(statistics: boolean) {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Column({ space: 6 }) {
-        Text(statistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : '分期详情')
+        Text(statistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
           .fontSize(14)
           .fontWeight(this.statistics === statistics ? FontWeight.Medium : FontWeight.Normal)
           .fontColor(this.statistics === statistics ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
@@ -140,6 +140,7 @@ export struct ChallengePeriodTabs {
 export struct ChallengePeriodActions {
   @Prop split: boolean = false;
   @Prop refreshEnabled: boolean = false;
+  @Prop imported: boolean = false;
   @Prop detailOpen: boolean = false;
   @Prop statistics: boolean = false;
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -149,15 +150,18 @@ export struct ChallengePeriodActions {
   onSwitchTab: () => void = () => {};
 
   private actions(): MenuElement[] {
-    const items: MenuElement[] = [
-      { value: $r('app.string.ui_account_insights_open'), action: (): void => { this.onInsights(); } },
-    ];
-    if (this.refreshEnabled) {
+    const items: MenuElement[] = [];
+    if (!this.imported) {
+      items.push({ value: $r('app.string.ui_account_insights_open'), action: (): void => {
+        if (!this.imported) { this.onInsights(); }
+      } });
+    }
+    if (!this.imported && this.refreshEnabled) {
       items.push({ value: $r('app.string.common_refresh'), action: (): void => { this.onRefresh(); } });
     }
     if (this.detailOpen) {
       items.push({
-        value: this.statistics ? '分期详情' : $r('app.string.ui_spiral_abyss_hutao_statistics'),
+        value: this.statistics ? $r('app.string.challenge_archive_period') : $r('app.string.ui_spiral_abyss_hutao_statistics'),
         action: (): void => { this.onSwitchTab(); },
       });
     }
@@ -166,7 +170,7 @@ export struct ChallengePeriodActions {
 
   build() {
     Row({ space: 4 }) {
-      if (this.split) {
+      if (this.split && !this.imported) {
         Button($r('app.string.ui_account_insights_open'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .height(44).fontSize(13).fontColor($r('app.color.text_primary')).borderRadius(6)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
@@ -175,7 +179,7 @@ export struct ChallengePeriodActions {
           .height(44).fontSize(13).fontColor($r('app.color.text_primary')).borderRadius(6)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
           .enabled(this.refreshEnabled).onClick(() => this.onRefresh())
-      } else {
+      } else if (!this.split && (!this.imported || this.detailOpen)) {
         Button('⋯', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .width(44).height(44).fontSize(20).fontColor($r('app.color.text_primary')).borderRadius(6)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)

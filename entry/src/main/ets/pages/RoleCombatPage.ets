@@ -7,6 +7,9 @@ import { EmbeddedBack } from '../common/DesktopNavigation';
 import { RoleCombatViewModel } from '../viewmodel/RoleCombatViewModel';
 import { RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar, RoleCombatBuff, RoleCombatEnemy, RoleCombatAvatarStat, RoleCombatFightStatistics } from '../model/RoleCombat';
 import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengeArchive } from '../model/ChallengeArchive';
+import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewModel';
+import { ChallengeArchivePicker } from '../components/ChallengeArchivePicker';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
 import { ChallengePeriodActions, ChallengePeriodRail, ChallengePeriodTabs } from '../components/ChallengePeriodRail';
@@ -32,6 +35,9 @@ export struct RoleCombatPage {
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
+  @StorageProp('challengeDataVersion') @Watch('onOwnerChanged') historyVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('onOwnerChanged') restoreVersion: number = 0;
+  @State private archives: ChallengeArchiveViewModel = new ChallengeArchiveViewModel();
   @State vm: RoleCombatViewModel = new RoleCombatViewModel();
   @State isWide: boolean = false;
   @State detailOpen: boolean = false;
@@ -50,8 +56,15 @@ export struct RoleCombatPage {
 
   onOwnerChanged(): void {
     if (!this.attached) { return; }
+    this.archives.refresh('role_combat');
+    this.changeSource();
+  }
+
+  private changeSource(archive?: ChallengeArchive): void {
+    if (!this.attached) { return; }
+    this.selectionVersion++;
     this.vm.invalidate();
-    this.vm = new RoleCombatViewModel();
+    this.vm = new RoleCombatViewModel(archive);
     this.scheduleMeta = undefined;
     this.showPeriods();
     this.pendingPeriodId = 0;
@@ -63,6 +76,7 @@ export struct RoleCombatPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(7, (): boolean => this.onBackPress());
     this.attached = true;
+    this.archives.refresh('role_combat');
     this.loadData();
   }
 
@@ -70,6 +84,7 @@ export struct RoleCombatPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.archives.invalidate();
     clearTimeout(this.ownerTimer);
     this.iconSequence++;
     this.vm.invalidate();
@@ -81,7 +96,7 @@ export struct RoleCombatPage {
   }
 
   onPageShow(): void {
-    if (RiskUiHelper.hasPendingChallenge()) {
+    if (this.vm.archive === undefined && RiskUiHelper.hasPendingChallenge()) {
       this.refreshData(false);
     }
   }
@@ -104,6 +119,7 @@ export struct RoleCombatPage {
   }
 
   private refreshData(announce: boolean): void {
+    if (this.vm.archive !== undefined) { return; }
     const vm: RoleCombatViewModel = this.vm;
     vm.load(this.currentUid).then((): void => {
       if (!this.attached || this.vm !== vm) { return; }
@@ -184,20 +200,24 @@ export struct RoleCombatPage {
       this.showPeriods();
       return true;
     }
+    if (this.vm.archive !== undefined) {
+      this.changeSource();
+      return true;
+    }
     return false;
   }
 
   @Builder
   toolbarLeading() {
-    if (!this.isLoggedIn) {
+    if (!this.isLoggedIn && this.vm.archive === undefined) {
       Text($r('app.string.ui_nav_theater')).fontSize(16).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1)
     } else if (!this.isWide && this.detailOpen && this.vm.history.length > 0) {
-      Button('‹ 期次', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+      Button($r('app.string.challenge_archive_seasons'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(44).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
         .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText('返回期次列表')
         .onClick(() => this.showPeriods())
-      Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : '分期详情')
+      Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
         .fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     } else {
       ChallengePeriodTabs({ statistics: this.showStatistics,
@@ -207,8 +227,9 @@ export struct RoleCombatPage {
 
   @Builder
   toolbarActions() {
-    if (this.isLoggedIn) {
-      ChallengePeriodActions({ split: this.isWide, refreshEnabled: this.currentUid.length > 0 && !this.vm.loading,
+    if (this.isLoggedIn || this.vm.archive !== undefined) {
+      ChallengePeriodActions({ split: this.isWide, imported: this.vm.archive !== undefined,
+        refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
         onRefresh: (): void => { this.refreshData(true); },
@@ -220,7 +241,7 @@ export struct RoleCombatPage {
   loginGuide() {
     Column({ space: 14 }) {
       NavIcon({ name: 'RoleCombat', iconSize: 60 })
-      Text('需登录后查看幻想真境剧诗')
+      Text($r('app.string.challenge_archive_login'))
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
@@ -319,7 +340,7 @@ export struct RoleCombatPage {
       Stack({ alignContent: Alignment.TopEnd }) {
         if (WikiMetaService.iconOfAvatar(avatar.avatarId).length > 0) {
           MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48, previewOnly: true })
-        } else if (avatar.image.length > 0) {
+        } else if (this.vm.archive === undefined && avatar.image.length > 0) {
           MetaIcon({ category: 'AvatarIcon', name: avatar.image, iconSize: 48, previewOnly: true })
         } else if (AssetIcon.elemName(avatar.element).length > 0) {
           AssetIcon({ name: AssetIcon.elemName(avatar.element), iconSize: 48 })
@@ -437,7 +458,7 @@ export struct RoleCombatPage {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
           ForEach(round.splendourBuffs.length > 0 ? round.splendourBuffs : round.buffs, (buff: RoleCombatBuff) => {
             Row({ space: 4 }) {
-              if (buff.icon.startsWith('http')) {
+              if (this.vm.archive === undefined && buff.icon.startsWith('http')) {
                 Stack({ alignContent: Alignment.BottomEnd }) {
                   Image(buff.icon)
                     .width(28)
@@ -493,7 +514,7 @@ export struct RoleCombatPage {
           .width('100%')
         ForEach(round.choiceCards, (buff: RoleCombatBuff) => {
           Row({ space: 8 }) {
-            if (buff.icon.startsWith('http')) {
+            if (this.vm.archive === undefined && buff.icon.startsWith('http')) {
               Image(buff.icon)
                 .width(28)
                 .height(28)
@@ -573,7 +594,7 @@ export struct RoleCombatPage {
         .height('100%')
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')
@@ -589,7 +610,16 @@ export struct RoleCombatPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 10 }) {
         PageToolbar({ embedMode: this.embedMode, leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
-        if (!this.isLoggedIn) {
+        if (this.archives.rows.length > 0 || this.archives.failed || this.vm.archive !== undefined) {
+          ChallengeArchivePicker({
+            options: this.archives, selectedUid: this.vm.archive?.uid ?? '',
+            onSelect: (archive?: ChallengeArchive): void => {
+              if (this.routeVisible) { this.changeSource(archive); }
+            },
+            onRetry: (): void => { this.archives.refresh('role_combat'); }
+          })
+        }
+        if (!this.isLoggedIn && this.vm.archive === undefined) {
           this.loginGuide()
         } else {
           this.periodPanels()
@@ -621,7 +651,7 @@ export struct RoleCombatPage {
           this.currentDataSection(cur)
         }, (cur: RoleCombatDataItem): string => `rc_period_${cur.schedule.scheduleId}_${this.vm.recordVersion}`)
       } else {
-        Text('暂无本地战绩，点击刷新获取').fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text(this.vm.archive === undefined ? '暂无本地战绩，点击刷新获取' : $r('app.string.challenge_archive_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 16 })
       }
     }
@@ -701,7 +731,7 @@ export struct RoleCombatPage {
     const avatars: RoleCombatAvatarStat[] = [current.detail.fightStatistics.maxDefeat,
       current.detail.fightStatistics.maxDamage, current.detail.fightStatistics.maxTakeDamage];
     const avatar: RoleCombatAvatarStat | undefined = slot < 3 ? avatars[slot] : undefined;
-    return avatar !== undefined ? RoleCombatPage.statIconOf(avatar) : '';
+    return avatar !== undefined ? RoleCombatPage.statIconOf(avatar, this.vm.archive !== undefined) : '';
   }
 
   /** 统计参数只传常量槽位，切期后的动态数值与角色图在渲染时读取。 */
@@ -748,7 +778,7 @@ export struct RoleCombatPage {
               .fontSize(12).fontColor($r('app.color.text_secondary'))
             Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
               ForEach(cur.detail.fightStatistics.shortestAvatarList, (st: RoleCombatAvatarStat) => {
-                MetaIcon({ category: 'AvatarIcon', name: RoleCombatPage.statIconOf(st), iconSize: 32 })
+                MetaIcon({ category: 'AvatarIcon', name: RoleCombatPage.statIconOf(st, this.vm.archive !== undefined), iconSize: 32 })
                   .accessibilityText(WikiMetaService.nameOfAvatarId(st.avatarId))
               }, (st: RoleCombatAvatarStat, idx: number): string =>
                 `rc_short_${idx}_${st.avatarId}_${st.icon}_${this.iconRevision}`)
@@ -807,14 +837,14 @@ export struct RoleCombatPage {
   }
 
   /** 统计格角色图：优先 avatar_id→本地元数据图标，次选 avatar_icon 名 */
-  private static statIconOf(st: RoleCombatAvatarStat): string {
+  private static statIconOf(st: RoleCombatAvatarStat, imported: boolean = false): string {
     if (st.avatarId > 0) {
       const local: string = WikiMetaService.sideIconOfAvatar(st.avatarId) || WikiMetaService.iconOfAvatar(st.avatarId);
       if (local.length > 0) {
         return local;
       }
     }
-    return RoleCombatPage.iconNameOf(st.icon);
+    return imported ? '' : RoleCombatPage.iconNameOf(st.icon);
   }
 
   private static medalIcon(round: RoleCombatRoundData): string {

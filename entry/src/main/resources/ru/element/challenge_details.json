@@ -11,6 +11,42 @@
     {
       "name": "challenge_ranked",
       "value": "В рейтинге"
+    },
+    {
+      "name": "challenge_archive_browse",
+      "value": "Browse imported records"
+    },
+    {
+      "name": "challenge_archive_item",
+      "value": "UID %s · %d seasons"
+    },
+    {
+      "name": "challenge_archive_exit",
+      "value": "Exit replay"
+    },
+    {
+      "name": "challenge_archive_readonly",
+      "value": "Read only · UID %s"
+    },
+    {
+      "name": "challenge_archive_failed",
+      "value": "Could not read imported records"
+    },
+    {
+      "name": "challenge_archive_empty",
+      "value": "No imported seasons remain. Exit and choose another archive."
+    },
+    {
+      "name": "challenge_archive_login",
+      "value": "Sign in to refresh records"
+    },
+    {
+      "name": "challenge_archive_period",
+      "value": "Season details"
+    },
+    {
+      "name": "challenge_archive_seasons",
+      "value": "‹ Seasons"
     }
   ]
 }

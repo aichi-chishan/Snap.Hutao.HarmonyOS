@@ -11,6 +11,42 @@
     {
       "name": "challenge_ranked",
       "value": "已上榜"
+    },
+    {
+      "name": "challenge_archive_browse",
+      "value": "查看已导入战绩"
+    },
+    {
+      "name": "challenge_archive_item",
+      "value": "UID %s · %d 期"
+    },
+    {
+      "name": "challenge_archive_exit",
+      "value": "退出回看"
+    },
+    {
+      "name": "challenge_archive_readonly",
+      "value": "只读 · UID %s"
+    },
+    {
+      "name": "challenge_archive_failed",
+      "value": "无法读取导入战绩"
+    },
+    {
+      "name": "challenge_archive_empty",
+      "value": "此档案已无可回看的期次，请退出后重新选择。"
+    },
+    {
+      "name": "challenge_archive_login",
+      "value": "登录后可刷新战绩"
+    },
+    {
+      "name": "challenge_archive_period",
+      "value": "分期详情"
+    },
+    {
+      "name": "challenge_archive_seasons",
+      "value": "‹ 期次"
     }
   ]
 }

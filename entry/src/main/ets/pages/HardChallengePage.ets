@@ -8,6 +8,9 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { HardChallengeViewModel } from '../viewmodel/HardChallengeViewModel';
 import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeDataEntry, HardChallengeTeam } from '../model/HardChallenge';
 import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengeArchive } from '../model/ChallengeArchive';
+import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewModel';
+import { ChallengeArchivePicker } from '../components/ChallengeArchivePicker';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
 import { ChallengePeriodActions, ChallengePeriodRail, ChallengePeriodTabs } from '../components/ChallengePeriodRail';
@@ -32,6 +35,9 @@ export struct HardChallengePage {
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @StorageProp('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
+  @StorageProp('challengeDataVersion') @Watch('onOwnerChanged') historyVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('onOwnerChanged') restoreVersion: number = 0;
+  @State private archives: ChallengeArchiveViewModel = new ChallengeArchiveViewModel();
   @State vm: HardChallengeViewModel = new HardChallengeViewModel();
   @State isWide: boolean = false;
   @State challengeColumns: number = 1;
@@ -51,8 +57,15 @@ export struct HardChallengePage {
 
   onOwnerChanged(): void {
     if (!this.attached) { return; }
+    this.archives.refresh('hard_challenge');
+    this.changeSource();
+  }
+
+  private changeSource(archive?: ChallengeArchive): void {
+    if (!this.attached) { return; }
+    this.selectionVersion++;
     this.vm.invalidate();
-    this.vm = new HardChallengeViewModel();
+    this.vm = new HardChallengeViewModel(archive);
     this.showPeriods();
     this.pendingPeriodId = 0;
     this.syncEntry();
@@ -64,6 +77,7 @@ export struct HardChallengePage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(8, (): boolean => this.onBackPress());
     this.attached = true;
+    this.archives.refresh('hard_challenge');
     this.loadData();
   }
 
@@ -71,6 +85,7 @@ export struct HardChallengePage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.archives.invalidate();
     clearTimeout(this.ownerTimer);
     this.iconSequence++;
     this.vm.invalidate();
@@ -82,7 +97,7 @@ export struct HardChallengePage {
   }
 
   onPageShow(): void {
-    if (RiskUiHelper.hasPendingChallenge()) {
+    if (this.vm.archive === undefined && RiskUiHelper.hasPendingChallenge()) {
       this.refreshData(false);
     }
   }
@@ -90,7 +105,7 @@ export struct HardChallengePage {
   loadData(): void {
     this.loadIcons();
     const vm: HardChallengeViewModel = this.vm;
-    if (this.showStatistics) { vm.loadPopularity(this.currentUid, false); }
+    if (this.showStatistics && vm.archive === undefined) { vm.loadPopularity(this.currentUid, false); }
     vm.initialize(this.currentUid).then((): void => {
       if (this.attached && this.vm === vm) { this.syncEntry(); }
     });
@@ -119,11 +134,12 @@ export struct HardChallengePage {
   }
 
   private damageIcon(best: HardChallengeBestAvatar): string {
-    return WikiMetaService.sideIconOfAvatar(best.avatarId) || best.image ||
+    return WikiMetaService.sideIconOfAvatar(best.avatarId) || (this.vm.archive === undefined ? best.image : '') ||
       WikiMetaService.iconOfAvatar(best.avatarId) || WikiMetaService.iconOfAvatarName(best.name);
   }
 
   private refreshData(announce: boolean): void {
+    if (this.vm.archive !== undefined) { return; }
     const vm: HardChallengeViewModel = this.vm;
     vm.load(this.currentUid).then((): void => {
       if (!this.attached || this.vm !== vm) { return; }
@@ -201,7 +217,7 @@ export struct HardChallengePage {
     this.showStatistics = statistics;
     if (statistics) {
       this.detailOpen = true;
-      this.vm.loadPopularity(this.currentUid, false);
+      if (this.vm.archive === undefined) { this.vm.loadPopularity(this.currentUid, false); }
     }
   }
 
@@ -215,20 +231,24 @@ export struct HardChallengePage {
       this.showPeriods();
       return true;
     }
+    if (this.vm.archive !== undefined) {
+      this.changeSource();
+      return true;
+    }
     return false;
   }
 
   @Builder
   toolbarLeading() {
-    if (!this.isLoggedIn) {
+    if (!this.isLoggedIn && this.vm.archive === undefined) {
       Text($r('app.string.ui_nav_challenge')).fontSize(16).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1)
     } else if (!this.isWide && this.detailOpen && this.vm.history.length > 0) {
-      Button('‹ 期次', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+      Button($r('app.string.challenge_archive_seasons'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(44).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
         .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText('返回期次列表')
         .onClick(() => this.showPeriods())
-      Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : '分期详情')
+      Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
         .fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     } else {
       ChallengePeriodTabs({ statistics: this.showStatistics,
@@ -238,8 +258,9 @@ export struct HardChallengePage {
 
   @Builder
   toolbarActions() {
-    if (this.isLoggedIn) {
-      ChallengePeriodActions({ split: this.isWide, refreshEnabled: this.currentUid.length > 0 && !this.vm.loading,
+    if (this.isLoggedIn || this.vm.archive !== undefined) {
+      ChallengePeriodActions({ split: this.isWide, imported: this.vm.archive !== undefined,
+        refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
         onRefresh: (): void => { this.refreshData(true); },
@@ -251,7 +272,7 @@ export struct HardChallengePage {
   loginGuide() {
     Column({ space: 14 }) {
       NavIcon({ name: 'HardChallenge', iconSize: 60 })
-      Text('需登录后查看幽境危战')
+      Text($r('app.string.challenge_archive_login'))
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
@@ -267,7 +288,7 @@ export struct HardChallengePage {
 
   private avatarPortrait(avatar: HardChallengeSimpleAvatar): string {
     return WikiMetaService.iconOfAvatar(avatar.avatarId) || WikiMetaService.iconOfAvatarName(avatar.name) ||
-      (avatar.image.startsWith('https://') ? avatar.image : '');
+      (this.vm.archive === undefined && avatar.image.startsWith('https://') ? avatar.image : '');
   }
 
   @Builder
@@ -300,10 +321,10 @@ export struct HardChallengePage {
   challengeCard(challenge: HardChallengeChallenge) {
     Column({ space: 9 }) {
       Row({ space: 8 }) {
-        if (challenge.monster.icon.startsWith('https://')) {
+        if (this.vm.archive === undefined && challenge.monster.icon.startsWith('https://')) {
           Image(challenge.monster.icon).width(64).height(64).borderRadius(8).objectFit(ImageFit.Contain)
-        } else if (challenge.monster.icon.length > 0) {
-          MetaIcon({ category: 'MonsterIcon', name: challenge.monster.icon, iconSize: 64, passive: true })
+        } else if (/^UI_[A-Za-z0-9_]+$/.test(challenge.monster.icon)) {
+          MetaIcon({ category: 'MonsterIcon', name: challenge.monster.icon, iconSize: 64, passive: true, previewOnly: this.vm.archive !== undefined })
         } else {
           NavIcon({ name: 'HardChallenge', iconSize: 44 })
         }
@@ -365,7 +386,7 @@ export struct HardChallengePage {
       Stack({ alignContent: Alignment.TopEnd }) {
         if (WikiMetaService.iconOfAvatar(avatar.avatarId).length > 0) {
           MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(avatar.avatarId), iconSize: 48, previewOnly: true })
-        } else if (avatar.image.startsWith('https://')) {
+        } else if (this.vm.archive === undefined && avatar.image.startsWith('https://')) {
           Image(avatar.image).width(48).height(48).objectFit(ImageFit.Cover)
         } else {
           NavIcon({ name: 'AvatarProperty', iconSize: 28 })
@@ -408,7 +429,7 @@ export struct HardChallengePage {
   @Builder
   difficultyView() {
     Row({ space: 8 }) {
-      if (this.difficultyIcon().startsWith('https://')) {
+      if (this.vm.archive === undefined && this.difficultyIcon().startsWith('https://')) {
         Image(this.difficultyIcon()).width(38).height(38).objectFit(ImageFit.Contain)
       } else {
         NavIcon({ name: 'HardChallenge', iconSize: 36 })
@@ -515,7 +536,7 @@ export struct HardChallengePage {
         .height('100%')
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')
@@ -531,7 +552,16 @@ export struct HardChallengePage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 10 }) {
         PageToolbar({ embedMode: this.embedMode, leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
-        if (!this.isLoggedIn) {
+        if (this.archives.rows.length > 0 || this.archives.failed || this.vm.archive !== undefined) {
+          ChallengeArchivePicker({
+            options: this.archives, selectedUid: this.vm.archive?.uid ?? '',
+            onSelect: (archive?: ChallengeArchive): void => {
+              if (this.routeVisible) { this.changeSource(archive); }
+            },
+            onRetry: (): void => { this.archives.refresh('hard_challenge'); }
+          })
+        }
+        if (!this.isLoggedIn && this.vm.archive === undefined) {
           this.loginGuide()
         } else {
           this.periodPanels()
@@ -584,10 +614,11 @@ export struct HardChallengePage {
             .onAreaChange((_old: Area, area: Area): void => { this.onChallengeAreaChange(Number(area.width)); })
         }
       } else {
-        Text(this.vm.scheduleId > 0 ? '该期暂无本地战绩' : '暂无本地战绩，点击刷新获取')
+        Text(this.vm.archive !== undefined ? $r('app.string.challenge_archive_empty') :
+          (this.vm.scheduleId > 0 ? '该期暂无本地战绩' : '暂无本地战绩，点击刷新获取'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 12 })
       }
-      if (this.showStatistics) {
+      if (this.showStatistics && this.vm.archive === undefined) {
         this.popularityCard()
       }
     }

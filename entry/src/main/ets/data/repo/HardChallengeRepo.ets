@@ -61,11 +61,12 @@ export class HardChallengeRepo {
   }
 
   /** 期数列表（新期在前） */
-  static async listHistory(uid: string, region: string): Promise<HardChallengeHistoryEntry[]> {
+  static async listHistory(uid: string, region: string, importedOnly: boolean = false): Promise<HardChallengeHistoryEntry[]> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
     pred.equalTo('kind', 'hard_challenge');
     pred.equalTo('uid', uid);
     pred.equalTo('region', region);
+    if (importedOnly) { pred.equalTo('record_time', 0); }
     pred.orderByDesc('schedule_id');
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     const out: HardChallengeHistoryEntry[] = [];
@@ -88,11 +89,12 @@ export class HardChallengeRepo {
   }
 
   /** 取某期原始 JSON（无则返回空串） */
-  static async getRawJson(uid: string, region: string, scheduleId: number): Promise<string> {
+  static async getRawJson(uid: string, region: string, scheduleId: number, importedOnly: boolean = false): Promise<string> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
     pred.equalTo('kind', 'hard_challenge');
     pred.equalTo('uid', uid);
     pred.equalTo('region', region);
+    if (importedOnly) { pred.equalTo('record_time', 0); }
     pred.equalTo('schedule_id', scheduleId);
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     let raw: string = '';
