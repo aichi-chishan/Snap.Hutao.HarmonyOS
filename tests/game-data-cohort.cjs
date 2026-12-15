@@ -379,9 +379,10 @@ function environment() {
     unsubscribe();
     const requests = env.requests.slice(start).filter(isItemUrl);
     assert.deepEqual(requests.sort(), [P.RAW_ROOT + B + '/icons/Test/new.png', P.RAW_ROOT + B + '/' + language]);
-    assert.equal(tasks[0][1], 'reuse');
-    assert.deepEqual(JSON.parse(tasks[0][3]).map(item => item.path), [rosterPath]);
-    assert.equal(tasks[1][1], 'file', 'roster coverage still finishes before artwork');
+    assert.deepEqual(tasks.slice(0, 3).map(args => args[1]), ['usage', 'reuse', 'file']);
+    assert.equal(tasks[0][2], JSON.parse(pointerBytes(env)).current, 'space check belongs to this update');
+    assert.deepEqual(JSON.parse(tasks[1][3]).map(item => item.path), [rosterPath]);
+    assert.equal(JSON.parse(tasks[2][3]).path, rosterPath, 'roster coverage still finishes before artwork');
     const batches = tasks.filter(args => args[1] === 'reuse');
     const checks = tasks.filter(args => args[1] === 'verifyIcons');
     assert.ok(batches.every(args => args[2] === old));

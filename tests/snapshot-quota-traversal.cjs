@@ -36,7 +36,7 @@ function fixture() {
   function write(relative, bytes) {
     const file = j(io.root, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, bytes); return file;
   }
-  return { io, sandbox, state, write };
+  return { io, sandbox, state, write, ReadIo: module.exports.HarmonySnapshotReadIo };
 }
 // Windows: creating a real symlink needs elevation/developer mode, but a directory junction
 // needs none and lstat reports it as a symbolic link (junction point), which is exactly the
@@ -72,6 +72,20 @@ try {
     const h = fixture(); h.write('staging/a/one.bin', Buffer.alloc(3)); h.write('snapshots/b/nested/two.bin', Buffer.alloc(7)); h.write('retained.bin', Buffer.alloc(11));
     assert.equal(h.io.usedBytes(), 21); assert.equal(new Set(h.state.scans.map(scan => scan.file)).size, 6);
     assert.ok(h.state.scans.every(scan => scan.recursion === false));
+  });
+  test('read-only scans cannot recreate lost roots and cancel between bounded groups of files', () => {
+    const h = fixture();
+    const reader = new h.ReadIo(h.sandbox);
+    assert.throws(() => reader.usedBytes(), /只读/);
+    assert.equal(fs.existsSync(h.io.root), false);
+    assert.throws(() => h.io.usedBytes(() => true), /取消/);
+    assert.equal(fs.existsSync(h.io.root), false);
+    for (let index = 0; index < 129; index++) h.write('part_' + index, Buffer.alloc(1));
+    let inspected = 0;
+    h.state.afterLstat = file => { if (file.includes('/part_')) inspected++; };
+    assert.throws(() => reader.usedBytes(() => inspected > 0), /取消/);
+    assert.ok(inspected > 0 && inspected <= 32, 'a large directory is not drained after cancellation');
+    assert.equal(reader.usedBytes(), 129);
   });
   test('a symlink in the cohort-root ancestry is rejected before enumeration', () => {
     const h = fixture(), outside = j(h.sandbox, 'outside'); fs.mkdirSync(outside); fs.writeFileSync(j(outside, 'keep'), 'keep');

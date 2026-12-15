@@ -94,8 +94,10 @@ export class HarmonySnapshotIo implements GameDataSnapshotIo {
   }
   release(file: fileIo.File): void { fileIo.closeSync(file); }
   /** Includes abandoned staging and previous snapshots. No data is deleted to make room. */
-  usedBytes(cancelled: () => boolean): number {
-    // The writer has already locked the root. This scan must never create missing directories.
+  usedBytes(cancelled: () => boolean = (): boolean => false): number {
+    // Direct callers can initialize an empty root. The read-only worker rejects a lost writer root.
+    if (cancelled()) { throw new Error('游戏数据扫描已取消'); }
+    if (!this.exists(this.root)) { this.mkdir(this.root); }
     const pending: string[] = [this.root];
     let entries: number = 0;
     let bytes: number = 0;
