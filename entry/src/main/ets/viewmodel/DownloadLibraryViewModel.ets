@@ -31,21 +31,21 @@ export class DownloadLibraryViewModel {
 
   detach(): void { this.measurement++; this.unsubscribe?.(); this.unsubscribe = undefined; }
   refresh(): void {
-    if (this.unsubscribe && !this.status.busy) { this.library.start(true); this.measure(); }
+    if (this.unsubscribe && !this.status.locked()) { this.library.start(true); this.measure(); }
   }
   stop(): void { if (this.unsubscribe) { this.library.stop(); } }
   selected(): LibraryTotals { return this.status.totals(this.status.pack); }
 
-  selectPack(pack: LibraryPack): boolean {
-    return this.unsubscribe !== undefined && this.library.selectPack(pack);
+  async selectPack(pack: LibraryPack): Promise<boolean> {
+    return this.unsubscribe !== undefined && await this.library.selectPack(pack);
   }
 
-  selectOnDemand(enable: boolean): boolean {
-    return this.unsubscribe !== undefined && this.library.selectOnDemand(enable);
+  async selectOnDemand(enable: boolean): Promise<boolean> {
+    return this.unsubscribe !== undefined && await this.library.selectOnDemand(enable);
   }
 
   async manage(action: LibraryAction, revision: number): Promise<boolean> {
-    if (!this.unsubscribe || this.status.busy || this.status.revision !== revision || !this.status.total) { return false; }
+    if (!this.unsubscribe || this.status.locked() || this.status.revision !== revision || !this.status.total) { return false; }
     if (action === LibraryAction.CLEAR_CACHE ? this.status.cacheCount === 0 :
       action === LibraryAction.VERIFY ? this.selected().savedCount === 0 : this.selected().total === 0) { return false; }
     await this.library.manage(action, revision);

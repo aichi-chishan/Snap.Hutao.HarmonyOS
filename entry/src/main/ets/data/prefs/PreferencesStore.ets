@@ -64,6 +64,7 @@ export class PreferencesStore {
 
   private static prefs: preferences.Preferences | undefined = undefined;
   private static initializing: Promise<void> | undefined = undefined;
+  private static readonly localWrites: Map<string, Promise<boolean>> = new Map<string, Promise<boolean>>();
 
   static async init(context: common.Context): Promise<void> {
     if (PreferencesStore.prefs !== undefined) {
@@ -132,6 +133,43 @@ export class PreferencesStore {
     store.flush().catch((e: Error) => {
       Logger.warn(TAG, `flush fail ${e.message}`);
     });
+  }
+
+  /** These device-local choices need confirmed persistence before the UI can report success. */
+  static async saveLocalChoice(key: string, value: boolean | number): Promise<boolean> {
+    if (key === 'storage.library.on_demand.v1') {
+      if (typeof value !== 'boolean') { return false; }
+    } else if ((key !== 'setup.local.stage.v1' && key !== 'storage.library.pack.v1') ||
+      typeof value !== 'number' || !Number.isSafeInteger(value)) { return false; }
+
+    // Serialize each key so a second edit never captures a provisional value as its rollback target.
+    const prior: Promise<boolean> | undefined = PreferencesStore.localWrites.get(key);
+    const write = (): Promise<boolean> => PreferencesStore.persistLocalChoice(key, value);
+    const task: Promise<boolean> = prior === undefined ? write() : prior.then(write);
+    PreferencesStore.localWrites.set(key, task);
+    try { return await task; }
+    finally {
+      if (PreferencesStore.localWrites.get(key) === task) { PreferencesStore.localWrites.delete(key); }
+    }
+  }
+
+  private static async persistLocalChoice(key: string, value: boolean | number): Promise<boolean> {
+    try {
+      const store: preferences.Preferences = PreferencesStore.getStore();
+      const before: preferences.ValueType | undefined = store.hasSync(key) ? store.getSync(key, value) : undefined;
+      store.putSync(key, value);
+      try {
+        await store.flush();
+      } catch (_) {
+        if (store.hasSync(key) && store.getSync(key, value) === value) {
+          if (before === undefined) { store.deleteSync(key); }
+          else { store.putSync(key, before); }
+          await store.flush();
+        }
+        return false;
+      }
+      return store.hasSync(key) && store.getSync(key, value) === value;
+    } catch (_) { return false; }
   }
 
   // ---- 业务便捷方法 ----

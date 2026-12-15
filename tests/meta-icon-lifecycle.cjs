@@ -244,8 +244,8 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  assert.equal(expectImage(roster).source,rosterPreview.source);
  // A missing preview for a listed asset only uses the pinned library, even if remote fallback is enabled.
  const cdnCount=cdns.length;
- isListed=async()=>true;
  for (const size of [32,80]) {
+   isListed=async()=>size===32?undefined:true;
    const managed=new C();managed.category='AvatarIcon';managed.name='preview_miss_'+size;
    managed.remoteFallback=true;managed.iconSize=size;
    let called=false;

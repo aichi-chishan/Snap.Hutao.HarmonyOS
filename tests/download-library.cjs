@@ -34,7 +34,11 @@ async function harness(t, count = 1) {
       WRITE_ONLY: fs.constants.O_WRONLY, READ_WRITE: fs.constants.O_RDWR, NOFOLLOW: fs.constants.O_NOFOLLOW },
     async access(p) { return fs.existsSync(p); },
     mkdir: p => fsp.mkdir(p),
-    listFile: async (p, options) => { assert.equal(options.recursion, false); return (await fsp.readdir(p)).slice(0, options.listNum); },
+    listFile: async (p, options) => {
+      assert.equal(options.recursion, false);
+      if (state.badDirectory===p) throw Error('folder unavailable');
+      return (await fsp.readdir(p)).slice(0, options.listNum);
+    },
     mkdtemp: p => fsp.mkdtemp(p.slice(0,-6)),
     rmdir: p => fsp.rmdir(p), unlink: p => fsp.unlink(p),
     async lstat(p) {
@@ -111,7 +115,11 @@ async function harness(t, count = 1) {
       getBool: (key,fallback)=>state.prefs.get(key)??fallback,
       getNumber: (key,fallback)=>state.prefs.get(key)??fallback,
       setBool: (key,value)=>{if(state.prefError)throw Error('no store');state.prefs.set(key,value);},
-      setNumber: (key,value)=>{if(state.prefError)throw Error('no store');state.prefs.set(key,value);}
+      saveLocalChoice: async (key,value)=>{
+        if (state.prefError) throw Error('no store');
+        if (state.flushChoice && !await state.flushChoice(key,value)) return false;
+        state.prefs.set(key,value);return true;
+      }
     } },
     'common/AppContext': { AppContextProvider:{ getFilesDir:()=>privateBase, getCacheDir:()=>path.join(temp,'cache'), getAppContext:()=>context, getResourceManager:()=>manager } },
   };
@@ -252,6 +260,91 @@ function addArt(h) {
     {path:'icons/GachaAvatarIcon/Portrait.png',size:png.length,sha256:digest(png)});
 }
 
+test('directory errors cannot erase the bundled catalog or authorize unverified fallbacks',async t=>{
+  const h=await harness(t);addArt(h);
+  await h.library.start();assert.equal(await h.library.selectOnDemand(false),true);
+  let status;h.library.subscribe(s=>{status=s;});
+  h.state.badDirectory=path.join(h.base,h.Area.CACHE,'AvatarIcon');
+  await fsp.mkdir(h.state.badDirectory);
+  await h.library.start(true);
+  assert.equal(status.phase,'unavailable');assert.equal(status.total,0);
+  assert.equal(await h.library.isListed('GachaAvatarIcon','Portrait'),true);
+  assert.equal(await h.library.isListed('AvatarIcon','Unlisted'),false);
+  assert.equal(await h.library.image('GachaAvatarIcon','Portrait',()=>true),'');
+  const version=h.index.revision;h.index.revision='0'.repeat(40);h.state.badDirectory='';
+  await h.library.start(true);
+  assert.equal(await h.library.isListed('GachaAvatarIcon','Portrait'),undefined,'catalog unavailable cannot certify an unlisted resource');
+  h.index.revision=version;await h.library.start(true);
+  assert.equal(status.phase,'ready');assert.equal(status.onDemand,false);
+  assert.equal(await h.image(),'');assert.deepEqual(h.state.urls,[]);
+});
+
+test('a single original can serve detail and offline owners, even if either owner leaves',async t=>{
+  for (const first of ['detail','batch']) {
+    for (const leave of ['none','detail','batch','both']) {
+      const h=await harness(t),enter=gate(),release=gate();
+      let viewing=true,status;
+      await h.library.start();
+      h.library.subscribe(s=>{status=s;});
+      h.state.reply=async()=>{enter.resolve();await release.promise;return Uint8Array.from(png).buffer;};
+      const show=()=>h.image(0,()=>viewing);
+      const download=()=>h.library.manage(h.Action.DOWNLOAD);
+      const initial=first==='detail'?show():download();
+      await enter.promise;
+      const joined=first==='detail'?download():show();
+      await new Promise(resolve=>setImmediate(resolve));
+      if(leave==='detail'||leave==='both')viewing=false;
+      const keep=leave!=='batch'&&leave!=='both';
+      if(!keep)h.library.stop();
+      release.resolve();
+      const replies=await Promise.all([initial,joined]);
+      const displayed=replies[first==='detail'?0:1];
+      assert.equal(h.state.urls.length,1,first+' / '+leave);
+      assert.equal(displayed,viewing?'file://'+h.file(0,keep?h.Area.DATA:h.Area.CACHE):'');
+      assert.equal(status.phase,keep?'done':'stopped');
+      assert.equal(fs.existsSync(h.file(0,h.Area.DATA)),keep);
+      assert.equal(fs.existsSync(h.file(0,h.Area.CACHE)),!keep&&viewing);
+      assert.equal(status.networkBytes,keep||viewing?0:png.length);
+      assert.equal(h.state.opens+h.state.files.size,0);
+    }
+  }
+});
+
+test('a batch joining a cache write promotes the verified file locally without another transfer', async t=>{
+  const h=await harness(t),enter=gate(),release=gate();
+  await h.library.start();
+  h.state.beforeMove=async dest=>{if(dest===h.file()){enter.resolve();await release.promise;}};
+  const displayed=h.image();await enter.promise;
+  const batch=h.library.manage(h.Action.DOWNLOAD);
+  release.resolve();await batch;
+  assert.equal(await displayed,'file://'+h.file());
+  assert.deepEqual(await fsp.readFile(h.file(0,h.Area.DATA)),png);
+  assert.equal(h.state.urls.length,1);assert.equal(h.state.opens+h.state.files.size,0);
+});
+
+test('a choice is acknowledged only after persistence and opt-out blocks outstanding transfers immediately',async t=>{
+  const h=await harness(t,2);addArt(h);await h.library.start();
+  const enter=gate(),result=gate(),flush=gate();
+  let status;h.library.subscribe(s=>{status=s;});
+  h.state.reply=async()=>{enter.resolve();await result.promise;return Uint8Array.from(png).buffer;};
+  h.state.flushChoice=async()=>flush.promise;
+  const transfer=h.image();await enter.promise;
+  const disabling=h.library.selectOnDemand(false);
+  assert.equal(status.saving,true);assert.equal(status.onDemand,false);
+  assert.equal(await h.library.selectOnDemand(true),false);
+  assert.equal(await h.library.selectPack(h.Pack.ART),false);
+  await h.library.manage(h.Action.DOWNLOAD);await h.library.start(true);
+  assert.equal(await h.image(1),'');
+  result.resolve();assert.equal(await transfer,'');assert.equal(h.state.urls.length,1);
+  flush.resolve(false);assert.equal(await disabling,false);
+  assert.equal(status.onDemand,true);assert.equal(status.saving,false);
+  assert.equal(await h.library.selectPack(h.Pack.ART),false);assert.equal(status.pack,h.Pack.ALL);
+  assert.equal(h.state.prefs.size,0);
+  h.state.flushChoice=async()=>true;
+  assert.equal(await h.library.selectPack(h.Pack.ART),true);await h.library.start(true);
+  assert.equal(status.pack,h.Pack.ART);assert.equal(status.saving,false);
+});
+
 test('scope totals and estimates count a cache promotion once, persist selection and isolate cleanup', async t=>{
   const h=await harness(t,3);addArt(h);
   let state;
@@ -269,7 +362,7 @@ test('scope totals and estimates count a cache promotion once, persist selection
   assert.equal(state.networkBytes,4*png.length);
   assert.equal(initial.icons.networkBytes,3*png.length,'published snapshots are independent');
   const before=view.status.revision;
-  assert.equal(view.selectPack(ICONS),true);
+  assert.equal(await view.selectPack(ICONS),true);
   assert.equal(await view.manage(h.Action.DOWNLOAD,before),false,'changing range cancels previous review');
   assert.equal(view.selected().networkBytes,2*png.length);
   assert.equal(await view.manage(h.Action.DOWNLOAD,state.revision),true);
@@ -280,7 +373,7 @@ test('scope totals and estimates count a cache promotion once, persist selection
   assert.equal(await view.manage(h.Action.CLEAR_CACHE,state.revision),true);
   assert.equal(state.networkBytes,2*png.length,'removing a duplicate leaves offline bytes available');
   assert.equal(state.cacheCount,0);
-  assert.equal(view.selectPack(ART),true);
+  assert.equal(await view.selectPack(ART),true);
   await h.library.start(true);
   assert.equal(state.pack,ART);
   assert.equal(view.selected().networkBytes,2*png.length);
@@ -288,15 +381,15 @@ test('scope totals and estimates count a cache promotion once, persist selection
   assert.equal(state.planned,2);
   assert.equal(state.savedCount,5);assert.equal(state.networkBytes,0);
   assert.equal(h.state.urls.length,5);
-  assert.equal(view.selectPack(77),false);
-  assert.equal(view.selectPack(ALL),true);
+  assert.equal(await view.selectPack(77),false);
+  assert.equal(await view.selectPack(ALL),true);
   assert.equal(view.selected().total,5);
   h.state.prefError=true;
-  assert.equal(view.selectPack(ICONS),false);
-  assert.equal(view.selectOnDemand(false),false);
+  assert.equal(await view.selectPack(ICONS),false);
+  assert.equal(await view.selectOnDemand(false),false);
   assert.equal(view.status.pack,ALL);
   view.detach();
-  assert.equal(view.selectPack(ART),false);
+  assert.equal(await view.selectPack(ART),false);
   assert.equal(await view.manage(h.Action.DOWNLOAD,state.revision),false);
   assert.equal(h.state.opens+h.state.files.size,0);
 });
@@ -313,7 +406,7 @@ test('offline verify checks saved files in the selected range only, even on a ch
   const target=h.file(0,h.Area.DATA),gap=h.file(1,h.Area.DATA);
   await fsp.writeFile(target,Buffer.alloc(png.length));
   await fsp.unlink(gap);
-  assert.equal(h.library.selectPack(h.Pack.ICONS),true);
+  assert.equal(await h.library.selectPack(h.Pack.ICONS),true);
   await h.library.manage(h.Action.VERIFY);
   assert.equal(state.phase,'partial');assert.equal(state.planned,4);assert.equal(state.failed,2);
   assert.equal(state.icons.savedCount,2);assert.equal(state.art.savedCount,2);
@@ -335,7 +428,7 @@ test('opt-out blocks implicit fetch and late publication, allows local reads and
   await h.image(0);
   h.state.reply=async()=>{entered.resolve();await finish.promise;return Uint8Array.from(png).buffer;};
   const request=h.image(1);await entered.promise;
-  assert.equal(h.library.selectOnDemand(false),true);
+  assert.equal(await h.library.selectOnDemand(false),true);
   assert.equal(await h.image(2),'');
   finish.resolve();assert.equal(await request,'');assert.equal(fs.existsSync(h.file(1)),false);
   assert.equal(await h.image(0),'file://'+h.file(0));
@@ -343,18 +436,18 @@ test('opt-out blocks implicit fetch and late publication, allows local reads and
   assert.equal(state.onDemand,false);
   assert.equal(await h.image(3),'');assert.equal(h.state.urls.length,2);
   assert.equal(h.ExchangeDestination.enabled(),false);
-  assert.equal(h.library.selectPack(h.Pack.ICONS),true);
+  assert.equal(await h.library.selectPack(h.Pack.ICONS),true);
   const first=gate(),allow=gate();
   h.state.reply=async()=>{first.resolve();await allow.promise;return Uint8Array.from(png).buffer;};
   const run=h.library.manage(h.Action.DOWNLOAD);await first.promise;
-  assert.equal(h.library.selectPack(h.Pack.ART),false);
-  assert.equal(h.library.selectOnDemand(true),false);
+  assert.equal(await h.library.selectPack(h.Pack.ART),false);
+  assert.equal(await h.library.selectOnDemand(true),false);
   await h.library.manage(h.Action.CLEAR_CACHE);
   allow.resolve();await run;
   assert.equal(state.savedCount,4);assert.equal(h.state.urls.length,5);
   assert.equal(await h.image(1),'file://'+h.file(1,h.Area.DATA));
   assert.equal(await h.library.image('NameCardPic','Cards',()=>true),'');
-  assert.equal(h.library.selectOnDemand(true),true);
+  assert.equal(await h.library.selectOnDemand(true),true);
   assert.ok(await h.library.image('NameCardPic','Cards',()=>true));
   assert.equal(h.state.urls.length,6);
   assert.equal(h.state.opens+h.state.files.size,0);

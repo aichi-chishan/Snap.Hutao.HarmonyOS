@@ -100,7 +100,7 @@ export struct DownloadLibraryPanel {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-          .enabled(!this.vm.status.busy && this.active)
+          .enabled(!this.vm.status.locked() && this.active)
           .onClick((): void => this.vm.refresh())
       }.width('100%')
       Divider().color($r('app.color.inset_stroke'))
@@ -118,7 +118,7 @@ export struct DownloadLibraryPanel {
           .enabled(this.active && (this.vm.status.shared || this.vm.exportEnabled))
           .onChange((value: boolean): void => {
             if (!this.vm.chooseExport(value)) {
-              this.getUIContext().getPromptAction().showToast({ message: $r('app.string.media_save_failed'),
+              this.getUIContext().getPromptAction().showToast({ message: $r('app.string.ui_save_failed'),
                 systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) });
             }
           })

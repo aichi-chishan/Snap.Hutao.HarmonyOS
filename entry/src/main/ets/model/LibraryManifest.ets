@@ -95,6 +95,9 @@ export class LibraryStatus extends LibraryTotals {
   failed: number = 0;
   busy: boolean = false;
   stopped: boolean = false;
+  saving: boolean = false;
+
+  locked(): boolean { return this.busy || this.saving; }
 
   totals(pack: LibraryPack): LibraryTotals {
     if (pack === LibraryPack.ART) { return this.art; }
@@ -120,6 +123,7 @@ export class LibraryStatus extends LibraryTotals {
     status.failed = this.failed;
     status.busy = this.busy;
     status.stopped = this.stopped;
+    status.saving = this.saving;
     return status;
   }
 }

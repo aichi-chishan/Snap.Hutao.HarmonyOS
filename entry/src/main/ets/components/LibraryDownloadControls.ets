@@ -37,9 +37,16 @@ export struct LibraryDownloadControls {
     } catch (_) { /* The window may have closed. */ }
   }
 
+  private async choose(value: LibraryPack | boolean): Promise<void> {
+    if (!this.mounted || !this.active || this.vm.status.locked() || this.reviewing) { return; }
+    const token: number = ++this.epoch;
+    const saved: boolean = typeof value === 'boolean' ? await this.vm.selectOnDemand(value) : await this.vm.selectPack(value);
+    if (!saved && this.active && this.mounted && token === this.epoch) { this.toast($r('app.string.ui_save_failed')); }
+  }
+
   private async run(action: LibraryAction): Promise<void> {
     const clear: boolean = action === LibraryAction.CLEAR_CACHE;
-    if (!this.active || !this.mounted || this.reviewing || this.vm.status.busy || !this.vm.status.total ||
+    if (!this.active || !this.mounted || this.reviewing || this.vm.status.locked() || !this.vm.status.total ||
       (clear && !this.allowClear)) { return; }
     const token: number = ++this.epoch;
     const revision: number = this.vm.status.revision;
@@ -80,9 +87,9 @@ export struct LibraryDownloadControls {
         .attributeModifier(new AppButtonModifier(this.mode, this.level, this.vm.status.pack === pack))
         .constraintSize({ minHeight: 44 }).margin({ right: 8, bottom: 4 })
         .accessibilitySelected(this.vm.status.pack === pack)
-        .enabled(this.active && !this.vm.status.busy && !this.reviewing)
+        .enabled(this.active && !this.vm.status.locked() && !this.reviewing)
         .onClick((): void => {
-          if (!this.vm.selectPack(pack)) { this.toast($r('app.string.media_save_failed')); }
+          this.choose(pack);
         })
     }
   }
@@ -121,7 +128,7 @@ export struct LibraryDownloadControls {
           .margin({ bottom: 4 }).enabled(this.vm.status.cacheCount > 0)
           .onClick((): void => { this.run(LibraryAction.CLEAR_CACHE); })
       }
-    }.width('100%').enabled(this.active && !this.reviewing && !this.vm.status.busy)
+    }.width('100%').enabled(this.active && !this.reviewing && !this.vm.status.locked())
   }
 
   build() {
@@ -133,9 +140,9 @@ export struct LibraryDownloadControls {
           Toggle({ type: ToggleType.Switch, isOn: this.vm.status.onDemand })
             .attributeModifier(new ControlMaterialModifier(this.mode, this.level)).hoverEffect(HoverEffect.Highlight)
             .constraintSize({ minWidth: 44, minHeight: 44 }).accessibilityText($r('app.string.library_on_demand'))
-            .enabled(this.active && !this.reviewing && !this.vm.status.busy)
+            .enabled(this.active && !this.reviewing && !this.vm.status.locked())
             .onChange((value: boolean): void => {
-              if (!this.vm.selectOnDemand(value)) { this.toast($r('app.string.media_save_failed')); }
+              if (this.vm.status.onDemand !== value) { this.choose(value); }
             })
         }.width('100%')
         Text($r('app.string.library_hint')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')

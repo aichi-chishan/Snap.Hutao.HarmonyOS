@@ -64,16 +64,6 @@ export struct FirstUseGuide {
     return $r('app.string.setup_next');
   }
 
-  private check(saved: boolean): void {
-    if (!saved && this.active && this.mounted) {
-      try {
-        this.getUIContext().getPromptAction().showToast({
-          message: $r('app.string.media_save_failed'), systemMaterial: UiSurface.dialogMaterial(this.mode, this.level)
-        });
-      } catch (_) { /* The window may have closed. */ }
-    }
-  }
-
   @Builder
   private importSheet() {
     WindowsImportPanel()
@@ -84,7 +74,8 @@ export struct FirstUseGuide {
     Text($r('app.string.win_guide')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
     Button($r('app.string.win_import'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-      .onClick((): void => { if (this.active && this.mounted) { this.showImport = true; } })
+      .enabled(!this.vm.saving)
+      .onClick((): void => { if (this.active && this.mounted && !this.vm.saving) { this.showImport = true; } })
       .bindSheet($$this.showImport, this.importSheet(), {
         width: this.transferWidth || undefined, title: { title: $r('app.string.win_import') },
         height: '90%', showClose: true, dragBar: true, preferType: this.wide ? SheetType.CENTER : SheetType.BOTTOM,
@@ -96,24 +87,32 @@ export struct FirstUseGuide {
 
   @Builder
   private actions() {
+    if (this.vm.failed) {
+      Row({ space: 8 }) {
+        Text($r('app.string.ui_save_failed')).fontSize(13).fontColor($r('app.color.danger_text')).layoutWeight(1)
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
+          .enabled(!this.showImport && !this.vm.saving).onClick((): void => { this.vm.retry(); })
+      }.width('100%')
+    }
     Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
       if (this.vm.step !== SetupStage.IMPORT) {
         Button($r('app.string.setup_skip'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level))
           .constraintSize({ minHeight: 44 }).margin({ left: 6, top: 4 })
-          .onClick((): void => this.check(this.vm.finish()))
+          .onClick((): void => { this.vm.finish(); })
       }
       if (this.vm.step === SetupStage.IMAGES || this.vm.step === SetupStage.IMPORT) {
         Button($r('app.string.setup_back'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level))
           .constraintSize({ minHeight: 44 }).margin({ left: 6, top: 4 })
-          .onClick((): void => this.check(this.vm.back()))
+          .onClick((): void => { this.vm.back(); })
       }
-      Button(this.primary(), { type: ButtonType.Normal })
+      Button(this.vm.saving ? $r('app.string.common_loading') : this.primary(), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.mode, this.level, true))
         .constraintSize({ minHeight: 44 }).margin({ left: 6, top: 4 })
-        .onClick((): void => this.check(this.vm.advance()))
-    }.width('100%').enabled(!this.showImport)
+        .onClick((): void => { this.vm.advance(); })
+    }.width('100%').enabled(!this.showImport && !this.vm.saving)
   }
 
   build() {

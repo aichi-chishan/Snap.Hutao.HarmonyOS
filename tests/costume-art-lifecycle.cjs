@@ -54,7 +54,7 @@ function harness() {
       getCacheDir: () => state.cacheDir,
       getResourceManager: () => ({ getRawFileContent: name => { const d = deferred(); local.push({ name, ...d }); return d.promise; } }),
     } },
-    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => state.original ?? '', isListed: async () => !!state.listed }) } },
+    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => state.original ?? '', isListed: async () => state.indexUnavailable ? undefined : !!state.listed }) } },
     '../data/remote/StandardIconService': { StandardIconService: {
       ensure: (category, name) => { const d = deferred(); remote.push({ category, name, ...d }); return d.promise; },
     } },
@@ -169,6 +169,13 @@ function harness() {
     h.local[0].reject(Error('missing primary')); await flush(); h.remote[0].resolve(''); await flush();
     h.local[1].reject(Error('index only')); await flush();
     assert.equal(h.remote.length,1); assert.equal(sourceOf(h.art),original);
+  }
+  {
+    const h=harness(); h.state.indexUnavailable=true;
+    h.art.icon='UI_AvatarIcon_NoIndex';h.art.aboutToAppear();await flush();
+    h.local[0].reject(Error('missing primary'));await flush();h.remote[0].resolve('');await flush();
+    h.local[1].reject(Error('missing preview'));await flush();
+    assert.equal(sourceOf(h.art),'');assert.equal(h.remote.length,1,'uncertain catalog never authorizes a generic portrait');
   }
   // Unexpected adapter errors settle at a placeholder and the next mount remains retryable.
   {

@@ -140,7 +140,7 @@ export struct SplashArtView {
       let path: string = await BundledIconCache.resolve(category, name, (): boolean => this.current(token));
       if (!path && this.current(token) && category === SPLASH_ICON_CATEGORY) {
         const library: DownloadLibraryService = DownloadLibraryService.getInstance();
-        if (await library.isListed(category, name)) {
+        if (await library.isListed(category, name) !== false) {
           return await library.image(category, name, (): boolean => this.current(token));
         }
       }
