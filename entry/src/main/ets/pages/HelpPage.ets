@@ -131,7 +131,7 @@ export struct HelpPage {
         }, (doc: HelpDocument) => `${this.vm.locale}_${doc.id}`)
       }.width('100%')
     }.width('100%').height('100%').scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder
@@ -204,7 +204,7 @@ export struct HelpPage {
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   build() {

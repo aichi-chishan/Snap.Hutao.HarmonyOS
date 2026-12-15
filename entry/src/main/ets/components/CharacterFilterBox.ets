@@ -208,7 +208,7 @@ export struct CharacterFilterBox {
     }
     .width('100%').height(Math.min(220, this.candidates.length * 44))
     .scrollBar(BarState.Auto)
-    .fadingEdge(true, UiSurface.scrollEdge())
+    .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     .onAppear(() => this.scrollToSuggestion())
   }
 

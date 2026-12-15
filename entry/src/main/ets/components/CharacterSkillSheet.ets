@@ -88,6 +88,6 @@ export struct CharacterSkillSheet {
         }
       }.width('100%').padding({ left: 20, right: 20, top: 10, bottom: 32 })
     }.width('100%').height('100%').align(Alignment.Top)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
   }
 }

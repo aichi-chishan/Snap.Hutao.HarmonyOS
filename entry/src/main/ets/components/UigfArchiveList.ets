@@ -49,6 +49,8 @@ export struct UigfArchiveRow {
 /** One snapshot per open panel. A long export or multi-account preview mounts only the visible UID rows. */
 @Component
 export struct UigfArchiveList {
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
   @ObjectLink vm: GachaLogViewModel;
   @Prop @Watch('applyMode') importing: boolean = true;
   selectUid: (uid: string, selected: boolean) => void = (): void => {};
@@ -81,6 +83,6 @@ export struct UigfArchiveList {
         }
       }, (archive: UigfArchivePreview): string => `${archive.uid}_${archive.totalCount}_${archive.beyondCount}`)
     }.width('100%').height('100%').cachedCount(2).scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 }

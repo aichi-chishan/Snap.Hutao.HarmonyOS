@@ -298,7 +298,7 @@ export struct HomeCalendarCard {
         }
         .scrollable(ScrollDirection.Vertical)
         .scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
         .width('100%')
         .height(this.fillHeight ? 92 : undefined)
@@ -384,7 +384,7 @@ export struct HomeCalendarCard {
                 `${consumer.category}_${consumer.id}_${consumer.name}_${consumer.highlighted}`)
             }.width('100%')
           }.width('100%').constraintSize({ maxHeight: 224 }).scrollBar(BarState.Auto)
-            .fadingEdge(true, UiSurface.scrollEdge())
+            .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         }
       }.width('100%').padding(12).alignItems(HorizontalAlign.Start)
     }

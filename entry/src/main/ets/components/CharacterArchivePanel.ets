@@ -138,6 +138,7 @@ export struct CharacterArchivePanel {
           }
         }, (archive: CharacterArchive): string => `${archive.id}:${archive.uid}:${archive.createdAt}:${archive.count}:${archive.source}`)
       }.width('100%').layoutWeight(1).lanes(this.wide ? 2 : 1, 12).cachedCount(3).enabled(!this.vm.busy)
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
     }.width('100%').height('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: 16, right: 16, top: 8, bottom: 16 })
       .onAreaChange((_old: Area, area: Area): void => { this.wide = Number(area.width) >= 840; })

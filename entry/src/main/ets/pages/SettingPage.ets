@@ -620,7 +620,7 @@ export struct SettingPage {
       .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum, false))
       .border({ width: 1, color: $r('app.color.card_stroke'), radius: 12 })
     }
-    .fadingEdge(true, UiSurface.scrollEdge())
+    .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
     .width(152)
     .height('100%')
     .padding({ left: 4, right: 12, top: 16 })
@@ -1883,7 +1883,7 @@ export struct SettingPage {
       .layoutWeight(1)
       .height('100%')
       .align(Alignment.Top)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
       .onScrollStop((): void => this.updateGroup())
       if (this.showGroupIndex) { this.groupIndex() }
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)

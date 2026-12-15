@@ -10,6 +10,8 @@ import { PressCard } from './PressCard';
 /** 两页均读取当前角色的同一份 monthInfo。 */
 @Component
 export struct HomeTravelersDiaryCard {
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop fillHeight: boolean = false;
   onTap: () => void = () => {};
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
@@ -118,7 +120,7 @@ export struct HomeTravelersDiaryCard {
             }, (source: LedgerIncomeSource, index: number): string => `${index}_${source.actionId}_${source.action}_${source.num}_${source.percent}`)
           }.width('100%')
         }.layoutWeight(1).constraintSize({ maxHeight: '100%' }).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
     }.width('100%').height('100%').padding({ bottom: 14 })

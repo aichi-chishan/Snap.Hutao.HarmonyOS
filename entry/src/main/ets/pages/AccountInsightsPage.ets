@@ -230,7 +230,7 @@ export struct AccountInsightsPage {
           }
         }.width('100%')
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     }
   }
 

@@ -1,5 +1,5 @@
 import { picker } from '@kit.CoreFileKit';
-import { AppButtonModifier, CardSurfaceModifier, FieldSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, CardSurfaceModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { DesktopNavigation } from '../common/DesktopNavigation';
 import { WindowsArchive, WindowsArchiveKind, WindowsImportIssue } from '../model/WindowsArchive';
 import { WindowsImportViewModel } from '../viewmodel/WindowsImportViewModel';
@@ -266,6 +266,7 @@ export struct WindowsImportPanel {
           `${archive.key()}:${archive.title}:${archive.count}:${archive.extra}:${archive.timezone}:${archive.materials}`)
       }
     }.width('100%').height('100%').cachedCount(4)
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
   }
 
   build() {
@@ -273,6 +274,7 @@ export struct WindowsImportPanel {
       if (this.split()) {
         Row({ space: 24 }) {
           Scroll() { this.guide() }.width('35%').height('100%').align(Alignment.Top)
+            .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
           Column() { this.contents() }.layoutWeight(1).height('100%')
         }.alignItems(VerticalAlign.Top).width('100%').height('100%')
       } else {

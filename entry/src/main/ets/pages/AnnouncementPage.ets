@@ -150,7 +150,7 @@ export struct AnnouncementPage {
       .width('100%')
       .constraintSize({ maxHeight: 320 })
       .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       Button($r('app.string.ui_action_close'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .fontSize(13)
@@ -275,7 +275,7 @@ export struct AnnouncementPage {
           }
           .columnsTemplate(`repeat(${this.columns}, 1fr)`)
           .columnsGap(10).rowsGap(10).cachedCount(2).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
           .width('100%').layoutWeight(1)
           .padding({ left: 16, right: 16, bottom: 16 })
         }

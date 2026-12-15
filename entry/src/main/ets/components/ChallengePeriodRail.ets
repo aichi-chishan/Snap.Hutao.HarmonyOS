@@ -4,6 +4,8 @@ import { UiSurface } from '../common/UiSurface';
 /** 深渊、剧诗和幽战共用的期次列表。 */
 @Component
 export struct ChallengePeriodRail {
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop periods: ChallengePeriod[] = [];
   @Prop @Watch('onSelectedChanged') selectedId: number = 0;
   @Prop split: boolean = false;
@@ -94,7 +96,7 @@ export struct ChallengePeriodRail {
     .height('100%')
     .padding(4)
     .scrollBar(BarState.Auto)
-    .fadingEdge(true, UiSurface.scrollEdge())
+    .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     .backgroundColor($r('app.color.card_inner_tint'))
   }
 }

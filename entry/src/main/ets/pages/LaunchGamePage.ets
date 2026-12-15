@@ -1,4 +1,4 @@
-import { AppButtonModifier, FieldSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { GameLauncherService, GamePackage, GameLaunchResult } from '../service/GameLauncherService';
 import { PageHeader } from '../components/PageHeader';
 import { RegionUtil } from '../common/Constants';
@@ -149,6 +149,7 @@ export struct LaunchGamePage {
         }
         .alignItems(HorizontalAlign.Start).width('100%').padding(20)
       }.layoutWeight(1).width('100%')
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     }
     .width('100%').height('100%')
     .backgroundColor(this.embedMode ? Color.Transparent : $r('app.color.page_background'))

@@ -117,7 +117,7 @@ export struct UiafImportPanel {
           this.summary()
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 4, bottom: 6 })
       }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       Row({ space: 12 }) {
         Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))

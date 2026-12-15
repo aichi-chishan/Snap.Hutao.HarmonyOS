@@ -1137,7 +1137,7 @@ export struct GachaLogPage {
     .lanes(card.list ? 1 : this.summaryColumns(), 3)
     .width('100%').height(this.isWide ? '100%' : this.summaryHeight(card, card.list))
     .cachedCount(card.list ? 4 : 2).scrollBar(BarState.Auto)
-    .fadingEdge(true, UiSurface.scrollEdge())
+    .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
     .onAreaChange((_old: Area, area: Area): void => {
       const width: number = Math.floor(Number(area.width));
@@ -1434,7 +1434,7 @@ export struct GachaLogPage {
           }, (item: GachaItem): string =>
             `${item.archiveId}_${item.gachaType}_${item.gachaId}_${item.time}_${item.itemId}_${item.name}_${item.rankType}_${item.recordedRankType ?? -1}_${item.itemType}_${this.appliedLocaleVersion}`)
         }.width('100%').height(420).cachedCount(5).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
     }
@@ -1521,6 +1521,7 @@ export struct GachaLogPage {
             }
             .scrollable(ScrollDirection.Horizontal)
             .scrollBar(BarState.Off)
+            .fadingEdge(true, UiSurface.scrollEdge(true))
             .edgeEffect(EdgeEffect.Spring)
             .width('100%')
             .height(58)
@@ -1858,7 +1859,7 @@ export struct GachaLogPage {
           this.exportOptionsPanel()
         }
       }.width('100%').constraintSize({ maxHeight: '48%' }).align(Alignment.Top).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       Column() {
         if (this.showImportPreview || this.showExportOptions) {
           UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, selectUid: (uid: string, checked: boolean): void => {
@@ -2082,6 +2083,7 @@ export struct GachaLogPage {
         }
       }.width('100%').padding(16)
     }.width('100%').height('100%').align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   build() {
@@ -2143,7 +2145,7 @@ export struct GachaLogPage {
                 .width('100%')
                 .constraintSize({ maxHeight: this.areaHeight * 0.4 })
                 .scrollBar(BarState.Auto)
-                .fadingEdge(true, UiSurface.scrollEdge())
+                .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
                 .align(Alignment.TopStart)
             }
             this.poolCardsArea()
@@ -2184,6 +2186,7 @@ export struct GachaLogPage {
           .width('100%')
           .layoutWeight(1)
           .align(Alignment.Top)
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         }
     }
     .width('100%')

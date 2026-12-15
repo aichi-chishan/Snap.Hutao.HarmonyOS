@@ -717,7 +717,7 @@ export struct SpiralAbyssPage {
           this.statsCard()
         }.width('100%').padding(8)
       }.width('100%').constraintSize({ maxHeight: 420 }).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     }
   }
 

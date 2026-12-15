@@ -213,7 +213,7 @@ export struct HomeSignInCard {
         .height(this.fillHeight ? undefined : HomeSignInCard.gridHeight(this.info.rewards.length))
         .layoutWeight(this.fillHeight ? 1 : 0)
         .scrollBar(this.fillHeight ? BarState.Auto : BarState.Off)
-        .fadingEdge(this.fillHeight, UiSurface.scrollEdge())
+        .fadingEdge(this.fillHeight, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .enableScrollInteraction(this.fillHeight)
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
 

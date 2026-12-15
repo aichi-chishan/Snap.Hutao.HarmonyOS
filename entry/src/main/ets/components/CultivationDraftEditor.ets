@@ -2,7 +2,7 @@ import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewMode
 import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, CultivationSaveMode, CultivationSkillDraft } from '../model/CultivationDraft';
 import { CultivateProject, CultivationPreparedEntry } from '../data/repo/CultivationRepo';
 import { CalItem } from '../model/Calculate';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 
 /** The same review surface is used before first save, on edit, and after current-progress sync. */
 @Component
@@ -196,6 +196,7 @@ export struct CultivationDraftEditor {
           }
         }.width('100%')
       }.layoutWeight(1).width('100%')
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       if (!this.vm.saved) {
         if (this.uid.length > 0 && !this.vm.fromArchive) {
           Button('重新同步当前进度（保留目标）', { type: ButtonType.Normal })

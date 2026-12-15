@@ -700,14 +700,14 @@ export struct CharacterPage {
             }, (item: CharacterListItem): string => this.rosterKey(item))
           }.width('100%')
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       } else {
         List({ space: 2 }) {
           ForEach(this.filteredItems(), (item: CharacterListItem) => {
             ListItem() { this.characterRow(item) }
           }, (item: CharacterListItem): string => this.rosterKey(item))
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
       if (this.selectingForPlan) {
         Row({ space: 4 }) {
@@ -978,7 +978,7 @@ export struct CharacterPage {
           CharacterConstellationDetails({ entry: this.currentConstellation() })
           this.constellationLoadStatus()
         }.width('100%').padding({ left: 20, right: 20, top: 10, bottom: 32 })
-      }.width('100%').height('100%').align(Alignment.Top).fadingEdge(true, UiSurface.scrollEdge())
+      }.width('100%').height('100%').align(Alignment.Top).fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     }
   }
 
@@ -1187,6 +1187,7 @@ export struct CharacterPage {
         })
       }.width('100%').padding(20)
     }.width('100%').height('100%')
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   private propertyText(type: string, relic: boolean = false): string {
@@ -1302,7 +1303,7 @@ export struct CharacterPage {
         }
       }.width('100%').padding({ bottom: 16, right: this.isWide ? 4 : 0 })
     }.width('100%').height('100%').scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       .bindSheet($$this.showSkillSheet, this.skillSheet(), {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,

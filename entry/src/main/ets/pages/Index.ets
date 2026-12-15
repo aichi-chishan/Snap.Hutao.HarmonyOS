@@ -336,7 +336,7 @@ class DashCardSpec {
             .width('100%')
             .constraintSize({ maxHeight: 320 })
             .scrollBar(BarState.Auto)
-            .fadingEdge(true, UiSurface.scrollEdge())
+            .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
             Button($r('app.string.ui_exception_close'))
               .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
               .constraintSize({ minHeight: 44 })
@@ -971,7 +971,7 @@ class DashCardSpec {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Off)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
       .backgroundColor(Color.Transparent)
       Column({ space: 2 }) {
         SidebarAccountSwitcher({ compact: this.sidebarFold, onOpenAccounts: (): void => { this.switchTo(12); } })

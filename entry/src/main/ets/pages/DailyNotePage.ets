@@ -811,7 +811,7 @@ export struct DailyNotePage {
     .layoutWeight(1)
     .padding({ left: 16, right: 16, top: 16, bottom: 16 })
     .scrollBar(BarState.Auto)
-    .fadingEdge(true, UiSurface.scrollEdge())
+    .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   // ==================== 半窗设置 ====================
@@ -969,7 +969,7 @@ export struct DailyNotePage {
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 16 })
     }.width('100%').height('100%').align(Alignment.Top)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   /** 顶栏「通知设置」半窗：自动刷新开关 + 间隔（沿用现有间隔枚举，见汇报） */
@@ -1078,7 +1078,7 @@ export struct DailyNotePage {
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 16 })
     }.width('100%').height('100%').align(Alignment.Top)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   build() {

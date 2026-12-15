@@ -203,7 +203,7 @@ export struct WishHistoryPage {
             ListItem() { this.itemRow(item) }
           }, (item: WishHistoryItem): string => `${item.id}_${this.vm.snapshot.asOf}_${this.appliedLocaleVersion}_${this.vm.selectedId === item.id}_${WishHistoryService.countdown(item, this.vm.displayTime)}`)
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(5)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }.width('100%').height('100%').padding(12)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
@@ -267,7 +267,7 @@ export struct WishHistoryPage {
             ListItem() { this.historyRow(history) }
           }, (history: WishHistoryOccurrence): string => this.historyKey(history))
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(2)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       } else {
         EmptyState({ text: '选择角色或武器，查看历次 UP 卡池' })
       }

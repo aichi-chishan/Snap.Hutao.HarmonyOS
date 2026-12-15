@@ -6,6 +6,8 @@ import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 /** 实时便笺 → 每日委托。按当前快照展示长效历练点与各档领取状态。 */
 @Component
 export struct DailyNoteAttendanceSheet {
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop @Watch('syncCountdown') task: DailyTaskStatus = new DailyTaskStatus();
   @Prop @Watch('syncCountdown') captured: number = 0;
   @Prop @Watch('syncCountdown') active: boolean = false;
@@ -98,6 +100,6 @@ export struct DailyNoteAttendanceSheet {
         }
       }.width('100%').padding({ top: 12, left: 20, right: 20, bottom: 32 })
     }.width('100%').height('100%').align(Alignment.Top)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 }

@@ -449,8 +449,9 @@ export struct UserPage {
         .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
-      .height('100%')
+      .layoutWeight(1)
       .align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     }
     .width('100%')
     .height('100%')

@@ -642,6 +642,7 @@ export struct WikiWeaponPage {
           .enabled(this.filterCount() > 0 || this.keyword.length > 0).onClick(() => this.clearFilters())
       }.width('100%').constraintSize({ maxWidth: 560 }).padding(20).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%')
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder
@@ -667,7 +668,7 @@ export struct WikiWeaponPage {
           }, (w: WikiWeaponMeta) => `grid_${w.id}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(4).rowsGap(4).cachedCount(4).width('100%').layoutWeight(1)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
           .onVisibleAreaChange([0], (shown: boolean): void => { this.catalogVisible(true, shown); })
           .onDisAppear((): void => { this.catalogVisible(true, false); })
       } else {
@@ -681,7 +682,7 @@ export struct WikiWeaponPage {
           }, (w: WikiWeaponMeta) => `w_${w.id}_${this.appliedLocaleVersion}`)
         }
         .cachedCount(5).width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .onVisibleAreaChange([0], (shown: boolean): void => { this.catalogVisible(false, shown); })
         .onDisAppear((): void => { this.catalogVisible(false, false); })
       }
@@ -714,7 +715,7 @@ export struct WikiWeaponPage {
       }
       .height('100%').layoutWeight(1)
       .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }

@@ -605,7 +605,7 @@ export struct BackpackPage {
       }.width('100%').constraintSize({ maxWidth: 480 }).padding(this.isWide ? 32 : 20)
         .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     }.layoutWeight(1).width('100%').align(Alignment.Center)
-      .fadingEdge(true, UiSurface.scrollEdge()).padding({ left: 16, right: 16, top: 8, bottom: 32 })
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel)).padding({ left: 16, right: 16, top: 8, bottom: 32 })
   }
 
   @Builder
@@ -1097,7 +1097,7 @@ export struct BackpackPage {
           }
         } else { this.details() }
       }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
-    }.width('100%').height('100%').fadingEdge(true, UiSurface.scrollEdge())
+    }.width('100%').height('100%').fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   build() {
@@ -1129,11 +1129,11 @@ export struct BackpackPage {
                 LazyForEach(this.source, (item: BackpackItem) => { ListItem() { this.itemRow(item) } },
                   (item: BackpackItem): string => this.vm.itemKey(item))
               }.lanes(this.itemColumns, 8).layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
-                .fadingEdge(true, UiSurface.scrollEdge())
+                .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
             }
             if (this.isWide) {
               Scroll() { this.details() }.width(340).height('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(12)
-              .fadingEdge(true, UiSurface.scrollEdge())
+              .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
             }
           }.layoutWeight(1).padding({ left: 16, right: 16, bottom: 12 }).alignItems(VerticalAlign.Top)
         }

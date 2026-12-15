@@ -504,7 +504,7 @@ export struct CalendarPage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')
@@ -676,7 +676,7 @@ export struct CalendarPage {
         .layoutWeight(1)
         .align(Alignment.Top)
         .scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
       .width('100%')
       .height('100%')

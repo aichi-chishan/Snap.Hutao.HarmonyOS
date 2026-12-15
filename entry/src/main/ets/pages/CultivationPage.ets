@@ -523,6 +523,7 @@ export struct CultivationPage {
           .enabled(this.projectName.trim().length > 0 && !this.vm.planBusy).onClick(() => this.createProject())
       }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
     }
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   private confirmDeleteProject(): void {
@@ -1055,6 +1056,7 @@ export struct CultivationPage {
         .width('100%')
         .layoutWeight(1)
         .cachedCount(5)
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')
@@ -1401,6 +1403,7 @@ export struct CultivationPage {
         .layoutWeight(1)
         .align(Alignment.Top)
         .padding({ left: 16, right: 16, bottom: 16 })
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')

@@ -130,7 +130,7 @@ export struct DailyCardBackgroundPicker {
         }, (item: DailyCardBackground): string => `${item.avatarId}:${item.name}:${item.icon}:${item.picture}`)
       }
     }.width('100%').height('100%').scrollBar(BarState.Auto).cachedCount(2)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       .padding({ left: 16, right: 16, bottom: 12 })
   }
 }

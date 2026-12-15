@@ -420,3 +420,28 @@ test('wiki descriptions stay on material, image captions stay readable and narro
     if(kind!=='Monster')assert.match(source,/type: ToggleType.Switch, isOn: this\.curPromoted/);
   }
 });
+
+test('vertical fading edges follow observed material settings and leave the toolbar outside the scrollable viewport',()=>{
+  const paths=[];
+  for (const dir of ['components','pages']) {
+    for(const name of fs.readdirSync(path.join(root,dir)).filter(n=>n.endsWith('.ets'))) {
+      const source=fs.readFileSync(path.join(root,dir,name),'utf8');
+      assert.doesNotMatch(source,/\.fadingEdge\([^,\n]+,\s*UiSurface\.scrollEdge\(\)\)/,name+' must react to material changes');
+      for(const [,mode,level] of source.matchAll(/UiSurface\.scrollEdge\(false, this\.(\w+), this\.(\w+)\)/g)) {
+        for(const [key,field] of [['materialMode',mode],['materialLevel',level]]) {
+          assert.match(source,new RegExp("@Storage(?:Link|Prop)\\('"+key+"'\\)[^\\n]*\\b"+field+"\\b"),name+' '+field);
+        }
+        paths.push(name);
+      }
+    }
+  }
+  for (const file of ['WindowsImportPanel','CharacterArchivePanel','CultivationDraftEditor','CultivationPage',
+    'WikiWeaponPage','UserPage','SignInPage','LaunchGamePage','GachaLogPage','ChallengePeriodRail']) {
+    assert.ok(paths.includes(file+'.ets'),file);
+  }
+  for (const name of ['UserPage','SignInPage']) {
+    const source=fs.readFileSync(path.join(root,'pages',name+'.ets'),'utf8');
+    assert.match(source,/this\.header\(\)[\s\S]+?Scroll\(\)[\s\S]+?\.layoutWeight\(1\)\s*\.align\(Alignment\.Top\)\s*\.fadingEdge\(/,name);
+  }
+  console.log('Material-aware vertical fades='+paths.length);
+});

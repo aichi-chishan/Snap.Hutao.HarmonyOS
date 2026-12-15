@@ -136,7 +136,7 @@ export struct HomeAnnouncementCard {
         .constraintSize({ maxHeight: this.contentWidth >= 840 ? 380 : 330 })
         .align(Alignment.TopStart)
         .scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
       }
     }

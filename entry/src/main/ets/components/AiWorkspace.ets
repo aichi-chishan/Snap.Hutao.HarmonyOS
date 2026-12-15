@@ -137,6 +137,7 @@ export struct AiWorkspace {
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.layoutWeight(1).width('100%')
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   private statisticLabel(slot: number): Resource {
@@ -200,6 +201,7 @@ export struct AiWorkspace {
           .width('100%').margin({ top: 10 })
       }.padding({ left: 20, right: 20, top: 8, bottom: 24 }).width('100%')
     }.width('100%').height('100%').align(Alignment.Top)
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder
@@ -319,7 +321,7 @@ export struct AiWorkspace {
             if (this.followingTail && previous.height !== current.height) { this.transcriptScroller.scrollEdge(Edge.Bottom); }
           })
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .onWillScroll((_x: number, y: number, _state: ScrollState, source: ScrollSource): void => {
           this.userScrollPending = y !== 0 && source !== ScrollSource.SCROLLER &&
             source !== ScrollSource.SCROLLER_ANIMATION && source !== ScrollSource.EDGE_EFFECT;
@@ -421,7 +423,7 @@ export struct AiWorkspace {
         Scroll() {
           AiSettings()
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge())
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       } else if (this.vm.loading) {
         LoadingProgress().width(32).height(32).color($r('app.color.app_primary'))
       } else if (this.vm.systemMode) {

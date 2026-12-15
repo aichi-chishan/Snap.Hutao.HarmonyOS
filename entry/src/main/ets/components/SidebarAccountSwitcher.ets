@@ -283,7 +283,7 @@ export struct SidebarAccountSwitcher {
           this.actionButton(3)
         }.width('100%').padding(5)
       }.width(104).height('100%').scrollBar(BarState.Auto).backgroundColor($r('app.color.card_inner_tint'))
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       Scroll() {
         Column({ space: 4 }) {
           if (this.loading || this.busy) {
@@ -305,7 +305,7 @@ export struct SidebarAccountSwitcher {
           }
         }.width('100%').padding(10).alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).height('100%').scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     }.width('100%').height(360).borderRadius(8).clip(true)
   }
 

@@ -906,7 +906,7 @@ export struct AchievementPage {
           `achievement_${row.archiveId}_${this.listRevision}_${row.entry.id}`)
       }
     }.layoutWeight(1).height('100%').cachedCount(5).scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       .padding({ left: this.isWide ? 0 : 16, right: 16, bottom: 16 })
       .onVisibleAreaChange([0], (visible: boolean): void => { this.entriesVisible = visible && this.attached && !this.gridMode; })
       .onDisAppear((): void => { this.entriesVisible = false; })
@@ -936,7 +936,7 @@ export struct AchievementPage {
         }
       }, (entry: CategoryStats): string => AchievementPage.categoryKey(entry))
     }.width(276).height('100%').padding({ left: 16, bottom: 16 }).scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       .onVisibleAreaChange([0], (visible: boolean): void => { this.categoryVisibility(this.panelScroller, visible); })
       .onDisAppear((): void => { this.categoryVisibility(this.panelScroller, false); })
   }
@@ -974,7 +974,7 @@ export struct AchievementPage {
         }, (entry: CategoryStats): string => AchievementPage.categoryKey(entry))
       }.columnsTemplate(`repeat(${this.categoryColumns}, 1fr)`).columnsGap(12).rowsGap(12)
         .width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 }).scrollBar(BarState.Auto)
-        .fadingEdge(true, UiSurface.scrollEdge())
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .onVisibleAreaChange([0], (visible: boolean): void => { this.categoryVisibility(this.groupsScroller, visible); })
         .onDisAppear((): void => { this.categoryVisibility(this.groupsScroller, false); })
     }
