@@ -56,6 +56,18 @@ class GameDataFileReservation {
   active: boolean = false;
 }
 
+/** One lane owns a download or a bounded group of unchanged files from the same committed snapshot. */
+class GameDataTransfer {
+  sourceId: string;
+  items: GameDataItem[];
+  limit: number;
+  constructor(item: GameDataItem, sourceId: string = '') {
+    this.sourceId = sourceId;
+    this.items = [item];
+    this.limit = item.size > 0 ? item.size : GameDataManifestPolicy.maxFileBytes(item.path);
+  }
+}
+
 export class GameDataUpdater {
   private static readonly MISSING_AVATAR_KEY: string = 'gamedata.missing_avatar_v1';
   private static ioValue: HarmonySnapshotIo | undefined = undefined;
@@ -352,20 +364,95 @@ export class GameDataUpdater {
     if (reservation.active) { operation.status.activeFiles--; }
     reservation.disk = 0; reservation.snapshot = 0; reservation.active = false;
   }
+
+  private static transfers(operation: GameDataUpdateOperation, manifest: GameDataManifest): GameDataTransfer[] {
+    const source: GameDataSnapshot | undefined = GameDataUpdater.store().reuseSource(operation.source);
+    const previous: Map<string, GameDataItem> = new Map<string, GameDataItem>();
+    if (source !== undefined && source.manifest.channel === manifest.channel) {
+      for (const old of source.manifest.items) { previous.set(old.path, old); }
+    }
+    const groups: Map<string, GameDataTransfer> = new Map<string, GameDataTransfer>();
+    const queue: GameDataTransfer[] = [];
+    for (const item of manifest.items) {
+      const old: GameDataItem | undefined = previous.get(item.path);
+      // A legacy manifest without a publisher digest cannot establish a match, even at the same version.
+      if (source === undefined || old === undefined || item.size <= 0 || item.sha256.length !== 64 ||
+        item.type !== old.type || item.size !== old.size || item.sha256 !== old.sha256) {
+        queue.push(new GameDataTransfer(item));
+        continue;
+      }
+      if (item.path === GameDataManifestPolicy.AVATAR_PATH) {
+        // Keep the compatibility preflight independent of all later reads and requests.
+        queue.push(new GameDataTransfer(item, source.id));
+        continue;
+      }
+      const group: GameDataTransfer | undefined = groups.get(item.type);
+      if (group !== undefined && group.items.length < GameDataManifestPolicy.REUSE_BATCH_COUNT &&
+        group.limit + item.size <= GameDataManifestPolicy.REUSE_BATCH_BYTES) {
+        group.items.push(item);
+        group.limit += item.size;
+      } else {
+        const next: GameDataTransfer = new GameDataTransfer(item, source.id);
+        groups.set(item.type, next);
+        queue.push(next);
+      }
+    }
+    return queue;
+  }
+
+  private static async readCandidates(transfer: GameDataTransfer): Promise<ArrayBuffer[]> {
+    try {
+      const result: Object = await GameDataUpdater.runWorker('reuse', transfer.sourceId, JSON.stringify(transfer.items), '');
+      if (Array.isArray(result) && result.length === transfer.items.length) { return result as ArrayBuffer[]; }
+    } catch (_) { /* Optional local reads may fail. The caller rechecks ownership before any network fallback. */ }
+    return [];
+  }
+
+  private static completedItem(operation: GameDataUpdateOperation, item: GameDataItem): void {
+    GameDataUpdater.checkOperation(operation);
+    operation.status.done++;
+    operation.status.bytes += item.size;
+    operation.status.current = item.path;
+    GameDataUpdater.notify(operation);
+  }
+
+  private static async verifyCopiedIcons(operation: GameDataUpdateOperation, icons: GameDataItem[]): Promise<void> {
+    const descriptor: string = JSON.stringify(icons);
+    const receipt: string[] = await GameDataUpdater.verify('verifyIcons', operation.snapshotId, descriptor);
+    GameDataUpdater.checkOperation(operation);
+    if (receipt.length !== 4 || receipt[0] !== 'verifyIcons' || receipt[1] !== GameDataUpdater.io().root ||
+      receipt[2] !== operation.snapshotId || receipt[3] !== descriptor) { throw new Error('图标校验收据与本次更新不一致'); }
+    for (const item of icons) { GameDataUpdater.completedItem(operation, item); }
+  }
+
   private static async transferItem(operation: GameDataUpdateOperation, item: GameDataItem, staging: string,
-    reservation: GameDataFileReservation): Promise<void> {
+    reservation: GameDataFileReservation, copiedIcons: GameDataItem[], candidate?: ArrayBuffer): Promise<void> {
     GameDataUpdater.checkOperation(operation);
     const limit: number = item.size > 0 ? item.size : GameDataManifestPolicy.maxFileBytes(item.path);
-    const bytes: Uint8Array = await GameDataUpdater.getBytes(item.url, limit, operation);
+    let bytes: Uint8Array | undefined = undefined;
+    let hash: string = '';
+    if (candidate instanceof ArrayBuffer && candidate.byteLength === item.size && item.size > 0) {
+      try {
+        const local: Uint8Array = new Uint8Array(candidate);
+        hash = await GameDataUpdater.io().sha256Async(local);
+        if (hash === item.sha256) { bytes = local; }
+      } catch (_) { /* An unreadable candidate cannot replace a download. */ }
+      GameDataUpdater.checkOperation(operation);
+    }
+    const reused: boolean = bytes !== undefined;
+    if (bytes === undefined) {
+      bytes = await GameDataUpdater.getBytes(item.url, limit, operation);
+      GameDataUpdater.checkOperation(operation);
+      hash = await GameDataUpdater.io().sha256Async(bytes);
+    }
     GameDataUpdater.checkOperation(operation);
-    operation.received += bytes.length; operation.snapshotReserved -= reservation.snapshot; reservation.snapshot = 0;
-    const hash: string = await GameDataUpdater.io().sha256Async(bytes);
-    GameDataUpdater.checkOperation(operation);
+    operation.received += bytes.length; operation.snapshotReserved -= limit; reservation.snapshot -= limit;
     GameDataUpdater.space(operation.used, operation.diskReserved);
     GameDataUpdater.io().write(`${staging}/${item.path}`, bytes);
-    operation.used += bytes.length; operation.diskReserved -= reservation.disk; reservation.disk = 0;
-    const descriptor: string = JSON.stringify(item);
+    operation.used += bytes.length; operation.diskReserved -= limit; reservation.disk -= limit;
     GameDataUpdater.checkOperation(operation);
+    if (reused && item.type === ItemType.Icon) { copiedIcons.push(item); return; }
+    const descriptor: string = JSON.stringify(item);
     let receipt: string[];
     try { receipt = await GameDataUpdater.verify('file', operation.snapshotId, descriptor, hash); }
     catch (error) { throw new Error(`数据文件 ${item.path} 校验失败：${(error as Error).message}`); }
@@ -375,21 +462,26 @@ export class GameDataUpdater {
       receipt[3] !== descriptor || receipt[4] !== String(bytes.length) || receipt[5] !== hash) { throw new Error('文件校验收据与本次更新不一致'); }
     if (roster) { GameDataUpdater.acceptCoverage(operation.source, item, receipt[6]); }
     item.size = bytes.length; item.sha256 = hash;
-    operation.status.done++; operation.status.bytes += bytes.length; operation.status.current = item.path;
-    GameDataUpdater.notify(operation);
+    GameDataUpdater.completedItem(operation, item);
   }
   /** Each lane catches its own error. Promise.all below therefore drains every started lane. */
-  private static async lane(operation: GameDataUpdateOperation, items: GameDataItem[], staging: string): Promise<void> {
+  private static async lane(operation: GameDataUpdateOperation, queue: GameDataTransfer[], staging: string): Promise<void> {
     while (!operation.cancelled && operation.failure === undefined) {
       const reservation: GameDataFileReservation = new GameDataFileReservation();
       try {
         GameDataUpdater.checkOperation(operation);
-        if (operation.next >= items.length) { return; }
-        const item: GameDataItem = items[operation.next];
-        const limit: number = item.size > 0 ? item.size : GameDataManifestPolicy.maxFileBytes(item.path);
-        if (!GameDataUpdater.reserve(operation, limit, reservation)) { return; }
-        operation.next++; operation.status.current = item.path; GameDataUpdater.notify(operation);
-        await GameDataUpdater.transferItem(operation, item, staging, reservation);
+        if (operation.next >= queue.length) { return; }
+        const transfer: GameDataTransfer = queue[operation.next];
+        if (!GameDataUpdater.reserve(operation, transfer.limit, reservation)) { return; }
+        operation.next++; operation.status.current = transfer.items[0].path; GameDataUpdater.notify(operation);
+        GameDataUpdater.checkOperation(operation);
+        const candidates: ArrayBuffer[] = transfer.sourceId ? await GameDataUpdater.readCandidates(transfer) : [];
+        const copiedIcons: GameDataItem[] = [];
+        for (let index: number = 0; index < transfer.items.length; index++) {
+          await GameDataUpdater.transferItem(operation, transfer.items[index], staging, reservation, copiedIcons, candidates[index]);
+          GameDataUpdater.checkOperation(operation);
+        }
+        if (copiedIcons.length > 0) { await GameDataUpdater.verifyCopiedIcons(operation, copiedIcons); }
         GameDataUpdater.checkOperation(operation);
       } catch (error) { GameDataUpdater.fail(operation, error as Error); }
       finally { GameDataUpdater.releaseReservation(operation, reservation); GameDataUpdater.notify(operation); }
@@ -397,10 +489,11 @@ export class GameDataUpdater {
   }
   private static async download(operation: GameDataUpdateOperation, manifest: GameDataManifest, staging: string,
     preflight: boolean): Promise<void> {
-    // Keep the original manifest order and the item objects that receive the verified sizes/hashes.
-    const pending: GameDataItem[] = manifest.items.slice();
+    // The queue references the original items. The published manifest retains the publisher's order.
+    const pending: GameDataTransfer[] = GameDataUpdater.transfers(operation, manifest);
     if (preflight) {
-      const index: number = pending.findIndex((item: GameDataItem): boolean => item.path === GameDataManifestPolicy.AVATAR_PATH);
+      const index: number = pending.findIndex((transfer: GameDataTransfer): boolean =>
+        transfer.items[0].path === GameDataManifestPolicy.AVATAR_PATH);
       if (index < 0) { throw new Error('清单缺少角色数据'); }
       await GameDataUpdater.lane(operation, pending.splice(index, 1), staging);
       GameDataUpdater.checkOperation(operation);
@@ -442,7 +535,13 @@ export class GameDataUpdater {
         await GameDataUpdater.download(operation, manifest, staging, manual);
         GameDataUpdater.checkOperation(operation);
         operation.status.state = 'validating'; GameDataUpdater.notify(operation); GameDataUpdater.checkOperation(operation);
-        const receipt: Uint8Array = GameDataUpdater.io().encode(JSON.stringify(manifest));
+        manifest.selectedSource = operation.source;
+        let receipt: Uint8Array = GameDataUpdater.io().encode(JSON.stringify(manifest));
+        if (receipt.length > GameDataManifestPolicy.MAX_MANIFEST_BYTES) {
+          // Optional reuse provenance must not make an otherwise valid legacy receipt too large.
+          manifest.selectedSource = undefined;
+          receipt = GameDataUpdater.io().encode(JSON.stringify(manifest));
+        }
         if (receipt.length > GameDataManifestPolicy.MAX_MANIFEST_BYTES) { throw new Error('完整快照收据过大'); }
         GameDataUpdater.space(operation.used, receipt.length);
         GameDataUpdater.io().write(`${staging}/complete.json`, receipt); GameDataUpdater.checkOperation(operation);

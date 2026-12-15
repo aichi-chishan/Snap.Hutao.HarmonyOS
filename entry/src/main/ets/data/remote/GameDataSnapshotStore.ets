@@ -71,7 +71,7 @@ export class GameDataSnapshotStore {
     const raw: Record<string, Object> = GameDataManifestPolicy.object(GameDataManifestPolicy.parseJson(text), 'complete manifest');
     if (raw['sourceRevision'] !== source.ref) { throw new Error('快照与源码版本不一致'); }
     const result: GameDataSnapshot = new GameDataSnapshot(); result.id = id; result.directory = directory;
-    result.manifest = GameDataManifestPolicy.parse(text, source, source.ref);
+    result.manifest = GameDataManifestPolicy.parse(text, source, source.ref, true);
     let bytes: number = 0;
     for (const item of result.manifest.items) {
       if (item.size < 1 || item.sha256.length !== 64) { throw new Error('快照缺少完整校验收据'); }
@@ -144,7 +144,7 @@ export class GameDataSnapshotStore {
       result[5].length > GameDataManifestPolicy.MAX_MANIFEST_BYTES) { throw new Error('后台快照身份无效'); }
     const source: GameDataSource = new GameDataSource(); source.ref = result[4].substring(0, 40);
     const snapshot: GameDataSnapshot = new GameDataSnapshot(); snapshot.id = result[4]; snapshot.directory = this.snapshotPath(snapshot.id);
-    snapshot.manifest = GameDataManifestPolicy.parse(result[5], source, source.ref);
+    snapshot.manifest = GameDataManifestPolicy.parse(result[5], source, source.ref, true);
     let offset: number = 6; let units: number = 0;
     for (const item of snapshot.manifest.items) {
       if (item.size < 1 || item.sha256.length !== 64) { throw new Error('后台快照缺少收据'); }
@@ -180,6 +180,11 @@ export class GameDataSnapshotStore {
   }
   needsRefresh(): boolean { this.requireReady(); return this.committedStamp !== this.stamp(); }
   committedRevision(): string { this.requireReady(); return this.committed?.manifest.sourceRevision ?? ''; }
+  /** Called under the writer lock after refresh. The process pin may be older or deliberately reset. */
+  reuseSource(selected: string): GameDataSnapshot | undefined {
+    this.requireReady();
+    return this.committed?.manifest.selectedSource === selected ? this.committed : undefined;
+  }
   pendingState(): string {
     this.current();
     return this.committed?.id === this.session?.id ? 'none' : this.committed === undefined ? 'bundled' : 'remote';

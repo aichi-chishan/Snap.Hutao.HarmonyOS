@@ -346,6 +346,204 @@ function environment() {
     assert.equal(env.requests.filter(url => url.startsWith('https://api.github.com/')).length, 2);
     assert.equal(env.requests.filter(url => url.startsWith(P.RAW_ROOT + 'main/')).length, 0);
   });
+  await test('same-source published hashes reuse a verified cohort in bounded batches and keep independent rollback files', async () => {
+    const env = environment(), U = await env.updater();
+    const sample = raw.get('icons/Test/sample.png'), language = 'metadata/locale_en.json';
+    const localized = title => encode(JSON.stringify({ schema: 1, locale: 'en',
+      files: { 'Achievement.json': [{ Id: 1, Title: title }] } }));
+    env.schema = 2;
+    for (let i = 1; i <= 65; i++) env.files.set('icons/Test/copy_' + i + '.png', sample);
+    env.files.set(language, localized('Alpha'));
+    await U.update();
+    const old = JSON.parse(pointerBytes(env)).current;
+    assert.equal(U.localVersion(), '', 'a staged update does not replace the process pin');
+    const folder = id => path.join(env.directory, 'gamedata/cohort-v1/snapshots', id);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(folder(old), 'complete.json'))).selectedSource, U.defaultManifestUrl());
+    const start = env.requests.length, tasks = [], progress = [];
+    env.workerHook = task => tasks.push(task.args);
+    env.revision = B; env.version = 'two';
+    env.files.set(language, localized('Bravo')); // Same size, different digest.
+    env.files.set('icons/Test/new.png', sample); // Same bytes, different path.
+    env.files = new Map([...env.files].reverse());
+    const result = await U.update(() => progress.push(U.updateStatus()));
+    const requests = env.requests.slice(start).filter(isItemUrl);
+    assert.deepEqual(requests.sort(), [P.RAW_ROOT + B + '/icons/Test/new.png', P.RAW_ROOT + B + '/' + language]);
+    assert.equal(tasks[0][1], 'reuse');
+    assert.deepEqual(JSON.parse(tasks[0][3]).map(item => item.path), [rosterPath]);
+    assert.equal(tasks[1][1], 'file', 'roster coverage still finishes before artwork');
+    const batches = tasks.filter(args => args[1] === 'reuse');
+    const checks = tasks.filter(args => args[1] === 'verifyIcons');
+    assert.ok(batches.every(args => args[2] === old));
+    assert.ok(checks.length >= 3 && checks.length < 10, 'one readback job per bounded group, not per image');
+    assert.equal(checks.reduce((n, args) => n + JSON.parse(args[3]).length, 0), 66);
+    for (const args of [...batches, ...checks]) {
+      const batch = JSON.parse(args[3]);
+      assert.ok(batch.length > 0 && batch.length <= P.REUSE_BATCH_COUNT);
+      assert.ok(batch.length === 1 || batch.reduce((n, item) => n + item.size, 0) <= P.REUSE_BATCH_BYTES);
+    }
+    const next = JSON.parse(pointerBytes(env));
+    assert.equal(next.previous, old); assert.ok(checks.every(args => args[2] === next.current));
+    const published = JSON.parse(fs.readFileSync(path.join(folder(next.current), 'complete.json')));
+    assert.deepEqual(published.items.map(item => item.path), [...env.files.keys()]);
+    assert.ok(published.items.every(item => item.url === P.RAW_ROOT + B + '/' + item.path));
+    assert.equal(result.items.length, env.files.size);
+    assert.equal(progress.at(-1).done, env.files.size);
+    assert.equal(progress.at(-1).bytes, [...env.files.values()].reduce((sum, bytes) => sum + bytes.length, 0));
+    for (let i = 1; i < progress.length; i++) {
+      assert.ok(progress[i].activeFiles >= 0 && progress[i].activeFiles <= U.MAX_PARALLEL);
+      assert.ok(progress[i].done >= progress[i - 1].done && progress[i].done <= progress[i].total);
+    }
+    for (const relative of [rosterPath, 'icons/Test/sample.png', language]) {
+      const original = path.join(folder(old), relative), copy = path.join(folder(next.current), relative);
+      assert.notEqual(fs.statSync(original).ino, fs.statSync(copy).ino, 'snapshots do not share writable inodes');
+      assert.equal(sha(fs.readFileSync(copy)), sha(env.files.get(relative)));
+    }
+    const restarted = await env.updater();
+    assert.equal(await restarted.readLanguageMetadata(language), Buffer.from(localized('Bravo')).toString());
+    assert.equal(await restarted.rollback(), true);
+    assert.equal(restarted.localVersion(), 'two');
+    const rolledBack = await env.updater();
+    assert.equal(rolledBack.localVersion(), 'one');
+    assert.equal(await rolledBack.readLanguageMetadata(language), Buffer.from(localized('Alpha')).toString());
+    console.log('HOST_COHORT_REUSE ' + JSON.stringify({ files: env.files.size, payloadRequests: requests.length,
+      verifiedBytes: progress.at(-1).bytes, payloadBytes: sample.length + localized('Bravo').length, iconReadbackJobs: checks.length }));
+  });
+  await test('reuse requires the same selected source, new publisher digests and an active local receipt', async () => {
+    const defaultUrl = P.RAW_ROOT + 'main/manifest-hutao.json';
+    const forged = { ...manifest(A, 'forged', 2), selectedSource: defaultUrl };
+    assert.equal(P.parse(JSON.stringify(forged), P.source(defaultUrl), A).selectedSource, undefined);
+    for (const reason of ['source', 'noPublisherHash', 'legacyReceipt', 'reset']) {
+      const env = environment(), initial = await env.updater();
+      env.schema = 2;
+      await initial.update();
+      if (reason === 'legacyReceipt') {
+        const id = JSON.parse(pointerBytes(env)).current;
+        const file = path.join(env.directory, 'gamedata/cohort-v1/snapshots', id, 'complete.json');
+        const value = JSON.parse(fs.readFileSync(file));
+        delete value.selectedSource;
+        fs.writeFileSync(file, JSON.stringify(value));
+      }
+      const U = await env.updater();
+      assert.equal(U.localVersion(), 'one', reason);
+      if (reason === 'source') U.setManifestUrl(P.RAW_ROOT + 'other/manifest-hutao.json');
+      if (reason === 'noPublisherHash') env.schema = 1;
+      if (reason === 'reset') U.clearAll();
+      env.revision = B; env.version = 'two';
+      const start = env.requests.length, jobs = [];
+      env.workerHook = task => jobs.push(task.args[1]);
+      await U.update();
+      assert.equal(jobs.includes('reuse'), false, reason);
+      assert.equal(env.requests.slice(start).filter(isItemUrl).length, env.files.size, reason);
+      assert.equal((await env.updater()).localVersion(), 'two', reason);
+    }
+  });
+  await test('corrupt, unreadable or incorrectly returned candidates refetch only affected paths', async () => {
+    const env = environment(), U = await env.updater();
+    const sample = raw.get('icons/Test/sample.png');
+    env.schema = 2;
+    const paths = ['corrupt', 'unreadable', 'short', 'intact'].map(name => 'icons/Test/' + name + '.png');
+    for (const file of paths) env.files.set(file, sample);
+    await U.update();
+    const id = JSON.parse(pointerBytes(env)).current;
+    const original = env.directory + '/gamedata/cohort-v1/snapshots/' + id + '/';
+    const modified = Buffer.from(sample); modified[modified.length - 1] ^= 1;
+    fs.writeFileSync(original + paths[0], modified);
+    env.ioHook = (event, file) => { if (event === 'read' && file === original + paths[1]) throw Error('read failed'); };
+    env.workerResultHook = (result, task) => {
+      if (task.args[1] === 'reuse') {
+        const index = JSON.parse(task.args[3]).findIndex(item => item.path === paths[2]);
+        if (index >= 0) result[index] = new ArrayBuffer(1);
+      }
+      return result;
+    };
+    env.revision = B; env.version = 'two';
+    const before = env.requests.length;
+    await U.update();
+    assert.deepEqual(env.requests.slice(before).filter(isItemUrl).sort(), paths.slice(0, 3).map(file => P.RAW_ROOT + B + '/' + file).sort());
+    assert.deepEqual(fs.readFileSync(original + paths[0]), modified, 'the previous snapshot is never repaired in place');
+    env.ioHook = null; env.workerResultHook = null;
+    assert.equal((await env.updater()).localVersion(), 'two');
+  });
+  await test('a failed reuse reader falls back to HTTP, while bad staged readback cannot publish or fall back', async () => {
+    const env = environment(), U = await env.updater();
+    env.schema = 2; await U.update();
+    const before = pointerBytes(env), first = env.requests.length;
+    env.revision = B; env.version = 'two'; env.workerFailure = 'reuse'; env.failUrl = rosterPath;
+    await assert.rejects(U.update(), /HTTP 500/);
+    assert.deepEqual(env.requests.slice(first).filter(isItemUrl), [P.RAW_ROOT + B + '/' + rosterPath]);
+    assert.deepEqual(pointerBytes(env), before);
+    const late = env.late, writes = env.writeCalls.length;
+    late.fn(...late.args);
+    assert.equal(env.writeCalls.length, writes, 'late lookup is read only');
+    env.workerFailure = ''; env.failUrl = '';
+    const second = env.requests.length;
+    env.workerResultHook = (result, task) => {
+      if (task.args[1] === 'verifyIcons') result[2] = C + '-1-00000001';
+      return result;
+    };
+    await assert.rejects(U.update(), /收据/);
+    assert.equal(env.requests.slice(second).filter(isItemUrl).length, 0);
+    assert.deepEqual(pointerBytes(env), before);
+    assert.equal((await env.updater()).localVersion(), 'one');
+  });
+  await test('reusable artwork remains opt-in and cancelled reads hold writer admission without sending fallback requests', async () => {
+    for (const phase of ['reuse', 'verifyIcons']) {
+      const env = environment(), U = await env.updater();
+      env.schema = 2; await U.update();
+      const before = pointerBytes(env), first = env.requests.length, initialWrites = env.writeCalls.length;
+      env.revision = B; env.version = 'two';
+      await U.update(undefined, true);
+      assert.equal(U.updateStatus().state, 'available');
+      assert.equal(env.writeCalls.length, initialWrites);
+      const gate = deferred();
+      let waiting = false;
+      env.workerBarrier = task => {
+        if (task.args[1] === phase) { waiting = true; return gate.promise; }
+      };
+      const running = outcome(U.update());
+      await until(() => waiting);
+      const stop = U.cancelUpdate();
+      assert.equal(U.updateStatus().settled, false);
+      await assert.rejects(U.update(), /重复/);
+      const writes = env.writeCalls.length;
+      gate.resolve();
+      assert.match((await running).error.message, /取消/);
+      assert.equal((await stop).state, 'cancelled');
+      assert.equal(U.updateStatus().activeFiles, 0);
+      assert.equal(env.writeCalls.length, writes);
+      assert.equal(env.requests.slice(first).filter(isItemUrl).length, 0);
+      assert.deepEqual(pointerBytes(env), before);
+    }
+  });
+  await test('compact automatic reuse after restart still checks free space and fences a restored source before fallback', async () => {
+    const env = environment();
+    env.files.delete('icons/Test/sample.png');
+    env.schema = 2;
+    await (await env.updater()).update();
+    const U = await env.updater(), before = pointerBytes(env), start = env.requests.length;
+    env.revision = B; env.version = 'two';
+    env.free = 16 * 1024 ** 2 + P.MAX_MANIFEST_BYTES + 16 * 1024 + 128 * 1024;
+    await assert.rejects(U.update(undefined, true), /空间不足/);
+    assert.deepEqual(pointerBytes(env), before);
+    env.free = 10 * 1024 ** 3;
+    env.workerResultHook = (result, task) => {
+      if (task.args[1] === 'reuse') {
+        env.prefs.set('gamedata_manifest_url', P.RAW_ROOT + 'other/manifest-hutao.json');
+        return [];
+      }
+      return result;
+    };
+    await assert.rejects(U.update(undefined, true), /数据源/);
+    assert.deepEqual(pointerBytes(env), before);
+    env.workerResultHook = null;
+    env.prefs.delete('gamedata_manifest_url');
+    await U.update(undefined, true);
+    assert.equal(env.requests.slice(start).filter(isItemUrl).length, 0);
+    assert.equal(U.updateStatus().done, P.METADATA.length);
+    assert.equal(U.localVersion(), 'one');
+    assert.equal(U.pendingVersion(), 'two');
+    assert.equal((await env.updater()).localVersion(), 'two');
+  });
   await test('explicit trusted commit source needs no branch lookup and still accepts v1 main URL hints', async () => {
     const env = environment(), U = await env.updater(); U.setManifestUrl(P.RAW_ROOT + A + '/manifest-hutao.json'); await U.update();
     assert.equal(env.requests.some(url => url.startsWith('https://api.github.com/')), false);

@@ -3,27 +3,47 @@ import { HarmonySnapshotReadIo } from './HarmonySnapshotIo';
 import { GameDataSnapshotStore } from './GameDataSnapshotStore';
 import { GameDataItem, GameDataManifestPolicy, GameDataMissingAvatarError, ItemType } from './GameDataManifestPolicy';
 
-/** Read-only verification. A language read returns one verified file as UTF-8 bytes. */
+/** Read-only verification. A reuse batch returns candidate bytes for native async hashing by the writer. */
 @Concurrent
 export function prepareGameDataSnapshot(filesDir: string, mode: string, id: string, itemText: string = '',
-  expectedHash: string = ''): string[] | ArrayBuffer {
+  expectedHash: string = ''): string[] | ArrayBuffer | ArrayBuffer[] {
   if (taskpool.Task.isCanceled()) { throw new Error('快照校验已取消'); }
   const io: HarmonySnapshotReadIo = new HarmonySnapshotReadIo(filesDir);
   const store: GameDataSnapshotStore = new GameDataSnapshotStore(io.root, io);
-  let result: string[] | ArrayBuffer;
+  let result: string[] | ArrayBuffer | ArrayBuffer[];
   const languageRead: boolean = mode === 'language';
-  if (mode === 'file' || languageRead) {
+  if (mode === 'reuse' || mode === 'verifyIcons') {
+    if (itemText.length > GameDataManifestPolicy.REUSE_BATCH_COUNT * 2048) { throw new Error('快照复用请求过大'); }
+    const entries: Object[] = GameDataManifestPolicy.array(GameDataManifestPolicy.parseJson(itemText), 'batch');
+    if (!entries.length || entries.length > GameDataManifestPolicy.REUSE_BATCH_COUNT) { throw new Error('快照复用数量无效'); }
+    const directory: string = mode === 'reuse' ? store.snapshotPath(id) : store.stagingPath(id);
+    const buffers: ArrayBuffer[] = [];
+    let total: number = 0;
+    for (const entry of entries) {
+      if (taskpool.Task.isCanceled()) { throw new Error('快照校验已取消'); }
+      const item: GameDataItem = GameDataManifestPolicy.workerItem(entry);
+      total += item.size;
+      if (item.size === 0 || (entries.length > 1 && total > GameDataManifestPolicy.REUSE_BATCH_BYTES)) {
+        throw new Error('快照复用尺寸无效');
+      }
+      const path: string = `${directory}/${item.path}`;
+      if (mode === 'reuse') {
+        // A missing file is a cache miss only for that path. No fallback is allowed for staged readback.
+        try { buffers.push(io.read(path, item.size).buffer as ArrayBuffer); }
+        catch (_) { buffers.push(new ArrayBuffer(0)); }
+      } else {
+        if (item.type !== ItemType.Icon) { throw new Error('批量图标校验类型无效'); }
+        const bytes: Uint8Array = io.read(path, item.size);
+        GameDataManifestPolicy.validateBytes(item, bytes, io.sha256(bytes));
+      }
+    }
+    result = mode === 'reuse' ? buffers : ['verifyIcons', io.root, id, itemText];
+  } else if (mode === 'file' || languageRead) {
     if (itemText.length > 2048 || expectedHash.length !== 64 || !/^[0-9a-f]{64}$/.test(expectedHash)) { throw new Error('文件校验归属无效'); }
-    const raw: Record<string, Object> = GameDataManifestPolicy.object(GameDataManifestPolicy.parseJson(itemText), 'file descriptor');
-    const item: GameDataItem = new GameDataItem();
-    item.type = GameDataManifestPolicy.text(raw['type'], 'type'); item.path = GameDataManifestPolicy.text(raw['path'], 'path');
-    item.size = GameDataManifestPolicy.integer(raw['size'], 'size'); item.sha256 = GameDataManifestPolicy.text(raw['sha256'], 'sha256');
-    GameDataManifestPolicy.validatePath(item.path, item.type);
+    const item: GameDataItem = GameDataManifestPolicy.workerItem(GameDataManifestPolicy.parseJson(itemText));
     const languageFile: boolean = GameDataManifestPolicy.isLanguagePath(item.path);
     if (languageRead && (!languageFile || item.size === 0)) { throw new Error('语言文件校验收据无效'); }
     const limit: number = GameDataManifestPolicy.maxFileBytes(item.path);
-    if (item.size > limit || (item.size > 0 && (item.sha256.length !== 64 || !/^[0-9a-f]{64}$/.test(item.sha256))) ||
-      (item.size === 0 && item.sha256 !== '')) { throw new Error('文件摘要声明无效'); }
     const directory: string = languageRead ? store.snapshotPath(id) : store.stagingPath(id);
     const bytes: Uint8Array = io.read(`${directory}/${item.path}`, item.size > 0 ? item.size : limit);
     const hash: string = io.sha256(bytes); GameDataManifestPolicy.validateBytes(item, bytes, hash);

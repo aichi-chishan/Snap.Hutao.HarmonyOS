@@ -24,6 +24,8 @@ export class GameDataManifest {
   sourceRevision: string = '';
   upstreamSha: string = '';
   items: GameDataItem[] = [];
+  /** Local receipt only. Never take the user's selected branch or tag from a remote manifest. */
+  selectedSource?: string;
 }
 export class GameDataSource {
   ref: string = '';
@@ -46,6 +48,8 @@ export class GameDataManifestPolicy {
   static readonly MAX_FILE_BYTES: number = 8 * 1024 * 1024;
   private static readonly MAX_LANGUAGE_BYTES: number = 16 * 1024 * 1024;
   static readonly MAX_SNAPSHOT_BYTES: number = 512 * 1024 * 1024;
+  static readonly REUSE_BATCH_COUNT: number = 32;
+  static readonly REUSE_BATCH_BYTES: number = 2 * 1024 * 1024;
   static readonly AVATAR_PATH: string = 'metadata/avatar_meta.json';
   static readonly METADATA: string[] = ['Achievement.json', 'AchievementGoal.json', 'AvatarCurve.json',
     'AvatarPromote.json', 'avatar_meta.json', 'GachaEvent.json', 'material_meta.json', 'MonsterCurve.json',
@@ -137,12 +141,35 @@ export class GameDataManifestPolicy {
     }
   }
 
-  static parse(text: string, source: GameDataSource, revision: string): GameDataManifest {
+  /** Recheck every file descriptor at the taskpool boundary, including locally supplied receipts. */
+  static workerItem(value: Object): GameDataItem {
+    const raw: Record<string, Object> = GameDataManifestPolicy.object(value, 'file descriptor');
+    const item: GameDataItem = new GameDataItem();
+    item.type = GameDataManifestPolicy.text(raw['type'], 'type');
+    item.path = GameDataManifestPolicy.text(raw['path'], 'path');
+    item.size = GameDataManifestPolicy.integer(raw['size'], 'size');
+    item.sha256 = GameDataManifestPolicy.text(raw['sha256'], 'sha256');
+    GameDataManifestPolicy.validatePath(item.path, item.type);
+    if (item.size > GameDataManifestPolicy.maxFileBytes(item.path) ||
+      (item.size > 0 && (item.sha256.length !== 64 || !/^[0-9a-f]{64}$/.test(item.sha256))) ||
+      (item.size === 0 && item.sha256 !== '')) { throw new Error('文件摘要声明无效'); }
+    return item;
+  }
+
+  static parse(text: string, source: GameDataSource, revision: string, localReceipt: boolean = false): GameDataManifest {
     if (!GameDataManifestPolicy.isRevision(revision) || text.length > GameDataManifestPolicy.MAX_MANIFEST_BYTES) {
       throw new Error('清单版本或大小无效');
     }
     const raw: Record<string, Object> = GameDataManifestPolicy.object(GameDataManifestPolicy.parseJson(text), 'manifest');
     const result: GameDataManifest = new GameDataManifest();
+    if (localReceipt && typeof raw['selectedSource'] === 'string') {
+      // Missing or malformed provenance disables the optimisation, without disabling old snapshots or rollback.
+      const selected: string = raw['selectedSource'] as string;
+      try {
+        const ref: string = GameDataManifestPolicy.source(selected).ref;
+        if (!GameDataManifestPolicy.isRevision(ref) || ref === revision) { result.selectedSource = selected; }
+      } catch (_) { /* Ignore invalid optional receipt data. */ }
+    }
     result.schema = raw['schema'] === undefined ? 1 : GameDataManifestPolicy.integer(raw['schema'], 'schema', 1);
     result.channel = GameDataManifestPolicy.text(raw['channel'], 'channel');
     result.channelVersion = GameDataManifestPolicy.text(raw['channelVersion'], 'channelVersion');
