@@ -2,6 +2,7 @@ import { AvatarSkillReference } from '../model/AvatarSkillReference';
 import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, CultivationSkillDraft } from '../model/CultivationDraft';
 import { CalAvatarDelta, CalSkillDelta, CalWeaponDelta, CalculateInventoryCatalog, CalculateService } from './CalculateService';
 import { CharacterDetail, CharacterListItem } from '../model/CharacterData';
+import { CalItem } from '../model/Calculate';
 import { CharacterService } from './CharacterService';
 import { OfflineCultivationService } from './OfflineCultivationService';
 import { ResolvedAvatarSkill, SkillLevelService } from './SkillLevelService';
