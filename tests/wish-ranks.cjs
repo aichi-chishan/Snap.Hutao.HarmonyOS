@@ -44,7 +44,7 @@ test('conflicting UIGF values only change display. Home, pity, periods, collecti
     const beyond=type===20011;
     const x=Item.fromServer({id:(BigInt(big)+BigInt(offset)).toString(),uid:A,gacha_type:String(type),
       op_gacha_type:String(type),item_id:String(itemId),count:'1',time:'2026-10-05 10:00:00',
-      name,item_name:name,item_type:beyond?'装扮':itemId===11301?'武器':'角色',rank_type:String(rank),schedule_id:'45'},beyond);
+      name,item_name:name,item_type:beyond?'装扮':itemId===11301?'武器':'角色',rank_type:String(rank),schedule_id:beyond?'45':'0'},beyond);
     x.archiveId=archive.id;return x;
   };
   seedItems(db,[make(0,301,10000042,4,'刻晴'),make(1,301,11301,5,'冷刃'),make(2,301,11301,3,'冷刃'),make(0,20011,250013,5,'装扮')]);

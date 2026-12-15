@@ -218,7 +218,7 @@ async function main() {
   assert.equal(tarotRound.splendourBuffs[0].desc, '一级效果\n二级效果');
   assert.equal(tarotRound.splendourBuffs[0].level, 3);
   assert.equal(hardView.scheduleId, 7);
-  assert.deepEqual(requests, [['popularity']], 'official popularity loads independently of personal records');
+  assert.deepEqual(requests, [], 'opening local records does not fetch popularity or personal records');
   assert.equal(abyssView.history[0].hasRecord, false);
   await abyssView.loadFromHistory(uid, 43);
   assert.equal(abyssView.publishedOnly, true);
@@ -234,7 +234,10 @@ async function main() {
   assert.equal(hardView.scheduleName, '本期名称');
   assert.equal(hardView.single.hasData, false);
   assert.equal(ChallengePeriod.hardChallengeNumber(hardView.scheduleId), 8);
-  assert.deepEqual(requests, [['popularity']], 'published periods are browsable without a personal record request');
+  assert.deepEqual(requests, [], 'published periods can be browsed entirely offline');
+  await hardView.loadPopularity(uid, false);
+  await hardView.loadPopularity(uid, false);
+  assert.deepEqual(requests, [['popularity']], 'statistics load once even when the official list is empty');
 
   const pendingAbyss = abyssView.load(uid);
   while (!completeAbyss) await new Promise(resolve => setImmediate(resolve));

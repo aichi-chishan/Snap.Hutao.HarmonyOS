@@ -25,11 +25,8 @@ export class FirstUseService {
 
   static async move(from: SetupStage, to: SetupStage): Promise<boolean> {
     // Another visible guide may have started the same transition. Resync after it commits, without replaying.
-    const pending: Promise<boolean> | undefined = FirstUseService.writing;
-    if (pending !== undefined) {
-      await pending;
-      return false;
-    }
+    const earlier: Promise<boolean> | undefined = FirstUseService.pending();
+    if (earlier !== undefined) { return earlier.then((): boolean => false); }
     if (from === SetupStage.HIDDEN || from !== FirstUseService.stage()) { return false; }
     if (to !== SetupStage.HIDDEN && (to < SetupStage.APPEARANCE || to > SetupStage.IMPORT ||
       Math.abs(to - from) !== 1)) { return false; }
