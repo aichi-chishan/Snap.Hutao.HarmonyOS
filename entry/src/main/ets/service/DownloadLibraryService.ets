@@ -231,6 +231,10 @@ export class DownloadLibraryService {
       this.temporary.has(DownloadLibraryService.location(DownloadArea.CACHE, image)));
   }
 
+  private hasLocalCopy(image: LibraryImage): boolean {
+    return this.saved.has(image.path) || this.cached.has(image.path) || this.hasTemporary(image);
+  }
+
   private markTemporary(image: LibraryImage, area: DownloadArea, present: boolean): void {
     const key: string = DownloadLibraryService.location(area, image);
     if (this.temporary.has(key) === present) { return; }
@@ -330,7 +334,7 @@ export class DownloadLibraryService {
     if (!directory || !catalog || !image || !current() || this.state.phase === 'clearing' || this.state.phase === 'moving') { return ''; }
     const network: boolean = allowNetwork && this.state.onDemand;
     const epoch: number = this.demandEpoch;
-    const local: boolean = this.saved.has(image.path) || this.cached.has(image.path) || this.hasTemporary(image);
+    const local: boolean = this.hasLocalCopy(image);
     if (!network && !local) { return ''; }
     const generation: number = this.generation;
     const wanted = (): boolean => current() && generation === this.generation && (!network || epoch === this.demandEpoch);
@@ -382,14 +386,32 @@ export class DownloadLibraryService {
   private async save(directory: DownloadDirectory, area: DownloadArea, image: LibraryImage,
     bytes: Uint8Array, current: () => boolean): Promise<string> {
     if (!current()) { return ''; }
+    const generation: number = this.generation;
     try { await directory.save(area, image.category, image.fileName(), bytes, current); }
     catch (_) {
       if (!current() || !await this.checked(directory, area, image, current)) { return ''; }
     }
-    if (!current()) { return ''; }
+    if (!current()) {
+      // A move already handed to the OS can commit after its owner has left. Reconcile
+      // only the original directory and catalog, without returning a URI to that owner.
+      const sameTarget = (): boolean => this.generation === generation && this.directory === directory &&
+        this.catalog?.images.get(image.path) === image;
+      if (sameTarget()) { await this.checked(directory, area, image, sameTarget); }
+      return '';
+    }
     this.conflict(image, area, false);
     this.mark(image, area, true);
     return await LibraryImageSource.uri(directory, area, image);
+  }
+
+  private async saveOriginal(directory: DownloadDirectory, image: LibraryImage, bytes: Uint8Array,
+    request: ImageRequest): Promise<string> {
+    const uri: string = await this.save(directory, DownloadArea.DATA, image, bytes, (): boolean => request.keep());
+    // A surviving viewer can use a verified offline move even if the batch was paused mid-move.
+    if (!uri && request.viewed() && this.saved.has(image.path)) {
+      return await LibraryImageSource.uri(directory, DownloadArea.DATA, image);
+    }
+    return uri;
   }
 
   private async resolve(catalog: LibraryManifest, directory: DownloadDirectory, image: LibraryImage,
@@ -421,7 +443,7 @@ export class DownloadLibraryService {
           if (!current()) { return ''; }
           if (bytes) {
             if (!request.keep() || blocked) { return await LibraryImageSource.uri(fallback, area, image); }
-            return await this.save(directory, DownloadArea.DATA, image, bytes, (): boolean => request.keep());
+            return await this.saveOriginal(directory, image, bytes, request);
           }
         }
       }
@@ -430,7 +452,7 @@ export class DownloadLibraryService {
       if (!bytes && network && current()) { bytes = await LibraryImageSource.fetch(catalog, image, current, request.transfer); }
       if (!bytes || !current()) { return ''; }
       if (request.keep() && !blocked) {
-        const uri: string = await this.save(directory, DownloadArea.DATA, image, bytes, (): boolean => request.keep());
+        const uri: string = await this.saveOriginal(directory, image, bytes, request);
         if (uri || !request.viewed()) { return uri; }
       }
       return await this.save(directory, DownloadArea.CACHE, image, bytes, current);
@@ -573,6 +595,7 @@ export class DownloadLibraryService {
     if (!clear && !verify && !remove && action !== LibraryAction.DOWNLOAD) { return; }
     const pack: LibraryPack = this.state.pack;
     const items: LibraryImage[] = [];
+    const missing: LibraryImage[] = [];
     const existing: LibraryImage[] = [];
     for (const image of catalog.images.values()) {
       if (clear) {
@@ -580,10 +603,12 @@ export class DownloadLibraryService {
       } else if ((pack === LibraryPack.ALL || pack === image.pack()) &&
         ((!verify && !remove) || this.saved.has(image.path))) {
         if (action === LibraryAction.DOWNLOAD && this.saved.has(image.path)) { existing.push(image); }
+        else if (action === LibraryAction.DOWNLOAD && !this.hasLocalCopy(image)) { missing.push(image); }
         else { items.push(image); }
       }
     }
-    // Resume missing originals first. Existing files still receive a full check before success.
+    // Promote cache and private copies first, then fill gaps, then recheck existing originals.
+    for (const image of missing) { items.push(image); }
     for (const image of existing) { items.push(image); }
     if (!items.length) { return; }
     if (clear || remove) {
@@ -602,8 +627,8 @@ export class DownloadLibraryService {
     this.state.planned = items.length;
     this.publish();
     let consecutiveFailures: number = 0;
-    const current = (): boolean => !this.state.stopped && (!remove || active?.() === true) &&
-      (action !== LibraryAction.DOWNLOAD || consecutiveFailures < 8);
+    const current = (): boolean => !this.state.stopped && (!remove || active?.() === true);
+    const mayFetch = (): boolean => current() && consecutiveFailures < 8;
     let cursor: number = 0;
     const worker = async (): Promise<void> => {
       while (cursor < items.length && current()) {
@@ -628,15 +653,25 @@ export class DownloadLibraryService {
               if (!current()) { return; }
             } finally { this.release(); }
           } else {
-            ok = (await this.obtain(catalog, directory, image, true, true, current)).length > 0;
+            if (mayFetch()) { ok = (await this.obtain(catalog, directory, image, true, true, mayFetch)).length > 0; }
+            // Backoff can start while another worker is checking a local file. Finish those
+            // checks on disk, without joining any network request or counting skipped gaps.
+            if (!ok && current() && !mayFetch()) {
+              if (!this.hasLocalCopy(image)) { continue; }
+              ok = (await this.obtain(catalog, directory, image, true, false, current)).length > 0;
+            }
           }
         } catch (_) { ok = false; }
         if (!current() && !ok) { return; }
         this.state.processed++;
-        if (!ok) {
-          this.state.failed++;
-          if (!this.blocked.has(DownloadLibraryService.location(DownloadArea.DATA, image))) { consecutiveFailures++; }
-        } else { consecutiveFailures = 0; }
+        if (!ok) { this.state.failed++; }
+        if (action === LibraryAction.DOWNLOAD && mayFetch()) {
+          if (ok) { consecutiveFailures = 0; }
+          else if (!this.blocked.has(DownloadLibraryService.location(DownloadArea.DATA, image))) {
+            consecutiveFailures++;
+            if (!mayFetch()) { this.cancelUnused(); }
+          }
+        }
         this.publish(false);
       }
     };

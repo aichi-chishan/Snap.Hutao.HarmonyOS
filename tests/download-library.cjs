@@ -322,6 +322,79 @@ test('a batch joining a cache write promotes the verified file locally without a
   assert.equal(h.state.urls.length,1);assert.equal(h.state.opens+h.state.files.size,0);
 });
 
+test('opt-out during a committed cache move suppresses the result but keeps verified artwork available offline',async t=>{
+  for(const replaced of [false,true]){
+    const h=await harness(t);let state;h.library.subscribe(s=>{state=s;});
+    await h.library.start();
+    h.state.beforeMove=()=>h.library.selectOnDemand(false);
+    if(replaced){
+      const directory=await h.Workspace.open(),save=directory.save.bind(directory);
+      directory.save=async(...args)=>{
+        const dest=await save(...args);
+        await fsp.writeFile(dest,Buffer.alloc(png.length));
+        return dest;
+      };
+    }
+    assert.equal(await h.image(),'','the cancelled viewer cannot receive a URI');
+    assert.equal(state.onDemand,false);
+    assert.deepEqual([state.cacheCount,state.cacheBytes,state.blockedCount,state.networkBytes],
+      replaced?[0,0,1,png.length]:[1,png.length,0,0]);
+    assert.equal(await h.image(),replaced?'':'file://'+h.file());
+    assert.deepEqual(await fsp.readFile(h.file()),replaced?Buffer.alloc(png.length):png);
+    assert.equal(h.state.urls.length,1);assert.equal(h.state.opens+h.state.files.size,0);
+  }
+});
+
+test('pause inside an offline move accounts for the file once and serves any remaining viewer without a cache copy',async t=>{
+  for(const viewing of [false,true]){
+    const h=await harness(t),entered=gate(),release=gate();let state;
+    h.library.subscribe(s=>{state=s;});await h.library.start();
+    const target=h.file(0,h.Area.DATA);
+    h.state.beforeMove=async dest=>{if(dest===target){entered.resolve();await release.promise;}};
+    const batch=h.library.manage(h.Action.DOWNLOAD);await entered.promise;
+    const detail=viewing?h.image():undefined;
+    await new Promise(done=>setImmediate(done));
+    h.library.stop();release.resolve();await batch;
+    if(viewing)assert.equal(await detail,'file://'+target);
+    assert.deepEqual([state.phase,state.savedCount,state.savedBytes,state.cacheCount,state.networkBytes],
+      ['stopped',1,png.length,0,0]);
+    assert.equal(await h.image(0,()=>true,false),'file://'+target);
+    assert.equal(fs.existsSync(h.file()),false);
+    await h.library.manage(h.Action.DOWNLOAD);
+    assert.deepEqual([state.phase,state.savedCount,state.networkBytes,h.state.urls.length],['done',1,0,1]);
+    assert.equal(h.state.opens+h.state.files.size,0);
+  }
+});
+
+test('a stale move cannot change a newer cache generation or a newly selected directory during readback',async t=>{
+  for(const mode of ['clear','switch']){
+    const h=await harness(t,2);let state;h.library.subscribe(s=>{state=s;});
+    await h.image(0);
+    let moved=false,switched=false;
+    h.state.beforeMove=async()=>{
+      if(mode==='clear')await h.library.manage(h.Action.CLEAR_CACHE);
+      else await h.library.selectOnDemand(false);
+      moved=true;
+    };
+    const source=h.load('data/remote/LibraryImageSource').LibraryImageSource,read=source.stored;
+    source.stored=async(...args)=>{
+      const bytes=await read(...args);
+      if(mode==='switch'&&moved&&!switched){
+        switched=true;h.state.fail=true;await h.library.start(true);
+      }
+      return bytes;
+    };
+    assert.equal(await h.image(1),'');
+    assert.equal(switched,mode==='switch');
+    assert.deepEqual([state.shared,state.cacheCount,state.networkBytes],[mode==='clear',0,2*png.length]);
+    assert.equal(await h.image(1,()=>true,false),'');
+    assert.deepEqual(await fsp.readFile(h.file(1)),png,'no rollback deletion of a committed move');
+    h.state.fail=false;await h.library.start(true);
+    assert.equal(await h.image(1,()=>true,false),'file://'+h.file(1));
+    assert.equal(h.state.urls.length,2);assert.equal(h.state.opens+h.state.files.size,0);
+  }
+});
+
 test('a choice is acknowledged only after persistence and opt-out blocks outstanding transfers immediately',async t=>{
   const h=await harness(t,2);addArt(h);await h.library.start();
   const enter=gate(),result=gate(),flush=gate();
@@ -798,6 +871,55 @@ test('resuming a large offline group starts with missing items and still hashes 
   assert.deepEqual([state.savedCount,state.processed,state.failed,h.state.urls.length],[8,8,0,3]);
 });
 
+test('network backoff still checks saved originals and keeps the next retry available',async t=>{
+  const h=await harness(t,18);let state;h.library.subscribe(s=>{state=s;});
+  const good=h.file(16,h.Area.DATA),bad=h.file(17,h.Area.DATA);
+  await fsp.mkdir(path.dirname(good),{recursive:true});
+  await fsp.writeFile(good,png);await fsp.writeFile(bad,Buffer.alloc(png.length));
+  await h.library.start();
+  h.state.reply=()=>{throw Error('offline');};
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.deepEqual([state.phase,state.planned,state.processed,state.failed],['partial',18,10,9]);
+  assert.deepEqual([state.savedCount,state.blockedCount,state.networkBytes],[1,1,17*png.length]);
+  assert.ok(h.state.urls.length>=16&&h.state.urls.length<=20,'eight failures plus at most two in flight');
+  assert.ok(h.state.urls.every(url=>!url.endsWith('/Avatar_16.png')&&!url.endsWith('/Avatar_17.png')));
+  assert.deepEqual(await fsp.readFile(bad),Buffer.alloc(png.length));
+  const attempts=h.state.urls.length;
+  await fsp.rename(bad,bad+'.kept');
+  h.state.reply=()=>Uint8Array.from(png).buffer;
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.deepEqual([state.phase,state.savedCount,state.blockedCount,state.networkBytes],['done',18,0,0]);
+  assert.equal(h.state.urls.length-attempts,17);
+  assert.deepEqual(await fsp.readFile(bad+'.kept'),Buffer.alloc(png.length));
+  assert.equal(h.state.opens+h.state.files.size,0);
+});
+
+test('stale cache entries cannot starve a valid local copy after backoff, and pause still stops disk work',async t=>{
+  const h=await harness(t,13);let state;h.library.subscribe(s=>{state=s;});
+  await fsp.mkdir(path.dirname(h.file()),{recursive:true});
+  for(let i=0;i<12;i++)await fsp.writeFile(h.file(i),Buffer.alloc(png.length));
+  await fsp.writeFile(h.file(12),png);
+  await h.library.start();
+  h.state.reply=()=>{throw Error('offline');};
+  const source=h.load('data/remote/LibraryImageSource').LibraryImageSource;
+  const read=source.stored;
+  source.stored=async(...args)=>{
+    if(args[1]===h.Area.CACHE&&args[2].name==='Avatar_12')h.library.stop();
+    return read(...args);
+  };
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(state.phase,'stopped');assert.equal(state.savedCount,0);
+  assert.equal(fs.existsSync(h.file(12,h.Area.DATA)),false);
+  assert.ok(h.state.urls.length<=20);
+  source.stored=read;
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(state.phase,'partial');assert.equal(state.savedCount,1);
+  assert.deepEqual(await fsp.readFile(h.file(12,h.Area.DATA)),png);
+  assert.deepEqual(await fsp.readFile(h.file(0)),Buffer.alloc(png.length));
+  assert.ok(h.state.urls.every(url=>!url.endsWith('/Avatar_12.png')));
+  assert.equal(h.state.opens+h.state.files.size,0);
+});
+
 async function temporaryLibrary(t,count=1,withArt=false) {
   const h=await harness(t,count);
   if(withArt)addArt(h);
@@ -813,6 +935,33 @@ async function temporaryLibrary(t,count=1,withArt=false) {
   };
   return {h,view,original,reopen};
 }
+
+test('an offline retry prioritizes cache and private copies even at the end of a large group',async t=>{
+  const {h,view,original,reopen}=await temporaryLibrary(t,24);
+  await fsp.mkdir(path.dirname(original(21)),{recursive:true});
+  await fsp.writeFile(original(21),png); // Only the private DATA copy exists.
+  await h.image(22); // Only the private CACHE copy exists.
+  await fsp.mkdir(path.dirname(h.file(23)),{recursive:true});
+  await fsp.writeFile(h.file(23),png);
+  await reopen();
+  assert.deepEqual([view.status.privateCount,view.status.cacheCount,view.status.networkBytes],[2,1,21*png.length]);
+  const source=h.load('data/remote/LibraryImageSource').LibraryImageSource;
+  const read=source.stored,checked=[];
+  source.stored=async(...args)=>{
+    if(args[0].shared&&args[1]===h.Area.DATA)checked.push(args[2].name);
+    return read(...args);
+  };
+  const before=h.state.urls.length;
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.deepEqual(checked.slice(0,3),['Avatar_21','Avatar_22','Avatar_23']);
+  assert.deepEqual([view.status.phase,view.status.planned,view.status.savedCount],['partial',24,3]);
+  assert.equal(view.status.processed,view.status.failed+3);
+  assert.deepEqual([view.status.privateCount,view.status.cacheCount,view.status.networkBytes],[2,1,21*png.length]);
+  assert.ok(h.state.urls.slice(before).every(url=>!/[\/]Avatar_2[123]\.png$/.test(url)));
+  for(const id of [21,22,23])assert.deepEqual(await fsp.readFile(h.file(id,h.Area.DATA)),png);
+  for(const file of [original(21),original(22,h.Area.CACHE),h.file(23)])assert.deepEqual(await fsp.readFile(file),png);
+  assert.equal(h.state.opens+h.state.files.size,0);
+});
 
 test('a recovered public folder reads private art offline until explicit scoped migration confirms a verified copy',async t=>{
   const {h,view,original,reopen}=await temporaryLibrary(t,2,true);
@@ -900,8 +1049,12 @@ test('migration preserves source on cancellation, reattachment, collision, bad r
     assert.deepEqual(await fsp.readFile(original(0)),reason==='broken'?Buffer.alloc(png.length,1):png,reason);
     if(reason==='public')assert.equal(await fsp.readFile(target,'utf8'),'mine');
     else if(reason==='change')assert.deepEqual(await fsp.readFile(target),Buffer.alloc(png.length,2));
-    else if(!['pause','detach'].includes(reason))assert.equal(fs.existsSync(target),false,reason);
-    if(reason==='pause')assert.equal(view.status.phase,'stopped');
+    else if(reason==='pause'||reason==='detach'){
+      if(reason==='detach')view.attach(false);
+      assert.deepEqual([view.status.phase,view.status.savedCount,view.status.privateCount,view.status.networkBytes],
+        ['stopped',1,1,0],reason);
+      assert.deepEqual(await fsp.readFile(target),png);
+    }else assert.equal(fs.existsSync(target),false,reason);
     assert.equal(h.state.urls.length,1,reason);
     assert.equal(h.state.opens+h.state.files.size,0);
   }
