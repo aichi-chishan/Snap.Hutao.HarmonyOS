@@ -167,6 +167,11 @@ export class BackpackService {
     }
     for (const item of items) {
       item.name = `${BackpackCatalog.CATEGORY_NAMES[item.category]} #${item.itemId}`;
+      if (item.equippedAvatarId !== undefined && item.equippedAvatarId > 0 && (item.kind === 'weapon' || item.kind === 'reliquary')) {
+        const avatar: WikiAvatarMeta | undefined = BackpackService.equippedAvatar(item.equippedAvatarId);
+        item.equippedName = avatar?.name || `#${item.equippedAvatarId}`;
+        item.canonicalEquippedName = avatar?.canonicalName ?? '';
+      }
       if (item.kind === 'weapon') {
         const weapon: WikiWeaponMeta | undefined = WikiMetaService.weaponOf(item.itemId);
         if (weapon !== undefined) {

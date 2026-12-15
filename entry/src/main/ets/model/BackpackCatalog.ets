@@ -58,8 +58,17 @@ export class BackpackCatalog {
   }
 
   static match(items: BackpackItem[], filter: BackpackFilter, searchIndex?: Map<BackpackItem, string>): BackpackItem[] {
-    const names: string[] = BackpackFilter.withName(filter.names, filter.keyword)
-      .map((name: string): string => name.toLowerCase());
+    const names: string[] = [];
+    const instances: Set<string> = new Set<string>();
+    const guids: Set<string> = new Set<string>();
+    for (const name of BackpackFilter.withName(filter.names, filter.keyword)) {
+      const term: string = name.toLowerCase();
+      // Never coerce uint64 IDs through Number or let a complete local:1 select local:10.
+      if (/^(local|manual|guid):[0-9]+$/.test(term)) { instances.add(term); }
+      else if (/^[0-9]{11,}$/.test(term)) { guids.add(term); }
+      else { names.push(term); }
+    }
+    const unrestricted: boolean = names.length === 0 && instances.size === 0 && guids.size === 0;
     const choices: Map<BackpackFilterKind, Set<number>> = new Map<BackpackFilterKind, Set<number>>();
     for (const choice of filter.choices) {
       const values: Set<number> = choices.get(choice.kind) ?? new Set<number>();
@@ -69,7 +78,8 @@ export class BackpackCatalog {
     const result: BackpackItem[] = items.filter((item: BackpackItem): boolean => {
       return (filter.category < 0 || filter.category === item.category) && (!filter.lockedOnly || item.isLocked === true)
         && BackpackCatalog.matchesChoices(item, choices)
-        && (names.length === 0 || BackpackCatalog.matchesName(item, names, searchIndex));
+        && (unrestricted || instances.has(item.instanceId) || guids.has(item.guid) ||
+          (names.length > 0 && BackpackCatalog.matchesName(item, names, searchIndex)));
     });
     return result;
   }
@@ -100,7 +110,7 @@ export class BackpackCatalog {
     let text: string | undefined = searchIndex?.get(item);
     if (text === undefined) {
       text = [item.name, item.setName, item.canonicalName, item.canonicalSetName, String(item.itemId),
-        item.guid, item.instanceId].join('\u0000').toLowerCase();
+        item.guid, item.instanceId, item.equippedName, item.canonicalEquippedName].join('\u0000').toLowerCase();
       searchIndex?.set(item, text);
     }
     for (const name of names) {
@@ -144,6 +154,7 @@ export class BackpackCatalog {
       case BackpackFilterKind.FoodQuality: return item.foodQuality;
       case BackpackFilterKind.Lock: return BackpackCatalog.statusValue(item.isLocked);
       case BackpackFilterKind.Mark: return BackpackCatalog.statusValue(item.isMarked);
+      case BackpackFilterKind.Owner: return item.equippedAvatarId ?? -1;
       case BackpackFilterKind.Equipped:
         return item.equippedAvatarId === undefined ? 2 : Number(item.equippedAvatarId > 0);
       case BackpackFilterKind.Purchased:

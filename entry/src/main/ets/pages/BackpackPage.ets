@@ -81,6 +81,8 @@ export struct BackpackPage {
   @State editCount: string = '';
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private source: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
+  @State private loadoutOwner: number = 0;
+  private readonly loadoutSource: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   private searchTimer: number = -1;
   private attached: boolean = false;
   private attachment: number = 0;
@@ -91,6 +93,7 @@ export struct BackpackPage {
     this.attached = false;
     this.attachment++;
     this.vm.invalidate();
+    this.collapseLoadout();
     this.findFocus.cancel();
     this.composing = false;
     this.searchFocused = false;
@@ -99,7 +102,38 @@ export struct BackpackPage {
 
   private toast(message: ResourceStr): void { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: message, duration: 2400 }); }
   private available(): boolean { return this.attached && !this.busy && !this.vm.loading; }
-  private onSelectionChanged(): void { this.vm.inspect(this.selected); }
+  private onSelectionChanged(): void {
+    if (this.loadoutOwner > 0) {
+      if (this.selected?.equippedAvatarId !== this.loadoutOwner || this.selected.archiveId !== this.vm.currentId) {
+        this.collapseLoadout();
+      } else {
+        this.loadoutSource.notifyDataReload(this.vm.equipment(this.loadoutOwner));
+      }
+    }
+    this.vm.inspect(this.selected);
+  }
+
+  private collapseLoadout(): void {
+    this.loadoutOwner = 0;
+    this.loadoutSource.notifyDataReload([]);
+  }
+
+  private toggleLoadout(): void {
+    const owner: number = this.selected?.equippedAvatarId ?? 0;
+    if (!this.available() || owner <= 0 || this.selected?.archiveId !== this.vm.currentId) { return; }
+    if (this.loadoutOwner === owner) { this.collapseLoadout(); return; }
+    const equipment: BackpackItem[] = this.vm.equipment(owner);
+    if (equipment.length < 2) { return; }
+    this.loadoutSource.notifyDataReload(equipment);
+    this.loadoutOwner = owner;
+  }
+
+  private inspectEquipment(item: BackpackItem): void {
+    if (!this.available() || this.loadoutOwner <= 0 || item.equippedAvatarId !== this.loadoutOwner ||
+      item.archiveId !== this.vm.currentId || !this.vm.equipment(this.loadoutOwner).includes(item)) { return; }
+    this.selected = item;
+    this.editCount = String(item.count);
+  }
   private refreshList(): void {
     this.filterChoices = this.vm.filter.choices;
     this.source.notifyDataReload(this.vm.items);
@@ -116,7 +150,9 @@ export struct BackpackPage {
     if (!refreshed || !this.attached) { return; }
     const selected: BackpackItem | undefined = this.selected;
     if (selected !== undefined) {
-      this.selected = this.vm.items.find((item: BackpackItem): boolean =>
+      const choices: BackpackItem[] = (selected.equippedAvatarId ?? 0) > 0 ?
+        this.vm.equipment(selected.equippedAvatarId ?? 0) : this.vm.items;
+      this.selected = choices.find((item: BackpackItem): boolean =>
         item.archiveId === selected.archiveId && item.instanceId === selected.instanceId && item.rawJson === selected.rawJson);
       if (this.selected === undefined && this.sheetMode === 'details') { this.showSheet = false; }
     }
@@ -177,7 +213,8 @@ export struct BackpackPage {
     if (wide && this.sheetMode === 'details') {
       this.showSheet = false;
     } else if (!wide && !this.showSheet && selected !== undefined &&
-      selected.archiveId === this.vm.currentId && this.vm.items.some((item: BackpackItem): boolean =>
+      selected.archiveId === this.vm.currentId && ((selected.equippedAvatarId ?? 0) > 0 ?
+        this.vm.equipment(selected.equippedAvatarId ?? 0) : this.vm.items).some((item: BackpackItem): boolean =>
         item.archiveId === selected.archiveId && item.instanceId === selected.instanceId &&
         item.rawJson === selected.rawJson)) {
       // The compact sheet and wide details share the selected row and any unsaved quantity.
@@ -227,6 +264,7 @@ export struct BackpackPage {
           new BackpackFilterChoice(kind, type, WikiMetaService.weaponTypeName(type)));
       case BackpackFilterKind.EquipType: return this.numberedFilterChoices(kind, BackpackCatalog.RELIC_SLOTS.slice(1), 1);
       case BackpackFilterKind.Set: return this.vm.setChoices;
+      case BackpackFilterKind.Owner: return this.vm.ownerChoices(this.categoryIndex - 1);
       case BackpackFilterKind.FoodType: return this.numberedFilterChoices(kind, ['恢复类', '攻击类', '冒险类', '防御类'], 1);
       case BackpackFilterKind.FoodQuality: return this.numberedFilterChoices(kind, ['奇怪的', '普通', '美味的']);
       case BackpackFilterKind.Lock: return this.numberedFilterChoices(kind, ['未锁定', '已锁定', '锁定未知']);
@@ -627,7 +665,7 @@ export struct BackpackPage {
   @Builder
   filters() {
     Column({ space: 8 }) {
-      Search({ value: this.keyword, placeholder: $r('app.string.bag_search') })
+      Search({ value: this.keyword, placeholder: $r('app.string.bag_equipment_search') })
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .id('backpack-search').enabled(this.available() && this.searchNames.length < BackpackFilter.MAX_NAMES)
@@ -736,6 +774,7 @@ export struct BackpackPage {
         this.filterControl(BackpackFilterKind.Equipped, $r('app.string.bag_equipment_state'))
       }
       if (this.categoryIndex === 0 || this.categoryIndex === BackpackCategory.Weapon + 1 || this.categoryIndex === BackpackCategory.Reliquary + 1) {
+        this.filterControl(BackpackFilterKind.Owner, $r('app.string.bag_owner_filter'))
         this.filterControl(BackpackFilterKind.Lock, $r('app.string.bag_lock'))
       }
       if (this.categoryIndex === BackpackCategory.Food + 1) {
@@ -911,6 +950,43 @@ export struct BackpackPage {
   }
 
   @Builder
+  private identityLine(label: Resource, text: ResourceStr) {
+    Row({ space: 8 }) {
+      Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).constraintSize({ maxWidth: '44%' })
+      Text(text).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        .wordBreak(WordBreak.BREAK_ALL).textAlign(TextAlign.End).copyOption(CopyOptions.InApp)
+    }.width('100%').constraintSize({ minHeight: 26 })
+  }
+
+  @Builder
+  private loadout() {
+    Button(this.loadoutOwner > 0 ? $r('app.string.ui_info_bar_panel_contract_content') :
+      $r('app.string.bag_owner_loadout'), { type: ButtonType.Normal })
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+      .width('100%').constraintSize({ minHeight: 44 })
+      .enabled(this.available()).onClick((): void => this.toggleLoadout())
+    if (this.loadoutOwner > 0) {
+      List({ space: 6 }) {
+        LazyForEach(this.loadoutSource, (item: BackpackItem) => {
+          ListItem() {
+            Button({ type: ButtonType.Normal }) {
+              this.itemHeader(item)
+            }
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .width('100%').padding(8).constraintSize({ minHeight: 72 })
+            .border({ width: 1, color: this.selected?.instanceId === item.instanceId ?
+              $r('app.color.app_primary') : $r('app.color.inset_stroke') })
+            .accessibilitySelected(this.selected?.instanceId === item.instanceId)
+            .enabled(this.available()).onClick((): void => this.inspectEquipment(item))
+          }
+        }, (item: BackpackItem): string => this.vm.itemKey(item) + ':' + (this.selected?.instanceId === item.instanceId))
+      }.width('100%').constraintSize({ maxHeight: 264 }).cachedCount(2).scrollBar(BarState.Auto)
+        .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+    }
+  }
+
+  @Builder
   details() {
     if (this.selected !== undefined) {
       Column({ space: 12 }) {
@@ -941,12 +1017,31 @@ export struct BackpackPage {
               MetaIcon({ category: 'AvatarIcon', name: this.vm.equippedAvatarIcon(this.selected.equippedAvatarId),
                 iconSize: 32, remoteFallback: false })
             }
-            Text(this.vm.equippedAvatarLabel(this.selected.equippedAvatarId))
-              .fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text() {
+              if (this.selected.equippedAvatarId === undefined) { Span($r('app.string.bag_unknown_equipped')) }
+              else if (this.selected.equippedAvatarId === 0) { Span($r('app.string.bag_unequipped')) }
+              else {
+                Span($r('app.string.bag_equipped'))
+                Span(' · ' + this.vm.equippedAvatarName(this.selected.equippedAvatarId))
+              }
+            }.fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
           }
         }
-        Text(`物品 ID：${this.selected.itemId}\n本地实例：${this.selected.instanceId}\n游戏 GUID：${this.selected.guid || '文件未提供'}\n锁定：${this.selected.isLocked === undefined ? '未知' : this.selected.isLocked ? '是' : '否'}\n标记：${this.selected.isMarked === undefined ? '未知' : this.selected.isMarked ? '是' : '否'}`)
-          .fontSize(13).fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
+        if (this.vm.equipment(this.selected.equippedAvatarId ?? 0).length > 1) { this.loadout() }
+        ForEach([this.selected], (item: BackpackItem) => {
+          Column({ space: 2 }) {
+            this.identityLine($r('app.string.bag_identity_label'), String(item.itemId))
+            this.identityLine($r('app.string.bag_identity_local'), item.instanceId)
+            this.identityLine($r('app.string.bag_identity_guid'), item.guid || $r('app.string.bag_identity_unknown'))
+            Text() {
+              Span(item.isLocked === undefined ? $r('app.string.bag_unknown_lock') :
+                item.isLocked ? $r('app.string.bag_locked') : $r('app.string.bag_unlocked'))
+              Span(' · ')
+              Span(item.isMarked === undefined ? $r('app.string.bag_unknown_mark') :
+                item.isMarked ? $r('app.string.bag_marked') : $r('app.string.bag_unmarked'))
+            }.fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+          }.width('100%')
+        }, (item: BackpackItem): string => 'identity_' + this.vm.itemKey(item))
         if (this.selected.kind === 'reliquary') {
           if (this.selected.mainStat.length > 0) {
             Text(`主词条 ID · ${this.selected.mainPropId}`).fontSize(12).fontColor($r('app.color.text_secondary'))

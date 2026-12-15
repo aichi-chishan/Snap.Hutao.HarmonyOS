@@ -85,7 +85,7 @@ const mocks={
     cleanText:text=>text.replace(/<[^>]+>/g,''),
     getAvatars:async()=>{
       const names=displayLocale==='en-US' ? localizedNames.get('avatar_meta.json') : undefined;
-      loadedAvatars=[{id:10000046,name:names?.get(10000046)??'胡桃',sideIcon:'UI_AvatarIcon_Side_Hutao',icon:'UI_AvatarIcon_Hutao'},
+      loadedAvatars=[{id:10000046,canonicalName:'胡桃',name:names?.get(10000046)??'胡桃',sideIcon:'UI_AvatarIcon_Side_Hutao',icon:'UI_AvatarIcon_Hutao'},
         {id:10000002,name:'神里绫华',sideIcon:'',icon:'UI_AvatarIcon_Ayaka'}];
       return loadedAvatars;
     }, avatarOf:id=>loadedAvatars.find(avatar=>avatar.id===id)},
@@ -1332,6 +1332,87 @@ test('locale reload overlays item and set names and keeps prepared archive and s
   } finally {
     displayLocale='zh-Hans'; localizedNames.clear(); scorePrefs.clear(); await Repo.deleteArchive(archive);
   }
+});
+
+test('typed instance IDs and full uint64 values never match a longer identifier or an item name',()=>{
+  const item=id=>Object.assign(new BackpackItem(),{itemId:11501,instanceId:id,kind:'weapon',category:Category.Weapon,
+    rarity:5,guid:id.startsWith('guid:')?id.slice(5):'',name:'local:1 weapon'});
+  const rows=['local:1','local:10','manual:1','manual:10','guid:12','guid:123','guid:1844674407370955161',
+    'guid:18446744073709551615'].map(item);
+  const terms=new BackpackFilter(),cache=new Map();
+  for(const input of ['local:1','manual:1','guid:12','guid:1844674407370955161','guid:18446744073709551615']){
+    terms.keyword=' '+input.toUpperCase()+' ';
+    assert.deepEqual(Array.from(Catalog.match(rows,terms,cache),row=>row.instanceId),[input]);
+  }
+  terms.names=['local:10','MANUAL:1'];terms.keyword='1844674407370955161';
+  assert.deepEqual(Array.from(Catalog.match(rows,terms,cache),row=>row.instanceId),
+    ['local:10','manual:1','guid:1844674407370955161']);
+  assert.equal(cache.size,0,'an exact-only lookup does not need a full-text index');
+  terms.choices=[new BackpackFilterChoice(FilterKind.Rarity,4,'four')];
+  assert.equal(Catalog.match(rows,terms,cache).length,0);
+  terms.choices=[];terms.names.push('weapon');assert.equal(Catalog.match(rows,terms,cache).length,rows.length);
+});
+
+test('equipment owners combine with other filters by ID across categories, locale changes and removal',async()=>{
+  const archive=await Service.createArchive('装备归属','100000001');
+  try {
+    const worn=(text,id)=>text.replace('"equip":','"equippedAvatarId":'+id+',"equip":');
+    const raw=uiif([worn(weapon,10000046),worn(relic,10000046),worn(relic,10000002),
+      worn(weapon,19999999),worn(weapon,0),weapon]);
+    await Service.importSnapshot(archive,await Service.prepareImport(raw));
+    const model=new ViewModel();await model.load(archive);
+    const exportBefore=await Service.exportArchive(archive);
+    const codes=category=>Array.from(model.ownerChoices(category),choice=>choice.code).sort();
+    assert.deepEqual(codes(-1),[10000002,10000046,19999999]);assert.deepEqual(codes(Category.Food),[]);
+    assert.deepEqual(codes(Category.Weapon),[10000046,19999999]);
+    assert.deepEqual(codes(Category.Reliquary),[10000002,10000046]);
+    assert.equal(model.equipment(0).length,0);assert.equal(model.equipment(19999999).length,1);
+    const choose=id=>model.ownerChoices(-1).find(choice=>choice.code===id);
+    model.filter.choices=[choose(10000046),choose(10000002)];model.applyFilter();
+    assert.deepEqual(Array.from(model.items,item=>item.instanceId).sort(),['local:1','local:2','local:3']);
+    model.filter.category=Category.Weapon;model.applyFilter();
+    assert.equal(model.items.length,1);
+    assert.deepEqual(Array.from(model.equipment(10000046),item=>item.instanceId),['local:1','local:2']);
+    localizedNames.set('avatar_meta.json',new Map([[10000046,'Hu Tao']]));displayLocale='en-US';
+    assert.equal(await model.refreshDisplay(),true);
+    assert.deepEqual(Array.from(model.filter.choices,c=>c.label),['Hu Tao']);
+    for(const term of ['hu tao','胡桃']){
+      model.filter.keyword=term;model.applyFilter();
+      assert.deepEqual(Array.from(model.items,item=>item.instanceId),['local:1']);
+    }
+    assert.equal(await Service.exportArchive(archive),exportBefore);
+    model.filter.keyword='';model.applyFilter();
+    await model.removeItem(model.items[0]);
+    assert.equal(model.filter.choices.length,0);
+    assert.deepEqual(codes(Category.Weapon),[19999999]);
+    assert.equal(model.equipment(10000046).length,1);
+    await model.removeItem(model.equipment(10000046)[0]);
+    assert.equal(model.equipment(10000046).length,0);assert.deepEqual(codes(-1),[10000002,19999999]);
+    model.invalidate();assert.equal(model.equipment(19999999).length,0);
+  }finally{displayLocale='zh-Hans';localizedNames.clear();await Repo.deleteArchive(archive);}
+});
+
+test('opening an equipment group leaves the main selection filters intact and ignores stale item callbacks',()=>{
+  const source=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const start=source.indexOf('  private onSelectionChanged('),end=source.indexOf('  private refreshList()',start);
+  assert.ok(start>=0&&end>start);
+  const output=ts.transpileModule('export class Page {\n'+source.slice(start,end)+'\n}',{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(output.diagnostics.length,0);
+  const exports={};vm.runInNewContext(output.outputText,{exports});
+  const row=n=>({equippedAvatarId:10000046,archiveId:1,instanceId:'local:'+n,count:1});
+  const items=[row(1),row(2)],filtered=[items[0]],inspections=[];
+  const page=Object.assign(new exports.Page(),{loadoutOwner:0,selected:items[0],available:()=>true,
+    vm:{currentId:1,items:filtered,equipment:owner=>owner===10000046?items:[],inspect:item=>inspections.push(item)},
+    loadoutSource:{notifyDataReload(rows){this.rows=rows;}}});
+  page.toggleLoadout();assert.equal(page.loadoutSource.rows.length,2);
+  page.inspectEquipment(items[1]);page.onSelectionChanged();assert.equal(inspections[0],items[1]);
+  assert.deepEqual(filtered,[items[0]]);
+  const stale=items[0];items[0]=row(1);page.inspectEquipment(stale);assert.equal(page.selected,items[1]);
+  page.vm.currentId=2;page.inspectEquipment(items[0]);page.onSelectionChanged();assert.equal(page.loadoutOwner,0);
+  assert.equal(page.loadoutSource.rows.length,0);
+  assert.match(source,/LazyForEach\(this\.loadoutSource/);
+  assert.match(source,/this\.filterControl\(BackpackFilterKind\.Owner/);
 });
 
 test('equipment details display actual FightProperty names, avatar portraits and unknown IDs without changing UIIF',async()=>{

@@ -23,6 +23,34 @@
     {
       "name": "bag_stat_resistance_bonus",
       "value": "Bono de RES"
+    },
+    {
+      "name": "bag_owner_filter",
+      "value": "Equipped by"
+    },
+    {
+      "name": "bag_equipment_search",
+      "value": "Name, character or ID"
+    },
+    {
+      "name": "bag_owner_loadout",
+      "value": "View this character’s equipment"
+    },
+    {
+      "name": "bag_identity_label",
+      "value": "Item ID"
+    },
+    {
+      "name": "bag_identity_local",
+      "value": "Local instance"
+    },
+    {
+      "name": "bag_identity_guid",
+      "value": "Game GUID"
+    },
+    {
+      "name": "bag_identity_unknown",
+      "value": "Not in file"
     }
   ]
 }

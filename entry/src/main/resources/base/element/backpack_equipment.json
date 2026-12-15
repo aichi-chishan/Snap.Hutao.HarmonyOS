@@ -23,6 +23,34 @@
     {
       "name": "bag_stat_resistance_bonus",
       "value": "抗性提升"
+    },
+    {
+      "name": "bag_owner_filter",
+      "value": "穿戴角色"
+    },
+    {
+      "name": "bag_equipment_search",
+      "value": "名称、穿戴角色或编号"
+    },
+    {
+      "name": "bag_owner_loadout",
+      "value": "查看该角色的装备"
+    },
+    {
+      "name": "bag_identity_label",
+      "value": "物品 ID"
+    },
+    {
+      "name": "bag_identity_local",
+      "value": "本地实例"
+    },
+    {
+      "name": "bag_identity_guid",
+      "value": "游戏 GUID"
+    },
+    {
+      "name": "bag_identity_unknown",
+      "value": "文件未提供"
     }
   ]
 }

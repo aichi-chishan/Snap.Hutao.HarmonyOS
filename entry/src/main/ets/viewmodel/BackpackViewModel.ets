@@ -1,4 +1,4 @@
-import { BackpackArchive, BackpackChange, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
+import { BackpackArchive, BackpackCategory, BackpackChange, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackImport,
   BackpackItem, BackpackItemDetails, BackpackManualInput, UiifReview } from '../model/BackpackData';
 import { BackpackCatalog, BackpackOrderIndex } from '../model/BackpackCatalog';
 import { InventoryReview } from '../service/InventoryService';
@@ -20,6 +20,10 @@ export class BackpackViewModel {
   private readonly orderIndex: BackpackOrderIndex = new BackpackOrderIndex();
   items: BackpackItem[] = [];
   setChoices: BackpackFilterChoice[] = [];
+  private owners: BackpackFilterChoice[] = [];
+  private loadouts: Map<number, BackpackItem[]> = new Map<number, BackpackItem[]>();
+  private weaponOwners: BackpackFilterChoice[] = [];
+  private relicOwners: BackpackFilterChoice[] = [];
   details: BackpackItemDetails = new BackpackItemDetails();
   private detailRequest: number = 0;
   loading: boolean = false;
@@ -137,7 +141,7 @@ export class BackpackViewModel {
         item.score = BackpackScoring.calculate(item.appendPropIds, profile, item.definiteAppendPropIds);
       }
     }
-    this.refreshSetChoices(items);
+    this.refreshEquipmentChoices(items);
     this.displayRevision++;
     this.searchIndex.clear();
     this.allItems = items;
@@ -145,11 +149,35 @@ export class BackpackViewModel {
     this.applyFilter();
   }
 
-  private refreshSetChoices(items: BackpackItem[]): void {
+  /** All equipment for this owner, independent of the current category and visible filters. */
+  equipment(owner: number): BackpackItem[] {
+    if (!this.active || owner <= 0) { return []; }
+    return this.loadouts.get(owner) ?? [];
+  }
+
+  ownerChoices(category: number): BackpackFilterChoice[] {
+    if (category === BackpackCategory.Weapon) { return this.weaponOwners; }
+    if (category === BackpackCategory.Reliquary) { return this.relicOwners; }
+    return category < 0 ? this.owners : [];
+  }
+
+  private refreshEquipmentChoices(items: BackpackItem[]): void {
     // Windows BackpackFilterTokenBuilder visits the lowest SortOrder first. The same set can
     // have several orders by rarity, including zero. Keep equal orders in source order.
     const sets: Map<number, BackpackItem> = new Map<number, BackpackItem>();
+    const owners: Map<number, string> = new Map<number, string>();
+    const loadouts: Map<number, BackpackItem[]> = new Map<number, BackpackItem[]>();
+    const weapons: Set<number> = new Set<number>();
+    const relics: Set<number> = new Set<number>();
     for (const item of items) {
+      const owner: number = item.equippedAvatarId ?? 0;
+      if (owner > 0 && (item.kind === 'weapon' || item.kind === 'reliquary')) {
+        if (!owners.has(owner)) { owners.set(owner, item.equippedName || `#${owner}`); }
+        const equipment: BackpackItem[] = loadouts.get(owner) ?? [];
+        equipment.push(item);
+        loadouts.set(owner, equipment);
+        if (item.kind === 'weapon') { weapons.add(owner); } else { relics.add(owner); }
+      }
       if (item.kind !== 'reliquary' || item.setId <= 0 || !item.setName) { continue; }
       const picked: BackpackItem | undefined = sets.get(item.setId);
       if (picked !== undefined) {
@@ -165,17 +193,34 @@ export class BackpackViewModel {
       .map((item: BackpackItem): BackpackFilterChoice => new BackpackFilterChoice(BackpackFilterKind.Set, item.setId,
         (names.get(item.setName) ?? 0) > 1 ? `${item.setName} · #${item.setId}` : item.setName));
 
-    // Keep other filters when changing archives. A set no longer present cannot be selected here.
-    if (this.filter.choices.some((choice: BackpackFilterChoice): boolean => choice.kind === BackpackFilterKind.Set)) {
-      const selected: BackpackFilterChoice[] = [];
-      for (const choice of this.filter.choices) {
-        if (choice.kind !== BackpackFilterKind.Set) { selected.push(choice); continue; }
-        const current: BackpackFilterChoice | undefined = this.setChoices.find((candidate: BackpackFilterChoice): boolean =>
-          candidate.code === choice.code);
-        if (current !== undefined) { selected.push(current); }
-      }
-      this.filter.choices = selected;
+    const ownerNames: Map<string, number> = new Map<string, number>();
+    for (const name of owners.values()) { ownerNames.set(name, (ownerNames.get(name) ?? 0) + 1); }
+    const choices: BackpackFilterChoice[] = [];
+    for (const pair of owners) {
+      const label: string = (ownerNames.get(pair[1]) ?? 0) > 1 ? `${pair[1]} · #${pair[0]}` : pair[1];
+      choices.push(new BackpackFilterChoice(BackpackFilterKind.Owner, pair[0], label));
     }
+    choices.sort((left: BackpackFilterChoice, right: BackpackFilterChoice): number =>
+      left.label === right.label ? left.code - right.code : left.label < right.label ? -1 : 1);
+    this.loadouts = loadouts;
+    this.owners = choices;
+    this.weaponOwners = choices.filter((choice: BackpackFilterChoice): boolean => weapons.has(choice.code));
+    this.relicOwners = choices.filter((choice: BackpackFilterChoice): boolean => relics.has(choice.code));
+
+    // Preserve unrelated filters. Rebind translated labels by ID and remove choices absent in the new archive.
+    const selected: BackpackFilterChoice[] = [];
+    const availableOwners: BackpackFilterChoice[] = this.ownerChoices(this.filter.category);
+    for (const choice of this.filter.choices) {
+      if (choice.kind !== BackpackFilterKind.Set && choice.kind !== BackpackFilterKind.Owner) {
+        selected.push(choice);
+        continue;
+      }
+      const source: BackpackFilterChoice[] = choice.kind === BackpackFilterKind.Set ? this.setChoices : availableOwners;
+      const current: BackpackFilterChoice | undefined = source.find((candidate: BackpackFilterChoice): boolean =>
+        candidate.code === choice.code);
+      if (current !== undefined) { selected.push(current); }
+    }
+    this.filter.choices = selected;
   }
 
   /** Replacement snapshots can reuse an instance ID while changing lock, affixes or other details. */
@@ -385,7 +430,10 @@ export class BackpackViewModel {
       }
       if (index >= 0) { rows[index] = item; } else { rows.push(item); }
     }
-    if (item?.kind === 'reliquary' || previous?.kind === 'reliquary') { this.refreshSetChoices(rows); }
+    if (item?.kind === 'reliquary' || previous?.kind === 'reliquary' ||
+      (previous?.equippedAvatarId ?? 0) > 0 || (item?.equippedAvatarId ?? 0) > 0) {
+      this.refreshEquipmentChoices(rows);
+    }
     this.archives = this.archives.map((archive: BackpackArchive): BackpackArchive =>
       archive.id === id ? change.archive : archive);
     this.allItems = rows;

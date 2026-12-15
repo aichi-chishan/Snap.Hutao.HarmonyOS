@@ -52,6 +52,8 @@ export class BackpackItem extends BackpackStoredItem {
   name: string = '';
   canonicalName: string = '';
   canonicalSetName: string = '';
+  equippedName: string = '';
+  canonicalEquippedName: string = '';
   icon: string = '';
   iconCategory: string = 'ItemIcon';
   rarity: number = 0;
@@ -151,7 +153,7 @@ export class BackpackFilter {
 }
 
 export enum BackpackFilterKind {
-  Rarity, WeaponType, EquipType, Set, FoodType, FoodQuality, Lock, Mark, Equipped, Purchased,
+  Rarity, WeaponType, EquipType, Set, FoodType, FoodQuality, Lock, Mark, Equipped, Purchased, Owner,
 }
 
 export class BackpackFilterChoice {
