@@ -28,9 +28,11 @@ class OldResourceFile {
 export class OldResourceSummary {
   iconBytes: number = 0;
   stageBytes: number = 0;
+  snapshotBytes: number = 0;
+  versions: string[] = [];
   count: number = 0;
   skipped: number = 0;
-  bytes(): number { return this.iconBytes + this.stageBytes; }
+  bytes(): number { return this.iconBytes + this.stageBytes + this.snapshotBytes; }
 }
 
 /** One review owns a bounded set of file identities. No directory is deleted, including an empty one. */
@@ -142,14 +144,20 @@ export class OldResourceReview {
     return result;
   }
 
-  private async remove(file: OldResourceFile, current: () => boolean): Promise<boolean> {
-    if (!current() || !this.accepts(file.relative, file.staging, false)) { return false; }
-    const slash: number = file.relative.lastIndexOf('/');
+  /** Only files already moved into staging and listed in the confirmed receipt are eligible. */
+  async removeRetired(id: string, relative: string, stamp: string, current: () => boolean): Promise<boolean> {
+    if (!GameDataManifestPolicy.validId(id) || this.data !== AppContextProvider.getFilesDir()) { return false; }
+    return this.removeMatching(id + '/' + relative, stamp, true, current);
+  }
+
+  private async removeMatching(relative: string, stamp: string, stage: boolean, current: () => boolean): Promise<boolean> {
+    if (!current() || !this.accepts(relative, stage, false)) { return false; }
+    const slash: number = relative.lastIndexOf('/');
     if (slash < 1) { return false; }
-    const folder: string = await this.checkedParent(file.staging, file.relative.slice(0, slash));
-    const path: string = folder + file.relative.slice(slash);
+    const folder: string = await this.checkedParent(stage, relative.slice(0, slash));
+    const path: string = folder + relative.slice(slash);
     const info: fileIo.Stat = await fileIo.lstat(path);
-    if (!current() || info.isSymbolicLink() || !info.isFile() || OldResourceFile.identity(info) !== file.stamp) { return false; }
+    if (!current() || info.isSymbolicLink() || !info.isFile() || OldResourceFile.identity(info) !== stamp) { return false; }
     await fileIo.unlink(path);
     return true;
   }
@@ -167,7 +175,7 @@ export class OldResourceReview {
       for (const file of this.files) {
         if (!current()) { break; }
         try {
-          if (!await this.remove(file, current)) { result.skipped++; continue; }
+          if (!await this.removeMatching(file.relative, file.stamp, file.staging, current)) { result.skipped++; continue; }
           result.count++;
           if (file.staging) { result.stageBytes += file.size; } else { result.iconBytes += file.size; }
         } catch (_) { result.skipped++; }

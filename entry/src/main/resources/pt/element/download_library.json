@@ -151,6 +151,30 @@
     {
       "name": "library_blocked_private",
       "value": "Kept %d unverified files in app storage. Refresh when the Downloads folder is available."
+    },
+    {
+      "name": "storage_old_versions",
+      "value": "Older game data versions"
+    },
+    {
+      "name": "storage_old_versions_hint",
+      "value": "Check for unused versions. Versions in use, pending activation or needed for rollback are kept."
+    },
+    {
+      "name": "storage_old_preview",
+      "value": "Remove %d unused versions (%s)?\n%s\nOffline originals, archives and accounts will be kept."
+    },
+    {
+      "name": "storage_old_skipped",
+      "value": "Some older versions could not be fully verified and were kept."
+    },
+    {
+      "name": "storage_old_empty",
+      "value": "No unused versions to remove"
+    },
+    {
+      "name": "storage_old_unavailable",
+      "value": "Could not finish checking older versions. Wait for updates to finish or restart the app."
     }
   ]
 }

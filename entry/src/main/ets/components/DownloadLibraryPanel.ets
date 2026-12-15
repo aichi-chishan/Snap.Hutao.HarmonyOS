@@ -90,6 +90,9 @@ export struct DownloadLibraryPanel {
       this.systemUsage()
       StorageCleanupPanel({ active: this.active, onChanged: (): void => { this.vm.measure(); this.onUsageChanged(); } })
       Divider().color($r('app.color.inset_stroke'))
+      StorageCleanupPanel({ active: this.active, snapshots: true,
+        onChanged: (): void => { this.vm.measure(); this.onUsageChanged(); } })
+      Divider().color($r('app.color.inset_stroke'))
       Row({ space: 12 }) {
         Column({ space: 5 }) {
           Text($r('app.string.library_title')).fontSize(15).fontWeight(FontWeight.Medium)

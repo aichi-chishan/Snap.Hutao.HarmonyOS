@@ -19,7 +19,7 @@ function loader(boundaries = {}) {
     if (modules.has(file)) return modules.get(file).exports;
     const name = path.basename(file, '.ets');
     if (boundaries[name]) return boundaries[name];
-    if (!compiled.has(file)) compiled.set(file, ts.transpileModule(fs.readFileSync(file, 'utf8').replaceAll('@Concurrent\n', ''), {
+    if (!compiled.has(file)) compiled.set(file, ts.transpileModule(fs.readFileSync(file, 'utf8').replaceAll('@Concurrent\n', '').replaceAll('@Observed\n', ''), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
     }).outputText);
     const module = { exports: {} }; modules.set(file, module);
@@ -85,7 +85,7 @@ const isItemUrl = url => url.includes('/metadata/') || url.includes('/icons/');
 const rosterPath = 'metadata/avatar_meta.json';
 const isParallelItem = url => isItemUrl(url) && !url.endsWith('/' + rosterPath);
 const isRosterTask = task => task.args[1] === 'file' && JSON.parse(task.args[3]).path === rosterPath;
-const sandboxes = [];
+const sandboxes = [], readerHandles = new Set();
 // Windows forbids file symlinks without elevation; directory junctions need none and lstat
 // still reports them as symlinks, which is the property these cases must exercise.
 const hasFileSymlinks = (() => {
@@ -120,10 +120,29 @@ function environment() {
     openSync(file, flags) {
       state.ioHook?.('open', file);
       const fd = fs.openSync(file, flags), handle = { fd, file, locked: false,
-        tryLock() { if (locks.has(file)) throw Object.assign(new Error('busy'), { code: 13900034 }); locks.set(file, this); this.locked = true; } };
+        tryLock(exclusive = false) {
+          const owners = locks.get(file) ?? new Set();
+          if (owners.size && (exclusive || Array.from(owners).some(item => item.exclusive))) {
+            throw Object.assign(new Error('busy'), { code: 13900034 });
+          }
+          this.exclusive = exclusive; this.locked = true;
+          owners.add(this); locks.set(file, owners);
+          if (!exclusive) readerHandles.add(this);
+        } };
       handles.set(fd, handle); return handle;
     },
-    closeSync(handle) { if (handle.locked && locks.get(handle.file) === handle) locks.delete(handle.file); handles.delete(handle.fd); fs.closeSync(handle.fd); if(handle.locked&&state.closeWriterError)throw Error('writer close fault'); },
+    closeSync(handle) {
+      const owners = locks.get(handle.file);
+      if (owners && handle.locked) {
+        owners.delete(handle); if (!owners.size) locks.delete(handle.file);
+      }
+      readerHandles.delete(handle);
+      handles.delete(handle.fd); fs.closeSync(handle.fd);
+      if (handle.locked && handle.exclusive && state.closeWriterError) throw Error('writer close fault');
+    },
+    async lstat(file) { return fs.promises.lstat(file); },
+    async unlink(file) { await state.beforeUnlink?.(file); await fs.promises.unlink(file); },
+    async listFile(file, options) { return (await fs.promises.readdir(file)).slice(0, options.listNum); },
     lstatSync(file) { return fs.lstatSync(file); }, statSync(file) { return typeof file === 'number' ? fs.fstatSync(file) : fs.statSync(file); },
     readSync(fd, bytes) { state.ioHook?.('read', handles.get(fd).file); return fs.readSync(fd, Buffer.from(bytes), 0, bytes.byteLength, null); },
     writeSync(fd, bytes) { state.writeCalls.push(handles.get(fd).file); const result = state.ioHook?.('write', handles.get(fd).file); if (typeof result === 'number') return result; return fs.writeSync(fd, Buffer.from(bytes)); },
@@ -205,12 +224,15 @@ function environment() {
     '@kit.BasicServicesKit': {},
     '@kit.NetworkKit': { http },
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() { const hash = crypto.createHash('sha256'); return { updateSync(blob) { hash.update(blob.data); }, digestSync() { return { data: hash.digest() }; }, async update(blob) { if (state.hashGate) await state.hashGate; hash.update(blob.data); }, async digest() { return { data: hash.digest() }; } }; } } },
-    AppContext: { AppContextProvider: { getFilesDir: () => directory, getResourceManager: () => ({ async getRawFileContent(name) { return Uint8Array.from(state.bundledMetadata.get(name) ?? fs.readFileSync(path.join(root, 'entry/src/main/resources/rawfile', name))); } }) } },
+    AppContext: { AppContextProvider: { getFilesDir: () => directory, getCacheDir: () => directory + '/cache', getResourceManager: () => ({ async getRawFileContent(name) { return Uint8Array.from(state.bundledMetadata.get(name) ?? fs.readFileSync(path.join(root, 'entry/src/main/resources/rawfile', name))); } }) } },
     PreferencesStore: { PreferencesStore: { getString: (key, fallback) => state.prefs.get(key) ?? fallback,
       setString: (key, value) => state.prefs.set(key, value), getGameDataLastCheckTime: () => state.lastCheck ?? 0,
       setGameDataLastCheckTime: time => { state.lastCheck = time; } } },
+    BundledIconCache: { BundledIconCache: { installedBundle: async () => 'assets-' + 'd'.repeat(64) } },
+    MediaCacheService: { MediaCacheService: { generation: () => 1, isCurrent: value => value === 1 } },
     Logger: { Logger: { info() {}, warn() {} } },
   };
+  state.endProcess = U => { if (U.sessionPin) { fileIo.closeSync(U.sessionPin); U.sessionPin = undefined; } };
   state.runtime = () => loader(boundaries);
   state.updater = async () => { const U = state.runtime()('GameDataUpdater').GameDataUpdater; await U.initializeSnapshot(); return U; };
   return state;
@@ -597,6 +619,164 @@ function environment() {
       await assert.rejects(U.update()); env.ioHook = null; assert.equal((await env.updater()).localVersion(), 'one');
     }
   });
+  await test('unused version cleanup requires confirmation, preserves process pins and keeps the rollback pair readable', async () => {
+    const env = environment(), load = env.runtime(), U = load('GameDataUpdater').GameDataUpdater;
+    const { StorageCleanupViewModel: Model } = load('../../viewmodel/StorageCleanupViewModel');
+    const model = new Model();
+    await U.initializeSnapshot(); await U.update();
+    const first = JSON.parse(pointerBytes(env)).current;
+    const readers = [await env.updater(), await env.updater()];
+    for (const reader of readers) assert.equal(reader.localVersion(), 'one');
+    env.revision = B; env.version = 'two'; await U.update();
+    env.revision = C; env.version = 'three'; await U.update();
+    const base = path.join(env.directory, 'gamedata/cohort-v1');
+    const inactive = path.join(base, 'snapshots', first);
+    const pointers = pointerBytes(env), pair = JSON.parse(pointers);
+    const liveImage = path.join(inactive, 'icons/Test/sample.png');
+    assert.equal(await model.inspect(true), 0); assert.equal(model.status, 'empty');
+    env.endProcess(readers[0]);
+    assert.equal(await model.inspect(true), 0);
+    assert.ok(fs.existsSync(liveImage));
+    env.endProcess(readers[1]);
+    const token = await model.inspect(true);
+    assert.ok(token > 0); assert.deepEqual(model.result.versions, ['one']);
+    assert.equal(model.result.count, raw.size + 1);
+    const bytes = [...raw.values()].reduce((n, value) => n + value.length, 0) +
+      fs.statSync(path.join(inactive, 'complete.json')).size;
+    assert.equal(model.result.bytes(), bytes);
+    assert.equal(await model.decide(token, false), false); assert.ok(fs.existsSync(liveImage));
+    const fresh = await model.inspect(true); assert.ok(fresh > token);
+    assert.equal(await model.decide(token, true), false);
+    assert.equal(await model.decide(fresh, true), true);
+    assert.equal(await model.decide(fresh, true), false); assert.equal(model.result.bytes(), bytes);
+    assert.equal(model.result.skipped, 0); assert.equal(model.result.count, raw.size + 1);
+    assert.equal(fs.existsSync(inactive), false);
+    assert.equal(fs.existsSync(path.join(base, 'staging', first, 'complete.json')), false);
+    assert.deepEqual(pointerBytes(env), pointers);
+    for (const id of [pair.current, pair.previous]) assert.ok(fs.existsSync(path.join(base, 'snapshots', id, 'complete.json')));
+    const restarted = await env.updater(); assert.equal(restarted.localVersion(), 'three');
+    assert.equal(await restarted.rollback(), true);
+    assert.equal((await env.updater()).localVersion(), 'two');
+    console.log('HOST_VERSION_CLEANUP', JSON.stringify({ files: model.result.count, bytes, readers: 2, retained: 2 }));
+  });
+
+  await test('a process keeps its initial version even after two publishes and a reset, including freshly acquired shared pins', async () => {
+    const env = environment(), writer = await env.updater(); await writer.update();
+    const load = env.runtime(), U = load('GameDataUpdater').GameDataUpdater;
+    const { StorageCleanupService: Service } = load('../../service/StorageCleanupService');
+    const service = new Service();
+    await U.initializeSnapshot(); assert.equal(U.localVersion(), 'one');
+    env.revision = B; env.version = 'two'; await U.update();
+    env.revision = C; env.version = 'three'; await U.update();
+    assert.equal((await service.inspect(true)).count, 0);
+    U.clearAll();
+    const plan = await service.inspect(true); assert.deepEqual(plan.versions.sort(), ['three', 'two']);
+    const protect = new (load('HarmonySnapshotIo').HarmonySnapshotIo)(env.directory);
+    const base = path.join(env.directory, 'gamedata/cohort-v1/snapshots');
+    const newPin = fs.readdirSync(base).find(name => name.startsWith(B));
+    const pin = protect.pin(newPin, false);
+    const result = await service.confirm();
+    assert.equal(result.count, raw.size + 1); assert.equal(result.skipped, raw.size + 1);
+    assert.equal(fs.readdirSync(base).length, 2); assert.equal(U.localVersion(), 'one');
+    assert.ok(fs.existsSync(path.join(base, newPin, 'complete.json')));
+    protect.release(pin);
+    assert.deepEqual((await service.inspect(true)).versions, ['two']);
+    service.discard();
+  });
+
+  await test('unknown, altered, linked, or already staged versions stay outside the confirmed cleanup', async () => {
+    const env = environment(), load = env.runtime(), U = load('GameDataUpdater').GameDataUpdater;
+    const { StorageCleanupService: Service } = load('../../service/StorageCleanupService');
+    await U.initializeSnapshot(); await U.update(); const id = JSON.parse(pointerBytes(env)).current;
+    const base = path.join(env.directory, 'gamedata/cohort-v1');
+    const folder = path.join(base, 'snapshots', id), icon = path.join(folder, 'icons/Test/sample.png');
+    const service = new Service();
+    U.clearAll();
+    const extra = path.join(folder, 'keep.txt');
+    fs.writeFileSync(extra, 'unrecognized');
+    assert.equal((await service.inspect(true)).count, 0);
+    assert.equal(fs.readFileSync(extra, 'utf8'), 'unrecognized');
+    fs.renameSync(extra, path.join(env.directory, 'keep.txt'));
+    const link = path.join(folder, 'unexpected');
+    if (linkDirectory(env.directory, link)) {
+      assert.equal((await service.inspect(true)).count, 0);
+      fs.renameSync(link, path.join(env.directory, 'unrelated-link'));
+    }
+    assert.ok((await service.inspect(true)).count > 0);
+    const original = fs.readFileSync(icon);
+    fs.renameSync(icon, path.join(env.directory, 'original.png')); fs.writeFileSync(icon, original);
+    const changed = await service.confirm();
+    assert.equal(changed.count, 0, 'same bytes with a new file identity are not the reviewed object');
+    assert.ok(fs.existsSync(icon)); assert.ok(changed.skipped > 0);
+    fs.writeFileSync(icon, Buffer.alloc(original.length, 2));
+    assert.equal((await service.inspect(true)).count, 0);
+    fs.writeFileSync(icon, original);
+    assert.ok((await service.inspect(true)).count > 0);
+    const collision = path.join(base, 'staging', id);
+    fs.mkdirSync(collision, { recursive: true }); fs.writeFileSync(path.join(collision, 'mine.txt'), 'retain');
+    assert.equal((await service.confirm()).count, 0);
+    assert.equal((await service.inspect(true)).count, 0);
+    assert.ok(fs.existsSync(icon));
+    assert.equal(fs.readFileSync(path.join(collision, 'mine.txt'), 'utf8'), 'retain');
+  });
+
+  await test('stale selections, uncommitted pointers and stale worker results cannot retire a snapshot', async () => {
+    const env = environment(), load = env.runtime(), U = load('GameDataUpdater').GameDataUpdater;
+    const { StorageCleanupService: Service } = load('../../service/StorageCleanupService');
+    const service = new Service(); await U.initializeSnapshot(); await U.update();
+    const id = JSON.parse(pointerBytes(env)).current, base = path.join(env.directory, 'gamedata/cohort-v1');
+    const keep = path.join(base, 'snapshots', id, 'complete.json');
+    U.clearAll(); assert.ok((await service.inspect(true)).count > 0);
+    const next = path.join(base, 'active.json.next');
+    fs.writeFileSync(next, '{}');
+    assert.equal((await service.confirm()).count, 0); assert.ok(fs.existsSync(keep));
+    await assert.rejects(service.inspect(true)); fs.renameSync(next, path.join(env.directory, 'old-next'));
+    assert.ok((await service.inspect(true)).count > 0);
+    env.workerResultHook = (records, task) => {
+      if (task.args[1] === 'retiredFiles') records[8] = 'metadata/other.json';
+      return records;
+    };
+    assert.equal((await service.confirm()).count, 0); assert.ok(fs.existsSync(keep));
+    env.workerResultHook = null;
+    const gate = deferred(); let waiting = false;
+    env.workerBarrier = task => {
+      if (task.args[1] === 'retired') { waiting = true; return gate.promise; }
+    };
+    const scan = outcome(service.inspect(true)); await until(() => waiting);
+    service.discard(); gate.resolve(); assert.ok((await scan).error);
+    assert.equal(env.cancelCalls, 1); await assert.rejects(service.confirm()); assert.ok(fs.existsSync(keep));
+    env.workerBarrier = null; assert.ok((await service.inspect(true)).count > 0);
+    const other = await env.updater(); env.revision = B; env.version = 'two'; await other.update();
+    await assert.rejects(service.confirm()); assert.ok(fs.existsSync(keep)); assert.equal(other.pendingVersion(), 'two');
+    await assert.rejects(service.inspect(true));
+  });
+
+  await test('interrupted cleanup stays in staging for a new review, and only the reviewed files can be removed', async () => {
+    const env = environment(), load = env.runtime(), U = load('GameDataUpdater').GameDataUpdater;
+    const { StorageCleanupService: Service } = load('../../service/StorageCleanupService');
+    const service = new Service(); await U.initializeSnapshot(); await U.update();
+    const id = JSON.parse(pointerBytes(env)).current; U.clearAll();
+    const base = path.join(env.directory, 'gamedata/cohort-v1');
+    const stage = path.join(base, 'staging', id);
+    const approved = await service.inspect(true);
+    let removed = 0;
+    env.beforeUnlink = file => {
+      assert.ok(file.startsWith(stage.replaceAll('\\', '/') + '/'));
+      if (++removed === 2) service.discard();
+    };
+    const done = await service.confirm();
+    assert.equal(done.count, 2); assert.equal(removed, 2);
+    assert.equal(fs.existsSync(path.join(base, 'snapshots', id)), false);
+    assert.ok(fs.existsSync(path.join(stage, 'complete.json')));
+    env.beforeUnlink = null;
+    const unlisted = path.join(stage, 'keep.txt'); fs.writeFileSync(unlisted, 'keep');
+    const next = await service.inspect();
+    assert.equal(next.count, approved.count - 2);
+    assert.equal((await service.confirm()).count, next.count);
+    assert.equal(fs.readFileSync(unlisted, 'utf8'), 'keep');
+    assert.equal(fs.existsSync(path.join(stage, 'complete.json')), false);
+  });
+
   await test('workspace usage is read-only in the verification worker and is not scanned for unchanged revisions', async () => {
     const env = environment(), U = await env.updater(), modes = [];
     const folder = path.join(env.directory, 'gamedata/cohort-v1/staging/kept');
@@ -1439,5 +1619,6 @@ function environment() {
   });
   console.log(`game-data-cohort: PASS ${count} production policy/store/updater tests (host boundaries only)`);
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
+  for (const handle of readerHandles) fs.closeSync(handle.fd);
   for (const directory of sandboxes) fs.rmSync(directory, { recursive: true, force: true }); // exclusively this test's mkdtemp roots
 });

@@ -151,6 +151,30 @@
     {
       "name": "library_blocked_private",
       "value": "应用内有 %d 个同名文件未通过校验，已保留。下载目录可用时可刷新重试。"
+    },
+    {
+      "name": "storage_old_versions",
+      "value": "旧游戏数据版本"
+    },
+    {
+      "name": "storage_old_versions_hint",
+      "value": "检查不再使用的版本。保留使用中、待生效和可回滚的版本。"
+    },
+    {
+      "name": "storage_old_preview",
+      "value": "将清理 %d 个旧版本，共 %s。\n%s\n不影响离线原图、档案和账号。"
+    },
+    {
+      "name": "storage_old_skipped",
+      "value": "部分旧版本无法完整核验，已保留。"
+    },
+    {
+      "name": "storage_old_empty",
+      "value": "暂无可清理的旧版本"
+    },
+    {
+      "name": "storage_old_unavailable",
+      "value": "旧版本检查未完成。请等待数据更新结束，或重启应用后再试。"
     }
   ]
 }

@@ -93,6 +93,37 @@ export class HarmonySnapshotIo implements GameDataSnapshotIo {
     catch (error) { fileIo.closeSync(file); throw new Error('游戏数据正在由另一任务处理，请稍后重试'); }
   }
   release(file: fileIo.File): void { fileIo.closeSync(file); }
+
+  /** A process holds one shared pin for its live snapshot. Cleanup never creates a pin on inspection. */
+  pin(id: string, exclusive: boolean): fileIo.File | undefined {
+    if (!/^[0-9a-f]{40}-[0-9]{1,16}-[0-9a-f]{8}$/.test(id)) { throw new Error('无效的游戏数据版本'); }
+    const path: string = `${this.root}/reader-${id}.lock`;
+    const exists: boolean = this.exists(path);
+    if (!exists && exclusive) { return undefined; }
+    if (exists) {
+      const stat: fileIo.Stat = fileIo.lstatSync(path);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== 0) { throw new Error('版本占用信息无效'); }
+    }
+    const flags: number = fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.NOFOLLOW;
+    const file: fileIo.File = fileIo.openSync(path, exclusive ? flags : (flags | fileIo.OpenMode.CREATE));
+    try {
+      file.tryLock(exclusive);
+      return file;
+    } catch (_) { fileIo.closeSync(file); throw new Error('游戏数据版本正在使用'); }
+  }
+  /** Direct children only. Never let a recursive listing follow a symlink before its type is checked. */
+  children(directory: string, limit: number): string[] {
+    this.guard(directory);
+    this.directories(directory, false);
+    const names: string[] = fileIo.listFileSync(directory, { recursion: false, listNum: limit + 1 });
+    if (names.length > limit) { throw new Error('游戏数据目录超过清单限制'); }
+    return names.map((name: string): string => {
+      const child: string = name.startsWith('/') ? name.slice(1) : name;
+      if (!child || child.includes('/') || child.includes('\\')) { throw new Error('游戏数据目录无效'); }
+      return child;
+    });
+  }
+
   /** Includes abandoned staging and previous snapshots. No data is deleted to make room. */
   usedBytes(cancelled: () => boolean = (): boolean => false): number {
     // Direct callers can initialize an empty root. The read-only worker rejects a lost writer root.
@@ -145,6 +176,11 @@ export class HarmonySnapshotReadIo extends HarmonySnapshotIo {
     if (previous !== undefined && previous !== before) { throw new Error('快照文件在校验期间变化'); }
     this.identities.set(path, before); return bytes;
   }
+  fileIdentity(path: string): string {
+    const recorded: string | undefined = this.identities.get(path);
+    if (recorded === undefined) { throw new Error('文件未经校验'); }
+    return recorded;
+  }
   verifyUnchanged(): void {
     for (const item of this.identities) { if (this.identity(item[0]) !== item[1]) { throw new Error('快照文件在校验期间变化'); } }
   }
@@ -152,4 +188,5 @@ export class HarmonySnapshotReadIo extends HarmonySnapshotIo {
   mkdir(_path: string): void { throw new Error('快照校验只读'); }
   rename(_from: string, _to: string): void { throw new Error('快照校验只读'); }
   acquire(): fileIo.File { throw new Error('快照校验只读'); }
+  pin(_id: string, _exclusive: boolean): fileIo.File | undefined { throw new Error('快照校验只读'); }
 }

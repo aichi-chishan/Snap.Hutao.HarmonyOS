@@ -72,6 +72,8 @@ class GameDataTransfer {
 export class GameDataUpdater {
   private static readonly MISSING_AVATAR_KEY: string = 'gamedata.missing_avatar_v1';
   private static ioValue: HarmonySnapshotIo | undefined = undefined;
+  // Session metadata and media paths are process-pinned. The descriptor has the same lifetime.
+  private static sessionPin: fileIo.File | undefined = undefined;
   private static storeValue: GameDataSnapshotStore | undefined = undefined;
   private static initializing: Promise<void> | undefined = undefined;
   private static updating: boolean = false;
@@ -123,13 +125,25 @@ export class GameDataUpdater {
     let lock: fileIo.File | undefined = undefined;
     try {
       lock = GameDataUpdater.io().acquire();
-      GameDataUpdater.store().adoptSelection(await GameDataUpdater.verify('selection'), true);
+      const selection: string[] = await GameDataUpdater.verify('selection');
+      const id: string = selection[4] ?? '';
+      if (id.length > 0) {
+        if (!GameDataSnapshotStore.validId(id)) { throw new Error('无效的游戏数据版本'); }
+        GameDataUpdater.sessionPin = GameDataUpdater.io().pin(id, false);
+      }
+      GameDataUpdater.store().adoptSelection(selection, true);
     } catch (_) {
       // A late worker is read-only. Keep this process wholly bundled and do not change disk pointers.
+      if (GameDataUpdater.sessionPin !== undefined) {
+        try { GameDataUpdater.io().release(GameDataUpdater.sessionPin); } catch (_) { Logger.warn(TAG, 'pin close failed'); }
+        GameDataUpdater.sessionPin = undefined;
+      }
       GameDataUpdater.store().failInitialization();
       Logger.warn(TAG, 'snapshot validation unavailable; bundled cohort pinned until restart');
     } finally { if (lock !== undefined) { GameDataUpdater.io().release(lock); } }
   }
+  /** Caller holds the writer lock. Include session, committed, recovery and rollback versions. */
+  static retainedSnapshots(): string[] { return GameDataUpdater.store().retainedIds(); }
   static snapshotState(): string { return GameDataUpdater.store().stateText(); }
   private static async refreshCommitted(operation?: GameDataUpdateOperation): Promise<void> {
     if (operation !== undefined) { GameDataUpdater.checkOperation(operation); }

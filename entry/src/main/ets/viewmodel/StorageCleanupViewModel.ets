@@ -18,17 +18,17 @@ export class StorageCleanupViewModel {
     this.status = '';
   }
 
-  async inspect(): Promise<number> {
+  async inspect(snapshots: boolean = false): Promise<number> {
     if (this.busy || this.reviewing) { return 0; }
     const sequence: number = ++this.sequence;
     this.busy = true;
     this.status = '';
     try {
-      const plan: OldResourceSummary = await this.service.inspect();
+      const plan: OldResourceSummary = await this.service.inspect(snapshots);
       if (sequence !== this.sequence) { return 0; }
       this.result = plan;
       if (plan.count === 0) {
-        this.status = plan.skipped > 0 ? 'failed' : 'empty';
+        this.status = plan.skipped > 0 ? (snapshots ? 'retained' : 'failed') : 'empty';
         this.service.discard();
         return 0;
       }

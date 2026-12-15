@@ -65,6 +65,28 @@ export class GameDataSnapshotStore {
     }
     return values.join(':');
   }
+  /** Only complete, unambiguous disk state may authorize a cleanup review. */
+  retainedIds(): string[] {
+    this.requireReady();
+    if (this.needsRefresh() || this.state === 'corrupt') { throw new Error('游戏数据选择已变化，请重新启动'); }
+    const keep: Set<string> = new Set<string>();
+    if (this.session !== undefined) { keep.add(this.session.id); }
+    if (this.committed !== undefined) { keep.add(this.committed.id); }
+    const names: string[] = ['active.json', 'active.previous.json'];
+    for (const name of names) {
+      if (this.io.exists(`${this.root}/${name}.next`)) { throw new Error('游戏数据选择尚未提交'); }
+      if (!this.io.exists(`${this.root}/${name}`)) {
+        if (this.committedStamp === ':') { continue; }
+        throw new Error('游戏数据选择不完整');
+      }
+      const pointer: SnapshotPointer | undefined = this.pointer(name);
+      if (pointer === undefined) { throw new Error('游戏数据选择不可用'); }
+      if (pointer.current) { keep.add(pointer.current); }
+      if (pointer.previous) { keep.add(pointer.previous); }
+    }
+    return Array.from(keep);
+  }
+
   private load(id: string, directory: string): GameDataSnapshot {
     const source: GameDataSource = new GameDataSource(); source.ref = id.substring(0, 40);
     const text: string = this.io.decode(this.io.read(`${directory}/complete.json`, GameDataManifestPolicy.MAX_MANIFEST_BYTES));
