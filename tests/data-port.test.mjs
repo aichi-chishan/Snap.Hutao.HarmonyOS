@@ -146,6 +146,15 @@ await test('offline 1 to 90 and three talents 1 to 10 match Windows material tab
   assert.deepEqual([104111,104112,104113,104114].map(id=>value.get(id)),[1,9,9,6]);
   assert.equal(result.hasUserInfo,false);
 });
+await test('offline goals beyond 90 include all experience and ascension costs up to 90',()=>{
+  const lastLevel={...delta(89,95),avatarPromoteLevel:6};
+  // 547,200 XP takes 28 books even when the final target also requires a Stella Fortuna.
+  assert.deepEqual(counts(offline.avatarItems(lastLevel,avatars[0])),new Map([[104003,28],[202,112000],[104300,1]]));
+  const to90=counts(offline.avatarItems(delta(1,90),avatars[0]));
+  assert.equal(to90.get(104003),419);
+  assert.equal(to90.get(202),2096000);
+  assert.deepEqual(counts(offline.avatarItems(delta(1,100),avatars[0])),new Map([...to90,[104300,3]]));
+});
 await test('offline 90 to 95 to 100 consumes 1 then 2 Masterless Stella Fortuna',()=>{
   assert.deepEqual([...counts(offline.avatarItems(delta(90,95),avatars[0]))],[[104300,1]]);
   assert.deepEqual([...counts(offline.avatarItems(delta(95,100),avatars[0]))],[[104300,2]]);

@@ -339,6 +339,28 @@ test('current-progress resync preserves even overtaken targets and rejects missi
   const calculated=await h.service.calculate([merged]);assert.ok(calculated[0].items.every(i=>Number.isFinite(i.num)&&i.num>0));
   current.skills.pop();assert.throws(()=>h.service.mergeCurrent(saved,current));current.skills=h.Draft.copy(saved).skills;current.sourceUid='200000002';assert.throws(()=>h.service.mergeCurrent(saved,current),/UID/);h.close();
 });
+test('level 95 plans keep the last ascension and talent costs independent when progress overtakes the goal', async () => {
+  const h = harness();
+  const role = await h.service.offlineAvatar(10000002);
+  Object.assign(role, { current: 80, promote: 5, target: 95, targetPromote: 6 });
+  for (const skill of role.skills) { skill.target = skill.current; }
+  Object.assign(role.skills[0], { current: 9, target: 10 });
+  const promoted = h.Draft.copy(role);
+  promoted.promote = 6;
+  const surpassed = h.Draft.copy(promoted);
+  surpassed.current = 100;
+  const rows = await h.service.calculate([role, promoted, surpassed]);
+  const summary = row => {
+    const costs = new Map(row.items.map(item => [item.id, item.num]));
+    return [104003, 104300, 104319, 202].map(id => costs.get(id) ?? 0);
+  };
+  // 80 to 90 needs 172 books. The last ascension costs 120,000 and one talent costs 700,000.
+  assert.deepEqual(summary(rows[0]), [172, 1, 1, 1508000]);
+  assert.deepEqual(summary(rows[1]), [172, 1, 1, 1388000]);
+  assert.deepEqual(summary(rows[2]), [0, 0, 1, 700000]);
+  assert.equal(rows[2].draft.target, 95);
+  h.close();
+});
 test('project-wide GameRecord sync matches exact skill IDs, retains targets and skips other UID plans',async()=>{
   const h=harness();
   const active=await h.service.offlineAvatar(10000002), foreign=await h.service.offlineAvatar(10000003);

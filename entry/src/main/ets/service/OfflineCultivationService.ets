@@ -71,12 +71,9 @@ export class OfflineCultivationService {
     if (delta.levelCurrent <= 95 && delta.levelTarget >= 100) {
       OfflineCultivationService.add(counts, 104300, 2);
     }
-    // 对齐上游 AvatarLevelExperience.CalculateTotalExperience：target>90 或 current>=target 时经验 0
-    // （95/100 级只耗命星，不计经验书）；经验表本体到 90 为止。
-    const exp: number = (delta.levelTarget > 90 || delta.levelCurrent >= delta.levelTarget)
-      ? 0
-      : OfflineCultivationService.experience(CultivationTables.AvatarExperience,
-        delta.levelCurrent, delta.levelTarget);
+    // 经验表止于 90 级。跨段计划仍需先升至 90 级，之后的命星按原目标单独计算。
+    const exp: number = OfflineCultivationService.experience(CultivationTables.AvatarExperience,
+      delta.levelCurrent, Math.min(delta.levelTarget, 90));
     const books: number = Math.ceil(exp / 20000);
     OfflineCultivationService.add(counts, 104003, books);
     OfflineCultivationService.add(counts, 202, books * 4000);
