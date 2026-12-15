@@ -116,3 +116,55 @@ test('preview cache identity tracks path and bytes and never depends on a build 
   const check=spawnSync(process.platform==='win32'?'python':'python3',['-B','-c',code],{cwd:path.join(__dirname,'..')});
   assert.equal(check.status,0,check.stderr?.toString());
 });
+
+test('CI table index allows exact whole-document reads and one-table loads without touching other language data',async()=>{
+  const h=harness(), source='metadata/locale_th.json';
+  const original=fs.readFileSync(path.join(root,'resources/rawfile',source));
+  const pack=JSON.parse(original);
+  const tables=Object.keys(pack.files);
+  const frames=require('./helpers/language-frames.cjs').languageFrames('th');
+  for (const [file, data] of frames) h.files.set(file,data);
+  assert.equal(frames.size,tables.length+1);
+  let lazy;
+  const header=await h.reader.read(source,t=>{lazy=t;});
+  assert.deepEqual(JSON.parse(Buffer.from(header)),{...pack,files:{}});
+  assert.equal(h.state.created,0);
+  assert.equal(await lazy.table('../../anything'),undefined);
+  assert.equal(h.reads.length,1);
+  for (const name of tables) {
+    const row=JSON.parse(Buffer.from(await lazy.table(name)));
+    assert.deepEqual(row.files,{[name]:pack.files[name]},name);
+  }
+  assert.equal(h.state.created,tables.length);
+  const all=await h.reader.read(source);
+  assert.ok(Buffer.from(all).equals(original),'full load preserves original UTF-8 including whitespace');
+  assert.equal(h.state.created,tables.length*2);
+
+  const good=frames.get(source+'.z');
+  const view=Buffer.from(good);
+  const first=10+view.readUInt16LE(4)+view.readUInt16LE(6);
+  const padded=new Uint8Array(good.byteLength+17);
+  padded.set(good,11);
+  h.files.set(source+'.z',padded.subarray(11,11+good.length));
+  await h.reader.read(source,t=>{lazy=t;});
+  assert.equal(JSON.parse(Buffer.from(await lazy.table('Chapter.json'))).locale,'th');
+  const corrupt=(offset,value)=>{const bytes=good.slice();bytes[offset]=value;return bytes;};
+  for (const bad of [
+    good.slice(0,8),good.slice(0,-1),Uint8Array.from([...good,42]),corrupt(8,255),corrupt(first+4,0),
+    corrupt(first+5,47), corrupt(first+3,255)
+  ]) {
+    h.files.set(source+'.z',bad);
+    await assert.rejects(h.reader.read(source,()=>{}));
+  }
+  h.files.set('backpack/materials/th.json.z',good);
+  await assert.rejects(h.reader.read('backpack/materials/th.json',()=>{}));
+  h.files.set(source+'.z',good);
+  const key='metadata/locale_th_0.json.z';
+  const shorter=frames.get(key).slice();shorter[0]^=1;
+  h.files.set(key,shorter);
+  const count=h.state.created;
+  await assert.rejects(lazy.table(tables[0]),/size/);
+  assert.equal(h.state.created,count,'bad size fails before allocation and inflation');
+  await assert.rejects(h.reader.read(source),/size/);
+  assert.equal(JSON.parse(Buffer.from(await lazy.table('Chapter.json'))).locale,'th');
+});

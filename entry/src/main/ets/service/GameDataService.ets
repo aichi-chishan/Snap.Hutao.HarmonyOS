@@ -10,11 +10,13 @@ import { GameDataUpdater, UpdateProgress } from '../data/remote/GameDataUpdater'
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { GameDataManifest, GameDataManifestPolicy, GameDataMissingAvatarError, ItemType } from '../data/remote/GameDataManifestPolicy';
 import { Logger } from '../common/Logger';
-import { BundledText } from '../data/local/BundledText';
+import { BundledLanguageTables, BundledText } from '../data/local/BundledText';
 import { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
 export { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
 
 const TAG: string = 'GameDataService';
+
+export type GameLanguageTableReader = (table: string) => Promise<string>;
 
 /** 数据域枚举（新增域在此扩展，路径约定在 pathOf） */
 export enum GameDataDomain {
@@ -167,13 +169,21 @@ export class GameDataService {
   }
 
   /** Display layers: a sparse verified language update keeps the bundled translations it omits. */
-  static async readLanguageFiles(name: string): Promise<string[]> {
+  static async readLanguageFiles(name: string, bindTables?: (read: GameLanguageTableReader) => void): Promise<string[]> {
     await GameDataService.initializeSnapshot();
     const path: string = `metadata/${name}`;
     if (!GameDataManifestPolicy.isLanguagePath(path)) { throw new Error('未知游戏语言文件'); }
     const layers: string[] = [];
     try {
-      const raw: Uint8Array = await GameDataService.bundledMetadata(path);
+      const load: (tables: BundledLanguageTables) => void = (tables: BundledLanguageTables): void => {
+        if (bindTables !== undefined) {
+          bindTables(async (table: string): Promise<string> => {
+            const bytes: Uint8Array | undefined = await tables.table(table);
+            return bytes === undefined ? '' : util.TextDecoder.create('utf-8').decodeToString(bytes);
+          });
+        }
+      };
+      const raw: Uint8Array = await BundledText.read(path, bindTables === undefined ? undefined : load);
       layers.push(GameDataManifestPolicy.stripBom(util.TextDecoder.create('utf-8').decodeToString(raw)));
     } catch (_) { Logger.warn(TAG, `bundled language ${name} unavailable`); }
     const remote: string = await GameDataUpdater.readLanguageMetadata(path);

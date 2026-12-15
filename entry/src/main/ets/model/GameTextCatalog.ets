@@ -110,6 +110,17 @@ export class GameTextCatalog {
     return result;
   }
 
+  /** Only the bundled layer can acquire tables, before the first display projection for that key. */
+  addTable(text: string, locale: string, table: string): void {
+    const part: GameTextCatalog = GameTextCatalog.parse(text, locale);
+    const keys: string[] = Object.keys(part.files);
+    if (keys.length !== 1 || keys[0] !== table || this.fallback !== undefined ||
+      this.files[table] !== undefined || this.nameIndexes.has(table) || this.detailIndexes.has(table)) {
+      throw new Error('游戏语言分表与索引不匹配');
+    }
+    this.files[table] = part.files[table];
+  }
+
   private static token(names: Record<string, Object>, key: string, fallback: string): string {
     const text: Object | undefined = names[key];
     return typeof text === 'string' && text.length > 0 ? text : fallback;

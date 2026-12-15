@@ -13,6 +13,7 @@ const compiled = new Map();
 
 function harness(locale = 'en', packed = false) {
   const state = { locale, remote: new Map(), missing: new Set(), reads: [], beforeRead: null, beforeRemote: null, records: new Map() };
+  state.frames = new Map(); state.inflated = [];
   const modules = new Map();
   const storage = new Map();
   const boundaries = {
@@ -20,6 +21,7 @@ function harness(locale = 'en', packed = false) {
     'common/Logger': { Logger: { info() {}, warn() {} } },
     'common/AppContext': { AppContextProvider: { getResourceManager: () => ({
       async getRawFileList(dir) {
+        if(state.frames.size>0)return [...state.frames.keys()];
         if(!packed)return [];
         const prefix=dir==='metadata'?'locale_':'';
         return locales.map(locale=>prefix+locale+'.json.z');
@@ -28,6 +30,7 @@ function harness(locale = 'en', packed = false) {
       state.reads.push(name);
       if (state.beforeRead) await state.beforeRead(name);
       if (state.missing.has(name)) throw Error('missing fixture');
+      if (state.frames.has(name)) return state.frames.get(name);
       if(packed && (name.startsWith('metadata/locale_') || name.startsWith('backpack/materials/'))){
         if(!name.endsWith('.json.z'))throw Error('plain file absent in CI package');
         const data=fs.readFileSync(path.join(rawfile,name.slice(0,-2)));
@@ -58,6 +61,7 @@ function harness(locale = 'en', packed = false) {
       return {async uncompress2(out,source,length){
         assert.equal(length,source.byteLength);
         const {buffer,engine}=zlib.inflateSync(Buffer.from(source),{info:true,maxOutputLength:out.byteLength});
+        state.inflated.push(out.byteLength);
         new Uint8Array(out).set(buffer);
         return {status:0,sourceLength:engine.bytesWritten,destLength:buffer.length};
       }};
@@ -256,6 +260,78 @@ const specialPlaceholders = {
     assert.match((await detail.describe({kind:'material',itemId:104003},'zh-Hans')).description,/20000/);
     assert.ok(h.state.reads.includes('metadata/locale_zh-Hans.json.z'));assert.ok(h.state.reads.includes('backpack/materials/zh-Hans.json.z'));
   });
+  await test('indexed bundle loads only requested tables, shares them across readers and keeps sparse remote fallback',async()=>{
+    const h=harness('en');
+    const files=require('./helpers/language-frames.cjs').languageFrames('en');
+    h.state.frames=files;
+    const pack=json('locale_en.json'), tables=Object.keys(pack.files);
+    const pathOf=table=>'metadata/locale_en_'+tables.indexOf(table)+'.json.z';
+    const count=table=>h.state.reads.filter(n=>n===pathOf(table)).length;
+    const name=pack.files['Furniture.json'][0];
+    let remoteReads=0;
+    h.state.beforeRemote=async()=>{remoteReads++;};
+    h.state.remote.set('metadata/locale_en.json',JSON.stringify({schema:1,locale:'en',specialNames:{nickname:'Local traveler'},
+      files:{'avatar_meta.json':[{id:baseAvatar.id,name:'Localized override'}],
+        'Furniture.json':[{Id:name.Id,Name:'Edited furniture'}]}}));
+    const [chapter, ...rest]=await Promise.all(Array.from({length:12},()=>h.localized.readJson('Chapter.json')));
+    const expected=pack.files['Chapter.json'][0];
+    assert.equal(chapter.find(x=>x.Id===expected.Id).Title,expected.Title);
+    assert.ok(rest.every(rows=>rows.length===chapter.length));
+    assert.equal(h.wiki.cleanText('{NICKNAME}'),'Local traveler');
+    assert.equal(h.state.inflated.length,1);
+    assert.equal(count('Chapter.json'),1);
+    assert.equal(h.state.reads.filter(x=>x==='metadata/locale_en.json.z').length,1);
+    assert.equal(remoteReads,1);
+    const short=h.state.inflated[0];
+    assert.ok(short<10*1024);
+    const categories=await h.load('service/AchievementService').AchievementService.getCategories();
+    const text=pack.files['Achievement.json'].find(x=>x.Id===80101).Title;
+    assert.equal(categories.flatMap(c=>c.entries).find(x=>x.id===80101).name,text);
+    for(const key of ['Achievement.json','AchievementGoal.json'])assert.equal(count(key),1,key);
+    assert.equal(h.state.inflated.length,3);
+    assert.equal(count('avatar_meta.json'),0);
+    const total=fs.statSync(path.join(rawfile,'metadata/locale_en.json')).size;
+    const achBytes=h.state.inflated.slice(1).reduce((a,b)=>a+b,0);
+    assert.ok(achBytes<total/20);
+    console.log('English locale expanded bytes, chapter='+short+' achievements='+achBytes+' all='+total);
+    const furniture=await h.localized.names('Furniture.json');
+    assert.equal(furniture.get(name.Id),'Edited furniture');
+    const next=pack.files['Furniture.json'][1];
+    assert.equal(furniture.get(next.Id),next.Name);
+    const [avatars,aliases]=await Promise.all([h.wiki.getAvatars(),h.localized.names('avatar_meta.json')]);
+    const actor=avatars.find(x=>x.id===baseAvatar.id);
+    assert.equal(actor.name,'Localized override');
+    assert.equal(aliases.get(baseAvatar.id),actor.name);
+    assert.equal(actor.visionTitle,pack.files['avatar_profile.json'].find(a=>a.id===actor.id).visionTitle);
+    assert.equal(avatars.find(x=>x.id===10000003).name,'Jean');
+    for(const key of ['avatar_meta.json','avatar_profile.json','Furniture.json'])assert.equal(count(key),1,key);
+    assert.equal(count('weapon_meta.json'),0);
+    assert.equal(count('BeyondItem.json'),0);
+    const item=pack.files['ReliquarySet.json'].find(x=>x.Descriptions.some(Boolean));
+    const [effects,sets]=await Promise.all([
+      h.localized.itemDescriptions('ReliquarySet.json',item.SetId,'en'),h.localized.names('ReliquarySet.json')]);
+    assert.deepEqual(effects,item.Descriptions);
+    assert.equal(sets.get(item.SetId),item.Name);
+    assert.equal(count('ReliquarySet.json'),1);
+    assert.equal(remoteReads,1);
+    // Missing reads are retryable. A failed load and a differently keyed table cannot poison an existing index.
+    const key=pathOf('weapon_meta.json');
+    h.state.missing.add(key);
+    await assert.rejects(h.localized.names('weapon_meta.json'),/missing/);
+    h.state.missing.clear();
+    const good=files.get(key);
+    const bytes=Buffer.from(good),size=bytes.readUInt32LE(0);
+    const body=zlib.inflateSync(bytes.subarray(4)).toString().replace('"weapon_meta.json"','"broken_meta.json"');
+    assert.equal(Buffer.byteLength(body),size);
+    files.set(key,Uint8Array.from(Buffer.concat([bytes.subarray(0,4),zlib.deflateSync(body)])));
+    await assert.rejects(h.localized.names('weapon_meta.json'),/索引/);
+    files.set(key,good);
+    assert.equal((await h.localized.names('weapon_meta.json')).get(baseWeapon.id),'Staff of Homa');
+    assert.equal(count('weapon_meta.json'),3);
+    assert.equal(count('Chapter.json'),1);
+    assert.equal((await h.localized.names('Furniture.json')),furniture);
+  });
+
   await test('profile overlays keep canonical fields immutable and skip unknown identities',async()=>{
     const h=harness('en',true);
     h.state.remote.set('metadata/locale_en.json',JSON.stringify({schema:1,locale:'en',files:{

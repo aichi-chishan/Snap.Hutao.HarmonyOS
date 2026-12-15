@@ -1,12 +1,54 @@
-import { GameDataService } from './GameDataService';
+import { GameDataService, GameLanguageTableReader } from './GameDataService';
 import { AppLocaleService } from './AppLocaleService';
 import { GameTextCatalog, GameTextTokens } from '../model/GameTextCatalog';
 import { Logger } from '../common/Logger';
 
+/** One job per requested table, shared by the Wiki, achievement, and inventory projections.
+ * A verified remote overlay remains eager and retains this very same bundled fallback. */
+class LocalizedGameTables {
+  readonly locale: string;
+  readonly base: GameTextCatalog;
+  catalog: GameTextCatalog;
+  reader: GameLanguageTableReader | undefined = undefined;
+  private requests: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+
+  constructor(locale: string, base: GameTextCatalog) {
+    this.locale = locale;
+    this.base = base;
+    this.catalog = base;
+  }
+
+  private ensure(name: string): Promise<void> {
+    const read: GameLanguageTableReader | undefined = this.reader;
+    if (read === undefined) { return Promise.resolve(); }
+    const current: Promise<void> | undefined = this.requests.get(name);
+    if (current !== undefined) { return current; }
+    const job: Promise<void> = read(name).then((text: string): void => {
+      if (text.length > 0) { this.base.addTable(text, this.locale, name); }
+    }).catch((error: Error): void => {
+      this.requests.delete(name);
+      throw error;
+    });
+    this.requests.set(name, job);
+    return job;
+  }
+
+  async forTable(name: string): Promise<GameTextCatalog> {
+    if (this.reader !== undefined) {
+      if (name === 'avatar_meta.json') {
+        await Promise.all([this.ensure(name), this.ensure('avatar_profile.json')]);
+      } else {
+        await this.ensure(name);
+      }
+    }
+    return this.catalog;
+  }
+}
+
 /** One language in memory; base game data remains pinned by GameDataService for this process. */
 export class LocalizedGameDataService {
   private static locale: string = '';
-  private static catalog: Promise<GameTextCatalog> | undefined = undefined;
+  private static catalog: Promise<LocalizedGameTables> | undefined = undefined;
   private static resolved: GameTextCatalog | undefined = undefined;
   private static readonly fallbackTokens: GameTextTokens = new GameTextTokens();
 
@@ -19,22 +61,22 @@ export class LocalizedGameDataService {
   }
 
   static async names(table: string, locale: string = LocalizedGameDataService.current()): Promise<Map<number, string>> {
-    return (await LocalizedGameDataService.load(locale)).names(table);
+    return (await LocalizedGameDataService.display(table, locale)).names(table);
   }
 
   static async itemDescriptions(table: string, id: number, locale: string): Promise<string[]> {
-    return (await LocalizedGameDataService.load(locale)).itemDescriptions(table, id);
+    return (await LocalizedGameDataService.display(table, locale)).itemDescriptions(table, id);
   }
 
-  private static load(locale: string): Promise<GameTextCatalog> {
+  private static load(locale: string): Promise<LocalizedGameTables> {
     // A superseded page may finish a captured-locale batch; it must not evict the active display catalog.
     if (locale !== LocalizedGameDataService.current()) { return LocalizedGameDataService.readCatalog(locale); }
     if (LocalizedGameDataService.locale !== locale || LocalizedGameDataService.catalog === undefined) {
       LocalizedGameDataService.locale = locale;
       LocalizedGameDataService.resolved = undefined;
-      const loading: Promise<GameTextCatalog> = LocalizedGameDataService.readCatalog(locale).then(
-        (catalog: GameTextCatalog): GameTextCatalog => {
-          if (LocalizedGameDataService.catalog === loading) { LocalizedGameDataService.resolved = catalog; }
+      const loading: Promise<LocalizedGameTables> = LocalizedGameDataService.readCatalog(locale).then(
+        (catalog: LocalizedGameTables): LocalizedGameTables => {
+          if (LocalizedGameDataService.catalog === loading) { LocalizedGameDataService.resolved = catalog.catalog; }
           return catalog;
         });
       LocalizedGameDataService.catalog = loading;
@@ -42,26 +84,42 @@ export class LocalizedGameDataService {
     return LocalizedGameDataService.catalog;
   }
 
-  private static async readCatalog(locale: string): Promise<GameTextCatalog> {
-    let catalog: GameTextCatalog | undefined = undefined;
+  private static async readCatalog(locale: string): Promise<LocalizedGameTables> {
+    let reader: GameLanguageTableReader | undefined = undefined;
+    let tables: LocalizedGameTables | undefined = undefined;
     try {
-      const layers: string[] = await GameDataService.readLanguageFiles(GameTextCatalog.fileName(locale));
-      for (const text of layers) {
-        try { catalog = GameTextCatalog.parse(text, locale, catalog); }
-        catch (error) { Logger.warn('LocalizedGameData', `language ${locale} invalid: ${(error as Error).message}`); }
+      const layers: string[] = await GameDataService.readLanguageFiles(GameTextCatalog.fileName(locale),
+        (read: GameLanguageTableReader): void => { reader = read; });
+      for (let i: number = 0; i < layers.length; i++) {
+        try {
+          const layer: GameTextCatalog = GameTextCatalog.parse(layers[i], locale, tables?.catalog);
+          if (tables === undefined) {
+            tables = new LocalizedGameTables(locale, layer);
+            if (i === 0) { tables.reader = reader; }
+          } else {
+            tables.catalog = layer;
+          }
+        } catch (error) {
+          Logger.warn('LocalizedGameData', `language ${locale} invalid: ${(error as Error).message}`);
+        }
       }
     } catch (error) {
       Logger.warn('LocalizedGameData', `language ${locale} unavailable: ${(error as Error).message}`);
     }
-    const loaded: GameTextCatalog = catalog ?? new GameTextCatalog();
-    return loaded;
+    return tables ?? new LocalizedGameTables(locale, new GameTextCatalog());
+  }
+
+  private static async display(table: string, locale: string): Promise<GameTextCatalog> {
+    return (await LocalizedGameDataService.load(locale)).forTable(table);
   }
 
   static async readJson(name: string, locale: string = LocalizedGameDataService.current()): Promise<Object> {
-    const catalog: Promise<GameTextCatalog> = LocalizedGameDataService.load(locale);
-    const text: string = await GameDataService.readMetadataFile(name);
-    const document: Object = JSON.parse(text) as Object;
-    return (await catalog).apply(name, document);
+    // Await both branches together so either failure is observed, regardless of completion order.
+    const results: Object[] = await Promise.all<Object>([
+      LocalizedGameDataService.display(name, locale), GameDataService.readMetadataFile(name)
+    ]);
+    const document: Object = JSON.parse(results[1] as string) as Object;
+    return (results[0] as GameTextCatalog).apply(name, document);
   }
 
   /** Use for display parsers; calculations/imports keep GameDataService.readMetadataFile. */
