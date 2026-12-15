@@ -41,6 +41,10 @@
       "value": "Chaos-Eruptionsphase · %d Sek."
     },
     {
+      "name": "event_rewards",
+      "value": "Eventbelohnungen"
+    },
+    {
       "name": "event_start_days",
       "value": "Start in %1$d T. %2$d Std."
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Start in %d Sek."
+    },
+    {
+      "name": "event_theater_act",
+      "value": "Akt %d"
     },
     {
       "name": "event_today",

@@ -1,16 +1,19 @@
 /**
  * HomeActBannerCard.ets
  * 主页活动横幅卡（对齐 Windows 主页活动卡：渊月螺旋/幽境危战·星芒之役 等）：
- * 顶部类型图标 + 名称、剩余时间、日期区间、进度徽标。整卡可点击 → 活动日历。
+ * 名称与倒计时打开日历，首奖励按钮在原位展开四列奖励。
  */
+import { CardSurfaceModifier } from '../common/UiSurface';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActivityLabels } from './ActivityLabels';
-import { ActCalendarEntry, ActCalendarType } from '../model/ActCalendarEntry';
-import { PressCard } from './PressCard';
+import { HomeActRewardButton } from './HomeActRewardButton';
+import { ActCalendarEntry } from '../model/ActCalendarEntry';
 import { NavIcon } from './NavIcon';
 
 @Component
 export struct HomeActBannerCard {
+  @StorageProp('materialMode') surfaceMode: number = 0;
+  @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop entry: ActCalendarEntry = new ActCalendarEntry();
   @Prop nowMs: number = Date.now();
   @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
@@ -26,7 +29,7 @@ export struct HomeActBannerCard {
   }
 
   private hasDates(): boolean {
-    return this.entry.startTime > 0 && this.entry.endTime > 0;
+    return this.entry.hasDates();
   }
 
   remainText(): Resource {
@@ -43,32 +46,26 @@ export struct HomeActBannerCard {
       .justifyContent(FlexAlign.Center)
       .padding({ top: 8, bottom: 8 })
     } else {
-      PressCard({
-        onTap: () => {
-          this.onTap()
-        },
-        radius: 12,
-      }) {
-        Column() {
-          this.bannerBody()
-        }
-        .width('100%')
-        .padding(12)
-      }
+      Column() {
+        this.bannerBody()
+      }.width('100%').padding(12).borderRadius(12)
+        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     }
   }
 
   @Builder
   bannerBody() {
+    Row({ space: 8 }) {
       Row({ space: 10 }) {
-        // 左侧类型图标块（官方素材；活动→Database，卡池→GachaLog）
-        Stack({ alignContent: Alignment.Center }) {
-          NavIcon({ name: this.entry.type === ActCalendarType.CARD_POOL ? 'GachaLog' : 'Database', iconSize: 24 })
+        if (this.entry.rewards.length === 0) {
+          Stack({ alignContent: Alignment.Center }) {
+            NavIcon({ name: 'Database', iconSize: 24 })
+          }
+          .width(40)
+          .height(40)
+          .borderRadius(8)
+          .backgroundColor(this.isOngoing() ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
         }
-        .width(40)
-        .height(40)
-        .borderRadius(8)
-        .backgroundColor(this.isOngoing() ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
 
         Column({ space: 5 }) {
           Row({ space: 6 }) {
@@ -76,31 +73,31 @@ export struct HomeActBannerCard {
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
-              .maxLines(1)
+              .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1)
-            if (this.hasDates()) {
-              Text(ActivityLabels.status(this.entry, this.nowMs))
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.isOngoing() ? $r('app.color.success_text') : $r('app.color.notice_text'))
-            }
+            Text(ActivityLabels.status(this.entry, this.nowMs))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.isOngoing() ? $r('app.color.success_text') : $r('app.color.notice_text'))
+              .constraintSize({ maxWidth: '48%' })
           }
           .width('100%')
 
-          Text(this.remainText())
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
+          if (this.entry.hasCountdown(this.nowMs)) {
+            Text(this.remainText()).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+          }
+          if (this.entry.hasProgress()) {
+            Text(ActivityLabels.progress(this.entry)).fontSize(12).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.app_primary_text')).width('100%')
+          }
 
           if (this.hasDates()) {
-            Text(`${GameCalendarRules.formatDate(this.entry.startTime, this.offsetHours)} – ` +
-              GameCalendarRules.formatDate(this.entry.endTime, this.offsetHours))
-              .fontSize(9)
+            Text(`${GameCalendarRules.formatMonthDay(this.entry.startTime, this.offsetHours)} – ` +
+              GameCalendarRules.formatMonthDay(this.entry.endTime, this.offsetHours))
+              .fontSize(11)
               .fontColor($r('app.color.text_secondary'))
-              .maxLines(1)
+              .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
           }
@@ -108,6 +105,11 @@ export struct HomeActBannerCard {
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
       }
-      .width('100%')
-    }
+      .layoutWeight(1).constraintSize({ minHeight: 44 }).focusable(true).hoverEffect(HoverEffect.Highlight)
+      .onClick(() => this.onTap())
+      if (this.entry.rewards.length > 0) {
+        HomeActRewardButton({ activityName: this.entry.name, rewards: this.entry.rewards, usePopup: true })
+      }
+    }.width('100%')
+  }
 }

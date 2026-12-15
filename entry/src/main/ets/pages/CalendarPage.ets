@@ -52,7 +52,7 @@ export struct CalendarPage {
 
   aboutToAppear(): void {
     this.attached = true;
-    this.visible = true;
+    this.visible = this.routeVisible;
     this.vm.clearActivities();
     this.refresh();
     this.planNextTick();
@@ -62,7 +62,7 @@ export struct CalendarPage {
     if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
   }
 
-  onPageShow(): void { if (!this.visible) { this.visible = true; this.tick(); } }
+  onPageShow(): void { if (this.routeVisible && !this.visible) { this.visible = true; this.tick(); } }
   onPageHide(): void { this.visible = false; this.clock.cancel(); }
 
   private planNextTick(): void {
@@ -229,11 +229,13 @@ export struct CalendarPage {
             .fontSize(11)
             .fontColor($r('app.color.app_primary_text'))
         }
-        Text(`${GameCalendarRules.formatMonthDay(entry.startTime, this.displayOffset())} ~ ` +
-          GameCalendarRules.formatMonthDay(entry.endTime, this.displayOffset()))
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-        if ((entry.startTime > 0 && entry.endTime >= this.now) || entry.outbreakEnd > this.now) {
+        if (entry.hasDates()) {
+          Text(`${GameCalendarRules.formatMonthDay(entry.startTime, this.displayOffset())} ~ ` +
+            GameCalendarRules.formatMonthDay(entry.endTime, this.displayOffset()))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        if (entry.hasCountdown(this.now)) {
           Text(ActivityLabels.countdown(entry, this.now))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
@@ -245,12 +247,12 @@ export struct CalendarPage {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
-        if (entry.progressLine().length > 0) {
-          Text(entry.progressLine()).fontSize(12).fontColor($r('app.color.app_primary_text'))
+        if (entry.hasProgress()) {
+          Text(ActivityLabels.progress(entry)).fontSize(12).fontColor($r('app.color.app_primary_text'))
         }
         if (entry.avatarIcons.length > 0 || entry.weaponIcons.length > 0) {
           Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(4), cross: LengthMetrics.vp(4) } }) {
-            ForEach(entry.avatarIcons.concat(entry.weaponIcons), (icon: string) => {
+            ForEach(entry.poolIcons(), (icon: string) => {
               Image(icon)
                 .width(32)
                 .height(32)
@@ -265,11 +267,17 @@ export struct CalendarPage {
           Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(4) } }) {
             ForEach(entry.rewards, (reward: ActRewardEntry) => {
               Row({ space: 2 }) {
-                MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 22, remoteFallback: true })
-                Text(`×${reward.num}`).fontSize(10).fontColor($r('app.color.text_secondary'))
+                if (reward.iconName().length > 0) {
+                  MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 22, remoteFallback: true })
+                } else {
+                  Text(reward.name || reward.itemId).fontSize(11).fontColor($r('app.color.text_primary'))
+                }
+                if (reward.num > 0) {
+                  Text(`×${reward.num}`).fontSize(10).fontColor($r('app.color.text_secondary'))
+                }
               }
-              .accessibilityText(`${reward.name} ${reward.num}`)
-            }, (reward: ActRewardEntry, idx: number) => `${reward.itemId}_${idx}_${reward.num}_${reward.icon}_${reward.name}`)
+              .accessibilityText(reward.num > 0 ? `${reward.name} ×${reward.num}` : reward.name)
+            }, (reward: ActRewardEntry, idx: number): string => reward.displayKey(idx))
           }
           .margin({ top: 4 })
         }

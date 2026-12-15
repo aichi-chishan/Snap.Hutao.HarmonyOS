@@ -41,6 +41,10 @@
       "value": "Fase kekacauan · Sisa %d dtk"
     },
     {
+      "name": "event_rewards",
+      "value": "Hadiah Event"
+    },
+    {
       "name": "event_start_days",
       "value": "Mulai dalam %1$d hr %2$d jam"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Mulai dalam %d dtk"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "Babak %d"
     },
     {
       "name": "event_today",

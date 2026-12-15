@@ -41,6 +41,10 @@
       "value": "Kargaşa Patlaması · %d sn. kaldı"
     },
     {
+      "name": "event_rewards",
+      "value": "Etkinlik Ödülleri"
+    },
+    {
       "name": "event_start_days",
       "value": "Başlamasına %1$d gün %2$d sa."
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Başlamasına %d sn."
+    },
+    {
+      "name": "event_theater_act",
+      "value": "%d. Perde"
     },
     {
       "name": "event_today",

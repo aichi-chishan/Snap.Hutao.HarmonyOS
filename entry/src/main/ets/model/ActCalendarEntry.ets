@@ -42,19 +42,24 @@ export class ActRewardEntry {
   /** 品质：1 白 2 绿 3 蓝 4 紫 5 橙（QUALITY_* 解析；失败 0） */
   rarity: number = 0;
 
-  /** 从图标 URL 提取 rawfile ItemIcon 图标名（UI_ItemIcon_201001）；非 URL 原样返回 */
+  /** 优先识别 ItemIcon 文件名。返回空地址或散列地址时按素材编号匹配随包图标。 */
   iconName(): string {
-    if (this.icon.length === 0) {
-      return '';
-    }
+    const fallback: string = /^[1-9]\d{0,9}$/.test(this.itemId) ? `UI_ItemIcon_${this.itemId}` : '';
+    if (this.icon.length === 0) { return fallback; }
     if (this.icon.startsWith('http') || this.icon.startsWith('file://')) {
       const path: string = this.icon.split(/[?#]/)[0];
       const slash: number = path.lastIndexOf('/');
       const file: string = slash >= 0 ? path.substring(slash + 1) : path;
       const dot: number = file.lastIndexOf('.');
-      return dot > 0 ? file.substring(0, dot) : file;
+      const name: string = dot > 0 ? file.substring(0, dot) : file;
+      return name.startsWith('UI_') || !fallback ? name : fallback;
     }
     return this.icon;
+  }
+
+  /** 同一活动可以多次发放同种奖励，序号区分内容相同的两项。 */
+  displayKey(index: number): string {
+    return `${index}_${this.itemId}_${this.num}_${this.rarity}_${this.icon}_${this.name}`;
   }
 }
 
@@ -119,6 +124,20 @@ export class ActCalendarEntry {
     return this.startTime > 0 && this.startTime <= nowMs && nowMs <= this.endTime;
   }
 
+  hasDates(): boolean {
+    return this.startTime > 0 && this.endTime >= this.startTime;
+  }
+
+  hasCountdown(nowMs: number): boolean {
+    if (this.endTime > 0 && (this.endTime < this.startTime || this.endTime < nowMs)) { return false; }
+    return this.hasDates() || (this.startTime <= nowMs && this.outbreakEnd > nowMs);
+  }
+
+  /** CardPool.CompositeItems 保留角色和武器的原始顺序。 */
+  poolIcons(): string[] {
+    return this.avatarIcons.concat(this.weaponIcons);
+  }
+
   /** Next wall-clock instant at which a displayed countdown, start or inclusive end changes. */
   static nextChange(entries: ActCalendarEntry[], now: number): number {
     if (!Number.isFinite(now)) { return 0; }
@@ -145,6 +164,7 @@ export class ActCalendarEntry {
 
   /** 状态文案 */
   statusText(nowMs: number): string {
+    if (this.endTime > 0 && this.endTime < this.startTime) { return '时间待定'; }
     if (this.startTime > nowMs) {
       return `${ActCalendarEntry.timeSpan(this.startTime - nowMs)}后开始`;
     }
@@ -157,33 +177,27 @@ export class ActCalendarEntry {
     return '时间待定';
   }
 
-  /**
-   * 按活动类型的进度行文案（对齐 Windows AnnouncementPage.xaml 各类型模板：
-   * TowerTemplate 星数 / RoleCombatTemplate 最高回合 / HardChallengeTemplate 进度 / ExploreTemplate 探索度）。
-   * 仅当响应带对应 detail 块才显示；无 detail 返回空串。
-   */
+  hasProgress(): boolean {
+    return this.hasTowerDetail || this.hasRoleCombatDetail || this.hasHardDetail || this.hasExploreDetail;
+  }
+
+  /** 进度随活动名称展示。锁定、暂无数据和剧诗幕数由 ActivityLabels 本地化。 */
   progressLine(): string {
     if (this.hasTowerDetail) {
-      return this.towerUnlocked ? `深境螺旋 ${this.towerMaxStar}/${this.towerTotalStar} 星` : '深境螺旋 未解锁';
-    }
-    if (this.hasRoleCombatDetail) {
-      if (!this.roleCombatUnlocked) {
-        return '剧诗 未解锁';
-      }
-      return this.roleCombatMaxRound > 0 ? `剧诗 第${this.roleCombatMaxRound}幕` : '剧诗 暂无数据';
+      return this.towerUnlocked ? `${this.towerMaxStar}/${this.towerTotalStar} ★` : '';
     }
     if (this.hasHardDetail) {
-      return this.hardUnlocked ? `幽境危战 ${this.hardSubX}/${this.hardSubY}` : '幽境危战 未解锁';
+      return this.hardUnlocked ? `${this.hardSubX}/${this.hardSubY}` : '';
     }
     if (this.hasExploreDetail) {
-      return `探索度 ${this.explorePercent}%`;
+      return `${this.explorePercent}%`;
     }
     return '';
   }
 
   /** 时间跨度文案（对齐 Windows "9 天 18 小时"；默认按天/时/分/秒降级） */
   static timeSpan(ms: number): string {
-    const sec: number = Math.max(0, Math.floor(ms / 1000));
+    const sec: number = ms > 0 ? Math.max(1, Math.floor(ms / 1000)) : 0;
     const day: number = Math.floor(sec / 3600 / 24);
     const hour: number = Math.floor(sec / 3600 % 24);
     const min: number = Math.floor(sec / 60 % 60);
@@ -212,33 +226,43 @@ export class ActCalendarEntry {
     entry.startTime = ActCalendarEntry.toMs(item['start_timestamp']);
     entry.endTime = ActCalendarEntry.toMs(item['end_timestamp']);
     entry.status = Number(item['status'] ?? 0);
-    entry.finished = ActCalendarEntry.toBool(item['is_finished']);
+    entry.finished = ActCalendarEntry.readBool(item['is_finished']) === true;
     entry.countdownSeconds = ActCalendarEntry.count(item['countdown_seconds']);
     entry.jumpUrl = String(item['strategy'] ?? '');
     // 奖励列表 + 各类型进度详情（optional 兜底，字段名对齐 Windows ActCalendar 模型）
     ActCalendarEntry.parseRewards(entry, item['reward_list']);
-    const tower = item['tower_detail'] as Record<string, Object>;
-    if (tower !== undefined && tower !== null) {
-      entry.hasTowerDetail = true;
-      entry.towerUnlocked = ActCalendarEntry.toBool(tower['is_unlock']);
-      entry.towerMaxStar = ActCalendarEntry.count(tower['max_star']);
+    const tower: Record<string, Object> | undefined = ActCalendarEntry.detail(item['tower_detail']);
+    if (tower && (entry.actType === 5 || entry.actType === 0)) {
+      const unlocked: boolean | undefined = ActCalendarEntry.readBool(tower['is_unlock']);
+      const stars: number | undefined = ActCalendarEntry.readCount(tower['max_star']);
+      entry.towerUnlocked = unlocked === true;
+      entry.towerMaxStar = stars ?? 0;
       entry.towerTotalStar = ActCalendarEntry.count(tower['total_star']);
+      entry.hasTowerDetail = unlocked === false || (unlocked === true && stars !== undefined &&
+        entry.towerTotalStar > 0 && stars <= entry.towerTotalStar);
     }
-    const roleCombat = item['role_combat_detail'] as Record<string, Object>;
-    if (roleCombat !== undefined && roleCombat !== null) {
-      entry.hasRoleCombatDetail = true;
-      entry.roleCombatUnlocked = ActCalendarEntry.toBool(roleCombat['is_unlock']);
-      entry.roleCombatMaxRound = ActCalendarEntry.count(roleCombat['max_round_id']);
-      entry.roleCombatHasData = ActCalendarEntry.toBool(roleCombat['has_data']);
+    const roleCombat: Record<string, Object> | undefined = ActCalendarEntry.detail(item['role_combat_detail']);
+    if (roleCombat && (entry.actType === 6 || entry.actType === 0)) {
+      const unlocked: boolean | undefined = ActCalendarEntry.readBool(roleCombat['is_unlock']);
+      const round: number | undefined = ActCalendarEntry.readCount(roleCombat['max_round_id']);
+      entry.hasRoleCombatDetail = unlocked === false || (unlocked === true && round !== undefined);
+      entry.roleCombatUnlocked = unlocked === true;
+      entry.roleCombatMaxRound = round ?? 0;
+      entry.roleCombatHasData = ActCalendarEntry.readBool(roleCombat['has_data']) === true;
     }
-    const hard = item['hard_challenge_detail'] as Record<string, Object>;
-    if (hard !== undefined && hard !== null) {
-      entry.hasHardDetail = true;
-      entry.hardUnlocked = ActCalendarEntry.toBool(hard['is_unlock']);
-      const sub = hard['sub'] as Record<string, Object>;
-      if (sub !== undefined && sub !== null) {
-        entry.hardSubX = ActCalendarEntry.count(sub['x']);
+    const hard: Record<string, Object> | undefined = ActCalendarEntry.detail(item['hard_challenge_detail']);
+    if (hard && (entry.actType === 10 || entry.actType === 0)) {
+      const unlocked: boolean | undefined = ActCalendarEntry.readBool(hard['is_unlock']);
+      entry.hasHardDetail = unlocked === false;
+      entry.hardUnlocked = unlocked === true;
+      const sub: Record<string, Object> | undefined = ActCalendarEntry.detail(hard['sub']);
+      if (sub) {
+        const progress: number | undefined = ActCalendarEntry.readCount(sub['x']);
+        entry.hardSubX = progress ?? 0;
         entry.hardSubY = ActCalendarEntry.count(sub['y']);
+        if (entry.hardUnlocked && progress !== undefined && entry.hardSubY > 0 && progress <= entry.hardSubY) {
+          entry.hasHardDetail = true;
+        }
         const seconds: number = ActCalendarEntry.count(sub['seconds']);
         if (seconds > 0 && Number.isSafeInteger(receivedAt) && receivedAt > 0 &&
           (entry.endTime <= 0 || receivedAt < entry.endTime)) {
@@ -249,10 +273,13 @@ export class ActCalendarEntry {
         }
       }
     }
-    const explore = item['explore_detail'] as Record<string, Object>;
-    if (explore !== undefined && explore !== null) {
-      entry.hasExploreDetail = true;
-      entry.explorePercent = Number(explore['explore_percent'] ?? 0);
+    const explore: Record<string, Object> | undefined = ActCalendarEntry.detail(item['explore_detail']);
+    if (explore && (entry.actType === 3 || entry.actType === 0)) {
+      const percent: number | undefined = ActCalendarEntry.readCount(explore['explore_percent']);
+      if (percent !== undefined && percent <= 100) {
+        entry.hasExploreDetail = true;
+        entry.explorePercent = percent;
+      }
     }
     return entry;
   }
@@ -288,10 +315,20 @@ export class ActCalendarEntry {
     return icons;
   }
 
-  private static count(value: Object): number {
-    if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) { return 0; }
+  private static detail(raw: Object): Record<string, Object> | undefined {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) { return undefined; }
+    return raw as Record<string, Object>;
+  }
+
+  /** 区分有效的零进度与缺失或格式异常的字段。 */
+  private static readCount(value: Object): number | undefined {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) { return undefined; }
     const result: number = Number(value);
-    return Number.isSafeInteger(result) && result > 0 && result <= 2147483647 ? result : 0;
+    return Number.isSafeInteger(result) && result >= 0 && result <= 2147483647 ? result : undefined;
+  }
+
+  private static count(value: Object): number {
+    return ActCalendarEntry.readCount(value) ?? 0;
   }
 
   private static toMs(value: Object): number {
@@ -325,11 +362,11 @@ export class ActCalendarEntry {
       if (list[i] === null || typeof list[i] !== 'object' || Array.isArray(list[i])) { continue; }
       const r = list[i] as Record<string, Object>;
       const reward: ActRewardEntry = new ActRewardEntry();
-      reward.itemId = String(r['item_id'] ?? '');
-      reward.name = String(r['name'] ?? '');
-      reward.icon = String(r['icon'] ?? '');
-      const amount: number = Number(r['num'] ?? 0);
-      reward.num = Number.isSafeInteger(amount) && amount > 0 ? amount : 0;
+      const id: Object = r['item_id'];
+      reward.itemId = typeof id === 'string' || typeof id === 'number' ? String(id).trim() : '';
+      reward.name = typeof r['name'] === 'string' ? String(r['name']).trim() : '';
+      reward.icon = typeof r['icon'] === 'string' ? String(r['icon']).trim() : '';
+      reward.num = ActCalendarEntry.count(r['num']);
       reward.rarity = ActCalendarEntry.rarityOf(r['rarity']);
       if (reward.itemId || reward.icon || reward.name) { entry.rewards.push(reward); }
     }
@@ -364,14 +401,12 @@ export class ActCalendarEntry {
   }
 
   /** 布尔字段兜底解析（响应 true/false 或 1/0） */
-  private static toBool(v: Object): boolean {
-    if (v === undefined || v === null) {
-      return false;
-    }
-    if (typeof v === 'boolean') {
-      return v as boolean;
-    }
+  private static readBool(v: Object): boolean | undefined {
+    if (typeof v === 'boolean') { return v; }
+    if (typeof v !== 'number' && typeof v !== 'string') { return undefined; }
     const s: string = String(v).toLowerCase();
-    return s === 'true' || s === '1';
+    if (s === 'true' || s === '1') { return true; }
+    if (s === 'false' || s === '0') { return false; }
+    return undefined;
   }
 }

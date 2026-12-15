@@ -41,6 +41,10 @@
       "value": "혼돈 폭발기 · %d초 남음"
     },
     {
+      "name": "event_rewards",
+      "value": "이벤트 보상"
+    },
+    {
       "name": "event_start_days",
       "value": "시작까지 %1$d일 %2$d시간"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "시작까지 %d초"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "제%d막"
     },
     {
       "name": "event_today",

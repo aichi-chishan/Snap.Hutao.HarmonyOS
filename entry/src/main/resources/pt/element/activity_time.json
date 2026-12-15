@@ -41,6 +41,10 @@
       "value": "Surto de desordem · Restam %d s"
     },
     {
+      "name": "event_rewards",
+      "value": "Recompensas do evento"
+    },
+    {
       "name": "event_start_days",
       "value": "Começa em %1$d d %2$d h"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Começa em %d s"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "Ato %d"
     },
     {
       "name": "event_today",

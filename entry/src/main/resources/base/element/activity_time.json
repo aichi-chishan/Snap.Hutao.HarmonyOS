@@ -41,6 +41,10 @@
       "value": "紊乱爆发期剩余 %d 秒"
     },
     {
+      "name": "event_rewards",
+      "value": "活动奖励"
+    },
+    {
       "name": "event_start_days",
       "value": "%1$d 天 %2$d 小时后开始"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "%d 秒后开始"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "第 %d 幕"
     },
     {
       "name": "event_today",

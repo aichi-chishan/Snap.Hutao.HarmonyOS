@@ -41,6 +41,10 @@
       "value": "Picco del delirio · %d s rimasti"
     },
     {
+      "name": "event_rewards",
+      "value": "Ricompense evento"
+    },
+    {
       "name": "event_start_days",
       "value": "Inizia tra %1$d g %2$d h"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Inizia tra %d s"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "Atto %d"
     },
     {
       "name": "event_today",

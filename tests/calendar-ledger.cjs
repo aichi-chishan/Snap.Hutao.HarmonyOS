@@ -79,8 +79,8 @@ function createFixture() {
     if (modules.has(file)) return modules.get(file).exports;
     let source = fs.readFileSync(file, 'utf8').replace(/^@Observed\s*$/gm, '');
     const component = path.basename(file);
-    if (component === 'HomeCalendarCard.ets' || component === 'CalendarPage.ets') {
-      const endOfLifecycle = component === 'CalendarPage.ets' ? '  @Builder' : '  build() {';
+    if (['HomeCalendarCard.ets', 'CalendarPage.ets', 'HomeActRewardButton.ets'].includes(component)) {
+      const endOfLifecycle = component === 'HomeCalendarCard.ets' ? '  build() {' : '  @Builder';
       source = source.slice(0, source.indexOf(endOfLifecycle)) + '\n}';
       source = source.replace(/@\w+(?:\([^)]*\))?\s*/g, '').replace('export struct ', 'export class ');
     }
@@ -96,7 +96,7 @@ function createFixture() {
       load(path.relative(root, path.resolve(path.dirname(file), id)));
     const run = vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, {
       Date: FixtureDate,
-      $r: id => ({ id }),
+      $r: (id, ...args) => ({ id, args }),
       AppStorage: { get: key => fixture.storage.get(key), setOrCreate: (key, value) => fixture.storage.set(key, value) },
       setTimeout: (callback,delay) => {
         const id=++timerId;
@@ -470,6 +470,30 @@ test('home and the full page share one server-midnight timer and stop it when hi
   card.aboutToDisappear();page.aboutToDisappear();
 });
 
+test('a calendar initially hidden by its route wakes on the current project date, including the new year', async () => {
+  const { fixture, load } = createFixture();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  fixture.projects = [{ id: 9, serverTimeZoneOffset: -5 }];
+  fixture.now = Date.parse('2027-01-01T04:59:59Z');
+  const page = new (load('pages/CalendarPage').CalendarPage)();
+  page.routeVisible = false;
+  page.aboutToAppear();
+  page.onPageShow();
+  await settle();
+  assert.equal(page.vm.selectedDay().monthDay, '12/31');
+  assert.equal(fixture.timers.size, 0);
+  fixture.now += 1000;
+  page.routeVisible = true;
+  page.onRouteVisibility();
+  await settle();
+  assert.equal(page.vm.selectedDay().monthDay, '1/1');
+  assert.equal(page.vm.selectedDay().dateMs, fixture.now);
+  assert.equal(fixture.timers.size, 1);
+  assert.equal(fixture.delay, 86400000);
+  page.aboutToDisappear();
+  assert.equal(fixture.timers.size, 0);
+});
+
 test('activity countdown ticks follow the displayed unit and the inclusive end, including updates without new network data',async()=>{
   const {fixture,load}=createFixture(),Entry=load('model/ActCalendarEntry').ActCalendarEntry;
   const labels=load('components/ActivityLabels').ActivityLabels;
@@ -514,6 +538,107 @@ test('malformed nested calendar rows cannot discard an entire response, valid ic
   assert.equal(rules.formatDate(entry.startTime,8),'2026/01/01');
   assert.equal(rules.formatDate(entry.startTime,-5),'2025/12/31');
   assert.equal(rules.formatDate(entry.startTime,-5,false),'12.31');
+});
+
+test('activity progress uses the matching template and distinguishes zero, locked and absent data', () => {
+  const { load } = createFixture();
+  const Entry = load('model/ActCalendarEntry').ActCalendarEntry;
+  const labels = load('components/ActivityLabels').ActivityLabels;
+  const progress = row => labels.progress(Entry.fromAct(row));
+  assert.equal(progress({ type: 'ActTypeTower', tower_detail: { is_unlock: 1, max_star: 0, total_star: '36' } }), '0/36 ★');
+  assert.equal(progress({ type: 'ActTypeHardChallenge', hard_challenge_detail: { is_unlock: 'true', sub: { x: 2, y: 3 } } }), '2/3');
+  assert.equal(progress({ type: 'ActTypeExplore', tower_detail: { is_unlock: false }, explore_detail: { explore_percent: '0' } }), '0%');
+  assert.equal(progress({ type: 3, explore_detail: { explore_percent: 100 } }), '100%');
+  const theater = round => progress({ type: 'ActTypeRoleCombat', role_combat_detail: { is_unlock: true, max_round_id: round } });
+  assert.equal(theater(0).id, 'app.string.common_empty');
+  assert.equal(theater(9).id, 'app.string.event_theater_act');
+  assert.deepEqual(theater(9).args, [9]);
+  for (const detail of ['tower_detail', 'role_combat_detail', 'hard_challenge_detail']) {
+    assert.equal(progress({ [detail]: { is_unlock: '0' } }).id,
+      'app.string.ui_web_hoyolab_game_record_act_calendar_hard_challenge_locked');
+  }
+  for (const row of [
+    { tower_detail: [] }, { tower_detail: { is_unlock: true, max_star: 'bad', total_star: 36 } },
+    { hard_challenge_detail: { is_unlock: true, sub: { x: 2, y: 0 } } }, { hard_challenge_detail: false },
+    { role_combat_detail: { is_unlock: null, max_round_id: 4 } }, { role_combat_detail: {} },
+    { explore_detail: { explore_percent: -1 } }, { explore_detail: { explore_percent: '101' } },
+    { explore_detail: { explore_percent: true } }, { explore_detail: { explore_percent: 'NaN' } },
+  ]) {
+    assert.equal(Entry.fromAct(row).hasProgress(), false);
+    assert.equal(progress(row), '');
+  }
+});
+
+test('the reward button opens the appropriate surface without opening the calendar or merging duplicate rewards', () => {
+  const { load } = createFixture();
+  const Entry = load('model/ActCalendarEntry').ActCalendarEntry;
+  const Button = load('components/HomeActRewardButton').HomeActRewardButton;
+  const reward = { item_id: 201, num: '60', name: 'Primogem', rarity: 'QUALITY_ORANGE' };
+  const { rewards } = Entry.fromAct({ reward_list: [null, { name: {}, icon: [], item_id: false }, reward, reward,
+    { name: 'Mora', num: true, icon: 'https://example.test/UI_ItemIcon_202.png?v=1' }] });
+  assert.equal(rewards.length, 3);
+  assert.equal(rewards[0].iconName(), 'UI_ItemIcon_201');
+  assert.equal(rewards[0].num, 60);
+  assert.notEqual(rewards[0].displayKey(0), rewards[1].displayKey(1));
+  assert.equal(rewards[2].iconName(), 'UI_ItemIcon_202');
+  assert.equal(rewards[2].num, 0);
+  const hashed = Entry.fromAct({ reward_list: [{ ...reward, icon: 'https://example.test/a62ace.png' }] });
+  assert.equal(hashed.rewards[0].iconName(), 'UI_ItemIcon_201');
+  const read = name => fs.readFileSync(path.join(root, name + '.ets'), 'utf8');
+  const index = read('pages/Index');
+  const button = read('components/HomeActRewardButton');
+  assert.match(button, /\.onClick\(\(\) => \{ this\.openRewards\(\); \}\)/);
+  assert.match(button, /GridRow\(\{ columns: 4/);
+  assert.doesNotMatch(button, /onTap|openPage|getRouter/);
+  for (const [name, key, wide] of [['HomeActBannerCard', 'ab_', true], ['HomeActCard', 'home_act_', false]]) {
+    const action = new Button();
+    action.usePopup = wide;
+    action.openRewards();
+    assert.equal(action.showPopup || action.showSheet, false);
+    action.rewards = rewards;
+    assert.equal(action.qualityColor(rewards[0].rarity).id, 'app.color.five_star');
+    action.openRewards();
+    assert.equal(action.showPopup, wide);
+    assert.equal(action.showSheet, !wide);
+    action.aboutToDisappear();
+    assert.equal(action.showPopup || action.showSheet, false);
+    const source = read('components/' + name);
+    assert.match(source, /this\.entry\.rewards\.length > 0\) \{\s*HomeActRewardButton\(/);
+    assert.equal(source.includes('usePopup: true'), wide);
+    assert.match(source, /\.onClick\(\(\) => this\.onTap\(\)\)/);
+    assert.match(source, /ActivityLabels\.progress\(this\.entry\)/);
+    const start = index.indexOf(name + '({');
+    const end = index.indexOf(key + '${this.homeVm.activityRevision}', start);
+    assert.ok(start >= 0 && end > start, name);
+    const host = index.slice(start, end);
+    assert.match(host, /onTap:[\s\S]*?openPage\('pages\/CalendarPage'\)/);
+    assert.doesNotMatch(host, /\.onClick\(/, 'the calendar click must not wrap the reward button');
+  }
+});
+
+test('mobile pools and the calendar use avatar then weapon order and the same live countdown window', () => {
+  const { fixture, load } = createFixture();
+  const Entry = load('model/ActCalendarEntry').ActCalendarEntry;
+  const pool = Entry.fromCardPool({ start_timestamp: fixture.now, end_timestamp: fixture.now + 1500,
+    avatars: [{ icon: 'A' }], weapon: [{ icon: 'B' }, { icon: 'C' }] });
+  assert.deepEqual(Array.from(pool.poolIcons()), ['A', 'B', 'C']);
+  assert.deepEqual(Array.from(Entry.fromCardPool({ weapon: [{ icon: 'B' }] }).poolIcons()), ['B']);
+  for (const instant of [pool.startTime - 1, pool.startTime, pool.endTime]) {
+    assert.equal(pool.hasCountdown(instant), true);
+  }
+  assert.equal(pool.hasCountdown(pool.endTime + 1), false);
+  const labels = load('components/ActivityLabels').ActivityLabels;
+  assert.deepEqual(labels.countdown(pool, pool.startTime - 20).args, [1]);
+  assert.deepEqual(labels.countdown(pool, pool.endTime - 1).args, [1]);
+  assert.deepEqual(labels.countdown(pool, pool.endTime).args, [0]);
+  assert.equal(new Entry().hasCountdown(fixture.now), false);
+  pool.endTime = pool.startTime - 1;
+  assert.equal(pool.hasCountdown(pool.startTime - 100), false);
+  for (const name of ['components/HomeActCard', 'pages/CalendarPage']) {
+    const source = fs.readFileSync(path.join(root, name + '.ets'), 'utf8');
+    assert.match(source, /ForEach\((?:this\.)?entry\.poolIcons\(\)/);
+    assert.match(source, /entry\.hasCountdown\(this\.now(?:Ms)?\)[\s\S]*?ActivityLabels\.countdown\(/);
+  }
 });
 
 test('accepted activity responses update stable-ID rows, while stale or replaced owners cannot publish progress',async()=>{

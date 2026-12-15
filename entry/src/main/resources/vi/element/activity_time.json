@@ -41,6 +41,10 @@
       "value": "Bùng phát hỗn loạn · Còn %d giây"
     },
     {
+      "name": "event_rewards",
+      "value": "Thưởng sự kiện"
+    },
+    {
       "name": "event_start_days",
       "value": "Bắt đầu sau %1$d ngày %2$d giờ"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Bắt đầu sau %d giây"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "Màn %d"
     },
     {
       "name": "event_today",

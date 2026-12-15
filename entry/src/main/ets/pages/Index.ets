@@ -1061,7 +1061,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 5) {
         PageContainer() {
-          CultivationPage({ embedMode: true })
+          CultivationPage({ embedMode: true, routeVisible: this.homeRouteVisible })
           }
       } else if (this.currentIndex === 6) {
         PageContainer() {
@@ -1501,9 +1501,6 @@ class DashCardSpec {
                       }
                     }
                     .width('100%')
-                    .onClick(() => {
-                      this.openPage('pages/CalendarPage');
-                    })
                   }, (act: ActCalendarEntry, idx: number) => `ab_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
                 } else {
                   this.emptyWideCard('暂无活动与挑战', '登录并同步后显示', 120)

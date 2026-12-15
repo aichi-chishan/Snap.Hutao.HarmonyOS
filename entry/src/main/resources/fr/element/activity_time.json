@@ -41,6 +41,10 @@
       "value": "Éruption de chaos · Encore %d s"
     },
     {
+      "name": "event_rewards",
+      "value": "Récompenses de l’événement"
+    },
+    {
       "name": "event_start_days",
       "value": "Début dans %1$d j %2$d h"
     },
@@ -51,6 +55,10 @@
     {
       "name": "event_start_seconds",
       "value": "Début dans %d s"
+    },
+    {
+      "name": "event_theater_act",
+      "value": "Acte %d"
     },
     {
       "name": "event_today",
