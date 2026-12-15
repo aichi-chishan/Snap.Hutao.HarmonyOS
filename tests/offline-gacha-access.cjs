@@ -97,6 +97,10 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async getItemsByArchive(id){state.detailReads.push(['archive',id]);if(state.nextArchiveItems){const gate=state.nextArchiveItems;state.nextArchiveItems=undefined;return gate.promise;}return state.rows.filter(row=>row.archiveId===id);},
     async getAllGachaIds(id){return state.rows.filter(row=>row.archiveId===id).map(row=>row.gachaId);},
     async insertItems(items){state.rows.push(...items);return items.length;},
+    async verifyExport(rows,check){
+      check();
+      if(rows.some(row=>!state.archives.some(a=>a.id===row.id&&a.uid===row.uid)))throw Error('祈愿归档已变更，请重新确认');
+    },
     async reviewImports(pending,check){
       check();
       const { GachaImportImpact }=load('model/GachaArchive');

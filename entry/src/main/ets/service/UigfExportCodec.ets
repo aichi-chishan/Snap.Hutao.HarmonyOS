@@ -76,11 +76,86 @@ class UigfExportTotals {
   total(): number { return this.standard + this.beyond; }
 }
 
+/** Large exports retain encoded blocks rather than a second full array of projected objects.
+ * Only validated numeric UID and timezone values go into the envelope. JSON.stringify escapes all row data. */
+class UigfCompactOutput {
+  private readonly ordinary: string[] = [];
+  private readonly beyond: string[] = [];
+  private bytes: number = 0;
+  private readonly legacy: boolean;
+  private readonly includeBeyond: boolean;
+  private activeBeyond: boolean = false;
+  private hasStandard: boolean = false;
+
+  constructor(version: string) {
+    this.legacy = !version.startsWith('v4.');
+    this.includeBeyond = version === 'v4.2';
+  }
+
+  private push(target: string[], part: string): void {
+    this.bytes += InterchangeJson.byteLength(part);
+    if (this.bytes > UigfBounds.MAX_BYTES) { throw new Error('UIGF 导出超过 32 MiB 限制'); }
+    target.push(part);
+  }
+
+  private section(target: string[], uid: number, timezone: number): void {
+    if (target.length) { this.push(target, ','); }
+    this.push(target, `{"uid":${uid},"timezone":${timezone},"list":[`);
+  }
+
+  start(entry: UigfEntry): void {
+    if (!this.legacy) { this.section(this.ordinary, entry.uid, entry.timezone); }
+    this.activeBeyond = false;
+    this.hasStandard = false;
+  }
+
+  /** A list is always serialized whole. Its outer brackets are the only characters removed. */
+  flush(entry: UigfEntry, extra: UigfUgcEntry): void {
+    if (entry.list.length) {
+      if (this.hasStandard) { this.push(this.ordinary, ','); }
+      this.push(this.ordinary, JSON.stringify(entry.list).slice(1, -1));
+      this.hasStandard = true;
+      entry.list = [];
+    }
+    if (extra.list.length) {
+      if (!this.includeBeyond) { throw new Error('所选版本无法表示颂愿'); }
+      if (!this.activeBeyond) { this.section(this.beyond, entry.uid, entry.timezone); }
+      else { this.push(this.beyond, ','); }
+      this.push(this.beyond, JSON.stringify(extra.list).slice(1, -1));
+      this.activeBeyond = true;
+      extra.list = [];
+    }
+  }
+
+  close(): void {
+    if (!this.legacy) { this.push(this.ordinary, ']}'); }
+    if (this.activeBeyond) { this.push(this.beyond, ']}'); }
+  }
+
+  finish(info: Object): string {
+    const head: string = '{"info":' + JSON.stringify(info) + (this.legacy ? ',"list":[' : ',"hk4e":[');
+    const middle: string = this.includeBeyond ? '],"hk4e_ugc":[' : '';
+    if (this.bytes + InterchangeJson.byteLength(head) + middle.length + 2 > UigfBounds.MAX_BYTES) {
+      throw new Error('UIGF 导出超过 32 MiB 限制');
+    }
+    const pieces: string[] = [head];
+    for (const block of this.ordinary) { pieces.push(block); }
+    if (this.includeBeyond) {
+      pieces.push(middle);
+      for (const block of this.beyond) { pieces.push(block); }
+    }
+    pieces.push(']}');
+    return pieces.join('');
+  }
+}
+
 /** Own only projected output. The caller can release the source rows after each UID. */
 export class UigfExportCodec {
   private static readonly FIELDS: Set<string> = new Set<string>(['id', 'archiveId', 'uid', 'gachaId', 'gachaType',
     'itemId', 'count', 'time', 'name', 'itemType', 'rankType', 'scheduleId']);
   private complete: boolean = true;
+  private compact: UigfCompactOutput | undefined = undefined;
+  private textUnits: number = 0;
   private readonly root: UigfRoot = new UigfRoot();
   private readonly uids: Set<string> = new Set<string>();
   private readonly input: UigfExportTotals = new UigfExportTotals();
@@ -102,6 +177,13 @@ export class UigfExportCodec {
     return encoder.finish();
   }
 
+  private static orderedAfter(item: GachaItem, previous: GachaItem | undefined): boolean {
+    if (item.gachaId.length > 1 && item.gachaId[0] === '0') { return false; }
+    if (previous === undefined) { return true; }
+    const order: number = GachaItem.compareIds(previous.gachaId, item.gachaId);
+    return order < 0 || (order === 0 && !GachaType.isBeyond(previous.gachaType) && GachaType.isBeyond(item.gachaType));
+  }
+
   /** The repository already returns canonical cursors sorted by ID then namespace. Validate before reusing them. */
   private projectedRows(uid: string, rows: GachaItem[]): GachaItem[] {
     let ordered: boolean = true;
@@ -109,21 +191,13 @@ export class UigfExportCodec {
     for (const item of rows) {
       UigfExportCodec.checkFields(item);
       this.input.add(item);
-      if (ordered) {
-        if (item.gachaId.length > 1 && item.gachaId[0] === '0') { ordered = false; }
-        if (previous !== undefined) {
-          const order: number = GachaItem.compareIds(previous.gachaId, item.gachaId);
-          if (order > 0 || (order === 0 && (GachaType.isBeyond(previous.gachaType) || !GachaType.isBeyond(item.gachaType)))) {
-            ordered = false;
-          }
-        }
-      }
+      if (ordered) { ordered = UigfExportCodec.orderedAfter(item, previous); }
       previous = item;
     }
     return ordered ? rows : GachaItem.logicalRecords(rows, `UID ${uid}`);
   }
 
-  append(uid: string, raw: GachaItem[]): void {
+  private start(uid: string): UigfEntry {
     if (!this.complete) { throw new Error('祈愿导出已中止'); }
     this.complete = false;
     const root: UigfRoot = this.root;
@@ -132,53 +206,126 @@ export class UigfExportCodec {
     if (this.uids.has(uid)) { throw new Error('导出 UID 重复'); }
     if (this.uids.size >= UigfBounds.MAX_ARCHIVES) { throw new Error('UIGF 最多导出 1024 个归档'); }
     if (!version.startsWith('v4.') && this.uids.size > 0) { throw new Error(`${version} 只能保存单个 UID，请只选择一个归档或使用 v4.2`); }
-    const items: GachaItem[] = this.projectedRows(uid, raw);
-    if (this.output.total() + items.length > UigfBounds.MAX_ROWS) { throw new Error('UIGF 导出超过 262144 条记录限制'); }
     const entry: UigfEntry = new UigfEntry();
-    const ugcEntry: UigfUgcEntry = new UigfUgcEntry();
     entry.uid = Number(uid);
-    ugcEntry.uid = entry.uid;
     entry.timezone = UigfCodec.timezoneOfUid(uid);
-    ugcEntry.timezone = entry.timezone;
-    for (const it of items) {
-      this.output.add(it);
-      UigfExportCodec.checkRepresentable(it, version);
-      if (it.uid.length > 0 && it.uid !== uid) { throw new Error('记录 UID 与导出归档不一致'); }
-      if (UigfCodec.normalizeTime(it.time, entry.timezone, entry.timezone) !== it.time) { throw new Error('导出时间不是归档服务器的标准本地时间，不能保真导出'); }
-      if (GachaType.isBeyond(it.gachaType)) {
-        const u: UigfUgcItem = new UigfUgcItem();
-        if (it.count !== 1) { u.count = String(it.count); }
-        u.id = it.gachaId;
-        u.schedule_id = String(it.scheduleId);
-        u.item_type = it.itemType;
-        u.item_id = String(it.itemId);
-        u.item_name = it.name;
-        u.rank_type = String(it.rankType);
-        u.time = it.time;
-        u.op_gacha_type = String(it.gachaType);
-        ugcEntry.list.push(u);
-      } else {
-        const u: UigfItem = new UigfItem();
-        const typeStr: string = String(it.gachaType);
-        u.gacha_type = typeStr;
-        u.uigf_gacha_type = String(GachaType.queryTypeOf(it.gachaType));
-        u.item_id = String(it.itemId);
-        u.count = String(it.count > 0 ? it.count : 1);
-        u.time = it.time;
-        u.name = it.name;
-        u.item_type = it.itemType;
-        u.rank_type = String(it.rankType);
-        u.id = it.gachaId;
-        entry.list.push(u);
-      }
+    return entry;
+  }
+
+  private project(uid: string, it: GachaItem, entry: UigfEntry, ugcEntry: UigfUgcEntry): void {
+    const version: string = this.root.info.version;
+    this.output.add(it);
+    UigfExportCodec.checkRepresentable(it, version);
+    if (it.uid.length > 0 && it.uid !== uid) { throw new Error('记录 UID 与导出归档不一致'); }
+    if (UigfCodec.normalizeTime(it.time, entry.timezone, entry.timezone) !== it.time) { throw new Error('导出时间不是归档服务器的标准本地时间，不能保真导出'); }
+    if (GachaType.isBeyond(it.gachaType)) {
+      const u: UigfUgcItem = new UigfUgcItem();
+      if (it.count !== 1) { u.count = String(it.count); }
+      u.id = it.gachaId;
+      u.schedule_id = String(it.scheduleId);
+      u.item_type = it.itemType;
+      u.item_id = String(it.itemId);
+      u.item_name = it.name;
+      u.rank_type = String(it.rankType);
+      u.time = it.time;
+      u.op_gacha_type = String(it.gachaType);
+      ugcEntry.list.push(u);
+    } else {
+      const u: UigfItem = new UigfItem();
+      const typeStr: string = String(it.gachaType);
+      u.gacha_type = typeStr;
+      u.uigf_gacha_type = String(GachaType.queryTypeOf(it.gachaType));
+      u.item_id = String(it.itemId);
+      u.count = String(it.count > 0 ? it.count : 1);
+      u.time = it.time;
+      u.name = it.name;
+      u.item_type = it.itemType;
+      u.rank_type = String(it.rankType);
+      u.id = it.gachaId;
+      entry.list.push(u);
     }
-    // Windows 从 hk4e 建立 UID 选择列表，即使该 UID 只有颂愿记录。
-    root.hk4e.push(entry);
-    if (ugcEntry.list.length > 0) {
-      root.hk4e_ugc.push(ugcEntry);
+  }
+
+  private close(uid: string, entry: UigfEntry, ugcEntry: UigfUgcEntry): void {
+    if (this.compact !== undefined) {
+      this.compact.flush(entry, ugcEntry);
+      this.compact.close();
+      // The legacy info envelope derives the server timezone from the only UID.
+      if (!this.root.info.version.startsWith('v4.')) { this.root.hk4e.push(entry); }
+    } else {
+      // Windows 从 hk4e 建立 UID 选择列表，即使该 UID 只有颂愿记录。
+      this.root.hk4e.push(entry);
+      if (ugcEntry.list.length > 0) {
+        ugcEntry.uid = entry.uid;
+        ugcEntry.timezone = entry.timezone;
+        this.root.hk4e_ugc.push(ugcEntry);
+      }
     }
     this.uids.add(uid);
     this.complete = true;
+  }
+
+  append(uid: string, raw: GachaItem[]): void {
+    const entry: UigfEntry = this.start(uid);
+    const items: GachaItem[] = this.projectedRows(uid, raw);
+    if (this.output.total() + items.length > UigfBounds.MAX_ROWS) { throw new Error('UIGF 导出超过 262144 条记录限制'); }
+    const ugcEntry: UigfUgcEntry = new UigfUgcEntry();
+    this.compact?.start(entry);
+    for (const it of items) { this.project(uid, it, entry, ugcEntry); }
+    this.close(uid, entry, ugcEntry);
+  }
+
+  private switchToBlocks(): UigfCompactOutput {
+    if (this.compact !== undefined) { return this.compact; }
+    const compact: UigfCompactOutput = new UigfCompactOutput(this.root.info.version);
+    const extras: Map<number, UigfUgcEntry> = new Map<number, UigfUgcEntry>();
+    for (const row of this.root.hk4e_ugc) { extras.set(row.uid, row); }
+    for (const row of this.root.hk4e) {
+      compact.start(row);
+      compact.flush(row, extras.get(row.uid) ?? new UigfUgcEntry());
+      compact.close();
+    }
+    this.root.hk4e = [];
+    this.root.hk4e_ugc = [];
+    this.compact = compact;
+    return compact;
+  }
+
+  /** Only repository results can use the single-pass path. Validate ordering across every boundary. */
+  async appendArchive(uid: string, rows: GachaItem[], check: () => void): Promise<void> {
+    check();
+    const entry: UigfEntry = this.start(uid);
+    if (this.output.total() + rows.length > UigfBounds.MAX_ROWS) { throw new Error('UIGF 导出超过 262144 条记录限制'); }
+    const other: UigfUgcEntry = new UigfUgcEntry();
+    let compact: UigfCompactOutput | undefined = this.compact;
+    if (this.output.total() + rows.length >= 4096) { compact = this.switchToBlocks(); }
+    compact?.start(entry);
+    let units: number = 0;
+    let block: number = 0;
+    let previous: GachaItem | undefined = undefined;
+    for (let index: number = 0; index < rows.length; index++) {
+      const item: GachaItem = rows[index];
+      UigfExportCodec.checkFields(item);
+      if (!UigfExportCodec.orderedAfter(item, previous)) { throw new Error('本地祈愿游标顺序已变化，请重新导出'); }
+      previous = item;
+      this.input.add(item);
+      this.project(uid, item, entry, other);
+      units += item.name.length + item.itemType.length + item.gachaId.length;
+      if (++block >= 256 || units >= 65536 || (!compact && this.textUnits + units >= 262144)) {
+        this.textUnits += units;
+        if (!compact && this.textUnits >= 262144) {
+          compact = this.switchToBlocks();
+          compact.start(entry);
+        }
+        compact?.flush(entry, other);
+        block = 0;
+        units = 0;
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+        check();
+      }
+    }
+    this.textUnits += units;
+    this.close(uid, entry, other);
   }
 
   snapshot(): string {
@@ -202,9 +349,11 @@ export class UigfExportCodec {
         'export_app': root.info.export_app, 'export_app_version': root.info.export_app_version,
         'region_time_zone': single.timezone
       };
+      if (this.compact !== undefined) { return this.compact.finish(info); }
       const legacyRoot: Record<string, Object> = { 'info': info, 'list': single.list };
       return InterchangeJson.stringify(legacyRoot, this.output.total(), UigfBounds.MAX_BYTES, 'UIGF');
     }
+    if (this.compact !== undefined) { return this.compact.finish(root.info); }
     // hk4e_ugc is a v4.2 field even if its array is empty.
     const modernRoot: Record<string, Object> = { 'info': root.info, 'hk4e': root.hk4e };
     if (version === 'v4.2') { modernRoot['hk4e_ugc'] = root.hk4e_ugc; }

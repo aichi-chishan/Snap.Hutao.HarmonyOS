@@ -244,6 +244,68 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
       Bounds.MAX_BYTES--;assert.throws(()=>Export.build(records,'v4.2','test'),/32 MiB/);
     }finally{Bounds.MAX_BYTES=limit;}
   });
+  await test('bounded export matches each original codec byte for byte and limits live projected rows',async()=>{
+    const {load,service,db}=harness(),Export=load('service/UigfExportCodec').UigfExportCodec;
+    const entries=Array.from({length:4097},(_,i)=>row(String(9007199254740993n+BigInt(i)),
+      {name:'示例「🌸」"\\\n',item_type:'角色'}));
+    const standard=service.prepareImport(file([section(A,entries)])).select().get(A);
+    let checkpoints=0;
+    for(const version of ['v2.2','v2.3','v2.4','v3.0','v4.0','v4.1','v4.2']) {
+      const reference=new Export(version,'fixture'),sliced=new Export(version,'fixture');
+      sliced.root.info.export_timestamp=reference.root.info.export_timestamp;
+      reference.append(A,standard);
+      await sliced.appendArchive(A,standard,()=>{checkpoints++;});
+      assert.equal(sliced.snapshot(),reference.snapshot());
+      const actual=sliced.finish();
+      assert.equal(actual,reference.finish(),version);
+      assert.equal(sliced.root.hk4e.reduce((n,entry)=>n+entry.list.length,0),0);
+      assert.equal(service.prepareImport(actual).preview().totalCount,4097);
+    }
+    assert.ok(checkpoints>=7*17);
+    console.log('HOST_UIGF_BLOCKS',JSON.stringify({versions:7,rows:4097,checkpoints}));
+    db.close();
+  });
+  await test('switch to bounded export preserves preceding UIDs, empty lists, UGC-only and cross-block equal cursors',async()=>{
+    const {load,service,db}=harness(),Export=load('service/UigfExportCodec').UigfExportCodec;
+    const ugc=id=>({id,op_gacha_type:'20022',item_id:'250013',rank_type:'2',count:'3',
+      item_name:'穿搭🌸',time:'2026-10-05 10:00:00',schedule_id:'13'});
+    const raw=file([section(A,[row('1')]),section(B,Array.from({length:4096},(_,i)=>row(String(i+1)))),section(C,[]),
+      section('100000004',[])],[section(A,[ugc('1')]),section(B,[ugc('256'),ugc('1023'),ugc('4096')]),section(C,[ugc('20')])]);
+    const archives=service.prepareImport(raw).select();
+    const Item=load('model/GachaItem').GachaItem;
+    for(const items of archives.values())items.sort((left,right)=>Item.compareIds(left.gachaId,right.gachaId));
+    const reference=new Export('v4.2','fixture'),stream=new Export('v4.2','fixture');
+    stream.root.info.export_timestamp=reference.root.info.export_timestamp;
+    for(const [uid,items] of archives){reference.append(uid,items);await stream.appendArchive(uid,items,()=>{});}
+    const actual=stream.finish();assert.equal(actual,reference.finish());
+    const text=JSON.parse(actual);
+    assert.deepEqual(text.hk4e.map(a=>a.list.length),[1,4096,0,0]);
+    assert.deepEqual(text.hk4e_ugc.map(a=>a.list.length),[1,3,1]);
+    assert.equal(text.hk4e_ugc[1].list[2].count,'3');assert.equal(text.hk4e_ugc[1].list[2].schedule_id,'13');
+    assert.equal(service.prepareImport(actual).preview().totalCount,4102);
+    const Bounds=load('model/UigfBounds').UigfBounds,limit=Bounds.MAX_BYTES;
+    try {
+      Bounds.MAX_BYTES=Buffer.byteLength(actual);assert.equal(stream.finish(),actual);
+      Bounds.MAX_BYTES--;assert.throws(()=>stream.finish(),/32 MiB/);
+    }finally{Bounds.MAX_BYTES=limit;}
+    db.close();
+  });
+  await test('block ownership and exact cursor ordering are validated before completing a large archive',async()=>{
+    const {load,service,db}=harness(),Export=load('service/UigfExportCodec').UigfExportCodec;
+    const records=service.prepareImport(file([section(A,Array.from({length:4100},(_,i)=>row(String(i+1))))])).select().get(A);
+    const stopped=new Export('v4.2','fixture');let checks=0;
+    await assert.rejects(stopped.appendArchive(A,records,()=>{if(++checks===3)throw Error('left page');}),/left page/);
+    assert.throws(()=>stopped.finish(),/不完整/);
+    const duplicate=records.slice();duplicate[256]=records[255];
+    const broken=new Export('v4.2','fixture');
+    await assert.rejects(broken.appendArchive(A,duplicate,()=>{}),/顺序/);
+    assert.throws(()=>broken.finish(),/不完整/);
+    const large=records.slice(0,100).map(item=>({...item,name:'界'.repeat(3100)}));
+    const short=new Export('v4.2','fixture');
+    await short.appendArchive(A,large,()=>{});
+    assert.ok(short.compact);assert.equal(JSON.parse(short.finish()).hk4e[0].list.length,100);
+    db.close();
+  });
   await test('wire budget and owner checks apply again during hydration without a second JSON parse',async()=>{
     const {service,load,state}=harness(),Transfer=load('service/UigfImportTransfer').UigfImportTransfer,Bounds=load('model/UigfBounds').UigfBounds;
     const prepared=service.prepareImport(file()),wire=Transfer.encode(prepared,()=>{}),before=state.parseCalls,limit=Bounds.MAX_WIRE_UNITS;Bounds.MAX_WIRE_UNITS=70;

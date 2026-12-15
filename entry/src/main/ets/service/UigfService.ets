@@ -5,7 +5,7 @@
  */
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
-import { GachaArchive, GachaImportCancelled, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
+import { GachaArchive, GachaArchiveRowInfo, GachaImportCancelled, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
 import { WishItemCatalog } from './WishItemCatalog';
 import { UigfCodec, UigfImportDraft } from './UigfCodec';
@@ -56,20 +56,21 @@ export class UigfService {
       }
       targets.set(archive.uid, archive.id);
     }
+    const stamps: GachaArchiveRowInfo[] = [];
     for (const uid of targets.keys()) {
-      const rows: GachaItem[] = await GachaRepo.getItemsByArchive(targets.get(uid) ?? 0);
+      const stamp: GachaArchiveRowInfo = new GachaArchiveRowInfo();
+      stamp.id = targets.get(uid) ?? 0;
+      stamp.uid = uid;
+      const rows: GachaItem[] = await GachaRepo.getItemsByArchive(stamp.id, check, stamp);
       check();
       const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(rows);
       check();
-      encoder.append(uid, items);
+      await encoder.appendArchive(uid, items, check);
+      stamps.push(stamp);
+      check();
     }
-    // Recheck the cheap archive headers after asynchronous reads. A replacement cannot inherit the reviewed UID.
-    const verified: GachaArchive[] = await GachaRepo.getAllArchives();
+    await GachaRepo.verifyExport(stamps, check);
     check();
-    for (const archive of verified) {
-      if (targets.get(archive.uid) === archive.id) { targets.delete(archive.uid); }
-    }
-    if (targets.size > 0) { throw new Error('祈愿归档已变更，请重新选择导出范围'); }
     const json: string = encoder.finish();
     Logger.info('UigfService', encoder.snapshot());
     return json;

@@ -37,7 +37,7 @@ class GachaRecordColumns {
   }
 
   append(rs: relationalStore.ResultSet, context: string, records: Map<string, GachaItem>,
-    visit?: (row: GachaItem) => void): void {
+    visit?: (row: GachaItem) => void): number {
     const row: GachaItem = new GachaItem();
     row.id = rs.getLong(this.id);
     row.archiveId = rs.getLong(this.archive);
@@ -55,6 +55,7 @@ class GachaRecordColumns {
     visit?.(row);
     const previous: GachaItem | undefined = records.get(key);
     records.set(key, previous === undefined ? row : GachaItem.mergeRecord(previous, row, context));
+    return row.id;
   }
 }
 
@@ -170,28 +171,46 @@ export class GachaRepo {
   }
 
   /** Appends and full-window replacements use new SQLite row IDs, including equal-sized refreshes. */
-  private static checkDetails(store: relationalStore.RdbStore, targets: GachaArchiveRowInfo[]): void {
+  private static detailSql(count: number): string {
+    const placeholders: string[] = [];
+    for (let i: number = 0; i < count; i++) { placeholders.push('?'); }
+    return `SELECT a.id, a.uid, COUNT(g.id), COALESCE(MAX(g.id),0) FROM gacha_archives a
+      LEFT JOIN gacha_items g ON a.id = g.archive_id WHERE a.id IN (${placeholders.join(',')}) GROUP BY a.id, a.uid`;
+  }
+
+  private static verifyDetails(rs: relationalStore.ResultSet, targets: GachaArchiveRowInfo[]): void {
     const expected: Map<number, GachaArchiveRowInfo> = new Map<number, GachaArchiveRowInfo>();
-    for (const target of targets) { expected.set(target.id, target); }
-    const ids: number[] = Array.from(expected.keys());
-    for (let start: number = 0; start < ids.length; start += 500) {
-      const batch: number[] = ids.slice(start, start + 500);
-      const placeholders: string = batch.map((_id: number): string => '?').join(',');
-      const rs: relationalStore.ResultSet = store.querySqlSync(
-        `SELECT archive_id, COUNT(*), MAX(id) FROM gacha_items WHERE archive_id IN (${placeholders}) GROUP BY archive_id`, batch);
-      try {
-        while (rs.goToNextRow()) {
-          const row: GachaArchiveRowInfo | undefined = expected.get(rs.getLong(0));
-          if (row === undefined || row.physicalCount !== rs.getLong(1) || row.lastRowId !== rs.getLong(2)) {
-            throw new Error('祈愿明细已变更，请重新确认');
-          }
-          expected.delete(row.id);
+    try {
+      for (const target of targets) { expected.set(target.id, target); }
+      while (rs.goToNextRow()) {
+        const row: GachaArchiveRowInfo | undefined = expected.get(rs.getLong(0));
+        if (row === undefined || row.uid !== rs.getString(1)) { throw new Error('祈愿归档已变更，请重新确认'); }
+        if (row.physicalCount !== rs.getLong(2) || row.lastRowId !== rs.getLong(3)) {
+          throw new Error('祈愿明细已变更，请重新确认');
         }
-      } finally { rs.close(); }
+        expected.delete(row.id);
+      }
+      if (expected.size > 0) { throw new Error('祈愿归档已变更，请重新确认'); }
+    } finally { rs.close(); }
+  }
+
+  private static checkDetails(store: relationalStore.RdbStore, targets: GachaArchiveRowInfo[]): void {
+    for (let start: number = 0; start < targets.length; start += 500) {
+      const batch: GachaArchiveRowInfo[] = targets.slice(start, start + 500);
+      const ids: number[] = batch.map((row: GachaArchiveRowInfo): number => row.id);
+      GachaRepo.verifyDetails(store.querySqlSync(GachaRepo.detailSql(batch.length), ids), batch);
     }
-    for (const row of expected.values()) {
-      if (row.physicalCount !== 0 || row.lastRowId !== 0) { throw new Error('祈愿明细已变更，请重新确认'); }
+  }
+
+  static async verifyExport(targets: GachaArchiveRowInfo[], check: () => void): Promise<void> {
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    for (let start: number = 0; start < targets.length; start += 500) {
+      check();
+      const batch: GachaArchiveRowInfo[] = targets.slice(start, start + 500);
+      const ids: number[] = batch.map((row: GachaArchiveRowInfo): number => row.id);
+      GachaRepo.verifyDetails(await store.querySql(GachaRepo.detailSql(batch.length), ids), batch);
     }
+    check();
   }
 
   static async selectArchive(id: number, uid: string): Promise<void> {
@@ -622,13 +641,14 @@ export class GachaRepo {
     return GachaRepo.sortByCursor(await GachaRepo.readPool(archiveId, gachaType), false);
   }
 
-  static async getItemsByArchive(archiveId: number): Promise<GachaItem[]> {
-    const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archiveId);
+  static async getItemsByArchive(archiveId: number, check?: () => void, stamp?: GachaArchiveRowInfo): Promise<GachaItem[]> {
+    const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archiveId, check, undefined, stamp);
+    check?.();
     return GachaRepo.sortByCursor(Array.from(records.values()), false);
   }
 
   private static async archiveIndex(archiveId: number, check?: () => void,
-    tx?: relationalStore.Transaction): Promise<Map<string, GachaItem>> {
+    tx?: relationalStore.Transaction, stamp?: GachaArchiveRowInfo): Promise<Map<string, GachaItem>> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
     pred.equalTo('archive_id', archiveId);
     pred.orderByAsc('id');
@@ -640,13 +660,15 @@ export class GachaRepo {
       if (!rs.goToNextRow()) { return records; }
       const columns: GachaRecordColumns = new GachaRecordColumns(rs);
       let read: number = 0;
+      let last: number = 0;
       do {
-        columns.append(rs, context, records);
+        last = columns.append(rs, context, records);
         if (++read % 1024 === 0) {
           await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
           check?.();
         }
       } while (rs.goToNextRow());
+      if (stamp !== undefined) { stamp.physicalCount = read; stamp.lastRowId = last; }
       return records;
     } finally { rs.close(); }
   }

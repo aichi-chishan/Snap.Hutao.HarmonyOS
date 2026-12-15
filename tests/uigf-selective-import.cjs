@@ -203,6 +203,26 @@ function strictGraphTypes(){
     const exported=JSON.parse(await service.buildExportJson([B],'v4.2',reviewed));
     assert.deepEqual(exported.hk4e.map(archive=>String(archive.uid)),[B]);
   });
+  await test('export never mixes an old archive read and a new equal-sized refresh or an insert into an empty archive',async()=>{
+    const {service,state,repo,db}=harness();
+    await service.importFromText(file([section(A,[row('1')]),section(B,[])]));
+    const archives=await repo.getAllArchives(),first=archives.find(a=>a.uid===A),second=archives.find(a=>a.uid===B);
+    const original=repo.getItemsByArchive.bind(repo);
+    const insert=db.prepare("INSERT INTO gacha_items(archive_id,gacha_type,gacha_id,item_id,rank_type,count,time,name,item_type,schedule_id) VALUES(?,400,?,10000001,5,1,'2026-10-05 10:00:00','name','角色',0)");
+    repo.getItemsByArchive=async(...args)=>{
+      const rows=await original(...args);
+      if(args[0]===second.id) {
+        db.prepare('DELETE FROM gacha_items WHERE archive_id=?').run(first.id);insert.run(first.id,'2');
+      }
+      return rows;
+    };
+    await assert.rejects(service.buildExportJson([A,B]),/明细已变更/);
+    repo.getItemsByArchive=async(...args)=>{const rows=await original(...args);insert.run(second.id,'3');return rows;};
+    await assert.rejects(service.buildExportJson([B]),/明细已变更/);
+    repo.getItemsByArchive=original;
+    assert.deepEqual(JSON.parse(await service.buildExportJson([A,B])).hk4e.map(a=>a.list[0].id),['2','3']);
+    assert.equal(state.resultSets,state.closedSets);db.close();
+  });
   await test('selected export refuses empty/unknown UID selection and retains intentionally empty archives',async()=>{
     const {state,service}=harness();await service.importFromText(file([section(A,[]),section(B,[row()])]));state.readIds=[];
     await assert.rejects(service.buildExportJson([]),/至少选择/);await assert.rejects(service.buildExportJson([C]),/所选 UID/);assert.equal(state.readIds.length,0);

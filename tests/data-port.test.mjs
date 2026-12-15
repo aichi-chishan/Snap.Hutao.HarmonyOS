@@ -19,6 +19,9 @@ const logger=url('export const Logger={info(){},warn(){}};');
 const archives=[];const gachaRows=[];let gachaWrites=0;
 const gachaRepo={
   async getAllArchives(){return archives;},
+  async verifyExport(rows,check){
+    check();for (const target of rows) assert.ok(archives.some(a=>a.id===target.id&&a.uid===target.uid));
+  },
   async getOrCreateArchive(uid){gachaWrites++;let archive=archives.find(a=>a.uid===uid);if(!archive){archive={id:archives.length+1,uid};archives.push(archive);}return archive;},
   async getItemsByArchive(id){return gachaRows.filter(row=>row.archiveId===id);},
   async insertItems(items){gachaWrites++;gachaRows.push(...items);return items.length;},
