@@ -1,6 +1,6 @@
 # 数据存储与文件互通
 
-本文按 2026-11-16 工作区源码整理，供接手数据层与文件交换功能时定位。格式边界以对应 codec 和服务实现为准；专项文档保留设计与历史验证背景。
+本文按当前工作区源码说明数据归属与文件交换。格式边界以对应编解码器和服务为准。
 
 ## 存储与档案归属
 
@@ -57,13 +57,13 @@ Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/
 - 从设置选择文件后，[只读入口](../entry/src/main/ets/data/db/WindowsDatabase.ets) 使用系统文件选择器的临时授权。按[华为的公共目录数据库方案](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/faqs-local-database-management-63/)打开文件，不拷贝整库、不申请持久授权。仅检查 SQLite 文件头、指定的业务表和迁移记录，不查询用户、凭据和设置表。只读检查无法恢复未提供的 WAL。
 - 支持 [Remastered ae39e13 迁移序列](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/Database/Schema/DatabaseMigrations.g.cs)的连续前 42 至 48 项，最后一项在 `20260710141127_RemoveUidInBeyondGachaItem` 和 `20261022144006_MakeBackpackEquippedAvatarIdNullable` 之间。不对原库做升级。上限为 512 MiB、1,024 个档案，每次预览最多读取 262,144 条记录。遇到不匹配的迁移历史，可在原应用导出对应交换文件。
 - 点击档案加载预览。读取前后核对文件标识、大小、时间和 SQLite 变更计数，检查档案归属和行数。源文件在确认前已关闭。确认只提交本次预览，取消或关闭面板则释放预览。每次确认对应独立事务，不撤回已确认的其他档案。
-- 祈愿和颂愿按国服 UID 补齐所有缺失记录，分别保留普通及颂愿编号空间、原始卡池、颂愿期次与服务器时间。Windows 的 64 位抽卡 ID 在 SQL 中转为文本，物品名称和星级从当前本地元数据按 ID 恢复。记录映射至本应用与 UIGF 4.2 共用的字段，Windows 内部主键和 `IsUp` 不作交换字段。遇到未知物品或同编号内容冲突时停止该档案导入。
+- 祈愿和颂愿按国服 UID 补齐所有缺失记录，分别保留普通及颂愿编号空间、原始卡池、颂愿期次与服务器时间。Windows 的 64 位抽卡 ID 在 SQL 中转为文本，物品名称和星级从当前本地元数据按 ID 恢复。记录映射至本应用与 UIGF 4.2 共用的字段，Windows 内部主键和 `IsUp` 不作交换字段。遇到未知物品、物品类别重号或同编号内容冲突时停止该档案导入。对于历史迁移写入的 `QueryType = 0`，仅在记录表和原始卡池可以确认归属时兼容已知普通池和颂愿 1000、2000。原始池号不变，非零冲突仍拒绝。见[解码器](../entry/src/main/ets/service/WindowsArchiveDecoder.ets)及[合成库测试](../tests/windows-archive.cjs)。
 - 成就写入新档案，同名追加序号。保留未完成进度、状态、秒级时间和公元 1 年的未知时间。现有档案、当前角色和登录状态保持原样。
 - [养成项目](../entry/src/main/ets/data/repo/WindowsProjectRepo.ets)按项目单独复制，保留服务器时区、材料数量与备齐标记、库存和显式零值。支持角色与天赋、武器两种目标，按 Windows 的 `IsPromoting` 还原当前突破阶段。目标突破用鸿蒙编辑器的默认规则。输入不完整的旧条目保留基础等级与材料，预览标出数量，编辑时重新确认。项目仅有库存也可导入。每个项目最多 1,024 个目标，目标、材料和库存合计最多 262,144 行。库存写入失败时新项目及所有子行一起回滚。
 - 第 43 项迁移起可导入[离线背包](../entry/src/main/ets/model/WindowsBackpack.ets)。原档案没有 UID，需手动填写国服 UID，仅存于鸿蒙本地档案。每次建立独立副本，不改变当前档案选择。按物品 ID 区分武器、圣遗物、材料、摆设。保留 64 位 GUID、锁定和标记状态，第 45 项起保留定向及待生效词条，第 46 项起区分装备归属未知、未装备和具体角色。缺少精炼词条 ID 时仅记录原始精炼索引。`refinementRank`、`definiteAppendPropIdList` 等扩展会随 UIIF 原始字段导出，其他工具可能忽略它们。待生效词条不参与当前评分。沿用 UIIF 的 16 MiB 和 50,000 项上限。
 - [评分方案](../entry/src/main/ets/service/WindowsScoreService.ets)独立预览。第 44 项迁移开始支持背包评分的七项权重，第 47 项开始支持逐角色的推荐属性、内置预设与已保存方案选择。仅有未修改的预置默认方案时不显示入口。按方案 GUID 关联，同名方案可并存，已有本地选择优先。仅当本机尚无评分配置时沿用上游的启用方案。悬空关联和重复选择跳过，同标识但内容冲突时停止，暂不覆盖已有方案。保存仍受本应用 100 个方案上限约束。
 - [角色快照](../entry/src/main/ets/components/CharacterArchivePanel.ets)按 UID 导入 Windows `avatar_infos.Info2` 中的角色详情。未保存详情的旧行不参与导入，同一份快照内重复角色的内容必须一致。每份最多 512 个角色、16 MiB，单个详情不超过 512 KiB。进入角色页 → 快照，可另存当前已同步完整的角色缓存，也可在未登录状态独立查看、筛选、评分、导出或删除快照。显示时间为本机保存时间。浏览快照不请求在线角色数据，也不替换当前账号的缓存。从快照建立养成目标时保留来源 UID，历史数据的 `sourceAt` 设为 0。单项缺失的天赋等级和突破阶段需手动确认，批量缺项则跳过整对。预览只计算本地材料，明确保存后才写入项目。退出快照后恢复当前账号页面。
-- [周期战绩](../entry/src/main/ets/data/repo/WindowsChallengeRepo.ets)按玩法和国服 UID 分组，分别支持深境螺旋、幻想真境剧诗、幽境危战。按 UID 推导区服，核对期号和日期，只写入本机缺少的期次。原有战绩优先保留。来源未提供本地保存时间，使用 0 表示未知。每组上限 2,048 期、16 MiB，单期上限 512 KiB。导入不会切换当前账号，回看时仍需选择对应的国服角色。
+- [周期战绩](../entry/src/main/ets/data/repo/WindowsChallengeRepo.ets)按玩法和国服 UID 分组，分别支持深境螺旋、幻想真境剧诗、幽境危战。按 UID 推导区服，核对期号和日期，只写入本机缺少的期次。原有战绩优先保留。来源未提供本地保存时间，使用 0 表示未知。每组上限 2,048 期、16 MiB，单期上限 512 KiB。进入对应页面选择「查看已导入战绩」，即使未登录也可按国服 UID 回看。退出回看后返回当前账号或登录引导。选择菜单只列出本地导入标记 `record_time = 0`、区服与 UID 相符的记录。选择期次时会再次检查标记。若用户以后在线刷新了同一期，它转入普通账号历史，不再由这个菜单打开。导入回看只提供本地详情和统计，不请求战绩、人气或战绩内的外部图片。账号洞察入口在回看期间隐藏。未标明归属的旧表不参加筛选。见[读取范围](../entry/src/main/ets/service/ChallengeArchiveService.ets)和[多账号测试](../tests/challenge-period-display.cjs)。
 
 ### UIGF
 
@@ -115,9 +115,11 @@ v1 只恢复其实际包含的旧数据域；旧 schema 没有背包段时保留
 
 应用内置 `rawfile/metadata/` 和 `rawfile/icons/` 提供离线基线。原始读取入口为 [GameDataService](../entry/src/main/ets/service/GameDataService.ets)；显示文本经 `LocalizedGameDataService` 按 ID/匹配键覆盖，保留原始数值、图标和关联关系。不要让页面直接读取旧的逐文件下载目录或偏好版本号来判断“完整更新”。
 
-设置中的游戏数据更新调用 [GameDataUpdater](../entry/src/main/ets/data/remote/GameDataUpdater.ets)。默认 `manifest-hutao.json` 来源为受信任数据仓 `aichi-chishan/snap-hutao-data`，频道 `hutao-cn`。每次操作把分支解析为固定 commit。启动遇到含图片的完整包只检查清单，不再提示已证实不兼容的同版本资源包。手动更新先校验必要角色覆盖，合格后下载余下的元数据与图标，检查路径、字节、SHA-256、JSON/PNG 结构及关联关系后再发布。v1 兼容无发布方散列的清单；本地校验收据不等于发布方签名。
+设置页通过 [GameDataUpdater](../entry/src/main/ets/data/remote/GameDataUpdater.ets) 更新游戏数据。默认 `manifest-hutao.json` 来源为受信任数据仓 `aichi-chishan/snap-hutao-data`，频道 `hutao-cn`。每次操作把分支解析为固定 commit。启动遇到含图片的完整包只检查清单，不再提示已证实不兼容的同版本资源包。手动更新先校验必要角色覆盖，合格后复用或下载其余元数据与图标，检查路径、字节、SHA-256、JSON/PNG 结构及关联关系后再发布。v1 兼容无发布方散列的清单；本地校验收据不等于发布方签名。
 
-落盘根为 `filesDir/gamedata/cohort-v1/`：独立 `staging/{id}` → `snapshots/{id}`，通过 `active.json` / `active.previous.json` 选择完整快照。启动校验后，**本进程固定使用同一组数据**；更新、回滚或恢复内置都安排下次启动生效，不在运行中混换图鉴、计算表和图标。更新失败/取消不发布部分数据；恢复内置只调整选择指针，不递归删除资源。当前限制为 4 MiB 清单、`locale_*` 语言包 16 MiB、其他单文件 8 MiB、整组 512 MiB、最多 4 个下载任务；其他约束见 [快照更新设计](GAME_DATA_COHORT_RECONSTRUCTION_2026-10-05.md)。
+完整收据可以包含本机写入的 `selectedSource`。更新器只从这个来源上次提交的快照读取候选文件。新清单明确给出匹配的大小和 SHA-256，且本地字节再次通过哈希检查时，才可省去相应文件请求。具体限制见[下载与快照](DOWNLOAD_LIBRARY.md#原图与游戏更新)。
+
+落盘根为 `filesDir/gamedata/cohort-v1/`。独立 `staging/{id}` → `snapshots/{id}`，通过 `active.json` / `active.previous.json` 选择完整快照。启动校验后，**本进程固定使用同一组数据**；更新、回滚或恢复内置都安排下次启动生效，不在运行中混换图鉴、计算表和图标。更新失败/取消不发布部分数据；恢复内置只调整选择指针，不递归删除资源。当前限制为 4 MiB 清单、`locale_*` 语言包 16 MiB、其他单文件 8 MiB、整组 512 MiB、最多 4 个下载任务；其他约束见 [快照更新设计](GAME_DATA_COHORT_RECONSTRUCTION_2026-10-05.md)。
 
 [MetaIcon](../entry/src/main/ets/components/MetaIcon.ets) 对普通图标名优先读取当前快照，再把随包 rawfile 提取到 `cacheDir/rawicons/{随包图片指纹}/{Category}/`；显式 URL/file URI 直接显示。有预览图的较大图标可按 HAP 中的索引获取同版本原图。缺少随包图标时，只有启用 `remoteFallback` 才调用静态 CDN 后备，缓存于 `cacheDir/remote/{Category}/`。角色立绘等页面也可显式使用 `StandardIconService`。`ResourcePackService` 保留兼容后备代码，旧资源包管理入口已退役；这些静态素材与已移除的云账号功能无关。
 

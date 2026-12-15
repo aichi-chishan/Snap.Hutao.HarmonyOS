@@ -48,6 +48,14 @@ python scripts/generate-game-locales.py --source $genshin --upstream-revision $r
 
 若需要显示头像名称，使用 `LocalizedGameDataService.readMetadataFile('ProfilePicture.json')` 或 `names('ProfilePicture.json')`；只覆盖名称，图标与解锁关系不变。旅行者名称中的 `{0}` 是上游格式占位符，原样保留供调用方代入昵称。
 
+## 随包索引和长文本
+
+GitHub CI 在独立工程为 15 个游戏语言包生成 `HTL1` 索引。索引保存原始 UTF-8 首尾、表名、顺序与解压字节数。单个表以序号定位，不能从传入的表名拼接任意路径。使用完整读取接口时可按原顺序恢复全部字节。角色的 `avatar_profile.json` 与 `avatar_meta.json` 配套显示，特色料理按菜品 ID 核对效果，绘想游迹按游迹 ID 匹配名称与说明。语言层不替换图标或关联 ID。
+
+基础角色表和各语言的角色表使用 `HTA1` 记录语音、故事的插入位置与长度。日历、角色、背包、养成和祈愿通过 `WikiMetaService.getAvatars(false)` 共用轻量列表。图鉴第一次展开资料时才请求完整表，在同一份列表上按 ID 补齐文本，失败可单独重试。卡片展开后，原生列表按可见行创建文字组件。占位词和富文本只在首次显示该条内容时处理。
+
+[构建校验](../ci/bundled_text.py)验证分表、角色字段切片与回填的字节一致性。工作区普通 JSON、旧版整包 zlib 和已校验的远端 JSON 保留原有读取方式。更新版本时特别留意单个语言包的 16 MiB 上限。7.2 的泰文源文件为 16,774,232 字节，新增大段文本前应重新核对。
+
 ## 生产读取与刷新
 
 - `GameDataService.readMetadataFile` 提供原始数据。语言包、各语言技能参数、头像、章节等均为远端可选项，完整清单由 `GameDataManifestPolicy` 定义。头像表校验 ID 唯一性和原始字段类型。

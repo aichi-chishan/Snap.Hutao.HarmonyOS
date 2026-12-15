@@ -1,8 +1,12 @@
 # 维护者交接
 
-当前发布版本为 **2.0.1.0**，对应 Windows 的 `2.0.1` 标签。`AppScope/app.json5` 中的 `versionName` 决定用户看到的版本，`versionCode` 是用于系统升级的递增整数，本次从 `2000200` 增至 `2000201`。对比 Windows 功能使用的源码快照为 `3b7475e`。更新参考仓时保留已确认的发布版本，发版时同步校验 HAP 清单与 Release 标签。
+当前发布版本为 **2.0.1.0**，对应 Windows 的 `2.0.1` 标签。`AppScope/app.json5` 中的 `versionName` 决定用户看到的版本，`versionCode` 是用于系统升级的递增整数，本次从 `2000200` 增至 `2000201`。早期对照快照为 `3b7475e`。当前功能核对使用 [Remastered ae39e13](PORT_PARITY.md) 和 Snap.Metadata 7.2 固定导出。更新参考仓时保留已确认的发布版本，发版时同步校验 HAP 清单与 Release 标签。
 
 最低和目标系统均为 HarmonyOS API 26，设备类型为 phone、tablet、2in1。模块与持久化入口见[工程地图](ARCHITECTURE.md)和[数据与互通](DATA_AND_INTERCHANGE.md)。
+
+## 开发分支验证
+
+在 [GitHub CI](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择待测分支。核对提交及四个任务结果，按[测试说明](TESTING.md)下载和检查同次构建的未签名 HAP 与构建证明。分表、语音和故事的按需读取以及预览图片均由该工作流暂存，不会改写源文件。最近的实机与 CI 结果见[12 月 15 日验收记录](DEVICE_VALIDATION_2026-12-15.md)。
 
 ## 新环境构建
 

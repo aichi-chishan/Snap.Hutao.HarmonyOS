@@ -6,10 +6,10 @@
 
 - `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。每套独立运行，出错后继续其余套件。子进程超时、异常退出或非零退出均使整个任务失败。按套件限制日志大小，避免将包含内嵌模块的超长堆栈写入报告。`Repo invariants` 检查配置、仓库边界和隐私项。
 - `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
-- `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。将 `metadata/locale_*.json`、`metadata/avatar_skill_*.json` 与 `backpack/materials/*.json` 编为带长度前缀的 zlib 资源。[预览图生成](../ci/managed_assets.py)在独立暂存目录进行，不修改原始文件。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
-- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号和全部 45 份语言文件的解压内容。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
+- `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。按用途拆分 `metadata/locale_*.json`，分离角色基础表与语言表中的语音和故事。技能参数和背包材料按语言压缩。每个压缩块均有长度约束。[预览图生成](../ci/managed_assets.py)在独立暂存目录进行，不修改原始文件。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
+- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号、45 份语言文件与一份基础角色表的解压内容。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
 
-在 API 26 设备复测压缩包时，离线冷启动后切换简中、英文和泰文，查看角色技能、材料描述和套装效果，再验证切换语言和稀疏语言更新回退。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
+在 API 26 设备复测压缩包时，先在简中、英文下离线冷启动，查看角色技能、特色料理、游迹和背包套装，再展开语音与故事。测试读取过程中切角色、切换语言和离开页面。大文件边界可用泰文表补测。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
 
 ## 主机回归
 
@@ -34,8 +34,13 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 
 ### 近期专项复测
 
-- [首次设置](../tests/first-use.cjs)与[原图管理](../tests/download-library.cjs)覆盖偏好提交失败、取消、重入、分组、并发取图和临时目录。真机复测用户数据时只做校验和取消确认。
+- [随包文本](../tests/bundled-text.cjs)与[生产读取](../tests/game-metadata-localization.cjs)在 GitHub CI 中串联实际打包脚本和 ArkTS 读取器，核对完整字节、分表、截断、混淆表名、并发共享、迟到结果和重试。日志里的 `Avatar expanded bytes` 是解压输出，不表示内存峰值或首帧时间。
+- [更新回归](../tests/game-data-cohort.cjs)的 `HOST_COHORT_REUSE` 统计模拟快照中的文件正文请求，不包含清单和分支解析。还覆盖空间不足、修改源、坏文件、批量回读失败、用户取消、回滚与下次启动。
+- [Windows 迁移](../tests/windows-archive.cjs)用合成 SQLite 库验证历史查询池零值、跨 UID 和普通祈愿、颂愿的同号记录。核对源文件不变、重复点击、预览列表复用和 UIGF 4.2 回读。导入完成后从[周期页](../tests/challenge-period-display.cjs)免登录回看，确认不出现账号刷新入口。
+- [材质回归](../tests/ui-material.cjs)检查纵向渐隐依赖和标题栏的剩余布局空间。设备上核对手动切换材质档位、列表滚到边缘时父窗口接手、系统大字体和小窗底部可达性。
+- [首次设置](../tests/first-use.cjs)与[原图管理](../tests/download-library.cjs)覆盖偏好提交失败、取消、重入、分组、并发取图、暂停释放、同名冲突、私有暂存恢复和临时目录。真机复测用户数据时只做校验和取消确认。
 - [祈愿星级](../tests/wish-ranks.cjs)、[祈愿明细](../tests/uigf-background.cjs)用真实 SQLite 验证展示值、档案值和导出值，覆盖混合卡池及超长 ID。
+- [图标与名片](../tests/meta-icon-lifecycle.cjs)、[服装立绘](../tests/costume-art-lifecycle.cjs)分别模拟可见性变化、前后台、复用和解码失败。真机检查页面下方名片、快速滑动相邻人物、滚出后返回和断网回退。
 - [命座](../tests/avatar-skill-parameters.cjs)、[图鉴命座](../tests/wiki-avatar-constellations.cjs)、[掉落品质](../tests/wiki-monster-drops.cjs)对照随包资料。切换布局与迟到回调见[图鉴导航测试](../tests/wiki-route-ownership.cjs)。
 - [挑战](../tests/challenge-period-display.cjs)区分个人战绩和统计，检查切期、旧档和未公开的战斗明细。库存和背包见[养成计划](../tests/cultivation-planning.cjs)与[新增材料](../tests/backpack-materials.cjs)。
 
