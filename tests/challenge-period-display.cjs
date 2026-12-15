@@ -323,15 +323,19 @@ function theaterPeriod(id=31){
     assert.deepEqual(Array.from(h.roleVm.current().detail.backupAvatars,actor=>actor.avatarId),
       [10000003,10000002,10000043,10000040,10000042,10000044]);
     const original=h.roleVm.recordVersion,changed=theaterPeriod(31);
-    changed.detail.backup_avatars[0].level=91;changed.detail.rounds_data[0].is_get_medal=true;
+    // The fixture already has a medal in Act 1. Act 2 is missing it in both initial periods.
+    assert.equal(h.roleVm.current().detail.roundsData[1].roundId,2);
+    assert.equal(h.roleVm.current().detail.roundsData[1].isGetMedal,false);
+    changed.detail.backup_avatars[0].level=91;changed.detail.rounds_data[1].is_get_medal=true;
     changed.stat.medal_num=8;changed.detail.fight_statisic.is_show_battle_stats=false;
     await refresh([changed]);assert.ok(h.roleVm.recordVersion>original);
-    assert.equal(h.rolePage.statValue(4),'8');assert.equal(h.roleVm.current().detail.roundsData[0].isGetMedal,true);
+    assert.equal(h.rolePage.statValue(4),'8');assert.equal(h.roleVm.current().detail.roundsData[1].isGetMedal,true);
     assert.equal(h.rolePage.statIcon(0),'');assert.equal(h.roleVm.current().detail.backupAvatars[2].level,91);
     const before=h.snapshot();await h.roleVm.loadFromHistory(uid,30);
-    assert.equal(h.rolePage.statValue(4),'7');assert.equal(h.roleVm.current().detail.roundsData[0].isGetMedal,false);
+    assert.equal(h.rolePage.statValue(4),'7');assert.equal(h.roleVm.current().detail.roundsData[1].isGetMedal,false);
     assert.equal(h.roleVm.current().detail.backupAvatars[2].level,90);assert.ok(h.rolePage.statIcon(0));
     await h.roleVm.loadFromHistory(uid,31);assert.equal(h.rolePage.statValue(4),'8');
+    assert.equal(h.roleVm.current().detail.roundsData[1].isGetMedal,true);
     assert.deepEqual(JSON.parse(await h.roleRepo.getRawJson(uid,region,31)),changed);
     assert.deepEqual(h.snapshot(),before);assert.equal(h.state.theaterFetches,2);h.db.close();
   });
