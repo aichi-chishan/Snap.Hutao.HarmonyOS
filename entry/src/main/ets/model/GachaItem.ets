@@ -23,8 +23,6 @@ export class GachaItem {
   name: string = '';
   itemType: string = '';
   rankType: number = 0;
-  /** Present only on a display copy. No repository or exchange field uses this value. */
-  recordedRankType?: number;
   /** 卡池期次（UIGF v4.2 导出用） */
   scheduleId: number = 0;
   /** 服务端游标 id（去重/end_id） */
@@ -99,20 +97,21 @@ export class GachaItem {
     return result;
   }
 
-  /** Keep the raw row untouched even when a display value conflicts with its imported rarity. */
+  /** Accessors stay off the wire. An optional class field would still appear in Object.keys on ES2022. */
+  get recordedRankType(): number | undefined { return undefined; }
+
   static displayRank(item: GachaItem, rank: number): GachaItem {
-    const copy: GachaItem = GachaItem.copyRecord(item, false);
-    copy.recordedRankType = item.recordedRankType ?? item.rankType;
+    const copy: GachaItem = GachaItem.copyRecord(item, new DisplayGachaItem(item.recordedRankType ?? item.rankType));
     copy.rankType = rank;
     return copy;
   }
 
-  private static copyRecord(item: GachaItem, normalizeId: boolean = true): GachaItem {
-    const copy: GachaItem = new GachaItem();
+  private static copyRecord(item: GachaItem, display?: DisplayGachaItem): GachaItem {
+    const copy: GachaItem = display ?? new GachaItem();
     copy.id = item.id;
     copy.archiveId = item.archiveId;
     copy.uid = item.uid;
-    copy.gachaId = normalizeId ? GachaItem.decimalId(item.gachaId) : item.gachaId;
+    copy.gachaId = display === undefined ? GachaItem.decimalId(item.gachaId) : item.gachaId;
     copy.gachaType = item.gachaType;
     copy.itemId = item.itemId;
     copy.count = item.count;
@@ -154,4 +153,16 @@ export class GachaItem {
     }
     return s;
   }
+}
+
+/** Only a view row owns this extra field. The strict export allowlist rejects a display copy. */
+class DisplayGachaItem extends GachaItem {
+  private readonly sourceRank: number;
+
+  constructor(rank: number) {
+    super();
+    this.sourceRank = rank;
+  }
+
+  get recordedRankType(): number { return this.sourceRank; }
 }

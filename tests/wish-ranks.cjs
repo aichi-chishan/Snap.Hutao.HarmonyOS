@@ -136,3 +136,21 @@ test('draw detail shows a recorded value only when it differs, and the list key 
   assert.match(page,/wish_rank_notice', this.vm.adjustedRanks\(this.beyondMode\)/);
   db.close();
 });
+
+test('only a display copy owns extra fields and it cannot silently enter UIGF export',()=>{
+  const {load,db}=harness();
+  const Item=load('model/GachaItem').GachaItem,Codec=load('service/UigfExportCodec').UigfExportCodec;
+  const original=Item.fromServer({id:big,uid:A,gacha_type:'301',item_id:'11301',item_type:'武器',name:'冷刃',
+    count:'1',rank_type:'5',time:'2026-10-05 10:00:00'});
+  const fields=Object.keys(original);
+  assert.equal(fields.includes('recordedRankType'),false);
+  assert.equal(original.recordedRankType,undefined);
+  const displayed=Item.displayRank(original,3);
+  assert.equal(displayed.recordedRankType,5);assert.equal(displayed.rankType,3);
+  assert.deepEqual(Object.keys(original),fields);
+  const encode=item=>Codec.build(new Map([[A,[item]]]),'v4.2','fixture');
+  assert.equal(Number(JSON.parse(encode(original)).hk4e[0].list[0].rank_type),5);
+  assert.throws(()=>encode(displayed),/未支持字段/);
+  assert.throws(()=>encode({...original,unknownField:'do not drop'}),/未支持字段/);
+  db.close();
+});
