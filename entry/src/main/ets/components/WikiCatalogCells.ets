@@ -1,7 +1,7 @@
 import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
 import { AppButtonModifier } from '../common/UiSurface';
 
-/** The cells retain only presentation values and the current activation callback, never a metadata tree. */
+/** Browsing a catalog uses bundled previews even for 48–56 vp tiles. Only detail views request originals. */
 @Reusable
 @Component
 export struct WikiCatalogTile {
@@ -14,7 +14,7 @@ export struct WikiCatalogTile {
   @Prop selected: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
-  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; }, true);
 
   aboutToAppear(): void { this.source.attach(this.category, this.icon, this.iconSize, false, false); }
   aboutToDisappear(): void { this.source.detach(); }
@@ -61,7 +61,7 @@ export struct WikiCatalogRow {
   @Prop compact: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
-  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; }, true);
 
   aboutToAppear(): void { this.source.attach(this.category, this.icon, this.iconSize, false, false); }
   aboutToDisappear(): void { this.source.detach(); }

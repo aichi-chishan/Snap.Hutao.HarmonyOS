@@ -233,6 +233,8 @@ test('settings rows use a single inset, native active state and no extra blur on
   assert.match(choices, /accessibilitySelected\(this.materialModeNum === value\)/);
   assert.match(choices, /UiSurface\.setMode\(/);
   assert.match(choices, /UiSurface\.setLevel\(/);
+  assert.match(choices, /\.width\(this\.stacked \? '100%' : '49%'\)/);
+  assert.match(choices, /Number\(area.width\)[\s\S]*width < 400/);
 });
 
 test('all glass tiers distinguish buttons from surfaces, keep muted text readable and share edge metrics', () => {

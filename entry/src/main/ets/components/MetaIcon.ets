@@ -37,6 +37,8 @@ export class MetaIconFrame {
 /** One resolver per mounted image owner. Reusable cells own the native Image without a child component. */
 export class MetaIconSource {
   private preview: string = '';
+  private readonly previewOnly: boolean;
+  private detailRevision: number = 0;
   private usingUpdate: boolean = false;
   private category: string = '';
   private name: string = '';
@@ -49,7 +51,10 @@ export class MetaIconSource {
   private publish: (frames: MetaIconFrame[]) => void;
   src: string = '';
 
-  constructor(publish: (frames: MetaIconFrame[]) => void) { this.publish = publish; }
+  constructor(publish: (frames: MetaIconFrame[]) => void, previewOnly: boolean = false) {
+    this.publish = publish;
+    this.previewOnly = previewOnly;
+  }
 
   attach(category: string, name: string, size: number, circular: boolean, remote: boolean): void {
     this.attached = true;
@@ -70,10 +75,30 @@ export class MetaIconSource {
     this.resolve();
   }
 
+  private wantsDetail(): boolean { return !this.previewOnly && this.iconSize >= 48; }
+
   resize(size: number, circular: boolean): void {
+    if (size === this.iconSize && circular === this.circular) { return; }
+    const wasDetail: boolean = this.wantsDetail();
     this.iconSize = size;
     this.circular = circular;
-    if (this.attached) { this.publishSource(this.src); }
+    if (!this.attached || !this.src) { return; }
+    const detail: boolean = this.wantsDetail();
+    if (detail !== wasDetail) { this.detailRevision++; }
+    this.publishSource(!detail && this.preview.length > 0 ? this.preview : this.src);
+    if (detail && !wasDetail && this.preview) {
+      this.loadOriginal(this.resolveToken).catch((): void => { Logger.warn(META_TAG, 'original unavailable'); });
+    }
+  }
+
+  private async loadOriginal(token: number): Promise<void> {
+    const revision: number = this.detailRevision;
+    const preview: string = this.preview;
+    // A size or shape change creates a new native frame without invalidating the same detail request.
+    const wanted = (): boolean => this.attached && token === this.resolveToken && revision === this.detailRevision &&
+      this.wantsDetail() && this.src === preview && this.preview === preview;
+    const original: string = await DownloadLibraryService.getInstance().image(this.category, this.name, wanted);
+    if (original && wanted()) { this.publishSource(original); }
   }
 
   private publishSource(source: string): void {
@@ -86,13 +111,13 @@ export class MetaIconSource {
     if (!this.attached || frame.token !== this.resolveToken || !this.src || this.nextFrameId !== frame.id) { return; }
     this.publishSource('');
     // 热更新资源只回退一次。直接 URI 不参与缓存恢复，受管图标在下次解析时校验。
-    if (this.preview.length > 0) {
+    if (this.preview && this.preview !== frame.source) {
       this.publishSource(this.preview);
-      this.preview = '';
     } else if (this.usingUpdate) {
       this.usingUpdate = false;
       this.resolveBundled(frame.token);
     } else if (/^[A-Za-z0-9_-]+$/.test(this.name)) {
+      this.preview = '';
       CachedImageProbe.report(frame.source);
     }
   }
@@ -137,17 +162,9 @@ export class MetaIconSource {
     const path: string = await BundledIconCache.resolve(category, name, current);
     if (!current()) { return; }
     if (path.length > 0) {
-      const preview: string = fileUri.getUriFromPath(path);
-      this.publishSource(preview);
-      // Small inline cells never trigger a large transfer. Keep the visible preview while a detail image loads.
-      if (this.iconSize < 48) { return; }
-      const frame: number = this.nextFrameId;
-      const wanted = (): boolean => current() && this.nextFrameId === frame && this.iconSize >= 48;
-      const original: string = await DownloadLibraryService.getInstance().image(category, name, wanted);
-      if (original && wanted()) {
-        this.preview = preview;
-        this.publishSource(original);
-      }
+      this.preview = fileUri.getUriFromPath(path);
+      this.publishSource(this.preview);
+      if (this.wantsDetail()) { await this.loadOriginal(token); }
     } else if (this.remoteFallback) {
       await this.tryRemote(category, name, token);
     }
@@ -160,7 +177,7 @@ export class MetaIconSource {
     const current = (): boolean => this.attached && token === this.resolveToken && this.remoteFallback;
     if (!current()) { return; }
     if (listed) {
-      const uri: string = await library.image(category, name, current, this.iconSize >= 48);
+      const uri: string = await library.image(category, name, current, this.wantsDetail());
       if (current() && uri) { this.publishSource(uri); }
       return;
     }

@@ -205,6 +205,36 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  assert(!original.includes('Logger.info(META_TAG'));
  assert.doesNotMatch(original,/fileIo\.\w+Sync\(/);
  assert(!original.match(/aboutToDisappear\(\): void \{[^}]*this\.src/s));
+ // Expanding a thumbnail upgrades it in place. A second layout pass cannot drop the in-flight result.
+ const dynamic=new C();dynamic.name='resize_hero';dynamic.category='AvatarIcon';dynamic.iconSize=32;
+ const detailCalls=[];
+ loadOriginal=(cat,name,wanted)=>{const task=deferred();detailCalls.push({cat,name,wanted,...task});return task.promise;};
+ dynamic.aboutToAppear();await flush();raws.at(-1).resolve(new Uint8Array([2]));await flush();
+ const thumb=expectImage(dynamic);const rawCount=raws.length;
+ assert.equal(detailCalls.length,0);
+ dynamic.iconSize=64;dynamic.onRenderChanged();dynamic.circular=true;dynamic.onRenderChanged();
+ dynamic.iconSize=72;dynamic.onRenderChanged();await flush();
+ assert.equal(raws.length,rawCount);assert.equal(detailCalls.length,1);assert(detailCalls[0].wanted());
+ detailCalls[0].resolve('file://hero.png');await flush();
+ const full=expectImage(dynamic);assert.equal(full.source,'file://hero.png');assert.equal(full.objectFit,'Cover');
+ dynamic.iconSize=32;dynamic.onRenderChanged();
+ assert.equal(expectImage(dynamic).source,thumb.source);
+ dynamic.iconSize=48;dynamic.onRenderChanged();dynamic.iconSize=32;dynamic.onRenderChanged();
+ dynamic.iconSize=48;dynamic.onRenderChanged();assert.equal(detailCalls.length,3);
+ assert.equal(detailCalls[1].wanted(),false);assert.equal(detailCalls[2].wanted(),true);
+ detailCalls[1].resolve('file://late.png');await flush();assert.equal(expectImage(dynamic).source,thumb.source);
+ detailCalls[2].resolve('file://wanted.png');await flush();assert.equal(expectImage(dynamic).source,'file://wanted.png');
+ expectImage(dynamic).onError();assert.equal(expectImage(dynamic).source,thumb.source);
+ expectImage(dynamic).onError();expectMissing(dynamic);
+ // Recycled tiles use previews at all grid sizes.
+ const CatalogSource=dynamic.source.constructor;
+ const catalog=new CatalogSource(()=>{},true);
+ for(const size of [48,56]) {
+   catalog.attach('AvatarIcon','grid_cell_'+size,size,false,false);await flush();
+   raws.at(-1).resolve(new Uint8Array([5]));await flush();
+   assert.match(catalog.src,/rawicons/);catalog.resize(64,false);catalog.detach();
+ }
+ assert.equal(detailCalls.length,3);
  // A missing preview for a listed asset only uses the pinned library, even if remote fallback is enabled.
  const cdnCount=cdns.length;
  isListed=async()=>true;

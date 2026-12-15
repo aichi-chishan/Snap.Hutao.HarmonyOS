@@ -66,6 +66,7 @@ export struct AppLanguageChoice {
 /** Same live preview in setup and Settings. The app surface owns persistence and native fallback. */
 @Component
 export struct MaterialChoice {
+  @State private stacked: boolean = true;
   @StorageProp('materialMode') private materialModeNum: number = 0;
   @StorageProp('materialLevel') private materialLevelNum: number = -1;
 
@@ -80,7 +81,8 @@ export struct MaterialChoice {
     }
     .padding({ left: 8, right: 8, top: 10, bottom: 10 })
     .attributeModifier(new InsetSurfaceModifier(this.materialModeNum === value))
-    .layoutWeight(1).constraintSize({ minHeight: 64 })
+    .width(this.stacked ? '100%' : '49%').constraintSize({ minHeight: 64 })
+    .margin({ top: this.stacked && value === 1 ? 8 : 0 })
     .hoverEffect(HoverEffect.Highlight).accessibilityGroup(true)
     .accessibilityText(label).accessibilityDescription(desc).accessibilitySelected(this.materialModeNum === value)
     .onClick(() => {
@@ -106,11 +108,15 @@ export struct MaterialChoice {
     Column({ space: 8 }) {
       Text($r('app.string.ui_section_material')).fontSize(13).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_secondary')).width('100%').margin({ top: 6, bottom: 2 })
-      Row({ space: 8 }) {
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Stretch }) {
         this.materialModeChip(0, $r('app.string.ui_settings_normal_material'), $r('app.string.ui_material_frosted'))
         this.materialModeChip(1, $r('app.string.ui_settings_immersive_material'), $r('app.string.ui_material_system_glass'))
       }
       .width('100%')
+      .onAreaChange((_old: Area, area: Area): void => {
+        const width: number = Number(area.width);
+        if (width > 0 && this.stacked !== (width < 400)) { this.stacked = width < 400; }
+      })
 
       if (this.materialModeNum === 1) {
         Column({ space: 8 }) {

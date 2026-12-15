@@ -116,7 +116,7 @@ function harness(kind) {
       module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
     assert.equal(out.diagnostics.length,0);const exports={};
     class Source {
-      constructor(publish){this.publish=publish;this.pending=[];}
+      constructor(publish,previewOnly){this.publish=publish;this.previewOnly=previewOnly;this.pending=[];}
       attach(category,icon,size,circular,remote){
         const token=this.token=(this.token||0)+1;this.publish([]);
         this.pending.push({category,icon,size,circular,remote,resolve:()=>{if(token===this.token)this.publish([icon]);}});
@@ -128,6 +128,7 @@ function harness(kind) {
       Watch:()=>()=>{},StorageProp:()=>()=>{}});
     for(const Component of [exports.WikiCatalogTile,exports.WikiCatalogRow]){
       const cell=new Component(),calls=[];
+      assert.equal(cell.source.previewOnly,true,'catalog recycling must not start full-size image downloads');
       Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,onChoose:()=>calls.push(1)});
       cell.aboutToAppear();cell.aboutToRecycle();
       cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',iconSize:40,selected:false,onChoose:()=>calls.push(2)});
