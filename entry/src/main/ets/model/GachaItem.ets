@@ -23,6 +23,8 @@ export class GachaItem {
   name: string = '';
   itemType: string = '';
   rankType: number = 0;
+  /** Present only on a display copy. No repository or exchange field uses this value. */
+  recordedRankType?: number;
   /** 卡池期次（UIGF v4.2 导出用） */
   scheduleId: number = 0;
   /** 服务端游标 id（去重/end_id） */
@@ -100,6 +102,7 @@ export class GachaItem {
   /** Keep the raw row untouched even when a display value conflicts with its imported rarity. */
   static displayRank(item: GachaItem, rank: number): GachaItem {
     const copy: GachaItem = GachaItem.copyRecord(item, false);
+    copy.recordedRankType = item.recordedRankType ?? item.rankType;
     copy.rankType = rank;
     return copy;
   }
@@ -144,6 +147,7 @@ export class GachaItem {
 
   /** 星级文案（★） */
   rankStars(): string {
+    if (!Number.isInteger(this.rankType) || this.rankType < 1 || this.rankType > 5) { return '—'; }
     let s: string = '';
     for (let i = 0; i < this.rankType; i++) {
       s += '★';

@@ -293,6 +293,9 @@ export class GachaLogViewModel {
     const grouped: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
     for (const item of allItems) {
       const type: number = GachaType.queryTypeOf(item.gachaType);
+      if (item.recordedRankType !== undefined && item.recordedRankType !== item.rankType) {
+        if (GachaType.isBeyond(type)) { stats.adjustedBeyond++; } else { stats.adjustedWishes++; }
+      }
       const group: GachaItem[] = grouped.get(type) ?? [];
       group.push(item);
       grouped.set(type, group);
@@ -323,6 +326,11 @@ export class GachaLogViewModel {
     if (this.ownsHistoryRead(itemsGeneration, archiveId, selectedPool)) {
       this.items = snapshot.itemsFor(selectedPool) ?? [];
     }
+  }
+
+  adjustedRanks(beyond: boolean): number {
+    if (this.stats.archiveId !== this.currentArchiveId || this.stats.uid !== this.currentUid) { return 0; }
+    return beyond ? this.stats.adjustedBeyond : this.stats.adjustedWishes;
   }
 
   private static emptyPool(gachaType: number): PoolStatistics {

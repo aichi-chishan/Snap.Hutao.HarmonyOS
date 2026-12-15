@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "Aún no hay tiradas"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "Para %d registros se usó la rareza del catálogo. Los archivos y las exportaciones conservan los valores originales."
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (en el archivo %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "Tipo · %s\nRareza · %s\nBanner · %s\nFecha · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "Detalles de las tiradas"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "Objeto de Miliastra"
     }
   ]
 }

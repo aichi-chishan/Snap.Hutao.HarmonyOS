@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "Chưa có tóm tắt"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "Đã dùng độ hiếm trong thư viện cho %d bản ghi. Kho lưu trữ và tệp xuất vẫn giữ giá trị gốc."
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (bản ghi %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "Loại · %s\nĐộ hiếm · %s\nBiểu ngữ · %s\nThời gian · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "Chi tiết lượt quay"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "Vật phẩm Miliastra"
     }
   ]
 }

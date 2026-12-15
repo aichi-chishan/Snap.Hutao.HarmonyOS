@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "Belum ada ringkasan"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "Kelangkaan dari katalog digunakan untuk %d catatan. Arsip dan ekspor tetap memakai nilai asli."
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (arsip %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "Jenis · %s\nKelangkaan · %s\nBanner · %s\nWaktu · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "Rincian tarikan"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "Item Miliastra"
     }
   ]
 }

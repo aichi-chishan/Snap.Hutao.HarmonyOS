@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "뽑기 요약이 없습니다"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "기록 %d건에 도감의 등급을 적용했습니다. 보관 및 내보내기 데이터는 원래 값을 유지합니다."
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (기록 %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "유형 · %s\n등급 · %s\n기원 · %s\n일시 · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "뽑기 내역"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "별바다 세계 아이템"
     }
   ]
 }

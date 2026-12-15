@@ -84,6 +84,8 @@ export class GachaStatistics {
   uid: string = '';
   archiveId: number = 0;
   totalPulls: number = 0;
+  adjustedWishes: number = 0;
+  adjustedBeyond: number = 0;
   pools: PoolStatistics[] = [];
   avatars: GachaItemCount[] = [];
   weapons: GachaItemCount[] = [];

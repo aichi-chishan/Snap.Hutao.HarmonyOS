@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "Sem resultados para resumir"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "A raridade do catálogo foi usada em %d registros. Arquivos e exportações mantêm os valores originais."
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (no arquivo %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "Tipo · %s\nRaridade · %s\nBanner · %s\nData · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "Detalhes dos sorteios"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "Item de Miliastra"
     }
   ]
 }

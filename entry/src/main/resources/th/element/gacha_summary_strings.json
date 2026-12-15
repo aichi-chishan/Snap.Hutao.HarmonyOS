@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "ยังไม่มีผลสรุป"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "ใช้ระดับความหายากจากสารานุกรมสำหรับ %d รายการ ข้อมูลที่เก็บและส่งออกยังคงค่าเดิม"
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (บันทึกไว้ %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "ประเภท · %s\nระดับความหายาก · %s\nตู้ · %s\nเวลา · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "รายละเอียดการสุ่ม"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "ไอเทม Miliastra"
     }
   ]
 }

@@ -33,6 +33,9 @@ test('every shippable wish rarity agrees with source metadata and the two item n
   const copy=ranks.project(mixed);
   assert.equal(mixed[0].rankType,5);assert.equal(copy[0].rankType,3);
   assert.equal(copy[0].gachaId,'000'+big);assert.equal(copy[1],same[0]);
+  assert.equal(copy[0].recordedRankType,5);assert.equal(copy[1].recordedRankType,undefined);
+  assert.equal(copy[0].rankStars(),'★★★');
+  assert.equal(h.load('model/GachaItem').GachaItem.fromServer({rank_type:50000}).rankStars(),'—');
   h.db.close();
 });
 
@@ -64,6 +67,11 @@ test('conflicting UIGF values only change display. Home, pity, periods, collecti
   assert.equal(normal.fiveDetails[0].isUp,true);
   assert.deepEqual([beyond.fiveStarCount,beyond.otherStarCount],[0,1]);
   assert.deepEqual(plain(model.items.map(x=>x.rankType)),[3,3,5]);
+  assert.deepEqual(plain(model.items.map(x=>x.recordedRankType??0)),[0,5,4]);
+  assert.equal(model.adjustedRanks(false),2);assert.equal(model.adjustedRanks(true),1);
+  const uid=model.currentUid;model.currentUid='100000002';
+  assert.equal(model.adjustedRanks(false),0);assert.equal(model.adjustedRanks(true),0);
+  model.currentUid=uid;
   assert.equal(model.stats.weapons[0].rankType,3);assert.equal(model.stats.weapons[0].count,2);
   const history=load('service/GachaHistoryService').GachaHistoryService.getInstance();
   for(const snap of [model.historySnapshot,undefined]) {
@@ -102,4 +110,29 @@ test('active game data takes priority and a failed local lookup stays retryable'
   assert.equal((await WishRankService.read()).rank(item),3);
   assert.equal(state.rankReads,2);
   h.db.close();
+});
+
+test('draw detail shows a recorded value only when it differs, and the list key retains that difference',()=>{
+  const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm');
+  const ts=require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
+  const page=fs.readFileSync(path.join(__dirname,'../entry/src/main/ets/pages/GachaLogPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const from=page.indexOf('  showItemDetail(item:'),until=page.indexOf('\n  }',from)+4;
+  assert.ok(from>0&&until>from);
+  const src='class Details {\n'+page.slice(from,until)+'\n} output.Details=Details;';
+  const output={},calls=[];
+  const code=ts.transpileModule(src,{reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022}});
+  assert.equal(code.diagnostics.length,0);
+  vm.runInNewContext(code.outputText,{output,UiSurface:{dialogMaterial(){}},$r:(id,...args)=>({id,args})});
+  const details=new output.Details();
+  details.poolLabelText=()=>'pool';details.itemTypeLabel=()=>({id:'weapon'});details.displayItemName=()=>'item';
+  details.getUIContext=()=>({getPromptAction:()=>({showDialog:async opts=>{calls.push(opts);}}),
+    getHostContext:()=>({resourceManager:{getStringSync:(id,...params)=>id==='weapon'?'Weapon':params.join('/')}})});
+  const {db,load}=harness(),Item=load('model/GachaItem').GachaItem;
+  const item=Item.fromServer({id:big,gacha_type:301,item_id:11301,rank_type:5,time:'original-time'});
+  details.showItemDetail(Item.displayRank(item,3));details.showItemDetail(item);
+  assert.deepEqual(calls.map(call=>call.message.args),[
+    ['Weapon','★★★/5★','pool','original-time'],['Weapon','★★★★★','pool','original-time']]);
+  assert.match(page,/item\.rankType\}.*item\.recordedRankType/);
+  assert.match(page,/wish_rank_notice', this.vm.adjustedRanks\(this.beyondMode\)/);
+  db.close();
 });

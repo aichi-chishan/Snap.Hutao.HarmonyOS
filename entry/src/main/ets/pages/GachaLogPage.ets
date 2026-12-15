@@ -707,6 +707,14 @@ export struct GachaLogPage {
     }
   }
 
+  private itemTypeLabel(item: GachaItem): ResourceStr {
+    const type: string = this.displayItemType(item);
+    if (type === '角色') { return $r('app.string.ui_gacha_pivot_avatar'); }
+    if (type === '武器') { return $r('app.string.ui_gacha_pivot_weapon'); }
+    if (type === '颂愿物品') { return $r('app.string.wish_beyond_item'); }
+    return type;
+  }
+
   private static pullColor(rank: number): Resource {
     if (rank === 5) { return $r('app.color.five_star'); }
     return rank === 4 ? $r('app.color.four_star') : $r('app.color.three_star');
@@ -1346,7 +1354,7 @@ export struct GachaLogPage {
           .fontColor($r('app.color.text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.displayItemType(item))
+        Text(this.itemTypeLabel(item))
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
       }
@@ -1390,25 +1398,32 @@ export struct GachaLogPage {
 
   /** 弹出抽卡记录详情 */
   showItemDetail(item: GachaItem): void {
-    const poolName: string = this.poolLabelText(item.gachaType);
-    this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: this.displayItemName(item.itemId, item.name, item.itemType),
-      message:
-        `类型：${this.displayItemType(item)}\n` +
-        `星级：${item.rankStars()}\n` +
-        `卡池：${poolName}\n` +
-        `时间：${item.time}`,
-      buttons: [
-        { text: '知道了', color: $r('app.color.app_primary') },
-      ],
-    });
+    try {
+      const poolName: string = this.poolLabelText(item.gachaType);
+      const type: ResourceStr = this.itemTypeLabel(item);
+      const manager = this.getUIContext().getHostContext()?.resourceManager;
+      const typeName: string = typeof type === 'string' ? type : manager?.getStringSync(type.id) ?? this.displayItemType(item);
+      let rank: string = item.rankStars();
+      if (item.recordedRankType !== undefined && item.recordedRankType !== item.rankType) {
+        const original: string = Number.isInteger(item.recordedRankType) &&
+          item.recordedRankType > 0 && item.recordedRankType <= 5 ? String(item.recordedRankType) + '★' : '—';
+        rank = manager?.getStringSync(
+          $r('app.string.wish_recorded_rank').id, rank, original) ?? rank;
+      }
+      this.getUIContext().getPromptAction().showDialog({
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+        title: this.displayItemName(item.itemId, item.name, item.itemType),
+        message: $r('app.string.wish_draw_detail', typeName, rank, poolName, item.time),
+        buttons: [{ text: $r('app.string.ui_action_close'), color: $r('app.color.app_primary_text') }]
+      }).catch((): void => {});
+    } catch (_) { /* Navigation can release the dialog host while resolving localized display names. */ }
   }
 
   /** 抽卡历史列表（当前选中池，LazyForEach 虚拟滚动；历史页） */
   @Builder
   recentSection() {
     Column({ space: 6 }) {
-      Text('抽卡明细').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
+      Text($r('app.string.wish_draw_history')).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
       if (this.vm.items.length === 0) {
         Text($r('app.string.gacha_history_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 20, bottom: 20 }).textAlign(TextAlign.Center)
@@ -1417,7 +1432,7 @@ export struct GachaLogPage {
           LazyForEach(this.historySource, (item: GachaItem) => {
             ListItem() { this.itemRow(item) }
           }, (item: GachaItem): string =>
-            `${item.archiveId}_${item.gachaType}_${item.gachaId}_${item.time}_${item.itemId}_${item.name}_${item.rankType}_${item.itemType}_${this.appliedLocaleVersion}`)
+            `${item.archiveId}_${item.gachaType}_${item.gachaId}_${item.time}_${item.itemId}_${item.name}_${item.rankType}_${item.recordedRankType ?? -1}_${item.itemType}_${this.appliedLocaleVersion}`)
         }.width('100%').height(420).cachedCount(5).scrollBar(BarState.Auto)
           .fadingEdge(true, UiSurface.scrollEdge())
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
@@ -2103,6 +2118,14 @@ export struct GachaLogPage {
         }.width('100%').padding({ left: 16, right: 16, top: 6, bottom: 8 })
           .enabled(this.initialized && !this.loadFailed)
 
+        if (this.initialized && !this.loadFailed && this.pivotIndex < 4 && this.vm.adjustedRanks(this.beyondMode) > 0) {
+          Column() {
+            Text($r('app.string.wish_rank_notice', this.vm.adjustedRanks(this.beyondMode)))
+              .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
+          }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
+        }
         if (this.loadFailed) {
           Column() {
             Button($r('app.string.common_error'), { type: ButtonType.Normal })

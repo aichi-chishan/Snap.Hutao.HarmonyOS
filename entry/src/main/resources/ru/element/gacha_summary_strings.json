@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "Нет записей для сводки"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "Для записей (%d) взята редкость из каталога. В архиве и при экспорте сохранены исходные значения."
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s (в архиве %s)"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "Тип · %s\nРедкость · %s\nБаннер · %s\nВремя · %s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "Подробности молитв"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "Предмет Миллиастры"
     }
   ]
 }

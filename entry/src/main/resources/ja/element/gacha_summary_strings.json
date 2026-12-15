@@ -31,6 +31,26 @@
     {
       "name": "gacha_summary_empty",
       "value": "抽選記録はありません"
+    },
+    {
+      "name": "wish_rank_notice",
+      "value": "%d 件の記録を図鑑のレア度で集計しました。保存データとエクスポートには元の値が残ります。"
+    },
+    {
+      "name": "wish_recorded_rank",
+      "value": "%s（記録上は %s）"
+    },
+    {
+      "name": "wish_draw_detail",
+      "value": "種類　%s\nレア度　%s\n祈願　%s\n日時　%s"
+    },
+    {
+      "name": "wish_draw_history",
+      "value": "祈願の詳細"
+    },
+    {
+      "name": "wish_beyond_item",
+      "value": "星々の幻境のアイテム"
     }
   ]
 }
