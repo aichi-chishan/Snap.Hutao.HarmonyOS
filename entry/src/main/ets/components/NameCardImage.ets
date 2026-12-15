@@ -1,26 +1,55 @@
 import { DownloadLibraryService } from '../service/DownloadLibraryService';
 
-/** Render the packaged preview at once. A missing or removed original must not blank a name card. */
+class NameCardOriginal {
+  readonly uri: string;
+  readonly token: number;
+
+  constructor(uri: string, token: number) {
+    this.uri = uri;
+    this.token = token;
+  }
+}
+
+/** Always render the packaged preview. Only a visible card asks for its verified original. */
 @Component
 export struct NameCardImage {
-  @Prop @Watch('load') picture: string = '';
+  @Prop @Watch('pictureChanged') picture: string = '';
   @Prop bannerHeight: Length | undefined = undefined;
   @Prop decorative: boolean = false;
-  @State private sources: string[] = [];
+  @StorageProp('appForeground') @Watch('syncOriginal') foreground: boolean = true;
+  @State private sources: NameCardOriginal[] = [];
   private request: number = 0;
   private mounted: boolean = false;
+  private visible: boolean = false;
 
-  aboutToAppear(): void { this.mounted = true; this.load(); }
-  aboutToDisappear(): void { this.mounted = false; this.request++; }
+  aboutToAppear(): void { this.mounted = true; this.pictureChanged(); }
+  aboutToDisappear(): void { this.mounted = false; this.visible = false; this.request++; }
 
-  private async load(): Promise<void> {
+  private pictureChanged(): void {
+    this.sources = [];
+    this.syncOriginal();
+  }
+
+  private setVisible(visible: boolean): void {
+    if (!this.mounted || this.visible === visible) { return; }
+    this.visible = visible;
+    this.syncOriginal();
+  }
+
+  private async syncOriginal(): Promise<void> {
     const token: number = ++this.request;
     const name: string = this.picture;
-    this.sources = [];
-    if (!this.mounted || !name) { return; }
-    const current = (): boolean => this.mounted && this.request === token && this.picture === name;
-    const uri: string = await DownloadLibraryService.getInstance().image('NameCardPic', name, current);
-    if (current() && uri) { this.sources = [uri]; }
+    if (!this.mounted || !this.visible || !this.foreground || !name || this.sources.length) { return; }
+    const current = (): boolean => this.mounted && this.visible && this.foreground &&
+      this.request === token && this.picture === name;
+    try {
+      const uri: string = await DownloadLibraryService.getInstance().image('NameCardPic', name, current);
+      if (current() && uri) { this.sources = [new NameCardOriginal(uri, token)]; }
+    } catch (_) { /* The preview remains readable. A future visit may retry. */ }
+  }
+
+  private decodeFailed(original: NameCardOriginal): void {
+    if (this.mounted && this.sources[0]?.token === original.token) { this.sources = []; }
   }
 
   build() {
@@ -29,12 +58,13 @@ export struct NameCardImage {
         .width('100%').height(this.bannerHeight).objectFit(ImageFit.Cover).draggable(false)
         .accessibilityLevel(this.decorative ? 'no' : 'auto')
         .copyOption(this.decorative ? CopyOptions.None : CopyOptions.LocalDevice)
-      ForEach(this.sources, (uri: string) => {
-        Image(uri).width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
+      ForEach(this.sources, (original: NameCardOriginal) => {
+        Image(original.uri).width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
           .position({ x: 0, y: 0 }).accessibilityLevel('no')
           .copyOption(this.decorative ? CopyOptions.None : CopyOptions.LocalDevice)
-          .onError((): void => { if (this.sources[0] === uri) { this.sources = []; } })
-      }, (uri: string): string => uri)
+          .onError((): void => { this.decodeFailed(original); })
+      }, (original: NameCardOriginal): string => String(original.token))
     }.width('100%').height(this.bannerHeight).clip(true)
+      .onVisibleAreaChange([0], (shown: boolean): void => this.setVisible(shown))
   }
 }

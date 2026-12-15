@@ -72,12 +72,13 @@ function harness() {
   mocks['../data/local/BundledIconCache'] = cache;
   const module = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, {
-    Prop: () => {}, Watch: () => () => {}, State: () => {},
+    Prop: () => {}, Watch: () => () => {}, State: () => {}, StorageProp: () => () => {},
   })(id => { assert.ok(Object.hasOwn(mocks, id), `Unexpected production dependency: ${id}`); return mocks[id]; }, module, module.exports);
   const art = new module.exports.SplashArtView();
   return { art, cache: cache.BundledIconCache, local, remote, files, writes, mkdirs, handles, state, uriCalls,
     probe: mocks['../data/local/CachedImageProbe'].CachedImageProbe };
 }
+function show(art) { art.aboutToAppear();art.setInView(true); }
 (async () => {
   assert.match(splash, /@Prop @Watch\('onIconChanged'\) icon/);
   assert.doesNotMatch(splash, /Logger\.info/, 'do not log individual image names for every recycled component');
@@ -87,31 +88,58 @@ function harness() {
     await assert.rejects(h.cache.writeCache(dest,new Uint8Array([1,2,3]),()=>true),/Incomplete/);
     assert.deepEqual(h.files.get(dest),raw());assert.ok([...h.files.keys()].every(p=>!p.includes('.stage-')));assert.equal(h.handles.size,0);
   }
+  // Cached Swiper neighbors and recycled components remain dormant until visible.
+  {
+    const h=harness(),art=h.art;
+    art.icon='UI_AvatarIcon_Pending';art.aboutToAppear();await flush();
+    assert.equal(h.local.length,0);assert.equal(h.remote.length,0);
+    art.setInView(true);art.setInView(true);await flush();
+    assert.equal(h.local.length,1);
+    art.setInView(false);h.local[0].reject(Error('scroll away'));await flush();
+    assert.equal(h.remote.length,0,'a hidden local miss cannot fall through to the network');
+    art.foreground=false;art.syncArt();art.setInView(true);await flush();
+    assert.equal(h.local.length,1);
+    art.foreground=true;art.syncArt();await flush();
+    assert.equal(h.local.length,2);
+    h.local[1].resolve(raw());await flush();
+    const visible=sourceOf(art);assert.ok(visible);
+    art.setInView(false);art.setInView(true);await flush();assert.equal(sourceOf(art),visible);
+    assert.equal(h.local.length,2);
+    art.aboutToRecycle();art.aboutToReuse({icon:'UI_AvatarIcon_Reused'});await flush();
+    assert.equal(sourceOf(art),'');assert.equal(h.local.length,2);
+    art.setInView(true);await flush();
+    assert.equal(h.local.length,3);h.local[2].reject(Error('not in bundle'));await flush();
+    assert.equal(h.remote.length,1);
+    art.foreground=false;art.syncArt();h.remote[0].resolve('');await flush();
+    assert.equal(h.local.length,3,'no hidden portrait fallback');
+    art.aboutToDisappear();art.setInView(true);await flush();assert.equal(h.local.length,3);
+  }
+  assert.match(splash,/\.onVisibleAreaChange\(\[0\],[^\n]+setInView\(shown\)/);
   // Cached content needs no raw resource read or network request.
   {
     const h = harness(); h.art.icon = 'UI_AvatarIcon_Cached'; h.files.set(fullPath('Cached'), raw());
     h.art.onIconChanged(); await flush(); assert.equal(h.local.length, 0); assert.equal(sourceOf(h.art), '');
-    h.art.aboutToAppear(); await flush(); assert.equal(sourceOf(h.art), uri(fullPath('Cached')));
+    show(h.art); await flush(); assert.equal(sourceOf(h.art), uri(fullPath('Cached')));
     assert.equal(h.local.length, 0); assert.equal(h.remote.length, 0);
   }
   // A recycled costume must not tint or replace a default portrait, even after a late request succeeds.
   {
     const h = harness();h.art.icon = 'UI_AvatarIcon_One';h.art.costumeFrontIcon = 'UI_AvatarIcon_Skin';
-    h.art.aboutToAppear();await flush();assert.match(h.local[0].name,/Costume\/UI_Costume_Skin/);
-    h.art.aboutToRecycle();h.art.aboutToReuse({icon:'UI_AvatarIcon_Two'});await flush();
+    show(h.art);await flush();assert.match(h.local[0].name,/Costume\/UI_Costume_Skin/);
+    h.art.aboutToRecycle();h.art.aboutToReuse({icon:'UI_AvatarIcon_Two'});h.art.setInView(true);await flush();
     assert.equal(h.art.costumeFrontIcon,'');assert.equal(h.local.length,2);
     h.local[1].resolve(raw());await flush();assert.equal(sourceOf(h.art),uri(fullPath('Two')));
     h.local[0].resolve(raw());await flush();assert.equal(h.writes.length,1);
     assert.equal(sourceOf(h.art),uri(fullPath('Two')));assert.equal(h.remote.length,0);
     const previous=h.art.frames[0];h.art.aboutToRecycle();
-    h.art.aboutToReuse({icon:'UI_AvatarIcon_Three',costumeFrontIcon:'UI_AvatarIcon_NextSkin'});
+    h.art.aboutToReuse({icon:'UI_AvatarIcon_Three',costumeFrontIcon:'UI_AvatarIcon_NextSkin'});h.art.setInView(true);
     assert.equal(sourceOf(h.art),'');h.art.onImageError(previous);await flush();
     assert.equal(h.local.length,3);assert.match(h.local[2].name,/Costume\/UI_Costume_NextSkin/);
     h.local[2].resolve(raw());await flush();assert.ok(sourceOf(h.art).includes('NextSkin'));
   }
   // First offline read creates absolute parent directories and publishes only after writing.
   {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Offline'; h.art.aboutToAppear(); await flush();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Offline'; show(h.art); await flush();
     assert.equal(h.local[0].name, 'icons/GachaAvatarImg/UI_Gacha_AvatarImg_Offline.png');
     h.local[0].resolve(raw()); await flush();
     assert.equal(sourceOf(h.art), uri(fullPath('Offline'))); assert.equal(h.writes.length,1);assert.ok(h.writes[0].includes('.stage-'));assert.ok(h.files.has(fullPath('Offline')));
@@ -120,7 +148,7 @@ function harness() {
   }
   // Replacement clears immediately; superseded local success/failure cannot write or start CDN work.
   for (const oldFails of [false, true]) {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Old'; h.art.aboutToAppear(); await flush(); h.art.frames = [{ source: 'file:///previous' }];
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Old'; show(h.art); await flush(); h.art.frames = [{ source: 'file:///previous' }];
     h.art.icon = 'UI_AvatarIcon_New'; h.art.onIconChanged(); assert.equal(sourceOf(h.art), ''); await flush();
     if (oldFails) h.local[0].reject(Error('old missing')); else h.local[0].resolve(raw());
     await flush(); assert.equal(h.writes.length, 0); assert.equal(h.remote.length, 0); assert.equal(sourceOf(h.art), '');
@@ -128,7 +156,7 @@ function harness() {
   }
   // A superseded primary CDN miss cannot enqueue the old portrait fallback.
   for (const oldPath of ['', '/downloaded/old.png']) {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Old'; h.art.aboutToAppear(); await flush();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Old'; show(h.art); await flush();
     h.local[0].reject(Error('missing')); await flush(); assert.equal(h.remote.length, 1);
     h.art.icon = 'UI_AvatarIcon_New'; h.art.onIconChanged(); await flush();
     h.remote[0].resolve(oldPath); await flush(); assert.equal(h.local.length, 2); assert.equal(sourceOf(h.art), '');
@@ -136,22 +164,22 @@ function harness() {
   }
   // Detached local completions do no cache work; detached prop notifications do no I/O; remount retries.
   for (const lateFails of [false, true]) {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Remount'; h.art.aboutToAppear(); await flush(); h.art.aboutToDisappear();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Remount'; show(h.art); await flush(); h.art.aboutToDisappear();
     h.art.onIconChanged(); await flush(); assert.equal(h.local.length, 1);
     if (lateFails) h.local[0].reject(Error('late missing')); else h.local[0].resolve(raw());
     await flush(); assert.equal(h.remote.length, 0); assert.equal(h.writes.length, 0); assert.equal(sourceOf(h.art), '');
-    h.art.aboutToAppear(); await flush(); assert.equal(h.local.length, 2); h.local[1].resolve(raw()); await flush();
+    show(h.art); await flush(); assert.equal(h.local.length, 2); h.local[1].resolve(raw()); await flush();
     assert.equal(sourceOf(h.art), uri(fullPath('Remount')));
   }
   // Closing during network work cannot publish or enqueue a later local fallback.
   {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Close'; h.art.aboutToAppear(); await flush(); h.local[0].reject(Error('missing')); await flush();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Close'; show(h.art); await flush(); h.local[0].reject(Error('missing')); await flush();
     h.art.aboutToDisappear(); h.remote[0].resolve(''); await flush();
     assert.equal(h.local.length, 1); assert.equal(sourceOf(h.art), '');
   }
   // Primary miss falls back to the packaged portrait, then to portrait CDN when needed.
   for (const portraitLocal of [false, true]) {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Fallback'; h.art.aboutToAppear(); await flush();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Fallback'; show(h.art); await flush();
     h.local[0].reject(Error('no full art')); await flush(); h.remote[0].resolve(''); await flush();
     assert.equal(h.local[1].name, 'icons/GachaAvatarIcon/UI_Gacha_AvatarIcon_Fallback.png');
     if (portraitLocal) {
@@ -165,29 +193,29 @@ function harness() {
   // Listed originals never fall through to a second, unverified CDN request on failure or opt-out.
   for (const original of ['', 'file:///verified/portrait.png']) {
     const h = harness(); h.state.listed=true; h.state.original=original;
-    h.art.icon = 'UI_AvatarIcon_Managed'; h.art.aboutToAppear(); await flush();
+    h.art.icon = 'UI_AvatarIcon_Managed'; show(h.art); await flush();
     h.local[0].reject(Error('missing primary')); await flush(); h.remote[0].resolve(''); await flush();
     h.local[1].reject(Error('index only')); await flush();
     assert.equal(h.remote.length,1); assert.equal(sourceOf(h.art),original);
   }
   {
     const h=harness(); h.state.indexUnavailable=true;
-    h.art.icon='UI_AvatarIcon_NoIndex';h.art.aboutToAppear();await flush();
+    h.art.icon='UI_AvatarIcon_NoIndex';show(h.art);await flush();
     h.local[0].reject(Error('missing primary'));await flush();h.remote[0].resolve('');await flush();
     h.local[1].reject(Error('missing preview'));await flush();
     assert.equal(sourceOf(h.art),'');assert.equal(h.remote.length,1,'uncertain catalog never authorizes a generic portrait');
   }
   // Unexpected adapter errors settle at a placeholder and the next mount remains retryable.
   {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Retry'; h.art.aboutToAppear(); await flush();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Retry'; show(h.art); await flush();
     h.local[0].reject(Error('cache')); await flush(); h.remote[0].reject(Error('network')); await flush();
     h.local[1].reject(Error('fallback cache')); await flush(); h.remote[1].reject(Error('fallback network')); await flush();
-    assert.equal(sourceOf(h.art), ''); h.art.aboutToDisappear(); h.art.aboutToAppear(); await flush(); h.local[2].resolve(raw()); await flush();
+    assert.equal(sourceOf(h.art), ''); h.art.aboutToDisappear(); show(h.art); await flush(); h.local[2].resolve(raw()); await flush();
     assert.equal(sourceOf(h.art), uri(fullPath('Retry')));
   }
   // Typed-array views must write only their own range, independent of backing-buffer layout.
   {
-    const h = harness(); h.art.icon = 'UI_AvatarIcon_Subview'; h.art.aboutToAppear(); await flush();
+    const h = harness(); h.art.icon = 'UI_AvatarIcon_Subview'; show(h.art); await flush();
     const backing = new Uint8Array([99, 98, 137, 80, 78, 71, 97]);
     h.local[0].resolve(backing.subarray(2, 6)); await flush();
     assert.deepEqual(Array.from(h.files.get(fullPath('Subview'))), [137, 80, 78, 71]);
@@ -197,9 +225,9 @@ function harness() {
   {
     const h = harness(); h.state.cacheDir = '/sandbox/cache #example'; h.art.icon = 'UI_AvatarIcon_Uri';
     const destination = `${h.state.cacheDir}/rawicons/7-100/GachaAvatarImg/UI_Gacha_AvatarImg_Uri.png`;
-    h.art.aboutToAppear(); await flush(); h.local[0].resolve(raw()); await flush();
+    show(h.art); await flush(); h.local[0].resolve(raw()); await flush();
     assert.equal(sourceOf(h.art), uri(destination)); assert.deepEqual(h.uriCalls, [destination]);
-    h.art.aboutToDisappear(); h.art.aboutToAppear(); await flush();
+    h.art.aboutToDisappear(); show(h.art); await flush();
     assert.equal(h.local.length, 1); assert.deepEqual(h.uriCalls, [destination, destination]);
     h.art.icon = 'UI_AvatarIcon_UriRemote'; h.art.onIconChanged(); await flush();
     h.local[1].reject(Error('not bundled')); await flush(); h.remote[0].resolve('/downloaded/icon #2.png'); await flush();
@@ -207,14 +235,14 @@ function harness() {
   }
   // Untrusted icon metadata cannot become a rawfile/cache traversal or CDN request.
   for (const icon of ['', 'UI_AvatarIcon_', '../UI_AvatarIcon_A', 'UI_AvatarIcon_../../other', 'UI_AvatarIcon_A/B']) {
-    const h = harness(); h.art.icon = icon; h.art.aboutToAppear(); await flush();
+    const h = harness(); h.art.icon = icon; show(h.art); await flush();
     assert.equal(h.local.length, 0, icon); assert.equal(h.remote.length, 0, icon); assert.equal(sourceOf(h.art), '');
   }
   // Consumers share work but own their display callbacks independently.
   {
     const h = harness(), other = new h.art.constructor();
     h.art.icon = other.icon = 'UI_AvatarIcon_Shared';
-    h.art.aboutToAppear(); other.aboutToAppear(); await flush();
+    show(h.art); show(other); await flush();
     assert.equal(h.local.length, 1);
     h.art.aboutToDisappear();
     h.local[0].resolve(raw()); await flush();
@@ -227,7 +255,7 @@ function harness() {
     const h=harness(),dest=fullPath('Damaged'),name='UI_Gacha_AvatarImg_Damaged';
     const resolve=()=>h.cache.resolve('GachaAvatarImg',name,()=>true);
     h.files.set(dest,new Uint8Array([0,1,2,3]));
-    h.art.icon='UI_AvatarIcon_Damaged';h.art.aboutToAppear();await flush();
+    h.art.icon='UI_AvatarIcon_Damaged';show(h.art);await flush();
     const frame=h.art.frames[0];assert.ok(frame);
     h.art.onImageError(frame);h.art.aboutToDisappear();await flush();
     assert.equal(h.probe.suspect(dest),true);assert.equal(h.files.get(dest)[0],0);
@@ -243,7 +271,7 @@ function harness() {
   {
     const h = harness(); h.art.icon = 'UI_AvatarIcon_Recover';
     h.files.set(fullPath('Recover'), raw());
-    h.art.aboutToAppear(); await flush();
+    show(h.art); await flush();
     const previous = h.art.frames[0];
     h.art.onImageError(previous); h.art.onImageError(previous); await flush();
     assert.equal(h.local.length, 1);
@@ -260,7 +288,7 @@ function harness() {
   }
   {
     const h = harness(); h.art.icon = 'UI_AvatarIcon_A';
-    h.art.aboutToAppear(); await flush(); h.local[0].resolve(raw()); await flush();
+    show(h.art); await flush(); h.local[0].resolve(raw()); await flush();
     const old = h.art.frames[0];
     h.art.costumeFrontIcon = 'UI_AvatarIcon_ACostumeB'; h.art.onIconChanged(); await flush();
     assert.equal(h.local[1].name, 'icons/Costume/UI_Costume_ACostumeB.png');

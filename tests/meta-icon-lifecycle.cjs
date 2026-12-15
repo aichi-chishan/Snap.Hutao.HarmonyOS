@@ -295,3 +295,37 @@ require('node:test')('buttons own taps over their cached images while standalone
  assert.equal((cells.match(/InlineMetaIcon\(.*passive: true/g)??[]).length,2);
  assert.equal((cells.match(/width: this\.selected \? 1.5 : 0.5/g)??[]).length,2);
 });
+
+require('node:test')('name card originals wait for visibility and ignore stale work, repeated URIs and late decode failures',async()=>{
+  const input=fs.readFileSync('entry/src/main/ets/components/NameCardImage.ets','utf8').replaceAll('\r\n','\n');
+  const part=input.slice(0,input.indexOf('  build() {')).replace('@Component\nexport struct NameCardImage','export class NameCardImage')+'}';
+  const result=ts.transpileModule(part,{reportDiagnostics:true,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+  assert.equal(result.diagnostics.length,0);
+  const exports={},reads=[];
+  const service={image:(category,name,current)=>new Promise((resolve,reject)=>reads.push({category,name,current,resolve,reject}))};
+  vm.runInNewContext(result.outputText,{exports,StorageProp:()=>()=>{},Watch:()=>()=>{},Prop(){},State(){},
+    require:()=>({DownloadLibraryService:{getInstance:()=>service}})});
+  const tick=async()=>{await new Promise(done=>setImmediate(done));};
+  const banner=new exports.NameCardImage();banner.picture='First';
+  banner.aboutToAppear();await tick();assert.equal(reads.length,0);
+  banner.picture='Second';banner.pictureChanged();assert.equal(reads.length,0);
+  banner.setVisible(true);banner.setVisible(true);
+  assert.equal(reads.length,1);assert.equal(reads[0].name,'Second');assert.equal(reads[0].category,'NameCardPic');
+  banner.setVisible(false);assert.equal(reads[0].current(),false);
+  reads[0].resolve('old');await tick();assert.equal(banner.sources.length,0);
+  banner.foreground=false;banner.syncOriginal();banner.setVisible(true);assert.equal(reads.length,1);
+  banner.foreground=true;banner.syncOriginal();assert.equal(reads.length,2);
+  reads[1].resolve('file://saved');await tick();
+  const previous=banner.sources[0];
+  banner.setVisible(false);banner.setVisible(true);assert.equal(reads.length,2,'no repeated read on a short scroll');
+  banner.picture='Third';banner.pictureChanged();assert.equal(banner.sources.length,0);
+  reads[2].reject(Error('offline'));await tick();assert.equal(banner.sources.length,0);
+  banner.picture='Second';banner.pictureChanged();reads[3].resolve('file://saved');await tick();
+  banner.decodeFailed(previous);assert.equal(banner.sources[0].uri,'file://saved');
+  banner.decodeFailed(banner.sources[0]);assert.equal(banner.sources.length,0);
+  banner.setVisible(false);banner.setVisible(true);banner.aboutToDisappear();
+  reads[4].resolve('late');await tick();assert.equal(banner.sources.length,0);
+  assert.match(input,/\.onVisibleAreaChange\(\[0\],[^\n]+setVisible\(shown\)/);
+  assert.match(input,/Image\(\$rawfile\(/);
+});

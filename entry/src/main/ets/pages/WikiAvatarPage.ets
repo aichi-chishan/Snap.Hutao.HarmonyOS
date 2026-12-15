@@ -72,7 +72,9 @@ export struct SplashArtView {
   @Prop @Watch('onIconChanged') icon: string = '';
   /** 皮肤立绘覆盖（非默认服装的 FrontIcon；空串=默认立绘） */
   @Prop @Watch('onIconChanged') costumeFrontIcon: string = '';
+  @StorageProp('appForeground') @Watch('syncArt') foreground: boolean = true;
   @State private frames: SplashArtFrame[] = [];
+  private inView: boolean = false;
   private resolveToken: number = 0;
   private active: boolean = false;
 
@@ -84,7 +86,21 @@ export struct SplashArtView {
   aboutToDisappear(): void { this.detach(); }
   aboutToRecycle(): void { this.detach(); }
 
-  private detach(): void { this.active = false; this.resolveToken++; }
+  private detach(): void { this.active = false; this.inView = false; this.resolveToken++; }
+
+  private setInView(shown: boolean): void {
+    if (!this.active || this.inView === shown) { return; }
+    this.inView = shown;
+    this.syncArt();
+  }
+
+  private syncArt(): void {
+    if (!this.active || !this.inView || !this.foreground) {
+      this.resolveToken++;
+      return;
+    }
+    if (this.frames.length === 0) { this.resolve(); }
+  }
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.detach();
@@ -94,7 +110,9 @@ export struct SplashArtView {
     this.resolve();
   }
 
-  private current(token: number): boolean { return this.active && token === this.resolveToken; }
+  private current(token: number): boolean {
+    return this.active && this.inView && this.foreground && token === this.resolveToken;
+  }
 
   onIconChanged(): void {
     this.resolve();
@@ -105,6 +123,7 @@ export struct SplashArtView {
     if (!this.active) { return; }
     // A replaced avatar must not display the previous identity while its image is loading.
     this.frames = [];
+    if (!this.inView || !this.foreground) { return; }
     if (/^UI_AvatarIcon_[A-Za-z0-9_-]+$/.test(this.costumeFrontIcon)) {
       const artName: string = WikiMetaService.costumeArtName(this.costumeFrontIcon);
       const path: string = await this.cachedOrFetch(COSTUME_ART_CATEGORY, artName, token);
@@ -128,11 +147,13 @@ export struct SplashArtView {
   }
 
   private onImageError(frame: SplashArtFrame): void {
-    if (!this.current(frame.token) || this.frames[0]?.token !== frame.token) { return; }
+    if (!this.active || this.frames[0]?.token !== frame.token) { return; }
     CachedImageProbe.report(frame.source);
     this.frames = [];
     // 文件存在并不保证能解码。仅默认横版图可再试竖版，皮肤不能误用默认造型。
-    if (frame.portraitSuffix.length > 0) { this.loadPortrait(frame.portraitSuffix, ++this.resolveToken); }
+    if (this.inView && this.foreground && frame.portraitSuffix.length > 0) {
+      this.loadPortrait(frame.portraitSuffix, ++this.resolveToken);
+    }
   }
 
   private async cachedOrFetch(category: string, name: string, token: number): Promise<string> {
@@ -179,6 +200,7 @@ export struct SplashArtView {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.card_inner_tint'))
+    .onVisibleAreaChange([0], (shown: boolean): void => this.setInView(shown))
   }
 }
 
@@ -264,6 +286,8 @@ export struct WikiAvatarPage {
   @State ncName: string = '';
   @State ncDesc: string = '';
   @State ncPicture: string = '';
+  @State private foodVisible: boolean = false;
+  @State private traceVisible: boolean = false;
   private nameCardRequest: number = 0;
   /** 当前角色在列表中的位置（立绘 Swiper 翻页联动） */
   @State curIdx: number = 0;
@@ -1659,7 +1683,8 @@ export struct WikiAvatarPage {
       Text(special ? $r('app.string.ui_wi_ki_avatar_special_food_title') :
         $r('app.string.ui_wi_ki_avatar_original_food_title'))
         .fontSize(12).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
-      MetaIcon({ category: 'ItemIcon', name: this.matIcon(this.dishId(special)), iconSize: 48, remoteFallback: true })
+      MetaIcon({ category: 'ItemIcon', name: this.matIcon(this.dishId(special)), iconSize: 48,
+        previewOnly: true, remoteFallback: this.foodVisible })
       Text(this.matName(this.dishId(special))).fontSize(13).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%').textAlign(TextAlign.Center)
     }.width('100%').padding(8).attributeModifier(new InsetSurfaceModifier())
@@ -1690,6 +1715,7 @@ export struct WikiAvatarPage {
     }
     .width('100%').padding(14)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    .onVisibleAreaChange([0], (shown: boolean): void => { if (this.active) { this.foodVisible = shown; } })
   }
 
   /** 游迹卡（对齐 Windows WikiAvatarPage 游迹 Expander：图标 + 名称 + 描述；无游迹不渲染整卡） */
@@ -1703,7 +1729,8 @@ export struct WikiAvatarPage {
           .fontColor($r('app.color.text_primary'))
           .width('100%')
         Row({ space: 16 }) {
-          MetaIcon({ category: 'TraceEffectIcon', name: this.current.traceEffect!.icon, iconSize: 56, remoteFallback: true })
+          MetaIcon({ category: 'TraceEffectIcon', name: this.current.traceEffect!.icon, iconSize: 56,
+            remoteFallback: this.traceVisible })
           Column({ space: 4 }) {
             Text(this.current.traceEffect!.name)
               .fontSize(13)
@@ -1727,6 +1754,7 @@ export struct WikiAvatarPage {
       .padding(14)
       .borderRadius($r('app.float.card_radius'))
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+      .onVisibleAreaChange([0], (shown: boolean): void => { if (this.active) { this.traceVisible = shown; } })
     }
   }
 
@@ -1803,7 +1831,7 @@ export struct WikiAvatarPage {
           Stack({ alignContent: Alignment.Start }) {
             NameCardImage({ picture: this.ncPicture, bannerHeight: 90 })
             Row() {
-              MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: 56 })
+              MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: 56, previewOnly: true })
             }
             .margin({ left: 12 })
           }
@@ -1819,7 +1847,7 @@ export struct WikiAvatarPage {
             NameCardImage({ picture: this.ncPicture }).borderRadius(12).clip(true)
           }
           Row({ space: 12 }) {
-            MetaIcon({ category: 'NameCardIcon', name: this.current.nameCardIcon, iconSize: 52 })
+            MetaIcon({ category: 'NameCardIcon', name: this.current.nameCardIcon, iconSize: 52, previewOnly: true })
             Column({ space: 4 }) {
               Text(this.ncName.length > 0 ? this.ncName : $r('app.string.wiki_card_for', this.current.name))
                 .fontSize(13)
