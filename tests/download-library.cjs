@@ -689,3 +689,111 @@ test('cancelled or detached storage dialogs never act on a later review',async t
   const empty=await vm.inspect();assert.equal(empty,0);assert.equal(vm.status,'empty');
   assert.ok(h.keep.every(file=>fs.existsSync(file)));
 });
+
+test('pause, refresh and on-demand opt-out release unshared requests without waiting for a stalled server',async t=>{
+  for (const action of ['pause','refresh','optOut']) {
+    const h=await harness(t);await h.library.start();
+    const entered=gate(),late=gate();let status;
+    h.library.subscribe(value=>{status=value;});
+    h.state.reply=async()=>{entered.resolve();await late.promise;return Uint8Array.from(png).buffer;};
+    const started=action==='pause'?h.library.manage(h.Action.DOWNLOAD):h.image();
+    await entered.promise;
+    if(action==='pause'){h.library.stop();h.library.stop();}
+    if(action==='refresh')await h.library.start(true);
+    if(action==='optOut')await h.library.selectOnDemand(false);
+    // A pending native callback must not own an HTTP slot or hold up the page after cancellation.
+    let timer;
+    try {
+      await Promise.race([started,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(action+' blocked')),2000);})]);
+      assert.equal(h.state.opens,0,action);
+      assert.equal(status.busy,false);
+      assert.equal(status.phase,action==='pause'?'stopped':'ready');
+      assert.equal(h.state.urls.length,1);
+    } finally { clearTimeout(timer);late.resolve(); }
+    await new Promise(done=>setImmediate(done));
+    assert.equal(h.state.opens,0,'late callback did not destroy a second time');
+    assert.equal(h.state.urls.length,1,'the pinned second URL cannot start after cancellation');
+    assert.equal(fs.existsSync(h.file()),false);
+    assert.equal(fs.existsSync(h.file(0,h.Area.DATA)),false);
+    if(action==='optOut')await h.library.selectOnDemand(true);
+    assert.equal(await h.image(),'file://'+h.file());
+  }
+});
+
+test('offline conflicts neither transfer bytes nor stop later originals, and refresh rechecks repaired files',async t=>{
+  const h=await harness(t,13);let state;h.library.subscribe(s=>{state=s;});
+  await h.library.start();
+  const pathFor=i=>h.file(i,h.Area.DATA);
+  await fsp.mkdir(path.dirname(pathFor(0)),{recursive:true});
+  const invalid=Buffer.alloc(png.length,11);
+  for(let i=0;i<10;i++)await fsp.writeFile(pathFor(i),i===0?'mine':invalid);
+  const other=path.join(h.base,'mine');
+  await fsp.writeFile(other,png);
+  await fsp.symlink(other,pathFor(10));
+  await h.library.start(true);
+  assert.equal(state.savedCount,11,'a clean startup estimates by name');
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(state.phase,'partial');
+  assert.deepEqual([state.blockedCount,state.savedCount,state.processed,state.failed],[11,2,13,11]);
+  assert.equal(h.state.urls.length,2);
+  assert.match(state.blockedExample,/^数据\/AvatarIcon\/Avatar_\d+-[0-9a-f]{16}\.png$/);
+  for(const path of [pathFor(1),pathFor(9)])assert.deepEqual(await fsp.readFile(path),invalid);
+  assert.equal(await fsp.readFile(pathFor(0),'utf8'),'mine');
+  assert.ok((await fsp.lstat(pathFor(10))).isSymbolicLink());
+  assert.deepEqual(await fsp.readFile(other),png);
+  const prior=state;
+  await h.library.start(true);
+  assert.deepEqual([state.blockedCount,state.savedCount],[11,2]);
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(h.state.urls.length,2,'a collision cannot trigger a new transfer on retry');
+  assert.equal(state.processed,13,'a run of name conflicts does not trip the network failure threshold');
+  await fsp.writeFile(pathFor(1),png);
+  await fsp.rename(pathFor(0),path.join(h.base,'moved'));
+  await h.library.start(true);
+  assert.deepEqual([state.blockedCount,state.savedCount],[9,3]);
+  assert.equal(prior.blockedCount,11);
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(h.state.urls.length,3);
+  assert.deepEqual([state.blockedCount,state.savedCount],[9,4]);
+  assert.equal(await fsp.readFile(path.join(h.base,'moved'),'utf8'),'mine');
+  assert.deepEqual(await fsp.readFile(pathFor(0)),png);
+  assert.equal(h.state.opens+h.state.files.size,0);
+});
+
+test('a cache collision cannot waste transfers or prevent a separate offline copy',async t=>{
+  const h=await harness(t);let state;h.library.subscribe(s=>{state=s;});
+  await h.library.start();
+  await fsp.mkdir(path.dirname(h.file()),{recursive:true});
+  await fsp.writeFile(h.file(),'personal file');
+  assert.equal(await h.image(),'');
+  assert.equal(h.state.urls.length,0);
+  assert.equal(state.blockedCount,1);
+  assert.ok(state.blockedExample.startsWith('缓存/AvatarIcon/'));
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(state.phase,'done');assert.equal(state.savedCount,1);
+  assert.deepEqual(await fsp.readFile(h.file(0,h.Area.DATA)),png);
+  assert.equal(await fsp.readFile(h.file(),'utf8'),'personal file');
+  assert.equal(h.state.urls.length,1);
+  await fsp.unlink(h.file());
+  await h.library.start(true);
+  assert.equal(state.blockedCount,0);assert.equal(state.blockedExample,'');
+});
+
+test('resuming a large offline group starts with missing items and still hashes every old original',async t=>{
+  const h=await harness(t,8);let state;h.library.subscribe(s=>{state=s;});
+  await h.library.start();
+  const p=i=>h.file(i,h.Area.DATA);
+  await fsp.mkdir(path.dirname(p(0)),{recursive:true});
+  for(let i=0;i<5;i++)await fsp.writeFile(p(i),png);
+  await h.library.start(true);
+  const source=h.load('data/remote/LibraryImageSource').LibraryImageSource;
+  const before=source.stored,checked=[];
+  source.stored=async(...args)=>{
+    if(args[1]===h.Area.DATA)checked.push(args[2].name);
+    return before(...args);
+  };
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.deepEqual(checked.slice(0,3),['Avatar_5','Avatar_6','Avatar_7']);
+  assert.equal(new Set(checked).size,8);
+  assert.deepEqual([state.savedCount,state.processed,state.failed,h.state.urls.length],[8,8,0,3]);
+});

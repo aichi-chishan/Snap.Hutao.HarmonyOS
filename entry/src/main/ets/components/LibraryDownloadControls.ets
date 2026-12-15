@@ -209,6 +209,12 @@ export struct LibraryDownloadControls {
           this.actions()
         }
       }
+      if (this.vm.status.blockedCount > 0) {
+        Text($r('app.string.library_blocked', this.vm.status.blockedCount))
+          .fontSize(13).fontColor($r('app.color.notice_text')).width('100%')
+        Text(this.vm.status.blockedExample).copyOption(CopyOptions.LocalDevice)
+          .fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
+      }
       if (this.vm.status.phase === 'partial' || this.vm.status.phase === 'unavailable') {
         Text(this.vm.status.phase === 'partial' && this.vm.status.action !== LibraryAction.DOWNLOAD ?
           $r('app.string.library_skipped', this.vm.status.failed) : $r('app.string.library_partial'))

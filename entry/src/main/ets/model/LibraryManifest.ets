@@ -87,6 +87,8 @@ export class LibraryStatus extends LibraryTotals {
   path: string = '';
   cacheCount: number = 0;
   cacheBytes: number = 0;
+  blockedCount: number = 0;
+  blockedExample: string = '';
   phase: string = 'opening';
   action: LibraryAction = LibraryAction.DOWNLOAD;
   revision: number = 0;
@@ -115,6 +117,8 @@ export class LibraryStatus extends LibraryTotals {
     status.path = this.path;
     status.cacheCount = this.cacheCount;
     status.cacheBytes = this.cacheBytes;
+    status.blockedCount = this.blockedCount;
+    status.blockedExample = this.blockedExample;
     status.phase = this.phase;
     status.action = this.action;
     status.revision = this.revision;

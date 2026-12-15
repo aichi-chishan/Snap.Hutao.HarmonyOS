@@ -85,11 +85,12 @@ export class DownloadDirectory {
   }
 
   /** Only allow ordinary files. Callers must validate the bytes against the packaged manifest. */
-  async read(area: DownloadArea, category: string, name: string, size: number): Promise<Uint8Array> {
+  async read(area: DownloadArea, category: string, name: string, size: number, found?: () => void): Promise<Uint8Array> {
     DownloadDirectory.checkName(name);
     if (!Number.isSafeInteger(size) || size < 1 || size > 16 * 1024 * 1024) { throw new Error('Invalid file length'); }
     const path: string = await this.filePath(area, category, name);
     const meta: fileIo.Stat = await fileIo.lstat(path);
+    found?.();
     if (meta.isSymbolicLink() || !meta.isFile() || meta.size !== size) { throw new Error('Unexpected resource'); }
     const file: fileIo.File = await fileIo.open(path, fileIo.OpenMode.READ_ONLY | fileIo.OpenMode.NOFOLLOW);
     try {

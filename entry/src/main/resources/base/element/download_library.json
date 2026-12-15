@@ -5,6 +5,10 @@
       "value": "应用占用"
     },
     {
+      "name": "library_blocked",
+      "value": "保留了 %d 个校验未通过的同名文件。请先核对文件，移到其他位置后再刷新。以下是其中一个文件。"
+    },
+    {
       "name": "library_cache",
       "value": "缓存 · 按需原图"
     },
