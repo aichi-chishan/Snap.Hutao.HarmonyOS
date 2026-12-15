@@ -1193,6 +1193,81 @@ test('cancel and account switch discard late preparation and preview results',as
   await e.begin([d],1);const computeGate=defer();h.service.calculate=async()=>computeGate.promise;const computing=e.calculate();h.state.uid='200000002';computeGate.resolve([{draft:d,items:[]}]);await computing;
   assert.equal(e.preview.length,0);assert.equal(await e.save(),false);assert.equal(h.state.begins,0);h.close();
 });
+test('resync reads one paged promotion list for all drafts and retains per-copy goals in the original order', async () => {
+  const h = harness(), editor = new h.Editor();
+  const { SkillLevelService } = h.load('service/SkillLevelService');
+  const roster = (await h.wiki.getAvatars()).filter(a => a.cultivationItems.length >= 6 &&
+    SkillLevelService.referenceSkills(a.id).length === 3).slice(0, 21);
+  assert.equal(roster.length, 21);
+  const drafts = [];
+  for (const role of roster) {
+    const draft = await h.service.offlineAvatar(role.id);
+    draft.skills[0].target = 7;
+    drafts.push(draft);
+  }
+  const copy = h.Draft.copy(drafts[0]); copy.skills[0].target = 9; drafts.push(copy);
+  const calls = { roster: 0, pages: [], detail: [] };
+  h.state.fetchList = async () => {
+    calls.roster++;
+    return roster.map(role => ({ id: role.id, name: role.name, icon: role.icon, level: 50, element: 'Cryo' })).reverse();
+  };
+  h.calculator.requestCalculator = async (endpoint, body) => {
+    if (body !== undefined) {
+      const { page } = JSON.parse(body);
+      calls.pages.push(page);
+      return { list: roster.slice(20 * (page - 1), 20 * page).map(role => ({ id: role.id, promote_level: 3 })) };
+    }
+    const id = Number(endpoint.match(/avatar_id=(\d+)/)[1]);
+    calls.detail.push(id);
+    return { skill_list: SkillLevelService.referenceSkills(id).map((skill, i) =>
+      ({ group_id: skill.groupId, level_current: 2 + i })).reverse() };
+  };
+  await editor.begin(drafts, 2);
+  editor.showGroup(2);
+  const version = editor.fieldVersion;
+  await editor.sync(h.state.uid);
+  assert.equal(calls.roster, 1); assert.deepEqual(calls.pages, [1, 2]);
+  assert.equal(new Set(calls.detail).size, 21);
+  assert.equal(calls.detail.length, 21);
+  assert.deepEqual(Array.from(editor.drafts, d => d.avatarId), drafts.map(d => d.avatarId), editor.message);
+  assert.deepEqual(Array.from(editor.drafts, d => d.skills[0].target), drafts.map(d => d.skills[0].target));
+  assert.ok(editor.drafts.every(d => d.current === 50 && d.promote === 3 && d.skills[0].current === 2));
+  assert.equal(editor.groupIndex, 2);
+  editor.change(2, 'target', '12', -1, version); assert.equal(editor.drafts[2].target, 90);
+  assert.equal(h.state.begins, 0);
+  console.log('HOST_CULTIVATION_RESYNC', JSON.stringify({ drafts: drafts.length, roster: calls.roster,
+    promotionPages: calls.pages.length, skillDetails: calls.detail.length }));
+  h.close();
+});
+
+test('resync ignores unbound weapons, checks the owner of each copy and accepts exact progress for legacy inputs', async () => {
+  const h = harness(), editor = new h.Editor();
+  const weapon = await h.service.offlineWeapon(11501);
+  await editor.begin([weapon], 1); assert.equal(editor.canResync(h.state.uid), false);
+  let requests = 0;
+  h.state.fetchList = async () => { requests++; return []; };
+  await editor.sync(h.state.uid); assert.equal(requests, 0);
+  weapon.avatarId = 10000002; weapon.sourceUid = h.state.uid;
+  const other = h.Draft.copy(weapon); other.avatarId = 10000003;
+  assert.throws(() => h.service.mergeCurrent(weapon, other), /装备/);
+  const legacy = h.Draft.copy(weapon); legacy.promote = -1;
+  assert.equal(h.service.mergeCurrent(legacy, weapon).promote, 0);
+  const role = await h.service.offlineAvatar(10000002);
+  const wrongGroup = h.Draft.copy(role); wrongGroup.skills[0].groupId += 10000;
+  assert.throws(() => h.service.mergeCurrent(role, wrongGroup), /映射/);
+  await editor.begin([role, weapon], 1);
+  const before = JSON.stringify(editor.drafts);
+  for (const records of [[{ id: role.avatarId, weapon: { id: 11101 } }],
+    [{ id: role.avatarId, weapon: { id: 11501 } }, { id: role.avatarId, weapon: { id: 11501 } }]]) {
+    h.state.fetchList = async () => records;
+    h.calculator.requestCalculator = async () => { requests++; return {}; };
+    await editor.sync(h.state.uid);
+    assert.equal(requests, 0);
+    assert.equal(JSON.stringify(editor.drafts), before);
+  }
+  h.close();
+});
+
 test('partial resync leaves all original drafts and saved plans untouched',async()=>{
   const h=harness();const a=await h.service.offlineAvatar(10000002),b=await h.service.offlineAvatar(10000003);a.sourceUid=h.state.uid;b.sourceUid=h.state.uid;
   const e=new h.Editor();await e.begin([a,b],1);const before=JSON.stringify(e.drafts);h.state.fetchList=async()=>[{id:a.avatarId}];h.service.fromCharacters=async()=>[a];

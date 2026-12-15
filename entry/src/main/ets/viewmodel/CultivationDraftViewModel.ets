@@ -315,41 +315,23 @@ export class CultivationDraftViewModel {
     finally { if (revision === this.revision) { this.busy = false; } }
   }
 
+  canResync(uid: string): boolean {
+    return !this.fromArchive && uid.length > 0 && this.drafts.length > 0 &&
+      this.drafts.every((draft: CultivationDraft): boolean => draft.avatarId > 0 &&
+        (!draft.sourceUid.length || draft.sourceUid === uid));
+  }
+
   async sync(uid: string): Promise<void> {
-    if (this.fromArchive || this.busy || this.saved || uid.length === 0 || this.drafts.length === 0) { return; }
+    if (this.busy || this.saved || !this.canResync(uid)) { return; }
     const revision: number = this.revision;
     this.busy = true;
     try {
       if (uid !== (AppStorage.get<string>('currentUid') ?? '')) { throw new Error('角色所属 UID 已切换'); }
       const current = (): boolean => this.active(revision);
       if (!current()) { return; }
-      const characters: CharacterListItem[] = await CharacterService.getInstance().fetchList(uid, undefined, current);
-      if (!this.active(revision)) { return; }
-      let equippedDrafts: CultivationDraft[] | undefined = undefined;
-      if (this.equipmentPlanning) {
-        const ids: Set<number> = new Set<number>(this.drafts.map((draft: CultivationDraft): number => draft.avatarId));
-        const selected: CharacterListItem[] = characters.filter((character: CharacterListItem): boolean => ids.has(character.id));
-        const result: CultivationEquipmentDrafts = await CultivationService.fromEquippedCharacters(uid, selected, false,
-          (): boolean => this.active(revision));
-        equippedDrafts = result.drafts;
-      }
-      const updated: CultivationDraft[] = [];
-      for (const draft of this.drafts) {
-        if (draft.sourceUid.length > 0 && draft.sourceUid !== uid) { throw new Error('请切换回此计划所属 UID 后同步'); }
-        if (equippedDrafts !== undefined) {
-          const paired: CultivationDraft | undefined = equippedDrafts.find((item: CultivationDraft): boolean =>
-            item.avatarId === draft.avatarId && item.kind === draft.kind);
-          if (paired === undefined) { throw new Error(`${draft.name} 的角色或武器进度不完整`); }
-          updated.push(CultivationService.mergeCurrent(draft, paired));
-          continue;
-        }
-        const character: CharacterListItem | undefined = characters.find((item: CharacterListItem): boolean => item.id === draft.avatarId);
-        if (character === undefined) { throw new Error(`${draft.name} 不在本次完整角色数据中，原计划保持不变`); }
-        const fresh: CultivationDraft[] = await CultivationService.fromCharacters(uid, [character],
-          draft.kind === 'weapon', false, current);
-        updated.push(CultivationService.mergeCurrent(draft, fresh[0]));
-      }
-      if (!this.active(revision)) { return; }
+      const updated: CultivationDraft[] = await CultivationService.refreshDrafts(uid, this.drafts,
+        this.equipmentPlanning, current);
+      if (!current()) { return; }
       this.drafts = updated; this.preview = []; this.fieldVersion++;
       this.indexGroups();
       this.message = '已刷新当前进度，所选目标保持不变；计算预览并保存后才会更新计划';

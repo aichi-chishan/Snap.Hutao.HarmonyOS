@@ -64,13 +64,14 @@ export class CultivationService {
         draft.maxLevel = meta.rankLevel <= 2 ? 70 : 90; draft.target = draft.maxLevel;
         draft.targetPromote = CultivationDraft.promoteFor(draft.target, draft.maxLevel);
       } else {
-        draft.name = character.name; draft.icon = WikiMetaService.iconOfAvatar(character.id) || character.icon;
+        draft.name = character.name; draft.icon = WikiMetaService.iconOfAvatar(character.id) || character.icon || '';
         draft.current = character.level; draft.promote = delta.avatarPromoteLevel;
         draft.target = Math.max(character.level, 90); draft.targetPromote = CultivationDraft.promoteFor(draft.target, draft.maxLevel);
+        const references: AvatarSkillReference[] = SkillLevelService.referenceSkills(character.id);
         for (const skill of delta.skills) {
           const input: CultivationSkillDraft = new CultivationSkillDraft();
           input.id = skill.id; input.groupId = skill.id;
-          const reference = SkillLevelService.referenceSkills(character.id).find((item: AvatarSkillReference): boolean => item.groupId === skill.id);
+          const reference: AvatarSkillReference | undefined = references.find((item: AvatarSkillReference): boolean => item.groupId === skill.id);
           input.label = reference?.kind === 'A' ? '普通攻击' : reference?.kind === 'E' ? '元素战技'
             : reference?.kind === 'Q' ? '元素爆发' : `天赋 ${skill.id}`;
           input.current = skill.levelCurrent; input.target = skill.levelTarget;
@@ -269,10 +270,63 @@ export class CultivationService {
     });
   }
 
+  /** Refresh one reviewed batch. Resolve the roster before starting any calculator pages. */
+  static async refreshDrafts(uid: string, saved: CultivationDraft[], equipped: boolean,
+    current: () => boolean): Promise<CultivationDraft[]> {
+    const ids: Set<number> = new Set<number>();
+    const roleIds: Set<number> = new Set<number>();
+    const weaponIds: Set<number> = new Set<number>();
+    for (const draft of saved) {
+      if (draft.avatarId <= 0 || (draft.sourceUid.length > 0 && draft.sourceUid !== uid)) {
+        throw new Error('请切换回此计划所属 UID 后同步');
+      }
+      ids.add(draft.avatarId);
+      if (draft.kind === 'weapon') { weaponIds.add(draft.avatarId); }
+      else { roleIds.add(draft.avatarId); }
+    }
+    if (!current()) { throw new Error('已取消角色同步'); }
+    const roster: CharacterListItem[] = await CharacterService.getInstance().fetchList(uid, undefined, current);
+    const characters: Map<number, CharacterListItem> = new Map<number, CharacterListItem>();
+    for (const character of roster) {
+      if (!ids.has(character.id)) { continue; }
+      if (characters.has(character.id)) { throw new Error('本次角色数据重复，请刷新后重试'); }
+      characters.set(character.id, character);
+    }
+    if (characters.size !== ids.size) { throw new Error('本次角色数据不完整，原计划保持不变'); }
+    for (const draft of saved) {
+      if (draft.kind === 'weapon' && characters.get(draft.avatarId)?.weapon?.id !== draft.itemId) {
+        throw new Error(`${draft.name} 已更换或缺失，原计划保持不变`);
+      }
+    }
+    if (!current()) { throw new Error('已取消角色同步'); }
+    const fresh: Map<string, CultivationDraft> = new Map<string, CultivationDraft>();
+    const items: CharacterListItem[] = Array.from(characters.values());
+    if (equipped) {
+      const result: CultivationEquipmentDrafts = await CultivationService.fromEquippedCharacters(uid, items, false, current);
+      for (const draft of result.drafts) { fresh.set(`${draft.kind}:${draft.avatarId}`, draft); }
+    } else {
+      for (const weaponOnly of [false, true]) {
+        const wanted: Set<number> = weaponOnly ? weaponIds : roleIds;
+        if (wanted.size === 0) { continue; }
+        if (!current()) { throw new Error('已取消角色同步'); }
+        const batch: CharacterListItem[] = items.filter((item: CharacterListItem): boolean => wanted.has(item.id));
+        const drafts: CultivationDraft[] = await CultivationService.fromCharacters(uid, batch, weaponOnly, false, current);
+        for (const draft of drafts) { fresh.set(`${draft.kind}:${draft.avatarId}`, draft); }
+      }
+    }
+    if (!current()) { throw new Error('已取消角色同步'); }
+    return saved.map((draft: CultivationDraft): CultivationDraft => {
+      const progress: CultivationDraft | undefined = fresh.get(`${draft.kind}:${draft.avatarId}`);
+      if (progress === undefined) { throw new Error(`${draft.name} 的角色或武器进度不完整`); }
+      return CultivationService.mergeCurrent(draft, progress);
+    });
+  }
+
   /** Strict ID merge: changed equipment or missing talents aborts the whole refresh. Targets never move. */
   static mergeCurrent(saved: CultivationDraft, current: CultivationDraft): CultivationDraft {
-    CultivationDraft.validate(saved); CultivationDraft.validate(current);
-    if (saved.itemId !== current.itemId || saved.kind !== current.kind
+    // Legacy edits can have unknown current values. Validate the complete result before publishing it.
+    CultivationDraft.validate(current);
+    if (saved.itemId !== current.itemId || saved.avatarId !== current.avatarId || saved.kind !== current.kind
       || (saved.sourceUid.length > 0 && saved.sourceUid !== current.sourceUid)) {
       throw new Error('同步角色、装备或 UID 与原计划不符；原目标保持不变');
     }
@@ -280,7 +334,8 @@ export class CultivationService {
     result.current = current.current; result.promote = current.promote;
     result.sourceUid = current.sourceUid; result.sourceAt = current.sourceAt;
     for (const skill of result.skills) {
-      const latest: CultivationSkillDraft | undefined = current.skills.find((item: CultivationSkillDraft): boolean => item.id === skill.id);
+      const latest: CultivationSkillDraft | undefined = current.skills.find((item: CultivationSkillDraft): boolean =>
+        item.id === skill.id && item.groupId === skill.groupId);
       if (latest === undefined) { throw new Error('同步天赋不完整或映射已变更，未覆盖原计划'); }
       skill.current = latest.current;
     }

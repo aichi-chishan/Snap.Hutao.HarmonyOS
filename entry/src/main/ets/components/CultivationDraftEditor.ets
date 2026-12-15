@@ -301,13 +301,13 @@ export struct CultivationDraftEditor {
                   }, (item: CalItem, index: number) => `${item.id}_${index}`)
                 }
               }.width('100%')
-            }, (entry: CultivationPreparedEntry) => `${this.vm.previewVersion}_${this.previewKey(entry)}`)
+            }, (entry: CultivationPreparedEntry) => `${this.vm.groupIndex}_${this.vm.previewVersion}_${this.previewKey(entry)}`)
           }
         }.width('100%')
       }.layoutWeight(1).width('100%')
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       if (!this.vm.saved) {
-        if (this.uid.length > 0 && !this.vm.fromArchive) {
+        if (this.vm.canResync(this.uid)) {
           Button($r('app.string.cultivate_resync'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).width('100%').enabled(!this.vm.busy)
