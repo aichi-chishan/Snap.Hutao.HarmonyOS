@@ -15,6 +15,8 @@ import { ReliquaryScore } from '../common/ReliquaryScore';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
+import { SimpleDataSource } from '../components/SimpleDataSource';
+import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { CharacterFilterBox } from '../components/CharacterFilterBox';
 import { CharacterSkillSheet } from '../components/CharacterSkillSheet';
 import { CharacterNameCard, CharacterNameCardData, CharacterNameCardSkill } from '../components/CharacterNameCard';
@@ -63,11 +65,19 @@ export struct CharacterPage {
   @State contentWidth: number = 0;
   @State showGrid: boolean = false;
   @State showMobileDetail: boolean = false;
-  @State selectingForPlan: boolean = false;
+  @State @Watch('refreshRosterMarks') selectingForPlan: boolean = false;
   @State propertiesExpanded: boolean = false;
   @State talentsExpanded: boolean = false;
   @State relicSetNames: Map<number, string> = new Map<number, string>();
   private detailScroller: Scroller = new Scroller();
+  @State private rosterColumns: string = '1fr 1fr';
+  @State private rosterCount: number = 0;
+  private readonly rosterSource: SimpleDataSource<CharacterListItem> = new SimpleDataSource<CharacterListItem>([]);
+  private readonly rosterPosition: WikiCatalogPosition = new WikiCatalogPosition((grid: boolean): number =>
+    this.rosterIndex(grid));
+  private rosterOwner: CharacterListItem[] | undefined = undefined;
+  private rosterVersion: number = 0;
+  private rosterLocale: number = -1;
   /** 当前选中角色详情（页面 @State 驱动刷新；VM 内 @Observed 深属性不触发刷新） */
   @State @Watch('closeSkillSheet') currentDetail: CharacterDetail | undefined = undefined;
   @State showSkillSheet: boolean = false;
@@ -78,13 +88,13 @@ export struct CharacterPage {
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private scoreEditAvatarId: number = 0;
   /** 当前选中角色 id（页面态） */
-  @State selectedId: number = 0;
+  @State @Watch('refreshRosterMarks') selectedId: number = 0;
   @State @Watch('keepFilteredSelection') charTokens: CharacterFilterToken[] = [];
   @State charSort: CharacterSortKind = CharacterSortKind.Default;
   /** 养成计划选择半窗（多项目时让用户选，对齐 Windows 当前养成计划口径） */
   @State showPlanSheet: boolean = false;
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
-  @State planSelectedIds: number[] = [];
+  @State @Watch('refreshRosterMarks') planSelectedIds: number[] = [];
   @State appliedLocaleVersion: number = -1;
   @State relicNames: Map<number, string> = new Map<number, string>();
   private attached: boolean = false;
@@ -105,6 +115,8 @@ export struct CharacterPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.rosterPosition.detach();
+    this.rosterOwner = undefined;
     this.closeSkillSheet();
     this.constellationVm.invalidate();
     this.showArchives = false;
@@ -161,6 +173,7 @@ export struct CharacterPage {
   private onCharacterUpdated(): void {
     if (!this.attached) { return; }
     const visible: CharacterListItem[] = this.filteredItems();
+    this.publishRoster(visible);
     if (visible.length === 0) { this.selectedId = 0; this.currentDetail = undefined; return; }
     const selectionVisible: boolean = visible.some((item: CharacterListItem): boolean => item.id === this.vm.selectedId);
     if ((this.selectedId === 0 || !selectionVisible) && this.vm.selectedId !== visible[0].id) {
@@ -286,13 +299,67 @@ export struct CharacterPage {
   private keepFilteredSelection(): void {
     if (!this.attached) { return; }
     const visible: CharacterListItem[] = this.filteredItems();
+    this.publishRoster(visible);
+    this.revealRoster();
     if (visible.some((item: CharacterListItem): boolean => item.id === this.selectedId)) { return; }
     if (visible.length === 0) { this.selectedId = 0; this.currentDetail = undefined; return; }
     this.selectCharacter(visible[0].id, false);
   }
 
+  private publishRoster(rows: CharacterListItem[]): void {
+    const next: CharacterListItem[] = this.vm.items;
+    const changed: boolean = this.rosterOwner !== next || this.rosterLocale !== this.appliedLocaleVersion;
+    const previous: CharacterListItem[] = this.rosterSource.getItems();
+    if (!changed && (previous === rows || (previous.length === rows.length &&
+      rows.every((item: CharacterListItem, index: number): boolean => previous[index] === item)))) { return; }
+    if (changed) {
+      this.rosterOwner = next;
+      this.rosterLocale = this.appliedLocaleVersion;
+      this.rosterVersion++;
+    }
+    this.rosterSource.notifyDataReload(rows);
+    this.rosterCount = rows.length;
+  }
+
+  private refreshRosterMarks(): void {
+    if (this.attached && this.rosterSource.totalCount() > 0) {
+      this.rosterSource.notifyDataReload(this.rosterSource.getItems());
+    }
+  }
+
+  private rosterIndex(grid: boolean): number {
+    if (!this.attached || !this.routeVisible || this.showGrid !== grid || (!this.isWide && this.showMobileDetail)) {
+      return -1;
+    }
+    const id: number = this.selectedId;
+    return this.rosterSource.getItems().findIndex((item: CharacterListItem): boolean => item.id === id);
+  }
+
+  private rosterVisible(grid: boolean, shown: boolean): void {
+    if (!this.attached || (shown && grid !== this.showGrid)) { return; }
+    this.rosterPosition.visibility(grid ? this.rosterPosition.grid : this.rosterPosition.list, shown, this.getUIContext());
+  }
+
+  private revealRoster(): void {
+    if (this.attached && this.routeVisible && (this.isWide || !this.showMobileDetail)) {
+      this.rosterPosition.reveal(this.getUIContext());
+    }
+  }
+
+  private measureRoster(width: number): void {
+    if (!Number.isFinite(width) || width <= 0) { return; }
+    const columns: string = width >= 600 ? '1fr 1fr 1fr 1fr' : width >= 320 ? '1fr 1fr 1fr' : '1fr 1fr';
+    if (columns === this.rosterColumns) { return; }
+    this.rosterColumns = columns;
+    this.revealRoster();
+  }
+
+  private ownsRosterItem(item: CharacterListItem): boolean {
+    return this.attached && this.routeVisible && this.vm.items.includes(item);
+  }
+
   private rosterKey(item: CharacterListItem): string {
-    const fields: string[] = [String(item.id), String(item.level), String(item.rarity), String(item.fetter),
+    const fields: string[] = [String(this.rosterVersion), String(item.id), String(item.level), String(item.rarity), String(item.fetter),
       String(item.activedConstellationNum), String(this.selectedId === item.id),
       String(this.selectingForPlan), String(this.planSelectedIds.includes(item.id)), String(this.appliedLocaleVersion),
       this.vm.archiveUid || this.currentUid, String(this.vm.archiveId), item.name, item.icon, item.element,
@@ -317,6 +384,7 @@ export struct CharacterPage {
   }
 
   private activateRosterItem(item: CharacterListItem): void {
+    if (!this.ownsRosterItem(item)) { return; }
     if (this.selectingForPlan) { this.togglePlanSelection(item.id); }
     else { this.selectCharacter(item.id); }
   }
@@ -330,7 +398,10 @@ export struct CharacterPage {
     if (this.charSort === index) { return; }
     this.charSort = index as CharacterSortKind;
     PreferencesStore.setNumber(SORT_KEY, index);
-    const first: CharacterListItem | undefined = this.filteredItems()[0];
+    const rows: CharacterListItem[] = this.filteredItems();
+    this.publishRoster(rows);
+    this.revealRoster();
+    const first: CharacterListItem | undefined = rows[0];
     if (first !== undefined) { this.selectCharacter(first.id, false); }
   }
 
@@ -446,7 +517,7 @@ export struct CharacterPage {
         this.scoreButton()
         CharacterFilterBox({ tokens: this.charTokens }).layoutWeight(1)
       } else {
-        Text(String(this.filteredItems().length) + ' 位角色').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text(String(this.rosterCount) + ' 位角色').fontSize(12).fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1)
       }
     }
@@ -633,7 +704,7 @@ export struct CharacterPage {
             Rect().width(3).height(30).fill($r('app.color.app_primary')).borderRadius(2)
           }
         }.width(3)
-        MetaIcon({ category: 'AvatarIcon', name: this.listIcon(c), iconSize: 42, remoteFallback: true, passive: true })
+        MetaIcon({ category: 'AvatarIcon', name: this.listIcon(c), iconSize: 42, previewOnly: true, remoteFallback: true, passive: true })
         Column({ space: 3 }) {
           Text(this.avatarName(c.id, c.name)).fontSize(14)
             .fontWeight(this.selectedId === c.id ? FontWeight.Medium : FontWeight.Normal)
@@ -646,7 +717,7 @@ export struct CharacterPage {
     .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
     .width('100%').height(64).padding(0).border({ width: 0 }).borderRadius(6)
     .backgroundColor(this.selectedId === c.id ? $r('app.color.app_primary_bg') : Color.Transparent)
-    .accessibilityGroup(true)
+    .accessibilityGroup(true).accessibilitySelected(this.selectingForPlan ? this.planSelectedIds.includes(c.id) : this.selectedId === c.id)
     .accessibilityText(this.avatarName(c.id, c.name) + '，等级 ' + c.level +
       (this.selectingForPlan ? (this.planSelectedIds.includes(c.id) ? '，已选择' : '，未选择') : ''))
     .onClick(() => this.activateRosterItem(c))
@@ -658,7 +729,7 @@ export struct CharacterPage {
   characterTile(c: CharacterListItem) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 4 }) {
-        MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(c.id) || c.icon, iconSize: 60, remoteFallback: true, passive: true })
+        MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(c.id) || c.icon, iconSize: 60, previewOnly: true, remoteFallback: true, passive: true })
         Text(this.avatarName(c.id, c.name)).fontSize(12).fontColor($r('app.color.text_primary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Row({ space: 6 }) {
@@ -671,7 +742,7 @@ export struct CharacterPage {
     .width('100%').padding(0).constraintSize({ minHeight: 116 }).borderRadius(6)
     .backgroundColor(this.selectedId === c.id ? $r('app.color.app_primary_bg') : Color.Transparent)
     .border({ width: this.selectedId === c.id ? 1 : 0, color: $r('app.color.app_primary') })
-    .accessibilityGroup(true).accessibilityText(this.avatarName(c.id, c.name) + '，等级 ' + c.level)
+    .accessibilityGroup(true).accessibilitySelected(this.selectingForPlan ? this.planSelectedIds.includes(c.id) : this.selectedId === c.id).accessibilityText(this.avatarName(c.id, c.name) + '，等级 ' + c.level)
     .onClick(() => this.activateRosterItem(c))
     .bindContextMenuWithResponse((): void => { this.rosterActions(c); },
       { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
@@ -692,22 +763,26 @@ export struct CharacterPage {
   rosterPanel() {
     Column({ space: 4 }) {
       if (this.showGrid) {
-        Scroll() {
-          GridRow({ columns: { xs: 2, sm: 3, md: 4 }, gutter: { x: 6, y: 6 },
-            breakpoints: { value: ['320vp', '600vp'], reference: BreakpointsReference.ComponentSize } }) {
-            ForEach(this.filteredItems(), (item: CharacterListItem) => {
-              GridCol() { this.characterTile(item) }
-            }, (item: CharacterListItem): string => this.rosterKey(item))
-          }.width('100%')
-        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+        Grid(this.rosterPosition.grid) {
+          LazyForEach(this.rosterSource, (item: CharacterListItem) => {
+            GridItem() { this.characterTile(item) }
+          }, (item: CharacterListItem): string => this.rosterKey(item))
+        }
+        .columnsTemplate(this.rosterColumns).columnsGap(6).rowsGap(6).cachedCount(2)
+        .width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+        .onAreaChange((_old: Area, area: Area): void => this.measureRoster(Number(area.width)))
+        .onVisibleAreaChange([0], (shown: boolean): void => this.rosterVisible(true, shown))
+        .onDisAppear((): void => this.rosterVisible(true, false))
       } else {
-        List({ space: 2 }) {
-          ForEach(this.filteredItems(), (item: CharacterListItem) => {
+        List({ space: 2, scroller: this.rosterPosition.list }) {
+          LazyForEach(this.rosterSource, (item: CharacterListItem) => {
             ListItem() { this.characterRow(item) }
           }, (item: CharacterListItem): string => this.rosterKey(item))
-        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(4)
           .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+          .onVisibleAreaChange([0], (shown: boolean): void => this.rosterVisible(false, shown))
+          .onDisAppear((): void => this.rosterVisible(false, false))
       }
       if (this.selectingForPlan) {
         Row({ space: 4 }) {
@@ -715,7 +790,7 @@ export struct CharacterPage {
           this.planSelectionActions()
         }.width('100%')
       }
-      Text('共 ' + this.filteredItems().length + ' 位角色')
+      Text('共 ' + this.rosterCount + ' 位角色')
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').textAlign(TextAlign.Center).padding(8)
     }
     .width(this.isWide ? (this.showGrid ? 284 : 220) : '100%').height('100%').padding(6)
@@ -1031,7 +1106,8 @@ export struct CharacterPage {
   }
 
   private openCharacterDraft(items: CharacterListItem[], weaponOnly: boolean = false): void {
-    if (this.draftVm.busy || items.length === 0) { return; }
+    if (this.draftVm.busy || items.length === 0 ||
+      !items.every((item: CharacterListItem): boolean => this.ownsRosterItem(item))) { return; }
     this.showPlanSheet = true;
     if (this.vm.archiveId) {
       this.draftVm.archived(this.vm.archiveUid, items.slice(), this.vm.detailMap, weaponOnly ? 'weapon' : 'avatar', false);
@@ -1043,7 +1119,7 @@ export struct CharacterPage {
   private addCurrentWithWeapon(character?: CharacterListItem): void {
     const target: CharacterListItem | undefined = character ??
       this.vm.items.find((item: CharacterListItem): boolean => item.id === this.selectedId);
-    if (target === undefined || this.draftVm.busy) { return; }
+    if (target === undefined || this.draftVm.busy || !this.ownsRosterItem(target)) { return; }
     this.showPlanSheet = true;
     if (this.vm.archiveId) {
       this.draftVm.archived(this.vm.archiveUid, [target], this.vm.detailMap, 'both', false);

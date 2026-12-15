@@ -38,9 +38,23 @@ function propertyLabelMethods() {
   assert.ok(start >= 0 && end > start);
   return '\n' + method('propertyText') + '\n' + source.slice(start, end);
 }
+function rosterRuntime(state) {
+  const source = ['SimpleDataSource', 'WikiCatalogPosition'].map(name =>
+    fs.readFileSync('entry/src/main/ets/components/' + name + '.ets', 'utf8')).join('\n');
+  const output = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  }, reportDiagnostics: true });
+  assert.equal(output.diagnostics.length, 0);
+  const exports = {};
+  vm.runInNewContext(output.outputText, { exports, ScrollAlign: { CENTER: 'center' },
+    Scroller: class { scrollToIndex(index) { state.positions.push([this, index]); } },
+    require: id => { assert.equal(id, '@kit.ArkUI'); return { FrameCallback: class {} }; } });
+  return exports;
+}
+
 function harness() {
   const calls = [], preferences = new Map();
-  const state = { networkGate: undefined, clipboard: [], exportLabels: [], messages: [], menu: new Map() };
+  const state = { frames: [], positions: [], networkGate: undefined, clipboard: [], exportLabels: [], messages: [], menu: new Map() };
   function control(label) {
     const item = {
       available: true,
@@ -81,7 +95,10 @@ function harness() {
     batchCharacters(uid, items) { calls.push(['batch', uid, items]); return Promise.resolve(); }
     archived(uid, items, details, target, batch) { calls.push(['archive', uid, items, details, target, batch]); return Promise.resolve(); }
   }
+  const roster = rosterRuntime(state);
   const dependencies = {
+    SimpleDataSource: roster,
+    WikiCatalogPosition: roster,
     CharacterViewModel: { CharacterViewModel: CharacterModel, CharacterSortKind: { Default: 0, Level: 1 } },
     CharacterConstellationViewModel: {
       CharacterConstellationViewModel: class {
@@ -134,6 +151,7 @@ function harness() {
     throw Error('Unexpected runtime dependency: ' + id);
   }, module, module.exports);
   const page = new module.exports.CharacterPage();
+  page.getUIContext = () => ({ postFrameCallback: frame => state.frames.push(frame) });
   page.attached = true; page.currentUid = '100000001';
   page.toast = message => state.messages.push(message);
   page.vm.items = [{ id: 10000021, name: 'Alpha', level: 60 }, { id: 10000046, name: 'Beta', level: 80 }];
@@ -155,6 +173,42 @@ test('equal-level replacements refresh the visible roster, context-menu weapon, 
   page.vm.archiveId=10;assert.notEqual(page.rosterKey(row),key);
   const archived=page.rosterKey(row);page.vm.archiveId=11;assert.notEqual(page.rosterKey(row),archived);
   assert.match(source,/this\.detailRevision\+\+/);assert.doesNotMatch(source,/JSON\.stringify\(relic\.subProperties\)/);
+});
+
+test('virtual roster shares rows across views, restores selection and discards replaced callbacks', async () => {
+  const { page, state, calls } = harness();
+  const a = page.vm.items[0], b = page.vm.items[1];
+  let changes = 0;
+  page.rosterSource.registerDataChangeListener({ onDataReloaded: () => changes++ });
+  page.onCharacterUpdated(); page.onCharacterUpdated();
+  assert.equal(changes, 1, 'unchanged detail notifications must not reload the roster');
+  assert.equal(page.rosterCount, 2);
+  assert.equal(page.rosterSource.getData(1), b);
+  page.selectedId = b.id; page.rosterVisible(false, true);
+  page.selectView(true); page.rosterVisible(true, true);
+  for (const frame of state.frames.splice(0)) frame.onIdle(1);
+  assert.deepEqual(state.positions, [[page.rosterPosition.grid, 1]]);
+  page.measureRoster(310); assert.equal(page.rosterColumns, '1fr 1fr');
+  page.measureRoster(320); assert.equal(page.rosterColumns, '1fr 1fr 1fr');
+  page.measureRoster(610); page.measureRoster(0); assert.equal(page.rosterColumns, '1fr 1fr 1fr 1fr');
+  assert.equal(state.frames.length, 1, 'several measurements queue only one reveal');
+  page.rosterActions(a);
+  const oldAction = state.menu.get('app.string.ui_character_add_both_to_plan');
+  page.vm.items = [{ ...b, level: 85 }, { ...a, level: 70 }];
+  page.vm.selectedId = b.id; page.onCharacterUpdated();
+  assert.equal(page.rosterSource.getData(0).level, 85);
+  const count = calls.length;
+  oldAction.action(); page.activateRosterItem(a);
+  assert.equal(calls.length, count); assert.equal(page.showPlanSheet, false);
+  page.charTokens = [{ value: 'Alpha' }]; page.keepFilteredSelection();
+  assert.equal(page.rosterCount, 1); assert.equal(page.rosterSource.getData(0).id, a.id);
+  page.aboutToDisappear();
+  for (const frame of state.frames.splice(0)) frame.onIdle(1);
+  assert.equal(state.positions.length, 1, 'detached grid cannot scroll');
+  const roster = source.slice(source.indexOf('  characterRow('), source.indexOf('  propertiesPanel('));
+  assert.equal(roster.match(/LazyForEach\(this\.rosterSource/g).length, 2);
+  assert.equal(roster.match(/previewOnly: true, remoteFallback: true, passive: true/g).length, 2);
+  assert.doesNotMatch(roster, /ForEach\(this\.filteredItems/);
 });
 
 test('page subscribes before loading and publishes cached detail without waiting for network completion', async () => {
