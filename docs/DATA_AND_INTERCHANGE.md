@@ -89,6 +89,21 @@ UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成�
 
 UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。
 
+### 养成选择和保存
+
+[养成页面](../entry/src/main/ets/pages/CultivationPage.ets)可按角色、武器的当前名称、中文原名或编号查找。筛选与「只看已选」仅影响候选列表。编辑时带入全部勾选项，包含筛选隐藏的角色。在线列表显示当前等级、命座、好感和装备，未知值留空。离线从 1 级起步。偏好按 UID 或离线范围保存勾选，旧版完整候选行仍可读取，下次选择只写必要字段。
+
+「同时规划已装备的武器」默认关闭。开启后会复核角色和武器的对应关系。若明确选中的一组资料不完整，整批保持未保存。角色页的批量入口仍可跳过不完整的组合，预览会显示跳过数量。编辑器按角色分组，已装备的武器和所属角色在同一组，每次预览和保存处理整批。仅查看历史快照时不主动刷新。图鉴里独立选择、没有持有者的武器不能同步在线装备进度。
+
+| 保存方式 | 相同编号的条目如何处理 |
+| --- | --- |
+| 跳过已有条目 | 已有条目原样保留。同批重复目标只写入首个仍需材料的条目。 |
+| 覆盖已有条目 | 依照 [Windows 的物品编号规则](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationService.cs#L189-L238)合并同编号条目，以最后一项为准。已达目标时移除同编号的旧条目。确认前列明更新和移除数量。 |
+| 另存为新条目 | 每份有材料需求的目标单独保存。两名角色使用同款武器且需要保留各自进度时选此项。 |
+| 编辑已有目标或同步已有计划 | 按条目编号和原始输入核对，保留条目身份。数量不变的材料沿用备齐标记，其他同款目标不受影响。 |
+
+[保存事务](../entry/src/main/ets/data/repo/CultivationRepo.ets)复核项目名称、创建时间和时区。覆盖确认还检查目标条目、材料和勾选状态。任何一项在确认期间发生变化都需要重新核对。目标变更不改项目库存。全新项目的目标全部达成时不创建空项目。
+
 ### 养成库存的材料导入
 
 7.2 参考表覆盖 523 种库存材料和 247 条三合一配方。可在未添加养成目标时提前录入材料。同步背包前预览新增、变更、保留和明确为零的项目，确认后只写入所选养成项目。生成依据见[材料参考表](../entry/src/main/ets/model/InventoryMaterialReference.ets)和[生成脚本](../scripts/generate-inventory-material-reference.cjs)。
