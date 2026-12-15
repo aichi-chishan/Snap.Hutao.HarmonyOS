@@ -271,6 +271,14 @@ export struct WikiMonsterPage {
     return WikiLabel.display(WikiMetaService.qualityName(this.dropRank(id)));
   }
 
+  /** ArkUI has separate description overloads for strings and resources. Resolve the label in this window. */
+  private spokenQuality(id: number): string {
+    const label: ResourceStr = this.dropQuality(id);
+    if (typeof label === 'string') { return label; }
+    try { return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? ''; }
+    catch (_) { return ''; }
+  }
+
   private dropQualityColor(id: number): Resource {
     switch (this.dropRank(id)) {
       case 105: return $r('app.color.danger_text');
@@ -651,7 +659,7 @@ export struct WikiMonsterPage {
             .width('100%').constraintSize({ minHeight: 44 })
             .padding({ left: 8, right: 8, top: 4, bottom: 4 })
             .border({ width: 0.5, color: $r('app.color.card_stroke'), radius: 6 })
-            .accessibilityGroup(true).accessibilityText(this.matName(id)).accessibilityDescription(this.dropQuality(id))
+            .accessibilityGroup(true).accessibilityText(this.matName(id)).accessibilityDescription(this.spokenQuality(id))
           }
         }, (id: number, index: number) => `drop_${id}_${index}_${this.dropRank(id)}_${this.appliedLocaleVersion}`)
       }

@@ -72,6 +72,14 @@ test('Electro Hypostasis keeps distinct relic ranks despite identical names and 
     assert.equal(card.matName(113002), material);
     assert.equal(card.matCategory(113002), 'ItemIcon');
     assert.equal(labels.get(card.dropQuality(113002)), purple);
+    const original=card.dropQuality.bind(card);
+    card.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>labels.get(id)}})});
+    card.dropQuality=id=>({id:original(id)});
+    assert.equal(card.spokenQuality(400089),gold);
+    assert.equal(card.spokenQuality(400088),purple);
+    card.getUIContext=()=>{throw Error('window closed')};
+    assert.equal(card.spokenQuality(400089),'');
+    card.dropQuality=original;
   }
 });
 
@@ -85,6 +93,7 @@ test('unknown ranks and missing drops never invent a rarity, while the numeric i
     card.materials.set(999999, { n: 'Unknown rank', i: 'UI_ItemIcon_999999', r });
     assert.equal(card.matName(999999), 'Unknown rank');
     assert.equal(card.dropRank(999999), 0);
+    assert.equal(card.spokenQuality(999999), '');
     assert.equal(card.dropQuality(999999), '');
   }
   card.materials.set(999999, { n: '', i: 'UI_ItemIcon_999999', r: 2 });
@@ -93,6 +102,6 @@ test('unknown ranks and missing drops never invent a rarity, while the numeric i
   assert.equal(card.dropQuality(999999), 'app.string.ui_model_intrinsic_item_quality_green');
   const ui = page.slice(page.indexOf('  dropsCard()'), page.indexOf('  monStat('));
   assert.match(ui, /if \(this\.dropRank\(id\) > 0\)[\s\S]*Text\(this\.dropQuality\(id\)\)/);
-  assert.match(ui, /accessibilityText\(this\.matName\(id\)\)\.accessibilityDescription\(this\.dropQuality\(id\)\)/);
+  assert.match(ui, /accessibilityText\(this\.matName\(id\)\)\.accessibilityDescription\(this\.spokenQuality\(id\)\)/);
   assert.match(ui, /drop_\$\{id\}_\$\{index\}_\$\{this\.dropRank\(id\)\}_\$\{this\.appliedLocaleVersion\}/);
 });
