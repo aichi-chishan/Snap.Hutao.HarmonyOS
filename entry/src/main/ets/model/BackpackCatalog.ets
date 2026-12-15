@@ -17,7 +17,25 @@ export class BackpackCatalog {
     return ['rarity', 'name', 'count', 'id'];
   }
 
-  static category(itemId: number, materialType: number | undefined): BackpackCategory {
+  /** MaterialType from Snap.Metadata fb3e269 (7.2), absent in the older backpack reference.
+   * The compact material table already contains the names, icons and ranks, but omits this field. */
+  static supplementalMaterialType(itemId: number): number | undefined {
+    switch (itemId) {
+      case 101273:
+      case 101274:
+        return 4;
+      case 112158:
+      case 112159:
+      case 112160:
+      case 113093:
+        return 14;
+      default:
+        return undefined;
+    }
+  }
+
+  static category(itemId: number, referenceType: number | undefined): BackpackCategory {
+    const materialType: number | undefined = referenceType ?? BackpackCatalog.supplementalMaterialType(itemId);
     if ((itemId >= 201 && itemId <= 207) || (itemId >= 141001 && itemId <= 200000) || itemId === 220007) {
       return BackpackCategory.PreciousItem;
     }

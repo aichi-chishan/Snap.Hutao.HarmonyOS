@@ -37,7 +37,7 @@ export class BackpackKindLookup {
   get(id: number): string {
     if (this.weapons.has(id)) { return 'weapon'; }
     if (this.references.has(`reliquary:${id}`)) { return 'reliquary'; }
-    if (this.references.has(`material:${id}`)) { return 'material'; }
+    if (this.references.has(`material:${id}`) || BackpackCatalog.supplementalMaterialType(id) !== undefined) { return 'material'; }
     return this.references.has(`furniture:${id}`) ? 'furniture' : '';
   }
 }
@@ -146,6 +146,11 @@ export class BackpackService {
     const references: Map<string, BackpackReference> | undefined = onlyWeapons ? undefined : await BackpackService.catalog();
     const filters: BackpackFilterMetadata | undefined = kinds.has('reliquary') || kinds.has('material')
       ? await BackpackService.getFilterMetadata() : undefined;
+    // Keep localized names out of the process-wide catalog. Read the shared table only for affected bags.
+    const supplement: Map<number, MetaMaterial> | undefined = kinds.has('material') &&
+      items.some((item: BackpackItem): boolean => item.kind === 'material' &&
+        BackpackCatalog.supplementalMaterialType(item.itemId) !== undefined && !references?.has(`material:${item.itemId}`))
+      ? await WikiMetaService.getMaterials() : undefined;
     const locale: string = LocalizedGameDataService.current();
     const materialNames: Map<number, string> | undefined = kinds.has('material')
       ? await LocalizedGameDataService.names('material_meta.json', locale) : undefined;
@@ -174,6 +179,15 @@ export class BackpackService {
           item.canonicalName = reference.name;
           item.name = reference.name; item.icon = reference.icon; item.rarity = reference.rank;
           item.iconCategory = item.kind === 'reliquary' ? 'RelicIcon' : 'ItemIcon';
+        } else if (item.kind === 'material' && supplement !== undefined &&
+          BackpackCatalog.supplementalMaterialType(item.itemId) !== undefined) {
+          const material: MetaMaterial | undefined = supplement.get(item.itemId);
+          if (material !== undefined) {
+            item.canonicalName = material.canonicalName;
+            item.name = material.n || item.name;
+            item.icon = material.i;
+            item.rarity = material.r;
+          }
         }
         if (item.kind === 'reliquary') {
           const relic: BackpackRelicFilterMeta | undefined = filters?.reliquaries[item.icon];
