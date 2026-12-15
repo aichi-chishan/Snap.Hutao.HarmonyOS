@@ -13,7 +13,7 @@ export class WishHistoryService {
 
   static async load(now: number = Date.now()): Promise<WishHistorySnapshot> {
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
     return WishHistoryService.build(events, avatars, weapons, now);
   }

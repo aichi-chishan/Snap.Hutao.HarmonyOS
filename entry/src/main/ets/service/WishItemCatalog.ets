@@ -90,7 +90,7 @@ export class WishItemCatalog {
   }
 
   private static async load(file: string): Promise<Map<number, WishItemInfo>> {
-    const list: Record<string, Object>[] = JSON.parse(await GameDataService.readMetadataFile(file)) as Record<string, Object>[];
+    const list: Record<string, Object>[] = JSON.parse(await GameDataService.readMetadataFile(file, false)) as Record<string, Object>[];
     const index: Map<number, WishItemInfo> = new Map<number, WishItemInfo>();
     const beyond: boolean = file === 'BeyondItem.json';
     const avatar: boolean = file === 'avatar_meta.json';

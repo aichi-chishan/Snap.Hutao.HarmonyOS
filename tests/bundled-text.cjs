@@ -124,7 +124,7 @@ test('CI table index allows exact whole-document reads and one-table loads witho
   const tables=Object.keys(pack.files);
   const frames=require('./helpers/language-frames.cjs').languageFrames('th');
   for (const [file, data] of frames) h.files.set(file,data);
-  assert.equal(frames.size,tables.length+1);
+  assert.equal(frames.size,tables.length+2);
   let lazy;
   const header=await h.reader.read(source,t=>{lazy=t;});
   assert.deepEqual(JSON.parse(Buffer.from(header)),{...pack,files:{}});
@@ -135,10 +135,10 @@ test('CI table index allows exact whole-document reads and one-table loads witho
     const row=JSON.parse(Buffer.from(await lazy.table(name)));
     assert.deepEqual(row.files,{[name]:pack.files[name]},name);
   }
-  assert.equal(h.state.created,tables.length);
+  assert.equal(h.state.created,tables.length+1);
   const all=await h.reader.read(source);
   assert.ok(Buffer.from(all).equals(original),'full load preserves original UTF-8 including whitespace');
-  assert.equal(h.state.created,tables.length*2);
+  assert.equal(h.state.created,(tables.length+1)*2);
 
   const good=frames.get(source+'.z');
   const view=Buffer.from(good);
@@ -167,4 +167,37 @@ test('CI table index allows exact whole-document reads and one-table loads witho
   assert.equal(h.state.created,count,'bad size fails before allocation and inflation');
   await assert.rejects(h.reader.read(source),/size/);
   assert.equal(JSON.parse(Buffer.from(await lazy.table('Chapter.json'))).locale,'th');
+});
+
+test('HTA1 reconstructs every canonical byte and rejects invalid offsets or partial story frames',async()=>{
+  const h=harness(),source='metadata/avatar_meta.json',stories=source+'.stories.z';
+  const input=fs.readFileSync(path.join(root,'resources/rawfile',source));
+  const expected=JSON.parse(input);
+  const frames=require('./helpers/language-frames.cjs').languageFrames('en',true);
+  for (const [path,data] of frames) h.files.set(path,data);
+  const header=frames.get(source+'.z');
+  assert.equal(Buffer.from(header.subarray(0,4)).toString(),'HTA1');
+  const small=await h.reader.read(source,undefined,false);
+  assert.deepEqual(h.reads,[source+'.z']);
+  for (const row of expected) {
+    if(row.fetters?.length||row.stories?.length) { delete row.fetters;delete row.stories; }
+  }
+  assert.deepEqual(JSON.parse(Buffer.from(small)),expected);
+  assert.ok(small.byteLength < input.length/2);
+  const padded=new Uint8Array(header.length+20);
+  padded.set(header,7);h.files.set(source+'.z',padded.subarray(7,7+header.length));
+  assert.ok(Buffer.from(await h.reader.read(source)).equals(input));
+  const corrupt=(pos,u32)=>{const b=header.slice();new DataView(b.buffer).setUint32(pos,u32,true);return b;};
+  for(const invalid of [header.slice(0,11),corrupt(4,0),corrupt(8,0),corrupt(8,1025),corrupt(12,0),corrupt(16,0),
+    corrupt(20,1),corrupt(24,0xffffffff),corrupt(4,h.reader.MAX_BYTES+1),header.slice(0,-1)]){
+    h.files.set(source+'.z',invalid);
+    await assert.rejects(h.reader.read(source,undefined,false));
+  }
+  h.files.set(source+'.z',header);
+  h.files.set(stories,frames.get(stories).slice(0,-1));
+  await assert.rejects(h.reader.read(source));
+  assert.ok(Buffer.from(await h.reader.read(source,undefined,false)).equals(Buffer.from(small)));
+  await assert.rejects(h.reader.read(stories));
+  await assert.rejects(h.reader.unpackTable('metadata/../avatar_meta.json',header,0,true));
+  await assert.rejects(h.reader.unpackTable(source,header,5,false));
 });

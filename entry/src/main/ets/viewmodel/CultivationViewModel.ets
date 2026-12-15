@@ -194,7 +194,7 @@ export class CultivationViewModel {
     try {
       const list: CultivateTarget[] = [];
       if (uid.length === 0) {
-        const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+        const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
         for (const avatar of avatars) {
           if (avatar.cultivationItems.length < 6) { continue; }
           const target: CultivateTarget = new CultivateTarget();
@@ -212,7 +212,7 @@ export class CultivationViewModel {
           target.weaponId = detail.weapon.id; target.weaponLevel = detail.weapon.level;
           list.push(target);
         }
-        this.applyTargetNames(list, await WikiMetaService.getAvatars());
+        this.applyTargetNames(list, await WikiMetaService.getAvatars(false));
       }
       if (revision !== this.revision || account !== (UserService.getInstance().getCurrentUser()?.id ?? 0)) { return; }
       const saved: string = PreferencesStore.getString(`cultivation.selection.${uid || 'offline'}`, '');
@@ -242,7 +242,7 @@ export class CultivationViewModel {
 
   async refreshDisplay(): Promise<void> {
     const revision: number = this.revision;
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     if (revision !== this.revision) { return; }
     this.applyTargetNames(this.targets, avatars);
     this.targets = this.targets.slice();
@@ -482,7 +482,7 @@ export class CultivationViewModel {
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
       const catalog: Map<number, MetaMaterial> = await BackpackService.cultivationMaterialMetadata()
         .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
-      const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+      const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
       const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
       const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents().catch((): GachaEventMeta[] => []);
       if (request !== this.entryRequest || projectId !== this.currentProjectId) { return; }

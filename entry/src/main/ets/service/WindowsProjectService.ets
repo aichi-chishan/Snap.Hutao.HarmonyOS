@@ -37,7 +37,7 @@ export class WindowsProjectService {
   private static async legacy(goal: WindowsGoal): Promise<void> {
     const id: number = goal.itemId;
     if (goal.avatar) {
-      const avatar: WikiAvatarMeta | undefined = (await WikiMetaService.getAvatars())
+      const avatar: WikiAvatarMeta | undefined = (await WikiMetaService.getAvatars(false))
         .find((row: WikiAvatarMeta): boolean => row.id === id);
       goal.name = avatar?.canonicalName || avatar?.name || `ID ${id}`;
       goal.icon = avatar?.icon ?? '';

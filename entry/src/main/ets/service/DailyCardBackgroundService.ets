@@ -34,7 +34,7 @@ export class DailyCardBackgroundService {
 
   static async choices(): Promise<DailyCardBackground[]> {
     const pictures: Set<string> = await NameCardPictureService.bundled();
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     const rows: DailyCardBackground[] = [];
     for (const avatar of avatars) {
       if (pictures.has(avatar.nameCardPic)) { rows.push(new DailyCardBackground(avatar)); }

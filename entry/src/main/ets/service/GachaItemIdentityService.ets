@@ -85,7 +85,7 @@ export class GachaItemIdentityService {
     const aliases: Map<string, number> = new Map<string, number>();
     const ranks: Map<number, number> = new Map<number, number>();
     if (kind === GachaItemKind.Avatar) {
-      for (const item of await WikiMetaService.getAvatars()) {
+      for (const item of await WikiMetaService.getAvatars(false)) {
         ranks.set(item.id, item.quality);
         GachaItemIdentityService.addAlias(aliases, item.canonicalName || item.name, item.quality, item.id);
       }

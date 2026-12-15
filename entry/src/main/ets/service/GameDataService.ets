@@ -16,7 +16,7 @@ export { GameDataUpdateStatus } from '../model/GameDataUpdateStatus';
 
 const TAG: string = 'GameDataService';
 
-export type GameLanguageTableReader = (table: string) => Promise<string>;
+export type GameLanguageTableReader = (table: string, withTexts: boolean) => Promise<string>;
 
 /** 数据域枚举（新增域在此扩展，路径约定在 pathOf） */
 export enum GameDataDomain {
@@ -139,14 +139,14 @@ export class GameDataService {
   }
 
   /** 发布清单的 path 保留 metadata/ 前缀；与下载器 itemPath 的落盘规则一致。 */
-  static async readMetadataFile(name: string): Promise<string> {
+  static async readMetadataFile(name: string, withAvatarTexts: boolean = true): Promise<string> {
     await GameDataService.initializeSnapshot();
     const path: string = `metadata/${name}`;
     GameDataManifestPolicy.validatePath(path, ItemType.Text);
     const languageFile: boolean = GameDataManifestPolicy.isLanguagePath(path);
     const remote: string = languageFile ? await GameDataUpdater.readLanguageMetadata(path) : GameDataUpdater.readMetadata(path);
     if (remote.length > 0) { return remote; } // Entire selected cohort was verified together at startup.
-    const raw: Uint8Array = await GameDataService.bundledMetadata(path);
+    const raw: Uint8Array = await GameDataService.bundledMetadata(path, withAvatarTexts);
     const text: string = util.TextDecoder.create('utf-8').decodeToString(raw);
     return languageFile ? GameDataManifestPolicy.stripBom(text) : text;
   }
@@ -163,8 +163,9 @@ export class GameDataService {
   }
 
   /** Both large language tables are packed only in CI. Live updates remain verified JSON. */
-  private static bundledMetadata(path: string): Promise<Uint8Array> {
-    return GameDataManifestPolicy.isLanguagePath(path) ? BundledText.read(path) :
+  private static bundledMetadata(path: string, withAvatarTexts: boolean): Promise<Uint8Array> {
+    return path === GameDataManifestPolicy.AVATAR_PATH || GameDataManifestPolicy.isLanguagePath(path) ?
+      BundledText.read(path, undefined, withAvatarTexts) :
       AppContextProvider.getResourceManager().getRawFileContent(path);
   }
 
@@ -177,8 +178,8 @@ export class GameDataService {
     try {
       const load: (tables: BundledLanguageTables) => void = (tables: BundledLanguageTables): void => {
         if (bindTables !== undefined) {
-          bindTables(async (table: string): Promise<string> => {
-            const bytes: Uint8Array | undefined = await tables.table(table);
+          bindTables(async (table: string, withTexts: boolean): Promise<string> => {
+            const bytes: Uint8Array | undefined = await tables.table(table, withTexts);
             return bytes === undefined ? '' : util.TextDecoder.create('utf-8').decodeToString(bytes);
           });
         }

@@ -293,7 +293,7 @@ export class GachaLogViewModel {
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
     if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
     const collection: GachaCollection = GachaCollectionService.count(allItems,
-      await WikiMetaService.getAvatars(), await WikiMetaService.getWeapons(), events,
+      await WikiMetaService.getAvatars(false), await WikiMetaService.getWeapons(), events,
       PreferencesStore.getBool(PreferencesStore.KEY_GACHA_UNOBTAINED, false));
     if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
 

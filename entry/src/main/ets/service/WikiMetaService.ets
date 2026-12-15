@@ -221,6 +221,7 @@ export class RoleCombatScheduleMeta {
 class WikiMetadataCache {
   locale: string;
   avatars: WikiAvatarMeta[] | undefined = undefined;
+  avatarTexts: boolean = false;
   weapons: WikiWeaponMeta[] | undefined = undefined;
   monsters: WikiMonsterMeta[] | undefined = undefined;
   materials: Map<number, MetaMaterial> | undefined = undefined;
@@ -276,18 +277,36 @@ export class WikiMetaService {
     return await LocalizedGameDataService.readJson(name, locale) as Record<string, Object> | Object[];
   }
 
-  /** 角色列表（按 Sort 降序，新角色在前） */
-  static async getAvatars(): Promise<WikiAvatarMeta[]> {
+  /** Compact callers need identity, combat, and cultivation fields, but no voice or story text. */
+  static async getAvatars(withTexts: boolean = true): Promise<WikiAvatarMeta[]> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
     if (cache.avatars === undefined) {
-      await cache.loadOnce('avatars', WikiMetaService.loadAvatars);
+      await cache.loadOnce('avatars', (active: WikiMetadataCache): Promise<void> => WikiMetaService.loadAvatars(active, withTexts));
     }
-    return cache === WikiMetaService.cache() ? cache.avatars ?? [] : WikiMetaService.getAvatars();
+    if (cache !== WikiMetaService.cache()) { return WikiMetaService.getAvatars(withTexts); }
+    if (withTexts && cache.avatars !== undefined && !cache.avatarTexts) {
+      await cache.loadOnce('avatarTexts', WikiMetaService.loadAvatarTexts);
+    }
+    return cache === WikiMetaService.cache() ? cache.avatars ?? [] : WikiMetaService.getAvatars(withTexts);
   }
 
-  private static async loadAvatars(cache: WikiMetadataCache): Promise<void> {
+  private static async loadAvatarTexts(cache: WikiMetadataCache): Promise<void> {
+    const rows: Record<string, Object>[] =
+      await LocalizedGameDataService.readJson('avatar_meta.json', cache.locale) as Record<string, Object>[];
+    if (cache !== WikiMetaService.cache()) { return; }
+    // Preserve the roster and all references held by other pages.
+    for (const row of rows) {
+      const avatar: WikiAvatarMeta | undefined = cache.avatarById.get(Number(row['id']));
+      if (avatar === undefined) { continue; }
+      avatar.fetters = WikiMetaService.readTexts(row['fetters']);
+      avatar.stories = WikiMetaService.readTexts(row['stories']);
+    }
+    cache.avatarTexts = true;
+  }
+
+  private static async loadAvatars(cache: WikiMetadataCache, withTexts: boolean): Promise<void> {
     try {
-      const arr = await WikiMetaService.readRawJson('avatar_meta.json', cache.locale) as Object[];
+      const arr: Object[] = await LocalizedGameDataService.readJson('avatar_meta.json', cache.locale, withTexts) as Object[];
       const associations = JSON.parse(await GameDataService.readMetadataFile('avatar_associations.json')) as Record<string, Object>;
       const list: WikiAvatarMeta[] = [];
       for (const raw of arr) {
@@ -348,8 +367,10 @@ export class WikiMetaService {
           tm.icon = String(te['icon'] ?? '');
           a.traceEffect = tm;
         }
-        a.fetters = WikiMetaService.readTexts(o['fetters']);
-        a.stories = WikiMetaService.readTexts(o['stories']);
+        if (withTexts) {
+          a.fetters = WikiMetaService.readTexts(o['fetters']);
+          a.stories = WikiMetaService.readTexts(o['stories']);
+        }
         a.body = Number(o['body'] ?? 0);
         const costumes = (o['costumes'] as Object[]) ?? [];
         for (const c of costumes) {
@@ -378,6 +399,7 @@ export class WikiMetaService {
         }
       }
       cache.avatars = list;
+      cache.avatarTexts = withTexts;
       Logger.info(TAG, `avatars loaded: ${list.length}`);
     } catch (e) {
       Logger.warn(TAG, `load avatars fail: ${(e as Error).message}`);
@@ -700,7 +722,7 @@ export class WikiMetaService {
   static async ensureIconMaps(): Promise<void> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
     if (cache.avatars !== undefined && cache.weapons !== undefined) { return; }
-    await Promise.all([WikiMetaService.getAvatars(), WikiMetaService.getWeapons()]);
+    await Promise.all([WikiMetaService.getAvatars(false), WikiMetaService.getWeapons()]);
     if (cache !== WikiMetaService.cache()) { await WikiMetaService.ensureIconMaps(); }
   }
 

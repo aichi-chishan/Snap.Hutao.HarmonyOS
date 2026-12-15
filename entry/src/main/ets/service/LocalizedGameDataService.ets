@@ -18,25 +18,35 @@ class LocalizedGameTables {
     this.catalog = base;
   }
 
-  private ensure(name: string): Promise<void> {
+  private ensure(name: string, withTexts: boolean = true): Promise<void> {
     const read: GameLanguageTableReader | undefined = this.reader;
     if (read === undefined) { return Promise.resolve(); }
-    const current: Promise<void> | undefined = this.requests.get(name);
-    if (current !== undefined) { return current; }
-    const job: Promise<void> = read(name).then((text: string): void => {
-      if (text.length > 0) { this.base.addTable(text, this.locale, name); }
-    }).catch((error: Error): void => {
-      this.requests.delete(name);
+    const compact: boolean = name === 'avatar_meta.json' && !withTexts;
+    const key: string = compact ? 'avatar:compact' : name;
+    // A full read satisfies all callers. A full upgrade waits for any earlier compact job.
+    const shared: Promise<void> | undefined = this.requests.get(name) ?? this.requests.get(key);
+    if (shared !== undefined) { return shared; }
+    const prior: Promise<void> | undefined = !compact && name === 'avatar_meta.json' ?
+      this.requests.get('avatar:compact') : undefined;
+    const job: Promise<void> = this.install(read, prior, name, compact).catch((error: Error): void => {
+      this.requests.delete(key);
       throw error;
     });
-    this.requests.set(name, job);
+    this.requests.set(key, job);
     return job;
   }
 
-  async forTable(name: string): Promise<GameTextCatalog> {
+  private async install(read: GameLanguageTableReader, prior: Promise<void> | undefined,
+    name: string, compact: boolean): Promise<void> {
+    if (prior !== undefined) { await prior; }
+    const text: string = await read(name, !compact);
+    if (text.length > 0) { this.base.addTable(text, this.locale, name, prior !== undefined); }
+  }
+
+  async forTable(name: string, withTexts: boolean): Promise<GameTextCatalog> {
     if (this.reader !== undefined) {
       if (name === 'avatar_meta.json') {
-        await Promise.all([this.ensure(name), this.ensure('avatar_profile.json')]);
+        await Promise.all([this.ensure(name, withTexts), this.ensure('avatar_profile.json')]);
       } else {
         await this.ensure(name);
       }
@@ -61,7 +71,7 @@ export class LocalizedGameDataService {
   }
 
   static async names(table: string, locale: string = LocalizedGameDataService.current()): Promise<Map<number, string>> {
-    return (await LocalizedGameDataService.display(table, locale)).names(table);
+    return (await LocalizedGameDataService.display(table, locale, false)).names(table);
   }
 
   static async itemDescriptions(table: string, id: number, locale: string): Promise<string[]> {
@@ -109,14 +119,15 @@ export class LocalizedGameDataService {
     return tables ?? new LocalizedGameTables(locale, new GameTextCatalog());
   }
 
-  private static async display(table: string, locale: string): Promise<GameTextCatalog> {
-    return (await LocalizedGameDataService.load(locale)).forTable(table);
+  private static async display(table: string, locale: string, withTexts: boolean = true): Promise<GameTextCatalog> {
+    return (await LocalizedGameDataService.load(locale)).forTable(table, withTexts);
   }
 
-  static async readJson(name: string, locale: string = LocalizedGameDataService.current()): Promise<Object> {
+  static async readJson(name: string, locale: string = LocalizedGameDataService.current(),
+    withAvatarTexts: boolean = true): Promise<Object> {
     // Await both branches together so either failure is observed, regardless of completion order.
     const results: Object[] = await Promise.all<Object>([
-      LocalizedGameDataService.display(name, locale), GameDataService.readMetadataFile(name)
+      LocalizedGameDataService.display(name, locale, withAvatarTexts), GameDataService.readMetadataFile(name, withAvatarTexts)
     ]);
     const document: Object = JSON.parse(results[1] as string) as Object;
     return (results[0] as GameTextCatalog).apply(name, document);

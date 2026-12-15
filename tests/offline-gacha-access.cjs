@@ -182,7 +182,7 @@ function strictModelTypes() {
   put('service/UigfImportJob',`import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportJob{cancel():void{}async prepare(source:string,isFile:boolean,checkCurrent:()=>void):Promise<UigfImportPreparation>{throw Error();}}`);
   put('service/WikiMetaService',`export class GachaEventMeta{type=0;from=0;to=0;upOrange:number[]=[];upPurple:number[]=[];}
     export class WikiAvatarMeta{id=0;name='';canonicalName='';icon='';quality=0;}export class WikiWeaponMeta{id=0;name='';canonicalName='';icon='';rankLevel=0;}
-    export class WikiMetaService{static async getGachaEvents():Promise<GachaEventMeta[]>{return [];}static async getAvatars():Promise<WikiAvatarMeta[]>{return [];}static async getWeapons():Promise<WikiWeaponMeta[]>{return [];}}`);
+    export class WikiMetaService{static async getGachaEvents():Promise<GachaEventMeta[]>{return [];}static async getAvatars(withTexts?:boolean):Promise<WikiAvatarMeta[]>{return [];}static async getWeapons():Promise<WikiWeaponMeta[]>{return [];}}`);
   put('data/prefs/PreferencesStore',`export class PreferencesStore{static KEY_GACHA_UNOBTAINED='gacha.unobtained_visible';static getBool(key:string,fallback:boolean):boolean{return fallback;}}`);
   put('service/GachaLogService',`import {RefreshProgress} from '../model/RefreshProgress';export class RefreshResult{ok=false;uid='';message='';fetchedCount=0;}
     export class GachaLogService{static getInstance():GachaLogService{return new GachaLogService();}cancelRefresh():void{}

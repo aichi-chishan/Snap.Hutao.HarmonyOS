@@ -57,7 +57,7 @@ export class GachaHistoryService {
   /** id → 角色/武器 名称与图标（仅 UP 条目需要，走已缓存的元数据列表） */
   private async metaLookupMaps(): Promise<Map<number, HistoryUpItem>> {
     const map: Map<number, HistoryUpItem> = new Map<number, HistoryUpItem>();
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     for (const a of avatars) {
       const it: HistoryUpItem = new HistoryUpItem();
       it.itemId = a.id;

@@ -10,7 +10,7 @@ import { CultivationTables } from './CultivationTables';
 
 export class OfflineCultivationService {
   static async batchCompute(deltas: CalAvatarDelta[]): Promise<CalBatchResult> {
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
     const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
     const result: CalBatchResult = new CalBatchResult();

@@ -53,11 +53,11 @@ export class BundledLanguageTables {
     return bytes.length >= 4 && bytes[0] === 72 && bytes[1] === 84 && bytes[2] === 76 && bytes[3] === 49;
   }
 
-  private async member(i: number): Promise<Uint8Array> {
+  private async member(i: number, withTexts: boolean = true): Promise<Uint8Array> {
     // File paths depend only on the validated locale and table ordinal.
-    const frame: Uint8Array = await AppContextProvider.getResourceManager()
-      .getRawFileContent(this.stem + '_' + i + '.json.z');
-    return BundledText.unpack(frame, this.sizes[i]);
+    const path: string = this.stem + '_' + i + '.json';
+    const frame: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(path + '.z');
+    return BundledText.unpackTable(path, frame, this.sizes[i], withTexts);
   }
 
   private wrap(content: Uint8Array): Uint8Array {
@@ -70,9 +70,9 @@ export class BundledLanguageTables {
 
   header(): Uint8Array { return this.wrap(new Uint8Array(0)); }
 
-  async table(name: string): Promise<Uint8Array | undefined> {
+  async table(name: string, withTexts: boolean = true): Promise<Uint8Array | undefined> {
     const i: number | undefined = this.names.get(name);
-    return i === undefined ? undefined : this.wrap(await this.member(i));
+    return i === undefined ? undefined : this.wrap(await this.member(i, withTexts));
   }
 
   /** Non-display callers still get every original byte, in source order. */
@@ -119,8 +119,9 @@ export class BundledText {
     return request;
   }
 
-  static async read(path: string, onTables?: (tables: BundledLanguageTables) => void): Promise<Uint8Array> {
-    if (!/^(metadata\/(locale_|avatar_skill_)|backpack\/materials\/)([a-z]{2}|zh-Han[st])\.json$/.test(path)) {
+  static async read(path: string, onTables?: (tables: BundledLanguageTables) => void,
+    withTexts: boolean = true): Promise<Uint8Array> {
+    if (path !== 'metadata/avatar_meta.json' && !/^(metadata\/(locale_|avatar_skill_)|backpack\/materials\/)([a-z]{2}|zh-Han[st])\.json$/.test(path)) {
       throw new Error('Unknown language resource');
     }
     const slash: number = path.lastIndexOf('/');
@@ -141,7 +142,52 @@ export class BundledText {
       onTables(tables);
       return tables.header();
     }
-    return BundledText.unpack(frame);
+    return BundledText.unpackTable(path, frame, 0, withTexts);
+  }
+
+  /** HTA1 holds a compact JSON document and byte offsets into it. The long fields are
+   * stored once, in a second zlib frame. Only a full profile read opens that frame. */
+  static async unpackTable(path: string, frame: Uint8Array, expected: number, withTexts: boolean): Promise<Uint8Array> {
+    const split: boolean = frame.length >= 4 && frame[0] === 72 && frame[1] === 84 && frame[2] === 65 && frame[3] === 49;
+    if (!split) { return BundledText.unpack(frame, expected); }
+    if ((path !== 'metadata/avatar_meta.json' && !/^metadata\/locale_([a-z]{2}|zh-Han[st])_[0-9]{1,2}\.json$/.test(path)) ||
+      frame.length < 12 || frame.length > BundledText.MAX_BYTES) {
+      throw new Error('Invalid avatar data header');
+    }
+    const index: DataView = new DataView(frame.buffer as ArrayBuffer, frame.byteOffset, frame.byteLength);
+    const total: number = index.getUint32(4, true);
+    const count: number = index.getUint32(8, true);
+    const start: number = 12 + count * 8;
+    if (!total || total > BundledText.MAX_BYTES || (expected > 0 && expected !== total) ||
+      !count || count > 1024 || start + 4 >= frame.length) {
+      throw new Error('Invalid avatar data bounds');
+    }
+    let removed: number = 0;
+    let previous: number = 0;
+    for (let i: number = 12; i < start; i += 8) {
+      const position: number = index.getUint32(i, true);
+      const size: number = index.getUint32(i + 4, true);
+      removed += size;
+      if (!size || position <= previous || position + removed >= total) { throw new Error('Invalid avatar text range'); }
+      previous = position;
+    }
+    const core: Uint8Array = await BundledText.unpack(frame.subarray(start), total - removed);
+    if (!withTexts) { return core; }
+    const storyFrame: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(path + '.stories.z');
+    const stories: Uint8Array = await BundledText.unpack(storyFrame, removed);
+    const result: Uint8Array = new Uint8Array(total);
+    let kept: number = 0;
+    let restored: number = 0;
+    for (let i: number = 12; i < start; i += 8) {
+      const end: number = index.getUint32(i, true);
+      const size: number = index.getUint32(i + 4, true);
+      result.set(core.subarray(kept, end), kept + restored);
+      result.set(stories.subarray(restored, restored + size), end + restored);
+      kept = end;
+      restored += size;
+    }
+    result.set(core.subarray(kept), kept + restored);
+    return result;
   }
 
   static async unpack(frame: Uint8Array, expected: number = 0): Promise<Uint8Array> {

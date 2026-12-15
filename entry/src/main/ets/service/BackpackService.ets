@@ -162,7 +162,7 @@ export class BackpackService {
       ? await LocalizedGameDataService.names('Furniture.json', locale) : undefined;
     if (kinds.has('weapon')) { await WikiMetaService.getWeapons(); }
     if (items.some((item: BackpackItem): boolean => (item.equippedAvatarId ?? 0) > 0)) {
-      await WikiMetaService.getAvatars();
+      await WikiMetaService.getAvatars(false);
     }
     for (const item of items) {
       item.name = `${BackpackCatalog.CATEGORY_NAMES[item.category]} #${item.itemId}`;

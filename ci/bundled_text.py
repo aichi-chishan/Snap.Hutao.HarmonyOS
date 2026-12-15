@@ -73,63 +73,128 @@ def split_locale(content):
     return bytes(index), bodies
 
 
+AVATAR_FILE = "metadata/avatar_meta.json"
+AVATAR_KEY = b'    "avatar_meta.json": '
+AVATAR_MAGIC = b"HTA1"
+
+
+def avatar_parts(content):
+    """Remove only the two long text members and index the insertion positions.
+    Both forms are ordinary, valid JSON. Concatenation restores the exact source.
+    """
+    if not 0 < len(content) <= MAX_BYTES:
+        raise ValueError("Invalid avatar table size")
+    label = AVATAR_KEY if content.startswith(AVATAR_KEY) else b""
+    rows = json.loads(content[len(label):])
+    if not isinstance(rows, list):
+        raise ValueError("Avatar table must be an array")
+    offsets = []
+    core = bytearray()
+    stories = bytearray()
+    cursor = 0
+    for row in rows:
+        if not row.get("fetters") and not row.get("stories"):
+            continue
+        pair = {key: row.pop(key) for key in ("fetters", "stories")}
+        if not all(isinstance(items, list) for items in pair.values()):
+            raise ValueError("Invalid voice or story list")
+        block = b"," + json.dumps(pair, ensure_ascii=False, separators=(",", ":")).encode("utf-8")[1:-1]
+        start = content.find(block, cursor)
+        if start <= cursor:
+            raise ValueError("Unrecognized avatar text layout")
+        core.extend(content[cursor:start])
+        offsets.append((len(core), len(block)))
+        stories.extend(block)
+        cursor = start + len(block)
+    core.extend(content[cursor:])
+    if not 0 < len(offsets) <= 1024 or json.loads(core[len(label):]) != rows:
+        raise ValueError("Compact avatar projection mismatch")
+    header = bytearray(struct.pack("<4sII", AVATAR_MAGIC, len(content), len(offsets)))
+    restored = bytearray()
+    kept = skipped = 0
+    for end, size in offsets:
+        header.extend(struct.pack("<II", end, size))
+        restored.extend(core[kept:end])
+        restored.extend(stories[skipped:skipped + size])
+        kept, skipped = end, skipped + size
+    restored.extend(core[kept:])
+    if restored != content:
+        raise ValueError("Avatar text was not restored exactly")
+    return bytes(header), bytes(core), bytes(stories)
+
+
+def resource_parts(name, source):
+    """Emit each resource path, its uncompressed header and optional zlib input."""
+    if name.startswith("metadata/locale_"):
+        index, bodies = split_locale(source)
+        yield name + ".z", index, None
+        tables = [(f"{name[:-5]}_{i}.json", body) for i, body in enumerate(bodies)]
+    else:
+        tables = [(name, source)]
+    for path, content in tables:
+        if path == AVATAR_FILE or content.startswith(AVATAR_KEY):
+            header, core, stories = avatar_parts(content)
+            yield path + ".z", header, core
+            yield path + ".stories.z", b"", stories
+        else:
+            yield path + ".z", b"", content
+
+
 def language_frames(name, source):
-    if not name.startswith("metadata/locale_"):
-        yield name + ".z", pack(source), source
-        return
-    index, bodies = split_locale(source)
-    yield name + ".z", index, None
-    for number, body in enumerate(bodies):
-        yield f"{name[:-5]}_{number}.json.z", pack(body), body
+    for path, header, plain in resource_parts(name, source):
+        if plain is None:
+            yield path, header, None
+        else:
+            frame = pack(plain)
+            verify(frame, plain)
+            yield path, header + frame, plain
 
 
 def stage_language(root, name, content):
-    for path, frame, original in language_frames(name, content):
-        if original is not None:
-            verify(frame, original)
+    for path, frame, _ in language_frames(name, content):
         with (root / path).open("xb") as file:
             file.write(frame)
 
 
 def verify_hap(archive):
     counts = Counter(archive.namelist())
-    before = after = sections = 0
+    before = after = sections = deferred = 0
     expected = set()
     raw = "resources/rawfile/"
-    for name in TABLES:
+    for name in (*TABLES, AVATAR_FILE):
         source = (PROJECT / RAW / name).read_bytes()
         if counts[raw + name]:
-            raise ValueError("Unpacked language data present in HAP " + name)
-        if name.startswith("metadata/locale_"):
-            index, bodies = split_locale(source)
-            expected_layers = [(name + ".z", None)]
-            expected_layers.extend((f"{name[:-5]}_{i}.json.z", body) for i, body in enumerate(bodies))
-            sections += len(bodies)
-        else:
-            expected_layers = [(name + ".z", source)]
-        for filename, original in expected_layers:
+            raise ValueError("Unpacked text present in HAP " + name)
+        for filename, header, original in resource_parts(name, source):
             path = raw + filename
             if path in expected or counts[path] != 1:
                 raise ValueError("Missing or duplicate packed resource " + filename)
             expected.add(path)
             frame = archive.read(path)
+            if not frame.startswith(header):
+                raise ValueError("Unexpected text header " + filename)
             if original is None:
-                if frame != index:
-                    raise ValueError("Unexpected language index " + filename)
+                if frame != header:
+                    raise ValueError("Unexpected index trailer " + filename)
             else:
-                verify(frame, original)
+                verify(frame[len(header):], original)
+                if filename.endswith(".stories.z"):
+                    deferred += len(original)
+                elif name.startswith("metadata/locale_"):
+                    sections += 1
             after += len(frame)
         before += len(source)
     for path in counts:
-        if path.startswith(raw + "metadata/locale_") and path.endswith((".json", ".json.z")) and path not in expected:
-            raise ValueError("Unexpected language resource " + path)
-    if after >= before:
+        if path.startswith((raw + "metadata/locale_", raw + AVATAR_FILE)) and path not in expected:
+            raise ValueError("Unexpected text resource " + path)
+    if after >= before or not deferred:
         raise ValueError("Packing did not reduce the resource footprint")
     rank_bytes = verify_ranks(archive, PROJECT / RAW)
     print(f"Verified wish rank index ({rank_bytes} bytes)", file=sys.stderr)
-    print(f"Verified {len(TABLES)} text sources including {sections} independently readable tables"
-          f" ({before} -> {after} bytes)", file=sys.stderr)
-    return {"files": len(TABLES), "sections": sections, "originalBytes": before, "packedBytes": after, "wishRankBytes": rank_bytes}
+    print(f"Verified {len(TABLES) + 1} text sources including {sections} independently readable tables"
+          f" ({before} -> {after} bytes, {deferred} uncompressed avatar text bytes deferred)", file=sys.stderr)
+    return {"files": len(TABLES) + 1, "sections": sections, "originalBytes": before,
+            "packedBytes": after, "deferredBytes": deferred, "wishRankBytes": rank_bytes}
 
 
 def stage(output):
@@ -143,7 +208,7 @@ def stage(output):
         "git", "ls-files", "-z", "--", "entry", "AppScope", "hvigor", "hvigorfile.ts",
         "code-linter.json5", "oh-package.json5", "oh-package-lock.json5"
     ], cwd=PROJECT).decode("utf-8").split("\0")
-    packed = {RAW / name for name in TABLES}
+    packed = {RAW / name for name in (*TABLES, AVATAR_FILE)}
     for filename in filter(None, tracked):
         relative = Path(filename)
         source = PROJECT / relative
@@ -163,9 +228,9 @@ def stage(output):
     shutil.copyfile(PROJECT / "ci/build-profile.ci.json5", output / "build-profile.json5")
     shutil.copyfile(PROJECT / RAW / "build-revision.txt", output / RAW / "build-revision.txt")
     write_index(output / RAW, records)
-    stage_ranks(output / RAW)
+    stage_ranks(output / RAW, PROJECT / RAW)
     print(f"Indexed {len(records)} full-size illustrations and icons")
-    print(f"Verified {len(TABLES)} lossless text resources in a fresh build directory")
+    print(f"Verified {len(TABLES) + 1} lossless text resources in a fresh build directory")
 
 
 if __name__ == "__main__":

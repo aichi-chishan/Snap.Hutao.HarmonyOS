@@ -110,12 +110,13 @@ export class GameTextCatalog {
     return result;
   }
 
-  /** Only the bundled layer can acquire tables, before the first display projection for that key. */
-  addTable(text: string, locale: string, table: string): void {
+  /** Only the bundled layer can load a table. Restoring the two text arrays never changes indexed names. */
+  addTable(text: string, locale: string, table: string, restoreTexts: boolean = false): void {
     const part: GameTextCatalog = GameTextCatalog.parse(text, locale);
     const keys: string[] = Object.keys(part.files);
-    if (keys.length !== 1 || keys[0] !== table || this.fallback !== undefined ||
-      this.files[table] !== undefined || this.nameIndexes.has(table) || this.detailIndexes.has(table)) {
+    const allowed: boolean = restoreTexts ? table === 'avatar_meta.json' && this.files[table] !== undefined :
+      this.files[table] === undefined && !this.nameIndexes.has(table) && !this.detailIndexes.has(table);
+    if (keys.length !== 1 || keys[0] !== table || this.fallback !== undefined || !allowed) {
       throw new Error('游戏语言分表与索引不匹配');
     }
     this.files[table] = part.files[table];

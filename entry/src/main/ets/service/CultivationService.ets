@@ -80,7 +80,7 @@ export class CultivationService {
   }
 
   static async offlineAvatar(id: number): Promise<CultivationDraft> {
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     const avatar: WikiAvatarMeta | undefined = avatars.find((item: WikiAvatarMeta): boolean => item.id === id);
     if (avatar === undefined) { throw new Error('角色元数据不可用'); }
     const draft: CultivationDraft = new CultivationDraft();
@@ -114,7 +114,7 @@ export class CultivationService {
     const byId: Map<number, CharacterListItem> = new Map<number, CharacterListItem>();
     for (const character of characters) { byId.set(character.id, character); }
     const details: Map<number, CharacterDetail> = await CultivationService.fetchProgressDetails(uid, Array.from(byId.keys()), isCurrent);
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
     let promotes: Map<number, number> = new Map<number, number>();
     if (Array.from(details.values()).some((detail: CharacterDetail): boolean => detail.promoteLevel < 0)) {
@@ -156,7 +156,7 @@ export class CultivationService {
     const avatars: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
     const weapons: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
     if (target !== 'weapon') {
-      for (const meta of await WikiMetaService.getAvatars()) { avatars.set(meta.id, meta); }
+      for (const meta of await WikiMetaService.getAvatars(false)) { avatars.set(meta.id, meta); }
     }
     if (target !== 'avatar') {
       for (const meta of await WikiMetaService.getWeapons()) { weapons.set(meta.id, meta); }
@@ -358,7 +358,7 @@ export class CultivationService {
   /** Use the calculator's available catalog so inventory sync also works with an empty project. */
   static async inventoryCalculatorInputs(catalog: CalculateInventoryCatalog): Promise<CalAvatarDelta[]> {
     const deltas: CalAvatarDelta[] = [];
-    for (const avatar of await WikiMetaService.getAvatars()) {
+    for (const avatar of await WikiMetaService.getAvatars(false)) {
       if (!catalog.avatarIds.includes(avatar.id) || avatar.cultivationItems.length < 6) { continue; }
       const skills: AvatarSkillReference[] = SkillLevelService.referenceSkills(avatar.id);
       if (skills.length !== 3) { continue; }
@@ -432,7 +432,7 @@ export class CultivationService {
     const avatars: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
     const weapons: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
     if (rows.some((draft: CultivationDraft): boolean => draft.kind === 'avatar')) {
-      for (const avatar of await WikiMetaService.getAvatars()) { avatars.set(avatar.id, avatar); }
+      for (const avatar of await WikiMetaService.getAvatars(false)) { avatars.set(avatar.id, avatar); }
     }
     if (rows.some((draft: CultivationDraft): boolean => draft.kind === 'weapon')) {
       for (const weapon of await WikiMetaService.getWeapons()) { weapons.set(weapon.id, weapon); }

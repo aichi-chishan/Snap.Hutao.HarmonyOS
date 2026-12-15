@@ -332,6 +332,66 @@ const specialPlaceholders = {
     assert.equal((await h.localized.names('Furniture.json')),furniture);
   });
 
+  await test('lightweight consumers never open story frames and concurrent Wiki readers hydrate the same roster once',async()=>{
+    const h=harness('en');
+    const files=require('./helpers/language-frames.cjs').languageFrames('en',true);
+    h.state.frames=files;
+    const pack=json('locale_en.json');
+    const actor=10000046;
+    const storyKey='metadata/locale_en_'+Object.keys(pack.files).indexOf('avatar_meta.json')+'.json.stories.z';
+    const baseStory='metadata/avatar_meta.json.stories.z';
+    const reads=key=>h.state.reads.filter(x=>x===key).length;
+    const [first,second]=await Promise.all([h.wiki.getAvatars(false),h.wiki.getAvatars(false)]);
+    const compact=h.state.inflated.reduce((x,y)=>x+y,0);
+    const row=first.find(x=>x.id===actor);
+    assert.equal(first,second);assert.equal(first.length,json('avatar_meta.json').length);
+    assert.equal(row.name,'Hu Tao');assert.equal(row.canonicalName,'胡桃');
+    assert.ok(row.skills.length>0);assert.equal(row.talents.length,6);
+    assert.equal(row.fetters.length+row.stories.length,0);
+    const names=await h.localized.names('avatar_meta.json');
+    assert.equal(names.get(actor),row.name);
+    await h.wiki.ensureIconMaps();assert.equal(h.wiki.iconOfAvatar(actor),row.icon);
+    assert.equal(reads(baseStory)+reads(storyKey),0);
+    const numbers=h.state.inflated.length;
+    const full=await Promise.all(Array.from({length:6},()=>h.wiki.getAvatars()));
+    assert.ok(full.every(result=>result===first));
+    assert.equal(full[0].find(a=>a.id===actor),row);
+    const translated=pack.files['avatar_meta.json'].find(x=>x.id===actor);
+    assert.equal(row.stories[0].c,h.wiki.cleanText(translated.stories[0].c));
+    assert.equal(row.fetters.at(-1).t,h.wiki.cleanText(translated.fetters.at(-1).t));
+    assert.equal(await h.localized.names('avatar_meta.json'),names);
+    assert.equal(reads(baseStory),1);assert.equal(reads(storyKey),1);
+    const fullSize=h.state.inflated.slice(numbers).reduce((x,y)=>x+y,0);
+    assert.ok(compact<fullSize/2,'summary must exclude the two largest text fields');
+    console.log('Avatar expanded bytes, compact='+compact+' full='+fullSize);
+    const readTotal=h.state.reads.length;
+    assert.equal(await h.wiki.getAvatars(false),first);
+    assert.equal(await h.wiki.getAvatars(),first);
+    assert.equal(h.state.reads.length,readTotal);
+
+    const retry=harness('en');retry.state.frames=files;
+    const live=await retry.wiki.getAvatars(false);
+    retry.state.missing.add(storyKey);
+    await assert.rejects(retry.wiki.getAvatars(),/missing/);
+    assert.equal(await retry.wiki.getAvatars(false),live);
+    assert.equal(live.find(a=>a.id===actor).stories.length,0);
+    retry.state.missing.clear();
+    assert.equal(await retry.wiki.getAvatars(),live);
+    assert.equal(live.find(a=>a.id===actor).stories.length,row.stories.length);
+
+    const race=harness('en');race.state.frames=files;
+    const previous=await race.wiki.getAvatars(false);
+    let resume,begin;const wait=new Promise(done=>{resume=done;});const started=new Promise(done=>{begin=done;});
+    race.state.beforeRead=async name=>{if(name===storyKey){begin();await wait;}};
+    const restoring=race.wiki.getAvatars();await started;
+    race.state.locale='zh-Hans';
+    const active=await race.wiki.getAvatars();
+    resume();
+    assert.equal(await restoring,active);
+    assert.equal(previous.find(a=>a.id===actor).stories.length,0);
+    assert.equal(active.find(a=>a.id===actor).name,'胡桃');
+  });
+
   await test('the active recipe and echo identities govern the displayed effect and description',async()=>{
     const h=harness();
     const original=json('avatar_meta.json');

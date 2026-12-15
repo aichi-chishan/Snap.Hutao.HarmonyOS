@@ -248,7 +248,7 @@ export class CalendarWeekService {
       data.projectName = project.name;
       data.offsetHours = GameCalendarRules.normalizeOffset(project.serverTimeZoneOffset);
     }
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
     const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();

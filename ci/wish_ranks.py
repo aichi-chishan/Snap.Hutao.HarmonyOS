@@ -40,9 +40,9 @@ def encode(raw):
     return bytes(data)
 
 
-def stage_ranks(raw):
+def stage_ranks(raw, source=None):
     with (raw / INDEX).open('xb') as stream:
-        stream.write(encode(raw))
+        stream.write(encode(source or raw))
 
 
 def verify_ranks(archive, raw):
