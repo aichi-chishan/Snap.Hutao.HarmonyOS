@@ -393,6 +393,7 @@ function strictModelTypes() {
       'background.media.type':'official', 'background.media.muted':false, 'background.media.loop':true,
       'official_web.share_mode':'save-png',
       'Control.PanelSelector.AvatarPropertyPage.Summary.Avatars':true,
+      'Control.PanelSelector.AchievementPage.AchievementGoals':'Grid',
       'Control.PanelSelector.StatisticsCard.SummaryList301':true,
       'ai.provider':1,
       'relic.score.algorithm.10000002':2,
@@ -406,7 +407,9 @@ function strictModelTypes() {
     const restored=await h.service.restoreFromText(JSON.stringify(snapshot));
     assert.equal(restored.ok,true,restored.message);
     for(const [key,value] of Object.entries(preferences)) assert.equal(h.state.prefs[key],value);
-    for(const key of ['wiki.avatar.grid.extra','wiki.character_cache','background.media.files','background.media.unlisted',
+    for(const key of ['Control.PanelSelector.AchievementPage.AchievementGoals.extra',
+      'setup.local.stage.v1','storage.library.on_demand.v1','storage.library.pack.v1','storage.download.exchange.v1',
+      'gamedata.missing_avatar_v1','wiki.avatar.grid.extra','wiki.character_cache','background.media.files','background.media.unlisted',
       'relic.score.algorithm.default','relic.score.algorithm.10000002.token','ai.provider.endpoint','ai.custom.apiKey','ai.custom.baseUrl',
       'app.bbs_device_id','gamedata_manifest_url','remote_manifest_url','backup.restore_journal_v1']) {
       assert.equal(h.validator.portableKey(key),false,key);

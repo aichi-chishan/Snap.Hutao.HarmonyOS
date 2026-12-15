@@ -10,6 +10,7 @@ import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { common } from '@kit.AbilityKit';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
+import { AchievementLayoutService } from '../service/AchievementLayoutService';
 import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { AchievementFilters, AchievementListViewModel, AchievementResults, AchievementRow } from '../viewmodel/AchievementListViewModel';
 import { AchievementImportViewModel } from '../viewmodel/AchievementImportViewModel';
@@ -76,6 +77,10 @@ export struct AchievementPage {
   private listRevision: number = 0;
   private readonly entriesScroller: Scroller = new Scroller();
   private readonly groupsScroller: Scroller = new Scroller();
+  private readonly panelScroller: Scroller = new Scroller();
+  private readonly chipsScroller: Scroller = new Scroller();
+  private visibleCategories: Scroller | undefined = undefined;
+  private entriesVisible: boolean = false;
   private readonly findFocus: SearchFocus = new SearchFocus();
   private composing: boolean = false;
   private searchTimer: number = -1;
@@ -87,6 +92,7 @@ export struct AchievementPage {
 
   aboutToAppear(): void {
     this.attached = true;
+    this.gridMode = AchievementLayoutService.useGrid();
     this.busy = false;
     this.importing = false;
     this.pageEpoch++;
@@ -98,6 +104,8 @@ export struct AchievementPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.visibleCategories = undefined;
+    this.entriesVisible = false;
     this.pasteArchiveId = -1;
     this.findFocus.cancel();
     this.composing = false;
@@ -179,12 +187,59 @@ export struct AchievementPage {
     this.categoryRows = result.categories;
     this.visibleCount = result.rows.length;
     this.entrySource.notifyDataReload(result.rows);
-    if (resetPosition) {
-      try {
-        if (this.gridMode && result.categories.length > 0) { this.groupsScroller.scrollToIndex(0); }
-        else if (!this.gridMode && result.rows.length > 0) { this.entriesScroller.scrollToIndex(0); }
-      } catch (_) { /* A list may still be mounting while switching views. */ }
+    if (resetPosition && this.attached && !this.loading) {
+      if (this.gridMode && this.visibleCategories === this.groupsScroller && result.categories.length > 0) {
+        if (this.categoryFilter >= 0) { this.centerCategory(); }
+        else { this.groupsScroller.scrollToIndex(0); }
+      } else if (!this.gridMode && this.entriesVisible && result.rows.length > 0) {
+        this.entriesScroller.scrollToIndex(0);
+      }
     }
+  }
+
+  /** Same completed count can represent different rewards after a UIAF replacement. */
+  private static categoryKey(group: CategoryStats): string {
+    const stats: AchievementStats = group.stats;
+    return `${group.category.id}_${group.category.name}_${group.category.icon}_${stats.done}_${stats.total}_` +
+      `${stats.primogemsEarned}_${stats.primogemsTotal}`;
+  }
+
+  private static progressColor(stats: AchievementStats): Resource {
+    return stats.total > 0 && stats.done >= stats.total ? $r('app.color.success') : $r('app.color.app_primary');
+  }
+
+  private activeCategories(): Scroller {
+    return this.gridMode ? this.groupsScroller : (this.isWide ? this.panelScroller : this.chipsScroller);
+  }
+
+  private categoryVisibility(scroller: Scroller, visible: boolean): void {
+    if (!visible) {
+      if (this.visibleCategories === scroller) { this.visibleCategories = undefined; }
+      return;
+    }
+    if (!this.attached || scroller !== this.activeCategories()) { return; }
+    this.visibleCategories = scroller;
+    this.centerCategory();
+  }
+
+  /** Wait for the destination list's first visible layout. Lists include the leading All item, the grid does not. */
+  private centerCategory(): void {
+    const scroller: Scroller | undefined = this.visibleCategories;
+    if (!this.attached || this.loading || this.categoryFilter < 0 || this.currentArchiveId < 0 ||
+      this.currentArchiveId !== this.loadedArchive || !scroller || scroller !== this.activeCategories()) { return; }
+    const index: number = this.categoryRows.findIndex((row: CategoryStats): boolean => row.category.id === this.categoryFilter);
+    if (index < 0) { return; }
+    scroller.scrollToIndex(this.gridMode ? index : index + 1, false, ScrollAlign.CENTER);
+  }
+
+  private setLayout(grid: boolean, remember: boolean): void {
+    if (!this.attached) { return; }
+    if (this.gridMode !== grid) {
+      this.visibleCategories = undefined;
+      this.entriesVisible = false;
+      this.gridMode = grid;
+    }
+    if (remember) { AchievementLayoutService.save(grid); }
   }
 
   private static completionText(stats: AchievementStats): string {
@@ -213,8 +268,8 @@ export struct AchievementPage {
   }
 
   private openCategory(id: number): void {
+    this.setLayout(false, false);
     this.chooseCategory(id);
-    this.gridMode = false;
   }
 
   private archiveSnapshot(id: number): AchievementArchive {
@@ -793,7 +848,7 @@ export struct AchievementPage {
       .width(44).height(44).padding(0)
       .accessibilityText(slot === 0 ? $r('app.string.ui_list_view') : $r('app.string.ui_grid_view'))
       .accessibilitySelected(this.gridMode === (slot === 1))
-      .hoverEffect(HoverEffect.Highlight).accessibilityLevel('yes').onClick(() => { this.gridMode = slot === 1; })
+      .hoverEffect(HoverEffect.Highlight).accessibilityLevel('yes').onClick(() => { this.setLayout(slot === 1, true); })
   }
 
   @Builder
@@ -853,11 +908,13 @@ export struct AchievementPage {
     }.layoutWeight(1).height('100%').cachedCount(5).scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge())
       .padding({ left: this.isWide ? 0 : 16, right: 16, bottom: 16 })
+      .onVisibleAreaChange([0], (visible: boolean): void => { this.entriesVisible = visible && this.attached && !this.gridMode; })
+      .onDisAppear((): void => { this.entriesVisible = false; })
   }
 
   @Builder
   categoryPanel() {
-    List({ space: 6 }) {
+    List({ space: 6, scroller: this.panelScroller }) {
       ListItem() {
         this.categoryChip(-1)
       }
@@ -870,16 +927,18 @@ export struct AchievementPage {
               Text(entry.category.name).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
               Text(AchievementPage.completionText(entry.stats)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
               Progress({ value: entry.stats.done, total: Math.max(1, entry.stats.total), type: ProgressType.Linear })
-                .width('100%').color($r('app.color.app_primary'))
+                .width('100%').color(AchievementPage.progressColor(entry.stats))
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%').padding(10).borderRadius(10).constraintSize({ minHeight: 44 })
             .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
             .border({ width: 1, color: this.categoryFilter === entry.category.id ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
             .focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.chooseCategory(entry.category.id))
         }
-      }, (entry: CategoryStats): string => `category_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
+      }, (entry: CategoryStats): string => AchievementPage.categoryKey(entry))
     }.width(276).height('100%').padding({ left: 16, bottom: 16 }).scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge())
+      .onVisibleAreaChange([0], (visible: boolean): void => { this.categoryVisibility(this.panelScroller, visible); })
+      .onDisAppear((): void => { this.categoryVisibility(this.panelScroller, false); })
   }
 
   @Builder
@@ -904,7 +963,7 @@ export struct AchievementPage {
                   .fontColor($r('app.color.text_secondary'))
               }
               Progress({ value: entry.stats.done, total: Math.max(1, entry.stats.total), type: ProgressType.Linear })
-                .width('100%').color($r('app.color.app_primary'))
+                .width('100%').color(AchievementPage.progressColor(entry.stats))
             }.width('100%').padding(16).constraintSize({ minHeight: 200 }).borderRadius(12)
               .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
               .border({ width: 1, color: this.categoryFilter === entry.category.id ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
@@ -912,10 +971,12 @@ export struct AchievementPage {
               .accessibilityText(`${entry.category.name}，${AchievementPage.completionText(entry.stats)}`)
               .accessibilityDescription($r('app.string.ach_open_category')).onClick(() => this.openCategory(entry.category.id))
           }
-        }, (entry: CategoryStats): string => `grid_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
+        }, (entry: CategoryStats): string => AchievementPage.categoryKey(entry))
       }.columnsTemplate(`repeat(${this.categoryColumns}, 1fr)`).columnsGap(12).rowsGap(12)
         .width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 }).scrollBar(BarState.Auto)
         .fadingEdge(true, UiSurface.scrollEdge())
+        .onVisibleAreaChange([0], (visible: boolean): void => { this.categoryVisibility(this.groupsScroller, visible); })
+        .onDisAppear((): void => { this.categoryVisibility(this.groupsScroller, false); })
     }
   }
 
@@ -970,15 +1031,15 @@ export struct AchievementPage {
         }.width('100%')
       }
       if (!this.isWide && !this.gridMode) {
-        Scroll() {
-          Row({ space: 8 }) {
-            this.categoryChip(-1)
-            ForEach(this.categoryRows, (entry: CategoryStats) => {
-              this.categoryChip(entry.category.id)
-            }, (entry: CategoryStats): string => `cat_${entry.category.id}_${entry.category.name}_${entry.stats.done}_${entry.stats.total}`)
-          }
-        }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        List({ space: 8, scroller: this.chipsScroller }) {
+          ListItem() { this.categoryChip(-1) }
+          ForEach(this.categoryRows, (entry: CategoryStats) => {
+            ListItem() { this.categoryChip(entry.category.id) }
+          }, (entry: CategoryStats): string => AchievementPage.categoryKey(entry))
+        }.width('100%').height(44).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
           .fadingEdge(true, UiSurface.scrollEdge(true))
+          .onVisibleAreaChange([0], (visible: boolean): void => { this.categoryVisibility(this.chipsScroller, visible); })
+          .onDisAppear((): void => { this.categoryVisibility(this.chipsScroller, false); })
       }
     }.width('100%')
   }

@@ -137,6 +137,7 @@ export class BackupSnapshotValidator {
     'background.media.type', 'background.media.muted', 'background.media.loop',
     'official_web.share_mode',
     'Control.PanelSelector.AvatarPropertyPage.Summary.Avatars',
+    'Control.PanelSelector.AchievementPage.AchievementGoals',
     'ai.provider',
   ]);
 

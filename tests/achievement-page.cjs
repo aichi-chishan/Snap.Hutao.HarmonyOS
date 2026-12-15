@@ -17,10 +17,10 @@ function format(resource){
   assert.ok(strings.has(resource.id),resource.id);
   return strings.get(resource.id).replace(/%(\d+)\$[sd]/g,(_,pos)=>String(resource.args[Number(pos)-1]));
 }
-function harness(){
+function harness(preferences=new Map()){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
-    input:'',clipboard:'',clipboardReads:0,choice:1,readCount:0};
+    input:'',clipboard:'',clipboardReads:0,choice:1,readCount:0,scrollTargets:[]};
   const modules=new Map();
   const pool={Task:class{
     constructor(run,...args){this.run=run;this.args=args;}
@@ -39,6 +39,12 @@ function harness(){
       if(id==='@kit.InputKit')return {KeyCode:{KEYCODE_ESCAPE:2070,KEYCODE_F:2022}};
       if(id==='@kit.ArkTS')return {taskpool:pool};
       if(id.endsWith('/AchievementService'))return {AchievementService:service};
+      if(id.endsWith('/PreferencesStore'))return {PreferencesStore:{
+        isReady:()=>!state.prefsUnavailable,
+        getString(key,fallback){if(state.prefsError)throw Error('read');return preferences.get(key)??fallback;},
+        setString(key,value){if(state.prefsError)throw Error('write');preferences.set(key,value);},
+      }};
+      if(id.endsWith('/Logger'))return {Logger:{warn(){}}};
       assert.ok(id.startsWith('.'));return logicModule(path.posix.normalize(path.posix.join(path.posix.dirname(file),id)));
     }});
     modules.set(file,exports);return exports;
@@ -79,7 +85,8 @@ function harness(){
   const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{
-    Scroller:class{scrollToIndex(index){state.scrolls.push(index);}},
+    ScrollAlign:{CENTER:'center'},
+    Scroller:class{scrollToIndex(index,smooth,align){state.scrolls.push(index);state.scrollTargets.push([this,index,smooth,align]);}},
     PasteButtonOnClickResult:{SUCCESS:0,TEMPORARY_AUTHORIZATION_FAILED:1},State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:(id,...args)=>({id,args}),Error,Date,
     setTimeout(fn){const id=++state.timerId;state.timers.set(id,fn);return id;},clearTimeout(id){state.timers.delete(id);},
     ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},
@@ -87,6 +94,7 @@ function harness(){
     if(id.endsWith('/AchievementData'))return model;
     if(id.endsWith('/DesktopNavigation'))return logicModule('common/DesktopNavigation');
     if(id.endsWith('/AchievementListViewModel'))return logicModule('viewmodel/AchievementListViewModel');
+    if(id.endsWith('/AchievementLayoutService'))return logicModule('service/AchievementLayoutService');
     if(id.endsWith('/AchievementImportViewModel'))return logicModule('viewmodel/AchievementImportViewModel');
     if(id.endsWith('/AchievementService'))return {AchievementService:service};
     if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}}};
@@ -174,6 +182,7 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
   });
   await test('IME preedit, submit, Ctrl+F, Escape and detach keep searches scoped to the mounted archive',async()=>{
     const h=harness(),{page,state}=h;await page.reload();
+    page.entriesVisible=true;
     let stopped=0;
     const key=(keyCode,ctrl=false)=>({type:0,keyCode,metaKey:0,
       getModifierKeyState:keys=>keys[0]==='Ctrl'&&ctrl,stopPropagation:()=>{stopped++;}});
@@ -213,6 +222,69 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     }
     page.gridMode=true;page.openCategory(2);assert.equal(page.gridMode,false);assert.equal(page.categoryFilter,2);assert.equal(page.visibleCount,2);
     page.onContentAreaChange(NaN);assert.equal(page.contentWidth,360);
+  });
+  await test('same-archive grid import refreshes rewards even when the number of completed stages does not change',async()=>{
+    const {page,state,model,record}=harness();
+    const bundled=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8').replace(/^\uFEFF/,''));
+    const entries=bundled('Achievement.json').filter(item=>item.Id===80100||item.Id===80101);
+    const goal=bundled('AchievementGoal.json').find(item=>item.Id===26);
+    assert.deepEqual(entries.map(row=>[row.Id,row.Goal,row.FinishReward.Count]),[[80100,26,10],[80101,26,20]]);
+    state.groups[0]=Object.assign(new model.AchievementCategory(),{id:goal.Id,name:goal.Name,icon:goal.Icon,
+      entries:entries.map(row=>Object.assign(new model.AchievementEntry(),{
+        id:row.Id,name:row.Title,desc:row.Description,order:row.Order,reward:row.FinishReward.Count
+      }))});
+    state.records.set(11,new Map([[80100,record(11,80100,3)]]));
+    await page.reload();page.setLayout(true,true);
+    const category=()=>page.categoryRows.find(group=>group.category.id===26);
+    const before=category(),beforeKey=page.constructor.categoryKey(before);
+    assert.equal(before.stats.primogemsEarned,10);assert.equal(before.stats.primogemsTotal,30);
+    state.strategy=2;state.input=uiaf([{id:80101,current:16,status:3,timestamp:1700000004}]);
+    await page.importUiaf();
+    const after=category();assert.equal(after.stats.done,before.stats.done);assert.equal(after.stats.total,before.stats.total);
+    assert.equal(page.gridMode,true);assert.equal(after.stats.primogemsEarned,20);
+    assert.notEqual(page.constructor.categoryKey(after),beforeKey);
+    assert.equal(page.constructor.progressColor(after.stats).id,'app.color.app_primary');
+    await page.setCompletion(page.entrySource.rows.find(row=>row.entry.id===80100),true);
+    assert.equal(page.constructor.progressColor(category().stats).id,'app.color.success');
+    assert.equal(page.constructor.progressColor(new model.AchievementStats()).id,'app.color.app_primary');
+  });
+  await test('the explicit view preference survives category drill-down, archive changes and page recreation',async()=>{
+    const key='Control.PanelSelector.AchievementPage.AchievementGoals',preferences=new Map();
+    const first=harness(preferences);first.page.aboutToAppear();await turn();
+    assert.equal(first.page.gridMode,false);first.page.setLayout(true,true);
+    assert.equal(preferences.get(key),'Grid');await first.page.switchArchive(22);
+    assert.equal(first.page.gridMode,true);first.page.openCategory(2);assert.equal(first.page.gridMode,false);
+    assert.equal(preferences.get(key),'Grid');first.page.aboutToDisappear();
+    first.page.setLayout(false,true);assert.equal(preferences.get(key),'Grid');
+    const second=harness(preferences);second.page.aboutToAppear();await turn();
+    assert.equal(second.page.gridMode,true);second.page.openCategory(1);second.page.setLayout(false,true);
+    assert.equal(preferences.get(key),'List');second.page.aboutToDisappear();
+    for(const failure of ['prefsUnavailable','prefsError']){
+      preferences.set(key,'Grid');const h=harness(preferences);h.state[failure]=true;
+      h.page.aboutToAppear();await turn();assert.equal(h.page.gridMode,false);
+      h.page.setLayout(true,true);assert.equal(h.page.gridMode,true);h.page.setLayout(false,true);
+      assert.equal(preferences.get(key),'Grid');h.page.aboutToDisappear();
+    }
+  });
+  await test('only the mounted category viewport centers the selected ID, with the All item offset on desktop and phone',async()=>{
+    const {page,state}=harness();await page.reload();page.onContentAreaChange(1000);
+    page.setLayout(true,true);page.categoryVisibility(page.groupsScroller,true);
+    page.openCategory(1);page.categoryVisibility(page.groupsScroller,true);
+    assert.equal(state.scrolls.length,0,'no scroll before the destination is visible');
+    page.categoryVisibility(page.panelScroller,true);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.panelScroller,2,false,'center']);
+    page.onContentAreaChange(360);page.categoryVisibility(page.chipsScroller,true);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.chipsScroller,2,false,'center']);
+    page.categoryVisibility(page.panelScroller,false);page.setLayout(true,true);
+    assert.equal(state.scrolls.length,2);page.categoryVisibility(page.groupsScroller,true);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.groupsScroller,1,false,'center']);
+    page.categoryVisibility(page.chipsScroller,true);page.categoryVisibility(page.groupsScroller,false);
+    page.centerCategory();page.toggleSort();assert.equal(state.scrolls.length,3);
+    page.keyword='7.2';page.rebuildEntries();page.categoryVisibility(page.groupsScroller,true);
+    assert.equal(state.scrolls.length,3,'filtered category absent');
+    page.keyword='';page.rebuildEntries();page.loading=true;page.centerCategory();
+    page.loading=false;page.loadedArchive=22;page.centerCategory();page.loadedArchive=11;
+    page.aboutToDisappear();page.categoryVisibility(page.groupsScroller,true);assert.equal(state.scrolls.length,3);
   });
   await test('create and select use existing archive actions, reject duplicates and stale row controls cannot write into another archive',async()=>{
     const {page,state}=harness();await page.reload();const stale=page.entrySource.rows[0];
@@ -390,6 +462,11 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.match(source,/if \(this\.isWide\) \{ this\.categoryPanel\(\) \}\s*this\.entryList\(\)/);
     assert.match(source,/\.onAreaChange\([\s\S]*?this\.onContentAreaChange\(Number\(area\.width\)\)/);
     assert.match(source,/\.onClick\(\(\) => this\.openCategory\(entry\.category\.id\)\)/);
+    assert.match(source,/Grid\(this\.groupsScroller\)[\s\S]*?AchievementPage\.categoryKey\(entry\)/);
+    assert.match(source,/\.listDirection\(Axis\.Horizontal\)/);
+    for(const field of ['panelScroller','chipsScroller','groupsScroller']){
+      assert.ok(source.includes('this.categoryVisibility(this.'+field+', visible)'));
+    }
     assert.match(source,/Checkbox\([\s\S]*?\.onChange\(\(done: boolean\) => this\.setCompletion\(row, done\)\)/);
     assert.doesNotMatch(source,/slot === 0 \? '列表' : '网格'/);assert.doesNotMatch(source,/\.select\(row\.completed\)\.width\(44\)/);
     assert.match(source,/MetaIcon\(\{ category: 'AchievementIcon'/);assert.match(source,/MetaIcon\(\{ category: 'ItemIcon', name: 'UI_ItemIcon_201'/);
