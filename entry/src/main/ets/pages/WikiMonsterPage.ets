@@ -12,7 +12,7 @@ import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopN
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
-import { WikiLabel, WikiResults } from '../components/WikiDisplay';
+import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { BaseValueService, MonsterBaseValues } from '../service/BaseValueService';
@@ -208,8 +208,10 @@ export struct WikiMonsterPage {
               .width('34%').constraintSize({ maxWidth: 240 })
           }
         }
-        Button(this.statsExpanded ? '⌃' : '⌄', { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        Button({ type: ButtonType.Normal }) {
+          SymbolGlyph(this.statsExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+            .fontSize(14).fontColor([$r('app.color.text_secondary')])
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(40).width(40).padding(0)
           .accessibilityText(this.statsExpanded ? $r('app.string.wiki_base_collapse') : $r('app.string.wiki_base_expand'))
           .onClick(() => { this.statsExpanded = !this.statsExpanded; })
@@ -578,11 +580,7 @@ export struct WikiMonsterPage {
           if (this.current!.drops.length > 0) {
             this.dropsCard()
           }
-          Text($r('app.string.wiki_source'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-            .textAlign(TextAlign.Center)
+          WikiSourceNote()
         }
         .width('100%').padding({ bottom: 4 })
       }
@@ -612,7 +610,8 @@ export struct WikiMonsterPage {
         .width('100%')
       }
     }
-    .width('100%').padding({ left: 2, right: 2, top: 4, bottom: 8 }).alignItems(HorizontalAlign.Start)
+    .width('100%').padding(14).alignItems(HorizontalAlign.Start)
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder

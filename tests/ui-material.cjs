@@ -400,3 +400,23 @@ test('image badges use their own foreground and calendar tags use the matching s
   assert.match(read('components/AnnouncementTile'),/app.color.ann_time_surface/);
   assert.doesNotMatch(read('components/HomeActCard'),/fontColor\(Color\.White\)/);
 });
+
+test('wiki descriptions stay on material, image captions stay readable and narrow art retains both ascension previews',()=>{
+  const page=kind=>fs.readFileSync(path.join(root,'pages/Wiki'+kind+'Page.ets'),'utf8');
+  const weapon=page('Weapon'),monster=page('Monster');
+  const detail=weapon.slice(weapon.indexOf('  detailPanel()'),weapon.indexOf('  weaponProfile()'));
+  const art=weapon.slice(weapon.indexOf('  weaponProfile()'),weapon.indexOf('  materialsCard()'));
+  assert.match(detail,/this\.weaponProfile\(\)[\s\S]*Text\(this\.current!\.description\)[\s\S]*CardSurfaceModifier[\s\S]*this\.baseValueCard\(\)/);
+  assert.match(art,/Scroll\(\)[\s\S]*ascensionIcon\(false\)[\s\S]*ascensionIcon\(true\)[\s\S]*UiSurface\.scrollEdge\(true\)/);
+  assert.match(art,/\.aspectRatio\(2\)/);
+  assert.equal((art.match(/app.color.image_scrim/g)??[]).length,2);
+  assert.equal((art.match(/app.color.image_foreground/g)??[]).length,2);
+  const profile=monster.slice(monster.indexOf('  monsterProfile()'),monster.indexOf('  resistanceCard()'));
+  assert.match(profile,/Text\(this\.current!\.description\)[\s\S]*affixes[\s\S]*new CardSurfaceModifier/);
+  for (const kind of ['Avatar','Weapon','Monster']) {
+    const source=page(kind);
+    assert.match(source,/WikiSourceNote\(\)/);
+    assert.match(source,/sys.symbol.chevron_up/);
+    if(kind!=='Monster')assert.match(source,/type: ToggleType.Switch, isOn: this\.curPromoted/);
+  }
+});

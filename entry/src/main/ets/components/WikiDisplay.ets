@@ -73,3 +73,13 @@ export function WikiResults($$: WikiResultOptions) {
     }
   }.width('100%').padding({ left: 6, right: 6, bottom: 6 })
 }
+
+/** A compact attribution stays legible over any wallpaper at the end of a catalog. */
+@Builder
+export function WikiSourceNote() {
+  Row() {
+    Text($r('app.string.wiki_source')).fontSize(11).fontColor($r('app.color.image_foreground'))
+      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+      .textAlign(TextAlign.Center).backgroundColor($r('app.color.image_scrim')).borderRadius(8)
+  }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 6 })
+}

@@ -17,7 +17,7 @@ import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopN
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
-import { WikiLabel, WikiResults } from '../components/WikiDisplay';
+import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
@@ -132,7 +132,11 @@ export struct WikiWeaponPage {
   private valueSequence: number = 0;
 
   toast(msg: string): void {
-    this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1500 });
+    try {
+      this.getUIContext().getPromptAction().showToast({
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), message: msg, duration: 1500
+      });
+    } catch (_) { /* The host may already have closed. */ }
   }
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
   @State showPlanSheet: boolean = false;
@@ -692,21 +696,19 @@ export struct WikiWeaponPage {
     if (this.current !== undefined) {
       Scroll(this.detailScroller) {
         Column({ space: 12 }) {
-          this.weaponProfile()
-          if (this.current!.description.length > 0) {
-            Text(this.current!.description).fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
-              .width('100%')
-          }
+          Column() {
+            this.weaponProfile()
+            if (this.current!.description.length > 0) {
+              Text(this.current!.description).fontSize(13).lineHeight(20).fontColor($r('app.color.text_primary'))
+                .width('100%').padding({ left: 14, right: 14, top: 10, bottom: 12 })
+            }
+          }.width('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).clip(true)
           this.baseValueCard()
           if (this.current!.cultivationItems.length > 0) { this.materialsCard(); }
           if (this.current!.affixName.length > 0 || this.current!.affixDesc.length > 0) {
             this.refinementCard()
           }
-          Text($r('app.string.wiki_source'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-            .textAlign(TextAlign.Center)
+          WikiSourceNote()
         }
         .width('100%').padding({ bottom: 4 })
       }
@@ -723,20 +725,23 @@ export struct WikiWeaponPage {
       Image($rawfile('wiki/weapon/UI_GachaShowPanel_Bg_Weapon.png'))
         .width('100%').height('100%').objectFit(ImageFit.Fill).opacity(this.isDarkMode ? 0.45 : 1)
       Row({ space: 12 }) {
-        Column({ space: 10 }) {
-          this.ascensionIcon(false)
-          if (this.current!.awakenIcon.length > 0) { this.ascensionIcon(true); }
-        }
-        .width(this.isWide ? 80 : 56).height('100%').justifyContent(FlexAlign.Start)
+        Scroll() {
+          Column({ space: 10 }) {
+            this.ascensionIcon(false)
+            if (this.current!.awakenIcon.length > 0) { this.ascensionIcon(true); }
+          }.width('100%')
+        }.width(this.isWide ? 80 : 60).height('100%').align(Alignment.Top)
+          .scrollBar(BarState.Off).fadingEdge(true, UiSurface.scrollEdge(true))
+          .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
         WikiWeaponArt({ icon: this.current!.icon }).layoutWeight(1).height('100%')
       }
       .width('100%').height('100%').padding(this.isWide ? 16 : 10)
       Text(this.current!.name).fontSize(this.isWide ? 20 : 16).fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary')).margin({ right: 16, bottom: 12, left: 84 })
+        .fontColor($r('app.color.image_foreground')).margin({ right: 14, bottom: 12, left: 84 })
+        .padding({ left: 10, right: 10, top: 5, bottom: 5 }).borderRadius(UiSurface.CONTROL_RADIUS)
+        .backgroundColor($r('app.color.image_scrim'))
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%').aspectRatio(2).clip(true)
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
+    }.width('100%').aspectRatio(2).clip(true)
   }
 
   @Builder
@@ -744,7 +749,10 @@ export struct WikiWeaponPage {
     Column({ space: 2 }) {
       MetaIcon({ category: 'EquipIcon', name: awakened ? this.current!.awakenIcon : this.current!.icon,
         iconSize: this.isWide ? 72 : 48, remoteFallback: true })
-      Text(awakened ? $r('app.string.ui_after_ascension') : $r('app.string.ui_before_ascension')).fontSize(11).fontColor($r('app.color.text_primary'))
+      Text(awakened ? $r('app.string.ui_after_ascension') : $r('app.string.ui_before_ascension'))
+        .fontSize(11).fontColor($r('app.color.image_foreground')).textAlign(TextAlign.Center)
+        .width('100%').padding({ top: 3, bottom: 3 }).borderRadius(5)
+        .backgroundColor($r('app.color.image_scrim')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%').padding(2).borderRadius(6).backgroundColor($r('app.color.card_inner_tint'))
     .border({ width: 0.5, color: $r('app.color.card_stroke'), radius: 6 })
@@ -809,8 +817,10 @@ export struct WikiWeaponPage {
           Column() { this.levelSlider() }
             .width('34%').constraintSize({ maxWidth: 240 })
         }
-        Button(this.statsExpanded ? '⌃' : '⌄', { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        Button({ type: ButtonType.Normal }) {
+          SymbolGlyph(this.statsExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+            .fontSize(14).fontColor([$r('app.color.text_secondary')])
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(40).width(40).padding(0)
           .accessibilityText(this.statsExpanded ? $r('app.string.wiki_base_collapse') : $r('app.string.wiki_base_expand'))
           .onClick(() => { this.statsExpanded = !this.statsExpanded; })
@@ -865,15 +875,16 @@ export struct WikiWeaponPage {
 
   @Builder
   promotedControl() {
-    Row() {
-      Toggle({ type: ToggleType.Checkbox, isOn: this.curPromoted })
+    Row({ space: 6 }) {
+      Text($r('app.string.ui_after_ascension')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      Toggle({ type: ToggleType.Switch, isOn: this.curPromoted })
         .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
-        .width(36).height(36).accessibilityText($r('app.string.ui_after_ascension'))
+        .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.ui_after_ascension'))
         .onChange((promoted: boolean) => {
           this.curPromoted = promoted;
           this.calcWeaponBase();
         })
-      Text($r('app.string.ui_after_ascension')).fontSize(12).fontColor($r('app.color.text_secondary'))
     }
   }
 }

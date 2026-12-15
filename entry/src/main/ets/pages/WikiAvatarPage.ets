@@ -24,7 +24,7 @@ import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
-import { WikiLabel, WikiResults } from '../components/WikiDisplay';
+import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
@@ -279,7 +279,11 @@ export struct WikiAvatarPage {
   @State addingPlan: boolean = false;
 
   toast(msg: ResourceStr): void {
-    this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1500 });
+    try {
+      this.getUIContext().getPromptAction().showToast({
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel), message: msg, duration: 1500
+      });
+    } catch (_) { /* The host may already have closed. */ }
   }
 
   aboutToDisappear(): void {
@@ -1170,12 +1174,7 @@ export struct WikiAvatarPage {
           this.textsCard('fetters')
           this.textsCard('stories')
           this.nameCardBlock()
-          Text($r('app.string.wiki_source'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-            .textAlign(TextAlign.Center)
-            .padding({ top: 4, bottom: 8 })
+          WikiSourceNote()
         }
         .width('100%')
         .padding({ bottom: 4 })
