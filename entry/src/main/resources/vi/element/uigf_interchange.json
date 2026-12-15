@@ -79,6 +79,34 @@
     {
       "name": "uigf_version",
       "value": "Phiên bản UIGF"
+    },
+    {
+      "name": "uigf_manage_title",
+      "value": "Import and export UIGF"
+    },
+    {
+      "name": "uigf_archive_count",
+      "value": "Records · %d"
+    },
+    {
+      "name": "uigf_delete_one",
+      "value": "Delete the wish archive for UID %1$s (%2$d records)?"
+    },
+    {
+      "name": "uigf_delete_done",
+      "value": "Wish archive deleted"
+    },
+    {
+      "name": "uigf_delete_all_done",
+      "value": "All wish records cleared"
+    },
+    {
+      "name": "uigf_delete_changed",
+      "value": "Wish records changed or could not be deleted. Refresh and review them again."
+    },
+    {
+      "name": "uigf_archive_delete_label",
+      "value": "Delete the wish archive for UID %s"
     }
   ]
 }

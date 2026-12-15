@@ -4,12 +4,8 @@
  * 页面不直连 GachaRepo，统一经此服务（对齐分层 pages → service → repo）。
  */
 import { GachaRepo } from '../data/repo/GachaRepo';
-import { GachaArchive } from '../model/GachaArchive';
-
-/** 归档行（含记录数，供设置页展示） */
-export class GachaArchiveRowInfo extends GachaArchive {
-  count: number = 0;
-}
+import { GachaArchiveRowInfo } from '../model/GachaArchive';
+export { GachaArchiveRowInfo } from '../model/GachaArchive';
 
 export class GachaArchiveManageService {
   private static instance: GachaArchiveManageService = new GachaArchiveManageService();
@@ -20,20 +16,11 @@ export class GachaArchiveManageService {
 
   /** 列举全部归档及其记录数 */
   async listRows(): Promise<GachaArchiveRowInfo[]> {
-    const archives: GachaArchive[] = await GachaRepo.getAllArchives();
-    const rows: GachaArchiveRowInfo[] = [];
-    for (const archive of archives) {
-      const row: GachaArchiveRowInfo = new GachaArchiveRowInfo();
-      row.id = archive.id;
-      row.uid = archive.uid;
-      row.count = await GachaRepo.countAll(archive.id);
-      rows.push(row);
-    }
-    return rows;
+    return await GachaRepo.archiveSummaries();
   }
 
   deleteReviewed(rows: GachaArchiveRowInfo[], all: boolean): void {
-    GachaRepo.deleteArchives(rows, all);
+    GachaRepo.deleteArchives(rows, all, true);
     AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
   }
 }

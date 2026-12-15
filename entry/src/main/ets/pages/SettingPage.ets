@@ -16,6 +16,7 @@ import lazy { DownloadLibraryPanel } from '../components/DownloadLibraryPanel';
 import lazy { WindowsImportPanel } from '../components/WindowsImportPanel';
 import { Logger } from '../common/Logger';
 import { Motion } from '../common/Motion';
+import { SimpleDataSource } from '../components/SimpleDataSource';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import EntryAbility from '../entryability/EntryAbility';
@@ -191,11 +192,14 @@ export struct SettingPage {
   @StorageProp('isLoggedIn') isLoggedIn: boolean = false;
   /** 祈愿归档（数据管理） */
   @State gachaRows: GachaArchiveRowInfo[] = [];
+  private readonly gachaSource: SimpleDataSource<GachaArchiveRowInfo> = new SimpleDataSource<GachaArchiveRowInfo>([]);
+  private gachaVisible: boolean = false;
+  @State private gachaLoaded: boolean = false;
   @State showUigfTransfer: boolean = false;
   @State showWindowsImport: boolean = false;
   @State private backupBusy: boolean = false;
   private backupPrompt: number = 0;
-  @StorageProp('gachaDataVersion') @Watch('loadGachaRows') gachaVersion: number = 0;
+  @StorageProp('gachaDataVersion') @Watch('invalidateGachaRows') gachaVersion: number = 0;
   @State gachaActionBusy: boolean = false;
   @State gachaReadFailed: boolean = false;
   @State gachaReading: boolean = false;
@@ -224,7 +228,7 @@ export struct SettingPage {
     this.loadAppVersion();
     this.gachaActionBusy = false;
     this.backupBusy = false;
-    this.loadGachaRows();
+    this.gachaLoaded = false;
   }
 
   private loadPreferences(): void {
@@ -362,7 +366,7 @@ export struct SettingPage {
         this.loadPreferences();
         this.applyTheme(this.themeMode);
         this.refreshUserCard();
-        this.loadGachaRows();
+        this.invalidateGachaRows();
       }
       this.toast(result.needsRecovery ? $r('app.string.backup_recovery') :
         result.ok ? $r('app.string.backup_restored') : $r('app.string.backup_restore_failed'));
@@ -389,20 +393,44 @@ export struct SettingPage {
     this.gachaReadFailed = false;
     try {
       const rows: GachaArchiveRowInfo[] = await GachaArchiveManageService.getInstance().listRows();
-      if (this.dataViewActive && request === this.gachaRead) { this.gachaRows = rows; }
+      if (this.dataViewActive && request === this.gachaRead) {
+        this.gachaSource.notifyDataReload(rows);
+        this.gachaRows = rows;
+      }
     } catch (e) {
       if (!this.dataViewActive || request !== this.gachaRead) { return; }
       this.gachaRows = [];
+      this.gachaSource.notifyDataReload([]);
       this.gachaReadFailed = true;
       Logger.warn(TAG, 'load gacha rows failed');
     } finally {
-      if (this.dataViewActive && request === this.gachaRead) { this.gachaReading = false; }
+      if (this.dataViewActive && request === this.gachaRead) {
+        this.gachaLoaded = true;
+        this.gachaReading = false;
+      }
+    }
+  }
+
+  private invalidateGachaRows(): void {
+    this.gachaRead++;
+    this.gachaReading = false;
+    this.gachaLoaded = false;
+    this.gachaVisibility(this.gachaVisible);
+  }
+
+  private gachaVisibility(visible: boolean): void {
+    this.gachaVisible = visible;
+    if (visible && this.dataViewActive && this.backgroundControlsActive && !this.gachaLoaded && !this.gachaReading) {
+      this.loadGachaRows();
     }
   }
 
   private async confirmGachaRemoval(row?: GachaArchiveRowInfo): Promise<void> {
     if (!this.dataViewActive || !this.backgroundControlsActive || this.gachaActionBusy || this.backupBusy ||
-      this.gachaReadFailed || this.gachaReading) { return; }
+      !this.gachaLoaded || this.gachaReadFailed || this.gachaReading) { return; }
+    if (row !== undefined && !this.gachaRows.some((item: GachaArchiveRowInfo): boolean =>
+      item.id === row.id && item.uid === row.uid && item.physicalCount === row.physicalCount &&
+      item.lastRowId === row.lastRowId && item.count === row.count)) { return; }
     const all: boolean = row === undefined;
     const targets: GachaArchiveRowInfo[] = row === undefined ? this.gachaRows.slice() : [row];
     if (targets.length === 0) { return; }
@@ -413,7 +441,8 @@ export struct SettingPage {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
         title: all ? $r('app.string.ui_settings_delete_wish') : $r('app.string.ui_settings_delete_wish_archive'),
-        message: row === undefined ? $r('app.string.ui_settings_delete_wish_confirm') : `UID ${row.uid} · ${row.count} 条记录`,
+        message: row === undefined ? $r('app.string.ui_settings_delete_wish_confirm') :
+          $r('app.string.uigf_delete_one', row.uid, row.count),
         buttons: [
           { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
           { text: all ? $r('app.string.ui_action_clear') : $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
@@ -422,10 +451,10 @@ export struct SettingPage {
       if (choice?.index !== 1 || !this.dataViewActive || !this.backgroundControlsActive ||
         review !== this.gachaReview || read !== this.gachaRead) { return; }
       GachaArchiveManageService.getInstance().deleteReviewed(targets, all);
-      this.toast(all ? '已清空全部祈愿数据' : '已删除');
+      this.toast(all ? $r('app.string.uigf_delete_all_done') : $r('app.string.uigf_delete_done'));
     } catch (_) {
       if (this.dataViewActive && review === this.gachaReview) {
-        this.toast('无法删除祈愿归档，请刷新后重新确认');
+        this.toast($r('app.string.uigf_delete_changed'));
         this.loadGachaRows();
       }
     } finally {
@@ -733,13 +762,16 @@ export struct SettingPage {
     if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
   }
 
-  onPageShow(): void { this.backgroundControlsActive = true; }
+  onPageShow(): void { this.backgroundControlsActive = true; this.gachaVisibility(this.gachaVisible); }
 
   onPageHide(): void { this.backgroundControlsActive = false; this.dataReview++; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
 
   aboutToDisappear(): void {
     this.gachaReview++;
     this.gachaRead++;
+    this.gachaReading = false;
+    this.gachaVisible = false;
+    this.gachaSource.notifyDataReload([]);
     this.backgroundControlsActive = false;
     this.dataViewActive = false; this.dataGeneration++;
     this.dataUnsubscribe?.(); this.dataUnsubscribe = undefined;
@@ -1397,84 +1429,81 @@ export struct SettingPage {
       this.gachaDisplayOption(PreferencesStore.KEY_GACHA_EMPTY_HISTORY)
       this.gachaDisplayOption(PreferencesStore.KEY_GACHA_UNOBTAINED)
       this.sectionTitle($r('app.string.ui_section_wish_data'))
-      Button('UIGF 导入与导出', { type: ButtonType.Normal })
+      Button($r('app.string.uigf_manage_title'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
         .width('100%').height(44).enabled(!this.gachaActionBusy && !this.backupBusy)
         .onClick((): void => { this.showUigfTransfer = true; })
         .bindSheet($$this.showUigfTransfer, this.uigfTransferSheet(), {
           width: this.transferWidth || undefined,
-          title: { title: 'UIGF 导入与导出' }, height: '85%', showClose: true, dragBar: true,
+          title: { title: $r('app.string.uigf_manage_title') }, height: '85%', showClose: true, dragBar: true,
           preferType: this.showGroupIndex ? SheetType.CENTER : SheetType.BOTTOM,
           systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
           blurStyle: UiSurface.overlayBlur(this.materialModeNum, this.materialLevelNum),
           backgroundColor: UiSurface.overlayTint(this.materialModeNum, this.materialLevelNum),
         })
-      if (this.gachaReading) {
-        Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
-      } else if (this.gachaReadFailed) {
-        Button($r('app.string.common_error'), { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).height(44)
-          .onClick(() => { this.loadGachaRows(); })
-      } else if (this.gachaRows.length === 0) {
-        Text($r('app.string.ui_settings_no_wish_archives'))
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-          .width('100%')
-          .padding({ top: 6, bottom: 6 })
-      } else {
-        Column({ space: 8 }) {
-          ForEach(this.gachaRows, (row: GachaArchiveRowInfo) => {
-            Row({ space: 8 }) {
-              Column({ space: 2 }) {
-                Text(`UID ${row.uid}`)
-                  .fontSize(14)
-                  .fontColor($r('app.color.text_primary'))
-                Text(`${row.count} 条记录`)
-                  .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
+      Column({ space: 8 }) {
+        if (this.gachaReading || !this.gachaLoaded) {
+          Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        } else if (this.gachaReadFailed) {
+          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum)).height(44)
+            .onClick(() => { this.loadGachaRows(); })
+        } else if (this.gachaRows.length === 0) {
+          Text($r('app.string.ui_settings_no_wish_archives'))
+            .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 6, bottom: 6 })
+        } else {
+          List({ space: 4 }) {
+            LazyForEach(this.gachaSource, (row: GachaArchiveRowInfo) => {
+              ListItem() {
+                Row({ space: 8 }) {
+                  Column({ space: 2 }) {
+                    Text(`UID ${row.uid}`).fontSize(14).fontColor($r('app.color.text_primary'))
+                    Text($r('app.string.uigf_archive_count', row.count))
+                      .fontSize(12).fontColor($r('app.color.text_secondary'))
+                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                  Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
+                    .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+                    .fontSize(12).fontColor($r('app.color.danger_text')).height(44)
+                    .enabled(!this.gachaActionBusy && !this.backupBusy)
+                    .accessibilityText($r('app.string.uigf_archive_delete_label', row.uid))
+                    .onClick((): void => { this.confirmGachaRemoval(row); })
+                }.width('100%').constraintSize({ minHeight: 48 })
               }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Text($r('app.string.ui_account_insights_delete'))
-                .fontSize(12)
-                .fontColor($r('app.color.danger_text'))
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .borderRadius(10)
-                .attributeModifier(new InsetSurfaceModifier())
-                .enabled(!this.gachaActionBusy && !this.backupBusy).hoverEffect(HoverEffect.Highlight)
-                .onClick(() => { this.confirmGachaRemoval(row); })
-            }
-            .width('100%')
-          }, (row: GachaArchiveRowInfo) => `gr_${row.id}_${row.uid}_${row.count}`)
+            }, (row: GachaArchiveRowInfo): string =>
+              `gr_${row.id}_${row.uid}_${row.count}_${row.physicalCount}_${row.lastRowId}`)
+          }
+          .width('100%').constraintSize({ maxHeight: 336 }).cachedCount(2).scrollBar(BarState.Auto)
+          .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .attributeModifier(new InsetSurfaceModifier())
+        }
+        Row() {
+          Column({ space: 2 }) {
+            Text($r('app.string.ui_settings_delete_wish'))
+              .fontSize(15)
+              .fontColor($r('app.color.danger_text'))
+            Text($r('app.string.ui_settings_delete_wish_confirm'))
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Text($r('app.string.ui_action_clear'))
+            .fontSize(12)
+            .fontColor($r('app.color.danger_text'))
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .borderRadius(10)
+            .border({ width: 1, color: $r('app.color.danger') })
+            .enabled(this.gachaLoaded && this.gachaRows.length > 0 && !this.gachaActionBusy && !this.backupBusy && !this.gachaReadFailed && !this.gachaReading)
+            .hoverEffect(HoverEffect.Highlight)
+            .onClick(() => { this.confirmGachaRemoval(); })
         }
         .width('100%')
         .padding(14)
         .attributeModifier(new InsetSurfaceModifier())
-      }
-      Row() {
-        Column({ space: 2 }) {
-          Text($r('app.string.ui_settings_delete_wish'))
-            .fontSize(15)
-            .fontColor($r('app.color.danger_text'))
-          Text($r('app.string.ui_settings_delete_wish_confirm'))
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-        Text($r('app.string.ui_action_clear'))
-          .fontSize(12)
-          .fontColor($r('app.color.danger_text'))
-          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-          .borderRadius(10)
-          .border({ width: 1, color: $r('app.color.danger') })
-          .enabled(this.gachaRows.length > 0 && !this.gachaActionBusy && !this.backupBusy && !this.gachaReadFailed && !this.gachaReading)
-          .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => { this.confirmGachaRemoval(); })
-      }
-      .width('100%')
-      .padding(14)
-      .attributeModifier(new InsetSurfaceModifier())
+      }.width('100%')
+      .onVisibleAreaChange([0], (visible: boolean): void => this.gachaVisibility(visible))
 
       this.sectionTitle($r('app.string.ui_settings_cache'))
       Row() {

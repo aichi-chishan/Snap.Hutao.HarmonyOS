@@ -79,6 +79,34 @@
     {
       "name": "uigf_version",
       "value": "UIGF 版本"
+    },
+    {
+      "name": "uigf_manage_title",
+      "value": "UIGF 导入与导出"
+    },
+    {
+      "name": "uigf_archive_count",
+      "value": "%d 条记录"
+    },
+    {
+      "name": "uigf_delete_one",
+      "value": "确认删除 UID %1$s 的全部 %2$d 条祈愿记录？"
+    },
+    {
+      "name": "uigf_delete_done",
+      "value": "祈愿归档已删除"
+    },
+    {
+      "name": "uigf_delete_all_done",
+      "value": "已清空全部祈愿数据"
+    },
+    {
+      "name": "uigf_delete_changed",
+      "value": "祈愿记录已变更或删除失败，请刷新后重新确认。"
+    },
+    {
+      "name": "uigf_archive_delete_label",
+      "value": "删除 UID %s 的祈愿归档"
     }
   ]
 }

@@ -16,12 +16,25 @@ test('settings ignores duplicate, cancelled, hidden and superseded deletion conf
     {reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022}});
   assert.equal(compiled.diagnostics.length,0);
   const dialogs=[],writes=[],rows=[{id:1,uid:A,count:3}];
-  const service={listRows:async()=>rows.slice(),deleteReviewed:(targets,all)=>writes.push([targets[0].uid,all])};
+  let reads=0, hold;
+  const service={listRows:async()=>{reads++;return hold?.promise??rows.slice();},deleteReviewed:(targets,all)=>writes.push([targets[0].uid,all])};
   const scope={result:undefined,UiSurface:{dialogMaterial(){}},$r:key=>key,GachaArchiveManageService:{getInstance:()=>service}};
   vm.runInNewContext(compiled.outputText,scope);
   const page=Object.assign(new scope.result(),{dataViewActive:true,backgroundControlsActive:true,gachaRead:0,gachaReview:0,
+    gachaSource:{notifyDataReload(items){this.items=items;}},
     toast(){}, getUIContext:()=>({getPromptAction:()=>({showDialog(){const gate=deferred();dialogs.push(gate);return gate.promise;}})})});
-  await page.loadGachaRows();
+  assert.doesNotMatch(source.slice(source.indexOf('  aboutToAppear()'),source.indexOf('  private loadPreferences(')), /this\.loadGachaRows\(/);
+  assert.match(source,/LazyForEach\(this\.gachaSource/);
+  page.gachaVisibility(false);page.invalidateGachaRows();await flush();assert.equal(reads,0);
+  page.gachaVisibility(true);page.gachaVisibility(true);await flush();assert.equal(reads,1);
+  assert.deepEqual(page.gachaSource.items,rows);
+  page.gachaVisibility(false);page.gachaVisibility(true);await flush();assert.equal(reads,1);
+  const previous=hold=deferred();
+  page.invalidateGachaRows();assert.equal(reads,2);assert.equal(page.gachaReading,true);
+  page.gachaVisibility(false);page.invalidateGachaRows();
+  previous.resolve([{id:9,uid:B}]);hold=undefined;await flush();assert.equal(page.gachaLoaded,false);
+  page.gachaVisibility(true);await flush();assert.equal(reads,3);
+  assert.deepEqual(page.gachaSource.items,rows);
   const cancelled=page.confirmGachaRemoval();
   await page.confirmGachaRemoval();assert.equal(dialogs.length,1);
   dialogs[0].resolve({index:0});await cancelled;

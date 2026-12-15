@@ -49,7 +49,7 @@ function harness() {
   const m = { exports: {} }; vm.runInNewContext(`(function(exports){${code.outputText}\n})`, { GameDataService: G, GameDataUpdater: U, UiSurface: { dialogMaterial: () => undefined }, $r: resource })(m.exports);
   const toasts = [], writes = [];
   const page = new m.exports.Page();
-  Object.assign(page, { dataViewActive: false, dataGeneration: 0, dataReview: 0, dataOperationId: 0, dataCheckPending: false, dataUpdatePending: false,
+  Object.assign(page, { gachaSource: { notifyDataReload() {} }, dataViewActive: false, dataGeneration: 0, dataReview: 0, dataOperationId: 0, dataCheckPending: false, dataUpdatePending: false,
     dataConfirmationPending: false, dataCancelPending: false, dataBusy: false, dataChecking: false, dataVersion: 'v1', dataPending: '',
     dataHasUpdate: '', dataDone: 0, dataTotal: 0, dataUrl: 'trusted', dataCanCancel: false, dataCancelling: false, dataPhase: '',
     urlInput: '', showUrlEdit: true, toast: t => toasts.push(t),

@@ -50,6 +50,70 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.equal(h.state.resultSets,h.state.closedSets);
     h.db.close();
   });
+  await test('settings counts archive cursors in one read, separating ordinary wishes, Miliastra and empty archives',async()=>{
+    const h=harness(), manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
+    const first=await h.repo.getOrCreateArchive(A),second=await h.repo.getOrCreateArchive(B);
+    const cursor='9223372036854775806';
+    const standard=regular(h,first,cursor,{gacha_type:'400'});
+    const ugc=beyond(h,first,cursor,20022);
+    seedItems(h.db,[standard,{...standard,gachaId:'000'+cursor},ugc,{...ugc,gachaId:'00'+cursor},
+      ...[1000,2000,20011,20012,20021].map((type,i)=>beyond(h,first,String(i+10),type)),
+      ...[100,200,301,302,500].map((type,i)=>regular(h,first,String(i+10),{gacha_type:String(type)}))]);
+    await h.repo.selectArchive(first.id,A);
+    const reads=h.state.resultSets;h.state.readIds=[];
+    const totals=await manager.listRows();
+    assert.deepEqual(Array.from(totals,r=>[r.id,r.uid,r.isSelected,r.count,r.physicalCount,r.lastRowId]),
+      [[first.id,A,true,12,14,14],[second.id,B,false,0,0,0]]);
+    assert.equal(h.state.resultSets-reads,1);assert.deepEqual(h.state.readIds,[]);
+    assert.equal(await h.repo.countAll(first.id),12);
+    h.db.prepare('UPDATE gacha_items SET item_id=0, rank_type=0 WHERE id=2').run();
+    h.state.readIds=[];
+    assert.equal((await manager.listRows())[0].count,12);
+    assert.deepEqual(h.state.readIds,[first.id],'legacy rows are verified for just the ambiguous archive');
+    h.db.prepare('UPDATE gacha_items SET item_id=999 WHERE id=2').run();
+    await assert.rejects(manager.listRows(),/冲突/);
+    h.db.prepare("UPDATE gacha_items SET gacha_id='bad' WHERE id=2").run();
+    await assert.rejects(manager.listRows(),/无效/);
+    assert.equal(h.state.resultSets,h.state.closedSets);h.db.close();
+  });
+  await test('settings rejects stale single and clear-all confirmations after append or equal-sized replacement',async()=>{
+    const h=harness(),first=await h.repo.getOrCreateArchive(A),second=await h.repo.getOrCreateArchive(B);
+    const manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
+    const empty=await manager.listRows();
+    seedItems(h.db,[regular(h,first,'10')]);
+    assert.throws(()=>manager.deleteReviewed([empty[0]],false),/明细已变更/);
+    const before=await manager.listRows();
+    h.db.prepare('DELETE FROM gacha_items WHERE archive_id=?').run(first.id);
+    seedItems(h.db,[regular(h,first,'20')]);
+    const current=h.snapshot();
+    assert.throws(()=>manager.deleteReviewed(before,true),/明细已变更/);
+    assert.deepEqual(h.snapshot(),current);
+    const stable=await manager.listRows();seedItems(h.db,[regular(h,second,'11')]);
+    assert.throws(()=>manager.deleteReviewed(stable,true),/明细已变更/);
+    manager.deleteReviewed([stable[0]],false);
+    assert.deepEqual(h.snapshot().archives.map(row=>row.uid),[B]);
+    assert.deepEqual(h.snapshot().items.map(row=>row.gacha_id),['11']);
+    assert.equal(h.state.changes.length,1);assert.equal(h.state.resultSets,h.state.closedSets);h.db.close();
+  });
+  await test('large settings catalogs do not project or sort every wish on the UI runtime',async()=>{
+    const h=harness(),manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
+    h.db.exec(`WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<1024)
+      INSERT INTO gacha_archives(uid) SELECT CAST(100000000+x AS TEXT) FROM seq;
+      WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<100000)
+      INSERT INTO gacha_items(archive_id,gacha_id,gacha_type,item_id,rank_type)
+      SELECT 1+(x%1000),CAST(9007199254740992+x AS TEXT),301,42,5 FROM seq;
+      INSERT INTO gacha_items(archive_id,gacha_id,gacha_type,item_id,rank_type)
+      SELECT archive_id,'00'||gacha_id,gacha_type,item_id,rank_type FROM gacha_items;`);
+    const rows=await manager.listRows();
+    assert.equal(rows.length,1024);assert.equal(rows.filter(row=>row.count===100).length,1000);
+    assert.equal(rows.reduce((sum,row)=>sum+row.physicalCount,0),200000);
+    assert.equal(h.state.sqlReads.length,1);assert.equal(h.state.readIds.length,0);
+    assert.equal(h.state.resultSets,h.state.closedSets);
+    console.log('HOST_ARCHIVE_SETTINGS',JSON.stringify({archives:rows.length,physical:200000,logical:100000,
+      summaryQueries:h.state.sqlReads.length,detailReads:h.state.readIds.length}));
+    manager.deleteReviewed(rows,true);assert.equal(h.snapshot().archives.length,0);
+    assert.equal(h.state.resultSets,h.state.closedSets);h.db.close();
+  });
   await test('clear-all is bound to the reviewed set and a partial delete rolls back details and headers together',async()=>{
     const h=harness(),first=await h.repo.getOrCreateArchive(A);
     const manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();

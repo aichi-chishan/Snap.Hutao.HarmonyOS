@@ -45,6 +45,12 @@ function harness(){
   state.readCatalog=async name=>fs.readFileSync(path.join(root,'../resources/rawfile/metadata',name),'utf8').replace(/^\uFEFF/,'');
   state.languageReads=[];state.wishReplies=[];state.wishRequests=[];state.wishLanguage='zh-cn';
   const store={
+    querySqlSync(sql,args=[]) {
+      (state.sqlReads??=[]).push(sql);
+      const query=db.prepare(sql),rows=query.all(...args);
+      return new ResultSet(rows,state);
+    },
+    async querySql(sql,args=[]) {return this.querySqlSync(sql,args);},
     beginTransaction(){state.begins++;db.exec('BEGIN');},commit(){state.commits++;db.exec('COMMIT');},rollBack(){state.rollbacks++;db.exec('ROLLBACK');},
     querySync(pred){if(pred.table==='gacha_items'&&pred.conditions.includes('archive_id=?'))state.readIds.push(pred.values[0]);return new ResultSet(db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order}${pred.limit}${pred.offset}`).all(...pred.values),state);},
     insertSync(table,values){if(table==='gacha_archives'&&state.failArchive===Number(values.uid))throw Error('archive insert failed');return Number(db.prepare(`INSERT INTO ${table} (${Object.keys(values)}) VALUES (${Object.keys(values).map(()=>'?')})`).run(...Object.values(values)).lastInsertRowid);},

@@ -43,7 +43,7 @@ function harness() {
     getUIContext:()=>({getPromptAction:()=>({showDialog:async opts=>{
       state.previews.push(opts);return state.confirm?.promise??{index:1};
     }})}),
-    toast:message=>state.toasts.push(message.id),loadPreferences(){state.reloads++;},applyTheme(){},refreshUserCard(){},loadGachaRows(){},
+    toast:message=>state.toasts.push(message.id),loadPreferences(){state.reloads++;},applyTheme(){},refreshUserCard(){},invalidateGachaRows(){},
     dataGeneration:5,backupPrompt:0,gachaReview:0,dataViewActive:true,backgroundControlsActive:true,backupBusy:false,
   });
   return {page,state};

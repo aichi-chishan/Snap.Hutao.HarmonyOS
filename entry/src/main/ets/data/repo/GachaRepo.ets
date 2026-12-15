@@ -4,7 +4,7 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { GachaArchive } from '../../model/GachaArchive';
+import { GachaArchive, GachaArchiveRowInfo } from '../../model/GachaArchive';
 import { GachaItem, GachaRecordConflict } from '../../model/GachaItem';
 import { GachaType } from '../../model/GachaType';
 
@@ -69,6 +69,81 @@ export class GachaRepo {
     return list;
   }
 
+  /** One settings query for every archive. Decimal IDs remain text, with separate namespaces.
+   * Identical historical copies cost one aggregate row. Heterogeneous groups still pass the
+   * full merge rules, including partial legacy properties and localized item aliases. */
+  static async archiveSummaries(): Promise<GachaArchiveRowInfo[]> {
+    const beyond: number[] = [];
+    for (const type of GachaType.BEYOND_ORDER) {
+      for (const alias of GachaType.storedTypes(type)) { beyond.push(alias); }
+    }
+    const valid: number[] = beyond.slice();
+    for (const type of GachaType.QUERY_ORDER) {
+      for (const alias of GachaType.storedTypes(type)) { valid.push(alias); }
+    }
+    const sql: string = `SELECT a.id, a.uid, a.is_selected, COUNT(g.copies), COALESCE(SUM(g.copies), 0),
+      COALESCE(MAX(g.last_id), 0), COALESCE(MAX(g.inspect), 0)
+      FROM gacha_archives a LEFT JOIN (
+        SELECT archive_id, COUNT(*) AS copies, MAX(id) AS last_id,
+          CASE WHEN MIN(CASE WHEN gacha_type IN (${valid.join(',')}) AND gacha_id <> ''
+            AND gacha_id NOT GLOB '*[^0-9]*' THEN 1 ELSE 0 END) = 0
+            OR (COUNT(*) > 1 AND (MIN(gacha_type) <> MAX(gacha_type)
+              OR MIN(COALESCE(item_id,0)) <> MAX(COALESCE(item_id,0))
+              OR MIN(COALESCE(rank_type,0)) <> MAX(COALESCE(rank_type,0))
+              OR MIN(COALESCE(count,0)) <> MAX(COALESCE(count,0))
+              OR MIN(COALESCE(schedule_id,0)) <> MAX(COALESCE(schedule_id,0))
+              OR MIN(COALESCE(time,'')) <> MAX(COALESCE(time,''))
+              OR (MIN(COALESCE(item_id,0)) <= 0 AND MIN(COALESCE(name,'')) <> MAX(COALESCE(name,'')))))
+            THEN 1 ELSE 0 END AS inspect
+        FROM gacha_items GROUP BY archive_id, gacha_type IN (${beyond.join(',')}), LTRIM(gacha_id, '0')
+      ) g ON g.archive_id = a.id GROUP BY a.id, a.uid, a.is_selected ORDER BY a.id`;
+    const rows: GachaArchiveRowInfo[] = [];
+    const inspect: GachaArchiveRowInfo[] = [];
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(sql);
+    try {
+      while (rs.goToNextRow()) {
+        const row: GachaArchiveRowInfo = new GachaArchiveRowInfo();
+        row.id = rs.getLong(0);
+        row.uid = rs.getString(1);
+        row.isSelected = rs.getLong(2) === 1;
+        row.count = rs.getLong(3);
+        row.physicalCount = rs.getLong(4);
+        row.lastRowId = rs.getLong(5);
+        rows.push(row);
+        if (rs.getLong(6) !== 0) { inspect.push(row); }
+      }
+    } finally { rs.close(); }
+    for (const row of inspect) {
+      if (await GachaRepo.countAll(row.id) !== row.count) { throw new Error('祈愿归档已变更，请刷新后重试'); }
+    }
+    return rows;
+  }
+
+  /** Appends and full-window replacements use new SQLite row IDs, including equal-sized refreshes. */
+  private static checkDetails(store: relationalStore.RdbStore, targets: GachaArchiveRowInfo[]): void {
+    const expected: Map<number, GachaArchiveRowInfo> = new Map<number, GachaArchiveRowInfo>();
+    for (const target of targets) { expected.set(target.id, target); }
+    const ids: number[] = Array.from(expected.keys());
+    for (let start: number = 0; start < ids.length; start += 500) {
+      const batch: number[] = ids.slice(start, start + 500);
+      const placeholders: string = batch.map((_id: number): string => '?').join(',');
+      const rs: relationalStore.ResultSet = store.querySqlSync(
+        `SELECT archive_id, COUNT(*), MAX(id) FROM gacha_items WHERE archive_id IN (${placeholders}) GROUP BY archive_id`, batch);
+      try {
+        while (rs.goToNextRow()) {
+          const row: GachaArchiveRowInfo | undefined = expected.get(rs.getLong(0));
+          if (row === undefined || row.physicalCount !== rs.getLong(1) || row.lastRowId !== rs.getLong(2)) {
+            throw new Error('祈愿明细已变更，请重新确认');
+          }
+          expected.delete(row.id);
+        }
+      } finally { rs.close(); }
+    }
+    for (const row of expected.values()) {
+      if (row.physicalCount !== 0 || row.lastRowId !== 0) { throw new Error('祈愿明细已变更，请重新确认'); }
+    }
+  }
+
   static async selectArchive(id: number, uid: string): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
@@ -94,7 +169,7 @@ export class GachaRepo {
   }
 
   /** 在同一事务内核对用户看过的归档集合并删除。清空操作不能接纳弹窗打开后新增的归档。 */
-  static deleteArchives(targets: GachaArchive[], all: boolean): void {
+  static deleteArchives(targets: GachaArchive[], all: boolean, reviewed: boolean = false): void {
     if (targets.length === 0) { throw new Error('未选择要删除的祈愿归档'); }
     const expected: Map<number, string> = new Map<number, string>();
     for (const target of targets) {
@@ -117,6 +192,14 @@ export class GachaRepo {
         if (matches !== expected.size) { throw new Error('祈愿归档已变更，请重新确认'); }
       } finally { rs.close(); }
 
+      if (reviewed) {
+        const rows: GachaArchiveRowInfo[] = [];
+        for (const target of targets) {
+          if (!(target instanceof GachaArchiveRowInfo)) { throw new Error('请重新核对祈愿归档'); }
+          rows.push(target);
+        }
+        GachaRepo.checkDetails(store, rows);
+      }
       const ids: number[] = Array.from(expected.keys());
       for (let offset: number = 0; offset < ids.length; offset += 500) {
         const batch: number[] = ids.slice(offset, offset + 500);
