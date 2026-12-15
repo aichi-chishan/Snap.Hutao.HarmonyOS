@@ -447,6 +447,72 @@ function strictModelTypes() {
     assert.equal(target.poolCards[0].avgUpOrange,0);
     assert.equal(target.constructor.averageText(target.poolCards[0].avgUpOrange),'0.00');
   });
+  await test('a first known off-banner five-star is highlighted before any UP and remains so after a 400 guarantee',async()=>{
+    const {state,metadata,model,page}=harness(),{target}=page();
+    const event=(type,upOrange)=>({type,upOrange,from:Date.parse('2026-04-25T18:00:00+08:00'),to:Date.parse('2026-05-19T14:59:00+08:00')});
+    Object.assign(metadata,{
+      getGachaEvents:async()=>[event(301,[10000119]),event(400,[10000122]),event(302,[14520,14521])],
+      iconOfBeyondId:()=>'',iconOfAvatar:id=>id>=10000000?'avatar':'',iconOfWeapon:()=>'weapon',
+      displayNameOfItem:(_id,name)=>name,
+    });
+    const first={...pulls([5],301)[0],itemId:10000003,time:'2026-04-26 12:00:00'};
+    state.rows=[first,{...first,gachaId:'2',gachaType:302,itemId:11501}];
+    await model.load('');target.syncPoolCards();
+    const flags=(card,index)=>{const cell=card.source.getData(index);return [cell.lost,cell.up,cell.guarantee];};
+    for(const card of target.poolCards){
+      assert.equal(card.hasUpMark,false);
+      assert.deepEqual(flags(card,0),[true,false,false]);
+    }
+    assert.equal(target.poolCards.length,2);
+    target.showCombinedAvatarPulls=true;target.syncPoolCards();
+    assert.deepEqual(flags(target.poolCards[0],0),[true,false,false]);
+    state.rows.push({...first,gachaId:'3',gachaType:400,itemId:10000122});
+    await model.reloadStats();target.showCombinedAvatarPulls=false;target.syncPoolCards();
+    assert.deepEqual(flags(target.poolCards[0],0),[false,true,true]);
+    assert.deepEqual(flags(target.poolCards[0],1),[true,false,false]);
+    assert.deepEqual(flags(target.poolCards[1],0),[true,false,false]);
+  });
+  await test('an unknown period, identity or UP list cannot imply a loss or guarantee in the same pool',()=>{
+    const {GachaStatisticsService:stats}=harness();
+    const event=(day,upOrange,type=301)=>({type,upOrange,
+      from:Date.parse('2026-10-'+day+'T00:00:00+08:00'),to:Date.parse('2026-10-'+day+'T23:59:59+08:00')});
+    const rows=pulls([5,5,5],301).map((row,index)=>({...row,time:'2026-10-0'+(index+4)+' 12:00:00',itemId:10000022}));
+    for(const [middle,ids] of [[10000003,undefined],[10000003,[]],[10000003,[0]],[10000003,[11501]],
+      [0,[10000022]],[999,[10000022]],[11301,[10000022]]]){
+      const periods=[event('04',[10000022]),event('06',[10000022])];
+      if(ids!==undefined)periods.push(event('05',ids));
+      const pool=stats.buildPool([rows[0],{...rows[1],itemId:middle},rows[2]],301,periods,8);
+      assert.equal(pool.hasUpMark,true);
+      assert.deepEqual(plain(pool.fiveDetails.map(row=>[row.upKnown,row.isUp,row.isGuarantee])),
+        [[true,true,false],[false,false,false],[true,true,false]]);
+    }
+    for(const type of [100,200,500,1000,20011]){
+      const source=[{...rows[1],gachaType:type,itemId:10000003},{...rows[2],gachaType:type}];
+      const pool=stats.buildPool(source,type,[event('05',[10000022],type),event('06',[10000022],type)],8);
+      assert.equal(pool.fiveDetails[1].upKnown,false);
+      assert.equal(pool.fiveDetails[0].isGuarantee,false);
+    }
+  });
+  await test('overview date ranges use valid local calendar extrema without reordering or rescanning the archive',()=>{
+    const {GachaStatisticsService:stats}=harness();
+    for(const type of [100,200,301,400,302,500,1000,20011,20022]){
+      const times=['2026-04-28 04:00:00','2026-05-02T23:30:00-05:00','2026-02-29 00:00:00','broken',
+        '2026-04-25','2027-01-01 99:00:00','2026-04-26 10:00:00'];
+      const rows=pulls([3,5,3,4,5,3,4],type).map((row,i)=>Object.freeze({...row,time:times[i]}));
+      let scans=0;
+      const input=new Proxy(Object.freeze(rows),{get(list,key){
+        if(key===Symbol.iterator)scans++;
+        return Reflect.get(list,key);
+      }});
+      const pool=stats.buildPool(input,type,[],8);
+      assert.equal(scans,1);assert.equal(pool.totalCount,times.length);
+      assert.deepEqual([pool.startDate,pool.endDate],['2026.04.25','2026.05.02']);
+      assert.deepEqual(plain(pool.fiveDetails.map(row=>[row.gachaId,row.lastPull])),[['5',3],['2',2]]);
+      assert.equal(pool.sinceLastFive,2);
+    }
+    const invalid=stats.buildPool(pulls([3,4],301).map((row,index)=>({...row,time:index?'bad':'2026-13-01'})),301,[],8);
+    assert.deepEqual([invalid.totalCount,invalid.startDate,invalid.endDate],[2,'','']);
+  });
   await test('permanent Beyond summary tracks four and three stars separately from lower ranks',async()=>{
     const {state,model,page,GachaPoolRules:rules}=harness();const {target}=page();
     state.rows=pulls([1,3,2,4,2,3,3,4,2],1000);

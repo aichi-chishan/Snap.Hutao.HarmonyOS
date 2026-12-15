@@ -89,7 +89,7 @@ class PoolCardData {
   startDate: string = '';
   endDate: string = '';
   isCurrent: boolean = false;
-  /** 池内是否已有 UP 标记（"歪=红块"等 UP 语义仅在确有 UP 数据时启用，规避常驻/武器池全红误判） */
+  /** 当前池是否已抽到过 UP 五星。单条非 UP 提示由该条记录的期次决定。 */
   hasUpMark: boolean = false;
   summaryItems: WishSummaryItem[] = [];
   combinedItems: WishSummaryItem[] = [];
@@ -630,7 +630,7 @@ export struct GachaLogPage {
     }
   }
 
-  /** 是否带 UP 语义的池（结构判定：UP 平均列显隐用；歪块红底另受 hasUpMark 数据门控） */
+  /** 是否展示 UP 平均抽数列。 */
   private static poolHasUp(gachaType: number): boolean {
     return gachaType === GachaType.AVATAR_EVENT || gachaType === GachaType.WEAPON_EVENT ||
       gachaType === GachaType.UGC_AVATAR_EVENT;
@@ -1107,7 +1107,7 @@ export struct GachaLogPage {
     cell.threshold = this.summaryThreshold(card.gachaType, pull);
     cell.guarantee = pull.isGuarantee;
     cell.up = pull.isUp;
-    cell.lost = pull.upKnown && !pull.isUp && card.hasUpMark;
+    cell.lost = pull.upKnown && !pull.isUp;
     cell.key = this.summaryItemKey(card.gachaType, pull);
     cell.list = card.list;
     cell.tileLayout = icon.name ? 'wish-icon' : 'wish-initial';

@@ -17,8 +17,8 @@ export class GachaStatisticsService {
     pool.typeName = GachaType.nameOf(gachaType);
     pool.totalCount = items.length;
     if (items.length === 0) { return pool; }
-    pool.startDate = GachaStatisticsService.date(items[0].time);
-    pool.endDate = GachaStatisticsService.date(items[items.length - 1].time);
+    let firstDay: string = '';
+    let lastDay: string = '';
     const queryType: number = GachaType.queryTypeOf(gachaType);
     const summarizePurple: boolean = GachaType.isBeyond(queryType);
     const summarizeBlue: boolean = queryType === GachaType.UGC_STANDARD;
@@ -26,6 +26,12 @@ export class GachaStatisticsService {
     let featuredSpans: number = 0;
     let featuredCount: number = 0;
     for (const item of items) {
+      // Imported IDs need not follow calendar order. Compare archive-local dates without reordering pulls.
+      const day: string = typeof item.time === 'string' ? item.time.substring(0, 10) : '';
+      if (day.length === 10 && (day < firstDay || day > lastDay) && GachaStatisticsService.validDay(item.time, day)) {
+        if (firstDay === '' || day < firstDay) { firstDay = day; }
+        if (day > lastDay) { lastDay = day; }
+      }
       pool.sinceLastFive++;
       pool.sinceLastFour++;
       pool.sinceLastThree++;
@@ -50,7 +56,7 @@ export class GachaStatisticsService {
       pool.minOrangePull = pool.minOrangePull === 0 ? span : Math.min(pool.minOrangePull, span);
       pool.sinceLastFive = 0;
 
-      const featured: boolean | undefined = item.itemId > 0 ? schedule.find(item)?.upOrange.includes(item.itemId) : undefined;
+      const featured: boolean | undefined = GachaStatisticsService.featured(item, schedule);
       const detail: FiveStarDetail = new FiveStarDetail(item, span);
       detail.isUp = featured === true;
       detail.upKnown = featured !== undefined;
@@ -60,13 +66,14 @@ export class GachaStatisticsService {
         featuredCount++;
         featuredCycle = 0;
         const previous: FiveStarDetail | undefined = pool.fiveDetails[pool.fiveDetails.length - 1];
-        // 对齐上游 CompleteAdding：上一颗五星非 UP 时的当前 UP 即大保底（每个池生效，不限角色池）；
-        // 本地保守保留 upKnown 前提——事件元数据缺失的首颗/未知不臆测。
+        // 只有上一颗五星明确非 UP，才标记本次保底。
         detail.isGuarantee = previous?.upKnown === true && !previous.isUp;
       }
       pool.fiveDetails.push(detail);
       pool.summaryItems.push(detail);
     }
+    pool.startDate = firstDay.replace(/-/g, '.');
+    pool.endDate = lastDay.replace(/-/g, '.');
     if (pool.fiveStarCount > 0) { pool.averageOrangePull = (items.length - pool.sinceLastFive) / pool.fiveStarCount; }
     pool.hasUpMark = featuredCount > 0;
     if (pool.hasUpMark) { pool.averageUpOrangePull = featuredSpans / featuredCount; }
@@ -79,7 +86,36 @@ export class GachaStatisticsService {
     return pool;
   }
 
-  private static date(time: string): string {
-    return time.length < 10 ? time : time.substring(0, 10).replace(/-/g, '.');
+  private static featured(item: GachaItem, schedule: GachaEventIndex): boolean | undefined {
+    const type: number = GachaType.queryTypeOf(item.gachaType);
+    if (!GachaStatisticsService.matchesPool(type, item.itemId)) { return undefined; }
+    const ids: number[] | undefined = schedule.find(item)?.upOrange;
+    if (ids === undefined || ids.length === 0) { return undefined; }
+    let matched: boolean = false;
+    for (const id of ids) {
+      if (!GachaStatisticsService.matchesPool(type, id)) { return undefined; }
+      if (id === item.itemId) { matched = true; }
+    }
+    if (matched) { return true; }
+    // 集录的可选名单不包含用户定轨信息，无法据此判定歪或保底。
+    return type === GachaType.CHRONICLE ? undefined : false;
+  }
+
+  /** Same ID families as WishHistoryService. A malformed list cannot establish a lost five-star. */
+  private static matchesPool(type: number, id: number): boolean {
+    if (!Number.isInteger(id)) { return false; }
+    const avatar: boolean = id >= 10000000 && id <= 99999999;
+    const weapon: boolean = id >= 10000 && id <= 99999;
+    if (type === GachaType.AVATAR_EVENT) { return avatar; }
+    if (type === GachaType.WEAPON_EVENT) { return weapon; }
+    return type === GachaType.CHRONICLE && (avatar || weapon);
+  }
+
+  /** Only validate a potential new endpoint. Keep the archive calendar day, regardless of device timezone. */
+  private static validDay(time: string, day: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}(?:$|[ T])/.test(time) ||
+      (time.length > 10 && !Number.isFinite(Date.parse(time.replace(' ', 'T'))))) { return false; }
+    const stamp: number = Date.parse(`${day}T00:00:00Z`);
+    return Number.isFinite(stamp) && new Date(stamp).toISOString().substring(0, 10) === day;
   }
 }
