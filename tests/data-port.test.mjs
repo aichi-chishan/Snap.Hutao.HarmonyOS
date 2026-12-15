@@ -12,7 +12,8 @@ async function ets(path,imports={}){
   const source=(await readFile(new URL(path,root),'utf8')).replace(/from\s+'([^']+)'/g,(match,name)=>{
     assert.ok(imports[name],`Unmocked dependency: ${name}`);return `from '${imports[name]}'`;
   });
-  return url(stripTypeScriptTypes(source,{mode:'transform'}));
+  // Keep assertion stacks readable even for modules that embed several other data URLs.
+  return url(stripTypeScriptTypes(source,{mode:'transform'})+'\n//# sourceURL=snap-hutao/'+path);
 }
 const logger=url('export const Logger={info(){},warn(){}};');
 const archives=[];const gachaRows=[];let gachaWrites=0;
