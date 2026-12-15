@@ -116,7 +116,7 @@ export struct GachaPeriodBrowser {
     .listDirection(this.wide ? Axis.Vertical : Axis.Horizontal)
     .width(this.wide ? 288 : '100%').height(this.wide ? Math.min(444, this.periods.length * 90) : 92)
     .cachedCount(2).scrollBar(BarState.Auto)
-    .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+    .fadingEdge(true, UiSurface.scrollEdge(!this.wide, this.surfaceMode, this.surfaceLevel))
     .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
   }
 

@@ -158,7 +158,7 @@ export struct HomeDailyNoteCard {
   noteBlock(entry: HomeNoteEntry, slot: number) {
     Stack({ alignContent: Alignment.TopEnd }) {
       Column({ space: slot === 0 ? 5 : 2 }) {
-        MetaIcon({ category: slot === 2 || slot === 3 ? 'Mark' : 'ItemIcon',
+        MetaIcon({ category: slot === 2 || slot === 3 ? 'Mark' : 'ItemIcon', passive: true, previewOnly: true,
           name: HomeDailyNoteCard.ICONS[slot], iconSize: slot === 0 ? 64 : 24, remoteFallback: true })
         Text(HomeDailyNoteCard.value(entry, slot, this.displayNow))
           .fontSize(slot === 0 ? 15 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

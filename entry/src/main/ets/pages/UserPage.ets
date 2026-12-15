@@ -311,7 +311,7 @@ export struct UserPage {
           Button({ type: ButtonType.Normal }) {
             Column({ space: 2 }) {
               if (role.avatarIcon.length > 0) {
-                MetaIcon({ category: 'AvatarIconCircle', name: role.avatarIcon, iconSize: 28, circular: true,
+                MetaIcon({ category: 'AvatarIconCircle', name: role.avatarIcon, iconSize: 28, circular: true, passive: true,
                   remoteFallback: true })
               } else {
                 NavIcon({ name: 'WikiAvatar', iconSize: 28 })

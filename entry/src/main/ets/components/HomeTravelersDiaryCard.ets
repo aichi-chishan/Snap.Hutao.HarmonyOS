@@ -58,7 +58,7 @@ export struct HomeTravelersDiaryCard {
   @Builder
   currencyCell(today: boolean, primogems: boolean) {
     Row({ space: 6 }) {
-      MetaIcon({ category: 'ItemIcon', name: primogems ? 'UI_ItemIcon_201' : 'UI_ItemIcon_202', iconSize: 20 })
+      MetaIcon({ category: 'ItemIcon', name: primogems ? 'UI_ItemIcon_201' : 'UI_ItemIcon_202', iconSize: 20, passive: true })
         .accessibilityLevel('no')
       Text(this.amount(today, primogems)).fontSize(13).fontColor($r('app.color.text_primary'))
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
@@ -101,7 +101,7 @@ export struct HomeTravelersDiaryCard {
         Stack({ alignContent: Alignment.Center }) {
           LedgerIncomeRing({ sources: this.vm.ledger?.monthData.groupBy ?? [] })
           Column({ space: 2 }) {
-            MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_201', iconSize: 20 }).accessibilityLevel('no')
+            MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_201', iconSize: 20, passive: true }).accessibilityLevel('no')
             Text(this.amount(false, true)).fontSize(12).minFontSize(9).maxFontSize(12)
               .width(62).maxLines(1).textAlign(TextAlign.Center).fontColor($r('app.color.text_primary'))
               .accessibilityDescription($r('app.string.ui_travelers_diary_primogems'))
@@ -153,7 +153,7 @@ export struct HomeTravelersDiaryCard {
         } else {
           Column({ space: 4 }) {
             if (this.loaded) {
-              MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_201', iconSize: 36 }).accessibilityLevel('no')
+              MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_201', iconSize: 36, passive: true }).accessibilityLevel('no')
               Text(this.emptyText()).fontSize(12).fontColor($r('app.color.text_secondary'))
                 .textAlign(TextAlign.Center).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
             } else {

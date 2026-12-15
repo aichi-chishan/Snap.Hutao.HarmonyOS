@@ -282,6 +282,9 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
 require('node:test')('buttons own taps over their cached images while standalone art keeps copy support',()=>{
  const root='entry/src/main/ets/';
  const cases=[
+   ['pages/UserPage',/name: role\.avatarIcon/],['components/SidebarAccountSwitcher',/name: role\.avatarIcon/],
+   ['components/HomeDailyNoteCard',/category: slot/],['components/HomeTravelersDiaryCard',/category: 'ItemIcon'/],
+   ['components/GachaSummaryCell',/source: this\.source/],
    ['components/WikiAvatarConstellations',/name: talent\.i/],['components/CharacterNameCard',/category: 'Talent'/],
    ['components/CharacterNameCard',/category: 'Skill'/],['pages/SpiralAbyssPage',/category: 'MonsterIcon'/],
    ['pages/HardChallengePage',/name: challenge\.monster\.icon/],['pages/WikiAvatarPage',/category: skill\.icon/],

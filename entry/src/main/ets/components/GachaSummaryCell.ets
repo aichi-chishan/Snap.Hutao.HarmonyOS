@@ -82,7 +82,7 @@ export struct GachaSummaryCell {
     Stack() {
       Column().width(40).height(40).backgroundColor(this.tone()).opacity(0.18)
       if (this.item.iconName.length > 0) {
-        InlineMetaIcon({ frames: this.frames, source: this.source, size: 40 })
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: 40, passive: true })
       } else {
         Text(this.item.name.slice(0, 1) || '★').fontSize(15).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary')).width(40).height(40).textAlign(TextAlign.Center)

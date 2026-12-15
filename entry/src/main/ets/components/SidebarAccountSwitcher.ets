@@ -230,7 +230,7 @@ export struct SidebarAccountSwitcher {
         Column().width(3).height(22).borderRadius(2)
           .backgroundColor(role.isDefault ? $r('app.color.app_primary') : Color.Transparent)
         if (role.avatarIcon.length > 0) {
-          MetaIcon({ category: 'AvatarIconCircle', name: role.avatarIcon, iconSize: 36, circular: true })
+          MetaIcon({ category: 'AvatarIconCircle', name: role.avatarIcon, iconSize: 36, circular: true, passive: true })
         } else {
           Image($r('app.media.nav_WikiAvatar')).width(36).height(36).objectFit(ImageFit.Contain)
         }
