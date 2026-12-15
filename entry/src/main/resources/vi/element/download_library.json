@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "Đã bỏ qua %d tệp bị thiếu hoặc thay đổi. Hãy làm mới thư mục rồi thử lại."
+    },
+    {
+      "name": "library_remove",
+      "value": "Xóa ảnh gốc ngoại tuyến"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Xóa tối đa %d ảnh gốc đã xác minh (%s)? Bộ nhớ đệm và tệp xuất vẫn được giữ lại. Bạn có thể tải lại ảnh sau."
     }
   ]
 }

@@ -453,6 +453,83 @@ test('opt-out blocks implicit fetch and late publication, allows local reads and
   assert.equal(h.state.opens+h.state.files.size,0);
 });
 
+test('offline removal is scoped to the confirmed group and keeps the cache, exports and unrelated files',async t=>{
+  const h=await harness(t,3);addArt(h);await h.image();
+  await h.library.manage(h.Action.DOWNLOAD);
+  const doc=await h.JsonDocument.prepare('{"list":[]}',512);
+  await h.Library.exportFile('UIAF',doc,()=>true);
+  const exports=await fsp.readdir(path.join(h.base,h.Area.EXPORT));
+  const userFile=path.join(path.dirname(h.file(0,h.Area.DATA)),'my-picture.png');
+  await fsp.writeFile(userFile,png);
+  const Model=h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel;
+  const view=new Model();view.attach(false);assert.equal(await view.selectPack(h.Pack.ICONS),true);
+  const count=h.state.urls.length;
+  const review=async ok=>view.removeOffline(()=>true,async(total,size)=>{
+    assert.deepEqual([total,size],[3,3*png.length]);
+    assert.deepEqual(await fsp.readFile(h.file(1,h.Area.DATA)),png,'review never deletes');
+    return ok;
+  });
+  assert.equal(await view.manage(h.Action.REMOVE_OFFLINE,view.status.revision),false);
+  await h.library.manage(h.Action.REMOVE_OFFLINE);
+  assert.equal(await review(false),true);
+  assert.equal(view.status.savedCount,5);
+  assert.equal(await review(true),true);
+  assert.deepEqual([view.status.phase,view.status.processed,view.status.failed],['done',3,0]);
+  assert.equal(view.status.icons.savedCount,0);assert.equal(view.status.art.savedCount,2);
+  assert.equal(view.status.networkBytes,2*png.length);
+  assert.equal(view.status.cacheCount,1);
+  assert.equal(fs.existsSync(h.file(1,h.Area.DATA)),false);
+  assert.deepEqual(await fsp.readFile(h.file()),png);
+  assert.deepEqual(await fsp.readFile(userFile),png);
+  assert.deepEqual(await fsp.readdir(path.join(h.base,h.Area.EXPORT)),exports);
+  assert.equal(h.state.urls.length,count);
+  assert.equal(await view.manage(h.Action.DOWNLOAD,view.status.revision),true);
+  assert.equal(h.state.urls.length,count+2);assert.equal(view.status.savedCount,5);
+  assert.equal(h.state.opens+h.state.files.size,0);view.detach();
+});
+
+test('a stale offline review cannot act across refresh, range switch, detach or background cancellation',async t=>{
+  for(const change of ['refresh','scope','detach','hidden','busy']){
+    const h=await harness(t,2);addArt(h);await h.library.manage(h.Action.DOWNLOAD);
+    const Model=h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel;
+    const page=new Model();page.attach(false);let visible=true;
+    const reviewed=await page.removeOffline(()=>visible,async count=>{
+      assert.equal(count,4);
+      if(change==='refresh')await h.library.start(true);
+      else if(change==='scope')await page.selectPack(h.Pack.ART);
+      else if(change==='detach'){page.detach();page.attach(false);}
+      else if(change==='hidden')visible=false;
+      else await h.library.manage(h.Action.VERIFY);
+      return true;
+    });
+    assert.equal(reviewed,false,change);assert.equal(page.status.savedCount,4);
+    assert.deepEqual(await fsp.readFile(h.file(0,h.Area.DATA)),png);
+    assert.equal(h.state.files.size,0);page.detach();
+  }
+});
+
+test('offline cleanup leaves a link, corrupt image and same-content replacement untouched',async t=>{
+  const h=await harness(t,5);await h.library.manage(h.Action.DOWNLOAD);
+  const get=n=>h.file(n,h.Area.DATA);
+  const own=path.join(path.dirname(get(0)),'private.png');await fsp.writeFile(own,png);
+  await fsp.unlink(get(0));await fsp.symlink(own,get(0));
+  await fsp.writeFile(get(1),Buffer.alloc(png.length));
+  await fsp.writeFile(get(2),'short');
+  let status;h.library.subscribe(value=>status=value);
+  const accepted=await h.library.removeOffline(status.revision,()=>true,async(count,bytes)=>{
+    assert.equal(count,3);assert.equal(bytes,3*png.length);
+    await fsp.rename(get(3),get(3)+'.old');await fsp.writeFile(get(3),png);
+    return true;
+  });
+  assert.equal(accepted,true);
+  assert.equal(status.phase,'partial');assert.equal(status.failed,4);
+  assert.equal((await fsp.lstat(get(0))).isSymbolicLink(),true);
+  assert.deepEqual(await fsp.readFile(get(1)),Buffer.alloc(png.length));
+  assert.equal(await fsp.readFile(get(2),'utf8'),'short');
+  assert.deepEqual(await fsp.readFile(get(3)),png);assert.deepEqual(await fsp.readFile(own),png);
+  assert.equal(fs.existsSync(get(4)),false);assert.equal(h.state.opens+h.state.files.size,0);
+});
+
 test('exchange opt-in is device local and never redirects a full backup', async t => {
   const h=await harness(t);
   const dest=h.ExchangeDestination,doc=await h.JsonDocument.prepare('{"list":[]}',512);

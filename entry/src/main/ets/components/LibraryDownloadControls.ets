@@ -10,12 +10,13 @@ export struct LibraryDownloadControls {
   @StorageProp('materialMode') private mode: number = 0;
   @StorageProp('materialLevel') private level: number = -1;
   @State private reviewing: boolean = false;
+  @State private inspecting: boolean = false;
   private epoch: number = 0;
   private mounted: boolean = false;
 
   aboutToAppear(): void { this.mounted = true; }
   aboutToDisappear(): void { this.mounted = false; this.invalidate(); }
-  private invalidate(): void { this.epoch++; this.reviewing = false; }
+  private invalidate(): void { this.epoch++; this.reviewing = false; this.inspecting = false; }
 
   private packLabel(pack: LibraryPack): Resource {
     if (pack === LibraryPack.ICONS) { return $r('app.string.library_icons'); }
@@ -42,6 +43,39 @@ export struct LibraryDownloadControls {
     const token: number = ++this.epoch;
     const saved: boolean = typeof value === 'boolean' ? await this.vm.selectOnDemand(value) : await this.vm.selectPack(value);
     if (!saved && this.active && this.mounted && token === this.epoch) { this.toast($r('app.string.ui_save_failed')); }
+  }
+
+  private async removeOffline(): Promise<void> {
+    if (!this.active || !this.mounted || !this.allowClear || this.reviewing || this.vm.status.locked()) { return; }
+    const token: number = ++this.epoch;
+    const active = (): boolean => this.active && this.mounted && this.allowClear && token === this.epoch;
+    this.reviewing = true;
+    this.inspecting = true;
+    try {
+      const reviewed: boolean = await this.vm.removeOffline(active, async (count: number, bytes: number): Promise<boolean> => {
+        if (!active()) { return false; }
+        this.inspecting = false;
+        const resources = this.getUIContext().getHostContext()?.resourceManager;
+        if (!resources) { return false; }
+        const scope: string = resources.getStringSync(this.packLabel(this.vm.status.pack).id);
+        const location: string = this.vm.status.shared ? this.vm.status.path + ' / 数据' :
+          resources.getStringSync($r('app.string.library_private').id);
+        const message: string = resources.getStringSync($r('app.string.library_remove_hint').id,
+          scope, count, this.vm.size(bytes));
+        const response = await this.getUIContext().getPromptAction().showDialog({
+          title: $r('app.string.library_remove'), message: location + '\n' + message,
+          systemMaterial: UiSurface.dialogMaterial(this.mode, this.level),
+          buttons: [
+            { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+            { text: $r('app.string.library_remove'), color: $r('app.color.danger_text') }
+          ]
+        });
+        return active() && response.index === 1;
+      });
+      if (!reviewed && active()) { this.toast($r('app.string.storage_busy')); }
+    } catch (_) {
+      if (active()) { this.toast($r('app.string.storage_busy')); }
+    } finally { if (token === this.epoch) { this.inspecting = false; this.reviewing = false; } }
   }
 
   private async run(action: LibraryAction): Promise<void> {
@@ -122,6 +156,12 @@ export struct LibraryDownloadControls {
           .margin({ right: 8, bottom: 4 })
           .onClick((): void => { this.run(LibraryAction.VERIFY); })
       }
+      if (this.allowClear && this.vm.selected().savedCount > 0) {
+        Button($r('app.string.library_remove'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
+          .fontColor($r('app.color.danger_text')).margin({ right: 8, bottom: 4 })
+          .onClick((): void => { this.removeOffline(); })
+      }
       if (this.allowClear) {
         Button($r('app.string.ui_action_clear_cache'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
@@ -154,7 +194,16 @@ export struct LibraryDownloadControls {
         Text($r('app.string.library_estimate', this.vm.selected().savedCount, this.vm.selected().total,
           this.vm.size(this.vm.selected().networkBytes))).fontSize(13)
           .fontColor($r('app.color.text_primary')).width('100%')
-        if (this.vm.status.busy && this.vm.status.planned > 0) {
+        if (this.inspecting) {
+          Row({ space: 10 }) {
+            LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
+            Text($r('app.string.ui_settings_processing')).fontSize(13)
+              .fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
+              .onClick((): void => { this.invalidate(); })
+          }.width('100%')
+        } else if (this.vm.status.busy && this.vm.status.planned > 0) {
           this.progressRow()
         } else {
           this.actions()

@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "已略過 %d 個遺失或內容有變的檔案，請重新整理目錄後再試。"
+    },
+    {
+      "name": "library_remove",
+      "value": "移除離線原圖"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · 最多移除 %d 張原圖（%s）。僅移除驗證通過的檔案。保留快取和匯出，以後可重新下載。"
     }
   ]
 }

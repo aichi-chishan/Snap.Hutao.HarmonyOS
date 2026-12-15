@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "Eksik veya değişmiş %d dosya atlandı. Klasörü yenileyip tekrar deneyin."
+    },
+    {
+      "name": "library_remove",
+      "value": "Çevrimdışı orijinalleri kaldır"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · En fazla %d doğrulanmış orijinal kaldırılsın mı (%s)? Önbellek ve dışa aktarılan dosyalar korunur. Görselleri yeniden indirebilirsiniz."
     }
   ]
 }

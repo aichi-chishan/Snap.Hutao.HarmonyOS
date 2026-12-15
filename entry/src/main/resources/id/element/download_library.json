@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "%d berkas yang hilang atau berubah dilewati. Segarkan folder lalu coba lagi."
+    },
+    {
+      "name": "library_remove",
+      "value": "Hapus gambar luring"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Hapus hingga %d gambar asli terverifikasi (%s)? Cache dan ekspor tetap ada. Gambar bisa diunduh lagi."
     }
   ]
 }

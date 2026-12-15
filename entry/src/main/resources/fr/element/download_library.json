@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "%d fichiers manquants ou modifiés ignorés. Actualisez le dossier et réessayez."
+    },
+    {
+      "name": "library_remove",
+      "value": "Retirer les originaux hors ligne"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Retirer jusqu’à %d originaux vérifiés (%s) ? Le cache et les exports sont conservés. Vous pourrez télécharger les images à nouveau."
     }
   ]
 }

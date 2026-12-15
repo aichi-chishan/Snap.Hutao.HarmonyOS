@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "%d fehlende oder geänderte Dateien übersprungen. Ordner aktualisieren und erneut versuchen."
+    },
+    {
+      "name": "library_remove",
+      "value": "Offline-Originale entfernen"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Bis zu %d geprüfte Originale entfernen (%s)? Cache und Exporte bleiben erhalten. Die Bilder können erneut geladen werden."
     }
   ]
 }

@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "Ignorati %d file mancanti o modificati. Aggiorna la cartella e riprova."
+    },
+    {
+      "name": "library_remove",
+      "value": "Rimuovi originali offline"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Rimuovere fino a %d originali verificati (%s)? Cache ed esportazioni resteranno intatte. Puoi riscaricare le immagini."
     }
   ]
 }

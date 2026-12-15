@@ -1,5 +1,5 @@
 export enum LibraryPack { ALL, ICONS, ART }
-export enum LibraryAction { DOWNLOAD, VERIFY, CLEAR_CACHE }
+export enum LibraryAction { DOWNLOAD, VERIFY, CLEAR_CACHE, REMOVE_OFFLINE }
 
 /** Read-only distribution index generated in CI. Never accept paths or hashes from public storage. */
 export class LibraryImage {

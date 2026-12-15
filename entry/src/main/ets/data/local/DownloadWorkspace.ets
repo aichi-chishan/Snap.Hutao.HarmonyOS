@@ -101,18 +101,40 @@ export class DownloadDirectory {
     } finally { await fileIo.close(file); }
   }
 
-  /** Delete only a known cache entry after checking its content, size and identity across async work. */
+  private static identity(info: fileIo.Stat, size: number): string {
+    if (info.isSymbolicLink() || !info.isFile() || info.size !== size) { return ''; }
+    return `${info.ino}:${info.size}:${info.mtimeNs ?? info.mtime}:${info.ctimeNs ?? info.ctime}`;
+  }
+
+  /** Record the exact offline files present before presenting the native confirmation. */
+  async originalIdentity(category: string, name: string, size: number): Promise<string> {
+    if (!name.endsWith('.png')) { return ''; }
+    const path: string = await this.filePath(DownloadArea.DATA, category, name);
+    return DownloadDirectory.identity(await fileIo.lstat(path), size);
+  }
+
   async removeCache(category: string, name: string, size: number,
     matches: (bytes: Uint8Array) => Promise<boolean>, current: () => boolean): Promise<boolean> {
-    if (!current() || !name.endsWith('.png')) { return false; }
-    const path: string = await this.filePath(DownloadArea.CACHE, category, name);
-    const before: fileIo.Stat = await fileIo.lstat(path);
-    if (!await matches(await this.read(DownloadArea.CACHE, category, name, size))) { return false; }
-    await this.folder(DownloadArea.CACHE, category, false);
-    const after: fileIo.Stat = await fileIo.lstat(path);
-    if (!current() || !after.isFile() || after.isSymbolicLink() || before.ino !== after.ino || before.size !== after.size ||
-      (before.mtimeNs ?? before.mtime) !== (after.mtimeNs ?? after.mtime) ||
-      (before.ctimeNs ?? before.ctime) !== (after.ctimeNs ?? after.ctime)) { return false; }
+    return this.removeImage(DownloadArea.CACHE, category, name, size, '', matches, current);
+  }
+
+  async removeOriginal(category: string, name: string, size: number, reviewed: string,
+    matches: (bytes: Uint8Array) => Promise<boolean>, current: () => boolean): Promise<boolean> {
+    if (!reviewed) { return false; }
+    return this.removeImage(DownloadArea.DATA, category, name, size, reviewed, matches, current);
+  }
+
+  /** Never traverse an export folder, link or unlisted path. Recheck identity after asynchronous hashing. */
+  private async removeImage(area: DownloadArea, category: string, name: string, size: number, reviewed: string,
+    matches: (bytes: Uint8Array) => Promise<boolean>, current: () => boolean): Promise<boolean> {
+    if (!current() || !name.endsWith('.png') || (area !== DownloadArea.CACHE && area !== DownloadArea.DATA)) { return false; }
+    const path: string = await this.filePath(area, category, name);
+    const before: string = DownloadDirectory.identity(await fileIo.lstat(path), size);
+    if (!before || (area === DownloadArea.DATA && reviewed !== before) || !current()) { return false; }
+    if (!await matches(await this.read(area, category, name, size))) { return false; }
+    await this.folder(area, category, false);
+    const after: string = DownloadDirectory.identity(await fileIo.lstat(path), size);
+    if (!current() || after !== before) { return false; }
     await fileIo.unlink(path);
     return true;
   }

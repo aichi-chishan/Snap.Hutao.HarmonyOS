@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "%d arquivos ausentes ou alterados foram ignorados. Atualize a pasta e tente novamente."
+    },
+    {
+      "name": "library_remove",
+      "value": "Remover originais offline"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Remover até %d originais verificados (%s)? O cache e as exportações serão mantidos. As imagens podem ser baixadas novamente."
     }
   ]
 }

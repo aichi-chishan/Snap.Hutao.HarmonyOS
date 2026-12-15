@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "Skipped %d missing or changed files. Refresh the folder and try again."
+    },
+    {
+      "name": "library_remove",
+      "value": "Remove offline originals"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · Remove up to %d verified originals (%s)? Cache and exports stay intact. You can download the images again."
     }
   ]
 }

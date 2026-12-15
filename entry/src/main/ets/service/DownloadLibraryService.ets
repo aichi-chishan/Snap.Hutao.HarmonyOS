@@ -308,6 +308,38 @@ export class DownloadLibraryService {
   }
 
   async manage(action: LibraryAction, expectedRevision?: number): Promise<void> {
+    // Offline originals require a separate, one-shot review bound to an attached screen.
+    if (action === LibraryAction.REMOVE_OFFLINE) { return; }
+    await this.runBatch(action, expectedRevision);
+  }
+
+  async removeOffline(revision: number, active: () => boolean,
+    confirm: (count: number, bytes: number) => Promise<boolean>): Promise<boolean> {
+    const directory: DownloadDirectory | undefined = this.directory;
+    const catalog: LibraryManifest | undefined = this.catalog;
+    const status: LibraryStatus = this.state;
+    const reviewing = (): boolean => active() && this.state === status && !status.locked() &&
+      status.revision === revision && this.directory === directory && this.catalog === catalog;
+    if (!directory || !catalog || !reviewing()) { return false; }
+    const identities: Map<string, string> = new Map<string, string>();
+    let bytes: number = 0;
+    for (const image of catalog.images.values()) {
+      if (!this.saved.has(image.path) || (status.pack !== LibraryPack.ALL && status.pack !== image.pack())) { continue; }
+      if (!reviewing()) { return false; }
+      try {
+        const id: string = await directory.originalIdentity(image.category, image.fileName(), image.size);
+        if (id) { identities.set(image.path, id); bytes += image.size; }
+      } catch (_) { /* A missing folder or changed entry is never eligible. */ }
+    }
+    if (!reviewing() || identities.size === 0) { return false; }
+    if (!await confirm(identities.size, bytes)) { return true; }
+    if (!reviewing()) { return false; }
+    await this.runBatch(LibraryAction.REMOVE_OFFLINE, revision, identities, active);
+    return true;
+  }
+
+  private async runBatch(action: LibraryAction, expectedRevision?: number, identities?: Map<string, string>,
+    active?: () => boolean): Promise<void> {
     if (this.init === undefined) { await this.start(); }
     const catalog: LibraryManifest | undefined = this.catalog;
     const directory: DownloadDirectory | undefined = this.directory;
@@ -315,25 +347,28 @@ export class DownloadLibraryService {
       (expectedRevision !== undefined && expectedRevision !== this.state.revision)) { return; }
     const clear: boolean = action === LibraryAction.CLEAR_CACHE;
     const verify: boolean = action === LibraryAction.VERIFY;
-    if (!clear && !verify && action !== LibraryAction.DOWNLOAD) { return; }
+    const remove: boolean = action === LibraryAction.REMOVE_OFFLINE;
+    if (remove && (!identities || !active || !active())) { return; }
+    if (!clear && !verify && !remove && action !== LibraryAction.DOWNLOAD) { return; }
     const pack: LibraryPack = this.state.pack;
     const items: LibraryImage[] = [];
     for (const image of catalog.images.values()) {
       if (clear) {
         if (this.cached.has(image.path)) { items.push(image); }
-      } else if ((pack === LibraryPack.ALL || pack === image.pack()) && (!verify || this.saved.has(image.path))) {
+      } else if ((pack === LibraryPack.ALL || pack === image.pack()) &&
+        ((!verify && !remove) || this.saved.has(image.path))) {
         items.push(image);
       }
     }
     if (!items.length) { return; }
-    if (clear) {
+    if (clear || remove) {
       this.generation++;
       this.pending.clear();
     }
     this.recentlyFailed.clear();
     this.state.revision++;
     this.state.action = action;
-    this.state.phase = clear ? 'clearing' : verify ? 'verifying' : 'downloading';
+    this.state.phase = clear || remove ? 'clearing' : verify ? 'verifying' : 'downloading';
     this.state.busy = true;
     this.state.stopped = false;
     this.state.failed = 0;
@@ -341,17 +376,23 @@ export class DownloadLibraryService {
     this.state.planned = items.length;
     this.publish();
     let consecutiveFailures: number = 0;
-    const current = (): boolean => !this.state.stopped && (clear || verify || consecutiveFailures < 8);
+    const current = (): boolean => !this.state.stopped && (!remove || active?.() === true) &&
+      (action !== LibraryAction.DOWNLOAD || consecutiveFailures < 8);
     let cursor: number = 0;
     const worker = async (): Promise<void> => {
       while (cursor < items.length && current()) {
         const image: LibraryImage = items[cursor++];
         let ok: boolean = false;
         try {
-          if (clear) {
-            ok = await directory.removeCache(image.category, image.fileName(), image.size,
-              async (bytes: Uint8Array): Promise<boolean> => await LibraryImageSource.hash(bytes) === image.sha256, current);
-            if (ok) { this.mark(image, DownloadArea.CACHE, false); }
+          if (clear || remove) {
+            const matches = async (bytes: Uint8Array): Promise<boolean> => await LibraryImageSource.hash(bytes) === image.sha256;
+            if (remove) {
+              const reviewed: string = identities?.get(image.path) ?? '';
+              ok = await directory.removeOriginal(image.category, image.fileName(), image.size, reviewed, matches, current);
+            } else {
+              ok = await directory.removeCache(image.category, image.fileName(), image.size, matches, current);
+            }
+            if (ok) { this.mark(image, remove ? DownloadArea.DATA : DownloadArea.CACHE, false); }
           } else if (verify) {
             // An offline check reads only DATA. Do not repair, publish a cached copy or go online.
             await this.acquire();
@@ -374,6 +415,7 @@ export class DownloadLibraryService {
     };
     try {
       await Promise.all([worker(), worker(), worker()]);
+      if (remove && !current() && this.state.processed < items.length) { this.state.stopped = true; }
       this.state.phase = this.state.stopped ? 'stopped' : this.state.failed > 0 ? 'partial' : 'done';
     } finally {
       this.state.busy = false;

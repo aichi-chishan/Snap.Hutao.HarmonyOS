@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "Se omitieron %d archivos ausentes o modificados. Actualiza la carpeta e inténtalo de nuevo."
+    },
+    {
+      "name": "library_remove",
+      "value": "Eliminar originales sin conexión"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · ¿Eliminar hasta %d originales verificados (%s)? Se conservan la caché y las exportaciones. Puedes volver a descargar las imágenes."
     }
   ]
 }

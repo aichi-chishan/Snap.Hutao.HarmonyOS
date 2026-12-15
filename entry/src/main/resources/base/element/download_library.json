@@ -123,6 +123,14 @@
     {
       "name": "library_skipped",
       "value": "已跳过 %d 个缺失或内容有变的文件，请刷新目录后重试。"
+    },
+    {
+      "name": "library_remove",
+      "value": "移除离线原图"
+    },
+    {
+      "name": "library_remove_hint",
+      "value": "%s · 最多移除 %d 张原图（%s）。仅移除校验通过的文件。保留缓存和导出，以后可重新下载。"
     }
   ]
 }

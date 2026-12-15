@@ -45,12 +45,22 @@ export class DownloadLibraryViewModel {
   }
 
   async manage(action: LibraryAction, revision: number): Promise<boolean> {
-    if (!this.unsubscribe || this.status.locked() || this.status.revision !== revision || !this.status.total) { return false; }
+    if (action === LibraryAction.REMOVE_OFFLINE || !this.unsubscribe || this.status.locked() ||
+      this.status.revision !== revision || !this.status.total) { return false; }
     if (action === LibraryAction.CLEAR_CACHE ? this.status.cacheCount === 0 :
       action === LibraryAction.VERIFY ? this.selected().savedCount === 0 : this.selected().total === 0) { return false; }
     await this.library.manage(action, revision);
     if (this.usage !== undefined) { this.measure(); }
     return true;
+  }
+
+  async removeOffline(active: () => boolean, confirm: (count: number, bytes: number) => Promise<boolean>): Promise<boolean> {
+    const owner: (() => void) | undefined = this.unsubscribe;
+    if (!owner || !active() || this.status.locked() || !this.selected().savedCount) { return false; }
+    const current = (): boolean => this.unsubscribe === owner && active();
+    const reviewed: boolean = await this.library.removeOffline(this.status.revision, current, confirm);
+    if (current() && this.usage !== undefined) { this.measure(); }
+    return reviewed;
   }
 
   chooseExport(enable: boolean): boolean {
