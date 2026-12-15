@@ -2,17 +2,17 @@
  * ResinStatisticsService.ets
  * 树脂换算统计（对齐 Windows Snap.Hutao Remastered 养成页统计区）。
  *
- * 换算规则与 Windows 同源同值，来源（Snap.Hutao.Remastered 源码）：
+ * 期望掉落和换算参数取自 Windows，天赋本和武器本按各自的材料系列计算次数。
  * - 世界等级期望掉落表：Model/Metadata/Item/MaterialDropDistribution.cs:10-33
  *   （MoraPerResin=50；BlossomOfWealth 期望 = 裸期望 + 20树脂×50，构造器 :21）
  * - 分类聚合规则：Service/Cultivation/CultivationResinStatisticsService.cs:18-123
  *   按材料 Rank 分桶：Rank 10=摩拉→藏金之花；100=经验书→启示之花（仅紫色书未毕业才计入，
  *   绿1000/蓝5000/紫20000 经验/本）；11101=Boss掉落（紫4星→世界BOSS、橙5星→周常BOSS）；
  *   其余 (Rank/1000)%10==3→天赋本、==5→武器突破本，四阶按 AlchemyCrafting.UnWeighted
- *   （Service/Cultivation/AlchemyCrafting.cs:10-13，橙×27+紫×9+蓝×3+绿，线性可全局聚合）
+ *   （Service/Cultivation/AlchemyCrafting.cs:10-13，橙×27+紫×9+蓝×3+绿）
  *   折算为绿色品质等效数量。
  * - 指标公式：ViewModel/Cultivation/ResinStatisticsItem.cs:47-111
- *   次数 RawTimes=ceil(需求/期望)；总树脂=次数×单次树脂(花/本20、世界BOSS40、周常60)；
+ *   每组次数 = ceil(需求/期望)，分类总树脂 = 各组次数之和×单次树脂(花/本20、世界BOSS40、周常60)；
  *   脆弱树脂=ceil(总树脂/60)；自然恢复天数=ceil(总树脂/(1440/8))（1树脂/8分钟=180/天）；
  *   各分类附带产出摩拉 = 次数×期望摩拉 + 总树脂×50，从藏金之花摩拉需求中扣减
  *   （ViewModel/Cultivation/ResinStatistics.cs:96-104）。
@@ -252,13 +252,16 @@ export class ResinStatisticsService {
         + expPurple * ResinStatisticsService.EXP_PURPLE)
       : 0;
 
-    let talentRaw: number = 0;
-    let weaponRaw: number = 0;
+    // 同系列各阶可合成并共用一场掉落。即使开放日相同，不同系列也要分别挑战。
+    const talentDemands: number[] = [];
+    const weaponDemands: number[] = [];
     for (const series of ROTATIONAL_SERIES) {
       const demand: number = ResinStatisticsService.weightedDemand(series, aggs, remaining);
-      if (series.isTalent()) { talentRaw += demand; }
-      else { weaponRaw += demand; }
+      if (demand <= 0) { continue; }
+      if (series.isTalent()) { talentDemands.push(demand); }
+      else { weaponDemands.push(demand); }
     }
+    // 图鉴仅列出首领可能掉落的材料，无法据此区分同场掉落。两类首领各自沿用原汇总。
     let normalBossCount: number = 0;
     let weeklyBossCount: number = 0;
 
@@ -277,20 +280,15 @@ export class ResinStatisticsService {
     result.worldLevel = dist.worldLevel;
 
     const revelationRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.REVELATION, '启示之花', 20, expRaw,
-      dist.blossomOfRevelation, ResinStatisticsService.formatNumber(expRaw));
+      ResinStatisticsService.buildRow(ResinCategoryKind.REVELATION, '启示之花', 20, [expRaw], dist.blossomOfRevelation);
     const talentRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.TALENT, '角色天赋素材', 20, talentRaw,
-      dist.talentBooks, `${ResinStatisticsService.formatNumber(talentRaw)} 本（绿书等效）`);
+      ResinStatisticsService.buildRow(ResinCategoryKind.TALENT, '角色天赋素材', 20, talentDemands, dist.talentBooks);
     const weaponRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.WEAPON, '武器突破素材', 20, weaponRaw,
-      dist.weaponAscension, `${ResinStatisticsService.formatNumber(weaponRaw)} 个（绿材等效）`);
+      ResinStatisticsService.buildRow(ResinCategoryKind.WEAPON, '武器突破素材', 20, weaponDemands, dist.weaponAscension);
     const normalRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.NORMAL_BOSS, '世界 BOSS', 40, normalBossCount,
-      dist.normalBoss, `× ${ResinStatisticsService.formatNumber(normalBossCount)}`);
+      ResinStatisticsService.buildRow(ResinCategoryKind.NORMAL_BOSS, '世界 BOSS', 40, [normalBossCount], dist.normalBoss);
     const weeklyRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.WEEKLY_BOSS, '周常 BOSS', 60, weeklyBossCount,
-      dist.weeklyBoss, `× ${ResinStatisticsService.formatNumber(weeklyBossCount)}`);
+      ResinStatisticsService.buildRow(ResinCategoryKind.WEEKLY_BOSS, '周常 BOSS', 60, [weeklyBossCount], dist.weeklyBoss);
 
     // 其他分类的附产摩拉从藏金之花需求中扣减（ResinStatistics.RefreshBlossomOfWealth）
     const miscMora: number = ResinStatisticsService.moraOf(revelationRow, 0)
@@ -300,8 +298,7 @@ export class ResinStatisticsService {
       + ResinStatisticsService.moraOf(weeklyRow, dist.weeklyBossMora);
     const wealthDemand: number = Math.max(0, rawWealth - miscMora);
     const wealthRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.WEALTH, '藏金之花', 20, wealthDemand,
-      dist.blossomOfWealth, ResinStatisticsService.formatNumber(wealthDemand));
+      ResinStatisticsService.buildRow(ResinCategoryKind.WEALTH, '藏金之花', 20, [wealthDemand], dist.blossomOfWealth);
 
     const ordered: (ResinCategoryRow | null)[] =
       [wealthRow, revelationRow, talentRow, weaponRow, normalRow, weeklyRow];
@@ -316,21 +313,30 @@ export class ResinStatisticsService {
     return result;
   }
 
-  /** 单行构建（需求 <=0 返回 null，对齐 Windows HasData 过滤） */
-  private static buildRow(kind: number, title: string, resinPerBlossom: number, demand: number,
-    expectation: number, demandText: string): ResinCategoryRow | null {
-    if (demand <= 0 || expectation <= 0) {
-      return null;
-    }
+  /** 每组单独取整，各组在同一分类行展示总需求和总次数。 */
+  private static buildRow(kind: number, title: string, resinPerBlossom: number, demands: number[],
+    expectation: number): ResinCategoryRow | null {
+    if (expectation <= 0) { return null; }
     const row: ResinCategoryRow = new ResinCategoryRow();
+    let totalDemand: number = 0;
+    for (const demand of demands) {
+      if (demand <= 0) { continue; }
+      totalDemand += demand;
+      row.runs += Math.ceil(demand / expectation);
+    }
+    if (row.runs === 0) { return null; }
     row.kind = kind;
     row.title = title;
     row.resinPerBlossom = resinPerBlossom;
-    row.runs = Math.ceil(demand / expectation);
     row.totalResin = row.runs * resinPerBlossom;
     row.fragileResin = Math.ceil(row.totalResin / 60);
     row.days = Math.ceil(row.totalResin / ResinStatisticsService.RESIN_PER_DAY);
-    row.demandText = demandText;
+    const amount: string = ResinStatisticsService.formatNumber(totalDemand);
+    if (kind === ResinCategoryKind.TALENT) { row.demandText = `${amount} 本（绿书等效）`; }
+    else if (kind === ResinCategoryKind.WEAPON) { row.demandText = `${amount} 个（绿材等效）`; }
+    else if (kind === ResinCategoryKind.NORMAL_BOSS || kind === ResinCategoryKind.WEEKLY_BOSS) {
+      row.demandText = `× ${amount}`;
+    } else { row.demandText = amount; }
     return row;
   }
 

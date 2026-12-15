@@ -694,6 +694,66 @@ test('each rotating 7.2 series can synthesize every tier and only consumes surpl
   assert.equal(partial.rows.find(row => row.kind === kind.TALENT).runs, 1);
   h.close();
 });
+test('resin rounds each talent and weapon series separately, then deducts Mora from every run', async () => {
+  const h = harness();
+  const { ResinStatisticsService: resin, ResinCategoryKind: kind } = h.load('service/ResinStatisticsService');
+  const item = (itemId, count) => ({ itemId, count, finished: false });
+  // The first two families in each category share a weekday but have different rewards.
+  const entries = [
+    { items: [item(104301, 3), item(104310, 3), item(104304, 3)] },
+    { items: [item(114001, 5), item(114013, 5), item(114005, 5), item(202, 80000)] },
+  ];
+  const stats = await resin.compute(entries, resin.distributionOf(9));
+  // 80,000 - 3 * (2,375 + 1,000) - 3 * (2,200 + 1,000) = 60,275, one wealth blossom.
+  assert.deepEqual(Array.from(stats.rows, row => [row.kind, row.runs, row.totalResin, row.demandText]), [
+    [kind.WEALTH, 1, 20, '60,275'],
+    [kind.TALENT, 3, 60, '9 本（绿书等效）'],
+    [kind.WEAPON, 3, 60, '15 个（绿材等效）'],
+  ]);
+  assert.deepEqual([stats.totalResin, stats.totalFragile, stats.totalDays], [140, 3, 1]);
+  h.close();
+});
+
+test('resin combines tiers and plans within one reward series after inventory, synthesis and finished items', async () => {
+  const h = harness();
+  const { ResinStatisticsService: resin, ResinCategoryKind: kind } = h.load('service/ResinStatisticsService');
+  const item = (itemId, count, finished = false) => ({ itemId, count, finished });
+  const entries = [
+    { items: [item(104301, 1), item(114001, 2), item(104304, 3), item(114005, 3)] },
+    { items: [item(104303, 1), item(114002, 1), item(114003, 1), item(104305, 1), item(114006, 1)] },
+    { items: [item(104307, 1, true), item(114009, 1, true)] },
+  ];
+  const inventory = new Map([[104304, 6], [114005, 6]]);
+  const stats = await resin.compute(entries, resin.distributionOf(9), inventory);
+  for (const id of [104304, 104305, 114005, 114006]) { assert.equal(stats.materialShortfalls.get(id), 0); }
+  assert.deepEqual(Array.from(stats.rows, row => [row.kind, row.runs, row.demandText]), [
+    [kind.TALENT, 1, '10 本（绿书等效）'],
+    [kind.WEAPON, 1, '14 个（绿材等效）'],
+  ]);
+  assert.equal(stats.totalResin, 40);
+  const lower = await resin.compute(entries, resin.distributionOf(5), inventory);
+  assert.deepEqual(Array.from(lower.rows, row => row.runs), [2, 1]);
+  h.close();
+});
+
+test('boss and experience rows retain their category estimates alongside grouped domains', async () => {
+  const h = harness();
+  const { ResinStatisticsService: resin, ResinCategoryKind: kind } = h.load('service/ResinStatisticsService');
+  const catalog = JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/metadata/material_meta.json'), 'utf8'));
+  const bossIds = [113049, 113050, 113003, 113004];
+  h.wiki.getMaterials = async () => new Map(bossIds.map(id => [id, catalog[id]]));
+  const items = [104003, 104301, 104304, ...bossIds].map(itemId => ({ itemId, count: 1, finished: false }));
+  const stats = await resin.compute([{ items }], resin.distributionOf(9));
+  assert.deepEqual(Array.from(stats.rows, row => [row.kind, row.runs, row.totalResin, row.demandText]), [
+    [kind.REVELATION, 1, 20, '20,000'],
+    [kind.TALENT, 2, 40, '2 本（绿书等效）'],
+    [kind.NORMAL_BOSS, 1, 40, '× 2'],
+    [kind.WEEKLY_BOSS, 1, 60, '× 2'],
+  ]);
+  assert.equal(stats.totalResin, 160);
+  h.close();
+});
+
 test('resin uses surplus EXP books and signed same-family yields before rounding runs',async()=>{
   const h=harness();
   const {ResinStatisticsService,ResinCategoryKind}=h.load('service/ResinStatisticsService');
