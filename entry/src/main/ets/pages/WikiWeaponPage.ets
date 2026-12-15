@@ -20,6 +20,7 @@ import { PageToolbar } from '../components/PageToolbar';
 import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
+import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { StandardIconService } from '../data/remote/StandardIconService';
@@ -115,6 +116,11 @@ export struct WikiWeaponPage {
   private detailScroller: Scroller = new Scroller();
   /** 列表懒加载数据源 */
   private listSource: SimpleDataSource<WikiWeaponMeta> = new SimpleDataSource([]);
+  private readonly catalogPosition: WikiCatalogPosition = new WikiCatalogPosition((grid: boolean): number => {
+    const id: number = this.selectedId;
+    if (!this.active || this.loading || !id || grid !== this.gridMode || (!this.isWide && this.showDetail)) { return -1; }
+    return this.listSource.getItems().findIndex((item: WikiWeaponMeta): boolean => item.id === id);
+  });
   /** 基础数值滑条状态 */
   @State curLevel: number = 1;
   @State curPromoted: boolean = false;
@@ -137,6 +143,7 @@ export struct WikiWeaponPage {
     this.findFocus.cancel();
     this.composing = false;
     this.active = false;
+    this.catalogPosition.detach();
     this.loadSequence++;
     this.valueSequence++;
     this.draftVm.cancel();
@@ -229,7 +236,10 @@ export struct WikiWeaponPage {
       this.routeMessage = $r('app.string.wiki_data_error');
       this.listSource.notifyDataReload([]);
     } finally {
-      if (this.ownsLoad(sequence)) { this.loading = false; }
+      if (this.ownsLoad(sequence)) {
+        this.loading = false;
+        this.catalogPosition.reveal(this.getUIContext());
+      }
     }
   }
 
@@ -329,6 +339,12 @@ export struct WikiWeaponPage {
     if (!filtered.some((weapon: WikiWeaponMeta): boolean => weapon.id === this.selectedId)) {
       this.setCurrent(filtered[0]);
     }
+    this.catalogPosition.reveal(this.getUIContext());
+  }
+
+  private catalogVisible(grid: boolean, shown: boolean): void {
+    if (!this.active || (shown && grid !== this.gridMode)) { return; }
+    this.catalogPosition.visibility(grid ? this.catalogPosition.grid : this.catalogPosition.list, shown, this.getUIContext());
   }
 
   private updateWidth(width: number): void {
@@ -336,6 +352,7 @@ export struct WikiWeaponPage {
     const wide: boolean = width >= 840;
     if (wide === this.isWide) { return; }
     this.isWide = wide;
+    this.catalogPosition.reveal(this.getUIContext());
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
   }
 
@@ -637,7 +654,7 @@ export struct WikiWeaponPage {
       } else if (this.visibleCount === 0) {
         Text($r('app.string.wiki_no_weapon')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
-        Grid() {
+        Grid(this.catalogPosition.grid) {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             GridItem() {
               WikiCatalogTile({ label: w.name, category: 'EquipIcon',
@@ -648,8 +665,10 @@ export struct WikiWeaponPage {
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(4).rowsGap(4).cachedCount(4).width('100%').layoutWeight(1)
           .fadingEdge(true, UiSurface.scrollEdge())
+          .onVisibleAreaChange([0], (shown: boolean): void => { this.catalogVisible(true, shown); })
+          .onDisAppear((): void => { this.catalogVisible(true, false); })
       } else {
-        List({ space: 2 }) {
+        List({ space: 2, scroller: this.catalogPosition.list }) {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             ListItem() {
               WikiCatalogRow({ label: w.name, category: 'EquipIcon',
@@ -660,6 +679,8 @@ export struct WikiWeaponPage {
         }
         .cachedCount(5).width('100%').layoutWeight(1).scrollBar(BarState.Auto)
         .fadingEdge(true, UiSurface.scrollEdge())
+        .onVisibleAreaChange([0], (shown: boolean): void => { this.catalogVisible(false, shown); })
+        .onDisAppear((): void => { this.catalogVisible(false, false); })
       }
     }
     .width(this.isWide ? 216 : '100%').height('100%').padding(6)

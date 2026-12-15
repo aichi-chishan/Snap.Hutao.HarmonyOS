@@ -39,7 +39,18 @@ function harness(kind) {
   vm.runInNewContext(commands.outputText,{exports:navigation,KeyType:{Down:0},
     require:()=>({KeyCode:{KEYCODE_F:2022,KEYCODE_ESCAPE:2070}}),
     setTimeout:callback=>{timers.set(++serial,callback);return serial;},clearTimeout:id=>timers.delete(id)});
+  state.frames=[];state.centers=[];
+  class CatalogScroller {
+    scrollToIndex(index,smooth,alignment){state.centers.push([this,index,smooth,alignment]);}
+  }
+  const positionOutput=ts.transpileModule(fs.readFileSync('entry/src/main/ets/components/WikiCatalogPosition.ets','utf8'),{
+    reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.equal(positionOutput.diagnostics.length,0);
+  const position={};
+  vm.runInNewContext(positionOutput.outputText,{exports:position,Scroller:CatalogScroller,ScrollAlign:{CENTER:'center'},
+    require:name=>{assert.equal(name,'@kit.ArkUI');return {FrameCallback:class{}};}});
   const mocks={
+    '../components/WikiCatalogPosition':position,
     '../common/DesktopNavigation':navigation,
     '../data/local/BundledIconCache':{BundledIconCache:{resolve:async(category,icon,owner)=>{
       state.preloads.push({category,icon,owner});return '';
@@ -70,13 +81,52 @@ function harness(kind) {
   const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{$r:id=>id,State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
   const getRouter=()=>mocks['@kit.ArkUI'].router;
-  page.getUIContext=()=>({getRouter});
+  page.getUIContext=()=>({getRouter,postFrameCallback:frame=>state.frames.push(frame)});
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
   page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
   if(kind==='Avatar'){page.calcAvatarBase=()=>{};}
   return{page,state,ids,source,timers};
 }
 (async()=>{
+  for (const kind of ['Avatar','Weapon','Monster']) {
+    await test(kind+': visible list and grid restore the selected identity once after layout, never a stale index',async()=>{
+      const {page,state,source}=harness(kind);
+      state.params={};page.isWide=true;page.aboutToAppear();await flush();
+      const owner=page.catalogPosition;
+      const rows=page.listSource.getItems();
+      assert.equal(rows.length,2);
+      const [first,second]=rows;
+      const flushLayout=()=>{for(const frame of state.frames.splice(0))frame.onIdle(200);};
+      page.select(second);
+      page.catalogVisible(false,true);
+      page.catalogVisible(false,true);
+      assert.equal(state.frames.length,1,'coalesce duplicate visibility events');
+      flushLayout();assert.deepEqual(state.centers,[[owner.list,1,false,'center']]);
+      page.catalogVisible(false,true);flushLayout();
+      assert.equal(state.centers.length,1,'scrolling the mounted list does not reset it');
+      page.gridMode=true;page.catalogVisible(true,true);page.catalogVisible(false,false);
+      page.listSource.notifyDataReload([second,first]);
+      flushLayout();assert.deepEqual(state.centers.at(-1),[owner.grid,0,false,'center']);
+      page.gridMode=false;page.catalogVisible(false,true);
+      page.gridMode=true;page.catalogVisible(true,true);
+      page.catalogVisible(false,false);page.catalogVisible(false,true);
+      flushLayout();assert.equal(state.centers.length,3);
+      assert.deepEqual(state.centers.at(-1),[owner.grid,0,false,'center']);
+      page.listSource.notifyDataReload([first]);
+      owner.reveal(page.getUIContext());flushLayout();assert.equal(state.centers.length,3,'filtered selection is absent');
+      page.listSource.notifyDataReload([first,second]);
+      owner.reveal(page.getUIContext());page.isWide=false;page.showDetail=true;flushLayout();
+      assert.equal(state.centers.length,3,'detail covers the compact catalog');
+      page.catalogVisible(true,false);page.onBackPress();page.catalogVisible(true,true);flushLayout();
+      assert.deepEqual(state.centers.at(-1),[owner.grid,1,false,'center']);
+      assert.equal(state.centers.length,4);
+      owner.reveal(page.getUIContext());page.aboutToDisappear();flushLayout();
+      assert.equal(state.centers.length,4,'detached frame must not reposition a new page');
+      assert.match(source,/Grid\(this\.catalogPosition\.grid\)/);
+      assert.match(source,/List\(\{ space: \d+, scroller: this\.catalogPosition\.list \}\)/);
+      assert.equal((source.match(/this\.catalogVisible\((?:true|false), shown\)/g)||[]).length,2);
+    });
+  }
   await test('catalog labels localize without changing canonical filters or resistance order',()=>{
     const read=file=>fs.readFileSync('entry/src/main/ets/'+file+'.ets','utf8').replaceAll('\r\n','\n');
     const helper=read('components/WikiDisplay');

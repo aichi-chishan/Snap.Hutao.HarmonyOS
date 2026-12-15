@@ -42,15 +42,20 @@ const preparationUrl=await ets('model/UigfImportPreparation.ets',{'./Interchange
 const uigfBoundsUrl=await ets('model/UigfBounds.ets',{'./UigfError':uigfErrorUrl});
 const uigfCodecUrl=await ets('service/UigfCodec.ets',{'../model/InterchangeJson':interopUrl,'../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfImportPreparation':preparationUrl,'../model/UigfBounds':uigfBoundsUrl,'../model/UigfError':uigfErrorUrl});
 const uigfExportUrl=await ets('service/UigfExportCodec.ets',{'../model/InterchangeJson':interopUrl,'../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfBounds':uigfBoundsUrl,'./UigfCodec':uigfCodecUrl});
+const wishCatalogUrl=await ets('service/WishItemCatalog.ets',{
+  '../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfBounds':uigfBoundsUrl,
+  './GameDataService':url("export const GameDataService={getInstance:()=>({remoteVersion:()=>''}),readMetadataFile:async()=> '[]'};"),
+});
+const wishRanksUrl=await ets('service/WishRankService.ets',{
+  '../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'./WishItemCatalog':wishCatalogUrl,
+  './GameDataService':url("export const GameDataService={getInstance:()=>({remoteVersion:()=>''}),readBundledWishRanks:async()=>new Uint8Array()};"),
+});
 const gachaIdentityUrl=await ets('service/GachaItemIdentityService.ets',{
+  './WishRankService':wishRanksUrl,
   '../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/LocalePolicy':await ets('model/LocalePolicy.ets'),
   './GameDataService':url("export const GameDataService={getInstance:()=>({remoteVersion:()=>''})};"),
   './LocalizedGameDataService':url('export const LocalizedGameDataService={names:async()=>new Map()};'),
   './WikiMetaService':url('export const WikiMetaService={getAvatars:async()=>[],getWeapons:async()=>[]};'),
-});
-const wishCatalogUrl=await ets('service/WishItemCatalog.ets',{
-  '../model/GachaItem':gachaItemUrl,'../model/GachaType':gachaTypeUrl,'../model/UigfBounds':uigfBoundsUrl,
-  './GameDataService':url("export const GameDataService={getInstance:()=>({remoteVersion:()=>''}),readMetadataFile:async()=> '[]'};"),
 });
 const {UigfService}=await import(await ets('service/UigfService.ets',{
   './WishItemCatalog':wishCatalogUrl,

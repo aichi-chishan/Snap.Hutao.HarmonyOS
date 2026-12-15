@@ -27,6 +27,7 @@ import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSki
 import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
+import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarToken } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
@@ -233,6 +234,11 @@ export struct WikiAvatarPage {
   private skillSequence: number = 0;
   /** 角色列表懒加载数据源（140+ 项全量渲染开销大，LazyForEach 只画可视区） */
   private listSource: SimpleDataSource<WikiAvatarMeta> = new SimpleDataSource([]);
+  private readonly catalogPosition: WikiCatalogPosition = new WikiCatalogPosition((grid: boolean): number => {
+    const id: number = this.selectedId;
+    if (!this.active || this.loading || !id || grid !== this.gridMode || (!this.isWide && this.showDetail)) { return -1; }
+    return this.listSource.getItems().findIndex((item: WikiAvatarMeta): boolean => item.id === id);
+  });
   /** 立绘 Swiper 独立数据源（与列表同数据；LazyForEach+cachedCount(1) 按需创建立绘页，避免全量下载） */
   private splashSource: SimpleDataSource<WikiAvatarMeta> = new SimpleDataSource([]);
   /** 基础属性滑条状态（对齐 Windows BaseValueSlider） */
@@ -281,6 +287,7 @@ export struct WikiAvatarPage {
     this.findFocus.cancel();
     this.composing = false;
     this.active = false;
+    this.catalogPosition.detach();
     this.loadSequence++;
     this.calcSeq++;
     this.skillSequence++;
@@ -388,7 +395,10 @@ export struct WikiAvatarPage {
       this.listSource.notifyDataReload([]);
       this.setSplashItems([]);
     } finally {
-      if (this.ownsLoad(sequence)) { this.loading = false; }
+      if (this.ownsLoad(sequence)) {
+        this.loading = false;
+        this.catalogPosition.reveal(this.getUIContext());
+      }
     }
   }
 
@@ -444,6 +454,7 @@ export struct WikiAvatarPage {
     // A native swipe already knows the position. Keep its pager and cached neighbours mounted.
     this.curIdx = index;
     this.openDetail(target);
+    this.catalogPosition.reveal(this.getUIContext());
   }
 
   private chooseCostume(index: number, costumeId: number): void {
@@ -630,6 +641,12 @@ export struct WikiAvatarPage {
       this.setCurrent(filtered[0]);
     }
     this.setSplashItems(filtered);
+    this.catalogPosition.reveal(this.getUIContext());
+  }
+
+  private catalogVisible(grid: boolean, shown: boolean): void {
+    if (!this.active || (shown && grid !== this.gridMode)) { return; }
+    this.catalogPosition.visibility(grid ? this.catalogPosition.grid : this.catalogPosition.list, shown, this.getUIContext());
   }
 
   private updateWidth(width: number): void {
@@ -637,6 +654,7 @@ export struct WikiAvatarPage {
     const wide: boolean = width >= 840;
     if (wide === this.isWide) { return; }
     this.isWide = wide;
+    this.catalogPosition.reveal(this.getUIContext());
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
   }
 
@@ -968,6 +986,7 @@ export struct WikiAvatarPage {
         }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .width(40).height(40).padding(0).accessibilityText($r('app.string.ui_list_view'))
           .backgroundColor(!this.gridMode ? $r('app.color.app_primary_bg') : Color.Transparent)
+          .accessibilitySelected(!this.gridMode)
           .onClick(() => { this.gridMode = false; PreferencesStore.setBool('wiki.avatar.grid', false); })
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph($r('sys.symbol.grid')).fontSize(18)
@@ -975,6 +994,7 @@ export struct WikiAvatarPage {
         }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .width(40).height(40).padding(0).accessibilityText($r('app.string.ui_grid_view'))
           .backgroundColor(this.gridMode ? $r('app.color.app_primary_bg') : Color.Transparent)
+          .accessibilitySelected(this.gridMode)
           .onClick(() => { this.gridMode = true; PreferencesStore.setBool('wiki.avatar.grid', true); })
       }
       Row({ space: 2 }) {
@@ -1080,7 +1100,7 @@ export struct WikiAvatarPage {
       } else if (this.visibleCount === 0) {
         Text($r('app.string.wiki_no_avatar')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(12)
       } else if (this.gridMode) {
-        Grid() {
+        Grid(this.catalogPosition.grid) {
           LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
             GridItem() {
               WikiCatalogTile({ label: a.name, category: 'AvatarIcon',
@@ -1091,8 +1111,10 @@ export struct WikiAvatarPage {
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(8).rowsGap(8).cachedCount(4).width('100%').layoutWeight(1)
           .fadingEdge(true, UiSurface.scrollEdge())
+          .onVisibleAreaChange([0], (shown: boolean): void => { this.catalogVisible(true, shown); })
+          .onDisAppear((): void => { this.catalogVisible(true, false); })
       } else {
-      List({ space: 4 }) {
+      List({ space: 4, scroller: this.catalogPosition.list }) {
         LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
           ListItem() {
             WikiCatalogRow({ label: a.name, category: 'AvatarIcon',
@@ -1106,6 +1128,8 @@ export struct WikiAvatarPage {
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge())
+      .onVisibleAreaChange([0], (shown: boolean): void => { this.catalogVisible(false, shown); })
+      .onDisAppear((): void => { this.catalogVisible(false, false); })
       }
     }
     .width(this.isWide ? 216 : '100%')
