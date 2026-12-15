@@ -80,7 +80,8 @@ function setup() {
   Object.assign(page,{ownerId:1,currentUid:'100000001',isLoggedIn:true});
   const row=(id,data)=>{
     const note=DailyNote.fromJson(data);note.refreshTime=anchor;
-    return {userId:id,uid:page.currentUid,tracked:true,note,archonProgress:-1,archonTotal:0};
+    return {userId:id,uid:page.currentUid,tracked:true,note,notifyFlags:31,resinThreshold:120,homeCoinThreshold:1800,
+      archonProgress:-1,archonTotal:0};
   };
   function at(){
     assert.ok(timers.size<=1,'all card owners must share a single timer');

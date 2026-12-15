@@ -70,7 +70,7 @@ function fixture() {
   const clock = virtualClock();
   const state = {
     ready: true, enabled: true, intervalMinutes: 4, userId: 1, uid: CURRENT, revision: 0,
-    sessionPending: false, backupJournal: '',
+    sessionPending: false, backupJournal: '', notificationsEnabled: true,
   };
   const hooks = {};
   const calls = {
@@ -162,7 +162,7 @@ function fixture() {
       },
     } },
     'data/local/NotificationHelper': { NotificationHelper: {
-      isEnabled: () => true,
+      isEnabled: () => state.notificationsEnabled,
       publish: async (title, text, id) => { calls.notices.push({ title, text, id }); },
     } },
     'service/DailyNoteReminderService': { DailyNoteReminderService: {
@@ -282,7 +282,7 @@ function fixture() {
   }
 
   return {
-    clock, state, hooks, calls, service, account, seed, select, response, tracked, notes,
+    clock, state, hooks, calls, service, account, seed, select, response, tracked, notes, DailyNote,
     selectedUser: () => selectedUser,
     requestOwners: () => calls.requests.map(request => key(request.owner, request.uid)),
     version: () => storage.get(KEY_NOTE_VERSION) ?? 0,
@@ -301,6 +301,37 @@ function noPublishedRefresh(h) {
   assert.deepEqual(h.calls.reminders, []);
   assert.deepEqual(h.calls.webhooks, []);
 }
+
+test('commission notifications apply device permission and daily suppression after matching a role’s dot', async () => {
+  const { DailyNote, clock, state, service, calls } = fixture();
+  const item = (data, age = 0) => {
+    const note = DailyNote.fromJson(data);
+    note.refreshTime = clock.now() - age;
+    return note;
+  };
+  const notify = (note, previous, notifyFlags = 4) =>
+    service.evalAndNotify(1, CURRENT, note, { note: previous, notifyFlags, resinNotifyThreshold: 120, homeCoinNotifyThreshold: 1800 });
+  const missing = item({});
+  const pending = item({ finished_task_num: 1, total_task_num: 4, is_extra_task_reward_received: false });
+  const done = item({ finished_task_num: 4, total_task_num: 4, is_extra_task_reward_received: false });
+  const claimed = item({ finished_task_num: 4, total_task_num: 4, is_extra_task_reward_received: true });
+  await notify(missing, claimed);
+  await notify(pending, claimed, 0);
+  state.notificationsEnabled = false;
+  await notify(pending, claimed);
+  assert.equal(pending.matchesNotification(4, 4), true);
+  assert.equal(calls.notices.length, 0);
+  state.notificationsEnabled = true;
+  await notify(pending, missing);
+  await notify(done, pending);
+  await notify(claimed, done);
+  assert.equal(calls.notices.length, 1);
+  assert.match(calls.notices[0].title, /每日委托奖励未领取/);
+  await notify(pending, item({ finished_task_num: 4, total_task_num: 4 }, 86400000));
+  assert.equal(calls.notices.length, 2);
+  assert.equal(calls.notices[0].id, calls.notices[1].id);
+  assert.equal(calls.requests.length, 0);
+});
 
 test('automatic scheduling requires readiness, foreground and opt-in', async () => {
   const h = fixture();

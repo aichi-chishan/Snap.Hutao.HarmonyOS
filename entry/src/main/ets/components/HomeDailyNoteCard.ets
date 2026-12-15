@@ -1,4 +1,4 @@
-import { DailyNote, Expedition } from '../model/DailyNote';
+import { DailyNote, Expedition, NotifyFlags } from '../model/DailyNote';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { HomeNoteEntry } from '../viewmodel/HomeViewModel';
 import { CardSurfaceModifier } from '../common/UiSurface';
@@ -98,10 +98,10 @@ export struct HomeDailyNoteCard {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return false; }
     switch (slot) {
-      case 0: return note.resinReached(entry.resinThreshold);
-      case 1: return note.homeCoinReached(entry.homeCoinThreshold);
-      case 2: return note.dailyTask.isAllFinished();
-      case 4: return note.transformer.isReady();
+      case 0: return note.matchesNotification(NotifyFlags.RESIN, entry.notifyFlags, entry.resinThreshold);
+      case 1: return note.matchesNotification(NotifyFlags.HOME_COIN, entry.notifyFlags, entry.homeCoinThreshold);
+      case 2: return note.matchesNotification(NotifyFlags.DAILY_TASK, entry.notifyFlags);
+      case 4: return note.matchesNotification(NotifyFlags.TRANSFORMER, entry.notifyFlags);
       default: return false;
     }
   }

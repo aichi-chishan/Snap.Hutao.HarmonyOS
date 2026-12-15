@@ -888,10 +888,17 @@ export struct DailyNotePage {
       Row() {
         Text(resin ? $r('app.string.note_resin_threshold') : $r('app.string.note_coin_threshold'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1).margin({ right: 8 })
-        Text(`${this.thresholdValue(resin)} / ${this.thresholdMax(resin)}`).fontSize(13).fontColor($r('app.color.text_primary'))
+        if (this.thresholdMax(resin) > 0) {
+          Text(`${this.thresholdValue(resin)} / ${this.thresholdMax(resin)}`).fontSize(13)
+            .fontColor(this.thresholdValue(resin) > this.thresholdMax(resin) ?
+              $r('app.color.notice_text') : $r('app.color.text_primary'))
+        } else {
+          Text(resin ? '--' : $r('app.string.note_home_locked')).fontSize(13)
+            .fontColor($r('app.color.text_secondary')).maxLines(2).flexShrink(1)
+        }
       }.width('100%')
       if (this.thresholdMax(resin) > 0) {
-        Slider({ value: this.thresholdValue(resin), min: 0, max: this.thresholdMax(resin), step: 1 })
+        Slider({ value: this.vm.sliderThreshold(resin), min: 0, max: this.thresholdMax(resin), step: 1 })
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .width('100%').showTips(true)
           .accessibilityText(resin ? $r('app.string.note_resin_threshold') : $r('app.string.note_coin_threshold'))

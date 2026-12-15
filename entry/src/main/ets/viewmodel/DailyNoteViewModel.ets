@@ -152,6 +152,9 @@ export class DailyNoteViewModel {
     if (version !== this.trackedVersion || locale !== LocalizedGameDataService.current()) { return; }
     for (const entry of entries) {
       if (entry.record !== undefined) { this.attachArchonFromPrefs(entry.userId, entry.uid, entry.record.note); }
+      if (entry.userId === this.settingsUserId && entry.uid === this.settingsUid && entry.record !== undefined) {
+        this.updateSettingsCapacity(entry.record.note);
+      }
     }
     this.chapters = chapters;
     this.trackedEntries = entries;
@@ -319,6 +322,21 @@ export class DailyNoteViewModel {
     entry.archonChapterText = `${numberText} ${title}`.trim();
   }
 
+  private static nonnegativeSetting(amount: number): number {
+    return Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+  }
+
+  /** 刷新只改变滑条范围，保留已保存的阈值及编辑中的选择。 */
+  private updateSettingsCapacity(note: DailyNote): void {
+    this.settingsResinMax = DailyNoteViewModel.nonnegativeSetting(note.maxResin);
+    this.settingsHomeMax = DailyNoteViewModel.nonnegativeSetting(note.maxHomeCoin);
+  }
+
+  sliderThreshold(resin: boolean): number {
+    return resin ? Math.min(this.settingsResinThreshold, this.settingsResinMax) :
+      Math.min(this.settingsHomeThreshold, this.settingsHomeMax);
+  }
+
   /** 重开时先等已发出的写入完成，防止滑块读回旧阈值。 */
   async openUidSettings(userId: number, uid: string): Promise<boolean> {
     const version: number = ++this.settingsVersion;
@@ -332,10 +350,9 @@ export class DailyNoteViewModel {
     }
     this.settingsUserId = userId;
     this.settingsUid = uid;
-    this.settingsResinMax = Math.max(0, Math.floor(rec.note.maxResin));
-    this.settingsHomeMax = Math.max(0, Math.floor(rec.note.maxHomeCoin));
-    this.settingsResinThreshold = Math.min(this.settingsResinMax, Math.max(0, rec.resinNotifyThreshold));
-    this.settingsHomeThreshold = Math.min(this.settingsHomeMax, Math.max(0, rec.homeCoinNotifyThreshold));
+    this.updateSettingsCapacity(rec.note);
+    this.settingsResinThreshold = DailyNoteViewModel.nonnegativeSetting(rec.resinNotifyThreshold);
+    this.settingsHomeThreshold = DailyNoteViewModel.nonnegativeSetting(rec.homeCoinNotifyThreshold);
     this.settingsNotifyFlags = rec.notifyFlags;
     this.savedResin = this.settingsResinThreshold;
     this.savedHome = this.settingsHomeThreshold;
@@ -412,14 +429,16 @@ export class DailyNoteViewModel {
 
   /** 每 UID 树脂阈值 */
   async setUidResinThreshold(th: number): Promise<void> {
-    if (!this.settingsUid || !Number.isInteger(th) || th < 0 || th > this.settingsResinMax || th === this.settingsResinThreshold) { return; }
+    if (!this.settingsUid || this.settingsResinMax <= 0 || !Number.isInteger(th) ||
+      th < 0 || th > this.settingsResinMax || th === this.settingsResinThreshold) { return; }
     this.settingsResinThreshold = th;
     await this.saveUidSettings();
   }
 
   /** 每 UID 宝钱阈值 */
   async setUidHomeThreshold(th: number): Promise<void> {
-    if (!this.settingsUid || !Number.isInteger(th) || th < 0 || th > this.settingsHomeMax || th === this.settingsHomeThreshold) { return; }
+    if (!this.settingsUid || this.settingsHomeMax <= 0 || !Number.isInteger(th) ||
+      th < 0 || th > this.settingsHomeMax || th === this.settingsHomeThreshold) { return; }
     this.settingsHomeThreshold = th;
     await this.saveUidSettings();
   }

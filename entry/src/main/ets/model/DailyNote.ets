@@ -343,6 +343,16 @@ export class DailyTaskStatus {
   }
 }
 
+/** daily_notes.notify_flags 的逐角色开关，首页和本地通知共用。 */
+export class NotifyFlags {
+  static readonly RESIN: number = 1 << 0;
+  static readonly EXPEDITION: number = 1 << 1;
+  static readonly DAILY_TASK: number = 1 << 2;
+  static readonly TRANSFORMER: number = 1 << 3;
+  static readonly HOME_COIN: number = 1 << 4;
+  static readonly ALL: number = 31;
+}
+
 export class DailyNote {
   /** 完整 API data，持久化以免新字段及子对象在缓存过程中丢失。 */
   rawJson: string = '';
@@ -708,6 +718,19 @@ export class DailyNote {
   /** 洞天宝钱是否达到阈值 */
   homeCoinReached(threshold: number): boolean {
     return threshold > 0 && this.currentHomeCoin >= threshold;
+  }
+
+  /** 仅按角色设置和快照判断红点。系统通知权限、跨日和去重由发送方处理。 */
+  matchesNotification(flag: number, enabledFlags: number, threshold: number = 0): boolean {
+    if ((enabledFlags & flag) === 0) { return false; }
+    switch (flag) {
+      case NotifyFlags.RESIN: return this.resinReached(threshold);
+      case NotifyFlags.EXPEDITION: return this.allExpeditionsFinished();
+      case NotifyFlags.DAILY_TASK: return this.totalTaskNum > 0 && !this.isExtraTaskRewardReceived;
+      case NotifyFlags.TRANSFORMER: return this.transformer.isReady();
+      case NotifyFlags.HOME_COIN: return this.maxHomeCoin > 0 && this.homeCoinReached(threshold);
+      default: return false;
+    }
   }
 }
 

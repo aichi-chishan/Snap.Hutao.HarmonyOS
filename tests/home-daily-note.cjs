@@ -44,6 +44,7 @@ function harness() {
     refresh() { assert.fail('Home must not refresh foreign UIDs using the current-account endpoint'); },
   };
   const mocks = {
+    DailyNote: pool,
     DailyNoteService: { DailyNoteService: { getInstance: () => dailyService } },
     UserService: { UserService: { getInstance: () => userService } },
     Logger: { Logger: { warn() {} } },
@@ -160,9 +161,52 @@ test('note card preserves threshold dots and uses compact transformer and locked
   assert.equal(Card.value(entry, 4), '尚未获得');
   entry.note.maxHomeCoin = 0;
   assert.equal(Card.value(entry, 1), '尚未解锁洞天');
+  assert.equal(Card.hasDot(entry, 1), false);
   entry.note = undefined;
   assert.equal(Card.value(entry, 0), '');
   assert.equal(Card.hasDot(entry, 0), false);
+});
+
+test('Home dots follow each owner’s enabled categories and rebuild after a settings-only change', async () => {
+  const { state, home, DailyNote, Card } = harness();
+  const snapshot = DailyNote.fromJson({ current_resin: 120, max_resin: 200, current_home_coin: 1800, max_home_coin: 2400,
+    finished_task_num: 1, total_task_num: 4, is_extra_task_reward_received: false,
+    transformer: { obtained: true, recovery_time: { reached: true } } });
+  const slots = [0, 1, 2, 3, 4];
+  const dots = entry => slots.map(slot => Card.hasDot(entry, slot));
+  state.tracked = [
+    { userId: 1, uid: state.selectedUid, record: { note: snapshot, notifyFlags: 0 } },
+    { userId: 2, uid: state.selectedUid, record: { note: snapshot, notifyFlags: 31 } },
+  ];
+  await home.reloadNote(state.selectedUid);
+  const [muted, enabled] = home.noteEntries;
+  assert.deepEqual(dots(muted), [false, false, false, false, false]);
+  assert.deepEqual(dots(enabled), [true, true, true, false, true]);
+  const mutedKey = Card.entryKey(muted);
+  for (const [flag, slot] of [[1, 0], [16, 1], [4, 2], [8, 4], [2, -1]]) {
+    state.tracked[0].record.notifyFlags = flag;
+    await home.reloadNote(state.selectedUid);
+    assert.deepEqual(dots(home.noteEntries[0]), slots.map(i => i === slot));
+    if (slot >= 0) assert.notEqual(Card.entryKey(home.noteEntries[0]), mutedKey);
+    assert.deepEqual(dots(home.noteEntries[1]), [true, true, true, false, true]);
+  }
+  assert.equal(state.refreshes, 0);
+});
+
+test('commission dots follow the unclaimed reward, independently of progress or system permission', () => {
+  const { HomeNoteEntry, DailyNote, Card } = harness();
+  const entry = new HomeNoteEntry();
+  entry.note = DailyNote.fromJson({});
+  assert.equal(Card.hasDot(entry, 2), false, 'no commission data');
+  for (const finished of [0, 1, 4]) {
+    entry.note = DailyNote.fromJson({ finished_task_num: finished, total_task_num: 4, is_extra_task_reward_received: false });
+    assert.equal(Card.hasDot(entry, 2), true);
+  }
+  const beforeClaim = Card.entryKey(entry);
+  entry.note = DailyNote.fromJson({ daily_task: { finished_num: 4, total_num: 4, is_extra_task_reward_received: true } });
+  assert.equal(Card.value(entry, 2), '4/4');
+  assert.equal(Card.hasDot(entry, 2), false);
+  assert.notEqual(Card.entryKey(entry), beforeClaim);
 });
 
 test('refresh uses the existing owned all-role operation once and reports partial failures', async () => {

@@ -4,7 +4,7 @@
  * 各数据源独立加载，互不阻塞；失败只标记对应状态，不拖垮整个主页。
  */
 import { GachaArchiveStatPage, GachaHomeStatService, HomePoolSummary } from '../service/GachaHomeStatService';
-import { DailyNote } from '../model/DailyNote';
+import { DailyNote, NotifyFlags } from '../model/DailyNote';
 import { DailyNoteService, DailyNoteTrackedEntry, DailyNoteRefreshSummary } from '../service/DailyNoteService';
 import { SignInInfo } from '../model/SignInInfo';
 import { SignInService } from '../service/SignInService';
@@ -57,6 +57,7 @@ export class HomeNoteEntry {
   note: DailyNote | undefined = undefined;
   resinThreshold: number = 120;
   homeCoinThreshold: number = 1800;
+  notifyFlags: number = NotifyFlags.ALL;
 }
 
 /** 同一响应供两种布局和周历使用。只在数据或预告开关变化时重新分组。 */
@@ -273,6 +274,7 @@ export class HomeViewModel {
         entry.note = item.record?.note;
         entry.resinThreshold = item.record?.resinNotifyThreshold ?? entry.resinThreshold;
         entry.homeCoinThreshold = item.record?.homeCoinNotifyThreshold ?? entry.homeCoinThreshold;
+        entry.notifyFlags = item.record?.notifyFlags ?? entry.notifyFlags;
         entries.push(entry);
       }
       this.noteEntries = entries;

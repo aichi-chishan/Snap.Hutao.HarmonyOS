@@ -187,6 +187,77 @@ async function notificationFixture(){
   return fixture;
 }
 
+test('a locked realm keeps its saved threshold when changing other settings, including after reopening',async()=>{
+  const {state,model}=await notificationFixture();
+  state.record.note.maxHomeCoin=0;
+  assert.equal(await model.openUidSettings(1,state.uid),true);
+  assert.equal(model.settingsHomeMax,0);
+  assert.equal(model.sliderThreshold(false),0);
+  await model.setUidHomeThreshold(0);
+  await model.setUidResinThreshold(170);
+  await model.toggleUidFlag(8);
+  assert.equal(state.record.resinNotifyThreshold,170);
+  assert.equal(state.record.notifyFlags,23);
+  assert.equal(state.record.homeCoinNotifyThreshold,1800);
+  state.record.note.maxHomeCoin=2400;
+  assert.equal(await model.openUidSettings(1,state.uid),true);
+  assert.equal(model.sliderThreshold(false),1800);
+  await model.setUidHomeThreshold(0);
+  state.record.note.maxHomeCoin=0;
+  await model.openUidSettings(1,state.uid);
+  await model.toggleUidFlag(8);
+  state.record.note.maxHomeCoin=2400;
+  await model.openUidSettings(1,state.uid);
+  assert.equal(model.sliderThreshold(false),0,'an intentionally disabled threshold stays disabled');
+  assert.equal(state.record.homeCoinNotifyThreshold,0);
+});
+
+test('only the edited role updates the slider ranges, without committing a smaller temporary maximum',async()=>{
+  const {state,model}=await notificationFixture();
+  await model.setUidResinThreshold(190);
+  const entry={userId:1,uid:state.uid,record:state.record};
+  const other={userId:2,uid:state.uid,record:{note:{rawJson:'{}',maxResin:80,maxHomeCoin:0}}};
+  state.targets=[other,entry];
+  Object.assign(state.record.note,{maxResin:160,maxHomeCoin:1200});
+  await model.loadTracked();
+  assert.equal(model.sliderThreshold(true),160);
+  assert.equal(model.sliderThreshold(false),1200);
+  await model.toggleUidFlag(4);
+  assert.equal(state.record.resinNotifyThreshold,190);
+  assert.equal(state.record.homeCoinNotifyThreshold,1800);
+  state.write=async()=>{throw Error('disk full');};
+  await assert.rejects(model.setUidHomeThreshold(1200),/disk full/);
+  state.write=undefined;
+  Object.assign(state.record.note,{maxResin:200,maxHomeCoin:2400});
+  state.targets=[entry,other];
+  await model.loadTracked();
+  assert.equal(model.sliderThreshold(true),190);
+  assert.equal(model.sliderThreshold(false),1800,'rollback restores the original amount, even beyond the old slider range');
+  state.record.note.maxHomeCoin=1200;
+  await model.loadTracked();
+  await model.setUidHomeThreshold(1200);
+  assert.equal(state.record.homeCoinNotifyThreshold,1200,'an explicit selection of the displayed maximum must save');
+  assert.equal(state.record.resinNotifyThreshold,190);
+});
+
+test('invalid saved limits and negative edits never reach the slider or overwrite a valid threshold',async()=>{
+  const {state,model}=await notificationFixture();
+  Object.assign(state.record.note,{maxResin:-1,maxHomeCoin:NaN});
+  state.record.resinNotifyThreshold=-2;
+  await model.openUidSettings(1,state.uid);
+  assert.equal(model.settingsResinMax,0);
+  assert.equal(model.settingsHomeMax,0);
+  assert.equal(model.settingsResinThreshold,0);
+  assert.equal(model.sliderThreshold(false),0);
+  Object.assign(state.record.note,{maxResin:200,maxHomeCoin:2400});
+  await model.loadTracked();
+  await model.setUidHomeThreshold(-1);
+  await model.setUidResinThreshold(-1);
+  await model.toggleUidFlag(2);
+  assert.equal(state.record.resinNotifyThreshold,0);
+  assert.equal(state.record.homeCoinNotifyThreshold,1800);
+});
+
 test('notification settings roll back the latest failed edit to the last committed row, including queued writes',async()=>{
   const {state,model}=await notificationFixture();
   let i=0;

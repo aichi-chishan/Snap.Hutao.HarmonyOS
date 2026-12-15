@@ -20,7 +20,7 @@ import { DailyNoteWebhookClient } from '../data/network/DailyNoteWebhookClient';
 import { DailyNoteRepo, DailyNoteRecord, DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
 import { FormSnapshot, FormSnapshotEntry } from '../data/local/FormSnapshot';
-import { DailyNote } from '../model/DailyNote';
+import { DailyNote, NotifyFlags } from '../model/DailyNote';
 import { RiskVerifier } from '../data/network/RiskVerifier';
 import { RegionUtil, RetCodes } from '../common/Constants';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -29,6 +29,7 @@ import { DailyCardBackgroundService } from './DailyCardBackgroundService';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult } from '../model/BackgroundTask';
 
 export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
+export { NotifyFlags } from '../model/DailyNote';
 
 const TAG: string = 'DailyNoteService';
 
@@ -39,16 +40,6 @@ export class NotifyIds {
   static readonly DAILY_TASK: number = 10003;
   static readonly TRANSFORMER: number = 10004;
   static readonly HOME_COIN: number = 10005;
-}
-
-/** 通知开关位 */
-export class NotifyFlags {
-  static readonly RESIN: number = 1 << 0;
-  static readonly EXPEDITION: number = 1 << 1;
-  static readonly DAILY_TASK: number = 1 << 2;
-  static readonly TRANSFORMER: number = 1 << 3;
-  static readonly HOME_COIN: number = 1 << 4;
-  static readonly ALL: number = 31;
 }
 
 /** AppStorage 键：便笺数据版本戳（服务层每次成功刷新后自增；便笺页/主页订阅后重读本地缓存） */
@@ -561,54 +552,32 @@ export class DailyNoteService {
     const homeTh: number = prev !== undefined ? prev.homeCoinNotifyThreshold : 1800;
     const prevNote: DailyNote | undefined = prev !== undefined ? prev.note : undefined;
 
-    const hasRec = prev !== undefined && prevNote !== undefined;
-
-    // 树脂
-    if ((flags & NotifyFlags.RESIN) !== 0 && note.resinReached(resinTh)) {
-      const wasMet: boolean = hasRec && prevNote.resinReached(resinTh);
-      if (!wasMet) {
-        await publish(`UID ${uid} · 树脂已达标`,
-          `当前树脂 ${note.currentResin}/${note.maxResin}，已达阈值 ${resinTh}`, DailyNoteService.notificationId(userId, uid, NotifyIds.RESIN));
-      }
+    const newlyMet = (flag: number, threshold: number = 0): boolean => {
+      if (!note.matchesNotification(flag, flags, threshold)) { return false; }
+      if (prevNote === undefined || !prevNote.matchesNotification(flag, flags, threshold)) { return true; }
+      // 委托奖励持续未领时，服务器新日重新提醒。
+      if (flag !== NotifyFlags.DAILY_TASK) { return false; }
+      const region: string = RegionUtil.regionOfUid(uid);
+      return prevNote.refreshTime <= 0 ||
+        ServerTime.date(region, prevNote.refreshTime) !== ServerTime.date(region, note.refreshTime);
+    };
+    if (newlyMet(NotifyFlags.RESIN, resinTh)) {
+      await publish(`UID ${uid} · 树脂已达标`,
+        `当前树脂 ${note.currentResin}/${note.maxResin}，已达阈值 ${resinTh}`, DailyNoteService.notificationId(userId, uid, NotifyIds.RESIN));
     }
-    // 派遣全部完成
-    if ((flags & NotifyFlags.EXPEDITION) !== 0) {
-      const allDone: boolean = note.allExpeditionsFinished();
-      if (allDone) {
-        const wasDone: boolean = hasRec && prevNote.allExpeditionsFinished();
-        if (!wasDone) {
-          await publish(`UID ${uid} · 派遣已完成`, '所有派遣任务已完成', DailyNoteService.notificationId(userId, uid, NotifyIds.EXPEDITION));
-        }
-      }
+    if (newlyMet(NotifyFlags.EXPEDITION)) {
+      await publish(`UID ${uid} · 派遣已完成`, '所有派遣任务已完成', DailyNoteService.notificationId(userId, uid, NotifyIds.EXPEDITION));
     }
-    // 每日委托全部完成
-    if ((flags & NotifyFlags.DAILY_TASK) !== 0) {
-      // Windows 提醒条件是每日奖励未领取，包括尚未完成委托；服务器新日重新提醒。
-      if (!note.isExtraTaskRewardReceived) {
-        const region: string = RegionUtil.regionOfUid(uid);
-        const sameDay: boolean = hasRec && prevNote.refreshTime > 0 &&
-          ServerTime.date(region, prevNote.refreshTime) === ServerTime.date(region, note.refreshTime);
-        const wasPending: boolean = hasRec && sameDay && !prevNote.isExtraTaskRewardReceived;
-        if (!wasPending) {
-          await publish(`UID ${uid} · 每日委托奖励未领取`, note.extraTaskRewardDescription(),
-            DailyNoteService.notificationId(userId, uid, NotifyIds.DAILY_TASK));
-        }
-      }
+    if (newlyMet(NotifyFlags.DAILY_TASK)) {
+      await publish(`UID ${uid} · 每日委托奖励未领取`, note.extraTaskRewardDescription(),
+        DailyNoteService.notificationId(userId, uid, NotifyIds.DAILY_TASK));
     }
-    // 参变仪就绪
-    if ((flags & NotifyFlags.TRANSFORMER) !== 0 && note.transformer.isReady()) {
-      const wasReady: boolean = hasRec && prevNote.transformer.isReady();
-      if (!wasReady) {
-        await publish(`UID ${uid} · 参变仪就绪`, '参量质变仪已可使用', DailyNoteService.notificationId(userId, uid, NotifyIds.TRANSFORMER));
-      }
+    if (newlyMet(NotifyFlags.TRANSFORMER)) {
+      await publish(`UID ${uid} · 参变仪就绪`, '参量质变仪已可使用', DailyNoteService.notificationId(userId, uid, NotifyIds.TRANSFORMER));
     }
-    // 洞天宝钱
-    if ((flags & NotifyFlags.HOME_COIN) !== 0 && note.homeCoinReached(homeTh)) {
-      const wasMet: boolean = hasRec && prevNote.homeCoinReached(homeTh);
-      if (!wasMet) {
-        await publish(`UID ${uid} · 洞天宝钱已达标`,
-          `当前宝钱 ${note.currentHomeCoin}/${note.maxHomeCoin}，已达阈值 ${homeTh}`, DailyNoteService.notificationId(userId, uid, NotifyIds.HOME_COIN));
-      }
+    if (newlyMet(NotifyFlags.HOME_COIN, homeTh)) {
+      await publish(`UID ${uid} · 洞天宝钱已达标`,
+        `当前宝钱 ${note.currentHomeCoin}/${note.maxHomeCoin}，已达阈值 ${homeTh}`, DailyNoteService.notificationId(userId, uid, NotifyIds.HOME_COIN));
     }
   }
 
