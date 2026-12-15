@@ -1,5 +1,5 @@
 import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
-import { AppButtonModifier } from '../common/UiSurface';
+import { AppButtonModifier, InsetSurfaceModifier } from '../common/UiSurface';
 
 /** Browsing a catalog uses bundled previews even for 48–56 vp tiles. Only detail views request originals. */
 @Reusable
@@ -100,5 +100,27 @@ export struct WikiCatalogRow {
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
     .hoverEffect(HoverEffect.Highlight)
     .onClick((): void => this.onChoose())
+  }
+}
+
+/** Variable-height rows carry no selection or layout state between articles. */
+@Reusable
+@Component
+export struct WikiTextRow {
+  @Prop heading: string = '';
+  @Prop bodyText: string = '';
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.heading = params['heading'] as string;
+    this.bodyText = params['bodyText'] as string;
+  }
+
+  build() {
+    Column({ space: 6 }) {
+      Text(this.heading).fontSize(14).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary')).width('100%')
+      Text(this.bodyText).fontSize(14).lineHeight(22).fontColor($r('app.color.text_secondary'))
+        .width('100%').copyOption(CopyOptions.LocalDevice)
+    }.width('100%').padding(12).attributeModifier(new InsetSurfaceModifier())
   }
 }

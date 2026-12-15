@@ -242,7 +242,12 @@ export class GameTextCatalog {
       case 'monster_meta.json':
         GameTextCatalog.texts(target, source, ['name', 'title', 'description']);
         GameTextCatalog.textArray(target, source, 'affixes'); break;
-      case 'material_meta.json': GameTextCatalog.texts(target, source, ['n']); break;
+      case 'material_meta.json': {
+        GameTextCatalog.texts(target, source, ['n']);
+        const description: Object = source['description'];
+        if (typeof description === 'string' && description.length > 0) { target['d'] = description; }
+        break;
+      }
       case 'Achievement.json': GameTextCatalog.texts(target, source, ['Title', 'Description']); break;
       case 'Chapter.json': GameTextCatalog.texts(target, source, ['Number', 'Title']); break;
       case 'AchievementGoal.json':
@@ -296,6 +301,17 @@ export class GameTextCatalog {
         const profile: Record<string, Object> | undefined = profiles.get(row['id'] as number);
         if (profile !== undefined) {
           GameTextCatalog.texts(row, profile, ['visionTitle', 'profileVision', 'profileConstellation']);
+          const cook: Record<string, Object> | undefined = row['cook'] as Record<string, Object> | undefined;
+          if (typeof profile['foodId'] === 'number' && cook?.['item'] === profile['foodId']) {
+            GameTextCatalog.texts(row, profile, ['foodEffect']);
+          }
+          const echo: Record<string, Object> | undefined = row['traceEffect'] as Record<string, Object> | undefined;
+          if (echo && typeof profile['traceId'] === 'number' && echo['id'] === profile['traceId']) {
+            const nameText: Object = profile['traceName'];
+            const descriptionText: Object = profile['traceDescription'];
+            if (typeof nameText === 'string' && nameText.length > 0) { echo['name'] = nameText; }
+            if (typeof descriptionText === 'string' && descriptionText.length > 0) { echo['description'] = descriptionText; }
+          }
         }
       }
     }

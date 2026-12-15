@@ -28,6 +28,18 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def add_trace_effect(avatar, source):
+    """Existing characters can receive their first Envisaged Echo in a later release."""
+    trace = source.get("TraceEffect")
+    if not trace or avatar.get("traceEffect"):
+        return
+    identity = trace["Id"]
+    if type(identity) is not int or identity <= 0 or not trace.get("Icon"):
+        raise ValueError(f"Invalid echo for avatar {source['Id']}")
+    avatar["traceEffect"] = {"id": identity, "name": trace["Name"], "description": trace.get("Description") or "",
+                             "icon": trace["Icon"]}
+
+
 def project_avatar(row):
     fetter = row.get("FetterInfo") or {}
     base = row["BaseValue"]
@@ -207,7 +219,7 @@ def add_events(events, incoming, avatars, weapons):
 def update(base, chs):
     avatar_rows = base["avatar_meta.json"]
     weapon_rows = base["weapon_meta.json"]
-    old_avatars = {row["id"] for row in avatar_rows}
+    old_avatars = {row["id"]: row for row in avatar_rows}
     old_weapons = {row["id"] for row in weapon_rows}
     upstream_avatars = {}
     for path in sorted((chs / "Avatar").glob("*.json")):
@@ -217,6 +229,8 @@ def update(base, chs):
             raise ValueError(f"Invalid avatar identity in {path}")
         if identity not in old_avatars:
             upstream_avatars[identity] = row
+        else:
+            add_trace_effect(old_avatars[identity], row)
 
     avatars = [project_avatar(row) for row in upstream_avatars.values()]
     weapons = [project_weapon(row) for row in read_json(chs / "Weapon.json") if row["Id"] not in old_weapons]
@@ -227,6 +241,7 @@ def update(base, chs):
     for avatar in avatars:
         identity = avatar["id"]
         row = upstream_avatars[identity]
+        add_trace_effect(avatar, row)
         association = (row.get("FetterInfo") or {}).get("Association")
         if association is not None:
             base["avatar_associations.json"][str(identity)] = association

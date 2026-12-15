@@ -103,7 +103,7 @@ def skill_texts(rows):
 GNOSIS_AVATARS = {10000022, 10000030, 10000052, 10000073, 10000106, 10000125}
 
 
-def avatar_profile(avatar, resources):
+def avatar_profile(avatar, resources, food_effects=None):
     """Keep the spoiler-unlocked display fields separate from filter and calculation identities."""
     identity = avatar["Id"]
     info = avatar.get("FetterInfo") or {}
@@ -115,6 +115,16 @@ def avatar_profile(avatar, resources):
         row["profileVision"] = info["VisionAfter"]
     if info.get("ConstellationAfter"):
         row["profileConstellation"] = info["ConstellationAfter"]
+    # A profile localizes display text only when the active recipe and echo still match.
+    dish = (info.get("CookBonus") or {}).get("ItemId")
+    if dish and food_effects is not None and food_effects.get(dish):
+        row["foodId"] = dish
+        row["foodEffect"] = food_effects[dish]
+    trace = avatar.get("TraceEffect") or {}
+    if trace.get("Id"):
+        row["traceId"] = trace["Id"]
+        row["traceName"] = trace.get("Name") or ""
+        row["traceDescription"] = trace.get("Description") or ""
     return row
 
 
@@ -215,12 +225,16 @@ def collect_text(directory, canonical_avatars, resources, described_materials, c
             namecards.append({key: card[key] for key in ("Icon", "Name", "Description")})
             card_icons.add(card["Icon"])
     chapters = read_archon_chapters(directory)
+    materials = read_rows(directory, "Material.json")
+    food_effects = {row["Id"]: row["EffectDescription"] for row in materials
+                    if isinstance(row.get("EffectDescription"), str)}
     return {
-        "avatar_profile.json": [avatar_profile(localized_avatars[key], resources) for key in sorted(localized_avatars)],
+        "avatar_profile.json": [avatar_profile(localized_avatars[key], resources, food_effects)
+                                for key in sorted(localized_avatars)],
         "avatar_meta.json": avatar_rows,
         "weapon_meta.json": [weapon_text(row) for row in read_rows(directory, "Weapon.json")],
         "monster_meta.json": [monster_text(row) for row in read_rows(directory, "Monster.json")],
-        "material_meta.json": [material_text(row, described_materials) for row in read_rows(directory, "Material.json")],
+        "material_meta.json": [material_text(row, described_materials) for row in materials],
         "Achievement.json": select_rows(directory, "Achievement.json", ("Id", "Title", "Description")),
         "AchievementGoal.json": select_rows(directory, "AchievementGoal.json", ("Id", "Name")),
         "NameCard.json": namecards,

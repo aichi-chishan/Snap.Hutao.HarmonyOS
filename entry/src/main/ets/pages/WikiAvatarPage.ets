@@ -25,7 +25,7 @@ import { PageToolbar } from '../components/PageToolbar';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
-import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
+import { WikiCatalogRow, WikiCatalogTile, WikiTextRow } from '../components/WikiCatalogCells';
 import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
@@ -932,7 +932,7 @@ export struct WikiAvatarPage {
     return m !== undefined ? m.n : `${id}`;
   }
 
-  /** 料理食物描述（上游 Material.Description；仅 local/zh 回填，非 zh 显示空） */
+  /** 对应上游 Material.Description。 */
   matDesc(id: number): string {
     const m: MetaMaterial | undefined = this.materials.get(id);
     return m !== undefined ? m.d : '';
@@ -940,8 +940,8 @@ export struct WikiAvatarPage {
 
   /** 料理食用效果（上游 Material.EffectDescription） */
   matEffect(id: number): string {
-    const m: MetaMaterial | undefined = this.materials.get(id);
-    return m !== undefined ? m.e : '';
+    if (id === this.dishId(true) && this.current?.foodEffect) { return this.current.foodEffect; }
+    return this.materials.get(id)?.e ?? '';
   }
 
   matIcon(id: number): string {
@@ -1608,75 +1608,48 @@ export struct WikiAvatarPage {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
-  /** 特殊料理竖卡（图标+名称，宽 80 上游口径；名称单行省略） */
-  @Builder
-  cookFoodCell(foodId: number) {
-    Column({ space: 4 }) {
-      MetaIcon({ category: 'ItemIcon', name: this.matIcon(foodId), iconSize: 44 })
-      Text(this.matName(foodId))
-        .fontSize(11)
-        .fontColor($r('app.color.text_primary'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width(80)
-        .textAlign(TextAlign.Center)
-    }
-    .alignItems(HorizontalAlign.Center)
+  /** 固定槽位，切换角色时从当前资料重新取料理 ID。 */
+  private dishId(special: boolean): number {
+    const dish: Record<string, number> | null | undefined = this.current?.cook;
+    return Number(dish?.[special ? 'item' : 'origin'] ?? 0);
   }
 
-  /** 料理卡（对齐 Windows WikiAvatarPage 料理 Expander：特殊料理/原料理双竖卡 + 描述/效果列） */
+  @Builder
+  cookFoodCell(special: boolean) {
+    Column({ space: 6 }) {
+      Text(special ? $r('app.string.ui_wi_ki_avatar_special_food_title') :
+        $r('app.string.ui_wi_ki_avatar_original_food_title'))
+        .fontSize(12).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+      MetaIcon({ category: 'ItemIcon', name: this.matIcon(this.dishId(special)), iconSize: 48, remoteFallback: true })
+      Text(this.matName(this.dishId(special))).fontSize(13).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary')).width('100%').textAlign(TextAlign.Center)
+    }.width('100%').padding(8).attributeModifier(new InsetSurfaceModifier())
+  }
+
+  /** Keep the two dishes side by side. Move the full description below them in a narrow detail pane. */
   @Builder
   cookCard() {
-    Column({ space: 8 }) {
+    Column({ space: 12 }) {
       Text($r('app.string.ui_wi_ki_avatar_food_header'))
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-      if (this.current !== undefined && this.current.cook !== null) {
-        Row({ space: 16 }) {
-          Column({ space: 6 }) {
-            Text($r('app.string.ui_wi_ki_avatar_special_food_title'))
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            this.cookFoodCell(Number(this.current.cook!['item']))
-          }
-          .alignItems(HorizontalAlign.Start)
-          Column({ space: 6 }) {
-            Text($r('app.string.ui_wi_ki_avatar_original_food_title'))
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            this.cookFoodCell(Number(this.current.cook!['origin']))
-          }
-          .alignItems(HorizontalAlign.Start)
-          Column({ space: 4 }) {
-            if (this.matDesc(Number(this.current.cook!['item'])).length > 0) {
-              Text(this.matDesc(Number(this.current.cook!['item'])))
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+        .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
+      GridRow({ columns: 12, gutter: { x: 10, y: 12 },
+        breakpoints: { value: ['520vp'], reference: BreakpointsReference.ComponentSize } }) {
+        GridCol({ span: { xs: 6, sm: 3 } }) { this.cookFoodCell(true) }
+        GridCol({ span: { xs: 6, sm: 3 } }) { this.cookFoodCell(false) }
+        GridCol({ span: { xs: 12, sm: 6 } }) {
+          Column({ space: 10 }) {
+            if (this.matDesc(this.dishId(true)).length > 0) {
+              Text(this.matDesc(this.dishId(true))).fontSize(14).fontColor($r('app.color.text_secondary')).width('100%')
             }
-            if (this.matEffect(Number(this.current.cook!['item'])).length > 0) {
-              Text(this.matEffect(Number(this.current.cook!['item'])))
-                .fontSize(12)
-                .fontColor($r('app.color.text_primary'))
-                .width('100%')
+            if (this.matEffect(this.dishId(true)).length > 0) {
+              Text(this.matEffect(this.dishId(true))).fontSize(14).fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary')).width('100%')
             }
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
+          }.width('100%')
         }
-        .width('100%')
-        .alignItems(VerticalAlign.Top)
-      }
+      }.width('100%')
     }
-    .width('100%')
-    .padding(14)
-    .borderRadius($r('app.float.card_radius'))
+    .width('100%').padding(14)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
@@ -1691,7 +1664,7 @@ export struct WikiAvatarPage {
           .fontColor($r('app.color.text_primary'))
           .width('100%')
         Row({ space: 16 }) {
-          MetaIcon({ category: 'TraceEffectIcon', name: this.current.traceEffect!.icon, iconSize: 56 })
+          MetaIcon({ category: 'TraceEffectIcon', name: this.current.traceEffect!.icon, iconSize: 56, remoteFallback: true })
           Column({ space: 4 }) {
             Text(this.current.traceEffect!.name)
               .fontSize(13)
@@ -1741,12 +1714,7 @@ export struct WikiAvatarPage {
           List({ space: 8 }) {
             LazyForEach(this.textSource(stories), (entry: MetaText) => {
               ListItem() {
-                Column({ space: 6 }) {
-                  Text(entry.t).fontSize(14).fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.text_primary')).width('100%')
-                  Text(entry.c).fontSize(14).lineHeight(22).fontColor($r('app.color.text_secondary'))
-                    .width('100%').copyOption(CopyOptions.LocalDevice)
-                }.width('100%').padding(12).attributeModifier(new InsetSurfaceModifier())
+                WikiTextRow({ heading: entry.t, bodyText: entry.c }).reuseId('WikiAvatarTextRow')
               }
             }, (_entry: MetaText, idx: number): string =>
               `tx_${this.selectedId}_${this.appliedLocaleVersion}_${stories}_${idx}`)

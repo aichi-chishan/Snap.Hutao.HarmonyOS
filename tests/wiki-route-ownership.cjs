@@ -176,6 +176,12 @@ function harness(kind) {
     }
     vm.runInNewContext(out.outputText,{exports,require:()=>({MetaIconSource:Source}),State(){},Prop(){},
       Watch:()=>()=>{},StorageProp:()=>()=>{}});
+    const text=new exports.WikiTextRow();
+    text.aboutToReuse({heading:'Same',bodyText:'previous row'});
+    text.aboutToReuse({heading:'Same',bodyText:'new voice line'});
+    assert.deepEqual([text.heading,text.bodyText],['Same','new voice line']);
+    text.aboutToReuse({heading:'Other',bodyText:''});
+    assert.deepEqual([text.heading,text.bodyText],['Other','']);
     for(const Component of [exports.WikiCatalogTile,exports.WikiCatalogRow]){
       const cell=new Component(),calls=[];
       assert.equal(cell.source.previewOnly,true,'catalog recycling must not start full-size image downloads');
@@ -735,6 +741,7 @@ function harness(kind) {
     }
     const panel=source.slice(source.indexOf('  textsCard(stories:'),source.indexOf('  nameCardBlock()'));
     assert.match(panel,/if \(this\.textOpen\(stories\)\)[\s\S]*?List\([\s\S]*?LazyForEach\(this\.textSource\(stories\)/);
+    assert.match(panel,/WikiTextRow\(\{ heading: entry\.t, bodyText: entry\.c \}\)\.reuseId/);
     assert.match(panel,/maxHeight: this\.textPanelHeight/);
     assert.match(panel,/scrollForward: NestedScrollMode\.SELF_FIRST, scrollBackward: NestedScrollMode\.SELF_FIRST/);
     assert.match(panel,/\.fadingEdge\(true, UiSurface\.scrollEdge\(/);

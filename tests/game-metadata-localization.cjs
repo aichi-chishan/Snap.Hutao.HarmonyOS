@@ -332,6 +332,62 @@ const specialPlaceholders = {
     assert.equal((await h.localized.names('Furniture.json')),furniture);
   });
 
+  await test('the active recipe and echo identities govern the displayed effect and description',async()=>{
+    const h=harness();
+    const original=json('avatar_meta.json');
+    const traces=original.filter(a=>a.traceEffect);
+    assert.equal(traces.length,25);
+    const dishes=original.filter(a=>a.cook?.item);
+    assert.equal(dishes.length,121);
+    for (const locale of ['zh-Hans','en']) {
+      h.state.locale=locale;
+      const pack=json('locale_'+locale+'.json').files;
+      const profiles=new Map(pack['avatar_profile.json'].map(p=>[p.id,p]));
+      const items=new Map(pack['material_meta.json'].map(m=>[m.id,m]));
+      const roster=new Map((await h.wiki.getAvatars()).map(a=>[a.id,a]));
+      const materials=await h.wiki.getMaterials();
+      for(const base of traces) {
+        const profile=profiles.get(base.id);
+        const echo=roster.get(base.id).traceEffect;
+        assert.equal(profile.traceId,base.traceEffect.id);
+        assert.equal(echo.id,profile.traceId);
+        assert.equal(echo.icon,base.traceEffect.icon);
+        assert.equal(echo.name,profile.traceName);
+        assert.equal(echo.description,h.wiki.cleanText(profile.traceDescription));
+      }
+      for(const base of dishes) {
+        const profile=profiles.get(base.id),avatar=roster.get(base.id);
+        assert.equal(avatar.cook.item,profile.foodId);
+        assert.equal(avatar.foodEffect,h.wiki.cleanText(profile.foodEffect));
+        const material=materials.get(avatar.cook.item);
+        assert.equal(material.d,h.wiki.cleanText(items.get(avatar.cook.item).description));
+        assert.ok(material.d&&avatar.foodEffect,locale+' '+base.id);
+      }
+      assert.equal(roster.get(10000052).cook,null);
+      assert.equal(roster.get(10000052).foodEffect,'');
+      assert.equal(roster.get(10000058).traceEffect.name,locale==='en'?'Echo: Astute Amusement':'游迹·浮世笑百姿');
+      assert.equal(roster.get(10000103).traceEffect.id,215024);
+      assert.equal(roster.get(10000103).foodEffect,locale==='en'?'Restores 130 Stamina.':'恢复130点体力。');
+      assert.match(roster.get(10000136).foodEffect,locale==='en'?/1,350/:/1350/);
+    }
+    const old=harness('en');
+    old.state.remote.set('metadata/locale_en.json',JSON.stringify({schema:1,locale:'en',files:{
+      'avatar_profile.json': [
+        {id:10000058,traceId:215024,traceName:'Wrong',foodId:108760,foodEffect:'Wrong'},
+        {id:10000103,traceId:215024,traceName:'Updated',icon:'untrusted',foodId:108760,foodEffect:'Revised effect'},
+        {id:10000052,foodEffect:'No recipe',traceId:'215012',traceName:'Wrong'}
+      ]
+    }}));
+    const roster=new Map((await old.wiki.getAvatars()).map(a=>[a.id,a]));
+    assert.equal(roster.get(10000058).traceEffect.name,'Echo: Astute Amusement');
+    assert.notEqual(roster.get(10000058).foodEffect,'Wrong');
+    assert.equal(roster.get(10000103).traceEffect.name,'Updated');
+    assert.equal(roster.get(10000103).traceEffect.icon,'UI_TraceEffectIcon_Xilonen');
+    assert.equal(roster.get(10000103).foodEffect,'Revised effect');
+    assert.equal(roster.get(10000052).foodEffect,'');
+    assert.notEqual(roster.get(10000052).traceEffect.name,'Wrong');
+  });
+
   await test('profile overlays keep canonical fields immutable and skip unknown identities',async()=>{
     const h=harness('en',true);
     h.state.remote.set('metadata/locale_en.json',JSON.stringify({schema:1,locale:'en',files:{
@@ -362,6 +418,14 @@ assert profile({'Id':7,'FetterInfo':info},resources)['visionTitle']=='Unlocked'
 del info['VisionOverrideUnlocked']
 assert profile({'Id':7,'FetterInfo':info},resources)['visionTitle']=='Locked'
 assert profile({'Id':7},resources)=={'id':7,'visionTitle':'Vision'}
+source={'Id':8,'TraceEffect':{'Name':'Effect','Description':'Info','Id':9,'Icon':'original'},'FetterInfo':{'CookBonus':{'ItemId':77}}}
+assert profile(source,resources,{77:'Restores HP'})=={'id':8,'visionTitle':'Vision','traceName':'Effect','traceDescription':'Info','traceId':9,'foodId':77,'foodEffect':'Restores HP'}
+compact=run_path('scripts/update-compact-metadata.py')
+actor={'id':8}
+compact['add_trace_effect'](actor,source)
+assert actor['traceEffect']=={'id':9,'name':'Effect','description':'Info','icon':'original'}
+compact['add_trace_effect'](actor,{'TraceEffect':{'Id':99}})
+assert actor['traceEffect']['id']==9
 `;
     const result=require('node:child_process').spawnSync(process.platform==='win32'?'python':'python3',['-B','-c',script],{cwd:root,encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);

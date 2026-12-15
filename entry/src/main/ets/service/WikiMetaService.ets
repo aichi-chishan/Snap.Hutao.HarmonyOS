@@ -81,6 +81,7 @@ export class WikiAvatarMeta {
   talents: MetaSkill[] = [];
   cultivationItems: number[] = [];
   cook: Record<string, number> | null = null;
+  foodEffect: string = '';
   fetters: MetaText[] = [];
   stories: MetaText[] = [];
   /** 体型（BodyType：0 未知/1 少年/2 少女/3 成女/4 成男/5 萝莉；旧元数据缺省为 0） */
@@ -158,7 +159,7 @@ export class MetaMaterial {
   canonicalName: string = '';
   i: string = '';
   r: number = 0;
-  /** 食物描述（仅料理条目回填；对齐上游 Material.Description） */
+  /** 本地化材料描述，食物对应上游 Material.Description。 */
   d: string = '';
   /** 食用效果（仅料理条目回填；对齐上游 Material.EffectDescription） */
   e: string = '';
@@ -337,6 +338,7 @@ export class WikiMetaService {
           a.cultivationItems.push(Number(it));
         }
         a.cook = (o['cook'] as Record<string, number>) ?? null;
+        a.foodEffect = WikiMetaService.cleanText(String(o['foodEffect'] ?? ''));
         const te = o['traceEffect'] as Record<string, Object> | undefined;
         if (te !== undefined && te !== null) {
           const tm: TraceEffectMeta = new TraceEffectMeta();
