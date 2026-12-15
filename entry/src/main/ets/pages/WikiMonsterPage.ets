@@ -249,8 +249,7 @@ export struct WikiMonsterPage {
   }
 
   matName(id: number): string {
-    const m: MetaMaterial | undefined = this.materials.get(id);
-    return m !== undefined ? m.n : `${id}`;
+    return this.materials.get(id)?.n || `${id}`;
   }
 
   matIcon(id: number): string {
@@ -260,6 +259,27 @@ export struct WikiMonsterPage {
 
   private matCategory(id: number): string {
     return this.matIcon(id).startsWith('UI_RelicIcon_') ? 'RelicIcon' : 'ItemIcon';
+  }
+
+  /** The same relic set can drop at several ranks with identical names and icons. */
+  private dropRank(id: number): number {
+    const rank: number = this.materials.get(id)?.r ?? 0;
+    return (Number.isInteger(rank) && rank >= 1 && rank <= 5) || rank === 105 ? rank : 0;
+  }
+
+  private dropQuality(id: number): ResourceStr {
+    return WikiLabel.display(WikiMetaService.qualityName(this.dropRank(id)));
+  }
+
+  private dropQualityColor(id: number): Resource {
+    switch (this.dropRank(id)) {
+      case 105: return $r('app.color.danger_text');
+      case 5: return $r('app.color.five_star_text');
+      case 4: return $r('app.color.four_star_text');
+      case 3: return $r('app.color.three_star_text');
+      case 2: return $r('app.color.success_text');
+      default: return $r('app.color.text_secondary');
+    }
   }
 
   filtered(): WikiMonsterMeta[] {
@@ -613,18 +633,27 @@ export struct WikiMonsterPage {
     Column({ space: 8 }) {
       Text($r('app.string.wiki_drops')).fontSize(14).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      GridRow({ columns: this.isWide ? 3 : 2, gutter: 6 }) {
+      GridRow({ columns: { xs: 1, sm: 2, md: 3 }, gutter: 6,
+        breakpoints: { value: ['320vp', '560vp'], reference: BreakpointsReference.ComponentSize } }) {
         ForEach(this.current!.drops, (id: number) => {
           GridCol() {
             Row({ space: 8 }) {
               MetaIcon({ category: this.matCategory(id), name: this.matIcon(id), iconSize: 40 })
-              Text(this.matName(id)).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+                .accessibilityLevel('no')
+              Column({ space: 3 }) {
+                Text(this.matName(id)).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+                if (this.dropRank(id) > 0) {
+                  Text(this.dropQuality(id)).fontSize(12).fontWeight(FontWeight.Medium)
+                    .fontColor(this.dropQualityColor(id)).width('100%')
+                }
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start)
             }
             .width('100%').constraintSize({ minHeight: 44 })
             .padding({ left: 8, right: 8, top: 4, bottom: 4 })
             .border({ width: 0.5, color: $r('app.color.card_stroke'), radius: 6 })
+            .accessibilityGroup(true).accessibilityText(this.matName(id)).accessibilityDescription(this.dropQuality(id))
           }
-        }, (id: number, index: number) => `drop_${id}_${index}_${this.appliedLocaleVersion}`)
+        }, (id: number, index: number) => `drop_${id}_${index}_${this.dropRank(id)}_${this.appliedLocaleVersion}`)
       }
       .width('100%')
     }
