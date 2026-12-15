@@ -110,8 +110,9 @@ export class GachaLogViewModel {
       archive.id > 0 && /^[1-9][0-9]{8,9}$/.test(archive.uid));
     let selected: GachaArchive | undefined = this.archives.find((archive: GachaArchive): boolean =>
       preferredArchiveUid.length > 0 && archive.uid === preferredArchiveUid);
-    if (selected === undefined) {
-      selected = this.archives.find((archive: GachaArchive): boolean => archive.id === this.currentArchiveId);
+    if (selected === undefined && this.currentUid.length > 0) {
+      // 恢复备份后同一自增行号可能属于另一个 UID。本地档案的唯一标识是 UID。
+      selected = this.archives.find((archive: GachaArchive): boolean => archive.uid === this.currentUid);
     }
     if (selected === undefined) {
       selected = this.archives.find((archive: GachaArchive): boolean => archive.isSelected);
@@ -257,9 +258,15 @@ export class GachaLogViewModel {
   }
 
   /** 归档统计与选中的历史池无关。 */
-  async selectPool(gachaType: number): Promise<void> {
+  async selectPool(gachaType: number, includeHistory: boolean = true): Promise<void> {
     this.currentPoolType = gachaType;
     Logger.info(TAG, `selectPool -> ${GachaType.nameOf(gachaType)}(${gachaType})`);
+    // 颂愿仅显示总览。切换时让旧页的明细读取失效，无需为隐藏的列表扫描大档案。
+    if (!includeHistory) {
+      this.itemsGeneration++;
+      this.items = [];
+      return;
+    }
     await this.reloadItems();
   }
 
@@ -323,7 +330,7 @@ export class GachaLogViewModel {
     }
     this.historySnapshot = snapshot;
     this.stats = stats;
-    if (this.ownsHistoryRead(itemsGeneration, archiveId, selectedPool)) {
+    if (this.ownsHistoryRead(itemsGeneration, archiveId, stats.uid, selectedPool)) {
       this.items = snapshot.itemsFor(selectedPool) ?? [];
     }
   }
@@ -345,24 +352,34 @@ export class GachaLogViewModel {
       ? await GachaItemIdentityService.forDisplay(await GachaRepo.getItems(archiveId, pool, HISTORY_ITEM_LIMIT, 0)) : [];
   }
 
-  private ownsHistoryRead(generation: number, archiveId: number, pool: number): boolean {
-    return generation === this.itemsGeneration && archiveId === this.currentArchiveId && pool === this.currentPoolType;
+  private ownsHistoryRead(generation: number, archiveId: number, uid: string, pool: number): boolean {
+    return generation === this.itemsGeneration && archiveId === this.currentArchiveId &&
+      uid === this.currentUid && pool === this.currentPoolType;
   }
 
   /** 重载当前池历史；旧选档/旧池结果不能覆盖新上下文。 */
   async reloadItems(): Promise<void> {
     const generation: number = ++this.itemsGeneration;
     const archiveId: number = this.currentArchiveId;
+    const uid: string = this.currentUid;
     const pool: number = this.currentPoolType;
     const snapshot: GachaHistorySnapshot | undefined = this.historySnapshot;
-    const cached: GachaItem[] | undefined = snapshot?.archiveId === archiveId ? snapshot.itemsFor(pool) : undefined;
+    const cached: GachaItem[] | undefined = snapshot?.archiveId === archiveId && snapshot.uid === uid
+      ? snapshot.itemsFor(pool) : undefined;
     if (cached !== undefined) {
       this.items = cached;
       return;
     }
     this.items = [];
-    const items: GachaItem[] = await GachaLogViewModel.readPoolItems(archiveId, pool);
-    if (this.ownsHistoryRead(generation, archiveId, pool)) { this.items = items; }
+    try {
+      const items: GachaItem[] = await GachaLogViewModel.readPoolItems(archiveId, pool);
+      if (this.ownsHistoryRead(generation, archiveId, uid, pool)) { this.items = items; }
+    } catch (error) {
+      if (this.ownsHistoryRead(generation, archiveId, uid, pool)) {
+        if (error instanceof Error) { throw error; }
+        throw new Error('读取祈愿明细失败');
+      }
+    }
   }
 
   /** 自动鉴权仅针对登录账号 UID，绝不借用离线选档 UID。onlyTypes 限定池（失败池单项重试）。 */

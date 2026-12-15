@@ -110,6 +110,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('closeUrlInput','editUrl','importFromClipboard');
   names.push('onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
+  names.push('toggleBeyondMode','selectPool','syncHistorySource');
   names.push('summaryColumns','summaryHeight','cellData','isPoolListView','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
     'onPoolAreaChange','widePoolCardWidth');
@@ -156,6 +157,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
     vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,urlRead:0,readingUrl:false,
     historyWishes:[],poolCards:[],poolViewList:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
+    poolSelectionRequest:0,poolItemsLoading:false,poolItemsFailed:false,
     metadataSequence:0,localeVersion:0,appliedLocaleVersion:0,bannerPreloads:0,beyondMode:false,areaWidth:0,areaHeight:0,showCombinedAvatarPulls:false,ratioPools:[],
     toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},syncProgress(){},
     preloadHistoryBanners(){this.bannerPreloads++;}});return {target,toasts};}
@@ -205,6 +207,117 @@ function strictModelTypes() {
     const {state,model}=harness();await model.load('');assert.equal(model.currentArchiveId,2);assert.equal(model.currentUid,B);assert.equal(model.stats.uid,B);assert.equal(model.gameAccountUid,'');assert.equal(model.loaded,true);assert.equal(state.created.length,0);
     await model.load(A);assert.equal(model.currentUid,B);assert.equal(model.gameAccountUid,A);
     await model.load('');assert.equal(model.currentUid,B);assert.equal(model.gameAccountUid,'');assert.equal(state.created.length,0);
+  });
+  await test('a restored archive follows the viewed UID, never a recycled local row number', async () => {
+    const { state, model, page } = harness();
+    const { target } = page();
+    state.rows = pulls([3, 5], 301);
+    await model.load('');
+    assert.equal(model.currentUid, B);
+    const stale = model.historySnapshot;
+    state.archives = [
+      { id: 2, uid: C, isSelected: false },
+      { id: 5, uid: A, isSelected: true },
+      { id: 7, uid: B, isSelected: false },
+    ];
+    state.rows = [
+      ...pulls([3], 301).map(item => ({ ...item, name: 'C' })),
+      ...pulls([4, 5, 3], 301).map(item => ({ ...item, archiveId: 7, name: 'B' })),
+    ];
+    await model.load('');
+    assert.equal(target.currentArchiveIndex(), 2);
+    assert.deepEqual([model.currentArchiveId, model.currentUid, model.stats.uid, model.stats.totalPulls], [7, B, B, 3]);
+    assert.deepEqual(plain(model.items.map(item => item.name)), ['B', 'B', 'B']);
+    await model.load('', C);
+    assert.equal(target.currentArchiveIndex(), 0, 'an explicit Home request still wins');
+    assert.deepEqual([model.currentArchiveId, model.stats.uid, model.stats.totalPulls], [2, C, 1]);
+    model.historySnapshot = stale;
+    state.detailReads = [];
+    await model.selectPool(301);
+    assert.deepEqual(state.detailReads, [['history', 2, 301]], 'old history for row 2 belonged to another UID');
+    assert.deepEqual(plain(model.items.map(item => item.name)), ['C']);
+    state.archives = [{ id: 2, uid: B, isSelected: false }, { id: 5, uid: A, isSelected: true }];
+    await model.load('');
+    assert.equal(model.currentUid, A, 'when the viewed UID disappears the persisted selection is used');
+    assert.equal(target.currentArchiveIndex(), 1);
+    assert.deepEqual(state.selected, []); assert.deepEqual(state.created, []);
+  });
+
+  await test('Beyond switches immediately without reading hidden history, and a failed pool read retries in place', async () => {
+    const { state, model, page } = harness();
+    const { target, toasts } = page();
+    state.rows = [...pulls([3, 5], 301), ...pulls([4], 302), ...pulls([1, 3, 4], 1000), ...pulls([5], 20022)];
+    await model.load('');
+    const stats = model.stats;
+    let visible = [];
+    target.historySource.notifyDataReload = rows => { visible = Array.from(rows, item => item.gachaType); };
+    target.syncPoolCards(); target.syncHistorySource();
+    const cards = () => Array.from(target.poolCards, card => [card.gachaType, card.totalCount]);
+    assert.deepEqual(cards(), [[301, 2], [302, 1]]);
+    assert.deepEqual(visible, [301, 301]);
+    // A large archive may have exhausted its shared detail budget. The per-pool totals remain complete.
+    model.historySnapshot = undefined;
+    state.detailReads = [];
+    target.toggleBeyondMode();
+    assert.deepEqual(cards(), [[1000, 3], [2000, 1]]);
+    assert.equal(model.currentPoolType, 1000); assert.deepEqual(visible, []);
+    await target.selectPool(301);
+    assert.equal(model.currentPoolType, 1000, 'ignore a stale click from the previous layout');
+    await target.selectPool(2000);
+    assert.equal(target.poolCards[1].isCurrent, true);
+    assert.deepEqual(state.detailReads, []);
+
+    const failed = deferred();
+    state.nextItems = failed;
+    target.toggleBeyondMode();
+    assert.deepEqual(cards(), [[301, 2], [302, 1]]);
+    assert.equal(target.poolItemsLoading, true); assert.deepEqual(visible, []);
+    failed.reject(Error('private database detail')); await flush();
+    assert.equal(target.poolItemsLoading, false); assert.equal(target.poolItemsFailed, true);
+    assert.deepEqual(cards(), [[301, 2], [302, 1]]); assert.deepEqual(visible, []);
+    assert.deepEqual(toasts, []);
+    await target.selectPool(model.currentPoolType);
+    assert.equal(target.poolItemsFailed, false); assert.deepEqual(visible, [301, 301]);
+    assert.deepEqual(state.detailReads, [['history', 2, 301], ['history', 2, 301]]);
+    assert.equal(model.stats, stats);
+    assert.match(method('recentSection'), /this\.poolItemsFailed[\s\S]*?common_error[\s\S]*?this\.selectPool\(this\.vm\.currentPoolType\)/);
+  });
+
+  await test('obsolete pool reads cannot replace cards, clear a newer loading state or show a stale error', async () => {
+    const { state, model, page } = harness();
+    const { target } = page();
+    state.rows = [...pulls([5], 301), ...pulls([4], 302), ...pulls([4], 1000)];
+    await model.load('');
+    model.historySnapshot = undefined;
+    const late = deferred(), latest = deferred();
+    state.nextItems = late;
+    const previous = target.selectPool(302);
+    target.toggleBeyondMode();
+    assert.equal(target.poolCards[0].gachaType, 1000);
+    state.nextItems = latest;
+    target.toggleBeyondMode();
+    late.reject(Error('obsolete')); await previous;
+    assert.equal(target.poolItemsLoading, true); assert.equal(target.poolItemsFailed, false);
+    latest.resolve(pulls([5], 301)); await flush();
+    assert.equal(target.poolItemsLoading, false); assert.equal(target.poolItemsFailed, false);
+    assert.equal(model.items[0].gachaType, 301);
+    const delayed = deferred();
+    state.nextItems = delayed;
+    const pending = target.selectPool(302);
+    target.toggleBeyondMode();
+    delayed.resolve(pulls([4], 302)); await pending;
+    assert.equal(model.items.length, 0);
+    assert.equal(target.poolCards[0].gachaType, 1000);
+    assert.equal(target.poolItemsLoading, false); assert.equal(target.poolItemsFailed, false);
+    const beforeLocale = deferred();
+    state.nextItems = beforeLocale;
+    target.toggleBeyondMode();
+    assert.equal(target.poolItemsLoading, true);
+    await target.loadDisplayMetadata(true);
+    assert.equal(model.items[0].gachaType, 301);
+    assert.equal(target.poolItemsLoading, false, 'the new statistics already delivered this pool');
+    beforeLocale.reject(Error('prior locale')); await flush();
+    assert.equal(target.poolItemsLoading, false); assert.equal(target.poolItemsFailed, false);
   });
   await test('empty and invalid existing archives remain read-only even with a valid logged-in UID',async()=>{
     const {state,model}=harness([{id:1,uid:'',isSelected:true},{id:2,uid:'invalid',isSelected:false}]);

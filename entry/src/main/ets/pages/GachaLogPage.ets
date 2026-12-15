@@ -135,6 +135,8 @@ export struct GachaLogPage {
   @State initialized: boolean = false;
   @State private loadFailed: boolean = false;
   private poolSelectionRequest: number = 0;
+  @State private poolItemsLoading: boolean = false;
+  @State private poolItemsFailed: boolean = false;
   /** 池卡片快照（整体替换驱动渲染） */
   @State poolCards: PoolCardData[] = [];
   @State private summaryInnerWidth: number = 0;
@@ -242,6 +244,7 @@ export struct GachaLogPage {
     }
     if (!this.pageActive || sequence !== this.metadataSequence || this.loadFailed) { return; }
     if (reloadStats && epoch === this.pageEpoch) {
+      const selection: number = this.poolSelectionRequest;
       try { await this.vm.reloadStats(); }
       catch (_) {
         if (this.pageActive && sequence === this.metadataSequence && epoch === this.pageEpoch) {
@@ -250,6 +253,9 @@ export struct GachaLogPage {
         }
         return;
       }
+      // 语言变化重读了当前池明细，不能再等旧查询，也不能取消随后新选择的池。
+      if (this.pageActive && sequence === this.metadataSequence && epoch === this.pageEpoch &&
+        selection === this.poolSelectionRequest) { this.invalidatePoolSelection(); }
     }
     if (!this.pageActive || sequence !== this.metadataSequence) { return; }
     this.appliedLocaleVersion = localeVersion;
@@ -339,7 +345,8 @@ export struct GachaLogPage {
   }
 
   private currentArchiveIndex(): number {
-    return this.vm.archives.findIndex((archive: GachaArchive): boolean => archive.id === this.vm.currentArchiveId);
+    return this.vm.archives.findIndex((archive: GachaArchive): boolean =>
+      archive.id === this.vm.currentArchiveId && archive.uid === this.vm.currentUid);
   }
 
   private async chooseLocalArchive(id: number): Promise<void> {
@@ -1424,7 +1431,15 @@ export struct GachaLogPage {
   recentSection() {
     Column({ space: 6 }) {
       Text($r('app.string.wish_draw_history')).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-      if (this.vm.items.length === 0) {
+      if (this.poolItemsLoading) {
+        Loading()
+      } else if (this.poolItemsFailed) {
+        Button($r('app.string.common_error'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+          .enabled(!this.vm.isRefreshing && !this.vm.isTransferring)
+          .onClick((): void => { this.selectPool(this.vm.currentPoolType); })
+      } else if (this.vm.items.length === 0) {
         Text($r('app.string.gacha_history_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 20, bottom: 20 }).textAlign(TextAlign.Center)
       } else {
@@ -2405,22 +2420,29 @@ export struct GachaLogPage {
 
   private invalidatePoolSelection(): void {
     this.poolSelectionRequest++;
+    this.poolItemsLoading = false;
+    this.poolItemsFailed = false;
   }
 
-  /** 切换卡池：只读本地归档，不触发任何网络请求。 */
+  /** 总览直接使用已加载的全档统计，明细读盘和重试只影响当前历史列表。 */
   private async selectPool(type: number): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring ||
+      GachaType.isBeyond(type) !== this.beyondMode) { return; }
     const request: number = ++this.poolSelectionRequest;
     const epoch: number = this.pageEpoch;
+    const current: () => boolean = (): boolean => this.pageActive && epoch === this.pageEpoch &&
+      request === this.poolSelectionRequest && type === this.vm.currentPoolType;
+    this.poolItemsFailed = false;
+    this.poolItemsLoading = !this.beyondMode;
+    this.historySource.notifyDataReload([]);
+    const pending: Promise<void> = this.vm.selectPool(type, !this.beyondMode);
+    this.syncPoolCards();
     try {
-      await this.vm.selectPool(type);
-      if (!this.pageActive || epoch !== this.pageEpoch || request !== this.poolSelectionRequest || type !== this.vm.currentPoolType) { return; }
-      this.syncAll();
-    } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch && request === this.poolSelectionRequest) {
-        this.toast(`卡池切换失败：${(e as Error).message}`);
-      }
-    }
+      await pending;
+      if (current()) { this.syncHistorySource(); }
+    } catch (_) {
+      if (current()) { this.poolItemsFailed = true; }
+    } finally { if (current()) { this.poolItemsLoading = false; } }
   }
   /** 胡桃云经验分布未接入（占位）：本移植版不提供云统计，不做任何预测。 */
   @Builder
