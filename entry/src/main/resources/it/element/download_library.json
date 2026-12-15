@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Le anteprime sono offline. Le immagini grandi sono scaricate e verificate su richiesta. Svuotare la cache conserva gli originali offline e le esportazioni."
+      "value": "Anteprime e originali salvati restano disponibili. La verifica riguarda solo i file salvati del gruppo selezionato. Svuotare la cache conserva immagini offline ed esportazioni."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "In pausa. Puoi riprendere."
+      "value": "In pausa"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Analizza"
+    },
+    {
+      "name": "library_icons",
+      "value": "Icone"
+    },
+    {
+      "name": "library_art",
+      "value": "Illustrazioni e biglietti da visita"
+    },
+    {
+      "name": "library_estimate",
+      "value": "Salvate %d su %d · Download stimato %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Scarica gli originali della raccolta durante la consultazione"
+    },
+    {
+      "name": "library_skipped",
+      "value": "Ignorati %d file mancanti o modificati. Aggiorna la cartella e riprova."
     }
   ]
 }

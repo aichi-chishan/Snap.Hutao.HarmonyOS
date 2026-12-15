@@ -1,7 +1,9 @@
 import { ApplicationStorageUsage } from '../service/ApplicationStorageUsage';
-import { LibraryStatus } from '../model/LibraryManifest';
+import { LibraryAction, LibraryPack, LibraryStatus, LibraryTotals } from '../model/LibraryManifest';
 import { DownloadLibraryService } from '../service/DownloadLibraryService';
 import { ExchangeDestination } from '../service/ExchangeDestination';
+
+export { LibraryAction, LibraryPack };
 
 @Observed
 export class DownloadLibraryViewModel {
@@ -12,12 +14,12 @@ export class DownloadLibraryViewModel {
   private unsubscribe: (() => void) | undefined = undefined;
   private readonly library: DownloadLibraryService = DownloadLibraryService.getInstance();
 
-  attach(): void {
+  attach(includeUsage: boolean = true): void {
     this.detach();
     this.exportEnabled = ExchangeDestination.enabled();
     this.unsubscribe = this.library.subscribe((status: LibraryStatus): void => { this.status = status; });
     this.library.start();
-    this.measure();
+    if (includeUsage) { this.measure(); }
   }
 
   async measure(): Promise<void> {
@@ -32,8 +34,23 @@ export class DownloadLibraryViewModel {
     if (this.unsubscribe && !this.status.busy) { this.library.start(true); this.measure(); }
   }
   stop(): void { if (this.unsubscribe) { this.library.stop(); } }
-  async manage(clear: boolean): Promise<void> {
-    if (this.unsubscribe && !this.status.busy) { await this.library.manage(clear); this.measure(); }
+  selected(): LibraryTotals { return this.status.totals(this.status.pack); }
+
+  selectPack(pack: LibraryPack): boolean {
+    return this.unsubscribe !== undefined && this.library.selectPack(pack);
+  }
+
+  selectOnDemand(enable: boolean): boolean {
+    return this.unsubscribe !== undefined && this.library.selectOnDemand(enable);
+  }
+
+  async manage(action: LibraryAction, revision: number): Promise<boolean> {
+    if (!this.unsubscribe || this.status.busy || this.status.revision !== revision || !this.status.total) { return false; }
+    if (action === LibraryAction.CLEAR_CACHE ? this.status.cacheCount === 0 :
+      action === LibraryAction.VERIFY ? this.selected().savedCount === 0 : this.selected().total === 0) { return false; }
+    await this.library.manage(action, revision);
+    if (this.usage !== undefined) { this.measure(); }
+    return true;
   }
 
   chooseExport(enable: boolean): boolean {

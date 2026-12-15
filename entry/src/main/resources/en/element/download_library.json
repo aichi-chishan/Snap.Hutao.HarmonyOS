@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Lists use offline previews. Full images are downloaded and verified on demand. Clearing the cache keeps offline originals and exports."
+      "value": "Previews and saved originals work with this off. Verification checks only saved files in the selected group. Clearing the cache keeps offline images and exports."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "Paused. Resume at any time."
+      "value": "Paused"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Scan"
+    },
+    {
+      "name": "library_icons",
+      "value": "Icons"
+    },
+    {
+      "name": "library_art",
+      "value": "Artwork and namecards"
+    },
+    {
+      "name": "library_estimate",
+      "value": "Saved %d of %d · Estimated download %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Download library originals as you browse"
+    },
+    {
+      "name": "library_skipped",
+      "value": "Skipped %d missing or changed files. Refresh the folder and try again."
     }
   ]
 }

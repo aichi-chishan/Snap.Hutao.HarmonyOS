@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "清單使用離線預覽。查看大圖時下載並驗證，清除快取會保留離線原圖和匯出檔案。"
+      "value": "關閉後仍可使用預覽和已有原圖。驗證只會檢查所選範圍內已儲存的檔案。清除快取會保留離線原圖和匯出檔案。"
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "已暫停，可繼續下載"
+      "value": "已暫停"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "掃描"
+    },
+    {
+      "name": "library_icons",
+      "value": "圖示"
+    },
+    {
+      "name": "library_art",
+      "value": "立繪與名片"
+    },
+    {
+      "name": "library_estimate",
+      "value": "已儲存 %d / %d 張，預計還需下載 %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "瀏覽時按需下載資源庫原圖"
+    },
+    {
+      "name": "library_skipped",
+      "value": "已略過 %d 個遺失或內容有變的檔案，請重新整理目錄後再試。"
     }
   ]
 }

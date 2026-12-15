@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "列表使用离线预览。查看大图时按需下载并校验，清理缓存会保留离线原图和导出文件。"
+      "value": "关闭后仍可用预览和已有原图。校验仅检查所选范围内已保存的文件。清理缓存会保留离线原图和导出文件。"
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "已暂停，可继续下载"
+      "value": "已暂停"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "扫描"
+    },
+    {
+      "name": "library_icons",
+      "value": "图标"
+    },
+    {
+      "name": "library_art",
+      "value": "立绘与名片"
+    },
+    {
+      "name": "library_estimate",
+      "value": "已保存 %d / %d 张，预计还需下载 %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "浏览时按需下载资源库原图"
+    },
+    {
+      "name": "library_skipped",
+      "value": "已跳过 %d 个缺失或内容有变的文件，请刷新目录后重试。"
     }
   ]
 }

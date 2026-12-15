@@ -54,7 +54,7 @@ function harness() {
       getCacheDir: () => state.cacheDir,
       getResourceManager: () => ({ getRawFileContent: name => { const d = deferred(); local.push({ name, ...d }); return d.promise; } }),
     } },
-    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
+    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => state.original ?? '', isListed: async () => !!state.listed }) } },
     '../data/remote/StandardIconService': { StandardIconService: {
       ensure: (category, name) => { const d = deferred(); remote.push({ category, name, ...d }); return d.promise; },
     } },
@@ -161,6 +161,14 @@ function harness() {
       h.local[1].reject(Error('no portrait')); await flush(); assert.equal(h.remote[1].category, 'GachaAvatarIcon');
       h.remote[1].resolve('/downloaded/portrait.png'); await flush(); assert.equal(sourceOf(h.art), uri('/downloaded/portrait.png'));
     }
+  }
+  // Listed originals never fall through to a second, unverified CDN request on failure or opt-out.
+  for (const original of ['', 'file:///verified/portrait.png']) {
+    const h = harness(); h.state.listed=true; h.state.original=original;
+    h.art.icon = 'UI_AvatarIcon_Managed'; h.art.aboutToAppear(); await flush();
+    h.local[0].reject(Error('missing primary')); await flush(); h.remote[0].resolve(''); await flush();
+    h.local[1].reject(Error('index only')); await flush();
+    assert.equal(h.remote.length,1); assert.equal(sourceOf(h.art),original);
   }
   // Unexpected adapter errors settle at a placeholder and the next mount remains retryable.
   {

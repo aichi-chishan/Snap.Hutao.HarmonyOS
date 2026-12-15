@@ -155,6 +155,15 @@ export class MetaIconSource {
 
   /** Raw assets absent from the package may use a static CDN when the caller enables it. */
   private async tryRemote(category: string, name: string, token: number): Promise<void> {
+    const library: DownloadLibraryService = DownloadLibraryService.getInstance();
+    const listed: boolean = await library.isListed(category, name);
+    const current = (): boolean => this.attached && token === this.resolveToken && this.remoteFallback;
+    if (!current()) { return; }
+    if (listed) {
+      const uri: string = await library.image(category, name, current, this.iconSize >= 48);
+      if (current() && uri) { this.publishSource(uri); }
+      return;
+    }
     const found: string = await StandardIconService.ensure(category, name);
     if (!this.attached || token !== this.resolveToken || !this.remoteFallback) { return; }
     if (found.length > 0) {

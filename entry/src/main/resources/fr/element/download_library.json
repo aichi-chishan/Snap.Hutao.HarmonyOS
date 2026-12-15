@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Les listes utilisent des aperçus hors ligne. Les images sont téléchargées et vérifiées à la demande. Vider le cache conserve les originaux hors ligne et les exports."
+      "value": "Les aperçus et les originaux enregistrés restent disponibles. Seuls les fichiers locaux de la sélection sont vérifiés. Vider le cache conserve les images hors ligne et les exports."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "En pause. Reprise possible."
+      "value": "En pause"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Analyser"
+    },
+    {
+      "name": "library_icons",
+      "value": "Icônes"
+    },
+    {
+      "name": "library_art",
+      "value": "Illustrations et cartes"
+    },
+    {
+      "name": "library_estimate",
+      "value": "%d sur %d enregistrées · Téléchargement estimé à %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Charger les originaux de la bibliothèque à la consultation"
+    },
+    {
+      "name": "library_skipped",
+      "value": "%d fichiers manquants ou modifiés ignorés. Actualisez le dossier et réessayez."
     }
   ]
 }

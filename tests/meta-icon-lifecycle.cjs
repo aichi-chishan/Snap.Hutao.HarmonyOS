@@ -15,8 +15,9 @@ const raws=[],cdns=[],dirs=[],writes=[],accesses=[];
 let failMkdir=false;let shortWrite=false;let stagingId=0;let remoteIcon='';let onMkdir=()=>{};const disk=new Set();
 let bundleUpdateTime=100;let bundleReads=0;
 let loadOriginal=async()=>'';
+let isListed=async()=>false;
 const mocks={
- DownloadLibraryService:{DownloadLibraryService:{getInstance:()=>({image:(...args)=>loadOriginal(...args)})}},
+ DownloadLibraryService:{DownloadLibraryService:{getInstance:()=>({image:(...args)=>loadOriginal(...args),isListed:(...args)=>isListed(...args)})}},
  CachedImageProbe:require('./helpers/cached-image-probe.cjs')(),
  '@kit.AbilityKit':{bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},async getBundleInfoForSelf(){bundleReads++;return {versionCode:7,updateTime:bundleUpdateTime}}}},
  '@kit.CoreFileKit':{fileUri:{getUriFromPath:p=>'uri:'+p},fileIo:{
@@ -204,6 +205,17 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  assert(!original.includes('Logger.info(META_TAG'));
  assert.doesNotMatch(original,/fileIo\.\w+Sync\(/);
  assert(!original.match(/aboutToDisappear\(\): void \{[^}]*this\.src/s));
+ // A missing preview for a listed asset only uses the pinned library, even if remote fallback is enabled.
+ const cdnCount=cdns.length;
+ isListed=async()=>true;
+ for (const size of [32,80]) {
+   const managed=new C();managed.category='AvatarIcon';managed.name='preview_miss_'+size;
+   managed.remoteFallback=true;managed.iconSize=size;
+   let called=false;
+   loadOriginal=async(cat,name,current,allow)=>{called=true;assert.equal(allow,size>=48);assert(current());return '';};
+   managed.aboutToAppear();await flush();raws.at(-1).reject(Error('no preview'));await flush();
+   assert.equal(called,true);assert.equal(cdns.length,cdnCount);assert.equal(managed.source.src,'');
+ }
  const shape='a'.repeat(64),replacementSet='b'.repeat(64);
  let markerReads=0;
  const stable=()=>loadCache({...mocks,readIconSet:async()=>{markerReads++;return Buffer.from(shape);}}).BundledIconCache;

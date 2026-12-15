@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Danh sách dùng ảnh xem trước ngoại tuyến. Ảnh lớn được tải và kiểm tra khi mở. Xóa bộ nhớ đệm vẫn giữ ảnh gốc ngoại tuyến và tệp xuất."
+      "value": "Khi tắt, bạn vẫn xem được ảnh xem trước và ảnh gốc đã lưu. Chỉ kiểm tra tệp đã lưu trong nhóm đã chọn. Xóa bộ nhớ đệm vẫn giữ ảnh ngoại tuyến và tệp xuất."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "Đã tạm dừng. Có thể tiếp tục."
+      "value": "Đã tạm dừng"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Quét"
+    },
+    {
+      "name": "library_icons",
+      "value": "Biểu tượng"
+    },
+    {
+      "name": "library_art",
+      "value": "Hình nhân vật và danh thiếp"
+    },
+    {
+      "name": "library_estimate",
+      "value": "Đã lưu %d / %d ảnh · Dự kiến tải %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Tải ảnh gốc trong thư viện khi xem"
+    },
+    {
+      "name": "library_skipped",
+      "value": "Đã bỏ qua %d tệp bị thiếu hoặc thay đổi. Hãy làm mới thư mục rồi thử lại."
     }
   ]
 }

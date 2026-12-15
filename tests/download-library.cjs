@@ -27,7 +27,7 @@ async function harness(t, count = 1) {
     path: 'icons/AvatarIcon/Avatar_' + i + '.png', size: png.length, sha256: digest(png), preview,
   }));
   const index = { revision: sha, schema: 1, images };
-  const state = { files: new Map(), active: 0, max: 0, opens: 0, urls: [], short: false, saves: 0,
+  const state = { prefs:new Map(), files: new Map(), active: 0, max: 0, opens: 0, urls: [], short: false, saves: 0,
     location: 'file://' + base, reply: () => Uint8Array.from(png).buffer };
   const fileIo = {
     OpenMode: { CREATE: fs.constants.O_CREAT, READ_ONLY: fs.constants.O_RDONLY,
@@ -108,7 +108,10 @@ async function harness(t, count = 1) {
     'service/MediaCacheService': { MediaCacheService: {generation:()=>state.generation??0,
       isCurrent:version=>version===(state.generation??0)&&!state.clearing} },
     'data/prefs/PreferencesStore': { PreferencesStore: {
-      getBool: (_,fallback)=>state.optIn??fallback, setBool: (_,value)=>{state.optIn=value;}
+      getBool: (key,fallback)=>state.prefs.get(key)??fallback,
+      getNumber: (key,fallback)=>state.prefs.get(key)??fallback,
+      setBool: (key,value)=>{if(state.prefError)throw Error('no store');state.prefs.set(key,value);},
+      setNumber: (key,value)=>{if(state.prefError)throw Error('no store');state.prefs.set(key,value);}
     } },
     'common/AppContext': { AppContextProvider:{ getFilesDir:()=>privateBase, getCacheDir:()=>path.join(temp,'cache'), getAppContext:()=>context, getResourceManager:()=>manager } },
   };
@@ -129,13 +132,13 @@ async function harness(t, count = 1) {
   }
   const { DownloadLibraryService: Library } = load('service/DownloadLibraryService');
   const { DownloadWorkspace: Workspace, DownloadArea: Area } = load('data/local/DownloadWorkspace');
-  const { LibraryManifest: Manifest } = load('model/LibraryManifest');
+  const { LibraryManifest: Manifest, LibraryAction: Action, LibraryPack: Pack } = load('model/LibraryManifest');
   const { JsonDocument } = load('data/local/JsonDocument');
   const library = Library.getInstance();
   const image = (id = 0, current = () => true, allow = true) => library.image('AvatarIcon','Avatar_'+id,current,allow);
   const file = (id = 0, area = Area.CACHE) => path.join(base,area,'AvatarIcon','Avatar_'+id+'-'+digest(png).slice(0,16)+'.png');
   const { ExchangeDestination } = load('service/ExchangeDestination');
-  return { state, base, privateBase, index, ExchangeDestination, load, Workspace, Area, Manifest, Library, JsonDocument, library, image, file };
+  return { state, base, privateBase, index, ExchangeDestination, load, Workspace, Area, Manifest, Pack, Action, Library, JsonDocument, library, image, file };
 }
 
 test('one system-owned folder, three distinct areas and no persistent writes outside it', async t => {
@@ -226,21 +229,135 @@ test('partial pack cancellation, resume, verification and cache cleanup respect 
   assert.equal(status.total,12);assert.equal(status.phase,'ready');
   assert.equal(await h.image(),'file://'+h.file());
   h.state.reply=async()=>{entered.resolve();await release.promise;return Uint8Array.from(png).buffer;};
-  const run=h.library.manage(false);
+  const run=h.library.manage(h.Action.DOWNLOAD);
   await entered.promise;h.library.stop();release.resolve();await run;
   assert.equal(status.phase,'stopped');assert.equal(status.busy,false);assert.ok(status.savedCount<12);
-  await h.library.manage(false);
+  await h.library.manage(h.Action.DOWNLOAD);
   assert.equal(status.savedCount,12);assert.equal(status.phase,'done');assert.ok(h.state.max<=4);
-  const sent=h.state.urls.length;await h.library.manage(false);assert.equal(h.state.urls.length,sent);
+  const sent=h.state.urls.length;await h.library.manage(h.Action.DOWNLOAD);assert.equal(h.state.urls.length,sent);
   const neighbor=path.join(path.dirname(h.file()),'mine.png');
   await fsp.writeFile(neighbor,'untouched');await fsp.writeFile(h.file(),Buffer.alloc(png.length));
-  await h.library.manage(true);
+  await h.library.manage(h.Action.CLEAR_CACHE);
   assert.equal(status.phase,'partial');assert.equal(status.failed,1);assert.ok(fs.existsSync(h.file()));
-  await fsp.writeFile(h.file(),png);await h.library.manage(true);assert.equal(status.cacheCount,0);
+  await fsp.writeFile(h.file(),png);await h.library.manage(h.Action.CLEAR_CACHE);assert.equal(status.cacheCount,0);
   assert.equal(fs.existsSync(h.file()),false);assert.equal(await fsp.readFile(neighbor,'utf8'),'untouched');
   assert.deepEqual(await fsp.readFile(h.file(0,h.Area.DATA)),png);
   assert.equal(await h.image(),'file://'+h.file(0,h.Area.DATA));
   assert.equal(status.savedCount,12);assert.equal(h.state.opens+h.state.files.size,0);unsubscribe();
+});
+
+function addArt(h) {
+  const first=h.index.images[0];
+  h.index.images.push({...first,path:'icons/NameCardPic/Cards.png'},
+    {path:'icons/GachaAvatarIcon/Portrait.png',size:png.length,sha256:digest(png)});
+}
+
+test('scope totals and estimates count a cache promotion once, persist selection and isolate cleanup', async t=>{
+  const h=await harness(t,3);addArt(h);
+  let state;
+  h.library.subscribe(s=>{state=s;});
+  await h.library.start();
+  const {ALL,ICONS,ART}=h.Pack;
+  const view = new (h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel)();
+  view.attach(false);
+  assert.deepEqual([state.pack,state.total,state.icons.total,state.art.total],[ALL,5,3,2]);
+  assert.equal(state.networkBytes,5*png.length);
+  const initial=state;
+  assert.equal(await h.library.isListed('NameCardPic','Cards'),true);
+  assert.equal(await h.library.isListed('NameCardPic','Other'),false);
+  await h.image(1);
+  assert.equal(state.networkBytes,4*png.length);
+  assert.equal(initial.icons.networkBytes,3*png.length,'published snapshots are independent');
+  const before=view.status.revision;
+  assert.equal(view.selectPack(ICONS),true);
+  assert.equal(await view.manage(h.Action.DOWNLOAD,before),false,'changing range cancels previous review');
+  assert.equal(view.selected().networkBytes,2*png.length);
+  assert.equal(await view.manage(h.Action.DOWNLOAD,state.revision),true);
+  assert.equal(h.state.urls.length,3);
+  assert.deepEqual([state.savedCount,state.cacheCount,state.art.savedCount],[3,1,0]);
+  assert.equal(state.networkBytes,2*png.length);
+  assert.equal(view.selected().savedBytes,3*png.length);
+  assert.equal(await view.manage(h.Action.CLEAR_CACHE,state.revision),true);
+  assert.equal(state.networkBytes,2*png.length,'removing a duplicate leaves offline bytes available');
+  assert.equal(state.cacheCount,0);
+  assert.equal(view.selectPack(ART),true);
+  await h.library.start(true);
+  assert.equal(state.pack,ART);
+  assert.equal(view.selected().networkBytes,2*png.length);
+  assert.equal(await view.manage(h.Action.DOWNLOAD,state.revision),true);
+  assert.equal(state.planned,2);
+  assert.equal(state.savedCount,5);assert.equal(state.networkBytes,0);
+  assert.equal(h.state.urls.length,5);
+  assert.equal(view.selectPack(77),false);
+  assert.equal(view.selectPack(ALL),true);
+  assert.equal(view.selected().total,5);
+  h.state.prefError=true;
+  assert.equal(view.selectPack(ICONS),false);
+  assert.equal(view.selectOnDemand(false),false);
+  assert.equal(view.status.pack,ALL);
+  view.detach();
+  assert.equal(view.selectPack(ART),false);
+  assert.equal(await view.manage(h.Action.DOWNLOAD,state.revision),false);
+  assert.equal(h.state.opens+h.state.files.size,0);
+});
+
+test('offline verify checks saved files in the selected range only, even on a changed or vanished file',async t=>{
+  const h=await harness(t,4);addArt(h);
+  let state;
+  h.library.subscribe(s=>{state=s;});
+  await h.library.start();
+  await h.image();
+  await h.library.manage(h.Action.DOWNLOAD);
+  const count=h.state.urls.length;
+  // Keep a valid cached copy and a corrupt offline original. Verification must never copy or replace either.
+  const target=h.file(0,h.Area.DATA),gap=h.file(1,h.Area.DATA);
+  await fsp.writeFile(target,Buffer.alloc(png.length));
+  await fsp.unlink(gap);
+  assert.equal(h.library.selectPack(h.Pack.ICONS),true);
+  await h.library.manage(h.Action.VERIFY);
+  assert.equal(state.phase,'partial');assert.equal(state.planned,4);assert.equal(state.failed,2);
+  assert.equal(state.icons.savedCount,2);assert.equal(state.art.savedCount,2);
+  assert.equal(state.icons.networkBytes,png.length);
+  assert.equal(h.state.urls.length,count);
+  assert.equal(fs.existsSync(gap),false);
+  assert.deepEqual(await fsp.readFile(target),Buffer.alloc(png.length));
+  assert.deepEqual(await fsp.readFile(h.file()),png);
+  await h.library.manage(h.Action.VERIFY);
+  assert.equal(state.planned,2);assert.equal(state.phase,'done');
+  assert.equal(h.state.urls.length,count);assert.equal(h.state.opens+h.state.files.size,0);
+});
+
+test('opt-out blocks implicit fetch and late publication, allows local reads and confirmed offline downloads',async t=>{
+  const h=await harness(t,4);addArt(h);
+  let state;
+  h.library.subscribe(s=>{state=s;});
+  const entered=gate(),finish=gate();
+  await h.image(0);
+  h.state.reply=async()=>{entered.resolve();await finish.promise;return Uint8Array.from(png).buffer;};
+  const request=h.image(1);await entered.promise;
+  assert.equal(h.library.selectOnDemand(false),true);
+  assert.equal(await h.image(2),'');
+  finish.resolve();assert.equal(await request,'');assert.equal(fs.existsSync(h.file(1)),false);
+  assert.equal(await h.image(0),'file://'+h.file(0));
+  await h.library.start(true);
+  assert.equal(state.onDemand,false);
+  assert.equal(await h.image(3),'');assert.equal(h.state.urls.length,2);
+  assert.equal(h.ExchangeDestination.enabled(),false);
+  assert.equal(h.library.selectPack(h.Pack.ICONS),true);
+  const first=gate(),allow=gate();
+  h.state.reply=async()=>{first.resolve();await allow.promise;return Uint8Array.from(png).buffer;};
+  const run=h.library.manage(h.Action.DOWNLOAD);await first.promise;
+  assert.equal(h.library.selectPack(h.Pack.ART),false);
+  assert.equal(h.library.selectOnDemand(true),false);
+  await h.library.manage(h.Action.CLEAR_CACHE);
+  allow.resolve();await run;
+  assert.equal(state.savedCount,4);assert.equal(h.state.urls.length,5);
+  assert.equal(await h.image(1),'file://'+h.file(1,h.Area.DATA));
+  assert.equal(await h.library.image('NameCardPic','Cards',()=>true),'');
+  assert.equal(h.library.selectOnDemand(true),true);
+  assert.ok(await h.library.image('NameCardPic','Cards',()=>true));
+  assert.equal(h.state.urls.length,6);
+  assert.equal(h.state.opens+h.state.files.size,0);
 });
 
 test('exchange opt-in is device local and never redirects a full backup', async t => {

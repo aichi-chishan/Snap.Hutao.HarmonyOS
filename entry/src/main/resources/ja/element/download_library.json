@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "一覧はオフラインのプレビューを使用します。大きな画像は表示時に取得・検証します。キャッシュを消去してもオフライン原画と出力ファイルは残ります。"
+      "value": "オフでもプレビューと保存済みの画像は表示できます。検証の対象は選択範囲の保存済みファイルのみです。キャッシュを消去してもオフライン画像と出力ファイルは残ります。"
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "一時停止中。再開できます"
+      "value": "一時停止中"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "スキャン"
+    },
+    {
+      "name": "library_icons",
+      "value": "アイコン"
+    },
+    {
+      "name": "library_art",
+      "value": "立ち絵と名刺"
+    },
+    {
+      "name": "library_estimate",
+      "value": "保存済み %d / %d 枚 · ダウンロード見込み %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "閲覧時にライブラリの原寸画像をダウンロード"
+    },
+    {
+      "name": "library_skipped",
+      "value": "見つからない、または変更されたファイルを %d 件スキップしました。フォルダを更新して再試行してください。"
     }
   ]
 }

@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Listen nutzen Offline-Vorschauen. Große Bilder werden bei Bedarf geladen und geprüft. Offline-Originale und Exporte bleiben beim Leeren des Caches erhalten."
+      "value": "Vorschauen und gespeicherte Originale bleiben verfügbar. Nur gespeicherte Dateien der Auswahl werden geprüft. Beim Leeren des Caches bleiben Offlinebilder und Exporte erhalten."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "Pausiert. Fortsetzen möglich."
+      "value": "Pausiert"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Prüfen"
+    },
+    {
+      "name": "library_icons",
+      "value": "Symbole"
+    },
+    {
+      "name": "library_art",
+      "value": "Illustrationen und Namenskarten"
+    },
+    {
+      "name": "library_estimate",
+      "value": "%d von %d gespeichert · Geschätzter Download %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Originalbilder beim Ansehen laden"
+    },
+    {
+      "name": "library_skipped",
+      "value": "%d fehlende oder geänderte Dateien übersprungen. Ordner aktualisieren und erneut versuchen."
     }
   ]
 }

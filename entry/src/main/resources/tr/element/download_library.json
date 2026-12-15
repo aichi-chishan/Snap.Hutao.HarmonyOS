@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Listelerde çevrimdışı önizlemeler kullanılır. Büyük görseller açıldığında indirilip doğrulanır. Önbelleği temizlemek çevrimdışı görselleri ve dışa aktarılan dosyaları korur."
+      "value": "Önizlemeler ve kayıtlı orijinaller kullanılabilir. Yalnızca seçilen gruptaki kayıtlı dosyalar doğrulanır. Önbelleği temizlemek çevrimdışı görselleri ve dışa aktarılan dosyaları korur."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "Duraklatıldı. Devam edebilirsiniz."
+      "value": "Duraklatıldı"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Tara"
+    },
+    {
+      "name": "library_icons",
+      "value": "Simgeler"
+    },
+    {
+      "name": "library_art",
+      "value": "Çizimler ve isim kartları"
+    },
+    {
+      "name": "library_estimate",
+      "value": "%d / %d kaydedildi · Tahmini indirme %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Görüntülerken kitaplıktaki orijinalleri indir"
+    },
+    {
+      "name": "library_skipped",
+      "value": "Eksik veya değişmiş %d dosya atlandı. Klasörü yenileyip tekrar deneyin."
     }
   ]
 }

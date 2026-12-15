@@ -1,3 +1,6 @@
+export enum LibraryPack { ALL, ICONS, ART }
+export enum LibraryAction { DOWNLOAD, VERIFY, CLEAR_CACHE }
+
 /** Read-only distribution index generated in CI. Never accept paths or hashes from public storage. */
 export class LibraryImage {
   path: string = '';
@@ -6,6 +9,10 @@ export class LibraryImage {
   preview: string = '';
   category: string = '';
   name: string = '';
+
+  pack(): LibraryPack {
+    return this.category === 'GachaAvatarIcon' || this.category === 'NameCardPic' ? LibraryPack.ART : LibraryPack.ICONS;
+  }
 
   fileName(): string { return this.name + '-' + this.sha256.slice(0, 16) + '.png'; }
 }
@@ -48,33 +55,66 @@ export class LibraryManifest {
   }
 }
 
-export class LibraryStatus {
-  shared: boolean = false;
-  path: string = '';
+/** Network bytes exclude files already in either area, including overlapping copies. */
+export class LibraryTotals {
   total: number = 0;
   bytes: number = 0;
-  cacheCount: number = 0;
-  cacheBytes: number = 0;
   savedCount: number = 0;
   savedBytes: number = 0;
+  networkBytes: number = 0;
+
+  include(image: LibraryImage): void {
+    this.total++;
+    this.bytes += image.size;
+    this.networkBytes += image.size;
+  }
+
+  copyFrom(source: LibraryTotals): void {
+    this.total = source.total;
+    this.bytes = source.bytes;
+    this.savedCount = source.savedCount;
+    this.savedBytes = source.savedBytes;
+    this.networkBytes = source.networkBytes;
+  }
+}
+
+export class LibraryStatus extends LibraryTotals {
+  readonly icons: LibraryTotals = new LibraryTotals();
+  readonly art: LibraryTotals = new LibraryTotals();
+  pack: LibraryPack = LibraryPack.ALL;
+  onDemand: boolean = true;
+  shared: boolean = false;
+  path: string = '';
+  cacheCount: number = 0;
+  cacheBytes: number = 0;
   phase: string = 'opening';
+  action: LibraryAction = LibraryAction.DOWNLOAD;
+  revision: number = 0;
   processed: number = 0;
   planned: number = 0;
   failed: number = 0;
   busy: boolean = false;
   stopped: boolean = false;
 
+  totals(pack: LibraryPack): LibraryTotals {
+    if (pack === LibraryPack.ART) { return this.art; }
+    return pack === LibraryPack.ICONS ? this.icons : this;
+  }
+
   copy(): LibraryStatus {
     const status: LibraryStatus = new LibraryStatus();
+    status.copyFrom(this);
+    status.icons.copyFrom(this.icons);
+    status.art.copyFrom(this.art);
+    status.pack = this.pack;
+    status.onDemand = this.onDemand;
     status.shared = this.shared;
     status.path = this.path;
-    status.total = this.total;
-    status.bytes = this.bytes;
     status.cacheCount = this.cacheCount;
     status.cacheBytes = this.cacheBytes;
-    status.savedCount = this.savedCount;
-    status.savedBytes = this.savedBytes;
     status.phase = this.phase;
+    status.action = this.action;
+    status.revision = this.revision;
     status.processed = this.processed;
     status.planned = this.planned;
     status.failed = this.failed;

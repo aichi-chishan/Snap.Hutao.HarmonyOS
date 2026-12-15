@@ -1,4 +1,5 @@
 import { AppButtonModifier, ControlMaterialModifier, InsetSurfaceModifier, UiSurface } from '../common/UiSurface';
+import { LibraryDownloadControls } from './LibraryDownloadControls';
 import { StorageCleanupPanel } from './StorageCleanupPanel';
 import { DownloadLibraryViewModel } from '../viewmodel/DownloadLibraryViewModel';
 
@@ -9,54 +10,14 @@ export struct DownloadLibraryPanel {
   @StorageProp('materialMode') private mode: number = 0;
   @StorageProp('materialLevel') private level: number = -1;
   @State private vm: DownloadLibraryViewModel = new DownloadLibraryViewModel();
-  @State private reviewing: boolean = false;
   onUsageChanged: () => void = (): void => {};
-  private epoch: number = 0;
   private mounted: boolean = false;
 
   aboutToAppear(): void { this.mounted = true; this.onActiveChanged(); }
-  aboutToDisappear(): void { this.mounted = false; this.epoch++; this.vm.detach(); }
+  aboutToDisappear(): void { this.mounted = false; this.vm.detach(); }
 
   private onActiveChanged(): void {
-    this.epoch++;
-    this.reviewing = false;
     if (this.mounted && this.active) { this.vm.attach(); } else { this.vm.detach(); }
-  }
-
-  private actionLabel(): Resource {
-    if (this.vm.status.savedCount <= 0) { return $r('app.string.library_download'); }
-    if (this.vm.status.savedCount === this.vm.status.total) { return $r('app.string.library_verify'); }
-    return $r('app.string.library_resume');
-  }
-
-  private async confirm(clear: boolean): Promise<void> {
-    if (!this.active || !this.mounted || this.reviewing || this.vm.status.busy || !this.vm.status.total) { return; }
-    const token: number = ++this.epoch;
-    const path: string = this.vm.status.path;
-    this.reviewing = true;
-    try {
-      const action: Resource = clear ? $r('app.string.ui_action_clear_cache') : this.actionLabel();
-      const prompt = this.getUIContext().getPromptAction();
-      const choice = await prompt.showDialog({
-        title: action,
-        message: this.vm.status.shared ? path + ' / ' + (clear ? '缓存' : '数据') + '\n' +
-          this.vm.size(clear ? this.vm.status.cacheBytes : this.vm.status.bytes) : $r('app.string.library_private'),
-        systemMaterial: UiSurface.dialogMaterial(this.mode, this.level),
-        buttons: [
-          { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
-          { text: action, color: clear ? $r('app.color.danger') : $r('app.color.app_primary_text') }
-        ]
-      });
-      if (choice.index !== 1 || token !== this.epoch || !this.active || !this.mounted ||
-        this.vm.status.path !== path || this.vm.status.busy) { return; }
-      this.reviewing = false;
-      await this.vm.manage(clear);
-    } catch (_) {
-      if (token === this.epoch && this.mounted && this.active) {
-        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.library_partial'),
-          systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) });
-      }
-    } finally { if (token === this.epoch) { this.reviewing = false; } }
   }
 
   @Builder
@@ -139,42 +100,15 @@ export struct DownloadLibraryPanel {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-          .enabled(!this.vm.status.busy && !this.reviewing && this.active)
+          .enabled(!this.vm.status.busy && this.active)
           .onClick((): void => this.vm.refresh())
       }.width('100%')
       Divider().color($r('app.color.inset_stroke'))
       if (this.vm.status.total > 0) {
         this.metric(true)
         this.metric(false)
-        Text($r('app.string.library_hint')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-        if (this.vm.status.busy && this.vm.status.planned > 0) {
-          Row({ space: 10 }) {
-            Progress({ value: this.vm.status.processed, total: this.vm.status.planned, type: ProgressType.Linear })
-              .color($r('app.color.app_primary')).layoutWeight(1)
-            Text(`${this.vm.status.processed} / ${this.vm.status.planned}`)
-              .fontSize(12).fontColor($r('app.color.text_primary'))
-            Button($r('app.string.library_stop'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-              .enabled(!this.vm.status.stopped).onClick((): void => this.vm.stop())
-          }.width('100%')
-        } else {
-          Flex({ wrap: FlexWrap.Wrap }) {
-            Button(this.actionLabel(), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-            .margin({ right: 8, bottom: 4 }).enabled(this.active && !this.reviewing && !this.vm.status.busy)
-            .onClick((): void => { this.confirm(false); })
-            Button($r('app.string.ui_action_clear_cache'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-              .margin({ bottom: 4 }).enabled(this.active && !this.reviewing && this.vm.status.cacheCount > 0)
-              .onClick((): void => { this.confirm(true); })
-          }.width('100%')
-        }
       }
-      if (this.vm.status.phase === 'partial' || this.vm.status.phase === 'unavailable') {
-        Text($r('app.string.library_partial')).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
-      } else if (this.vm.status.phase === 'stopped') {
-        Text($r('app.string.library_paused')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
-      }
+      LibraryDownloadControls({ vm: this.vm, active: this.active, allowClear: true })
       Divider().color($r('app.color.inset_stroke'))
       Row({ space: 12 }) {
         Text($r('app.string.library_exports')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)

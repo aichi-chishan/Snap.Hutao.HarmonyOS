@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Las listas usan vistas previas sin conexión. Los originales se descargan y verifican al abrirlos. Vaciar la caché conserva los originales sin conexión y las exportaciones."
+      "value": "Las vistas previas y los originales guardados siguen disponibles. Solo se verifican los archivos guardados del grupo elegido. Vaciar la caché conserva las imágenes sin conexión y las exportaciones."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "En pausa. Puedes reanudar."
+      "value": "En pausa"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Analizar"
+    },
+    {
+      "name": "library_icons",
+      "value": "Iconos"
+    },
+    {
+      "name": "library_art",
+      "value": "Ilustraciones y tarjetas"
+    },
+    {
+      "name": "library_estimate",
+      "value": "Guardadas %d de %d · Descarga estimada de %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Descargar originales de la biblioteca al verlos"
+    },
+    {
+      "name": "library_skipped",
+      "value": "Se omitieron %d archivos ausentes o modificados. Actualiza la carpeta e inténtalo de nuevo."
     }
   ]
 }

@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "A lista usa prévias offline. As imagens grandes são baixadas e verificadas sob demanda. Limpar o cache mantém os originais offline e as exportações."
+      "value": "As prévias e os originais salvos continuam disponíveis. A verificação só inclui arquivos salvos do grupo selecionado. Limpar o cache mantém as imagens offline e as exportações."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "Pausado. É possível retomar."
+      "value": "Pausado"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Verificar"
+    },
+    {
+      "name": "library_icons",
+      "value": "Ícones"
+    },
+    {
+      "name": "library_art",
+      "value": "Ilustrações e cartões"
+    },
+    {
+      "name": "library_estimate",
+      "value": "%d de %d salvas · Download estimado de %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Baixar originais da biblioteca ao visualizar"
+    },
+    {
+      "name": "library_skipped",
+      "value": "%d arquivos ausentes ou alterados foram ignorados. Atualize a pasta e tente novamente."
     }
   ]
 }

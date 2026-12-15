@@ -22,7 +22,7 @@
     },
     {
       "name": "library_hint",
-      "value": "Daftar memakai pratinjau luring. Gambar besar diunduh dan diperiksa saat dibuka. Hapus cache tetap menyimpan gambar luring dan ekspor."
+      "value": "Pratinjau dan gambar tersimpan tetap tersedia. Verifikasi hanya memeriksa berkas tersimpan dalam grup pilihan. Menghapus cache tetap menyimpan gambar luring dan ekspor."
     },
     {
       "name": "library_local_cache",
@@ -42,7 +42,7 @@
     },
     {
       "name": "library_paused",
-      "value": "Dijeda. Dapat dilanjutkan."
+      "value": "Dijeda"
     },
     {
       "name": "library_privacy",
@@ -103,6 +103,26 @@
     {
       "name": "storage_scan",
       "value": "Pindai"
+    },
+    {
+      "name": "library_icons",
+      "value": "Ikon"
+    },
+    {
+      "name": "library_art",
+      "value": "Ilustrasi dan kartu nama"
+    },
+    {
+      "name": "library_estimate",
+      "value": "Tersimpan %d dari %d · Perkiraan unduhan %s"
+    },
+    {
+      "name": "library_on_demand",
+      "value": "Unduh gambar asli koleksi saat dilihat"
+    },
+    {
+      "name": "library_skipped",
+      "value": "%d berkas yang hilang atau berubah dilewati. Segarkan folder lalu coba lagi."
     }
   ]
 }
