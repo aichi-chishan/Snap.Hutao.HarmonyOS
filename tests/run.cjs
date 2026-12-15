@@ -8,8 +8,17 @@ files.push('../scripts/test-challenge-regressions.cjs');
 // Report independent failures together. A failed child still fails the entire job.
 const failed = [];
 for (const file of files) {
-  const result = spawnSync(process.execPath, [resolve(__dirname, file)], { cwd: root, env: process.env, stdio: 'inherit' });
-  if (result.error) throw result.error;
+  // Each suite has its own Node process. A hung test must fail visibly and leave later suites runnable.
+  const started=Date.now();
+  console.log('Running ' + file);
+  const result = spawnSync(process.execPath, [resolve(__dirname, file)], {
+    cwd: root, env: process.env, stdio: 'inherit', timeout: 90000, killSignal: 'SIGKILL'
+  });
+  if (result.error) {
+    failed.push(file);
+    console.error(`FAILED: ${file} (${result.error.code || result.error.message} after ${Date.now()-started} ms)`);
+    continue;
+  }
   if (result.status !== 0) {
     failed.push(file);
     console.error(`FAILED: ${file} (${result.signal || 'exit ' + result.status})`);
