@@ -28,19 +28,16 @@ class LocalizedGameTables {
     if (shared !== undefined) { return shared; }
     const prior: Promise<void> | undefined = !compact && name === 'avatar_meta.json' ?
       this.requests.get('avatar:compact') : undefined;
-    const job: Promise<void> = this.install(read, prior, name, compact).catch((error: Error): void => {
+    const result: Promise<string> = prior === undefined ? read(name, !compact) :
+      prior.then((): Promise<string> => read(name, true));
+    const job: Promise<void> = result.then((text: string): void => {
+      if (text.length > 0) { this.base.addTable(text, this.locale, name, prior !== undefined); }
+    }).catch((error: Error): void => {
       this.requests.delete(key);
       throw error;
     });
     this.requests.set(key, job);
     return job;
-  }
-
-  private async install(read: GameLanguageTableReader, prior: Promise<void> | undefined,
-    name: string, compact: boolean): Promise<void> {
-    if (prior !== undefined) { await prior; }
-    const text: string = await read(name, !compact);
-    if (text.length > 0) { this.base.addTable(text, this.locale, name, prior !== undefined); }
   }
 
   async forTable(name: string, withTexts: boolean): Promise<GameTextCatalog> {
