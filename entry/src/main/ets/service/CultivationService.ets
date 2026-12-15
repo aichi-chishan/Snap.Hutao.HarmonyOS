@@ -27,20 +27,24 @@ export class CultivationService {
     return ids[element] ?? 0;
   }
 
-  static async fromCharacters(uid: string, characters: CharacterListItem[], weaponOnly: boolean = false, allowManualWeapon: boolean = true): Promise<CultivationDraft[]> {
+  static async fromCharacters(uid: string, characters: CharacterListItem[], weaponOnly: boolean = false,
+    allowManualWeapon: boolean = true, isCurrent?: () => boolean): Promise<CultivationDraft[]> {
     if (uid.length === 0 || characters.length === 0) { throw new Error('请先选择角色与 UID'); }
-    const promotes: Map<number, number> = weaponOnly ? new Map<number, number>() : await CalculateService.getInstance().fetchPromoteLevels(uid);
+    const promotes: Map<number, number> = weaponOnly ? new Map<number, number>() :
+      await CalculateService.getInstance().fetchPromoteLevels(uid, isCurrent);
     const drafts: CultivationDraft[] = [];
-    const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
+    const weapons: WikiWeaponMeta[] = weaponOnly ? await WikiMetaService.getWeapons() : [];
     for (const character of characters) {
+      if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
       if ((!weaponOnly && !promotes.has(character.id)) || character.level < 1) { throw new Error(`${character.name} 的当前进度不完整`); }
       const delta: CalAvatarDelta = new CalAvatarDelta();
       delta.avatarId = character.id; delta.levelCurrent = character.level;
       delta.avatarPromoteLevel = promotes.get(character.id) ?? -1;
       let manuallyConfirmWeapon: boolean = false;
       try {
-        await CalculateService.getInstance().fillSyncedDetails(uid, delta, weaponOnly ? 0 : 10, weaponOnly ? 90 : 0);
+        await CalculateService.getInstance().fillSyncedDetails(uid, delta, weaponOnly ? 0 : 10, weaponOnly ? 90 : 0, isCurrent);
       } catch (e) {
+        if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
         if (!weaponOnly || !allowManualWeapon || character.weapon.id <= 0 || character.weapon.level < 1) { throw new Error(e instanceof Error ? e.message : '当前进度同步失败'); }
         const weapon: CalWeaponDelta = new CalWeaponDelta();
         weapon.id = character.weapon.id; weapon.levelCurrent = character.weapon.level; weapon.weaponPromoteLevel = -1;
@@ -119,7 +123,7 @@ export class CultivationService {
     let promotes: Map<number, number> = new Map<number, number>();
     if (Array.from(details.values()).some((detail: CharacterDetail): boolean => detail.promoteLevel < 0)) {
       if (!isCurrent()) { throw new Error('账号已切换，请重新选择角色'); }
-      promotes = await CalculateService.getInstance().fetchPromoteLevels(uid);
+      promotes = await CalculateService.getInstance().fetchPromoteLevels(uid, isCurrent);
     }
 
     const result: CultivationEquipmentDrafts = new CultivationEquipmentDrafts();

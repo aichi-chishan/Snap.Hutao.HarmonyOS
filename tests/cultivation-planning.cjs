@@ -817,6 +817,166 @@ test('account switch stops remaining detail requests and discards a late batch',
   assert.equal(requests,1); assert.equal(editor.drafts.length,0); assert.equal(await editor.save(),false); assert.equal(h.state.begins,0);
   h.close();
 });
+test('candidate filtering preserves hidden selections, current equipment and the identity of a refreshed row', async () => {
+  const h = harness();
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const model = new CultivationViewModel(), uid = h.state.uid;
+  const a = equippedCharacter(h, 10000002, 11501), b = equippedCharacter(h, 10000003, 11101);
+  Object.assign(a.character, { icon: 'https://example.invalid/preview', name: '神里绫华',
+    activedConstellationNum: 0, fetter: 7, element: 'Cryo' });
+  a.character.weapon.affixLevel = 3;
+  h.wiki.getAvatars = async () => [
+    { id: a.character.id, canonicalName: '神里绫华', name: 'Kamisato Ayaka', icon: 'UI_AvatarIcon_Ayaka' },
+    { id: b.character.id, canonicalName: '琴', name: 'Jean', icon: 'UI_AvatarIcon_Qin' },
+  ];
+  h.wiki.getWeapons = async () => [{ id: 11501, name: 'Aquila Favonia', canonicalName: '风鹰剑', icon: 'UI_EquipIcon_Sword' }];
+  const key = 'cultivation.selection.' + uid;
+  h.settings.set(key, JSON.stringify([null, { avatarId: b.character.id, selected: true,
+    name: 'stale', targetLevel: 80, targetSkillLevel: 7, targetWeaponLevel: -2 }]));
+  h.state.fetchList = async () => [a.character, b.character];
+  await model.load(uid);
+  assert.equal(model.selectedCount, 1);
+  const [old, jean] = model.targets;
+  assert.equal(jean.targetLevel, 80); assert.equal(jean.targetWeaponLevel, 90);
+  assert.deepEqual([old.level, old.constellation, old.friendship, old.weaponLevel, old.refinement],
+    [40, 0, 7, 20, 3]);
+  assert.deepEqual([old.icon, old.weaponIcon, old.name, old.weaponName],
+    ['UI_AvatarIcon_Ayaka', 'UI_EquipIcon_Sword', 'Kamisato Ayaka', 'Aquila Favonia']);
+  for (const keyword of ['  ayAKA ', '绫华', '10000002', 'AQUILA', '风鹰', '11501']) {
+    assert.deepEqual(Array.from(model.filteredTargets(keyword, false), t => t.avatarId), [10000002]);
+  }
+  assert.equal(model.filteredTargets('Ayaka', true).length, 0);
+  assert.equal(model.toggleCandidate(old.avatarId, old.roster), true);
+  assert.equal(model.selectedCount, 2);
+  assert.deepEqual(JSON.parse(h.settings.get(key)), [{ avatarId: 10000002, selected: true },
+    { avatarId: 10000003, selected: true, targetLevel: 80, targetSkillLevel: 7 }]);
+  const gate = defer(); h.state.fetchList = () => gate.promise;
+  const reload = model.load(uid);
+  assert.equal(model.toggleCandidate(old.avatarId, old.roster), false, 'disabled while refreshing');
+  gate.resolve([b.character, { ...a.character, level: 55 }]); await reload;
+  const fresh = model.targets[1];
+  assert.equal(fresh.level, 55);
+  assert.equal(model.toggleCandidate(old.avatarId, old.roster), false, 'outdated callbacks cannot toggle the same ID');
+  assert.equal(model.toggleCandidate(fresh.avatarId, fresh.roster), true);
+  assert.deepEqual(Array.from(model.filteredTargets('', true), t => t.avatarId), [10000003]);
+  h.state.fetchList = async () => [a.character, a.character];
+  await model.load(uid);
+  assert.equal(model.targets[1], fresh, 'a broken refresh preserves the last valid roster');
+  h.state.user++; assert.equal(model.toggleCandidate(fresh.avatarId, fresh.roster), false);
+  h.close();
+});
+
+test('offline roster tolerates malformed preferences, deduplicates IDs and never requests equipment or live roles', async () => {
+  const h = harness(), key = 'cultivation.selection.offline';
+  const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const rows = Array.from({ length: 122 }, (_, index) => ({
+    id: 10000002 + index, name: 'Hero ' + index, quality: 5, icon: '', cultivationItems: Array(6).fill(1),
+  }));
+  h.wiki.getAvatars = async () => rows.concat(rows[10]);
+  let reads = 0; h.state.fetchList = h.wiki.getWeapons = async () => { reads++; return []; };
+  for (const bad of ['{}', 'null', '{', '[null,0,{"avatarId":"10000002","selected":true}]']) {
+    h.settings.set(key, bad);
+    const model = new CultivationViewModel(); await model.load('');
+    assert.equal(model.targets.length, 122); assert.equal(model.selectedCount, 0);
+    assert.equal(model.targets[0].offline, true);
+    for (const item of model.targets) item.selected = true;
+    model.persistSelection();
+    assert.ok(Buffer.byteLength(h.settings.get(key)) < 5000);
+    const reopened = new CultivationViewModel(); await reopened.load('');
+    assert.equal(reopened.selectedCount, 122);
+  }
+  assert.equal(reads, 0); h.close();
+});
+
+test('candidate controls edit the whole selection while ignoring stale filtered callbacks', async () => {
+  const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const methods = ['private refreshTargetRows', 'private chooseTarget', 'private async editSelected'].map(name => {
+    const start = source.indexOf('  ' + name + '('); assert.ok(start >= 0);
+    return source.slice(start, source.indexOf('\n  }', start) + 4);
+  });
+  const compiled = ts.transpileModule('export class Page {\n' + methods.join('\n') + '\n}',
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true });
+  assert.equal(compiled.diagnostics.length, 0);
+  const exports = {}; vm.runInNewContext(compiled.outputText, { exports, Map });
+  const h = harness(); const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const model = new CultivationViewModel(), calls = [];
+  const a = equippedCharacter(h, 10000002, 11501), b = equippedCharacter(h, 10000003, 11502);
+  h.state.fetchList = async () => [a.character, b.character];
+  await model.load(h.state.uid); model.currentProjectId = 2;
+  const { SimpleDataSource } = h.load('components/SimpleDataSource');
+  const page = Object.assign(new exports.Page(), { vm: model, attached: true, showDraft: false,
+    draftVm: { busy: false, selectedTargets: async (...args) => calls.push(args) }, currentUid: h.state.uid,
+    isLoggedIn: true, targetQuery: '', selectedOnly: false, includeWeapons: true, targetSource: new SimpleDataSource([]) });
+  page.refreshTargetRows(); assert.equal(page.targetCount, 2);
+  page.chooseTarget(model.targets[1]);
+  page.targetQuery = '10000002'; page.refreshTargetRows(); assert.equal(page.targetCount, 1);
+  page.chooseTarget(model.targets[1]); assert.equal(model.selectedCount, 1);
+  page.chooseTarget(model.targets[0]); await page.editSelected(); await page.editSelected();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(plain(calls[0].slice(0, 3)), [h.state.uid, [10000002, 10000003], 2]);
+  assert.deepEqual(Array.from(calls[0][3]), [[10000002, 11501], [10000003, 11502]]);
+  assert.match(source, /LazyForEach\(this\.targetSource/);
+  assert.doesNotMatch(source, /ForEach\(this\.vm\.targets|\.toggle\(idx\)|天赋目标\$\{/);
+  const row = source.slice(source.indexOf('  targetRow('), source.indexOf('  materialRow('));
+  assert.equal(row.match(/previewOnly: true, passive: true/g).length, 2);
+  assert.match(row, /accessibilitySelected\(target\.selected\)/);
+  h.close();
+});
+
+test('including equipped weapons verifies every pair, preserves requested project and waits for review', async () => {
+  const h = harness(), editor = new h.Editor(), uid = h.state.uid;
+  const a = equippedCharacter(h, 10000002, 11501), b = equippedCharacter(h, 10000003, 11502);
+  const expected = new Map([[10000002, 11501], [10000003, 11502]]);
+  const open = () => editor.selectedTargets(uid, [10000002, 10000003], 2, expected);
+  let detailReads = 0;
+  h.state.fetchDetail = async () => { detailReads++; return [b.detail, a.detail]; };
+  h.state.fetchList = async () => [b.character, a.character];
+  await open();
+  assert.equal(editor.projectId, 2); assert.equal(editor.batchSkipped, 0);
+  assert.deepEqual(Array.from(editor.drafts, d => d.itemId), [10000002, 11501, 10000003, 11502]);
+  assert.ok(editor.batchTargets); assert.equal(editor.preview.length, 0);
+  for (const replacement of [[a.character, a.character], [a.character],
+    [a.character, { ...b.character, weapon: { id: 11101 } }]]) {
+    h.state.fetchList = async () => replacement;
+    await open(); assert.equal(editor.drafts.length, 0);
+  }
+  assert.equal(detailReads, 1);
+  h.state.fetchList = async () => [b.character, a.character]; h.state.fetchDetail = async () => [a.detail];
+  await open();
+  assert.equal(editor.drafts.length, 0, 'an explicit selection never silently drops a missing role');
+  assert.equal(h.state.begins, 0);
+  h.close();
+});
+
+test('cancellation and a switch away and back stop selected avatar synchronization before further reads', async () => {
+  for (const stop of ['cancel', 'replace']) {
+    const h = harness(), editor = new h.Editor(), gate = defer();
+    const a = equippedCharacter(h, 10000002, 11501);
+    let reads = 0; h.state.fetchList = () => gate.promise;
+    h.service.fromCharacters = async () => { reads++; return []; };
+    const opening = editor.selectedTargets(h.state.uid, [10000002], 1);
+    if (stop === 'cancel') editor.cancel(); else h.state.session += 2;
+    gate.resolve([a.character]); await opening;
+    assert.equal(reads, 0); assert.equal(editor.drafts.length, 0); assert.equal(editor.busy, false);
+    h.close();
+  }
+});
+
+test('the calculator stops before starting a second page or applying an obsolete response', async () => {
+  const h = harness(); let count = 0, active = true;
+  h.calculator.requestCalculator = async () => {
+    count++; active = false;
+    return { list: Array.from({ length: 20 }, (_, i) => ({ id: 10000002 + i, promote_level: 1 })) };
+  };
+  await assert.rejects(h.calculator.fetchPromoteLevels(h.state.uid, () => active), /已取消/);
+  await assert.rejects(h.calculator.fetchPromoteLevels(h.state.uid, () => active), /已取消/);
+  assert.equal(count, 1);
+  const delta = { avatarId: 10000002, skills: ['unchanged'] };
+  active = true;
+  await assert.rejects(h.calculator.fillSyncedDetails(h.state.uid, delta, 10, 0, () => active), /已取消/);
+  assert.equal(count, 2); assert.deepEqual(delta.skills, ['unchanged']); h.close();
+});
+
 test('display language reload keeps current project, persisted targets and selected candidates',async()=>{
   const h=harness();
   const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');

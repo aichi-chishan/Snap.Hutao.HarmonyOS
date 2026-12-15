@@ -131,14 +131,16 @@ export class CalculateService {
   }
 
   /** 计算器补充战绩接口缺失的准确突破等级，绝不把未知突破当0。 */
-  async fetchPromoteLevels(uid: string): Promise<Map<number, number>> {
+  async fetchPromoteLevels(uid: string, isCurrent?: () => boolean): Promise<Map<number, number>> {
     const levels: Map<number, number> = new Map<number, number>();
     for (let page: number = 1; page <= 50; page++) {
+      if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
       const body: Record<string, Object> = {
         'uid': uid, 'region': RegionUtil.regionOfUid(uid), 'page': page, 'size': 20,
         'element_attr_ids': [], 'weapon_cat_ids': []
       };
       const data: Record<string, Object> = await this.requestCalculator('/v1/sync/avatar/list', JSON.stringify(body));
+      if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
       const list: Record<string, Object>[] = (data['list'] as Record<string, Object>[]) ?? [];
       for (const item of list) {
         const promote: number = PromoteState.parse(item['promote_level']);
@@ -156,12 +158,14 @@ export class CalculateService {
 
   /** Calculator talents are base levels. Missing ascension requires a fresh, matching equipped weapon. */
   async fillSyncedDetails(uid: string, delta: CalAvatarDelta, skillTarget: number,
-    weaponTarget: number = 0): Promise<void> {
+    weaponTarget: number = 0, isCurrent?: () => boolean): Promise<void> {
+    if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
     if (!/^\d+$/.test(uid) || !Number.isSafeInteger(delta.avatarId) || delta.avatarId <= 0) {
       throw new Error('同步角色标识无效');
     }
     const path: string = `/v1/sync/avatar/detail?avatar_id=${delta.avatarId}&uid=${uid}&region=${RegionUtil.regionOfUid(uid)}`;
     const data: Record<string, Object> = await this.requestCalculator(path);
+    if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
     const raw: Record<string, Object>[] = (data['skill_list'] as Record<string, Object>[]) ?? [];
     const skills: CalSkillDelta[] = [];
     const seen: Set<number> = new Set<number>();
@@ -206,7 +210,8 @@ export class CalculateService {
       const effectiveRarity: number = maxLevel === 70 ? 2 : rarity;
       if (!PromoteState.validWeapon(item.levelCurrent, item.weaponPromoteLevel, effectiveRarity)) {
         // No cached fallback: a level/weapon change or stale cache must not lend another item's ascension.
-        const details: CharacterDetail[] = await CharacterService.getInstance().fetchDetail(uid, [delta.avatarId]);
+        if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
+        const details: CharacterDetail[] = await CharacterService.getInstance().fetchDetail(uid, [delta.avatarId], undefined, isCurrent);
         const matching: CharacterDetail[] = details.filter((detail: CharacterDetail): boolean =>
           detail.id === delta.avatarId && detail.weapon.id === item.id && detail.weapon.level === item.levelCurrent);
         if (matching.length !== 1 || !PromoteState.validWeapon(item.levelCurrent, matching[0].weapon.promoteLevel, effectiveRarity)) {
@@ -217,6 +222,7 @@ export class CalculateService {
       syncedWeapon = item;
     }
     // Commit only after the entire response and optional fresh detail have been validated.
+    if (isCurrent !== undefined && !isCurrent()) { throw new Error('已取消角色同步'); }
     delta.skills = skills;
     delta.weapon = syncedWeapon;
   }

@@ -75,6 +75,70 @@
     {
       "name": "stock_zero",
       "value": "其中数量为 0"
+    },
+    {
+      "name": "cultivate_add_target",
+      "value": "添加目标"
+    },
+    {
+      "name": "cultivate_candidates",
+      "value": "选择角色"
+    },
+    {
+      "name": "cultivate_search",
+      "value": "角色、武器或 ID"
+    },
+    {
+      "name": "cultivate_search_offline",
+      "value": "角色名或 ID"
+    },
+    {
+      "name": "cultivate_review",
+      "value": "编辑目标并预览（已选 %d）"
+    },
+    {
+      "name": "cultivate_offline_hint",
+      "value": "离线规划从 1 级开始，可在编辑时填写已有进度。"
+    },
+    {
+      "name": "cultivate_live_hint",
+      "value": "下方显示当前战绩。选好角色后，再设置等级、突破与天赋目标。"
+    },
+    {
+      "name": "cultivate_include_weapon",
+      "value": "同时规划已装备的武器"
+    },
+    {
+      "name": "cultivate_refreshing",
+      "value": "正在刷新角色，已有计划保持不变。"
+    },
+    {
+      "name": "cultivate_empty",
+      "value": "暂无可用角色，仍可编辑已保存的计划。"
+    },
+    {
+      "name": "cultivate_no_match",
+      "value": "没有匹配的角色"
+    },
+    {
+      "name": "cultivate_selected_only",
+      "value": "只看已选"
+    },
+    {
+      "name": "cultivate_reset",
+      "value": "重置筛选"
+    },
+    {
+      "name": "cultivate_no_selection",
+      "value": "尚未选择角色"
+    },
+    {
+      "name": "cultivate_friendship",
+      "value": "好感 %d"
+    },
+    {
+      "name": "cultivate_save_error",
+      "value": "未能记住本次勾选，已保存的计划不受影响。"
     }
   ]
 }

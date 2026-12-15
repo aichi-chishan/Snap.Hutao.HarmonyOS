@@ -75,6 +75,70 @@
     {
       "name": "stock_zero",
       "value": "Itens com quantidade 0"
+    },
+    {
+      "name": "cultivate_add_target",
+      "value": "Add goal"
+    },
+    {
+      "name": "cultivate_candidates",
+      "value": "Select characters"
+    },
+    {
+      "name": "cultivate_search",
+      "value": "Character, weapon or ID"
+    },
+    {
+      "name": "cultivate_search_offline",
+      "value": "Character name or ID"
+    },
+    {
+      "name": "cultivate_review",
+      "value": "Review goals (%d selected)"
+    },
+    {
+      "name": "cultivate_offline_hint",
+      "value": "Offline plans start at Lv. 1. Enter your current progress when editing."
+    },
+    {
+      "name": "cultivate_live_hint",
+      "value": "These are your current stats. Select characters to set level, ascension and talent goals."
+    },
+    {
+      "name": "cultivate_include_weapon",
+      "value": "Include equipped weapons"
+    },
+    {
+      "name": "cultivate_refreshing",
+      "value": "Refreshing characters. Saved plans are unchanged."
+    },
+    {
+      "name": "cultivate_empty",
+      "value": "No characters available. You can still edit saved plans."
+    },
+    {
+      "name": "cultivate_no_match",
+      "value": "No matching characters"
+    },
+    {
+      "name": "cultivate_selected_only",
+      "value": "Selected only"
+    },
+    {
+      "name": "cultivate_reset",
+      "value": "Reset filters"
+    },
+    {
+      "name": "cultivate_no_selection",
+      "value": "No characters selected"
+    },
+    {
+      "name": "cultivate_friendship",
+      "value": "Friendship %d"
+    },
+    {
+      "name": "cultivate_save_error",
+      "value": "Could not remember this selection. Saved plans are unaffected."
     }
   ]
 }

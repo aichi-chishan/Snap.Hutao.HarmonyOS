@@ -17,7 +17,6 @@ import { InventoryReview } from '../service/InventoryService';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
-import { elementName } from '../model/CharacterData';
 import { CultivateEntry, CultivateEntryItem, CultivateProject } from '../data/repo/CultivationRepo';
 import { ResinStatisticsService, ResinCategoryRow, ResinStatisticsResult } from '../service/ResinStatisticsService';
 import { AppBackButton } from '../components/AppBackButton';
@@ -27,7 +26,7 @@ import { NavIcon } from '../components/NavIcon';
 import { BackpackArchive } from '../model/BackpackData';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService } from '../service/WikiMetaService';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
@@ -40,6 +39,7 @@ export struct CultivationPage {
   @Prop @Watch('syncMaterialClock') routeVisible: boolean = true;
   @StorageProp('appForeground') @Watch('syncMaterialClock') foreground: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
+  @StorageProp('currentUserId') @Watch('accountChanged') currentUserId: number = 0;
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') @Watch('accountChanged') isLoggedIn: boolean = false;
   @StorageProp('cultivationDataVersion') @Watch('refreshSavedPlan') cultivationDataVersion: number = 0;
@@ -49,7 +49,13 @@ export struct CultivationPage {
   /** 目标等级输入（临时） */
   @State showDraft: boolean = false;
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
-  @State levelTmp: string = '';
+  @State private targetQuery: string = '';
+  @State private selectedOnly: boolean = false;
+  @State private includeWeapons: boolean = false;
+  @State private targetCount: number = 0;
+  @State private targetViewport: number = 400;
+  private readonly targetSource: SimpleDataSource<CultivateTarget> = new SimpleDataSource<CultivateTarget>([]);
+  private accountReload: number = -1;
   @State showInventory: boolean = false;
   @State private inventoryReading: boolean = false;
   @State editInventory: boolean = false;
@@ -79,11 +85,23 @@ export struct CultivationPage {
     this.showDraft = false;
     this.showInventory = false;
     this.draftVm.cancel();
-    if (this.attached) { this.loadData(); }
+    this.vm.invalidate();
+    this.vm.clearCandidates();
+    this.targetQuery = ''; this.selectedOnly = false; this.includeWeapons = false;
+    this.refreshTargetRows();
+    if (this.accountReload >= 0) { clearTimeout(this.accountReload); }
+    if (this.attached) {
+      // One account switch publishes login state, owner and UID separately.
+      this.accountReload = setTimeout((): void => {
+        this.accountReload = -1;
+        if (this.attached) { this.loadData(); }
+      }, 0);
+    }
   }
 
   aboutToDisappear(): void {
     this.attached = false;
+    if (this.accountReload >= 0) { clearTimeout(this.accountReload); this.accountReload = -1; }
     this.materialClock.cancel();
     this.review++;
     this.editingProject = 0;
@@ -104,12 +122,18 @@ export struct CultivationPage {
   }
 
   private async editSelected(): Promise<void> {
-    if (this.draftVm.busy) { return; }
-    this.showDraft = true;
-    const selected: CultivateTarget[] = this.vm.targets.filter((target: CultivateTarget): boolean => target.selected);
-    if (selected.length === 0) { this.draftVm.message = '请先选择角色'; return; }
     const uid: string = this.isLoggedIn ? this.currentUid : '';
-    await this.draftVm.selectedTargets(uid, selected.map((target: CultivateTarget): number => target.avatarId), this.vm.currentProjectId);
+    if (!this.attached || this.showDraft || this.draftVm.busy || this.vm.planLoading || !this.vm.canChoose(uid)) { return; }
+    const ids: number[] = [];
+    const equipment: Map<number, number> = new Map<number, number>();
+    for (const target of this.vm.targets) {
+      if (!target.selected) { continue; }
+      ids.push(target.avatarId);
+      if (this.includeWeapons && uid.length > 0) { equipment.set(target.avatarId, target.weaponId); }
+    }
+    if (ids.length === 0) { return; }
+    this.showDraft = true;
+    await this.draftVm.selectedTargets(uid, ids, this.vm.currentProjectId, equipment.size > 0 ? equipment : undefined);
   }
 
   private editEntry(entry: CultivateEntry): void {
@@ -122,9 +146,8 @@ export struct CultivationPage {
   }
 
   loadData(): void {
-    this.vm.load(this.isLoggedIn ? this.currentUid : '').catch((e: Error) => {
-      this.vm.message = e.message;
-    });
+    this.vm.load(this.isLoggedIn ? this.currentUid : '').then((): void => this.refreshTargetRows());
+    this.refreshTargetRows();
     this.refreshSavedPlan();
   }
 
@@ -133,7 +156,11 @@ export struct CultivationPage {
   }
 
   private localeChanged(): void {
-    if (this.attached) { this.vm.refreshDisplay().then((): void => this.planReady()); }
+    if (!this.attached) { return; }
+    this.vm.refreshDisplay().then((): void => {
+      this.refreshTargetRows();
+      this.planReady();
+    });
   }
 
   private planReady(): void {
@@ -243,7 +270,7 @@ export struct CultivationPage {
   header() {
     PageHeader({ title: $r('app.string.ui_nav_cultivation'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
       Row({ space: 6 }) {
-        Button('添加目标', { type: ButtonType.Normal })
+        Button($r('app.string.cultivate_add_target'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
           .fontSize(13).height(44)
           .bindMenu(this.targetSources(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
@@ -255,140 +282,70 @@ export struct CultivationPage {
     }
   }
 
-  @Builder
-  loginGuide() {
-    Column({ space: 14 }) {
-      NavIcon({ name: 'Cultivation', iconSize: 60 })
-      Text('需登录后使用养成计划')
-        .fontSize(17)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
-        .onClick(() => {
-          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
-        })
-    }
-    .width('100%')
-    .padding({ top: 80, bottom: 80 })
+  private refreshTargetRows(): void {
+    if (!this.attached) { return; }
+    const rows: CultivateTarget[] = this.vm.filteredTargets(this.targetQuery, this.selectedOnly);
+    this.targetSource.notifyDataReload(rows);
+    this.targetCount = rows.length;
+  }
+
+  private chooseTarget(target: CultivateTarget): void {
+    if (!this.attached || this.showDraft || this.draftVm.busy ||
+      !this.targetSource.getItems().some((item: CultivateTarget): boolean =>
+        item.avatarId === target.avatarId && item.roster === target.roster)) { return; }
+    if (this.vm.toggleCandidate(target.avatarId, target.roster)) { this.refreshTargetRows(); }
   }
 
   @Builder
-  targetRow(target: CultivateTarget, idx: number) {
+  targetRow(target: CultivateTarget) {
     Row({ space: 10 }) {
-      Stack({ alignContent: Alignment.Center }) {
-        if (target.selected) {
-          Circle()
-            .width(58)
-            .height(58)
-            .fill($r('app.color.app_primary_bg'))
-        } else {
-          Circle()
-            .width(58)
-            .height(58)
-            .fill($r('app.color.card_background'))
-        }
-        if (target.icon.length > 0) {
-          // 官方图标名（UI_AvatarIcon_xxx）或 URL
-          if (target.icon.startsWith('http')) {
-            Image(target.icon)
-              .width(52)
-              .height(52)
-              .objectFit(ImageFit.Cover)
-              .borderRadius(26)
-          } else {
-            MetaIcon({ category: 'AvatarIcon', name: target.icon, iconSize: 52 })
-              .borderRadius(26)
-              .clip(true)
-          }
-        } else if (WikiMetaService.iconOfAvatar(target.avatarId).length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(target.avatarId), iconSize: 52 })
-            .borderRadius(26)
-            .clip(true)
-        } else {
-          Text(target.name.length > 0 ? target.name.substring(0, 1) : '◇')
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.on_accent'))
-            .width(52)
-            .height(52)
-            .textAlign(TextAlign.Center)
-            .borderRadius(26)
-            .backgroundColor($r('app.color.app_primary'))
-        }
+      if (target.icon.length > 0) {
+        MetaIcon({ category: 'AvatarIcon', name: target.icon, iconSize: 48, circular: true,
+          previewOnly: true, passive: true })
+      } else {
+        Text(target.name.length > 0 ? target.name.substring(0, 1) : '◇')
+          .width(48).height(48).textAlign(TextAlign.Center)
+          .fontSize(20).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
+          .borderRadius(24).backgroundColor($r('app.color.app_primary_bg'))
       }
       Column({ space: 3 }) {
-        Row({ space: 4 }) {
-          Text(target.name)
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Text(elementName(target.element))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-        }
-        Text(`当前 Lv.${target.level} · 天赋目标${target.targetSkillLevel} · 武器目标${target.targetWeaponLevel}`)
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-        Row({ space: 6 }) {
-          Text('目标')
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-          Text(`${target.targetLevel}`)
-            .fontSize(13)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.app_primary_text'))
-          Text('级')
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-        }
-        .width('100%')
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      Text(target.selected ? '✓' : '○')
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(target.selected ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-    }
-    .width('100%')
-    .padding(10)
-    .borderRadius(10)
-    .backgroundColor(target.selected ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
-    .border({ width: 1, color: target.selected ? $r('app.color.app_primary') : $r('app.color.divider') })
-    .onClick(() => {
-      this.vm.toggle(idx);
-    })
-  }
-
-  /** 快速设置目标（90/80/70/60） */
-  @Builder
-  quickLevelBar() {
-    Row({ space: 6 }) {
-      Text('目标等级')
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-      ForEach([60, 70, 80, 90, 95, 100], (lv: number) => {
-        Text(`${lv}`)
-          .fontSize(11)
-          .fontColor($r('app.color.app_primary_text'))
-          .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-          .borderRadius(9)
-          .backgroundColor($r('app.color.app_primary_bg'))
-          .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => {
-            // 走 setTargetLevel（整体重赋值 targets）触发 @State 刷新；就地改 targets[i].targetLevel
-            // 是深层变更不驱动 UI，且不会持久化
-            for (let i = 0; i < this.vm.targets.length; i++) {
-              if (this.vm.targets[i].selected) {
-                this.vm.setTargetLevel(i, lv);
-              }
+        Text(target.name || `#${target.avatarId}`)
+          .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text() {
+          Span(`Lv.${target.level}`)
+          if (!target.offline && target.constellation >= 0 && target.constellation <= 6) {
+            Span(`  ·  C${target.constellation}`)
+          }
+          if (target.friendship > 0 && target.friendship <= 10) {
+            Span('  ·  ')
+            Span($r('app.string.cultivate_friendship', target.friendship))
+          }
+        }.fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        if (target.weaponId > 0) {
+          Row({ space: 4 }) {
+            if (target.weaponIcon.length > 0) {
+              MetaIcon({ category: 'EquipIcon', name: target.weaponIcon, iconSize: 22,
+                previewOnly: true, passive: true })
             }
-          })
-      }, (lv: number) => `quicklv_${lv}`)
-      Blank()
+            Text() {
+              Span(target.weaponName || `#${target.weaponId}`)
+              if (target.weaponLevel > 0) { Span(`  Lv.${target.weaponLevel}`) }
+              if (target.refinement >= 1 && target.refinement <= 5) { Span(`  R${target.refinement}`) }
+            }.fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          }.width('100%')
+        }
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      Text(target.selected ? '✓' : '○')
+        .fontSize(20).fontWeight(FontWeight.Medium)
+        .fontColor(target.selected ? $r('app.color.app_primary_text') : $r('app.color.text_secondary'))
+        .accessibilityLevel('no')
     }
-    .width('100%')
+    .width('100%').padding(10)
+    .attributeModifier(new InsetSurfaceModifier(target.selected))
+    .hoverEffect(HoverEffect.Highlight)
+    .accessibilityGroup(true).accessibilitySelected(target.selected)
+    .onClick((): void => this.chooseTarget(target))
   }
 
   @Builder
@@ -1316,45 +1273,81 @@ export struct CultivationPage {
     .width('100%')
   }
 
-  /** 右栏（窄屏下半区）：计算操作 + 结果 + 候选角色 */
+  /** The candidate list scrolls independently and hands off at its edges to the outer plan. */
   @Builder
   computeColumn() {
-    Column({ space: 8 }) {
-      Text(this.isLoggedIn ? '勾选角色后编辑各自的等级、突破与三项天赋目标' : '离线规划：默认从 1 级开始，可手动修改当前进度')
-        .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      Button(`编辑目标并预览 · 已选 ${this.vm.selectedCount}`, { type: ButtonType.Normal })
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Text($r('app.string.cultivate_candidates'))
+          .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text(`${this.targetCount} / ${this.vm.targets.length}`)
+          .fontSize(12).fontColor($r('app.color.text_secondary'))
+      }.width('100%')
+      Text(this.isLoggedIn && this.currentUid.length > 0 ?
+        $r('app.string.cultivate_live_hint') : $r('app.string.cultivate_offline_hint'))
+        .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+      Search({ value: this.targetQuery, placeholder: this.isLoggedIn && this.currentUid.length > 0 ?
+        $r('app.string.cultivate_search') : $r('app.string.cultivate_search_offline') })
+        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
+        .onChange((value: string): void => { this.targetQuery = value; this.refreshTargetRows(); })
+      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+        Row({ space: 2 }) {
+          Checkbox({ name: 'selected-candidates' }).select(this.selectedOnly)
+            .accessibilityText($r('app.string.cultivate_selected_only'))
+            .onChange((selected: boolean): void => { this.selectedOnly = selected; this.refreshTargetRows(); })
+          Text($r('app.string.cultivate_selected_only')).fontSize(13).fontColor($r('app.color.text_primary'))
+            .hoverEffect(HoverEffect.Highlight).constraintSize({ minHeight: 40 })
+            .onClick((): void => { this.selectedOnly = !this.selectedOnly; this.refreshTargetRows(); })
+        }.margin({ right: 12 })
+        if (this.isLoggedIn && this.currentUid.length > 0) {
+          Row({ space: 2 }) {
+            Checkbox({ name: 'candidate-weapons' }).select(this.includeWeapons)
+              .accessibilityText($r('app.string.cultivate_include_weapon'))
+              .onChange((selected: boolean): void => { this.includeWeapons = selected; })
+            Text($r('app.string.cultivate_include_weapon')).fontSize(13).fontColor($r('app.color.text_primary'))
+              .hoverEffect(HoverEffect.Highlight).constraintSize({ minHeight: 40 })
+              .onClick((): void => { this.includeWeapons = !this.includeWeapons; })
+          }
+        }
+      }.width('100%')
+      Button($r('app.string.cultivate_review', this.vm.selectedCount), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-        .height(44).width('100%')
-        .enabled(this.vm.selectedCount > 0 && !this.draftVm.busy)
+        .constraintSize({ minHeight: 44 }).width('100%')
+        .enabled(this.vm.selectedCount > 0 && !this.vm.loading && !this.vm.planLoading && !this.draftVm.busy)
         .onClick(() => this.editSelected())
-    }.width('100%').padding(14).borderRadius(12).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-
-    // 候选角色网格
-    Row() {
-      Text('选择角色')
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary'))
-        .layoutWeight(1)
-      Text(`共 ${this.vm.targets.length} 名`)
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-    }
-    .width('100%')
-
-    Column({ space: 8 }) {
-      if (this.vm.loading) {
-        Text('正在刷新角色列表，已有计划保持不变').fontSize(12).fontColor($r('app.color.text_secondary'))
-      } else if (this.vm.targets.length === 0) {
-        Text('暂无可用角色；仍可查看和编辑已保存计划').fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (this.vm.selectionSaveFailed) {
+        Text($r('app.string.cultivate_save_error')).fontSize(12).fontColor($r('app.color.danger_text'))
       }
-      ForEach(this.vm.targets, (target: CultivateTarget, idx: number) => {
-        this.targetRow(target, idx)
-        // 键必须包含会变的字段（AGENTS @Builder 规则）：仅 avatarId 时 toggle 重赋值 targets 后
-        // 键不变 → ForEach 复用旧组件、targetRow 不重建，选中态（圆点/勾选/高亮）永不刷新
-      }, (target: CultivateTarget) => `cult_${target.avatarId}_${target.selected ? 1 : 0}_${target.targetLevel}_${target.targetSkillLevel}_${target.targetWeaponLevel}_${target.name}`)
-    }
-    .width('100%')
+      if (this.vm.loading) {
+        Text($r('app.string.cultivate_refreshing')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      } else if (this.vm.targets.length === 0) {
+        Text($r('app.string.cultivate_empty')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      } else if (this.targetCount === 0) {
+        Text(this.selectedOnly && this.vm.selectedCount === 0 ?
+          $r('app.string.cultivate_no_selection') : $r('app.string.cultivate_no_match'))
+          .fontSize(13).fontColor($r('app.color.text_secondary'))
+        Button($r('app.string.cultivate_reset'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).onClick((): void => {
+            this.targetQuery = ''; this.selectedOnly = false; this.refreshTargetRows();
+          })
+      }
+      if (this.targetCount > 0) {
+        List({ space: 6 }) {
+          LazyForEach(this.targetSource, (target: CultivateTarget) => {
+            ListItem() { this.targetRow(target) }
+          }, (target: CultivateTarget): string =>
+            `${target.roster}:${target.avatarId}:${target.selected}:${target.name}:${target.icon}:${target.weaponName}:${target.weaponIcon}`)
+        }
+        .width('100%').constraintSize({ maxHeight: this.targetViewport })
+        .enabled(!this.vm.loading).cachedCount(2)
+        .scrollBar(BarState.Auto)
+        .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+      }
+    }.width('100%').padding(14).borderRadius(12)
+    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
   build() {
@@ -1417,6 +1410,10 @@ export struct CultivationPage {
     .onAreaChange((oldValue: Area, newValue: Area) => {
       const width: number = Number(newValue.width);
       if (Number.isFinite(width) && width > 0) { this.isWide = width >= 840; }
+      const height: number = Number(newValue.height);
+      if (Number.isFinite(height) && height > 0) {
+        this.targetViewport = Math.max(180, Math.min(640, Math.floor(height * 0.62)));
+      }
     })
     }
     .width('100%')

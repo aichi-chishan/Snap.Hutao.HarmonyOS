@@ -37,12 +37,16 @@ const KEY_CURRENT_PROJECT: string = 'cultivation.current_project_id';
 /** 养成候选角色 */
 export class CultivateTarget {
   avatarId: number = 0;
+  roster: number = 0;
   name: string = '';
+  canonicalName: string = '';
+  constellation: number = -1;
+  friendship: number = 0;
   element: string = '';
   rarity: number = 0;
   level: number = 0;
   promoteLevel: number = 0;
-  /** 官方头像 URL */
+  /** 本地图标名 */
   icon: string = '';
   /** 目标等级（可编辑） */
   targetLevel: number = 90;
@@ -50,12 +54,33 @@ export class CultivateTarget {
   targetPromote: number = 6;
   /** 武器 id（当前武器） */
   weaponId: number = 0;
+  weaponName: string = '';
+  weaponCanonicalName: string = '';
+  weaponIcon: string = '';
   weaponLevel: number = 0;
+  refinement: number = 0;
   weaponPromoteLevel: number = 0;
   selected: boolean = false;
   targetSkillLevel: number = 10;
   targetWeaponLevel: number = 90;
   offline: boolean = false;
+}
+
+/** Compatible with the previous array of full CultivateTarget objects. */
+class CultivationSelection {
+  avatarId: number;
+  selected: boolean;
+  targetLevel?: number;
+  targetSkillLevel?: number;
+  targetWeaponLevel?: number;
+
+  constructor(item: CultivateTarget) {
+    this.avatarId = item.avatarId;
+    this.selected = item.selected;
+    if (item.targetLevel !== 90) { this.targetLevel = item.targetLevel; }
+    if (item.targetSkillLevel !== 10) { this.targetSkillLevel = item.targetSkillLevel; }
+    if (item.targetWeaponLevel !== 90) { this.targetWeaponLevel = item.targetWeaponLevel; }
+  }
 }
 
 export class InventoryMaterialView {
@@ -121,6 +146,7 @@ export class CultivationViewModel {
   targets: CultivateTarget[] = [];
   /** 已选角色 */
   selectedCount: number = 0;
+  selectionSaveFailed: boolean = false;
   loading: boolean = false;
   computing: boolean = false;
   message: string = '';
@@ -154,6 +180,7 @@ export class CultivationViewModel {
   private revision: number = 0;
   private inventoryJob: InventoryImportJob | undefined = undefined;
   private loadedUid: string = '';
+  private loadedAccount: number = -1;
 
   invalidate(): void {
     this.revision++;
@@ -183,75 +210,149 @@ export class CultivationViewModel {
     }
   }
 
+  clearCandidates(): void {
+    this.targets = [];
+    this.selectedCount = 0;
+    this.selectionSaveFailed = false;
+  }
+
+  private ownsRoster(): boolean {
+    const users: UserService = UserService.getInstance();
+    return this.loadedAccount === (users.getCurrentUser()?.id ?? 0) &&
+      (this.loadedUid.length === 0 || this.loadedUid === (AppStorage.get<string>('currentUid') ?? ''));
+  }
+
+  canChoose(uid: string): boolean {
+    return !this.loading && uid === this.loadedUid && this.ownsRoster() &&
+      !UserService.getInstance().isSessionTransitionPending();
+  }
+
   async load(uid: string): Promise<void> {
-    const changed: boolean = this.loadedUid !== uid;
-    const previous: CultivateTarget[] = changed ? [] : this.targets;
-    this.invalidate(); this.loadedUid = uid;
-    const revision: number = this.revision;
     const account: number = UserService.getInstance().getCurrentUser()?.id ?? 0;
+    if (this.loadedUid !== uid || this.loadedAccount !== account) { this.clearCandidates(); }
+    this.invalidate();
+    this.loadedUid = uid;
+    this.loadedAccount = account;
+    const revision: number = this.revision;
+    const current = (): boolean => revision === this.revision && this.ownsRoster();
     this.loading = true; this.message = '';
-    if (changed) { this.targets = []; this.selectedCount = 0; }
     try {
       const list: CultivateTarget[] = [];
+      const seen: Set<number> = new Set<number>();
       if (uid.length === 0) {
         const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
         for (const avatar of avatars) {
-          if (avatar.cultivationItems.length < 6) { continue; }
+          if (avatar.cultivationItems.length < 6 || seen.has(avatar.id)) { continue; }
+          seen.add(avatar.id);
           const target: CultivateTarget = new CultivateTarget();
           target.avatarId = avatar.id; target.name = avatar.name; target.icon = avatar.icon;
+          target.canonicalName = avatar.canonicalName || avatar.name;
           target.level = 1; target.offline = true; target.rarity = avatar.quality;
           list.push(target);
         }
       } else {
-        const details: CharacterListItem[] = await CharacterService.getInstance().fetchList(uid);
-        if (details.some((detail: CharacterListItem): boolean => detail.id <= 0 || detail.level < 1)) { throw new Error('角色数据不完整，已保留上次列表'); }
+        const details: CharacterListItem[] = await CharacterService.getInstance().fetchList(uid, undefined, current);
+        if (!current()) { return; }
         for (const detail of details) {
+          if (!Number.isSafeInteger(detail.id) || detail.id <= 0 || seen.has(detail.id) ||
+            !Number.isInteger(detail.level) || detail.level < 1 || detail.level > 100) {
+            throw new Error('角色数据不完整，已保留上次列表');
+          }
+          seen.add(detail.id);
           const target: CultivateTarget = new CultivateTarget();
-          target.avatarId = detail.id; target.name = detail.name; target.icon = detail.icon;
+          target.avatarId = detail.id; target.name = detail.name; target.canonicalName = detail.name;
+          if (detail.icon?.startsWith('UI_AvatarIcon')) { target.icon = detail.icon; }
           target.level = detail.level; target.element = detail.element; target.rarity = detail.rarity;
+          target.constellation = detail.activedConstellationNum;
+          target.friendship = detail.fetter;
           target.weaponId = detail.weapon.id; target.weaponLevel = detail.weapon.level;
+          target.refinement = detail.weapon.affixLevel;
           list.push(target);
         }
-        this.applyTargetNames(list, await WikiMetaService.getAvatars(false));
+        await this.applyTargetNames(list);
       }
-      if (revision !== this.revision || account !== (UserService.getInstance().getCurrentUser()?.id ?? 0)) { return; }
-      const saved: string = PreferencesStore.getString(`cultivation.selection.${uid || 'offline'}`, '');
-      let savedTargets: CultivateTarget[] = [];
-      try { savedTargets = saved.length > 0 ? JSON.parse(saved) as CultivateTarget[] : []; } catch (e) { savedTargets = []; }
+      if (!current()) { return; }
+      const saved: Map<number, CultivationSelection> = this.savedSelection();
+      for (const previous of this.targets) { saved.set(previous.avatarId, new CultivationSelection(previous)); }
       for (const target of list) {
-        const old: CultivateTarget | undefined = previous.find((value: CultivateTarget): boolean => value.avatarId === target.avatarId)
-          ?? savedTargets.find((value: CultivateTarget): boolean => value.avatarId === target.avatarId);
-        if (old !== undefined) {
-          target.selected = old.selected === true;
-          if (Number.isInteger(old.targetLevel) && old.targetLevel >= 1 && old.targetLevel <= 100) { target.targetLevel = old.targetLevel; }
-          if (Number.isInteger(old.targetSkillLevel) && old.targetSkillLevel >= 1 && old.targetSkillLevel <= 10) { target.targetSkillLevel = old.targetSkillLevel; }
-          if (Number.isInteger(old.targetWeaponLevel) && old.targetWeaponLevel >= 1 && old.targetWeaponLevel <= 90) { target.targetWeaponLevel = old.targetWeaponLevel; }
-        }
+        target.roster = revision;
+        const old: CultivationSelection | undefined = saved.get(target.avatarId);
+        if (old === undefined) { continue; }
+        target.selected = old.selected === true;
+        const level: number = old.targetLevel ?? 90;
+        const skill: number = old.targetSkillLevel ?? 10;
+        const weapon: number = old.targetWeaponLevel ?? 90;
+        if (Number.isInteger(level) && level >= 1 && level <= 100) { target.targetLevel = level; }
+        if (Number.isInteger(skill) && skill >= 1 && skill <= 10) { target.targetSkillLevel = skill; }
+        if (Number.isInteger(weapon) && weapon >= 1 && weapon <= 90) { target.targetWeaponLevel = weapon; }
       }
       this.targets = list; this.updateSelected();
-      if (uid.length === 0) { this.message = '离线计划可正常使用；当前进度可手动编辑，登录后可重新同步'; }
-    } catch (e) { if (revision === this.revision) { this.message = (e as Error).message; } }
+    } catch (e) { if (current()) { this.message = (e as Error).message; } }
     finally { if (revision === this.revision) { this.loading = false; this.loaded = true; } }
   }
 
-  private applyTargetNames(targets: CultivateTarget[], avatars: WikiAvatarMeta[]): void {
-    const names: Map<number, string> = new Map<number, string>();
-    for (const avatar of avatars) { names.set(avatar.id, avatar.name); }
-    for (const target of targets) { target.name = names.get(target.avatarId) ?? target.name; }
+  private savedSelection(): Map<number, CultivationSelection> {
+    const saved: Map<number, CultivationSelection> = new Map<number, CultivationSelection>();
+    try {
+      const text: string = PreferencesStore.getString(`cultivation.selection.${this.loadedUid || 'offline'}`, '[]');
+      const rows: CultivationSelection[] = JSON.parse(text) as CultivationSelection[];
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          if (row !== null && Number.isSafeInteger(row.avatarId) && row.avatarId > 0) { saved.set(row.avatarId, row); }
+        }
+      }
+    } catch (_) { /* Irregular legacy preferences should not hide a valid roster. */ }
+    return saved;
+  }
+
+  private async applyTargetNames(targets: CultivateTarget[]): Promise<void> {
+    const names: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
+    const equipment: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
+    for (const avatar of await WikiMetaService.getAvatars(false)) { names.set(avatar.id, avatar); }
+    if (targets.some((target: CultivateTarget): boolean => target.weaponId > 0)) {
+      for (const weapon of await WikiMetaService.getWeapons()) { equipment.set(weapon.id, weapon); }
+    }
+    for (const target of targets) {
+      const avatar: WikiAvatarMeta | undefined = names.get(target.avatarId);
+      target.name = avatar?.name || target.name;
+      target.canonicalName = avatar?.canonicalName || target.canonicalName;
+      target.icon = avatar?.icon || target.icon;
+      const weapon: WikiWeaponMeta | undefined = equipment.get(target.weaponId);
+      target.weaponName = weapon?.name ?? '';
+      target.weaponCanonicalName = weapon?.canonicalName ?? '';
+      target.weaponIcon = weapon?.icon ?? '';
+    }
   }
 
   async refreshDisplay(): Promise<void> {
     const revision: number = this.revision;
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
+    await this.applyTargetNames(this.targets);
     if (revision !== this.revision) { return; }
-    this.applyTargetNames(this.targets, avatars);
     this.targets = this.targets.slice();
     await this.loadPlan();
   }
 
+  filteredTargets(query: string, selectedOnly: boolean): CultivateTarget[] {
+    const term: string = query.trim().toLowerCase();
+    return this.targets.filter((target: CultivateTarget): boolean => {
+      if (selectedOnly && !target.selected) { return false; }
+      return !term || target.name.toLowerCase().includes(term) || target.canonicalName.toLowerCase().includes(term) ||
+        String(target.avatarId).includes(term) || (target.weaponId > 0 && (String(target.weaponId).includes(term) ||
+          target.weaponName.toLowerCase().includes(term) || target.weaponCanonicalName.toLowerCase().includes(term)));
+    });
+  }
+
+  toggleCandidate(avatarId: number, roster: number): boolean {
+    if (!this.canChoose(this.loadedUid)) { return false; }
+    const index: number = this.targets.findIndex((row: CultivateTarget): boolean =>
+      row.avatarId === avatarId && row.roster === roster);
+    if (index < 0) { return false; }
+    this.toggle(index);
+    return true;
+  }
+
   toggle(index: number): void {
     if (index >= 0 && index < this.targets.length) {
-      // 整体重赋值触发 @State 刷新（元素属性就地变更不会驱动 UI，圆点/勾选无反馈的根因）
       this.result = undefined;
       this.targets[index].selected = !this.targets[index].selected;
       this.targets = this.targets.slice();
@@ -260,9 +361,16 @@ export class CultivationViewModel {
     }
   }
 
-  /** 选择与目标等级持久化（JSON 落偏好文件，进入页面恢复） */
+  /** Keep only identity and non-default goal fields. Do not persist roster or equipment snapshots. */
   persistSelection(): void {
-    PreferencesStore.setString(`cultivation.selection.${this.loadedUid || 'offline'}`, JSON.stringify(this.targets.filter((target: CultivateTarget): boolean => target.selected)));
+    const selected: CultivationSelection[] = [];
+    for (const row of this.targets) {
+      if (row.selected) { selected.push(new CultivationSelection(row)); }
+    }
+    try {
+      PreferencesStore.setString(`cultivation.selection.${this.loadedUid || 'offline'}`, JSON.stringify(selected));
+      this.selectionSaveFailed = false;
+    } catch (_) { this.selectionSaveFailed = true; }
   }
 
   setTargetLevel(index: number, level: number): void {
