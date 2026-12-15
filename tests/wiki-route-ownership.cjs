@@ -749,6 +749,65 @@ function harness(kind) {
     assert.doesNotMatch(panel,/\.maxLines\(|TextOverflow/);
   });
 
+  await test('Avatar: no lore request on entry, an expansion shares one fetch and an error never discards core profiles',async()=>{
+    const {page,state,source}=harness('Avatar');
+    state.items=state.items.map(a=>({...a,textsDeferred:true,fetters:[],stories:[]}));
+    const complete=state.items.map(a=>({...a,textsDeferred:false,
+      fetters:[{t:'Voice',c:'line-'+a.id}],stories:[{t:'Story',c:'story-'+a.id}]}));
+    page.isWide=true;page.aboutToAppear();await flush();
+    const current=page.current;
+    assert.equal(state.itemsReads,1);assert.equal(page.deferredTexts,true);
+    assert.match(methodBody('load'),/WikiMetaService\.getAvatars\(false\)/);
+    function methodBody(name){
+      const at=source.indexOf('  async '+name+'(');
+      return source.slice(at,source.indexOf('\n  }',at));
+    }
+    const fail=deferred();state.itemsGates.push(fail);
+    page.toggleTexts(false);page.toggleTexts(true);
+    assert.equal(state.itemsReads,2);
+    assert.equal(page.readingTexts,true);assert.equal(page.textSource(true).getItems().length,0);
+    fail.reject(Error('unavailable text frame'));await flush();
+    assert.equal(page.textReadFailed,true);assert.equal(page.current,current);
+    assert.equal(page.readingTexts,false);assert.equal(page.avatars.length,2);
+    const reload=deferred();state.itemsGates.push(reload);
+    const pending=page.loadTextRows();page.toggleTexts(true);
+    assert.equal(page.storiesOpen,false);
+    reload.resolve(complete);await pending;await flush();
+    assert.equal(page.deferredTexts,false);assert.equal(page.textReadFailed,false);
+    assert.equal(page.textSource(false).getData(0).c,'line-'+current.id);
+    assert.equal(page.textSource(true).getItems().length,0);
+    page.toggleTexts(true);
+    assert.equal(page.textSource(true).getData(0).c,'story-'+current.id);
+    assert.equal(state.itemsReads,3);
+    page.aboutToDisappear();
+  });
+
+  await test('Avatar: actor change, locale replacement and detach invalidate pending story reads',async()=>{
+    const {page,state}=harness('Avatar');
+    state.items=state.items.map(a=>({...a,textsDeferred:true,fetters:[],stories:[]}));
+    page.isWide=true;page.aboutToAppear();await flush();
+    const deferredStories=()=>{
+      const request=deferred();state.itemsGates.push(request);page.toggleTexts(true);return request;
+    };
+    const rows=prefix=>state.items.map(a=>({...a,textsDeferred:false,stories:[{t:prefix,c:prefix+a.id}]}));
+    const archive=deferredStories();page.select(state.items[0]);
+    const pending=deferredStories();archive.resolve(rows('old-actor'));await flush();
+    assert.equal(page.readingTexts,true);assert.equal(page.deferredTexts,true);
+    state.locale='en';page.localeVersion=2;
+    const compact=deferred(),active=deferred();state.itemsGates.push(compact,active);
+    const changing=page.load(true);compact.resolve(state.items);await changing;await flush();
+    assert.equal(page.storiesOpen,true);assert.equal(page.readingTexts,true);
+    pending.resolve(rows('old-language'));await flush();
+    assert.equal(page.textSource(true).getItems().length,0);
+    active.resolve(rows('active-language'));await flush();
+    assert.equal(page.textSource(true).getData(0).t,'active-language');
+    page.select(state.items[1]);
+    const old=deferredStories();page.aboutToDisappear();
+    old.resolve(rows('late'));await flush();
+    assert.equal(page.storiesOpen,false);
+    assert.equal(page.textSource(true).getItems().length,0);
+  });
+
   await test('Weapon: secondary stat shows its actual property name and value separately',()=>{
     const {page,state}=harness('Weapon');page.current={...state.items[0],secondaryProperty:22};page.curSecondary='暴击伤害 88.2%';
     assert.equal(page.secondaryLabel(),'暴击伤害');assert.equal(page.secondaryValue(),'88.2%');

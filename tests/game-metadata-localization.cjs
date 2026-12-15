@@ -348,6 +348,7 @@ const specialPlaceholders = {
     assert.equal(row.name,'Hu Tao');assert.equal(row.canonicalName,'胡桃');
     assert.ok(row.skills.length>0);assert.equal(row.talents.length,6);
     assert.equal(row.fetters.length+row.stories.length,0);
+    assert.equal(row.textsDeferred,true);
     const names=await h.localized.names('avatar_meta.json');
     assert.equal(names.get(actor),row.name);
     await h.wiki.ensureIconMaps();assert.equal(h.wiki.iconOfAvatar(actor),row.icon);
@@ -356,6 +357,7 @@ const specialPlaceholders = {
     const full=await Promise.all(Array.from({length:6},()=>h.wiki.getAvatars()));
     assert.ok(full.every(result=>result===first));
     assert.equal(full[0].find(a=>a.id===actor),row);
+    assert.equal(row.textsDeferred,false);
     const translated=pack.files['avatar_meta.json'].find(x=>x.id===actor);
     assert.equal(row.stories[0].c,h.wiki.cleanText(translated.stories[0].c));
     assert.equal(row.fetters.at(-1).t,h.wiki.cleanText(translated.fetters.at(-1).t));
@@ -384,6 +386,8 @@ const specialPlaceholders = {
     let resume,begin;const wait=new Promise(done=>{resume=done;});const started=new Promise(done=>{begin=done;});
     race.state.beforeRead=async name=>{if(name===storyKey){begin();await wait;}};
     const restoring=race.wiki.getAvatars();await started;
+    assert.equal((await race.localized.names('avatar_meta.json')).get(actor),'Hu Tao',
+      'the existing compact index stays available while a complete projection is pending');
     race.state.locale='zh-Hans';
     const active=await race.wiki.getAvatars();
     resume();

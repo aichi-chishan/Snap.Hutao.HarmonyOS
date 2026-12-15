@@ -82,6 +82,7 @@ export class WikiAvatarMeta {
   cultivationItems: number[] = [];
   cook: Record<string, number> | null = null;
   foodEffect: string = '';
+  textsDeferred: boolean = false;
   fetters: MetaText[] = [];
   stories: MetaText[] = [];
   /** 体型（BodyType：0 未知/1 少年/2 少女/3 成女/4 成男/5 萝莉；旧元数据缺省为 0） */
@@ -300,6 +301,7 @@ export class WikiMetaService {
       if (avatar === undefined) { continue; }
       avatar.fetters = WikiMetaService.readTexts(row['fetters']);
       avatar.stories = WikiMetaService.readTexts(row['stories']);
+      avatar.textsDeferred = false;
     }
     cache.avatarTexts = true;
   }
@@ -367,6 +369,7 @@ export class WikiMetaService {
           tm.icon = String(te['icon'] ?? '');
           a.traceEffect = tm;
         }
+        a.textsDeferred = !withTexts;
         if (withTexts) {
           a.fetters = WikiMetaService.readTexts(o['fetters']);
           a.stories = WikiMetaService.readTexts(o['stories']);

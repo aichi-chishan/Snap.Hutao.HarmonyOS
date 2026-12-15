@@ -24,7 +24,7 @@ class LocalizedGameTables {
     const compact: boolean = name === 'avatar_meta.json' && !withTexts;
     const key: string = compact ? 'avatar:compact' : name;
     // A full read satisfies all callers. A full upgrade waits for any earlier compact job.
-    const shared: Promise<void> | undefined = this.requests.get(name) ?? this.requests.get(key);
+    const shared: Promise<void> | undefined = this.requests.get(key) ?? this.requests.get(name);
     if (shared !== undefined) { return shared; }
     const prior: Promise<void> | undefined = !compact && name === 'avatar_meta.json' ?
       this.requests.get('avatar:compact') : undefined;

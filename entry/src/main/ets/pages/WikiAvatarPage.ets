@@ -228,6 +228,11 @@ export struct WikiAvatarPage {
   @State private voicesOpen: boolean = false;
   @State private storiesOpen: boolean = false;
   @State private textPanelHeight: number = 320;
+  @State private deferredTexts: boolean = false;
+  @State private textReadFailed: boolean = false;
+  private readingTexts: boolean = false;
+  private textTicket: number = 0;
+  private textAvatar: WikiAvatarMeta | undefined = undefined;
   private readonly voiceSource: SimpleDataSource<MetaText> = new SimpleDataSource<MetaText>([]);
   private readonly storySource: SimpleDataSource<MetaText> = new SimpleDataSource<MetaText>([]);
   @State skillItems: AvatarWikiSkill[] = [];
@@ -347,7 +352,7 @@ export struct WikiAvatarPage {
       this.routeMessage = '';
     }
     try {
-      const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+      const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
       if (!this.ownsLoad(sequence)) { return; }
       if (avatars.length === 0) { throw new Error('角色资料不可用'); }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
@@ -496,7 +501,9 @@ export struct WikiAvatarPage {
 
   /** Do not mount or populate long dialogue lists before the user opens the corresponding card. */
   private textRows(stories: boolean): MetaText[] {
-    return (stories ? this.current?.stories : this.current?.fetters) ?? [];
+    if (this.deferredTexts) { return []; }
+    const owner: WikiAvatarMeta | undefined = this.textAvatar ?? this.current;
+    return (stories ? owner?.stories : owner?.fetters) ?? [];
   }
 
   private textSource(stories: boolean): SimpleDataSource<MetaText> {
@@ -509,16 +516,48 @@ export struct WikiAvatarPage {
 
   private setTextOpen(stories: boolean, open: boolean): void {
     const items: MetaText[] = open ? this.textRows(stories) : [];
-    const visible: boolean = items.length > 0;
+    const visible: boolean = open && (this.deferredTexts || items.length > 0);
     if (!visible && !this.textOpen(stories)) { return; }
     this.textSource(stories).notifyDataReload(items);
     if (stories) { this.storiesOpen = visible; }
     else { this.voicesOpen = visible; }
+    if (visible && this.deferredTexts) { this.loadTextRows(); }
   }
 
   private syncTextPanels(preserve: boolean): void {
+    this.textTicket++;
+    this.readingTexts = false;
+    this.textReadFailed = false;
+    this.textAvatar = undefined;
+    this.deferredTexts = this.current?.textsDeferred === true;
     this.setTextOpen(false, preserve && this.voicesOpen);
     this.setTextOpen(true, preserve && this.storiesOpen);
+  }
+
+  private async loadTextRows(): Promise<void> {
+    if (!this.active || !this.deferredTexts || this.readingTexts || this.current === undefined ||
+      (!this.voicesOpen && !this.storiesOpen)) { return; }
+    const ticket: number = ++this.textTicket;
+    const avatarId: number = this.current.id;
+    const locale: string = this.contentLocale;
+    const owns = (): boolean => this.active && ticket === this.textTicket && this.current?.id === avatarId &&
+      locale === this.contentLocale && locale === AppLocaleService.current();
+    this.textReadFailed = false;
+    this.readingTexts = true;
+    try {
+      const roster: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
+      if (!owns()) { return; }
+      const entry: WikiAvatarMeta | undefined = roster.find((item: WikiAvatarMeta): boolean => item.id === avatarId);
+      if (entry === undefined || entry.textsDeferred) { this.textReadFailed = true; return; }
+      this.textAvatar = entry;
+      this.deferredTexts = false;
+      this.setTextOpen(false, this.voicesOpen);
+      this.setTextOpen(true, this.storiesOpen);
+    } catch (_) {
+      if (owns()) { this.textReadFailed = true; }
+    } finally {
+      if (ticket === this.textTicket) { this.readingTexts = false; }
+    }
   }
 
   private toggleTexts(stories: boolean): void {
@@ -1694,14 +1733,16 @@ export struct WikiAvatarPage {
   /** Windows SettingsExpander. Pass only the fixed slot and read current state inside the builder. */
   @Builder
   textsCard(stories: boolean) {
-    if (this.textRows(stories).length > 0) {
+    if (this.deferredTexts || this.textRows(stories).length > 0) {
       Column({ space: 8 }) {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 10 }) {
             Text(stories ? $r('app.string.wiki_stories') : $r('app.string.wiki_voice'))
               .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .layoutWeight(1).textAlign(TextAlign.Start)
-            Text(String(this.textRows(stories).length)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            if (!this.deferredTexts) {
+              Text(String(this.textRows(stories).length)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            }
             SymbolGlyph(this.textOpen(stories) ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
               .fontSize(14).fontColor([$r('app.color.text_secondary')]).accessibilityLevel('no')
           }.width('100%')
@@ -1711,19 +1752,35 @@ export struct WikiAvatarPage {
             $r('app.string.announcement_all'))
           .onClick((): void => this.toggleTexts(stories))
         if (this.textOpen(stories)) {
-          List({ space: 8 }) {
-            LazyForEach(this.textSource(stories), (entry: MetaText) => {
-              ListItem() {
-                WikiTextRow({ heading: entry.t, bodyText: entry.c }).reuseId('WikiAvatarTextRow')
+          if (this.deferredTexts) {
+            Row({ space: 12 }) {
+              if (this.textReadFailed) {
+                Text($r('app.string.wiki_data_error')).fontSize(13)
+                  .fontColor($r('app.color.text_secondary')).layoutWeight(1)
+                Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+                  .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+                  .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.loadTextRows(); })
+              } else {
+                LoadingProgress().width(22).height(22).color($r('app.color.app_primary'))
+                Text($r('app.string.common_loading')).fontSize(13)
+                  .fontColor($r('app.color.text_secondary')).layoutWeight(1)
               }
-            }, (_entry: MetaText, idx: number): string =>
-              `tx_${this.selectedId}_${this.appliedLocaleVersion}_${stories}_${idx}`)
+            }.width('100%').padding({ left: 8, right: 8 }).constraintSize({ minHeight: 48 })
+          } else {
+            List({ space: 8 }) {
+              LazyForEach(this.textSource(stories), (entry: MetaText) => {
+                ListItem() {
+                  WikiTextRow({ heading: entry.t, bodyText: entry.c }).reuseId('WikiAvatarTextRow')
+                }
+              }, (_entry: MetaText, idx: number): string =>
+                `tx_${this.selectedId}_${this.appliedLocaleVersion}_${stories}_${idx}`)
+            }
+            .width('100%').constraintSize({ maxHeight: this.textPanelHeight })
+            .cachedCount(1).scrollBar(BarState.Auto)
+            .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+            .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+            .transition(Motion.riseIn(6))
           }
-          .width('100%').constraintSize({ maxHeight: this.textPanelHeight })
-          .cachedCount(1).scrollBar(BarState.Auto)
-          .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
-          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
-          .transition(Motion.riseIn(6))
         }
       }
       .width('100%').padding(8)
