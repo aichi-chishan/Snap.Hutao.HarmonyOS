@@ -127,7 +127,7 @@ export struct HomeActCard {
         if (this.firstReward() !== undefined) {
           Button() {
             Stack({ alignContent: Alignment.Bottom }) {
-              MetaIcon({ category: 'ItemIcon', name: this.firstReward()!.iconName(), iconSize: 28, remoteFallback: true })
+              MetaIcon({ category: 'ItemIcon', name: this.firstReward()!.iconName(), iconSize: 28, remoteFallback: true, passive: true })
               Text(this.firstReward()!.num > 0 ? `×${this.firstReward()!.num}` : '')
                 .fontSize(10).fontColor($r('app.color.image_foreground')).width('100%').textAlign(TextAlign.Center)
                 .backgroundColor($r('app.color.reward_badge_scrim'))

@@ -255,7 +255,7 @@ export struct HomeCalendarCard {
                   Row({ space: 10 }) {
                     ForEach(this.selectedDay()?.birthdays ?? [], (b: CalendarBirthday) => {
                       Row({ space: 3 }) {
-                        MetaIcon({ category: 'AvatarIcon', name: b.icon, iconSize: 22, circular: true })
+                        MetaIcon({ category: 'AvatarIcon', name: b.icon, iconSize: 22, circular: true, passive: true })
                           .border({ width: 1, color: this.qualityColor(b.quality), radius: 11 })
                         Text(b.name)
                           .fontSize(12)
@@ -317,7 +317,7 @@ export struct HomeCalendarCard {
   materialButton(id: number) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 4 }) {
-        MetaIcon({ category: 'ItemIcon', name: this.materialOnDay(id)?.icon ?? '', iconSize: 24, remoteFallback: true })
+        MetaIcon({ category: 'ItemIcon', name: this.materialOnDay(id)?.icon ?? '', iconSize: 24, remoteFallback: true, passive: true })
         Text(this.materialOnDay(id)?.name ?? '').fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1)
       }
     }
@@ -370,7 +370,7 @@ export struct HomeCalendarCard {
                 GridCol() {
                   Button({ type: ButtonType.Normal }) {
                     Column({ space: 3 }) {
-                      MetaIcon({ category: consumer.category, name: consumer.icon, iconSize: 40 })
+                      MetaIcon({ category: consumer.category, name: consumer.icon, iconSize: 40, passive: true })
                         .border({ width: 1, color: this.qualityColor(consumer.quality), radius: 6 })
                       Text(consumer.name).fontSize(11).fontColor($r('app.color.text_primary')).maxLines(2)
                         .textAlign(TextAlign.Center).textOverflow({ overflow: TextOverflow.Ellipsis })

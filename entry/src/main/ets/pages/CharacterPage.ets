@@ -633,7 +633,7 @@ export struct CharacterPage {
             Rect().width(3).height(30).fill($r('app.color.app_primary')).borderRadius(2)
           }
         }.width(3)
-        MetaIcon({ category: 'AvatarIcon', name: this.listIcon(c), iconSize: 42, remoteFallback: true })
+        MetaIcon({ category: 'AvatarIcon', name: this.listIcon(c), iconSize: 42, remoteFallback: true, passive: true })
         Column({ space: 3 }) {
           Text(this.avatarName(c.id, c.name)).fontSize(14)
             .fontWeight(this.selectedId === c.id ? FontWeight.Medium : FontWeight.Normal)
@@ -658,7 +658,7 @@ export struct CharacterPage {
   characterTile(c: CharacterListItem) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 4 }) {
-        MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(c.id) || c.icon, iconSize: 60, remoteFallback: true })
+        MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(c.id) || c.icon, iconSize: 60, remoteFallback: true, passive: true })
         Text(this.avatarName(c.id, c.name)).fontSize(12).fontColor($r('app.color.text_primary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Row({ space: 6 }) {

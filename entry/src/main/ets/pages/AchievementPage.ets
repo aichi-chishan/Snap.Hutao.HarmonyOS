@@ -922,7 +922,7 @@ export struct AchievementPage {
         ListItem() {
           Row({ space: 12 }) {
             MetaIcon({ category: 'AchievementIcon',
-              name: entry.category.icon || AchievementService.categoryIcon(entry.category.id), iconSize: 36 })
+              name: entry.category.icon || AchievementService.categoryIcon(entry.category.id), iconSize: 36, passive: true })
             Column({ space: 6 }) {
               Text(entry.category.name).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
               Text(AchievementPage.completionText(entry.stats)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
@@ -953,12 +953,12 @@ export struct AchievementPage {
           GridItem() {
             Column({ space: 8 }) {
               MetaIcon({ category: 'AchievementIcon',
-                name: entry.category.icon || AchievementService.categoryIcon(entry.category.id), iconSize: 64 })
+                name: entry.category.icon || AchievementService.categoryIcon(entry.category.id), iconSize: 64, previewOnly: true, passive: true })
               Text(entry.category.name).fontSize(14).fontColor($r('app.color.text_primary'))
                 .textAlign(TextAlign.Center).width('100%')
               Text(AchievementPage.completionText(entry.stats)).fontSize(12).fontColor($r('app.color.text_secondary'))
               Row({ space: 4 }) {
-                MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_201', iconSize: 24 })
+                MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_201', iconSize: 24, passive: true })
                 Text(`${entry.stats.primogemsEarned}/${entry.stats.primogemsTotal}`).fontSize(12)
                   .fontColor($r('app.color.text_secondary'))
               }

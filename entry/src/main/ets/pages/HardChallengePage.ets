@@ -303,7 +303,7 @@ export struct HardChallengePage {
         if (challenge.monster.icon.startsWith('https://')) {
           Image(challenge.monster.icon).width(64).height(64).borderRadius(8).objectFit(ImageFit.Contain)
         } else if (challenge.monster.icon.length > 0) {
-          MetaIcon({ category: 'MonsterIcon', name: challenge.monster.icon, iconSize: 64 })
+          MetaIcon({ category: 'MonsterIcon', name: challenge.monster.icon, iconSize: 64, passive: true })
         } else {
           NavIcon({ name: 'HardChallenge', iconSize: 44 })
         }

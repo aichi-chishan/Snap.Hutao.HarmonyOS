@@ -402,7 +402,7 @@ export struct SpiralAbyssPage {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Stack() {
         if (monster.icon.length > 0) {
-          MetaIcon({ category: 'MonsterIcon', name: monster.icon, iconSize: 38, circular: true })
+          MetaIcon({ category: 'MonsterIcon', name: monster.icon, iconSize: 38, circular: true, passive: true })
         } else {
           Text(monster.name.substring(0, 1)).fontSize(12).fontColor($r('app.color.text_primary'))
             .width(38).height(38).textAlign(TextAlign.Center).borderRadius(19).backgroundColor($r('app.color.notice_bg'))

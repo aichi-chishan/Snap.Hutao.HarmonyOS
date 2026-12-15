@@ -535,7 +535,7 @@ export struct CultivationPage {
         .fontWeight(FontWeight.Bold)
         .fontColor(item.finished ? $r('app.color.success_text') : $r('app.color.text_secondary'))
         .width(24)
-      MetaIcon({ category: 'ItemIcon', name: item.icon, iconSize: 30 })
+      MetaIcon({ category: 'ItemIcon', name: item.icon, iconSize: 30, passive: true })
       Text(this.vm.materialName(item))
         .fontSize(12)
         .fontColor(item.finished ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
@@ -894,7 +894,7 @@ export struct CultivationPage {
   @Builder
   inventoryMaterialRow(row: InventoryMaterialView) {
     Row({ space: 10 }) {
-      MetaIcon({ category: 'ItemIcon', name: row.icon, iconSize: 36 })
+      MetaIcon({ category: 'ItemIcon', name: row.icon, iconSize: 36, passive: true })
       Column({ space: 4 }) {
         Row({ space: 6 }) {
           Text(row.name).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

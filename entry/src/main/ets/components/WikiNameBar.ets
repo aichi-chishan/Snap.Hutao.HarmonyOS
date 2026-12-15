@@ -36,7 +36,7 @@ export function wikiNameBar($$: WikiNameBarOptions) {
           ForEach($$.suggestions, (item: WikiNameToken) => {
             Button({ type: ButtonType.Normal }) {
               Row({ space: 6 }) {
-                MetaIcon({ category: $$.category, name: item.icon, iconSize: 30 })
+                MetaIcon({ category: $$.category, name: item.icon, iconSize: 30, passive: true })
                 Column({ space: 1 }) {
                   Text(item.label).fontSize(13).fontColor($r('app.color.text_primary'))
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })

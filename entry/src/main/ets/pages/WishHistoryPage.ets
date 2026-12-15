@@ -167,7 +167,7 @@ export struct WishHistoryPage {
   itemRow(item: WishHistoryItem) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 10 }) {
-        MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 48, remoteFallback: false })
+        MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 48, remoteFallback: false, passive: true })
         Column({ space: 5 }) {
           Text(item.name).fontSize(16).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).maxLines(2)

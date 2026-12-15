@@ -196,6 +196,7 @@ export interface InlineIconOptions {
   frames: MetaIconFrame[];
   source: MetaIconSource;
   size: number;
+  passive?: boolean;
 }
 
 @Builder
@@ -209,9 +210,10 @@ export function InlineMetaIcon($$: InlineIconOptions) {
         .borderRadius(frame.circular ? frame.size / 2 : 0)
         .autoResize(true)
         .draggable(false)
-        .copyOption(frame.source.startsWith('file://') ? CopyOptions.LocalDevice : CopyOptions.None)
+        .copyOption(!$$.passive && frame.source.startsWith('file://') ? CopyOptions.LocalDevice : CopyOptions.None)
+        .hitTestBehavior($$.passive ? HitTestMode.None : HitTestMode.Default)
         .onError(() => { $$.source.onImageError(frame); })
-    }, (frame: MetaIconFrame) => `${frame.id}`)
+    }, (frame: MetaIconFrame) => ($$.passive ? `passive_${frame.id}` : `${frame.id}`))
   } else {
     Column()
       .width($$.size)
@@ -233,6 +235,8 @@ export struct MetaIcon {
   @Prop @Watch('onRenderChanged') circular: boolean = false;
   /** 列表和战绩阵容在大尺寸下仍只显示本地预览，避免滚动触发原图下载。 */
   @Prop @Watch('onRenderChanged') previewOnly: boolean = false;
+  /** Decorative image inside an action. Native image-copy gestures would consume a tap at the center. */
+  @Prop passive: boolean = false;
   /** true 时随包资源缺失可使用静态 CDN。 */
   @Prop @Watch('onMetaChanged') remoteFallback: boolean = false;
   @State private frames: MetaIconFrame[] = [];
@@ -244,6 +248,6 @@ export struct MetaIcon {
   onRenderChanged(): void { this.source.resize(this.iconSize, this.circular, this.previewOnly); }
 
   build() {
-    InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
+    InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: this.passive })
   }
 }

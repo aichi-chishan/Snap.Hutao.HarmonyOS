@@ -330,7 +330,7 @@ export struct CalendarPage {
   birthdayCell(b: CalendarBirthday) {
     Column({ space: 2 }) {
       if (b.icon.length > 0) {
-        MetaIcon({ category: 'AvatarIcon', name: b.icon, iconSize: 36, remoteFallback: true })
+        MetaIcon({ category: 'AvatarIcon', name: b.icon, iconSize: 36, remoteFallback: true, passive: true })
           .border({ width: 1.5, color: CalendarPage.matColor(b.quality), radius: 18 })
           .borderRadius(18)
           .clip(true)
@@ -375,7 +375,7 @@ export struct CalendarPage {
   @Builder
   matCell(mat: CalendarWeekMaterial) {
     Column({ space: 3 }) {
-      MetaIcon({ category: 'ItemIcon', name: mat.icon, iconSize: 34, remoteFallback: true })
+      MetaIcon({ category: 'ItemIcon', name: mat.icon, iconSize: 34, remoteFallback: true, passive: true })
         .padding(3)
         .border({ width: 1.5, color: CalendarPage.matColor(mat.rank) })
         .borderRadius(8)
@@ -471,7 +471,7 @@ export struct CalendarPage {
           ForEach(this.selectedMat !== undefined ? this.selectedMat.consumers : [],
             (c: CalendarMaterialConsumer) => {
               Column({ space: 3 }) {
-                MetaIcon({ category: c.category, name: c.icon, iconSize: 42, remoteFallback: true })
+                MetaIcon({ category: c.category, name: c.icon, iconSize: 42, remoteFallback: true, passive: true })
                   .padding(3)
                   .border({ width: 1.5, color: CalendarPage.matColor(c.quality) })
                   .borderRadius(9)

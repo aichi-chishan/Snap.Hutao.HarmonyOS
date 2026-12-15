@@ -209,7 +209,7 @@ export struct CharacterNameCard {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Row({ space: 6 }) {
         if ((this.skillAt(slot)?.icon ?? '').length > 0) {
-          MetaIcon({ category: 'Skill', name: this.skillAt(slot)?.icon ?? '', iconSize: this.compact ? 23 : 28 })
+          MetaIcon({ category: 'Skill', name: this.skillAt(slot)?.icon ?? '', iconSize: this.compact ? 23 : 28, passive: true })
         } else {
           Text(SKILL_LETTERS[slot]).width(24).textAlign(TextAlign.Center).fontSize(13)
             .fontColor($r('app.color.image_foreground'))
@@ -242,7 +242,7 @@ export struct CharacterNameCard {
       Stack({ alignContent: Alignment.Center }) {
         Row() {
           if ((this.constellationAt(slot)?.icon ?? '').length > 0) {
-            MetaIcon({ category: 'Talent', name: this.constellationAt(slot)?.icon ?? '', iconSize: 28 })
+            MetaIcon({ category: 'Talent', name: this.constellationAt(slot)?.icon ?? '', iconSize: 28, passive: true })
           } else {
             Text(`${slot}`).fontSize(14).fontColor($r('app.color.image_foreground'))
           }

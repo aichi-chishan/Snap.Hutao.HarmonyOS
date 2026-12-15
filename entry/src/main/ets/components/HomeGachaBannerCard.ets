@@ -113,6 +113,7 @@ export struct HomeGachaBannerCard {
                     name: cell.name,
                     iconSize: 40,
                     remoteFallback: true,
+                    passive: true,
                   })
                 } else {
                   Image(cell.url)

@@ -34,7 +34,7 @@ export struct WikiCatalogTile {
   build() {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 4 }) {
-        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: true })
         Text(this.label).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontColor($r('app.color.text_primary'))
       }.width('100%')
@@ -43,6 +43,8 @@ export struct WikiCatalogTile {
     .height(this.iconSize === 56 ? 98 : 84).padding(6)
     .width('100%').borderRadius(8)
     .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
+    .border({ width: this.selected ? 1.5 : 0.5, radius: 8,
+      color: this.selected ? $r('app.color.app_primary') : $r('app.color.inset_stroke') })
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
     .hoverEffect(HoverEffect.Highlight)
     .onClick((): void => this.onChoose())
@@ -83,7 +85,7 @@ export struct WikiCatalogRow {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Row({ space: 10 }) {
         if (!this.compact || this.icon.length > 0) {
-          InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize })
+          InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: true })
         }
         Text(this.label).fontSize(this.compact ? 13 : 14).fontWeight(this.selected ? FontWeight.Medium : FontWeight.Normal)
           .fontColor($r('app.color.text_primary')).maxLines(this.compact ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -93,6 +95,8 @@ export struct WikiCatalogRow {
     .constraintSize({ minHeight: this.compact ? 44 : 56 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
     .width('100%').borderRadius(8)
     .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
+    .border({ width: this.selected ? 1.5 : 0.5, radius: 8,
+      color: this.selected ? $r('app.color.app_primary') : $r('app.color.inset_stroke') })
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
     .hoverEffect(HoverEffect.Highlight)
     .onClick((): void => this.onChoose())

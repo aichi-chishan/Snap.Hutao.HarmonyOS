@@ -602,11 +602,10 @@ export struct WikiWeaponPage {
   viewButton(grid: boolean) {
     Button({ type: ButtonType.Normal }) {
       SymbolGlyph(grid ? $r('sys.symbol.grid') : $r('sys.symbol.list_bullet')).fontSize(18)
-        .fontColor([this.gridMode === grid ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')])
+        .fontColor([this.gridMode === grid ? $r('app.color.on_accent') : $r('app.color.text_secondary')])
     }
-    .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+    .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.gridMode === grid))
     .width(40).height(40).padding(0)
-    .backgroundColor(this.gridMode === grid ? $r('app.color.app_primary_bg') : Color.Transparent)
     .accessibilityText(grid ? $r('app.string.ui_grid_view') : $r('app.string.ui_list_view'))
     .accessibilitySelected(this.gridMode === grid)
     .onClick(() => this.setGridMode(grid))

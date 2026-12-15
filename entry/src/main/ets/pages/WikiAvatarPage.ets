@@ -983,18 +983,16 @@ export struct WikiAvatarPage {
       Row({ space: 2 }) {
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph($r('sys.symbol.list_bullet')).fontSize(18)
-            .fontColor([!this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')])
-        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor([!this.gridMode ? $r('app.color.on_accent') : $r('app.color.text_secondary')])
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, !this.gridMode))
           .width(40).height(40).padding(0).accessibilityText($r('app.string.ui_list_view'))
-          .backgroundColor(!this.gridMode ? $r('app.color.app_primary_bg') : Color.Transparent)
           .accessibilitySelected(!this.gridMode)
           .onClick(() => { this.gridMode = false; PreferencesStore.setBool('wiki.avatar.grid', false); })
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph($r('sys.symbol.grid')).fontSize(18)
-            .fontColor([this.gridMode ? $r('app.color.app_primary_text') : $r('app.color.text_secondary')])
-        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .fontColor([this.gridMode ? $r('app.color.on_accent') : $r('app.color.text_secondary')])
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.gridMode))
           .width(40).height(40).padding(0).accessibilityText($r('app.string.ui_grid_view'))
-          .backgroundColor(this.gridMode ? $r('app.color.app_primary_bg') : Color.Transparent)
           .accessibilitySelected(this.gridMode)
           .onClick(() => { this.gridMode = true; PreferencesStore.setBool('wiki.avatar.grid', true); })
       }
@@ -1469,7 +1467,7 @@ export struct WikiAvatarPage {
             ForEach(this.skillItems, (skill: AvatarWikiSkill) => {
               Button({ type: ButtonType.Normal }) {
                 Column({ space: 6 }) {
-                  MetaIcon({ category: skill.icon.startsWith('UI_Talent_') ? 'Talent' : 'Skill', name: skill.icon, iconSize: 30 })
+                  MetaIcon({ category: skill.icon.startsWith('UI_Talent_') ? 'Talent' : 'Skill', name: skill.icon, iconSize: 30, passive: true })
                   Text(skill.name).fontSize(11).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                     .fontColor(this.selectedSkillId === skill.id ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
                     .textAlign(TextAlign.Center)

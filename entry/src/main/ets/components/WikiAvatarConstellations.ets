@@ -51,7 +51,7 @@ export struct WikiAvatarConstellations {
             Button({ type: ButtonType.Normal }) {
               Column({ space: 4 }) {
                 Row() {
-                  MetaIcon({ category: 'Talent', name: talent.i, iconSize: 30 })
+                  MetaIcon({ category: 'Talent', name: talent.i, iconSize: 30, passive: true })
                 }.padding(3).borderRadius(8).backgroundColor($r('app.color.icon_dark_chip'))
                 Text(`${index + 1} · ${talent.n}`).fontSize(11).maxLines(2).textAlign(TextAlign.Center)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })

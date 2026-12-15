@@ -56,7 +56,7 @@ export struct DailyCardBackgroundPicker {
   pictureRow(item: DailyCardBackground) {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Row({ space: 10 }) {
-        MetaIcon({ category: 'AvatarIcon', name: item.icon, iconSize: 36, circular: true })
+        MetaIcon({ category: 'AvatarIcon', name: item.icon, iconSize: 36, circular: true, passive: true })
         Text(item.name).fontSize(14).fontColor($r('app.color.text_primary'))
           .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         Image($rawfile(`icons/NameCardPic/${item.picture}.png`))

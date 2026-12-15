@@ -769,7 +769,7 @@ export struct BackpackPage {
   @Builder
   itemRow(item: BackpackItem) {
     Row({ space: 12 }) {
-      MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 44, remoteFallback: false })
+      MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 44, remoteFallback: false, passive: true })
       Column({ space: 5 }) {
         Text(item.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (item.kind === 'reliquary') {

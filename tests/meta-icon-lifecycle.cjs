@@ -42,7 +42,7 @@ let nodeKey;
 const makeNode=(kind,source)=>{
  const node={kind,source,key:nodeKey};
  const chain={};
- for(const method of ['width','height','objectFit','borderRadius','autoResize','draggable','copyOption','onError','backgroundColor']){
+ for(const method of ['width','height','objectFit','borderRadius','autoResize','draggable','copyOption','hitTestBehavior','onError','backgroundColor']){
   chain[method]=value=>{node[method]=value;return chain};
  }
  rendered.push(node);
@@ -55,7 +55,7 @@ function loadComponent(){
   Prop:()=>{},State:()=>{},Watch:()=>()=>{},
   Image:src=>makeNode('Image',src),Column:()=>makeNode('Column'),$r:name=>name,
   ImageFit:{Cover:'Cover',Contain:'Contain'},
-  CopyOptions:{None:0,LocalDevice:2},
+  CopyOptions:{None:0,LocalDevice:2},HitTestMode:{None:'passive',Default:'default'},
   ForEach:(frames,render,key)=>{for(const frame of frames){nodeKey=key(frame);render(frame)}nodeKey=undefined}
  })(n=>n.endsWith('/BundledIconCache')?cache:mocks[n]||mocks[n.split('/').pop()],m,m.exports);
  return m.exports.MetaIcon;
@@ -67,6 +67,11 @@ const expectImage=x=>{const node=render(x);assert.equal(node.kind,'Image');asser
 // 缺图占位必须是中性主题色：曾用 app.color.page_background，深色主题下即纯黑（真机显示为黑块）。
 const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);assert.equal(node.kind,'Column');assert.equal(node.backgroundColor,'app.color.icon_placeholder');assert.equal(node.width,x.iconSize);assert.equal(node.height,x.iconSize)};
 (async()=>{
+ const inside=new C();inside.name='file://app/local.png';inside.passive=true;inside.aboutToAppear();
+ const child=expectImage(inside);assert.equal(child.hitTestBehavior,'passive');assert.equal(child.copyOption,0);
+ inside.passive=false;
+ const solo=expectImage(inside);assert.equal(solo.hitTestBehavior,'default');assert.equal(solo.copyOption,2);
+ assert.notEqual(solo.key,child.key);inside.aboutToDisappear();
  const x=new C();x.category='AvatarIcon';x.name='first';x.remoteFallback=true;x.aboutToAppear();
  await flush();assert.equal(raws.length,1);x.source.src='old';x.name='second';x.onMetaChanged();assert.equal(x.source.src,'');
  raws[0].reject(Error('missing'));await flush();assert.equal(cdns.length,0,'stale miss must not start CDN');
@@ -273,3 +278,20 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  }
  console.log('PASS: MetaIcon async shared read/write, package revision, retries, lifecycle ownership and native autoResize');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+require('node:test')('buttons own taps over their cached images while standalone art keeps copy support',()=>{
+ const root='entry/src/main/ets/';
+ const cases=[
+   ['components/WikiAvatarConstellations',/name: talent\.i/],['components/CharacterNameCard',/category: 'Talent'/],
+   ['components/CharacterNameCard',/category: 'Skill'/],['pages/SpiralAbyssPage',/category: 'MonsterIcon'/],
+   ['pages/HardChallengePage',/name: challenge\.monster\.icon/],['pages/WikiAvatarPage',/category: skill\.icon/],
+   ['pages/GachaLogPage',/category: icon\.category/],['pages/BackpackPage',/category: item\.iconCategory/],
+ ];
+ for(const [id,pattern] of cases){
+   const lines=fs.readFileSync(root+id+'.ets','utf8').split('\n').filter(line=>line.includes('MetaIcon({')&&pattern.test(line));
+   assert.ok(lines.length>0,id);assert.ok(lines.every(line=>line.includes('passive: true')),id);
+ }
+ const cells=fs.readFileSync(root+'components/WikiCatalogCells.ets','utf8');
+ assert.equal((cells.match(/InlineMetaIcon\(.*passive: true/g)??[]).length,2);
+ assert.equal((cells.match(/width: this\.selected \? 1.5 : 0.5/g)??[]).length,2);
+});

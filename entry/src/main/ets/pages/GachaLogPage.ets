@@ -1375,7 +1375,7 @@ export struct GachaLogPage {
   @Builder
   historyItemIcon(icon: GachaItemIcon, rank: number) {
     if (icon.name.length > 0) {
-      MetaIcon({ category: icon.category, name: icon.name, iconSize: 36, remoteFallback: true })
+      MetaIcon({ category: icon.category, name: icon.name, iconSize: 36, remoteFallback: true, passive: true })
         .borderRadius(18).clip(true)
     } else {
       this.starPlaceholder(rank)
