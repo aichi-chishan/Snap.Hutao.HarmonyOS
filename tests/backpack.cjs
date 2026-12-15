@@ -488,18 +488,25 @@ test('recycled loadout rows show and select the new piece, including after a dis
   const compiled=ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
     experimentalDecorators:true},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);
-  const exports={},calls=[];
-  vm.runInNewContext(compiled.outputText,{exports,Prop(){},StorageProp:()=>()=>{}});
+  const exports={},calls=[],icons=[];
+  class MetaIconSource {
+    constructor(emit,previewOnly) { assert.equal(previewOnly,true); }
+    attach(...args) { icons.push(args); }
+    detach() { icons.push('closed'); }
+  }
+  vm.runInNewContext(compiled.outputText,{exports,Prop(){},State(){},Watch:()=>()=>{},StorageProp:()=>()=>{},MetaIconSource});
   const view=new exports.BackpackLoadoutRow();
   const bind=(name,activeItem,blocked)=>view.aboutToReuse({itemName:name,iconCategory:'cat'+name,iconName:'icon'+name,
-    subtitle:'line'+name,levelText:'level'+name,activeItem,blocked,onInspect:()=>calls.push(name)});
+    subtitle:'line'+name,levelText:'level'+name,activeItem,blocked,selectionKey:name,onInspect:key=>calls.push(key)});
   bind('one',false,false);view.selectItem();
   bind('two',true,false);view.selectItem();
   bind('three',false,true);view.selectItem();
   bind('four',false,false);view.selectItem();
   assert.deepEqual(calls,['one','four']);
   assert.deepEqual([view.iconCategory,view.iconName,view.subtitle,view.levelText],['catfour','iconfour','linefour','levelfour']);
-  assert.match(source,/passive: true, previewOnly: true/);
+  assert.deepEqual(icons.at(-1),['catfour','iconfour',40,false,false]);
+  view.aboutToRecycle();assert.equal(icons.at(-1),'closed');
+  assert.match(source,/InlineMetaIcon\(\{ frames: this.frames, source: this.source, size: 40, passive: true/);
 });
 
 test('backpack equipment cards and their grouped details use translated labels on all form factors', () => {

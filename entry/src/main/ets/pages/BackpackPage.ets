@@ -83,6 +83,11 @@ export struct BackpackPage {
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private source: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   @State private loadoutOwner: number = 0;
+  private readonly chooseEquipment: (key: string) => void = (key: string): void => {
+    const entry: BackpackItem | undefined = this.loadoutSource.getItems().find((item: BackpackItem): boolean =>
+      this.vm.itemKey(item) === key);
+    if (entry !== undefined) { this.inspectEquipment(entry); }
+  };
   private readonly loadoutSource: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   private searchTimer: number = -1;
   private attached: boolean = false;
@@ -974,7 +979,8 @@ export struct BackpackPage {
               itemName: item.name, iconCategory: item.iconCategory, iconName: item.icon,
               levelText: item.kind === 'weapon' ? `Lv.${item.level}` : `+${Math.max(0, item.level - 1)}`,
               subtitle: item.mainStat || item.instanceId, activeItem: this.selected?.instanceId === item.instanceId,
-              blocked: !this.available(), onInspect: (): void => this.inspectEquipment(item)
+              blocked: !this.attached || this.busy || this.vm.loading, selectionKey: this.vm.itemKey(item),
+              onInspect: this.chooseEquipment
             }).reuseId('backpack-loadout')
           }
         }, (item: BackpackItem): string => this.vm.itemKey(item) + ':' + (this.selected?.instanceId === item.instanceId))

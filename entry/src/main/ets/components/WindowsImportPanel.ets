@@ -239,7 +239,9 @@ export struct WindowsImportPanel {
           Row({ space: 10 }) {
             LoadingProgress().width(24).height(24)
             if (this.vm.writeStatus !== undefined) {
-              WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite }).layoutWeight(1)
+              Column() {
+                WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite })
+              }.layoutWeight(1)
             } else {
               Text($r('app.string.common_loading')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
             }
