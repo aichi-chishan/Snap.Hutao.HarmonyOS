@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "初期設定"
+    },
+    {
+      "name": "setup_intro",
+      "value": "言語や画面の質感の選択、原寸画像のダウンロード、Windows 版の記録の取り込みができます。後から設定で変更できます。"
+    },
+    {
+      "name": "setup_begin",
+      "value": "設定を始める"
+    },
+    {
+      "name": "setup_skip",
+      "value": "スキップ"
+    },
+    {
+      "name": "setup_back",
+      "value": "戻る"
+    },
+    {
+      "name": "setup_next",
+      "value": "次へ"
+    },
+    {
+      "name": "setup_done",
+      "value": "完了"
+    },
+    {
+      "name": "setup_images",
+      "value": "図鑑のテキストとプレビューは同梱されています。原寸画像の取得は任意です。進行状況は「設定 → ストレージ」で確認できます。"
+    }
+  ]
+}

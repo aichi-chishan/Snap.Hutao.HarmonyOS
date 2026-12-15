@@ -227,7 +227,12 @@ test('settings rows use a single inset, native active state and no extra blur on
     assert.equal((section.match(/new CardSurfaceModifier\(/g) || []).length, 1, id);
     assert.ok(section.includes("this.groupPositions.set('" + id + "'"), 'relative anchor belongs to the section');
   }
-  assert.match(settings, /accessibilitySelected\(this.materialLevelNum === value\)/);
+  const choices = fs.readFileSync(path.join(root, 'components/AppearanceChoices.ets'), 'utf8');
+  assert.match(settings, /MaterialChoice\(\)/);
+  assert.match(choices, /accessibilitySelected\(this.materialLevelNum === value\)/);
+  assert.match(choices, /accessibilitySelected\(this.materialModeNum === value\)/);
+  assert.match(choices, /UiSurface\.setMode\(/);
+  assert.match(choices, /UiSurface\.setLevel\(/);
 });
 
 test('all glass tiers distinguish buttons from surfaces, keep muted text readable and share edge metrics', () => {

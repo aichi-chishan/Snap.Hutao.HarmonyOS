@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Initial setup"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Choose a language and material, download offline artwork or import records from Windows. These options are also in Settings."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Get started"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Skip setup"
+    },
+    {
+      "name": "setup_back",
+      "value": "Back"
+    },
+    {
+      "name": "setup_next",
+      "value": "Next"
+    },
+    {
+      "name": "setup_done",
+      "value": "Finish"
+    },
+    {
+      "name": "setup_images",
+      "value": "The app includes reference text and previews. Originals are optional. Track downloads in Settings → Storage."
+    }
+  ]
+}

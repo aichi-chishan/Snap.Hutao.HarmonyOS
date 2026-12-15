@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Ersteinrichtung"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Wähle Sprache und Material, lade Bilder für die Offline-Nutzung oder importiere Daten aus Windows. Alles ist auch später in den Einstellungen verfügbar."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Einrichten"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Überspringen"
+    },
+    {
+      "name": "setup_back",
+      "value": "Zurück"
+    },
+    {
+      "name": "setup_next",
+      "value": "Weiter"
+    },
+    {
+      "name": "setup_done",
+      "value": "Fertig"
+    },
+    {
+      "name": "setup_images",
+      "value": "Texte und Vorschaubilder sind enthalten. Originale sind optional. Den Fortschritt findest du unter Einstellungen → Speicher."
+    }
+  ]
+}

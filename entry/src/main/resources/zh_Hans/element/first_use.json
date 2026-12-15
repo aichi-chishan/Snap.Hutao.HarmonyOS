@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "初次设置"
+    },
+    {
+      "name": "setup_intro",
+      "value": "选择语言和界面材质、下载离线原图，或从 Windows 版导入记录。以后也能在设置中操作。"
+    },
+    {
+      "name": "setup_begin",
+      "value": "开始设置"
+    },
+    {
+      "name": "setup_skip",
+      "value": "跳过设置"
+    },
+    {
+      "name": "setup_back",
+      "value": "上一步"
+    },
+    {
+      "name": "setup_next",
+      "value": "下一步"
+    },
+    {
+      "name": "setup_done",
+      "value": "完成"
+    },
+    {
+      "name": "setup_images",
+      "value": "图鉴文字和预览图已随包提供。原图可选，下载进度可在「设置 → 存储空间」查看。"
+    }
+  ]
+}

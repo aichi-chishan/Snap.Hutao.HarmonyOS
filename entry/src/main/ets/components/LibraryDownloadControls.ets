@@ -30,9 +30,11 @@ export struct LibraryDownloadControls {
   }
 
   private toast(message: Resource): void {
-    this.getUIContext().getPromptAction().showToast({
-      message: message, systemMaterial: UiSurface.dialogMaterial(this.mode, this.level)
-    });
+    try {
+      this.getUIContext().getPromptAction().showToast({
+        message: message, systemMaterial: UiSurface.dialogMaterial(this.mode, this.level)
+      });
+    } catch (_) { /* The window may have closed. */ }
   }
 
   private async run(action: LibraryAction): Promise<void> {

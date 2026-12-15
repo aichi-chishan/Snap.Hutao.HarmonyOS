@@ -23,7 +23,7 @@ import { GameDataService, GameDataUpdateStatus } from '../service/GameDataServic
 import { GameDataUpdater } from '../data/remote/GameDataUpdater';
 import { RiskVerifyService } from '../service/RiskVerifyService';
 import { AiSettings } from '../components/AiSettings';
-import { AppButtonModifier, UiSurface, InsetSurfaceModifier, MaterialMode, MaterialLevel, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface, InsetSurfaceModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 import { BackupService, BackupReview, BackupResult } from '../service/BackupService';
 import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
@@ -32,7 +32,7 @@ import { BackgroundTaskSettings } from '../components/BackgroundTaskSettings';
 import { MediaCacheService } from '../service/MediaCacheService';
 import { BundledIconCleanup, IconCleanupResult } from '../service/BundledIconCleanup';
 import { AppLocaleService } from '../service/AppLocaleService';
-import { LocalePolicy } from '../model/LocalePolicy';
+import { AppLanguageChoice, MaterialChoice } from '../components/AppearanceChoices';
 import { CalendarWeekService } from '../service/CalendarWeekService';
 import { OfficialWebShareMode, OfficialWebShareService } from '../service/OfficialWebShareService';
 import { CommonOutcome, CommonOutcomeId } from '../model/CommonOutcome';
@@ -40,7 +40,6 @@ import { CommonOutcomeText } from '../model/CommonOutcomeText';
 
 const TAG: string = 'SettingPage';
 const SETTING_GROUPS: string[] = ['appearance', 'storage', 'verification', 'ai', 'account', 'home', 'other'];
-const SETTING_LOCALES: string[] = ['system'].concat(LocalePolicy.locales());
 
 /** 主页卡片配置行（对齐 Windows SettingHomeCardViewModel：IsPresented + Order） */
 class HomeCardRow {
@@ -57,8 +56,6 @@ export struct SettingPage {
   @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('syncLocale') localeVersion: number = 0;
-  @State localeIndex: number = 0;
-  @State followSystemNotice: boolean = false;
   @State showGroupIndex: boolean = false;
   @State private transferWidth: number = 0;
   private readonly settingsScroller: Scroller = new Scroller();
@@ -632,26 +629,7 @@ export struct SettingPage {
   }
 
   syncLocale(): void {
-    this.localeIndex = Math.max(0, SETTING_LOCALES.indexOf(AppLocaleService.preference()));
-    this.followSystemNotice = AppLocaleService.restartRequired();
     this.firstWeekday = CalendarWeekService.firstDayOfWeek();
-  }
-
-  private localeOptions(): SelectOption[] {
-    return SETTING_LOCALES.map((locale: string): SelectOption => ({
-      value: locale === 'system' ? $r('app.string.ui_language_system') : LocalePolicy.nativeName(locale)
-    }));
-  }
-
-  private selectLocale(index: number): void {
-    const locale: string | undefined = SETTING_LOCALES[index];
-    if (locale === undefined) { return; }
-    if (!AppLocaleService.select(locale)) {
-      this.toast(CommonOutcomeText.text(new CommonOutcome(CommonOutcomeId.LocaleFailed), AppLocaleService.current()));
-      return;
-    }
-    this.localeIndex = index;
-    this.followSystemNotice = AppLocaleService.restartRequired();
   }
 
   @Builder
@@ -676,40 +654,6 @@ export struct SettingPage {
     }
     .width('100%').padding(14)
     .attributeModifier(new InsetSurfaceModifier())
-  }
-
-  @Builder
-  localeSection() {
-    Column({ space: 6 }) {
-      if (this.showGroupIndex) {
-        Row({ space: 12 }) {
-          Text($r('app.string.ui_section_language'))
-            .fontSize(15)
-            .fontColor($r('app.color.text_primary'))
-            .layoutWeight(1)
-          this.localeSelect()
-        }
-        .width('100%')
-        .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-        .attributeModifier(new InsetSurfaceModifier())
-      } else {
-        this.sectionTitle($r('app.string.ui_section_language'))
-        this.localeSelect()
-      }
-      if (this.followSystemNotice) {
-        Text($r('app.string.ui_language_restart_system')).fontSize(12).fontColor($r('app.color.text_secondary'))
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  localeSelect() {
-    Select(this.localeOptions()).selected(this.localeIndex).value(this.localeOptions()[this.localeIndex].value)
-      .width(this.showGroupIndex ? 208 : '100%').constraintSize({ minHeight: 44 })
-      .font({ size: 14 })
-      .attributeModifier(new SelectMaterialModifier(this.materialModeNum, this.materialLevelNum))
-      .accessibilityText($r('app.string.ui_section_language'))
-      .onSelect((index: number) => this.selectLocale(index))
   }
 
   @Builder
@@ -1170,39 +1114,6 @@ export struct SettingPage {
   }
 
   @Builder
-  materialModeChip(value: number, label: Resource, desc: Resource) {
-    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      Column({ space: 4 }) {
-        Text(label).fontSize(14).fontWeight(FontWeight.Medium).textAlign(TextAlign.Center)
-          .fontColor(this.materialModeNum === value ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
-        Text(desc).fontSize(12).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
-      }.width('100%')
-    }
-    .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-    .attributeModifier(new InsetSurfaceModifier(this.materialModeNum === value))
-    .layoutWeight(1).constraintSize({ minHeight: 64 })
-    .hoverEffect(HoverEffect.Highlight).accessibilityGroup(true)
-    .accessibilityText(label).accessibilityDescription(desc).accessibilitySelected(this.materialModeNum === value)
-    .onClick(() => {
-      if (this.materialModeNum !== value) {
-        UiSurface.setMode(value === 1 ? MaterialMode.IMMERSIVE : MaterialMode.NORMAL);
-      }
-    })
-  }
-
-  @Builder
-  materialLevelChip(value: number, label: Resource) {
-    Button(label, { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
-      .fontSize(13)
-      .fontColor(this.materialLevelNum === value ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
-      .padding({ left: 12, right: 12, top: 6, bottom: 6 }).margin({ right: 6, bottom: 4 })
-      .constraintSize({ minHeight: 44, minWidth: 48 })
-      .attributeModifier(new InsetSurfaceModifier(this.materialLevelNum === value))
-      .hoverEffect(HoverEffect.Highlight).accessibilitySelected(this.materialLevelNum === value)
-      .onClick(() => { if (this.materialLevelNum !== value) { UiSurface.setLevel(value as MaterialLevel); } })
-  }
-
-  @Builder
   rowItem(title: ResourceStr, subtitle: ResourceStr, action: () => void) {
     Row() {
       Column({ space: 2 }) {
@@ -1232,7 +1143,7 @@ export struct SettingPage {
   private appearanceSettingsGroup() {
     Column({ space: 8 }) {
       this.groupTitle('appearance')
-      this.localeSection()
+      AppLanguageChoice({ wide: this.showGroupIndex })
       this.sectionTitle($r('app.string.ui_section_theme'))
       this.themeSection()
 
@@ -1260,32 +1171,7 @@ export struct SettingPage {
       .attributeModifier(new InsetSurfaceModifier())
       .borderRadius(12)
 
-      this.sectionTitle($r('app.string.ui_section_material'))
-      Row({ space: 8 }) {
-        this.materialModeChip(0, $r('app.string.ui_settings_normal_material'), $r('app.string.ui_material_frosted'))
-        this.materialModeChip(1, $r('app.string.ui_settings_immersive_material'), $r('app.string.ui_material_system_glass'))
-      }
-      .width('100%')
-
-      if (this.materialModeNum === 1) {
-        Column({ space: 8 }) {
-          Text($r('app.string.ui_settings_material_level'))
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-          Flex({ wrap: FlexWrap.Wrap }) {
-            this.materialLevelChip(-1, $r('app.string.ui_language_system'))
-            this.materialLevelChip(0, $r('app.string.ui_settings_page_option_reasoning_effort_low'))
-            this.materialLevelChip(1, $r('app.string.ui_settings_page_option_reasoning_effort_medium'))
-            this.materialLevelChip(2, $r('app.string.ui_settings_page_option_reasoning_effort_high'))
-          }
-          .width('100%')
-        }
-        .width('100%')
-        .padding({ top: 4 })
-      }
-      Text($r('app.string.ui_settings_material_scope')).fontSize(12).fontColor($r('app.color.text_secondary'))
-        .width('100%')
+      MaterialChoice()
       this.backgroundMediaSection()
       Column({ space: 8 }) {
         this.wallpaperSelector()

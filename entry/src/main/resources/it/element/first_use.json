@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Prima configurazione"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Scegli lingua e materiale, scarica le immagini offline o importa i dati da Windows. Puoi farlo anche in seguito nelle impostazioni."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Inizia"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Salta"
+    },
+    {
+      "name": "setup_back",
+      "value": "Indietro"
+    },
+    {
+      "name": "setup_next",
+      "value": "Avanti"
+    },
+    {
+      "name": "setup_done",
+      "value": "Fine"
+    },
+    {
+      "name": "setup_images",
+      "value": "Testi e anteprime sono inclusi. Il download degli originali è facoltativo. Segui i progressi in Impostazioni → Archiviazione."
+    }
+  ]
+}

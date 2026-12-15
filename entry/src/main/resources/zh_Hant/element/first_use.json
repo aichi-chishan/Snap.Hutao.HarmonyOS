@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "初次設定"
+    },
+    {
+      "name": "setup_intro",
+      "value": "選擇語言和介面材質、下載離線原圖，或從 Windows 版匯入紀錄。日後也能在設定中操作。"
+    },
+    {
+      "name": "setup_begin",
+      "value": "開始設定"
+    },
+    {
+      "name": "setup_skip",
+      "value": "略過設定"
+    },
+    {
+      "name": "setup_back",
+      "value": "上一步"
+    },
+    {
+      "name": "setup_next",
+      "value": "下一步"
+    },
+    {
+      "name": "setup_done",
+      "value": "完成"
+    },
+    {
+      "name": "setup_images",
+      "value": "圖鑑文字和預覽圖已隨附。可選擇下載原圖，進度可在「設定 → 儲存空間」查看。"
+    }
+  ]
+}

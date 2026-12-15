@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "İlk kurulum"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Dili ve arayüz malzemesini seçin, çevrimdışı görselleri indirin veya Windows kayıtlarını içe aktarın. Bunları daha sonra Ayarlar’dan da yapabilirsiniz."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Başla"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Atla"
+    },
+    {
+      "name": "setup_back",
+      "value": "Geri"
+    },
+    {
+      "name": "setup_next",
+      "value": "İleri"
+    },
+    {
+      "name": "setup_done",
+      "value": "Bitir"
+    },
+    {
+      "name": "setup_images",
+      "value": "Metinler ve önizlemeler uygulamaya dahildir. Orijinalleri indirmek isteğe bağlıdır. İlerlemeyi Ayarlar → Depolama bölümünde izleyin."
+    }
+  ]
+}

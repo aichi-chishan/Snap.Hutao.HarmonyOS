@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Configuration initiale"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Choisissez la langue et le style de l’interface, téléchargez les images ou importez vos données Windows. Ces options restent accessibles dans les paramètres."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Commencer"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Ignorer"
+    },
+    {
+      "name": "setup_back",
+      "value": "Retour"
+    },
+    {
+      "name": "setup_next",
+      "value": "Suivant"
+    },
+    {
+      "name": "setup_done",
+      "value": "Terminer"
+    },
+    {
+      "name": "setup_images",
+      "value": "Les textes et aperçus sont inclus. Les originaux sont facultatifs. Suivez les téléchargements dans Paramètres → Stockage."
+    }
+  ]
+}

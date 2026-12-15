@@ -16,6 +16,7 @@ import { Motion } from '../common/Motion';
 import { UiSurface, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
 import { LoginStatusBar } from '../components/LoginStatusBar';
 import { WallpaperLayer } from '../components/WallpaperLayer';
+import lazy { FirstUseGuide } from '../components/FirstUseGuide';
 import { HomeHeroBanner } from '../components/HomeHeroBanner';
 import { HomeGameDataNotice } from '../components/HomeGameDataNotice';
 import { HomeUpdateNotice } from '../components/HomeUpdateNotice';
@@ -1230,6 +1231,7 @@ class DashCardSpec {
         Column({ space: 12 }) {
           // 欢迎横幅（对齐电脑版主页顶部；文案含随机彩蛋，对齐 Windows GreetingText）
           HomeHeroBanner({ title: this.greeting })
+          FirstUseGuide({ active: this.homeRouteVisible && this.phoneTab === 0 && !this.showHomeCodes })
 
           LoginStatusBar()
 
@@ -1407,6 +1409,7 @@ class DashCardSpec {
       Column({ space: 12 }) {
         // Row1：顶部欢迎大标题（对齐 Windows 顶部大标题；文案含随机彩蛋）
         HomeHeroBanner({ title: this.greeting })
+        FirstUseGuide({ active: this.homeRouteVisible && this.currentIndex === 0 && !this.showHomeCodes })
 
         HomeUpdateNotice()
         HomeGameDataNotice()

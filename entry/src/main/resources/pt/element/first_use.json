@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Configuração inicial"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Escolha o idioma e o material, baixe imagens offline ou importe registros do Windows. Você também pode fazer isso em Configurações."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Começar"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Pular"
+    },
+    {
+      "name": "setup_back",
+      "value": "Voltar"
+    },
+    {
+      "name": "setup_next",
+      "value": "Avançar"
+    },
+    {
+      "name": "setup_done",
+      "value": "Concluir"
+    },
+    {
+      "name": "setup_images",
+      "value": "Os textos e as prévias estão incluídos. Os originais são opcionais. Acompanhe os downloads em Configurações → Armazenamento."
+    }
+  ]
+}

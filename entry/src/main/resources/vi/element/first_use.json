@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Thiết lập ban đầu"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Chọn ngôn ngữ và chất liệu giao diện, tải ảnh ngoại tuyến hoặc nhập dữ liệu từ Windows. Bạn cũng có thể thực hiện sau trong Cài đặt."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Bắt đầu"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Bỏ qua"
+    },
+    {
+      "name": "setup_back",
+      "value": "Quay lại"
+    },
+    {
+      "name": "setup_next",
+      "value": "Tiếp"
+    },
+    {
+      "name": "setup_done",
+      "value": "Hoàn tất"
+    },
+    {
+      "name": "setup_images",
+      "value": "Nội dung tra cứu và ảnh xem trước đã có sẵn. Bạn có thể tải thêm ảnh gốc và theo dõi tiến độ tại Cài đặt → Bộ nhớ."
+    }
+  ]
+}

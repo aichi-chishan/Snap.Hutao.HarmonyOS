@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "setup_title",
+      "value": "Penyiapan awal"
+    },
+    {
+      "name": "setup_intro",
+      "value": "Pilih bahasa dan tampilan, unduh gambar luring, atau impor catatan dari Windows. Opsi ini juga tersedia di Pengaturan."
+    },
+    {
+      "name": "setup_begin",
+      "value": "Mulai"
+    },
+    {
+      "name": "setup_skip",
+      "value": "Lewati"
+    },
+    {
+      "name": "setup_back",
+      "value": "Kembali"
+    },
+    {
+      "name": "setup_next",
+      "value": "Berikutnya"
+    },
+    {
+      "name": "setup_done",
+      "value": "Selesai"
+    },
+    {
+      "name": "setup_images",
+      "value": "Teks panduan dan pratinjau sudah tersedia. Unduhan gambar asli bersifat opsional. Lihat progres di Pengaturan → Penyimpanan."
+    }
+  ]
+}
