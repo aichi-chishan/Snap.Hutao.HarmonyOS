@@ -31,7 +31,13 @@ export class CharacterListItem {
 export class RelicProperty {
   propertyType: string = '';
   value: string = '';
-  times: number = 0;
+  /** 战绩 times 只计强化，-1 表示没有可靠的次数。 */
+  times: number = -1;
+
+  /** 角色页与导出均包含初始词条，未知时不显示次数。 */
+  get rollCount(): number {
+    return this.times < 0 ? 0 : this.times + 1;
+  }
 }
 
 /** 圣遗物 */
@@ -66,6 +72,19 @@ export class BaseProperty {
   base: string = '';
   add: string = '';
   final: string = '';
+
+  /** 战绩优先显示基础值和加成。仅有总值的旧快照不能再叠加一次加成。 */
+  get displayValue(): string {
+    return this.base || this.final || '—';
+  }
+
+  get displayAddition(): string {
+    if (!this.add || (!this.base && this.final)) { return ''; }
+    const signed: boolean = this.add.startsWith('+') || this.add.startsWith('-');
+    const amount: string = signed ? this.add.substring(1).trim() : this.add;
+    if (!amount) { return ''; }
+    return (this.add.startsWith('-') ? ' - ' : ' + ') + amount;
+  }
 }
 
 /** 推荐圣遗物属性（API recommend_relic_property） */

@@ -141,6 +141,22 @@
       "value": "Rencana Pengembang"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Tersedia hari ini"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Progres lengkap tidak tersedia. Daftar material tetap tersimpan."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "%s siap"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Ascension saja"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Statistik Material"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "Anemo RES"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Kekuatan Perisai"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

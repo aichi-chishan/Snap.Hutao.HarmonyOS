@@ -141,6 +141,22 @@
       "value": "Tính toán bồi dưỡng"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Có thể thu thập hôm nay"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Không thể hiển thị toàn bộ tiến độ. Danh sách nguyên liệu vẫn được giữ lại."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "Đã chuẩn bị %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Chỉ đột phá"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Thống kê nguyên liệu"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "Kháng nguyên tố phong"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Hiệu Quả Khiên"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

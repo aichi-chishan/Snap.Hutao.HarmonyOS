@@ -141,6 +141,22 @@
       "value": "План разработки"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Доступно сегодня"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Полный прогресс недоступен. Список материалов сохранён."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "Готово %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Только возвышение"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Статистика материалов"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "Анемо сопротивление"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Прочность щита"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

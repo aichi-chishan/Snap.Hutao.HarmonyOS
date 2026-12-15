@@ -141,6 +141,22 @@
       "value": "育成計算"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "本日入手可能"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "進捗の詳細を表示できません。素材リストは保存されています。"
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "準備完了 %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "突破のみ"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "素材情報"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "風元素耐性"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "シールド強化"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

@@ -242,6 +242,54 @@ test('text export labels base plus bonus, exact promotion and unknown equipment 
   assert.match(text, /C\?/); assert.match(text, /天赋映射未知/); assert.match(text, /武器：未装备/);
   assert.match(CharacterExportService.buildExportText(parse({ base: { id: 10000005 } }), type => type), /装备信息未知/);
 });
+test('character stats and exported text preserve separate game-record values, signs and final-only snapshots', () => {
+  const detail = parse({ base: { id: 10000002 }, selected_properties: [
+    { property_type: 2000, base: ' 12000 ', add: '3456', final: '15456' },
+    { property_type: 'FIGHT_PROP_CUR_ATTACK', base: 800, add: '+700', final: '1500' },
+    { property_type: 2002, base: '800', add: '-24', final: '776' },
+    { property_type: 20, base: '5.0%', add: '7.8%', final: '12.8%' },
+    { property_type: 22, base: '50.0%', add: ' ' },
+    { property_type: 28, base: 0, add: 0 },
+    { property_type: 81, final: '15.0%' },
+    { property_type: 23, final: '151.8%', add: '51.8%' },
+    { property_type: 80, base: null, add: false },
+  ] });
+  const expected = [
+    ['12000', ' + 3456'], ['800', ' + 700'], ['800', ' - 24'], ['5.0%', ' + 7.8%'],
+    ['50.0%', ''], ['0', ' + 0'], ['15.0%', ''], ['151.8%', ''], ['—', ''],
+  ];
+  assert.deepEqual(detail.selectedProperties.map(p => [p.displayValue, p.displayAddition]), expected);
+  const text = CharacterExportService.buildExportText(detail, (type, relic) => {
+    assert.equal(relic, false);
+    return type;
+  });
+  assert.deepEqual(text.split('\n').filter(line => line.startsWith('// [')),
+    expected.map(([base, add], i) => `// [${detail.selectedProperties[i].propertyType}: ${base}${add}]`));
+  assert.equal(detail.selectedProperties[0].final, '15456', 'the raw final remains available');
+});
+test('artifact exports match card labels and include the initial roll exactly once without adding extra signs', () => {
+  const detail = parse({ base: { id: 10000002 }, weapon: { id: 11501, main_property: { property_type: 4, value: '674' } },
+    relics: [{ id: 88543, pos: 1, level: 20, rarity: 5, main_property: { property_type: 2, value: '4780' },
+      sub_property_list: [
+        { property_type: 20, value: '+11.7%', times: '2' },
+        { property_type: 5, value: '19', times: 0 },
+        { property_type: 22, value: '7.8%' },
+      ] }] });
+  const text = CharacterExportService.buildExportText(detail, (type, relic) => (relic ? 'relic-' : 'stat-') + type);
+  assert.ok(text.includes('// [stat-4: 674]'));
+  assert.ok(text.includes('// 🌷 relic-2: 4780 [☆5 +20'));
+  assert.ok(text.includes('// [relic-20: +11.7% ❸][relic-5: 19 ❶][relic-22: 7.8%]\n'));
+  assert.deepEqual(detail.reliquaries[0].subProperties.map(p => p.rollCount), [3, 1, 0]);
+  for (const times of [5, null, false, ' ', -1, 1.5, 6, 65535]) {
+    const sample = parse({ base: { id: 10000002 }, relics: [
+      { sub_property_list: [{ property_type: 20, value: '18.7%', times }] },
+    ] });
+    const sub = sample.reliquaries[0].subProperties[0];
+    assert.equal(sub.rollCount, times === 5 ? 6 : 0);
+    const exported = CharacterExportService.buildExportText(sample, type => type);
+    assert.ok(exported.includes(times === 5 ? '// [20: 18.7% ❻]' : '// [20: 18.7%]'));
+  }
+});
 test('character scoring sums unrounded relics and the export uses the selected weights', () => {
   const sub_property_list = [{ property_type: 28, value: '1' }, { property_type: 20, value: '3.1%' }];
   const detail = parse({ base: { id: 10000002 }, relics: [{ id: 1, sub_property_list }, { id: 2, sub_property_list }] });
@@ -264,6 +312,7 @@ test('detail fetch and cache retain all recommendation slots, relic set ID and r
   const id = 10000049;
   const raw = {
     base: { id, name: '宵宫' },
+    selected_properties: [{ property_type: 2001, base: '800', add: '700', final: '1500' }],
     recommend_relic_property: {
       recommend_properties: {
         sand_main_property_list: [6, 'FIGHT_PROP_ELEMENT_MASTERY'],
@@ -294,6 +343,9 @@ test('detail fetch and cache retain all recommendation slots, relic set ID and r
     assert.equal(detail.reliquaries[0].setId, 15019);
     assert.equal(detail.reliquaries[0].setName, '追忆之注连');
     assert.deepEqual(detail.reliquaries[0].subProperties.map(property => property.times), [2, 0]);
+    const exported = CharacterExportService.buildExportText(detail, type => type);
+    assert.ok(exported.includes('// [2001: 800 + 700]'));
+    assert.ok(exported.includes('// [20: 11.7% ❸][5: 19 ❶]'));
   }
   preferences.set('character.details.100000048', JSON.stringify([{
     base: { id: 10000048 }, relics: [{ id: 88543, set: { name: '追忆之注连' } }],

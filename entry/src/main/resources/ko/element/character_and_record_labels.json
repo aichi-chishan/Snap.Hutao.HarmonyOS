@@ -141,6 +141,22 @@
       "value": "육성 계산"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "오늘 획득 가능"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "전체 진행도를 표시할 수 없습니다. 재료 목록은 유지됩니다."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "준비 완료 %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "돌파만"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "재료 통계"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "바람 원소 저항"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "보호막 강화 효과"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

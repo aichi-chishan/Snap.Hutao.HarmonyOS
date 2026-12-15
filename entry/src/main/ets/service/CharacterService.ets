@@ -483,9 +483,9 @@ export class CharacterService {
         const p = props[i] as Record<string, Object>;
         const bp: BaseProperty = new BaseProperty();
         bp.propertyType = String(p['property_type'] ?? '');
-        bp.base = String(p['base'] ?? '');
-        bp.add = String(p['add'] ?? '');
-        bp.final = String(p['final'] ?? '');
+        bp.base = CharacterService.propertyString(p['base']);
+        bp.add = CharacterService.propertyString(p['add']);
+        bp.final = CharacterService.propertyString(p['final']);
         d.selectedProperties.push(bp);
       }
     }
@@ -565,11 +565,19 @@ export class CharacterService {
         const sp: RelicProperty = new RelicProperty();
         sp.propertyType = String(s['property_type'] ?? '');
         sp.value = String(s['value'] ?? '');
-        sp.times = CharacterService.num(s['times']);
+        // 满级 +20 最多强化五次。缺字段与明确上报的零次要分开处理。
+        const times: string = CharacterService.propertyString(s['times']);
+        const count: number = Number(times);
+        if (times.length > 0 && Number.isSafeInteger(count) && count >= 0 && count <= 5) { sp.times = count; }
         r.subProperties.push(sp);
       }
     }
     return r;
+  }
+
+  private static propertyString(raw: Object | undefined | null): string {
+    if (typeof raw === 'string') { return raw.trim(); }
+    return typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : '';
   }
 
   private static num(v: Object): number {

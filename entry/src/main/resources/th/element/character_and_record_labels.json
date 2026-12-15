@@ -141,6 +141,22 @@
       "value": "คำนวณการพัฒนา"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "หาได้วันนี้"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "ไม่สามารถแสดงความคืบหน้าทั้งหมดได้ รายการวัสดุยังคงอยู่"
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "พร้อมแล้ว %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "เลื่อนขั้นเท่านั้น"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "สถิติวัสดุ"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "ความต้านทานลม"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "ประสิทธิภาพโล่ป้องกัน"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

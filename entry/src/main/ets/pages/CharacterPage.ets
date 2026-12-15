@@ -741,10 +741,14 @@ export struct CharacterPage {
             GridCol() {
               Row({ space: 10 }) {
                 Text(CharacterPage.propLabel(property.propertyType)).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-                Text(property.final || property.base + '+' + property.add).fontSize(13).fontColor($r('app.color.text_primary'))
+                Text() {
+                  Span(property.displayValue).fontColor($r('app.color.text_primary'))
+                  Span(property.displayAddition).fontColor($r('app.color.success_text'))
+                }.fontSize(13).textAlign(TextAlign.End).constraintSize({ maxWidth: '65%' })
               }.width('100%').constraintSize({ minHeight: 28 })
             }
-          }, (property: BaseProperty): string => property.propertyType + '_' + property.final + '_' + property.base + '_' + property.add)
+          }, (property: BaseProperty): string =>
+            `${this.appliedLocaleVersion}:${property.propertyType}:${property.displayValue}:${property.displayAddition}`)
         }.width('100%').padding({ left: 14, right: 14, bottom: 14 })
       }
     }.width('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
@@ -759,7 +763,7 @@ export struct CharacterPage {
     else if (slot === 2) { properties = detail.recommend.circletMainProperties; }
     const labels: string[] = [];
     for (const property of properties) {
-      const label: string = this.propertyText(property);
+      const label: string = this.propertyText(property, true);
       if (!labels.includes(label)) { labels.push(label); }
     }
     return labels.length > 0 ? labels.join(' · ') : '未提供推荐';
@@ -838,10 +842,12 @@ export struct CharacterPage {
             Text(CharacterPage.relicPropLabel(property.propertyType)).fontSize(12).fontColor($r('app.color.text_secondary'))
               .layoutWeight(1).maxLines(2)
             Text(property.value).fontSize(13).fontColor($r('app.color.text_primary'))
-            Text(String(property.times + 1)).fontSize(11).fontColor($r('app.color.four_star_text'))
-              .width(18).height(18).textAlign(TextAlign.Center).borderRadius(9)
-              .border({ width: 1, color: $r('app.color.four_star') })
-              .accessibilityText('包含初始词条，共 ' + (property.times + 1) + ' 次')
+            if (property.rollCount > 0) {
+              Text(String(property.rollCount)).fontSize(11).fontColor($r('app.color.four_star_text'))
+                .width(18).height(18).textAlign(TextAlign.Center).borderRadius(9)
+                .border({ width: 1, color: $r('app.color.four_star') })
+                .accessibilityText('包含初始词条，共 ' + property.rollCount + ' 次')
+            }
           }.width('100%').constraintSize({ minHeight: 28 })
         }, (property: RelicProperty): string => property.propertyType + '_' + property.value + '_' + property.times)
       }.width('100%')
@@ -989,7 +995,7 @@ export struct CharacterPage {
       return;
     }
     const text: string = CharacterExportService.buildExportText(d,
-      (t: string): string => this.propertyText(t), this.vm.scoreWeights(d.id));
+      (type: string, relic: boolean): string => this.propertyText(type, relic), this.vm.scoreWeights(d.id));
     const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     pasteboard.getSystemPasteboard().setData(data).then(() => {
       this.toast('已复制');
@@ -1009,7 +1015,7 @@ export struct CharacterPage {
         return;
       }
       texts.push(CharacterExportService.buildExportText(detail,
-        (type: string): string => this.propertyText(type), this.vm.scoreWeights(detail.id)));
+        (type: string, relic: boolean): string => this.propertyText(type, relic), this.vm.scoreWeights(detail.id)));
     }
     try {
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, texts.join('\n\n')));
@@ -1183,8 +1189,8 @@ export struct CharacterPage {
     }.width('100%').height('100%')
   }
 
-  private propertyText(type: string): string {
-    const label: ResourceStr = CharacterPage.propLabel(type);
+  private propertyText(type: string, relic: boolean = false): string {
+    const label: ResourceStr = relic ? CharacterPage.relicPropLabel(type) : CharacterPage.propLabel(type);
     if (typeof label === 'string') { return label; }
     return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? type;
   }
@@ -1274,6 +1280,8 @@ export struct CharacterPage {
       case '11': return $r('app.string.ui_stat_movement_speed');
       case 'FIGHT_PROP_SKILL_CD_MINUS_RATIO':
       case '80': return $r('app.string.ui_stat_skill_cd_reduce');
+      case 'FIGHT_PROP_SHIELD_COST_MINUS_RATIO':
+      case '81': return $r('app.string.ui_stat_shield_strength');
       case 'FIGHT_PROP_CUR_HP':
       case '1010': return $r('app.string.ui_stat_current_hp');
       default: return type;

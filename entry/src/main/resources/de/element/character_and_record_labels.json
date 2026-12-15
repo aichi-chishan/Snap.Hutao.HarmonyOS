@@ -141,6 +141,22 @@
       "value": "Entwicklungsplanung"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Heute verfügbar"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Der vollständige Fortschritt fehlt. Die Materialliste bleibt erhalten."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "%s bereit"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Nur Aufstieg"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Materialstatistik"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "Anemo-RES"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Schildeffizienz"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

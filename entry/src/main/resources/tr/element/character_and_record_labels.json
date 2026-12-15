@@ -141,6 +141,22 @@
       "value": "Geliştirme Planı"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Bugün alınabilir"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "İlerlemenin tamamı gösterilemiyor. Malzeme listesi korunuyor."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "%s hazır"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Yalnızca yükseltme"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Materyal İstatistikleri"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "Anemo Direnci"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Kalkan Gücü"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

@@ -32,9 +32,15 @@ function buttonMethod(name) {
   assert.ok(start >= 0 && end > start, name);
   return source.slice(start, end + '\n  }'.length);
 }
+function propertyLabelMethods() {
+  const start = source.indexOf('  static relicPropLabel(');
+  const end = source.indexOf('  @Builder', start);
+  assert.ok(start >= 0 && end > start);
+  return '\n' + method('propertyText') + '\n' + source.slice(start, end);
+}
 function harness() {
   const calls = [], preferences = new Map();
-  const state = { networkGate: undefined, clipboard: [], messages: [], menu: new Map() };
+  const state = { networkGate: undefined, clipboard: [], exportLabels: [], messages: [], menu: new Map() };
   function control(label) {
     const item = {
       available: true,
@@ -88,7 +94,10 @@ function harness() {
       },
       CharacterNameCardConstellation: class {},
     },
-    CharacterExportService: { CharacterExportService: { buildExportText: detail => detail.name } },
+    CharacterExportService: { CharacterExportService: { buildExportText(detail, label) {
+      state.exportLabels.push([label('2', false), label('2', true)]);
+      return detail.name;
+    } } },
     '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain', createData: (_type, text) => text,
       getSystemPasteboard: () => ({ setData: async text => { state.clipboard.push(text); } }) } },
     CultivationDraftViewModel: { CultivationDraftViewModel: DraftModel },
@@ -105,7 +114,7 @@ function harness() {
   const text = source.slice(0, source.indexOf('  @Builder'))
     .replace(/@Component\s*export struct CharacterPage/, 'export class CharacterPage') +
     ['addCurrentToPlan', 'openCharacterDraft', 'addCurrentWithWeapon', 'openBatchCharacterDraft',
-      'exportDetailText', 'exportAllText'].map(method).join('\n') +
+      'exportDetailText', 'exportAllText'].map(method).join('\n') + propertyLabelMethods() +
     ['exportMenu', 'cultivationMenu', 'rosterActions'].map(menuMethod).join('\n') +
     buttonMethod('planSelectionActions') + '\n}';
   const output = ts.transpileModule(text, { compilerOptions: {
@@ -231,6 +240,7 @@ test('the clipboard menu exports the current role or the complete sorted filter 
   await h.state.menu.get('app.string.ui_character_export_to_text').action();
   await h.state.menu.get('app.string.ui_character_export_all_to_text').action();
   assert.deepEqual(h.state.clipboard, ['Alpha', 'Alpha Prime\n\nAlpha']);
+  assert.deepEqual(h.state.exportLabels, Array.from({ length: 3 }, () => ['app.string.ui_stat_max_hp', 'app.string.ui_stat_hp']));
   h.page.vm.detailMap.delete(another.id);
   await h.state.menu.get('app.string.ui_character_export_all_to_text').action();
   assert.equal(h.state.clipboard.length, 2, 'incomplete visible details must not replace the previous clipboard');
@@ -314,10 +324,9 @@ test('the row menu prepares the clicked role, its weapon or both, independently 
 });
 
 test('property rows, export text, score presets and sorting share native labels without translating a user profile',()=>{
-  const statStart=source.indexOf('  static relicPropLabel(');
   const logic=source.slice(source.indexOf('const SORT_LABELS:'),source.indexOf('\n@Component\nexport struct CharacterPage',source.indexOf('const SORT_LABELS:')))+
-    '\nclass CharacterPage {\n'+method('propertyText')+'\n'+method('scoreLabel')+'\n'+
-    source.slice(statStart,source.indexOf('  @Builder',statStart))+'}\nresult=CharacterPage;labels=SORT_LABELS;';
+    '\nclass CharacterPage {\n'+method('scoreLabel')+'\n'+method('recommendation')+propertyLabelMethods()+
+    '}\nresult=CharacterPage;labels=SORT_LABELS;';
   const output=ts.transpileModule(logic,{compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(output.diagnostics.length,0);
   const context={result:undefined,labels:undefined,$r:id=>({id:id.slice('app.string.'.length)})};
@@ -330,6 +339,10 @@ test('property rows, export text, score presets and sorting share native labels 
   assert.equal(page.propertyText('20'),'CRIT Rate');
   assert.equal(page.propertyText('FIGHT_PROP_CRITICAL_HURT'),'CRIT DMG');
   assert.equal(page.propertyText('2000'),'Max HP');
+  assert.equal(page.propertyText('81'),'Shield Strength');
+  assert.equal(page.propertyText('FIGHT_PROP_SHIELD_COST_MINUS_RATIO'),'Shield Strength');
+  page.currentDetail={recommend:{subProperties:['2','FIGHT_PROP_HP','20']}};
+  assert.equal(page.recommendation(3),'HP · CRIT Rate');
   assert.equal(Component.relicPropLabel('2').id,'ui_stat_hp');
   assert.equal(Component.propLabel('2').id,'ui_stat_max_hp');
   assert.equal(page.propertyText('unlisted-property'),'unlisted-property');
@@ -338,6 +351,7 @@ test('property rows, export text, score presets and sorting share native labels 
   assert.equal(context.labels.length,9);
   assert.deepEqual(Array.from(context.labels.slice(-4),label=>label.id),['ui_stat_max_hp','ui_stat_atk','ui_stat_def','ui_stat_em']);
   dictionary=strings('zh_Hans');assert.equal(page.propertyText('20'),'暴击率');
+  assert.equal(page.propertyText('81'),'护盾强效');
   assert.equal(page.propertyText('FIGHT_PROP_CRITICAL_HURT'),'暴击伤害');
 });
 

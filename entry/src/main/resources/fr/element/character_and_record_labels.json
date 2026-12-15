@@ -141,6 +141,22 @@
       "value": "Calcul de développement"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Disponible aujourd’hui"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Progression complète indisponible. La liste des matériaux est conservée."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "%s prêts"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Élévation seule"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Statistiques des matériaux"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "RÉS Anémo"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Force du bouclier"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

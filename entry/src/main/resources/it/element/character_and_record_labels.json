@@ -141,6 +141,22 @@
       "value": "Calcolo sviluppo"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Disponibile oggi"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Progressi completi non disponibili. La lista dei materiali è stata conservata."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "%s pronti"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Solo ascensione"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Statistiche materiali"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "RES da Anemo"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Efficacia scudo"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

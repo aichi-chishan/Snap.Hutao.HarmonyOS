@@ -141,6 +141,22 @@
       "value": "養成計算"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "今日可刷"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "無法顯示完整進度，已保留材料清單"
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "已備齊 %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "僅突破"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "材料統計"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "風元素抗性"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "護盾強效"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

@@ -5,12 +5,14 @@ import { SkillLevelService } from './SkillLevelService';
 import { ReliquaryScore } from '../common/ReliquaryScore';
 import { PromoteState } from '../model/PromoteState';
 
+type CharacterPropertyLabel = (type: string, relic: boolean) => string;
+
 export class CharacterExportService {
   /**
    * 生成角色导出文本。
-   * propLabelFn：属性类型（FIGHT_PROP_*）→ 中文名，复用页面 CharacterPage.propLabel 避免映射重复。
+   * 属性名复用页面的本地化标签，区分面板属性与圣遗物词条。
    */
-  static buildExportText(d: CharacterDetail, propLabelFn: (type: string) => string, weights?: number[]): string {
+  static buildExportText(d: CharacterDetail, propLabelFn: CharacterPropertyLabel, weights?: number[]): string {
     const lines: string[] = [];
     lines.push('// =====================');
     // Windows: // {Name} [{Level}, ☆{Quality}, C{已激活命座数}] [{技能等级, ...}]
@@ -27,7 +29,7 @@ export class CharacterExportService {
       lines.push(`// ${d.weapon.name || WikiMetaService.nameOfWeapon(d.weapon.id)} [Lv.${d.weapon.level}, ☆${d.weapon.rarity}, ❖${d.weapon.affixLevel}, ${PromoteState.label(d.weapon.promoteLevel)}]`);
       for (const property of [d.weapon.mainProperty, d.weapon.subProperty]) {
         if (property.propertyType.length > 0) {
-          lines.push(`// [${propLabelFn(property.propertyType)}: ${property.value}]`);
+          lines.push(`// [${propLabelFn(property.propertyType, false)}: ${property.value}]`);
         }
       }
     }
@@ -39,19 +41,18 @@ export class CharacterExportService {
       lines.push('// ---------------------');
       // Windows: // [属性名: 值 + 强化值]（逐行）
       for (const p of d.selectedProperties) {
-        const value: string = p.final.length > 0 ? p.final : `${p.base}+${p.add}`;
-        lines.push(`// [${propLabelFn(p.propertyType)}: ${value}]`);
+        lines.push(`// [${propLabelFn(p.propertyType, false)}: ${p.displayValue}${p.displayAddition}]`);
       }
     }
     if (d.reliquaries.length > 0) {
       lines.push('');
       lines.push('// ---------------------');
       // Windows: // {部位emoji} {主词条名}: {值} [☆{品质} {等级} {套装名}] 评分: {分数}（+空行）
-      //           // [副词条: 值 ❶][...]（❶ = '\u2775' + 强化次数）
+      //           // [副词条: 值 ❶][...]（次数含初始词条）
       for (const r of d.reliquaries) {
         lines.push('');
         const score: string = ReliquaryScore.forCharacter(r, d, weights).toFixed(1);
-        lines.push(`// ${CharacterExportService.posEmoji(r.pos)} ${propLabelFn(r.mainProperty.propertyType)}: ${r.mainProperty.value} [☆${r.rarity} +${r.level} ${r.setName || r.name}] 评分: ${score} 分`);
+        lines.push(`// ${CharacterExportService.posEmoji(r.pos)} ${propLabelFn(r.mainProperty.propertyType, true)}: ${r.mainProperty.value} [☆${r.rarity} +${r.level} ${r.setName || r.name}] 评分: ${score} 分`);
         lines.push(`// ${CharacterExportService.formatSubProperties(r, propLabelFn)}`);
       }
     }
@@ -77,15 +78,12 @@ export class CharacterExportService {
     }
   }
 
-  /** 副词条串：[名称: +值 ❶]（Windows '\u2775' + 强化次数；次数 0 时不附加） */
-  private static formatSubProperties(r: Reliquary, propLabelFn: (type: string) => string): string {
+  /** 保留战绩中的数值和符号，Windows 的 ❶ 表示仅有初始词条。 */
+  private static formatSubProperties(r: Reliquary, propLabelFn: CharacterPropertyLabel): string {
     let s: string = '';
     for (const sp of r.subProperties) {
-      let enh: string = '';
-      if (sp.times > 0) {
-        enh = ` ${String.fromCharCode(0x2775 + sp.times)}`;
-      }
-      s += `[${propLabelFn(sp.propertyType)}: +${sp.value}${enh}]`;
+      const rolls: string = sp.rollCount > 0 ? ` ${String.fromCharCode(0x2775 + sp.rollCount)}` : '';
+      s += `[${propLabelFn(sp.propertyType, true)}: ${sp.value}${rolls}]`;
     }
     return s;
   }

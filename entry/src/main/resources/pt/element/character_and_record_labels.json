@@ -141,6 +141,22 @@
       "value": "Planejamento"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Disponível hoje"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "O progresso completo não está disponível. A lista de materiais foi mantida."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "%s prontos"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Apenas ascensão"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Estatísticas de materiais"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "RES Anemo"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Efetividade de Escudos"
     },
     {
       "name": "ui_stat_skill_cd_reduce",

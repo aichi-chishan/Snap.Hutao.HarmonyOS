@@ -141,6 +141,22 @@
       "value": "Development Plan"
     },
     {
+      "name": "ui_cultivation_available_today",
+      "value": "Available today"
+    },
+    {
+      "name": "ui_cultivation_levels_unavailable",
+      "value": "Full progress unavailable. The material list is saved."
+    },
+    {
+      "name": "ui_cultivation_materials_ready",
+      "value": "Ready %s"
+    },
+    {
+      "name": "ui_cultivation_promote_only",
+      "value": "Ascension only"
+    },
+    {
       "name": "ui_cultivation_material_statistics",
       "value": "Material Statistics"
     },
@@ -291,6 +307,10 @@
     {
       "name": "ui_stat_res_wind",
       "value": "Anemo RES"
+    },
+    {
+      "name": "ui_stat_shield_strength",
+      "value": "Shield Strength"
     },
     {
       "name": "ui_stat_skill_cd_reduce",
