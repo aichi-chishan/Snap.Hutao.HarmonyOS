@@ -7,7 +7,7 @@ import { OfflineCultivationService } from './OfflineCultivationService';
 import { ResolvedAvatarSkill, SkillLevelService } from './SkillLevelService';
 import { WikiMetaService, WikiAvatarMeta, WikiWeaponMeta, MetaMaterial } from './WikiMetaService';
 import { CultivateEntry, CultivateEntryItem, CultivateProject, CultivationPreparedEntry,
-  CultivationRepo, CultivationSaveReport } from '../data/repo/CultivationRepo';
+  CultivationRepo, CultivationSaveReport, CultivationSaveReview } from '../data/repo/CultivationRepo';
 import { BackpackService } from './BackpackService';
 
 export class CultivationProgressUpdate {
@@ -485,10 +485,34 @@ export class CultivationService {
     return results;
   }
 
+  /** Windows resolves replacement by item ID. One copy survives only if the final goal still needs materials. */
+  static async reviewOverwrite(project: CultivateProject | undefined,
+    prepared: CultivationPreparedEntry[]): Promise<CultivationSaveReview> {
+    const review: CultivationSaveReview = new CultivationSaveReview();
+    review.project = project;
+    review.overwrite = true;
+    const needed: Map<number, boolean> = new Map<number, boolean>();
+    for (const entry of prepared) {
+      if (entry.draft.entryId > 0) { continue; }
+      const id: number = entry.draft.itemId;
+      if (needed.has(id)) { review.repeated++; }
+      needed.set(id, entry.items.some((item: CalItem): boolean => item.num > 0));
+    }
+    if (project === undefined || needed.size === 0) { return review; }
+    review.existing = await CultivationRepo.matchingEntries(project.id, Array.from(needed.keys()));
+    for (const entry of review.existing) {
+      if (needed.get(entry.avatarId)) {
+        review.updated++;
+        needed.set(entry.avatarId, false);
+      } else { review.removed++; }
+    }
+    return review;
+  }
+
   static async save(projectId: number, prepared: CultivationPreparedEntry[], overwrite: boolean,
-    createNew: boolean = false): Promise<CultivationSaveReport> {
-    const report: CultivationSaveReport = await CultivationRepo.saveDrafts(projectId, prepared, overwrite, createNew);
-    if (report.added + report.updated > 0) { CultivationService.notifyEntriesChanged(); }
+    createNew: boolean = false, review?: CultivationSaveReview): Promise<CultivationSaveReport> {
+    const report: CultivationSaveReport = await CultivationRepo.saveDrafts(projectId, prepared, overwrite, createNew, review);
+    if (report.added + report.updated + report.removed > 0) { CultivationService.notifyEntriesChanged(); }
     return report;
   }
 

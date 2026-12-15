@@ -139,6 +139,202 @@
     {
       "name": "cultivate_save_error",
       "value": "Could not remember this selection. Saved plans are unaffected."
+    },
+    {
+      "name": "cultivate_overwrite_header",
+      "value": "Review goal replacement"
+    },
+    {
+      "name": "cultivate_overwrite",
+      "value": "Replace goals"
+    },
+    {
+      "name": "cultivate_updated",
+      "value": "Existing goals to update"
+    },
+    {
+      "name": "cultivate_removed",
+      "value": "Existing goals to remove"
+    },
+    {
+      "name": "cultivate_overwrite_note",
+      "value": "Replacing merges existing entries with the same ID. When the goal is already met, all matching entries are removed. Inventory is unchanged."
+    },
+    {
+      "name": "cultivate_duplicate_note",
+      "value": "This batch includes multiple copies of a weapon. Replacing keeps the last one per ID. To keep each copy, cancel and choose Save separately."
+    },
+    {
+      "name": "cultivate_preserve_note",
+      "value": "Only one entry per ID will be kept. To keep a weapon for each character, choose Save separately."
+    },
+    {
+      "name": "cultivate_new",
+      "value": "Save separately"
+    },
+    {
+      "name": "cultivate_preserve",
+      "value": "Skip existing"
+    },
+    {
+      "name": "cultivate_overwrite_choice",
+      "value": "Replace existing"
+    },
+    {
+      "name": "cultivate_conflicts",
+      "value": "Duplicates"
+    },
+    {
+      "name": "cultivate_save_to",
+      "value": "Save to project"
+    },
+    {
+      "name": "cultivate_no_project",
+      "value": "A default plan will be created when you save."
+    },
+    {
+      "name": "cultivate_prev",
+      "value": "Previous"
+    },
+    {
+      "name": "cultivate_next",
+      "value": "Next"
+    },
+    {
+      "name": "cultivate_result",
+      "value": "Save results"
+    },
+    {
+      "name": "cultivate_title",
+      "value": "Edit goals"
+    },
+    {
+      "name": "cultivate_batch",
+      "value": "Shared goals"
+    },
+    {
+      "name": "cultivate_preview",
+      "value": "Preview"
+    },
+    {
+      "name": "cultivate_save",
+      "value": "Save goals"
+    },
+    {
+      "name": "cultivate_resync",
+      "value": "Refresh progress and keep goals"
+    },
+    {
+      "name": "cultivate_material_preview",
+      "value": "Materials"
+    },
+    {
+      "name": "cultivate_reached",
+      "value": "Goal reached. No materials needed."
+    },
+    {
+      "name": "cultivate_expand",
+      "value": "Show materials (%d)"
+    },
+    {
+      "name": "cultivate_fold",
+      "value": "Hide materials"
+    },
+    {
+      "name": "cultivate_done",
+      "value": "Done"
+    },
+    {
+      "name": "cultivate_group",
+      "value": "Current selection"
+    },
+    {
+      "name": "cultivate_whole_batch",
+      "value": "Preview and save apply to all %d goals."
+    },
+    {
+      "name": "cultivate_role_title",
+      "value": "Character and talents"
+    },
+    {
+      "name": "cultivate_weapon_title",
+      "value": "Weapon"
+    },
+    {
+      "name": "cultivate_batch_avatars",
+      "value": "Characters with equipped weapons (%d pairs)"
+    },
+    {
+      "name": "cultivate_omitted",
+      "value": "Characters skipped (%d)"
+    },
+    {
+      "name": "cultivate_role_goal",
+      "value": "Character level"
+    },
+    {
+      "name": "cultivate_weapon_goal",
+      "value": "Weapon level"
+    },
+    {
+      "name": "cultivate_basic",
+      "value": "Normal attack"
+    },
+    {
+      "name": "cultivate_skill",
+      "value": "Elemental skill"
+    },
+    {
+      "name": "cultivate_burst",
+      "value": "Elemental burst"
+    },
+    {
+      "name": "cultivate_source_offline",
+      "value": "Offline input. Check current progress."
+    },
+    {
+      "name": "cultivate_source_archive",
+      "value": "Offline snapshot. Check recorded progress."
+    },
+    {
+      "name": "cultivate_source_manual",
+      "value": "Manual input. Check current progress."
+    },
+    {
+      "name": "cultivate_source_live",
+      "value": "Current progress synced"
+    },
+    {
+      "name": "cultivate_talent_hint",
+      "value": "Base level without constellation bonuses"
+    },
+    {
+      "name": "cultivate_current_lv",
+      "value": "Current level"
+    },
+    {
+      "name": "cultivate_goal_lv",
+      "value": "Target level (up to %d)"
+    },
+    {
+      "name": "cultivate_current_p",
+      "value": "Current ascension (0–%d)"
+    },
+    {
+      "name": "cultivate_target_p",
+      "value": "Target ascension (0–%d)"
+    },
+    {
+      "name": "cultivate_skill_current",
+      "value": "Current (1–10)"
+    },
+    {
+      "name": "cultivate_skill_target",
+      "value": "Target (1–10)"
+    },
+    {
+      "name": "cultivate_unknown",
+      "value": "Check value"
     }
   ]
 }

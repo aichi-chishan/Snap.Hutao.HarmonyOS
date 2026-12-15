@@ -1016,6 +1016,152 @@ test('SQLite batch insert persists each input/result atomically and repeated sav
   await h.service.save(1, prepared, false);
   await h.service.save(2,[prepared[0]],false);assert.equal(h.rows('cultivate_entries').length,3);h.close();
 });
+test('grouped draft pages bound the number of fields while preserving every edited input and reviewed result', async () => {
+  const h = harness(), editor = new h.Editor();
+  const a = await h.service.offlineAvatar(10000002), b = await h.service.offlineAvatar(10000003);
+  const sword = await h.service.offlineWeapon(11501); sword.avatarId = a.avatarId;
+  await editor.begin([a, sword, b], 1);
+  assert.equal(editor.groupCount, 2); assert.deepEqual(plain(editor.visibleSlots()), [0, 1]);
+  assert.ok(editor.groupLabels[0].includes(a.name)); assert.ok(editor.groupLabels[1].includes(b.name));
+  const version = editor.fieldVersion;
+  editor.change(0, 'target', '70', -1, version); editor.change(1, 'target', '60', -1, version);
+  editor.showGroup(1); editor.showGroup(9); assert.deepEqual(plain(editor.visibleSlots()), [2]);
+  editor.change(2, 'target', '80', -1, editor.fieldVersion);
+  editor.change(1, 'target', '40', -1, editor.fieldVersion);
+  editor.showGroup(0);
+  editor.change(0, 'target', '50', -1, version);
+  assert.deepEqual(Array.from(editor.drafts, draft => draft.target), [70, 60, 80]);
+  await editor.calculate();
+  assert.deepEqual(Array.from(editor.visiblePreview(), row => row.draft.itemId), [10000002, 11501]);
+  editor.showGroup(1);
+  assert.equal(editor.preview.length, 3); assert.deepEqual(Array.from(editor.visiblePreview(), row => row.draft.itemId), [10000003]);
+  assert.equal(await editor.save(), true);
+  assert.deepEqual(h.rows('cultivate_entries').map(row => row.target_level), [70, 60, 80]);
+  editor.cancel(); assert.equal(editor.groupCount, 0);
+  await editor.begin(Array.from({ length: 122 }, (_, index) => ({ ...a, itemId: a.itemId + index })));
+  editor.showGroup(121); assert.deepEqual(plain(editor.visibleSlots()), [121]);
+  const ui = fs.readFileSync(path.join(root, 'components/CultivationDraftEditor.ets'), 'utf8');
+  assert.match(ui, /ForEach\(this\.vm\.visibleSlots\(\)/);
+  assert.match(ui, /ForEach\(this\.vm\.visiblePreview\(\)/);
+  assert.doesNotMatch(ui, /JSON\.stringify\(entry\.items\)|ForEach\(this\.vm\.(?:drafts|preview),/);
+  h.close();
+});
+
+test('reviewed overwrite retires only matching completed goals and leaves explicit edits and inventory intact', async () => {
+  const h = harness(), editor = new h.Editor();
+  const { CultivationSaveMode: Mode } = h.load('model/CultivationDraft');
+  const d = await h.service.offlineWeapon(11501);
+  const prepared = await h.service.calculate([d]);
+  await h.service.save(1, prepared, false); await h.service.save(1, prepared, false, true);
+  await h.service.save(2, prepared, false);
+  h.db.exec('INSERT INTO cultivate_inventory VALUES (1,104003,91)');
+  d.current = d.target; d.promote = d.targetPromote;
+  const reached = await h.service.calculate([d]); assert.equal(reached[0].items.length, 0);
+  const before = h.snapshot(), version = h.storage.get('cultivationDataVersion');
+  assert.equal((await h.service.save(0, reached, false)).skipped, 1);
+  assert.equal(h.snapshot(), before, 'no empty default project');
+  await editor.begin([d], 1); editor.saveMode = Mode.Overwrite; await editor.calculate();
+  assert.equal(await editor.save(), false, 'replacement of existing rows requires confirmation');
+  assert.equal(await editor.save(async review => {
+    assert.equal(review.project.name, 'One');
+    assert.deepEqual([review.updated, review.removed, review.repeated], [0, 2, 0]);
+    return false;
+  }), false);
+  assert.equal(h.snapshot(), before); assert.equal(h.storage.get('cultivationDataVersion'), version);
+  assert.equal(await editor.save(async () => true), true);
+  assert.match(editor.message, /移除 2/);
+  assert.equal(h.storage.get('cultivationDataVersion'), version + 1);
+  assert.deepEqual(h.rows('cultivate_entries').map(row => row.project_id), [2]);
+  assert.equal(h.db.prepare('SELECT count FROM cultivate_inventory WHERE project_id=1').get().count, 91);
+  assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM cultivate_items WHERE entry_id NOT IN (SELECT id FROM cultivate_entries)').get().n, 0);
+  const entry = (await h.repo.getEntries(2))[0];
+  await editor.edit(entry);
+  editor.change(0, 'current', '90'); editor.change(0, 'promote', '6');
+  await editor.calculate(); assert.equal(editor.preview[0].items.length, 0);
+  assert.equal(await editor.save(), true);
+  assert.deepEqual(h.rows('cultivate_entries').map(row => row.id), [entry.id]);
+  h.close();
+});
+
+test('replacement rechecks project identity, matched goals and material states under the same SQLite transaction', async () => {
+  for (const mutation of ['added', 'removed', 'changed', 'material', 'project', 'write', 'short', 'cancel', 'session', 'mode']) {
+    const h = harness(), editor = new h.Editor();
+    const { CultivationSaveMode: Mode } = h.load('model/CultivationDraft');
+    const d = await h.service.offlineWeapon(11501);
+    await h.service.save(1, await h.service.calculate([d]), false);
+    d.target = 70; d.targetPromote = 5;
+    await editor.begin([d], 1); editor.saveMode = Mode.Overwrite; await editor.calculate();
+    const version = h.storage.get('cultivationDataVersion');
+    let snapshot = '';
+    const saved = await editor.save(async review => {
+      assert.deepEqual([review.updated, review.removed], [1, 0]);
+      if (mutation === 'added') h.db.exec("INSERT INTO cultivate_entries(project_id,avatar_id,name,icon,level,target_level,created_at) VALUES (1,11501,'extra','',1,90,99)");
+      if (mutation === 'removed') h.db.exec('DELETE FROM cultivate_items; DELETE FROM cultivate_entries');
+      if (mutation === 'changed') h.db.exec('UPDATE cultivate_entries SET target_level=75');
+      if (mutation === 'material') h.db.exec('UPDATE cultivate_items SET finished=1');
+      if (mutation === 'project') h.db.exec('UPDATE cultivate_projects SET created_at=99 WHERE id=1');
+      if (mutation === 'write') h.state.failAfter = h.state.inserts + 1;
+      if (mutation === 'short') h.state.shortDelete = true;
+      if (mutation === 'cancel') editor.cancel();
+      if (mutation === 'session') h.state.session += 2;
+      if (mutation === 'mode') editor.saveMode = Mode.CreateNew;
+      snapshot = h.snapshot();
+      return true;
+    });
+    assert.ok(snapshot.length, mutation);
+    assert.equal(saved, false, mutation);
+    assert.equal(h.snapshot(), snapshot, mutation);
+    assert.equal(h.storage.get('cultivationDataVersion'), version, mutation);
+    h.close();
+  }
+});
+
+test('same weapon in one replacement keeps the last reviewed copy and reuses bounded reads for existing rows', async () => {
+  const h = harness(), editor = new h.Editor();
+  const { CultivationSaveMode: Mode } = h.load('model/CultivationDraft');
+  const first = await h.service.offlineWeapon(11501), second = await h.service.offlineWeapon(11501);
+  first.avatarId = 10000002; second.avatarId = 10000003;
+  await h.service.save(1, await h.service.calculate([first, second]), false, true);
+  h.db.exec('UPDATE cultivate_items SET finished=1');
+  await editor.begin([first, second], 1); editor.saveMode = Mode.Overwrite; await editor.calculate();
+  assert.equal(editor.hasRepeatedItems, true);
+  const start = h.state.open;
+  let summary;
+  assert.equal(await editor.save(async review => {
+    summary = [review.updated, review.removed, review.repeated];
+    h.db.exec("INSERT INTO cultivate_entries(project_id,avatar_id,name,icon,level,target_level,created_at) VALUES (1,11101,'other','',1,70,55)");
+    return true;
+  }), true);
+  assert.deepEqual(summary, [1, 1, 1]);
+  assert.equal(h.state.open - start, 5, 'two review batches, project identity and two in-transaction batches');
+  const rows = h.rows('cultivate_entries');
+  assert.deepEqual(rows.map(row => row.avatar_id), [11501, 11101]);
+  assert.equal(h.Draft.decode(rows[0].input_json).avatarId, second.avatarId);
+  assert.ok(h.rows('cultivate_items').every(row => row.finished === 1));
+  h.close();
+});
+
+test('overwrite validation stays batched across the 500 ID and material boundaries', async () => {
+  const h = harness();
+  const insert = h.db.prepare('INSERT INTO cultivate_entries(project_id,avatar_id,name,icon,level,target_level,created_at) VALUES(1,?,?,?,1,90,1)');
+  const item = h.db.prepare('INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(?,104003,?,?,1,0)');
+  const template = await h.service.offlineWeapon(11501);
+  const prepared = [];
+  for (let index = 0; index < 501; index++) {
+    const id = 11001 + index;
+    const row = insert.run(id, 'weapon', '');
+    item.run(row.lastInsertRowid, 'material', '');
+    prepared.push({ draft: { ...template, itemId: id, current: 90, promote: 6 }, items: [] });
+  }
+  const project = (await h.repo.getProjects())[0], start = h.state.open;
+  const review = await h.service.reviewOverwrite(project, prepared);
+  assert.equal(review.removed, 501); assert.equal(h.state.open - start, 4);
+  const report = await h.service.save(1, prepared, true, false, review);
+  assert.equal(report.removed, 501); assert.equal(h.state.open - start, 9);
+  assert.equal(h.rows('cultivate_entries').length, 0); assert.equal(h.rows('cultivate_items').length, 0);
+  h.close();
+});
+
 test('SQLite edit preserves stable ID and only unchanged-count completion; stale editor never overwrites',async()=>{
   const h=harness();const d=await h.service.offlineAvatar(10000002);const p=await h.service.calculate([d]);await h.service.save(1,p,false);
   const before=h.rows('cultivate_entries')[0];h.db.exec('UPDATE cultivate_items SET finished=1');const oldItems=h.rows('cultivate_items');
@@ -1199,5 +1345,8 @@ test('cultivation and wiki routes keep local plans accessible and prepare editab
   // character-page-actions.cjs executes the current, selected, all and weapon-only menu and button actions.
   const cultivation=read('CultivationPage');assert.match(cultivation,/this.draftVm.edit\(entry\)/);assert.match(cultivation,/Number\(area.width\)|newValue.width/);assert.match(cultivation,/>= 840/);assert.doesNotMatch(cultivation.slice(cultivation.indexOf('  build()')),/this.loginGuide\(/);
   for(const page of ['WikiAvatarPage','WikiWeaponPage']){assert.match(read(page),/CultivationDraftEditor/);assert.doesNotMatch(read(page),/await CultivationRepo.createProject/);}
-  const editor=fs.readFileSync(path.join(root,'components/CultivationDraftEditor.ets'),'utf8');assert.match(editor,/重新同步当前进度（保留目标）/);assert.match(editor,/\.height\(44\)/);assert.match(editor,/text: this.fieldText/);
+  const editor=fs.readFileSync(path.join(root,'components/CultivationDraftEditor.ets'),'utf8');assert.match(editor,/app\.string\.cultivate_resync/);
+  const inventory = JSON.parse(fs.readFileSync(path.resolve(root,'../resources/base/element/inventory_labels.json'),'utf8'));
+  assert.equal(inventory.string.find(label=>label.name==='cultivate_resync').value,'重新同步当前进度（保留目标）');
+  assert.match(editor,/\.height\(44\)/);assert.match(editor,/text: this.fieldText/);
 });

@@ -2,11 +2,22 @@ import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, Culti
 import { CultivationEquipmentDrafts, CultivationService } from '../service/CultivationService';
 import { CharacterService } from '../service/CharacterService';
 import { CharacterDetail, CharacterListItem } from '../model/CharacterData';
-import { CultivateEntry, CultivateProject, CultivationRepo, CultivationPreparedEntry, CultivationSaveReport } from '../data/repo/CultivationRepo';
+import { CultivateEntry, CultivateProject, CultivationRepo, CultivationPreparedEntry, CultivationSaveReport, CultivationSaveReview } from '../data/repo/CultivationRepo';
 import { UserService } from '../service/UserService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 
 const BATCH_TARGET_KEY: string = 'cultivation.batch_targets.v1';
+
+/** One visible editor page per character. Keep the adjacent equipped weapon with its owner. */
+class CultivationEditorGroup {
+  label: string;
+  slots: number[];
+
+  constructor(label: string, first: number) {
+    this.label = label;
+    this.slots = [first];
+  }
+}
 
 @Observed
 export class CultivationDraftViewModel {
@@ -22,6 +33,12 @@ export class CultivationDraftViewModel {
   saved: boolean = false;
   fromArchive: boolean = false;
   private revision: number = 0;
+  private groups: CultivationEditorGroup[] = [];
+  groupIndex: number = 0;
+  groupLabels: string[] = [];
+  fieldVersion: number = 0;
+  previewVersion: number = 0;
+  hasRepeatedItems: boolean = false;
   private scope: string = '';
   private equipmentPlanning: boolean = false;
 
@@ -32,12 +49,52 @@ export class CultivationDraftViewModel {
 
   cancel(): void {
     this.revision++;
+    this.groups = []; this.groupLabels = []; this.groupIndex = 0; this.hasRepeatedItems = false; this.fieldVersion++;
     this.drafts = []; this.preview = []; this.busy = false; this.saved = false;
     this.batchTargets = undefined; this.batchSkipped = 0; this.equipmentPlanning = false; this.fromArchive = false;
   }
 
   private active(revision: number): boolean {
     return revision === this.revision && this.scope === CultivationDraftViewModel.accountScope();
+  }
+
+  private indexGroups(): void {
+    const groups: CultivationEditorGroup[] = [];
+    const drafts: CultivationDraft[] = this.drafts;
+    const seen: Set<number> = new Set<number>();
+    for (let index: number = 0; index < drafts.length; index++) {
+      const draft: CultivationDraft = drafts[index];
+      const previous: CultivationDraft | undefined = index > 0 ? drafts[index - 1] : undefined;
+      if (draft.kind === 'weapon' && previous?.kind === 'avatar' && previous.avatarId === draft.avatarId) {
+        groups[groups.length - 1].slots.push(index);
+      } else {
+        groups.push(new CultivationEditorGroup(draft.name || `#${draft.itemId}`, index));
+      }
+      seen.add(draft.itemId);
+    }
+    this.groups = groups;
+    this.hasRepeatedItems = seen.size < drafts.length;
+    this.groupLabels = groups.map((item: CultivationEditorGroup, index: number): string =>
+      `${index + 1} / ${groups.length} · ${item.label}`);
+  }
+
+  get groupCount(): number { return this.groups.length; }
+
+  showGroup(index: number): void {
+    if (this.busy || this.saved || !Number.isInteger(index) || index < 0 || index >= this.groups.length ||
+      index === this.groupIndex) { return; }
+    this.groupIndex = index;
+    this.fieldVersion++;
+  }
+
+  visibleSlots(): number[] {
+    return this.groups[this.groupIndex]?.slots ?? [];
+  }
+
+  visiblePreview(): CultivationPreparedEntry[] {
+    if (!this.preview.length) { return []; }
+    const prepared: CultivationPreparedEntry[] = this.preview;
+    return this.visibleSlots().map((index: number): CultivationPreparedEntry => prepared[index]);
   }
 
   async begin(drafts: CultivationDraft[], projectId: number = 0): Promise<void> {
@@ -53,6 +110,7 @@ export class CultivationDraftViewModel {
       this.projectId = projects.some((project: CultivateProject): boolean => project.id === preferredId)
         ? preferredId : projects[0]?.id ?? 0;
       this.drafts = drafts.map((draft: CultivationDraft): CultivationDraft => CultivationDraft.copy(draft));
+      this.indexGroups();
     } catch (e) { if (this.active(revision)) { this.message = (e as Error).message; } }
     finally { if (revision === this.revision) { this.busy = false; } }
   }
@@ -214,11 +272,13 @@ export class CultivationDraftViewModel {
     }
   }
 
-  change(index: number, field: string, text: string, skillIndex: number = -1): void {
+  change(index: number, field: string, text: string, skillIndex: number = -1, fieldVersion?: number): void {
+    if (fieldVersion !== undefined && (fieldVersion !== this.fieldVersion || !this.visibleSlots().includes(index))) { return; }
     if (this.busy || this.saved || index < 0 || index >= this.drafts.length) { return; }
     const value: number = /^\d+$/.test(text) ? Number(text) : -1;
     const draft: CultivationDraft = CultivationDraft.copy(this.drafts[index]);
-    if (skillIndex >= 0 && skillIndex < draft.skills.length) {
+    if (skillIndex >= draft.skills.length || skillIndex < -1) { return; }
+    if (skillIndex >= 0) {
       if (field === 'current') { draft.skills[skillIndex].current = value; }
       else { draft.skills[skillIndex].target = value; }
     } else if (field === 'current') { draft.current = value; }
@@ -247,6 +307,7 @@ export class CultivationDraftViewModel {
       const drafts: CultivationDraft[] = targets === undefined ? this.drafts : CultivationService.applyBatchTargets(this.drafts, targets);
       const preview: CultivationPreparedEntry[] = await CultivationService.calculate(drafts);
       if (!this.active(revision)) { return; }
+      this.previewVersion++;
       this.preview = preview;
       if (targets !== undefined) { PreferencesStore.setString(BATCH_TARGET_KEY, JSON.stringify(targets.levels)); }
       this.message = '材料预览已更新，确认项目与重复条目策略后保存';
@@ -289,23 +350,42 @@ export class CultivationDraftViewModel {
         updated.push(CultivationService.mergeCurrent(draft, fresh[0]));
       }
       if (!this.active(revision)) { return; }
-      this.drafts = updated; this.preview = [];
+      this.drafts = updated; this.preview = []; this.fieldVersion++;
+      this.indexGroups();
       this.message = '已刷新当前进度，所选目标保持不变；计算预览并保存后才会更新计划';
     } catch (e) { if (this.active(revision)) { this.message = `同步未应用：${(e as Error).message}`; } }
     finally { if (revision === this.revision) { this.busy = false; } }
   }
 
-  async save(): Promise<boolean> {
+  async save(confirmOverwrite?: (review: CultivationSaveReview) => Promise<boolean>): Promise<boolean> {
     if (this.busy || this.saved || this.preview.length !== this.drafts.length || this.preview.length === 0) { return false; }
     const revision: number = this.revision;
     if (!this.active(revision)) { this.message = '账号已切换，请重新打开目标编辑'; return false; }
     this.busy = true;
     try {
-      const report: CultivationSaveReport = await CultivationService.save(this.projectId, this.preview,
-        this.saveMode === CultivationSaveMode.Overwrite, this.saveMode === CultivationSaveMode.CreateNew);
+      const projectId: number = this.projectId;
+      const mode: CultivationSaveMode = this.saveMode;
+      const prepared: CultivationPreparedEntry[] = this.preview;
+      const project: CultivateProject | undefined = this.projects.find((item: CultivateProject): boolean => item.id === projectId);
+      if (projectId !== 0 && project === undefined) { throw new Error('请重新选择项目'); }
+      const owns = (): boolean => this.active(revision) && !UserService.getInstance().isSessionTransitionPending() &&
+        this.projectId === projectId && this.saveMode === mode && this.preview === prepared;
+      let review: CultivationSaveReview = new CultivationSaveReview();
+      review.project = project;
+      if (mode === CultivationSaveMode.Overwrite && prepared.some((entry: CultivationPreparedEntry): boolean =>
+        entry.draft.entryId === 0)) {
+        review = await CultivationService.reviewOverwrite(project, prepared);
+        if (!owns()) { return false; }
+        if (review.existing.length > 0 || review.repeated > 0) {
+          if (confirmOverwrite === undefined || !await confirmOverwrite(review)) { return false; }
+        }
+      }
+      if (!owns()) { return false; }
+      const report: CultivationSaveReport = await CultivationService.save(projectId, prepared,
+        mode === CultivationSaveMode.Overwrite, mode === CultivationSaveMode.CreateNew, review);
       if (!this.active(revision)) { return false; }
       this.saved = true;
-      this.message = `新增 ${report.added} · 更新 ${report.updated} · 跳过 ${report.skipped}\n${report.details.join('\n')}`;
+      this.message = `新增 ${report.added} · 更新 ${report.updated} · 移除 ${report.removed} · 跳过 ${report.skipped}\n${report.details.join('\n')}`;
       if (this.batchSkipped > 0) { this.message += `\n另有 ${this.batchSkipped} 个角色缺少准确进度，未纳入本批`; }
       return true;
     } catch (e) {

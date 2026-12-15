@@ -74,9 +74,20 @@ export class CultivationPreparedEntry {
   items: CalItem[] = [];
 }
 
+/** Only the matching project rows from a user-reviewed replacement are compared on commit. */
+export class CultivationSaveReview {
+  project: CultivateProject | undefined = undefined;
+  existing: CultivateEntry[] = [];
+  updated: number = 0;
+  removed: number = 0;
+  repeated: number = 0;
+  overwrite: boolean = false;
+}
+
 export class CultivationSaveReport {
   added: number = 0;
   updated: number = 0;
+  removed: number = 0;
   skipped: number = 0;
   details: string[] = [];
 }
@@ -163,6 +174,12 @@ export class CultivationRepo {
     pred.equalTo('project_id', projectId);
     pred.orderByDesc('created_at');
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
+    const entries: CultivateEntry[] = CultivationRepo.readEntries(rs);
+    await CultivationRepo.attachItems(entries);
+    return entries;
+  }
+
+  private static readEntries(rs: relationalStore.ResultSet): CultivateEntry[] {
     const entries: CultivateEntry[] = [];
     try {
       while (rs.goToNextRow()) {
@@ -181,8 +198,46 @@ export class CultivationRepo {
     } finally {
       rs.close();
     }
+    return entries;
+  }
+
+  /** The preflight uses async queries. The final comparison reads the same rows within the write transaction. */
+  private static matchingQuery(projectId: number, ids: number[]): relationalStore.RdbPredicates {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_entries');
+    pred.equalTo('project_id', projectId).and().in('avatar_id', ids).orderByAsc('id');
+    return pred;
+  }
+
+  static async matchingEntries(projectId: number, ids: number[]): Promise<CultivateEntry[]> {
+    const entries: CultivateEntry[] = [];
+    for (let start: number = 0; start < ids.length; start += 500) {
+      const pred: relationalStore.RdbPredicates = CultivationRepo.matchingQuery(projectId, ids.slice(start, start + 500));
+      const batch: CultivateEntry[] = CultivationRepo.readEntries(await RelationalStoreHelper.query(pred));
+      for (const entry of batch) { entries.push(entry); }
+    }
     await CultivationRepo.attachItems(entries);
     return entries;
+  }
+
+  private static verifyOverwrite(store: relationalStore.RdbStore, projectId: number,
+    ids: number[], expected: CultivateEntry[]): void {
+    const entries: CultivateEntry[] = [];
+    for (let start: number = 0; start < ids.length; start += 500) {
+      const pred: relationalStore.RdbPredicates = CultivationRepo.matchingQuery(projectId, ids.slice(start, start + 500));
+      const batch: CultivateEntry[] = CultivationRepo.readEntries(store.querySync(pred));
+      for (const entry of batch) { entries.push(entry); }
+    }
+    if (entries.length !== expected.length) { throw new Error('同编号的培养目标已变化，请重新确认'); }
+    for (let start: number = 0; start < entries.length; start += 500) {
+      const batch: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
+      for (const entry of entries.slice(start, start + 500)) { batch.set(entry.id, entry); }
+      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
+      pred.in('entry_id', Array.from(batch.keys())).orderByAsc('id');
+      CultivationRepo.readItems(store.querySync(pred), batch);
+    }
+    for (let index: number = 0; index < entries.length; index++) {
+      if (!entries[index].sameContent(expected[index])) { throw new Error('目标或材料状态已变化，请重新确认'); }
+    }
   }
 
   /** 仅查询当前项目的条目，分批限制绑定参数数量。每个条目的材料仍按 id 升序。 */
@@ -195,23 +250,27 @@ export class CultivationRepo {
       pred.in('entry_id', Array.from(batch.keys()));
       pred.orderByAsc('id');
       const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
-      try {
-        const entryColumn: number = rs.getColumnIndex('entry_id');
-        while (rs.goToNextRow()) {
-          const entry: CultivateEntry | undefined = batch.get(rs.getLong(entryColumn));
-          if (entry === undefined) { continue; }
-          const it: CultivateEntryItem = new CultivateEntryItem();
-          it.id = rs.getLong(rs.getColumnIndex('id'));
-          it.itemId = rs.getLong(rs.getColumnIndex('item_id'));
-          it.name = rs.getString(rs.getColumnIndex('name'));
-          it.icon = rs.getString(rs.getColumnIndex('icon'));
-          it.count = rs.getLong(rs.getColumnIndex('count'));
-          it.finished = rs.getLong(rs.getColumnIndex('finished')) === 1;
-          entry.items.push(it);
-        }
-      } finally {
-        rs.close();
+      CultivationRepo.readItems(rs, batch);
+    }
+  }
+
+  private static readItems(rs: relationalStore.ResultSet, batch: Map<number, CultivateEntry>): void {
+    try {
+      const entryColumn: number = rs.getColumnIndex('entry_id');
+      while (rs.goToNextRow()) {
+        const entry: CultivateEntry | undefined = batch.get(rs.getLong(entryColumn));
+        if (entry === undefined) { continue; }
+        const it: CultivateEntryItem = new CultivateEntryItem();
+        it.id = rs.getLong(rs.getColumnIndex('id'));
+        it.itemId = rs.getLong(rs.getColumnIndex('item_id'));
+        it.name = rs.getString(rs.getColumnIndex('name'));
+        it.icon = rs.getString(rs.getColumnIndex('icon'));
+        it.count = rs.getLong(rs.getColumnIndex('count'));
+        it.finished = rs.getLong(rs.getColumnIndex('finished')) === 1;
+        entry.items.push(it);
       }
+    } finally {
+      rs.close();
     }
   }
 
@@ -281,11 +340,25 @@ export class CultivationRepo {
 
   /** All input/result pairs commit together, including independent copies of the same equipment. */
   static async saveDrafts(projectId: number, prepared: CultivationPreparedEntry[],
-    overwrite: boolean, createNew: boolean = false): Promise<CultivationSaveReport> {
+    overwrite: boolean, createNew: boolean = false, review?: CultivationSaveReview): Promise<CultivationSaveReport> {
     if (prepared.length === 0) { throw new Error('没有可保存的培养目标'); }
     const encoded: string[] = prepared.map((entry: CultivationPreparedEntry): string => CultivationDraft.encode(entry.draft));
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     const report: CultivationSaveReport = new CultivationSaveReport();
+    const replaceById: Map<number, number> = new Map<number, number>();
+    if (overwrite && !createNew) {
+      for (let index: number = 0; index < prepared.length; index++) {
+        const draft: CultivationDraft = prepared[index].draft;
+        if (draft.entryId === 0) { replaceById.set(draft.itemId, index); }
+      }
+    }
+    if (projectId === 0 && prepared.every((entry: CultivationPreparedEntry, index: number): boolean =>
+      entry.draft.entryId === 0 && (entry.items.length === 0 ||
+        (replaceById.has(entry.draft.itemId) && replaceById.get(entry.draft.itemId) !== index)))) {
+      report.skipped = prepared.length;
+      report.details.push('所有目标均已达成，未创建空项目');
+      return report;
+    }
     store.beginTransaction();
     try {
       let targetProject: number = projectId;
@@ -295,17 +368,47 @@ export class CultivationRepo {
       }
       const projectPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');
       projectPred.equalTo('id', targetProject);
+      const expected: CultivateProject | undefined = review?.project;
+      if (expected !== undefined) {
+        if (expected.id !== targetProject) { throw new Error('养成项目已切换，请重新确认'); }
+        projectPred.equalTo('name', expected.name).equalTo('created_at', expected.createdAt)
+          .equalTo('server_timezone_offset', expected.serverTimeZoneOffset);
+      }
       const projectRows: relationalStore.ResultSet = store.querySync(projectPred);
       let exists: boolean = false;
       try { exists = projectRows.goToFirstRow(); } finally { projectRows.close(); }
-      if (!exists) { throw new Error('计划已被删除，请重新选择项目'); }
+      if (!exists) { throw new Error('计划已被删除或变更，请重新选择项目'); }
+      // Reuse the rows just checked under the transaction, without two more SELECTs per goal.
+      const reviewedByItem: Map<number, CultivateEntry[]> = new Map<number, CultivateEntry[]>();
+      const reviewedCounts: Map<number, number> = new Map<number, number>();
+      const checked: boolean = review !== undefined && review.overwrite && projectId > 0;
+      if (checked && review !== undefined) {
+        CultivationRepo.verifyOverwrite(store, targetProject, Array.from(replaceById.keys()), review.existing);
+        for (const row of review.existing) {
+          const matching: CultivateEntry[] = reviewedByItem.get(row.avatarId) ?? [];
+          matching.push(row);
+          reviewedByItem.set(row.avatarId, matching);
+          reviewedCounts.set(row.id, row.items.length);
+        }
+      }
       for (let index: number = 0; index < prepared.length; index++) {
         const entry: CultivationPreparedEntry = prepared[index];
         const draft: CultivationDraft = entry.draft;
+        if (draft.entryId === 0 && replaceById.has(draft.itemId) && replaceById.get(draft.itemId) !== index) {
+          report.skipped++; report.details.push(`${draft.name}：同编号按最后一个目标覆盖`); continue;
+        }
         let entryId: number = 0;
         let input: string = '';
         const replacedIds: number[] = [];
-        if (draft.entryId > 0 || !createNew) {
+        let reviewed: CultivateEntry | undefined = undefined;
+        if (checked && draft.entryId === 0) {
+          const matches: CultivateEntry[] = reviewedByItem.get(draft.itemId) ?? [];
+          if (matches.length > 0) {
+            reviewed = matches[0];
+            entryId = reviewed.id;
+            for (let copy: number = 1; copy < matches.length; copy++) { replacedIds.push(matches[copy].id); }
+          }
+        } else if (draft.entryId > 0 || !createNew) {
           const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_entries');
           pred.equalTo('project_id', targetProject).orderByAsc('id');
           if (draft.entryId > 0) { pred.equalTo('id', draft.entryId); }
@@ -341,25 +444,43 @@ export class CultivationRepo {
         if (merged.size === 0 && entryId === 0) {
           report.skipped++; report.details.push(`${draft.name}：已达目标，无新增材料`); continue;
         }
+        // A completed replacement retires the old copies. Explicit edits/resyncs keep their own entry.
+        const retire: boolean = merged.size === 0 && entryId > 0 && draft.entryId === 0 && overwrite;
+        if (retire) { replacedIds.push(entryId); }
         for (const replacedId of replacedIds) {
           const materials: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items').equalTo('entry_id', replacedId);
           const target: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_entries').equalTo('id', replacedId);
-          if (store.deleteSync(materials) < 0 || store.deleteSync(target) !== 1) { throw new Error('旧目标替换失败，已撤销本次保存'); }
+          const removed: number = store.deleteSync(materials);
+          if (removed < 0 || removed !== (reviewedCounts.get(replacedId) ?? removed) || store.deleteSync(target) !== 1) {
+            throw new Error('旧目标替换失败，已撤销本次保存');
+          }
+        }
+        report.removed += replacedIds.length;
+        if (retire) {
+          report.details.push(`${draft.name}：已达成，移除 ${replacedIds.length} 个旧目标`);
+          continue;
         }
         const finished: Map<number, number> = new Map<number, number>();
         if (entryId > 0) {
           const itemPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
           itemPred.equalTo('entry_id', entryId);
-          const rows: relationalStore.ResultSet = store.querySync(itemPred);
           let itemCount: number = 0;
-          try {
-            while (rows.goToNextRow()) {
-              itemCount++;
-              if (rows.getLong(rows.getColumnIndex('finished')) === 1) {
-                finished.set(rows.getLong(rows.getColumnIndex('item_id')), rows.getLong(rows.getColumnIndex('count')));
-              }
+          if (reviewed !== undefined) {
+            itemCount = reviewed.items.length;
+            for (const material of reviewed.items) {
+              if (material.finished) { finished.set(material.itemId, material.count); }
             }
-          } finally { rows.close(); }
+          } else {
+            const rows: relationalStore.ResultSet = store.querySync(itemPred);
+            try {
+              while (rows.goToNextRow()) {
+                itemCount++;
+                if (rows.getLong(rows.getColumnIndex('finished')) === 1) {
+                  finished.set(rows.getLong(rows.getColumnIndex('item_id')), rows.getLong(rows.getColumnIndex('count')));
+                }
+              }
+            } finally { rows.close(); }
+          }
           if (store.deleteSync(itemPred) !== itemCount) { throw new Error('旧材料更新未完成，已撤销本次保存'); }
         }
         const values: relationalStore.ValuesBucket = {

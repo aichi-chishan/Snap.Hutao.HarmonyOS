@@ -126,10 +126,11 @@ export struct CultivationPage {
     if (!this.attached || this.showDraft || this.draftVm.busy || this.vm.planLoading || !this.vm.canChoose(uid)) { return; }
     const ids: number[] = [];
     const equipment: Map<number, number> = new Map<number, number>();
+    const includeWeapons: boolean = this.includeWeapons && uid.length > 0;
     for (const target of this.vm.targets) {
       if (!target.selected) { continue; }
       ids.push(target.avatarId);
-      if (this.includeWeapons && uid.length > 0) { equipment.set(target.avatarId, target.weaponId); }
+      if (includeWeapons) { equipment.set(target.avatarId, target.weaponId); }
     }
     if (ids.length === 0) { return; }
     this.showDraft = true;

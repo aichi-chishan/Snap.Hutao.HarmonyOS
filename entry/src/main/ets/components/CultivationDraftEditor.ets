@@ -1,6 +1,8 @@
+import { ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { common } from '@kit.AbilityKit';
 import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewModel';
 import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, CultivationSaveMode, CultivationSkillDraft } from '../model/CultivationDraft';
-import { CultivateProject, CultivationPreparedEntry } from '../data/repo/CultivationRepo';
+import { CultivateProject, CultivationPreparedEntry, CultivationSaveReview } from '../data/repo/CultivationRepo';
 import { CalItem } from '../model/Calculate';
 import { UiSurface, AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 
@@ -20,6 +22,7 @@ export struct CultivationDraftEditor {
     if (draft === undefined) { return ''; }
     let value: number = -1;
     if (skill >= 0) {
+      if (skill >= draft.skills.length) { return ''; }
       value = field === 'current' ? draft.skills[skill].current : draft.skills[skill].target;
       if (value < 1) { return ''; }
     } else if (field === 'current') { value = draft.current; }
@@ -29,11 +32,94 @@ export struct CultivationDraftEditor {
     return value >= 0 ? `${value}` : '';
   }
 
-  private sourceLabel(index: number): string {
+  private sourceLabel(index: number): Resource {
     const draft: CultivationDraft | undefined = this.vm.drafts[index];
-    if (draft === undefined || draft.sourceUid.length === 0) { return '离线输入，请确认当前进度'; }
-    if (this.vm.fromArchive) { return `UID ${draft.sourceUid} · 离线快照，请核对历史进度`; }
-    return `UID ${draft.sourceUid}${draft.sourceAt === 0 ? ' · 手动输入，请确认当前进度' : ' · 已取得当前进度'}`;
+    if (draft === undefined || draft.sourceUid.length === 0) { return $r('app.string.cultivate_source_offline'); }
+    if (this.vm.fromArchive) { return $r('app.string.cultivate_source_archive'); }
+    return draft.sourceAt === 0 ? $r('app.string.cultivate_source_manual') : $r('app.string.cultivate_source_live');
+  }
+
+  private skillLabel(label: string): ResourceStr {
+    if (label === '普通攻击') { return $r('app.string.cultivate_basic'); }
+    if (label === '元素战技') { return $r('app.string.cultivate_skill'); }
+    if (label === '元素爆发') { return $r('app.string.cultivate_burst'); }
+    return label;
+  }
+
+  private saveOptions(): SelectOption[] {
+    return [
+      { value: $r('app.string.cultivate_preserve') },
+      { value: $r('app.string.cultivate_overwrite_choice') },
+      { value: $r('app.string.cultivate_new') },
+    ];
+  }
+
+  private async confirmOverwrite(review: CultivationSaveReview): Promise<boolean> {
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    if (context === undefined) { return false; }
+    const label = (resource: Resource): string => context.resourceManager.getStringSync(resource.id);
+    const lines: string[] = [];
+    if (review.project !== undefined) { lines.push(review.project.name); }
+    if (review.existing.length > 0) {
+      const names: Set<string> = new Set<string>();
+      for (const entry of review.existing) { names.add(entry.name || `#${entry.avatarId}`); }
+      lines.push(Array.from(names).slice(0, 4).join(' · ') + (names.size > 4 ? ' …' : ''));
+      lines.push(label($r('app.string.cultivate_updated')) + ' · ' + review.updated);
+      lines.push(label($r('app.string.cultivate_removed')) + ' · ' + review.removed);
+      lines.push(label($r('app.string.cultivate_overwrite_note')));
+    }
+    if (review.repeated > 0) { lines.push(label($r('app.string.cultivate_duplicate_note'))); }
+    const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+      title: $r('app.string.cultivate_overwrite_header'), message: lines.join('\n'),
+      buttons: [
+        { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
+        { text: $r('app.string.cultivate_overwrite'), color: $r('app.color.danger') },
+      ],
+    }).catch((): undefined => undefined);
+    return choice?.index === 1;
+  }
+
+  private async save(): Promise<void> {
+    if (await this.vm.save((review: CultivationSaveReview): Promise<boolean> => this.confirmOverwrite(review))) {
+      this.onSaved();
+    }
+  }
+
+  private showGroup(index: number): void {
+    this.vm.showGroup(index);
+    this.expandedPreview = '';
+  }
+
+  @Builder
+  groupPicker() {
+    if (this.vm.groupCount > 1) {
+      Column({ space: 4 }) {
+        Row({ space: 6 }) {
+          Button('‹', { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .width(44).height(44).fontSize(24)
+            .accessibilityText($r('app.string.cultivate_prev'))
+            .enabled(!this.vm.busy && this.vm.groupIndex > 0)
+            .onClick((): void => this.showGroup(this.vm.groupIndex - 1))
+          Select(this.vm.groupLabels.map((label: string): SelectOption => ({ value: label })))
+            .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            .layoutWeight(1).height(44).selected(this.vm.groupIndex)
+            .value(this.vm.groupLabels[this.vm.groupIndex])
+            .accessibilityDescription($r('app.string.cultivate_group'))
+            .enabled(!this.vm.busy)
+            .onSelect((index: number): void => this.showGroup(index))
+          Button('›', { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .width(44).height(44).fontSize(24)
+            .accessibilityText($r('app.string.cultivate_next'))
+            .enabled(!this.vm.busy && this.vm.groupIndex + 1 < this.vm.groupCount)
+            .onClick((): void => this.showGroup(this.vm.groupIndex + 1))
+        }.width('100%')
+        Text($r('app.string.cultivate_whole_batch', this.vm.drafts.length))
+          .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }.width('100%')
+    }
   }
 
   private batchFieldText(field: CultivationBatchField): string {
@@ -53,7 +139,7 @@ export struct CultivationDraftEditor {
   }
 
   @Builder
-  batchField(field: CultivationBatchField, label: string) {
+  batchField(field: CultivationBatchField, label: ResourceStr) {
     Column({ space: 4 }) {
       Text(label).fontSize(12).fontColor($r('app.color.text_secondary'))
       TextInput({ text: this.batchFieldText(field), placeholder: `1–${CultivationBatchTargets.maxLevel(field)}` })
@@ -67,54 +153,66 @@ export struct CultivationDraftEditor {
   @Builder
   batchFields() {
     Column({ space: 10 }) {
-      Text(`${this.vm.drafts.length / 2} 个角色及其当前装备武器${this.vm.batchSkipped > 0 ? ` · 跳过 ${this.vm.batchSkipped} 个角色` : ''}`)
+      Text($r('app.string.cultivate_batch_avatars', this.vm.groupCount))
         .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+      if (this.vm.batchSkipped > 0) {
+        Text($r('app.string.cultivate_omitted', this.vm.batchSkipped))
+          .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      }
       Row({ space: 8 }) {
-        this.batchField(CultivationBatchField.AvatarLevel, '角色目标等级')
-        this.batchField(CultivationBatchField.WeaponLevel, '武器目标等级')
+        this.batchField(CultivationBatchField.AvatarLevel, $r('app.string.cultivate_role_goal'))
+        this.batchField(CultivationBatchField.WeaponLevel, $r('app.string.cultivate_weapon_goal'))
       }.width('100%')
       Row({ space: 8 }) {
-        this.batchField(CultivationBatchField.SkillA, '普通攻击')
-        this.batchField(CultivationBatchField.SkillE, '元素战技')
-        this.batchField(CultivationBatchField.SkillQ, '元素爆发')
+        this.batchField(CultivationBatchField.SkillA, $r('app.string.cultivate_basic'))
+        this.batchField(CultivationBatchField.SkillE, $r('app.string.cultivate_skill'))
+        this.batchField(CultivationBatchField.SkillQ, $r('app.string.cultivate_burst'))
       }.width('100%')
     }.width('100%').padding(14).borderRadius(12).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder
-  levelField(index: number, field: string, label: string, skill: number = -1) {
+  levelField(index: number, version: number, field: string, label: ResourceStr, skill: number = -1) {
     Column({ space: 4 }) {
       Text(label).fontSize(11).fontColor($r('app.color.text_secondary'))
-      TextInput({ text: this.fieldText(index, field, skill), placeholder: '待确认' })
+      TextInput({ text: this.fieldText(index, field, skill), placeholder: $r('app.string.cultivate_unknown') })
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .type(InputType.Number).height(44).fontSize(14)
         .enabled(!this.vm.busy && !this.vm.saved)
-        .onChange((text: string) => this.vm.change(index, field, text, skill))
+        .onChange((text: string) => this.vm.change(index, field, text, skill, version))
     }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
 
   @Builder
-  draftCard(draft: CultivationDraft, index: number) {
+  draftCard(draft: CultivationDraft, index: number, version: number) {
     Column({ space: 10 }) {
-      Text(`${draft.name} · ${draft.kind === 'weapon' ? '武器' : '角色与天赋'}`)
-        .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-      Text(this.sourceLabel(index))
-        .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+      Text() {
+        Span(`${draft.name} · `)
+        Span(draft.kind === 'weapon' ? $r('app.string.cultivate_weapon_title') : $r('app.string.cultivate_role_title'))
+      }.fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
+      Text() {
+        if (draft.sourceUid.length > 0) { Span(`UID ${draft.sourceUid} · `) }
+        Span(this.sourceLabel(index))
+      }.fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
       Row({ space: 8 }) {
-        this.levelField(index, 'current', '当前等级')
-        this.levelField(index, 'target', `目标等级（≤${draft.maxLevel}）`)
+        this.levelField(index, version, 'current', $r('app.string.cultivate_current_lv'))
+        this.levelField(index, version, 'target', $r('app.string.cultivate_goal_lv', draft.maxLevel))
       }.width('100%')
       Row({ space: 8 }) {
-        this.levelField(index, 'promote', `当前突破（0–${draft.maxLevel === 70 ? 4 : 6}）`)
-        this.levelField(index, 'targetPromote', `目标突破（0–${draft.maxLevel === 70 ? 4 : 6}）`)
+        this.levelField(index, version, 'promote', $r('app.string.cultivate_current_p', draft.maxLevel === 70 ? 4 : 6))
+        this.levelField(index, version, 'targetPromote', $r('app.string.cultivate_target_p', draft.maxLevel === 70 ? 4 : 6))
       }.width('100%')
       ForEach(draft.skills, (skill: CultivationSkillDraft, skillIndex: number) => {
         Column({ space: 4 }) {
-          Text(`${skill.label} · 基础等级，不含命座加成`).fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
+          Text() {
+            Span(this.skillLabel(skill.label))
+            Span(' · ')
+            Span($r('app.string.cultivate_talent_hint'))
+          }.fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
           Row({ space: 8 }) {
-            this.levelField(index, 'current', '当前（1–10）', skillIndex)
-            this.levelField(index, 'target', '目标（1–10）', skillIndex)
+            this.levelField(index, version, 'current', $r('app.string.cultivate_skill_current'), skillIndex)
+            this.levelField(index, version, 'target', $r('app.string.cultivate_skill_target'), skillIndex)
           }.width('100%')
         }
       }, (skill: CultivationSkillDraft) => `${skill.id}`)
@@ -124,24 +222,26 @@ export struct CultivationDraftEditor {
   build() {
     Column({ space: 12 }) {
       Row({ space: 8 }) {
-        Text(this.vm.saved ? '保存结果' : this.vm.batchTargets === undefined ? '编辑培养目标' : '统一培养目标')
+        Text(this.vm.saved ? $r('app.string.cultivate_result') : this.vm.batchTargets === undefined ?
+          $r('app.string.cultivate_title') : $r('app.string.cultivate_batch'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
-        Button(this.vm.saved ? '完成' : '取消', { type: ButtonType.Normal })
+        Button(this.vm.saved ? $r('app.string.cultivate_done') : $r('app.string.common_cancel'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44)
           .enabled(!this.vm.busy).onClick(() => this.onClose())
       }.width('100%')
       if (this.vm.busy) { LoadingProgress().height(32).width(32) }
+      if (!this.vm.saved) { this.groupPicker() }
       Scroll() {
         Column({ space: 12 }) {
           if (this.vm.message.length > 0) {
             Text(this.vm.message).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
           }
           if (!this.vm.saved) {
-            Text('保存到项目').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+            Text($r('app.string.cultivate_save_to')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
             if (this.vm.projects.length === 0) {
-              Text('保存时新建默认养成计划').fontSize(13).fontColor($r('app.color.text_primary'))
+              Text($r('app.string.cultivate_no_project')).fontSize(13).fontColor($r('app.color.text_primary'))
             } else {
               Flex({ wrap: FlexWrap.Wrap }) {
                 ForEach(this.vm.projects, (project: CultivateProject) => {
@@ -154,34 +254,43 @@ export struct CultivationDraftEditor {
             }
             if (this.vm.drafts.length > 0 && this.vm.drafts[0].entryId === 0) {
               Row({ space: 8 }) {
-                Text('重复目标').fontSize(12).fontColor($r('app.color.text_secondary'))
-                Select([{ value: '跳过已有条目' }, { value: '覆盖已有条目' }, { value: '另存为新条目' }])
+                Text($r('app.string.cultivate_conflicts')).fontSize(12).fontColor($r('app.color.text_secondary'))
+                Select(this.saveOptions()).layoutWeight(1)
                   .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-                  .selected(this.vm.saveMode).value(['跳过已有条目', '覆盖已有条目', '另存为新条目'][this.vm.saveMode])
+                  .selected(this.vm.saveMode).value(this.saveOptions()[this.vm.saveMode].value)
                   .enabled(!this.vm.busy).onSelect((index: number) => {
                     this.vm.saveMode = index === 1 ? CultivationSaveMode.Overwrite
                       : index === 2 ? CultivationSaveMode.CreateNew : CultivationSaveMode.Preserve;
                   })
               }.width('100%')
+              if (this.vm.hasRepeatedItems && this.vm.saveMode !== CultivationSaveMode.CreateNew) {
+                Text(this.vm.saveMode === CultivationSaveMode.Overwrite ?
+                  $r('app.string.cultivate_duplicate_note') : $r('app.string.cultivate_preserve_note'))
+                  .width('100%').fontSize(12).fontColor($r('app.color.text_secondary'))
+              }
             }
             if (this.vm.batchTargets !== undefined) {
               this.batchFields()
             } else {
-              ForEach(this.vm.drafts, (draft: CultivationDraft, index: number) => {
-                this.draftCard(draft, index)
-              }, (draft: CultivationDraft) => `${draft.kind}_${draft.avatarId}_${draft.itemId}_${draft.entryId}`)
+              ForEach(this.vm.visibleSlots(), (index: number) => {
+                this.draftCard(this.vm.drafts[index], index, this.vm.fieldVersion)
+              }, (index: number): string => `${this.vm.fieldVersion}_${index}`)
             }
-            ForEach(this.vm.preview, (entry: CultivationPreparedEntry) => {
+            ForEach(this.vm.visiblePreview(), (entry: CultivationPreparedEntry) => {
               Column({ space: 4 }) {
-                Text(`${this.previewTitle(entry)} · 材料预览`).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+                Text() {
+                  Span(`${this.previewTitle(entry)} · `)
+                  Span($r('app.string.cultivate_material_preview'))
+                }.fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
                 if (this.vm.batchTargets !== undefined) {
-                  Text(`当前 Lv.${entry.draft.current} · 目标 Lv.${entry.draft.target}`)
+                  Text(`Lv.${entry.draft.current} ${entry.draft.target < entry.draft.current ? '≥' : '→'} Lv.${entry.draft.target}`)
                     .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
                 }
                 if (entry.items.length === 0) {
-                  Text('已达到所选目标，无剩余材料').fontSize(12).fontColor($r('app.color.text_secondary'))
+                  Text($r('app.string.cultivate_reached')).fontSize(12).fontColor($r('app.color.text_secondary'))
                 } else if (this.vm.batchTargets !== undefined) {
-                  Button(this.expandedPreview === this.previewKey(entry) ? '收起材料' : `查看 ${entry.items.length} 种材料`, { type: ButtonType.Normal })
+                  Button(this.expandedPreview === this.previewKey(entry) ?
+                    $r('app.string.cultivate_fold') : $r('app.string.cultivate_expand', entry.items.length), { type: ButtonType.Normal })
                     .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
                     .height(44).fontSize(12)
                     .onClick(() => this.expandedPreview = this.expandedPreview === this.previewKey(entry) ? '' : this.previewKey(entry))
@@ -192,28 +301,28 @@ export struct CultivationDraftEditor {
                   }, (item: CalItem, index: number) => `${item.id}_${index}`)
                 }
               }.width('100%')
-            }, (entry: CultivationPreparedEntry) => `${this.previewKey(entry)}_${JSON.stringify(entry.items)}`)
+            }, (entry: CultivationPreparedEntry) => `${this.vm.previewVersion}_${this.previewKey(entry)}`)
           }
         }.width('100%')
       }.layoutWeight(1).width('100%')
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       if (!this.vm.saved) {
         if (this.uid.length > 0 && !this.vm.fromArchive) {
-          Button('重新同步当前进度（保留目标）', { type: ButtonType.Normal })
+          Button($r('app.string.cultivate_resync'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).width('100%').enabled(!this.vm.busy)
             .onClick(() => this.vm.sync(this.uid))
         }
         Row({ space: 8 }) {
-          Button('计算预览', { type: ButtonType.Normal })
+          Button($r('app.string.cultivate_preview'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).layoutWeight(1).enabled(!this.vm.busy && this.vm.drafts.length > 0)
             .onClick(() => this.vm.calculate())
-          Button('确认保存', { type: ButtonType.Normal })
+          Button($r('app.string.cultivate_save'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).layoutWeight(1)
             .enabled(!this.vm.busy && this.vm.preview.length > 0)
-            .onClick(() => { this.vm.save().then((saved: boolean) => { if (saved) { this.onSaved(); } }); })
+            .onClick(() => this.save())
         }.width('100%')
       }
     }.width('100%').height('100%').padding(16)

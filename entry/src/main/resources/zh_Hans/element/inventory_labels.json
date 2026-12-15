@@ -139,6 +139,202 @@
     {
       "name": "cultivate_save_error",
       "value": "未能记住本次勾选，已保存的计划不受影响。"
+    },
+    {
+      "name": "cultivate_overwrite_header",
+      "value": "确认覆盖养成目标"
+    },
+    {
+      "name": "cultivate_overwrite",
+      "value": "确认覆盖"
+    },
+    {
+      "name": "cultivate_updated",
+      "value": "更新原目标"
+    },
+    {
+      "name": "cultivate_removed",
+      "value": "移除原目标"
+    },
+    {
+      "name": "cultivate_overwrite_note",
+      "value": "覆盖会合并同编号的旧条目。已达到目标时会移除全部同编号旧条目。项目库存保持不变。"
+    },
+    {
+      "name": "cultivate_duplicate_note",
+      "value": "本批有重复装备，覆盖只保留同编号的最后一项。要分别保留，请取消并选择“另存为新条目”。"
+    },
+    {
+      "name": "cultivate_preserve_note",
+      "value": "同一编号只保留一份。若要为不同角色分别保存同款武器，请选择“另存为新条目”。"
+    },
+    {
+      "name": "cultivate_new",
+      "value": "另存为新条目"
+    },
+    {
+      "name": "cultivate_preserve",
+      "value": "跳过已有条目"
+    },
+    {
+      "name": "cultivate_overwrite_choice",
+      "value": "覆盖已有条目"
+    },
+    {
+      "name": "cultivate_conflicts",
+      "value": "重复目标"
+    },
+    {
+      "name": "cultivate_save_to",
+      "value": "保存到项目"
+    },
+    {
+      "name": "cultivate_no_project",
+      "value": "保存时新建默认养成计划"
+    },
+    {
+      "name": "cultivate_prev",
+      "value": "上一项"
+    },
+    {
+      "name": "cultivate_next",
+      "value": "下一项"
+    },
+    {
+      "name": "cultivate_result",
+      "value": "保存结果"
+    },
+    {
+      "name": "cultivate_title",
+      "value": "编辑培养目标"
+    },
+    {
+      "name": "cultivate_batch",
+      "value": "统一培养目标"
+    },
+    {
+      "name": "cultivate_preview",
+      "value": "计算预览"
+    },
+    {
+      "name": "cultivate_save",
+      "value": "确认保存"
+    },
+    {
+      "name": "cultivate_resync",
+      "value": "重新同步当前进度（保留目标）"
+    },
+    {
+      "name": "cultivate_material_preview",
+      "value": "材料预览"
+    },
+    {
+      "name": "cultivate_reached",
+      "value": "已达到所选目标，无剩余材料"
+    },
+    {
+      "name": "cultivate_expand",
+      "value": "查看 %d 种材料"
+    },
+    {
+      "name": "cultivate_fold",
+      "value": "收起材料"
+    },
+    {
+      "name": "cultivate_done",
+      "value": "完成"
+    },
+    {
+      "name": "cultivate_group",
+      "value": "当前编辑项"
+    },
+    {
+      "name": "cultivate_whole_batch",
+      "value": "预览和保存包含全部 %d 项。"
+    },
+    {
+      "name": "cultivate_role_title",
+      "value": "角色与天赋"
+    },
+    {
+      "name": "cultivate_weapon_title",
+      "value": "武器"
+    },
+    {
+      "name": "cultivate_batch_avatars",
+      "value": "角色与当前装备的武器（%d 组）"
+    },
+    {
+      "name": "cultivate_omitted",
+      "value": "已跳过 %d 个角色"
+    },
+    {
+      "name": "cultivate_role_goal",
+      "value": "角色目标等级"
+    },
+    {
+      "name": "cultivate_weapon_goal",
+      "value": "武器目标等级"
+    },
+    {
+      "name": "cultivate_basic",
+      "value": "普通攻击"
+    },
+    {
+      "name": "cultivate_skill",
+      "value": "元素战技"
+    },
+    {
+      "name": "cultivate_burst",
+      "value": "元素爆发"
+    },
+    {
+      "name": "cultivate_source_offline",
+      "value": "离线输入，请确认当前进度"
+    },
+    {
+      "name": "cultivate_source_archive",
+      "value": "离线快照，请核对历史进度"
+    },
+    {
+      "name": "cultivate_source_manual",
+      "value": "手动输入，请确认当前进度"
+    },
+    {
+      "name": "cultivate_source_live",
+      "value": "已取得当前进度"
+    },
+    {
+      "name": "cultivate_talent_hint",
+      "value": "基础等级，不含命座加成"
+    },
+    {
+      "name": "cultivate_current_lv",
+      "value": "当前等级"
+    },
+    {
+      "name": "cultivate_goal_lv",
+      "value": "目标等级（≤ %d）"
+    },
+    {
+      "name": "cultivate_current_p",
+      "value": "当前突破（0–%d）"
+    },
+    {
+      "name": "cultivate_target_p",
+      "value": "目标突破（0–%d）"
+    },
+    {
+      "name": "cultivate_skill_current",
+      "value": "当前（1–10）"
+    },
+    {
+      "name": "cultivate_skill_target",
+      "value": "目标（1–10）"
+    },
+    {
+      "name": "cultivate_unknown",
+      "value": "待确认"
     }
   ]
 }
