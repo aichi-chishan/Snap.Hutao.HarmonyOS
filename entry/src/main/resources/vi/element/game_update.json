@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "Gói này thiếu một số nhân vật được hỗ trợ. Dữ liệu hiện tại được giữ nguyên. Hãy chờ gói mới hơn."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Đang cập nhật dữ liệu trò chơi · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Đang kiểm tra toàn bộ dữ liệu"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Cập nhật thất bại. Đang dừng tải xuống."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Chưa cập nhật xong. Bạn vẫn có thể dùng dữ liệu cục bộ."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Đã xác minh dữ liệu. Thay đổi sẽ áp dụng khi mở lại ứng dụng."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "Tải và xác minh · %d tác vụ đang chạy · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "Đang hủy. Chờ các tác vụ hiện tại kết thúc."
+    },
+    {
+      "name": "pack_error",
+      "value": "Cập nhật chưa hoàn tất · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "Ứng dụng sẽ dùng dữ liệu tích hợp khi khởi động lại."
+    },
+    {
+      "name": "pack_version",
+      "value": "Đã cập nhật. Khởi động lại để dùng %s."
+    },
+    {
+      "name": "pack_available",
+      "value": "Có dữ liệu trò chơi mới. Hãy tải xuống và xác minh, rồi khởi động lại ứng dụng."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Dữ liệu tích hợp"
+    }
+  ]
+}

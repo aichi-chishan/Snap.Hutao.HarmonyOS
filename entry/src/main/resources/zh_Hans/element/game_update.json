@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "此资源包缺少已支持的角色，已保留当前数据。请等待数据源更新。"
+    },
+    {
+      "name": "pack_loading",
+      "value": "正在更新游戏数据 · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "正在校验完整数据"
+    },
+    {
+      "name": "pack_draining",
+      "value": "更新失败，正在结束下载"
+    },
+    {
+      "name": "pack_failed",
+      "value": "游戏数据更新未完成，仍可使用本地数据"
+    },
+    {
+      "name": "pack_saved",
+      "value": "游戏数据已校验，下次启动生效"
+    },
+    {
+      "name": "pack_tasks",
+      "value": "下载及校验 · %d 个任务进行中 · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "正在取消，等待已启动的任务结束"
+    },
+    {
+      "name": "pack_error",
+      "value": "更新未完成 · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "内置数据将在重启后生效"
+    },
+    {
+      "name": "pack_version",
+      "value": "更新已完成，重启后将使用 %s"
+    },
+    {
+      "name": "pack_available",
+      "value": "发现新版游戏数据，可下载并校验。重启后生效。"
+    },
+    {
+      "name": "pack_bundled",
+      "value": "内置数据"
+    }
+  ]
+}

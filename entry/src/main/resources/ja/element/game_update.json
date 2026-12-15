@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "このパックには対応済みのキャラクターの一部が含まれていません。現在のデータを維持します。新しいパックをお待ちください。"
+    },
+    {
+      "name": "pack_loading",
+      "value": "ゲームデータの更新中 · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "全データを検証中"
+    },
+    {
+      "name": "pack_draining",
+      "value": "更新に失敗しました。ダウンロードを終了しています。"
+    },
+    {
+      "name": "pack_failed",
+      "value": "更新が完了しませんでした。ローカルデータは引き続き使えます。"
+    },
+    {
+      "name": "pack_saved",
+      "value": "ゲームデータの検証が完了しました。次回起動時に反映されます。"
+    },
+    {
+      "name": "pack_tasks",
+      "value": "ダウンロードと検証 · %d 件実行中 · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "キャンセル中です。実行中の処理が終わるまでお待ちください。"
+    },
+    {
+      "name": "pack_error",
+      "value": "更新未完了 · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "再起動後に内蔵データを使用します。"
+    },
+    {
+      "name": "pack_version",
+      "value": "更新完了。再起動後に %s を使用します。"
+    },
+    {
+      "name": "pack_available",
+      "value": "新しいゲームデータがあります。ダウンロードと検証の後に再起動してください。"
+    },
+    {
+      "name": "pack_bundled",
+      "value": "内蔵データ"
+    }
+  ]
+}

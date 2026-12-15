@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "Paket ini tidak memuat beberapa karakter yang didukung. Data saat ini tetap aman. Tunggu paket yang lebih baru."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Memperbarui data game · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Memeriksa semua data"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Pembaruan gagal. Menghentikan unduhan."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Pembaruan belum selesai. Data lokal masih tersedia."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Data game sudah diverifikasi. Perubahan berlaku saat aplikasi dibuka lagi."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "Mengunduh dan memeriksa · %d tugas aktif · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "Membatalkan. Menunggu tugas aktif selesai."
+    },
+    {
+      "name": "pack_error",
+      "value": "Pembaruan belum selesai · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "Data bawaan akan dipakai setelah aplikasi dimulai ulang."
+    },
+    {
+      "name": "pack_version",
+      "value": "Pembaruan selesai. Mulai ulang untuk memakai %s."
+    },
+    {
+      "name": "pack_available",
+      "value": "Data game baru tersedia. Unduh dan periksa, lalu mulai ulang aplikasi."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Data bawaan"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "이 팩에 지원되는 일부 캐릭터가 없습니다. 현재 데이터는 유지됩니다. 새 팩이 나올 때까지 기다려 주세요."
+    },
+    {
+      "name": "pack_loading",
+      "value": "게임 데이터 업데이트 중 · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "전체 데이터 확인 중"
+    },
+    {
+      "name": "pack_draining",
+      "value": "업데이트 실패. 다운로드를 중지하는 중입니다."
+    },
+    {
+      "name": "pack_failed",
+      "value": "업데이트가 완료되지 않았습니다. 로컬 데이터는 계속 사용할 수 있습니다."
+    },
+    {
+      "name": "pack_saved",
+      "value": "게임 데이터 확인 완료. 다음 실행 시 적용됩니다."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "다운로드 및 확인 · %d개 진행 중 · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "취소 중입니다. 진행 중인 작업이 끝날 때까지 기다려 주세요."
+    },
+    {
+      "name": "pack_error",
+      "value": "업데이트 미완료 · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "다시 시작하면 내장 데이터를 사용합니다."
+    },
+    {
+      "name": "pack_version",
+      "value": "업데이트 완료. 다시 시작하면 %s 버전을 사용합니다."
+    },
+    {
+      "name": "pack_available",
+      "value": "새 게임 데이터가 있습니다. 다운로드 및 확인 후 앱을 다시 시작하세요."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "내장 데이터"
+    }
+  ]
+}

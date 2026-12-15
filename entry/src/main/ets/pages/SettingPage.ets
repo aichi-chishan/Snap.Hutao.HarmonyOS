@@ -103,11 +103,11 @@ export struct SettingPage {
   @State dataDone: number = 0;
   @State dataTotal: number = 0;
   @State dataVersion: string = '';
-  @State dataPending: string = '';
+  @State dataPending: ResourceStr = '';
   @State dataChecking: boolean = false;
   @State dataCanRollback: boolean = false;
   @State dataCanCancel: boolean = false;
-  @State dataPhase: string = '';
+  @State dataPhase: ResourceStr = '';
   @State dataCancelling: boolean = false;
   private dataOperationId: number = 0;
   private dataUnsubscribe: (() => void) | undefined = undefined;
@@ -117,7 +117,7 @@ export struct SettingPage {
   private dataCheckPending: boolean = false;
   private dataUpdatePending: boolean = false;
   private dataConfirmationPending: boolean = false;
-  @State dataHasUpdate: string = '';
+  @State dataHasUpdate: ResourceStr = '';
   @State manualDataFiles: number = 0;
   @State dataUrl: string = '';
   /** 数据源 URL 编辑弹窗 */
@@ -765,29 +765,34 @@ export struct SettingPage {
     this.dataCanCancel = status.canCancel;
     this.dataCancelling = status.state === 'cancelling' && !status.settled;
     this.dataDone = status.done; this.dataTotal = status.total;
-    const count: string = status.total > 0 ? ` · 已校验 ${status.done}/${status.total}` : '';
-    if (status.state === 'preparing') { this.dataPhase = '正在确认数据版本'; }
-    else if (status.state === 'downloading') { this.dataPhase = `正在下载与校验 · ${status.activeFiles} 个任务进行中${count}`; }
-    else if (status.state === 'validating') { this.dataPhase = `正在校验完整数据${count}`; }
-    else if (this.dataCancelling) { this.dataPhase = `正在取消，等待已启动任务结束${count}`; }
-    else if (status.state === 'failed' && !status.settled) { this.dataPhase = `更新失败，等待已启动任务结束${count}`; }
+    if (status.state === 'preparing') { this.dataPhase = $r('app.string.ui_update_checking'); }
+    else if (status.state === 'downloading') {
+      this.dataPhase = $r('app.string.pack_tasks', status.activeFiles, status.done, status.total);
+    } else if (status.state === 'validating') { this.dataPhase = $r('app.string.pack_validating'); }
+    else if (this.dataCancelling) { this.dataPhase = $r('app.string.pack_stopping'); }
+    else if (status.state === 'failed' && !status.settled) { this.dataPhase = $r('app.string.pack_draining'); }
     else { this.dataPhase = ''; }
-    if (!status.settled) { return; }
+    if (!status.settled) {
+      this.manualDataFiles = 0;
+      this.dataHasUpdate = '';
+      return;
+    }
     this.refreshDataState();
     this.manualDataFiles = status.state === 'available' ? status.total : 0;
-    if (this.manualDataFiles > 0) {
-      this.dataHasUpdate = '';
+    if (status.state === 'incompatible' || (status.state === 'failed' && GameDataService.isIncompatibleError(status.error))) {
+      this.dataHasUpdate = $r('app.string.pack_incompatible');
     } else if (status.state === 'completed') {
-      this.dataHasUpdate = this.dataPending.length > 0 ? `更新操作已完成；${this.dataPending}` : '更新操作已完成，已保存数据未变化';
-    } else if (status.state === 'cancelled') { this.dataHasUpdate = '更新已取消，当前数据保持不变'; }
-    else if (status.state === 'failed') { this.dataHasUpdate = `更新失败：${status.error}`; }
+      this.dataHasUpdate = this.dataPending !== '' ? '' : $r('app.string.ui_update_current');
+    } else if (status.state === 'cancelled') { this.dataHasUpdate = $r('app.string.ui_update_cancelled'); }
+    else if (status.state === 'failed') { this.dataHasUpdate = $r('app.string.pack_error', status.error); }
+    else { this.dataHasUpdate = ''; }
   }
 
   private refreshDataState(): void {
     this.dataVersion = GameDataService.getInstance().remoteVersion();
     const pending: string = GameDataService.getInstance().pendingState();
-    this.dataPending = pending === 'bundled' ? '已安排恢复内置数据，重启后生效' :
-      (pending === 'remote' ? `已保存 ${GameDataService.getInstance().pendingVersion()}，重启后生效` : '');
+    this.dataPending = pending === 'bundled' ? $r('app.string.pack_reset') :
+      pending === 'remote' ? $r('app.string.pack_version', GameDataService.getInstance().pendingVersion()) : '';
     this.dataCanRollback = GameDataService.getInstance().canRollback();
   }
 
@@ -844,15 +849,21 @@ export struct SettingPage {
     const generation: number = this.dataGeneration;
     this.manualDataFiles = 0;
     this.dataCheckPending = true; this.dataChecking = true;
+    const operation: number = GameDataService.updateStatus().id;
+    const source: string = this.dataUrl;
+    const current = (): boolean => this.dataViewActive && generation === this.dataGeneration &&
+      GameDataService.updateStatus().id === operation && this.dataUrl === source;
     try {
       const has: boolean | null = await GameDataService.getInstance().checkUpdateAvailable();
-      if (!this.dataViewActive || generation !== this.dataGeneration) { return; }
+      if (!current()) { return; }
       this.refreshDataState();
-      this.dataHasUpdate = has === null ? '检查失败：请确认受信任的数据源地址与网络' :
-        (has ? '发现新版本，可下载并校验完整数据；重启后生效' :
-          (this.dataPending.length > 0 ? this.dataPending : '已是最新版本'));
+      this.dataHasUpdate = has === null ? $r('app.string.ui_update_check_failed') :
+        has ? $r('app.string.pack_available') : this.dataPending !== '' ? '' : $r('app.string.ui_update_current');
     } catch (e) {
-      if (this.dataViewActive && generation === this.dataGeneration) { this.dataHasUpdate = `检查失败：${(e as Error).message}`; }
+      if (current()) {
+        this.dataHasUpdate = GameDataService.isIncompatibleError((e as Error).message) ?
+          $r('app.string.pack_incompatible') : $r('app.string.ui_update_check_failed');
+      }
     } finally {
       this.dataCheckPending = false;
       if (this.dataViewActive) { this.dataChecking = false; }
@@ -873,12 +884,12 @@ export struct SettingPage {
       await update;
       if (!this.dataViewActive || generation !== this.dataGeneration || operationId !== GameDataService.updateStatus().id) { return; }
       this.applyDataUpdateStatus(GameDataService.updateStatus());
-      this.toast(this.dataPending.length > 0 ? '新数据已保存，重启应用后生效' : '更新操作已完成');
+      this.toast(this.dataPending !== '' ? $r('app.string.pack_saved') : $r('app.string.ui_update_current'));
     } catch (e) {
       if (this.dataViewActive && generation === this.dataGeneration && operationId === GameDataService.updateStatus().id) {
         const status: GameDataUpdateStatus = GameDataService.updateStatus();
         this.applyDataUpdateStatus(status);
-        if (status.state !== 'cancelled' && status.state !== 'failed') { this.dataHasUpdate = `更新未完成：${(e as Error).message}`; }
+        if (status.state !== 'cancelled' && status.state !== 'failed') { this.dataHasUpdate = $r('app.string.pack_error', (e as Error).message); }
       }
     } finally {
       this.dataUpdatePending = false;
@@ -1269,10 +1280,8 @@ export struct SettingPage {
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
         Blank()
-        Text(this.dataVersion.length > 0
-          ? `当前版本 ${this.dataVersion}`
-          : '未更新（使用内置数据）')
-          .fontSize(10)
+        Text(this.dataVersion.length > 0 ? $r('app.string.ui_update_installed', this.dataVersion) : $r('app.string.pack_bundled'))
+          .fontSize(12)
           .fontColor($r('app.color.text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1292,7 +1301,7 @@ export struct SettingPage {
       if (this.manualDataFiles > 0) {
         Text($r('app.string.library_optional', this.manualDataFiles)).fontSize(13)
           .fontColor($r('app.color.text_secondary')).width('100%')
-      } else if (this.dataHasUpdate.length > 0) {
+      } else if (this.dataHasUpdate !== '') {
         Row() {
           Text(this.dataHasUpdate)
             .fontSize(12)
@@ -1335,7 +1344,7 @@ export struct SettingPage {
             .height(18)
             .color($r('app.color.app_primary'))
             .margin({ left: 10 })
-        } else if (this.dataTotal > 0) {
+        } else if (this.dataDone > 0 && this.dataTotal > 0) {
           Text(`${this.dataDone}/${this.dataTotal}`)
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
@@ -1345,10 +1354,10 @@ export struct SettingPage {
       .width('100%')
       .padding(14)
 
-      if (this.dataPhase.length > 0) {
+      if (this.dataPhase !== '') {
         Text(this.dataPhase).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       }
-      if (this.dataPending.length > 0) {
+      if (this.dataPending !== '') {
         Text(this.dataPending).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       }
       Flex({ wrap: FlexWrap.Wrap }) {

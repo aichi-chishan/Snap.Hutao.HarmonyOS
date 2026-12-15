@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "Bu pakette desteklenen bazı karakterler eksik. Mevcut veriler korundu. Daha yeni bir paket bekleyin."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Oyun verileri güncelleniyor · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Tüm veriler doğrulanıyor"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Güncelleme başarısız oldu. İndirmeler durduruluyor."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Güncelleme tamamlanmadı. Yerel veriler hâlâ kullanılabilir."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Oyun verileri doğrulandı. Değişiklikler sonraki açılışta uygulanacak."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "İndirme ve doğrulama · %d etkin görev · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "İptal ediliyor. Etkin görevlerin bitmesi bekleniyor."
+    },
+    {
+      "name": "pack_error",
+      "value": "Güncelleme tamamlanmadı · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "Yeniden başlatıldığında yerleşik veriler kullanılacak."
+    },
+    {
+      "name": "pack_version",
+      "value": "Güncelleme tamamlandı. %s sürümünü kullanmak için yeniden başlatın."
+    },
+    {
+      "name": "pack_available",
+      "value": "Yeni oyun verileri mevcut. İndirip doğrulayın ve uygulamayı yeniden başlatın."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Yerleşik veriler"
+    }
+  ]
+}

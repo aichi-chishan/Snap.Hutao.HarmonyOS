@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "此資源包缺少已支援的角色，已保留目前資料。請等待資料來源更新。"
+    },
+    {
+      "name": "pack_loading",
+      "value": "正在更新遊戲資料 · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "正在驗證完整資料"
+    },
+    {
+      "name": "pack_draining",
+      "value": "更新失敗，正在結束下載"
+    },
+    {
+      "name": "pack_failed",
+      "value": "遊戲資料更新未完成，仍可使用本機資料"
+    },
+    {
+      "name": "pack_saved",
+      "value": "遊戲資料已驗證，下次啟動生效"
+    },
+    {
+      "name": "pack_tasks",
+      "value": "下載和驗證 · %d 個工作進行中 · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "正在取消，等待已啟動的工作結束"
+    },
+    {
+      "name": "pack_error",
+      "value": "更新未完成 · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "重新啟動後將使用內建資料"
+    },
+    {
+      "name": "pack_version",
+      "value": "更新已完成，重新啟動後將使用 %s"
+    },
+    {
+      "name": "pack_available",
+      "value": "發現新版遊戲資料，可下載並驗證。重新啟動後生效。"
+    },
+    {
+      "name": "pack_bundled",
+      "value": "內建資料"
+    }
+  ]
+}

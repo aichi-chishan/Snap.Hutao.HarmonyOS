@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "Des personnages pris en charge manquent dans ce pack. Les données restent intactes. Attendez un pack plus récent."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Mise à jour des données du jeu · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Vérification de toutes les données"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Échec de la mise à jour. Arrêt des téléchargements."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Mise à jour incomplète. Les données locales restent disponibles."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Données vérifiées. Les changements seront appliqués au prochain démarrage."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "Téléchargement et vérification · %d en cours · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "Annulation en cours. Fin des tâches actives en attente."
+    },
+    {
+      "name": "pack_error",
+      "value": "Mise à jour incomplète · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "Les données intégrées seront utilisées au prochain démarrage."
+    },
+    {
+      "name": "pack_version",
+      "value": "Mise à jour terminée. Redémarrez pour utiliser %s."
+    },
+    {
+      "name": "pack_available",
+      "value": "De nouvelles données sont disponibles. Téléchargez-les et vérifiez-les, puis redémarrez l’application."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Données intégrées"
+    }
+  ]
+}

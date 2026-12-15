@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "Faltan personajes compatibles en este paquete. Se conservan tus datos. Espera a un paquete más reciente."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Actualizando datos del juego · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Verificando todos los datos"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Error al actualizar. Deteniendo las descargas."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Actualización incompleta. Los datos locales siguen disponibles."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Datos verificados. Los cambios se aplicarán al volver a abrir la aplicación."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "Descarga y verificación · %d tareas activas · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "Cancelando. Esperando a que terminen las tareas activas."
+    },
+    {
+      "name": "pack_error",
+      "value": "Actualización incompleta · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "Se usarán los datos integrados al reiniciar."
+    },
+    {
+      "name": "pack_version",
+      "value": "Actualización completa. Reinicia para usar %s."
+    },
+    {
+      "name": "pack_available",
+      "value": "Hay nuevos datos del juego. Descárgalos y verifícalos, y reinicia la aplicación."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Datos integrados"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "In diesem Paket fehlen unterstützte Figuren. Deine Daten bleiben erhalten. Warte auf ein neueres Paket."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Spieldaten werden aktualisiert · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Alle Daten werden geprüft"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Update fehlgeschlagen. Downloads werden beendet."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Update unvollständig. Lokale Daten bleiben verfügbar."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Spieldaten geprüft. Änderungen gelten ab dem nächsten Start."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "Download und Prüfung · %d aktiv · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "Abbruch läuft. Aktive Aufgaben werden beendet."
+    },
+    {
+      "name": "pack_error",
+      "value": "Update unvollständig · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "Nach dem Neustart werden die integrierten Daten verwendet."
+    },
+    {
+      "name": "pack_version",
+      "value": "Update abgeschlossen. Nach dem Neustart wird %s verwendet."
+    },
+    {
+      "name": "pack_available",
+      "value": "Neue Spieldaten verfügbar. Lade sie herunter, prüfe sie und starte die App neu."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Integrierte Daten"
+    }
+  ]
+}

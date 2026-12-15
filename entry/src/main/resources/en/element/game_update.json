@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "pack_incompatible",
+      "value": "This pack is missing supported characters. Your data is unchanged. Wait for a newer pack."
+    },
+    {
+      "name": "pack_loading",
+      "value": "Updating game data · %s"
+    },
+    {
+      "name": "pack_validating",
+      "value": "Verifying the complete data set"
+    },
+    {
+      "name": "pack_draining",
+      "value": "Update failed. Stopping downloads."
+    },
+    {
+      "name": "pack_failed",
+      "value": "Game data update incomplete. Local data is still available."
+    },
+    {
+      "name": "pack_saved",
+      "value": "Game data verified. Changes apply on the next launch."
+    },
+    {
+      "name": "pack_tasks",
+      "value": "Downloading and verifying · %d active · %d/%d"
+    },
+    {
+      "name": "pack_stopping",
+      "value": "Cancelling. Waiting for active tasks to finish."
+    },
+    {
+      "name": "pack_error",
+      "value": "Update incomplete · %s"
+    },
+    {
+      "name": "pack_reset",
+      "value": "The app will use built-in data after restart."
+    },
+    {
+      "name": "pack_version",
+      "value": "Update complete. Restart to use %s."
+    },
+    {
+      "name": "pack_available",
+      "value": "New game data is available. Download and verify it, then restart the app."
+    },
+    {
+      "name": "pack_bundled",
+      "value": "Built-in data"
+    }
+  ]
+}

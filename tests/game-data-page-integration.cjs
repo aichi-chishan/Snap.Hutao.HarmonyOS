@@ -2,6 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
+const strings = new Map(['game_update','ui_labels'].flatMap(file=>
+  JSON.parse(fs.readFileSync('entry/src/main/resources/base/element/'+file+'.json','utf8')).string)
+  .map(row=>['app.string.'+row.name,row.value]));
+const resource = (name,...args) => (strings.get(name)??name).replace(/%[ds]/g,()=>String(args.shift()));
+const incompatible = message=>message==='missing roster';
 const source = fs.readFileSync('entry/src/main/ets/pages/SettingPage.ets', 'utf8');
 function method(name) {
   const match = new RegExp('^  (?:(?:private|async)\\s+)*' + name + '\\([^\\n]*', 'm').exec(source); assert(match, name);
@@ -34,13 +39,13 @@ function harness() {
   const svc = { remoteVersion: () => state.active, pendingState: () => state.pending, pendingVersion: () => state.next,
     canRollback: () => state.canRollback, checkUpdateAvailable: () => { state.checks++; return check.promise; },
     updateAll: () => { state.updates++; if (state.admissionError) return Promise.reject(Error('another writer owns admission')); emit({ ...idle(), id: state.status.id + 1, state: 'preparing', settled: false, canCancel: true }); return update.promise; } };
-  const G = { getInstance: () => svc, updateStatus: () => ({ ...state.status }),
+  const G = { getInstance: () => svc, isIncompatibleError: incompatible, updateStatus: () => ({ ...state.status }),
     subscribeUpdate: listener => { state.listeners.add(listener); listener({ ...state.status }); return () => state.listeners.delete(listener); },
     cancelUpdate: id => { state.cancellations.push(id); if (id !== state.status.id || state.status.settled) return Promise.resolve({ ...state.status });
       emit({ state: 'cancelling', canCancel: false }); return cancel.promise; },
     clearRemote: () => { state.resets++; state.pending = 'bundled'; }, rollbackRemote: () => { state.rollbacks++; return rollback.promise; } };
   const U = { setManifestUrl: url => { if (url !== 'trusted-new') throw Error('untrusted source'); state.source = url; }, manifestUrl: () => state.source };
-  const m = { exports: {} }; vm.runInNewContext(`(function(exports){${code.outputText}\n})`, { GameDataService: G, GameDataUpdater: U, UiSurface: { dialogMaterial: () => undefined }, $r: x => x })(m.exports);
+  const m = { exports: {} }; vm.runInNewContext(`(function(exports){${code.outputText}\n})`, { GameDataService: G, GameDataUpdater: U, UiSurface: { dialogMaterial: () => undefined }, $r: resource })(m.exports);
   const toasts = [], writes = [];
   const page = new m.exports.Page();
   Object.assign(page, { dataViewActive: false, dataGeneration: 0, dataOperationId: 0, dataCheckPending: false, dataUpdatePending: false,
@@ -74,6 +79,7 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
     const cancellations=[], exports={}, gate=deferred();
     const emit=changes=>{status={...status,...changes};listener?.(status);};
     const updater={
+      isIncompatibleError: incompatible,
       subscribeUpdate(fn){listener=fn;fn(status);return ()=>{listener=undefined;};},
       updateStatus:()=>status,
       cancelUpdate:async id=>{cancellations.push(id);emit({state:'cancelling',canCancel:false});},
@@ -81,13 +87,18 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
         retries++;emit({state:'preparing',id:status.id+1,settled:false,canCancel:true});return gate.promise;
       }}),
     };
-    vm.runInNewContext(result.outputText,{exports,State(){},StorageLink:()=>()=>{},StorageProp:()=>()=>{},
+    vm.runInNewContext(result.outputText,{exports,$r: resource,State(){},StorageLink:()=>()=>{},StorageProp:()=>()=>{},
       require:()=>({GameDataService:updater})});
     const notice=new exports.HomeGameDataNotice();
     notice.aboutToAppear();
     assert.equal(notice.message,'');
     emit({state:'available',id:1,total:3771,settled:true});
     assert.equal(notice.optionalFiles,3771);assert.equal(notice.canRetry,false);
+    emit({state:'incompatible',id:1,settled:true,error:'missing roster'});
+    assert.equal(notice.message,'');assert.equal(notice.optionalFiles,0);assert.equal(notice.canRetry,false);
+    emit({state:'failed',id:1,settled:true,error:'missing roster'});
+    assert.match(notice.message,/缺少已支持的角色/);
+    assert.equal(notice.canRetry,false);await notice.retry();assert.equal(retries,0);
     emit({state:'failed',settled:false,id:1,error:'private path'});
     await notice.retry();assert.equal(retries,0);
     emit({settled:true});assert.equal(notice.canRetry,true);
@@ -105,12 +116,34 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
     const index=fs.readFileSync('entry/src/main/ets/pages/Index.ets','utf8');
     assert.equal((index.match(/HomeGameDataNotice\(\)/g)??[]).length,2);
   });
+  await test('a stale check cannot overwrite a concurrent update or a source change', async()=>{
+    for(const change of ['source','operation']) {
+      const h=harness(),pending=h.page.checkDataUpdate();
+      if(change==='source') h.page.dataUrl='another-verified-source';
+      else h.emit({id:1,state:'downloading',done:2,total:8,activeFiles:4,settled:false});
+      h.check.resolve(true);await pending;
+      assert.equal(h.page.dataHasUpdate,'');
+      assert.equal(h.page.dataChecking,false);
+      if(change==='operation') assert.match(h.page.dataPhase,/4.*2\/8/);
+    }
+  });
+  await test('a confirmed missing roster has a localized explanation and a new transfer clears that notice',async()=>{
+    const h=harness();h.emit({id:1,state:'incompatible',settled:true,total:3771,error:'missing roster'});
+    assert.equal(h.page.manualDataFiles,0);assert.match(h.page.dataHasUpdate,/缺少已支持的角色/);
+    const check=h.page.checkDataUpdate();h.check.reject(Error('missing roster'));await check;
+    assert.match(h.page.dataHasUpdate,/缺少已支持的角色/);
+    h.emit({id:2,state:'preparing',settled:false,error:''});assert.equal(h.page.dataHasUpdate,'');
+    h.emit({id:2,state:'failed',settled:true,error:'missing roster'});
+    assert.match(h.page.dataHasUpdate,/已保留当前数据/);
+    h.emit({id:3,state:'available',settled:true,total:4});assert.equal(h.page.manualDataFiles,4);
+    assert.equal(h.page.dataHasUpdate,'');
+  });
   await test('duplicate actions stay blocked and whole-update success is restart-only', async () => {
     const h = harness(), pending = h.page.updateGameData(); await h.page.updateGameData(); await h.page.checkDataUpdate();
     assert.equal(h.state.updates, 1); assert.equal(h.state.checks, 0);
     h.emit({ state: 'downloading', done: 2, total: 9, activeFiles: 4 }); assert.equal(h.page.dataDone, 2); assert.match(h.page.dataPhase, /4.*2\/9/);
     h.finish(); await pending; assert.equal(h.page.dataVersion, 'v1'); assert.match(h.page.dataPending, /v2/);
-    assert.match(h.page.dataHasUpdate, /重启/); assert.equal(h.page.dataBusy, false);
+    assert.match(h.page.dataPending, /重启/); assert.equal(h.page.dataHasUpdate, '', 'do not repeat pending version twice'); assert.equal(h.page.dataBusy, false);
   });
   await test('a pre-admission rejection cannot be overwritten by an older completed status', async () => {
     const h = harness(); h.emit({ id: 3, state: 'completed', settled: true }); h.state.admissionError = true;
@@ -125,7 +158,7 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
     const h = harness(), pending = h.page.updateGameData(); h.page.aboutToDisappear(); h.emit({ state: 'downloading', done: 5, total: 9, activeFiles: 3 });
     h.page.attachDataUpdates(); assert.equal(h.page.dataBusy, true); assert.equal(h.page.dataDone, 5); assert.equal(h.state.listeners.size, 1);
     h.page.attachDataUpdates(); assert.equal(h.state.listeners.size, 1); h.finish(); await pending;
-    assert.equal(h.page.dataBusy, false); assert.match(h.page.dataHasUpdate, /已完成/); assert.equal(h.toasts.length, 0);
+    assert.equal(h.page.dataBusy, false); assert.match(h.page.dataPending, /已完成/); assert.equal(h.toasts.length, 0);
   });
   await test('a check finishing after detach neither publishes text nor writes State', async () => {
     const h = harness(), pending = h.page.checkDataUpdate(); await h.page.checkDataUpdate(); assert.equal(h.state.checks, 1);
@@ -178,7 +211,7 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
   await test('publication winning the cancel dialog reports completion truthfully', async () => {
     const h = harness(), running = h.page.updateGameData(), stop = h.page.cancelGameData(); h.finish(); await running;
     h.dialog.resolve({ index: 1 }); await stop; assert.deepEqual(h.state.cancellations, [1]);
-    assert.match(h.toasts.at(-1), /不会撤销/); assert.match(h.page.dataHasUpdate, /已完成/);
+    assert.match(h.toasts.at(-1), /不会撤销/); assert.match(h.page.dataPending, /已完成/);
   });
   await test('a stale cancel confirmation cannot affect or clear a newer invocation', async () => {
     const h = harness(), running = h.page.updateGameData(), stop = h.page.cancelGameData(); h.finish(); await running;
