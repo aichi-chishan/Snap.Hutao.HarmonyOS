@@ -354,7 +354,7 @@ export class CharacterService {
     c.level = CharacterService.num(item['level']);
     c.rarity = CharacterService.num(item['rarity']);
     c.weaponType = CharacterService.num(item['weapon_type']);
-    c.activedConstellationNum = CharacterService.num(item['actived_constellation_num']);
+    c.activedConstellationNum = PromoteState.parse(item['actived_constellation_num']);
     // 官方头像：接口 avatar_icon 为图标名（UI_AvatarIcon_xxx）；未提供时回退本地元数据 icon（供 MetaIcon rawfile 渲染）
     const iconText: string = String(item['avatar_icon'] ?? '');
     c.icon = CharacterService.iconNameOf(iconText);

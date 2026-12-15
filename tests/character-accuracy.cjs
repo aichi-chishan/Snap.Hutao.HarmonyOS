@@ -62,6 +62,12 @@ const { CharacterFilterKind, CharacterFilterToken } = load('viewmodel/CharacterF
 const { CalculateService, CalAvatarDelta } = load('service/CalculateService');
 const service = CharacterService.getInstance();
 const parse = raw => service.parseDetail(raw);
+
+test('character rows distinguish an explicit C0 from absent and invalid constellation data', () => {
+  const count = raw => service.parseListItem({ id: 10000002, actived_constellation_num: raw }).activedConstellationNum;
+  for (const value of [undefined, null, '', ' ', false, -1, 7, 2.5]) assert.equal(count(value), -1);
+  for (const value of [0, '0', 2, '6']) assert.equal(count(value), Number(value));
+});
 const reference = id => fixtures.avatars.find(avatar => avatar.id === id);
 function character(id, count, levels) {
   const ref = reference(id);
