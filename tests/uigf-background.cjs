@@ -403,7 +403,10 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     assert.deepEqual(plain(rawBeyond.map(item=>item.rankType)),[5,4]);
     const projected=async input=>{
       const items=await Identity.resolveMissing(input);
-      for(const item of items)if(item.itemId===250013&&Type.isBeyond(item.gachaType))item.rankType=2;
+      for(const item of items)if(item.itemId===250013&&Type.isBeyond(item.gachaType)){
+        item.sourceRank=item.rankType; // display copy also retains the reported rarity for the detail sheet
+        item.rankType=2;
+      }
       return items;
     };
     const expectedPools=[];
@@ -433,6 +436,7 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     assert.equal(model.stats,stats);
     assert.deepEqual(plain(model.items),plain(expectedBeyond));
     assert.deepEqual(plain(model.items.map(item=>item.rankType)),[2,2]);
+    assert.deepEqual(plain(model.items.map(item=>item.recordedRankType)),[4,5]);
     assert.deepEqual(plain(rawBeyond.map(item=>item.rankType)),[5,4]);
     assert.deepEqual(snapshot(),before);
   });
