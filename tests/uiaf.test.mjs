@@ -43,11 +43,13 @@ function insert(values, table = 'achievement_entries') {
   return db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...Object.values(values));
 }
 const store = {
-  async querySql(sql) {
+  async querySql(sql,values=[]) {
     queries++;lastScan=sql;
     const result=db.prepare(sql);result.setReturnArrays(true);
-    const rows=result.all();let index=-1,closed=false;
+    const columns=result.columns().map(column=>column.name);
+    const rows=result.all(...values);let index=-1,closed=false;
     return {goToNextRow(){assert.equal(closed,false);return ++index<rows.length;},
+      getColumnIndex:name=>columns.indexOf(name),isColumnNull:i=>rows[index][i]===null,
       getLong:i=>rows[index][i],close(){assert.equal(closed,false);closed=true;closedStreams++;}};
   },
   querySync(pred) {
@@ -314,6 +316,31 @@ await test('archive selection and writes publish dashboard changes even when com
   await AchievementService.deleteArchive(second.id);
   assert.deepEqual(await AchievementService.getArchives(), []);
   assert.equal(revision(), initial + 8);
+});
+await test('checked UIAF reads use one parent snapshot, distinguish empty from stale and preserve last duplicate wins',async()=>{
+  clearDb();
+  const [archive]=await AchievementService.getArchives();
+  const before=queries, released=closedStreams, writes=transactionCount;
+  assert.deepEqual(JSON.parse(await AchievementService.exportUiaf(7,archive)).list,[]);
+  assert.equal(queries-before,1);assert.equal(closedStreams-released,1);
+  assert.ok(db.prepare('EXPLAIN QUERY PLAN '+lastScan).all(7,'fixture',100).some(row=>row.detail.includes('idx_achievement_entries_archive')));
+  for(const value of [item(1,1,2),item(1,3,8,222),item(2,0,0,0)]){
+    insert({archive_id:7,ach_id:value.id,current:value.current,status:value.status,timestamp:value.timestamp});
+  }
+  const checked=await AchievementService.getRecords(7,archive);
+  assert.equal(checked.size,2);assert.equal(checked.get(1).current,8);
+  assert.deepEqual(JSON.parse(await AchievementService.exportUiaf(7,archive)).list,[item(1,3,8,222),item(2,0,0,0)]);
+  await assert.rejects(AchievementService.exportUiaf(8,archive),/已变更/);
+  db.prepare('UPDATE achievement_archives SET name=? WHERE id=?').run("restored 'slot' ?",7);
+  await assert.rejects(AchievementService.getRecords(7,archive),/已变更/);
+  await assert.rejects(AchievementService.exportUiaf(7,archive),/已变更/);
+  const [renamed]=await AchievementService.getArchives();
+  assert.equal((await AchievementService.getRecords(7,renamed)).size,2);
+  db.exec('UPDATE achievement_archives SET created_at=created_at+1');
+  await assert.rejects(AchievementService.exportUiaf(7,renamed),/已变更/);
+  db.exec('DELETE FROM achievement_archives');
+  await assert.rejects(AchievementService.exportUiaf(7,renamed),/已变更/);
+  assert.equal(closedStreams-released,8);assert.equal(transactionCount,writes);
 });
 await test('archive writes reject stale IDs and are atomic across row replacement, selection and deletion failures', async () => {
   clearDb(false);

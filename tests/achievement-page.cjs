@@ -52,7 +52,8 @@ function harness(preferences=new Map()){
   const model=logicModule('model/AchievementData');
   const service={
     async getArchives(){const snapshot=state.archives.map(archive=>({...archive}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
-    async getRecords(id){state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
+    async getRecords(id,expected){
+      assert.equal(expected.id,id);state.expectedRead=expected;state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
     async knownAchievementIds(){return new Set(state.groups.flatMap(group=>group.entries.map(row=>row.id)));},
     async getCategoryStats(id,records){return state.groups.map(category=>{const stats=new model.AchievementStats();for(const entry of category.entries){stats.total++;stats.primogemsTotal+=entry.reward;if(model.AchievementRecord.isDone(records.get(entry.id))){stats.done++;stats.primogemsEarned+=entry.reward;}}return {category,stats};});},
     async selectArchive(id){state.calls.push(['select',id]);if(state.selectionGate)await state.selectionGate.promise;state.archives=state.archives.map(archive=>({...archive,isSelected:archive.id===id}));},
@@ -67,7 +68,8 @@ function harness(preferences=new Map()){
       const counts=new model.UiafChanges();counts.describe(reviewed,incoming,strategy,known);
       return Object.assign(counts,{ok:true,message:'导入完成'});
     },
-    async exportUiaf(id){state.calls.push(['export',id]);return state.exportText??model.UiafCodec.export([...(state.records.get(id)??new Map()).values()],'page-host',1700000000);},
+    async exportUiaf(id,expected){
+      assert.equal(expected.id,id);state.expectedExport=expected;state.calls.push(['export',id]);return state.exportText??model.UiafCodec.export([...(state.records.get(id)??new Map()).values()],'page-host',1700000000);},
   };
   const picker={DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
     async select(options){state.selects.push(options);return state.selectGate?state.selectGate.promise:['/picked.json'];}
@@ -451,6 +453,42 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       assert.equal(page.busy,false);if(outcome==='write'){assert.equal(state.writes[0],state.exportText);assert.match(state.toasts.at(-1),/导出成功/);}
       if(outcome==='short'){assert.match(state.toasts.at(-1),/写入不完整/);assert.ok(state.toasts.every(message=>!message.includes('导出成功')));}
     }
+  });
+  await test('restoring an archive invalidates old save, open, delete, paste and review callbacks even if its ID is reused',async()=>{
+    for(const action of ['save','select','delete','paste','review']){
+      const {page,state}=harness();state.archives[0].createdAt=777;await page.reload();
+      const gate=deferred();state.input=state.clipboard=uiaf([{id:201,status:3,current:1,timestamp:110}]);
+      let pending;
+      if(action==='save'){state.saveGate=gate;pending=page.exportUiaf();}
+      if(action==='select'){state.selectGate=gate;pending=page.importUiaf();}
+      if(action==='delete'){state.dialogGate=gate;pending=page.deleteCurrentArchive();}
+      if(action==='paste'){state.clipboardGate=gate;page.offerClipboardImport();pending=page.importUiafFromClipboard(0);}
+      if(action==='review'){state.manualReview=true;pending=page.importUiaf();}
+      await turn();assert.equal(page.busy,true,action);
+      if(action==='save'){assert.equal(state.expectedExport.name,'主档案');assert.equal(state.expectedExport.createdAt,777);}
+      if(action==='review'){assert.equal(page.showUiafReview,true);assert.equal(state.expectedRead.name,'主档案');}
+      state.archives[0]={id:11,name:'重建',isSelected:true,createdAt:888};
+      state.records.set(11,new Map());page.dataVersion++;page.onArchivesChanged();
+      assert.equal(page.showUiafReview,false);gate.resolve(action==='delete'?{index:1}:['/old.json']);
+      await pending;await turn();
+      assert.equal(page.busy,false);assert.equal(page.currentName(),'重建');assert.equal(page.stats.done,0);
+      assert.equal(state.expectedRead.createdAt,888);assert.equal(state.writes.length,0);
+      assert.equal(state.opens.length,action==='review'?1:0);
+      assert.ok(state.calls.every(call=>!['delete','import'].includes(call[0])));
+    }
+  });
+  await test('external notifications replace idle lists, local commits consume their own refresh and stale callbacks stay inert',async()=>{
+    const {page,state,service}=harness();await page.reload();
+    const old=page.entrySource.rows[0], persist=service.setCompleted;
+    let headers=0;const load=service.getArchives;service.getArchives=async()=>{headers++;return load();};
+    service.setCompleted=async(...args)=>{await persist(...args);page.dataVersion++;page.onArchivesChanged();};
+    await page.setCompletion(old,!old.completed);await turn();
+    assert.equal(headers,0);assert.equal(state.calls.filter(call=>call[0]==='read').length,2);
+    assert.equal(page.pendingReload,false);assert.equal(page.busy,false);
+    state.archives=[{id:22,name:'备用',isSelected:true}];page.dataVersion++;page.onArchivesChanged();await turn();
+    assert.equal(headers,1);assert.equal(page.currentArchiveId,22);assert.equal(page.stats.done,0);
+    await page.setCompletion(old,!old.completed);assert.equal(state.calls.filter(call=>call[0]==='complete').length,1);
+    page.aboutToDisappear();page.dataVersion++;page.onArchivesChanged();await turn();assert.equal(headers,1);
   });
   await test('late archive reload and completion cannot replace a newer page attachment or mutate stale view state',async()=>{
     const {page,state}=harness();await page.reload();const gate=deferred();state.archiveGate=gate;

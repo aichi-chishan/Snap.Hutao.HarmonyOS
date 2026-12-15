@@ -136,7 +136,17 @@ export class AchievementRepo {
   // ================= 完成记录 =================
 
   /** 读某档案全部成就记录（含未完成进度） */
-  static async getRecords(archiveId: number): Promise<Map<number, AchievementRecord>> {
+  static async getRecords(archiveId: number, expected?: AchievementArchive): Promise<Map<number, AchievementRecord>> {
+    if (expected !== undefined) {
+      if (expected.id !== archiveId) { throw new Error('成就档案已变更，请刷新后重试'); }
+      // Resolve the parent and its records in the same SQLite snapshot. An empty archive still has a parent row.
+      const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(
+        'SELECT e.id AS id, e.ach_id AS ach_id, e.current AS current, e.status AS status, e.timestamp AS timestamp ' +
+        'FROM achievement_archives a LEFT JOIN achievement_entries e ON e.archive_id = a.id ' +
+        'WHERE a.id = ? AND a.name = ? AND a.created_at = ? ORDER BY e.id',
+        [archiveId, expected.name, expected.createdAt]);
+      return AchievementRepo.readRecords(archiveId, rs, undefined, true);
+    }
     return AchievementRepo.readRecords(archiveId, await RelationalStoreHelper.query(AchievementRepo.entriesFor(archiveId)));
   }
 
@@ -148,7 +158,7 @@ export class AchievementRepo {
   }
 
   private static readRecords(archiveId: number, rs: relationalStore.ResultSet,
-    rowIds?: Map<number, number>): Map<number, AchievementRecord> {
+    rowIds?: Map<number, number>, joined: boolean = false): Map<number, AchievementRecord> {
     const map: Map<number, AchievementRecord> = new Map();
     try {
       const id: number = rs.getColumnIndex('id');
@@ -156,7 +166,12 @@ export class AchievementRepo {
       const progress: number = rs.getColumnIndex('current');
       const status: number = rs.getColumnIndex('status');
       const stamp: number = rs.getColumnIndex('timestamp');
+      let found: boolean = false;
       while (rs.goToNextRow()) {
+        if (joined && !found) {
+          found = true;
+          if (rs.isColumnNull(id)) { break; }
+        }
         const r: AchievementRecord = new AchievementRecord();
         r.archiveId = archiveId;
         r.achId = rs.getLong(achievement);
@@ -166,6 +181,7 @@ export class AchievementRepo {
         map.set(r.achId, r);
         rowIds?.set(r.achId, rs.getLong(id));
       }
+      if (joined && !found) { throw new Error('成就档案已变更，请刷新后重试'); }
     } finally { rs.close(); }
     return map;
   }

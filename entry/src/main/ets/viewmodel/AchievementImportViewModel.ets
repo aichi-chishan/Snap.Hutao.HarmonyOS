@@ -26,7 +26,7 @@ export class AchievementImportViewModel {
     try { incoming = await job.prepare(text, archive.id, owns); }
     finally { if (this.job === job) { this.job = undefined; } }
     if (!owns()) { return undefined; }
-    const reviewed: Map<number, AchievementRecord> = await AchievementService.getRecords(archive.id);
+    const reviewed: Map<number, AchievementRecord> = await AchievementService.getRecords(archive.id, archive);
     if (!owns()) { return undefined; }
     const known: Set<number> = await AchievementService.knownAchievementIds();
     if (!owns()) { return undefined; }

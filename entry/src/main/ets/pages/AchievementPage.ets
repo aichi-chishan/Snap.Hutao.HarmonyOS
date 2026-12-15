@@ -36,6 +36,7 @@ const UIAF_MAX_BYTES: number = 32 * 1024 * 1024;
 export struct AchievementPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
+  @StorageProp('achievementDataVersion') @Watch('onArchivesChanged') dataVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让 */
   @Prop embedMode: boolean = false;
@@ -87,6 +88,7 @@ export struct AchievementPage {
   private attached: boolean = false;
   private dataSequence: number = 0;
   private archiveSequence: number = 0;
+  private pendingReload: boolean = false;
   private pageEpoch: number = 0;
   private readonly importVm: AchievementImportViewModel = new AchievementImportViewModel();
 
@@ -96,9 +98,33 @@ export struct AchievementPage {
     this.busy = false;
     this.importing = false;
     this.pageEpoch++;
+    this.startReload();
+  }
+
+  private onArchivesChanged(): void {
+    if (!this.attached) { return; }
+    this.pasteArchiveId = -1;
+    if (this.busy) {
+      // Our own successful writes also publish a change. Their normal refresh consumes it.
+      this.pendingReload = true;
+      if (this.resolveReview !== undefined) {
+        this.reviewChoice = undefined;
+        this.finishUiafReview();
+        this.toast($r('app.string.ach_archive_changed'));
+      }
+      return;
+    }
+    this.startReload();
+  }
+
+  private startReload(): void {
+    this.loadedArchive = -1;
     const epoch: number = this.pageEpoch;
+    const sequence: number = this.archiveSequence + 1;
     this.reload().catch((e: Error): void => {
-      if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_read_failed'), e.message); }
+      if (this.attached && epoch === this.pageEpoch && sequence === this.archiveSequence) {
+        this.failure($r('app.string.ui_read_failed'), e.message);
+      }
     });
   }
 
@@ -127,6 +153,8 @@ export struct AchievementPage {
   }
 
   async reload(): Promise<void> {
+    this.pendingReload = false;
+    this.dataSequence++;
     this.pasteArchiveId = -1;
     const sequence: number = ++this.archiveSequence;
     const epoch: number = this.pageEpoch;
@@ -160,7 +188,7 @@ export struct AchievementPage {
         return;
       }
     }
-    const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId);
+    const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId, this.archiveSnapshot(archiveId));
     if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
     const groups: CategoryStats[] = await AchievementService.getCategoryStats(archiveId, records);
     if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
@@ -283,7 +311,15 @@ export struct AchievementPage {
   }
 
   private endOperation(epoch: number): void {
-    if (epoch === this.pageEpoch || !this.attached) { this.busy = false; this.importing = false; }
+    if (epoch !== this.pageEpoch && this.attached) { return; }
+    this.busy = false;
+    this.importing = false;
+    if (this.attached && this.pendingReload) { this.startReload(); }
+  }
+
+  private async refreshCommitted(before: number): Promise<void> {
+    if (this.dataVersion === before + 1) { this.pendingReload = false; }
+    if (!this.pendingReload) { await this.refreshData(); }
   }
 
   private ownsArchive(epoch: number, archiveId: number): boolean {
@@ -335,8 +371,9 @@ export struct AchievementPage {
     const archiveId: number = this.currentArchiveId;
     const epoch: number = this.pageEpoch;
     try {
+      const before: number = this.dataVersion;
       await AchievementService.setCompleted(archiveId, row.entry.id, completed, this.archiveSnapshot(archiveId));
-      if (this.ownsArchive(epoch, archiveId)) { await this.refreshData(); }
+      if (this.ownsArchive(epoch, archiveId)) { await this.refreshCommitted(before); }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_save_failed'), (e as Error).message); }
     } finally {
@@ -353,10 +390,11 @@ export struct AchievementPage {
     const epoch: number = this.pageEpoch;
     try {
       this.pasteArchiveId = -1;
+      const before: number = this.dataVersion;
       await AchievementService.selectArchive(id, this.archiveSnapshot(id));
       if (!this.attached || epoch !== this.pageEpoch) { return; }
       this.currentArchiveId = id;
-      await this.refreshData();
+      await this.refreshCommitted(before);
     } catch (e) {
       if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_switch_failed'), (e as Error).message); }
     } finally {
@@ -414,7 +452,7 @@ export struct AchievementPage {
           { text: $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
         ],
       }).catch((): undefined => undefined);
-      if (choice?.index !== 1 || !this.ownsArchive(epoch, archiveId)) { return; }
+      if (choice?.index !== 1 || this.pendingReload || !this.ownsArchive(epoch, archiveId)) { return; }
       await AchievementService.deleteArchive(archiveId, expected);
       if (this.ownsArchive(epoch, archiveId)) { await this.reload(); }
     } catch (e) {
@@ -441,7 +479,7 @@ export struct AchievementPage {
     try {
       const expected: AchievementArchive = this.archiveSnapshot(archiveId);
       const pd: pasteboard.PasteData = await pasteboard.getSystemPasteboard().getData();
-      if (!this.ownsArchive(epoch, archiveId)) { return; }
+      if (this.pendingReload || !this.ownsArchive(epoch, archiveId)) { return; }
       const text: string = pd.getPrimaryText();
       if (text.length > UIAF_MAX_BYTES) { throw new Error(this.label($r('app.string.ach_too_large'))); }
       if (text.length === 0 || !text.includes('uiaf_version')) {
@@ -450,7 +488,7 @@ export struct AchievementPage {
       }
       await this.applyUiaf(text, archiveId, epoch, expected);
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
+      if (!this.pendingReload && this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -471,20 +509,20 @@ export struct AchievementPage {
       const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
       if (ExchangeDestination.enabled()) {
         const folder: string = await ExchangeDestination.initialFolder();
-        if (!(this.ownsArchive(epoch, archiveId))) { return; }
+        if (this.pendingReload || !this.ownsArchive(epoch, archiveId)) { return; }
         if (folder) { opts.defaultFilePathUri = folder; }
       }
       opts.maxSelectNumber = 1;
       opts.fileSuffixFilters = ['.json'];
       const uris: string[] = await docPicker.select(opts);
-      if (uris.length === 0 || !this.ownsArchive(epoch, archiveId)) {
+      if (uris.length === 0 || this.pendingReload || !this.ownsArchive(epoch, archiveId)) {
         return;
       }
       const text: string = await JsonDocument.read(uris[0], UIAF_MAX_BYTES,
-        (): boolean => this.ownsArchive(epoch, archiveId));
-      if (this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch, expected); }
+        (): boolean => !this.pendingReload && this.ownsArchive(epoch, archiveId));
+      if (!this.pendingReload && this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch, expected); }
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
+      if (!this.pendingReload && this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
     } finally {
       this.endOperation(epoch);
     }
@@ -547,14 +585,16 @@ export struct AchievementPage {
   private async applyUiaf(text: string, archiveId: number, epoch: number, expected: AchievementArchive): Promise<void> {
     if (!this.ownsArchive(epoch, archiveId)) { return; }
     this.importing = true;
-    const owns = (): boolean => this.ownsArchive(epoch, archiveId);
+    const before: number = this.dataVersion;
+    const owns = (): boolean => this.ownsArchive(epoch, archiveId) && !this.pendingReload;
     const result: UiafImportResult | undefined = await this.importVm.importText(text, expected, owns,
       (preview: UiafReview): Promise<UiafImportStrategy | undefined> => this.selectUiafStrategy(preview),
       (strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary));
-    if (!result || !owns()) { return; }
+    if (!result || !this.ownsArchive(epoch, archiveId)) { return; }
     if (!result.ok) { this.failure($r('app.string.ui_file_import_error'), result.message); return; }
     this.toast($r('app.string.ach_import_summary', result.visibleDone, result.added, result.updated, result.removed));
-    await this.refreshData();
+    if (result.added > 0 || result.updated > 0 || result.removed > 0) { await this.refreshCommitted(before); }
+    else if (!this.pendingReload) { await this.refreshData(); }
   }
 
   /** 导出 UIAF 到用户选择的文件 */
@@ -562,14 +602,13 @@ export struct AchievementPage {
     if (!this.attached || this.busy || this.currentArchiveId < 0) { return; }
     const epoch: number = this.pageEpoch;
     const archiveId: number = this.currentArchiveId;
+    const current = (): boolean => this.ownsArchive(epoch, archiveId) && !this.pendingReload;
     const name: string = this.currentName().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'uiaf_export';
     this.busy = true;
     try {
-      const json: string = await AchievementService.exportUiaf(archiveId);
-      if (!this.ownsArchive(epoch, archiveId)) { return; }
+      const json: string = await AchievementService.exportUiaf(archiveId, this.archiveSnapshot(archiveId));
+      if (!current()) { return; }
       const document: JsonDocument = await JsonDocument.prepare(json, UIAF_MAX_BYTES);
-      if (!this.ownsArchive(epoch, archiveId)) { return; }
-      const current = (): boolean => this.ownsArchive(epoch, archiveId);
       if (!current()) { return; }
       if (await ExchangeDestination.save('UIAF', document, current)) {
         if (current()) { this.toast($r('app.string.library_saved')); }
@@ -580,14 +619,14 @@ export struct AchievementPage {
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = [`${name}.json`];
       const uris: string[] = await docPicker.save(opts);
-      if (uris.length === 0 || !this.ownsArchive(epoch, archiveId)) {
+      if (uris.length === 0 || !current()) {
         return;
       }
-      await document.write(uris[0], (): boolean => this.ownsArchive(epoch, archiveId));
-      if (!this.ownsArchive(epoch, archiveId)) { return; }
+      await document.write(uris[0], current);
+      if (!current()) { return; }
       this.toast(this.label($r('app.string.ui_file_export_ok')) + ' · UIAF v1.1');
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_export_error'), (e as Error).message); }
+      if (current()) { this.failure($r('app.string.ui_file_export_error'), (e as Error).message); }
     } finally { this.endOperation(epoch); }
   }
 

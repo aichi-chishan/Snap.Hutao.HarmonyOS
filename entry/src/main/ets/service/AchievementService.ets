@@ -97,8 +97,8 @@ export class AchievementService {
     AchievementService.publishDataChange();
   }
 
-  static getRecords(archiveId: number): Promise<Map<number, AchievementRecord>> {
-    return AchievementRepo.getRecords(archiveId);
+  static getRecords(archiveId: number, expected?: AchievementArchive): Promise<Map<number, AchievementRecord>> {
+    return AchievementRepo.getRecords(archiveId, expected);
   }
 
   private static publishDataChange(): void {
@@ -456,8 +456,8 @@ export class AchievementService {
   }
 
   /** UIAF v1.1 导出（JSON 字符串） */
-  static async exportUiaf(archiveId: number): Promise<string> {
-    const records: Map<number, AchievementRecord> = await AchievementRepo.getRecords(archiveId);
+  static async exportUiaf(archiveId: number, expected?: AchievementArchive): Promise<string> {
+    const records: Map<number, AchievementRecord> = await AchievementRepo.getRecords(archiveId, expected);
     Logger.info(TAG, `export uiaf: ${records.size} entries`);
     return UiafCodec.export(Array.from(records.values()), AppConstants.APP_VERSION, Math.floor(Date.now() / 1000));
   }
