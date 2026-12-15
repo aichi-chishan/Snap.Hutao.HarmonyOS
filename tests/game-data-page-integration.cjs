@@ -30,7 +30,7 @@ const code = ts.transpileModule('export class Page {\n' + names.map(method).join
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
 }); assert.equal(code.diagnostics.length, 0);
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
-const idle = () => ({ id: 0, state: 'idle', done: 0, total: 0, current: '', bytes: 0, activeFiles: 0, error: '', canCancel: false, settled: true });
+const idle = () => ({ id: 0, state: 'idle', done: 0, total: 0, current: '', bytes: 0, reusedFiles: 0, reusedBytes: 0, activeFiles: 0, error: '', canCancel: false, settled: true });
 function harness() {
   const check = deferred(), update = deferred(), dialog = deferred(), rollback = deferred(), cancel = deferred();
   const state = { active: 'v1', pending: 'none', next: 'v2', canRollback: true, checks: 0, updates: 0, resets: 0,
@@ -144,6 +144,19 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
     h.emit({ state: 'downloading', done: 2, total: 9, activeFiles: 4 }); assert.equal(h.page.dataDone, 2); assert.match(h.page.dataPhase, /4.*2\/9/);
     h.finish(); await pending; assert.equal(h.page.dataVersion, 'v1'); assert.match(h.page.dataPending, /v2/);
     assert.match(h.page.dataPending, /重启/); assert.equal(h.page.dataHasUpdate, '', 'do not repeat pending version twice'); assert.equal(h.page.dataBusy, false);
+  });
+  await test('verified local bytes are visible on re-entry, remain operation-owned and reset with a new download',()=>{
+    const h=harness();
+    h.emit({id:11,state:'downloading',settled:false,done:35,total:80,bytes:65000,reusedFiles:32,reusedBytes:64000});
+    assert.equal(h.page.dataReusedFiles,32);assert.equal(h.page.dataReusedBytes,64000);
+    h.page.aboutToDisappear();h.emit({done:60,reusedFiles:50,reusedBytes:66000,bytes:68000});
+    assert.equal(h.page.dataReusedFiles,32);h.page.attachDataUpdates();
+    assert.equal(h.page.dataReusedFiles,50);assert.equal(h.page.dataReusedBytes,66000);
+    h.emit({...idle(),id:12,state:'preparing',settled:false});
+    h.page.applyDataUpdateStatus({...idle(),id:11,state:'completed',reusedFiles:80,reusedBytes:90000});
+    assert.equal(h.page.dataReusedFiles,0);assert.equal(h.page.dataReusedBytes,0);
+    assert.match(source,/Progress\(\{ value: this\.dataDone, total: this\.dataTotal/);
+    assert.match(source,/pack_reuse', this\.dataReusedFiles, MediaCacheService\.formatSize\(this\.dataReusedBytes\)/);
   });
   await test('a pre-admission rejection cannot be overwritten by an older completed status', async () => {
     const h = harness(); h.emit({ id: 3, state: 'completed', settled: true }); h.state.admissionError = true;

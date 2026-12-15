@@ -236,6 +236,7 @@ export class GameDataUpdater {
     copy.automatic = status.automatic;
     copy.id = status.id; copy.state = status.state; copy.done = status.done; copy.total = status.total;
     copy.current = status.current; copy.bytes = status.bytes; copy.activeFiles = status.activeFiles;
+    copy.reusedFiles = status.reusedFiles; copy.reusedBytes = status.reusedBytes;
     copy.error = status.error; copy.canCancel = status.canCancel; copy.settled = status.settled;
     return copy;
   }
@@ -260,10 +261,10 @@ export class GameDataUpdater {
     GameDataUpdater.listeners.add(listener); GameDataUpdater.emit(listener);
     return (): void => { GameDataUpdater.listeners.delete(listener); };
   }
-  private static notify(operation: GameDataUpdateOperation): void {
+  private static notify(operation: GameDataUpdateOperation, publish: boolean = true): void {
     operation.status.canCancel = !operation.status.settled && !operation.cancelled && operation.failure === undefined && !operation.succeeded;
     // Newly registered listeners receive their immediate event, never an extra event from this pass.
-    const listeners: GameDataUpdateListener[] = Array.from(GameDataUpdater.listeners);
+    const listeners: GameDataUpdateListener[] = publish ? Array.from(GameDataUpdater.listeners) : [];
     const callback: ((progress: UpdateProgress) => void) | undefined = operation.onProgress;
     if (callback !== undefined) {
       const progress: UpdateProgress = new UpdateProgress();
@@ -408,12 +409,17 @@ export class GameDataUpdater {
     return [];
   }
 
-  private static completedItem(operation: GameDataUpdateOperation, item: GameDataItem): void {
+  private static completedItem(operation: GameDataUpdateOperation, item: GameDataItem,
+    reused: boolean, publish: boolean = true): void {
     GameDataUpdater.checkOperation(operation);
     operation.status.done++;
     operation.status.bytes += item.size;
+    if (reused) {
+      operation.status.reusedFiles++;
+      operation.status.reusedBytes += item.size;
+    }
     operation.status.current = item.path;
-    GameDataUpdater.notify(operation);
+    if (publish || operation.onProgress !== undefined) { GameDataUpdater.notify(operation, publish); }
   }
 
   private static async verifyCopiedIcons(operation: GameDataUpdateOperation, icons: GameDataItem[]): Promise<void> {
@@ -422,7 +428,10 @@ export class GameDataUpdater {
     GameDataUpdater.checkOperation(operation);
     if (receipt.length !== 4 || receipt[0] !== 'verifyIcons' || receipt[1] !== GameDataUpdater.io().root ||
       receipt[2] !== operation.snapshotId || receipt[3] !== descriptor) { throw new Error('图标校验收据与本次更新不一致'); }
-    for (const item of icons) { GameDataUpdater.completedItem(operation, item); }
+    // Each group gets one UI update. Explicit per-file callbacks keep their original granularity.
+    for (let i: number = 0; i < icons.length; i++) {
+      GameDataUpdater.completedItem(operation, icons[i], true, i + 1 === icons.length);
+    }
   }
 
   private static async transferItem(operation: GameDataUpdateOperation, item: GameDataItem, staging: string,
@@ -462,7 +471,7 @@ export class GameDataUpdater {
       receipt[3] !== descriptor || receipt[4] !== String(bytes.length) || receipt[5] !== hash) { throw new Error('文件校验收据与本次更新不一致'); }
     if (roster) { GameDataUpdater.acceptCoverage(operation.source, item, receipt[6]); }
     item.size = bytes.length; item.sha256 = hash;
-    GameDataUpdater.completedItem(operation, item);
+    GameDataUpdater.completedItem(operation, item, reused);
   }
   /** Each lane catches its own error. Promise.all below therefore drains every started lane. */
   private static async lane(operation: GameDataUpdateOperation, queue: GameDataTransfer[], staging: string): Promise<void> {

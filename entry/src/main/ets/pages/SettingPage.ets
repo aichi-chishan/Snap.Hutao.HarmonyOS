@@ -102,6 +102,8 @@ export struct SettingPage {
   @State dataBusy: boolean = false;
   @State dataDone: number = 0;
   @State dataTotal: number = 0;
+  @State dataReusedFiles: number = 0;
+  @State dataReusedBytes: number = 0;
   @State dataVersion: string = '';
   @State dataPending: ResourceStr = '';
   @State dataChecking: boolean = false;
@@ -765,6 +767,8 @@ export struct SettingPage {
     this.dataCanCancel = status.canCancel;
     this.dataCancelling = status.state === 'cancelling' && !status.settled;
     this.dataDone = status.done; this.dataTotal = status.total;
+    this.dataReusedFiles = status.reusedFiles;
+    this.dataReusedBytes = status.reusedBytes;
     if (status.state === 'preparing') { this.dataPhase = $r('app.string.ui_update_checking'); }
     else if (status.state === 'downloading') {
       this.dataPhase = $r('app.string.pack_tasks', status.activeFiles, status.done, status.total);
@@ -876,6 +880,7 @@ export struct SettingPage {
     this.dataUpdatePending = true; this.dataBusy = true;
     this.manualDataFiles = 0;
     this.dataDone = 0; this.dataTotal = 0; this.dataHasUpdate = '';
+    this.dataReusedFiles = 0; this.dataReusedBytes = 0;
     let operationId: number = this.dataOperationId;
     try {
       // Progress belongs to the service subscription, not this page's Promise lifetime.
@@ -1354,6 +1359,15 @@ export struct SettingPage {
       .width('100%')
       .padding(14)
 
+      if (this.dataBusy && this.dataTotal > 0) {
+        Progress({ value: this.dataDone, total: this.dataTotal, type: ProgressType.Linear })
+          .width('100%').color($r('app.color.app_primary'))
+          .accessibilityText(`${this.dataDone} / ${this.dataTotal}`)
+      }
+      if (this.dataReusedFiles > 0 && this.dataReusedBytes > 0) {
+        Text($r('app.string.pack_reuse', this.dataReusedFiles, MediaCacheService.formatSize(this.dataReusedBytes)))
+          .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+      }
       if (this.dataPhase !== '') {
         Text(this.dataPhase).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       }

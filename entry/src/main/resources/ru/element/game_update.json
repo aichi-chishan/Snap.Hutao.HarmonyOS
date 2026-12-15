@@ -51,6 +51,10 @@
     {
       "name": "pack_bundled",
       "value": "Встроенные данные"
+    },
+    {
+      "name": "pack_reuse",
+      "value": "Reused %d verified local files (%s)"
     }
   ]
 }

@@ -365,7 +365,10 @@ function environment() {
     env.files.set(language, localized('Bravo')); // Same size, different digest.
     env.files.set('icons/Test/new.png', sample); // Same bytes, different path.
     env.files = new Map([...env.files].reverse());
+    const publications = [];
+    const unsubscribe = U.subscribeUpdate(value=>publications.push(value));
     const result = await U.update(() => progress.push(U.updateStatus()));
+    unsubscribe();
     const requests = env.requests.slice(start).filter(isItemUrl);
     assert.deepEqual(requests.sort(), [P.RAW_ROOT + B + '/icons/Test/new.png', P.RAW_ROOT + B + '/' + language]);
     assert.equal(tasks[0][1], 'reuse');
@@ -389,6 +392,18 @@ function environment() {
     assert.equal(result.items.length, env.files.size);
     assert.equal(progress.at(-1).done, env.files.size);
     assert.equal(progress.at(-1).bytes, [...env.files.values()].reduce((sum, bytes) => sum + bytes.length, 0));
+    const status=U.updateStatus();
+    assert.equal(status.reusedFiles,env.files.size-requests.length);
+    assert.equal(status.reusedBytes,status.bytes-sample.length-localized('Bravo').length);
+    assert.equal(publications.at(-1).reusedBytes,status.reusedBytes);
+    assert.equal(publications.at(-1).reusedFiles,status.reusedFiles);
+    assert.ok(publications.length<progress.length,'readback batches publish one UI snapshot for multiple files');
+    assert.equal(new Set(progress.map(p=>p.done)).size,env.files.size+1,'explicit callbacks still see every completion');
+    for(const p of publications) {
+      assert.ok(p.reusedFiles<=p.done && p.reusedBytes<=p.bytes);
+    }
+    status.reusedFiles=-1;status.reusedBytes=-1;
+    assert.ok(U.updateStatus().reusedFiles>0&&U.updateStatus().reusedBytes>0);
     for (let i = 1; i < progress.length; i++) {
       assert.ok(progress[i].activeFiles >= 0 && progress[i].activeFiles <= U.MAX_PARALLEL);
       assert.ok(progress[i].done >= progress[i - 1].done && progress[i].done <= progress[i].total);
@@ -406,7 +421,8 @@ function environment() {
     assert.equal(rolledBack.localVersion(), 'one');
     assert.equal(await rolledBack.readLanguageMetadata(language), Buffer.from(localized('Alpha')).toString());
     console.log('HOST_COHORT_REUSE ' + JSON.stringify({ files: env.files.size, payloadRequests: requests.length,
-      verifiedBytes: progress.at(-1).bytes, payloadBytes: sample.length + localized('Bravo').length, iconReadbackJobs: checks.length }));
+      verifiedBytes: progress.at(-1).bytes, reusedFiles: progress.at(-1).reusedFiles, reusedBytes: progress.at(-1).reusedBytes,
+      payloadBytes: sample.length + localized('Bravo').length, iconReadbackJobs: checks.length }));
   });
   await test('reuse requires the same selected source, new publisher digests and an active local receipt', async () => {
     const defaultUrl = P.RAW_ROOT + 'main/manifest-hutao.json';

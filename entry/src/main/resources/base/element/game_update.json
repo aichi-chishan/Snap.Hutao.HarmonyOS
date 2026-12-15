@@ -51,6 +51,10 @@
     {
       "name": "pack_bundled",
       "value": "内置数据"
+    },
+    {
+      "name": "pack_reuse",
+      "value": "已校验文件中有 %d 项来自本地，复用 %s"
     }
   ]
 }
