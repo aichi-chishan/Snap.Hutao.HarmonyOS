@@ -96,11 +96,40 @@ function strictTypes() {
     assert.equal(S.countdown(item,to),'上次 UP 结束不足 1 天');assert.equal(S.countdown(item,to+DAY),'距上次 UP 结束 1 天');
     assert.equal(S.dateText(Date.parse('2026-08-19T16:00:00Z')),'2026-08-20');assert.equal(S.dateText(NaN),'--');
   });
-  await test('overlapping active pools count down to an active end without predicting a rerun',()=>{
+  await test('nested pools keep start order but count elapsed days and sort by the latest end',()=>{
     const {service:S}=harness();
-    const r=S.build([event({from:NOW-20*DAY,to:NOW+5*DAY}),event({from:NOW-10*DAY,to:NOW-DAY})],[],[],NOW);
-    const item=r.items[0];assert.equal(item.lastTime,NOW-DAY);assert.equal(S.ongoing(item,NOW),true);
-    assert.equal(S.countdown(item,NOW),'正在 UP · 剩余 5 天');assert.equal(S.dateText(8640000000000000),'--');
+    const end=NOW+5*DAY;
+    const long=event({from:NOW-20*DAY,to:end});
+    const short=event({from:NOW-10*DAY,to:NOW-DAY+1234,type:400});
+    const other=event({from:NOW-15*DAY,to:NOW-1000,upOrange:[10000029]});
+    const events=[short,other,long];
+    const items=S.build(events,[],[],NOW).items;
+    assert.deepEqual(plain(items.map(x=>x.id)),[10000029,10000022]);
+    const item=items[1];
+    assert.deepEqual(plain(item.histories.map(h=>h.from)),[short.from,long.from]);
+    assert.equal(item.lastTime,end);assert.equal(S.ongoing(item,NOW),true);
+    assert.equal(S.countdown(item,NOW),'正在 UP · 剩余 5 天');
+    assert.equal(S.nextLabelChange([item],end-1),end);
+    assert.equal(S.ongoing(item,end),false);
+    assert.equal(S.countdown(item,end),'上次 UP 结束不足 1 天');
+    assert.equal(S.nextLabelChange([item],end),end+DAY);
+    assert.equal(S.countdown(item,end+DAY-1),'上次 UP 结束不足 1 天');
+    assert.equal(S.countdown(item,end+DAY),'距上次 UP 结束 1 天');
+    assert.deepEqual(plain(S.build(events,[],[],end).items),plain(items));
+    assert.equal(S.dateText(8640000000000000),'--');
+  });
+  await test('back-to-back pools switch at the shared boundary without counting the future period early',()=>{
+    const {service:S}=harness();
+    const first=event({from:NOW-DAY,to:NOW}),second=event({from:NOW,to:NOW+DAY});
+    const before=S.build([first,second],[],[],NOW-1);
+    assert.equal(before.nextStart,NOW);assert.equal(before.items[0].lastTime,NOW);
+    assert.equal(S.nextLabelChange(before.items,NOW-1),NOW);
+    const after=S.build([first,second],[],[],NOW),item=after.items[0];
+    assert.equal(after.nextStart,0);assert.equal(item.histories.length,2);
+    assert.equal(item.lastTime,NOW+DAY);assert.equal(S.ongoing(item,NOW),true);
+    assert.equal(S.countdown(item,NOW),'正在 UP · 剩余 1 天');
+    assert.equal(S.nextLabelChange(after.items,NOW),NOW+1);
+    assert.equal(S.countdown(item,NOW-1),'正在 UP · 剩余不足 1 天');
   });
   await test('dual simultaneous pools count once but preserve every distinct pool detail',()=>{
     const {service:S}=harness();const a=event({name:'一池',type:301,upPurple:[10000014,10000014]});const b=event({name:'二池',type:400,upPurple:[10000014]});
@@ -131,9 +160,12 @@ function strictTypes() {
     const result=await S.load(NOW);assert.deepEqual(state.reads,['events','avatars','weapons']);assert.equal(result.sourceEventCount,raw.length);
     assert(result.items.length>180);assert(result.items.some(x=>x.name==='温迪'));assert(result.items.some(x=>S.ongoing(x,NOW)));
     for(const item of result.items){
-      const expected=new Set(state.events.filter(e=>e.from<=NOW && (e.upOrange.includes(item.id)||e.upPurple.includes(item.id))).map(e=>`${e.from}_${e.to}`));
+      const started=state.events.filter(e=>e.from<=NOW && (e.upOrange.includes(item.id)||e.upPurple.includes(item.id)));
+      const expected=new Set(started.map(e=>`${e.from}_${e.to}`));
       assert.equal(item.histories.length,expected.size,`independent dedup: ${item.id}`);
-      assert.equal(item.lastTime,item.histories[0].to);assert(item.histories.every(x=>x.from<=NOW));
+      assert.equal(item.lastTime,Math.max(...started.map(e=>e.to)));
+      assert.equal(item.histories[0].from,Math.max(...started.map(e=>e.from)));
+      assert(item.histories.every(x=>x.from<=NOW));
     }
     assert(result.items.some(x=>x.histories.some(h=>h.pools.length===2)),'dual pools represented');
     const globalPoolCount=result.items.reduce((n,x)=>n+x.histories.reduce((m,h)=>m+h.pools.length,0),0);assert(globalPoolCount>result.items.reduce((n,x)=>n+x.histories.length,0));
@@ -209,7 +241,15 @@ function strictTypes() {
     assert.equal(item.histories.length,2048);
     assert.ok(item.histories.every(row=>row.pools.length===1));
     assert.equal(item.lastTime,NOW-DAY);
+    let reads=0;
+    item.histories=new Proxy(item.histories,{get(rows,key){
+      if(typeof key==='string' && /^\d+$/.test(key))reads++;
+      return Reflect.get(rows,key);
+    }});
+    assert.equal(S.countdown(item,item.lastTime-1),'正在 UP · 剩余不足 1 天');
+    assert.equal(S.ongoing(item,NOW),false);
     assert.equal(S.nextLabelChange([item],NOW),NOW+DAY);
+    assert.ok(reads<=3,'current labels must not rescan all past occurrences');
   });
   await test('hidden tabs and the background release alarms and resume the previous selection without repeating metadata work',async()=>{
     const {service:S,state,page}=harness();const target=page();

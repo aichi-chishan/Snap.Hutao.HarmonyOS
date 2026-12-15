@@ -751,6 +751,10 @@ export struct GachaLogPage {
   }
 
   private summaryThreshold(gachaType: number, pull: WishSummaryItem): number {
+    // 颂愿摘要包含不同星级，进度分母须与该条记录的同星级间隔对应。
+    if (pull.rankType === 3) { return GachaPoolRules.threeStarThreshold(gachaType); }
+    if (pull.rankType === 4) { return GachaPoolRules.fourStarThreshold(gachaType); }
+    if (pull.rankType !== 5) { return 0; }
     const threshold: number = GachaPoolRules.fiveStarThreshold(gachaType);
     return this.showsCombined(gachaType) && pull.isUp ? threshold * 2 : threshold;
   }

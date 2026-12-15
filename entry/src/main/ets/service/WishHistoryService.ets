@@ -94,7 +94,6 @@ export class WishHistoryService {
           item.icon = weaponMeta.icon;
           item.known = true;
         }
-        item.lastTime = event.to;
         items.set(id, item);
       }
       // Events are sorted by start then end. Matching periods for an item are contiguous.
@@ -104,6 +103,8 @@ export class WishHistoryService {
         occurrence.from = event.from;
         occurrence.to = event.to;
         item.histories.push(occurrence);
+        // A later opening can end first. Keep the history in start order and track the last end separately.
+        item.lastTime = Math.max(item.lastTime, event.to);
       }
       // Duplicate IDs/metadata rows must not duplicate pool details either.
       const existing: WishHistoryPool | undefined = occurrence.pools.find((pool: WishHistoryPool): boolean =>
@@ -128,11 +129,13 @@ export class WishHistoryService {
   }
 
   static ongoing(item: WishHistoryItem, now: number): boolean {
-    return item.histories.some((history: WishHistoryOccurrence): boolean => history.from <= now && now < history.to);
+    return WishHistoryService.activeEnd(item, now) > 0;
   }
 
   private static activeEnd(item: WishHistoryItem, now: number): number {
-    // A later-started, shorter occurrence may have already ended while the first is still active.
+    // All periods have started at the snapshot time. Only an earlier clock can require a history scan.
+    if (item.lastTime <= now) { return 0; }
+    if (item.histories.length > 0 && item.histories[0].from <= now) { return item.lastTime; }
     let end: number = 0;
     for (const history of item.histories) {
       if (history.from <= now && now < history.to) { end = Math.max(end, history.to); }

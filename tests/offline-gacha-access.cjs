@@ -671,6 +671,24 @@ function strictModelTypes() {
     assert.equal(rules.fiveStarThreshold(20011),90);assert.equal(rules.fourStarThreshold(20022),10);assert.equal(rules.threeStarThreshold(2000),0);
     assert.equal(target.constructor.poolHasUp(2000),true);
   });
+  await test('Beyond summary cells use the threshold of the displayed rarity across event variants',async()=>{
+    const {state,metadata,model,page}=harness(),{target}=page();
+    metadata.iconOfBeyondId=()=> 'UI_ItemIcon_250001';
+    metadata.displayNameOfItem=(_id,name)=>name;
+    const standard=pulls([2,3,2,4],1000);
+    const event=pulls([...Array(9).fill(3),4,5],20011);
+    event[9].gachaType=20022;
+    state.rows=standard.concat(event).map((item,index)=>({...item,gachaId:String(index+1),itemId:250001+index}));
+    await model.load('');target.beyondMode=true;target.poolViewList=[2000];target.syncPoolCards();
+    const cells=card=>Array.from({length:card.source.totalCount()},(_,index)=>{
+      const cell=card.source.getData(index);
+      return [cell.rank,cell.count,cell.threshold];
+    });
+    assert.deepEqual(cells(target.poolCards[0]),[[4,4,90],[3,2,10]]);
+    assert.deepEqual(cells(target.poolCards[1]),[[5,11,90],[4,10,10]]);
+    assert.equal(target.summaryThreshold(1000,{rankType:5}),0);
+    assert.equal(target.summaryThreshold(2000,{rankType:2}),0);
+  });
   await test('local pity counts include recorded pulls even with no same-rarity drop or past the finite threshold',async()=>{
     const {state,model,page,GachaStatisticsService:stats}=harness();const {target}=page();
     state.rows=pulls([2,2,2],1000);target.beyondMode=true;
