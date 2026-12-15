@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_constellation_locked",
+      "value": "Kilitli"
+    },
+    {
+      "name": "character_constellation_missing",
+      "value": "Takımyıldızı açıklaması mevcut değil"
+    },
+    {
+      "name": "character_constellation_rank",
+      "value": "%d. Takımyıldızı"
+    },
+    {
+      "name": "character_constellation_unknown",
+      "value": "Kilit durumu bilinmiyor"
+    },
+    {
+      "name": "character_constellation_unlocked",
+      "value": "Kilidi açık"
+    }
+  ]
+}

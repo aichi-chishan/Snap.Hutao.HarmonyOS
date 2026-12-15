@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_constellation_locked",
+      "value": "Gesperrt"
+    },
+    {
+      "name": "character_constellation_missing",
+      "value": "Keine Beschreibung für diesen Stern verfügbar"
+    },
+    {
+      "name": "character_constellation_rank",
+      "value": "Sternbildstufe %d"
+    },
+    {
+      "name": "character_constellation_unknown",
+      "value": "Freischaltstatus unbekannt"
+    },
+    {
+      "name": "character_constellation_unlocked",
+      "value": "Freigeschaltet"
+    }
+  ]
+}

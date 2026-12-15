@@ -77,6 +77,13 @@ function harness() {
   }
   const dependencies = {
     CharacterViewModel: { CharacterViewModel: CharacterModel, CharacterSortKind: { Default: 0, Level: 1 } },
+    CharacterConstellationViewModel: {
+      CharacterConstellationViewModel: class {
+        invalidate() { this.detached = true; }
+        rows() { return state.constellations || []; }
+      },
+      CharacterNameCardConstellation: class {},
+    },
     CharacterExportService: { CharacterExportService: { buildExportText: detail => detail.name } },
     '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain', createData: (_type, text) => text,
       getSystemPasteboard: () => ({ setData: async text => { state.clipboard.push(text); } }) } },
@@ -350,12 +357,14 @@ test('name card joins combat slots by identity once and keeps untranslated IDs s
   const page = new context.exports.Model();
   Object.assign(page, { currentDetail: { id: 10000002, weapon: {}, reliquaries: [], constellations: [] },
     detailRevision: 7, localeVersion: 2, avatarName: () => '', currentNameCardPic: () => '', currentWeaponName: () => '',
+    constellationRows: () => [{ id: 21, pos: 1, known: true, active: true }],
     currentSkills: () => [
       { k: 'Q', n: 'Wrong', i: 'Skill_E_Ayaka', d: 'unrelated' },
       { k: 'X', canonicalName: '神里流·霜灭', n: 'Soumetsu', i: 'Skill_E_Ayaka', d: '<i>storm</i>' },
     ] });
   const data = page.nameCardData();
   assert.equal(calls, 1);
+  assert.deepEqual(data.constellations, page.constellationRows());
   assert.deepEqual(Array.from(data.skills, s => [s.id, s.groupId, s.displayLevel]),
     [[10024, 231, 6], [10018, 232, -1], [10019, 239, 11]]);
   assert.ok(data.skills.every(s => s.avatarId === 10000002 && s.detailRevision === 7 && s.localeRevision === 2));
@@ -411,5 +420,57 @@ test('talent sheet owns back before phone detail and releases the previous snaps
   page.aboutToDisappear();
   page.openSkillSheet({ ...updated, localeRevision: page.localeVersion });
   assert.equal(page.selectedSkill, undefined);
+  await flush();
+});
+
+test('constellations share the talent sheet and follow only the currently displayed snapshot', async () => {
+  const { page, state } = harness();
+  page.aboutToAppear();
+  page.showMobileDetail = true;
+  const entry = { avatarId: page.selectedId, detailRevision: page.detailRevision,
+    localeRevision: page.localeVersion, id: 211, pos: 1, name: 'Original' };
+  for (const other of [{ avatarId: 10000046 }, { detailRevision: -1 }, { localeRevision: -1 }]) {
+    page.openConstellationSheet({ ...entry, ...other });
+    assert.equal(page.showSkillSheet, false);
+  }
+  page.openConstellationSheet(entry);
+  assert.equal(page.showSkillSheet, true);
+  assert.equal(page.currentConstellation(), entry);
+  state.constellations = [{ ...entry, id: 212, pos: 2 }, { ...entry, name: 'Localized', specialDescription: 'Effect' }];
+  assert.equal(page.currentConstellation(), state.constellations[1], 'late metadata updates the selected ID only');
+  page.openSkillSheet(entry);
+  assert.equal(page.selectedSkill, undefined, 'a second sheet cannot replace an active constellation');
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.showMobileDetail, true);
+  assert.equal(page.selectedConstellation, undefined);
+
+  page.openConstellationSheet(entry);
+  page.vm.items[0] = { ...page.vm.items[0], level: 90 };
+  page.syncDetail();
+  page.openConstellationSheet(entry);
+  assert.equal(page.showSkillSheet, false, 'the same avatar with new data invalidates old handlers');
+  const replacement = { ...entry, detailRevision: page.detailRevision };
+  page.openConstellationSheet(replacement);
+  assert.equal(page.selectedConstellation, replacement);
+  page.currentUid = '500000003';
+  page.accountChanged();
+  page.openConstellationSheet(replacement);
+  assert.equal(page.selectedConstellation, undefined, 'same avatar on a different account');
+  const current = { ...replacement, detailRevision: page.detailRevision };
+  page.openConstellationSheet(current);
+  assert.equal(page.showSkillSheet, true);
+  page.localeVersion++;
+  page.onLocaleChanged();
+  page.openConstellationSheet(current);
+  assert.equal(page.showSkillSheet, false);
+  const translated = { ...current, localeRevision: page.localeVersion };
+  page.openConstellationSheet(translated);
+  assert.equal(page.showSkillSheet, true);
+  page.routeVisible = false;
+  page.onRouteVisibility();
+  page.openConstellationSheet(translated);
+  assert.equal(page.selectedConstellation, undefined);
+  page.aboutToDisappear();
+  assert.equal(page.constellationVm.detached, true);
   await flush();
 });

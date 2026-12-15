@@ -10,15 +10,16 @@ import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterVie
 import { CharacterArchivePanel } from '../components/CharacterArchivePanel';
 import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
-import { CharacterListItem, CharacterDetail, Reliquary, RelicProperty, BaseProperty, Constellation } from '../model/CharacterData';
+import { CharacterListItem, CharacterDetail, Reliquary, RelicProperty, BaseProperty } from '../model/CharacterData';
 import { ReliquaryScore } from '../common/ReliquaryScore';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { CharacterFilterBox } from '../components/CharacterFilterBox';
 import { CharacterSkillSheet } from '../components/CharacterSkillSheet';
-import { CharacterNameCard, CharacterNameCardData, CharacterNameCardSkill,
-  CharacterNameCardConstellation } from '../components/CharacterNameCard';
+import { CharacterNameCard, CharacterNameCardData, CharacterNameCardSkill } from '../components/CharacterNameCard';
+import { CharacterConstellationDetails } from '../components/CharacterConstellationDetails';
+import { CharacterConstellationViewModel, CharacterNameCardConstellation } from '../viewmodel/CharacterConstellationViewModel';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService, WikiAvatarMeta, MetaSkill } from '../service/WikiMetaService';
@@ -71,6 +72,8 @@ export struct CharacterPage {
   @State @Watch('closeSkillSheet') currentDetail: CharacterDetail | undefined = undefined;
   @State showSkillSheet: boolean = false;
   @State selectedSkill: CharacterNameCardSkill | undefined = undefined;
+  @State private constellationVm: CharacterConstellationViewModel = new CharacterConstellationViewModel();
+  @State private selectedConstellation: CharacterNameCardConstellation | undefined = undefined;
   @State showScoreSheet: boolean = false;
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private scoreEditAvatarId: number = 0;
@@ -89,6 +92,7 @@ export struct CharacterPage {
 
   accountChanged(): void {
     this.closeSkillSheet();
+    this.detailRevision++;
     this.showArchives = false;
     this.showScoreSheet = false;
     this.showPlanSheet = false; this.draftVm.cancel(); this.planSelectedIds = [];
@@ -101,6 +105,7 @@ export struct CharacterPage {
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
     this.closeSkillSheet();
+    this.constellationVm.invalidate();
     this.showArchives = false;
     this.vm.dispose();
     this.metadataSequence++;
@@ -248,15 +253,19 @@ export struct CharacterPage {
     return this.displayAvatar(detail.id)?.skills ?? WikiMetaService.skillsOfAvatar(detail.name);
   }
 
-  private constellationMeta(cell: Constellation): MetaSkill | undefined {
+  private constellationRows(): CharacterNameCardConstellation[] {
     const detail: CharacterDetail | undefined = this.currentDetail;
-    if (detail === undefined) { return undefined; }
-    return this.displayAvatar(detail.id)?.talents.find((meta: MetaSkill): boolean =>
-      (meta.canonicalName || meta.n) === cell.name);
+    if (detail === undefined) { return []; }
+    return this.constellationVm.rows(detail, this.displayAvatar(detail.id)?.talents ?? [],
+      this.detailRevision, this.localeVersion);
   }
 
-  private constellationName(cell: Constellation): string {
-    return this.constellationMeta(cell)?.n || cell.name;
+  private currentConstellation(): CharacterNameCardConstellation {
+    const selected: CharacterNameCardConstellation | undefined = this.selectedConstellation;
+    if (selected === undefined) { return new CharacterNameCardConstellation(); }
+    // A tap may precede the bundled text or the localized avatar metadata.
+    return this.constellationRows().find((row: CharacterNameCardConstellation): boolean =>
+      row.id === selected.id && row.pos === selected.pos) ?? selected;
   }
 
   private currentWeaponName(): string {
@@ -327,17 +336,30 @@ export struct CharacterPage {
     return meta?.sideIcon || meta?.icon || item.icon;
   }
 
+  private canOpenTalent(avatarId: number, detailRevision: number, localeRevision: number): boolean {
+    return this.attached && this.routeVisible && this.currentDetail?.id === avatarId && this.selectedId === avatarId &&
+      detailRevision === this.detailRevision && localeRevision === this.localeVersion &&
+      !this.showArchives && !this.showPlanSheet && !this.showScoreSheet && !this.showSkillSheet;
+  }
+
   private openSkillSheet(skill: CharacterNameCardSkill): void {
-    if (!this.attached || !this.routeVisible || !this.currentDetail || this.currentDetail.id !== skill.avatarId ||
-      this.selectedId !== skill.avatarId || skill.detailRevision !== this.detailRevision ||
-      skill.localeRevision !== this.localeVersion || this.showArchives || this.showPlanSheet || this.showScoreSheet) { return; }
+    if (!this.canOpenTalent(skill.avatarId, skill.detailRevision, skill.localeRevision)) { return; }
+    this.selectedConstellation = undefined;
     this.selectedSkill = skill;
+    this.showSkillSheet = true;
+  }
+
+  private openConstellationSheet(entry: CharacterNameCardConstellation): void {
+    if (!this.canOpenTalent(entry.avatarId, entry.detailRevision, entry.localeRevision)) { return; }
+    this.selectedSkill = undefined;
+    this.selectedConstellation = entry;
     this.showSkillSheet = true;
   }
 
   private closeSkillSheet(): void {
     this.showSkillSheet = false;
     this.selectedSkill = undefined;
+    this.selectedConstellation = undefined;
   }
 
   onBackPress(): boolean {
@@ -829,7 +851,8 @@ export struct CharacterPage {
     Column({ space: 0 }) {
       Button(this.talentsExpanded ? $r('app.string.ui_character_hide_talents') : $r('app.string.ui_character_talents'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .width('100%').height(44).onClick(() => { this.talentsExpanded = !this.talentsExpanded; })
+        .width('100%').height(44).hoverEffect(HoverEffect.Highlight)
+        .onClick(() => { this.talentsExpanded = !this.talentsExpanded; })
       if (this.talentsExpanded && this.currentDetail !== undefined) {
         if (this.currentDetail.weapon.id > 0) {
           Text(this.currentWeaponName() + ' · ' + PromoteState.label(this.currentDetail.weapon.promoteLevel))
@@ -842,13 +865,11 @@ export struct CharacterPage {
             Text(WikiMetaService.cleanText(skill.d)).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
           }.width('100%').padding(12)
         }, (skill: MetaSkill, index: number): string => String(this.selectedId) + '_' + index + '_' + this.appliedLocaleVersion + '_' + this.skillLevelAt(index))
-        ForEach(this.currentDetail.constellations, (entry: Constellation) => {
-          Column({ space: 6 }) {
-            Text(this.constellationName(entry)).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
-            Text(WikiMetaService.cleanText(this.constellationMeta(entry)?.d || entry.effect)).fontSize(12)
-              .fontColor($r('app.color.text_secondary')).width('100%')
-          }.width('100%').padding(12)
-        }, (entry: Constellation): string => `${this.detailRevision}:${this.selectedId}:${entry.id}:${this.appliedLocaleVersion}`)
+        this.constellationLoadStatus()
+        ForEach(this.constellationRows(), (entry: CharacterNameCardConstellation) => {
+          CharacterConstellationDetails({ entry: entry }).padding(12)
+        }, (entry: CharacterNameCardConstellation): string =>
+          `${entry.detailRevision}:${entry.avatarId}:${entry.id}:${entry.pos}:${this.appliedLocaleVersion}:${this.constellationVm.ready()}`)
       }
     }.width('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
   }
@@ -868,7 +889,7 @@ export struct CharacterPage {
         }.width('100%')
         this.additionalDetails()
       }
-    }.width('100%')
+    }.width('100%').onAppear((): void => { this.constellationVm.load(); })
   }
 
   private nameCardData(): CharacterNameCardData {
@@ -912,34 +933,43 @@ export struct CharacterPage {
       }
       card.skills.push(skill);
     }
-    for (const entry of detail.constellations) {
-      const item: CharacterNameCardConstellation = new CharacterNameCardConstellation();
-      const meta: MetaSkill | undefined = this.constellationMeta(entry);
-      item.id = entry.id; item.pos = entry.pos; item.name = this.constellationName(entry);
-      item.icon = meta?.i || entry.icon; item.active = entry.isActived; item.known = entry.activationKnown;
-      item.description = WikiMetaService.cleanText(meta?.d || entry.effect);
-      card.constellations.push(item);
-    }
+    card.constellations = this.constellationRows();
     return card;
-  }
-
-  private showCharacterInfo(title: string, description: string): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
-      title: title, message: description.length > 0 ? description : '暂无说明',
-      primaryButton: { value: $r('app.string.ui_exception_close'), action: () => {} } });
   }
 
   @Builder
   detailHeader() {
     CharacterNameCard({ data: this.nameCardData(), compact: !this.isWide, cardHeight: this.isWide ? Math.min(400, Math.max(320, (this.contentWidth - 244) * 0.46)) : 300,
       onSkill: (skill: CharacterNameCardSkill): void => this.openSkillSheet(skill),
-      onConstellation: (entry: CharacterNameCardConstellation) => { this.showCharacterInfo(entry.name, entry.description); } })
+      onConstellation: (entry: CharacterNameCardConstellation): void => this.openConstellationSheet(entry) })
+  }
+
+  @Builder
+  constellationLoadStatus() {
+    if (this.constellationVm.loading) {
+      LoadingProgress().width(28).height(28).color($r('app.color.app_primary'))
+        .accessibilityText($r('app.string.common_loading'))
+    } else if (this.constellationVm.failed) {
+      Row({ space: 12 }) {
+        Text($r('app.string.wiki_data_error')).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.constellationVm.load(); })
+      }.width('100%').padding(10)
+    }
   }
 
   @Builder
   skillSheet() {
     if (this.selectedSkill !== undefined) {
       CharacterSkillSheet({ skill: this.selectedSkill })
+    } else if (this.selectedConstellation !== undefined) {
+      Scroll() {
+        Column({ space: 12 }) {
+          CharacterConstellationDetails({ entry: this.currentConstellation() })
+          this.constellationLoadStatus()
+        }.width('100%').padding({ left: 20, right: 20, top: 10, bottom: 32 })
+      }.width('100%').height('100%').align(Alignment.Top).fadingEdge(true, UiSurface.scrollEdge())
     }
   }
 
@@ -1265,11 +1295,12 @@ export struct CharacterPage {
       .bindSheet($$this.showSkillSheet, this.skillSheet(), {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,
-        title: { title: $r('app.string.character_skill_title') },
+        title: { title: this.selectedConstellation !== undefined
+          ? $r('app.string.ui_character_constellation') : $r('app.string.character_skill_title') },
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
-        onDisappear: (): void => { if (!this.showSkillSheet) { this.selectedSkill = undefined; } },
+        onDisappear: (): void => { if (!this.showSkillSheet) { this.closeSkillSheet(); } },
       })
   }
 

@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_constellation_locked",
+      "value": "ยังไม่ปลดล็อก"
+    },
+    {
+      "name": "character_constellation_missing",
+      "value": "ไม่มีคำอธิบายกลุ่มดาว"
+    },
+    {
+      "name": "character_constellation_rank",
+      "value": "กลุ่มดาวขั้นที่ %d"
+    },
+    {
+      "name": "character_constellation_unknown",
+      "value": "ไม่ทราบสถานะการปลดล็อก"
+    },
+    {
+      "name": "character_constellation_unlocked",
+      "value": "ปลดล็อกแล้ว"
+    }
+  ]
+}

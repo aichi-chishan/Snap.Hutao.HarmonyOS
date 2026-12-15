@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_constellation_locked",
+      "value": "Chưa mở khóa"
+    },
+    {
+      "name": "character_constellation_missing",
+      "value": "Không có mô tả cung mệnh"
+    },
+    {
+      "name": "character_constellation_rank",
+      "value": "Cung Mệnh %d"
+    },
+    {
+      "name": "character_constellation_unknown",
+      "value": "Chưa rõ trạng thái mở khóa"
+    },
+    {
+      "name": "character_constellation_unlocked",
+      "value": "Đã mở khóa"
+    }
+  ]
+}

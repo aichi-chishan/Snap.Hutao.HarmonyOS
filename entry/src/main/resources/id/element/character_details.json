@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_constellation_locked",
+      "value": "Terkunci"
+    },
+    {
+      "name": "character_constellation_missing",
+      "value": "Deskripsi konstelasi tidak tersedia"
+    },
+    {
+      "name": "character_constellation_rank",
+      "value": "Konstelasi %d"
+    },
+    {
+      "name": "character_constellation_unknown",
+      "value": "Status pembukaan tidak diketahui"
+    },
+    {
+      "name": "character_constellation_unlocked",
+      "value": "Terbuka"
+    }
+  ]
+}

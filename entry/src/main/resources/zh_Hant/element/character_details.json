@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_constellation_locked",
+      "value": "未解鎖"
+    },
+    {
+      "name": "character_constellation_missing",
+      "value": "暫無命座說明"
+    },
+    {
+      "name": "character_constellation_rank",
+      "value": "第 %d 命座"
+    },
+    {
+      "name": "character_constellation_unknown",
+      "value": "解鎖狀態未知"
+    },
+    {
+      "name": "character_constellation_unlocked",
+      "value": "已解鎖"
+    }
+  ]
+}

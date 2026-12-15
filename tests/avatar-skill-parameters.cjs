@@ -1,5 +1,6 @@
 // Production query and parser with only the locale, logging and metadata-reader boundaries stubbed.
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -7,6 +8,7 @@ const test = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const source = path.resolve(__dirname, '../entry/src/main/ets');
 const metadata = path.resolve(__dirname, '../entry/src/main/resources/rawfile/metadata');
+const constellationPath = 'character/constellations.json';
 const locales = ['zh-Hans', 'zh-Hant', 'en', 'de', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'pt', 'ru', 'th', 'tr', 'vi'];
 
 function harness(beforeRead) {
@@ -14,6 +16,15 @@ function harness(beforeRead) {
   const reads = [];
   const modules = new Map();
   const boundaries = {
+    '@kit.ArkTS': { util: { TextDecoder: { create: encoding => ({ decodeToString: bytes => bytes.toString(encoding) }) } } },
+    'common/AppContext': { AppContextProvider: { getResourceManager: () => ({
+      async getRawFileContent(name) {
+        assert.equal(name, constellationPath);
+        reads.push(name);
+        if (beforeRead) await beforeRead(name);
+        return fs.readFileSync(path.resolve(metadata, '..', name));
+      },
+    }) } },
     'service/WikiMetaService': { WikiMetaService: { cleanText: value => value.replace(/<[^>]+>/g, '') } },
     'common/Logger': { Logger: { warn() {} } },
     'service/AppLocaleService': { AppLocaleService: { current: () => locale } },
@@ -32,11 +43,14 @@ function harness(beforeRead) {
     assert.equal(result.diagnostics.length, 0, name);
     const mod = { exports: {} };
     vm.runInThisContext(`(function(require,module,exports){${result.outputText}\n})`, { filename })(
-      specifier => load(path.posix.normalize(path.posix.join(path.posix.dirname(name), specifier))), mod, mod.exports);
+      specifier => load(specifier.startsWith('@kit.') ? specifier :
+        path.posix.normalize(path.posix.join(path.posix.dirname(name), specifier))), mod, mod.exports);
     modules.set(name, mod.exports);
     return mod.exports;
   }
   return { reads, setLocale: value => { locale = value; },
+    constellations: () => new (load('viewmodel/CharacterConstellationViewModel').CharacterConstellationViewModel)(),
+    catalog: () => load('model/CharacterConstellationCatalog').CharacterConstellationCatalog,
     view: () => new (load('viewmodel/CharacterSkillViewModel').CharacterSkillViewModel)(),
     model: load('model/AvatarWikiSkill'), service: load('service/AvatarSkillParameterService').AvatarSkillParameterService };
 }
@@ -235,4 +249,137 @@ test('a superseded or detached talent never publishes a late locale result, retr
   assert.equal(detached.name, '');
   assert.equal(detached.rows.length, 0);
   assert.equal(h.reads.length, 3);
+});
+
+test('the pinned constellation supplement agrees with all 732 identities and the 15 shipped languages', () => {
+  const catalog = harness().catalog();
+  const text = fs.readFileSync(path.resolve(metadata, '..', constellationPath), 'utf8').replaceAll('\r\n', '\n');
+  const fixture = require('./fixtures/character-skill-reference.json');
+  assert.equal(catalog.REVISION, fixture.commit);
+  assert.equal(createHash('sha256').update(text).digest('hex'),
+    'b064254714d04f51139563aedfe166c3afde6b7555b9ebda2d8bf52a1e695b42');
+  const avatars = catalog.parse(text);
+  assert.equal(Object.keys(avatars).length, 122);
+  const all = Object.values(avatars).flat();
+  assert.equal(all.length, 732);
+  assert.equal(all.filter(entry => entry.special).length, 41);
+  assert.equal(Object.values(avatars).filter(rows => rows.some(row => row.special)).length, 14);
+  const compact = JSON.parse(fs.readFileSync(path.join(metadata, 'avatar_meta.json'), 'utf8'));
+  for (const ref of fixture.avatars) {
+    const entries = avatars[ref.id];
+    assert.deepEqual(entries.map(value => value.id), ref.talents.map(value => value.id));
+    const base = compact.find(avatar => avatar.id === ref.id).talents;
+    for (const entry of entries) assert.ok(base.some(meta => meta.n === entry.name && meta.i === entry.icon));
+  }
+  for (const locale of locales) {
+    const data = JSON.parse(fs.readFileSync(path.join(metadata, 'locale_' + locale + '.json'), 'utf8'));
+    const localized = new Map(data.files['avatar_meta.json'].map(row => [row.id, row.talents]));
+    for (const ref of fixture.avatars) {
+      const entries = avatars[ref.id];
+      assert.deepEqual(entries.map(t => [t.id, t.icon]), localized.get(ref.id).map(t => [t.id, t.i]), locale);
+      for (const entry of entries) if (entry.special) assert.ok(entry.special[locale].trim(), locale);
+    }
+  }
+  for (const locale of ['base', ...locales]) {
+    const file = path.resolve(metadata, '../..', locale.replace('-', '_'), 'element/character_details.json');
+    const labels = JSON.parse(fs.readFileSync(file, 'utf8')).string;
+    assert.deepEqual(labels.map(label => label.name),
+      ['locked', 'missing', 'rank', 'unknown', 'unlocked'].map(key => 'character_constellation_' + key));
+    assert.ok(labels.every(label => label.value.trim()));
+    assert.match(labels[2].value, /%d/);
+  }
+  for (const mutate of [
+    doc => { doc.upstreamRevision = 'other'; },
+    doc => { delete doc.avatars[10000002]; },
+    doc => { doc.avatars[10000022].reverse(); },
+    doc => { doc.avatars[10000022][0].icon = 'other'; },
+    doc => { delete doc.avatars[10000022][0].special.en; },
+  ]) {
+    const doc = JSON.parse(text);
+    mutate(doc);
+    assert.throws(() => catalog.parse(JSON.stringify(doc)), /Invalid/);
+  }
+});
+
+function ventiDetail() {
+  return { id: 10000022, skillDepotId: 0, activedConstellationNum: 2, constellations: [
+    { id: 222, pos: 6, activationKnown: true, isActived: true, name: '', icon: '', effect: '' },
+    { id: 221, pos: 0, activationKnown: true, isActived: true, name: '弦发的苍风', icon: '', effect: '<i>record</i>' },
+  ] };
+}
+
+test('constellation slots use verified IDs and counts, never response order, position or a borrowed depot', async () => {
+  const h = harness();
+  const view = h.constellations();
+  assert.deepEqual(h.reads, []);
+  const detail = ventiDetail();
+  const metadata = [
+    { i: 'UI_Talent_S_Venti_01', canonicalName: 'other', n: 'Wrong', d: 'unrelated' },
+    { i: 'other', canonicalName: '弦发的苍风', n: 'Wrong', d: 'unrelated' },
+    { i: 'UI_Talent_S_Venti_01', canonicalName: '弦发的苍风', n: 'Splitting Gales', d: '<i>base</i>' },
+  ];
+  const before = structuredClone(detail);
+  assert.equal(view.rows(detail, metadata, 3, 1)[0].description, 'record');
+  await view.load();
+  h.setLocale('en');
+  const rows = view.rows(detail, metadata, 3, 1);
+  assert.deepEqual(rows.map(entry => entry.id), [221, 222, 223, 224, 225, 226]);
+  assert.deepEqual(rows.map(entry => entry.pos), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(rows.map(entry => entry.active), [true, true, false, false, false, false]);
+  assert.ok(rows.every(row => row.known && row.avatarId === detail.id && row.detailRevision === 3 && row.localeRevision === 1));
+  assert.equal(rows[0].name, 'Splitting Gales');
+  assert.equal(rows[0].description, 'base');
+  assert.match(rows[0].specialDescription, /20%/);
+  assert.doesNotMatch(rows[0].specialDescription, /<color/);
+  assert.equal(rows[2].specialDescription, '');
+  assert.equal(view.rows(detail, metadata.slice(0, 2), 3, 1)[0].specialDescription, '');
+  h.setLocale('zh-Hans');
+  assert.match(view.rows(detail, metadata, 3, 2)[0].specialDescription, /飓风箭/);
+  assert.deepEqual(h.reads, [constellationPath]);
+  assert.deepEqual(detail, before);
+
+  const missing = { ...detail, constellations: [], activedConstellationNum: -1 };
+  assert.ok(view.rows(missing, metadata, 3, 1).every(row => !row.known && !row.active));
+  const aloy = view.rows({ ...missing, id: 10000062 }, [], 3, 1);
+  assert.deepEqual(aloy.map(entry => entry.id), [621, 622, 623, 624, 625, 626]);
+  assert.equal(new Set(aloy.map(entry => entry.icon)).size, 1);
+  for (const changed of [
+    { activedConstellationNum: 1 },
+    { constellations: [...detail.constellations, detail.constellations[0]] },
+    { constellations: [{ ...detail.constellations[0], id: 999 }] },
+  ]) {
+    assert.ok(view.rows({ ...detail, ...changed }, metadata, 4, 1).every(row => !row.known && !row.active));
+  }
+  for (const variant of [{ id: 10000005 }, { id: 10000007 }, { skillDepotId: 99 }]) {
+    const cell = { ...detail.constellations[1], pos: 4 };
+    const unknown = { ...detail, ...variant, constellations: [cell] };
+    const direct = view.rows(unknown, metadata, 3, 1);
+    assert.deepEqual(direct.map(row => [row.pos, row.description, row.specialDescription]), [[4, 'record', '']]);
+    assert.deepEqual(view.rows({ ...unknown, constellations: [cell, cell] }, metadata, 3, 1), []);
+  }
+});
+
+test('constellation data loads on demand, retries after failure and never publishes to a detached view', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let first = true;
+  const h = harness(async () => {
+    if (first) { first = false; throw Error('transient'); }
+    await gate;
+  });
+  const view = h.constellations();
+  const detached = h.constellations();
+  await view.load();
+  assert.ok(view.failed && !view.loading && !view.ready());
+  assert.equal(view.rows(ventiDetail(), [], 3, 1)[0].description, 'record');
+  const retry = view.load();
+  const stale = detached.load();
+  assert.ok(view.loading && detached.loading);
+  detached.invalidate();
+  release();
+  await Promise.all([retry, stale]);
+  assert.ok(view.ready() && !view.failed && !view.loading);
+  assert.ok(!detached.ready() && !detached.failed && !detached.loading);
+  await view.load();
+  assert.deepEqual(h.reads, [constellationPath, constellationPath]);
 });

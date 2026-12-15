@@ -2,6 +2,8 @@ import { CardSurfaceModifier } from '../common/UiSurface';
 import { NameCardImage } from './NameCardImage';
 import { MetaIcon } from './MetaIcon';
 import { NameCardPictureService } from '../service/NameCardPictureService';
+import { CharacterNameCardConstellation } from '../viewmodel/CharacterConstellationViewModel';
+import { constellationStatusLabel } from './CharacterConstellationDetails';
 
 const SKILL_SLOTS: number[] = [0, 1, 2];
 const SKILL_LETTERS: string[] = ['A', 'E', 'Q'];
@@ -20,16 +22,6 @@ export class CharacterNameCardSkill {
   name: string = '';
   icon: string = '';
   levelText: string = '';
-  description: string = '';
-}
-
-export class CharacterNameCardConstellation {
-  id: number = 0;
-  pos: number = 0;
-  name: string = '';
-  icon: string = '';
-  active: boolean = false;
-  known: boolean = false;
   description: string = '';
 }
 
@@ -102,10 +94,18 @@ export struct CharacterNameCard {
     return this.data.constellations.find((entry: CharacterNameCardConstellation): boolean => entry.pos === slot);
   }
 
-  private constellationStatus(slot: number): string {
+  private constellationLabel(slot: number): string {
     const entry: CharacterNameCardConstellation | undefined = this.constellationAt(slot);
-    if (entry === undefined || !entry.known) { return '解锁状态未知'; }
-    return entry.active ? '已解锁' : '未解锁';
+    const name: string = entry?.name ?? '';
+    try {
+      const resources = this.getUIContext().getHostContext()?.resourceManager;
+      if (resources !== undefined) {
+        const rank: string = resources.getStringSync($r('app.string.character_constellation_rank').id, slot);
+        const status: string = resources.getStringSync(constellationStatusLabel(entry).id);
+        return `${rank} ${name} · ${status}`;
+      }
+    } catch (_) {}
+    return `${slot} ${name}`;
   }
 
   private hasSkillDetails(slot: number): boolean {
@@ -266,7 +266,7 @@ export struct CharacterNameCard {
     .hoverEffect(HoverEffect.Highlight)
     .enabled(this.hasConstellationDetails(slot))
     .accessibilityGroup(true)
-    .accessibilityText(`第 ${slot} 命座 ${this.constellationAt(slot)?.name ?? ''}，${this.constellationStatus(slot)}`)
+    .accessibilityText(this.constellationLabel(slot))
     .onClick(() => {
       const entry: CharacterNameCardConstellation | undefined = this.constellationAt(slot);
       if (entry !== undefined) { this.onConstellation?.(entry); }

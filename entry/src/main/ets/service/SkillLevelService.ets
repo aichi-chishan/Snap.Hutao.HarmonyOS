@@ -15,12 +15,33 @@ export class ResolvedAvatarSkill {
   displayLevel: number = -1;
 }
 
+export class ResolvedAvatarConstellation {
+  id: number;
+  pos: number;
+  /** -1 unknown or conflicting, 0 locked, 1 unlocked. */
+  state: number;
+
+  constructor(id: number, pos: number, state: number) {
+    this.id = id;
+    this.pos = pos;
+    this.state = state;
+  }
+}
+
 export class SkillLevelService {
   private static readonly profiles: Map<number, AvatarSkillProfile> = new Map<number, AvatarSkillProfile>();
   /** The pinned source contains no depot IDs. Explicit unverified depots remain unknown. */
   static referenceSkills(avatarId: number, skillDepotId: number = 0): AvatarSkillReference[] {
     const profile: AvatarSkillProfile | undefined = SkillLevelService.profile(avatarId, skillDepotId);
     return profile === undefined ? [] : profile.skills.slice();
+  }
+
+  /** Use the same verified ID order and activation evidence as the extra talent levels. */
+  static constellationStates(detail: CharacterDetail): ResolvedAvatarConstellation[] {
+    const profile: AvatarSkillProfile | undefined = SkillLevelService.profile(detail.id, detail.skillDepotId);
+    if (profile === undefined) { return []; }
+    return profile.constellations.map((entry: AvatarConstellationReference, index: number): ResolvedAvatarConstellation =>
+      new ResolvedAvatarConstellation(entry.id, index + 1, SkillLevelService.constellationState(detail, profile, index)));
   }
 
   static resolve(detail: CharacterDetail): ResolvedAvatarSkill[] {
