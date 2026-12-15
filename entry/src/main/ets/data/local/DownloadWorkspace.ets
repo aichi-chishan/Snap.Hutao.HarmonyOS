@@ -109,9 +109,29 @@ export class DownloadDirectory {
 
   /** Record the exact offline files present before presenting the native confirmation. */
   async originalIdentity(category: string, name: string, size: number): Promise<string> {
-    if (!name.endsWith('.png')) { return ''; }
-    const path: string = await this.filePath(DownloadArea.DATA, category, name);
+    return this.imageIdentity(DownloadArea.DATA, category, name, size);
+  }
+
+  async imageIdentity(area: DownloadArea, category: string, name: string, size: number): Promise<string> {
+    if ((area !== DownloadArea.DATA && area !== DownloadArea.CACHE) || !name.endsWith('.png')) { return ''; }
+    const path: string = await this.filePath(area, category, name);
     return DownloadDirectory.identity(await fileIo.lstat(path), size);
+  }
+
+  /** The only files eligible for release are reviewed private artwork with an independently
+   * verified copy already in the system Downloads directory. Recheck both identities after reading. */
+  async releaseTransferred(area: DownloadArea, category: string, name: string, size: number, reviewed: string,
+    destination: DownloadDirectory, matches: (bytes: Uint8Array) => Promise<boolean>, current: () => boolean): Promise<boolean> {
+    if (this.shared || !destination.shared || this.root === destination.root || !reviewed || !current()) { return false; }
+    const pairValid = async (source: Uint8Array): Promise<boolean> => {
+      if (!current() || !await matches(source) || !current()) { return false; }
+      const id: string = await destination.imageIdentity(area, category, name, size);
+      if (!id || id === reviewed || !current()) { return false; }
+      const target: Uint8Array = await destination.read(area, category, name, size);
+      if (!current() || !await matches(target) || !current()) { return false; }
+      return await destination.imageIdentity(area, category, name, size) === id;
+    };
+    return this.removeImage(area, category, name, size, reviewed, pairValid, current);
   }
 
   async removeCache(category: string, name: string, size: number,
@@ -131,7 +151,7 @@ export class DownloadDirectory {
     if (!current() || !name.endsWith('.png') || (area !== DownloadArea.CACHE && area !== DownloadArea.DATA)) { return false; }
     const path: string = await this.filePath(area, category, name);
     const before: string = DownloadDirectory.identity(await fileIo.lstat(path), size);
-    if (!before || (area === DownloadArea.DATA && reviewed !== before) || !current()) { return false; }
+    if (!before || ((area === DownloadArea.DATA || reviewed !== '') && reviewed !== before) || !current()) { return false; }
     if (!await matches(await this.read(area, category, name, size))) { return false; }
     await this.folder(area, category, false);
     const after: string = DownloadDirectory.identity(await fileIo.lstat(path), size);
@@ -219,6 +239,18 @@ export class DownloadWorkspace {
     return task;
   }
 
+  private static fallback(): DownloadDirectory {
+    return new DownloadDirectory(AppContextProvider.getFilesDir() + '/Hutao', false);
+  }
+
+  /** Merely opening a working public directory must never create an additional private root. */
+  static async existingFallback(): Promise<DownloadDirectory | undefined> {
+    try {
+      if (await fileIo.access(AppContextProvider.getFilesDir() + '/Hutao')) { return DownloadWorkspace.fallback(); }
+    } catch (_) { /* A missing temporary store is normal. */ }
+    return undefined;
+  }
+
   private static async prepare(): Promise<DownloadDirectory> {
     try {
       const context: common.UIAbilityContext = AppContextProvider.getAppContext() as common.UIAbilityContext;
@@ -232,7 +264,7 @@ export class DownloadWorkspace {
       await directory.prepare();
       return directory;
     } catch (_) {
-      const local: DownloadDirectory = new DownloadDirectory(AppContextProvider.getFilesDir() + '/Hutao', false);
+      const local: DownloadDirectory = DownloadWorkspace.fallback();
       await local.prepare();
       return local;
     }

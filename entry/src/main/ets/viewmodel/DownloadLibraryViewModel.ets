@@ -45,7 +45,7 @@ export class DownloadLibraryViewModel {
   }
 
   async manage(action: LibraryAction, revision: number): Promise<boolean> {
-    if (action === LibraryAction.REMOVE_OFFLINE || !this.unsubscribe || this.status.locked() ||
+    if (action === LibraryAction.REMOVE_OFFLINE || action === LibraryAction.MOVE_PRIVATE || !this.unsubscribe || this.status.locked() ||
       this.status.revision !== revision || !this.status.total) { return false; }
     if (action === LibraryAction.CLEAR_CACHE ? this.status.cacheCount === 0 :
       action === LibraryAction.VERIFY ? this.selected().savedCount === 0 : this.selected().total === 0) { return false; }
@@ -59,6 +59,15 @@ export class DownloadLibraryViewModel {
     if (!owner || !active() || this.status.locked() || !this.selected().savedCount) { return false; }
     const current = (): boolean => this.unsubscribe === owner && active();
     const reviewed: boolean = await this.library.removeOffline(this.status.revision, current, confirm);
+    if (current() && this.usage !== undefined) { this.measure(); }
+    return reviewed;
+  }
+
+  async movePrivate(active: () => boolean, confirm: (count: number, bytes: number) => Promise<boolean>): Promise<boolean> {
+    const owner: (() => void) | undefined = this.unsubscribe;
+    if (!owner || !this.status.shared || !active() || this.status.locked() || !this.selected().privateCount) { return false; }
+    const current = (): boolean => this.unsubscribe === owner && active();
+    const reviewed: boolean = await this.library.movePrivate(this.status.revision, current, confirm);
     if (current() && this.usage !== undefined) { this.measure(); }
     return reviewed;
   }

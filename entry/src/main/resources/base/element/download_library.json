@@ -135,6 +135,22 @@
     {
       "name": "library_remove_hint",
       "value": "%s · 最多移除 %d 张原图（%s）。仅移除校验通过的文件。保留缓存和导出，以后可重新下载。"
+    },
+    {
+      "name": "library_move",
+      "value": "移至下载目录"
+    },
+    {
+      "name": "library_in_app",
+      "value": "此分组在应用内还有 %d 份原图，约 %s。"
+    },
+    {
+      "name": "library_move_hint",
+      "value": "%s · 最多移动 %d 份（%s）。数据和缓存分别存放，不会覆盖现有文件。逐个回读并校验成功后才移除应用内副本。"
+    },
+    {
+      "name": "library_blocked_private",
+      "value": "应用内有 %d 个同名文件未通过校验，已保留。下载目录可用时可刷新重试。"
     }
   ]
 }

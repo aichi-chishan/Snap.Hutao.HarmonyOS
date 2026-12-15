@@ -797,3 +797,125 @@ test('resuming a large offline group starts with missing items and still hashes 
   assert.equal(new Set(checked).size,8);
   assert.deepEqual([state.savedCount,state.processed,state.failed,h.state.urls.length],[8,8,0,3]);
 });
+
+async function temporaryLibrary(t,count=1,withArt=false) {
+  const h=await harness(t,count);
+  if(withArt)addArt(h);
+  h.state.fail=true;
+  const view=new (h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel)();
+  view.attach(false);await h.library.start();
+  assert.equal(view.status.shared,false);
+  const original=(i,area=h.Area.DATA)=>path.join(h.privateBase,'Hutao',area,'AvatarIcon',path.basename(h.file(i,area)));
+  const reopen=async()=>{
+    h.state.fail=false;await h.library.start(true);
+    assert.equal(view.status.shared,true);
+    h.state.reply=()=>{throw Error('migration must not fetch');};
+  };
+  return {h,view,original,reopen};
+}
+
+test('a recovered public folder reads private art offline until explicit scoped migration confirms a verified copy',async t=>{
+  const {h,view,original,reopen}=await temporaryLibrary(t,2,true);
+  await h.image(0);await h.library.manage(h.Action.DOWNLOAD);
+  const requests=h.state.urls.length;
+  assert.equal(view.status.savedCount,4);assert.equal(view.status.cacheCount,1);
+  assert.equal(view.status.privateCount,0);
+  assert.equal(await view.movePrivate(()=>true,()=>assert.fail('no accessible public folder')),false);
+  const unrelated=path.join(h.privateBase,'Hutao',h.Area.DATA,'notes.json');
+  await fsp.writeFile(unrelated,'private');
+  await reopen();
+  assert.deepEqual([view.status.privateCount,view.status.icons.privateCount,view.status.art.privateCount],[5,3,2]);
+  assert.deepEqual([view.status.privateBytes,view.status.networkBytes,view.status.savedCount,view.status.cacheCount],
+    [png.length*5,0,0,0]);
+  await view.selectOnDemand(false);
+  assert.equal(await h.image(0),'file://'+original(0));
+  assert.equal(fs.existsSync(h.file(0)),false,'passive browsing cannot publish private content');
+  assert.equal(await view.selectPack(h.Pack.ICONS),true);
+  assert.equal(await view.manage(h.Action.MOVE_PRIVATE,view.status.revision),false);
+  await h.library.manage(h.Action.MOVE_PRIVATE);
+  assert.equal(view.status.privateCount,5);
+  const review=async accept=>view.movePrivate(()=>true,async(count,bytes)=>{
+    assert.equal(count,3);assert.equal(bytes,3*png.length);
+    assert.equal(fs.existsSync(h.file(0,h.Area.DATA)),false);
+    assert.deepEqual(await fsp.readFile(original(0)),png);
+    return accept;
+  });
+  assert.equal(await review(false),true);assert.equal(view.status.privateCount,5);
+  assert.equal(await review(true),true);
+  assert.equal(view.status.phase,'done');
+  assert.equal(view.status.action,h.Action.MOVE_PRIVATE);
+  assert.deepEqual([view.status.savedCount,view.status.cacheCount,view.status.privateCount,view.status.privateBytes],[2,1,2,png.length*2]);
+  assert.equal(view.status.icons.privateCount,0);
+  assert.equal(view.status.networkBytes,0,'migrating a second copy never subtracts network bytes twice');
+  for(const [i,area]of [[0,h.Area.DATA],[0,h.Area.CACHE],[1,h.Area.DATA]]){
+    assert.equal(fs.existsSync(original(i,area)),false);
+    assert.deepEqual(await fsp.readFile(h.file(i,area)),png);
+  }
+  await view.selectPack(h.Pack.ART);assert.equal(await view.movePrivate(()=>true,async()=>true),true);
+  assert.equal(view.status.privateCount,0);assert.equal(view.status.savedCount,4);
+  await h.library.start(true);
+  assert.equal(view.status.privateCount,0);assert.equal(view.status.networkBytes,0);
+  assert.equal(await fsp.readFile(unrelated,'utf8'),'private');
+  assert.equal(h.state.urls.length,requests);assert.equal(h.state.opens+h.state.files.size,0);
+});
+
+test('a confirmed offline pack reuses the private cache without implicitly removing it',async t=>{
+  const {h,view,original,reopen}=await temporaryLibrary(t);
+  await h.image();await reopen();
+  await h.library.manage(h.Action.DOWNLOAD);
+  assert.equal(view.status.savedCount,1);assert.equal(view.status.privateCount,1);
+  assert.deepEqual(await fsp.readFile(h.file(0,h.Area.DATA)),png);
+  assert.deepEqual(await fsp.readFile(original(0,h.Area.CACHE)),png);
+  assert.equal(h.state.urls.length,1);
+  await view.movePrivate(()=>true,async()=>true);
+  assert.equal(view.status.cacheCount,1);assert.equal(view.status.privateCount,0);
+  assert.equal(view.status.networkBytes,0);
+});
+
+test('migration preserves source on cancellation, reattachment, collision, bad readback or replacement',async t=>{
+  for(const reason of ['stale','short','change','public','replaced','broken','pause','detach']){
+    const {h,view,original,reopen}=await temporaryLibrary(t);
+    await h.library.manage(h.Action.DOWNLOAD);await reopen();
+    const target=h.file(0,h.Area.DATA);
+    if(reason==='short')h.state.short=true;
+    if(reason==='public'){await fsp.mkdir(path.dirname(target),{recursive:true});await fsp.writeFile(target,'mine');}
+    if(reason==='broken')await fsp.writeFile(original(0),Buffer.alloc(png.length,1));
+    if(reason==='pause')h.state.beforeMove=()=>view.stop();
+    if(reason==='detach')h.state.beforeMove=()=>view.detach();
+    if(reason==='change'){
+      const dir=h.library.directory,save=dir.save.bind(dir);
+      dir.save=async(...args)=>{
+        const saved=await save(...args);
+        await fsp.writeFile(saved,Buffer.alloc(png.length,2));return saved;
+      };
+    }
+    const reviewed=await view.movePrivate(()=>true,async()=>{
+      if(reason==='stale')await h.library.start(true);
+      if(reason==='replaced'){
+        await fsp.rename(original(0),original(0)+'.kept');await fsp.writeFile(original(0),png);
+      }
+      return true;
+    });
+    assert.equal(reviewed,reason!=='stale',reason);
+    assert.deepEqual(await fsp.readFile(original(0)),reason==='broken'?Buffer.alloc(png.length,1):png,reason);
+    if(reason==='public')assert.equal(await fsp.readFile(target,'utf8'),'mine');
+    else if(reason==='change')assert.deepEqual(await fsp.readFile(target),Buffer.alloc(png.length,2));
+    else if(!['pause','detach'].includes(reason))assert.equal(fs.existsSync(target),false,reason);
+    if(reason==='pause')assert.equal(view.status.phase,'stopped');
+    assert.equal(h.state.urls.length,1,reason);
+    assert.equal(h.state.opens+h.state.files.size,0);
+  }
+});
+
+test('unknown files and links are never eligible for a public transfer, even if a sibling has the right hash',async t=>{
+  const {h,view,original,reopen}=await temporaryLibrary(t,2);
+  await h.library.manage(h.Action.DOWNLOAD);
+  const neighbor=path.join(h.privateBase,'unrelated.png');
+  await fsp.rename(original(1),neighbor);await fsp.symlink(neighbor,original(1));
+  await reopen();
+  assert.equal(await view.movePrivate(()=>true,async(count)=>{assert.equal(count,1);return true;}),true);
+  assert.equal(fs.existsSync(h.file(1,h.Area.DATA)),false);
+  assert.ok((await fsp.lstat(original(1))).isSymbolicLink());
+  assert.deepEqual(await fsp.readFile(neighbor),png);
+  assert.equal(h.state.urls.length,2);
+});

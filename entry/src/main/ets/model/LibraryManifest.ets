@@ -1,5 +1,5 @@
 export enum LibraryPack { ALL, ICONS, ART }
-export enum LibraryAction { DOWNLOAD, VERIFY, CLEAR_CACHE, REMOVE_OFFLINE }
+export enum LibraryAction { DOWNLOAD, VERIFY, CLEAR_CACHE, REMOVE_OFFLINE, MOVE_PRIVATE }
 
 /** Read-only distribution index generated in CI. Never accept paths or hashes from public storage. */
 export class LibraryImage {
@@ -62,6 +62,8 @@ export class LibraryTotals {
   savedCount: number = 0;
   savedBytes: number = 0;
   networkBytes: number = 0;
+  privateCount: number = 0;
+  privateBytes: number = 0;
 
   include(image: LibraryImage): void {
     this.total++;
@@ -75,6 +77,8 @@ export class LibraryTotals {
     this.savedCount = source.savedCount;
     this.savedBytes = source.savedBytes;
     this.networkBytes = source.networkBytes;
+    this.privateCount = source.privateCount;
+    this.privateBytes = source.privateBytes;
   }
 }
 

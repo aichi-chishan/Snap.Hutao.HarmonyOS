@@ -135,6 +135,22 @@
     {
       "name": "library_remove_hint",
       "value": "%s · Remove up to %d verified originals (%s)? Cache and exports stay intact. You can download the images again."
+    },
+    {
+      "name": "library_move",
+      "value": "Move to Downloads"
+    },
+    {
+      "name": "library_in_app",
+      "value": "This group still has %d image copies in app storage (about %s)."
+    },
+    {
+      "name": "library_move_hint",
+      "value": "%s · Move up to %d copies (%s). Data and cache stay separate. Existing files are kept. Each copy in app storage is removed only after verifying the saved file."
+    },
+    {
+      "name": "library_blocked_private",
+      "value": "Kept %d unverified files in app storage. Refresh when the Downloads folder is available."
     }
   ]
 }

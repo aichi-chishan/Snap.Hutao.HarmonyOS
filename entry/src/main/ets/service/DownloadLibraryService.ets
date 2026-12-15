@@ -26,6 +26,16 @@ class ImageRequest {
   wanted(): boolean { return this.keep() || this.viewed(); }
 }
 
+/** An image discovered at the original app-private fallback. No arbitrary paths are retained. */
+class TemporaryArtwork {
+  readonly image: LibraryImage;
+  readonly area: DownloadArea;
+  constructor(image: LibraryImage, area: DownloadArea) {
+    this.image = image;
+    this.area = area;
+  }
+}
+
 /** Public artwork is optional. The compiled catalog and bundled previews are always authoritative. */
 export class DownloadLibraryService {
   private static readonly PACK_KEY: string = 'storage.library.pack.v1';
@@ -39,6 +49,8 @@ export class DownloadLibraryService {
   private saved: Set<string> = new Set<string>();
   private cached: Set<string> = new Set<string>();
   private blocked: Set<string> = new Set<string>();
+  private fallback: DownloadDirectory | undefined = undefined;
+  private temporary: Map<string, TemporaryArtwork> = new Map<string, TemporaryArtwork>();
   private generation: number = 0;
   private demandEpoch: number = 0;
   private pending: Map<string, ImageRequest> = new Map<string, ImageRequest>();
@@ -151,6 +163,8 @@ export class DownloadLibraryService {
     this.catalog = undefined;
     this.cached.clear();
     this.saved.clear();
+    this.temporary.clear();
+    this.fallback = undefined;
     const knownConflicts: Set<string> = this.blocked;
     this.blocked = new Set<string>();
     // Retain the trusted identity list even if a user folder becomes unavailable during the scan.
@@ -158,6 +172,7 @@ export class DownloadLibraryService {
     const directory: DownloadDirectory = await DownloadWorkspace.open(retry);
     this.state.shared = directory.shared;
     this.state.path = directory.displayPath;
+    if (directory.shared) { this.fallback = await DownloadWorkspace.existingFallback(); }
     const catalog: LibraryManifest | undefined = this.catalog;
     if (!catalog) { throw new Error('Image index unavailable'); }
     // Build category buckets once. A cold start must not rescan every image for every folder.
@@ -185,6 +200,10 @@ export class DownloadLibraryService {
           } else { this.mark(image, DownloadArea.CACHE, true); }
         }
       }
+      if (this.fallback) {
+        await this.scanTemporary(this.fallback, category, images, DownloadArea.DATA);
+        await this.scanTemporary(this.fallback, category, images, DownloadArea.CACHE);
+      }
     }
     if (this.state.totals(this.state.pack).total === 0) { this.state.pack = LibraryPack.ALL; }
     this.directory = directory;
@@ -193,6 +212,53 @@ export class DownloadLibraryService {
 
   private static location(area: DownloadArea, image: LibraryImage): string {
     return area + '/' + image.category + '/' + image.fileName();
+  }
+
+  private async scanTemporary(directory: DownloadDirectory, category: string, images: LibraryImage[],
+    area: DownloadArea): Promise<void> {
+    let files: string[];
+    try { files = await directory.names(area, category); }
+    catch (_) { return; } // A missing fallback folder must not disable public storage.
+    if (!files.length) { return; }
+    const names: Set<string> = new Set<string>(files);
+    for (const image of images) {
+      if (names.has(image.fileName())) { this.markTemporary(image, area, true); }
+    }
+  }
+
+  private hasTemporary(image: LibraryImage): boolean {
+    return this.temporary.size > 0 && (this.temporary.has(DownloadLibraryService.location(DownloadArea.DATA, image)) ||
+      this.temporary.has(DownloadLibraryService.location(DownloadArea.CACHE, image)));
+  }
+
+  private markTemporary(image: LibraryImage, area: DownloadArea, present: boolean): void {
+    const key: string = DownloadLibraryService.location(area, image);
+    if (this.temporary.has(key) === present) { return; }
+    const other: DownloadArea = area === DownloadArea.CACHE ? DownloadArea.DATA : DownloadArea.CACHE;
+    const unique: boolean = !this.temporary.has(DownloadLibraryService.location(other, image)) &&
+      !this.saved.has(image.path) && !this.cached.has(image.path);
+    if (present) { this.temporary.set(key, new TemporaryArtwork(image, area)); }
+    else { this.temporary.delete(key); }
+    const delta: number = present ? image.size : -image.size;
+    const group: LibraryTotals = this.state.totals(image.pack());
+    group.privateCount += present ? 1 : -1;
+    group.privateBytes += delta;
+    this.state.privateCount = this.temporary.size;
+    this.state.privateBytes += delta;
+    if (unique) {
+      this.state.networkBytes -= delta;
+      group.networkBytes -= delta;
+    }
+    this.state.revision++;
+  }
+
+  private async localCopy(directory: DownloadDirectory, area: DownloadArea, image: LibraryImage,
+    current: () => boolean): Promise<Uint8Array | undefined> {
+    if (!this.temporary.has(DownloadLibraryService.location(area, image)) || !current()) { return undefined; }
+    const bytes: Uint8Array | undefined = await LibraryImageSource.stored(directory, area, image);
+    if (!current()) { return undefined; }
+    if (bytes === undefined) { this.markTemporary(image, area, false); }
+    return bytes;
   }
 
   private conflict(image: LibraryImage, area: DownloadArea, occupied: boolean): void {
@@ -227,7 +293,7 @@ export class DownloadLibraryService {
       this.recentlyFailed.delete(image.path);
     } else { keys.delete(image.path); }
     const delta: number = present ? image.size : -image.size;
-    if (!other.has(image.path)) {
+    if (!other.has(image.path) && !this.hasTemporary(image)) {
       this.state.networkBytes -= delta;
       totals.networkBytes -= delta;
     }
@@ -261,10 +327,10 @@ export class DownloadLibraryService {
     const catalog: LibraryManifest | undefined = this.catalog;
     const directory: DownloadDirectory | undefined = this.directory;
     const image: LibraryImage | undefined = catalog?.images.get('icons/' + category + '/' + name + '.png');
-    if (!directory || !catalog || !image || !current() || this.state.phase === 'clearing') { return ''; }
+    if (!directory || !catalog || !image || !current() || this.state.phase === 'clearing' || this.state.phase === 'moving') { return ''; }
     const network: boolean = allowNetwork && this.state.onDemand;
     const epoch: number = this.demandEpoch;
-    const local: boolean = this.saved.has(image.path) || this.cached.has(image.path);
+    const local: boolean = this.saved.has(image.path) || this.cached.has(image.path) || this.hasTemporary(image);
     if (!network && !local) { return ''; }
     const generation: number = this.generation;
     const wanted = (): boolean => current() && generation === this.generation && (!network || epoch === this.demandEpoch);
@@ -300,7 +366,12 @@ export class DownloadLibraryService {
       await this.acquire();
       try {
         if (!current()) { return ''; }
-        const cached: Uint8Array | undefined = await LibraryImageSource.stored(directory, DownloadArea.CACHE, image);
+        let cached: Uint8Array | undefined = await LibraryImageSource.stored(directory, DownloadArea.CACHE, image);
+        const fallback: DownloadDirectory | undefined = this.fallback;
+        if (!cached && fallback) {
+          cached = await this.localCopy(fallback, DownloadArea.DATA, image, current) ??
+            await this.localCopy(fallback, DownloadArea.CACHE, image, current);
+        }
         if (!cached || !current()) { return ''; }
         return await this.save(directory, DownloadArea.DATA, image, cached, current);
       } finally { this.release(); }
@@ -342,6 +413,18 @@ export class DownloadLibraryService {
         if (!current()) { return ''; }
         if (bytes && (!request.keep() || blocked)) { return await LibraryImageSource.uri(directory, DownloadArea.CACHE, image); }
       }
+      // Browsing can keep using verified private artwork. Only an explicit download or migration writes a public copy.
+      const fallback: DownloadDirectory | undefined = this.fallback;
+      if (!bytes && fallback && this.hasTemporary(image)) {
+        for (const area of [DownloadArea.DATA, DownloadArea.CACHE]) {
+          bytes = await this.localCopy(fallback, area, image, current);
+          if (!current()) { return ''; }
+          if (bytes) {
+            if (!request.keep() || blocked) { return await LibraryImageSource.uri(fallback, area, image); }
+            return await this.save(directory, DownloadArea.DATA, image, bytes, (): boolean => request.keep());
+          }
+        }
+      }
       // An occupied, unverified target cannot accept a new file. Do not spend bandwidth replacing it.
       if ((!request.keep() || blocked) && this.blocked.has(cache)) { return ''; }
       if (!bytes && network && current()) { bytes = await LibraryImageSource.fetch(catalog, image, current, request.transfer); }
@@ -363,7 +446,7 @@ export class DownloadLibraryService {
 
   async manage(action: LibraryAction, expectedRevision?: number): Promise<void> {
     // Offline originals require a separate, one-shot review bound to an attached screen.
-    if (action === LibraryAction.REMOVE_OFFLINE) { return; }
+    if (action === LibraryAction.REMOVE_OFFLINE || action === LibraryAction.MOVE_PRIVATE) { return; }
     await this.runBatch(action, expectedRevision);
   }
 
@@ -390,6 +473,90 @@ export class DownloadLibraryService {
     if (!reviewing()) { return false; }
     await this.runBatch(LibraryAction.REMOVE_OFFLINE, revision, identities, active);
     return true;
+  }
+
+  /** A private directory can outlive a temporary failure to obtain the public folder.
+   * Only an explicit, still-current review may release the private copies. */
+  async movePrivate(revision: number, active: () => boolean,
+    confirm: (count: number, bytes: number) => Promise<boolean>): Promise<boolean> {
+    const source: DownloadDirectory | undefined = this.fallback;
+    const target: DownloadDirectory | undefined = this.directory;
+    const status: LibraryStatus = this.state;
+    const live = (): boolean => active() && this.state === status && this.directory === target && this.fallback === source;
+    const reviewing = (): boolean => live() && !status.locked() && status.revision === revision;
+    if (!source || source.shared || !target?.shared || !reviewing()) { return false; }
+    const reviewed: Map<TemporaryArtwork, string> = new Map<TemporaryArtwork, string>();
+    let bytes: number = 0;
+    for (const item of this.temporary.values()) {
+      if (!reviewing()) { return false; }
+      const image: LibraryImage = item.image;
+      if (status.pack !== LibraryPack.ALL && status.pack !== image.pack()) { continue; }
+      try {
+        const identity: string = await source.imageIdentity(item.area, image.category, image.fileName(), image.size);
+        if (!identity) { continue; }
+        reviewed.set(item, identity);
+        bytes += image.size;
+      } catch (_) { /* Missing and replaced directories stay out of the review. */ }
+    }
+    if (!reviewing() || !reviewed.size) { return false; }
+    if (!await confirm(reviewed.size, bytes)) { return true; }
+    if (!reviewing()) { return false; }
+    this.generation++;
+    this.cancelUnused();
+    this.pending.clear();
+    status.revision++;
+    status.action = LibraryAction.MOVE_PRIVATE;
+    status.phase = 'moving';
+    status.busy = true;
+    status.stopped = false;
+    status.failed = 0;
+    status.processed = 0;
+    status.planned = reviewed.size;
+    this.publish();
+    const current = (): boolean => live() && !status.stopped;
+    try {
+      // One image at a time bounds memory during simultaneous source and destination checks.
+      for (const item of reviewed.keys()) {
+        if (!current()) { break; }
+        let moved: boolean = false;
+        await this.acquire();
+        try {
+          moved = await this.transferOne(source, target, item, reviewed.get(item) ?? '', current);
+        } catch (_) { /* A stale item is skipped independently. */ }
+        finally { this.release(); }
+        if (!current() && !moved) { break; }
+        status.processed++;
+        if (moved) { this.markTemporary(item.image, item.area, false); }
+        else { status.failed++; }
+        this.publish(false);
+      }
+      if (status.processed < status.planned) { status.stopped = true; }
+      status.phase = status.stopped ? 'stopped' : status.failed ? 'partial' : 'done';
+    } finally {
+      status.busy = false;
+      this.publish();
+    }
+    return true;
+  }
+
+  private async transferOne(source: DownloadDirectory, target: DownloadDirectory, item: TemporaryArtwork,
+    reviewed: string, current: () => boolean): Promise<boolean> {
+    const image: LibraryImage = item.image;
+    const file: string = image.fileName();
+    if (!reviewed || !current() ||
+      await source.imageIdentity(item.area, image.category, file, image.size) !== reviewed) { return false; }
+    const data: Uint8Array | undefined = await LibraryImageSource.stored(source, item.area, image);
+    if (data === undefined || !current()) { return false; }
+    if (!await this.save(target, item.area, image, data, current) || !current()) { return false; }
+    const matches = async (bytes: Uint8Array): Promise<boolean> => await LibraryImageSource.hash(bytes) === image.sha256;
+    let released: boolean = false;
+    try {
+      released = await source.releaseTransferred(item.area, image.category, file, image.size,
+        reviewed, target, matches, current);
+    } finally {
+      if (!released && current()) { await this.checked(target, item.area, image, current); }
+    }
+    return released;
   }
 
   private async runBatch(action: LibraryAction, expectedRevision?: number, identities?: Map<string, string>,

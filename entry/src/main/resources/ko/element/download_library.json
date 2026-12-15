@@ -135,6 +135,22 @@
     {
       "name": "library_remove_hint",
       "value": "%s · 검증된 원본을 최대 %d개(%s) 삭제할까요? 캐시와 내보낸 파일은 유지됩니다. 이미지는 다시 다운로드할 수 있습니다."
+    },
+    {
+      "name": "library_move",
+      "value": "Move to Downloads"
+    },
+    {
+      "name": "library_in_app",
+      "value": "This group still has %d image copies in app storage (about %s)."
+    },
+    {
+      "name": "library_move_hint",
+      "value": "%s · Move up to %d copies (%s). Data and cache stay separate. Existing files are kept. Each copy in app storage is removed only after verifying the saved file."
+    },
+    {
+      "name": "library_blocked_private",
+      "value": "Kept %d unverified files in app storage. Refresh when the Downloads folder is available."
     }
   ]
 }
