@@ -79,11 +79,19 @@ function loadIndex(home, state) {
     assert.ok(start >= 0 && end > start, name);
     return source.slice(start, end + 6);
   });
+  for (const name of ['localPoolTap', 'localPoolSummaries', 'poolBanners', 'switchTo', 'switchPhoneTab', 'phoneTabToIndex']) {
+    const prefix = name === 'phoneTabToIndex' ? '  private static ' : '  private ';
+    const start = source.indexOf(prefix + name + '(');
+    const end = source.indexOf('\n  }', start);
+    assert.ok(start >= 0 && end > start, name);
+    methods.push(source.slice(start, end + 4));
+  }
   const code = ts.transpileModule(`class Index { static detectWideScreen() { return true; } static pickGreeting() { return ''; }
     loadDashCards() {} syncActivityClock() {} refreshActivityOffset() {} ${methods.join('\n')} } result = Index;`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const globals = {
+    ActCalendarType: { CARD_POOL: 'pool' },
     AppStorage: { get: key => key === 'currentUid' ? state.uid : undefined, setOrCreate() {} },
     AppLocaleService: { initialize() {}, apiLanguageCode: () => 'zh-cn' }, AppUpdateService: { skippedTag: () => '', startupCheck() {} },
     PreferencesStore: { getBackgroundImageType: () => 'none', getHomeActCalendar: () => true,
@@ -93,6 +101,8 @@ function loadIndex(home, state) {
   };
   vm.runInNewContext(code, globals);
   return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, homeReloading: false,
+    currentIndex: 0, phoneTab: 0, requestedArchiveUid: '', gachaDataVersion: 0, homeRouteVisible: true,
+    reduceMotion: true, homeActCalendarShown: true, controller: { changeIndex: tab => { state.lastTab = tab; } },
     activityClock: {cancel() {}}, embeddedBack: {clear() {}}, offsetRequest: 0 });
 }
 
@@ -168,6 +178,84 @@ test('Index shares primary and pager reads, prioritizes the active UID and keeps
   assert.deepEqual(h.state.reads, [2, 1, 1]);
   assert.equal(h.state.archiveReads, 2);
   index.aboutToDisappear();
+});
+
+test('both wide local summary targets open the primary UID even when another archive is selected', async () => {
+  const h = harness(), index = h.index();
+  const selected = h.state.archives[0].uid;
+  h.state.uid = '100000002';
+  h.state.archives.push({ id: 2, uid: h.state.uid });
+  const read = h.repo.getItemsByArchive;
+  h.repo.getItemsByArchive = async id => (await read(id)).slice(0, id);
+  index.aboutToAppear(); await flush();
+  assert.equal(index.localPoolSummaries()[0].totalCount, 2);
+  assert.equal(h.home.gachaUid, h.state.uid);
+  assert.equal(h.home.gachaPages[0].uid, selected);
+  const reads = h.state.archiveReads, requests = h.state.calls.slice();
+  const first = index.localPoolTap(), second = index.localPoolTap();
+  for (const tap of [first, second]) {
+    index.currentIndex = 0; index.requestedArchiveUid = '';
+    tap();
+    assert.equal(index.currentIndex, 1);
+    assert.equal(index.requestedArchiveUid, h.state.uid);
+    assert.equal(h.state.archives.find(row => row.isSelected).uid, selected);
+  }
+  assert.equal(h.state.archiveReads, reads); assert.deepEqual(h.state.calls, requests);
+  // The pager can still open a different UID on either shell, without changing the local summary's owner.
+  index.switchTo(1, selected); assert.equal(index.requestedArchiveUid, selected);
+  index.switchPhoneTab(1, selected); assert.equal(index.requestedArchiveUid, selected);
+  index.switchPhoneTab(1); assert.equal(index.requestedArchiveUid, ''); assert.equal(h.state.lastTab, 1);
+  index.aboutToDisappear();
+});
+
+test('stale local rows cannot redirect navigation after equal-count owner changes, deletion or detach', async () => {
+  const h = harness(), index = h.index();
+  h.state.archives.push({ id: 2, uid: '100000002' });
+  index.aboutToAppear(); await flush();
+  const old = index.localPoolTap();
+  h.state.uid = '100000002'; index.reloadHome(true); await flush();
+  old(); assert.equal(index.currentIndex, 0);
+  const removed = index.localPoolTap();
+  const gate = deferred(); h.state.archiveGate = gate;
+  h.state.archives.pop(); index.gachaDataVersion++; index.onGachaDataChanged();
+  assert.equal(index.localPoolSummaries().length, 0);
+  removed(); index.localPoolTap()(); assert.equal(index.currentIndex, 0);
+  gate.resolve(); await flush();
+  assert.equal(h.home.gachaUid, '100000001');
+  old(); removed(); assert.equal(index.currentIndex, 0);
+  const remaining = index.localPoolTap();
+  remaining(); assert.equal(index.requestedArchiveUid, '100000001');
+  index.currentIndex = 0; index.requestedArchiveUid = '';
+  h.state.archives = []; index.gachaDataVersion++; index.onGachaDataChanged(); await flush();
+  assert.equal(index.localPoolSummaries().length, 0);
+  remaining(); index.localPoolTap()(); assert.equal(index.currentIndex, 0);
+  h.state.archives = [{ id: 4, uid: h.state.uid }]; index.gachaDataVersion++; index.onGachaDataChanged(); await flush();
+  const detached = index.localPoolTap();
+  index.aboutToDisappear(); detached();
+  assert.equal(index.currentIndex, 0); assert.equal(index.requestedArchiveUid, '');
+});
+
+test('online banners and ordinary navigation cannot inherit an unconsumed local archive request', async () => {
+  const h = harness(), index = h.index();
+  index.aboutToAppear(); await flush();
+  const local = index.localPoolTap();
+  h.home.acts = [{ type: 'pool' }];
+  local(); assert.equal(index.currentIndex, 0);
+  index.requestedArchiveUid = h.state.uid;
+  index.switchTo(1); assert.equal(index.currentIndex, 1); assert.equal(index.requestedArchiveUid, '');
+  index.switchTo(14, h.state.uid);
+  assert.equal(index.launchNoteUid, h.state.uid); assert.equal(index.requestedArchiveUid, '');
+  index.aboutToDisappear();
+  const source = fs.readFileSync(path.join(root, 'pages/Index.ets'), 'utf8');
+  const start = source.indexOf('ForEach(this.poolBanners(),');
+  const split = source.indexOf('ForEach(this.localPoolSummaries(),', start);
+  const end = source.indexOf('this.emptyWideCard(', split);
+  assert.ok(start > 0 && split > start && end > split);
+  assert.equal(source.slice(start, split).match(/this\.switchTo\(1\)/g)?.length, 2);
+  const fallback = source.slice(split, end);
+  assert.match(fallback, /onTap: this\.localPoolTap\(\)/);
+  assert.match(fallback, /\.onClick\(this\.localPoolTap\(\)\)/);
+  assert.match(fallback, /lpool_\$\{this\.homeVm\.gachaUid\}_\$\{this\.gachaDataVersion\}/);
 });
 
 test('same-owner refresh supersedes late records and stops obsolete secondary archive reads', async () => {

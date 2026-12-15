@@ -9,7 +9,7 @@ import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
  */
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { common } from '@kit.AbilityKit';
-import { WikiMetaService, WikiAvatarMeta, AvatarCostumeMeta, MetaSkill, MetaText, MetaMaterial, NameCardMeta } from '../service/WikiMetaService';
+import { WikiMetaService, WikiAvatarMeta, AvatarCostumeMeta, MetaText, MetaMaterial, NameCardMeta } from '../service/WikiMetaService';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { Motion } from '../common/Motion';
 import { CharacterViewModel, AddPlanResult } from '../viewmodel/CharacterViewModel';
@@ -26,6 +26,7 @@ import { AvatarSkillParameterService } from '../service/AvatarSkillParameterServ
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
 import { WikiLabel, WikiResults } from '../components/WikiDisplay';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
+import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { SimpleDataSource } from '../components/SimpleDataSource';
@@ -1551,43 +1552,9 @@ export struct WikiAvatarPage {
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
         .width('100%')
-      ForEach(this.current?.talents ?? [], (s: MetaSkill, idx: number) => {
-        Row({ space: 10 }) {
-          Text(`${idx + 1}`)
-            .fontSize(12)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.app_primary_text'))
-            .width(20)
-            .textAlign(TextAlign.Center)
-          Row() {
-            MetaIcon({ category: 'Talent', name: s.i, iconSize: 34 })
-          }
-          .width(44)
-          .height(44)
-          .borderRadius(10)
-          .backgroundColor($r('app.color.icon_dark_chip'))
-          .alignItems(VerticalAlign.Center)
-          .justifyContent(FlexAlign.Center)
-          Column({ space: 3 }) {
-            Text(s.n)
-              .fontSize(13)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-            Text(s.d)
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .maxLines(4)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-        }
-        .width('100%')
-        .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-        .borderRadius(10)
-        .backgroundColor($r('app.color.card_inner_tint'))
-        .alignItems(VerticalAlign.Top)
-      }, (s: MetaSkill, idx: number) => `tl_${this.selectedId}_${idx}_${this.appliedLocaleVersion}`)
+      if (this.current !== undefined && this.current.talents.length > 0) {
+        WikiAvatarConstellations({ avatarId: this.current.id, locale: this.contentLocale, talents: this.current.talents })
+      }
     }
     .width('100%')
     .padding(14)
@@ -1798,7 +1765,7 @@ export struct WikiAvatarPage {
           }
           .alignItems(VerticalAlign.Bottom)
           .padding(12)
-          .backgroundColor(this.ncPicture ? $r('app.color.image_scrim_soft') : Color.Transparent)
+          .backgroundColor(this.ncPicture ? $r('app.color.image_scrim') : Color.Transparent)
         }
         .width('100%')
         .borderRadius(12)

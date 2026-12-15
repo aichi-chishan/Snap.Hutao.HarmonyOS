@@ -95,6 +95,7 @@ class DashCardSpec {
     @State private backpackFindRequest: number = 0;
     @StorageProp('helpLocaleVersion') @Watch('onAnnouncementLanguageChanged') languageVersion: number = 0;
     @State private requestedArchiveUid: string = '';
+    private invalidatedGachaPools: HomePoolSummary[] | undefined = undefined;
     @State private launchNoteUid: string = '';
     @State homeSigning: boolean = false;
     @State todayDay: number = new Date().getDate();
@@ -416,6 +417,8 @@ class DashCardSpec {
 
     /** 祈愿页刷新成功：主页祈愿卡重读本地库 */
     onGachaDataChanged(): void {
+      // A deleted archive can remain in the previous home projection until the local read settles.
+      this.invalidatedGachaPools = this.homeVm.gachaPools;
       const uid: string = AppStorage.get<string>('currentUid') ?? '';
       this.homeVm.reloadGacha(uid);
     }
@@ -594,6 +597,7 @@ class DashCardSpec {
     // An outgoing HdsTabs may deliver one final onChange after the desktop shell acquired ownership.
     if (this.isWide || this.compactPage() || !Number.isInteger(index) || index < 0 || index > 3) { return; }
     this.phoneTab = index;
+    if (index !== 1) { this.requestedArchiveUid = ''; }
     if (index !== 0) { this.showHomeCodes = false; }
     const mapped: number = Index.phoneTabToIndex(index);
     if (mapped >= 0) { this.currentIndex = mapped; }
@@ -612,8 +616,9 @@ class DashCardSpec {
   }
 
   /** 内容切换（统一入口）：animateTo 驱动 geometryTransition 指示条与页面转场 */
-  private switchTo(index: number, noteUid: string = ''): void {
-    this.launchNoteUid = index === 14 ? noteUid : '';
+  private switchTo(index: number, targetUid: string = ''): void {
+    this.launchNoteUid = index === 14 ? targetUid : '';
+    this.requestedArchiveUid = index === 1 ? targetUid : '';
     if (index !== 0) { this.showHomeCodes = false; }
     if (this.reduceMotion) {
       this.currentIndex = index;
@@ -632,7 +637,8 @@ class DashCardSpec {
    * 窄屏切页：底部页签与业务页面必须一起变，二者索引语义不同（见 phoneTabToIndex）。
    * 宽屏走 switchTo；此处是手机唯一入口，避免两套索引各自漂移。
    */
-  private switchPhoneTab(tab: number): void {
+  private switchPhoneTab(tab: number, archiveUid: string = ''): void {
+    this.requestedArchiveUid = tab === 1 ? archiveUid : '';
     this.phoneTab = tab;
     const mapped: number = Index.phoneTabToIndex(tab);
     if (mapped >= 0) {
@@ -1154,8 +1160,7 @@ class DashCardSpec {
                   loaded: this.homeVm.gachaLoaded,
                   pages: this.homeVm.gachaPages,
                   onTap: (uid: string): void => {
-                    this.requestedArchiveUid = uid;
-                    if (this.isWide) { this.switchTo(1); } else { this.switchPhoneTab(1); }
+                    if (this.isWide) { this.switchTo(1, uid); } else { this.switchPhoneTab(1, uid); }
                   },
                 })
               } else if (key === 'achievement') {
@@ -1449,9 +1454,7 @@ class DashCardSpec {
                         summary: p,
                         plain: true,
                         rowHeight: Index.ACT_POOL_ROW_H,
-                        onTap: () => {
-                          this.switchTo(1);
-                        },
+                        onTap: this.localPoolTap(),
                       })
                       if (idx < this.localPoolSummaries().length - 1) {
                         Divider()
@@ -1460,10 +1463,9 @@ class DashCardSpec {
                       }
                     }
                     .width('100%')
-                    .onClick(() => {
-                      this.switchTo(1);
-                    })
-                  }, (p: HomePoolSummary, idx: number) => `lpool_${p.gachaType}_${p.totalCount}_${p.fiveStarCount}_${p.fourStarCount}`)
+                    .onClick(this.localPoolTap())
+                  }, (p: HomePoolSummary, idx: number) =>
+                    `lpool_${this.homeVm.gachaUid}_${this.gachaDataVersion}_${p.gachaType}_${p.totalCount}_${p.fiveStarCount}_${p.fourStarCount}`)
                 } else {
                   this.emptyWideCard('暂无祈愿卡池', '登录并同步后显示', 120)
                 }
@@ -1643,9 +1645,22 @@ class DashCardSpec {
     return out;
   }
 
+  /** 本地摘要属于主档案，和仪表板上手动翻到的另一页无关。 */
+  private localPoolTap(): () => void {
+    const uid: string = this.homeVm.gachaUid;
+    const version: number = this.gachaDataVersion;
+    return (): void => {
+      if (!this.activityOwner || !this.homeRouteVisible || !this.isWide || this.currentIndex !== 0 ||
+        !this.homeActCalendarShown || this.poolBanners().length > 0 || this.localPoolSummaries().length === 0 ||
+        uid.length === 0 || uid !== this.homeVm.gachaUid || version !== this.gachaDataVersion) { return; }
+      this.switchTo(1, uid);
+    };
+  }
+
   /** 本地祈愿统计（网络卡池为空时兜底，HomeGachaBannerCard summary 数据源） */
   private localPoolSummaries(): HomePoolSummary[] {
     const out: HomePoolSummary[] = [];
+    if (this.invalidatedGachaPools === this.homeVm.gachaPools) { return out; }
     for (const p of this.homeVm.gachaPools) {
       out.push(p);
       if (out.length >= 3) {
