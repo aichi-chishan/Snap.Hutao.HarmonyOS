@@ -167,6 +167,10 @@
     {
       "name": "ui_switch_failed",
       "value": "Falha ao trocar"
+    },
+    {
+      "name": "ach_home_reward",
+      "value": "Primogems %1$d / %2$d"
     }
   ]
 }

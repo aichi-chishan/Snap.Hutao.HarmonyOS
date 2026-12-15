@@ -167,6 +167,10 @@
     {
       "name": "ui_switch_failed",
       "value": "切换失败"
+    },
+    {
+      "name": "ach_home_reward",
+      "value": "原石 %1$d / %2$d"
     }
   ]
 }

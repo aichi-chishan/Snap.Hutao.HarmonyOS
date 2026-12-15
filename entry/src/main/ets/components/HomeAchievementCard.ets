@@ -5,6 +5,8 @@ import { Motion } from '../common/Motion';
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { AchievementArchive } from '../model/AchievementData';
 import { AchievementArchiveSummary, AchievementRecentCompletion, AchievementService } from '../service/AchievementService';
+import { HomeArchiveSwiper } from './HomeArchiveSwiper';
+import { SimpleDataSource } from './SimpleDataSource';
 import { NavIcon } from './NavIcon';
 
 @Component
@@ -21,6 +23,9 @@ export struct HomeAchievementCard {
   @State pageIndex: number = 0;
   @State loaded: boolean = false;
   @State loadFailed: boolean = false;
+  @State private pagerRevision: number = 0;
+  private readonly slides: HomeArchiveSwiper = new HomeArchiveSwiper();
+  private readonly pageSource: SimpleDataSource<AchievementArchiveSummary> = new SimpleDataSource<AchievementArchiveSummary>([]);
   private attached: boolean = false;
   private loadSequence: number = 0;
 
@@ -32,6 +37,11 @@ export struct HomeAchievementCard {
   aboutToDisappear(): void {
     this.attached = false;
     this.loadSequence++;
+    this.pagerRevision++;
+    this.pageSource.notifyDataReload([]);
+    this.pages = [];
+    this.loaded = false;
+    this.pageIndex = 0;
   }
 
   onDataChanged(): void {
@@ -39,7 +49,7 @@ export struct HomeAchievementCard {
   }
 
   private static sameArchive(left?: AchievementArchive, right?: AchievementArchive): boolean {
-    return left?.id === right?.id && left?.createdAt === right?.createdAt;
+    return left?.id === right?.id && left?.name === right?.name && left?.createdAt === right?.createdAt;
   }
 
   async reload(): Promise<void> {
@@ -59,8 +69,10 @@ export struct HomeAchievementCard {
           HomeAchievementCard.sameArchive(page.archive, displayed));
         if (retained >= 0) { index = retained; }
       }
+      this.pagerRevision++;
       this.pages = pages;
       this.pageIndex = Math.max(0, index);
+      this.pageSource.notifyDataReload(pages);
       this.loadFailed = false;
     } catch (error) {
       if (!isCurrent()) { return; }
@@ -72,7 +84,13 @@ export struct HomeAchievementCard {
   }
 
   private selectPage(index: number): void {
-    if (index >= 0 && index < this.pages.length) { this.pageIndex = index; }
+    if (this.attached && Number.isInteger(index) && index >= 0 && index < this.pages.length) { this.pageIndex = index; }
+  }
+
+  private changePage(revision: number): (index: number) => void {
+    return (index: number): void => {
+      if (this.pagerRevision === revision) { this.selectPage(index); }
+    };
   }
 
   private openArchive(): void {
@@ -84,47 +102,6 @@ export struct HomeAchievementCard {
       `${item.entry.id}:${item.entry.name}:${item.timestamp}`);
     return `${page.archive.id}:${page.archive.createdAt}:${page.archive.name}:${page.stats.done}:${page.stats.total}:` +
       `${page.stats.primogemsEarned}:${page.stats.primogemsTotal}:${recent.join('|')}`;
-  }
-
-  @Builder
-  archivePage(page: AchievementArchiveSummary) {
-    Column({ space: 8 }) {
-      Row({ space: 12 }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Progress({ value: page.stats.done, total: Math.max(1, page.stats.total), type: ProgressType.Ring })
-            .width(62).height(62).color($r('app.color.app_primary')).style({ strokeWidth: 5 })
-          Column() {
-            Text(`${page.stats.done}`).fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-            Text(`/ ${page.stats.total}`).fontSize(11).fontColor($r('app.color.text_secondary'))
-          }
-        }
-        Column({ space: 5 }) {
-          Text(`${page.stats.percent()}%`).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.app_primary_text'))
-          Progress({ value: page.stats.done, total: Math.max(1, page.stats.total), type: ProgressType.Linear })
-            .width('100%').color($r('app.color.app_primary')).backgroundColor($r('app.color.divider'))
-          Text(`原石 ${page.stats.primogemsEarned} / ${page.stats.primogemsTotal}`)
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
-        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      }.width('100%')
-      if (page.recent.length > 0) {
-        Row({ space: 10 }) {
-          ForEach(page.recent, (item: AchievementRecentCompletion) => {
-            Column({ space: 2 }) {
-              Text(item.entry.name).fontSize(13).fontColor($r('app.color.text_primary'))
-                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              if (item.timestamp > 0) {
-                Text(DateUtil.formatTimestamp(item.timestamp * 1000).replace(/-/g, '.'))
-                  .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-          }, (item: AchievementRecentCompletion): string => String(item.entry.id))
-        }.width('100%').alignItems(VerticalAlign.Top)
-      }
-    }.width('100%').height('100%').justifyContent(FlexAlign.Center)
-      .padding({ bottom: this.pages.length > 1 ? 20 : 0 })
-      .focusable(true).hoverEffect(HoverEffect.Highlight)
-      .accessibilityDescription($r('app.string.ui_nav_achievement')).onClick(() => this.openArchive())
   }
 
   build() {
@@ -145,30 +122,86 @@ export struct HomeAchievementCard {
         }.width('100%').height(this.fillHeight ? undefined : 84)
           .layoutWeight(this.fillHeight ? 1 : 0).justifyContent(FlexAlign.Center)
       } else if (this.pages.length === 0) {
-        Text(this.loadFailed ? $r('app.string.common_error') : '创建成就档案')
+        Text(this.loadFailed ? $r('app.string.common_error') : $r('app.string.ach_add_hint'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
           .width('100%').height(this.fillHeight ? undefined : 84).layoutWeight(this.fillHeight ? 1 : 0)
           .focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => {
             if (this.loadFailed) { this.reload(); } else { this.openArchive(); }
           })
       } else {
-        Swiper() {
-          ForEach(this.pages, (page: AchievementArchiveSummary) => {
-            this.archivePage(page)
-          }, (page: AchievementArchiveSummary): string => HomeAchievementCard.pageKey(page))
+        Swiper(this.slides.controller) {
+          LazyForEach(this.pageSource, (page: AchievementArchiveSummary) => {
+            HomeAchievementSlide({ page: page, inset: this.pages.length > 1 ? 20 : 0 })
+              .focusable(true).hoverEffect(HoverEffect.Highlight)
+              .accessibilityDescription($r('app.string.ui_nav_achievement')).onClick(() => this.openArchive())
+          }, (page: AchievementArchiveSummary): string =>
+            `${HomeAchievementCard.pageKey(page)}:${this.pages.length > 1}:${this.localeVersion}`)
         }
-        .index(this.pageIndex).loop(false).disableSwipe(this.pages.length === 1)
+        .index(this.pageIndex).loop(false).cachedCount(1).disableSwipe(this.pages.length === 1)
         .indicator(this.pages.length > 1 ? new DotIndicator().itemWidth(6).itemHeight(6)
           .selectedItemWidth(16).selectedItemHeight(6).maxDisplayCount(7)
           .color($r('app.color.divider')).selectedColor($r('app.color.app_primary')) : false)
         .displayArrow(this.pages.length > 1, true)
-        .curve(Motion.springFast())
+        .duration(this.reduceMotion ? 0 : 240).curve(Motion.springFast())
         .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
-        .onChange((index: number): void => this.selectPage(index))
+        .onAnimationStart((from: number, target: number): void => {
+          if (this.attached && !this.reduceMotion) { this.slides.preload(from, target, this.pageIndex, this.pageSource.totalCount()); }
+        })
+        .onChange(this.changePage(this.pagerRevision))
         .width('100%').height(this.fillHeight ? undefined : (this.pages.length > 1 ? 132 : 110))
         .layoutWeight(this.fillHeight ? 1 : 0)
       }
     }.width('100%').height(this.fillHeight ? '100%' : undefined).padding(12).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+  }
+}
+
+@Reusable
+@Component
+struct HomeAchievementSlide {
+  @Prop page: AchievementArchiveSummary = new AchievementArchiveSummary();
+  @Prop inset: number = 0;
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.page = params['page'] as AchievementArchiveSummary;
+    this.inset = params['inset'] as number;
+  }
+
+  build() {
+    Column({ space: 8 }) {
+      Row({ space: 12 }) {
+        Stack({ alignContent: Alignment.Center }) {
+          Progress({ value: this.page.stats.done, total: Math.max(1, this.page.stats.total), type: ProgressType.Ring })
+            .width(62).height(62).color($r('app.color.app_primary')).style({ strokeWidth: 5 })
+          Column() {
+            Text(`${this.page.stats.done}`).fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+            Text(`/ ${this.page.stats.total}`).fontSize(11).fontColor($r('app.color.text_secondary'))
+          }
+        }
+        Column({ space: 5 }) {
+          Text(`${this.page.stats.percent()}%`).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.app_primary_text'))
+          Progress({ value: this.page.stats.done, total: Math.max(1, this.page.stats.total), type: ProgressType.Linear })
+            .width('100%').color($r('app.color.app_primary')).backgroundColor($r('app.color.divider'))
+          Text($r('app.string.ach_home_reward', this.page.stats.primogemsEarned, this.page.stats.primogemsTotal))
+            .fontSize(12).fontColor($r('app.color.text_secondary'))
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      }.width('100%')
+      if (this.page.recent.length > 0) {
+        Row({ space: 10 }) {
+          ForEach(this.page.recent, (item: AchievementRecentCompletion) => {
+            Column({ space: 2 }) {
+              Text(item.entry.name).fontSize(13).fontColor($r('app.color.text_primary'))
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              if (item.timestamp > 0) {
+                Text(DateUtil.formatTimestamp(item.timestamp * 1000).replace(/-/g, '.'))
+                  .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+          }, (item: AchievementRecentCompletion): string => `${item.entry.id}:${item.entry.name}:${item.timestamp}`)
+        }.width('100%').alignItems(VerticalAlign.Top)
+      }
+    }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+      .padding({ bottom: this.inset })
   }
 }

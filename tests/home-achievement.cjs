@@ -18,8 +18,8 @@ function deferred() {
 
 // Execute the callbacks bound by the actual ArkUI builders; native layout remains in the SDK checks.
 function clickHandlers(source, method, card, page) {
-  const start = source.indexOf('  ' + method + '(');
-  const end = method === 'archivePage' ? source.indexOf('  build() {', start) : source.length;
+  const start = source.indexOf(method === 'archivePage' ? 'LazyForEach(this.pageSource,' : '  ' + method + '(');
+  const end = method === 'archivePage' ? source.indexOf('.index(this.pageIndex)', start) : source.length;
   assert.ok(start >= 0 && end > start, method);
   const section = source.slice(start, end);
   const handlers = [];
@@ -160,6 +160,7 @@ function harness() {
       load(path.relative(root, path.resolve(path.dirname(file), id)));
     vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, {
       AppStorage: appStorage,
+      SwiperController: class { async preloadItems(indices) { state.preload = Array.from(indices); } },
       $r: id => ({ id }),
       Observed: type => type,
       Prop() {},
@@ -398,4 +399,25 @@ test('the failed empty state retries its existing load action', async () => {
   assert.equal(h.displayedId(), 11);
   assert.equal(h.card.loadFailed, false);
   assert.deepEqual(h.state.navigations, []);
+});
+
+test('the carousel streams a thousand summaries once and ignores invalid and delayed indices across replacements', async () => {
+  const h=harness(), {state,card}=h;
+  state.archives=Array.from({length:1024},(_,idx)=>h.archive(idx+1,idx===701,'slot '+idx,100));
+  await h.attach();
+  const swipe=card.changePage(card.pagerRevision);
+  assert.equal(card.pageSource.totalCount(),1024);assert.equal(h.displayedId(),702);
+  swipe(511);swipe(-1);swipe(0.5);swipe(NaN);swipe(1024);
+  assert.equal(h.displayedId(),512);assert.equal(card.pageSource.getData(511).archive.name,'slot 511');
+  assert.deepEqual(state.recordReads,['one scan']);assert.equal(state.archiveReads,1);
+  state.archives.reverse();await card.reload();
+  swipe(0);assert.equal(h.displayedId(),512,'an old event does not overwrite the retained page');
+  const prior=card.changePage(card.pagerRevision);
+  state.archives.find(archive=>archive.id===512).name='replacement';
+  await card.reload();prior(0);
+  assert.equal(h.displayedId(),702,'a restored archive with a different name is a different browsing target');
+  const pending=card.changePage(card.pagerRevision);
+  card.aboutToDisappear();pending(0);assert.equal(card.pageSource.totalCount(),0);
+  await h.attach();pending(0);assert.equal(h.displayedId(),702);
+  assert.deepEqual(state.selections,[]);assert.deepEqual(state.navigations,[]);
 });
