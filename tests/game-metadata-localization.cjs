@@ -429,6 +429,37 @@ assert profile({'Id':7},resources)=={'id':7,'visionTitle':'Vision'}
     assert.ok(wanderer.fetters.some(row => row.t === 'About Wanderer: Puppet'));
   });
 
+  await test('avatar voice and story formatting stays lazy, memoized, and bound to the original locale',async()=>{
+    const h=harness('en');
+    const original=h.wiki.formatText, table=json('locale_en.json').files['avatar_meta.json'];
+    const dialogue=table.find(row=>row.id===10000027).fetters.find(row=>row.t==='About Xianyun');
+    const longText=table.find(row=>row.id===10000046).stories[0];
+    const reads=[];
+    h.wiki.formatText=(value,tokens)=>{
+      if (value===dialogue.c || value===longText.c) reads.push(value);
+      return original(value,tokens);
+    };
+    const avatars=await h.wiki.getAvatars();
+    const voices=avatars.find(row=>row.id===10000027).fetters;
+    const stories=avatars.find(row=>row.id===10000046).stories;
+    const count=avatars.reduce((n,a)=>n+a.fetters.length+a.stories.length,0);
+    assert.ok(count>5000);
+    console.log('Deferred avatar voice and story rows='+count);
+    assert.equal(reads.length,0);
+    h.state.locale='ja';
+    await h.localized.names('Furniture.json');
+    assert.notEqual(h.wiki.cleanText('{NICKNAME}'),'Traveler');
+    assert.match(voices[dialogue.id].c,/Would you be interested, Traveler\?$/);
+    assert.equal(voices[dialogue.id].t,'About Xianyun');
+    assert.equal(reads.length,1);
+    assert.ok(stories[0].t);assert.ok(stories[0].c);
+    assert.deepEqual(reads,[dialogue.c,longText.c]);
+    assert.equal(h.wiki.cleanText('  <color=#eee>Test</color>(/LINK)\n\n\n#OK '),'Test\n\n#OK');
+    assert.equal(h.wiki.cleanText('  Plain text  '),'Plain text');
+    assert.equal(h.wiki.cleanText('#{F#she}{M#he}'),'she/he');
+    assert.equal(h.wiki.cleanText('A{LINK#123}B{/LINK}{SPACE}C'),'AB C');
+  });
+
   await test('non-text remote inventory names cannot replace bundled names', async () => {
     const h = harness('en');
     const furniture = json('locale_en.json').files['Furniture.json'][0];

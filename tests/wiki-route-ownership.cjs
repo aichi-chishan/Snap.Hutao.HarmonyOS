@@ -691,6 +691,57 @@ function harness(kind) {
     const order=Array.from(page.constructor.RESIST_ORDER);
     assert.deepEqual(order.map(index=>page.resistanceText(index)),['10.0%','12.5%','10.0%','10.0%','40.0%','70.0%','20.0%','-10.0%']);
   });
+  await test('Avatar: lazy voice and story sections have independent state, rebind on locale and release on selection',async()=>{
+    const {page,state,source}=harness('Avatar');
+    const enable=(row,n)=>({...row,
+      fetters:[{t:'same',c:n+'-1'},{t:'same',c:n+'-2'}],
+      stories:[{t:'story',c:n+'-story'}]});
+    state.items=state.items.map((row,i)=>enable(row,'cn'+i));
+    page.isWide=true;page.aboutToAppear();await flush();
+    assert.equal(page.selectedId,state.items[1].id);
+    assert.equal(page.textOpen(false),false);
+    assert.equal(page.textOpen(true),false);
+    assert.equal(page.textSource(false).getItems().length,0);
+    page.toggleTexts(false);
+    assert.equal(page.textSource(false).getData(1).c,'cn1-2');
+    assert.equal(page.textOpen(true),false);
+    page.toggleTexts(true);page.toggleTexts(false);
+    assert.equal(page.textSource(true).getData(0).c,'cn1-story');
+    assert.equal(page.textSource(false).getItems().length,0);
+    const reloads=page.textSource(true).reloads;
+    state.locale='en';page.localeVersion=2;
+    state.items=state.items.map((row,i)=>enable(row,'en'+i));await page.load(true);
+    assert.equal(page.textOpen(true),true);
+    assert.equal(page.textSource(true).getData(0).c,'en1-story');
+    assert.equal(page.textSource(true).reloads,reloads+1);
+    assert.equal(page.textOpen(false),false);
+    page.select(state.items[0]);
+    assert.equal(page.textOpen(true),false);
+    assert.equal(page.textSource(true).getItems().length,0);
+    page.toggleTexts(false);page.toggleTexts(true);
+    assert.equal(page.textSource(false).getData(0).c,'en0-1');
+    state.items[0].stories=[];await page.load(true);
+    assert.equal(page.textOpen(true),false);
+    assert.equal(page.textOpen(false),true);
+    page.toggleTexts(true);
+    assert.equal(page.textOpen(true),false);
+    for (const [height,expected] of [[0,320],[300,195],[2600,400],[NaN,400],[120,120]]) {
+      page.resizeTextPanels(height);assert.equal(page.textPanelHeight,expected);
+    }
+    page.aboutToDisappear();page.toggleTexts(true);page.toggleTexts(false);
+    for(const mode of [false,true]){
+      assert.equal(page.textOpen(mode),false);
+      assert.equal(page.textSource(mode).getItems().length,0);
+    }
+    const panel=source.slice(source.indexOf('  textsCard(stories:'),source.indexOf('  nameCardBlock()'));
+    assert.match(panel,/if \(this\.textOpen\(stories\)\)[\s\S]*?List\([\s\S]*?LazyForEach\(this\.textSource\(stories\)/);
+    assert.match(panel,/maxHeight: this\.textPanelHeight/);
+    assert.match(panel,/scrollForward: NestedScrollMode\.SELF_FIRST, scrollBackward: NestedScrollMode\.SELF_FIRST/);
+    assert.match(panel,/\.fadingEdge\(true, UiSurface\.scrollEdge\(/);
+    assert.match(panel,/this\.selectedId\}.*this\.appliedLocaleVersion\}.*stories\}.*idx\}/);
+    assert.doesNotMatch(panel,/\.maxLines\(|TextOverflow/);
+  });
+
   await test('Weapon: secondary stat shows its actual property name and value separately',()=>{
     const {page,state}=harness('Weapon');page.current={...state.items[0],secondaryProperty:22};page.curSecondary='暴击伤害 88.2%';
     assert.equal(page.secondaryLabel(),'暴击伤害');assert.equal(page.secondaryValue(),'88.2%');

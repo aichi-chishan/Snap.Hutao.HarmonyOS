@@ -1,7 +1,7 @@
 /**
  * WikiMetaService.ets
  * 本地图鉴元数据（rawfile/metadata/*.json，提取自 Snap.Metadata 公开仓库，无运行时云依赖）：
- * 角色 118（技能/命座/养成材料/语音/故事/CV）、武器 246（精炼/材料）、怪物 560、被引用材料 498、曲线表。
+ * 角色（技能/命座/养成材料/语音/故事/CV）、武器（精炼/材料）、怪物、材料与曲线表。
  */
 import { GameDataService } from './GameDataService';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
@@ -21,10 +21,28 @@ export class MetaSkill {
   k: string = '';
 }
 
-/** 语音/故事条目 */
+/** Clean only text requested by a visible row. Keep the original language even if the system
+ * changes locale while this list is leaving the screen. Replace each raw string on first use. */
 export class MetaText {
-  t: string = '';
-  c: string = '';
+  private title: string;
+  private content: string;
+  private tokens: GameTextTokens | undefined;
+
+  constructor(title: string, content: string, tokens: GameTextTokens) {
+    this.title = title;
+    this.content = content;
+    this.tokens = tokens;
+  }
+
+  private prepare(): void {
+    if (this.tokens === undefined) { return; }
+    this.title = WikiMetaService.formatText(this.title, this.tokens);
+    this.content = WikiMetaService.formatText(this.content, this.tokens);
+    this.tokens = undefined;
+  }
+
+  get t(): string { this.prepare(); return this.title; }
+  get c(): string { this.prepare(); return this.content; }
 }
 
 /** 角色元数据 */
@@ -394,11 +412,16 @@ export class WikiMetaService {
    * - 首字符 # 剥离（Windows Handle 对首字符为 # 的元数据描述剥离后再处理）
    */
   static cleanText(t: string): string {
-    if (t.length === 0) {
-      return t;
+    return WikiMetaService.formatText(t, LocalizedGameDataService.textTokens());
+  }
+
+  static formatText(t: string, tokens: GameTextTokens): string {
+    if (t.length === 0) { return t; }
+    if (!t.startsWith('#') && !t.includes('{') && !t.includes('<') && !t.includes('(/LINK)') &&
+      !t.includes('\n\n\n')) {
+      return t.trim();
     }
     let s: string = t;
-    const tokens: GameTextTokens = LocalizedGameDataService.textTokens();
     // 性别代词对（必须先于通用 {XXX#…} 剥离，否则连内容一起丢）
     s = s.replace(/\{M#([^}]*)\}\{F#([^}]*)\}/g, '$1/$2');
     s = s.replace(/\{F#([^}]*)\}\{M#([^}]*)\}/g, '$1/$2');
@@ -443,14 +466,11 @@ export class WikiMetaService {
 
   private static readTexts(raw: Object | undefined): MetaText[] {
     const list: MetaText[] = [];
-    const arr = (raw as Object[]) ?? [];
+    const tokens: GameTextTokens = LocalizedGameDataService.textTokens();
+    const arr: Object[] = (raw as Object[]) ?? [];
     for (const r of arr) {
       const o: Record<string, Object> = r as Record<string, Object>;
-      const t: MetaText = new MetaText();
-      // 语音/故事含 {M#}{F#} 性别代词、{NICKNAME}、<i> 等标记，一并清洗
-      t.t = WikiMetaService.cleanText(String(o['t'] ?? ''));
-      t.c = WikiMetaService.cleanText(String(o['c'] ?? ''));
-      list.push(t);
+      list.push(new MetaText(String(o['t'] ?? ''), String(o['c'] ?? ''), tokens));
     }
     return list;
   }

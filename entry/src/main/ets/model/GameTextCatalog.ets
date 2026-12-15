@@ -185,11 +185,15 @@ export class GameTextCatalog {
   }
 
   private static stories(target: Record<string, Object>, source: Record<string, Object>, field: string): void {
-    const translations: Record<string, Object>[] = GameTextCatalog.rows(source[field]);
+    const translations: Map<number, Record<string, Object>> = new Map<number, Record<string, Object>>();
+    for (const entry of GameTextCatalog.rows(source[field])) {
+      const id: Object = entry['id'];
+      // Sparse overlays may be out of order. Preserve the old first-match rule for duplicate indices.
+      if (typeof id === 'number' && !translations.has(id)) { translations.set(id, entry); }
+    }
     const original: Record<string, Object>[] = GameTextCatalog.rows(target[field]);
     for (let index: number = 0; index < original.length; index++) {
-      const translated: Record<string, Object> | undefined = translations.find(
-        (entry: Record<string, Object>): boolean => entry['id'] === index);
+      const translated: Record<string, Object> | undefined = translations.get(index);
       if (original[index]['canonicalTitle'] === undefined) { original[index]['canonicalTitle'] = original[index]['t']; }
       if (original[index]['canonicalContext'] === undefined) { original[index]['canonicalContext'] = original[index]['c']; }
       // These source records have no ID. Never apply an old positional translation to a new chapter.

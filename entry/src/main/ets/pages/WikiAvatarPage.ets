@@ -37,7 +37,7 @@ import { NameCardImage } from '../components/NameCardImage';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
-import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
 
 /** 立绘 CDN 类目（对齐 Windows GachaAvatarImgConverter：2048×1024 横版完整立绘） */
 const SPLASH_IMG_CATEGORY: string = 'GachaAvatarImg';
@@ -225,6 +225,11 @@ export struct WikiAvatarPage {
   @State isWide: boolean = false;
   private detailScroller: Scroller = new Scroller();
   @State baseExpanded: boolean = true;
+  @State private voicesOpen: boolean = false;
+  @State private storiesOpen: boolean = false;
+  @State private textPanelHeight: number = 320;
+  private readonly voiceSource: SimpleDataSource<MetaText> = new SimpleDataSource<MetaText>([]);
+  private readonly storySource: SimpleDataSource<MetaText> = new SimpleDataSource<MetaText>([]);
   @State skillItems: AvatarWikiSkill[] = [];
   @State skillStripWidth: number = 0;
   @State selectedSkillId: number = 0;
@@ -292,6 +297,7 @@ export struct WikiAvatarPage {
     this.findFocus.cancel();
     this.composing = false;
     this.active = false;
+    this.syncTextPanels(false);
     this.catalogPosition.detach();
     this.loadSequence++;
     this.calcSeq++;
@@ -374,6 +380,7 @@ export struct WikiAvatarPage {
       this.selectedId = this.current?.id ?? 0;
       this.visibleCount = filtered.length;
       this.appliedLocaleVersion = this.localeVersion;
+      this.syncTextPanels(restoreSelection && this.selectedId === previousId);
       this.listSource.notifyDataReload(filtered);
       const selected: WikiAvatarMeta | undefined = this.current;
       // A search term can be language-specific; keep its selected artwork visible after a locale switch.
@@ -393,6 +400,7 @@ export struct WikiAvatarPage {
       if (restoreSelection) { return; }
       this.avatars = [];
       this.current = undefined;
+      this.syncTextPanels(false);
       this.selectedId = 0;
       this.showDetail = false;
       this.visibleCount = 0;
@@ -427,6 +435,7 @@ export struct WikiAvatarPage {
       this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     }
     this.current = avatar;
+    this.syncTextPanels(false);
     this.selectedId = avatar?.id ?? 0;
     if (avatar === undefined) { this.showDetail = false; }
     else { this.onAvatarSelected(); }
@@ -483,6 +492,45 @@ export struct WikiAvatarPage {
       }
     }
     this.curIdx = found >= 0 ? found : 0;
+  }
+
+  /** Do not mount or populate long dialogue lists before the user opens the corresponding card. */
+  private textRows(stories: boolean): MetaText[] {
+    return (stories ? this.current?.stories : this.current?.fetters) ?? [];
+  }
+
+  private textSource(stories: boolean): SimpleDataSource<MetaText> {
+    return stories ? this.storySource : this.voiceSource;
+  }
+
+  private textOpen(stories: boolean): boolean {
+    return stories ? this.storiesOpen : this.voicesOpen;
+  }
+
+  private setTextOpen(stories: boolean, open: boolean): void {
+    const items: MetaText[] = open ? this.textRows(stories) : [];
+    const visible: boolean = items.length > 0;
+    if (!visible && !this.textOpen(stories)) { return; }
+    this.textSource(stories).notifyDataReload(items);
+    if (stories) { this.storiesOpen = visible; }
+    else { this.voicesOpen = visible; }
+  }
+
+  private syncTextPanels(preserve: boolean): void {
+    this.setTextOpen(false, preserve && this.voicesOpen);
+    this.setTextOpen(true, preserve && this.storiesOpen);
+  }
+
+  private toggleTexts(stories: boolean): void {
+    if (this.active && this.current !== undefined) {
+      this.setTextOpen(stories, !this.textOpen(stories));
+    }
+  }
+
+  private resizeTextPanels(viewport: number): void {
+    if (!Number.isFinite(viewport) || viewport <= 0) { return; }
+    const height: number = Math.max(120, Math.min(400, Math.round(viewport * 0.65)));
+    if (height !== this.textPanelHeight) { this.textPanelHeight = height; }
   }
 
   /** 重置滑条并重算基础属性（切换角色时） */
@@ -1171,8 +1219,8 @@ export struct WikiAvatarPage {
           }
           this.traceEffectCard()
           this.splashCard()
-          this.textsCard('fetters')
-          this.textsCard('stories')
+          this.textsCard(false)
+          this.textsCard(true)
           this.nameCardBlock()
           WikiSourceNote()
         }
@@ -1182,7 +1230,8 @@ export struct WikiAvatarPage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge())
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+      .onAreaChange((_old: Area, area: Area): void => this.resizeTextPanels(Number(area.height)))
       .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }
@@ -1669,43 +1718,48 @@ export struct WikiAvatarPage {
     }
   }
 
-  /** 语音/故事卡（kind：'fetters'|'stories'；直接读 @State current，切换角色自动刷新） */
+  /** Windows SettingsExpander. Pass only the fixed slot and read current state inside the builder. */
   @Builder
-  textsCard(kind: string) {
-    if (this.current !== undefined) {
-      if (kind === 'stories' ? this.current.stories.length > 0 : this.current.fetters.length > 0) {
-        Column({ space: 8 }) {
-          Text() {
-            Span(kind === 'stories' ? $r('app.string.wiki_stories') : $r('app.string.wiki_voice'))
-            Span(' · ' + (kind === 'stories' ? this.current.stories.length : this.current.fetters.length))
+  textsCard(stories: boolean) {
+    if (this.textRows(stories).length > 0) {
+      Column({ space: 8 }) {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 10 }) {
+            Text(stories ? $r('app.string.wiki_stories') : $r('app.string.wiki_voice'))
+              .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .layoutWeight(1).textAlign(TextAlign.Start)
+            Text(String(this.textRows(stories).length)).fontSize(13).fontColor($r('app.color.text_secondary'))
+            SymbolGlyph(this.textOpen(stories) ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+              .fontSize(14).fontColor([$r('app.color.text_secondary')]).accessibilityLevel('no')
+          }.width('100%')
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .width('100%').constraintSize({ minHeight: 48 }).hoverEffect(HoverEffect.Highlight)
+          .accessibilityDescription(this.textOpen(stories) ? $r('app.string.ui_info_bar_panel_contract_content') :
+            $r('app.string.announcement_all'))
+          .onClick((): void => this.toggleTexts(stories))
+        if (this.textOpen(stories)) {
+          List({ space: 8 }) {
+            LazyForEach(this.textSource(stories), (entry: MetaText) => {
+              ListItem() {
+                Column({ space: 6 }) {
+                  Text(entry.t).fontSize(14).fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary')).width('100%')
+                  Text(entry.c).fontSize(14).lineHeight(22).fontColor($r('app.color.text_secondary'))
+                    .width('100%').copyOption(CopyOptions.LocalDevice)
+                }.width('100%').padding(12).attributeModifier(new InsetSurfaceModifier())
+              }
+            }, (_entry: MetaText, idx: number): string =>
+              `tx_${this.selectedId}_${this.appliedLocaleVersion}_${stories}_${idx}`)
           }
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-            .width('100%')
-          ForEach(kind === 'stories' ? this.current.stories : this.current.fetters, (t: MetaText, idx: number) => {
-            Column({ space: 3 }) {
-              Text(t.t)
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_primary'))
-                .width('100%')
-              Text(t.c)
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
-            }
-            .width('100%')
-            .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-            .borderRadius(8)
-            .backgroundColor($r('app.color.card_inner_tint'))
-          }, (t: MetaText, idx: number) => `tx_${this.selectedId}_${kind}_${idx}_${this.appliedLocaleVersion}`)
+          .width('100%').constraintSize({ maxHeight: this.textPanelHeight })
+          .cachedCount(1).scrollBar(BarState.Auto)
+          .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+          .transition(Motion.riseIn(6))
         }
-        .width('100%')
-        .padding(14)
-        .borderRadius($r('app.float.card_radius'))
-        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
       }
+      .width('100%').padding(8)
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     }
   }
 
