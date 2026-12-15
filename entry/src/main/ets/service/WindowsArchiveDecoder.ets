@@ -1,6 +1,7 @@
 import { AchievementRecord } from '../model/AchievementData';
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
+import { UigfBounds } from '../model/UigfBounds';
 import { WindowsArchive, WindowsArchiveKind, WindowsArchiveSink, WindowsArchiveTime, WindowsField, WindowsImportError,
   WindowsImportIssue, WindowsPreview } from '../model/WindowsArchive';
 import { GameDataService } from './GameDataService';
@@ -35,9 +36,15 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
 
   wish(id: string, type: string, query: string, item: string, time: string, schedule: string, beyond: boolean): void {
     const pool: number = WindowsField.number(type, 1);
+    const queryType: number = WindowsField.number(query);
+    const expected: number = GachaType.queryTypeOf(pool);
+    // Windows 20220914131149 为旧祈愿补 0。20260605104919 仅正确回填了四种颂愿子池，
+    // 1000 / 2000 的旧行仍可能为 0。只在原始池和来源表一致时按 ToQueryType 还原。
+    const legacyDefault: boolean = queryType === 0 && (!beyond || pool === GachaType.UGC_STANDARD ||
+      pool === GachaType.UGC_AVATAR_EVENT);
     if (!/^[1-9]\d{0,18}$/.test(id) || GachaItem.compareIds(id, GachaItem.MAX_SIGNED_ID) >= 0 ||
-      GachaType.isBeyond(pool) !== beyond || GachaType.queryTypeOf(pool) !== WindowsField.number(query, 1) ||
-      (!beyond && !GachaType.isStandard(GachaType.queryTypeOf(pool)))) {
+      GachaType.isBeyond(pool) !== beyond || (!beyond && !GachaType.isStandard(expected)) ||
+      (!legacyDefault && queryType !== expected)) {
       throw new WindowsImportError(WindowsImportIssue.Data);
     }
     const value: GachaItem = new GachaItem();
@@ -47,9 +54,14 @@ export class WindowsArchiveDecoder implements WindowsArchiveSink {
     value.itemId = WindowsField.number(item, 1);
     value.time = WindowsArchiveTime.serverTime(time);
     value.scheduleId = WindowsField.number(schedule, 0, beyond ? Number.MAX_SAFE_INTEGER : 0);
-    const meta: WishItemInfo | undefined = beyond ? this.beyond.get(value.itemId) :
-      (this.standard.get(value.itemId) ?? this.weapons.get(value.itemId));
-    if (meta === undefined || (!beyond && meta.rank < 3)) { throw new WindowsImportError(WindowsImportIssue.Metadata); }
+    // Windows 表中没有名称和星级。与 UIGF 补全一致，常规池遇到重号不能直接选角色。
+    const avatar: WishItemInfo | undefined = beyond ? undefined : this.standard.get(value.itemId);
+    const weapon: WishItemInfo | undefined = beyond ? undefined : this.weapons.get(value.itemId);
+    const meta: WishItemInfo | undefined = beyond ? this.beyond.get(value.itemId) : (avatar ?? weapon);
+    if ((avatar !== undefined && weapon !== undefined) || meta === undefined || (!beyond && meta.rank < 3) ||
+      meta.name.length > UigfBounds.MAX_FIELD_UNITS || meta.type.length > UigfBounds.MAX_FIELD_UNITS) {
+      throw new WindowsImportError(WindowsImportIssue.Metadata);
+    }
     value.name = meta.name;
     value.rankType = meta.rank;
     value.itemType = meta.type;

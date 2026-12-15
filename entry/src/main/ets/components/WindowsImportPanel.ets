@@ -5,35 +5,40 @@ import { WindowsArchive, WindowsArchiveKind, WindowsImportIssue } from '../model
 import { WindowsImportViewModel } from '../viewmodel/WindowsImportViewModel';
 import { SimpleDataSource } from './SimpleDataSource';
 
+interface WindowsArchiveCountsOptions {
+  archive: WindowsArchive;
+}
+
+/** 复用列表行时整个 archive 会被换掉，标题、数量和点击目标必须跟随同一份引用。 */
 @Builder
-function WindowsArchiveCounts(archive: WindowsArchive) {
+function WindowsArchiveCounts($$: WindowsArchiveCountsOptions) {
   Column({ space: 5 }) {
-    Text(archive.kind === WindowsArchiveKind.Scores ? $r('app.string.win_scores') : archive.title)
+    Text($$.archive.kind === WindowsArchiveKind.Scores ? $r('app.string.win_scores') : $$.archive.title)
       .fontSize(16).fontWeight(FontWeight.Medium)
       .fontColor($r('app.color.text_primary')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-    if (archive.kind === WindowsArchiveKind.Scores) {
-      Text($r('app.string.win_profiles', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text($r('app.string.win_choices', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
-    } else if (archive.kind === WindowsArchiveKind.Wishes) {
-      Text($r('app.string.win_wishes', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text($r('app.string.win_beyond', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
-    } else if (archive.kind === WindowsArchiveKind.Cultivation) {
-      Text($r('app.string.win_goals', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text($r('app.string.win_materials', archive.materials)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text($r('app.string.win_stock', archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text(`UTC${archive.timezone >= 0 ? '+' : ''}${archive.timezone}`).fontSize(13).fontColor($r('app.color.text_secondary'))
-    } else if (archive.kind === WindowsArchiveKind.Backpack) {
-      Text($r('app.string.win_bag_items', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-    } else if (archive.kind === WindowsArchiveKind.Characters) {
+    if ($$.archive.kind === WindowsArchiveKind.Scores) {
+      Text($r('app.string.win_profiles', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_choices', $$.archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if ($$.archive.kind === WindowsArchiveKind.Wishes) {
+      Text($r('app.string.win_wishes', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_beyond', $$.archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if ($$.archive.kind === WindowsArchiveKind.Cultivation) {
+      Text($r('app.string.win_goals', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_materials', $$.archive.materials)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_stock', $$.archive.extra)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text(`UTC${$$.archive.timezone >= 0 ? '+' : ''}${$$.archive.timezone}`).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if ($$.archive.kind === WindowsArchiveKind.Backpack) {
+      Text($r('app.string.win_bag_items', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if ($$.archive.kind === WindowsArchiveKind.Characters) {
       Text($r('app.string.roster_archives')).fontSize(14).fontColor($r('app.color.text_primary'))
-      Text($r('app.string.roster_count', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
-    } else if (WindowsArchive.isChallenge(archive.kind)) {
-      Text(archive.kind === WindowsArchiveKind.Abyss ? $r('app.string.ui_nav_abyss') :
-        archive.kind === WindowsArchiveKind.Theater ? $r('app.string.ui_nav_theater') : $r('app.string.ui_nav_challenge'))
+      Text($r('app.string.roster_count', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+    } else if (WindowsArchive.isChallenge($$.archive.kind)) {
+      Text($$.archive.kind === WindowsArchiveKind.Abyss ? $r('app.string.ui_nav_abyss') :
+        $$.archive.kind === WindowsArchiveKind.Theater ? $r('app.string.ui_nav_theater') : $r('app.string.ui_nav_challenge'))
         .fontSize(14).fontColor($r('app.color.text_primary'))
-      Text($r('app.string.win_seasons', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_seasons', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     } else {
-      Text($r('app.string.win_achievements', archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text($r('app.string.win_achievements', $$.archive.count)).fontSize(13).fontColor($r('app.color.text_secondary'))
     }
   }.alignItems(HorizontalAlign.Start).width('100%')
 }
@@ -56,7 +61,7 @@ export struct WindowsArchiveRow {
   build() {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
-        Column() { WindowsArchiveCounts(this.archive) }.layoutWeight(1)
+        Column() { WindowsArchiveCounts({ archive: this.archive }) }.layoutWeight(1)
         Text('›').fontSize(20).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
       }.width('100%')
     }
@@ -97,9 +102,11 @@ export struct WindowsImportPanel {
     return files.length === 1 ? files[0] : '';
   }
 
-  private async sync(operation: Promise<void>): Promise<void> {
+  private async sync(operation: () => Promise<void>): Promise<void> {
+    // 连点被忽略时不能抢走在途操作的列表刷新权。
+    if (!this.attached || this.vm.busy || this.vm.saving) { return; }
     const generation: number = ++this.generation;
-    await operation;
+    await operation();
     if (!this.attached || generation !== this.generation) { return; }
     this.rows.notifyDataReload(this.vm.archives);
     if (!this.wide || this.vm.selected !== undefined || this.vm.result !== undefined || this.vm.archives.length > 0) {
@@ -142,7 +149,7 @@ export struct WindowsImportPanel {
         Button($r('app.string.win_pick'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level, this.vm.archives.length === 0))
           .constraintSize({ minHeight: 44 }).enabled(!this.vm.busy && !this.vm.saving)
-          .onClick((): void => { this.sync(this.vm.choose((): Promise<string> => this.pick())); })
+          .onClick((): void => { this.sync((): Promise<void> => this.vm.choose((): Promise<string> => this.pick())); })
       }
       if (this.vm.skipped > 0) {
         Text($r('app.string.win_skipped_archives', this.vm.skipped)).fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -154,7 +161,7 @@ export struct WindowsImportPanel {
   preview() {
     Column({ space: 12 }) {
       if (this.vm.selected !== undefined) {
-        WindowsArchiveCounts(this.vm.selected)
+        WindowsArchiveCounts({ archive: this.vm.selected })
         if (this.vm.selected.kind === WindowsArchiveKind.Scores) {
           Text($r('app.string.win_score_new')).fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
@@ -202,7 +209,7 @@ export struct WindowsImportPanel {
             .enabled(!this.vm.saving).onClick((): void => this.cancel())
           Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.mode, this.level, true)).layoutWeight(1).height(44)
-            .enabled(this.vm.canConfirm()).onClick((): void => { this.sync(this.vm.confirm()); })
+            .enabled(this.vm.canConfirm()).onClick((): void => { this.sync((): Promise<void> => this.vm.confirm()); })
         }.width('100%')
       }
     }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(12)
@@ -252,7 +259,7 @@ export struct WindowsImportPanel {
         LazyForEach(this.rows, (archive: WindowsArchive) => {
           ListItem() {
             WindowsArchiveRow({
-              archive: archive, onChoose: (key: string): void => { this.sync(this.vm.prepare(key)); }
+              archive: archive, onChoose: (key: string): void => { this.sync((): Promise<void> => this.vm.prepare(key)); }
             }).reuseId(archive.kind.toString())
           }
         }, (archive: WindowsArchive): string =>

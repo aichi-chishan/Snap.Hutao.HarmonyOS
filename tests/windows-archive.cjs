@@ -35,8 +35,14 @@ test('large settings sheets use the content width and revert to the native phone
   assert.equal((source.match(/width: this\.transferWidth \|\| undefined/g)||[]).length,2);
 });
 
-test('a recycled picker row presents the new archive and invokes only the new owner',()=>{
+test('a recycled picker row binds its current title and counts to the same archive as the preview', async () => {
   const h=make(),panel=read('components/WindowsImportPanel');
+  // The host does not implement ArkUI dependency tracking. Keep both calls on the same bound builder.
+  assert.ok(panel.includes('function WindowsArchiveCounts($$: WindowsArchiveCountsOptions)'));
+  assert.ok(panel.includes('WindowsArchiveCounts({ archive: this.archive })'));
+  assert.ok(panel.includes('WindowsArchiveCounts({ archive: this.vm.selected })'));
+  const counts=panel.slice(panel.indexOf('function WindowsArchiveCounts('),panel.indexOf('@Reusable'));
+  for(const field of ['kind','title','count','extra','materials','timezone'])assert.ok(counts.includes('$$.archive.'+field));
   const begin=panel.indexOf('export struct WindowsArchiveRow');
   const end=panel.indexOf('  build() {',begin);
   assert.ok(begin>=0 && end>begin);
@@ -47,11 +53,56 @@ test('a recycled picker row presents the new archive and invokes only the new ow
   const exports={};
   vm.runInNewContext(output.outputText,{exports,StorageProp:()=>()=>{},Prop(){},WindowsArchive:h.WindowsArchive});
   const component=new exports.WindowsArchiveRow(), activations=[];
-  component.aboutToReuse({archive:Object.assign(new h.WindowsArchive(),{id:guid(1)}),onChoose:()=>assert.fail('stale callback')});
-  const next=Object.assign(new h.WindowsArchive(),{kind:h.K.Achievements,id:guid(6),title:'new',count:205});
-  component.aboutToReuse({archive:next,onChoose:key=>activations.push(key)});
-  component.choose();assert.equal(component.archive.count,205);assert.equal(component.archive.title,'new');
-  assert.deepEqual(activations,[next.key()]);h.close();
+  h.seed();await h.choose();
+  const first=h.model.archives.find(a=>a.id===guid(1)),next=h.model.archives.find(a=>a.id===guid(4));
+  assert.equal(first.kind,next.kind,'the native list recycles within one archive kind');
+  component.aboutToReuse({archive:first,onChoose:()=>assert.fail('stale callback')});
+  assert.equal(component.archive.title,uid);assert.equal(component.archive.count,3);
+  let preparation;
+  component.aboutToReuse({archive:next,onChoose:key=>{activations.push(key);preparation=h.model.prepare(key);}});
+  component.choose();await preparation;
+  assert.equal(component.archive.title,'1500000001');assert.equal(component.archive.count,0);assert.equal(component.archive.extra,1);
+  assert.deepEqual(activations,[next.key()]);assert.equal(h.model.selected,next);
+  assert.equal(h.model.selected.matches(component.archive),true);assert.equal(h.state.begins,0);h.close();
+});
+
+test('a duplicate picker or confirmation tap cannot steal the pending operation’s list refresh', async () => {
+  const h = make(), source = read('components/WindowsImportPanel');
+  h.seed();
+  const start = source.indexOf('  private async sync('), end = source.indexOf('  private split()', start);
+  assert.ok(start > 0 && end > start);
+  const compiled = ts.transpileModule('class Panel {\n' + source.slice(start, end) + '\n} result = Panel;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
+  });
+  assert.equal(compiled.diagnostics.length, 0);
+  const env = { result: undefined, ScrollAlign: { START: 0 } };
+  vm.runInNewContext(compiled.outputText, env);
+  const lists = [];
+  const panel = Object.assign(new env.result(), {
+    vm: h.model, generation: 0, attached: true, wide: false, scroller: { scrollToIndex() {} },
+    rows: { notifyDataReload: items => lists.push(Array.from(items, item => item.key())) },
+  });
+  const file = defer();
+  const picking = panel.sync(() => h.model.choose(() => file.promise));
+  await panel.sync(() => assert.fail('the picker is already open'));
+  assert.equal(lists.length, 0);
+  file.resolve(uri); await picking;
+  assert.equal(lists.length, 1); assert.equal(lists[0].length, 3);
+  const selected = lists[0][0];
+  await panel.sync(() => h.model.prepare(selected));
+  assert.equal(h.model.selected.key(), selected);
+  const saving = panel.sync(() => h.model.confirm());
+  await panel.sync(() => assert.fail('the preview is already saving'));
+  await saving;
+  assert.equal(h.state.commits, 1);
+  assert.deepEqual(lists.at(-1), lists[0].filter(key => key !== selected));
+  const late = defer(), abandoned = panel.sync(() => h.model.choose(() => late.promise));
+  panel.cancel();
+  await panel.sync(() => h.model.choose(async () => uri));
+  const afterReselect = lists.length;
+  late.resolve(uri); await abandoned;
+  assert.equal(lists.length, afterReselect); assert.deepEqual(lists.at(-1), lists[0]);
+  h.close();
 });
 
 test('read-only Windows picker and guarded catalog reject foreign, partial, unsupported or modified sources',async()=>{
@@ -108,6 +159,51 @@ test('wish and UGC cursors retain 64-bit precision, server date, raw pool, and s
   assert.equal(h.state.wishRequests.length,0);h.close();
 });
 
+test('legacy Windows query defaults preserve raw pools and UID boundaries without modifying either source table', async () => {
+  const h = make(), { source, model: m, I } = h;
+  h.seed();
+  // AddGachaQueryType left old regular rows at zero. AddBeyondGachaItemQueryType backfilled only
+  // the four event subtypes. Model INTEGER and TEXT storage explicitly, since INTEGER affinity
+  // would otherwise convert a bound "0" to a number before the reader sees it.
+  source.exec(`
+    UPDATE gacha_items SET QueryType = 0;
+    ALTER TABLE beyond_gacha_items RENAME TO before_query_migration;
+    CREATE TABLE beyond_gacha_items AS
+      SELECT InnerId, ArchiveId, GachaType, CAST(CASE WHEN GachaType = 1000 THEN 0 ELSE QueryType END AS TEXT) AS QueryType,
+             Id, ItemId, Time, ScheduleId, IsUp FROM before_query_migration;`);
+  source.prepare('INSERT INTO beyond_gacha_items VALUES (?,?,?,?,?,?,?,?,?)').run(
+    guid(21), guid(1), 2000, '0', 23, 250001, date, 145, 0);
+  const defaults = () => [
+    source.prepare('SELECT COUNT(*) AS n FROM gacha_items WHERE QueryType = 0 AND typeof(QueryType) = ?').get('integer').n,
+    source.prepare('SELECT COUNT(*) AS n FROM beyond_gacha_items WHERE QueryType = ? AND typeof(QueryType) = ?').get('0', 'text').n,
+  ];
+  assert.deepEqual(defaults(), [4, 2]);
+  await h.choose();
+  await select(h, 1);
+  assert.equal(m.issue, I.None);
+  assert.equal(m.selected.title, uid);
+  assert.equal(m.duplicates, 1);
+  assert.equal(h.state.begins, 0);
+  await m.confirm();
+  assert.equal(m.result.inserted, 4);
+  assert.equal(m.result.skipped, 1);
+  await select(h, 4);
+  assert.equal(m.selected.title, '1500000001');
+  await m.confirm();
+  assert.equal(m.result.inserted, 1);
+  const exported = JSON.parse(await h.service.buildExportJson([uid, '1500000001'], 'v4.2'));
+  const regular = exported.hk4e.find(archive => String(archive.uid) === uid);
+  assert.deepEqual(regular.list.map(row => [row.gacha_type, row.uigf_gacha_type]).sort(),
+    [['302', '302'], ['400', '301']]);
+  const ugc = owner => exported.hk4e_ugc.find(archive => String(archive.uid) === owner).list;
+  assert.deepEqual(ugc(uid).map(row => [row.id, row.op_gacha_type, row.schedule_id]).sort(),
+    [['23', '2000', '145'], [cursor, '20022', '9931']]);
+  assert.deepEqual(ugc('1500000001').map(row => [row.id, row.op_gacha_type]), [[cursor, '1000']]);
+  assert.deepEqual(defaults(), [4, 2]);
+  assert.equal(h.state.wishRequests.length, 0);
+  h.close();
+});
+
 test('Windows and UIGF previews share one versioned item catalog and never retain source records across versions',async()=>{
   const h=make();h.seed();await h.choose();await select(h,1);
   assert.equal(h.model.issue,h.I.None);
@@ -124,6 +220,32 @@ test('Windows and UIGF previews share one versioned item catalog and never retai
   await assert.rejects(model.prepareImport(input),/图鉴/);
   assert.equal(model.preparedImport,undefined);assert.equal(h.state.begins,0);
   assert.deepEqual(h.w.tables,[...initial,'avatar_meta.json']);
+  h.close();
+});
+
+test('Windows wishes never choose the first matching metadata family or persist fields that cannot be exported', async () => {
+  const h = make(), { model: m, I } = h;
+  h.seed(); await h.choose();
+  const original = h.state.readCatalog;
+  h.state.readCatalog = async name => {
+    if (name !== 'weapon_meta.json') return original(name);
+    if (h.w.version === 'collision') {
+      return JSON.stringify([{ id: 11501, name: 'Weapon', rankLevel: 5 }, { id: 10000003, name: 'Conflicting weapon', rankLevel: 5 }]);
+    }
+    return JSON.stringify([{ id: 11501, name: 'w'.repeat(4097), rankLevel: 5 }]);
+  };
+  for (const version of ['collision', 'oversize']) {
+    h.w.version = version;
+    await select(h, 1);
+    assert.equal(m.issue, I.Metadata);
+    assert.equal(m.selected, undefined);
+    assert.equal(h.state.begins, 0);
+  }
+  h.state.readCatalog = original;
+  h.w.version = 'fixed';
+  await select(h, 1);
+  assert.equal(m.issue, I.None);
+  assert.equal(m.selected.title, uid);
   h.close();
 });
 
@@ -490,6 +612,14 @@ test('invalid times, IDs, missing metadata or inconsistent pools stop preview be
   for(const [sql,id,issue] of [
     ['UPDATE gacha_items SET ItemId=123456789 WHERE Id=12',1,I.Metadata],
     ['UPDATE gacha_items SET QueryType=400 WHERE Id=12',1,I.Data],
+    ['UPDATE gacha_items SET QueryType=NULL WHERE Id=12',1,I.Data],
+    ["UPDATE gacha_items SET QueryType='bad' WHERE Id=12",1,I.Data],
+    ['UPDATE gacha_items SET QueryType=0, GachaType=999 WHERE Id=12',1,I.Data],
+    ['UPDATE gacha_items SET QueryType=0, GachaType=1000 WHERE Id=12',1,I.Data],
+    ['UPDATE beyond_gacha_items SET QueryType=0 WHERE GachaType=20022',1,I.Data],
+    ['UPDATE beyond_gacha_items SET QueryType=0, GachaType=301',1,I.Data],
+    ['UPDATE beyond_gacha_items SET QueryType=0, GachaType=99999',1,I.Data],
+    ['UPDATE beyond_gacha_items SET QueryType=2000 WHERE GachaType=1000',4,I.Data],
     ['UPDATE gacha_items SET Id=0 WHERE Id=12',1,I.Data],
     ['UPDATE beyond_gacha_items SET ScheduleId=9007199254740993',1,I.Data],
     ['UPDATE beyond_gacha_items SET GachaType=301, QueryType=301',1,I.Data],
