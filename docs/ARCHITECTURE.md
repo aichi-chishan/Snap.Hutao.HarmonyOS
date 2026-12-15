@@ -85,7 +85,7 @@ oh-package*.json5                 工程依赖与锁定文件
 | 首页：侧栏首页/手机首页 | `pages/Index`、`components/Home*Card`、`viewmodel/HomeViewModel` | 先读取祈愿和全部追踪便笺缓存，再独立加载签到、活动、公告；卡片显隐/顺序来自 `PreferencesStore`。公告保留完整分类，活动与复合卡池来自 `CalendarService` |
 | 本地账号与登录：侧栏头像/完整账号页 | `UserPage`、`LoginPage`；`UserViewModel`、`LoginViewModel`；`UserService`、`PassportClient`、`RoleProfilePictureService` | `UserRepo` 保存账号/角色资料，`TokenVault` 用 Asset Store 保存 Cookie；当前账号、默认 UID、顺序等存在偏好中。角色头像走本地缓存和独立的公开资料客户端 |
 | 风控：需要验证的手动操作 | `RiskVerifyModal`、`RiskVerifyService`；兜底 `GeetestVerifyPage` | `EntryAbility` 挂窗口级浮层，服务等待 Promise；`RiskVerifier`、`RiskUiHelper` 按请求类型重放。验证结果不作为长期用户数据保存 |
-| 祈愿/颂愿：侧栏祈愿记录/手机祈愿 | `GachaLogPage`、`GachaLogViewModel`、`GachaPeriodBrowser`、`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录，URL/账号凭据刷新经 `GachaAuthApi`。总览和历史共用 `GachaEventIndex` 的匹配规则。当前归档通过 `GachaHistorySnapshot` 复用记录，超过上限的历史重读全量。首页由 `GachaHomeStatService` 合并多归档读取。 |
+| 祈愿/颂愿：侧栏祈愿记录/手机祈愿 | `GachaLogPage`、`GachaLogViewModel`、`GachaPeriodBrowser`、`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录，URL/账号凭据刷新经 `GachaAuthApi`。总览和历史共用 `GachaEventIndex` 的匹配规则。[WishRankService](../entry/src/main/ets/service/WishRankService.ets)按物品 ID 生成星级显示副本，交换与存储仍使用原行。当前归档通过 `GachaHistorySnapshot` 复用记录，超过上限的历史重读全量。首页由 `GachaHomeStatService` 合并多归档读取。 |
 | 祈愿文件互通：祈愿工具菜单和设置 | `GachaLogPage`、`GachaLogViewModel`、`UigfService`、`UigfCodec`、`UigfExportCodec`、`UigfImportJob/Transfer`、`WishItemCatalog` | 两个入口共用版本、文件、来源预览和归档选择。缺失的星级与 Windows 导入共用按版本缓存的本机图鉴。设置使用 `transferOnly` 模式跳过统计。用户确认后写 `GachaRepo`，大文件由 `UigfImportWorker` 处理。 |
 | 历史 UP：祈愿菜单 | `WishHistoryPage`、`WishHistoryViewModel`、`WishHistoryService` | 读取 `GachaEvent`、角色/武器本地元数据，查询轮次与历史间隔；与个人祈愿归档分开 |
 | 成就：侧栏成就管理/首页卡片 | `AchievementPage`、`AchievementListViewModel`、`AchievementImportViewModel`、`AchievementService` | `AchievementRepo` 在事务内核对档案身份、切换和删除档案、合并 UIAF。首页先查档案，再按档案与行号扫描一次进度，每档只选最近两项。可导入 Windows 成就档案副本 |
@@ -129,13 +129,17 @@ oh-package*.json5                 工程依赖与锁定文件
 
 ## 元数据、图片与本地化
 
+[首次设置](../entry/src/main/ets/components/FirstUseGuide.ets)内嵌在宽屏和手机首页，共用设置的语言、界面材质、图片下载和 Windows 数据库导入。进度由 `FirstUseService` 和 `FirstUseViewModel` 管理。首次使用和资源库选项写入等到偏好刷新完成，失败后保留之前的选择。
+
+[命座补充表](../entry/src/main/resources/rawfile/character/constellations.json)保存命座 ID、名称、图标与独立特殊效果。首次打开角色面板或图鉴命座可见时才加载。角色面板另由 `SkillLevelService` 核定激活状态。图鉴只显示资料。更新基线需同步[角色身份](../entry/src/main/ets/model/AvatarSkillReference.ets)、[命座生成器](../scripts/generate-character-constellations.py)和对应测试。
+
 `resources/rawfile/metadata/` 包含角色、武器、怪物、材料、曲线、成就、卡池和挑战期次等基础表；`locale_*.json` 是文字叠加，`avatar_skill_*.json` 是技能等级/参数目录。界面资源语言与游戏文本经 `AppLocaleService`、`LocalePolicy` 对齐，`LocalizedGameDataService` 将 `GameTextCatalog` 叠加在新解析的基础对象上；身份、图标和数值继续来自基础表。`WikiMetaService` 按当前语言缓存投影，切换语言后页面保留选中身份并重读文字。详见 [本地化游戏数据](LOCALIZED_GAME_DATA_2026-11-11.md)。
 
 [GameDataService](../entry/src/main/ets/service/GameDataService.ets) 统一读取当前进程固定的元数据快照，缺少可选表时回退随包文件；`GameDataUpdater`、`GameDataManifestPolicy`、`GameDataSnapshotStore/Worker` 管可信仓库清单、不可变提交、校验、暂存、取消和发布。当前进程保持已选快照，新发布版本在后续启动选择，避免一次计算混用两代基础表。
 
 `WikiMetaService` 在同一语言内合并并发读取，角色、武器与颂愿物品按 ID 和名称索引。武器和怪物的 `WikiNameSearch` 以 ID 记录点选的候选，怪物使用 `describeId`。键盘提交保留文本匹配。`BaseValueService` 按文件共享等级曲线与突破表，读取失败后可重新请求。
 
-`MetaIcon` 以 `category/name` 解析图标，先读已更新图标，缺失或解码失败时可回退到随包 rawfile。`BundledIconCache` 按随包图片内容指纹异步缓存预览图，同一图只写一次。`DownloadWorkspace` 通过系统下载模式建立三个子目录。`DownloadLibraryService` 根据随包清单合并请求、限制并发、校验和存储原图。`ExchangeDestination` 控制手动交换文件的可选保存路径。详见[下载目录](DOWNLOAD_LIBRARY.md)。静态 CDN 由 `StandardIconService` 单独管理，普通图标须显式启用 `remoteFallback`。`CachedImageService` 管远程横幅图片。`HutaoDailyImageService`、`BackgroundMediaService`、`WallpaperLayer` 管每日壁纸、本地图片/视频和背景生命周期，清理由 `MediaCacheService` 的固定目录白名单执行。
+`MetaIcon` 以 `category/name` 解析图标，先读已更新图标，缺失或解码失败时可回退到随包 rawfile。`BundledIconCache` 按随包图片内容指纹异步缓存预览图，同一图只写一次。`DownloadWorkspace` 通过系统下载模式建立三个子目录。`DownloadLibraryService` 根据随包清单合并请求、限制并发、校验和存储原图。`ExchangeDestination` 控制手动交换文件的可选保存路径。详见[下载目录](DOWNLOAD_LIBRARY.md)。静态 CDN 由 `StandardIconService` 单独管理，普通图标须显式启用 `remoteFallback`。用作操作入口的图标设置 `passive: true`，把图标中心的点击交给宿主按钮。独立大图保留设备内复制。图鉴网格和阵容缩略图用 `previewOnly` 避免滚动引发原图下载。`CachedImageService` 管远程横幅图片。`HutaoDailyImageService`、`BackgroundMediaService`、`WallpaperLayer` 管每日壁纸、本地图片/视频和背景生命周期，清理由 `MediaCacheService` 的固定目录白名单执行。
 
 生成链在 `scripts/`：`update-compact-metadata.py` 投影基础数据及怪物 DisplayItem 掉落，`generate-game-locales.py` 生成游戏语言叠加，技能、背包/评分和角色攻略参考各有对应生成脚本，`fetch-metadata-icons.py` 获取真实素材。生成输入是经核实的本地 Snap.Metadata 快照；`tools/help-locales/*.json` 与 `tools/render-help-locales.cjs` 维护离线帮助。资源来源/许可证随专用资源保留，例如 `rawfile/wiki/weapon` 和 `rawfile/wiki/monster`。
 

@@ -32,6 +32,14 @@
 
 默认增量保留已有历史；用户主动选择的全量刷新会先检查冲突，再事务替换已验证响应覆盖的窗口，较早历史保留。失败或取消可保存已经验证的窗口，但结果仍报告未完整完成。读取投影的“不改原行”不应被解释为取消全量刷新或删除档案的既有语义。
 
+### 星级显示与统计
+
+Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs)按物品 ID 查表。鸿蒙的[星级读取](../entry/src/main/ets/service/WishRankService.ets)将常规祈愿和颂愿分开查找。仅已知且有差异的记录生成展示副本，副本另存档案原值。导出器拒绝显示副本和未知字段。首页保底、总览、明细、期次和洞察共用规则。档案冲突检测、刷新比对以及 UIGF 导出仍读取原始值。未知物品保留档案星级。
+
+[CI 脚本](../ci/wish_ranks.py)根据随包的角色、武器和颂愿元数据生成 `wish-ranks.bin`。表头为 `HTR1` 和两个小端 32 位计数，其后按两个分区分别存放小端 32 位 ID 与单字节星级。HAP 校验器逐字节复算。已有生效的游戏数据快照时改读当前表。未带索引的开发包也可从本地表恢复。见[星级回归](../tests/wish-ranks.cjs)。
+
+出金间隔按精确记录 ID 计算。日期区间单独取档案中最早和最晚的有效日期，不改变记录顺序。只有对应期次的 UP 名单和身份信息可靠时才标记非 UP。集录祈愿缺少定轨信息时不推断失利。
+
 ## 文件入口与格式边界
 
 | 格式 | 实际页面与服务入口 | 版本与范围 |
@@ -83,6 +91,8 @@ UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSO
 
 ### 养成库存的材料导入
 
+7.2 参考表覆盖 523 种库存材料和 247 条三合一配方。可在未添加养成目标时提前录入材料。同步背包前预览新增、变更、保留和明确为零的项目，确认后只写入所选养成项目。生成依据见[材料参考表](../entry/src/main/ets/model/InventoryMaterialReference.ets)和[生成脚本](../scripts/generate-inventory-material-reference.cjs)。
+
 背包页通过 [UIIF 后台任务](../entry/src/main/ets/data/taskpool/UiifImportWorker.ets)预检。预览期间只保留文件头、原始物品片段和四类计数，界面只接收摘要。确认后分段检查原始字段和实例，再在同一事务内核对档案身份与版本、清空旧物品并按最多 500 项写入。页面离开、切换档案或取消预览都会废弃当前任务。空列表会明确提示清空整个背包档案。
 
 项目库存支持 UIIF v1.0，以及 `{"materials":[{"itemId":104003,"count":20}]}` 形式的轻量 JSON。选择文件后，[库存解析任务](../entry/src/main/ets/data/taskpool/InventoryFileWorker.ets)在 TaskPool 内检查文件，向界面返回来源和数量。UIIF 中的装备和摆设不参与库存合并。文件上限 16 MiB、50,000 项。轻量格式只接受非负整数数量和正整数编号，UIIF 材料另支持十进制数字字符串。重复字段、重复材料、多种物品分支混用或没有材料时均拒绝写入。
@@ -105,7 +115,7 @@ v1 只恢复其实际包含的旧数据域；旧 schema 没有背包段时保留
 
 应用内置 `rawfile/metadata/` 和 `rawfile/icons/` 提供离线基线。原始读取入口为 [GameDataService](../entry/src/main/ets/service/GameDataService.ets)；显示文本经 `LocalizedGameDataService` 按 ID/匹配键覆盖，保留原始数值、图标和关联关系。不要让页面直接读取旧的逐文件下载目录或偏好版本号来判断“完整更新”。
 
-设置中的游戏数据更新调用 [GameDataUpdater](../entry/src/main/ets/data/remote/GameDataUpdater.ets)。默认 `manifest-hutao.json` 来源为受信任数据仓 `aichi-chishan/snap-hutao-data`，频道 `hutao-cn`。每次操作把分支解析为固定 commit。启动遇到含图片的完整包只提示。手动更新按清单下载整组元数据与图标，检查路径、字节、SHA-256、JSON/PNG 结构及关联关系后再发布。v1 兼容无发布方散列的清单；本地校验收据不等于发布方签名。
+设置中的游戏数据更新调用 [GameDataUpdater](../entry/src/main/ets/data/remote/GameDataUpdater.ets)。默认 `manifest-hutao.json` 来源为受信任数据仓 `aichi-chishan/snap-hutao-data`，频道 `hutao-cn`。每次操作把分支解析为固定 commit。启动遇到含图片的完整包只检查清单，不再提示已证实不兼容的同版本资源包。手动更新先校验必要角色覆盖，合格后下载余下的元数据与图标，检查路径、字节、SHA-256、JSON/PNG 结构及关联关系后再发布。v1 兼容无发布方散列的清单；本地校验收据不等于发布方签名。
 
 落盘根为 `filesDir/gamedata/cohort-v1/`：独立 `staging/{id}` → `snapshots/{id}`，通过 `active.json` / `active.previous.json` 选择完整快照。启动校验后，**本进程固定使用同一组数据**；更新、回滚或恢复内置都安排下次启动生效，不在运行中混换图鉴、计算表和图标。更新失败/取消不发布部分数据；恢复内置只调整选择指针，不递归删除资源。当前限制为 4 MiB 清单、`locale_*` 语言包 16 MiB、其他单文件 8 MiB、整组 512 MiB、最多 4 个下载任务；其他约束见 [快照更新设计](GAME_DATA_COHORT_RECONSTRUCTION_2026-10-05.md)。
 

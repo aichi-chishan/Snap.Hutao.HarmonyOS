@@ -4,10 +4,10 @@
 
 独立开发分支推送后使用 `gh workflow run ci.yml --ref <分支名>`。核对运行的提交 SHA 与待测分支一致。验收时检查四个任务的实际结果，跳过原生任务的运行无法验证 ArkTS、资源和 HAP。
 
-- `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。`Repo invariants` 检查配置、仓库边界和隐私项。
+- `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。每套独立运行，出错后继续其余套件。子进程超时、异常退出或非零退出均使整个任务失败。按套件限制日志大小，避免将包含内嵌模块的超长堆栈写入报告。`Repo invariants` 检查配置、仓库边界和隐私项。
 - `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
 - `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。将 `metadata/locale_*.json`、`metadata/avatar_skill_*.json` 与 `backpack/materials/*.json` 编为带长度前缀的 zlib 资源。[预览图生成](../ci/managed_assets.py)在独立暂存目录进行，不修改原始文件。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
-- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号和全部 45 份语言文件的解压内容。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
+- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号和全部 45 份语言文件的解压内容。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
 
 在 API 26 设备复测压缩包时，离线冷启动后切换简中、英文和泰文，查看角色技能、材料描述和套装效果，再验证切换语言和稀疏语言更新回退。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
 
@@ -31,6 +31,15 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 4. 原生 ArkTS 本地用例见 [entry/src/test](../entry/src/test)，设备侧用例见 [entry/src/ohosTest](../entry/src/ohosTest)。在 DevEco Studio 选择对应测试运行配置。
 
 [CI](../.github/workflows/ci.yml) 在推送到 main 或提交 PR 时运行主机测试和仓库检查。独立分支可用 `gh workflow run ci.yml --ref <分支名>` 手动触发，核对运行的提交 SHA 与分支最新提交一致。配置了 `DEVECO_CLT_URL` 的仓库还会运行原生 lint 和无签名 HAP 构建。工具源及摘要固定在 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)，lint 验收使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 的完整扫描报告。
+
+### 近期专项复测
+
+- [首次设置](../tests/first-use.cjs)与[原图管理](../tests/download-library.cjs)覆盖偏好提交失败、取消、重入、分组、并发取图和临时目录。真机复测用户数据时只做校验和取消确认。
+- [祈愿星级](../tests/wish-ranks.cjs)、[祈愿明细](../tests/uigf-background.cjs)用真实 SQLite 验证展示值、档案值和导出值，覆盖混合卡池及超长 ID。
+- [命座](../tests/avatar-skill-parameters.cjs)、[图鉴命座](../tests/wiki-avatar-constellations.cjs)、[掉落品质](../tests/wiki-monster-drops.cjs)对照随包资料。切换布局与迟到回调见[图鉴导航测试](../tests/wiki-route-ownership.cjs)。
+- [挑战](../tests/challenge-period-display.cjs)区分个人战绩和统计，检查切期、旧档和未公开的战斗明细。库存和背包见[养成计划](../tests/cultivation-planning.cjs)与[新增材料](../tests/backpack-materials.cjs)。
+
+[12 月 15 日平板与 CI 验收](DEVICE_VALIDATION_2026-12-15.md)记录覆盖安装、分组下载、图鉴按钮和周期战绩复测。[12 月 14 日平板验收](DEVICE_VALIDATION_2026-12-14.md)保留安装包瘦身、旧文件扫描和嵌套滚动的原始对照。
 
 ### 2026-12-13 平板验证
 
