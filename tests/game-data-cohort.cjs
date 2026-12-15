@@ -123,7 +123,7 @@ function environment() {
         tryLock() { if (locks.has(file)) throw Object.assign(new Error('busy'), { code: 13900034 }); locks.set(file, this); this.locked = true; } };
       handles.set(fd, handle); return handle;
     },
-    closeSync(handle) { if (handle.locked && locks.get(handle.file) === handle) locks.delete(handle.file); handles.delete(handle.fd); fs.closeSync(handle.fd); },
+    closeSync(handle) { if (handle.locked && locks.get(handle.file) === handle) locks.delete(handle.file); handles.delete(handle.fd); fs.closeSync(handle.fd); if(handle.locked&&state.closeWriterError)throw Error('writer close fault'); },
     lstatSync(file) { return fs.lstatSync(file); }, statSync(file) { return typeof file === 'number' ? fs.fstatSync(file) : fs.statSync(file); },
     readSync(fd, bytes) { state.ioHook?.('read', handles.get(fd).file); return fs.readSync(fd, Buffer.from(bytes), 0, bytes.byteLength, null); },
     writeSync(fd, bytes) { state.writeCalls.push(handles.get(fd).file); const result = state.ioHook?.('write', handles.get(fd).file); if (typeof result === 'number') return result; return fs.writeSync(fd, Buffer.from(bytes)); },
@@ -659,6 +659,45 @@ function environment() {
     reader.clearAll(); assert.equal(reader.pendingState(), 'bundled'); assert.equal(reader.localVersion(), 'two');
     assert.equal((await env.updater()).localVersion(), '');
     assert.equal(fs.readdirSync(path.join(env.directory, 'gamedata/cohort-v1/snapshots')).length, 2);
+  });
+  await test('selection receipts reject a different runtime commit and stale confirmations after reconfiguration',async()=>{
+    const env=environment(),first=await env.updater(),other=await env.updater();
+    await first.update();
+    const stale=first.selectionReview();
+    env.revision=B;env.version='two';await other.update();
+    const selected=pointerBytes(env);
+    assert.throws(()=>first.clearAll(stale),/重新确认/);
+    await assert.rejects(first.rollback(stale),/重新确认/);
+    assert.deepEqual(pointerBytes(env),selected,'neither stale approval may rewrite the new pointers');
+    const present=first.selectionReview();
+    const events=[];const release=first.subscribeUpdate(state=>events.push(state));
+    const oldId=first.updateStatus().id;
+    first.setManifestUrl(P.RAW_ROOT+'branch/manifest-hutao.json');
+    const changed=events.at(-1);
+    assert.ok(changed.settled&&changed.id>oldId);
+    assert.equal(changed.done+changed.total+changed.reusedBytes+changed.reusedFiles,0);
+    assert.equal(first.idleAt(oldId),false);
+    assert.throws(()=>first.clearAll(present),/重新确认/);
+    assert.equal(await first.rollback(first.selectionReview()),true);
+    assert.equal(first.pendingVersion(),'one');
+    const rolled=events.at(-1);assert.ok(rolled.id>changed.id);assert.equal(rolled.state,'pending');
+    first.clearAll(first.selectionReview());
+    assert.ok(events.at(-1).id>rolled.id);
+    assert.equal(first.pendingState(),'none','both process and next launch now use bundled data');
+    release();
+  });
+  await test('an error closing the rollback writer never leaves the updater permanently busy',async()=>{
+    const env=environment(),U=await env.updater();await U.update();
+    env.revision=B;env.version='two';await U.update();
+    const review=U.selectionReview(),oldId=U.updateStatus().id;
+    env.closeWriterError=true;
+    await assert.rejects(U.rollback(review),/writer close fault/);
+    env.closeWriterError=false;
+    assert.ok(U.updateStatus().id>oldId,'the pointer was published even though its writer reported a close error');
+    assert.equal(U.idleAt(U.updateStatus().id),true);
+    assert.equal((await env.updater()).localVersion(),'one');
+    assert.equal(await U.rollback(U.selectionReview()),true);
+    assert.equal((await env.updater()).localVersion(),'two');
   });
   await test('GameDataService coalesces startup, preserves raw fallback and rejects unsafe metadata names', async () => {
     const env = environment(), load = env.runtime();

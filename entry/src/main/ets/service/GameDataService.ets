@@ -51,8 +51,9 @@ export class GameDataService {
   pendingVersion(): string { return GameDataUpdater.pendingVersion(); }
   pendingState(): string { return GameDataUpdater.pendingState(); }
   canRollback(): boolean { return GameDataUpdater.canRollback(); }
-  static async rollbackRemote(): Promise<boolean> {
-    const changed: boolean = await GameDataUpdater.rollback();
+  static selectionReview(): string { return GameDataUpdater.selectionReview(); }
+  static async rollbackRemote(review?: string): Promise<boolean> {
+    const changed: boolean = await GameDataUpdater.rollback(review);
     if (changed) { GameDataService.markChecked(); }
     return changed;
   }
@@ -248,8 +249,8 @@ export class GameDataService {
   }
 
   /** 下次启动回退整版内置数据；保留当前读者和既有文件。 */
-  static clearRemote(): void {
-    GameDataUpdater.clearAll();
+  static clearRemote(review?: string): void {
+    GameDataUpdater.clearAll(review);
     GameDataService.markChecked();
   }
 }

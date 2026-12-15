@@ -127,9 +127,11 @@ export class GameDataUpdater {
     const selected: string = url.trim() === '' ? GameDataUpdater.defaultManifestUrl() : url.trim();
     GameDataManifestPolicy.source(selected);
     if (GameDataUpdater.updating) { throw new Error('正在更新，请完成后再更改数据源'); }
+    const previous: string = GameDataUpdater.manifestUrl();
     const lock: fileIo.File = GameDataUpdater.io().acquire();
     try { PreferencesStore.setString('gamedata_manifest_url', selected); }
     finally { GameDataUpdater.io().release(lock); }
+    if (previous !== selected) { GameDataUpdater.selectionChanged(); }
   }
   static localVersion(): string { return GameDataUpdater.store().current()?.manifest.channelVersion ?? ''; }
   static pendingVersion(): string { return GameDataUpdater.store().pendingVersion(); }
@@ -212,23 +214,71 @@ export class GameDataUpdater {
     await GameDataUpdater.initializeSnapshot();
     if (!GameDataUpdater.isItemLocal(item)) { throw new Error('请更新完整游戏数据，不支持单文件覆盖'); }
   }
+  /** Capture the visible operation, source and both selection pointers before opening a confirmation.
+   * The same values must still match under the writer lock, including after a different runtime commits. */
+  static selectionReview(): string {
+    return GameDataUpdater.lastStatus.id + '|' + GameDataUpdater.manifestUrl() + '|' + GameDataUpdater.store().stamp();
+  }
+
+  private static checkReview(expected?: string): void {
+    if (expected !== undefined && expected !== GameDataUpdater.selectionReview()) {
+      throw new Error('游戏数据已经变化，请重新确认');
+    }
+  }
+
+  private static selectionChanged(): void {
+    const status: GameDataUpdateStatus = new GameDataUpdateStatus();
+    status.id = ++GameDataUpdater.sequence;
+    try {
+      if (GameDataUpdater.pendingState() !== 'none') { status.state = 'pending'; }
+    } catch (_) { /* A source can be chosen before the first snapshot is ready. */ }
+    GameDataUpdater.lastStatus = status;
+    for (const listener of Array.from(GameDataUpdater.listeners)) {
+      if (GameDataUpdater.listeners.has(listener)) { GameDataUpdater.emit(listener); }
+    }
+  }
+
   /** Reset is a next-launch tombstone; existing readers and every legacy/snapshot byte remain intact. */
-  static clearAll(): void {
+  static clearAll(review?: string): void {
     if (GameDataUpdater.updating) { throw new Error('正在更新，请完成后再重置'); }
     const lock: fileIo.File = GameDataUpdater.io().acquire();
-    try { GameDataUpdater.store().reset(); }
-    finally { GameDataUpdater.io().release(lock); }
+    let changed: boolean = false;
+    try {
+      GameDataUpdater.checkReview(review);
+      const store: GameDataSnapshotStore = GameDataUpdater.store();
+      const before: string = store.stamp();
+      try { store.reset(); changed = true; }
+      finally { if (!changed && before !== store.stamp()) { changed = true; } }
+    } finally {
+      try { GameDataUpdater.io().release(lock); }
+      finally { if (changed) { GameDataUpdater.selectionChanged(); } }
+    }
   }
-  static async rollback(): Promise<boolean> {
+
+  static async rollback(review?: string): Promise<boolean> {
     if (GameDataUpdater.updating) { throw new Error('正在更新，请完成后再回滚'); }
     GameDataUpdater.updating = true;
     let lock: fileIo.File | undefined = undefined;
+    let changed: boolean = false;
     try {
-      await GameDataUpdater.initializeSnapshot(); lock = GameDataUpdater.io().acquire();
+      await GameDataUpdater.initializeSnapshot();
+      lock = GameDataUpdater.io().acquire();
+      GameDataUpdater.checkReview(review);
       await GameDataUpdater.refreshCommitted();
-      const id: string = GameDataUpdater.store().rollbackId(); if (id === '') { return false; }
-      return GameDataUpdater.store().rollback(await GameDataUpdater.verify('rollback', id));
-    } finally { if (lock !== undefined) { GameDataUpdater.io().release(lock); } GameDataUpdater.updating = false; }
+      const id: string = GameDataUpdater.store().rollbackId();
+      if (!id) { return false; }
+      const verified: string[] = await GameDataUpdater.verify('rollback', id);
+      GameDataUpdater.checkReview(review);
+      changed = GameDataUpdater.store().rollback(verified);
+      return changed;
+    } finally {
+      try {
+        if (lock !== undefined) { GameDataUpdater.io().release(lock); }
+      } finally {
+        GameDataUpdater.updating = false;
+        if (changed) { GameDataUpdater.selectionChanged(); }
+      }
+    }
   }
 
   private static copyStatus(status: GameDataUpdateStatus): GameDataUpdateStatus {

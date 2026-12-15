@@ -112,6 +112,7 @@ export struct SettingPage {
   @State dataPhase: ResourceStr = '';
   @State dataCancelling: boolean = false;
   private dataOperationId: number = 0;
+  private dataReview: number = 0;
   private dataUnsubscribe: (() => void) | undefined = undefined;
   private dataCancelPending: boolean = false;
   private dataViewActive: boolean = false;
@@ -734,7 +735,7 @@ export struct SettingPage {
 
   onPageShow(): void { this.backgroundControlsActive = true; }
 
-  onPageHide(): void { this.backgroundControlsActive = false; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
+  onPageHide(): void { this.backgroundControlsActive = false; this.dataReview++; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
 
   aboutToDisappear(): void {
     this.gachaReview++;
@@ -947,6 +948,8 @@ export struct SettingPage {
   private async changeSavedData(rollback: boolean): Promise<void> {
     if (!this.dataViewActive || this.dataActionBlocked()) { return; }
     const generation: number = this.dataGeneration;
+    const epoch: number = ++this.dataReview;
+    const review: string = GameDataService.selectionReview();
     this.dataConfirmationPending = true;
     let response: ShowDialogSuccessResponse;
     try {
@@ -956,12 +959,14 @@ export struct SettingPage {
       buttons: [{ text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') }, { text: $r('app.string.common_confirm'), color: $r('app.color.app_primary') }],
       });
     } finally { this.dataConfirmationPending = false; }
-    if (!this.dataViewActive || generation !== this.dataGeneration || response.index !== 1 || this.dataActionBlocked()) { return; }
+    if (!this.dataViewActive || generation !== this.dataGeneration || response.index !== 1 || epoch !== this.dataReview ||
+      this.dataActionBlocked()) { return; }
+    if (review !== GameDataService.selectionReview()) { this.toast($r('app.string.storage_busy')); return; }
     this.dataUpdatePending = true; this.dataBusy = true;
     try {
       if (rollback) {
-        if (!await GameDataService.rollbackRemote()) { throw new Error('没有可用的上一版数据'); }
-      } else { GameDataService.clearRemote(); }
+        if (!await GameDataService.rollbackRemote(review)) { throw new Error('没有可用的上一版数据'); }
+      } else { GameDataService.clearRemote(review); }
       if (this.dataViewActive && generation === this.dataGeneration) { this.refreshDataState(); this.toast('下次启动的数据已调整，请重启应用'); }
     } catch (e) {
       if (this.dataViewActive && generation === this.dataGeneration) { this.toast(`未能调整数据：${(e as Error).message}`); }

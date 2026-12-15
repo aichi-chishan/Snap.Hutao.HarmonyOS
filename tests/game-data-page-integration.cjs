@@ -25,7 +25,7 @@ function method(name) {
   throw Error(name);
 }
 const names = ['attachDataUpdates', 'applyDataUpdateStatus', 'dataActionBlocked', 'refreshDataState', 'checkDataUpdate',
-  'updateGameData', 'cancelGameData', 'applyDataUrl', 'changeSavedData', 'aboutToDisappear'];
+  'updateGameData', 'cancelGameData', 'applyDataUrl', 'changeSavedData', 'aboutToDisappear','onPageHide'];
 const code = ts.transpileModule('export class Page {\n' + names.map(method).join('\n') + '\n}', {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
 }); assert.equal(code.diagnostics.length, 0);
@@ -40,6 +40,7 @@ function harness() {
     canRollback: () => state.canRollback, checkUpdateAvailable: () => { state.checks++; return check.promise; },
     updateAll: () => { state.updates++; if (state.admissionError) return Promise.reject(Error('another writer owns admission')); emit({ ...idle(), id: state.status.id + 1, state: 'preparing', settled: false, canCancel: true }); return update.promise; } };
   const G = { getInstance: () => svc, isIncompatibleError: incompatible, updateStatus: () => ({ ...state.status }),
+    selectionReview: () => [state.status.id,state.source,state.next,state.pending].join('|'),
     subscribeUpdate: listener => { state.listeners.add(listener); listener({ ...state.status }); return () => state.listeners.delete(listener); },
     cancelUpdate: id => { state.cancellations.push(id); if (id !== state.status.id || state.status.settled) return Promise.resolve({ ...state.status });
       emit({ state: 'cancelling', canCancel: false }); return cancel.promise; },
@@ -48,7 +49,7 @@ function harness() {
   const m = { exports: {} }; vm.runInNewContext(`(function(exports){${code.outputText}\n})`, { GameDataService: G, GameDataUpdater: U, UiSurface: { dialogMaterial: () => undefined }, $r: resource })(m.exports);
   const toasts = [], writes = [];
   const page = new m.exports.Page();
-  Object.assign(page, { dataViewActive: false, dataGeneration: 0, dataOperationId: 0, dataCheckPending: false, dataUpdatePending: false,
+  Object.assign(page, { dataViewActive: false, dataGeneration: 0, dataReview: 0, dataOperationId: 0, dataCheckPending: false, dataUpdatePending: false,
     dataConfirmationPending: false, dataCancelPending: false, dataBusy: false, dataChecking: false, dataVersion: 'v1', dataPending: '',
     dataHasUpdate: '', dataDone: 0, dataTotal: 0, dataUrl: 'trusted', dataCanCancel: false, dataCancelling: false, dataPhase: '',
     urlInput: '', showUrlEdit: true, toast: t => toasts.push(t),
@@ -200,6 +201,20 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
   await test('an updater starting while a reset dialog is open prevents the reset call', async () => {
     const h = harness(), pending = h.page.changeSavedData(false); h.emit({ id: 1, state: 'preparing', settled: false });
     h.dialog.resolve({ index: 1 }); await pending; assert.equal(h.state.resets, 0); assert.equal(h.page.dataBusy, true);
+  });
+  await test('old rollback and reset approvals expire after a hidden page, new source, pointer change or completed update',async()=>{
+    for(const rollback of [false,true])for(const reason of ['updated','hidden','source','pointer']){
+      const h=harness(),pending=h.page.changeSavedData(rollback);
+      if(reason==='updated'){
+        h.emit({...idle(),id:9,state:'downloading',settled:false});
+        h.emit({...idle(),id:9,state:'completed',settled:true});
+      } else if(reason==='source')h.state.source='trusted-new';
+      else if(reason==='pointer')h.state.next='v3';
+      else h.page.onPageHide();
+      h.dialog.resolve({index:1});h.rollback.resolve(true);await pending;
+      assert.deepEqual([h.state.resets,h.state.rollbacks],[0,0],reason);
+      assert.equal(h.page.dataConfirmationPending,false);
+    }
   });
   await test('repeated cancel is ID-bound and busy stays true until all work settles', async () => {
     const h = harness(), running = h.page.updateGameData(); h.emit({ state: 'downloading', done: 3, total: 9, activeFiles: 4 });
