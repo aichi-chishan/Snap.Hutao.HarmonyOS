@@ -2,6 +2,7 @@ import { HomePoolSummary, GachaArchiveStatPage } from '../service/GachaHomeStatS
 import { GachaType } from '../model/GachaType';
 import { GachaPoolRules } from '../model/GachaPoolRules';
 import { gachaPoolLabel } from '../common/GachaPoolLabel';
+import { HomeArchiveSwiper } from './HomeArchiveSwiper';
 import { SimpleDataSource } from './SimpleDataSource';
 import { PressCard } from './PressCard';
 import { NavIcon } from './NavIcon';
@@ -33,6 +34,7 @@ export struct HomeGachaCard {
 
   loadPage: (page: GachaArchiveStatPage, wanted: () => boolean) => Promise<GachaArchiveStatPage | undefined> =
     async (): Promise<GachaArchiveStatPage | undefined> => undefined;
+  private readonly slides: HomeArchiveSwiper = new HomeArchiveSwiper();
   private readonly pageSource: SimpleDataSource<GachaArchiveStatPage> = new SimpleDataSource<GachaArchiveStatPage>([]);
   private attached: boolean = false;
   private onscreen: boolean = false;
@@ -111,6 +113,76 @@ export struct HomeGachaCard {
     return this.pages[this.pageIndex]?.uid ?? this.uid;
   }
 
+  private static archivePageKey(page: GachaArchiveStatPage): string {
+    const counts: string[] = page.pools.map((row: HomePoolSummary): string =>
+      `${row.gachaType}:${row.sinceLastFive}:${row.sinceLastFour}`);
+    return `${page.revision}:${page.archiveId}:${page.uid}:${page.ready}:${page.failed}:${counts.join('|')}`;
+  }
+
+  build() {
+    PressCard({ fillHeight: this.fillHeight, radius: 8, onTap: (): void => { this.onTap(this.visibleUid()); } }) {
+      Column({ space: 6 }) {
+        Row({ space: 6 }) {
+          NavIcon({ name: 'GachaLog', iconSize: 20 })
+          Text($r('app.string.ui_home_pity_title')).fontSize(14).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary')).maxLines(1).layoutWeight(1)
+          Text(this.visibleUid()).fontSize(12)
+            .fontColor($r('app.color.text_primary')).maxLines(1)
+        }.width('100%').height(44).padding({ left: 7, right: 7 })
+        .border({ width: 1, radius: 5, color: $r('app.color.card_stroke') })
+
+        if (this.pages.length > 1) {
+          Swiper(this.slides.controller) {
+            LazyForEach(this.pageSource, (page: GachaArchiveStatPage) => {
+              HomeWishSlide({ pools: page.pools, ready: page.ready, failed: page.failed, inset: 12,
+                localeVersion: this.localeVersion })
+            }, (page: GachaArchiveStatPage): string => `${HomeGachaCard.archivePageKey(page)}_${this.localeVersion}`)
+          }.width('100%').layoutWeight(1).index(this.pageIndex).loop(false).cachedCount(1)
+          .indicator(new DotIndicator().itemWidth(5).itemHeight(5).selectedItemWidth(7).selectedItemHeight(7).maxDisplayCount(7)
+            .color($r('app.color.text_hint')).selectedColor($r('app.color.text_secondary')).bottom(0))
+          .duration(this.reduceMotion ? 0 : 240)
+          .curve(Motion.springFast())
+          .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
+          .onAnimationStart((from: number, target: number): void => {
+            if (this.canRead() && !this.reduceMotion) { this.slides.preload(from, target, this.pageIndex, this.pageSource.totalCount()); }
+          })
+          .onChange(this.changePage(this.pagerRevision))
+        } else if (!this.loaded) {
+          Column() { LoadingProgress().width(24).height(24).color($r('app.color.app_primary')) }
+            .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        } else if (this.uid.length > 0) {
+          HomeWishSlide({ pools: this.pools, ready: true, failed: false, inset: 0, localeVersion: this.localeVersion })
+            .width('100%').layoutWeight(1)
+        } else {
+          Column({ space: 4 }) {
+            NavIcon({ name: 'GachaLog', iconSize: 40 })
+            Text($r('app.string.ui_section_wish')).fontSize(13).fontColor($r('app.color.text_secondary'))
+          }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        }
+      }.width('100%').height(this.fillHeight ? '100%' : 196).padding(10)
+        .onVisibleAreaChange([0], (shown: boolean): void => this.markVisible(shown))
+    }
+  }
+}
+
+/** Reuse the progress bars while keeping navigation and data ownership on the card. */
+@Reusable
+@Component
+struct HomeWishSlide {
+  @Prop pools: HomePoolSummary[] = [];
+  @Prop ready: boolean = false;
+  @Prop failed: boolean = false;
+  @Prop inset: number = 0;
+  @Prop localeVersion: number = 0;
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.pools = params['pools'] as HomePoolSummary[];
+    this.ready = params['ready'] as boolean;
+    this.failed = params['failed'] as boolean;
+    this.inset = params['inset'] as number;
+    this.localeVersion = params['localeVersion'] as number;
+  }
+
   /** GachaStatisticsSlim 固定展示角色、武器和常驻三池；已有归档的空池从零计数。 */
   private static dashboardPools(rows: HomePoolSummary[]): HomePoolSummary[] {
     return DASHBOARD_POOLS.map((type: number): HomePoolSummary => {
@@ -127,12 +199,6 @@ export struct HomeGachaCard {
     slot.summary = summary;
     slot.isFive = isFive;
     return slot;
-  }
-
-  private static archivePageKey(page: GachaArchiveStatPage): string {
-    const counts: string[] = page.pools.map((row: HomePoolSummary): string =>
-      `${row.gachaType}:${row.sinceLastFive}:${row.sinceLastFour}`);
-    return `${page.revision}:${page.archiveId}:${page.uid}:${page.ready}:${page.failed}:${counts.join('|')}`;
   }
 
   private pityCount(slot: PityBarSlot): number {
@@ -178,16 +244,16 @@ export struct HomeGachaCard {
       Text(gachaPoolLabel(summary.gachaType)).fontSize(13).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(TextAlign.Center).width('100%')
-      this.pityBar(HomeGachaCard.pitySlot(summary, true))
-      this.pityBar(HomeGachaCard.pitySlot(summary, false))
+      this.pityBar(HomeWishSlide.pitySlot(summary, true))
+      this.pityBar(HomeWishSlide.pitySlot(summary, false))
     }.layoutWeight(1).height('100%').padding(4).justifyContent(FlexAlign.End)
     .border({ width: 1, radius: 5, color: $r('app.color.card_stroke') })
   }
 
   @Builder
-  poolRow(rows?: HomePoolSummary[]) {
+  poolRow() {
     Row({ space: 6 }) {
-      ForEach(HomeGachaCard.dashboardPools(rows ?? this.pools), (summary: HomePoolSummary) => {
+      ForEach(HomeWishSlide.dashboardPools(this.pools), (summary: HomePoolSummary) => {
         this.poolPanel(summary)
       }, (summary: HomePoolSummary): string =>
         `${summary.gachaType}_${summary.sinceLastFive}_${summary.sinceLastFour}_${this.localeVersion}`)
@@ -195,51 +261,15 @@ export struct HomeGachaCard {
   }
 
   build() {
-    PressCard({ fillHeight: this.fillHeight, radius: 8, onTap: (): void => { this.onTap(this.visibleUid()); } }) {
-      Column({ space: 6 }) {
-        Row({ space: 6 }) {
-          NavIcon({ name: 'GachaLog', iconSize: 20 })
-          Text($r('app.string.ui_home_pity_title')).fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary')).maxLines(1).layoutWeight(1)
-          Text(this.visibleUid()).fontSize(12)
-            .fontColor($r('app.color.text_primary')).maxLines(1)
-        }.width('100%').height(44).padding({ left: 7, right: 7 })
-        .border({ width: 1, radius: 5, color: $r('app.color.card_stroke') })
-
-        if (this.pages.length > 1) {
-          Swiper() {
-            LazyForEach(this.pageSource, (page: GachaArchiveStatPage) => {
-              Column() {
-                if (page.ready) {
-                  this.poolRow(page.pools)
-                } else if (page.failed) {
-                  Text($r('app.string.common_error')).fontSize(13).fontColor($r('app.color.text_secondary'))
-                } else {
-                  LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
-                    .accessibilityText($r('app.string.common_loading'))
-                }
-              }.padding({ bottom: 12 }).width('100%').height('100%').justifyContent(FlexAlign.Center)
-            }, (page: GachaArchiveStatPage): string => `${HomeGachaCard.archivePageKey(page)}_${this.localeVersion}`)
-          }.width('100%').layoutWeight(1).index(this.pageIndex).loop(false).cachedCount(1)
-          .indicator(new DotIndicator().itemWidth(5).itemHeight(5).selectedItemWidth(7).selectedItemHeight(7).maxDisplayCount(7)
-            .color($r('app.color.text_hint')).selectedColor($r('app.color.text_secondary')).bottom(0))
-          .duration(this.reduceMotion ? 0 : 240)
-          .curve(Motion.springFast())
-          .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
-          .onChange(this.changePage(this.pagerRevision))
-        } else if (!this.loaded) {
-          Column() { LoadingProgress().width(24).height(24).color($r('app.color.app_primary')) }
-            .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
-        } else if (this.uid.length > 0) {
-          Column() { this.poolRow() }.width('100%').layoutWeight(1)
-        } else {
-          Column({ space: 4 }) {
-            NavIcon({ name: 'GachaLog', iconSize: 40 })
-            Text($r('app.string.ui_section_wish')).fontSize(13).fontColor($r('app.color.text_secondary'))
-          }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
-        }
-      }.width('100%').height(this.fillHeight ? '100%' : 196).padding(10)
-        .onVisibleAreaChange([0], (shown: boolean): void => this.markVisible(shown))
-    }
+    Column() {
+      if (this.ready) {
+        this.poolRow()
+      } else if (this.failed) {
+        Text($r('app.string.common_error')).fontSize(13).fontColor($r('app.color.text_secondary'))
+      } else {
+        LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
+          .accessibilityText($r('app.string.common_loading'))
+      }
+    }.padding({ bottom: this.inset }).width('100%').height('100%').justifyContent(FlexAlign.Center)
   }
 }

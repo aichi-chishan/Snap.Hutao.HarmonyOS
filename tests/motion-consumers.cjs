@@ -156,16 +156,23 @@ const animating = target => {
   const { Pager } = compile(`export class Pager {
     ${method(home, 'onPagesChanged(): void')}
     ${method(home, 'private visibleUid()')}
+    ${method(home, 'private canRead()')}
+    ${method(home, 'private changePage(')}
   }`, 'home pager selection');
   const pager = Object.assign(new Pager(), { uid: 'A', viewedUid: '', preferredUid: '', pages: [{uid:'B'},{uid:'A'}] });
   pager.onPagesChanged(); assert.equal(pager.visibleUid(), 'A');
-  pager.pageIndex = 0; pager.viewedUid = 'B';
+  const visits = [];
+  Object.assign(pager, { pagerRevision: 1, attached: true, active: true, foreground: true, onscreen: true,
+    observePage() { visits.push(this.visibleUid()); } });
+  const swipe = evaluate(argumentsFor(home, '.onChange')[0], pager);
+  swipe(0); swipe(0); swipe(-1); swipe(0.5); swipe(2);
+  assert.deepEqual(visits, ['B']); assert.equal(pager.pageIndex, 0); assert.equal(pager.viewedUid, 'B');
+  pager.pagerRevision++;
   pager.pages.reverse(); pager.onPagesChanged();
   assert.equal(pager.visibleUid(), 'B', 'reordering archives preserves the displayed page');
   pager.pages.push({uid:'C'}); pager.uid = 'C'; pager.onPagesChanged();
   assert.equal(pager.visibleUid(), 'C', 'a changed primary UID takes precedence over an old swipe');
   pager.pages = []; pager.onPagesChanged(); assert.equal(pager.visibleUid(), 'C');
-  assert.match(home, /this\.onTap\(this\.visibleUid\(\)\)/);
   const { GachaType } = compile(source('model/GachaType'), 'gacha types');
   const { GachaPoolRules } = compile(source('model/GachaPoolRules'), 'gacha pool rules');
   const { HomeGachaKeys } = compile(`export class HomeGachaKeys { ${method(home, 'private static archivePageKey')} }`,
@@ -187,7 +194,11 @@ const animating = target => {
     for (const expression of argumentsFor(home, '.edgeEffect'))
       assert.equal(evaluate(expression, state), reduced ? 'none' : 'spring');
   }
-  assert.match(home, /\.onChange\(\(idx: number\) => \{\s*this.pageIndex = idx/);
+  pager.pages = [{uid:'A'},{uid:'C'}]; pager.onPagesChanged();
+  swipe(0); assert.equal(pager.visibleUid(),'C','an animation from an older list cannot redirect the tap');
+  pager.onTap = uid => visits.push(uid);
+  evaluate('(' + argumentsFor(home,'PressCard')[0] + ')',pager).onTap();
+  assert.deepEqual(visits, ['B','C']);
 
   const risk = source('components/RiskVerifyModal');
   const riskTransitions = argumentsFor(risk, '.transition'); assert.equal(riskTransitions.length, 2);

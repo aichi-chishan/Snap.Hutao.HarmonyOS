@@ -287,16 +287,18 @@ test('returning to Home keeps current cards until refreshed and clears them imme
 function wishPager(home) {
   const source = fs.readFileSync(path.join(root,'components/HomeGachaCard.ets'),'utf8');
   const data = fs.readFileSync(path.join(root,'components/SimpleDataSource.ets'),'utf8');
-  const events = { changed: [], reloads: 0 };
-  const component = source.slice(source.indexOf('export struct HomeGachaCard'),source.indexOf('  @Builder'))
+  const controller = fs.readFileSync(path.join(root,'components/HomeArchiveSwiper.ets'),'utf8');
+  const events = { changed: [], reloads: 0, preloaded: [] };
+  const component = source.slice(source.indexOf('export struct HomeGachaCard'),source.indexOf('  build() {'))
     .replace('export struct','export class') + '\n}';
-  const code = ts.transpileModule(data+'\n'+component, {
+  const code = ts.transpileModule(data+'\n'+controller+'\n'+component, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators:true },
     reportDiagnostics:true,
   });
   assert.equal(code.diagnostics.length,0);
   const exports = {};
-  vm.runInNewContext(code.outputText,{exports, StorageProp:()=>()=>{}, Watch:()=>()=>{}, State(){}, Prop(){}});
+  vm.runInNewContext(code.outputText,{exports, StorageProp:()=>()=>{}, Watch:()=>()=>{}, State(){}, Prop(){},
+    SwiperController:class{async preloadItems(indices){events.preloaded.push(...indices);}}});
   const pager = Object.assign(new exports.HomeGachaCard(),{
     uid:home.gachaUid,pages:home.gachaPages,loadPage:(page,current)=>home.readGachaPage(page,current),
   });
@@ -318,6 +320,12 @@ test('a 1024-archive home reads only the primary, then one visible archive per n
   const {pager,events,source}=wishPager(h.home), swipe=pager.changePage(pager.pagerRevision);
   assert.match(source,/LazyForEach\(this\.pageSource/);assert.match(source,/\.maxDisplayCount\(7\)/);
   assert.equal(pager.pageIndex,1001);assert.equal(pager.visibleUid(),h.state.uid);
+  await pager.slides.preload(1001,1000,pager.pageIndex,pager.pageSource.totalCount());
+  for(const [from,target] of [[1000,1001],[1001,999],[1001,1001],[0,-1],[1023,1024],[1001,1000.5]]){
+    await pager.slides.preload(from,target,from===1000?1001:from,pager.pageSource.totalCount());
+  }
+  assert.deepEqual(events.preloaded,[1000]);assert.deepEqual(h.state.reads,[1002]);
+  assert.equal(pager.visibleUid(),h.state.uid,'preloading never changes the tap destination');
   swipe(500);await flush();assert.deepEqual(h.state.reads,[1002,501]);
   assert.deepEqual(events.changed,[500]);assert.equal(events.reloads,1);
   assert.equal(pager.pageSource.getData(500).totalCount(),4);
