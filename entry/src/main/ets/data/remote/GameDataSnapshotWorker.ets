@@ -12,7 +12,11 @@ export function prepareGameDataSnapshot(filesDir: string, mode: string, id: stri
   const store: GameDataSnapshotStore = new GameDataSnapshotStore(io.root, io);
   let result: string[] | ArrayBuffer | ArrayBuffer[];
   const languageRead: boolean = mode === 'language';
-  if (mode === 'reuse' || mode === 'verifyIcons') {
+  if (mode === 'usage') {
+    if (!GameDataSnapshotStore.validId(id)) { throw new Error('游戏数据扫描任务无效'); }
+    const used: number = io.usedBytes((): boolean => taskpool.Task.isCanceled());
+    result = ['usage', io.root, id, String(used)];
+  } else if (mode === 'reuse' || mode === 'verifyIcons') {
     if (itemText.length > GameDataManifestPolicy.REUSE_BATCH_COUNT * 2048) { throw new Error('快照复用请求过大'); }
     const entries: Object[] = GameDataManifestPolicy.array(GameDataManifestPolicy.parseJson(itemText), 'batch');
     if (!entries.length || entries.length > GameDataManifestPolicy.REUSE_BATCH_COUNT) { throw new Error('快照复用数量无效'); }

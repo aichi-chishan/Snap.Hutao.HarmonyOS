@@ -94,26 +94,33 @@ export class HarmonySnapshotIo implements GameDataSnapshotIo {
   }
   release(file: fileIo.File): void { fileIo.closeSync(file); }
   /** Includes abandoned staging and previous snapshots. No data is deleted to make room. */
-  usedBytes(): number {
-    this.mkdir(this.root);
+  usedBytes(cancelled: () => boolean): number {
+    // The writer has already locked the root. This scan must never create missing directories.
     const pending: string[] = [this.root];
     let entries: number = 0;
     let bytes: number = 0;
     while (pending.length > 0) {
+      if (cancelled()) { throw new Error('游戏数据扫描已取消'); }
       const directory: string = pending[pending.length - 1]; pending.pop();
       // Never ask a recursive enumerator to traverse an entry before its type is checked.
       this.directories(directory, false);
       const names: string[] = fileIo.listFileSync(directory, { recursion: false, listNum: 100001 - entries });
       entries += names.length;
       if (entries > 100000) { throw new Error('游戏数据文件数量超过工作区限制'); }
+      let index: number = 0;
       for (const name of names) {
+        if (index++ % 32 === 0 && cancelled()) { throw new Error('游戏数据扫描已取消'); }
         const relative: string = name.startsWith('/') ? name.substring(1) : name;
         if (relative.length === 0 || relative.includes('/')) { throw new Error('工作区包含不安全路径'); }
         const path: string = `${directory}/${relative}`; this.guard(path);
         const stat: fileIo.Stat = fileIo.lstatSync(path);
         if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) { throw new Error('工作区包含不安全路径'); }
-        if (stat.isFile()) { bytes += stat.size; }
-        else { pending.push(path); }
+        if (stat.isFile()) {
+          if (!Number.isSafeInteger(stat.size) || stat.size < 0 || !Number.isSafeInteger(bytes + stat.size)) {
+            throw new Error('游戏数据文件大小无效');
+          }
+          bytes += stat.size;
+        } else { pending.push(path); }
       }
     }
     return bytes;

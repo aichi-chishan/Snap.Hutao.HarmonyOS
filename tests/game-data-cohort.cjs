@@ -130,10 +130,18 @@ function environment() {
     fsyncSync(fd) { state.ioHook?.('fsync', handles.get(fd).file); fs.fsyncSync(fd); },
     mkdirSync(file) { state.ioHook?.('mkdir', file); fs.mkdirSync(file); },
     renameSync(from, to) { state.ioHook?.('rename', to); fs.renameSync(from, to); state.afterRename?.(to); },
-    listFileSync(file, options) { return fs.readdirSync(file, { recursive: options.recursion }).slice(0, options.listNum); },
+    listFileSync(file, options) {
+      state.scanHook?.(file, executing?.args[1]);
+      return fs.readdirSync(file, { recursive: options.recursion }).slice(0, options.listNum);
+    },
   };
   const taskpool = {
-    Task: class { constructor(fn, ...args) { this.fn = fn; this.args = args; } static isCanceled() { return false; } },
+    Task: class { constructor(fn, ...args) { this.fn = fn; this.args = args; } static isCanceled() { return executing?.cancelled === true; } },
+    cancel(task) {
+      state.cancelCalls = (state.cancelCalls ?? 0) + 1;
+      if (state.cancelThrows) throw Error('cancellation unavailable');
+      task.cancelled = true;
+    },
     async execute(task, configs) {
       assert.ok(configs.timeout > 0 && configs.timeout <= 60000);
       state.workerHook?.(task);
@@ -587,6 +595,69 @@ function environment() {
       } };
       await assert.rejects(U.update()); env.ioHook = null; assert.equal((await env.updater()).localVersion(), 'one');
     }
+  });
+  await test('workspace usage is read-only in the verification worker and is not scanned for unchanged revisions', async () => {
+    const env = environment(), U = await env.updater(), modes = [];
+    const folder = path.join(env.directory, 'gamedata/cohort-v1/staging/kept');
+    fs.mkdirSync(folder, { recursive: true });
+    for (let i = 0; i < 129; i++) fs.writeFileSync(path.join(folder, i + '.bin'), Buffer.alloc(17));
+    let reported = -1;
+    env.workerResultHook = (result, task) => {
+      if (task.args[1] === 'usage') { modes.push(task.args[1]); reported = Number(result[3]); }
+      return result;
+    };
+    env.scanHook = (_path, mode) => assert.equal(mode, 'usage', 'directory traversal belongs to TaskPool');
+    await U.update();
+    assert.deepEqual(modes, ['usage']); assert.equal(reported, 129 * 17);
+    await U.update(); assert.deepEqual(modes, ['usage']);
+    assert.equal(fs.readdirSync(folder).length, 129);
+  });
+  await test('cancelling a space scan stops admission before staging and holds the writer lock through settlement', async () => {
+    for (const canCancel of [true, false]) {
+      const env = environment(), U = await env.updater(), other = await env.updater(), gate = deferred();
+      env.cancelThrows = !canCancel;
+      let waiting = false;
+      env.workerBarrier = task => {
+        if (task.args[1] === 'usage') { waiting = true; return gate.promise; }
+      };
+      const running = outcome(U.update()); await until(() => waiting);
+      const id = U.updateStatus().id, cancel = U.cancelUpdate(id);
+      assert.equal(U.updateStatus().state, 'cancelling'); assert.equal(env.cancelCalls, 1);
+      await assert.rejects(other.update(), /另一任务/);
+      env.workerBarrier = null; gate.resolve();
+      assert.match((await running).error.message, /取消/);
+      assert.equal((await cancel).state, 'cancelled');
+      assert.equal(env.requests.filter(isItemUrl).length, 0);
+      assert.equal(fs.existsSync(path.join(env.directory, 'gamedata/cohort-v1/staging')), false);
+      assert.equal(pointerBytes(env), undefined);
+      await other.update(); assert.equal(other.updateStatus().state, 'completed');
+    }
+  });
+  await test('a read-only space scan rejects a late, malformed or unbound receipt without touching staged files', async () => {
+    const env = environment(), U = await env.updater();
+    for (const fault of ['root', 'id', 'mode', 'negative', 'whitespace', 'unsafe', 'missing', 'wrongType']) {
+      env.workerResultHook = (result, task) => {
+        if (task.args[1] !== 'usage') return result;
+        if (fault === 'root') result[1] += '-other';
+        if (fault === 'id') result[2] += '0';
+        if (fault === 'mode') result[0] = 'stage';
+        if (fault === 'negative') result[3] = '-1';
+        if (fault === 'whitespace') result[3] = ' ';
+        if (fault === 'unsafe') result[3] = '9007199254740992';
+        if (fault === 'missing') result.pop();
+        if (fault === 'wrongType') result[3] = 0;
+        return result;
+      };
+      await assert.rejects(U.update(), /扫描收据/);
+    }
+    env.workerResultHook = null; env.workerFailure = 'usage';
+    await assert.rejects(U.update(), /timed out/); const late = env.late;
+    assert.equal(env.requests.filter(isItemUrl).length, 0);
+    assert.equal(env.writeCalls.length, 0); assert.equal(pointerBytes(env), undefined);
+    env.workerFailure = ''; await U.update();
+    const pointer = pointerBytes(env), writes = env.writeCalls.length;
+    late.fn(...late.args);
+    assert.deepEqual(pointerBytes(env), pointer); assert.equal(env.writeCalls.length, writes);
   });
   await test('low free space and retained abandoned staging count against admission without deletion', async () => {
     const env = environment(), U = await env.updater(); env.free = 1; await assert.rejects(U.update(), /空间不足/);

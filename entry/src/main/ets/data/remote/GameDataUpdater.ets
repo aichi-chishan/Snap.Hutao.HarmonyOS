@@ -32,6 +32,7 @@ class GameDataUpdateOperation {
   publishing: boolean = false;
   next: number = 0;
   used: number = 0;
+  scan: taskpool.Task | undefined = undefined;
   received: number = 0;
   diskReserved: number = 0;
   snapshotReserved: number = 0;
@@ -98,6 +99,23 @@ export class GameDataUpdater {
     const configs: taskpool.Configs = { timeout: mode === 'stage' || mode === 'rollback' ? 60000 : 15000 };
     return taskpool.execute(task, configs);
   }
+  private static async measureWorkspace(operation: GameDataUpdateOperation): Promise<number> {
+    const id: string = operation.snapshotId;
+    const task: taskpool.Task = new taskpool.Task(prepareGameDataSnapshot, AppContextProvider.getFilesDir(), 'usage', id);
+    operation.scan = task;
+    try {
+      const configs: taskpool.Configs = { timeout: 60000 };
+      const receipt: string[] = await taskpool.execute(task, configs) as string[];
+      GameDataUpdater.checkOperation(operation);
+      if (!Array.isArray(receipt) || receipt.length !== 4 || receipt[0] !== 'usage' ||
+        receipt[1] !== GameDataUpdater.io().root || receipt[2] !== id ||
+        typeof receipt[3] !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(receipt[3]) || !Number.isSafeInteger(Number(receipt[3]))) {
+        throw new Error('游戏数据空间扫描收据无效');
+      }
+      return Number(receipt[3]);
+    } finally { operation.scan = undefined; }
+  }
+
   private static async verify(mode: string, id: string = '', item: string = '', hash: string = ''): Promise<string[]> {
     return await GameDataUpdater.runWorker(mode, id, item, hash) as string[];
   }
@@ -339,6 +357,9 @@ export class GameDataUpdater {
     }
     if (!operation.succeeded && operation.failure === undefined && !operation.cancelled) {
       operation.cancelled = true; operation.status.state = 'cancelling';
+      if (operation.scan !== undefined) {
+        try { taskpool.cancel(operation.scan); } catch (_) { /* Late results still pass the operation check. */ }
+      }
       GameDataUpdater.abortRequests(operation); GameDataUpdater.notify(operation);
     }
     return operation.completion.then((): GameDataUpdateStatus => GameDataUpdater.copyStatus(operation.status));
@@ -588,7 +609,9 @@ export class GameDataUpdater {
         operation.succeeded = true;
       } else {
         operation.snapshotId = `${manifest.sourceRevision}-${Date.now()}-${Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')}`;
-        operation.used = GameDataUpdater.io().usedBytes(); GameDataUpdater.space(operation.used, 0);
+        operation.used = await GameDataUpdater.measureWorkspace(operation);
+        GameDataUpdater.checkOperation(operation);
+        GameDataUpdater.space(operation.used, 0);
         const staging: string = GameDataUpdater.store().begin(operation.snapshotId);
         operation.status.state = 'downloading'; GameDataUpdater.notify(operation); GameDataUpdater.checkOperation(operation);
         await GameDataUpdater.download(operation, manifest, staging, manual);
