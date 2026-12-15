@@ -37,6 +37,7 @@ function harness() {
   ];
   const mocks = {
     GachaRepo: { GachaRepo: repo },
+    WishRankService: { WishRankService: { read: async () => undefined } },
     UserService: { UserService: { getInstance: () => ({
       getCurrentUser: () => state.pending ? undefined : owners.get(state.owner),
       isSessionTransitionPending: () => state.pending,

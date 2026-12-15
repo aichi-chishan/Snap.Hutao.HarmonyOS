@@ -59,7 +59,7 @@ export class AccountInsightsService {
       if (archive === undefined) {
         return;
       }
-      const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(await GachaRepo.getItemsByArchive(archive.id));
+      const items: GachaItem[] = await GachaItemIdentityService.forDisplay(await GachaRepo.getItemsByArchive(archive.id));
       const normal: GachaItem[] = [];
       const beyond: GachaItem[] = [];
       for (const item of items) {

@@ -99,7 +99,7 @@ export class GachaHistoryService {
     const archive: GachaArchive | undefined = (await GachaRepo.getAllArchives())
       .find((entry: GachaArchive): boolean => entry.id === archiveId);
     const timezone: number = UigfService.timezoneOfUid(archive?.uid ?? '');
-    const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(await GachaRepo.getItemsByArchive(archiveId));
+    const items: GachaItem[] = await GachaItemIdentityService.forDisplay(await GachaRepo.getItemsByArchive(archiveId));
     return await this.buildFromItems(items, events, timezone, showEmpty, true);
   }
 

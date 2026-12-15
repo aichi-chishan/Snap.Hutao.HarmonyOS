@@ -82,6 +82,8 @@ test('known item identity unifies old name-only records while unknown IDs stay d
     [avatar(10000002, '甲', 5)], [], [], false);
   assert.equal(result.avatars[0].count, 2);
   assert.equal(result.weapons.length, 2);
+  const unknown = h.counter.count([item(19999,'长剑',4,302)], [], [weapon(11301,'长剑',3)], [], false);
+  assert.deepEqual(plain(unknown.weapons.map(row=>[row.itemId,row.rankType])), [[19999,4]]);
 });
 
 test('name-only records still match featured items after a language change', async () => {

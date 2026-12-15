@@ -149,6 +149,17 @@ export class GameDataService {
     return languageFile ? GameDataManifestPolicy.stripBom(text) : text;
   }
 
+  /** Paired only with the bundled cohort. Developer builds without this optional index use the source tables. */
+  static async readBundledWishRanks(): Promise<Uint8Array> {
+    try {
+      const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('wish-ranks.bin');
+      if (bytes.length > 0 && bytes.length <= 128 * 1024) {
+        return bytes;
+      }
+    } catch (_) { /* The uncompressed source tree has no generated index. */ }
+    return new Uint8Array(0);
+  }
+
   /** Both large language tables are packed only in CI. Live updates remain verified JSON. */
   private static bundledMetadata(path: string): Promise<Uint8Array> {
     return GameDataManifestPolicy.isLanguagePath(path) ? BundledText.read(path) :

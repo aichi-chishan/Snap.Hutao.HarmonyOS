@@ -281,7 +281,7 @@ export class GachaLogViewModel {
     }
     const stored: GachaItem[] = await GachaRepo.getItemsByArchive(archiveId);
     if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
-    const allItems: GachaItem[] = await GachaItemIdentityService.resolveMissing(stored);
+    const allItems: GachaItem[] = await GachaItemIdentityService.forDisplay(stored);
     if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
     if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
@@ -334,7 +334,7 @@ export class GachaLogViewModel {
 
   private static async readPoolItems(archiveId: number, pool: number): Promise<GachaItem[]> {
     return archiveId > 0
-      ? await GachaItemIdentityService.resolveMissing(await GachaRepo.getItems(archiveId, pool, HISTORY_ITEM_LIMIT, 0)) : [];
+      ? await GachaItemIdentityService.forDisplay(await GachaRepo.getItems(archiveId, pool, HISTORY_ITEM_LIMIT, 0)) : [];
   }
 
   private ownsHistoryRead(generation: number, archiveId: number, pool: number): boolean {

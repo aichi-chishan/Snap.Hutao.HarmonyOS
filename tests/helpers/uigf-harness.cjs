@@ -28,6 +28,12 @@ class ResultSet{
   getString(index){return String(this.rows[this.index][this.columns[index]]??'');}
   close(){this.state.closedSets++;}
 }
+let packedRanks;
+function readPackedRanks() {
+  if (!packedRanks) packedRanks=require('node:child_process').execFileSync(
+    process.platform==='win32'?'python':'python3',['-B',path.resolve(root,'../../../../ci/wish_ranks.py')]);
+  return packedRanks;
+}
 function harness(){
   const db=new DatabaseSync(':memory:');db.exec(`CREATE TABLE gacha_archives(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT UNIQUE,is_selected INTEGER DEFAULT 0);
     CREATE TABLE gacha_items(id INTEGER PRIMARY KEY AUTOINCREMENT,archive_id INTEGER,gacha_type INTEGER,item_id INTEGER,count INTEGER,time TEXT,name TEXT,item_type TEXT,rank_type INTEGER,gacha_id TEXT,schedule_id INTEGER);`);
@@ -35,6 +41,7 @@ function harness(){
   state.logs=[];
   state.avatarMetadata=[];state.weaponMetadata=[];state.wishEvents=[];state.wishEventReads=0;
   state.metadataVersion='';state.names=new Map();state.catalogReads=[];
+  state.rankReads=0;state.readRanks=readPackedRanks;
   state.readCatalog=async name=>fs.readFileSync(path.join(root,'../resources/rawfile/metadata',name),'utf8').replace(/^\uFEFF/,'');
   state.languageReads=[];state.wishReplies=[];state.wishRequests=[];state.wishLanguage='zh-cn';
   const store={
@@ -68,6 +75,7 @@ function harness(){
       },
         getAvatars:async()=>state.avatarMetadata,getWeapons:async()=>state.weaponMetadata}};
       if(id.endsWith('/GameDataService'))return {GameDataService:{getInstance:()=>({remoteVersion:()=>state.metadataVersion}),
+        readBundledWishRanks:async()=>{state.rankReads++;return state.readRanks();},
         readMetadataFile:async name=>{state.catalogReads.push(name);return state.readCatalog(name);}}};
       if(id.endsWith('/LocalizedGameDataService'))return {LocalizedGameDataService:{names:async(table,locale)=>{
         state.languageReads.push(`${table}:${locale}`);return state.names.get(`${table}:${locale}`)??new Map();

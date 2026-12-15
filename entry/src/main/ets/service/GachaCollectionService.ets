@@ -57,7 +57,7 @@ export class GachaCollectionService {
       if (GachaType.isBeyond(item.gachaType)) { continue; }
       const type: string = item.itemId >= 10000000 || item.itemType === '角色' || item.itemType === 'Character'
         ? '角色' : '武器';
-      const meta: GachaItemCount | undefined = catalog.get(item.itemId) ?? names.get(`${type}:${item.name}`);
+      const meta: GachaItemCount | undefined = item.itemId > 0 ? catalog.get(item.itemId) : names.get(`${type}:${item.name}`);
       const key: string = meta !== undefined ? String(meta.itemId) : item.itemId > 0
         ? String(item.itemId) : `${type}:${item.rankType}:${item.name}`;
       let entry: GachaItemCount | undefined = counts.get(key);

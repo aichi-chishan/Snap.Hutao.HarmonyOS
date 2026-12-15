@@ -97,12 +97,19 @@ export class GachaItem {
     return result;
   }
 
-  private static copyRecord(item: GachaItem): GachaItem {
+  /** Keep the raw row untouched even when a display value conflicts with its imported rarity. */
+  static displayRank(item: GachaItem, rank: number): GachaItem {
+    const copy: GachaItem = GachaItem.copyRecord(item, false);
+    copy.rankType = rank;
+    return copy;
+  }
+
+  private static copyRecord(item: GachaItem, normalizeId: boolean = true): GachaItem {
     const copy: GachaItem = new GachaItem();
     copy.id = item.id;
     copy.archiveId = item.archiveId;
     copy.uid = item.uid;
-    copy.gachaId = GachaItem.decimalId(item.gachaId);
+    copy.gachaId = normalizeId ? GachaItem.decimalId(item.gachaId) : item.gachaId;
     copy.gachaType = item.gachaType;
     copy.itemId = item.itemId;
     copy.count = item.count;

@@ -6,6 +6,11 @@ import subprocess
 import sys
 import zlib
 
+if __package__:
+    from .wish_ranks import stage_ranks, verify_ranks
+else:
+    from wish_ranks import stage_ranks, verify_ranks
+
 PROJECT = Path(__file__).resolve().parents[1]
 RAW = Path("entry/src/main/resources/rawfile")
 LOCALES = ("zh-Hans", "zh-Hant", "en", "de", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "th", "tr", "vi")
@@ -45,7 +50,9 @@ def verify_hap(archive):
         after += len(frame)
     if after >= before:
         raise ValueError("Packing did not reduce the resource footprint")
-    return {"files": len(TABLES), "originalBytes": before, "packedBytes": after}
+    rank_bytes = verify_ranks(archive, PROJECT / RAW)
+    print(f"Verified wish rank index ({rank_bytes} bytes)", file=sys.stderr)
+    return {"files": len(TABLES), "originalBytes": before, "packedBytes": after, "wishRankBytes": rank_bytes}
 
 
 def stage(output):
@@ -82,6 +89,7 @@ def stage(output):
     shutil.copyfile(PROJECT / "ci/build-profile.ci.json5", output / "build-profile.json5")
     shutil.copyfile(PROJECT / RAW / "build-revision.txt", output / RAW / "build-revision.txt")
     write_index(output / RAW, records)
+    stage_ranks(output / RAW)
     print(f"Indexed {len(records)} full-size illustrations and icons")
     print(f"Verified {len(TABLES)} lossless text resources in a fresh build directory")
 

@@ -7,6 +7,7 @@
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaArchive } from '../model/GachaArchive';
 import { GachaType } from '../model/GachaType';
+import { WishRankIndex, WishRankService } from './WishRankService';
 import { GachaItem } from '../model/GachaItem';
 
 /** 单池轻量统计行（Swiper 页内面板：名称/总抽/距保底橙紫，无重图） */
@@ -65,12 +66,15 @@ export class GachaHomeStatService {
     const records: GachaItem[] = await GachaRepo.getItemsByArchive(archive.id);
     const page: GachaArchiveStatPage = new GachaArchiveStatPage();
     page.uid = archive.uid;
-    if (isCurrent()) { page.pools = GachaHomeStatService.summarize(records); }
+    if (records.length > 0 && isCurrent()) {
+      const ranks: WishRankIndex | undefined = await WishRankService.read();
+      if (isCurrent()) { page.pools = GachaHomeStatService.summarize(records, ranks); }
+    }
     return page;
   }
 
   /** 输入按祈愿 ID 从旧到新排列。五星会累加四星垫数，四星只重置自身垫数。 */
-  static summarize(items: GachaItem[]): HomePoolSummary[] {
+  static summarize(items: GachaItem[], ranks?: WishRankIndex): HomePoolSummary[] {
     const pools: Map<number, HomePoolSummary> = new Map<number, HomePoolSummary>();
     for (const type of GachaType.QUERY_ORDER) {
       const row: HomePoolSummary = new HomePoolSummary();
@@ -82,15 +86,16 @@ export class GachaHomeStatService {
       const row: HomePoolSummary | undefined = pools.get(GachaType.queryTypeOf(item.gachaType));
       if (row === undefined) { continue; }
       row.totalCount++;
-      if (item.rankType === 5) {
+      const rank: number = ranks?.rank(item) ?? item.rankType;
+      if (rank === 5) {
         row.fiveStarCount++;
         row.sinceLastFive = 0;
         row.sinceLastFour++;
-      } else if (item.rankType === 4) {
+      } else if (rank === 4) {
         row.fourStarCount++;
         row.sinceLastFive++;
         row.sinceLastFour = 0;
-      } else if (item.rankType === 3) {
+      } else if (rank === 3) {
         row.sinceLastFive++;
         row.sinceLastFour++;
       }

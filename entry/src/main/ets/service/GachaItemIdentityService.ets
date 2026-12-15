@@ -1,6 +1,7 @@
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { LocalePolicy } from '../model/LocalePolicy';
+import { WishRankIndex, WishRankService } from './WishRankService';
 import { GameDataService } from './GameDataService';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import { WikiMetaService } from './WikiMetaService';
@@ -21,6 +22,14 @@ export class GachaItemIdentityService {
   private static readonly indexes: Map<string, Promise<Map<string, number>>> =
     new Map<string, Promise<Map<string, number>>>();
   private static metadataVersion: string = '';
+
+  /** Used by readers only. Import, refresh comparisons and export keep the explicit stored rank. */
+  static async forDisplay(items: GachaItem[]): Promise<GachaItem[]> {
+    if (items.length === 0) { return items; }
+    const resolved: GachaItem[] = await GachaItemIdentityService.resolveMissing(items);
+    const ranks: WishRankIndex | undefined = await WishRankService.read();
+    return ranks?.project(resolved) ?? resolved;
+  }
 
   /** Recover the identity of regular wishes whose original response omitted item_id. */
   static async resolveMissing(items: GachaItem[], sourceLanguage: string = ''): Promise<GachaItem[]> {

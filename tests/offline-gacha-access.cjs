@@ -87,6 +87,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
       if(id.endsWith('/GachaRepo'))return {GachaRepo:repo};
       if(id.endsWith('/GachaLogService'))return {GachaLogService:{getInstance:()=>network},RefreshResult:class{}};
       if(id.endsWith('/WikiMetaService'))return {WikiMetaService:metadata};
+      // Synthetic item IDs in these UI fixtures have deliberately arbitrary ranks.
+      if(id.endsWith('/WishRankService'))return {WishRankService:{read:async()=>undefined}};
       if(id.endsWith('/GameDataService'))return {GameDataService:{getInstance:()=>({remoteVersion:()=>''})}};
       if(id.endsWith('/LocalizedGameDataService'))return {LocalizedGameDataService:{names:async()=>new Map()}};
       if(id.endsWith('/PreferencesStore'))return {PreferencesStore:preferences};
@@ -170,7 +172,7 @@ function strictModelTypes() {
   const put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
   for(const name of ['viewmodel/GachaLogViewModel','service/GachaCollectionService','service/GachaStatisticsService','service/GachaEventIndex','model/GachaArchive','model/GachaItem','model/GachaType','model/GachaPoolRules','model/GachaStatistics','model/RefreshProgress','model/UigfImportPreparation','model/InterchangeJson','model/UigfError'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
   put('service/GachaItemIdentityService',`import {GachaItem} from '../model/GachaItem';export class GachaItemIdentityService{
-    static async resolveMissing(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
+    static async forDisplay(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
   put('service/UigfService',`import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportResult{ok=false;uid='';message='';inserted=0;archiveCount=0;}
     export class UigfService{static getInstance():UigfService{return new UigfService();}static timezoneOfUid(uid:string):number{return 8;}static normalizeTime(value:string,from:number,to:number):string{return value;}
@@ -449,7 +451,7 @@ function strictModelTypes() {
   });
   await test('a first known off-banner five-star is highlighted before any UP and remains so after a 400 guarantee',async()=>{
     const {state,metadata,model,page}=harness(),{target}=page();
-    const event=(type,upOrange)=>({type,upOrange,from:Date.parse('2026-04-25T18:00:00+08:00'),to:Date.parse('2026-05-19T14:59:00+08:00')});
+    const event=(type,upOrange)=>({type,upOrange,upPurple:[],from:Date.parse('2026-04-25T18:00:00+08:00'),to:Date.parse('2026-05-19T14:59:00+08:00')});
     Object.assign(metadata,{
       getGachaEvents:async()=>[event(301,[10000119]),event(400,[10000122]),event(302,[14520,14521])],
       iconOfBeyondId:()=>'',iconOfAvatar:id=>id>=10000000?'avatar':'',iconOfWeapon:()=>'weapon',
