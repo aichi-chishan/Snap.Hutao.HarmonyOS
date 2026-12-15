@@ -19,7 +19,16 @@ export class AchievementRow {
     this.completed = AchievementRecord.isDone(record);
     const time: number = record?.timestamp ?? 0;
     this.timestamp = this.completed && time > 0 && time < 253402271999 ? time : 0;
-    this.progress = this.completed ? -1 : record?.current ?? -1;
+    this.progress = record?.status === 1 ? record.current : -1;
+  }
+
+  /** Never infer completion from an imported count, even when it reaches or exceeds the target. */
+  progressText(): string {
+    if (this.progress < 0) { return ''; }
+    if (this.entry.targetProgress > 1 && this.progress <= this.entry.targetProgress) {
+      return `${this.progress} / ${this.entry.targetProgress}`;
+    }
+    return String(this.progress);
   }
 
   matchesText(query: string, simplified: string): boolean {

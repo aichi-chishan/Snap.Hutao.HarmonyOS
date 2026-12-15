@@ -136,6 +136,26 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     page.toggleSort();assert.deepEqual(Array.from(page.categoryRows,group=>group.category.id),[1,2,3]);
     assert.deepEqual(Array.from(page.entrySource.rows,row=>row.entry.id),[101,102,201,202,301]);
   });
+  await test('achievement progress is a read-only display of unfinished records and known multi-step targets',async()=>{
+    const h=harness(),{page,state,record}=h;
+    const entry=state.groups[0].entries[1];entry.targetProgress=300;
+    await page.reload();
+    const current=()=>page.entrySource.rows.find(row=>row.entry.id===102);
+    assert.equal(current().progressText(),'31 / 300');
+    for(const [status,count,expected] of [[1,0,'0 / 300'],[1,300,'300 / 300'],[1,301,'301'],[0,8,''],[-1,4294967295,''],[2,300,''],[3,300,'']]){
+      const saved=record(11,102,status,0,count);state.records.get(11).set(102,saved);
+      await page.refreshData();
+      assert.equal(current().progressText(),expected);
+      assert.equal(current().completed,status>=2);
+      assert.equal(saved.current,count);
+      assert.equal(saved.status,status);
+    }
+    entry.targetProgress=0;state.records.get(11).set(102,record(11,102,1,0,5));await page.refreshData();
+    assert.equal(current().progressText(),'5');
+    state.records.get(11).delete(102);await page.refreshData();
+    assert.equal(current().progressText(),'');
+    assert.equal(state.calls.filter(call=>call[0]==='complete').length,0);
+  });
   await test('search supports names, punctuation, description, version and exact ID and limits categories to matching goals',async()=>{
     const h=harness(),{page}=h;await page.reload();
     for(const [query,ids,categories]of [['动物园',[102,101],[1]],['捕捉300',[102],[1]],['你好朋友',[201],[2]],['adventure',[202],[2]],

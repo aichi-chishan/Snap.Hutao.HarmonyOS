@@ -126,7 +126,7 @@ function harness() {
     WikiMetaService: { WikiMetaService: { cleanText: text => text } },
     LocalizedGameDataService: { LocalizedGameDataService: {
       current: () => 'zh-Hans',
-      readMetadataFile: async name => JSON.stringify(name === 'Achievement.json' ? achievements : goals),
+      readJson: async name => name === 'Achievement.json' ? achievements : goals,
     } },
     GameDataService: { GameDataDomain: { Achievement: 'achievement' }, GameDataService: {
       getInstance: () => ({ remoteVersion: () => 'fixture-v1', readText: async () => '{}' }),

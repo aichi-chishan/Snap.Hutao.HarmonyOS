@@ -704,6 +704,41 @@ assert actor['traceEffect']['id']==9
     assert.equal(h.wiki.cleanText('{NICKNAME}'), nickname);
   });
 
+  await test('official achievement objects retain progress, skip redundant legacy data, and recover from a missing catalog',async()=>{
+    const h=harness('en'),Service=h.load('service/AchievementService').AchievementService;
+    const data=h.data.getInstance(),raw=json('Achievement.json');
+    const samples=raw.filter(r=>Number.isSafeInteger(r.Progress)&&r.Progress>1);
+    assert.ok(samples.length>400);
+    let legacyReads=0;
+    data.readText=async()=>{legacyReads++;return '{}';};
+    h.localized.readMetadataFile=async()=>{throw Error('text round trip is unnecessary');};
+    const entries=(await Service.getCategories()).flatMap(group=>group.entries);
+    const byId=new Map(entries.map(entry=>[entry.id,entry]));
+    for(const row of samples)assert.equal(byId.get(row.Id).targetProgress,row.Progress,row.Id);
+    assert.equal(byId.get(80010).targetProgress,40);
+    assert.equal(byId.get(80001).targetProgress,0);
+    assert.equal(legacyReads,0,'the bundled catalog has a complete set of daily quest flags');
+    assert.equal(h.state.reads.includes('achievement_zh.json'),false);
+    const first=raw.find(a=>a.IsDailyQuest===false),second=raw.find(a=>!a.IsDailyQuest&&a.Id!==first.Id);
+    delete first.IsDailyQuest;
+    first.Progress='40';second.Progress=-1;
+    h.state.remote.set('metadata/Achievement.json',JSON.stringify([first,second]));
+    data.readText=async()=>{legacyReads++;return JSON.stringify({1:{achievements:[
+      {id:first.Id,commissions:'example'},{id:second.Id,commissions:'legacy'}]}});};
+    h.state.locale='zh-Hans';
+    const fallback=(await Service.getCategories()).flatMap(group=>group.entries);
+    assert.equal(legacyReads,1);
+    assert.equal(fallback.find(x=>x.id===first.Id).isDailyQuest,true);
+    assert.equal(fallback.find(x=>x.id===second.Id).isDailyQuest,false,'an explicit official false wins');
+    assert.ok(fallback.every(x=>x.targetProgress===0));
+    h.state.locale='en';h.state.remote.clear();
+    h.state.missing.add('metadata/Achievement.json');h.state.missing.add('achievement_zh.json');
+    data.readText=async()=>'';
+    assert.equal((await Service.knownAchievementIds()).size,0);
+    h.state.missing.clear();
+    assert.equal((await Service.knownAchievementIds()).size,entries.length);
+  });
+
   await test('queued achievement readers share the new language load after an old request completes', async () => {
     const h = harness('en');
     const service = h.load('service/AchievementService').AchievementService;

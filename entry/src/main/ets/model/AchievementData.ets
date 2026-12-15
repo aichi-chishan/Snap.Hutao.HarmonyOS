@@ -3,7 +3,7 @@ import { InterchangeJson, InterchangeSource } from './InterchangeJson';
 /**
  * AchievementData.ets
  * 成就系统数据模型（对齐 Windows 版成就页 + UIAF v1.1 互通格式）。
- * 元数据：官方 Snap.Metadata（metadata/Achievement.json + AchievementGoal.json，1844 条）；
+ * 元数据：官方 Snap.Metadata（metadata/Achievement.json + AchievementGoal.json，含进度目标）；
  * paimon-moe 社区数据集（achievement_zh.json）仅作缺失兜底。
  */
 
@@ -13,6 +13,8 @@ export class AchievementEntry {
   name: string = '';
   canonicalName: string = '';
   desc: string = '';
+  /** 多次累计目标来自官方元数据。0 表示单次目标或无明确上限。 */
+  targetProgress: number = 0;
   /** 原石奖励 */
   reward: number = 0;
   /** 加入版本 */

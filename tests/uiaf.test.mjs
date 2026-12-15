@@ -104,8 +104,8 @@ const serviceUrl = await etsUrl('service/AchievementService.ets', {
   './WikiMetaService': moduleUrl('export const WikiMetaService={cleanText:text=>text};'),
   './LocalizedGameDataService': moduleUrl(`export const LocalizedGameDataService={
     current:()=> 'zh-Hans',
-    readMetadataFile: async name => JSON.stringify(name==='AchievementGoal.json'?[{Id:1,Name:'test',Order:1}]:
-      [1,2,3].map(id=>({Id:id,Goal:1,Title:'test',Description:'',Order:id,Reward:5}))) };`),
+    readJson: async name => name==='AchievementGoal.json'?[{Id:1,Name:'test',Order:1}]:
+      [1,2,3].map(id=>({Id:id,Goal:1,Title:'test',Description:'',Order:id,Reward:5})) };`),
   '../model/AchievementData': modelUrl,
   '../common/Logger': loggerUrl,
   './GameDataService': moduleUrl(`export const GameDataDomain={}; export const GameDataService={

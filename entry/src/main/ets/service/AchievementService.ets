@@ -114,7 +114,8 @@ export class AchievementService {
     }
     const locale: string = LocalizedGameDataService.current();
     const version: string = `${GameDataService.getInstance().remoteVersion()}:${locale}`;
-    if (AchievementService.categories !== undefined && AchievementService.metadataVersion === version) {
+    if (AchievementService.categories !== undefined && AchievementService.categories.length > 0 &&
+      AchievementService.metadataVersion === version) {
       return AchievementService.categories;
     }
     const loading: Promise<AchievementCategory[]> = AchievementService.loadCategories(locale);
@@ -131,18 +132,24 @@ export class AchievementService {
 
   private static async loadCategories(locale: string): Promise<AchievementCategory[]> {
     AchievementService.categories = undefined;
-    // 1) 官方元数据（rawfile/metadata，对齐 Snap.Metadata：1844 条 > paimon-moe 社区集 1548 条）
+    AchievementService.idIndex = new Map<number, AchievementEntry>();
+    // 1) Read the two independent tables directly. A full catalog already carries its daily-quest flags.
     try {
-      const achText: string = await LocalizedGameDataService.readMetadataFile('Achievement.json', locale);
-      const goalText: string = await LocalizedGameDataService.readMetadataFile('AchievementGoal.json', locale);
-      AchievementService.parseOfficialMetadata(achText, goalText);
-      if ((AchievementService.idIndex?.size ?? 0) > 0) {
-        // 旧官方包省略 IsDailyQuest；仅用社区已有 commissions 标记按 ID 补齐。
-        try {
-          const community: string = await GameDataService.getInstance().readText(GameDataDomain.Achievement);
-          AchievementService.applyCommissionMetadata(community);
-        } catch (e) {
-          Logger.warn(TAG, 'achievement commission markers unavailable');
+      const tables: Object[] = await Promise.all([
+        LocalizedGameDataService.readJson('Achievement.json', locale),
+        LocalizedGameDataService.readJson('AchievementGoal.json', locale)
+      ]);
+      if (!Array.isArray(tables[0]) || !Array.isArray(tables[1])) { throw new Error('Invalid achievement metadata'); }
+      const needsMarkers: boolean = AchievementService.parseOfficialMetadata(tables[0] as Record<string, Object>[],
+        tables[1] as Record<string, Object>[]);
+      if (AchievementService.idIndex.size > 0) {
+        if (needsMarkers) {
+          try {
+            const community: string = await GameDataService.getInstance().readText(GameDataDomain.Achievement);
+            AchievementService.applyCommissionMetadata(community);
+          } catch (e) {
+            Logger.warn(TAG, 'achievement commission markers unavailable');
+          }
         }
         return AchievementService.categories ?? [];
       }
@@ -177,9 +184,8 @@ export class AchievementService {
    * 解析官方元数据（对齐 Snap.Metadata Achievement.json + AchievementGoal.json）：
    * 分类=Goal（含官方图标名），条目按 Goal 归类、PreviousId 链聚合多阶段组（如"动物园大亨"三阶段）。
    */
-  private static parseOfficialMetadata(achText: string, goalText: string): void {
-    const goals: Record<string, Object>[] = JSON.parse(goalText) as Record<string, Object>[];
-    const achs: Record<string, Object>[] = JSON.parse(achText) as Record<string, Object>[];
+  private static parseOfficialMetadata(achs: Record<string, Object>[], goals: Record<string, Object>[]): boolean {
+    let needsMarkers: boolean = false;
     // 分类（按 Order 排序）
     const catById: Map<number, AchievementCategory> = new Map<number, AchievementCategory>();
     const sortedGoals: Record<string, Object>[] = goals.slice().sort((a: Record<string, Object>, b: Record<string, Object>) => {
@@ -210,6 +216,11 @@ export class AchievementService {
       entry.order = Number(a['Order'] ?? 0);
       entry.dailyQuestKnown = typeof a['IsDailyQuest'] === 'boolean';
       entry.isDailyQuest = a['IsDailyQuest'] === true;
+      if (!entry.dailyQuestKnown) { needsMarkers = true; }
+      const goal: Object = a['Progress'];
+      if (typeof goal === 'number' && Number.isSafeInteger(goal) && goal > 1 && goal <= 4294967295) {
+        entry.targetProgress = goal;
+      }
       entryById.set(entry.id, entry);
     }
     for (const entry of entryById.values()) {
@@ -254,6 +265,7 @@ export class AchievementService {
     AchievementService.categories = list;
     AchievementService.idIndex = index;
     Logger.info(TAG, `official metadata loaded: ${list.length} categories, ${index.size} entries`);
+    return needsMarkers;
   }
 
   /** 解析元数据 JSON：{ "<分类id>": { name, achievements: [ 单对象 | 对象数组(多阶段) ] } } */

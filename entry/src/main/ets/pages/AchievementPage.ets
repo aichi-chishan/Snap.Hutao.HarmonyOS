@@ -1064,7 +1064,7 @@ export struct AchievementPage {
         .hoverEffect(HoverEffect.Highlight).onChange((done: boolean) => this.setCompletion(row, done))
       Column({ space: 4 }) {
         Row({ space: 6 }) {
-          Text(row.entry.name).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(row.entry.name).copyOption(CopyOptions.LocalDevice).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
           if (row.entry.ver.length > 0) {
             Text(row.entry.ver).fontSize(11).fontColor($r('app.color.app_primary_text')).padding({ left: 4, right: 4, top: 2, bottom: 2 })
               .borderRadius(3).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
@@ -1074,7 +1074,7 @@ export struct AchievementPage {
         Text(this.isWide ? row.categoryName : $r('app.string.ach_reward', row.categoryName, row.entry.reward))
           .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
         if (row.progress >= 0) {
-          Text($r('app.string.ach_current', String(row.progress))).fontSize(11).fontColor($r('app.color.app_primary_text')).width('100%')
+          Text($r('app.string.ach_current', row.progressText())).fontSize(11).fontColor($r('app.color.app_primary_text')).width('100%')
         }
         if (row.timestamp > 0) {
           Text(AchievementPage.formatStamp(row.timestamp)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
