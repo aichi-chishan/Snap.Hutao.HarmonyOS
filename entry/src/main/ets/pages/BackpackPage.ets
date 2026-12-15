@@ -8,6 +8,7 @@ import { JsonDocument } from '../data/local/JsonDocument';
 import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, UiifReview, BackpackItem,
   BackpackManualInput, BackpackSortRule } from '../model/BackpackData';
 import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { BackpackLoadoutRow } from '../components/BackpackLoadoutRow';
 import { BackpackLabels } from '../components/BackpackLabels';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackViewModel } from '../viewmodel/BackpackViewModel';
@@ -969,15 +970,12 @@ export struct BackpackPage {
       List({ space: 6 }) {
         LazyForEach(this.loadoutSource, (item: BackpackItem) => {
           ListItem() {
-            Button({ type: ButtonType.Normal }) {
-              this.itemHeader(item)
-            }
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .width('100%').padding(8).constraintSize({ minHeight: 72 })
-            .border({ width: 1, color: this.selected?.instanceId === item.instanceId ?
-              $r('app.color.app_primary') : $r('app.color.inset_stroke') })
-            .accessibilitySelected(this.selected?.instanceId === item.instanceId)
-            .enabled(this.available()).onClick((): void => this.inspectEquipment(item))
+            BackpackLoadoutRow({
+              itemName: item.name, iconCategory: item.iconCategory, iconName: item.icon,
+              levelText: item.kind === 'weapon' ? `Lv.${item.level}` : `+${Math.max(0, item.level - 1)}`,
+              subtitle: item.mainStat || item.instanceId, activeItem: this.selected?.instanceId === item.instanceId,
+              blocked: !this.available(), onInspect: (): void => this.inspectEquipment(item)
+            }).reuseId('backpack-loadout')
           }
         }, (item: BackpackItem): string => this.vm.itemKey(item) + ':' + (this.selected?.instanceId === item.instanceId))
       }.width('100%').constraintSize({ maxHeight: 264 }).cachedCount(2).scrollBar(BarState.Auto)

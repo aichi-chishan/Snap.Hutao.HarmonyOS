@@ -481,11 +481,33 @@ test('category, status, equipment and food labels follow enum codes and preserve
   assert.equal(labels.subStat(999), '#999');
 });
 
-test('backpack equipment cards use translated labels and keep a single lazy list on all form factors', () => {
+test('recycled loadout rows show and select the new piece, including after a disabled selection',()=>{
+  const source=fs.readFileSync(path.join(root,'components/BackpackLoadoutRow.ets'),'utf8');
+  const start=source.indexOf('export struct BackpackLoadoutRow');
+  const input=source.slice(start,source.indexOf('  build() {',start)).replace('export struct','export class')+'}';
+  const compiled=ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+    experimentalDecorators:true},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const exports={},calls=[];
+  vm.runInNewContext(compiled.outputText,{exports,Prop(){},StorageProp:()=>()=>{}});
+  const view=new exports.BackpackLoadoutRow();
+  const bind=(name,activeItem,blocked)=>view.aboutToReuse({itemName:name,iconCategory:'cat'+name,iconName:'icon'+name,
+    subtitle:'line'+name,levelText:'level'+name,activeItem,blocked,onInspect:()=>calls.push(name)});
+  bind('one',false,false);view.selectItem();
+  bind('two',true,false);view.selectItem();
+  bind('three',false,true);view.selectItem();
+  bind('four',false,false);view.selectItem();
+  assert.deepEqual(calls,['one','four']);
+  assert.deepEqual([view.iconCategory,view.iconName,view.subtitle,view.levelText],['catfour','iconfour','linefour','levelfour']);
+  assert.match(source,/passive: true, previewOnly: true/);
+});
+
+test('backpack equipment cards and their grouped details use translated labels on all form factors', () => {
   const page = fs.readFileSync(path.join(root, 'pages/BackpackPage.ets'), 'utf8');
   const labels = fs.readFileSync(path.join(root, 'components/BackpackLabels.ets'), 'utf8');
   const keys = ['bag_equipment_ascension', 'bag_equipment_details', 'bag_relic_main_id', 'bag_relic_upgrades',
-    'bag_stat_damage_bonus', 'bag_stat_resistance_bonus'];
+    'bag_stat_damage_bonus', 'bag_stat_resistance_bonus', 'bag_owner_filter', 'bag_equipment_search', 'bag_owner_loadout',
+    'bag_identity_label', 'bag_identity_local', 'bag_identity_guid', 'bag_identity_unknown'];
   for (const key of keys) assert.ok((page + labels).includes('app.string.' + key), key);
   const locales = ['base', ...Array.from(load('model/LocalePolicy').LocalePolicy.locales(), tag => tag.replace('-', '_'))];
   assert.equal(locales.length, 16);
