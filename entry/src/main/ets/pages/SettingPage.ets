@@ -16,6 +16,7 @@ import lazy { DownloadLibraryPanel } from '../components/DownloadLibraryPanel';
 import lazy { WindowsImportPanel } from '../components/WindowsImportPanel';
 import { Logger } from '../common/Logger';
 import { Motion } from '../common/Motion';
+import { GachaArchiveSettingRow } from '../components/GachaArchiveSettingRow';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -428,11 +429,12 @@ export struct SettingPage {
   private async confirmGachaRemoval(row?: GachaArchiveRowInfo): Promise<void> {
     if (!this.dataViewActive || !this.backgroundControlsActive || this.gachaActionBusy || this.backupBusy ||
       !this.gachaLoaded || this.gachaReadFailed || this.gachaReading) { return; }
-    if (row !== undefined && !this.gachaRows.some((item: GachaArchiveRowInfo): boolean =>
-      item.id === row.id && item.uid === row.uid && item.physicalCount === row.physicalCount &&
-      item.lastRowId === row.lastRowId && item.count === row.count)) { return; }
     const all: boolean = row === undefined;
-    const targets: GachaArchiveRowInfo[] = row === undefined ? this.gachaRows.slice() : [row];
+    // Use the owned data source, never the child component's copied @Prop or an old menu's row.
+    const rows: GachaArchiveRowInfo[] = this.gachaSource.getItems();
+    const targets: GachaArchiveRowInfo[] = row === undefined ? rows.slice() :
+      rows.filter((item: GachaArchiveRowInfo): boolean => item.id === row.id && item.uid === row.uid &&
+        item.physicalCount === row.physicalCount && item.lastRowId === row.lastRowId && item.count === row.count);
     if (targets.length === 0) { return; }
     const review: number = ++this.gachaReview;
     const read: number = this.gachaRead;
@@ -1455,19 +1457,10 @@ export struct SettingPage {
           List({ space: 4 }) {
             LazyForEach(this.gachaSource, (row: GachaArchiveRowInfo) => {
               ListItem() {
-                Row({ space: 8 }) {
-                  Column({ space: 2 }) {
-                    Text(`UID ${row.uid}`).fontSize(14).fontColor($r('app.color.text_primary'))
-                    Text($r('app.string.uigf_archive_count', row.count))
-                      .fontSize(12).fontColor($r('app.color.text_secondary'))
-                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                  Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
-                    .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-                    .fontSize(12).fontColor($r('app.color.danger_text')).height(44)
-                    .enabled(!this.gachaActionBusy && !this.backupBusy)
-                    .accessibilityText($r('app.string.uigf_archive_delete_label', row.uid))
-                    .onClick((): void => { this.confirmGachaRemoval(row); })
-                }.width('100%').constraintSize({ minHeight: 48 })
+                GachaArchiveSettingRow({
+                  archive: row, blocked: this.gachaActionBusy || this.backupBusy,
+                  removeArchive: (item: GachaArchiveRowInfo): void => { this.confirmGachaRemoval(item); },
+                }).reuseId('wish-archive-setting')
               }
             }, (row: GachaArchiveRowInfo): string =>
               `gr_${row.id}_${row.uid}_${row.count}_${row.physicalCount}_${row.lastRowId}`)

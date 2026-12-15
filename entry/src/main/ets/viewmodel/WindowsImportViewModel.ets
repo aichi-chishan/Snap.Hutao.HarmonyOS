@@ -10,6 +10,8 @@ export class WindowsImportViewModel {
   selected: WindowsArchive | undefined = undefined;
   completed: number = 0;
   duplicates: number = 0;
+  incoming: number = 0;
+  present: number = 0;
   incomplete: number = 0;
   backpackUid: string = '';
   weapons: number = 0;
@@ -55,6 +57,8 @@ export class WindowsImportViewModel {
     this.preview = undefined;
     this.completed = 0;
     this.duplicates = 0;
+    this.incoming = 0;
+    this.present = 0;
     this.incomplete = 0;
     this.backpackUid = '';
     this.weapons = 0;
@@ -111,6 +115,8 @@ export class WindowsImportViewModel {
       this.preview = prepared;
       this.completed = prepared.completed;
       this.duplicates = prepared.duplicates;
+      this.incoming = prepared.incoming;
+      this.present = prepared.present;
       this.incomplete = prepared.project?.incomplete ?? 0;
       this.weapons = prepared.backpack?.weaponCount ?? 0;
       this.relics = prepared.backpack?.reliquaryCount ?? 0;
@@ -151,7 +157,11 @@ export class WindowsImportViewModel {
     } catch (error) {
       if (this.current(sequence)) {
         const issue: WindowsImportIssue = error instanceof WindowsImportError ? error.issue : WindowsImportIssue.Write;
-        if (issue === WindowsImportIssue.Changed) { this.saving = false; this.dismissPreview(); }
+        if (issue === WindowsImportIssue.Changed || issue === WindowsImportIssue.LocalChanged ||
+          issue === WindowsImportIssue.Conflict) {
+          this.saving = false;
+          this.dismissPreview();
+        }
         this.issue = issue;
       }
     } finally { if (this.current(sequence)) { this.saving = false; } }

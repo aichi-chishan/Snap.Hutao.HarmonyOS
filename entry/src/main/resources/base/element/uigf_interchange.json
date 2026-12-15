@@ -107,6 +107,46 @@
     {
       "name": "uigf_archive_delete_label",
       "value": "删除 UID %s 的祈愿归档"
+    },
+    {
+      "name": "uigf_impact",
+      "value": "仅追加更早记录 +%1$d  ·  补齐全部 +%2$d  ·  已有 %3$d"
+    },
+    {
+      "name": "uigf_impact_conflict",
+      "value": "本地记录与文件冲突，请取消勾选此 UID 后继续。"
+    },
+    {
+      "name": "uigf_conflicting_count",
+      "value": "已选的 %d 个档案存在冲突，无法导入。"
+    },
+    {
+      "name": "uigf_review_changed",
+      "value": "本地记录已变化，本次未写入。请核对更新后的预览。"
+    },
+    {
+      "name": "uigf_confirm_added",
+      "value": "追加更早记录 +%d"
+    },
+    {
+      "name": "uigf_fill_added",
+      "value": "补齐缺失记录 +%d"
+    },
+    {
+      "name": "uigf_merge_counts",
+      "value": "预计新增 %1$d 条，保留本机已有的 %2$d 条。"
+    },
+    {
+      "name": "uigf_local_change",
+      "value": "本机档案已变化，请重新选择档案并核对预览。"
+    },
+    {
+      "name": "uigf_no_new",
+      "value": "所选记录均已存在，无需导入。"
+    },
+    {
+      "name": "uigf_gap_only",
+      "value": "缺失记录均在本机最早记录之后，请选择补齐缺失记录。"
     }
   ]
 }

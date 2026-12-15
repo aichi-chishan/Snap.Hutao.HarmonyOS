@@ -55,8 +55,18 @@ export class WindowsChallengeRepo {
     return Array.from(periods.values());
   }
 
+  static async existing(archive: WindowsArchive): Promise<Set<number>> {
+    const ids: Set<number> = new Set<number>();
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(
+      'SELECT schedule_id FROM challenge_records WHERE uid=? AND region=? AND kind=?',
+      [archive.title, RegionUtil.regionOfUid(archive.title), archive.challengeKind()]);
+    try { while (rs.goToNextRow()) { ids.add(rs.getLong(0)); } }
+    finally { rs.close(); }
+    return ids;
+  }
+
   /** Fill gaps under the source role, without changing the signed-in user or replacing a local score. */
-  static async insert(archive: WindowsArchive, periods: WindowsPeriod[]): Promise<number> {
+  static async insert(archive: WindowsArchive, periods: WindowsPeriod[], reviewed: Set<number>): Promise<number> {
     const uid: string = archive.title;
     if (!RegionUtil.isCnUid(uid) || uid !== archive.id || !periods.length || periods.length > archive.count) {
       throw new WindowsImportError(WindowsImportIssue.Data);
@@ -74,6 +84,11 @@ export class WindowsChallengeRepo {
         const column: number = rs.getColumnIndex('schedule_id');
         while (rs.goToNextRow()) { existing.add(rs.getLong(column)); }
       } finally { rs.close(); }
+      for (const period of periods) {
+        if (existing.has(period.scheduleId) !== reviewed.has(period.scheduleId)) {
+          throw new WindowsImportError(WindowsImportIssue.LocalChanged);
+        }
+      }
       let inserted: number = 0;
       const rows: relationalStore.ValuesBucket[] = [];
       for (const period of periods) {
@@ -87,8 +102,9 @@ export class WindowsChallengeRepo {
       inserted += await WindowsChallengeRepo.flush(tx, rows);
       await tx.commit();
       return inserted;
-    } catch (_) {
+    } catch (error) {
       await tx.rollback();
+      if (error instanceof WindowsImportError) { throw error; }
       throw new WindowsImportError(WindowsImportIssue.Write);
     }
   }

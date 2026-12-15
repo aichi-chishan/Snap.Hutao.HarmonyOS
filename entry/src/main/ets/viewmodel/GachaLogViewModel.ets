@@ -5,7 +5,7 @@
 import { GachaLogService, RefreshResult } from '../service/GachaLogService';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaType } from '../model/GachaType';
-import { GachaArchive } from '../model/GachaArchive';
+import { GachaArchive, GachaImportImpact } from '../model/GachaArchive';
 import { GachaItem } from '../model/GachaItem';
 import { GachaHistorySnapshot, GachaStatistics, PoolStatistics } from '../model/GachaStatistics';
 import { GachaStatisticsService } from '../service/GachaStatisticsService';
@@ -15,7 +15,7 @@ import { RefreshProgress } from '../model/RefreshProgress';
 import { WikiMetaService, GachaEventMeta } from '../service/WikiMetaService';
 import { UigfImportJob } from '../service/UigfImportJob';
 import { UigfService, UigfImportResult } from '../service/UigfService';
-import { UigfImportPreparation, UigfImportPreview } from '../model/UigfImportPreparation';
+import { UigfImpactTotals, UigfImportPreparation, UigfImportPreview } from '../model/UigfImportPreparation';
 import { Logger } from '../common/Logger';
 import { GachaCollection, GachaCollectionService } from '../service/GachaCollectionService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -46,7 +46,22 @@ export class GachaLogViewModel {
   importSelection: UigfUidSelection = new UigfUidSelection();
   exportSelection: UigfUidSelection = new UigfUidSelection();
   get importUids(): string[] { return this.importSelection.uids; }
-  set importUids(uids: string[]) { this.importSelection = new UigfUidSelection(uids); }
+  importTotals: UigfImpactTotals = new UigfImpactTotals();
+  importRevision: number = 0;
+  private importReviews: Map<string, GachaImportImpact> = new Map<string, GachaImportImpact>();
+
+  set importUids(uids: string[]) {
+    this.importSelection = new UigfUidSelection(uids);
+    const totals: UigfImpactTotals = new UigfImpactTotals();
+    for (const uid of uids) {
+      const change: GachaImportImpact | undefined = this.importReviews.get(uid);
+      if (!change || change.conflict) { totals.blocked++; continue; }
+      totals.earlier += change.earlier;
+      totals.missing += change.earlier + change.gaps;
+      totals.present += change.present;
+    }
+    this.importTotals = totals;
+  }
   get exportUids(): string[] { return this.exportSelection.uids; }
   set exportUids(uids: string[]) { this.exportSelection = new UigfUidSelection(uids); }
   exportVersion: string = 'v4.2';
@@ -190,6 +205,24 @@ export class GachaLogViewModel {
 
   async prepareImportFile(uri: string): Promise<boolean> { return await this.prepareImportSource(uri, true); }
 
+  private async compareImport(prepared: UigfImportPreparation, check: () => void, selection?: string[]): Promise<void> {
+    const reviews: Map<string, GachaImportImpact> = await UigfService.getInstance().reviewImport(prepared, check);
+    check();
+    const preview: UigfImportPreview = prepared.preview();
+    for (const archive of preview.archives) {
+      const change: GachaImportImpact | undefined = reviews.get(archive.uid);
+      if (change === undefined) { throw new Error('无法核对祈愿归档'); }
+      archive.earlier = change.earlier;
+      archive.missing = change.earlier + change.gaps;
+      archive.present = change.present;
+      archive.conflict = change.conflict;
+    }
+    this.importReviews = reviews;
+    this.importPreview = preview;
+    this.importUids = selection ?? preview.uids.slice();
+    this.importRevision++;
+  }
+
   private async prepareImportSource(source: string, isFile: boolean): Promise<boolean> {
     this.clearImport();
     const generation: number = this.importGeneration;
@@ -199,13 +232,14 @@ export class GachaLogViewModel {
     this.isPreparingImport = true;
     let prepared: UigfImportPreparation | undefined = undefined;
     try {
-      prepared = await job.prepare(source, isFile, () => {
+      const check = (): void => {
         if (generation !== this.importGeneration || operation !== this.operationGeneration) { throw new Error('UIGF 预览已失效'); }
-      });
-      if (generation !== this.importGeneration || operation !== this.operationGeneration) { return false; }
+      };
+      prepared = await job.prepare(source, isFile, check);
+      check();
+      await this.compareImport(prepared, check);
+      check();
       this.preparedImport = prepared;
-      this.importPreview = prepared.preview();
-      this.importUids = this.importPreview.uids.slice();
       prepared = undefined;
       return true;
     } catch (e) {
@@ -225,6 +259,7 @@ export class GachaLogViewModel {
     this.isPreparingImport = false;
     this.preparedImport?.dispose();
     this.preparedImport = undefined;
+    this.importReviews = new Map<string, GachaImportImpact>();
     this.importPreview = new UigfImportPreview();
     this.importUids = [];
   }
@@ -238,11 +273,19 @@ export class GachaLogViewModel {
     const selection: string[] = this.importUids.slice();
     this.isTransferring = true;
     try {
-      const result: UigfImportResult = await UigfService.getInstance().importPrepared(prepared, selection, () => {
+      const check = (): void => {
         if (generation !== this.importGeneration || operation !== this.operationGeneration || prepared !== this.preparedImport) {
           throw new Error('UIGF 预览已失效，未写入数据');
         }
-      }, fillGaps);
+      };
+      if (this.importTotals.blocked > 0) { throw new Error('所选归档存在冲突，请取消勾选后再导入'); }
+      const result: UigfImportResult = await UigfService.getInstance().importPrepared(prepared, selection,
+        check, fillGaps, this.importReviews);
+      if (result.reviewChanged) {
+        check();
+        await this.compareImport(prepared, check, selection);
+        result.message = '本地数据已变化，未写入任何记录。请核对更新后的预览';
+      }
       if (result.ok) {
         AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
         if (generation !== this.importGeneration || operation !== this.operationGeneration) { return result; }

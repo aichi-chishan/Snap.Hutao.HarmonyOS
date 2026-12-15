@@ -74,6 +74,72 @@ function strictGraphTypes(){
     assert.equal(snapshot().items.length,7);
     assert.equal(snapshot().items.find(item=>item.gacha_id==='9007199254740993').item_id,10000001);
   });
+  await test('local comparisons use exact per-pool watermarks and retain the selection after a stale multi-UID review',async()=>{
+    const {Model,db,state,service,snapshot}=harness();
+    const first='9007199254741000',second='9007199254741001',third='9007199254741002';
+    const ugc=id=>({id,op_gacha_type:'20011',item_id:'250013',rank_type:'2',time:'2026-10-05 10:00:00'});
+    assert.equal((await service.importFromText(file([section(A,[row(second)])],[section(A,[ugc(third)])]))).inserted,2);
+    const model=new Model(),before=state.begins;
+    const incoming=file([section(B,[row('1')]),section(A,[row(first,{gacha_type:'301'}),row(second),row(third)])],
+      [section(A,[ugc(first),ugc(third)])]);
+    await model.prepareImport(incoming);
+    const totals=()=>[model.importTotals.earlier,model.importTotals.missing,model.importTotals.present,model.importTotals.blocked];
+    assert.deepEqual(totals(),[3,4,2,0]);
+    assert.deepEqual(Array.from(model.importPreview.archives,x=>[x.uid,x.earlier,x.missing,x.present]),[[B,1,1,0],[A,2,3,2]]);
+    model.chooseUigfUid(B,false,true);assert.deepEqual(totals(),[2,3,2,0]);
+    model.setAllUids(true,false);assert.deepEqual(totals(),[0,0,0,0]);
+    model.setAllUids(true,true);assert.deepEqual(totals(),[3,4,2,0]);
+    assert.equal(state.begins,before);const parses=state.parseCalls;
+    const revision=model.importRevision;
+    db.prepare('UPDATE gacha_items SET gacha_id=? WHERE gacha_type=400').run(third);
+    const changed=snapshot();
+    const rejected=await model.confirmImport(true);
+    assert.equal(rejected.ok,false);assert.equal(rejected.reviewChanged,true);
+    assert.equal(state.rollbacks,1);assert.deepEqual(snapshot(),changed,'new UID and every earlier insert rolled back together');
+    assert.equal(state.parseCalls,parses);assert.equal(model.importRevision,revision+1);
+    assert.deepEqual(Array.from(model.importUids),[B,A]);assert.deepEqual(totals(),[4,4,2,0]);
+    const saved=await model.confirmImport(true);assert.equal(saved.inserted,4);
+    assert.equal(saved.skipped,2);assert.equal(model.importReviews.size,0);
+    assert.deepEqual(totals(),[0,0,0,0]);db.close();
+  });
+  await test('matching counts cannot authorize a different set of gaps or a re-created UID',async()=>{
+    const {Model,db,service,state,snapshot}=harness();
+    await service.importFromText(file([section(A,[row('10'),row('12')])]));
+    const model=new Model();await model.prepareImport(file([section(A,[row('11'),row('12')])]));
+    const counts=plain(model.importTotals);assert.deepEqual(counts,{earlier:0,missing:1,present:1,blocked:0});
+    db.exec("UPDATE gacha_items SET gacha_id='11' WHERE gacha_id='12'");
+    const before=snapshot();
+    const rejected=await model.confirmImport(true);assert.equal(rejected.ok,false);
+    assert.deepEqual(plain(model.importTotals),counts);assert.deepEqual(snapshot(),before);
+    db.exec('UPDATE gacha_archives SET id=88; UPDATE gacha_items SET archive_id=88');
+    const again=await model.confirmImport(true);assert.equal(again.reviewChanged,true);
+    assert.equal(state.rollbacks,2);assert.equal((await model.confirmImport(true)).inserted,1);
+    db.close();
+  });
+  await test('a local comparison conflict is isolated by UID and never authorizes a partial selected commit',async()=>{
+    const {Model,service,state,snapshot,db}=harness();
+    await service.importFromText(file([section(A,[row('9')])]));
+    const initial=state.begins,model=new Model();
+    await model.prepareImport(file([section(A,[row('9',{item_id:101})]),section(B,[row('2')])]));
+    assert.equal(model.importTotals.blocked,1);assert.equal(model.importPreview.archives[0].conflict,true);
+    await assert.rejects(model.confirmImport(),/冲突/);assert.equal(state.begins,initial);
+    model.chooseUigfUid(A,false,true);
+    assert.equal(model.importTotals.blocked,0);assert.equal(model.importTotals.missing,1);
+    assert.equal((await model.confirmImport()).inserted,1);
+    assert.equal(snapshot().items.find(r=>r.gacha_id==='9').item_id,10000001);
+    db.close();
+  });
+  await test('cancelled comparisons release the large local cursor and never open a write transaction',async()=>{
+    const {repo,db,state,service}=harness();
+    const a=await repo.getOrCreateArchive(A);
+    db.exec(`WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<5000)
+      INSERT INTO gacha_items(archive_id,gacha_type,gacha_id,item_id) SELECT ${a.id},400,CAST(x AS TEXT),10000001 FROM seq`);
+    const input=service.prepareImport(file());let checks=0;
+    await assert.rejects(service.reviewImport(input,()=>{if(++checks===5)throw Error('cancelled');}),/cancelled/);
+    assert.equal(state.begins,0);assert.equal(state.resultSets,state.closedSets);
+    const result=await service.reviewImport(input,()=>{});assert.equal(result.get(A).gaps,1);
+    db.close();
+  });
   await test('empty/unknown selections and invalidated preparation fail without database writes',async()=>{
     const {state,service}=harness();const prepared=service.prepareImport(file());
     for(const selection of [[],[B]]){const result=await service.importPrepared(prepared,selection);assert.equal(result.ok,false);assert.equal(result.inserted,0);assert.equal(result.archiveCount,0);}
@@ -168,6 +234,10 @@ function strictGraphTypes(){
     assert.match(panels,/InterchangeSourceFields\(\{ source: this\.vm\.importPreview\.source/);
     assert.doesNotMatch(panels,/ForEach\(this\.vm\.(?:archives|importPreview)/);
     assert.match(list,/LazyForEach\(this\.rows/);
+    assert.match(list,/app\.string\.uigf_impact_conflict/);
+    assert.match(list,/this\.archive\.earlier, this\.archive\.missing, this\.archive\.present/);
+    assert.match(panels,/this\.vm\.importTotals\.earlier > 0/);
+    assert.match(panels,/this\.vm\.importTotals\.missing > 0/);
     assert.doesNotMatch(list,/\.includes\(|this\.selected\(/);
     assert.match(list,/this\.vm\.importSelection\.checked\[archive\.uid\]/);
     assert.match(list,/this\.vm\.exportSelection\.checked\[archive\.uid\]/);

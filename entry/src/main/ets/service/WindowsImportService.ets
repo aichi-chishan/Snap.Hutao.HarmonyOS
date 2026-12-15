@@ -9,6 +9,7 @@ import { WindowsBackpackRepo } from '../data/repo/WindowsBackpackRepo';
 import { WindowsBackpack } from '../model/WindowsBackpack';
 import { BackpackKindLookup, BackpackService } from './BackpackService';
 import { GameDataService } from './GameDataService';
+import { GachaImportChanged, GachaImportImpact } from '../model/GachaArchive';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
 import { WindowsArchive, WindowsArchiveKind, WindowsCatalog, WindowsImportError,
   WindowsImportIssue, WindowsImportResult, WindowsPreview } from '../model/WindowsArchive';
@@ -38,6 +39,11 @@ export class WindowsImportService {
       const preview: WindowsPreview = new WindowsPreview(archive);
       preview.periods = await WindowsArchiveRepo.challenge(uri, stamp, archive, current);
       preview.duplicates = archive.count - preview.periods.length;
+      preview.existingPeriods = await WindowsChallengeRepo.existing(archive);
+      if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
+      for (const period of preview.periods) {
+        if (preview.existingPeriods.has(period.scheduleId)) { preview.present++; } else { preview.incoming++; }
+      }
       return preview;
     }
     if (archive.kind === WindowsArchiveKind.Backpack) {
@@ -64,7 +70,19 @@ export class WindowsImportService {
     if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
     await WindowsArchiveRepo.read(uri, stamp, archive, decoder, current);
     if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
-    return decoder.finish();
+    const verified: WindowsPreview = decoder.finish();
+    if (archive.kind === WindowsArchiveKind.Wishes) {
+      const pending: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
+      pending.set(archive.title, verified.wishes);
+      verified.wishReview = await GachaRepo.reviewImports(pending, (): void => {
+        if (!current()) { throw new WindowsImportError(WindowsImportIssue.Cancelled); }
+      });
+      const impact: GachaImportImpact | undefined = verified.wishReview.get(archive.title);
+      if (impact === undefined || impact.conflict) { throw new WindowsImportError(WindowsImportIssue.Conflict); }
+      verified.incoming = impact.earlier + impact.gaps;
+      verified.present = impact.present;
+    }
+    return verified;
   }
 
   /** Confirm exactly the snapshot shown to the user. Never reopen a selected file at commit time. */
@@ -78,7 +96,8 @@ export class WindowsImportService {
         preview.wishes.length > 0 && preview.wishes.length + preview.duplicates === archive.count + archive.extra) {
         const pending: Map<string, GachaItem[]> = new Map<string, GachaItem[]>();
         pending.set(archive.title, preview.wishes);
-        result.inserted = await GachaRepo.importArchives(pending, true);
+        if (preview.wishReview === undefined) { throw new WindowsImportError(WindowsImportIssue.Data); }
+        result.inserted = await GachaRepo.importArchives(pending, true, preview.wishReview);
         result.skipped = archive.count + archive.extra - result.inserted;
       } else if (archive.kind === WindowsArchiveKind.Achievements &&
         preview.achievements.length > 0 && preview.achievements.length === archive.count) {
@@ -91,7 +110,7 @@ export class WindowsImportService {
         result.title = await WindowsBackpackRepo.insert(archive, backpackUid, preview.backpack);
         result.inserted = archive.count;
       } else if (WindowsArchive.isChallenge(archive.kind)) {
-        result.inserted = await WindowsChallengeRepo.insert(archive, preview.periods);
+        result.inserted = await WindowsChallengeRepo.insert(archive, preview.periods, preview.existingPeriods);
         result.skipped = archive.count - result.inserted;
       } else if (archive.kind === WindowsArchiveKind.Characters && archive.title === archive.id &&
         preview.characters.length + preview.duplicates === archive.count) {
@@ -104,6 +123,7 @@ export class WindowsImportService {
       } else { throw new WindowsImportError(WindowsImportIssue.Data); }
     } catch (error) {
       if (error instanceof WindowsImportError) { throw error; }
+      if (error instanceof GachaImportChanged) { throw new WindowsImportError(WindowsImportIssue.LocalChanged); }
       throw new WindowsImportError(error instanceof GachaRecordConflict ? WindowsImportIssue.Conflict : WindowsImportIssue.Write);
     }
     if (result.inserted > 0) { WindowsImportService.publish(archive.kind); }

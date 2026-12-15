@@ -1,4 +1,5 @@
 import { AchievementRecord } from './AchievementData';
+import { GachaImportImpact } from './GachaArchive';
 import { GachaItem } from './GachaItem';
 import { WindowsProject } from './WindowsProject';
 import { BackpackImport } from './BackpackData';
@@ -8,7 +9,7 @@ import { WindowsScores } from './WindowsScores';
 export enum WindowsArchiveKind { Wishes, Achievements, Cultivation, Backpack, Abyss, Theater, HardChallenge, Characters, Scores }
 
 export enum WindowsImportIssue {
-  None, File, Schema, Changed, Data, TooLarge, Metadata, Conflict, Write, Cancelled, Empty
+  None, File, Schema, Changed, Data, TooLarge, Metadata, Conflict, Write, Cancelled, Empty, LocalChanged
 }
 
 export class WindowsImportError extends Error {
@@ -69,6 +70,10 @@ export class WindowsPreview {
   project: WindowsProject | undefined = undefined;
   backpack: BackpackImport | undefined = undefined;
   periods: WindowsPeriod[] = [];
+  existingPeriods: Set<number> = new Set<number>();
+  wishReview: Map<string, GachaImportImpact> | undefined = undefined;
+  incoming: number = 0;
+  present: number = 0;
   characters: CharacterArchiveRow[] = [];
   scores: WindowsScores | undefined = undefined;
   completed: number = 0;

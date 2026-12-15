@@ -36,11 +36,22 @@ export struct UigfArchiveRow {
         .select(this.checked).width(44).height(44).enabled(!this.disabled)
         .accessibilityText(this.label()).hoverEffect(HoverEffect.Highlight)
         .onChange((checked: boolean): void => this.select(checked))
-      Text(this.importing ? $r('app.string.uigf_import_counts', this.archive.uid, this.archive.totalCount,
-        this.archive.beyondCount) : this.archive.uid)
-        .fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        .constraintSize({ minHeight: 44 }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        .accessibilityText(this.label()).hoverEffect(HoverEffect.Highlight).enabled(!this.disabled)
+      Column({ space: 3 }) {
+        Text(this.importing ? $r('app.string.uigf_import_counts', this.archive.uid, this.archive.totalCount,
+          this.archive.beyondCount) : this.archive.uid)
+          .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+          .accessibilityText(this.label())
+        if (this.importing) {
+          if (this.archive.conflict) {
+            Text($r('app.string.uigf_impact_conflict')).fontSize(12).fontColor($r('app.color.danger_text'))
+          } else {
+            Text($r('app.string.uigf_impact', this.archive.earlier, this.archive.missing, this.archive.present))
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
+          }
+        }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
+        .padding({ top: 5, bottom: 5 }).constraintSize({ minHeight: 44 })
+        .hoverEffect(HoverEffect.Highlight).enabled(!this.disabled)
         .onClick((): void => this.select(!this.checked))
     }.width('100%').constraintSize({ minHeight: 44 })
   }
@@ -53,6 +64,7 @@ export struct UigfArchiveList {
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @ObjectLink vm: GachaLogViewModel;
   @Prop @Watch('applyMode') importing: boolean = true;
+  @Prop @Watch('applyMode') revision: number = 0;
   selectUid: (uid: string, selected: boolean) => void = (): void => {};
   private readonly rows: SimpleDataSource<UigfArchivePreview> = new SimpleDataSource<UigfArchivePreview>([]);
 
@@ -81,7 +93,7 @@ export struct UigfArchiveList {
             disabled: this.vm.isTransferring || this.vm.isRefreshing, selectUid: this.selectUid,
           })
         }
-      }, (archive: UigfArchivePreview): string => `${archive.uid}_${archive.totalCount}_${archive.beyondCount}`)
+      }, (archive: UigfArchivePreview): string => `${this.revision}_${archive.uid}_${archive.totalCount}_${archive.beyondCount}`)
     }.width('100%').height('100%').cachedCount(2).scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }

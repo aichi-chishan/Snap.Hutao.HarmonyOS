@@ -137,6 +137,7 @@ test('read-only Windows picker and guarded catalog reject foreign, partial, unsu
 test('wish and UGC cursors retain 64-bit precision, server date, raw pool, and separate namespaces through UIGF',async()=>{
   const h=make(),{model:m,I,w}=h;h.seed();await h.choose();await select(h,1);
   assert.equal(m.issue,I.None);assert.equal(m.selected.title,uid);assert.equal(m.duplicates,1);
+  assert.deepEqual([m.incoming,m.present],[3,0]);
   assert.equal(h.state.begins,0);assert.equal(h.snapshot().items.length,0);h.resources();
   const before=w.opened;h.source.exec('UPDATE gacha_items SET ItemId=9999');w.change++;
   await Promise.all([m.confirm(),m.confirm()]);
@@ -251,13 +252,16 @@ test('Windows wishes never choose the first matching metadata family or persist 
 
 test('existing records merge across gaps, repeats are idempotent, and conflicting rows roll back the whole UID',async()=>{
   const h=make(),{model:m,I}=h;h.seed();await h.choose();await select(h,1);await m.confirm();
-  await h.choose();await select(h,1);await m.confirm();
+  await h.choose();await select(h,1);assert.deepEqual([m.incoming,m.present,m.duplicates],[0,3,1]);await m.confirm();
   assert.equal(m.result.inserted,0);assert.equal(m.result.skipped,4);
-  h.addWish('100');await h.choose();await select(h,1);await m.confirm();assert.equal(m.result.inserted,1);
+  h.addWish('100');await h.choose();await select(h,1);assert.deepEqual([m.incoming,m.present,m.duplicates],[1,3,1]);
+  await m.confirm();assert.equal(m.result.inserted,1);
   const initial=h.snapshot();
   h.addWish('101');h.source.exec('UPDATE gacha_items SET ItemId=11502 WHERE Id=12');
-  await h.choose();await select(h,1);await m.confirm();assert.equal(m.issue,I.Conflict);
-  assert.deepEqual(h.snapshot(),initial);assert.equal(h.state.rollbacks,1);
+  const transactions=h.state.begins;
+  await h.choose();await select(h,1);assert.equal(m.issue,I.Conflict);assert.equal(m.selected,undefined);
+  await m.confirm();assert.equal(h.state.begins,transactions,'known conflicts fail on preview before any write');
+  assert.deepEqual(h.snapshot(),initial);
   m.dismissPreview();h.addWish('100',400,10000016);await h.choose();await select(h,1);
   assert.equal(m.issue,I.Conflict);assert.equal(m.selected,undefined);assert.deepEqual(h.snapshot(),initial);
   h.close();
@@ -301,6 +305,7 @@ test('Windows histories preserve period identity, raw details and owner boundari
   await h.choose();assert.equal(m.issue,I.None);assert.equal(m.archives.length,3);assert.equal(m.skipped,1);
   assert.equal(new Set(m.archives.map(a=>a.key())).size,3);
   await choosePeriod(h,K.Abyss);assert.equal(m.selected.count,3);assert.equal(m.duplicates,1);assert.equal(h.state.begins,0);
+  assert.deepEqual([m.incoming,m.present],[1,1]);
   await m.confirm();assert.equal(m.issue,I.None);assert.equal(m.result.inserted,1);assert.equal(m.result.skipped,2);
   const repo=h.load('data/repo/SpiralAbyssRepo').SpiralAbyssRepo;
   const rows=await repo.listHistory(uid,'cn_gf01');
@@ -322,6 +327,30 @@ test('Windows histories preserve period identity, raw details and owner boundari
   const published=h.w.observed.get('challengeDataVersion');
   await h.choose();await choosePeriod(h,K.Theater);await m.confirm();assert.equal(m.result.inserted,0);
   assert.equal(h.w.observed.get('challengeDataVersion'),published);assert.equal(h.state.wishRequests.length,0);
+  h.close();
+});
+
+test('Windows merge confirmation detects changed local wish and challenge identities without touching other archives', async()=>{
+  const h=make(), { model:m, K, I }=h;
+  h.seed();
+  const put=h.source.prepare('INSERT INTO spiral_abysses VALUES(?,?,?,?)');
+  for(const id of [31,32]) put.run(guid(900+id),uid,id,JSON.stringify(abyssPeriod(id)));
+  const local=h.db.prepare('INSERT INTO challenge_records(kind,uid,region,schedule_id,raw_json) VALUES(?,?,?,?,?)');
+  local.run('abyss',uid,'cn_gf01',31,'old result');
+  await h.choose(); await select(h,1); assert.deepEqual([m.incoming,m.present],[3,0]);
+  await h.repo.getOrCreateArchive(uid);
+  const before=h.snapshot(); await m.confirm();
+  assert.equal(m.issue,I.LocalChanged); assert.equal(m.selected,undefined);
+  assert.deepEqual(h.snapshot(),before); assert.equal(h.state.rollbacks,1);
+  await select(h,1); await m.confirm(); assert.equal(m.result.inserted,3);
+  await choosePeriod(h,K.Abyss);assert.deepEqual([m.incoming,m.present],[1,1]);
+  h.db.exec('UPDATE challenge_records SET schedule_id=32 WHERE schedule_id=31');
+  await m.confirm(); assert.equal(m.issue,I.LocalChanged);assert.equal(m.selected,undefined);
+  assert.deepEqual(h.db.prepare('SELECT schedule_id FROM challenge_records').all().map(r=>r.schedule_id),[32]);
+  assert.equal(h.w.observed.has('challengeDataVersion'),false);
+  await choosePeriod(h,K.Abyss); local.run('abyss',uid,'cn_gf01',99,'unrelated');
+  await m.confirm();assert.equal(m.result.inserted,1);assert.equal(m.result.skipped,1);
+  assert.equal(h.db.prepare('SELECT raw_json FROM challenge_records WHERE schedule_id=32').get().raw_json,'old result');
   h.close();
 });
 

@@ -9,6 +9,17 @@ export class UigfArchivePreview {
   totalCount: number = 0;
   standardCount: number = 0;
   beyondCount: number = 0;
+  earlier: number = 0;
+  missing: number = 0;
+  present: number = 0;
+  conflict: boolean = false;
+}
+
+export class UigfImpactTotals {
+  earlier: number = 0;
+  missing: number = 0;
+  present: number = 0;
+  blocked: number = 0;
 }
 
 export class UigfImportPreview {

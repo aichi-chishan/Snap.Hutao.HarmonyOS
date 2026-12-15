@@ -107,6 +107,46 @@
     {
       "name": "uigf_archive_delete_label",
       "value": "Delete the wish archive for UID %s"
+    },
+    {
+      "name": "uigf_impact",
+      "value": "Older only +%1$d  ·  Fill gaps +%2$d  ·  Existing %3$d"
+    },
+    {
+      "name": "uigf_impact_conflict",
+      "value": "Conflicting local records. Deselect this UID to continue."
+    },
+    {
+      "name": "uigf_conflicting_count",
+      "value": "Selected archives with conflicts (%d). Deselect them to continue."
+    },
+    {
+      "name": "uigf_review_changed",
+      "value": "Local records changed. Nothing was written. Check the updated preview."
+    },
+    {
+      "name": "uigf_confirm_added",
+      "value": "Older only +%d"
+    },
+    {
+      "name": "uigf_fill_added",
+      "value": "Fill gaps +%d"
+    },
+    {
+      "name": "uigf_merge_counts",
+      "value": "New records %1$d  ·  Existing records kept %2$d"
+    },
+    {
+      "name": "uigf_local_change",
+      "value": "Local data changed. Select the archive again and review the changes."
+    },
+    {
+      "name": "uigf_no_new",
+      "value": "All selected records are already present."
+    },
+    {
+      "name": "uigf_gap_only",
+      "value": "The missing records are newer than the start of local history. Choose Fill gaps."
     }
   ]
 }

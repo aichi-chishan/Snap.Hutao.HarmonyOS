@@ -130,6 +130,7 @@ export struct WindowsImportPanel {
       case WindowsImportIssue.File: return $r('app.string.win_file_error');
       case WindowsImportIssue.Schema: return $r('app.string.win_schema_error');
       case WindowsImportIssue.Changed: return $r('app.string.win_changed');
+      case WindowsImportIssue.LocalChanged: return $r('app.string.uigf_local_change');
       case WindowsImportIssue.TooLarge: return $r('app.string.win_large');
       case WindowsImportIssue.Metadata: return $r('app.string.win_metadata');
       case WindowsImportIssue.Conflict: return $r('app.string.win_conflict');
@@ -177,6 +178,8 @@ export struct WindowsImportPanel {
           if (this.vm.duplicates > 0) {
             Text($r('app.string.win_duplicates', this.vm.duplicates)).fontSize(13).fontColor($r('app.color.text_secondary'))
           }
+          Text($r('app.string.uigf_merge_counts', this.vm.incoming, this.vm.present))
+            .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Text(this.vm.selected.kind === WindowsArchiveKind.Wishes ?
             $r('app.string.win_merge') : $r('app.string.win_challenge_merge'))
             .fontSize(14).fontColor($r('app.color.text_primary'))

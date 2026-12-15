@@ -66,7 +66,7 @@ export class GachaItem {
   }
 
   /** 名称/类型是可本地化的展示字段；只有已知相同物品 ID 时才能确认展示别名。 */
-  static mergeRecord(left: GachaItem, right: GachaItem, context: string = ''): GachaItem {
+  static assertCompatible(left: GachaItem, right: GachaItem, context: string = ''): void {
     const conflicts: string[] = [];
     if (left.gachaType !== right.gachaType) { conflicts.push('原始卡池'); }
     if (left.itemId > 0 && right.itemId > 0 && left.itemId !== right.itemId) { conflicts.push('物品 ID'); }
@@ -85,6 +85,10 @@ export class GachaItem {
       throw new GachaRecordConflict(`祈愿记录冲突（${scope}，${GachaType.isBeyond(left.gachaType) ? '颂愿' : '普通'} ID ` +
         `${GachaItem.decimalId(left.gachaId)}，数据库行 ${left.id}/${right.id}）：${conflicts.join('、')}；原始记录已保留`);
     }
+  }
+
+  static mergeRecord(left: GachaItem, right: GachaItem, context: string = ''): GachaItem {
+    GachaItem.assertCompatible(left, right, context);
     const result: GachaItem = GachaItem.copyRecord(left);
     if (result.uid.length === 0) { result.uid = right.uid; }
     if (result.itemId <= 0) { result.itemId = right.itemId; }

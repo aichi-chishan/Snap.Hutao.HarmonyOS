@@ -4,8 +4,8 @@
  * 页面通过 taskpool 预检一次，确认只提交保留的数据。归档操作无云依赖。
  */
 import { GachaRepo } from '../data/repo/GachaRepo';
-import { GachaItem } from '../model/GachaItem';
-import { GachaArchive } from '../model/GachaArchive';
+import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
+import { GachaArchive, GachaImportChanged, GachaImportImpact } from '../model/GachaArchive';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
 import { WishItemCatalog } from './WishItemCatalog';
 import { UigfCodec, UigfImportDraft } from './UigfCodec';
@@ -22,6 +22,7 @@ export class UigfImportResult {
   inserted: number = 0;
   skipped: number = 0;
   archiveCount: number = 0;
+  reviewChanged: boolean = false;
 }
 
 export class UigfService {
@@ -78,15 +79,20 @@ export class UigfService {
     return new UigfCodec().prepareImport(text);
   }
 
+  async reviewImport(prepared: UigfImportPreparation, check: () => void): Promise<Map<string, GachaImportImpact>> {
+    check();
+    return await GachaRepo.reviewImports(prepared.select(), check);
+  }
+
   /** Confirm the retained validated payload. No JSON parsing and no selection-dependent validation shortcut. */
   async importPrepared(prepared: UigfImportPreparation, selectedUids?: string[], checkCurrent?: () => void,
-    fillGaps: boolean = false): Promise<UigfImportResult> {
+    fillGaps: boolean = false, reviews?: Map<string, GachaImportImpact>): Promise<UigfImportResult> {
     const result: UigfImportResult = new UigfImportResult();
     try {
       checkCurrent?.();
       const pending: Map<string, GachaItem[]> = prepared.select(selectedUids);
       checkCurrent?.();
-      const inserted: number = await GachaRepo.importArchives(pending, fillGaps);
+      const inserted: number = await GachaRepo.importArchives(pending, fillGaps, reviews);
       let total: number = 0;
       for (const items of pending.values()) { total += items.length; }
       result.inserted = inserted;
@@ -97,6 +103,7 @@ export class UigfService {
       result.ok = true;
       result.message = `导入完成：${result.archiveCount} 个归档，新增 ${result.inserted} 条，跳过 ${result.skipped} 条`;
     } catch (e) {
+      result.reviewChanged = reviews !== undefined && (e instanceof GachaImportChanged || e instanceof GachaRecordConflict);
       result.message = `导入失败：${(e as Error).message}`;
     }
     return result;

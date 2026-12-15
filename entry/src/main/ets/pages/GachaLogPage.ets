@@ -1762,7 +1762,7 @@ export struct GachaLogPage {
     try {
       const result = await this.vm.confirmImport(fillGaps, !this.transferOnly);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      this.toast(result.message);
+      this.toast(result.reviewChanged ? $r('app.string.uigf_review_changed') : result.message);
       if (result.ok) {
         this.showImportPreview = false;
         if (this.transferOnly) { return; }
@@ -1847,6 +1847,18 @@ export struct GachaLogPage {
       }
       InterchangeSourceFields({ source: this.vm.importPreview.source, versionLabel: $r('app.string.uigf_version') })
       Text($r('app.string.uigf_merge_hint')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (this.vm.importTotals.blocked > 0) {
+        Text($r('app.string.uigf_conflicting_count', this.vm.importTotals.blocked))
+          .fontSize(13).fontColor($r('app.color.danger_text'))
+      } else if (this.vm.importUids.length > 0) {
+        Text($r('app.string.uigf_impact', this.vm.importTotals.earlier, this.vm.importTotals.missing,
+          this.vm.importTotals.present)).fontSize(13).fontColor($r('app.color.text_primary'))
+        if (this.vm.importTotals.missing === 0 && this.vm.importTotals.present > 0) {
+          Text($r('app.string.uigf_no_new')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        } else if (this.vm.importTotals.missing > 0 && this.vm.importTotals.earlier === 0) {
+          Text($r('app.string.uigf_gap_only')).fontSize(12).fontColor($r('app.color.app_primary_text'))
+        }
+      }
       Text($r('app.string.uigf_select')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       this.archiveChecks(true)
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -1881,7 +1893,8 @@ export struct GachaLogPage {
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       Column() {
         if (this.showImportPreview || this.showExportOptions) {
-          UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, selectUid: (uid: string, checked: boolean): void => {
+          UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, revision: this.vm.importRevision,
+            selectUid: (uid: string, checked: boolean): void => {
             this.changeUigfSelection(uid, checked, this.showImportPreview);
           } })
         }
@@ -1893,15 +1906,17 @@ export struct GachaLogPage {
           .enabled(!this.vm.isTransferring && !this.vm.isRefreshing).hoverEffect(HoverEffect.Highlight)
           .onClick((): void => { this.cancelUigfReview(); })
         if (this.showImportPreview) {
-          Button($r('app.string.uigf_confirm'), { type: ButtonType.Normal })
+          Button($r('app.string.uigf_confirm_added', this.vm.importTotals.earlier), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(48).layoutWeight(1.4).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
-            .enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+            .enabled(this.vm.importTotals.blocked === 0 && this.vm.importTotals.earlier > 0 &&
+              !this.vm.isTransferring && !this.vm.isRefreshing)
             .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport())
-          Button($r('app.string.uigf_fill'), { type: ButtonType.Normal })
+          Button($r('app.string.uigf_fill_added', this.vm.importTotals.missing), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(48).layoutWeight(1.4).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
-            .enabled(this.vm.importUids.length > 0 && !this.vm.isTransferring && !this.vm.isRefreshing)
+            .enabled(this.vm.importTotals.blocked === 0 && this.vm.importTotals.missing > 0 &&
+              !this.vm.isTransferring && !this.vm.isRefreshing)
             .hoverEffect(HoverEffect.Highlight).onClick(() => this.confirmUigfImport(true))
         } else if (this.showExportOptions) {
           Button($r('app.string.uigf_export_action'), { type: ButtonType.Normal })

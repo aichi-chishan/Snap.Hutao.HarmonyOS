@@ -4,9 +4,59 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { GachaArchive, GachaArchiveRowInfo } from '../../model/GachaArchive';
+import { GachaArchive, GachaArchiveRowInfo, GachaImportAction, GachaImportChanged, GachaImportImpact } from '../../model/GachaArchive';
 import { GachaItem, GachaRecordConflict } from '../../model/GachaItem';
 import { GachaType } from '../../model/GachaType';
+
+/** Cursor metadata is resolved only once. Both sync transactions and cancellable reads share the same projection. */
+class GachaRecordColumns {
+  private readonly id: number;
+  private readonly archive: number;
+  private readonly pool: number;
+  private readonly item: number;
+  private readonly count: number;
+  private readonly time: number;
+  private readonly name: number;
+  private readonly type: number;
+  private readonly rank: number;
+  private readonly cursor: number;
+  private readonly schedule: number;
+
+  constructor(rs: relationalStore.ResultSet) {
+    this.id = rs.getColumnIndex('id');
+    this.archive = rs.getColumnIndex('archive_id');
+    this.pool = rs.getColumnIndex('gacha_type');
+    this.item = rs.getColumnIndex('item_id');
+    this.count = rs.getColumnIndex('count');
+    this.time = rs.getColumnIndex('time');
+    this.name = rs.getColumnIndex('name');
+    this.type = rs.getColumnIndex('item_type');
+    this.rank = rs.getColumnIndex('rank_type');
+    this.cursor = rs.getColumnIndex('gacha_id');
+    this.schedule = rs.getColumnIndex('schedule_id');
+  }
+
+  append(rs: relationalStore.ResultSet, context: string, records: Map<string, GachaItem>,
+    visit?: (row: GachaItem) => void): void {
+    const row: GachaItem = new GachaItem();
+    row.id = rs.getLong(this.id);
+    row.archiveId = rs.getLong(this.archive);
+    row.gachaType = rs.getLong(this.pool);
+    row.itemId = rs.getLong(this.item);
+    row.count = rs.getLong(this.count);
+    row.time = rs.getString(this.time);
+    row.name = rs.getString(this.name);
+    row.itemType = rs.getString(this.type);
+    row.rankType = rs.getLong(this.rank);
+    row.gachaId = rs.getString(this.cursor);
+    row.scheduleId = rs.getLong(this.schedule);
+    const key: string = GachaItem.recordKey(row);
+    row.gachaId = GachaItem.decimalId(row.gachaId);
+    visit?.(row);
+    const previous: GachaItem | undefined = records.get(key);
+    records.set(key, previous === undefined ? row : GachaItem.mergeRecord(previous, row, context));
+  }
+}
 
 export class GachaRepo {
   // ================= 归档 =================
@@ -255,8 +305,74 @@ export class GachaRepo {
     }
   }
 
+  private static watermarks(records: Map<string, GachaItem>): Map<number, string> {
+    const oldest: Map<number, string> = new Map<number, string>();
+    for (const item of records.values()) {
+      const pool: number = GachaType.queryTypeOf(item.gachaType);
+      const cursor: string | undefined = oldest.get(pool);
+      if (cursor === undefined || GachaItem.compareIds(item.gachaId, cursor) < 0) { oldest.set(pool, item.gachaId); }
+    }
+    return oldest;
+  }
+
+  private static action(uid: string, item: GachaItem, known: Map<string, GachaItem>,
+    oldest: Map<number, string>): GachaImportAction {
+    if (item.uid.length > 0 && item.uid !== uid) { throw new Error('祈愿记录 UID 与归档不一致'); }
+    const previous: GachaItem | undefined = known.get(GachaItem.recordKey(item));
+    if (previous !== undefined) {
+      GachaItem.assertCompatible(previous, item, `UID ${uid}`);
+      return GachaImportAction.Present;
+    }
+    const cursor: string = oldest.get(GachaType.queryTypeOf(item.gachaType)) ?? GachaItem.MAX_SIGNED_ID;
+    return GachaItem.compareIds(item.gachaId, cursor) < 0 ? GachaImportAction.Earlier : GachaImportAction.Gap;
+  }
+
+  /** Incoming records are already unique in both the Windows and UIGF preparations. Never create an archive on preview. */
+  static async reviewImports(pending: Map<string, GachaItem[]>, check: () => void): Promise<Map<string, GachaImportImpact>> {
+    check();
+    const headers: Map<string, number> = new Map<string, number>();
+    for (const archive of await GachaRepo.getAllArchives()) {
+      if (!pending.has(archive.uid)) { continue; }
+      if (headers.has(archive.uid) || !Number.isSafeInteger(archive.id) || archive.id <= 0) { throw new GachaImportChanged(); }
+      headers.set(archive.uid, archive.id);
+    }
+    const results: Map<string, GachaImportImpact> = new Map<string, GachaImportImpact>();
+    for (const entry of pending) {
+      check();
+      const uid: string = entry[0];
+      const incoming: GachaItem[] = entry[1];
+      const id: number = headers.get(uid) ?? 0;
+      const impact: GachaImportImpact = new GachaImportImpact(uid, id, incoming.length);
+      results.set(uid, impact);
+      if (id === 0) { impact.earlier = incoming.length; continue; }
+      try {
+        const known: Map<string, GachaItem> = await GachaRepo.archiveIndex(id, check);
+        check();
+        const oldest: Map<number, string> = GachaRepo.watermarks(known);
+        for (let index: number = 0; index < incoming.length; index++) {
+          const action: GachaImportAction = GachaRepo.action(uid, incoming[index], known, oldest);
+          impact.actions[index] = action;
+          if (action === GachaImportAction.Present) { impact.present++; }
+          else if (action === GachaImportAction.Earlier) { impact.earlier++; }
+          else { impact.gaps++; }
+          if ((index + 1) % 1024 === 0) {
+            await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+            check();
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof GachaRecordConflict)) { throw error as Error; }
+        impact.conflict = true;
+        impact.earlier = 0; impact.gaps = 0; impact.present = 0;
+      }
+    }
+    check();
+    return results;
+  }
+
   /** 全文件预检后，一次同步事务提交全部所选 UID；不在事务中 await，也不修改输入记录。 */
-  static async importArchives(pending: Map<string, GachaItem[]>, fillGaps: boolean = false): Promise<number> {
+  static async importArchives(pending: Map<string, GachaItem[]>, fillGaps: boolean = false,
+    reviews?: Map<string, GachaImportImpact>): Promise<number> {
     if (pending.size === 0) { throw new Error('请至少选择一个 UID'); }
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     let inserted: number = 0;
@@ -271,18 +387,21 @@ export class GachaRepo {
         try {
           if (archiveRs.goToFirstRow()) { archiveId = archiveRs.getLong(archiveRs.getColumnIndex('id')); }
         } finally { archiveRs.close(); }
+        const reviewed: GachaImportImpact | undefined = reviews?.get(uid);
+        if (reviews !== undefined && (reviewed === undefined || reviewed.uid !== uid ||
+          reviewed.archiveId !== archiveId || reviewed.conflict)) { throw new GachaImportChanged(); }
         if (archiveId <= 0) {
           const values: relationalStore.ValuesBucket = { 'uid': uid, 'is_selected': 0 };
           archiveId = store.insertSync('gacha_archives', values);
           if (archiveId <= 0) { throw new Error('创建祈愿档案失败'); }
         }
-        inserted += GachaRepo.insertNewRecords(store, archiveId, uid, pending.get(uid) ?? [], fillGaps);
+        inserted += GachaRepo.insertNewRecords(store, archiveId, uid, pending.get(uid) ?? [], fillGaps, reviewed);
       }
       store.commit();
       return inserted;
     } catch (e) {
       store.rollBack();
-      if (e instanceof GachaRecordConflict) { throw e; }
+      if (e instanceof GachaRecordConflict || e instanceof GachaImportChanged) { throw e; }
       throw new Error(e instanceof Error ? e.message : '导入祈愿记录失败，全部变更已回滚');
     }
   }
@@ -298,32 +417,22 @@ export class GachaRepo {
   }
 
   private static insertNewRecords(store: relationalStore.RdbStore, archiveId: number, uid: string,
-    items: GachaItem[], fillGaps: boolean): number {
+    items: GachaItem[], fillGaps: boolean, reviewed?: GachaImportImpact): number {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
     pred.equalTo('archive_id', archiveId);
     pred.orderByAsc('id');
     const known: Map<string, GachaItem> = GachaRepo.readIndex(store.querySync(pred), `UID ${uid}`);
-    const oldestByPool: Map<number, string> = new Map<number, string>();
-    if (!fillGaps) {
-      for (const item of known.values()) {
-        const pool: number = GachaType.queryTypeOf(item.gachaType);
-        const oldest: string | undefined = oldestByPool.get(pool);
-        if (oldest === undefined || GachaItem.compareIds(item.gachaId, oldest) < 0) { oldestByPool.set(pool, item.gachaId); }
-      }
-    }
+    const oldest: Map<number, string> = !fillGaps || reviewed !== undefined ?
+      GachaRepo.watermarks(known) : new Map<number, string>();
     const batch: relationalStore.ValuesBucket[] = [];
     let inserted: number = 0;
-    for (const item of GachaItem.logicalRecords(items, `UID ${uid}`)) {
-      if (item.uid.length > 0 && item.uid !== uid) { throw new Error('祈愿记录 UID 与归档不一致'); }
-      const key: string = GachaItem.recordKey(item);
-      const previous: GachaItem | undefined = known.get(key);
-      if (previous !== undefined) {
-        // The incoming list already has one merged row per key. Validate overlap without retaining another copy.
-        GachaItem.mergeRecord(previous, item, `UID ${uid}`);
-        continue;
-      }
-      if (!fillGaps && GachaItem.compareIds(item.gachaId,
-        oldestByPool.get(GachaType.queryTypeOf(item.gachaType)) ?? GachaItem.MAX_SIGNED_ID) >= 0) { continue; }
+    const incoming: GachaItem[] = GachaItem.logicalRecords(items, `UID ${uid}`);
+    if (reviewed !== undefined && reviewed.actions.length !== incoming.length) { throw new GachaImportChanged(); }
+    for (let index: number = 0; index < incoming.length; index++) {
+      const item: GachaItem = incoming[index];
+      const action: GachaImportAction = GachaRepo.action(uid, item, known, oldest);
+      if (reviewed !== undefined && reviewed.actions[index] !== action) { throw new GachaImportChanged(); }
+      if (action === GachaImportAction.Present || (!fillGaps && action === GachaImportAction.Gap)) { continue; }
       const values: relationalStore.ValuesBucket = GachaRepo.valuesOf(item);
       values['archive_id'] = archiveId;
       batch.push(values);
@@ -433,11 +542,27 @@ export class GachaRepo {
     return GachaRepo.sortByCursor(Array.from(records.values()), false);
   }
 
-  private static async archiveIndex(archiveId: number): Promise<Map<string, GachaItem>> {
+  private static async archiveIndex(archiveId: number, check?: () => void): Promise<Map<string, GachaItem>> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_items');
     pred.equalTo('archive_id', archiveId);
     pred.orderByAsc('id');
-    return GachaRepo.readIndex(await RelationalStoreHelper.query(pred), `归档 ${archiveId}`);
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
+    const records: Map<string, GachaItem> = new Map<string, GachaItem>();
+    const context: string = `归档 ${archiveId}`;
+    try {
+      check?.();
+      if (!rs.goToNextRow()) { return records; }
+      const columns: GachaRecordColumns = new GachaRecordColumns(rs);
+      let read: number = 0;
+      do {
+        columns.append(rs, context, records);
+        if (++read % 1024 === 0) {
+          await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+          check?.();
+        }
+      } while (rs.goToNextRow());
+      return records;
+    } finally { rs.close(); }
   }
 
   /** 游标为64位十进制字符串；不转换为number，避免同秒十连乱序及精度损失。 */
@@ -449,42 +574,13 @@ export class GachaRepo {
     });
   }
 
-  /** Read in physical order and build the logical index directly. Own each projected row and always close the cursor. */
   private static readIndex(rs: relationalStore.ResultSet, context: string,
     visit?: (row: GachaItem) => void): Map<string, GachaItem> {
     const records: Map<string, GachaItem> = new Map<string, GachaItem>();
     try {
       if (!rs.goToNextRow()) { return records; }
-      const id: number = rs.getColumnIndex('id');
-      const archive: number = rs.getColumnIndex('archive_id');
-      const pool: number = rs.getColumnIndex('gacha_type');
-      const item: number = rs.getColumnIndex('item_id');
-      const count: number = rs.getColumnIndex('count');
-      const time: number = rs.getColumnIndex('time');
-      const name: number = rs.getColumnIndex('name');
-      const type: number = rs.getColumnIndex('item_type');
-      const rank: number = rs.getColumnIndex('rank_type');
-      const cursor: number = rs.getColumnIndex('gacha_id');
-      const schedule: number = rs.getColumnIndex('schedule_id');
-      do {
-        const row: GachaItem = new GachaItem();
-        row.id = rs.getLong(id);
-        row.archiveId = rs.getLong(archive);
-        row.gachaType = rs.getLong(pool);
-        row.itemId = rs.getLong(item);
-        row.count = rs.getLong(count);
-        row.time = rs.getString(time);
-        row.name = rs.getString(name);
-        row.itemType = rs.getString(type);
-        row.rankType = rs.getLong(rank);
-        row.gachaId = rs.getString(cursor);
-        row.scheduleId = rs.getLong(schedule);
-        const key: string = GachaItem.recordKey(row);
-        row.gachaId = GachaItem.decimalId(row.gachaId);
-        visit?.(row);
-        const previous: GachaItem | undefined = records.get(key);
-        records.set(key, previous === undefined ? row : GachaItem.mergeRecord(previous, row, context));
-      } while (rs.goToNextRow());
+      const columns: GachaRecordColumns = new GachaRecordColumns(rs);
+      do { columns.append(rs, context, records, visit); } while (rs.goToNextRow());
       return records;
     } finally { rs.close(); }
   }

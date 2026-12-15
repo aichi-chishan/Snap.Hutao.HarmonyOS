@@ -8,6 +8,24 @@ const pageSource = fs.readFileSync(path.join(root, 'pages/GachaLogPage.ets'), 'u
 const A = '100000001', B = '700000002', C = '600000003';
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a;reject=b; });return { promise,resolve,reject }; };
 const flush = async () => { for(let index=0;index<200;index++)await Promise.resolve(); };
+test('a recycled settings row binds the new UID, count, busy state and deletion callback together',()=>{
+  const source=fs.readFileSync(path.join(root,'components/GachaArchiveSettingRow.ets'),'utf8');
+  const start=source.indexOf('export struct GachaArchiveSettingRow');
+  const code=source.slice(start,source.indexOf('  build() {',start)).replace('export struct','export class')+'}';
+  const compiled=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+    experimentalDecorators:true},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const exports={},actions=[];
+  vm.runInNewContext(compiled.outputText,{exports,Prop(){},StorageProp:()=>()=>{},GachaArchiveRowInfo:class{}});
+  const cell=new exports.GachaArchiveSettingRow();
+  cell.aboutToReuse({archive:{uid:A,count:1},blocked:false,removeArchive:row=>actions.push([1,row.uid])});
+  cell.requestRemoval();
+  cell.aboutToReuse({archive:{uid:B,count:42},blocked:true,removeArchive:row=>actions.push([2,row.uid])});
+  cell.requestRemoval();cell.blocked=false;cell.requestRemoval();
+  assert.equal(cell.archive.count,42);
+  assert.deepEqual(actions,[[1,A],[2,B]]);
+  assert.ok(source.includes('this.archive.uid')&&source.includes('this.archive.count'));
+});
 test('settings ignores duplicate, cancelled, hidden and superseded deletion confirmations',async()=>{
   const source=fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
   const methods=source.slice(source.indexOf('  async loadGachaRows('),source.indexOf('  toast(msg: ResourceStr)'));
@@ -21,7 +39,7 @@ test('settings ignores duplicate, cancelled, hidden and superseded deletion conf
   const scope={result:undefined,UiSurface:{dialogMaterial(){}},$r:key=>key,GachaArchiveManageService:{getInstance:()=>service}};
   vm.runInNewContext(compiled.outputText,scope);
   const page=Object.assign(new scope.result(),{dataViewActive:true,backgroundControlsActive:true,gachaRead:0,gachaReview:0,
-    gachaSource:{notifyDataReload(items){this.items=items;}},
+    gachaSource:{notifyDataReload(items){this.items=items;},getItems(){return this.items;}},
     toast(){}, getUIContext:()=>({getPromptAction:()=>({showDialog(){const gate=deferred();dialogs.push(gate);return gate.promise;}})})});
   assert.doesNotMatch(source.slice(source.indexOf('  aboutToAppear()'),source.indexOf('  private loadPreferences(')), /this\.loadGachaRows\(/);
   assert.match(source,/LazyForEach\(this\.gachaSource/);
@@ -35,6 +53,7 @@ test('settings ignores duplicate, cancelled, hidden and superseded deletion conf
   previous.resolve([{id:9,uid:B}]);hold=undefined;await flush();assert.equal(page.gachaLoaded,false);
   page.gachaVisibility(true);await flush();assert.equal(reads,3);
   assert.deepEqual(page.gachaSource.items,rows);
+  await page.confirmGachaRemoval({id:1,uid:A,count:9});assert.equal(dialogs.length,0);
   const cancelled=page.confirmGachaRemoval();
   await page.confirmGachaRemoval();assert.equal(dialogs.length,1);
   dialogs[0].resolve({index:0});await cancelled;
@@ -78,6 +97,17 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async getItemsByArchive(id){state.detailReads.push(['archive',id]);if(state.nextArchiveItems){const gate=state.nextArchiveItems;state.nextArchiveItems=undefined;return gate.promise;}return state.rows.filter(row=>row.archiveId===id);},
     async getAllGachaIds(id){return state.rows.filter(row=>row.archiveId===id).map(row=>row.gachaId);},
     async insertItems(items){state.rows.push(...items);return items.length;},
+    async reviewImports(pending,check){
+      check();
+      const { GachaImportImpact }=load('model/GachaArchive');
+      const result=new Map();
+      for(const [uid,entries] of pending){
+        const group=state.archives.find(a=>a.uid===uid);
+        const review=new GachaImportImpact(uid,group?.id??0,entries.length);
+        review.earlier=entries.length;result.set(uid,review);
+      }
+      return result;
+    },
     async importArchives(pending){state.importCalls++;let inserted=0;for(const [uid,items] of pending){const archive=await this.getOrCreateArchive(uid);const key=item=>`${[1000,2000].includes(item.gachaType)?'b':'s'}:${item.gachaId}`;const known=new Set((await this.getItemsByArchive(archive.id)).map(key));for(const item of items){const value=key(item);if(known.has(value))continue;known.add(value);state.rows.push(Object.assign(Object.create(Object.getPrototypeOf(item)),item,{archiveId:archive.id}));inserted++;}}return inserted;},
     async deleteArchive(id){state.deleted.push(id);state.archives=state.archives.filter(row=>row.id!==id);state.rows=state.rows.filter(row=>row.archiveId!==id);}
   };
@@ -189,9 +219,9 @@ function strictModelTypes() {
   put('service/GachaItemIdentityService',`import {GachaItem} from '../model/GachaItem';export class GachaItemIdentityService{
     static async forDisplay(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
-  put('service/UigfService',`import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportResult{ok=false;uid='';message='';inserted=0;archiveCount=0;}
+  put('service/UigfService',`import {GachaImportImpact} from '../model/GachaArchive';import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportResult{reviewChanged=false;ok=false;uid='';message='';inserted=0;archiveCount=0;}
     export class UigfService{static getInstance():UigfService{return new UigfService();}static timezoneOfUid(uid:string):number{return 8;}static normalizeTime(value:string,from:number,to:number):string{return value;}
-      prepareImport(text:string):UigfImportPreparation{return new UigfImportPreparation('v4.2',new Map());}async importPrepared(prepared:UigfImportPreparation,selected?:string[],checkCurrent?:()=>void,fillGaps?:boolean):Promise<UigfImportResult>{return new UigfImportResult();}}`);
+      prepareImport(text:string):UigfImportPreparation{return new UigfImportPreparation('v4.2',new Map());}async reviewImport(prepared:UigfImportPreparation,check:()=>void):Promise<Map<string,GachaImportImpact>>{return new Map();}async importPrepared(prepared:UigfImportPreparation,selected?:string[],checkCurrent?:()=>void,fillGaps?:boolean,reviews?:Map<string,GachaImportImpact>):Promise<UigfImportResult>{return new UigfImportResult();}}`);
   put('service/UigfImportJob',`import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportJob{cancel():void{}async prepare(source:string,isFile:boolean,checkCurrent:()=>void):Promise<UigfImportPreparation>{throw Error();}}`);
   put('service/WikiMetaService',`export class GachaEventMeta{type=0;from=0;to=0;upOrange:number[]=[];upPurple:number[]=[];}
     export class WikiAvatarMeta{id=0;name='';canonicalName='';icon='';quality=0;}export class WikiWeaponMeta{id=0;name='';canonicalName='';icon='';rankLevel=0;}
