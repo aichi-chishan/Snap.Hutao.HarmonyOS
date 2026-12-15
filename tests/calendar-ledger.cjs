@@ -68,6 +68,9 @@ function createFixture() {
       getGachaEvents: async () => fixture.events,
     } },
     CalendarService: { CalendarService: { getInstance: () => ({ fetchCalendar: async () => [] }) } },
+    // Home's clock test uses the production activity grouping and names without starting the other Home sources.
+    GachaHomeStatService: {}, DailyNoteService: {}, SignInService: {}, RegionalContent: {},
+    AnnouncementService: {}, UserService: {}, Logger: {},
   };
   const modules = new Map();
   let timerId = 0;
@@ -661,7 +664,7 @@ test('home clock changes the live activity list at the boundary, releases hidden
   const {fixture,load,rules}=createFixture(), Entry=load('model/ActCalendarEntry').ActCalendarEntry;
   const clock=load('viewmodel/AnnouncementClock').AnnouncementClock;
   const source=fs.readFileSync(path.join(root,'pages/Index.ets'),'utf8').replaceAll('\r\n','\n');
-  const methods=['syncActivityClock','refreshActivityOffset','todayActNames'].map(name=>{
+  const methods=['activityVisible','syncActivityClock','refreshActivityOffset'].map(name=>{
     const declaration=new RegExp('^( +)private '+name+'\\(','m').exec(source);assert.ok(declaration,name);
     const end=source.indexOf('\n'+declaration[1]+'}',declaration.index);
     assert.ok(end>declaration.index);return source.slice(declaration.index,end+declaration[1].length+2);
@@ -674,16 +677,21 @@ test('home clock changes the live activity list at the boundary, releases hidden
     Date:class extends Date{static now(){return fixture.now;}}};
   vm.runInNewContext(tsResult.outputText,env);
   const entry=Object.assign(new Entry(),{name:'Example',startTime:fixture.now+2000,endTime:fixture.now+4000});
+  const homeVm=new (load('viewmodel/HomeViewModel').HomeViewModel)();
+  homeVm.publishActivities([entry]);
   const home=Object.assign(new env.result(),{activityOwner:true,activityForeground:true,homeRouteVisible:true,
-    isWide:true,currentIndex:0,phoneTab:0,showHomeCodes:false,homeVm:{acts:[entry]},offsetRequest:0});
+    isWide:true,currentIndex:0,phoneTab:0,showHomeCodes:false,homeActCalendarShown:true,homeVm,offsetRequest:0});
   home.activityClock=new clock(()=>home.syncActivityClock());
   const tick=()=>{for(const callback of [...fixture.timers.values()])callback();};
-  home.syncActivityClock();assert.equal(fixture.timers.size,1);assert.deepEqual([...home.todayActNames()],[]);
-  fixture.now=entry.startTime;tick();assert.deepEqual([...home.todayActNames()],['Example']);
-  fixture.now=entry.endTime;tick();assert.deepEqual([...home.todayActNames()],['Example']);
-  fixture.now++;tick();assert.deepEqual([...home.todayActNames()],[]);assert.equal(fixture.timers.size,0);
+  home.syncActivityClock();assert.equal(fixture.timers.size,1);assert.deepEqual([...homeVm.activityNames],[]);
+  fixture.now=entry.startTime;tick();assert.deepEqual([...homeVm.activityNames],['Example']);
+  const activeNames=homeVm.activityNames;
+  fixture.now=entry.endTime;tick();assert.equal(homeVm.activityNames,activeNames);
+  fixture.now++;tick();assert.deepEqual([...homeVm.activityNames],[]);assert.equal(fixture.timers.size,0);
   entry.endTime+=120000;
-  for(const [key,hide,show]of [['currentIndex',2,0],['homeRouteVisible',false,true],['activityForeground',false,true],['showHomeCodes',true,false]]){
+  homeVm.publishActivities([entry]);
+  for(const [key,hide,show]of [['currentIndex',2,0],['homeRouteVisible',false,true],['activityForeground',false,true],
+    ['homeActCalendarShown',false,true],['showHomeCodes',true,false]]){
     home[key]=hide;home.syncActivityClock();assert.equal(fixture.timers.size,0,key);
     home[key]=show;home.syncActivityClock();assert.equal(fixture.timers.size,1,key);
   }

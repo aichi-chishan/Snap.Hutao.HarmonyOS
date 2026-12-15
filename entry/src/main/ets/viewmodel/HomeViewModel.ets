@@ -9,7 +9,7 @@ import { DailyNoteService, DailyNoteTrackedEntry, DailyNoteRefreshSummary } from
 import { SignInInfo } from '../model/SignInInfo';
 import { SignInService } from '../service/SignInService';
 import { CalendarEntryOrder, CalendarService } from '../service/CalendarService';
-import { ActCalendarEntry } from '../model/ActCalendarEntry';
+import { ActCalendarEntry, ActCalendarType } from '../model/ActCalendarEntry';
 import { AnnouncementGroup } from '../model/Announcement';
 import { AnnouncementContext } from '../model/RegionalContent';
 import { User } from '../model/User';
@@ -59,6 +59,30 @@ export class HomeNoteEntry {
   homeCoinThreshold: number = 1800;
 }
 
+/** 同一响应供两种布局和周历使用。只在数据或预告开关变化时重新分组。 */
+export class HomeActivityCards {
+  readonly pools: ActCalendarEntry[] = [];
+  readonly events: ActCalendarEntry[] = [];
+  /** 手机将卡池放在活动前面，合并后的可见集合也是两种布局共用的计时范围。 */
+  readonly phone: ActCalendarEntry[];
+  readonly endDays: number[] = [];
+
+  constructor(entries: ActCalendarEntry[], includeUnscheduled: boolean) {
+    for (const entry of entries) {
+      if (entry.type === ActCalendarType.CARD_POOL) {
+        this.pools.push(entry);
+      } else if (includeUnscheduled || (entry.startTime > 0 && entry.endTime > 0)) {
+        // Windows UpdateDisplayedActivityCards 只过滤未排期活动，已排期的未来活动也要显示。
+        this.events.push(entry);
+      } else {
+        continue;
+      }
+      if (entry.endTime > 0) { this.endDays.push(entry.endTime); }
+    }
+    this.phone = this.pools.concat(this.events);
+  }
+}
+
 @Observed
 export class HomeViewModel {
   /** 祈愿池摘要（有数据的池） */
@@ -79,11 +103,19 @@ export class HomeViewModel {
   signInfo: SignInInfo | undefined = undefined;
   signLoaded: boolean = false;
 
-  /** 首页活动与卡池使用完整响应，预告筛选由首页展示层处理。 */
+  /** 保留当前账号的完整响应，预告切换只重新分组。 */
   acts: ActCalendarEntry[] = [];
+  activityCards: HomeActivityCards = new HomeActivityCards([], false);
+  activityNames: string[] = [];
   activityRevision: number = 0;
   onActivitiesChanged: () => void = (): void => {};
   actsLoaded: boolean = false;
+  activityLoadQueued: boolean = false;
+  private activityEnabled: boolean = true;
+  private includeUnscheduled: boolean = false;
+  private activityRequest: number = 0;
+  private namesSince: number = 0;
+  private namesUntil: number = 0;
 
   /** 首页按官方分类展示各组的完整列表。 */
   announcementGroups: AnnouncementGroup[] = [];
@@ -134,9 +166,7 @@ export class HomeViewModel {
       this.gachaTotal = 0;
       this.noteEntries = [];
       this.signInfo = undefined;
-      this.acts = [];
-      this.activityRevision++;
-      this.onActivitiesChanged();
+      this.publishActivities([]);
       this.gachaLoaded = false;
       this.noteLoaded = false;
       this.signLoaded = false;
@@ -272,20 +302,78 @@ export class HomeViewModel {
     }
   }
 
+  /** 总开关关闭时立即撤下首页的活动数据，同时使在途请求失效。周历本地数据独立加载。 */
+  configureActivities(enabled: boolean, includeUnscheduled: boolean): void {
+    const changed: boolean = this.activityEnabled !== enabled;
+    if (!changed && this.includeUnscheduled === includeUnscheduled) { return; }
+    this.includeUnscheduled = includeUnscheduled;
+    if (changed) {
+      this.activityEnabled = enabled;
+      this.activityRequest++;
+      this.activityLoadQueued = enabled;
+      this.actsLoaded = false;
+      this.publishActivities([]);
+    } else if (enabled) {
+      this.publishActivities(this.acts);
+    }
+  }
+
+  private publishActivities(entries: ActCalendarEntry[]): void {
+    this.acts = entries;
+    this.activityCards = new HomeActivityCards(entries, this.includeUnscheduled);
+    this.activityNames = [];
+    this.namesUntil = 0;
+    this.activityRevision++;
+    this.onActivitiesChanged();
+  }
+
+  /** 今日名单沿用原响应顺序。倒计时只改变时分秒时，复用名单，不重建周历子项。 */
+  syncActivityNames(now: number): void {
+    if (now >= this.namesSince && now < this.namesUntil) { return; }
+    const names: string[] = [];
+    let until: number = Number.MAX_SAFE_INTEGER;
+    for (const entry of this.acts) {
+      if (!(entry.startTime > 0 && entry.endTime >= entry.startTime)) { continue; }
+      if (entry.startTime > now) {
+        until = Math.min(until, entry.startTime);
+      } else if (entry.endTime >= now) {
+        names.push(entry.name);
+        until = Math.min(until, entry.endTime + 1);
+      }
+    }
+    this.namesSince = now;
+    this.namesUntil = until;
+    this.activityNames = names;
+  }
+
+  /** 设置页重新开启后，在首页可见时单独补拉。切页同时触发的整页加载优先，避免重复请求。 */
+  async resumeActivities(visible: () => boolean): Promise<void> {
+    const generation: number = this.loadGeneration;
+    const request: number = this.activityRequest;
+    await Promise.resolve();
+    if (!this.activityLoadQueued || generation !== this.loadGeneration || request !== this.activityRequest ||
+      !visible()) { return; }
+    const users: UserService = UserService.getInstance();
+    if (users.isSessionTransitionPending() || users.getCurrentUser() !== this.ownerUser) { return; }
+    await this.loadActs(this.currentUid, generation);
+  }
+
   /** 首页活动日历沿用原响应顺序，保留未公布时间的预告。 */
   private async loadActs(uid: string, generation: number): Promise<void> {
+    if (!this.activityEnabled) { return; }
+    this.activityLoadQueued = false;
+    const request: number = ++this.activityRequest;
+    const current: () => boolean = (): boolean => this.activityEnabled &&
+      generation === this.loadGeneration && request === this.activityRequest;
     try {
-      if (uid.length > 0) {
-        const current: () => boolean = (): boolean => generation === this.loadGeneration;
+      if (uid.length > 0 && this.ownerUser !== undefined && !this.ownerUser.isOversea) {
         const all: ActCalendarEntry[] = await CalendarService.getInstance().fetchCalendar(uid, current, CalendarEntryOrder.Home);
         if (!current()) { return; }
-        this.acts = all;
-        this.activityRevision++;
-        this.onActivitiesChanged();
+        this.publishActivities(all);
       }
       this.actsLoaded = true;
     } catch (e) {
-      if (generation !== this.loadGeneration) { return; }
+      if (!current()) { return; }
       Logger.warn(TAG, `loadActs fail: ${(e as Error).message}`);
       this.actsLoaded = true;
     }

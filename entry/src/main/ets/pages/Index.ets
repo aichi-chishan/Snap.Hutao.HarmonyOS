@@ -66,7 +66,7 @@ import { ChallengeSession } from '../service/ChallengeSession';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { CalendarWeekService } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
-import { ActCalendarEntry, ActCalendarType } from '../model/ActCalendarEntry';
+import { ActCalendarEntry } from '../model/ActCalendarEntry';
 import { HomePoolSummary } from '../service/GachaHomeStatService';
 
 /** 主页仪表板卡片规格（设置页可隐藏/重排，对齐 Windows SettingHomeCardViewModel） */
@@ -140,9 +140,9 @@ class DashCardSpec {
     /** 主页内容区宽度（UniformPanel 式响应列数：列数 = floor((W+gap)/(minItem+gap))） */
     @State homeW: number = 0;
     @State homeViewportH: number = 0;
-    /** 主页游戏活动区域设置（对齐 Windows：日历显示默认开 / 未在进行中活动默认关） */
-    @StorageProp('homeActCalendarShown') homeActCalendarShown: boolean = true;
-    @StorageProp('homeActPreview') homeActPreview: boolean = false;
+    /** Windows 首页默认显示活动日历，不显示未排期的活动。 */
+    @StorageProp('homeActCalendarShown') @Watch('onActivitySettingsChanged') homeActCalendarShown: boolean = true;
+    @StorageProp('homeActPreview') @Watch('onActivitySettingsChanged') homeActPreview: boolean = false;
     /** 主页卡片配置版本戳（设置页变更后 bump，触发卡片重排/显隐） */
     @StorageProp('homeCardsVersion') @Watch('onCardsVersionChanged') homeCardsVersion: number = 0;
     /** 主页仪表板卡片（按用户顺序、过滤隐藏；对齐 Windows HomeCards） */
@@ -162,8 +162,11 @@ class DashCardSpec {
       AppStorage.setOrCreate<string>('appUpdateSkippedTag', AppUpdateService.skippedTag());
       AppUpdateService.startupCheck();
       AppStorage.setOrCreate<string>('bgType', PreferencesStore.getBackgroundImageType());
-    AppStorage.setOrCreate<boolean>('homeActCalendarShown', PreferencesStore.getHomeActCalendar());
-    AppStorage.setOrCreate<boolean>('homeActPreview', PreferencesStore.getHomeActPreview());
+      const showCalendar: boolean = PreferencesStore.getHomeActCalendar();
+      const showPreview: boolean = PreferencesStore.getHomeActPreview();
+      AppStorage.setOrCreate<boolean>('homeActCalendarShown', showCalendar);
+      AppStorage.setOrCreate<boolean>('homeActPreview', showPreview);
+      this.homeVm.configureActivities(showCalendar, showPreview);
       AppStorage.setOrCreate<string>('bgFolderPath', PreferencesStore.getBackgroundFolderPath());
       // 立即检测宽屏（PC/平板>普通手机）：屏幕宽度 vp 判断，避免等待 onAreaChange 首帧
       this.isWide = Index.detectWideScreen();
@@ -192,15 +195,28 @@ class DashCardSpec {
       this.homeReloading = false;
     }
 
+    private onActivitySettingsChanged(): void {
+      if (this.activityOwner) { this.homeVm.configureActivities(this.homeActCalendarShown, this.homeActPreview); }
+    }
+
+    private activityVisible(): boolean {
+      return this.activityOwner && this.homeActCalendarShown && this.activityForeground && this.homeRouteVisible &&
+        !this.showHomeCodes && this.currentIndex === 0 && (this.isWide || this.phoneTab === 0);
+    }
+
     private syncActivityClock(): void {
-      if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.showHomeCodes ||
-        this.currentIndex !== 0 || (!this.isWide && this.phoneTab !== 0)) {
+      if (!this.activityVisible()) {
         this.activityClock.cancel();
         return;
       }
+      if (this.homeVm.activityLoadQueued) {
+        this.homeVm.resumeActivities((): boolean => this.activityVisible() &&
+          this.homeVm.currentUid === (AppStorage.get<string>('currentUid') ?? ''));
+      }
       const now: number = Date.now();
       this.activityNow = now;
-      this.activityClock.schedule(ActCalendarEntry.nextChange(this.homeVm.acts, now));
+      this.homeVm.syncActivityNames(now);
+      this.activityClock.schedule(ActCalendarEntry.nextChange(this.homeVm.activityCards.phone, now));
     }
 
     private refreshActivityOffset(): void {
@@ -1201,8 +1217,8 @@ class DashCardSpec {
                 HomeCalendarCard({
                   fillHeight: this.isWide,
                   active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
-                  eventDays: this.calendarEventDays(),
-                  todayActs: this.todayActNames(),
+                  eventDays: this.homeVm.activityCards.endDays,
+                  todayActs: this.homeVm.activityNames,
                   onTap: () => {
                     this.openPage('pages/CalendarPage');
                   },
@@ -1264,9 +1280,9 @@ class DashCardSpec {
             }
             .width('100%')
 
-            if (this.phoneActivities().length > 0) {
+            if (this.homeVm.activityCards.phone.length > 0) {
               Grid() {
-                ForEach(this.phoneActivities(), (act: ActCalendarEntry, idx: number) => {
+                ForEach(this.homeVm.activityCards.phone, (act: ActCalendarEntry, idx: number) => {
                   GridItem() {
                     HomeActCard({
                       entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
@@ -1424,8 +1440,8 @@ class DashCardSpec {
           Row({ space: 8 }) {
             Scroll() {
               Column() {
-                if (this.poolBanners().length > 0) {
-                  ForEach(this.poolBanners(), (pool: ActCalendarEntry, idx: number) => {
+                if (this.homeVm.activityCards.pools.length > 0) {
+                  ForEach(this.homeVm.activityCards.pools, (pool: ActCalendarEntry, idx: number) => {
                     Column() {
                       HomeGachaBannerCard({
                         pool: pool, nowMs: this.activityNow, offsetHours: this.activityOffset,
@@ -1435,7 +1451,7 @@ class DashCardSpec {
                           this.switchTo(1);
                         },
                       })
-                      if (idx < this.poolBanners().length - 1) {
+                      if (idx < this.homeVm.activityCards.pools.length - 1) {
                         Divider()
                           .color($r('app.color.divider'))
                           .margin({ top: 4, bottom: 4 })
@@ -1483,8 +1499,8 @@ class DashCardSpec {
 
             Scroll() {
               Column() {
-                if (this.actBannersFiltered().length > 0) {
-                  ForEach(this.actBannersFiltered(), (act: ActCalendarEntry, idx: number) => {
+                if (this.homeVm.activityCards.events.length > 0) {
+                  ForEach(this.homeVm.activityCards.events, (act: ActCalendarEntry, idx: number) => {
                     Column() {
                       HomeActBannerCard({
                         entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
@@ -1494,7 +1510,7 @@ class DashCardSpec {
                           this.openPage('pages/CalendarPage');
                         },
                       })
-                      if (idx < this.actBannersFiltered().length - 1) {
+                      if (idx < this.homeVm.activityCards.events.length - 1) {
                         Divider()
                           .color($r('app.color.divider'))
                           .margin({ top: 4, bottom: 4 })
@@ -1604,9 +1620,8 @@ class DashCardSpec {
 
   /** Windows ActivityCalendarGrid 的最大高度为 354.6；多余条目在面板内滚动。 */
   activityPanelH(): number {
-    const pools: number = this.poolBanners().length > 0
-      ? this.poolBanners().length : this.localPoolSummaries().length;
-    const acts: number = this.homeActCalendarShown ? this.actBannersFiltered().length : 0;
+    const pools: number = this.homeVm.activityCards.pools.length || this.localPoolSummaries().length;
+    const acts: number = this.homeVm.activityCards.events.length;
     if (pools === 0 && acts === 0) {
       return 148;
     }
@@ -1616,39 +1631,13 @@ class DashCardSpec {
     return Math.min(maxHeight, 24 + Math.max(poolHeight, actHeight));
   }
 
-  /** 未在进行中（无有效起止时间）的活动过滤（对齐 Windows ActPreview 开关） */
-  private actBannersFiltered(): ActCalendarEntry[] {
-    const all: ActCalendarEntry[] = this.actBanners();
-    if (this.homeActPreview) {
-      return all;
-    }
-    const out: ActCalendarEntry[] = [];
-    for (const a of all) {
-      if (a.startTime > 0 && a.endTime > 0) {
-        out.push(a);
-      }
-    }
-    return out;
-  }
-
-  /** 祈愿横幅池数（网络卡池优先；无网络数据用本地统计，离线可用） */
-  private poolBanners(): ActCalendarEntry[] {
-    const out: ActCalendarEntry[] = [];
-    for (const a of this.homeVm.acts) {
-      if (a.type === ActCalendarType.CARD_POOL) {
-        out.push(a);
-      }
-    }
-    return out;
-  }
-
   /** 本地摘要属于主档案，和仪表板上手动翻到的另一页无关。 */
   private localPoolTap(): () => void {
     const uid: string = this.homeVm.gachaUid;
     const version: number = this.gachaDataVersion;
     return (): void => {
       if (!this.activityOwner || !this.homeRouteVisible || !this.isWide || this.currentIndex !== 0 ||
-        !this.homeActCalendarShown || this.poolBanners().length > 0 || this.localPoolSummaries().length === 0 ||
+        !this.homeActCalendarShown || this.homeVm.activityCards.pools.length > 0 || this.localPoolSummaries().length === 0 ||
         uid.length === 0 || uid !== this.homeVm.gachaUid || version !== this.gachaDataVersion) { return; }
       this.switchTo(1, uid);
     };
@@ -1665,21 +1654,6 @@ class DashCardSpec {
       }
     }
     return out;
-  }
-
-  /** 活动横幅（非卡池类型，面板内滚动展示完整集合） */
-  private actBanners(): ActCalendarEntry[] {
-    const out: ActCalendarEntry[] = [];
-    for (const a of this.homeVm.acts) {
-      if (a.type !== ActCalendarType.CARD_POOL) {
-        out.push(a);
-      }
-    }
-    return out;
-  }
-
-  private phoneActivities(): ActCalendarEntry[] {
-    return this.poolBanners().concat(this.actBannersFiltered());
   }
 
   /** 宽屏空态占位卡（Row2 无数据时替代黑块） */
@@ -1705,29 +1679,6 @@ class DashCardSpec {
     .borderRadius($r('app.float.card_radius'))
     .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
     .border({ width: 1, color: $r('app.color.card_stroke') })
-  }
-
-  /** 日历事件日期（活动/卡池结束日） */
-  private calendarEventDays(): number[] {
-    const days: number[] = [];
-    for (const a of this.homeVm.acts) {
-      if (a.endTime > 0) {
-        days.push(a.endTime);
-      }
-    }
-    return days;
-  }
-
-  /** 今日进行中的活动/卡池名称（主页日历卡徽标） */
-  private todayActNames(): string[] {
-    const now: number = this.activityNow;
-    const out: string[] = [];
-    for (const a of this.homeVm.acts) {
-      if (a.isOngoing(now)) {
-        out.push(a.name);
-      }
-    }
-    return out;
   }
 
   @Builder

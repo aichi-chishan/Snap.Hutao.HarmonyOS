@@ -10,6 +10,7 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 
 function harness() {
   const state = { owner: 1, pending: false, listeners: new Set(), uid: '100000001',
+    calendarShown: true, preview: false, now: Date.parse('2026-11-09T15:40:00Z'), alarm: 0,
     archives: [{ id: 1, uid: '100000001', isSelected: true }], archiveReads: 0, reads: [], calls: [], logs: [] };
   const owners = new Map([[1, { id: 1, mid: 'initial' }], [2, { id: 2, mid: 'second' }]]);
   const records = [
@@ -45,7 +46,10 @@ function harness() {
     }) } },
     DailyNoteService: { DailyNoteService: { getInstance: () => ({ trackedEntries: async () => [] }) } },
     SignInService: { SignInService: { getInstance: () => ({ fetchInfo: () => remote('sign-in', { isSign: true, owner: state.owner }) }) } },
-    CalendarService: { CalendarEntryOrder: { Home: 1 }, CalendarService: { getInstance: () => ({ fetchCalendar: () => remote('calendar', [{ id: 'activity' }]) }) } },
+    CalendarService: { CalendarEntryOrder: { Home: 1 }, CalendarService: { getInstance: () => ({
+      fetchCalendar: (uid, current, order) => state.fetchCalendar ? state.fetchCalendar(uid, current, order)
+        : remote('calendar', [{ id: 'activity' }]),
+    }) } },
     RegionalContent: { AnnouncementContext: { forUid: () => ({ region: 'cn_gf01', level: 60, language: 'zh-cn' }) } },
     AnnouncementService: { AnnouncementService: { getInstance: () => ({ fetchGroups: (region, level, language) =>
       state.getNotices ? state.getNotices(language) : remote('announcement', announcementGroups) }) } },
@@ -59,6 +63,7 @@ function harness() {
     const module = { exports: {} };
     vm.runInNewContext(code, { module, exports: module.exports, Observed: type => type, require: id => {
       const short = id.split('/').at(-1);
+      if (short === 'ActCalendarEntry') return load('model/ActCalendarEntry');
       if (short === 'GachaType') return load('model/GachaType');
       if (short === 'GachaHomeStatService') return load('service/GachaHomeStatService');
       return mocks[short] ?? {};
@@ -67,19 +72,21 @@ function harness() {
     return module.exports;
   }
   const home = new (load('viewmodel/HomeViewModel').HomeViewModel)();
-  return { state, repo, home, index: () => loadIndex(home, state), replaceOwner: user => owners.set(user.id, user),
+  const calendar = load('model/ActCalendarEntry');
+  return { state, repo, home, calendar, index: () => loadIndex(home, state, calendar), replaceOwner: user => owners.set(user.id, user),
     publishSession: () => { for (const listener of [...state.listeners]) listener(); } };
 }
 
-function loadIndex(home, state) {
+function loadIndex(home, state, calendar) {
   const source = fs.readFileSync(path.join(root, 'pages/Index.ets'), 'utf8');
-  const methods = ['aboutToAppear', 'aboutToDisappear', 'reloadHome', 'onGachaDataChanged'].map(name => {
+  const methods = ['aboutToAppear', 'aboutToDisappear', 'reloadHome', 'onGachaDataChanged',
+    'private onActivitySettingsChanged', 'private activityVisible', 'private syncActivityClock'].map(name => {
     const start = source.indexOf(`    ${name}(`);
     const end = source.indexOf('\n    }', start);
     assert.ok(start >= 0 && end > start, name);
     return source.slice(start, end + 6);
   });
-  for (const name of ['localPoolTap', 'localPoolSummaries', 'poolBanners', 'switchTo', 'switchPhoneTab', 'phoneTabToIndex']) {
+  for (const name of ['localPoolTap', 'localPoolSummaries', 'switchTo', 'switchPhoneTab', 'phoneTabToIndex']) {
     const prefix = name === 'phoneTabToIndex' ? '  private static ' : '  private ';
     const start = source.indexOf(prefix + name + '(');
     const end = source.indexOf('\n  }', start);
@@ -87,23 +94,26 @@ function loadIndex(home, state) {
     methods.push(source.slice(start, end + 4));
   }
   const code = ts.transpileModule(`class Index { static detectWideScreen() { return true; } static pickGreeting() { return ''; }
-    loadDashCards() {} syncActivityClock() {} refreshActivityOffset() {} ${methods.join('\n')} } result = Index;`, {
+    loadDashCards() {} refreshActivityOffset() {} ${methods.join('\n')} } result = Index;`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const globals = {
-    ActCalendarType: { CARD_POOL: 'pool' },
+    ActCalendarEntry: calendar.ActCalendarEntry,
+    Date: class extends Date { static now() { return state.now; } },
     AppStorage: { get: key => key === 'currentUid' ? state.uid : undefined, setOrCreate() {} },
     AppLocaleService: { initialize() {}, apiLanguageCode: () => 'zh-cn' }, AppUpdateService: { skippedTag: () => '', startupCheck() {} },
-    PreferencesStore: { getBackgroundImageType: () => 'none', getHomeActCalendar: () => true,
-      getHomeActPreview: () => false, getBackgroundFolderPath: () => '' },
+    PreferencesStore: { getBackgroundImageType: () => 'none', getHomeActCalendar: () => state.calendarShown,
+      getHomeActPreview: () => state.preview, getBackgroundFolderPath: () => '' },
     Logger: { info: (_, message) => state.logs.push(message), warn() {} },
     result: undefined,
   };
   vm.runInNewContext(code, globals);
   return Object.assign(new globals.result(), { homeVm: home, homeRequestSequence: 0, homeReloading: false,
     currentIndex: 0, phoneTab: 0, requestedArchiveUid: '', gachaDataVersion: 0, homeRouteVisible: true,
-    reduceMotion: true, homeActCalendarShown: true, controller: { changeIndex: tab => { state.lastTab = tab; } },
-    activityClock: {cancel() {}}, embeddedBack: {clear() {}}, offsetRequest: 0 });
+    reduceMotion: true, homeActCalendarShown: state.calendarShown, homeActPreview: state.preview,
+    activityForeground: true, controller: { changeIndex: tab => { state.lastTab = tab; } },
+    activityClock: { cancel() { state.alarm = 0; }, schedule(at) { state.alarm = at; } },
+    embeddedBack: {clear() {}}, offsetRequest: 0 });
 }
 
 test('Home publishes local statistics while network is pending and requests only displayed remote domains', async () => {
@@ -121,6 +131,137 @@ test('Home publishes local statistics while network is pending and requests only
   assert.equal(h.home.loading, false); assert.equal(h.home.signInfo.isSign, true);
   assert.deepEqual(Array.from(h.home.announcementGroups, group => group.typeId), [1, 2]);
   assert.equal(h.home.announcementGroups[0].items.length, 5);
+});
+
+test('the preview setting filters only unscheduled events and reuses one response for both layouts and the week', async () => {
+  const h = harness(), index = h.index();
+  const { home, state } = h, Entry = h.calendar.ActCalendarEntry;
+  const now = state.now;
+  const act = (name, start, end) => Entry.fromAct({ name, start_timestamp: start, end_timestamp: end });
+  const entries = [
+    act('Fixed', now - 5000, now + 64000), act('Unscheduled', 0, 0), act('Partial', 0, now + 50),
+    act('Upcoming', now + 94000, now + 180000), act('Past', now - 720000, now - 5000),
+    Entry.fromCardPool({ pool_name: 'Pool', start_timestamp: now - 5000, end_timestamp: now + 128000 }),
+    Entry.fromCardPool({ pool_name: 'Unscheduled pool' }),
+  ];
+  const names = rows => Array.from(rows, item => item.name);
+  let requests = 0;
+  state.fetchCalendar = async () => { requests++; return entries; };
+  index.aboutToAppear(); await flush();
+  assert.equal(home.acts, entries);
+  assert.deepEqual(names(home.activityCards.events), ['Fixed', 'Upcoming', 'Past']);
+  assert.deepEqual(names(home.activityCards.pools), ['Pool', 'Unscheduled pool']);
+  assert.deepEqual(names(home.activityCards.phone), ['Pool', 'Unscheduled pool', 'Fixed', 'Upcoming', 'Past']);
+  assert.deepEqual(Array.from(home.activityCards.endDays), [now + 64000, now + 180000, now - 5000, now + 128000]);
+  assert.deepEqual(Array.from(home.activityNames), ['Fixed', 'Pool']);
+  assert.equal(state.alarm, now + 4001, 'the hidden partial date cannot schedule a tick');
+  index.homeActPreview = true; index.onActivitySettingsChanged();
+  assert.deepEqual(names(home.activityCards.events), ['Fixed', 'Unscheduled', 'Partial', 'Upcoming', 'Past']);
+  assert.equal(home.activityCards.endDays.includes(now + 50), true);
+  assert.equal(state.alarm, now + 51);
+  index.homeActPreview = false; index.onActivitySettingsChanged();
+  const cards = home.activityCards, active = home.activityNames;
+  state.now += 4001; index.syncActivityClock();
+  assert.equal(home.activityCards, cards);
+  assert.equal(home.activityNames, active, 'a minute tick leaves the week badge intact');
+  index.activityForeground = false; index.syncActivityClock(); assert.equal(state.alarm, 0);
+  state.now = now + 94000;
+  index.activityForeground = true; index.syncActivityClock();
+  assert.deepEqual(Array.from(home.activityNames), ['Upcoming', 'Pool']);
+  state.now = now; index.syncActivityClock();
+  assert.deepEqual(Array.from(home.activityNames), ['Fixed', 'Pool'], 'clock corrections refresh the active window');
+  assert.equal(requests, 1);
+  index.aboutToDisappear();
+  const source = fs.readFileSync(path.join(root, 'pages/Index.ets'), 'utf8');
+  for (const setting of ['homeActCalendarShown', 'homeActPreview']) {
+    assert.ok(source.includes(`@StorageProp('${setting}') @Watch('onActivitySettingsChanged')`));
+  }
+  assert.match(source, /eventDays: this\.homeVm\.activityCards\.endDays,\s*todayActs: this\.homeVm\.activityNames/);
+});
+
+test('the Home calendar switch skips requests, invalidates late reads and resumes only the visible calendar', async () => {
+  const h = harness(), { state, home } = h;
+  state.calendarShown = false;
+  const index = h.index(), reads = [];
+  state.fetchCalendar = (uid, current, order) => {
+    const gate = deferred();
+    reads.push({ uid, current, order, gate });
+    return gate.promise;
+  };
+  const setEnabled = shown => { index.homeActCalendarShown = shown; index.onActivitySettingsChanged(); };
+  const response = name => [h.calendar.ActCalendarEntry.fromAct({
+    name, start_timestamp: state.now - 5000, end_timestamp: state.now + 35000,
+  })];
+  index.aboutToAppear(); await flush();
+  assert.equal(reads.length, 0);
+  assert.deepEqual(state.calls, ['sign-in', 'announcement']);
+  assert.equal(state.alarm, 0);
+  assert.ok(home.gachaPools.length > 0);
+  const archiveReads = state.archiveReads;
+  index.homeRouteVisible = false;
+  setEnabled(true); await flush();
+  assert.equal(reads.length, 0);
+  index.activityForeground = false; index.homeRouteVisible = true; index.syncActivityClock(); await flush();
+  assert.equal(reads.length, 0);
+  index.activityForeground = true; index.syncActivityClock(); index.syncActivityClock(); await flush();
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].uid, state.uid); assert.equal(reads[0].order, 1); assert.equal(reads[0].current(), true);
+  setEnabled(false); assert.equal(reads[0].current(), false);
+  setEnabled(true); await flush(); assert.equal(reads.length, 2);
+  reads[0].gate.resolve(response('Obsolete')); await flush();
+  assert.equal(home.actsLoaded, false); assert.equal(home.acts.length, 0);
+  reads[1].gate.resolve(response('Current')); await flush();
+  assert.equal(home.actsLoaded, true);
+  assert.deepEqual(Array.from(home.activityNames), ['Current']);
+  assert.equal(home.activityCards.endDays.length, 1); assert.ok(state.alarm > state.now);
+  setEnabled(false);
+  assert.equal(state.alarm, 0);
+  assert.equal(home.acts.length + home.activityCards.phone.length + home.activityCards.endDays.length + home.activityNames.length, 0);
+  index.homeActPreview = true; index.onActivitySettingsChanged();
+  setEnabled(true); index.aboutToDisappear(); await flush();
+  assert.equal(reads.length, 2, 'detaching before a queued resume cannot start a new request');
+  assert.equal(state.archiveReads, archiveReads); assert.deepEqual(state.calls, ['sign-in', 'announcement']);
+});
+
+test('an account change or aggregate Home refresh owns the calendar request queued by re-enabling it', async () => {
+  const h = harness(), { state, home } = h, index = h.index();
+  const reads = [];
+  state.fetchCalendar = (uid, current) => {
+    const gate = deferred();
+    reads.push({ uid, owner: state.owner, current, gate });
+    return gate.promise;
+  };
+  const setEnabled = shown => { index.homeActCalendarShown = shown; index.onActivitySettingsChanged(); };
+  index.aboutToAppear(); await flush();
+  assert.equal(reads.length, 1);
+  state.pending = true; h.publishSession();
+  setEnabled(false); setEnabled(true); await flush();
+  assert.equal(reads.length, 1, 'a session transition cannot start a calendar-only read');
+  state.owner = 2; state.pending = false; h.publishSession(); await flush();
+  assert.deepEqual(reads.map(read => [read.uid, read.owner]), [[state.uid, 1], [state.uid, 2]]);
+  assert.equal(reads[0].current(), false);
+  reads[1].gate.resolve([{ id: 'owner-2' }]); await flush();
+  reads[0].gate.resolve([{ id: 'owner-1' }]); await flush();
+  assert.equal(home.acts[0].id, 'owner-2');
+  setEnabled(false); setEnabled(true); index.reloadHome(true); await flush();
+  assert.equal(reads.length, 3, 'switching to Home in the same turn must not fetch twice');
+  index.aboutToDisappear();
+  assert.equal(reads[2].current(), false);
+  reads[2].gate.resolve([{ id: 'detached' }]); await flush();
+  assert.equal(home.acts.length, 0);
+});
+
+test('switching to an overseas or signed-out owner clears Home activity data before reaching the CN endpoint', async () => {
+  const h = harness();
+  await h.home.load(h.state.uid);
+  assert.equal(h.home.acts.length, 1);
+  h.replaceOwner({ id: 1, isOversea: true });
+  await h.home.load('800000001');
+  assert.equal(h.home.acts.length, 0);
+  h.state.owner = 0;
+  await h.home.load(h.state.uid);
+  assert.equal(h.state.calls.filter(call => call === 'calendar').length, 1);
+  assert.equal(h.home.activityCards.phone.length, 0);
 });
 
 test('returning to Home keeps current cards until refreshed and clears them immediately for another account', async () => {
@@ -239,7 +380,8 @@ test('online banners and ordinary navigation cannot inherit an unconsumed local 
   const h = harness(), index = h.index();
   index.aboutToAppear(); await flush();
   const local = index.localPoolTap();
-  h.home.acts = [{ type: 'pool' }];
+  h.state.fetchCalendar = async () => [h.calendar.ActCalendarEntry.fromCardPool({ pool_id: 1 })];
+  index.reloadHome(true); await flush();
   local(); assert.equal(index.currentIndex, 0);
   index.requestedArchiveUid = h.state.uid;
   index.switchTo(1); assert.equal(index.currentIndex, 1); assert.equal(index.requestedArchiveUid, '');
@@ -247,7 +389,7 @@ test('online banners and ordinary navigation cannot inherit an unconsumed local 
   assert.equal(index.launchNoteUid, h.state.uid); assert.equal(index.requestedArchiveUid, '');
   index.aboutToDisappear();
   const source = fs.readFileSync(path.join(root, 'pages/Index.ets'), 'utf8');
-  const start = source.indexOf('ForEach(this.poolBanners(),');
+  const start = source.indexOf('ForEach(this.homeVm.activityCards.pools,');
   const split = source.indexOf('ForEach(this.localPoolSummaries(),', start);
   const end = source.indexOf('this.emptyWideCard(', split);
   assert.ok(start > 0 && split > start && end > split);
