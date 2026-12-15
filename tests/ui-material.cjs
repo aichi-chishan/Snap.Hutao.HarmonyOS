@@ -262,11 +262,21 @@ test('all glass tiers distinguish buttons from surfaces, keep muted text readabl
   for (const theme of ['base', 'dark']) {
     const entries = JSON.parse(fs.readFileSync(path.join(root, '../resources', theme, 'element/color.json'))).color;
     const colors = Object.fromEntries(entries.map(c => [c.name, c.value]));
+    for (const image of [[0,0,0],[255,255,255]]) {
+      for (const [ink,surface] of [['image_foreground','image_scrim'],['image_foreground','reward_badge_scrim'],
+        ['ann_time_blue','ann_time_surface'],['ann_time_red','ann_time_surface'],['image_foreground','ann_time_surface']]) {
+        const a = luminance(rgb(colors[ink])), b = luminance(tint(colors[surface],image));
+        assert.ok((a + 0.05)/(b + 0.05) >= 4.5,[theme,ink,surface,image[0]].join(' '));
+      }
+    }
     for (const name of ['card_surface', 'card_glass', 'sheet_material_tint']) {
       const backdrop = theme === 'dark' ? [165, 165, 165] : [100, 100, 100];
       const card = tint(colors[name], backdrop);
       for (const [ink, bg] of [['text_primary', card], ['text_secondary', card],
         ['danger_text',card],['success_text',card],['notice_text',card],
+        ['success_text',tint(colors.success_bg,card)],['notice_text',tint(colors.notice_bg,card)],
+        ['five_star_text',tint(colors.card_inner_tint,card)],['four_star_text',tint(colors.card_inner_tint,card)],
+        ['three_star_text',tint(colors.card_inner_tint,card)],
         ['five_star_text',tint('#33'+colors.five_star.slice(-6),card)],
         ['four_star_text',tint('#33'+colors.four_star.slice(-6),card)],
         ['three_star_text',tint('#33'+colors.three_star.slice(-6),card)],
@@ -373,4 +383,20 @@ test('selected view glyphs use accent ink, and an empty backpack has one accessi
   const first=bag.slice(bag.indexOf('private firstArchive('),bag.indexOf('  categoryTab('));
   for (const field of ['bag_empty','bag_header_hint','bag_create_title','CardSurfaceModifier']) assert.ok(first.includes(field));
   assert.equal((first.match(/this\.openSheet\('create'\)/g)||[]).length,1);
+});
+
+test('image badges use their own foreground and calendar tags use the matching semantic color pair',()=>{
+  const read=name=>fs.readFileSync(path.join(root,name+'.ets'),'utf8');
+  const expected={SpiralAbyssPage:1,HardChallengePage:1,RoleCombatPage:2,GachaLogPage:2};
+  for(const [page,count] of Object.entries(expected)){
+    const source=read('pages/'+page);
+    const badges=source.match(/\.fontColor\(\$r\('app.color.image_foreground'\)\)[^;]{0,320}?\.backgroundColor\(\$r\('app.color.image_scrim'\)\)/g)??[];
+    assert.equal(badges.length,count,page);
+    assert.doesNotMatch(source,/fontColor\(Color\.White\)/);
+  }
+  assert.match(read('pages/HardChallengePage'),/Text\('★'\)[^;]{0,100}on_accent[^;]{0,160}app_primary'/);
+  assert.match(read('pages/CalendarPage'),/ActCalendarType\.CARD_POOL \? \$r\('app.color.on_accent'\) : \$r\('app.color.notice_text'\)[\s\S]{0,240}app.color.notice_bg/);
+  assert.match(read('pages/SignInPage'),/app.color.success_text[\s\S]{0,180}app.color.success_bg/);
+  assert.match(read('components/AnnouncementTile'),/app.color.ann_time_surface/);
+  assert.doesNotMatch(read('components/HomeActCard'),/fontColor\(Color\.White\)/);
 });

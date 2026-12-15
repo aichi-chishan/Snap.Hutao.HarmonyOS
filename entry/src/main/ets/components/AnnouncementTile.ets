@@ -98,7 +98,7 @@ export struct AnnouncementTile {
                 .fontColor(this.badge.pending ? $r('app.color.ann_time_blue') :
                   this.badge.urgent ? $r('app.color.ann_time_red') : $r('app.color.image_foreground'))
                 .padding({ left: 7, right: 7, top: 4, bottom: 4 })
-                .backgroundColor($r('app.color.image_scrim')).borderRadius(6)
+                .backgroundColor($r('app.color.ann_time_surface')).borderRadius(6)
             }.width('100%').height('100%').justifyContent(FlexAlign.End)
               .alignItems(VerticalAlign.Bottom).padding(6)
           }

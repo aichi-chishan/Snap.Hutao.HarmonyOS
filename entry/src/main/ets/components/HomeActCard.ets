@@ -43,10 +43,10 @@ export struct HomeActCard {
   rewardCell(reward: ActRewardEntry) {
     Column({ space: 4 }) {
       Stack({ alignContent: Alignment.Bottom }) {
-        MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 48, remoteFallback: true })
+        MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 48, previewOnly: true, remoteFallback: true })
         Text(reward.num > 0 ? `×${reward.num}` : '')
           .fontSize(10)
-          .fontColor(Color.White)
+          .fontColor($r('app.color.image_foreground'))
           .width('100%')
           .textAlign(TextAlign.Center)
           .backgroundColor($r('app.color.reward_badge_scrim'))
@@ -129,7 +129,7 @@ export struct HomeActCard {
             Stack({ alignContent: Alignment.Bottom }) {
               MetaIcon({ category: 'ItemIcon', name: this.firstReward()!.iconName(), iconSize: 28, remoteFallback: true })
               Text(this.firstReward()!.num > 0 ? `×${this.firstReward()!.num}` : '')
-                .fontSize(9).fontColor(Color.White).width('100%').textAlign(TextAlign.Center)
+                .fontSize(10).fontColor($r('app.color.image_foreground')).width('100%').textAlign(TextAlign.Center)
                 .backgroundColor($r('app.color.reward_badge_scrim'))
             }.width(30).height(30).borderRadius(7).clip(true)
           }.width(44).height(44).padding(0).backgroundColor(Color.Transparent)

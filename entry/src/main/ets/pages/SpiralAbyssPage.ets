@@ -410,7 +410,7 @@ export struct SpiralAbyssPage {
       }.width(44).height(44).border({ radius: 22, width: monster.attackMonolith || monster.affixes.length > 0 ? 2 : 0,
         color: monster.attackMonolith ? $r('app.color.notice_text') : $r('app.color.danger_text') })
       if (monster.count > 1) {
-        Text(`×${monster.count}`).fontSize(10).fontColor($r('app.color.on_accent'))
+        Text(`×${monster.count}`).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.image_foreground'))
           .padding({ left: 3, right: 3 }).borderRadius(4).backgroundColor($r('app.color.image_scrim'))
       }
     }.margin({ right: 5, bottom: 2 }).borderRadius(8)

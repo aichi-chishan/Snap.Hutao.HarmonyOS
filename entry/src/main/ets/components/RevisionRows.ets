@@ -81,8 +81,8 @@ export struct RevisionPatchLine {
 
   private color(line: string): Resource {
     if (this.view === RevisionView.Before || this.view === RevisionView.After) { return $r('app.color.text_primary'); }
-    if (line.startsWith('+')) { return $r('app.color.success'); }
-    if (line.startsWith('-')) { return $r('app.color.danger'); }
+    if (line.startsWith('+')) { return $r('app.color.success_text'); }
+    if (line.startsWith('-')) { return $r('app.color.danger_text'); }
     if (line.startsWith('@@')) { return $r('app.color.app_primary_text'); }
     return $r('app.color.text_primary');
   }

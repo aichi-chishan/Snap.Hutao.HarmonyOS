@@ -1483,12 +1483,12 @@ export struct GachaLogPage {
                         remoteFallback: true,
                       })
                       if (it.count > 1) {
-                        Text(`x${it.count}`)
-                          .fontSize(9)
-                          .fontColor(Color.White)
+                        Text(`×${it.count}`)
+                          .fontSize(11)
+                          .fontColor($r('app.color.image_foreground'))
                           .padding({ left: 4, right: 4, top: 1, bottom: 1 })
                           .borderRadius(6)
-                          .backgroundColor($r('app.color.overlay_scrim'))
+                          .backgroundColor($r('app.color.image_scrim'))
                       }
                     }
                     .width(44)
@@ -2337,21 +2337,22 @@ export struct GachaLogPage {
                 Text(entry.name.length > 0 ? entry.name.substring(0, 1) : '★')
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(Color.White)
+                  .fontColor(entry.rankType === 5 ? $r('app.color.five_star_text') :
+                    entry.rankType === 4 ? $r('app.color.four_star_text') : $r('app.color.three_star_text'))
                   .width(44)
                   .height(44)
                   .textAlign(TextAlign.Center)
                   .borderRadius(22)
-                  .backgroundColor(entry.rankType === 5 ? $r('app.color.five_star') :
-                    (entry.rankType === 4 ? $r('app.color.four_star') : $r('app.color.text_secondary')))
+                  .backgroundColor($r('app.color.card_inner_tint'))
+                  .border({ width: 1.5, radius: 22, color: GachaLogPage.pullColor(entry.rankType) })
               }
               if (entry.count !== 1) {
                 Text(`×${entry.count}`)
-                  .fontSize(8)
-                  .fontColor(Color.White)
+                  .fontSize(11)
+                  .fontColor($r('app.color.image_foreground'))
                   .padding({ left: 4, right: 4 })
                   .borderRadius(6)
-                  .backgroundColor($r('app.color.overlay_scrim'))
+                  .backgroundColor($r('app.color.image_scrim'))
                   .margin({ right: 1, bottom: 1 })
               }
             }

@@ -92,11 +92,54 @@ function strictTypes() {
    entry.aboutToReuse({entry:{path:'src/next.ets'},onChoose:value=>chosen.push(value)});
    commit.choose();entry.choose();assert.deepEqual(chosen,[digest(22),'src/next.ets']);
    const {RevisionView:View}=h.load('model/RevisionText');
-   line.aboutToReuse({line:'+literal',view:View.Before,limited:false});assert.equal(line.color(line.line),'app.color.text_primary');
+   for(const view of [View.Before,View.After]){
+     for(const literal of ['+literal','-literal','@@literal']){
+       line.aboutToReuse({line:literal,view,limited:false});
+       assert.equal(line.color(line.line),'app.color.text_primary');
+     }
+   }
    line.aboutToReuse({line:'+added',view:View.Context,limited:true});assert.equal(line.limited,true);
+   assert.equal(line.color(line.line),'app.color.success_text');
    line.aboutToReuse({line:'-removed',view:View.Patch,limited:false});assert.equal(line.limited,false);
-   assert.equal(line.color(line.line),'app.color.danger');assert.equal(line.color('@@'),'app.color.app_primary_text');
+   assert.equal(line.color(line.line),'app.color.danger_text');assert.equal(line.color('@@'),'app.color.app_primary_text');
+   for(const view of [View.Patch,View.Context]){
+     line.aboutToReuse({line:' unchanged',view,limited:false});
+     assert.deepEqual(['+a','-b','@@',line.line].map(text=>line.color(text)),
+       ['app.color.success_text','app.color.danger_text','app.color.app_primary_text','app.color.text_primary']);
+   }
    assert.equal((source.match(/\.onClick\(\(\): void => this\.choose\(\)\)/g)||[]).length,2);
+ });
+ await test('revision sheet edges belong to each vertical list and keep the path and patch text selectable',()=>{
+   const panel=read('components/RevisionHistoryPanel'),rows=read('components/RevisionRows');
+   for(const name of ['commitList','directoryList','patch']){
+     const start=panel.indexOf('  '+name+'() {');
+     assert.ok(start>=0,name);
+     const body=panel.slice(start,panel.indexOf('\n  }',start));
+     assert.match(body,/\bList\([\s\S]*?LazyForEach\([\s\S]*?\.cachedCount\(\d+\)\s*\.fadingEdge\(true, UiSurface\.scrollEdge\(true\)\)/,name);
+   }
+   assert.match(panel,/Text\(this\.vm\.file\.path\)[\s\S]*?\.copyOption\(CopyOptions\.LocalDevice\)/);
+   assert.match(rows,/\.fontFamily\('monospace'\)\.fontColor\(this\.color\(this\.line\)\)[\s\S]*?\.copyOption\(CopyOptions\.LocalDevice\)/);
+   assert.match(panel,/\.selected\(this\.vm\.source\.views\.indexOf\(this\.vm\.view\)\)/);
+ });
+ await test('revision text, hunk headings, status and metadata stay legible on the sheet over either wallpaper extreme',()=>{
+   const rgb=hex=>hex.slice(-6).match(/../g).map(pair=>parseInt(pair,16));
+   const luminance=channels=>{
+     const [r,g,b]=channels.map(n=>n/255).map(n=>n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4);
+     return 0.2126*r+0.7152*g+0.0722*b;
+   };
+   for(const theme of ['base','dark']){
+     const palette=JSON.parse(fs.readFileSync(path.resolve(root,'../resources',theme,'element/color.json'),'utf8')).color;
+     const colors=Object.fromEntries(palette.map(item=>[item.name,item.value]));
+     const tint=colors.sheet_material_tint,alpha=parseInt(tint.slice(1,3),16)/255;
+     for(const background of [0,255]){
+       const sheet=luminance(rgb(tint).map(channel=>alpha*channel+(1-alpha)*background));
+       for(const key of ['text_primary','text_secondary','app_primary_text','success_text','danger_text']){
+         const ink=luminance(rgb(colors[key]));
+         const ratio=(Math.max(ink,sheet)+0.05)/(Math.min(ink,sheet)+0.05);
+         assert.ok(ratio>=4.5,[theme,background,key,ratio].join(' '));
+       }
+     }
+   }
  });
  await test('build provenance, pinned revision URLs, approved ranges and response identity are mandatory',async()=>{
    const h=harness(),{RevisionHistory:R}=h.load('model/RevisionHistory');

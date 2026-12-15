@@ -204,10 +204,11 @@ export struct CalendarPage {
       Column() {
         Text(entry.type === ActCalendarType.SIGN_IN ? $r('app.string.ui_section_sign_in') : entry.typeName)
           .fontSize(11)
-          .fontColor($r('app.color.on_accent'))
+          .fontWeight(FontWeight.Medium)
+          .fontColor(entry.type === ActCalendarType.CARD_POOL ? $r('app.color.on_accent') : $r('app.color.notice_text'))
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
           .borderRadius(8)
-          .backgroundColor(entry.type === ActCalendarType.CARD_POOL ? $r('app.color.app_primary') : $r('app.color.notice_on'))
+          .backgroundColor(entry.type === ActCalendarType.CARD_POOL ? $r('app.color.app_primary') : $r('app.color.notice_bg'))
         Text(ActivityLabels.status(entry, this.now))
           .fontSize(10)
           .fontColor(entry.isOngoing(this.now) ? $r('app.color.success_text') : $r('app.color.text_secondary'))

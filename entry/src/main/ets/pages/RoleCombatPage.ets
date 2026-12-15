@@ -328,7 +328,7 @@ export struct RoleCombatPage {
         }
         if (avatar.avatarType === 2 || avatar.avatarType === 3) {
           Text(avatar.avatarType === 2 ? $r('app.string.ui_role_combat_avatar_trial_hint') : $r('app.string.ui_role_combat_support'))
-            .fontSize(10).fontColor($r('app.color.on_accent')).padding({ left: 3, right: 3 })
+            .fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.image_foreground')).padding({ left: 3, right: 3 })
             .backgroundColor($r('app.color.image_scrim')).borderRadius(4)
         }
       }.width(48).height(48).borderRadius(4).clip(true)
@@ -448,7 +448,7 @@ export struct RoleCombatPage {
                   if (buff.level > 0) {
                     Text(`${buff.level}`)
                       .fontSize(8)
-                      .fontColor(Color.White)
+                      .fontColor($r('app.color.image_foreground'))
                       .padding({ left: 4, right: 4 })
                       .borderRadius(6)
                       .backgroundColor($r('app.color.image_scrim'))

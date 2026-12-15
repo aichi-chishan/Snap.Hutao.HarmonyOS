@@ -161,12 +161,16 @@
       "value": "#20A5D610"
     },
     {
+      "name": "ann_time_surface",
+      "value": "#C00C0D1A"
+    },
+    {
       "name": "ann_time_blue",
-      "value": "#FF7EB3F7"
+      "value": "#FFB6DBFF"
     },
     {
       "name": "ann_time_red",
-      "value": "#FFFF6B6B"
+      "value": "#FFFFB9B0"
     },
     {
       "name": "card_surface",

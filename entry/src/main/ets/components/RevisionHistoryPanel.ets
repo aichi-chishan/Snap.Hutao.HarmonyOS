@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { AppButtonModifier, SelectMaterialModifier } from '../common/UiSurface';
+import { AppButtonModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 import { RevisionView } from '../model/RevisionText';
 import { RevisionCommit, RevisionFolderItem, RevisionMessage, RevisionMode, RevisionStage } from '../model/RevisionHistory';
 import { RevisionCommitRow, RevisionPathRow, RevisionPatchLine } from './RevisionRows';
@@ -156,6 +156,7 @@ export struct RevisionHistoryPanel {
         }
       }, (commit: RevisionCommit): string => commit.sha)
     }.width('100%').layoutWeight(1).cachedCount(4)
+      .fadingEdge(true, UiSurface.scrollEdge(true))
   }
 
   @Builder
@@ -168,6 +169,7 @@ export struct RevisionHistoryPanel {
         }
       }, (entry: RevisionFolderItem): string => `${this.vm.selected?.sha}:${entry.path}:${entry.count}`)
     }.width('100%').layoutWeight(1).cachedCount(4)
+      .fadingEdge(true, UiSurface.scrollEdge(true))
   }
 
   private viewTitle(view: RevisionView): Resource {
@@ -237,6 +239,7 @@ export struct RevisionHistoryPanel {
               }
             }, (_line: string, index: number): string => `${this.vm.selected?.sha}:${this.vm.file?.path}:${this.vm.view}:${index}`)
           }.width('100%').layoutWeight(1).cachedCount(10)
+            .fadingEdge(true, UiSurface.scrollEdge(true))
         } else if (this.vm.view !== RevisionView.Patch) {
           Text($r('app.string.revision_empty_file')).fontSize(14).fontColor($r('app.color.text_secondary'))
         } else {

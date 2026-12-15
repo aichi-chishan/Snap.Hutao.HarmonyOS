@@ -220,14 +220,14 @@ struct SignInPage {
         .fontColor($r('app.color.text_secondary'))
       if (this.isSignedDay(reward.day)) {
         Text('已签')
-          .fontSize(9)
-          .fontColor(Color.White)
+          .fontSize(11).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.success_text'))
           .padding({ left: 6, right: 6, top: 1, bottom: 1 })
           .borderRadius(6)
-          .backgroundColor($r('app.color.success'))
+          .backgroundColor($r('app.color.success_bg'))
       } else {
         Text('未签')
-          .fontSize(9)
+          .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
       }
     }
