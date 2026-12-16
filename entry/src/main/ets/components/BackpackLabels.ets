@@ -46,6 +46,10 @@ export class BackpackLabels {
   }
 
   static subStat(property: number): ResourceStr {
+    return BackpackLabels.subStatResource(property) ?? `#${property}`;
+  }
+
+  static subStatResource(property: number): Resource | undefined {
     switch (property) {
       case 1:
       case 2:
@@ -83,7 +87,7 @@ export class BackpackLabels {
       case 56: return $r('app.string.ui_stat_res_ice');
       case 80: return $r('app.string.ui_stat_skill_cd_reduce');
       case 81: return $r('app.string.ui_stat_shield_strength');
-      default: return `#${property}`;
+      default: return undefined;
     }
   }
 

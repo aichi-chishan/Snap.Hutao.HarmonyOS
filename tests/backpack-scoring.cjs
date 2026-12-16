@@ -251,6 +251,8 @@ test('scoring labels distinguish anonymous presets from literal user names witho
     labels.subStat(id) + (labels.percentWeight(id) ? '%' : '')),
     ['CRIT Rate', 'CRIT DMG', 'HP%', 'HP', 'ATK', 'DEF', '#501201']);
   assert.equal(ids.length, 8);
+  assert.equal(labels.subStatResource(501201),undefined);
+  for(const field of Profile.PROPERTIES) assert.equal(labels.subStatResource(field),labels.subStat(field));
   const weapon = new BackpackItem();
   assert.equal(labels.refinements(weapon), 'Not provided');
   weapon.affixMap.set(41, 0); weapon.affixMap.set(42, 3);

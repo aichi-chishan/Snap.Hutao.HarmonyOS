@@ -145,9 +145,10 @@ export struct ReliquaryScoreEditor {
       Slider({ value: this.draft.weights[index], min: 0, max: 1, step: 0.1 })
         .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
         .layoutWeight(1).height(44).enabled(!this.warning).hoverEffect(HoverEffect.Highlight)
-        .accessibilityText(BackpackLabels.subStat(BackpackScoreProfile.PROPERTIES[index]))
+        .accessibilityText(BackpackLabels.subStatResource(BackpackScoreProfile.PROPERTIES[index]) ??
+          $r('app.string.bag_score_weights'))
         .accessibilityDescription(BackpackLabels.percentWeight(BackpackScoreProfile.PROPERTIES[index]) ?
-          $r('app.string.bag_score_percent') : '')
+          $r('app.string.bag_score_percent') : $r('app.string.bag_score_weights'))
         .onChange(this.weightAt(index, this.draftRevision))
       Text(this.draft.weights[index].toFixed(1)).fontSize(14).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).textAlign(TextAlign.End).width(36)
