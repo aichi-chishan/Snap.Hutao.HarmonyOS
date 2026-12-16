@@ -335,6 +335,110 @@
     {
       "name": "wish_rows_imported",
       "value": "匯入完成，新增紀錄 %d 筆"
+    },
+    {
+      "name": "featured_search",
+      "value": "搜尋角色、武器或 ID"
+    },
+    {
+      "name": "featured_under_day",
+      "value": "正在 UP · 剩餘不足 1 天"
+    },
+    {
+      "name": "featured_last_day",
+      "value": "正在 UP · 剩餘 1 天"
+    },
+    {
+      "name": "featured_days_left",
+      "value": "正在 UP · 剩餘 %d 天"
+    },
+    {
+      "name": "featured_just_ended",
+      "value": "上次 UP 結束不足 1 天"
+    },
+    {
+      "name": "featured_day_ago",
+      "value": "距上次 UP 結束 1 天"
+    },
+    {
+      "name": "featured_days_ago",
+      "value": "距上次 UP 結束 %d 天"
+    },
+    {
+      "name": "featured_unknown_time",
+      "value": "期別未知"
+    },
+    {
+      "name": "featured_once",
+      "value": "UP 1 次"
+    },
+    {
+      "name": "featured_times",
+      "value": "UP %d 次"
+    },
+    {
+      "name": "featured_unknown_phase",
+      "value": "版本未知 · 第 %d 期"
+    },
+    {
+      "name": "featured_first",
+      "value": "%s 上半"
+    },
+    {
+      "name": "featured_second",
+      "value": "%s 下半"
+    },
+    {
+      "name": "featured_phase",
+      "value": "%1$s 第 %2$d 期"
+    },
+    {
+      "name": "featured_pool_other",
+      "value": "祈願類型 %d"
+    },
+    {
+      "name": "featured_until",
+      "value": "%s 結束"
+    },
+    {
+      "name": "featured_ended",
+      "value": "%s 結束"
+    },
+    {
+      "name": "featured_no_match",
+      "value": "沒有符合的名稱或 ID"
+    },
+    {
+      "name": "featured_empty",
+      "value": "這個分類還沒有 UP 紀錄"
+    },
+    {
+      "name": "featured_prompt",
+      "value": "選擇角色或武器，查看歷次 UP"
+    },
+    {
+      "name": "featured_simultaneous",
+      "value": "同期卡池合計一次 UP"
+    },
+    {
+      "name": "featured_unknown_item",
+      "value": "更新遊戲資料後可查看名稱與圖鑑"
+    },
+    {
+      "name": "featured_wiki_error",
+      "value": "暫時無法開啟圖鑑"
+    },
+    {
+      "name": "featured_unavailable",
+      "value": "暫時無法讀取 UP 歷史"
+    },
+    {
+      "name": "featured_avatar",
+      "value": "查看角色圖鑑"
+    },
+    {
+      "name": "featured_weapon",
+      "value": "查看武器圖鑑"
     }
   ]
 }

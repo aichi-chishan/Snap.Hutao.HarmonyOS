@@ -1,5 +1,5 @@
 import { GachaEventMeta, WikiAvatarMeta, WikiWeaponMeta, WikiMetaService } from './WikiMetaService';
-import { WishHistoryCategory, WishHistoryItem, WishHistoryOccurrence, WishHistoryPool,
+import { WishHistoryCategory, WishHistoryInterval, WishHistoryItem, WishHistoryOccurrence, WishHistoryPool,
   WishHistorySnapshot } from '../model/WishHistory';
 
 /** Read-only, local metadata projection; no account, network or personal archive dependency. */
@@ -23,7 +23,6 @@ export class WishHistoryService {
     const result: WishHistorySnapshot = new WishHistorySnapshot();
     result.asOf = now;
     result.sourceEventCount = events.length;
-    result.metadataAvailable = events.length > 0;
     if (!WishHistoryService.validTime(now)) { throw new Error('无法读取当前时间'); }
     const avatarMap: Map<number, WikiAvatarMeta> = new Map();
     const weaponMap: Map<number, WikiWeaponMeta> = new Map();
@@ -48,6 +47,7 @@ export class WishHistoryService {
     // Read newest first, matching Windows; deterministic ties do not depend on the input order.
     sorted.sort((a: GachaEventMeta, b: GachaEventMeta): number => b.from - a.from || b.to - a.to
       || a.type - b.type || a.order - b.order || WishHistoryService.compareText(a.name, b.name));
+    result.metadataAvailable = sorted.length > 0 || result.nextStart > 0;
     result.startedEventCount = sorted.length;
     const items: Map<number, WishHistoryItem> = new Map();
     for (const event of sorted) {
@@ -104,7 +104,10 @@ export class WishHistoryService {
         occurrence.to = event.to;
         item.histories.push(occurrence);
         // A later opening can end first. Keep the history in start order and track the last end separately.
-        item.lastTime = Math.max(item.lastTime, event.to);
+        if (event.to > item.lastTime) {
+          item.lastTime = event.to;
+          item.lastPeriod = item.histories.length - 1;
+        }
       }
       // Duplicate IDs/metadata rows must not duplicate pool details either.
       const existing: WishHistoryPool | undefined = occurrence.pools.find((pool: WishHistoryPool): boolean =>
@@ -161,15 +164,13 @@ export class WishHistoryService {
     return next;
   }
 
-  static countdown(item: WishHistoryItem, now: number): string {
-    if (!WishHistoryService.validTime(now) || item.lastTime <= 0) { return '时间不可用'; }
-    const activeTo: number = WishHistoryService.activeEnd(item, now);
-    if (activeTo > 0) {
-      const days: number = Math.floor((activeTo - now) / WishHistoryService.DAY_MS);
-      return days > 0 ? `正在 UP · 剩余 ${days} 天` : '正在 UP · 剩余不足 1 天';
+  static interval(item: WishHistoryItem, now: number): WishHistoryInterval {
+    if (!WishHistoryService.validTime(now) || !WishHistoryService.validTime(item.lastTime)) {
+      return new WishHistoryInterval(false, -1);
     }
-    const days: number = Math.max(0, Math.floor((now - item.lastTime) / WishHistoryService.DAY_MS));
-    return days > 0 ? `距上次 UP 结束 ${days} 天` : '上次 UP 结束不足 1 天';
+    const activeTo: number = WishHistoryService.activeEnd(item, now);
+    const elapsed: number = activeTo > 0 ? activeTo - now : Math.max(0, now - item.lastTime);
+    return new WishHistoryInterval(activeTo > 0, Math.floor(elapsed / WishHistoryService.DAY_MS));
   }
 
   /** GachaEvent dates are CN metadata; do not let the device time zone shift the displayed day. */
@@ -177,19 +178,6 @@ export class WishHistoryService {
     if (!WishHistoryService.validTime(ms)) { return '--'; }
     const date: Date = new Date(ms + 8 * 3600000);
     return `${date.getUTCFullYear()}-${WishHistoryService.pad(date.getUTCMonth() + 1)}-${WishHistoryService.pad(date.getUTCDate())}`;
-  }
-
-  static periodText(pool: WishHistoryPool): string {
-    const order: string = pool.order === 1 ? '上半' : (pool.order === 2 ? '下半' : `第 ${pool.order} 期`);
-    return `${pool.version.length > 0 ? pool.version : '版本未知'} · ${order}`;
-  }
-
-  static poolTypeText(type: number): string {
-    if (type === 301) { return '角色活动祈愿'; }
-    if (type === 400) { return '角色活动祈愿-2'; }
-    if (type === 302) { return '武器活动祈愿'; }
-    if (type === 500) { return '集录祈愿'; }
-    return `祈愿类型 ${type}`;
   }
 
   private static validTime(ms: number): boolean { return Number.isFinite(ms) && ms > 0 && ms <= 8640000000000000 - 8 * 3600000; }

@@ -27,6 +27,17 @@ export class WishHistoryOccurrence {
   pools: WishHistoryPool[] = [];
 }
 
+/** Whole days use the event end as the boundary. Zero still distinguishes active and expired periods. */
+export class WishHistoryInterval {
+  readonly active: boolean;
+  readonly days: number;
+
+  constructor(active: boolean, days: number) {
+    this.active = active;
+    this.days = days;
+  }
+}
+
 export class WishHistoryItem {
   id: number = 0;
   name: string = '';
@@ -37,6 +48,7 @@ export class WishHistoryItem {
   known: boolean = false;
   /** LastTime is the most recent featured event's END, as in Windows CountdownHistory. */
   lastTime: number = 0;
+  lastPeriod: number = 0;
   histories: WishHistoryOccurrence[] = [];
 }
 

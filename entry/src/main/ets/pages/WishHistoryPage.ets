@@ -1,7 +1,8 @@
-import { WishHistoryCategory, WishHistoryItem, WishHistoryOccurrence, WishHistoryPool,
+import { WishHistoryCategory, WishHistoryInterval, WishHistoryItem, WishHistoryOccurrence, WishHistoryPool,
   WishHistoryWikiParams } from '../model/WishHistory';
 import { WishHistoryViewModel } from '../viewmodel/WishHistoryViewModel';
 import { WishHistoryService } from '../service/WishHistoryService';
+import { FeaturedWishLabel } from '../common/FeaturedWishLabel';
 import { WishBannerImage } from '../components/WishBannerImage';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -26,6 +27,7 @@ export struct WishHistoryPage {
   @State selected: WishHistoryItem | undefined = undefined;
   @State private cacheOnly: boolean = false;
   @State appliedLocaleVersion: number = 0;
+  private catalogRevision: number = 0;
   private source: SimpleDataSource<WishHistoryItem> = new SimpleDataSource<WishHistoryItem>([]);
   private historySource: SimpleDataSource<WishHistoryOccurrence> = new SimpleDataSource<WishHistoryOccurrence>([]);
   private categoryOptions: SelectOption[] = [
@@ -51,7 +53,9 @@ export struct WishHistoryPage {
     this.attached = true;
     this.vm.activate();
     const now: number = Date.now();
-    if (this.vm.needsReload(now) || this.localeVersion !== this.appliedLocaleVersion) { this.reload(true, now); }
+    if (this.vm.retryNeeded || this.vm.needsReload(now) || this.localeVersion !== this.appliedLocaleVersion) {
+      this.reload(this.localeVersion === this.appliedLocaleVersion, now);
+    }
     else { this.tick(now); }
   }
 
@@ -76,11 +80,16 @@ export struct WishHistoryPage {
     const sequence: number = ++this.pageSequence;
     this.clock.cancel();
     const accepted: boolean = await this.vm.load(now);
-    if (accepted && this.attached && sequence === this.pageSequence) {
+    if (!accepted || !this.attached || sequence !== this.pageSequence) { return; }
+    if (this.vm.retryNeeded && this.vm.snapshot.metadataAvailable) {
+      // Only elapsed days can have changed. Keep the selected banner list mounted.
+      this.source.notifyDataReload(this.vm.items);
+    } else {
+      this.catalogRevision++;
       this.appliedLocaleVersion = this.localeVersion;
       this.syncSources(allowDownloads);
-      this.clock.schedule(this.vm.nextDisplayChange());
     }
+    this.clock.schedule(this.vm.nextDisplayChange());
   }
 
   private syncSources(allowDownloads: boolean = true): void {
@@ -96,7 +105,8 @@ export struct WishHistoryPage {
   }
 
   private filter(category: number, keyword: string): void {
-    if (category < 0 || category > 3) { return; }
+    if (!this.attached || !Number.isInteger(category) || category < 0 || category > 3 ||
+      (this.vm.category === category && this.vm.keyword === keyword)) { return; }
     this.vm.setFilter(category as WishHistoryCategory, keyword);
     this.syncSources();
   }
@@ -114,81 +124,68 @@ export struct WishHistoryPage {
     const params: WishHistoryWikiParams = { itemId: item.id };
     this.getUIContext().getRouter().pushUrl({ url: item.iconCategory === 'AvatarIcon' ? 'pages/WikiAvatarPage' : 'pages/WikiWeaponPage',
       params: params }).catch(() => {
-      if (this.attached) { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: '无法打开图鉴，请稍后重试' }); }
+      if (this.attached) { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: $r('app.string.featured_wiki_error') }); }
     });
   }
 
-  private metadataText(): string {
-    const count: number = this.vm.snapshot.startedEventCount;
-    if (count === 0) { return '离线元数据 · 不需要登录或个人抽卡记录'; }
-    return `本地元数据：${WishHistoryService.dateText(this.vm.snapshot.earliestFrom)} 至 ${WishHistoryService.dateText(this.vm.snapshot.latestTo)} · ${count} 个已开始卡池`;
+  private endLabel(item: WishHistoryItem): Resource {
+    const date: string = WishHistoryService.dateText(item.lastTime);
+    return WishHistoryService.ongoing(item, this.vm.displayTime) ? $r('app.string.featured_until', date) :
+      $r('app.string.featured_ended', date);
   }
 
-  private ignoredText(): string {
-    const invalid: number = this.vm.snapshot.ignoredInvalidEvents;
-    const future: number = this.vm.snapshot.ignoredFutureEvents;
-    const unknown: number = this.vm.snapshot.unknownItemCount;
-    const ids: number = this.vm.snapshot.ignoredItemIds;
-    return `未开始 ${future} 期不计入 · 无效期次 ${invalid} · 无效物品 ${ids} · 未知名称 ${unknown} 项`;
-  }
-
-  private latestPeriod(item: WishHistoryItem): string {
-    const pool: WishHistoryPool | undefined = item.histories[0]?.pools[0];
-    return pool === undefined ? '期次未知' : WishHistoryService.periodText(pool);
+  private itemKey(item: WishHistoryItem): string {
+    const span: WishHistoryInterval = WishHistoryService.interval(item, this.vm.displayTime);
+    return `${this.catalogRevision}_${item.id}_${this.vm.selectedId === item.id}_${span.active}_${span.days}`;
   }
 
   @Builder
   controls() {
-    Column({ space: 8 }) {
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
       Select(this.categoryOptions).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-        .selected(this.vm.category)
-        .value(this.categoryOptions[this.vm.category].value)
-        .height(44)
-        .width('100%')
-        .fontColor($r('app.color.text_primary'))
-
-        .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText($r('app.string.ui_filter'))
-        .onSelect((index: number) => { this.filter(index, this.vm.keyword); })
-      Search({ value: this.vm.keyword, placeholder: '搜索名称或物品 ID' })
+        .selected(this.vm.category).value(this.categoryOptions[this.vm.category].value)
+        .height(44).width(160).flexGrow(1).constraintSize({ maxWidth: '100%' })
+        .fontColor($r('app.color.text_primary')).margin({ bottom: 6 })
+        .hoverEffect(HoverEffect.Highlight).accessibilityText($r('app.string.ui_filter'))
+        .onSelect((index: number): void => { this.filter(index, this.vm.keyword); })
+      Search({ value: this.vm.keyword, placeholder: $r('app.string.featured_search') })
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-        .height(44)
-        .maxLength(80)
-        .onChange((value: string) => { this.filter(this.vm.category, value); })
-      Text(`距上次 UP 结束最久优先 · ${this.vm.items.length} 项`)
-        .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
+        .height(44).width(216).flexGrow(3).constraintSize({ maxWidth: '100%' })
+        .margin({ bottom: 6 }).maxLength(80)
+        .onChange((value: string): void => { this.filter(this.vm.category, value); })
     }.width('100%')
   }
 
   @Builder
   itemRow(item: WishHistoryItem) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 10 }) {
-        MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 48, remoteFallback: false, passive: true })
-        Column({ space: 5 }) {
-          Text(item.name).fontSize(16).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary')).maxLines(2)
-          Text(WishHistoryService.countdown(item, this.vm.displayTime))
-            .fontSize(13)
+      Row({ space: 12 }) {
+        MetaIcon({ category: item.iconCategory, name: item.icon, iconSize: 48, remoteFallback: false, passive: true,
+          previewOnly: true }).accessibilityLevel('no')
+        Column({ space: 4 }) {
+          Row({ space: 6 }) {
+            Text(item.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(FeaturedWishLabel.count(item.histories.length)).fontSize(12).fontColor($r('app.color.text_secondary'))
+              .constraintSize({ maxWidth: '46%' }).maxLines(2)
+          }.width('100%')
+          Text(FeaturedWishLabel.countdown(item, this.vm.displayTime)).fontSize(14)
             .fontColor(WishHistoryService.ongoing(item, this.vm.displayTime)
-              ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
-          Text(`${this.latestPeriod(item)} · ${item.histories.length} 次 UP`)
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
-          Text(`最近结束：${WishHistoryService.dateText(item.lastTime)}`)
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
+              ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
+          Text() {
+            Span(FeaturedWishLabel.period(item.histories[item.lastPeriod]?.pools[0]))
+            Span(' · ')
+            Span(this.endLabel(item))
+          }.fontSize(12).fontColor($r('app.color.text_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%').padding(12)
     }
-    .width('100%')
-    .constraintSize({ minHeight: 80 })
+    .width('100%').constraintSize({ minHeight: 88 })
     .attributeModifier(new InsetSurfaceModifier(this.vm.selectedId === item.id))
-    .accessibilitySelected(this.vm.selectedId === item.id)
+    .accessibilityGroup(true).accessibilitySelected(this.vm.selectedId === item.id)
     .hoverEffect(HoverEffect.Highlight)
-    .accessibilityText(`${item.name}，${WishHistoryService.countdown(item, this.vm.displayTime)}，查看 ${item.histories.length} 次 UP 历史`)
-    .onClick(() => { this.select(item); })
+    .onClick((): void => { this.select(item); })
   }
 
   @Builder
@@ -196,12 +193,13 @@ export struct WishHistoryPage {
     Column({ space: 10 }) {
       this.controls()
       if (this.vm.items.length === 0) {
-        EmptyState({ text: this.vm.keyword.trim().length > 0 ? '没有匹配的名称或 ID' : '该分类暂无已开始的 UP 记录' })
+        EmptyState({ text: this.vm.keyword.trim().length > 0 ? $r('app.string.featured_no_match') :
+          $r('app.string.featured_empty') })
       } else {
         List({ space: 8 }) {
           LazyForEach(this.source, (item: WishHistoryItem) => {
             ListItem() { this.itemRow(item) }
-          }, (item: WishHistoryItem): string => `${item.id}_${this.vm.snapshot.asOf}_${this.appliedLocaleVersion}_${this.vm.selectedId === item.id}_${WishHistoryService.countdown(item, this.vm.displayTime)}`)
+          }, (item: WishHistoryItem): string => this.itemKey(item))
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(5)
           .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
@@ -212,7 +210,7 @@ export struct WishHistoryPage {
   @Builder
   historyRow(history: WishHistoryOccurrence) {
     Column({ space: 8 }) {
-      Text(`${WishHistoryService.dateText(history.from)} 至 ${WishHistoryService.dateText(history.to)}`)
+      Text(`${WishHistoryService.dateText(history.from)} – ${WishHistoryService.dateText(history.to)}`)
         .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       ForEach(history.pools, (pool: WishHistoryPool) => {
         Column({ space: 3 }) {
@@ -220,14 +218,18 @@ export struct WishHistoryPage {
           if (pool.banner.length > 0) {
             WishBannerImage({ url: pool.banner, compact: true, cacheOnly: this.cacheOnly })
           }
-          Text(pool.name.length > 0 ? pool.name : '未命名卡池')
-            .fontSize(14).fontColor($r('app.color.text_primary'))
-          Text(`${WishHistoryService.periodText(pool)} · ${WishHistoryService.poolTypeText(pool.type)}`)
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
+          if (pool.name.length > 0) {
+            Text(pool.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          }
+          Text() {
+            Span(FeaturedWishLabel.period(pool))
+            Span(' · ')
+            Span(FeaturedWishLabel.poolType(pool.type))
+          }.fontSize(13).fontColor($r('app.color.text_secondary'))
         }.width('100%').alignItems(HorizontalAlign.Start)
       }, (pool: WishHistoryPool): string => `${pool.type}_${pool.version}_${pool.order}_${pool.name}_${pool.banner}`)
       if (history.pools.length > 1) {
-        Text(`同期 ${history.pools.length} 个卡池，UP 次数计为 1 次`)
+        Text($r('app.string.featured_simultaneous'))
           .fontSize(12).fontColor($r('app.color.text_secondary'))
       }
     }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
@@ -237,39 +239,48 @@ export struct WishHistoryPage {
 
   @Builder
   historyDetail() {
-    Column({ space: 12 }) {
+    Column({ space: 8 }) {
       if (this.selected !== undefined) {
-        Row({ space: 10 }) {
-          if (!this.isWide) {
-            Button('返回列表', { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .height(44)
-              .onClick(() => { this.clearSelection(); })
-          }
-          Text(this.selected.name).fontSize(20).fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(2)
-        }.width('100%')
-        Text(WishHistoryService.countdown(this.selected, this.vm.displayTime))
-          .fontSize(14).fontColor($r('app.color.app_primary_text')).width('100%')
-        Text(`${this.selected.histories.length} 次 UP · 相同物品在相同起止日期的卡池合并计数`)
-          .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-        if (this.selected.known) {
-          Button(this.selected.iconCategory === 'AvatarIcon' ? '打开角色图鉴' : '打开武器图鉴', { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-            .height(44)
-            .onClick(() => { this.openWiki(); })
-        } else {
-          Text('本地尚无该物品资料，保留原始 ID；更新游戏数据后可查看名称和图鉴')
-            .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        if (!this.isWide) {
+          Button($r('app.string.wiki_back_to_list'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.clearSelection(); })
         }
         List({ space: 10 }) {
+          ListItem() {
+            Column({ space: 10 }) {
+              Row({ space: 12 }) {
+                MetaIcon({ category: this.selected!.iconCategory, name: this.selected!.icon, iconSize: 56,
+                  previewOnly: true, remoteFallback: false, passive: true }).accessibilityLevel('no')
+                Column({ space: 4 }) {
+                  Text(this.selected!.name).fontSize(20).fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary')).maxLines(2)
+                  Text() {
+                    Span(FeaturedWishLabel.countdown(this.selected!, this.vm.displayTime))
+                    Span(' · ')
+                    Span(FeaturedWishLabel.count(this.selected!.histories.length))
+                  }.fontSize(14).fontColor($r('app.color.app_primary_text'))
+                }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+              }.width('100%')
+              if (this.selected!.known) {
+                Button(this.selected!.iconCategory === 'AvatarIcon' ? $r('app.string.featured_avatar') :
+                  $r('app.string.featured_weapon'), { type: ButtonType.Normal })
+                  .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+                  .width('100%').constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+                  .onClick((): void => { this.openWiki(); })
+              } else {
+                Text($r('app.string.featured_unknown_item')).fontSize(13).fontColor($r('app.color.text_secondary'))
+              }
+            }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
+              .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          }
           LazyForEach(this.historySource, (history: WishHistoryOccurrence) => {
             ListItem() { this.historyRow(history) }
           }, (history: WishHistoryOccurrence): string => this.historyKey(history))
         }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(2)
           .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       } else {
-        EmptyState({ text: '选择角色或武器，查看历次 UP 卡池' })
+        EmptyState({ text: $r('app.string.featured_prompt') })
       }
     }.width('100%').height('100%').alignItems(HorizontalAlign.Start)
   }
@@ -279,36 +290,31 @@ export struct WishHistoryPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 10 }) {
         if (this.showHeader) {
-          PageHeader({ title: '祈愿 UP 历史', embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
+          PageHeader({ title: $r('app.string.ui_nav_banner_history'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
             Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .height(44).enabled(!this.vm.loading)
+              .height(44).hoverEffect(HoverEffect.Highlight).enabled(!this.vm.loading)
               .onClick(() => { this.reload(); })
           }
         }
-        Row() {
-          Column({ space: 5 }) {
-          Text(this.metadataText()).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-          Text('按卡池结束时间计算间隔，日期为东八区；仅展示已有记录，不预测未来复刻')
-            .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-          if (this.vm.loaded && this.vm.snapshot.metadataAvailable) {
-            Text(this.ignoredText()).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-          }
-          }.width('100%').padding(12)
-            .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
-        }.width('100%').padding({ left: 16, right: 16 })
-        if (this.vm.loading) {
-          Column({ space: 10 }) {
+        if (!this.showHeader && this.vm.retryNeeded && this.vm.snapshot.metadataAvailable) {
+          Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .height(44).hoverEffect(HoverEffect.Highlight).enabled(!this.vm.loading)
+            .onClick((): void => { this.reload(); })
+        }
+        if (this.vm.loading && !this.vm.snapshot.metadataAvailable) {
+          Column() {
             LoadingProgress().width(40).height(40).color($r('app.color.app_primary'))
-            Text('正在读取本地祈愿元数据').fontColor($r('app.color.text_secondary'))
+              .accessibilityText($r('app.string.ui_common_loading'))
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
-        } else if (this.vm.message.length > 0) {
+        } else if (this.vm.retryNeeded && !this.vm.snapshot.metadataAvailable) {
           Column({ space: 12 }) {
-            Text(this.vm.message).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+            Text($r('app.string.featured_unavailable')).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
             Button($r('app.string.common_retry'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .height(44)
-              .onClick(() => { this.reload(); })
+              .height(44).hoverEffect(HoverEffect.Highlight)
+              .onClick((): void => { this.reload(); })
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding(24)
         } else if (this.isWide) {
           Row({ space: 16 }) {

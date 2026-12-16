@@ -398,19 +398,19 @@
     },
     {
       "name": "ui_gacha_log_orange_avatar_countdown",
-      "value": "Five Star Roles"
+      "value": "5-star characters"
     },
     {
       "name": "ui_gacha_log_orange_weapon_countdown",
-      "value": "Five Star Weapons"
+      "value": "5-star weapons"
     },
     {
       "name": "ui_gacha_log_purple_avatar_countdown",
-      "value": "Four Star Roles"
+      "value": "4-star characters"
     },
     {
       "name": "ui_gacha_log_purple_weapon_countdown",
-      "value": "Four Star Weapons"
+      "value": "4-star weapons"
     },
     {
       "name": "ui_gacha_log_switch_to_beyond_gacha_mode_header",
@@ -1186,15 +1186,15 @@
     },
     {
       "name": "ui_gacha_pivot_avatar",
-      "value": "Role"
+      "value": "Characters"
     },
     {
       "name": "ui_gacha_pivot_weapon",
-      "value": "Weapon"
+      "value": "Weapons"
     },
     {
       "name": "ui_gacha_pivot_countdown",
-      "value": "Countdown"
+      "value": "Banner history"
     },
     {
       "name": "ui_gacha_pivot_statistics",

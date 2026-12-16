@@ -12,7 +12,8 @@ export class WishHistoryViewModel {
   loaded: boolean = false;
   displayTime: number = 0;
   private nextChange: number = 0;
-  message: string = '';
+  /** A failed reload may still have a complete, previously accepted local catalog to show. */
+  retryNeeded: boolean = false;
   private attached: boolean = false;
   private sequence: number = 0;
 
@@ -23,44 +24,56 @@ export class WishHistoryViewModel {
     if (!this.attached) { return false; }
     const sequence: number = ++this.sequence;
     this.loading = true;
-    this.message = '';
     try {
       const result: WishHistorySnapshot = await WishHistoryService.load(now);
       if (!this.current(sequence)) { return false; }
+      if (!result.metadataAvailable) {
+        this.keepReadable(now);
+        return true;
+      }
       this.snapshot = result;
+      this.retryNeeded = false;
       this.displayTime = result.asOf;
       this.nextChange = WishHistoryService.nextLabelChange(result.items, result.asOf);
       this.applyFilter(true);
-      if (!result.metadataAvailable) {
-        this.message = '本地祈愿元数据为空或无法读取，请在设置中检查游戏数据后重启应用';
-      }
       this.loaded = true;
       return true;
-    } catch (error) {
+    } catch (_) {
       if (!this.current(sequence)) { return false; }
-      this.snapshot = new WishHistorySnapshot();
-      this.displayTime = 0;
-      this.nextChange = 0;
-      this.items = [];
-      this.selectedId = 0;
-      this.message = '无法读取本地祈愿元数据，请重试';
-      this.loaded = true;
+      this.keepReadable(now);
       return true;
     } finally {
       if (this.current(sequence)) { this.loading = false; }
     }
   }
 
+  private keepReadable(now: number): void {
+    this.retryNeeded = true;
+    this.loaded = true;
+    if (this.snapshot.metadataAvailable && now >= this.snapshot.asOf) {
+      this.displayTime = now;
+      this.nextChange = WishHistoryService.nextLabelChange(this.snapshot.items, now);
+      return;
+    }
+    // The system clock may have moved before a previously shown banner was open.
+    this.snapshot = new WishHistorySnapshot();
+    this.displayTime = 0;
+    this.nextChange = 0;
+    this.items = [];
+    this.selectedId = 0;
+  }
+
   needsReload(now: number): boolean {
     return !this.loaded || !this.snapshot.metadataAvailable || now < this.snapshot.asOf ||
-      (this.snapshot.nextStart > 0 && now >= this.snapshot.nextStart);
+      (this.snapshot.nextStart > this.displayTime && now >= this.snapshot.nextStart);
   }
 
   /** 名称变更、期次结束和下一期开启共用一个前台闹钟。没有可变标签时不轮询。 */
   nextDisplayChange(): number {
     if (!this.attached || this.loading || !this.loaded || !this.snapshot.metadataAvailable) { return 0; }
     const start: number = this.snapshot.nextStart;
-    const next: number = start > 0 ? Math.min(start, this.nextChange) : this.nextChange;
+    // Do not re-arm a missed opening in the past after a failed read. Foreground or Retry can try again.
+    const next: number = start > this.displayTime ? Math.min(start, this.nextChange) : this.nextChange;
     return next < Number.MAX_SAFE_INTEGER && next > 0 ? next : 0;
   }
 

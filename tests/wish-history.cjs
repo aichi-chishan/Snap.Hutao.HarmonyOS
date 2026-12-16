@@ -13,6 +13,25 @@ const NOW = Date.parse('2026-08-20T12:00:00+08:00');
 const plain = value => JSON.parse(JSON.stringify(value));
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a;reject=b; });return { promise,resolve,reject }; };
 const flush = async () => { for(let i=0;i<50;i++)await Promise.resolve(); };
+const labels=new Map();
+function localized(resource,language='zh_Hans'){
+  if(typeof resource==='string')return resource;
+  if(!labels.has(language)){
+    const names=new Map();
+    for(const file of ['ui_labels','gacha_summary_strings']){
+      const data=JSON.parse(fs.readFileSync(path.join(root,'../resources',language,'element',file+'.json'),'utf8'));
+      for(const entry of data.string)names.set('app.string.'+entry.name,entry.value);
+    }
+    labels.set(language,names);
+  }
+  const value=labels.get(language).get(resource.name);
+  assert.equal(typeof value,'string',language+' '+resource.name);
+  let next=0;
+  return value.replace(/%(?:(\d+)\$)?[sd]/g,(_token,index)=>{
+    const arg=resource.args[index?Number(index)-1:next++];
+    assert.notEqual(arg,undefined,resource.name);return String(arg);
+  });
+}
 function harness() {
   const modules=new Map();
   const state={events:[],avatars:[],weapons:[],reads:[],routes:[],bannerRequests:[],timers:new Map(),cleared:[],nextTimer:0,now:NOW,delays:[]};
@@ -46,12 +65,15 @@ function harness() {
   const model=load('model/WishHistory');
   const service=load('service/WishHistoryService').WishHistoryService;
   const Model=load('viewmodel/WishHistoryViewModel').WishHistoryViewModel;
-  return {state,model,service,Model,page:()=>Object.assign(new (load('pages/WishHistoryPage').WishHistoryPage)(),{
+  const label=load('common/FeaturedWishLabel').FeaturedWishLabel;
+  return {state,model,service,Model,label,page:()=>Object.assign(new (load('pages/WishHistoryPage').WishHistoryPage)(),{
     getUIContext:()=>({getRouter:()=>load('@kit.ArkUI').router})
   })};
 }
 function event(extra={}) { return {name:'测试祈愿',version:'6.0',order:1,type:301,from:NOW-20*DAY,to:NOW-10*DAY,banner:'https://example.com/banner.png',upOrange:[10000022],upPurple:[],...extra}; }
 function meta(id,name='已知物品') { return {id,name,icon:`icon_${id}`}; }
+const textLabel=harness().label;
+const countdown=(item,now)=>localized(textLabel.countdown(item,now));
 function strictTypes() {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hutao-wish-history-'));
   const names=['model/WishHistory','service/WishHistoryService','viewmodel/WishHistoryViewModel'];
@@ -91,9 +113,9 @@ function strictTypes() {
     const {service:S}=harness();const from=NOW,to=NOW+3*DAY;
     assert.equal(S.build([event({from,to})],[],[],from-1).items.length,0);
     const item=S.build([event({from,to})],[],[],from).items[0];assert.equal(item.lastTime,to);
-    assert.equal(S.ongoing(item,from),true);assert.equal(S.countdown(item,from),'正在 UP · 剩余 3 天');
-    assert.equal(S.countdown(item,to-1),'正在 UP · 剩余不足 1 天');assert.equal(S.ongoing(item,to),false);
-    assert.equal(S.countdown(item,to),'上次 UP 结束不足 1 天');assert.equal(S.countdown(item,to+DAY),'距上次 UP 结束 1 天');
+    assert.equal(S.ongoing(item,from),true);assert.equal(countdown(item,from),'正在 UP · 剩余 3 天');
+    assert.equal(countdown(item,to-1),'正在 UP · 剩余不足 1 天');assert.equal(S.ongoing(item,to),false);
+    assert.equal(countdown(item,to),'上次 UP 结束不足 1 天');assert.equal(countdown(item,to+DAY),'距上次 UP 结束 1 天');
     assert.equal(S.dateText(Date.parse('2026-08-19T16:00:00Z')),'2026-08-20');assert.equal(S.dateText(NaN),'--');
   });
   await test('nested pools keep start order but count elapsed days and sort by the latest end',()=>{
@@ -108,13 +130,13 @@ function strictTypes() {
     const item=items[1];
     assert.deepEqual(plain(item.histories.map(h=>h.from)),[short.from,long.from]);
     assert.equal(item.lastTime,end);assert.equal(S.ongoing(item,NOW),true);
-    assert.equal(S.countdown(item,NOW),'正在 UP · 剩余 5 天');
+    assert.equal(countdown(item,NOW),'正在 UP · 剩余 5 天');
     assert.equal(S.nextLabelChange([item],end-1),end);
     assert.equal(S.ongoing(item,end),false);
-    assert.equal(S.countdown(item,end),'上次 UP 结束不足 1 天');
+    assert.equal(countdown(item,end),'上次 UP 结束不足 1 天');
     assert.equal(S.nextLabelChange([item],end),end+DAY);
-    assert.equal(S.countdown(item,end+DAY-1),'上次 UP 结束不足 1 天');
-    assert.equal(S.countdown(item,end+DAY),'距上次 UP 结束 1 天');
+    assert.equal(countdown(item,end+DAY-1),'上次 UP 结束不足 1 天');
+    assert.equal(countdown(item,end+DAY),'距上次 UP 结束 1 天');
     assert.deepEqual(plain(S.build(events,[],[],end).items),plain(items));
     assert.equal(S.dateText(8640000000000000),'--');
   });
@@ -127,9 +149,9 @@ function strictTypes() {
     const after=S.build([first,second],[],[],NOW),item=after.items[0];
     assert.equal(after.nextStart,0);assert.equal(item.histories.length,2);
     assert.equal(item.lastTime,NOW+DAY);assert.equal(S.ongoing(item,NOW),true);
-    assert.equal(S.countdown(item,NOW),'正在 UP · 剩余 1 天');
+    assert.equal(countdown(item,NOW),'正在 UP · 剩余 1 天');
     assert.equal(S.nextLabelChange(after.items,NOW),NOW+1);
-    assert.equal(S.countdown(item,NOW-1),'正在 UP · 剩余不足 1 天');
+    assert.equal(countdown(item,NOW-1),'正在 UP · 剩余不足 1 天');
   });
   await test('dual simultaneous pools count once but preserve every distinct pool detail',()=>{
     const {service:S}=harness();const a=event({name:'一池',type:301,upPurple:[10000014,10000014]});const b=event({name:'二池',type:400,upPurple:[10000014]});
@@ -150,7 +172,9 @@ function strictTypes() {
     assert.equal(r.items.find(x=>x.id===10000022).icon,'icon_10000022');assert.equal(r.items.find(x=>x.id===10000029).name,'#10000029');
     assert.equal(S.filter(r.items,0,' vEnTi ')[0].id,10000022);assert.equal(S.filter(r.items,0,'#10000029')[0].id,10000029);
     assert.equal(S.filter(r.items,2,'雾切')[0].id,11509);assert.equal(S.filter(r.items,0,'雾切').length,0);
-    assert.equal(S.poolTypeText(500),'集录祈愿');assert.equal(S.poolTypeText(999),'祈愿类型 999');assert.match(S.periodText({version:'',order:3}),/版本未知.*第 3 期/);
+    assert.equal(localized(textLabel.poolType(500)),'集录祈愿');
+    assert.equal(localized(textLabel.poolType(999)),'祈愿类型 999');
+    assert.match(localized(textLabel.period({version:'',order:3})),/版本未知.*第 3 期/);
   });
   await test('real bundled metadata uses the production read path and independent occurrence oracle',async()=>{
     const {state,service:S}=harness();const directory=path.resolve('entry/src/main/resources/rawfile/metadata');
@@ -175,7 +199,7 @@ function strictTypes() {
     const target=new Model();assert.equal(await target.load(),false);target.activate();const a=target.load(),b=target.load();
     const old=new model.WishHistorySnapshot();old.metadataAvailable=true;old.asOf=1;pending[0].resolve(old);assert.equal(await a,false);assert.equal(target.loading,true);
     const fresh=new model.WishHistorySnapshot();fresh.metadataAvailable=true;fresh.asOf=2;pending[1].resolve(fresh);assert.equal(await b,true);assert.equal(target.snapshot.asOf,2);assert.equal(target.loading,false);
-    const c=target.load(),d=target.load();pending[3].resolve(fresh);await d;pending[2].reject(Error('late failure'));assert.equal(await c,false);assert.equal(target.message,'');assert.equal(target.snapshot.asOf,2);
+    const c=target.load(),d=target.load();pending[3].resolve(fresh);await d;pending[2].reject(Error('late failure'));assert.equal(await c,false);assert.equal(target.retryNeeded,false);assert.equal(target.snapshot.asOf,2);
   });
   await test('detach/remount fences result and finalizer, filter changes apply to the arriving snapshot',async()=>{
     const {service:S,Model}=harness();const first=deferred(),second=deferred();let calls=0;S.load=()=>++calls===1?first.promise:second.promise;
@@ -186,9 +210,70 @@ function strictTypes() {
     target.invalidate();assert.equal(await target.load(),false);
   });
   await test('empty metadata, rejected reads and retry have distinct honest states',async()=>{
-    const {service:S,Model}=harness();const target=new Model();target.activate();await target.load(NOW);assert.equal(target.loaded,true);assert.equal(target.snapshot.metadataAvailable,false);assert.match(target.message,/为空或无法读取/);
-    S.load=async()=>{throw Error('private IO detail');};await target.load(NOW);assert.match(target.message,/无法读取本地/);assert(!target.message.includes('private'));assert.equal(target.items.length,0);assert.equal(target.loading,false);
-    S.load=async()=>S.build([event({from:NOW+1,to:NOW+DAY})],[],[],NOW);await target.load(NOW);assert.equal(target.message,'');assert.equal(target.snapshot.ignoredFutureEvents,1);assert.equal(target.items.length,0);
+    const {service:S,Model}=harness();const target=new Model();target.activate();await target.load(NOW);assert.equal(target.loaded,true);assert.equal(target.snapshot.metadataAvailable,false);assert.equal(target.retryNeeded,true);
+    S.load=async()=>{throw Error('private IO detail');};await target.load(NOW);assert.equal(target.retryNeeded,true);assert(!JSON.stringify(target).includes('private'));assert.equal(target.items.length,0);assert.equal(target.loading,false);
+    S.load=async()=>S.build([event({from:NOW+1,to:NOW+DAY})],[],[],NOW);await target.load(NOW);assert.equal(target.retryNeeded,false);assert.equal(target.snapshot.ignoredFutureEvents,1);assert.equal(target.items.length,0);
+  });
+  await test('active and past labels, period, grouping, filters and original pool names use real Simplified Chinese and English resources',()=>{
+    const {service:S,label:L}=harness(),item=S.build([event({to:NOW+2*DAY})],[],[],NOW).items[0];
+    const key=(resource,locale='en')=>localized(resource,locale);
+    assert.equal(key(L.countdown(item,NOW)),'Featured · 2 days left');
+    assert.equal(key(L.countdown(item,NOW+DAY)),'Featured · 1 day left');
+    assert.equal(key(L.countdown(item,item.lastTime-1)),'Featured · Less than a day left');
+    assert.equal(key(L.countdown(item,item.lastTime)),'Ended less than a day ago');
+    assert.equal(key(L.countdown(item,item.lastTime+DAY)),'Ended 1 day ago');
+    assert.equal(key(L.countdown(item,item.lastTime+2*DAY)),'Ended 2 days ago');
+    assert.equal(key(L.countdown(item,NaN)),'Period unknown');
+    assert.equal(key(L.count(1)),'Featured once');assert.equal(key(L.count(3)),'Featured 3 times');
+    assert.equal(key(L.period({version:'6.2',order:1})),'6.2 · First half');
+    assert.equal(key(L.period({version:'6.2',order:2}),'zh_Hans'),'6.2 下半');
+    assert.equal(key(L.period({version:'6.2',order:3})),'6.2 · Phase 3');
+    assert.equal(key(L.poolType(400)),'Character Event Wish-2');assert.notEqual(key(L.poolType(301)),key(L.poolType(400)));
+    assert.notEqual(key(L.poolType(400),'zh_Hans'),key(L.poolType(301),'zh_Hans'));
+    const overlap=S.build([event({from:NOW-DAY,to:NOW+1,version:'short'}),event({from:NOW-5*DAY,to:NOW+DAY,version:'long'})],[],[],NOW).items[0];
+    assert.equal(overlap.histories[0].pools[0].version,'short','history stays in opening order');
+    assert.equal(overlap.histories[overlap.lastPeriod].pools[0].version,'long','the label and closing date belong to one period');
+    for(const lang of ['zh_Hans','en']){
+      const table=labels.get(lang);
+      for(const name of ['featured_search','featured_no_match','featured_empty','featured_simultaneous','featured_unavailable','featured_prompt']){
+        const value=table.get('app.string.'+name);
+        assert.ok(value);assert.equal(/[\u4e00-\u9fff]/u.test(value),lang==='zh_Hans');
+      }
+    }
+  });
+  await test('a failed opening, unavailable metadata and a language read keep the last good history without a retry loop',async()=>{
+    const {service:S,state,page}=harness(),target=page();
+    const first=[event({from:NOW-DAY,to:NOW+2*DAY+64}),event({from:NOW+10,to:NOW+3*DAY})];
+    let calls=0;
+    S.load=async now=>{calls++;return S.build(first,[meta(10000022,'Venti')],[],now);};
+    target.aboutToAppear();await flush();target.filter(0,'Ven');target.select(target.vm.items[0]);
+    const item=target.selected,initial=target.vm.snapshot,rows=target.historySource.reloads;
+    S.load=async()=>{calls++;throw Error('private path');};
+    state.now=NOW+10;target.tick(state.now);await flush();
+    assert.equal(target.vm.retryNeeded,true);assert.equal(target.vm.snapshot,initial);
+    assert.equal(target.vm.keyword,'Ven');assert.equal(target.selected,item);assert.equal(item.histories.length,1);
+    assert.equal(target.vm.nextDisplayChange(),NOW+65);assert.equal(target.historySource.reloads,rows);
+    assert.ok([...state.delays].every(delay=>delay>1));assert.equal(calls,2);
+    for(let i=0;i<1200;i++)target.tick(NOW+10+i);
+    assert.equal(calls,2);assert.equal(target.historySource.reloads,rows);
+    target.localeVersion=1;target.onLocaleChanged();await flush();assert.equal(calls,3);
+    assert.equal(target.appliedLocaleVersion,0);assert.equal(target.selected,item);assert.equal(target.vm.retryNeeded,true);
+    S.load=async now=>{calls++;return S.build([],[],[],now);};
+    await target.reload();assert.equal(target.selected,item);assert.equal(target.vm.snapshot,initial);
+    S.load=async now=>S.build([event({from:now+DAY,to:now+DAY*2})],[],[],now);
+    await target.reload();assert.equal(target.vm.items.length,0);assert.equal(target.selected,undefined);
+    assert.equal(target.vm.retryNeeded,false);assert.equal(target.appliedLocaleVersion,1);
+    assert.equal(target.vm.keyword,'Ven');assert.equal(target.vm.nextDisplayChange(),state.now+DAY);
+    target.aboutToDisappear();assert.equal(state.timers.size,0);
+  });
+  await test('on clock rollback a failed read cannot expose a banner whose opening is now in the future',async()=>{
+    const {service:S,state,page}=harness(),target=page();
+    state.events=[event({from:NOW,to:NOW+DAY})];target.aboutToAppear();await flush();
+    target.select(target.vm.items[0]);assert.ok(target.selected);
+    S.load=async()=>{throw Error('unavailable');};await target.reload(false,NOW-1);
+    assert.equal(target.selected,undefined);assert.equal(target.vm.retryNeeded,true);
+    assert.equal(target.vm.items.length,0);assert.equal(target.vm.nextDisplayChange(),0);
+    target.aboutToDisappear();
   });
   await test('page timers, repeated attachment and stale detached callbacks are owned',async()=>{
     const {service:S,state,page}=harness();const pending=[];S.load=()=>{const gate=deferred();pending.push(gate);return gate.promise;};const target=page();
@@ -217,12 +302,12 @@ function strictTypes() {
     assert.equal(target.vm.snapshot.nextStart,NOW+3*DAY);
     for(let i=0;i<=1000;i++)target.tick(NOW+i);
     assert.equal(calls,1);assert.equal(target.source.reloads,rows);
-    assert.match(S.countdown(target.selected,target.vm.displayTime),/剩余 1 天/);
+    assert.match(countdown(target.selected,target.vm.displayTime),/剩余 1 天/);
     target.tick(NOW+1001);assert.equal(target.source.reloads,rows+1);
-    assert.match(S.countdown(target.selected,target.vm.displayTime),/剩余不足 1 天/);
-    target.tick(NOW+DAY+1000);assert.match(S.countdown(target.selected,target.vm.displayTime),/结束不足 1 天/);
-    target.tick(NOW+2*DAY+1000);assert.match(S.countdown(target.selected,target.vm.displayTime),/结束 1 天/);
-    target.tick(NOW+1000);assert.match(S.countdown(target.selected,target.vm.displayTime),/剩余 1 天/);
+    assert.match(countdown(target.selected,target.vm.displayTime),/剩余不足 1 天/);
+    target.tick(NOW+DAY+1000);assert.match(countdown(target.selected,target.vm.displayTime),/结束不足 1 天/);
+    target.tick(NOW+2*DAY+1000);assert.match(countdown(target.selected,target.vm.displayTime),/结束 1 天/);
+    target.tick(NOW+1000);assert.match(countdown(target.selected,target.vm.displayTime),/剩余 1 天/);
     assert.equal(target.historySource.reloads,history);assert.equal(calls,1);
     target.tick(NOW+3*DAY);await flush();assert.equal(calls,2);assert.equal(target.selected.histories.length,2);
     assert.equal(target.vm.snapshot.nextStart,NOW+4*DAY);
@@ -246,7 +331,7 @@ function strictTypes() {
       if(typeof key==='string' && /^\d+$/.test(key))reads++;
       return Reflect.get(rows,key);
     }});
-    assert.equal(S.countdown(item,item.lastTime-1),'正在 UP · 剩余不足 1 天');
+    assert.equal(countdown(item,item.lastTime-1),'正在 UP · 剩余不足 1 天');
     assert.equal(S.ongoing(item,NOW),false);
     assert.equal(S.nextLabelChange([item],NOW),NOW+DAY);
     assert.ok(reads<=3,'current labels must not rescan all past occurrences');
@@ -292,11 +377,14 @@ function strictTypes() {
     target.aboutToDisappear();
   });
   await test('pure production model/service/VM pass strict TypeScript with typed metadata boundary',strictTypes);
-  await test('page structure keeps API24-native lazy responsive/offline controls',()=>{
+  await test('page structure keeps API 26 lazy responsive/offline controls',()=>{
     assert.match(pageSource,/Number\(area\.width\) >= 840/);assert.equal((pageSource.match(/LazyForEach\(/g)||[]).length,2);
     assert.doesNotMatch(pageSource,/isLoggedIn|currentUid|GachaRepo|HutaoCloud|\.fontColor\(Color\.|#[0-9a-fA-F]{6}/);
     assert.match(pageSource,/remoteFallback: false/);assert.match(pageSource,/\.height\(44\)/);assert.match(pageSource,/\.hoverEffect\(HoverEffect.Highlight\)/);
-    assert.match(pageSource,/不预测未来复刻/);assert.match(pageSource,/item\.known/);
+    assert.doesNotMatch(pageSource,/ignoredText|metadataText|ignoredInvalidEvents|sourceEventCount|ignoredItemIds|startedEventCount|unknownItemCount/);
+    assert.match(pageSource,/item\.known/);
+    assert.match(pageSource,/\.accessibilityGroup\(true\)\.accessibilitySelected/);
+    assert.doesNotMatch(pageSource,/['"`][^'"`\n]*[\u4e00-\u9fff]/u,'the view uses localized UI text');
     for(const name of ['WishHistoryService','WishHistoryViewModel'])assert.doesNotMatch(fs.readFileSync(path.join(root,name.includes('ViewModel')?'viewmodel':'service',name+'.ets'),'utf8'),/UserService|GachaRepo|HutaoCloud|http\.create/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

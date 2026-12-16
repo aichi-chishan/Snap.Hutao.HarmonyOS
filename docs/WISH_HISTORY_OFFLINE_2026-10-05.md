@@ -28,34 +28,23 @@
 - Windows 的整数天语义保留；不足一天明确显示“剩余不足 1 天”或“结束不足 1 天”，不会把刚结束的卡池误标为正在 UP
 - 重叠期次中仍有有效进行中的卡池时，以进行中的结束时间显示剩余天数；历史 `LastTime` 仍保持 Windows 口径
 - 日期固定东八区，不因设备时区或夏令时跨日；该页面没有账号地区，也不暗示国际服时间
-- 顶部显示实际本地已开始卡池覆盖范围和忽略项数量。空数据与读取失败给出明确状态，未知名称标为 `#ID`
-- 复用 `WikiMetaService` 缓存，不改共享加载器。该加载器将底层读取失败折叠为空数组，因此页面准确描述“为空或无法读取”，不能区分二者。游戏数据换代沿用应用已有下次启动生效约定
+- 对照 Windows [倒计时卡片](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/CountdownCard.xaml#L63-L104)与[时间文案](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/GachaLog/Countdown.cs#L18-L40)。列表展示物品、间隔、最近结束的期次和 UP 次数。重叠活动的期次与结束日期取同一条记录。未知名称用 `#ID`，忽略项计数留给回归检查
+- 进入「祈愿记录 → UP 历史」即可查阅。简中和英文使用同一份[期次与倒计时数据](../entry/src/main/ets/service/WishHistoryService.ets)，由[显示文案](../entry/src/main/ets/common/FeaturedWishLabel.ets)区分正在进行、已结束、单日和多日
+- `WikiMetaService` 会把暂时读不到的期次返回为空数组。首次没有可用资料时提供重试。有旧内容时保留已有列表、所选物品与关键词。仅有未来活动或没有合格物品的有效数据会清除旧项。系统时间回到旧快照之前时重新读取，失败时不展示未来活动
 
 ## 页面与生命周期
 
 - 内容区宽度 `>=840vp` 为列表/详情双栏；窄屏为列表与详情切换
 - 两个列表均使用 `LazyForEach`；原生按钮/搜索/分类触控高度至少 44vp，使用主题资源色与悬停反馈
 - 元数据读取按请求序号归属，过期请求的结果、异常和 `finally` 不能覆盖新请求；隐藏/分离页面使旧请求失效
-- 每分钟仅在页面可见且无读操作时重新按当前时间投影本地数据；离开后清除定时器，重复挂载不叠加定时器
-- 图鉴动作仅限存在于本地元数据中的物品，向 `WikiAvatarPage` 或 `WikiWeaponPage` 传递 `WishHistoryWikiParams { itemId }`。两页已实现参数消费与整数/类型范围校验；未知 ID 显示不可用提示和普通列表，内嵌模式不读取路由。导航壳与路由注册由主集成变更提供，需同批验证
+- 共用前台时钟，仅在倒计时变化或活动开始时唤醒。一次开池读取失败后不会反复安排已经过去的时刻。用户可手动刷新，返回前台时也会重试。历史横幅不会随时间标签重建
+- 图鉴动作仅限已识别的物品。向角色或武器页只传物品编号，由目标页核实身份
 
 ## 验证
 
-`node tests/wish-history.cjs`：15 项通过。测试真实生产规则、ViewModel、页面生命周期方法；仅替换 ArkUI、路由和本地元数据读取边界。包含：
+GitHub CI 执行[离线 UP 历史](../tests/wish-history.cjs)及[图鉴导航](../tests/wiki-route-ownership.cjs)。它们使用实际随包资料、简中与英文资源和合成期次，核对同一物品的同期合并、跨池类型、时间边界、资料读取竞态和跳转范围。主机检查不代表实际设备手势、布局和读屏效果。
 
-- 四组及全部上游排除 ID；四星武器保留
-- 开始/结束瞬间、完整天数、不足一天、重叠期次及固定时区
-- 无效/未来事件和 ID、未知物品、名称/ID 搜索与稳定排序
-- 双池同时间去重、不同时间不合并、重复行不重复计数
-- 包内真实 292 期元数据与独立去重集合逐物品比对
-- 加载竞态、取消/隐藏/重新挂载、失效异常/最终状态、过滤器变化、读取失败重试、定时器归属与图鉴参数
-- 生产模型/服务/VM 在显式类型边界下进行 strict TypeScript 检查
-
-同一 15 项测试在 `TZ=Pacific/Honolulu` 和 `TZ=Asia/Shanghai` 下分别通过。主机测试不替代 ArkTS 编译、CodeLinter、签名 HAP 或真机/模拟器 UI 验证；原生构建与路由集成由最终聚合检查报告。
-
-`node tests/wiki-route-ownership.cjs`：16 项通过。逐页执行真实路由、元数据加载与生命周期方法，覆盖有效/无参数/非法/未知 ID、窄宽布局、内嵌模式完全不读路由、新旧请求竞争、角色/武器和材料读取的晚成功/晚失败、分离后重新进入、二级资料晚返回以及保留养成编辑器。两页目的数据完全就绪后才统一发布；旧请求的 `finally` 不结束新请求的加载态。
-
-另外重新执行 `tests/cultivation-planning.cjs`（16 项）和 `tests/costume-art-lifecycle.cjs`，均通过。首次聚合主机测试在并行变更中的 `tests/data-port.test.mjs` 停止，原因为新 `./UigfCodec` 依赖缺少 mock；稍后的重跑已通过该处，在并行修改中的 `tests/offline-gacha-access.cjs` 发现 UIGF fixture 的 ID 期望与实际值不一致。两次均不是本功能通过全量检查的证据，须在集成阶段补做。
+设备复验时在横屏平板和手机窄窗搜索同一物品，打开一期跨两个卡池的记录，检查期次、剩余时间和读屏内容。切换语言、返回、断网重进页面，确认筛选仍对应可用记录，图片缺失不妨碍阅读。
 
 ## 文件
 

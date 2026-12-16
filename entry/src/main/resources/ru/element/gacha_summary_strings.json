@@ -335,6 +335,110 @@
     {
       "name": "wish_rows_imported",
       "value": "Импорт завершён. Добавлено молитв · %d"
+    },
+    {
+      "name": "featured_search",
+      "value": "Search by name or ID"
+    },
+    {
+      "name": "featured_under_day",
+      "value": "Featured · Less than a day left"
+    },
+    {
+      "name": "featured_last_day",
+      "value": "Featured · 1 day left"
+    },
+    {
+      "name": "featured_days_left",
+      "value": "Featured · %d days left"
+    },
+    {
+      "name": "featured_just_ended",
+      "value": "Ended less than a day ago"
+    },
+    {
+      "name": "featured_day_ago",
+      "value": "Ended 1 day ago"
+    },
+    {
+      "name": "featured_days_ago",
+      "value": "Ended %d days ago"
+    },
+    {
+      "name": "featured_unknown_time",
+      "value": "Period unknown"
+    },
+    {
+      "name": "featured_once",
+      "value": "Featured once"
+    },
+    {
+      "name": "featured_times",
+      "value": "Featured %d times"
+    },
+    {
+      "name": "featured_unknown_phase",
+      "value": "Version unknown · Phase %d"
+    },
+    {
+      "name": "featured_first",
+      "value": "%s · First half"
+    },
+    {
+      "name": "featured_second",
+      "value": "%s · Second half"
+    },
+    {
+      "name": "featured_phase",
+      "value": "%1$s · Phase %2$d"
+    },
+    {
+      "name": "featured_pool_other",
+      "value": "Wish type %d"
+    },
+    {
+      "name": "featured_until",
+      "value": "Ends %s"
+    },
+    {
+      "name": "featured_ended",
+      "value": "Ended %s"
+    },
+    {
+      "name": "featured_no_match",
+      "value": "No matching name or ID"
+    },
+    {
+      "name": "featured_empty",
+      "value": "No featured banners in this category yet"
+    },
+    {
+      "name": "featured_prompt",
+      "value": "Choose a character or weapon to see past banners"
+    },
+    {
+      "name": "featured_simultaneous",
+      "value": "Simultaneous banners count as one appearance"
+    },
+    {
+      "name": "featured_unknown_item",
+      "value": "Update game data to see this name and its entry."
+    },
+    {
+      "name": "featured_wiki_error",
+      "value": "Couldn’t open this entry"
+    },
+    {
+      "name": "featured_unavailable",
+      "value": "Couldn’t load banner history"
+    },
+    {
+      "name": "featured_avatar",
+      "value": "View character"
+    },
+    {
+      "name": "featured_weapon",
+      "value": "View weapon"
     }
   ]
 }
