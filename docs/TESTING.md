@@ -118,6 +118,10 @@ GitHub 上的 Linux 回归、仓库检查和无签名 HAP 构建通过。原生 
 
 ## 交互复测
 
+- [成就分类](ACHIEVEMENT_BROWSING.md)在宫格筛选后进入详情，用系统返回和 Esc 回到原查询。多窗口下检查旧菜单不能操作新的档案。
+- [期次和单条祈愿](WISH_HISTORY_OFFLINE_2026-10-05.md)检查双角色池、混合角色与武器、未识别物品和大字号。保底口径与单条来源分别核对。
+- [周期战绩](CHALLENGE_PERIODS.md)核对三类玩法的发布时间、无命座和零命显示。快速滚动列表，检查回收后的行仍打开对应期次。读取成本与取消行为由[游标回归](../tests/challenge-history-stream.cjs)覆盖。
+
 - 周历用同一材料对应两名角色、仅一名在计划内的样本。先在首页打开材料，再在日历详情打开，核对天赋与武器分类、勾号、计划内数量和筛选。切到同一轮换的另一天、变更计划、退出前台后，旧按钮不能打开过期详情。见[周历回归](../tests/calendar-ledger.cjs)。
 - [洞察图表](INSIGHTS_CHARTS.md)、[图鉴说明](WIKI_DETAILS.md)、[角色导出和库存更新](CHARACTER_AND_INVENTORY.md)及[背包精炼](DATA_AND_INTERCHANGE.md#手动录入武器精炼)各自列出了测试入口和边界。
 

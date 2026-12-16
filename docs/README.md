@@ -11,6 +11,9 @@
 | 管理下载目录、离线原图和构建体积 | [下载目录与资源验证](DOWNLOAD_LIBRARY.md) |
 | 理解本地档案、导入导出与资源更新 | [数据与文件交换](DATA_AND_INTERCHANGE.md)、[业务备份](BACKUP_FORMAT.md) |
 | 执行离线测试与构建 | [测试与验收](TESTING.md)、[CI 配置](../.github/workflows/ci.yml) |
+| 成就搜索、分类返回和档案保护 | [成就浏览](ACHIEVEMENT_BROWSING.md) |
+| 核对祈愿获得物、元素徽标和双池口径 | [祈愿历史](WISH_HISTORY_OFFLINE_2026-10-05.md) |
+| 核对挑战日程、命座与大档案读取 | [周期战绩](CHALLENGE_PERIODS.md) |
 | 理解趋势、分池及最近有效期次 | [账号洞察图表](INSIGHTS_CHARTS.md) |
 | 排查角色装扮、武器精炼高亮与怪物引文 | [图鉴详情](WIKI_DETAILS.md) |
 | 核对角色导出属性和养成库存更新 | [角色导出与养成库存](CHARACTER_AND_INVENTORY.md) |

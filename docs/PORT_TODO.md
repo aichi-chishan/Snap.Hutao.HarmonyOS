@@ -24,14 +24,21 @@
 
 | 进度 | 对照源码 | 验收条件 |
 | --- | --- | --- |
-| [ ] 50 · 成就搜索下钻 | [成就视图](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml) | 在宫格按编号、版本、标题或描述筛选。点分类后保留筛选，按一次返回到原宫格，再按一次清空搜索 |
-| [ ] 51 · 成就档案归属 | [档案选择绑定](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml) | 档案重排、跨窗口删除或同编号还原后，旧菜单和选择事件不能写入、导出或删除其他档案 |
-| [ ] 52 · 期次获得物徽标 | [HistoryWishGridTemplate](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml) | 已获得的角色显示元素，武器显示类型，未知项不臆测。复核重复记录只按不同物品取标，读屏保留名称与数量 |
-| [ ] 53 · 第二角色池 | [祈愿期次匹配](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs) | 单条记录显示原始 400 对应的第二池，总览、保底仍与 301 合并，导出保持原来池号 |
-| [ ] 54 · 挑战发布区间 | [深渊](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/SpiralAbyss/SpiralAbyssView.cs)、[剧诗](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/RoleCombat/RoleCombatView.cs) | 同期官方起止日期作为一对使用，缺失或冲突时保留记录。概览与期次列表一致 |
-| [ ] 55 · 幽境命座 | [队伍成员](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Takumi/GameRecord/HardChallenge/HardChallengeAvatar.cs) | 只显示确切的 0 至 6 命。缺值、布尔值、越界不当成零命或满命 |
-| [ ] 56 · 周期长列表 | [历史集合](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/HardChallenge/HardChallengeService.cs) | 只构建可见期次，选中项和日期标题变化可刷新。切换不同角色时旧回调失效 |
-| [ ] 57 · 历史摘要 | [本地战绩读取](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/RoleCombat/RoleCombatService.cs) | 三类战绩按期号倒序逐行投影。大档分批让出主线程，过期停止，游标可靠关闭，完整数据只在选中时重建 |
+| [x] 50 · 成就搜索下钻 | [成就视图](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml) | 在宫格按编号、版本、标题或描述筛选。点分类后保留筛选，按一次返回到原宫格，再按一次清空搜索 |
+| [x] 51 · 成就档案归属 | [档案选择绑定](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml) | 档案重排、跨窗口删除或同编号还原后，旧菜单和选择事件不能写入、导出或删除其他档案 |
+| [x] 52 · 期次获得物徽标 | [HistoryWishGridTemplate](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml) | 已获得的角色显示元素，武器显示类型，未知项不臆测。复核重复记录只按不同物品取标，读屏保留名称与数量 |
+| [x] 53 · 第二角色池 | [祈愿期次匹配](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs) | 单条记录显示原始 400 对应的第二池，总览、保底仍与 301 合并，导出保持原来池号 |
+| [x] 54 · 挑战发布区间 | [深渊](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/SpiralAbyss/SpiralAbyssView.cs)、[剧诗](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/RoleCombat/RoleCombatView.cs) | 同期官方起止日期作为一对使用，缺失或冲突时保留记录。概览与期次列表一致 |
+| [x] 55 · 幽境命座 | [队伍成员](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Takumi/GameRecord/HardChallenge/HardChallengeAvatar.cs) | 只显示确切的 0 至 6 命。缺值、布尔值、越界不当成零命或满命 |
+| [x] 56 · 周期长列表 | [历史集合](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/HardChallenge/HardChallengeService.cs) | 只构建可见期次，选中项和日期标题变化可刷新。切换不同角色时旧回调失效 |
+| [x] 57 · 历史摘要 | [本地战绩读取](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/RoleCombat/RoleCombatService.cs) | 三类战绩按期号倒序逐行投影。大档分批让出主线程，过期停止，游标可靠关闭，完整数据只在选中时重建 |
+
+50–57 由 [dev 的 7da2790](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49784484866) 通过 110 套主机回归、仓库检查、原生 Lint 和 HAP 构建。交互步骤见[成就](ACHIEVEMENT_BROWSING.md)、[祈愿](WISH_HISTORY_OFFLINE_2026-10-05.md)和[周期挑战](CHALLENGE_PERIODS.md)。
+
+## 洞察刷新与长列表
+
+- [ ] **58 · 离线洞察跟随归属**。Windows [CreateSeries](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AccountInsights/AccountInsightsHistoryService.cs#L39-L60) 按 UID 查询祈愿档案。鸿蒙按 UID 只读定位单个档案，并核对数据库还原版本。页面隐藏、切语言、换角色或档案被替换时，过期数据不得发布或复制。
+- [ ] **59 · 统一图表与期次读取**。剧诗和幽境图表只请求期号、开始时间和当行原文，分别按有效记录及难度保留最近 12 个点。检查分批让出、旧请求中断与游标关闭。复用期次行时同时更新日期、选中状态和点击回调。
 
 ## 已完成批次
 

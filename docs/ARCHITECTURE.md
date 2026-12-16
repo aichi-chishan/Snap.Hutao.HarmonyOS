@@ -115,7 +115,7 @@ oh-package*.json5                 工程依赖与锁定文件
 
 **持久化。** [RelationalStoreHelper](../entry/src/main/ets/data/db/RelationalStoreHelper.ets) 管 `snap_hutao.db` 及有序迁移，Repo 管业务表；`BackgroundTaskRepo` 单独管理 `hutao_background/snap_hutao_background.db`，保存任务状态、epoch 与操作租约。`PreferencesStore` 使用 `snap_hutao_prefs`，承载设置及部分按 UID 的 JSON 缓存。账号 Cookie 经 `TokenVault` 放入系统 Asset Store。AI 设置/会话在 `filesDir/ai-workspace`，用户导入视频在 `filesDir/background-video`；这些与可清理的 `cacheDir` 图标/媒体缓存分开。签到、活动、公告当前显示由服务/VM 读取，主库仍保留相关历史表结构。
 
-**独立入口与嵌入页面。** 需要父级参数的页面将 `@Entry` 留给同文件末尾的私有路由入口，导出的 `@Component` 由路由入口与 `Index` 复用。需要恢复内容的页面观察 `routeVisible`。七个详情页的独立入口各自持有 `EmbeddedBack`，内嵌时由当前导航壳提供。祈愿历史仅在可见且应用处于前台时调度下一次标签或卡池变化。
+**独立入口与嵌入页面。** 需要父级参数的页面将 `@Entry` 留给同文件末尾的私有路由入口，导出的 `@Component` 由路由入口与 `Index` 复用。需要恢复内容的页面观察 `routeVisible`。支持页面内返回的详情页的独立入口各自持有 `EmbeddedBack`，内嵌时由当前导航壳提供。祈愿历史仅在可见且应用处于前台时调度下一次标签或卡池变化。
 
 **便笺快照。** `DailyNoteRepo.listTracked` 通过本地账号和角色 UID 查找各自最新的快照，同一时间取行号较大者。查询列索引只定位一次，优先直接解析 `raw_json`，无有效原始快照时再读旧版的独立字段。未缓存角色仍保留在列表中。读取路径和 [SQLite 回归](../tests/backup-sqlite.cjs) 都不需要读取账号登录字段。
 
