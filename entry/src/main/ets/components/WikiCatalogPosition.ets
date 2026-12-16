@@ -45,6 +45,13 @@ export class WikiCatalogPosition {
         this.queued = false;
         const index: number = this.indexOf(target === this.grid);
         if (index < 0) { return; }
+        if (index === 0) {
+          // A freshly mounted List/Grid is often already at the first row. Avoid restarting its idle prefetch.
+          try {
+            const rect: RectResult = target.getItemRect(0);
+            if (rect.width > 0 && rect.height > 0 && rect.y === 0) { return; }
+          } catch (_) { /* Missing layout information falls back to the ordinary reveal. */ }
+        }
         try { target.scrollToIndex(index, false, ScrollAlign.CENTER); }
         catch (_) { /* The destination can be unmounted during a window transition. */ }
       }));

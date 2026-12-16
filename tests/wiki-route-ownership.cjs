@@ -1157,6 +1157,23 @@ function harness(kind) {
     page.aboutToDisappear();
   });
 
+  await test('the first catalog row needs no idle scroll when already laid out at the leading edge',async()=>{
+    const {page,state}=harness('Weapon');state.params={};page.isWide=true;
+    page.aboutToAppear();await flush();
+    const owner=page.catalogPosition;
+    const layout=()=>{for(const frame of state.frames.splice(0))frame.onIdle(200);};
+    owner.list.getItemRect=index=>({y:0,x:0,width:190,height:index===0?44:0});
+    page.catalogVisible(false,true);layout();assert.deepEqual(state.centers,[]);
+    for(const rect of [{y:-2,width:190,height:44},{y:0,width:0,height:0},{y:5,width:190,height:44}]){
+      owner.list.getItemRect=()=>rect;owner.reveal(page.getUIContext());layout();
+      assert.deepEqual(state.centers.splice(0),[[owner.list,0,false,'center']]);
+    }
+    owner.list.getItemRect=()=>({y:0,width:190,height:44});
+    page.select(page.listSource.getData(1));owner.reveal(page.getUIContext());layout();
+    assert.deepEqual(state.centers,[[owner.list,1,false,'center']]);
+    page.aboutToDisappear();
+  });
+
   await test('Weapon: only a visible unchanged item in the active layout can skip recentering',async()=>{
     const {page,state}=harness('Weapon');state.params={};page.isWide=true;
     page.aboutToAppear();await flush();
