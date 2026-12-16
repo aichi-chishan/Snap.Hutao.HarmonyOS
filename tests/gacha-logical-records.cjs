@@ -50,6 +50,53 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.equal(h.state.resultSets,h.state.closedSets);
     h.db.close();
   });
+  await test('wish readers bind retained rows, oversized fallbacks and locale projections to their original archive',async()=>{
+    const h=harness(),{repo,db,state,Model,load}=h,owner=await repo.getOrCreateArchive(A);
+    const restore=load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+    const history=load('service/GachaHistoryService').GachaHistoryService.getInstance();
+    const Snapshot=load('model/GachaStatistics').GachaHistorySnapshot;
+    state.wishEvents=[{type:301,name:'Period',version:'v',banner:'',from:Date.UTC(2026,9,4),to:Date.UTC(2026,9,6),upOrange:[],upPurple:[]}];
+    seedItems(db,[regular(h,owner,'1')]);
+    const model=new Model();await model.load('');
+    const cached=model.historySnapshot,uncached=new Snapshot(owner.id,owner.uid,model.items,0,owner.restoreVersion);
+    assert.equal(cached.restoreVersion,owner.restoreVersion);assert.equal(uncached.allItems,undefined);
+    restore.begin();
+    await assert.rejects(model.reloadItems(),/已变更/);assert.equal(model.items.length,0);
+    restore.finish(false);
+    await model.reloadItems();assert.equal(model.items.length,1,'a rolled back restore keeps a valid snapshot');
+    db.prepare("UPDATE gacha_items SET name='other' WHERE archive_id=?").run(owner.id);
+    restore.begin();restore.finish(true);
+    const before=state.readIds.length;
+    for(const read of [()=>model.reloadStats(()=>true),()=>model.reloadItems(),
+      ()=>history.buildHistory(owner.id,false,cached),()=>history.buildHistory(owner.id,false,uncached),
+      ()=>repo.getItems(owner.id,301,10,0,owner),()=>repo.getItemsByArchive(owner.id,undefined,undefined,A,owner.restoreVersion)]){
+      await assert.rejects(read(),/已变更/);
+    }
+    assert.equal(state.readIds.length,before,'a replaced generation is rejected before opening a record cursor');
+    await model.load('');assert.equal(model.items[0].name,'other');
+    model.historySnapshot=cached;await model.reloadItems();
+    assert.equal(model.items[0].name,'other','a recycled UID and ID cannot match a previous snapshot');
+    const fresh=await repo.findArchive(A);model.historySnapshot=undefined;
+    db.prepare('UPDATE gacha_archives SET uid=? WHERE id=?').run(B,owner.id);
+    for(const read of [()=>model.reloadStats(),()=>model.reloadItems(),()=>repo.getItems(owner.id,301,10,0,fresh),
+      ()=>repo.getItemsByArchive(owner.id,undefined,undefined,A,fresh.restoreVersion),
+      ()=>history.buildHistory(owner.id,false,new Snapshot(owner.id,A,[regular(h,owner,'1')],0,fresh.restoreVersion))]){
+      await assert.rejects(read(),/已变化/);
+    }
+    assert.equal(model.items.length,0);assert.equal(state.resultSets,state.closedSets);db.close();
+  });
+  await test('an obsolete wish pool stops at the first batch and closes its cursor before sorting',async()=>{
+    const h=harness(),owner=await h.repo.getOrCreateArchive(A);
+    seedItems(h.db,Array.from({length:2051},(_,i)=>regular(h,owner,String(i+1))));
+    const Item=h.load('model/GachaItem').GachaItem;let checks=0,comparisons=0;
+    const compare=Item.compareIds;
+    Item.compareIds=(a,b)=>{comparisons++;return compare(a,b);};
+    await assert.rejects(h.repo.getItems(owner.id,301,10,0,owner,()=>{
+      if(++checks===2)throw Error('superseded');
+    }),/superseded/);
+    assert.equal(checks,2);assert.equal(comparisons,0);assert.equal(h.state.resultSets,h.state.closedSets);
+    Item.compareIds=compare;h.db.close();
+  });
   await test('restore replaces even identical archive headers; previous dialogs, reviews, exports and list actions lose ownership',async()=>{
     const h=harness(), archive=await h.repo.getOrCreateArchive(A);
     const restore=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;

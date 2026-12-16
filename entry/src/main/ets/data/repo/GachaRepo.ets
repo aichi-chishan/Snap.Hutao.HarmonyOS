@@ -67,8 +67,8 @@ export class GachaRefreshPool {
 }
 
 export class GachaRepo {
-  // Captured before a read, checked immediately before a write. Restored IDs and UIDs can be identical.
-  private static requireVersion(expected?: number): number {
+  /** Guard both mutations and delayed display results. A restore may reuse all archive IDs and UIDs. */
+  static requireVersion(expected?: number): number {
     const version: number = expected ?? DatabaseRestoreState.version();
     if (!DatabaseRestoreState.current(version)) { throw new Error('祈愿归档已变更，请刷新后重试'); }
     return version;
@@ -700,18 +700,24 @@ export class GachaRepo {
   }
 
   /** 分页查询某池明细（倒序） */
-  static async getItems(archiveId: number, gachaType: number, limit: number, offset: number): Promise<GachaItem[]> {
+  static async getItems(archiveId: number, gachaType: number, limit: number, offset: number,
+    owner?: GachaArchive, check?: () => void): Promise<GachaItem[]> {
     if (!Number.isSafeInteger(limit) || limit < 0 || !Number.isSafeInteger(offset) || offset < 0) {
       throw new Error('无效的祈愿分页范围');
     }
-    const items: GachaItem[] = await GachaRepo.readPool(archiveId, gachaType);
+    if (owner && (owner.id !== archiveId || !owner.uid)) { throw new GachaImportChanged(); }
+    const items: GachaItem[] = await GachaRepo.readPool(archiveId, gachaType, owner, check);
+    check?.();
+    if (owner) { GachaRepo.requireVersion(owner.restoreVersion); }
     return GachaRepo.sortByCursor(items, true).slice(offset, offset + limit);
   }
 
   /** Validate conflicts across the full archive, but only sort the requested pool. */
-  private static async readPool(archiveId: number, gachaType: number): Promise<GachaItem[]> {
+  private static async readPool(archiveId: number, gachaType: number, owner?: GachaArchive,
+    check?: () => void): Promise<GachaItem[]> {
     const types: number[] = GachaType.storedTypes(gachaType);
-    const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archiveId);
+    const records: Map<string, GachaItem> = await GachaRepo.checkedIndex(archiveId, check, undefined,
+      owner?.uid ?? '', owner?.restoreVersion);
     const items: GachaItem[] = [];
     for (const item of records.values()) {
       if (types.includes(item.gachaType)) { items.push(item); }
@@ -724,15 +730,21 @@ export class GachaRepo {
   }
 
   static async getItemsByArchive(archiveId: number, check?: () => void, stamp?: GachaArchiveRowInfo,
-    expectedUid: string = ''): Promise<GachaItem[]> {
-    const version: number = GachaRepo.requireVersion(stamp?.restoreVersion);
+    expectedUid: string = '', expectedVersion?: number): Promise<GachaItem[]> {
+    const records: Map<string, GachaItem> = await GachaRepo.checkedIndex(archiveId, check, stamp, expectedUid, expectedVersion);
+    return GachaRepo.sortByCursor(Array.from(records.values()), false);
+  }
+
+  private static async checkedIndex(archiveId: number, check: (() => void) | undefined,
+    stamp: GachaArchiveRowInfo | undefined, expectedUid: string, expectedVersion?: number): Promise<Map<string, GachaItem>> {
+    const version: number = GachaRepo.requireVersion(stamp?.restoreVersion ?? expectedVersion);
     if (stamp !== undefined) { stamp.restoreVersion = version; }
     const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archiveId, check, undefined, stamp);
     check?.();
     if (expectedUid && (await GachaRepo.findArchive(expectedUid))?.id !== archiveId) { throw new GachaImportChanged(); }
     check?.();
     GachaRepo.requireVersion(version);
-    return GachaRepo.sortByCursor(Array.from(records.values()), false);
+    return records;
   }
 
   private static async archiveIndex(archiveId: number, check?: () => void,

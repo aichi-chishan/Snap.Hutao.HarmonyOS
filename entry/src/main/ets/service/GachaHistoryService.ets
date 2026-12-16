@@ -162,27 +162,37 @@ export class GachaHistoryService {
   async buildHistory(archiveId: number, showEmpty: boolean = false,
     snapshot?: GachaHistorySnapshot, current?: () => boolean): Promise<HistoryWishView[]> {
     if (current && !current()) { return []; }
-    if (archiveId <= 0 || (!showEmpty && snapshot?.archiveId === archiveId && snapshot.allItems?.length === 0)) {
-      return [];
-    }
+    if (archiveId <= 0) { return []; }
+    const local: GachaHistorySnapshot | undefined = snapshot?.archiveId === archiveId ? snapshot : undefined;
+    if (local?.restoreVersion !== undefined) { GachaRepo.requireVersion(local.restoreVersion); }
+    if (!showEmpty && local?.allItems?.length === 0) { return []; }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
     if (current && !current()) { return []; }
     if (events.length === 0) {
       throw new Error('祈愿期次资料暂不可用');
     }
-    if (snapshot !== undefined && snapshot.archiveId === archiveId && snapshot.allItems !== undefined) {
-      return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty, true, undefined, current);
+    let version: number | undefined = local?.restoreVersion;
+    let uid: string = local?.uid ?? '';
+    let items: GachaItem[] | undefined = local?.allItems;
+    if (!items) {
+      if (!uid) {
+        const archive: GachaArchive | undefined = (await GachaRepo.getAllArchives())
+          .find((entry: GachaArchive): boolean => entry.id === archiveId);
+        if (!archive || (current && !current())) { return []; }
+        uid = archive.uid;
+        version = archive.restoreVersion;
+      }
+      const rows: GachaItem[] = await GachaRepo.getItemsByArchive(archiveId, (): void => {
+        if (current && !current()) { throw new Error('祈愿历史加载已取消'); }
+      }, undefined, uid, version);
+      if (current && !current()) { return []; }
+      items = await GachaItemIdentityService.forDisplay(rows);
     }
-    const archive: GachaArchive | undefined = (await GachaRepo.getAllArchives())
-      .find((entry: GachaArchive): boolean => entry.id === archiveId);
-    if (!archive || (current && !current())) { return []; }
-    const timezone: number = UigfService.timezoneOfUid(archive.uid);
-    const rows: GachaItem[] = await GachaRepo.getItemsByArchive(archiveId, (): void => {
-      if (current && !current()) { throw new Error('祈愿历史加载已取消'); }
-    }, undefined, archive.uid);
     if (current && !current()) { return []; }
-    const items: GachaItem[] = await GachaItemIdentityService.forDisplay(rows);
-    return this.buildFromItems(items, events, timezone, showEmpty, true, undefined, current);
+    const periods: HistoryWishView[] = await this.buildFromItems(items, events, UigfService.timezoneOfUid(uid),
+      showEmpty, true, undefined, current);
+    if (version !== undefined) { GachaRepo.requireVersion(version); }
+    return periods;
   }
 
   async buildFromItems(items: GachaItem[], events: GachaEventMeta[], timezone: number,

@@ -383,6 +383,14 @@ export class GachaLogViewModel {
     await this.reloadItems();
   }
 
+  private readOwner(): GachaArchive {
+    const owner: GachaArchive | undefined = this.archives.find((row: GachaArchive): boolean =>
+      row.id === this.currentArchiveId && row.uid === this.currentUid);
+    if (!owner) { throw new Error('祈愿归档已变更，请刷新后重试'); }
+    if (owner.restoreVersion !== undefined) { GachaRepo.requireVersion(owner.restoreVersion); }
+    return owner;
+  }
+
   /** Only a language refresh may reuse the current logical records. Writes and archive changes always read again. */
   async reloadStats(localeCurrent?: () => boolean, includePeriods: boolean = false): Promise<GachaHistorySnapshot | undefined> {
     const cached: GachaHistorySnapshot | undefined = localeCurrent ? this.historySnapshot : undefined;
@@ -401,16 +409,17 @@ export class GachaLogViewModel {
       this.items = [];
       return undefined;
     }
+    const owner: GachaArchive = this.readOwner();
     const current: () => boolean = (): boolean => generation === this.statsGeneration &&
       archiveId === this.currentArchiveId && stats.uid === this.currentUid && (!localeCurrent || localeCurrent());
-    let allItems: GachaItem[] | undefined = cached?.archiveId === archiveId && cached.uid === stats.uid ?
-      cached.allItems : undefined;
+    let allItems: GachaItem[] | undefined = cached?.archiveId === archiveId && cached.uid === stats.uid &&
+      cached.restoreVersion === owner.restoreVersion ? cached.allItems : undefined;
     if (!allItems) {
       let stored: GachaItem[];
       try {
         stored = await GachaRepo.getItemsByArchive(archiveId, (): void => {
           if (!current()) { throw new Error('Obsolete wish statistics read'); }
-        });
+        }, undefined, owner.uid, owner.restoreVersion);
       } catch (error) {
         if (!current()) { return undefined; }
         throw error as Error;
@@ -425,6 +434,7 @@ export class GachaLogViewModel {
     if (!current()) { return undefined; }
     const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
     if (!current()) { return undefined; }
+    if (owner.restoreVersion !== undefined) { GachaRepo.requireVersion(owner.restoreVersion); }
     const collection: GachaCollection = GachaCollectionService.count(allItems, avatars, weapons, events,
       PreferencesStore.getBool(PreferencesStore.KEY_GACHA_UNOBTAINED, false));
 
@@ -441,18 +451,14 @@ export class GachaLogViewModel {
     const timezone: number = UigfService.timezoneOfUid(stats.uid);
     const schedule: GachaEventIndex = new GachaEventIndex(events, timezone);
     for (const type of GachaType.QUERY_ORDER.concat(GachaType.BEYOND_ORDER)) {
-      try {
-        const pool: PoolStatistics = GachaStatisticsService.buildIndexedPool(grouped.get(type) ?? [], type, schedule);
-        if (GachaType.isStandard(type)) { stats.totalPulls += pool.totalCount; }
-        stats.pools.push(pool);
-      } catch (e) {
-        Logger.warn(TAG, `buildPoolStats type=${type} fail: ${(e as Error).message}`);
-        stats.pools.push(GachaLogViewModel.emptyPool(type));
-      }
+      const pool: PoolStatistics = GachaStatisticsService.buildIndexedPool(grouped.get(type) ?? [], type, schedule);
+      if (GachaType.isStandard(type)) { stats.totalPulls += pool.totalCount; }
+      stats.pools.push(pool);
     }
     stats.avatars = collection.avatars;
     stats.weapons = collection.weapons;
-    const snapshot: GachaHistorySnapshot = new GachaHistorySnapshot(archiveId, stats.uid, allItems, HISTORY_ITEM_LIMIT);
+    const snapshot: GachaHistorySnapshot = new GachaHistorySnapshot(archiveId, stats.uid, allItems, HISTORY_ITEM_LIMIT,
+      owner.restoreVersion);
     const history: GachaItem[] = grouped.get(selectedPool) ?? (GachaType.queryTypeOf(selectedPool) === selectedPool
       ? [] : allItems.filter((item: GachaItem): boolean => item.gachaType === selectedPool));
     snapshot.cachePool(selectedPool, history);
@@ -467,24 +473,12 @@ export class GachaLogViewModel {
     }
     // Only the caller building the visible period list gets the full array. Keep the shared cache bounded.
     return includePeriods && !snapshot.allItems
-      ? new GachaHistorySnapshot(archiveId, stats.uid, allItems, allItems.length) : snapshot;
+      ? new GachaHistorySnapshot(archiveId, stats.uid, allItems, allItems.length, owner.restoreVersion) : snapshot;
   }
 
   adjustedRanks(beyond: boolean): number {
     if (this.stats.archiveId !== this.currentArchiveId || this.stats.uid !== this.currentUid) { return 0; }
     return beyond ? this.stats.adjustedBeyond : this.stats.adjustedWishes;
-  }
-
-  private static emptyPool(gachaType: number): PoolStatistics {
-    const pool: PoolStatistics = new PoolStatistics();
-    pool.gachaType = gachaType;
-    pool.typeName = GachaType.nameOf(gachaType);
-    return pool;
-  }
-
-  private static async readPoolItems(archiveId: number, pool: number): Promise<GachaItem[]> {
-    return archiveId > 0
-      ? await GachaItemIdentityService.forDisplay(await GachaRepo.getItems(archiveId, pool, HISTORY_ITEM_LIMIT, 0)) : [];
   }
 
   private ownsHistoryRead(generation: number, archiveId: number, uid: string, pool: number): boolean {
@@ -498,19 +492,26 @@ export class GachaLogViewModel {
     const archiveId: number = this.currentArchiveId;
     const uid: string = this.currentUid;
     const pool: number = this.currentPoolType;
-    const snapshot: GachaHistorySnapshot | undefined = this.historySnapshot;
-    const cached: GachaItem[] | undefined = snapshot?.archiveId === archiveId && snapshot.uid === uid
-      ? snapshot.itemsFor(pool) : undefined;
-    if (cached !== undefined) {
-      this.items = cached;
-      return;
-    }
-    this.items = [];
+    if (archiveId <= 0) { this.items = []; return; }
+    const current = (): boolean => this.ownsHistoryRead(generation, archiveId, uid, pool);
     try {
-      const items: GachaItem[] = await GachaLogViewModel.readPoolItems(archiveId, pool);
-      if (this.ownsHistoryRead(generation, archiveId, uid, pool)) { this.items = items; }
+      const owner: GachaArchive = this.readOwner();
+      const snapshot: GachaHistorySnapshot | undefined = this.historySnapshot;
+      const cached: GachaItem[] | undefined = snapshot?.archiveId === archiveId && snapshot.uid === uid &&
+        snapshot.restoreVersion === owner.restoreVersion ? snapshot.itemsFor(pool) : undefined;
+      if (cached !== undefined) { this.items = cached; return; }
+      this.items = [];
+      const stored: GachaItem[] = await GachaRepo.getItems(archiveId, pool, HISTORY_ITEM_LIMIT, 0, owner, (): void => {
+        if (!current()) { throw new Error('Obsolete wish history read'); }
+      });
+      if (!current()) { return; }
+      const items: GachaItem[] = await GachaItemIdentityService.forDisplay(stored);
+      if (!current()) { return; }
+      if (owner.restoreVersion !== undefined) { GachaRepo.requireVersion(owner.restoreVersion); }
+      this.items = items;
     } catch (error) {
-      if (this.ownsHistoryRead(generation, archiveId, uid, pool)) {
+      if (current()) {
+        this.items = [];
         if (error instanceof Error) { throw error; }
         throw new Error('读取祈愿明细失败');
       }

@@ -100,11 +100,13 @@ export class GachaHistorySnapshot {
   readonly archiveId: number;
   readonly uid: string;
   readonly allItems: GachaItem[] | undefined;
+  readonly restoreVersion: number | undefined;
   private readonly pools: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
   private readonly limit: number;
   private remaining: number;
 
-  constructor(archiveId: number, uid: string, ordered: GachaItem[], limit: number) {
+  constructor(archiveId: number, uid: string, ordered: GachaItem[], limit: number, restoreVersion?: number) {
+    this.restoreVersion = restoreVersion;
     this.archiveId = archiveId;
     this.uid = uid;
     this.allItems = ordered.length <= limit ? ordered : undefined;
