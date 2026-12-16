@@ -11,6 +11,11 @@ import { Logger } from '../../common/Logger';
 
 const TAG: string = 'CultivationRepo';
 
+/** An optimistic comparison failed. Reload the displayed project without retrying the user's tap. */
+export class CultivationConflict extends Error {
+  constructor(message: string = '材料或目标已变更，请重新确认') { super(message); }
+}
+
 /** 养成项目 */
 export class CultivateProject {
   id: number = 0;
@@ -42,6 +47,23 @@ export class CultivateEntry {
   targetLevel: number = 0;
   items: CultivateEntryItem[] = [];
   inputJson: string = '';
+
+  /** Keep previous callbacks bound to the old value, even after the row has been replaced. */
+  withToggledItem(item: CultivateEntryItem, revision: number): CultivateEntry {
+    const next: CultivateEntry = new CultivateEntry();
+    next.id = this.id; next.projectId = this.projectId; next.createdAt = this.createdAt;
+    next.avatarId = this.avatarId; next.name = this.name; next.icon = this.icon;
+    next.level = this.level; next.targetLevel = this.targetLevel; next.inputJson = this.inputJson;
+    next.presentationRevision = revision;
+    next.items = this.items.map((row: CultivateEntryItem): CultivateEntryItem => {
+      if (row.id !== item.id) { return row; }
+      const changed: CultivateEntryItem = new CultivateEntryItem();
+      changed.id = row.id; changed.itemId = row.itemId; changed.name = row.name;
+      changed.icon = row.icon; changed.count = row.count; changed.finished = !row.finished;
+      return changed;
+    });
+    return next;
+  }
 
   sameContent(previous: CultivateEntry): boolean {
     if (this.id !== previous.id || this.projectId !== previous.projectId || this.createdAt !== previous.createdAt ||
@@ -389,7 +411,7 @@ export class CultivationRepo {
     }
     const rows: relationalStore.ResultSet = store.querySync(pred, ['id']);
     try {
-      if (!rows.goToFirstRow()) { throw new Error('计划已被删除或变更，请重新选择项目'); }
+      if (!rows.goToFirstRow()) { throw new CultivationConflict('计划已被删除或变更，请重新选择项目'); }
     } finally { rows.close(); }
   }
 
@@ -632,22 +654,27 @@ export class CultivationRepo {
   }
 
   /** Compare the reviewed target and material in the same transaction as the toggle. */
-  static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem): Promise<void> {
+  static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem, project?: CultivateProject): Promise<void> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
-      const rows: relationalStore.ResultSet = store.querySync(CultivationRepo.entryIdentity(entry.id, entry), ['id']);
-      try {
-        if (!rows.goToFirstRow()) { throw new Error('培养目标已变更'); }
-      } finally { rows.close(); }
+      if (project !== undefined) { CultivationRepo.requireProject(store, entry.projectId, project); }
+      const entries: CultivateEntry[] = CultivationRepo.readEntries(store.querySync(CultivationRepo.entryIdentity(entry.id, entry)));
+      if (entries.length !== 1) { throw new CultivationConflict(); }
+      // A local update reuses the sibling materials. Check those rows as well, bounded to this one entry.
+      CultivationRepo.attachReviewedItems(store, entries, [entry]);
+      if (!entries[0].sameContent(entry)) { throw new CultivationConflict(); }
       const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
       pred.equalTo('id', item.id).equalTo('entry_id', entry.id).equalTo('item_id', item.itemId)
         .equalTo('count', item.count).equalTo('finished', item.finished ? 1 : 0);
-      if (store.updateSync({ 'finished': item.finished ? 0 : 1 }, pred) !== 1) { throw new Error('材料已变更'); }
+      const changed: number = store.updateSync({ 'finished': item.finished ? 0 : 1 }, pred);
+      if (changed === 0) { throw new CultivationConflict(); }
+      if (changed !== 1) { throw new Error('材料写入未完成'); }
       store.commit();
-    } catch (_) {
+    } catch (e) {
       store.rollBack();
-      throw new Error('材料条目已变更或写入失败，请刷新计划');
+      if (e instanceof CultivationConflict) { throw e; }
+      throw new Error('材料写入失败，请稍后重试');
     }
   }
 }

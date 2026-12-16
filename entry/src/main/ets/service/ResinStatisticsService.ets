@@ -198,8 +198,7 @@ export class ResinStatisticsService {
    */
   static async compute(entries: CultivateEntry[], dist: ResinDropDistribution,
     inventory: Map<number, number> = new Map<number, number>()): Promise<ResinStatisticsResult> {
-    // id → 未完成需求合计；Boss 材料品质取自 material_meta（r==5 橙=周常）
-    const aggs: Map<number, MaterialAgg> = new Map<number, MaterialAgg>();
+    const required: Map<number, number> = new Map<number, number>();
     for (const entry of entries) {
       for (const item of entry.items) {
         if (item.finished) {
@@ -208,14 +207,23 @@ export class ResinStatisticsService {
         if (item.itemId <= 0 && item.name.length === 0) {
           continue;
         }
-        let agg: MaterialAgg | undefined = aggs.get(item.itemId);
-        if (agg === undefined) {
-          agg = new MaterialAgg();
-          aggs.set(item.itemId, agg);
-        }
-        agg.count += item.count;
+        required.set(item.itemId, (required.get(item.itemId) ?? 0) + item.count);
       }
     }
+    const materials: Map<number, MetaMaterial> | null = required.size > 0 ? await ResinStatisticsService.tryMaterials() : null;
+    return ResinStatisticsService.fromRequirements(required, dist, inventory, materials);
+  }
+
+  /** Same calculation for a freshly loaded project and for an adjustment to its cached aggregate. */
+  static fromRequirements(required: Map<number, number>, dist: ResinDropDistribution,
+    inventory: Map<number, number>, materials: Map<number, MetaMaterial> | null): ResinStatisticsResult {
+    const aggs: Map<number, MaterialAgg> = new Map<number, MaterialAgg>();
+    required.forEach((count: number, id: number): void => {
+      const agg: MaterialAgg = new MaterialAgg();
+      agg.count = count;
+      if (id >= 113001 && id <= 113099) { agg.quality = materials?.get(id)?.r ?? 4; }
+      aggs.set(id, agg);
+    });
     // 同材料先扣库存；仅同系列低阶余量按3:1向上合成，不跨系列抵扣。
     const remaining: Map<number, number> = new Map<number, number>();
     inventory.forEach((count: number, id: number) => {
@@ -238,19 +246,6 @@ export class ResinStatisticsService {
       remaining.set(lower, available - crafted * 3);
       remaining.set(higher, (remaining.get(higher) ?? 0) + crafted - used);
     }
-    // Boss 品质批量补齐
-    if (aggs.size > 0) {
-      const materials: Map<number, MetaMaterial> | null = await ResinStatisticsService.tryMaterials();
-      if (materials !== null) {
-        aggs.forEach((agg: MaterialAgg, id: number) => {
-          if (id >= 113001 && id <= 113099) {
-            const m: MetaMaterial | undefined = materials.get(id);
-            agg.quality = m !== undefined ? m.r : 4;
-          }
-        });
-      }
-    }
-
     // 分类累计（对齐 CultivationResinStatisticsService.GetResinStatisticsAsync）
     const rawWealth: number = aggs.get(ResinStatisticsService.ID_MORA)?.count ?? 0;
     const expGreen: number = (aggs.get(ResinStatisticsService.ID_EXP_GREEN)?.count ?? 0)

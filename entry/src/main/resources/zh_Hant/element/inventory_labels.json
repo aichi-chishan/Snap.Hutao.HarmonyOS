@@ -1,6 +1,58 @@
 {
   "string": [
     {
+      "name": "stock_item_count",
+      "value": "#%1$s · 持有 %2$s"
+    },
+    {
+      "name": "stock_item_unknown",
+      "value": "#%s · 庫存未知"
+    },
+    {
+      "name": "stock_total",
+      "value": "持有 %1$s / 總需 %2$s"
+    },
+    {
+      "name": "stock_total_unknown",
+      "value": "庫存未知 · 總需 %s"
+    },
+    {
+      "name": "stock_enough",
+      "value": "庫存充足"
+    },
+    {
+      "name": "stock_shortfall",
+      "value": "預計缺 %s"
+    },
+    {
+      "name": "stock_marked",
+      "value": "手動備齊 %s"
+    },
+    {
+      "name": "stock_crafted",
+      "value": "可合成抵扣 %s"
+    },
+    {
+      "name": "stock_count_placeholder",
+      "value": "持有數量"
+    },
+    {
+      "name": "stock_gap_first",
+      "value": "有缺口的材料優先"
+    },
+    {
+      "name": "stock_search",
+      "value": "搜尋材料名稱或 ID"
+    },
+    {
+      "name": "stock_no_match",
+      "value": "沒有符合的材料"
+    },
+    {
+      "name": "stock_no_demand",
+      "value": "目前的專案尚無所需材料"
+    },
+    {
       "name": "stock_changed",
       "value": "數量變更"
     },

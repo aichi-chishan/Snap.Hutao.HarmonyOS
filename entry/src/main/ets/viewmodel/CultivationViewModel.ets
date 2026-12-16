@@ -16,7 +16,7 @@ import { CharacterService } from '../service/CharacterService';
 import { CalculateService, CalculateInventoryCatalog, CalAvatarDelta } from '../service/CalculateService';
 import { CalBatchResult } from '../model/Calculate';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { CultivationRepo, CultivateProject, CultivateEntry, CultivateEntryItem } from '../data/repo/CultivationRepo';
+import { CultivationRepo, CultivateProject, CultivateEntry, CultivateEntryItem, CultivationConflict } from '../data/repo/CultivationRepo';
 import { ResinStatisticsService, ResinStatisticsResult, ResinDropDistribution } from '../service/ResinStatisticsService';
 import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryService, InventoryReview } from '../service/InventoryService';
@@ -87,12 +87,26 @@ export class InventoryMaterialView {
   itemId: number = 0;
   name: string = '';
   icon: string = '';
+  quality: number = 0;
   planned: number = 0;
   required: number = 0;
   current: number = 0;
   shortfall: number = 0;
   known: boolean = false;
   availableToday: boolean = false;
+
+  get stockReady(): boolean { return this.known && this.current >= this.planned; }
+  get marked(): number { return this.planned - this.required; }
+  /** After direct stock is applied, only whole lower-tier crafts can reduce this item's shortfall. */
+  get crafted(): number { return Math.max(0, this.required - this.current - this.shortfall); }
+
+  withDemand(required: number, shortfall: number): InventoryMaterialView {
+    const row: InventoryMaterialView = new InventoryMaterialView();
+    row.itemId = this.itemId; row.name = this.name; row.icon = this.icon; row.quality = this.quality;
+    row.known = this.known; row.current = this.current; row.availableToday = this.availableToday;
+    row.planned = this.planned; row.required = required; row.shortfall = shortfall;
+    return row;
+  }
 }
 
 /** The dialog receives quantities only, never the writable draft or database snapshot. */
@@ -186,6 +200,8 @@ export class CultivationViewModel {
   planRevision: number = 0;
   /** Version at the start of the last successful read. A later notification still requires a refresh. */
   planDataVersion: number = -1;
+  /** A material toggle does not alter ordering or filter membership. Other revisions replace the list. */
+  changedPlanEntry: CultivateEntry | undefined = undefined;
   /** 计划写操作进行中（防连点） */
   planBusy: boolean = false;
   planLoading: boolean = false;
@@ -205,6 +221,8 @@ export class CultivationViewModel {
   private avatarMetadata: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
   private weaponMetadata: Map<number, WikiWeaponMeta> = new Map<number, WikiWeaponMeta>();
   private materialNames: Map<number, string> = new Map<number, string>();
+  private materialMetadata: Map<number, MetaMaterial> = new Map<number, MetaMaterial>();
+  private materialRequirements: Map<number, number> = new Map<number, number>();
   private prepared: CultivationPreparedEntry[] = [];
   private revision: number = 0;
   private inventoryJob: InventoryImportJob | undefined = undefined;
@@ -507,10 +525,14 @@ export class CultivationViewModel {
 
   async loadPlan(): Promise<void> {
     if (this.planBusy) { return; }
+    await this.readPlan(false);
+  }
+
+  private async readPlan(recovering: boolean): Promise<void> {
     const request: number = ++this.projectListRequest;
     try {
       const projects: CultivateProject[] = await CultivationRepo.getProjects();
-      if (request !== this.projectListRequest || this.planBusy) { return; }
+      if (request !== this.projectListRequest || (this.planBusy && !recovering)) { return; }
       this.projects = projects;
       const preferred: number = this.currentProjectId || PreferencesStore.getNumber(KEY_CURRENT_PROJECT, 0);
       const current: number = projects.some((project: CultivateProject): boolean => project.id === preferred)
@@ -528,6 +550,7 @@ export class CultivationViewModel {
       this.planEntries = [];
       this.canCheckExperience = false;
       this.displayEntries = [];
+      this.changedPlanEntry = undefined;
       this.planRevision++;
       this.progressByEntry.clear();
       this.todayEntries.clear();
@@ -537,6 +560,7 @@ export class CultivationViewModel {
       this.inventorySnapshot = undefined;
       this.inventoryRevision++;
       this.materialNames = new Map<number, string>();
+      this.materialRequirements = new Map<number, number>();
       this.resinStats = undefined;
       this.planMessage = '';
     }
@@ -598,6 +622,7 @@ export class CultivationViewModel {
     this.todayEntries = ids;
     this.inventoryRows = rows;
     this.displayEntries = today.concat(other);
+    this.changedPlanEntry = undefined;
     this.planRevision++;
   }
 
@@ -614,6 +639,11 @@ export class CultivationViewModel {
     return this.progressByEntry.get(entry.id) ?? new CultivationEntryProgress(entry);
   }
 
+  private materialStats(required: Map<number, number>, counts: Map<number, number>): ResinStatisticsResult {
+    const dist: ResinDropDistribution = ResinStatisticsService.distributionOf(this.resinWorldLevel);
+    return ResinStatisticsService.fromRequirements(required, dist, counts, this.materialMetadata);
+  }
+
   async reloadEntries(): Promise<void> {
     const request: number = ++this.entryRequest;
     const projectId: number = this.currentProjectId;
@@ -625,9 +655,6 @@ export class CultivationViewModel {
       if (request !== this.entryRequest) { return; }
       const counts: Map<number, number> = await InventoryRepo.getInventory(projectId);
       if (request !== this.entryRequest) { return; }
-      const dist: ResinDropDistribution = ResinStatisticsService.distributionOf(this.resinWorldLevel);
-      const stats: ResinStatisticsResult = await ResinStatisticsService.compute(entries, dist, counts);
-      if (request !== this.entryRequest) { return; }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
       const catalog: Map<number, MetaMaterial> = await BackpackService.cultivationMaterialMetadata()
         .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
@@ -637,6 +664,7 @@ export class CultivationViewModel {
       if (request !== this.entryRequest || projectId !== this.currentProjectId) { return; }
 
       this.bannerEvents = events;
+      this.materialMetadata = materials;
       this.avatarMetadata = new Map<number, WikiAvatarMeta>();
       this.weaponMetadata = new Map<number, WikiWeaponMeta>();
       for (const avatar of avatars) { this.avatarMetadata.set(avatar.id, avatar); }
@@ -650,22 +678,32 @@ export class CultivationViewModel {
         row.itemId = id;
         row.name = meta?.n ?? `材料 ${id}`;
         row.icon = meta?.i ?? '';
+        row.quality = meta?.r ?? 0;
         rows.set(id, row);
       }
+      const required: Map<number, number> = new Map<number, number>();
       for (const entry of entries) {
         for (const item of entry.items) {
           let row: InventoryMaterialView | undefined = rows.get(item.itemId);
           if (row === undefined) {
             row = new InventoryMaterialView();
-            row.itemId = item.itemId; row.name = item.name; row.icon = item.icon;
+            const meta: MetaMaterial | undefined = materials.get(item.itemId) ?? catalog.get(item.itemId);
+            row.itemId = item.itemId; row.name = meta?.n ?? item.name; row.icon = meta?.i ?? item.icon;
+            row.quality = meta?.r ?? 0;
             rows.set(item.itemId, row);
           }
           row.planned += item.count;
-          if (!item.finished) { row.required += item.count; }
+          if (!item.finished && (item.itemId > 0 || item.name.length > 0)) {
+            row.required += item.count;
+            required.set(item.itemId, row.required);
+          }
         }
       }
+      const materialRows: InventoryMaterialView[] = Array.from(rows.values());
+      const stats: ResinStatisticsResult = this.materialStats(required, counts);
+      this.materialRequirements = required;
       const names: Map<number, string> = new Map<number, string>();
-      for (const row of rows.values()) {
+      for (const row of materialRows) {
         row.known = counts.has(row.itemId);
         row.current = counts.get(row.itemId) ?? 0;
         row.shortfall = stats.materialShortfalls.get(row.itemId) ?? 0;
@@ -697,7 +735,7 @@ export class CultivationViewModel {
       this.inventoryRevision++;
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
-      this.applyMaterialRotation(this.materialWeekday(Date.now()), Array.from(rows.values()));
+      this.applyMaterialRotation(this.materialWeekday(Date.now()), materialRows);
       this.planDataVersion = version;
     } catch (e) {
       if (request === this.entryRequest) { throw new Error((e as Error).message); }
@@ -782,7 +820,16 @@ export class CultivationViewModel {
       if (reload !== undefined && !reload()) { return message; }
       try { await this.reloadEntries(); }
       catch (e) { if (owner === this.revision) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; } }
-    } catch (e) { if (owner === this.revision) { this.planMessage = (e as Error).message; } }
+    } catch (e) {
+      if (owner === this.revision) {
+        this.planMessage = (e as Error).message;
+        if (e instanceof CultivationConflict) {
+          // The previous checkbox is stale. Never replay it against the refreshed project.
+          await this.readPlan(true);
+          if (owner === this.revision && !this.planMessage) { this.planMessage = e.message; }
+        }
+      }
+    }
     finally { if (owner === this.revision) { this.planBusy = false; } }
     return owner === this.revision ? this.planMessage : '';
   }
@@ -1013,12 +1060,66 @@ export class CultivationViewModel {
     });
   }
 
+  /** Reproject the material catalog, not every goal. One tier can release stock for a higher tier. */
+  private applyItemToggle(entry: CultivateEntry, item: CultivateEntryItem, snapshot: InventorySnapshot,
+    version: number): boolean {
+    const index: number = this.planEntries.findIndex((row: CultivateEntry): boolean => row.id === entry.id);
+    const visible: number = this.displayEntries.findIndex((row: CultivateEntry): boolean => row.id === entry.id);
+    const material: number = this.inventoryRows.findIndex((row: InventoryMaterialView): boolean => row.itemId === item.itemId);
+    if (index < 0 || visible < 0 || material < 0 || this.inventorySnapshot !== snapshot ||
+      this.materialLabelVersion !== (AppStorage.get<number>('helpLocaleVersion') ?? 0)) { return false; }
+    const rows: InventoryMaterialView[] = this.inventoryRows.slice();
+    const old: InventoryMaterialView = rows[material];
+    const required: number = old.required + (item.finished ? item.count : -item.count);
+    if (!Number.isSafeInteger(required) || required < 0 || required > old.planned) { return false; }
+    rows[material] = old.withDemand(required, old.shortfall);
+    const requirements: Map<number, number> = new Map<number, number>(this.materialRequirements);
+    if (required > 0) { requirements.set(item.itemId, required); } else { requirements.delete(item.itemId); }
+    const stats: ResinStatisticsResult = this.materialStats(requirements, snapshot.counts);
+    for (let i: number = 0; i < rows.length; i++) {
+      const row: InventoryMaterialView = rows[i];
+      const shortfall: number = stats.materialShortfalls.get(row.itemId) ?? 0;
+      if (row.shortfall !== shortfall) { rows[i] = row.withDemand(row.required, shortfall); }
+    }
+    const changed: CultivateEntry = entry.withToggledItem(item, ++this.entryRequest);
+    const entries: CultivateEntry[] = this.planEntries.slice();
+    const ordered: CultivateEntry[] = this.displayEntries.slice();
+    entries[index] = changed;
+    ordered[visible] = changed;
+    this.planEntries = entries;
+    this.displayEntries = ordered;
+    this.inventoryRows = rows;
+    this.materialRequirements = requirements;
+    this.inventoryRevision++;
+    this.resinStats = stats;
+    this.planDataVersion = version;
+    this.changedPlanEntry = changed;
+    this.planRevision++;
+    return true;
+  }
+
   async togglePlanItem(entry: CultivateEntry, itemId: number): Promise<string> {
+    const owner: number = this.revision;
+    const request: number = this.entryRequest;
+    let applied: boolean = false;
     return this.writePlan(entry.projectId, async (): Promise<string> => {
-      const item: CultivateEntryItem | undefined = entry.items.find((value: CultivateEntryItem): boolean => value.id === itemId);
-      if (item === undefined) { throw new Error('材料条目已变更'); }
-      await CultivationService.toggleItem(entry, item);
+      const current: CultivateEntry | undefined = this.planEntries.find((row: CultivateEntry): boolean => row.id === entry.id);
+      if (current === undefined || current.presentationRevision !== entry.presentationRevision ||
+        !current.sameContent(entry)) { return ''; }
+      const item: CultivateEntryItem | undefined = current.items.find((row: CultivateEntryItem): boolean => row.id === itemId);
+      const project: CultivateProject | undefined = this.projects.find((row: CultivateProject): boolean => row.id === entry.projectId);
+      const version: number = this.planDataVersion;
+      if (item === undefined || project === undefined || version !== (AppStorage.get<number>('cultivationDataVersion') ?? 0)) {
+        throw new CultivationConflict();
+      }
+      const snapshot: InventorySnapshot = this.reviewedInventory(entry.projectId);
+      const committed: number = await CultivationService.toggleItem(current, item, project);
+      if (owner !== this.revision || entry.projectId !== this.currentProjectId) { return ''; }
+      if (request === this.entryRequest && committed === version + 1 &&
+        committed === AppStorage.get<number>('cultivationDataVersion')) {
+        applied = this.applyItemToggle(current, item, snapshot, committed);
+      }
       return item.finished ? '已取消备齐标记' : '已标记为备齐';
-    });
+    }, (): boolean => !applied);
   }
 }

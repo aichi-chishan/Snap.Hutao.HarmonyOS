@@ -1,6 +1,58 @@
 {
   "string": [
     {
+      "name": "stock_item_count",
+      "value": "#%1$s · Owned %2$s"
+    },
+    {
+      "name": "stock_item_unknown",
+      "value": "#%s · Stock unknown"
+    },
+    {
+      "name": "stock_total",
+      "value": "Owned %1$s / Planned %2$s"
+    },
+    {
+      "name": "stock_total_unknown",
+      "value": "Stock unknown · Planned %s"
+    },
+    {
+      "name": "stock_enough",
+      "value": "In stock for all goals"
+    },
+    {
+      "name": "stock_shortfall",
+      "value": "Estimated shortfall %s"
+    },
+    {
+      "name": "stock_marked",
+      "value": "Marked ready %s"
+    },
+    {
+      "name": "stock_crafted",
+      "value": "Covered by crafting %s"
+    },
+    {
+      "name": "stock_count_placeholder",
+      "value": "Quantity owned"
+    },
+    {
+      "name": "stock_gap_first",
+      "value": "Show shortages first"
+    },
+    {
+      "name": "stock_search",
+      "value": "Search by material name or ID"
+    },
+    {
+      "name": "stock_no_match",
+      "value": "No matching materials"
+    },
+    {
+      "name": "stock_no_demand",
+      "value": "This project needs no materials"
+    },
+    {
       "name": "stock_changed",
       "value": "Quantità modificate"
     },

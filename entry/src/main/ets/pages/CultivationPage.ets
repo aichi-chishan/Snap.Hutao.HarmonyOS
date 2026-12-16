@@ -317,8 +317,15 @@ export struct CultivationPage {
     if (!this.attached || this.planRowsRevision === this.vm.planRevision) { return; }
     const project: number = this.vm.currentProjectId;
     const reset: boolean = this.visibleProject !== project;
+    const changed: CultivateEntry | undefined = this.vm.changedPlanEntry;
+    const single: boolean = !reset && this.planRowsRevision + 1 === this.vm.planRevision;
     this.visibleProject = project;
     this.planRowsRevision = this.vm.planRevision;
+    if (single && changed !== undefined) {
+      const index: number = this.planSource.getItems().findIndex((entry: CultivateEntry): boolean => entry.id === changed.id);
+      if (index >= 0) { this.planSource.replaceAt(index, changed); }
+      return;
+    }
     this.replacePlanRows(reset);
   }
 
@@ -1002,10 +1009,18 @@ export struct CultivationPage {
       systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
+  private materialBorder(quality: number): Resource {
+    if (quality >= 5) { return $r('app.color.five_star'); }
+    if (quality === 4) { return $r('app.color.four_star'); }
+    if (quality === 3) { return $r('app.color.three_star'); }
+    return $r('app.color.divider');
+  }
+
   @Builder
   inventoryMaterialRow(row: InventoryMaterialView) {
     Row({ space: 10 }) {
-      MetaIcon({ category: 'ItemIcon', name: row.icon, iconSize: 36, passive: true })
+      MetaIcon({ category: 'ItemIcon', name: row.icon, iconSize: 36, passive: true, previewOnly: true })
+        .border({ width: 1, color: this.materialBorder(row.quality), radius: 6 })
       Column({ space: 4 }) {
         Row({ space: 6 }) {
           Text(row.name).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
@@ -1015,9 +1030,28 @@ export struct CultivationPage {
           }
         }
         .width('100%')
-        Text(this.editInventory ? `#${row.itemId} · 持有 ${row.known ? row.current : '未知'}`
-          : `总计 ${row.planned} · 持有 ${row.known ? row.current : '未知'} · 缺 ${row.shortfall}`)
-          .fontSize(12).fontColor($r('app.color.text_secondary'))
+        if (this.editInventory) {
+          Text(row.known ? $r('app.string.stock_item_count', String(row.itemId), String(row.current)) :
+            $r('app.string.stock_item_unknown', String(row.itemId)))
+            .fontSize(12).fontColor($r('app.color.text_secondary'))
+        } else {
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
+            Text(row.known ? $r('app.string.stock_total', String(row.current), String(row.planned)) :
+              $r('app.string.stock_total_unknown', String(row.planned)))
+              .fontSize(13).fontColor($r('app.color.text_primary')).margin({ right: 8 })
+            Text(row.stockReady ? $r('app.string.stock_enough') :
+              $r('app.string.stock_shortfall', String(row.shortfall)))
+              .fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(row.stockReady ? $r('app.color.success_text') : $r('app.color.app_primary_text'))
+          }.width('100%')
+          if (row.marked > 0 || row.crafted > 0) {
+            Text() {
+              if (row.marked > 0) { Span($r('app.string.stock_marked', String(row.marked))) }
+              if (row.marked > 0 && row.crafted > 0) { Span(' · ') }
+              if (row.crafted > 0) { Span($r('app.string.stock_crafted', String(row.crafted))) }
+            }.fontSize(12).fontColor($r('app.color.text_secondary'))
+          }
+        }
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -1028,6 +1062,7 @@ export struct CultivationPage {
     .padding({ left: 10, right: 10, top: 7, bottom: 7 })
     .borderRadius(10)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    .accessibilityGroup(true).focusable(this.editInventory)
     .hoverEffect(this.editInventory ? HoverEffect.Highlight : HoverEffect.None)
     .onClick(() => {
       if (this.editInventory && !this.vm.planBusy && !this.inventoryReading) {
@@ -1071,7 +1106,7 @@ export struct CultivationPage {
         if (this.inventoryEditId > 0 && !this.inventoryReading) {
           Row({ space: 6 }) {
             Text(`#${this.inventoryEditId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
-            TextInput({ text: this.inventoryCountText, placeholder: '持有数量' })
+            TextInput({ text: this.inventoryCountText, placeholder: $r('app.string.stock_count_placeholder') })
               .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
               .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).layoutWeight(1)
               .onChange((value: string) => this.inventoryCountText = value)
@@ -1085,19 +1120,22 @@ export struct CultivationPage {
         }
       } else {
         Row({ space: 5 }) {
-          Checkbox({ name: 'cultivation-incomplete' }).select(this.incompleteFirst).onChange((value: boolean) => {
-            this.incompleteFirst = value;
-            this.refreshMaterials();
-          })
-          Text('未备齐优先').fontSize(13).fontColor($r('app.color.text_secondary'))
+          Checkbox({ name: 'cultivation-incomplete' }).select(this.incompleteFirst)
+            .width(44).height(44).accessibilityText($r('app.string.stock_gap_first')).hoverEffect(HoverEffect.Highlight)
+            .onChange((value: boolean) => {
+              this.incompleteFirst = value;
+              this.refreshMaterials();
+            })
+          Text($r('app.string.stock_gap_first')).fontSize(13).fontColor($r('app.color.text_secondary'))
         }
       }
-      Search({ value: this.materialQuery, placeholder: '搜索材料名称或 ID' })
+      Search({ value: this.materialQuery, placeholder: $r('app.string.stock_search') })
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
+        .accessibilityText($r('app.string.stock_search')).hoverEffect(HoverEffect.Highlight)
         .onChange((value: string) => { this.materialQuery = value; this.refreshMaterials(); })
       if (this.materialRowCount === 0) {
-        Text(this.materialQuery.length > 0 ? '没有匹配的材料' : '当前项目暂无所需材料')
+        Text(this.materialQuery.trim().length > 0 ? $r('app.string.stock_no_match') : $r('app.string.stock_no_demand'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
           .textAlign(TextAlign.Center).padding(20)
       } else {
@@ -1105,7 +1143,8 @@ export struct CultivationPage {
           LazyForEach(this.inventorySource, (row: InventoryMaterialView) => {
             ListItem() { this.inventoryMaterialRow(row) }
           }, (row: InventoryMaterialView): string =>
-            `${row.itemId}:${row.planned}:${row.shortfall}:${row.known}:${row.current}:${row.availableToday}:${row.name}`)
+            `${row.itemId}:${row.planned}:${row.required}:${row.shortfall}:${row.known}:${row.current}:${row.availableToday}:` +
+            `${row.name}:${row.icon}:${row.quality}:${this.editInventory}`)
         }
         .width('100%')
         .layoutWeight(1)

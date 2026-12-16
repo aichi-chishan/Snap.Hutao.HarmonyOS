@@ -650,9 +650,9 @@ export class CultivationService {
     CultivationService.notifyEntriesChanged();
   }
 
-  static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem): Promise<void> {
-    await CultivationRepo.toggleItem(entry, item);
-    CultivationService.notifyEntriesChanged();
+  static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem, project: CultivateProject): Promise<number> {
+    await CultivationRepo.toggleItem(entry, item, project);
+    return CultivationService.notifyEntriesChanged();
   }
 
   static async removeEntry(entryId: number, expected?: CultivateEntry): Promise<void> {
@@ -661,8 +661,9 @@ export class CultivationService {
   }
 
   /** 目标和材料清单提交后，通知养成页及两处周历刷新。 */
-  private static notifyEntriesChanged(): void {
+  private static notifyEntriesChanged(): number {
     const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
     AppStorage.setOrCreate<number>('cultivationDataVersion', version + 1);
+    return version + 1;
   }
 }

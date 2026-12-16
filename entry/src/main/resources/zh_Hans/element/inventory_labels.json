@@ -1,6 +1,58 @@
 {
   "string": [
     {
+      "name": "stock_item_count",
+      "value": "#%1$s · 持有 %2$s"
+    },
+    {
+      "name": "stock_item_unknown",
+      "value": "#%s · 库存未知"
+    },
+    {
+      "name": "stock_total",
+      "value": "持有 %1$s / 总需 %2$s"
+    },
+    {
+      "name": "stock_total_unknown",
+      "value": "库存未知 · 总需 %s"
+    },
+    {
+      "name": "stock_enough",
+      "value": "库存充足"
+    },
+    {
+      "name": "stock_shortfall",
+      "value": "预计缺 %s"
+    },
+    {
+      "name": "stock_marked",
+      "value": "手动备齐 %s"
+    },
+    {
+      "name": "stock_crafted",
+      "value": "可合成抵扣 %s"
+    },
+    {
+      "name": "stock_count_placeholder",
+      "value": "持有数量"
+    },
+    {
+      "name": "stock_gap_first",
+      "value": "有缺口的材料优先"
+    },
+    {
+      "name": "stock_search",
+      "value": "搜索材料名称或 ID"
+    },
+    {
+      "name": "stock_no_match",
+      "value": "没有匹配的材料"
+    },
+    {
+      "name": "stock_no_demand",
+      "value": "当前项目暂无所需材料"
+    },
+    {
       "name": "stock_changed",
       "value": "数量变更"
     },

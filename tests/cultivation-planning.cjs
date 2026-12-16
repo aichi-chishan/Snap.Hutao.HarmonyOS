@@ -690,6 +690,121 @@ test('unchanged plans reuse a card but a different finished row, quantity or inp
   assert.equal(h.snapshot(),stable);h.close();
 });
 
+test('one checkbox among 1024 goals patches one visible row, recalculates affected tiers, and keeps old callbacks inert', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const { SimpleDataSource } = h.load('components/SimpleDataSource');
+  const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const start = source.indexOf('  private syncPlanRows(');
+  const body = source.slice(start, source.indexOf('\n  }', start) + 4);
+  const script = ts.transpileModule('export class Page {\n' + body + '\n}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
+  });
+  assert.equal(script.diagnostics.length, 0);
+  const exports = {}; vm.runInNewContext(script.outputText, { exports });
+  h.db.exec(`WITH RECURSIVE ids(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM ids WHERE id<1024)
+    INSERT INTO cultivate_entries(id,project_id,avatar_id,name,icon,level,target_level,created_at)
+    SELECT id,1,10000002,'goal','',1,90,id FROM ids;
+    INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished)
+    SELECT id,202,'Mora','',300,0 FROM cultivate_entries WHERE id<1024;
+    INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished)
+    VALUES(1024,104301,'lower','',1,0),(1024,104302,'higher','',1,0);
+    INSERT INTO cultivate_inventory VALUES(1,104301,3);`);
+  const model = new CultivationViewModel(); await model.loadPlan();
+  const old = model.planEntries[0], other = model.planEntries[1];
+  const data = new SimpleDataSource([other, old]), changes = [];
+  data.registerDataChangeListener({ onDataChange(index) { changes.push(index); },
+    onDataReloaded() { assert.fail('a single checkbox should not reset a filtered list'); } });
+  const page = Object.assign(new exports.Page(), { attached: true, vm: model, planSource: data,
+    visibleProject: 1, planRowsRevision: model.planRevision, replacePlanRows() { assert.fail('full refresh'); } });
+  const material = id => model.inventoryRows.find(row => row.itemId === id);
+  const high = material(104302), mora = material(202), before = h.state.open;
+  assert.equal(high.shortfall, 1);
+  for (const key of ['getMaterials', 'getWeapons', 'getAvatars', 'getGachaEvents']) {
+    h.wiki[key] = async () => assert.fail('unnecessary metadata read ' + key);
+  }
+  const message = await model.togglePlanItem(old, old.items[0].id);
+  assert.match(message, /已标记/);
+  page.syncPlanRows();
+  const changed = data.getData(1);
+  assert.deepEqual(changes, [1]); assert.equal(changed, model.planEntries[0]);
+  assert.equal(model.planEntries[1], other); assert.equal(material(202), mora);
+  assert.notEqual(changed.presentationRevision, old.presentationRevision);
+  assert.equal(old.items[0].finished, false); assert.equal(changed.items[0].finished, true);
+  assert.equal(high.shortfall, 1); assert.equal(material(104302).shortfall, 0);
+  assert.equal(material(104302).crafted, 1); assert.equal(material(104301).marked, 1);
+  assert.equal(model.resinStats.materialShortfalls.get(104302), 0);
+  assert.equal(model.planDataVersion, h.storage.get('cultivationDataVersion'));
+  assert.equal(h.state.open - before, 3, 'only the project identity, target and its own materials are read');
+  assert.equal(await model.togglePlanItem(old, old.items[0].id), '');
+  assert.equal(h.state.open - before, 3); assert.equal(h.storage.get('cultivationDataVersion'), 1);
+  await model.togglePlanItem(changed, changed.items[0].id); page.syncPlanRows();
+  assert.deepEqual(changes, [1, 1]); assert.equal(material(104302).shortfall, 1);
+  assert.equal(material(104302).crafted, 0); assert.equal(material(104301).marked, 0);
+  assert.equal(h.state.open - before, 6); assert.equal(h.storage.get('cultivationDataVersion'), 2);
+  console.log('HOST_CULTIVATION_TOGGLE', JSON.stringify({ goals: 1024, taps: 2, queries: h.state.open - before, changed: changes.length }));
+  h.close();
+});
+
+test('a stale material, sibling or project is reread without replay, while a write fault keeps the prior snapshot', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,level,target_level,created_at)
+    VALUES(11,1,10000002,'goal',1,90,1);
+    INSERT INTO cultivate_items(id,entry_id,item_id,name,count,finished)
+    VALUES(21,11,202,'Mora',100,0),(22,11,104003,'book',10,0);`);
+  const model = new CultivationViewModel(); await model.loadPlan();
+  const conflict = async sql => {
+    const old = model.planEntries[0], version = model.planRevision;
+    h.db.exec(sql); const current = h.snapshot();
+    assert.match(await model.togglePlanItem(old, 21), /变更/);
+    assert.equal(h.snapshot(), current);
+    assert.ok(model.planRevision > version); assert.equal(model.changedPlanEntry, undefined);
+    assert.equal(model.planBusy, false); assert.equal(h.storage.has('cultivationDataVersion'), false);
+  };
+  await conflict('UPDATE cultivate_items SET finished=1 WHERE id=21');
+  assert.equal(model.planEntries[0].items[0].finished, true);
+  await conflict('UPDATE cultivate_items SET count=12 WHERE id=22');
+  assert.equal(model.planEntries[0].items[1].count, 12);
+  await conflict("UPDATE cultivate_projects SET name='replaced',created_at=44 WHERE id=1");
+  assert.equal(model.projects[0].name, 'replaced');
+  h.db.exec("CREATE TRIGGER disk_failure BEFORE UPDATE ON cultivate_items BEGIN SELECT RAISE(ABORT,'disk'); END");
+  const old = model.planEntries[0], revision = model.planRevision;
+  assert.match(await model.togglePlanItem(old, 21), /写入失败/);
+  assert.equal(model.planEntries[0], old); assert.equal(model.planRevision, revision);
+  assert.equal(h.state.commits, 0); assert.equal(h.state.rollbacks, 4);
+  assert.equal(h.storage.has('cultivationDataVersion'), false); h.close();
+});
+
+test('material totals distinguish physical inventory, marked requirements, whole crafts, and unknown quantities', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at)
+    VALUES(11,1,10000002,'first',1),(12,1,10000003,'second',2);
+    INSERT INTO cultivate_items(entry_id,item_id,name,count,finished) VALUES
+    (11,104301,'lower',1,0),(11,104302,'higher',4,0),(12,104302,'higher',1,1),
+    (11,104304,'unknown',2,0),(11,202,'Mora',300,1),(11,104003,'book',8,0);
+    INSERT INTO cultivate_inventory VALUES(1,104301,10),(1,104302,1),(1,202,0),(1,104003,8);`);
+  h.wiki.getMaterials = async () => new Map([[104302, { n: 'Guide', i: 'blue', r: 3 }]]);
+  const model = new CultivationViewModel(); await model.loadPlan();
+  const row = id => model.inventoryRows.find(item => item.itemId === id);
+  const totals = id => {
+    const r = row(id);
+    return [r.planned, r.known, r.current, r.marked, r.crafted, r.shortfall, r.stockReady];
+  };
+  assert.deepEqual(totals(104302), [5, true, 1, 1, 3, 0, false]);
+  assert.deepEqual(totals(104304), [2, false, 0, 0, 0, 2, false]);
+  assert.deepEqual(totals(202), [300, true, 0, 300, 0, 0, false]);
+  assert.deepEqual(totals(104003), [8, true, 8, 0, 0, 0, true]);
+  assert.deepEqual(totals(104301), [1, true, 10, 0, 0, 0, true]);
+  assert.equal(row(104302).quality, 3);
+  assert.equal(model.filteredMaterials('', false, true)[0].itemId, 104304);
+  assert.equal(h.db.prepare('SELECT count FROM cultivate_inventory WHERE item_id=104301').get().count, 10);
+  const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8');
+  assert.match(source, /row\.planned\}:\$\{row\.required\}:\$\{row\.shortfall\}/);
+  for (const label of ['stock_total_unknown', 'stock_enough', 'stock_shortfall', 'stock_marked', 'stock_crafted']) {
+    assert.ok(source.includes('app.string.' + label));
+  }
+  h.close();
+});
+
 test('saved card progress resolves A/E/Q by identity and distinguishes ascension, surpassed goals and missing input', async () => {
   const h = harness();
   const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
