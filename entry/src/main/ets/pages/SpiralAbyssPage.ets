@@ -45,6 +45,7 @@ export struct SpiralAbyssPage {
   @State iconRevision: number = 0;
   private iconSequence: number = 0;
   private selectionVersion: number = 0;
+  private feedbackVersion: number = 0;
   private readonly detailScroller: Scroller = new Scroller();
   private attached: boolean = false;
   private ownerTimer: number = -1;
@@ -104,23 +105,66 @@ export struct SpiralAbyssPage {
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   private onRouteVisibility(): void {
     if (this.routeVisible) { this.onPageShow(); }
+    else { this.feedbackVersion++; }
   }
 
   onPageShow(): void {
     if (this.vm.archive === undefined && RiskUiHelper.hasPendingChallenge()) {
-      this.reload();
+      this.refreshData(false);
     }
   }
 
-  reload(): void {
-    if (this.vm.archive !== undefined) { return; }
+  private async refreshData(announce: boolean): Promise<void> {
+    if (!this.attached || !this.routeVisible || this.vm.archive !== undefined || !this.isLoggedIn ||
+      !this.currentUid || (announce && this.vm.loading)) { return; }
     const vm: SpiralAbyssViewModel = this.vm;
-    vm.load(this.currentUid).then((): void => {
-      if (!this.attached || this.vm !== vm) { return; }
-    });
+    const selection: number = this.selectionVersion;
+    const feedback: number = ++this.feedbackVersion;
+    await vm.load(this.currentUid);
+    if (!this.attached || this.vm !== vm || this.selectionVersion !== selection) { return; }
+    if (announce && this.routeVisible && feedback === this.feedbackVersion && vm.refreshFailed && vm.hasRecord()) {
+      this.toast(this.failureLabel());
+    }
   }
 
-  toast(msg: string): void {
+  private failureLabel(): Resource {
+    if (!this.vm.refreshFailed) { return $r('app.string.challenge_read_failed'); }
+    if (this.vm.needRiskVerify) { return $r('app.string.challenge_verify_retry'); }
+    if (this.vm.refreshPartial) { return $r('app.string.challenge_partial'); }
+    return this.vm.hasRecord() ? $r('app.string.announcement_retained') : $r('app.string.widget_failed');
+  }
+
+  private retryRecord(): () => void {
+    const vm: SpiralAbyssViewModel = this.vm;
+    const feedback: number = this.feedbackVersion;
+    const selection: number = this.selectionVersion;
+    return (): void => {
+      if (!this.attached || !this.routeVisible || this.vm !== vm || feedback !== this.feedbackVersion ||
+        selection !== this.selectionVersion || vm.loading || vm.hasRecord() || !vm.message) { return; }
+      if (vm.refreshFailed) { this.refreshData(true); }
+      else {
+        this.feedbackVersion++;
+        vm.initialize(this.currentUid);
+      }
+    };
+  }
+
+  @Builder
+  failureNotice() {
+    if (!this.vm.loading && this.vm.message.length > 0 && (!this.vm.refreshFailed || !this.vm.hasRecord())) {
+      Row({ space: 8 }) {
+        Text(this.failureLabel()).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        if (!this.vm.hasRecord()) {
+          Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .constraintSize({ minHeight: 44, maxWidth: '45%' }).hoverEffect(HoverEffect.Highlight)
+            .enabled(this.routeVisible).onClick(this.retryRecord())
+        }
+      }.width('100%')
+    }
+  }
+
+  toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
   }
 
@@ -201,7 +245,7 @@ export struct SpiralAbyssPage {
         refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
-        onRefresh: (): void => { this.reload(); },
+        onRefresh: (): void => { this.refreshData(true); },
         onSwitchTab: (): void => { this.selectTab(!this.showStatistics); } })
     }
   }
@@ -640,6 +684,7 @@ export struct SpiralAbyssPage {
         if (!this.isLoggedIn && this.vm.archive === undefined) {
           this.loginGuide()
         } else {
+          this.failureNotice()
           this.periodPanels()
         }
       }
@@ -663,23 +708,24 @@ export struct SpiralAbyssPage {
         Text($r('app.string.ui_common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
       }.width('100%').padding({ top: 48, bottom: 48 })
     } else {
-      if (this.vm.message.length > 0) {
-        Text(this.vm.message).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
-      }
       if (this.vm.abyss === undefined) {
-        Text(this.vm.archive === undefined ? '暂无本地战绩，点击刷新获取当期与上期' : $r('app.string.challenge_archive_empty'))
-          .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 16 })
+        if (!this.vm.message) {
+          Text(this.vm.archive === undefined ? '暂无本地战绩，点击刷新获取当期与上期' : $r('app.string.challenge_archive_empty'))
+            .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 16 })
+        }
       } else if (this.showStatistics) {
         if (!this.vm.publishedOnly && this.vm.abyss.isUnlock) {
           this.overviewCard()
           this.statsCard()
-        } else {
+        } else if (!this.vm.message) {
           Text('该期暂无本地统计').fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
         }
       } else {
         this.blessingCard()
         if (this.vm.publishedOnly) {
-          Text('该期暂无本地战绩').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+          if (!this.vm.message) {
+            Text('该期暂无本地战绩').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+          }
         } else if (!this.vm.abyss.isUnlock) {
           Text('深境螺旋尚未解锁').fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
         }

@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "この期の戦績を読み込めません"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "一部の期を更新できませんでした"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "認証後に再試行してください"
+    },
+    {
       "name": "challenge_actions",
       "value": "戦績の操作"
     },

@@ -49,6 +49,18 @@
       "value": "‹ 期次"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "无法读取这期战绩"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "部分期次未更新"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "请完成验证后重试"
+    },
+    {
       "name": "challenge_actions",
       "value": "战绩操作"
     },

@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "無法讀取這期戰績"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "部分期次未更新"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "請完成驗證後重試"
+    },
+    {
       "name": "challenge_actions",
       "value": "戰績操作"
     },

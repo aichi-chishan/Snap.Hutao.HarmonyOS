@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "Không thể đọc thành tích mùa này"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "Một số mùa chưa được cập nhật"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Hoàn tất xác minh rồi thử lại"
+    },
+    {
       "name": "challenge_actions",
       "value": "Thao tác với thành tích"
     },

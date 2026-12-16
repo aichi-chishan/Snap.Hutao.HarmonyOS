@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "Saisonergebnis nicht lesbar"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "Einige Saisons wurden nicht aktualisiert"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Nach der Verifizierung erneut versuchen"
+    },
+    {
       "name": "challenge_actions",
       "value": "Aktionen für Ergebnisse"
     },

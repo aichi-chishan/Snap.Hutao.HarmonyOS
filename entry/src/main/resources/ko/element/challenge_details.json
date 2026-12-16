@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "이번 시즌 기록을 읽을 수 없습니다"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "일부 시즌이 업데이트되지 않았습니다"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "인증 후 다시 시도하세요"
+    },
+    {
       "name": "challenge_actions",
       "value": "전적 관리"
     },

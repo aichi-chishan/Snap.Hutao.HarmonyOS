@@ -25,6 +25,7 @@ export class RoleCombatViewModel {
   isUnlock: boolean = false;
   loading: boolean = false;
   message: string = '';
+  refreshFailed: boolean = false;
   loaded: boolean = false;
   /** 本地累积的期数历史（新期在前） */
   history: ChallengePeriod[] = [];
@@ -47,11 +48,17 @@ export class RoleCombatViewModel {
     return version === this.requestVersion && ChallengeArchiveService.current(session, this.archive);
   }
 
+  hasRecord(): boolean {
+    return this.current()?.hasData === true;
+  }
+
   async initialize(uid: string): Promise<void> {
     const session: ChallengeHistoryOwner | undefined = ChallengeArchiveService.owner('role_combat', uid, this.archive);
     if (session === undefined) { this.loaded = true; return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
+    this.refreshFailed = false;
+    this.message = '';
     try {
       await this.publishTimeline(session, version);
     } catch (e) {
@@ -66,12 +73,14 @@ export class RoleCombatViewModel {
     const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
     if (session === undefined) {
       this.message = '请先登录并绑定 UID';
+      this.refreshFailed = true;
       this.loaded = true;
       return;
     }
     const version: number = ++this.requestVersion;
     this.loading = true;
     this.needRiskVerify = false;
+    this.refreshFailed = false;
     this.message = '';
     try {
       const challenge: string = RiskUiHelper.consumePendingChallenge();
@@ -94,6 +103,12 @@ export class RoleCombatViewModel {
       if (this.valid(version, session)) { await this.publishTimeline(session, version, fresh, root.isUnlock); }
     } catch (e) {
       if (!this.valid(version, session)) { return; }
+      // A refresh can supersede the initial history read. Recover only for the same owner and empty view.
+      if (this.current() === undefined && this.history.length === 0) {
+        try { await this.publishTimeline(session, version); } catch (_) { /* Keep the refresh failure below. */ }
+        if (!this.valid(version, session)) { return; }
+      }
+      this.refreshFailed = true;
       if (e instanceof RiskControlError) {
         this.needRiskVerify = true;
         this.riskGt = e.gt;
@@ -101,7 +116,7 @@ export class RoleCombatViewModel {
         this.riskPath = e.path;
         this.message = '需要完成人机验证';
       } else {
-        this.message = (e as Error).message;
+        this.message = e instanceof Error && e.message ? e.message : '刷新失败';
       }
     } finally {
       if (version === this.requestVersion) {
@@ -119,6 +134,8 @@ export class RoleCombatViewModel {
     if (session === undefined) { return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
+    this.refreshFailed = false;
+    this.message = '';
     try { await this.readHistory(session, version, scheduleId); }
     catch (e) { if (this.valid(version, session)) { this.message = '无法读取该期存档'; } }
     finally {

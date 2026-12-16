@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "Не удалось загрузить запись за сезон"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "Некоторые сезоны не обновлены"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Пройдите проверку и повторите попытку"
+    },
+    {
       "name": "challenge_actions",
       "value": "Действия с результатами"
     },

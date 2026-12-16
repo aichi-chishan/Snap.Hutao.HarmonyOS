@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "Catatan musim ini tidak dapat dibaca"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "Beberapa musim belum diperbarui"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Selesaikan verifikasi dan coba lagi"
+    },
+    {
       "name": "challenge_actions",
       "value": "Tindakan riwayat"
     },

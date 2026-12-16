@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "No se pudo leer el registro de esta temporada"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "No se actualizaron algunas temporadas"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Completa la verificación e inténtalo de nuevo"
+    },
+    {
       "name": "challenge_actions",
       "value": "Acciones del registro"
     },

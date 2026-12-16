@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "อ่านบันทึกซีซันนี้ไม่ได้"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "บางซีซันยังไม่ได้อัปเดต"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "ยืนยันตัวตนแล้วลองอีกครั้ง"
+    },
+    {
       "name": "challenge_actions",
       "value": "การดำเนินการกับประวัติ"
     },

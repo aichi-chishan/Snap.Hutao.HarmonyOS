@@ -46,6 +46,7 @@ export struct RoleCombatPage {
   @State showStatistics: boolean = false;
   @State pendingPeriodId: number = 0;
   private selectionVersion: number = 0;
+  private feedbackVersion: number = 0;
   private readonly detailScroller: Scroller = new Scroller();
   /** 本期期次元数据（限定元素/特邀/初始可选角色，本地 RoleCombatSchedule.json 按 scheduleId 匹配） */
   @State scheduleMeta: RoleCombatScheduleMeta | undefined = undefined;
@@ -96,6 +97,7 @@ export struct RoleCombatPage {
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   private onRouteVisibility(): void {
     if (this.routeVisible) { this.onPageShow(); }
+    else { this.feedbackVersion++; }
   }
 
   onPageShow(): void {
@@ -121,14 +123,54 @@ export struct RoleCombatPage {
     }).catch((): void => { Logger.warn('RoleCombatPage', 'local avatar icons unavailable'); });
   }
 
-  private refreshData(announce: boolean): void {
-    if (this.vm.archive !== undefined) { return; }
+  private async refreshData(announce: boolean): Promise<void> {
+    if (!this.attached || !this.routeVisible || this.vm.archive !== undefined || !this.isLoggedIn ||
+      !this.currentUid || (announce && this.vm.loading)) { return; }
     const vm: RoleCombatViewModel = this.vm;
-    vm.load(this.currentUid).then((): void => {
-      if (!this.attached || this.vm !== vm) { return; }
-      this.syncScheduleMeta();
-      if (announce) { this.toast(vm.message.length > 0 ? vm.message : '已刷新'); }
-    });
+    const selection: number = this.selectionVersion;
+    const feedback: number = ++this.feedbackVersion;
+    await vm.load(this.currentUid);
+    if (!this.attached || this.vm !== vm || this.selectionVersion !== selection) { return; }
+    this.syncScheduleMeta();
+    if (announce && this.routeVisible && feedback === this.feedbackVersion && vm.refreshFailed && vm.hasRecord()) {
+      this.toast(this.failureLabel());
+    }
+  }
+
+  private failureLabel(): Resource {
+    if (!this.vm.refreshFailed) { return $r('app.string.challenge_read_failed'); }
+    if (this.vm.needRiskVerify) { return $r('app.string.challenge_verify_retry'); }
+    return this.vm.hasRecord() ? $r('app.string.announcement_retained') : $r('app.string.widget_failed');
+  }
+
+  private retryRecord(): () => void {
+    const vm: RoleCombatViewModel = this.vm;
+    const feedback: number = this.feedbackVersion;
+    const selection: number = this.selectionVersion;
+    return (): void => {
+      if (!this.attached || !this.routeVisible || this.vm !== vm || feedback !== this.feedbackVersion ||
+        selection !== this.selectionVersion || vm.loading || vm.hasRecord() || !vm.message) { return; }
+      if (vm.refreshFailed) { this.refreshData(true); }
+      else {
+        this.feedbackVersion++;
+        this.loadData();
+      }
+    };
+  }
+
+  @Builder
+  failureNotice() {
+    if (!this.vm.loading && this.vm.message.length > 0 && (!this.vm.refreshFailed || !this.vm.hasRecord())) {
+      Row({ space: 8 }) {
+        Text(this.failureLabel()).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        if (!this.vm.hasRecord()) {
+          Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .constraintSize({ minHeight: 44, maxWidth: '45%' }).hoverEffect(HoverEffect.Highlight)
+            .enabled(this.routeVisible).onClick(this.retryRecord())
+        }
+      }.width('100%')
+    }
   }
 
   /** 数据到位后按当前期 scheduleId 匹配本地期次元数据（限定元素/特邀/初始可选） */
@@ -159,7 +201,7 @@ export struct RoleCombatPage {
     }).catch((): void => { Logger.warn('RoleCombatPage', 'local schedule metadata unavailable'); });
   }
 
-  toast(msg: string): void {
+  toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
   }
 
@@ -623,6 +665,7 @@ export struct RoleCombatPage {
         if (!this.isLoggedIn && this.vm.archive === undefined) {
           this.loginGuide()
         } else {
+          this.failureNotice()
           this.periodPanels()
         }
       }
@@ -643,15 +686,12 @@ export struct RoleCombatPage {
     if (this.vm.loading && (this.vm.current() === undefined || this.pendingPeriodId > 0)) {
       this.loadingView()
     } else {
-      if (this.vm.message.length > 0) {
-        Text(this.vm.message).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
-      }
       if (this.vm.current() !== undefined) {
         // 期号相同的刷新也可能更新待命等级、星章和回合明细。按本次记录重建整组按值传参的 Builder。
         ForEach(this.vm.dataItems.slice(0, 1), (cur: RoleCombatDataItem) => {
           this.currentDataSection(cur)
         }, (cur: RoleCombatDataItem): string => `rc_period_${cur.schedule.scheduleId}_${this.vm.recordVersion}_${this.sourceRevision}`)
-      } else {
+      } else if (!this.vm.message) {
         Text(this.vm.archive === undefined ? '暂无本地战绩，点击刷新获取' : $r('app.string.challenge_archive_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 16 })
       }
@@ -673,7 +713,7 @@ export struct RoleCombatPage {
             }, (round: RoleCombatRoundData, index: number): string => `rc_roundcard_${this.vm.recordVersion}_${index}_${this.iconRevision}`)
           }.width('100%')
         }
-      } else {
+      } else if (!this.vm.message) {
         Text(this.showStatistics ? '该期暂无本地统计' : '该期暂无本地战绩')
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').padding({ top: 12 })
       }

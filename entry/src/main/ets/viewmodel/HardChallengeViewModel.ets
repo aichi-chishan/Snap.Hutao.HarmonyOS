@@ -47,6 +47,7 @@ export class HardChallengeViewModel {
   recordVersion: number = 0;
   loading: boolean = false;
   message: string = '';
+  refreshFailed: boolean = false;
   loaded: boolean = false;
   /** 风控需人机验证（true 时 UI 弹验证窗） */
   needRiskVerify: boolean = false;
@@ -73,11 +74,17 @@ export class HardChallengeViewModel {
     return version === this.requestVersion && ChallengeArchiveService.current(session, this.archive);
   }
 
+  hasRecord(): boolean {
+    return this.single.hasData || this.mp.hasData;
+  }
+
   async initialize(uid: string): Promise<void> {
     const session: ChallengeHistoryOwner | undefined = ChallengeArchiveService.owner('hard_challenge', uid, this.archive);
     if (session === undefined) { this.loaded = true; return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
+    this.refreshFailed = false;
+    this.message = '';
     try {
       await this.publishTimeline(session, version);
     } catch (e) {
@@ -92,12 +99,14 @@ export class HardChallengeViewModel {
     const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
     if (session === undefined) {
       this.message = '请先登录并绑定 UID';
+      this.refreshFailed = true;
       this.loaded = true;
       return;
     }
     const version: number = ++this.requestVersion;
     this.loading = true;
     this.needRiskVerify = false;
+    this.refreshFailed = false;
     this.message = '';
     try {
       const challenge: string = RiskUiHelper.consumePendingChallenge();
@@ -122,6 +131,12 @@ export class HardChallengeViewModel {
       if (this.valid(version, session)) { await this.publishTimeline(session, version, fresh, root.isUnlock); }
     } catch (e) {
       if (!this.valid(version, session)) { return; }
+      // A refresh can supersede the initial history read. Recover only for the same owner and empty view.
+      if (this.scheduleId === 0 && this.history.length === 0) {
+        try { await this.publishTimeline(session, version); } catch (_) { /* Keep the refresh failure below. */ }
+        if (!this.valid(version, session)) { return; }
+      }
+      this.refreshFailed = true;
       if (e instanceof RiskControlError) {
         this.needRiskVerify = true;
         this.riskGt = e.gt;
@@ -129,7 +144,7 @@ export class HardChallengeViewModel {
         this.riskPath = e.path;
         this.message = '需要完成人机验证';
       } else {
-        this.message = (e as Error).message;
+        this.message = e instanceof Error && e.message ? e.message : '刷新失败';
       }
     } finally {
       if (version === this.requestVersion) {
@@ -160,7 +175,9 @@ export class HardChallengeViewModel {
         this.popularityReady = true;
       }
     } catch (e) {
-      if (version === this.popularityVersion && session.isCurrent()) { this.popularityError = (e as Error).message; }
+      if (version === this.popularityVersion && session.isCurrent()) {
+        this.popularityError = e instanceof Error && e.message ? e.message : '刷新失败';
+      }
     } finally {
       if (version === this.popularityVersion) { this.popularityLoading = false; }
     }
@@ -174,6 +191,8 @@ export class HardChallengeViewModel {
     if (session === undefined) { return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
+    this.refreshFailed = false;
+    this.message = '';
     try { await this.readHistory(session, version, scheduleId); }
     catch (e) { if (this.valid(version, session)) { this.message = '无法读取该期存档'; } }
     finally {

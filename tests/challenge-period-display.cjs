@@ -52,7 +52,9 @@ function harness(){
     'service/UserService':{},'service/GameDataService':{GameDataService:{readMetadataFile:async name=>fs.readFileSync(path.join(metadata,name),'utf8')}},
     'service/WikiMetaService':{WikiMetaService:wiki},
     'service/ChallengeSession':{ChallengeVerificationCancelled:class extends Error{},ChallengeSession:{capture(id){state.captures++;if(id!==state.selectedUid)return undefined;const revision=state.revision;return {uid:id,region,isCurrent:()=>state.selectedUid===id&&state.revision===revision};}}},
-    'service/RoleCombatService':{RoleCombatService:{getInstance:()=>({fetch:async()=>{state.theaterFetches++;return state.theaterReply;}})}},
+    'service/RoleCombatService':{RoleCombatService:{getInstance:()=>({fetch:async()=>{
+      state.theaterFetches++;return state.onTheater?state.onTheater():state.theaterReply;
+    }})}},
     'service/SpiralAbyssService':{SpiralAbyssService:{getInstance(){
       if(!state.onAbyss)throw Error('unexpected abyss network request');
       return {fetch:state.onAbyss};
@@ -65,17 +67,25 @@ function harness(){
   }
   const Hard=load('model/HardChallenge'),Role=load('model/RoleCombat'),Period=load('model/ChallengePeriod').ChallengePeriod;
   const hardService=load('service/HardChallengeService').HardChallengeService.getInstance();
-  hardService.fetch=async()=>{state.hardFetches++;if(state.fetchGate)await state.fetchGate.promise;return state.hardReply;};
+  hardService.fetch=async()=>{
+    state.hardFetches++;if(state.fetchGate)await state.fetchGate.promise;
+    return state.onHard?state.onHard():state.hardReply;
+  };
   hardService.fetchPopularity=async id=>{state.popularityRequests.push(id);return state.onPopularity?state.onPopularity(id):[];};
   const hardRepo=load('data/repo/HardChallengeRepo').HardChallengeRepo,roleRepo=load('data/repo/RoleCombatRepo').RoleCombatRepo;
   const hardVm=new (load('viewmodel/HardChallengeViewModel').HardChallengeViewModel)(),roleVm=new (load('viewmodel/RoleCombatViewModel').RoleCombatViewModel)();
+  state.toasts=[];
   function page(name,methods,viewModel){
+    methods.push('refreshData','failureLabel','retryRecord','onRouteVisibility','toast');
+    if(name==='RoleCombatPage')methods.push('loadData');
     const source=fs.readFileSync(path.join(root,'pages/'+name+'.ets'),'utf8');const output=ts.transpileModule('class '+name+' {\n'+methods.map(item=>method(source,item)).join('\n')+'\n}\nexports.Page='+name+';',{
       compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});assert.equal(output.diagnostics.length,0,name);
     const module={exports:{}};vm.runInNewContext(output.outputText,{module,exports:module.exports,Error,Date,WikiMetaService:wiki,
       RoleCombatAvatarStat:Role.RoleCombatAvatarStat,DateUtil:{pad2:value=>String(value).padStart(2,'0')},Logger:{warn(){}},UiSurface:{dialogMaterial:()=>undefined},$r:id=>id});
     const instance=new module.exports.Page();Object.assign(instance,{vm:viewModel,attached:true,iconRevision:0,iconSequence:0,challengeColumns:1,moonGridW:0,isWide:false});
-    instance.getUIContext=()=>({getPromptAction:()=>({showDialog:async options=>{state.dialogs.push(options);return {index:0};}}),
+    Object.assign(instance,{routeVisible:true,feedbackVersion:0,selectionVersion:0,isLoggedIn:true,currentUid:uid});
+    instance.getUIContext=()=>({getPromptAction:()=>({showToast:options=>state.toasts.push(options.message),
+      showDialog:async options=>{state.dialogs.push(options);return {index:0};}}),
       getHostContext:()=>({resourceManager:{getStringSync:()=> '攻击地脉镇石'}})});return instance;
   }
   const hardPage=page('HardChallengePage',['loadIcons','onChallengeAreaChange','showMonsterDetails','damageIcon','formatSeconds','hasRankedAvatar','avatarPortrait','shownPeriodId','selectPeriod','selectTab','modeAction','difficultyTitle'],hardVm);
@@ -102,6 +112,20 @@ function theaterPeriod(id=31){
         max_take_damage_avatar:{avatar_id:10000042,value:'30701'},total_coin_consumed:{value:'999999'},shortest_avatar_list:[{avatar_id:10000042,value:'1'}]}}};
 }
 
+function offlineRecords(h){
+  const Tower=h.load('viewmodel/SpiralAbyssViewModel').SpiralAbyssViewModel;
+  h.abyssPage.vm=new Tower();
+  const fail=async()=>{throw Error('网络异常（fixture-123）');};
+  h.state.onAbyss=fail;h.state.onHard=fail;h.state.onTheater=fail;
+  const insert=h.db.prepare('INSERT INTO challenge_records (kind,uid,region,schedule_id,start_time,end_time,raw_json,record_time,total_star) VALUES (?,?,?,?,?,?,?,?,?)');
+  return [
+    ['abyss',h.abyssPage,123,{schedule_id:123,max_floor:'11-3',total_star:30,is_unlock:true}],
+    ['role_combat',h.rolePage,31,theaterPeriod(31)],
+    ['hard_challenge',h.hardPage,5269013,{is_unlock:true,data:[hardPeriod(13)]}]
+  ].map(([kind,page,id,record])=>({
+    kind,page,id,model:page.vm,seed:(stamp=12345)=>insert.run(kind,uid,region,id,100000,200000,JSON.stringify(record),stamp,30)
+  }));
+}
 function enemyComponent(h){
   const source=fs.readFileSync(path.join(root,'components/ChallengeEnemyPortrait.ets'),'utf8').replaceAll('\r\n','\n');
   const logic=source.slice(0,source.indexOf('  build() {')).replace('@Reusable\n@Component\nexport struct','export class')+'}';
@@ -434,6 +458,143 @@ function enemyComponent(h){
     assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
   });
 
+  await test('offline refresh racing first paint reads the same local owner once and leaves usable details alone',async()=>{
+    const h=harness(),service=h.load('service/ChallengeArchiveService').ChallengeArchiveService;
+    const periods=service.periods;
+    for(const {kind,page,id,model,seed} of offlineRecords(h)){
+      seed();
+      const before=h.snapshot(),entered=deferred(),gate=deferred();
+      let calls=0;
+      service.periods=async(...args)=>{
+        if(++calls===1){entered.resolve();await gate.promise;}
+        return periods(...args);
+      };
+      const opening=model.initialize(uid);
+      await entered.promise;
+      await page.refreshData(false);
+      assert.equal(calls,2,kind+' makes one recovery read');
+      assert.equal(model.hasRecord(),true);
+      assert.equal(page.shownPeriodId(),id);
+      assert.equal(model.refreshFailed,true);
+      assert.match(model.message,/fixture-123/);
+      assert.equal(page.failureLabel(),'app.string.announcement_retained');
+      const previous=model.recordVersion,rows=model.history;
+      gate.resolve();await opening;
+      assert.equal(model.recordVersion,previous);
+      assert.equal(h.state.toasts.length,0,'automatic retry is quiet');
+      await page.refreshData(true);
+      assert.deepEqual(h.state.toasts.splice(0),['app.string.announcement_retained']);
+      assert.equal(calls,2,'do not re-read the stored timeline on a routine failure');
+      assert.equal(model.history,rows);
+      assert.equal(model.recordVersion,previous);
+      assert.equal(page.shownPeriodId(),id);
+      assert.deepEqual(h.snapshot(),before);
+      service.periods=periods;
+    }
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('empty or preview-only records allow retry without a toast and stale actions cannot restart a read',async()=>{
+    const h=harness();
+    h.state.now=Date.parse('2026-11-18T10:00:00+08:00');
+    for(const {page,model,id,seed} of offlineRecords(h)){
+      await page.refreshData(true);
+      assert.equal(model.hasRecord(),false);
+      assert.equal(page.failureLabel(),'app.string.widget_failed');
+      assert.equal(h.state.toasts.length,0);
+      const stale=page.retryRecord();
+      page.routeVisible=false;page.onRouteVisibility();page.routeVisible=true;
+      const load=model.load.bind(model);
+      let pending,calls=0;
+      model.load=owner=>{calls++;return pending=load(owner);};
+      stale();assert.equal(calls,0);
+      const retry=page.retryRecord();
+      retry();retry();
+      assert.equal(calls,1);
+      await pending;await turn();
+      assert.equal(h.state.toasts.length,0);
+      seed();
+      await model.initialize(uid);
+      assert.equal(model.hasRecord(),true);
+      assert.equal(page.shownPeriodId(),id);
+      assert.equal(model.refreshFailed,false);
+      assert.equal(model.message,'');
+      retry();assert.equal(calls,1);
+    }
+    h.db.close();
+  });
+  await test('signed-out viewers retry an imported archive locally without exposing signed-in history',async()=>{
+    const h=harness(),Service=h.load('service/ChallengeArchiveService').ChallengeArchiveService;
+    const original=Service.periods,Archive=h.load('model/ChallengeArchive').ChallengeArchive;
+    h.state.selectedUid='';
+    for(const {kind,page,model,id,seed} of offlineRecords(h)){
+      const reads=h.state.reads.length;
+      await model.initialize(uid);
+      assert.equal(h.state.reads.length,reads,'a former login cannot acquire a local owner');
+      assert.equal(model.hasRecord(),false);
+      seed(0);
+      const archive=new Archive(kind,uid,region,1),record=new model.constructor(archive);
+      Object.assign(page,{isLoggedIn:false,currentUid:'',vm:record});
+      Service.periods=async()=>{throw Error('local database unavailable');};
+      await record.initialize('');
+      assert.equal(record.refreshFailed,false);
+      assert.equal(page.failureLabel(),'app.string.challenge_read_failed');
+      const captures=h.state.captures;
+      const retry=page.retryRecord();
+      Service.periods=original;
+      let pending;
+      const initialize=record.initialize.bind(record);
+      record.initialize=value=>pending=initialize(value);
+      retry();assert.ok(pending);await pending;await turn();
+      assert.equal(page.shownPeriodId(),id);
+      assert.equal(record.hasRecord(),true);
+      assert.equal(record.message,'');
+      await page.refreshData(true);
+      assert.equal(h.state.captures,captures,'import retry never looks up a session');
+    }
+    assert.equal(h.state.hardFetches+h.state.theaterFetches+h.state.popularityRequests.length,0);
+    assert.equal(h.state.toasts.length,0);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('refresh notices expire after an intervening period, window, owner or foreground change',async()=>{
+    const h=harness();
+    for(const {page,model,seed} of offlineRecords(h)){
+      seed();await model.initialize(uid);
+      for(const reason of ['period','hidden','reopened','replaced','detached']){
+        const gate=deferred();
+        model.load=async()=>{await gate.promise;model.refreshFailed=true;model.message='network details';};
+        const work=page.refreshData(true);
+        if(reason==='period')page.selectionVersion++;
+        if(reason==='hidden'||reason==='reopened'){
+          page.routeVisible=false;page.onRouteVisibility();
+          if(reason==='reopened')page.routeVisible=true;
+        }
+        if(reason==='replaced')page.vm=new model.constructor();
+        if(reason==='detached')page.attached=false;
+        gate.resolve();await work;
+        assert.equal(h.state.toasts.length,0,reason);
+        Object.assign(page,{vm:model,attached:true,routeVisible:true});
+      }
+    }
+    h.db.close();
+  });
+  await test('a signed-out or changed owner cannot publish a late local fallback',async()=>{
+    const h=harness(),Service=h.load('service/ChallengeArchiveService').ChallengeArchiveService;
+    const original=Service.periods;
+    for(const {model,seed} of offlineRecords(h)){
+      h.state.selectedUid=uid;seed();
+      const gate=deferred(),entered=deferred();
+      Service.periods=async(...args)=>{entered.resolve();await gate.promise;return original(...args);};
+      const work=model.load(uid);
+      await entered.promise;
+      h.state.selectedUid='';h.state.revision++;
+      gate.resolve();await work;
+      assert.equal(model.history.length,0);
+      assert.equal(model.hasRecord(),false);
+      assert.equal(model.loading,false);
+      assert.equal(model.message,'');
+    }
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
   await test('archive pages keep local inspection independent of refresh, insights, popularity and external images',()=>{
     const h=harness(),remote='https://example.invalid/portrait.png';
     const entry={archive:{uid},history:[{}]};
@@ -448,6 +609,10 @@ function enemyComponent(h){
     h.hardPage.selectTab(true);assert.equal(h.state.popularityRequests.length,0);
     for(const page of ['RoleCombat','HardChallenge','SpiralAbyss']){
       const src=fs.readFileSync(path.join(root,'pages/'+page+'Page.ets'),'utf8');
+      assert.doesNotMatch(src,/Text\(this\.vm\.(?:message|popularityError)\)|\.toast\(vm\.message/);
+      assert.match(src,/this\.failureNotice\(\)\s+this\.periodPanels\(\)/);
+      assert.match(src,/\.onClick\(this\.retryRecord\(\)\)/);
+      assert.match(src,/!this\.vm\.refreshFailed \|\| !this\.vm\.hasRecord\(\)/);
       assert.match(src,/ChallengeArchivePicker\(\{/);assert.match(src,/if \(!this\.isLoggedIn && this\.vm\.archive === undefined\)/);
       assert.match(src,/this\.vm\.archive === undefined && RiskUiHelper\.hasPendingChallenge\(\)/);
       assert.match(src,/this\.archives\.invalidate\(\)/);
@@ -816,6 +981,7 @@ function enemyComponent(h){
     await refresh([],[]);assert.equal(theater.current().schedule.scheduleId,31);assert.equal(hard.scheduleId,5269013);
     h.state.onAbyss=async(_,type)=>{if(type===1)throw Error('offline');return abyssData(124);};
     await tower.load(uid);assert.equal(tower.abyss.scheduleId,125);assert.match(tower.message,/offline/);
+    h.abyssPage.vm=tower;assert.equal(h.abyssPage.failureLabel(),'app.string.challenge_partial');
     // A deliberate selection made after the refresh started always supersedes that request.
     const gate=deferred();h.state.fetchGate=gate;
     const pending=hard.load(uid);await hard.loadFromHistory(uid,5269012);gate.resolve();await pending;

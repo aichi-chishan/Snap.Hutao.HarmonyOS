@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "Couldn’t read this season’s record"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "Some seasons didn’t update"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Complete verification and retry"
+    },
+    {
       "name": "challenge_actions",
       "value": "Record actions"
     },

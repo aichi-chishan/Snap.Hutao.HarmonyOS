@@ -23,6 +23,8 @@ export class SpiralAbyssViewModel {
   abyss: SpiralAbyssData | undefined = undefined;
   loading: boolean = false;
   message: string = '';
+  refreshFailed: boolean = false;
+  refreshPartial: boolean = false;
   loaded: boolean = false;
   /** 1=当期 2=上期 */
   scheduleType: number = 1;
@@ -46,11 +48,18 @@ export class SpiralAbyssViewModel {
     return version === this.requestVersion && ChallengeArchiveService.current(session, this.archive);
   }
 
+  hasRecord(): boolean {
+    return this.abyss !== undefined && !this.publishedOnly;
+  }
+
   async initialize(uid: string): Promise<void> {
     const session: ChallengeHistoryOwner | undefined = ChallengeArchiveService.owner('abyss', uid, this.archive);
     if (session === undefined) { this.loaded = true; return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
+    this.refreshFailed = false;
+    this.refreshPartial = false;
+    this.message = '';
     try {
       await TowerMetadataService.preload();
       await this.publishTimeline(session, version);
@@ -66,6 +75,8 @@ export class SpiralAbyssViewModel {
     const session: ChallengeSession | undefined = ChallengeSession.capture(uid);
     if (session === undefined) {
       this.message = '请先在「账号与数据」选择默认 UID';
+      this.refreshFailed = true;
+      this.refreshPartial = false;
       this.loaded = true;
       return;
     }
@@ -73,6 +84,8 @@ export class SpiralAbyssViewModel {
     const selected: number = this.scheduleType;
     this.loading = true;
     this.needRiskVerify = false;
+    this.refreshFailed = false;
+    this.refreshPartial = false;
     this.message = '';
     const failures: string[] = [];
     const fresh: Map<number, SpiralAbyssData> = new Map<number, SpiralAbyssData>();
@@ -112,9 +125,11 @@ export class SpiralAbyssViewModel {
       }
       if (this.current(version, session)) { this.message = failures.join('，'); }
     } catch (e) {
-      if (this.current(version, session)) { this.message = (e as Error).message; }
+      if (this.current(version, session)) { this.message = e instanceof Error && e.message ? e.message : '刷新失败'; }
     } finally {
       if (version === this.requestVersion) {
+        this.refreshFailed = this.message.length > 0;
+        this.refreshPartial = this.refreshFailed && fresh.size > 0;
         this.loading = false;
         this.loaded = true;
       }
@@ -139,6 +154,9 @@ export class SpiralAbyssViewModel {
     if (session === undefined) { return; }
     const version: number = ++this.requestVersion;
     this.loading = true;
+    this.refreshFailed = false;
+    this.refreshPartial = false;
+    this.message = '';
     try { await this.readHistory(session, version, scheduleId); }
     catch (e) { if (this.current(version, session)) { this.message = '无法读取该期存档'; } }
     finally {

@@ -49,6 +49,18 @@
       "value": "‹ Seasons"
     },
     {
+      "name": "challenge_read_failed",
+      "value": "Bu sezonun kaydı okunamadı"
+    },
+    {
+      "name": "challenge_partial",
+      "value": "Bazı sezonlar güncellenemedi"
+    },
+    {
+      "name": "challenge_verify_retry",
+      "value": "Doğrulamayı tamamlayıp tekrar dene"
+    },
+    {
       "name": "challenge_actions",
       "value": "Kayıt işlemleri"
     },
