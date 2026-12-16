@@ -35,12 +35,9 @@ export struct HomeActRewardButton {
   @Builder
   rewardBadge(slot: number, iconSize: number) {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (this.rewards[slot].iconName().length > 0) {
-        MetaIcon({ category: 'ItemIcon', name: this.rewards[slot].iconName(), iconSize: iconSize,
-          previewOnly: true, remoteFallback: true, passive: true })
-      } else {
-        NavIcon({ name: 'Database', iconSize: iconSize })
-      }
+      MetaIcon({ category: 'ItemIcon', name: this.rewards[slot].iconName(), iconSize: iconSize,
+        previewOnly: true, remoteFallback: true, passive: true,
+        fallbackSymbol: $r('sys.symbol.gift'), fallbackBottom: this.rewards[slot].num > 0 ? 13 : 0 })
       if (this.rewards[slot].num > 0) {
         Text(`×${this.rewards[slot].num}`)
           .fontSize(11).minFontSize(8).maxFontSize(11).maxLines(1)

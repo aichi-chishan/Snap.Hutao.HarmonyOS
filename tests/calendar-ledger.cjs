@@ -860,6 +860,10 @@ test('the reward button opens the appropriate surface without opening the calend
   assert.match(button, /\.onClick\(\(\) => \{ this\.openRewards\(\); \}\)/);
   assert.match(button, /GridRow\(\{ columns: 4/);
   assert.doesNotMatch(button, /onTap|openPage|getRouter/);
+  for (const source of [button, read('pages/CalendarPage')]) {
+    assert.match(source, /fallbackSymbol: \$r\('sys\.symbol\.gift'\)/);
+  }
+  assert.match(button, /fallbackBottom: this\.rewards\[slot\]\.num > 0 \? 13 : 0/);
   for (const [name, key, wide] of [['HomeActBannerCard', 'ab_', true], ['HomeActCard', 'home_act_', false]]) {
     const action = new Button();
     action.usePopup = wide;

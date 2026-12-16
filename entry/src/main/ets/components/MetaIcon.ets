@@ -251,6 +251,9 @@ export struct MetaIcon {
   @Prop passive: boolean = false;
   /** true 时随包资源缺失可使用静态 CDN。 */
   @Prop @Watch('onMetaChanged') remoteFallback: boolean = false;
+  /** Static placeholder selected by the caller. Keep native image gestures off decorative symbols. */
+  fallbackSymbol: Resource | undefined = undefined;
+  fallbackBottom: number = 0;
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
 
@@ -260,6 +263,16 @@ export struct MetaIcon {
   onRenderChanged(): void { this.source.resize(this.iconSize, this.circular, this.previewOnly); }
 
   build() {
-    InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: this.passive })
+    if (this.frames.length === 0 && this.fallbackSymbol !== undefined) {
+      SymbolGlyph(this.fallbackSymbol)
+        .fontSize(Math.max(1, Math.floor((this.iconSize - this.fallbackBottom) * 0.74)))
+        .fontColor([$r('app.color.text_secondary')])
+        .width(this.iconSize).height(this.iconSize)
+        .padding({ bottom: this.fallbackBottom })
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
+    } else {
+      InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: this.passive })
+    }
   }
 }

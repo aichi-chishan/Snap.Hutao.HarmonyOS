@@ -311,7 +311,8 @@ export struct CalendarPage {
             ForEach(entry.rewards, (reward: ActRewardEntry) => {
               Row({ space: 2 }) {
                 if (reward.iconName().length > 0) {
-                  MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 22, remoteFallback: true })
+                  MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 22, remoteFallback: true,
+                    fallbackSymbol: $r('sys.symbol.gift') })
                 } else {
                   Text(reward.name || reward.itemId).fontSize(11).fontColor($r('app.color.text_primary'))
                 }

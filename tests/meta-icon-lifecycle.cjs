@@ -43,7 +43,8 @@ let nodeKey;
 const makeNode=(kind,source)=>{
  const node={kind,source,key:nodeKey};
  const chain={};
- for(const method of ['width','height','objectFit','borderRadius','autoResize','draggable','copyOption','hitTestBehavior','onError','backgroundColor']){
+ for(const method of ['width','height','objectFit','borderRadius','autoResize','draggable','copyOption','hitTestBehavior','onError','backgroundColor',
+   'fontSize','fontColor','padding','accessibilityLevel']){
   chain[method]=value=>{node[method]=value;return chain};
  }
  rendered.push(node);
@@ -55,6 +56,7 @@ function loadComponent(){
  vm.runInNewContext(`(function(require,module,exports){${code}\n})`,{
   Prop:()=>{},State:()=>{},Watch:()=>()=>{},
   Image:src=>makeNode('Image',src),Column:()=>makeNode('Column'),$r:name=>name,
+  SymbolGlyph:src=>makeNode('SymbolGlyph',src),
   ImageFit:{Cover:'Cover',Contain:'Contain'},
   CopyOptions:{None:0,LocalDevice:2},HitTestMode:{None:'passive',Default:'default'},
   ForEach:(frames,render,key)=>{for(const frame of frames){nodeKey=key(frame);render(frame)}nodeKey=undefined}
@@ -68,6 +70,17 @@ const expectImage=x=>{const node=render(x);assert.equal(node.kind,'Image');asser
 // 缺图占位必须是中性主题色：曾用 app.color.page_background，深色主题下即纯黑（真机显示为黑块）。
 const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);assert.equal(node.kind,'Column');assert.equal(node.backgroundColor,'app.color.icon_placeholder');assert.equal(node.width,x.iconSize);assert.equal(node.height,x.iconSize)};
 (async()=>{
+ const reward=new C();reward.fallbackSymbol='sys.symbol.gift';reward.fallbackBottom=13;
+ reward.iconSize=36;reward.passive=true;reward.aboutToAppear();
+ const empty=render(reward);
+ assert.equal(empty.kind,'SymbolGlyph');assert.equal(empty.source,'sys.symbol.gift');
+ assert.equal(empty.width,36);assert.equal(empty.height,36);assert.equal(empty.padding.bottom,13);
+ assert.equal(empty.hitTestBehavior,'passive');assert.equal(empty.accessibilityLevel,'no');
+ assert.ok(empty.fontSize>0&&empty.fontSize<=23);assert.equal(empty.fontColor[0],'app.color.text_secondary');
+ reward.name='file://fixture/reward.png';reward.onMetaChanged();
+ const broken=expectImage(reward);broken.onError();assert.equal(render(reward).kind,'SymbolGlyph');
+ reward.name='file://fixture/recovered.png';reward.onMetaChanged();broken.onError();
+ assert.equal(expectImage(reward).source,reward.name);reward.aboutToDisappear();
  const inside=new C();inside.name='file://app/local.png';inside.passive=true;inside.aboutToAppear();
  const child=expectImage(inside);assert.equal(child.hitTestBehavior,'passive');assert.equal(child.copyOption,0);
  inside.passive=false;
