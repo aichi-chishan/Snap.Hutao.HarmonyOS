@@ -2,7 +2,7 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 29 / 29 项，设备交互待实测。
+**当前进度**　已通过 CI 29 / 40 项，设备交互待实测。
 
 ## 执行顺序
 
@@ -164,6 +164,65 @@
   - Windows 的[回顶](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L1099-L1106)与鸿蒙的[WikiAvatarPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/WikiAvatarPage.ets#L1342-L1369)对照。
   - 长详情缺少回顶操作。滚动超过可见区再出现按钮，使用原生滚动和统一动效，避免每帧刷新整个页面。
   - 检查手机和宽屏，减少动态效果时直接定位。切换角色、返回目录及展开语音或故事时保持正确状态。
+
+## 第三轮复查
+
+第 30 至 40 项对照 [鸿蒙 bf15b96](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e)。重点核对异常路径与重新进入页面后的数据归属。涉及可选元数据的功能，区分明确零值、尚未取得和无法核实三种情况。
+
+- [ ] **30 · P1 · 区分未核实的 UP、有效间隔与零获得**
+  - Windows 的[颂愿期次](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs#L130-L161)、[间隔](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/TypedWishSummaryBuilder.cs#L115-L159)与鸿蒙的[GachaStatisticsService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/service/GachaStatisticsService.ets#L55-L115)、[GachaLogPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/GachaLogPage.ets#L995-L1015)对照。
+  - 活动颂愿的物品为六位编号，原匹配器拒绝所有这类编号。随包期次暂无对应名单，不能从空表推断 UP、歪或保底。只接受原池号与时间相符、编号类型正确的显式清单。
+  - 无有效样本时用「—」。未知五星不得被计入跨越它的合并间隔，后续确认 UP 后可开始下一段。保留普通统计和原始记录。
+
+- [ ] **31 · P2 · 祈愿统计和档案操作的简中、英文与窄屏阅读**
+  - Windows 的[统计卡](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/StatisticsCard.xaml#L173-L220)、[进度](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Dialog/GachaLogRefreshProgressDialog.xaml#L8-L55)与鸿蒙的[GachaLogPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/GachaLogPage.ets#L917-L929)、[GachaLogPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/GachaLogPage.ets#L1193-L1255)、[GachaLogPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/GachaLogPage.ets#L1583-L1651)对照。
+  - 卡片折叠状态、读屏和进度面板仍有固定中文。复用既有标签，长标题可完整读取，窄屏保留按钮触控高度。
+  - 检查简中与英文的列表、网格、统计、全量和增量结果，读屏能区分不同星级与实际总数。
+
+- [ ] **32 · P1 · 首次使用时原地重试资源索引**
+  - Windows 的[引导流程](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Guide/GuideViewModel.cs#L485-L497)与鸿蒙的[DownloadLibraryService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/service/DownloadLibraryService.ets#L134-L158)、[LibraryDownloadControls](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/components/LibraryDownloadControls.ets#L203-L265)、[FirstUseGuide](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/components/FirstUseGuide.ets#L89-L96)对照。
+  - 初始化失败后引导只显示文字，无法直接重试。区分索引读取失败、应用内暂存与跳过下载。
+  - 模拟首次失败、再次成功、快速点按和离开页面。重试只恢复索引，不擅自开始批量下载。
+
+- [ ] **33 · P2 · 清理缓存后同步刷新系统占用**
+  - Windows 的[清理后统计](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Setting/SettingStorageViewModel.cs#L199-L205)与鸿蒙的[SettingPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/SettingPage.ets#L850-L881)、[DownloadLibraryPanel](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/components/DownloadLibraryPanel.ets#L35-L65)对照。
+  - 媒体或重复图片清理结束时，存储页总计可能停留在旧值。清理完成后同步刷新，外部下载目录仍独立计量。
+  - 系统占用从 80 MiB 降到 20 MiB 的模拟结果无需切页即可看到。旧测量结果不得覆盖新值。
+
+- [ ] **34 · P2 · 缓存遍历按需启动、取消与部分失败提示**
+  - Windows 的[目录统计](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Setting/SettingFolderViewModel.cs#L22-L60)与鸿蒙的[SettingPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/SettingPage.ets#L767-L778)、[MediaCacheService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/service/MediaCacheService.ets#L156-L190)对照。
+  - 进入设置便开始递归读文件，离开页面后仍继续，不可读目录可能显示零。改为存储内容可见时测量，并限制读取时间。
+  - 用大量模拟文件检查中途离开后的额外读取、超时、符号链接及读失败。只读取既有白名单，不改变清理边界。
+
+- [ ] **35 · P1 · 首页便笺拒绝旧分页回调**
+  - Windows 的[选中索引](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Card/DailyNoteCard.xaml#L184-L197)、[列表发布](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/DailyNote/DailyNoteViewModelSlim.cs#L81-L90)与鸿蒙的[HomeDailyNoteCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/components/HomeDailyNoteCard.ets#L61-L79)、[HomeDailyNoteCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/components/HomeDailyNoteCard.ets#L262-L273)对照。
+  - 当前按身份恢复角色，但旧翻页事件仍可能把新顺序中的另一个角色选中。
+  - 模拟甲、乙重排到乙、甲后旧索引迟到，确保展示角色、刷新时间与入口保持一致。
+
+- [ ] **36 · P1 · 统一公告与首页兑换码弹层**
+  - Windows 的[兑换码浮层](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AnnouncementPage.xaml#L984-L1030)、[复制结果](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Home/AnnouncementViewModel.cs#L477-L489)与鸿蒙的[Index](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/Index.ets#L265-L353)、[AnnouncementPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/AnnouncementPage.ets#L94-L166)对照。
+  - 两处浮层固定宽度，复制失败处理与手机返回行为不同。共用原生自适应内容和复制逻辑。
+  - 检查 320 vp、键盘 Esc、系统返回、剪贴板拒绝、关闭后旧结果以及文本可选择性。
+
+- [ ] **37 · P1 · 周历区分项目读取失败和无项目**
+  - Windows 的[周视图](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Calendar/CalendarViewModel.cs#L53-L67)、[读取条目](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationServiceExtension.cs#L15-L31)与鸿蒙的[CalendarWeekService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/service/CalendarWeekService.ets#L138-L157)、[CalendarWeekService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/service/CalendarWeekService.ets#L241-L272)对照。
+  - 读取失败时使用全局时区或清空高亮会误导用户。项目读取失败应保留可确认的内容并提示重试，不能沿用其他项目的材料。
+  - 跨 UTC+8 周一与 UTC−5 周日的边界，分别模拟项目、条目失败、恢复和正常空记录。
+
+- [ ] **38 · P2 · 周历隐藏时合并重复刷新**
+  - Windows 的[周期数据](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Calendar/CalendarViewModel.cs#L159-L176)与鸿蒙的[HomeCalendarCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/components/HomeCalendarCard.ets#L32-L86)、[CalendarPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/CalendarPage.ets#L100-L113)对照。
+  - 隐藏期间多个版本变化仍触发全量计算。记录待刷新状态，恢复前台再读取。
+  - 同日返回只补一次刷新。验证跨日、语言、手选日期和销毁后的迟到请求。
+
+- [ ] **39 · P1 · 图鉴缺失时正确计入周本树脂**
+  - Windows 的[消耗分类](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationResinStatisticsService.cs#L65-L76)、[树脂换算](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/ResinStatistics.cs#L56-L58)与鸿蒙的[CultivationViewModel](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/viewmodel/CultivationViewModel.ets#L678-L723)、[ResinStatisticsService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/service/ResinStatisticsService.ets#L275-L319)对照。
+  - 图鉴空缺时列表有背包参考品质，统计却可能把周本计为世界首领。统计与材料行应共享已核实的品质。
+  - 世界等级 9 缺少 3 个东风之翎 113003 时，核对 2 场和 120 树脂。覆盖部分缺失、全部未知、备齐撤销及切世界等级。
+
+- [ ] **40 · P2 · 库存编辑始终显示并核对写入对象**
+  - Windows 的[材料编辑](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/CultivationPage.xaml#L572-L590)、[编辑绑定](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/InventoryItemView.cs#L21-L31)与鸿蒙的[CultivationPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/CultivationPage.ets#L1134-L1139)、[CultivationPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/bf15b9610b6cfa9d23a7c6ddde625de6f6d1595e/entry/src/main/ets/pages/CultivationPage.ets#L1173-L1205)对照。
+  - 搜索后隐藏了已选材料，仍可能更新之前的库存。显示本地化名称与编号，筛选或项目变化后保护草稿。
+  - 选大英雄的经验再搜索摩拉、无结果、重新选中和同编号项目刷新。验证迟到提交不写入其他材料。
 
 ## 验收记录
 
