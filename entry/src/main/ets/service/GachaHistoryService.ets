@@ -32,6 +32,12 @@ export class HistoryUpItem {
   count: number = 0;
 }
 
+/** Only catalog entries and distinct obtained items need badge data, not every banner preview. */
+class HistoryCatalogItem extends HistoryUpItem {
+  elementId: number = 0;
+  weaponType: number = 0;
+}
+
 /** 单个卡池期次汇总（对齐 Windows HistoryWish 视图字段） */
 export class HistoryWishView {
   version: string = '';
@@ -56,7 +62,7 @@ class HistoryPeriodCounter {
   private readonly byName: Map<string, HistoryUpItem | undefined> = new Map<string, HistoryUpItem | undefined>();
   readonly obtained: Map<string, GachaItemCount> | undefined;
 
-  constructor(event: GachaEventMeta, metadata: Map<number, HistoryUpItem>, includeObtained: boolean) {
+  constructor(event: GachaEventMeta, metadata: Map<number, HistoryCatalogItem>, includeObtained: boolean) {
     this.view.version = event.version;
     this.view.name = event.name;
     this.view.type = event.type;
@@ -121,27 +127,29 @@ export class GachaHistoryService {
     return GachaHistoryService.instance;
   }
 
-  /** id → 角色/武器 名称与图标（仅 UP 条目需要，走已缓存的元数据列表） */
-  private async metaLookupMaps(): Promise<Map<number, HistoryUpItem>> {
-    const map: Map<number, HistoryUpItem> = new Map<number, HistoryUpItem>();
+  /** 按编号建立期次共享索引。只看 UP 统计时跳过获得物徽标。 */
+  private async metaLookupMaps(includeObtained: boolean): Promise<Map<number, HistoryCatalogItem>> {
+    const map: Map<number, HistoryCatalogItem> = new Map<number, HistoryCatalogItem>();
     const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     for (const a of avatars) {
-      const it: HistoryUpItem = new HistoryUpItem();
+      const it: HistoryCatalogItem = new HistoryCatalogItem();
       it.itemId = a.id;
       it.name = a.name;
       it.canonicalName = a.canonicalName;
       it.icon = a.icon;
       it.category = 'AvatarIcon';
+      if (includeObtained) { it.elementId = GachaItemCount.elementBadge(a.vision); }
       map.set(a.id, it);
     }
     const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
     for (const w of weapons) {
-      const it: HistoryUpItem = new HistoryUpItem();
+      const it: HistoryCatalogItem = new HistoryCatalogItem();
       it.itemId = w.id;
       it.name = w.name;
       it.canonicalName = w.canonicalName;
       it.icon = w.icon;
       it.category = 'EquipIcon';
+      if (includeObtained) { it.weaponType = GachaItemCount.weaponBadge(w.weaponType); }
       map.set(w.id, it);
     }
     return map;
@@ -187,7 +195,7 @@ export class GachaHistoryService {
     // Aggregate while scanning. Memory depends on distinct periods and drops, not the number of repeated pulls.
     const schedule: GachaEventIndex = index ?? new GachaEventIndex(events, timezone);
     const buckets: Map<GachaEventMeta, HistoryPeriodCounter> = new Map<GachaEventMeta, HistoryPeriodCounter>();
-    let metadata: Map<number, HistoryUpItem> | undefined = undefined;
+    let metadata: Map<number, HistoryCatalogItem> | undefined = undefined;
     for (let offset: number = 0; offset < items.length; offset++) {
       if (offset > 0 && offset % 2048 === 0) {
         await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
@@ -200,7 +208,7 @@ export class GachaHistoryService {
       const event: GachaEventMeta | undefined = schedule.find(item);
       if (!event) { continue; }
       if (metadata === undefined) {
-        metadata = await this.metaLookupMaps();
+        metadata = await this.metaLookupMaps(includeObtained);
         if (current && !current()) { return []; }
       }
       let bucket: HistoryPeriodCounter | undefined = buckets.get(event);
@@ -214,7 +222,7 @@ export class GachaHistoryService {
       }
     }
     if (buckets.size === 0 && !showEmpty) { return []; }
-    if (metadata === undefined) { metadata = await this.metaLookupMaps(); }
+    if (metadata === undefined) { metadata = await this.metaLookupMaps(false); }
     if (current && !current()) { return []; }
     const views: HistoryWishView[] = [];
     for (const event of events) {
@@ -231,7 +239,7 @@ export class GachaHistoryService {
   }
 
   private static countDrop(obtained: Map<string, GachaItemCount>, item: GachaItem,
-    meta: HistoryUpItem | undefined): void {
+    meta: HistoryCatalogItem | undefined): void {
     const id: number = meta?.itemId ?? item.itemId;
     const type: string = meta ? (meta.category === 'AvatarIcon' ? '角色' : '武器') :
       GachaItemIdentityService.displayType(item);
@@ -244,6 +252,8 @@ export class GachaHistoryService {
       row.icon = meta?.icon ?? '';
       row.rankType = item.rankType;
       row.itemType = type;
+      row.elementId = meta?.elementId ?? 0;
+      row.weaponType = meta?.weaponType ?? 0;
       obtained.set(key, row);
     } else if (!meta && id > 0 && row.name === '#' + id && item.name.trim()) {
       row.name = item.name.trim();

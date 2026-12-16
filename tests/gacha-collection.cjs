@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { resources } = require('./helpers/daily-note-labels.cjs');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const root = path.resolve(__dirname, '../entry/src/main/ets');
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -34,7 +35,7 @@ function harness() {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
     assert.equal(result.diagnostics.length, 0, name);
     const module = { exports: {} };
-    vm.runInNewContext(result.outputText, { module, exports: module.exports, setTimeout, require: id =>
+    vm.runInNewContext(result.outputText, { module, exports: module.exports, setTimeout, $r: id => ({ id }), require: id =>
       load(path.posix.normalize(path.posix.join(path.posix.dirname(name), id))) });
     modules.set(name, module.exports);
     return module.exports;
@@ -125,6 +126,44 @@ test('empty history switch preserves separate 301/400 periods and Windows orderi
   const nonempty = await h.history.buildHistory(1);
   assert.deepEqual(plain(nonempty.map(x => [x.type, x.totalCount, x.orangeUps[0].count])), [[400, 1, 1]]);
   assert.deepEqual(plain((await h.history.buildHistory(1, true)).map(x => x.totalCount)), [0, 1, 0]);
+});
+
+test('single pulls identify banner 400 in both languages while 301 and 400 still share pity', () => {
+  const h = harness();
+  const { GachaType } = h.load('model/GachaType');
+  const labels = h.load('common/GachaPoolLabel');
+  const source = fs.readFileSync(path.join(root, 'pages/GachaLogPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const methods = ['  private poolLabelText(', '  showItemDetail('].map(start => {
+    const index = source.indexOf(start);
+    assert.ok(index > 0);
+    return source.slice(index, source.indexOf('\n  }', index) + 4);
+  }).join('\n');
+  const code = ts.transpileModule('class Detail {\n' + methods + '\n} output.Detail = Detail;', {
+    reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  });
+  assert.equal(code.diagnostics.length, 0);
+  const pulls = [item(11301, '剑', 3, 301), item(10000046, '胡桃', 5, 400)];
+  const before = JSON.stringify(pulls);
+  for (const [locale, second] of [['zh_Hans', '角色活动祈愿-2'], ['en', 'Character Event Wish-2']]) {
+    const output = {}, messages = [], text = resources(locale);
+    vm.runInNewContext(code.outputText, { ...labels, GachaType, output, $r: (id, ...args) => ({ id, args }),
+      UiSurface: { dialogMaterial() {} } });
+    const view = new output.Detail();
+    view.displayItemName = (_id, name) => name;
+    view.itemTypeLabel = row => row.itemType;
+    view.getUIContext = () => ({
+      getHostContext: () => ({ resourceManager: { getStringSync: text } }),
+      getPromptAction: () => ({ showDialog: async options => messages.push(options.message.args[2]) })
+    });
+    for (const pull of pulls) view.showItemDetail({ ...pull, rankStars: () => '★'.repeat(pull.rankType) });
+    assert.deepEqual(messages, [text('app.string.ui_gacha_pool_avatar_event'), second]);
+    assert.equal(labels.gachaPoolLabel(400).id, labels.gachaPoolLabel(301).id);
+  }
+  const records = pulls.filter(pull => GachaType.queryTypeOf(pull.gachaType) === 301);
+  const pool = h.stats.buildPool(records, 301, [], 8);
+  assert.equal(pool.totalCount, 2);
+  assert.equal(pool.fiveDetails[0].lastPull, 2);
+  assert.equal(JSON.stringify(pulls), before);
 });
 
 test('overlapping and nested periods count a pull once, including shared endpoints and raw 400', async () => {
@@ -286,25 +325,76 @@ test('period rail shows separately ranked featured items, preserves zeroes and u
   browser.aboutToDisappear();old();assert.equal(browser.source.totalCount(),0);assert.equal(browser.current,undefined);
 });
 
+test('obtained items share collection badges by identity; missing and ambiguous catalog data remain unbadged', async () => {
+  const h = harness();
+  const event = { type: 500, name: 'Chronicled', from: 1, to: 2, upOrange: [10000046, 11501], upPurple: [] };
+  h.state.avatars = [
+    { ...avatar(10000046, 'Hu Tao', 5), vision: '火', canonicalName: '胡桃' },
+    { ...avatar(10000022, 'Other', 5), vision: '无' }
+  ];
+  h.state.weapons = [
+    { ...weapon(11501, 'Aquila Favonia', 5), weaponType: 1 },
+    { ...weapon(11301, 'Unknown kind', 3), weaponType: 777 }
+  ];
+  const pulls = [item(10000046, '胡桃', 5, 500), item(11501, '风鹰剑', 5, 500),
+    item(11999, 'Aquila Favonia', 5, 500), item(10000022, 'Other', 5, 500),
+    item(11301, 'Unknown kind', 3, 500), item(10000046, 'Hu Tao', 5, 500)];
+  const before = JSON.stringify(pulls);
+  const project = obtained => h.history.buildFromItems(pulls, [event], 8, false, obtained, { find: () => event });
+  const [period] = await project(true);
+  const collection = h.counter.count(pulls, h.state.avatars, h.state.weapons, [event], false);
+  const badges = rows => plain(rows.map(row => [row.itemId, row.count, row.elementId, row.weaponType])
+    .sort((a, b) => a[0] - b[0]));
+  assert.deepEqual(badges(period.obtained), [
+    [11301, 1, 0, 0], [11501, 1, 0, 1], [11999, 1, 0, 0], [10000022, 1, 0, 0], [10000046, 2, 1, 0]
+  ]);
+  assert.deepEqual(badges(period.obtained), badges(collection.avatars.concat(collection.weapons)));
+  assert.equal(period.totalCount, pulls.length);
+  const { browser } = periodBrowser(h, [period]);
+  browser.aboutToAppear();
+  assert.equal(browser.rankItems(5)[0].name, 'Hu Tao');
+  h.state.avatars[0] = { ...h.state.avatars[0], name: '胡桃' };
+  h.state.weapons[0] = { ...h.state.weapons[0], name: '风鹰剑' };
+  browser.periods = await project(true);
+  browser.syncPeriods();
+  assert.equal(browser.rankItems(5)[0].name, '胡桃');
+  assert.equal(browser.rankItems(5)[0].elementId, 1);
+  assert.equal(browser.rankItems(5)[1].name, '风鹰剑');
+  assert.equal(browser.rankItems(5)[1].weaponType, 1);
+  assert.equal(JSON.stringify(pulls), before);
+  const component = fs.readFileSync(path.join(root, 'components/GachaPeriodBrowser.ets'), 'utf8');
+  const group = component.slice(component.indexOf('  obtainedGroup('), component.indexOf('  details()'));
+  assert.match(group, /WikiMetaService\.elementIconById\(item\.elementId\)[\s\S]*?previewOnly: true, passive: true/);
+  assert.match(group, /WikiLabel\.display\([\s\S]*?elementNameById\(item\.elementId\)[\s\S]*?weaponTypeName\(item\.weaponType\)/);
+  assert.match(group, /accessibilityText\(item\.name\)[\s\S]*?wish_collection_obtained[\s\S]*?accessibilityGroup\(true\)/);
+  assert.match(group, /\$\{item\.elementId\}:\$\{item\.weaponType\}/);
+  assert.doesNotMatch(group, /getAvatars|getWeapons|\.find\(|\.filter\(/);
+});
+
 test('large period history processes each pull once, yields to replacement and does not retain the source rows',async()=>{
   const h=harness();const count=32768;
   const event={type:301,from:1,to:2,name:'long',version:'1.0',upOrange:[10000002],upPurple:[]};
   const pull=item(10000002,'record',5,301),entries=Array(count).fill(pull);
-  h.state.avatars=[avatar(10000002,'name',5)];
-  let reads=0,checks=0;
+  let reads=0,checks=0,visions=0;
+  h.state.avatars=[{...avatar(10000002,'name',5),get vision(){visions++;return '冰';}}];
   const schedule={find(){reads++;return event;}};
+  const [compact]=await h.history.buildFromItems([pull],[event],8,false,false,schedule);
+  assert.equal(compact.obtained.length,0);assert.equal(visions,0);
+  reads=0;
   const [row]=await h.history.buildFromItems(entries,[event],8,false,true,schedule,()=>{checks++;return true;});
   assert.equal(reads,count);assert.ok(checks>=16);assert.equal(row.obtained.length,1);
+  assert.equal(visions,1);assert.equal(row.obtained[0].elementId,5);
   assert.equal(row.orangeUps[0].count,count);assert.equal(row.totalCount,count);
   assert.notEqual(row.obtained[0],pull);
   console.log('HOST_WISH_PERIOD',JSON.stringify({pulls:count,lookups:reads,distinct:row.obtained.length,checks}));
   reads=0;
   const stale=await h.history.buildFromItems(entries,[event],8,false,true,schedule,()=>reads<2048);
   assert.equal(reads,2048);assert.equal(stale.length,0);
-  const twins=[avatar(10000002,'same',5),avatar(10000003,'same',5)];h.state.avatars=twins;
+  const twins=[{...avatar(10000002,'same',5),vision:'冰'},{...avatar(10000003,'same',5),vision:'火'}];h.state.avatars=twins;
   const banner={...event,upOrange:twins.map(v=>v.id)};
   const [ambiguous]=await h.history.buildFromItems([item(0,'same',5,301)], [banner],8,false,true,{find(){return banner;}});
   assert.equal(ambiguous.totalCount,1);assert.ok(ambiguous.orangeUps.every(v=>v.count===0));
+  assert.equal(ambiguous.obtained[0].elementId,0);
 });
 
 test('collection rank boundaries are scanned once, lazy rows materialize just their own visible cells',()=>{

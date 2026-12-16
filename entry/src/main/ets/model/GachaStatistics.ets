@@ -125,6 +125,18 @@ export class GachaHistorySnapshot {
 
 /** 当前归档全部常规池的物品计数，不受当前查看的池影响。 */
 export class GachaItemCount {
+  /** 收藏和期次共用图鉴里的元素与武器类型。未识别的资料不显示徽标。 */
+  private static readonly VISIONS: string[] = ['', '火', '水', '草', '雷', '冰', '', '风', '岩'];
+  private static readonly WEAPON_TYPES: number[] = [1, 10, 11, 12, 13];
+
+  static elementBadge(vision: string): number {
+    return Math.max(0, GachaItemCount.VISIONS.indexOf(vision));
+  }
+
+  static weaponBadge(type: number): number {
+    return GachaItemCount.WEAPON_TYPES.includes(type) ? type : 0;
+  }
+
   /** Unknown positive IDs may occur at different recorded rarities in one self-contained archive. */
   static unresolvedKey(item: GachaItem, type: string): string {
     return item.itemId > 0 ? `id:${type}:${item.rankType}:${item.itemId}` :

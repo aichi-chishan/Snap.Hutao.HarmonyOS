@@ -68,3 +68,13 @@
 - `tests/wish-history.cjs`
 - `tests/wiki-route-ownership.cjs`
 - `docs/WISH_HISTORY_OFFLINE_2026-10-05.md`
+
+## 2026-12-16 补充 · 祈愿记录中的历史期次
+
+「祈愿记录 → 历史」展示所选档案的抽取结果。上文的「历史 UP」按公开期次查询，两处数据范围不同。
+
+- 选中一期后，实际获得的角色显示元素图标和名称，武器显示类型。徽标与角色、武器收藏页共用[编号映射](../entry/src/main/ets/model/GachaStatistics.ets)。未知编号、无法消歧的同名记录及未识别的元素或武器类型保留原有文字和数量，省略对应徽标。
+- 单条明细和期次列表按[原始池号](../entry/src/main/ets/common/GachaPoolLabel.ets)区分 301 与 400，400 显示「角色活动祈愿-2」。总览与保底间隔仍合并计算。导出字段保持不变。
+- [期次汇总](../entry/src/main/ets/service/GachaHistoryService.ets)建立一次图鉴索引，重复抽取只累加计数。仅统计 UP 时跳过徽标读取。[历史组件](../entry/src/main/ets/components/GachaPeriodBrowser.ets)只为选中期次分组，徽标使用随包预览。读屏按组读取物品名、元素或武器类型和获得次数。
+
+[主机用例](../tests/gacha-collection.cjs)覆盖混合角色与武器的集录期次、同名未知物品、切换语言、重复抽取和单条明细的池名。设备复验可在同一期切换简中与英文，检查窄窗换行、读屏顺序、无徽标项与次数，并连续切换期次确认图标随选中项更新。

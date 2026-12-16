@@ -1,8 +1,10 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import { gachaPoolLabel } from '../common/GachaPoolLabel';
+import { gachaRecordPoolLabel } from '../common/GachaPoolLabel';
 import { CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 import { GachaItemCount } from '../model/GachaStatistics';
 import { HistoryUpItem, HistoryWishView } from '../service/GachaHistoryService';
+import { WikiMetaService } from '../service/WikiMetaService';
+import { WikiLabel } from './WikiDisplay';
 import { WishBannerImage } from './WishBannerImage';
 import { WishHistoryService } from '../service/WishHistoryService';
 import { SimpleDataSource } from './SimpleDataSource';
@@ -167,7 +169,7 @@ export struct GachaPeriodBrowser {
             .layoutWeight(1)
           Text($r('app.string.gacha_period_pulls', period.totalCount)).fontSize(12).fontColor($r('app.color.app_primary_text'))
         }.width('100%')
-        Text(period.type === 400 ? $r('app.string.gacha_period_second') : gachaPoolLabel(period.type))
+        Text(gachaRecordPoolLabel(period.type))
           .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (period.orangeUps.length + period.purpleUps.length > 0) { this.previewRow(period) }
@@ -227,13 +229,30 @@ export struct GachaPeriodBrowser {
         ForEach(this.rankItems(rank), (item: GachaItemCount) => {
           Row({ space: 5 }) {
             if (item.icon.length > 0) {
-              MetaIcon({ category: item.itemType === '角色' ? 'AvatarIcon' : 'EquipIcon', name: item.icon, iconSize: 32 })
+              MetaIcon({ category: item.itemType === '角色' ? 'AvatarIcon' : 'EquipIcon', name: item.icon,
+                iconSize: 32, previewOnly: true }).accessibilityLevel('no-hide-descendants')
             }
-            Text(item.name).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: 100 })
+            Column({ space: 3 }) {
+              Text(item.name).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis }).accessibilityText(item.name)
+              if (item.elementId > 0 || item.weaponType > 0) {
+                Row({ space: 3 }) {
+                  if (item.elementId > 0) {
+                    MetaIcon({ category: 'IconElement', name: WikiMetaService.elementIconById(item.elementId),
+                      iconSize: 16, previewOnly: true, passive: true }).accessibilityLevel('no-hide-descendants')
+                  }
+                  Text(WikiLabel.display(item.elementId > 0 ? WikiMetaService.elementNameById(item.elementId) :
+                    WikiMetaService.weaponTypeName(item.weaponType)))
+                    .fontSize(11).fontColor($r('app.color.text_secondary')).flexShrink(1)
+                }.padding({ left: 5, right: 5, top: 2, bottom: 2 })
+                  .borderRadius(6).backgroundColor($r('app.color.card_inner_tint'))
+              }
+            }.alignItems(HorizontalAlign.Start).constraintSize({ maxWidth: 100 }).flexShrink(1)
             Text(`×${item.count}`).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
-          }.constraintSize({ minHeight: 36 }).accessibilityGroup(true).accessibilityText(`${item.name} ${item.count}`)
-        }, (item: GachaItemCount): string => `${item.itemType}:${item.itemId}:${item.name}:${item.icon}:${item.count}`)
+              .accessibilityText($r('app.string.wish_collection_obtained', item.count))
+          }.constraintSize({ minHeight: 36, maxWidth: '100%' }).accessibilityGroup(true)
+        }, (item: GachaItemCount): string =>
+          `${item.itemType}:${item.itemId}:${item.rankType}:${item.name}:${item.icon}:${item.count}:${item.elementId}:${item.weaponType}`)
       }.width('100%')
     }
   }

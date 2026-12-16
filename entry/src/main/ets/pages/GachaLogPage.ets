@@ -21,7 +21,7 @@ import { JsonDocument } from '../data/local/JsonDocument';
 import { GachaLogViewModel } from '../viewmodel/GachaLogViewModel';
 import { GachaType } from '../model/GachaType';
 import { GachaPoolRules } from '../model/GachaPoolRules';
-import { gachaPoolLabel } from '../common/GachaPoolLabel';
+import { gachaPoolLabel, gachaRecordPoolLabel } from '../common/GachaPoolLabel';
 import { GachaItem } from '../model/GachaItem';
 import { GachaArchive } from '../model/GachaArchive';
 import { InterchangeSourceFields } from '../components/InterchangeSourceFields';
@@ -767,7 +767,7 @@ export struct GachaLogPage {
   }
 
   private poolLabelText(type: number): string {
-    const label: ResourceStr = gachaPoolLabel(type);
+    const label: ResourceStr = gachaRecordPoolLabel(type);
     if (typeof label === 'string') { return label; }
     return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? GachaType.nameOf(type);
   }

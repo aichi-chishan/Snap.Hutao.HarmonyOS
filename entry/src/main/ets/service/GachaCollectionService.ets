@@ -11,9 +11,6 @@ export class GachaCollection {
 
 /** 对齐 Windows GachaStatisticsItemCounter / WeaponIds；仅统计记录条数，不把 count 当抽数。 */
 export class GachaCollectionService {
-  /** Same numeric element keys as IconElement. Unknown or unaligned avatars have no badge. */
-  private static readonly VISIONS: string[] = ['', '火', '水', '草', '雷', '冰', '', '风', '岩'];
-  private static readonly TYPES: number[] = [1, 10, 11, 12, 13];
   private static readonly BLUE_WEAPONS: number[] =
     [11301, 11302, 11306, 12301, 12302, 12305, 13303, 14301, 14302, 14304, 15301, 15302, 15304];
   private static readonly PURPLE_WEAPONS: number[] =
@@ -43,7 +40,7 @@ export class GachaCollectionService {
       const entry: GachaItemCount = GachaCollectionService.entry(avatar.id, avatar.name, avatar.icon,
         '角色', avatar.quality);
       catalog.set(avatar.id, entry);
-      entry.elementId = Math.max(0, GachaCollectionService.VISIONS.indexOf(avatar.vision));
+      entry.elementId = GachaItemCount.elementBadge(avatar.vision);
       GachaCollectionService.register(names, avatar.name, entry);
       GachaCollectionService.register(names, avatar.canonicalName, entry);
       if (showUnobtained && (avatar.quality === 4 || avatar.quality === 5)) {
@@ -54,7 +51,7 @@ export class GachaCollectionService {
       const entry: GachaItemCount = GachaCollectionService.entry(weapon.id, weapon.name, weapon.icon,
         '武器', weapon.rankLevel);
       catalog.set(weapon.id, entry);
-      entry.weaponType = GachaCollectionService.TYPES.includes(weapon.weaponType) ? weapon.weaponType : 0;
+      entry.weaponType = GachaItemCount.weaponBadge(weapon.weaponType);
       GachaCollectionService.register(names, weapon.name, entry);
       GachaCollectionService.register(names, weapon.canonicalName, entry);
       if (showUnobtained && (weapon.rankLevel === 5 ||

@@ -1,5 +1,10 @@
 import { GachaType } from '../model/GachaType';
 
+/** A period or single pull retains the original banner, even when its pity is shared. */
+export function gachaRecordPoolLabel(type: number): ResourceStr {
+  return type === 400 ? $r('app.string.gacha_period_second') : gachaPoolLabel(type);
+}
+
 /** UI labels for query pools. Persisted types and exported strings remain unchanged. */
 export function gachaPoolLabel(type: number): ResourceStr {
   switch (GachaType.queryTypeOf(type)) {
