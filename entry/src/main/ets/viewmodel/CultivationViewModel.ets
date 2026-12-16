@@ -184,6 +184,8 @@ export class CultivationViewModel {
   canCheckExperience: boolean = false;
   /** Includes display-only changes at the daily material reset. */
   planRevision: number = 0;
+  /** Version at the start of the last successful read. A later notification still requires a refresh. */
+  planDataVersion: number = -1;
   /** 计划写操作进行中（防连点） */
   planBusy: boolean = false;
   planLoading: boolean = false;
@@ -495,6 +497,14 @@ export class CultivationViewModel {
 
   // ================= 持久化计划 =================
 
+  /** The page has invalidated previous requests. Do not persist an intermediate empty selection. */
+  restorePlanPreferences(): void {
+    this.projects = [];
+    this.setActiveProject(0, false);
+    this.planDataVersion = -1;
+    this.resinWorldLevel = CultivationViewModel.loadResinWorldLevel();
+  }
+
   async loadPlan(): Promise<void> {
     if (this.planBusy) { return; }
     const request: number = ++this.projectListRequest;
@@ -512,7 +522,7 @@ export class CultivationViewModel {
     }
   }
 
-  private setActiveProject(id: number): void {
+  private setActiveProject(id: number, persist: boolean = true): void {
     if (this.currentProjectId !== id) {
       this.currentProjectId = id;
       this.planEntries = [];
@@ -530,7 +540,7 @@ export class CultivationViewModel {
       this.resinStats = undefined;
       this.planMessage = '';
     }
-    if (PreferencesStore.getNumber(KEY_CURRENT_PROJECT, 0) !== id) {
+    if (persist && PreferencesStore.getNumber(KEY_CURRENT_PROJECT, 0) !== id) {
       PreferencesStore.setNumber(KEY_CURRENT_PROJECT, id);
       const version: number = AppStorage.get<number>('calendarSettingsVersion') ?? 0;
       AppStorage.setOrCreate<number>('calendarSettingsVersion', version + 1);
@@ -607,8 +617,9 @@ export class CultivationViewModel {
   async reloadEntries(): Promise<void> {
     const request: number = ++this.entryRequest;
     const projectId: number = this.currentProjectId;
+    const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
     this.planLoading = projectId > 0;
-    if (projectId <= 0) { return; }
+    if (projectId <= 0) { this.planDataVersion = version; return; }
     try {
       const entries: CultivateEntry[] = await CultivationRepo.getEntries(projectId);
       if (request !== this.entryRequest) { return; }
@@ -687,6 +698,7 @@ export class CultivationViewModel {
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
       this.applyMaterialRotation(this.materialWeekday(Date.now()), Array.from(rows.values()));
+      this.planDataVersion = version;
     } catch (e) {
       if (request === this.entryRequest) { throw new Error((e as Error).message); }
     } finally { if (request === this.entryRequest) { this.planLoading = false; } }

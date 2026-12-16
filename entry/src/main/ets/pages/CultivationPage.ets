@@ -49,7 +49,7 @@ export struct CultivationPage {
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') @Watch('accountChanged') isLoggedIn: boolean = false;
   @StorageProp('cultivationDataVersion') @Watch('refreshSavedPlan') cultivationDataVersion: number = 0;
-  @StorageProp('restoredPreferencesVersion') @Watch('accountChanged') restoredVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('preferencesRestored') restoredVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
   @State @Watch('syncPlanRows') vm: CultivationViewModel = new CultivationViewModel();
   /** 目标等级输入（临时） */
@@ -62,6 +62,7 @@ export struct CultivationPage {
   @State private targetViewport: number = 400;
   private readonly targetSource: SimpleDataSource<CultivateTarget> = new SimpleDataSource<CultivateTarget>([]);
   private accountReload: number = -1;
+  private pendingPlanRefresh: boolean = false;
   @State showInventory: boolean = false;
   @State private showRepair: boolean = false;
   @State private showResin: boolean = false;
@@ -139,7 +140,15 @@ export struct CultivationPage {
     return true;
   }
 
+  private preferencesRestored(): void {
+    // Cancel the old owner before clearing its project. The scheduled load reads the restored choice.
+    this.accountChanged();
+    this.showCreateProject = false;
+    this.vm.restorePlanPreferences();
+  }
+
   accountChanged(): void {
+    this.pendingPlanRefresh = false;
     if (this.resolveRepair) { this.finishRepair(true); }
     this.checkingExperience = false;
     this.findFocus.cancel();
@@ -171,6 +180,7 @@ export struct CultivationPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.pendingPlanRefresh = false;
     if (this.resolveRepair) { this.finishRepair(true); }
     this.checkingExperience = false;
     this.findFocus.cancel();
@@ -223,12 +233,27 @@ export struct CultivationPage {
   loadData(): void {
     this.vm.load(this.isLoggedIn ? this.currentUid : '').then((): void => this.refreshTargetRows());
     this.refreshTargetRows();
-    this.refreshSavedPlan();
+    this.loadSavedPlan();
+  }
+
+  private loadSavedPlan(): void {
+    this.pendingPlanRefresh = false;
+    if (this.attached) { this.vm.loadPlan().then((): void => this.planReady()); }
   }
 
   private refreshSavedPlan(): void {
     if (this.resolveRepair) { this.finishRepair(true); }
-    if (this.attached) { this.vm.loadPlan().then((): void => this.planReady()); }
+    if (!this.attached) { return; }
+    this.pendingPlanRefresh = true;
+    this.flushPlanRefresh();
+  }
+
+  /** A busy write often reloads its own commit. Only read again for a version it did not cover. */
+  private flushPlanRefresh(): void {
+    if (!this.pendingPlanRefresh || !this.attached || !this.foreground || !this.routeVisible ||
+      this.accountReload >= 0 || this.vm.planBusy) { return; }
+    this.pendingPlanRefresh = false;
+    if (this.vm.planDataVersion !== this.cultivationDataVersion) { this.loadSavedPlan(); }
   }
 
   private localeChanged(): void {
@@ -252,6 +277,7 @@ export struct CultivationPage {
       this.checkingExperience = false;
       this.finishRepair(true);
     }
+    if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
     if (!this.attached || !this.foreground || !this.routeVisible || this.vm.planEntries.length === 0) {
       this.materialClock.cancel();
       return;
@@ -287,6 +313,7 @@ export struct CultivationPage {
   }
 
   private syncPlanRows(): void {
+    if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
     if (!this.attached || this.planRowsRevision === this.vm.planRevision) { return; }
     const project: number = this.vm.currentProjectId;
     const reset: boolean = this.visibleProject !== project;
@@ -911,7 +938,6 @@ export struct CultivationPage {
     }
     this.findFocus.cancel();
     const review: number = ++this.review;
-    const version: number = this.cultivationDataVersion;
     const current = (): boolean => this.attached && this.routeVisible && this.foreground &&
       this.review === review && this.vm.currentProjectId === id;
     this.checkingExperience = true;
@@ -921,11 +947,11 @@ export struct CultivationPage {
           current() ? this.confirmRepair(summary) : Promise.resolve(false), current,
         (updated: number): string => this.repairMessage(updated));
       if (current() && message) { this.finishPlanAction(message); }
-      else if (current() && version !== this.cultivationDataVersion) { this.refreshSavedPlan(); }
     } catch (error) {
       if (current()) { this.toast((error as Error).message); }
     } finally {
       if (this.review === review) { this.checkingExperience = false; }
+      if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
     }
   }
 

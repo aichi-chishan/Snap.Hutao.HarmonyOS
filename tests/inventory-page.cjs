@@ -83,7 +83,8 @@ test('a review of inventory quantities is single-use and cannot survive a change
 
 function repairPage() {
   const handlers=['private repairMessage','private confirmRepair','private chooseRepair','private finishRepair',
-    'private async checkExperience','private syncMaterialClock','private refreshSavedPlan','aboutToDisappear','accountChanged'];
+    'private async checkExperience','private syncMaterialClock','private refreshSavedPlan','private flushPlanRefresh',
+    'private loadSavedPlan','private syncPlanRows','private preferencesRestored','aboutToDisappear','accountChanged'];
   const body=handlers.map(signature=>{
     const start=source.indexOf('  '+signature+'(');assert.ok(start!==-1,signature);
     return source.slice(start,source.indexOf('\n  }',start)+4);
@@ -93,21 +94,24 @@ function repairPage() {
   assert.equal(compiled.diagnostics.length,0);
   const env={result:undefined,$r:id=>({id}),setTimeout(){return 7;},clearTimeout(){}};
   vm.runInNewContext(compiled.outputText,env);
-  const state={previews:[],messages:[],writes:0,loads:0,attempts:0};
+  const state={previews:[],messages:[],writes:0,loads:0,attempts:0,restores:0};
   const model={currentProjectId:4,canCheckExperience:true,planEntries:[{id:3}],invalidate(){},clearCandidates(){},
-    async loadPlan(){if(!this.planBusy)state.loads++;},
+    planDataVersion:1,planRevision:0,refreshMaterialRotation(){return false;},nextMaterialChange(){return 0;},
+    restorePlanPreferences(){state.restores++;},
+    async loadPlan(){if(!this.planBusy){state.loads++;this.planDataVersion=page.cultivationDataVersion;}},
     async repairLegacyExperience(id,confirm,current,describe){
       assert.equal(id,4);state.attempts++;this.planBusy=true;
       try{
         if(state.noMatch)return describe(0);
         const preview={projectName:'Current',rows:[{entryId:3}],resetCount:1};
         state.previews.push(preview);
-        if(await confirm(preview)&&current()){state.writes++;return describe(1);}
+        if(await confirm(preview)&&current()){state.writes++;state.onCommit?.();return describe(1);}
         return '';
       }finally{this.planBusy=false;}
     }};
   const page=Object.assign(new env.result(),{vm:model,attached:true,routeVisible:true,foreground:true,review:0,
-    cultivationDataVersion:1,accountReload:-1,planSource:{notifyDataReload(){}},findFocus:{cancel(){}},draftVm:{cancel(){}},materialClock:{cancel(){}},
+    cultivationDataVersion:1,accountReload:-1,planRowsRevision:0,planSource:{notifyDataReload(){}},findFocus:{cancel(){}},
+    draftVm:{cancel(){}},materialClock:{cancel(){},schedule(){}},
     finishPlanAction(message){state.messages.push(message);},planReady(){},refreshTargetRows(){},
     toast(message){assert.fail(message);},
     getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:(id,n)=>[id,n].join('/')}})})});
@@ -134,16 +138,84 @@ test('dismissing or replacing a project invalidates the panel and an external ch
     if(reason!=='swipe')page.chooseRepair(state.previews[0],true);
     if(reason==='route'){page.routeVisible=false;page.syncMaterialClock();}
     if(reason==='background'){page.foreground=false;page.syncMaterialClock();}
-    if(reason==='restore')page.accountChanged();
+    if(reason==='restore')page.preferencesRestored();
     if(reason==='detach')page.aboutToDisappear();
     if(reason==='replacement'){page.cultivationDataVersion++;page.refreshSavedPlan();}
     if(reason==='project')model.currentProjectId=9;
     page.finishRepair();await pending;assert.equal(state.writes,0,reason);
     assert.equal(state.messages.length,0);assert.equal(page.showRepair,false);assert.equal(page.resolveRepair,undefined);
     if(reason==='replacement')assert.equal(state.loads,1);
+    assert.equal(state.restores,Number(reason==='restore'));
   }
   assert.match(source,/\.bindSheet\(\$\$this\.showRepair,[\s\S]*?SheetType\.CENTER : SheetType\.BOTTOM/);
   const panel=fs.readFileSync('entry/src/main/ets/components/CultivationRepairPanel.ets','utf8');
   assert.match(panel,/LazyForEach\(this\.rows/);assert.match(panel,/UiSurface\.scrollEdge/);
   assert.match(panel,/this\.decide\(this\.summary, true\)/);assert.match(panel,/this\.decide\(this\.summary, false\)/);
+});
+
+test('external updates during a failed repair wait for both an unlocked plan and a visible page', async () => {
+  for (const cause of ['visible', 'route', 'background', 'earlyResume', 'detach', 'restore']) {
+    const {page, state, model} = repairPage();
+    model.repairLegacyExperience = async () => {
+      model.planBusy = true;
+      if (cause === 'route' || cause === 'earlyResume') page.routeVisible = false;
+      if (cause === 'background') page.foreground = false;
+      page.syncMaterialClock();
+      page.cultivationDataVersion++; page.refreshSavedPlan();
+      page.cultivationDataVersion++; page.refreshSavedPlan();
+      if (cause === 'earlyResume') { page.routeVisible = true; page.syncMaterialClock(); }
+      if (cause === 'detach') page.aboutToDisappear();
+      if (cause === 'restore') page.preferencesRestored();
+      assert.equal(state.loads, 0, cause);
+      model.planBusy = false;
+      // A failed comparison returns a nonempty error message through writePlan.
+      return 'stale snapshot';
+    };
+    await page.checkExperience();
+    if (cause === 'detach' || cause === 'restore') {
+      assert.equal(state.loads, 0, cause);
+      assert.equal(page.pendingPlanRefresh, false, cause);
+      continue;
+    }
+    if (!page.routeVisible || !page.foreground) {
+      assert.equal(state.loads, 0, cause);
+      page.routeVisible = true; page.foreground = true;
+      page.syncMaterialClock();
+    }
+    page.syncPlanRows(); page.syncMaterialClock();
+    assert.equal(state.loads, 1, cause);
+    assert.equal(model.planDataVersion, 3, cause);
+    assert.equal(page.pendingPlanRefresh, false, cause);
+  }
+});
+
+test('a repair commit consumes its own notification, but a newer external version is read once', async () => {
+  for (const newer of [false, true]) {
+    const {page, state, model} = repairPage();
+    state.onCommit = () => {
+      page.cultivationDataVersion++; page.refreshSavedPlan();
+      const readVersion = page.cultivationDataVersion;
+      if (newer) { page.cultivationDataVersion++; page.refreshSavedPlan(); }
+      model.planDataVersion = readVersion;
+      page.syncPlanRows();
+      assert.equal(state.loads, 0, 'the write still owns the lock');
+    };
+    const pending = page.checkExperience();
+    page.chooseRepair(state.previews[0], true); page.finishRepair();
+    await pending;
+    page.syncPlanRows(); page.refreshSavedPlan();
+    assert.equal(state.writes, 1);
+    assert.equal(state.loads, Number(newer));
+    assert.equal(model.planDataVersion, page.cultivationDataVersion);
+  }
+});
+
+test('the preference and cultivation notifications from one restore share the scheduled plan read',async()=>{
+  const {page,state,model}=repairPage();
+  page.preferencesRestored();
+  page.cultivationDataVersion++;page.refreshSavedPlan();page.syncPlanRows();
+  assert.equal(page.accountReload,7);assert.equal(state.loads,0);
+  page.accountReload=-1;page.loadSavedPlan();await Promise.resolve();
+  assert.equal(state.loads,1);assert.equal(page.pendingPlanRefresh,false);
+  assert.equal(model.planDataVersion,page.cultivationDataVersion);
 });

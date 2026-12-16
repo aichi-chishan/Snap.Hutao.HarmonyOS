@@ -434,6 +434,7 @@ test('reviewed cross-90 repairs preserve duplicate goals, completed rows, equipm
     [1, 104003, 172, 0, 'book'], [2, 104003, 28, 0, 'book'], [2, 202, 112000, 0, 'coin'],
   ]);
   assert.equal(model.inventoryRevision, revision + 1);
+  assert.equal(model.planDataVersion, version + 1, 'the post-commit read already covers this notification');
   assert.equal(model.inventoryRows.find(row => row.itemId === 104003).required, 200);
   assert.equal(model.inventoryRows.find(row => row.itemId === 202).required, 1620000);
   assert.equal(model.canCheckExperience,false);
@@ -842,6 +843,67 @@ test('calculator inventory sends catalog deltas with explicit UID and region; no
   assert.deepEqual(JSON.parse(CalculateService.buildBody(deltas,'')),{items:request.items});
   h.close();
 });
+test('restoring preferences replaces the open project and world level without overwriting the recovered choice', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const preferred = 'cultivation.current_project_id', level = 'cultivation_resin_world_level';
+  h.settings.set(preferred, 1); h.settings.set(level, 5);
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES
+      (11,1,10000002,'first',1),(22,2,10000003,'second',2);
+    INSERT INTO cultivate_items(entry_id,item_id,count,finished) VALUES (11,104003,10,0),(22,104003,80,0);`);
+  const model = new CultivationViewModel(); await model.loadPlan();
+  assert.equal(model.currentProjectId, 1); assert.equal(model.resinStats.worldLevel, 5);
+  const read = h.repo.getProjects, gate = defer(), oldProjects = model.projects;
+  h.repo.getProjects = () => gate.promise;
+  const obsolete = model.loadPlan();
+  h.settings.set(preferred, 2); h.settings.set(level, 7);
+  h.storage.set('cultivationDataVersion', 9);
+  model.invalidate(); model.restorePlanPreferences();
+  assert.equal(h.settings.get(preferred), 2);
+  assert.equal(model.currentProjectId, 0); assert.equal(model.projects.length, 0);
+  assert.equal(model.planEntries.length, 0); assert.equal(model.resinStats, undefined);
+  h.repo.getProjects = read;
+  await model.loadPlan();
+  gate.resolve(oldProjects); await obsolete;
+  assert.equal(model.currentProjectId, 2); assert.equal(model.planEntries[0].id, 22);
+  assert.equal(model.resinWorldLevel, 7); assert.equal(model.resinStats.worldLevel, 7);
+  assert.equal(model.planDataVersion, 9);
+  assert.equal(h.settings.get(preferred), 2);
+  assert.equal(h.storage.has('calendarSettingsVersion'), false, 'no provisional project was persisted');
+  h.settings.set(preferred, 1); await model.loadPlan();
+  assert.equal(model.currentProjectId, 2, 'ordinary refresh keeps the open project');
+  h.settings.set(preferred, 99); h.settings.set(level, 8.5);
+  model.invalidate(); model.restorePlanPreferences(); await model.loadPlan();
+  assert.equal(model.currentProjectId, 1); assert.equal(h.settings.get(preferred), 1);
+  assert.equal(model.resinWorldLevel, 9); assert.equal(model.resinStats.worldLevel, 9);
+  h.close();
+});
+
+test('a newer change during a read, or a failed read, cannot be acknowledged by the old plan snapshot', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES(11,1,10000002,'goal',1);
+    INSERT INTO cultivate_items(entry_id,item_id,count,finished) VALUES(11,104003,10,0);`);
+  h.storage.set('cultivationDataVersion', 5);
+  const model = new CultivationViewModel(); await model.loadPlan();
+  const read = h.repo.getEntries, started = defer(), release = defer();
+  h.repo.getEntries = async id => {
+    const entries = await read(id);
+    started.resolve(); await release.promise;
+    return entries;
+  };
+  const pending = model.reloadEntries();
+  await started.promise;
+  h.db.exec('UPDATE cultivate_items SET finished=1');
+  h.storage.set('cultivationDataVersion', 6);
+  release.resolve(); await pending;
+  assert.equal(model.planDataVersion, 5); assert.equal(model.planEntries[0].items[0].finished, false);
+  h.repo.getEntries = async () => { throw Error('read failed'); };
+  await assert.rejects(model.reloadEntries(), /read failed/);
+  assert.equal(model.planDataVersion, 5);
+  h.repo.getEntries = read; await model.loadPlan();
+  assert.equal(model.planDataVersion, 6); assert.equal(model.planEntries[0].items[0].finished, true);
+  h.close();
+});
+
 test('World Level 5–9 reprojects the same deficits and runs without reopening the project, metadata or inventory',async()=>{
   const h=harness(),{CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
   const {ResinStatisticsService:resin}=h.load('service/ResinStatisticsService');
