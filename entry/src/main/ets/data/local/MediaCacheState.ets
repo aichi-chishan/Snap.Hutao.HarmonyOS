@@ -31,8 +31,10 @@ export class MediaCacheState {
   static async beginClear(): Promise<void> {
     MediaCacheState.clearing = true;
     MediaCacheState.revision++;
-    for (const task of Array.from(MediaCacheState.writes)) {
-      try { await task; } catch (_) { /* The producer handles its own write error. */ }
+    const pending: Promise<boolean>[] = Array.from(MediaCacheState.writes);
+    if (pending.length > 0) {
+      // Wait for every writer, including siblings of a failed write. Each producer handles its own failure.
+      await Promise.all(pending.map((task: Promise<boolean>): Promise<boolean> => task.catch((): boolean => false)));
     }
   }
 

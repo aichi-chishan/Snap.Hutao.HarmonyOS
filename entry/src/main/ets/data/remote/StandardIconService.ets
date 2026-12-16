@@ -69,8 +69,7 @@ export class StandardIconService {
         }).finally((): void => { StandardIconService.pending.delete(key); });
       StandardIconService.pending.set(key, task);
     }
-    const path: string = await task;
-    return MediaCacheState.isCurrent(generation) ? path : '';
+    return task.then((path: string): string => MediaCacheState.isCurrent(generation) ? path : '');
   }
 
   private static requireDirectory(directory: string): void {
