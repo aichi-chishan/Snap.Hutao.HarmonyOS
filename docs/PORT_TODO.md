@@ -38,6 +38,12 @@
 | --- | --- | --- |
 | [ ] 106 · P1 经验书缺口 | Windows [加入低阶书库存](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationService.cs#L304-L315)并[按实际经验折抵](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationResinStatisticsService.cs#L43-L60)。鸿蒙树脂会折算经验，材料列表只扣同种书。需要一本紫书且有四本蓝书时，两边提示相反 | 实物库存保持不变，列表、缺口排序、只看缺少和启示之花使用同一份折算。覆盖三、四、五本蓝书，绿蓝混用、直接消耗、手动备齐和跨窗口变更。经验折抵不标成合成 |
 
+## 多角色便笺刷新
+
+| 状态 | 源码差距 | 验收条件 |
+| --- | --- | --- |
+| [ ] 107 · P1 桌面更新次数 | Windows [逐角色处理后只刷新一次磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteService.cs#L163-L204)。鸿蒙 `DailyNoteService` 每完成一人就更新所有卡片，并触发各页重读整份名单 | 五位成功、一位失败、三个实例时，每位成功角色保留独立快照和通知，每张卡片只推一次，首页和便笺页各至多重读一次。没有成功结果不重复推送，切号、任务中止或取消跟踪后不泄露旧角色。单人刷新仍及时生效 |
+
 ## 当前待办与设备复测
 
 第 41–92 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选只覆盖列出的行为和回归用例，完整移植仍需继续对照源码和设备表现。待接入 API 26 真机后复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
