@@ -414,7 +414,8 @@ test('wiki descriptions stay on material, image captions stay readable and narro
   const profile=monster.slice(monster.indexOf('  monsterProfile()'),monster.indexOf('  resistanceCard()'));
   assert.match(profile,/WikiDetailText\(\{ plainText: this\.current!\.description, markupText: this\.current!\.descriptionMarkup \}\)[\s\S]*affixes[\s\S]*new CardSurfaceModifier/);
   const paragraph=fs.readFileSync(path.join(root,'components/WikiDetailText.ets'),'utf8');
-  assert.match(paragraph,/Text\(\)\s*\{[\s\S]*detailParts\(this\.plainText, this\.markupText\)/);
+  assert.match(paragraph,/@Builder\s+export function WikiDetailText\(\$\$: WikiDetailTextOptions\)/);
+  assert.match(paragraph,/Text\(\)\s*\{[\s\S]*detailParts\(\$\$\.plainText, \$\$\.markupText\)/);
   assert.match(paragraph,/Span\(part\.text\)\.fontColor\(\$r\('app\.color\.app_primary_text'\)\)/);
   assert.match(paragraph,/\.fontColor\(\$r\('app\.color\.text_secondary'\)\)[\s\S]*\.copyOption\(CopyOptions\.InApp\)/);
   assert.doesNotMatch(paragraph,/\.backgroundColor\(|#[a-f0-9]{6}/i);

@@ -1479,10 +1479,6 @@ export struct WikiAvatarPage {
   }
 
   /** 装扮资料与立绘是否可用相互独立。 */
-  private costumeFrontIconOf(): string {
-    return this.current?.costumes[this.costumeIdx]?.frontIcon ?? '';
-  }
-
   private alternateCostume(): boolean {
     return this.current?.costumes[this.costumeIdx]?.isDefault === false;
   }
@@ -1547,7 +1543,7 @@ export struct WikiAvatarPage {
         if (this.alternateCostume()) {
           // 缺失或无效的皮肤图只显示占位，不能配上默认装扮的立绘。
           Column() {
-            SplashArtView({ icon: '', costumeFrontIcon: this.costumeFrontIconOf() })
+            SplashArtView({ icon: '', costumeFrontIcon: this.current!.costumes[this.costumeIdx]?.frontIcon ?? '' })
               .reuseId('AvatarCostume')
           }
           .width('100%')

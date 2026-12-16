@@ -12,3 +12,5 @@
 - 「怪物资料 → 深罪浸礼者」的笔记引文使用斜体，首段和末尾出处保持正体。切换简中、英文和深浅主题，核对换行、英文单词间空格和数字可读性。
 
 [WikiMetaService](../entry/src/main/ets/service/WikiMetaService.ets) 保留原有纯文本供其他功能使用。仅在展示当前说明时解析游戏数据中的 `<color=#99FFFFFF>` 和 `<i>`，片段拼接结果必须与清洗后的全文一致。未知、残缺、嵌套或过长的标记回退到纯文本。[WikiDetailText](../entry/src/main/ets/components/WikiDetailText.ets) 使用主题资源色和原生文字片段。随包中英文样例和异常输入见[图鉴数据回归](../tests/wiki-monster-drops.cjs)。
+
+两个详情页使用同一个按引用传参的 ArkUI `@Builder`，切换精炼时成对更新原文和带标记的说明。皮肤图直接绑定当前装扮字段，缺失时保持占位。材质、可选文字和说明所在表面由 [UI 回归](../tests/ui-material.cjs)核对。
