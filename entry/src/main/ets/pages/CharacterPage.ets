@@ -249,7 +249,12 @@ export struct CharacterPage {
     if (!this.attached) { return; }
     const visible: CharacterListItem[] = this.filteredItems();
     this.publishRoster(visible);
-    if (visible.length === 0) { this.selectedId = 0; this.currentDetail = undefined; return; }
+    if (visible.length === 0) {
+      this.selectedId = 0;
+      this.currentDetail = undefined;
+      if (!this.vm.loading) { this.showMobileDetail = false; }
+      return;
+    }
     const selectionVisible: boolean = visible.some((item: CharacterListItem): boolean => item.id === this.vm.selectedId);
     if ((this.selectedId === 0 || !selectionVisible) && this.vm.selectedId !== visible[0].id) {
       this.vm.select(this.vm.archiveUid || this.currentUid, visible[0].id);
@@ -1601,7 +1606,12 @@ export struct CharacterPage {
           this.detailPanel()
         } else if (this.vm.loading || this.vm.detailLoading || this.vm.loadingDetail) {
           LoadingProgress().width(36).height(36).color($r('app.color.app_primary'))
-          Text('加载详情中...').fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.ui_common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
+        } else if (!this.vm.archiveId && this.selectedId > 0) {
+          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+            .onClick((): void => { this.selectCharacter(this.selectedId); })
         } else {
           Text($r('app.string.ui_character_select_detail')).fontSize(13).fontColor($r('app.color.text_secondary'))
         }
@@ -1630,14 +1640,21 @@ export struct CharacterPage {
           CharacterOfflineGuide({ active: this.routeVisible && !this.showArchives,
             onBrowse: (): void => { this.browseArchives(); } }).layoutWeight(1).width('100%')
         } else {
-          if (this.vm.loading || this.vm.message.length > 0) {
-            Row({ space: 8 }) {
-              if (this.vm.loading) { LoadingProgress().width(20).height(20).color($r('app.color.app_primary')) }
-              Text(this.vm.message || '正在同步角色数据...').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-            }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
-          }
-          if (this.vm.items.length === 0 && !this.vm.loading) {
-            Text($r('app.string.ui_character_no_data')).fontSize(14).fontColor($r('app.color.text_secondary')).padding(24)
+          if (this.vm.items.length === 0) {
+            Column({ space: 10 }) {
+              if (this.vm.loading) {
+                LoadingProgress().width(32).height(32).color($r('app.color.app_primary'))
+                Text($r('app.string.ui_common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
+              } else if (this.vm.retryRoster) {
+                Button($r('app.string.common_error'), { type: ButtonType.Normal })
+                  .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+                  .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+                  .onClick((): void => { this.reload(); })
+              } else {
+                Text(this.vm.message || $r('app.string.ui_character_no_data'))
+                  .fontSize(14).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+              }
+            }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding(24)
           } else if (this.isWide) {
             Row({ space: 12 }) {
               this.rosterPanel()

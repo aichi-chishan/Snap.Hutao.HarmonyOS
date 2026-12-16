@@ -27,6 +27,7 @@ function harness() {
   const lists = [];
   const batches = [];
   const individual = [];
+  const cacheReads = [];
   const account = {
     id: 1,
     isOversea: false,
@@ -45,8 +46,11 @@ function harness() {
     },
   };
   const service = {
-    getCachedList: uid => listCache.get(uid) ?? [],
-    getCachedDetails: uid => detailCache.get(uid) ?? [],
+    getCachedRoster(uid) {
+      cacheReads.push(uid);
+      if (session.pending || !session.account?.roles.some(row=>row.gameUid===uid)) return undefined;
+      return {items:listCache.get(uid)??[], details:new Map((detailCache.get(uid)??[]).map(detail=>[detail.id,detail]))};
+    },
     fetchList(uid, _challenge, isCurrent) {
       const result = deferred();
       lists.push({ uid, isCurrent, ...result });
@@ -96,7 +100,7 @@ function harness() {
   const { CharacterListItem, CharacterDetail } = load(path.join(root, 'model/CharacterData.ets'));
   const model = new CharacterViewModel();
   return {
-    model, listCache, detailCache, lists, batches, individual,
+    model, listCache, detailCache, lists, batches, individual, cacheReads, session,
     item: id => Object.assign(new CharacterListItem(), { id }),
     detail: (id, name) => Object.assign(new CharacterDetail(), { id, name }),
     transition(pending) {
@@ -206,9 +210,70 @@ test('each successful batch publishes before bulk completion; selecting an uncac
   bulk.reject(new Error('fixture later batch failed'));
   await Promise.all([load, selecting]);
   await turn();
-  assert.match(h.model.message, /fixture later batch failed/);
+  assert.equal(h.model.message, '');
+  assert.equal(h.model.retryRoster, false);
   assert.equal(h.model.detailOfSelected()?.name, 'second batch');
   assert.deepEqual(h.individual, []);
+});
+
+test('offline refresh keeps the current roster and detail without surfacing transport errors',async()=>{
+  const h=harness();h.activate();
+  const alpha=h.detail(ALPHA,'Local A'),beta=h.detail(BETA,'Local B');
+  h.listCache.set(UID_A,[h.item(ALPHA),h.item(BETA)]);
+  h.detailCache.set(UID_A,[alpha,beta]);
+  const load=h.model.load(UID_A);
+  assert.equal(h.model.detail,alpha);await h.model.select(UID_A,BETA);
+  h.lists[0].reject(Error('server unavailable: private diagnostic'));await load;
+  assert.equal(h.model.detail,beta);assert.equal(h.model.selectedId,BETA);
+  assert.equal(h.model.message,'');assert.equal(h.model.retryRoster,false);
+  assert.equal(h.model.loading,false);assert.equal(h.model.loadingDetail,false);
+  assert.deepEqual(h.individual,[]);assert.deepEqual(h.batches,[]);
+  const fresh=h.model.load(UID_A);
+  h.lists[1].resolve([h.item(ALPHA)]);await turn();
+  assert.equal(h.model.detail,alpha);assert.equal(h.model.detailMap.has(BETA),false);
+  h.batches[0].reject(Error('later failure'));await fresh;
+  assert.equal(h.model.detail,alpha);assert.equal(h.model.message,'');
+  await h.model.select(UID_A,BETA);
+  assert.equal(h.model.selectedId,ALPHA);assert.deepEqual(h.individual,[]);
+  const empty=h.model.load(UID_A);h.lists[2].resolve([]);await empty;
+  assert.equal(h.model.detailMap.size,0);assert.equal(h.model.selectedId,0);assert.equal(h.model.detail,undefined);
+  assert.equal(h.model.items.length,0);assert.equal(h.model.retryRoster,false);
+  assert.equal(h.batches.length,1);
+});
+
+test('only a failed empty roster requests a page retry, and an interrupted detail lookup stops spinning',async()=>{
+  const h=harness();h.activate();
+  const first=h.model.load(UID_A);h.lists[0].reject(Error('network diagnostic'));await first;
+  assert.equal(h.model.retryRoster,true);assert.equal(h.model.message,'');
+  h.listCache.set(UID_A,[h.item(ALPHA),h.item(BETA)]);h.detailCache.set(UID_A,[h.detail(ALPHA,'Alpha')]);
+  const second=h.model.load(UID_A);assert.equal(h.model.retryRoster,false);
+  await h.model.select(UID_A,BETA);assert.equal(h.model.loadingDetail,true);
+  h.lists[1].reject(Error('offline'));await second;
+  assert.equal(h.model.loadingDetail,false);assert.equal(h.model.retryRoster,false);
+  assert.equal(h.model.message,'');assert.equal(h.model.selectedId,BETA);
+  await h.model.select(UID_A,BETA);
+  assert.deepEqual(h.individual.map(call=>[call.uid,...call.ids]),[[UID_A,BETA]]);
+  const page=fs.readFileSync(path.join(root,'pages/CharacterPage.ets'),'utf8');
+  assert.match(page,/else if \(!this\.vm\.archiveId && this\.selectedId > 0\)[\s\S]*?this\.selectCharacter\(this\.selectedId\)/);
+  assert.match(page,/if \(this\.vm\.items\.length === 0\)[\s\S]*?this\.vm\.retryRoster[\s\S]*?this\.reload\(\)/);
+  assert.doesNotMatch(page,/正在同步角色数据/);
+});
+
+test('same-UID account changes hide old data until the new owner is confirmed; guest archives remain independent',async()=>{
+  const h=harness();h.activate();
+  const alpha=h.detail(ALPHA,'first owner'),item=h.item(ALPHA);
+  h.listCache.set(UID_A,[item]);h.detailCache.set(UID_A,[alpha]);
+  const pending=h.model.load(UID_A);assert.equal(h.model.detail,alpha);
+  h.transition(true);assert.equal(h.model.detail,undefined);assert.equal(h.model.items.length,0);
+  assert.deepEqual(h.cacheReads,[UID_A]);
+  h.session.account=undefined;h.transition(false);
+  assert.equal(h.model.items.length,0);assert.equal(h.lists.length,1);
+  h.lists[0].resolve([item]);await pending;assert.equal(h.batches.length,0);
+  await h.model.load('');
+  const offline=h.detail(ALPHA,'guest archive');
+  h.model.openArchive({archive:{id:9,uid:UID_A,createdAt:1,count:1},items:[item],details:new Map([[ALPHA,offline]])});
+  h.transition(true);h.transition(false);await h.model.select(UID_A,ALPHA);
+  assert.equal(h.model.detail,offline);assert.equal(h.lists.length,1);assert.equal(h.individual.length,0);
 });
 
 test('an old live batch cannot change the weapon of an offline grid cell with the same avatar ID', async () => {

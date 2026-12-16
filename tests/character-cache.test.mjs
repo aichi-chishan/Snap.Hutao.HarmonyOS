@@ -45,12 +45,15 @@ const {CharacterService}=await import(await ets('service/CharacterService.ets',{
   './WikiMetaService':url("export const WikiMetaService={iconOfAvatar:id=>`UI_AvatarIcon_${id}`,cleanText:text=>text};"),
   './UserService':url(`const state=globalThis.__characterCacheTest;
     export const UserService={getInstance:()=>({getCurrentUser:()=>state.user,sessionRevision:()=>state.revision,
+      isSessionTransitionPending:()=>state.pending,
       ensureDeviceFingerprintPublic:async()=>{}, completeTokenChainPublic:async()=>{ throw Error('unexpected fixture credential refresh'); }})};`),
   '../common/Constants':constantsUrl,
   '../common/HoyolabEndpoints':url("export const HoyolabEndpoints={gameRecordUrl:path=>path,gameRecordSalt:()=>''};"),
   '../common/Logger':url('export const Logger={info(){},warn(){}};'),
   '../data/prefs/PreferencesStore':url(`const state=globalThis.__characterCacheTest;
-    export const PreferencesStore={getString:(key,def)=>{state.reads.push(key);return state.prefs.get(key)??def;},
+    export const PreferencesStore={getCurrentUid:()=>state.selectedUid,getCurrentUserId:()=>{
+      if(state.ownerReadFailed)throw Error('preferences unavailable');return state.selectedUser;},
+      getString:(key,def)=>{state.reads.push(key);return state.prefs.get(key)??def;},
       setString:(key,value)=>{state.writes.push(key);state.prefs.set(key,value);}};`),
 }));
 const service=CharacterService.getInstance();
@@ -74,6 +77,7 @@ function account(id, uids=DEFAULT_UIDS){
 function resetTransport(){
   state.revision++;
   state.user=account(1);
+  state.selectedUser=1;state.selectedUid=uid;state.pending=false;
   state.reads=[];
   state.writes=[];
   state.requests=[];
@@ -119,6 +123,82 @@ await test('corrupt cache is safe and successful later fetch repairs it',async()
   assert.deepEqual(service.getCachedDetails('100000003'),[]);
   response=ok([detail(3)]);await service.fetchDetail('100000003',[3]);
   assert.deepEqual(service.getCachedDetails('100000003').map(item=>item.id),[3]);
+});
+
+await test('the current role can read detail-only data without rewriting it or mixing in removed or foreign characters',()=>{
+  resetTransport();
+  const selected=state.selectedUid=DEFAULT_UIDS[3],listKey='character.list.'+selected,detailsKey='character.details.'+selected;
+  const first={base:{id:10000046,uid:selected,level:81,name:'Hu Tao',rarity:5,element:'Pyro',fetter:9,
+    avatar_icon:'UI_AvatarIcon_Hutao',actived_constellation_num:2},weapon:{id:13501,type:13,level:90,rarity:5,affix_level:2}};
+  const other={...detail(10000002),role_id:uid};
+  const raw=JSON.stringify([first,null,other,{base:{...other.base,game_uid:uid}},
+    {base:{...other.base,level:0}},{base:{...other.base,name:''}},{base:{...other.base,id:42}},
+    {base:{...other.base,level:true}},{base:{...other.base,id:[10000002]}},
+    {base:{...other.base,avatar_icon:'invalid/icon'},relics:[null]},
+    {id:10000049,name:'Legacy',level:50,game_uid:Number(selected)},
+    {...first,base:{...first.base,level:90}}]);
+  prefs.set(detailsKey,raw);
+  try{
+    for(const bad of [undefined,'','{invalid','{}','[null,{"id":-1}]']){
+      if(bad===undefined)prefs.delete(listKey);else prefs.set(listKey,bad);
+      state.reads=[];
+      const recovered=service.getCachedRoster(selected);
+      assert.deepEqual(recovered.items.map(row=>[row.id,row.level]),[[10000046,90],[10000049,50]]);
+      assert.deepEqual([...recovered.details.keys()],[10000046,10000049]);
+      const current=recovered.items[0];
+      assert.ok(current instanceof CharacterListItem);assert.ok(recovered.details.get(current.id) instanceof CharacterDetail);
+      assert.deepEqual([current.name,current.fetter,current.element,current.weaponType,current.activedConstellationNum],
+        ['Hu Tao',9,'Pyro',13,2]);
+      assert.deepEqual([current.weapon.id,current.weapon.level,current.weapon.affixLevel],[13501,90,2]);
+      assert.deepEqual(state.reads,[listKey,detailsKey]);assert.equal(prefs.get(detailsKey),raw);
+    }
+    prefs.set(listKey,JSON.stringify([first.base,null,{id:0}]));
+    const partial=service.getCachedRoster(selected);
+    assert.deepEqual(partial.items.map(row=>row.id),[10000046]);
+    assert.deepEqual([...partial.details.keys()],[10000046],'an older detail cannot expand a known roster');
+    prefs.set(listKey,JSON.stringify([{...first.base,uid}]));
+    assert.deepEqual(service.getCachedRoster(selected).items,[]);
+    prefs.set(listKey,'[]');state.reads=[];
+    const empty=service.getCachedRoster(selected);
+    assert.equal(empty.items.length,0);assert.equal(empty.details.size,0);assert.deepEqual(state.reads,[listKey]);
+    assert.deepEqual(state.writes,[]);assert.deepEqual(state.requests,[]);
+  }finally{prefs.delete(listKey);prefs.delete(detailsKey);resetTransport();}
+});
+
+await test('a stale account, unbound role, wrong region or pending transition never exposes the per-UID cache',()=>{
+  resetTransport();
+  try{
+    assert.equal(service.getCachedRoster(DEFAULT_UIDS[1]),undefined);
+    state.pending=true;assert.equal(service.getCachedRoster(uid),undefined);state.pending=false;
+    state.selectedUser=2;assert.equal(service.getCachedRoster(uid),undefined);state.selectedUser=1;
+    state.ownerReadFailed=true;assert.equal(service.getCachedRoster(uid),undefined);state.ownerReadFailed=false;
+    state.user=account(1,[]);assert.equal(service.getCachedRoster(uid),undefined);
+    state.user=account(1);state.user.roles[0].userId=2;assert.equal(service.getCachedRoster(uid),undefined);
+    state.user=account(1);state.user.roles[0].region='cn_qd01';assert.equal(service.getCachedRoster(uid),undefined);
+    state.user=undefined;assert.equal(service.getCachedRoster(uid),undefined);
+    assert.deepEqual(state.reads,[]);assert.deepEqual(state.requests,[]);
+  }finally{resetTransport();}
+});
+
+await test('only a successful and owner-consistent empty envelope may clear a previous list',async()=>{
+  resetTransport();
+  const selected=state.selectedUid=DEFAULT_UIDS[3],listKey='character.list.'+selected,detailsKey='character.details.'+selected;
+  const old=detail(10000046),saved=JSON.stringify([old.base]);
+  prefs.set(listKey,saved);prefs.set(detailsKey,JSON.stringify([old]));
+  try{
+    for(const body of [{data:{list:[]}},{retcode:null,data:{list:[]}},{retcode:false,data:{list:[]}},
+      {retcode:0,data:{list:[],role_id:uid}},{retcode:0,data:{list:[{...old.base,uid}]}}]){
+      response=ApiResponse.fromJson(JSON.stringify(body));
+      await assert.rejects(service.fetchList(selected));
+      assert.equal(prefs.get(listKey),saved);
+    }
+    response=ok([{...old,base:{...old.base,game_uid:uid}}]);
+    await assert.rejects(service.fetchDetail(selected,[old.base.id]));
+    assert.deepEqual(state.writes,[]);
+    response=ok([]);assert.deepEqual(await service.fetchList(selected),[]);
+    assert.equal(prefs.get(listKey),'[]');assert.equal(service.getCachedRoster(selected).details.size,0);
+    assert.equal(prefs.get(detailsKey),JSON.stringify([old]));
+  }finally{prefs.delete(listKey);prefs.delete(detailsKey);resetTransport();}
 });
 await test('promotion is unknown without an explicit API field, never inferred from level',async()=>{
   response=ok([detail(1),{...detail(2),base:{id:2,level:80,promote_level:6}},

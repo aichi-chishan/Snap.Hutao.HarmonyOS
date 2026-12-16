@@ -3,7 +3,7 @@
  * 角色资料页状态容器（含 1034 风控极验重放：needRiskVerify 通知 UI 弹验证窗）。
  * 缓存先显示；远端列表及每个详情批次逐步发布，整轮仅合并写入一次详情缓存。
  */
-import { CharacterService } from '../service/CharacterService';
+import { CharacterCachedRoster, CharacterService } from '../service/CharacterService';
 import { CharacterExportService } from '../service/CharacterExportService';
 import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { UserService } from '../service/UserService';
@@ -77,6 +77,7 @@ export class CharacterViewModel {
   loading: boolean = false;
   loadingDetail: boolean = false;
   detailLoading: boolean = false;
+  retryRoster: boolean = false;
   message: string = '';
   loaded: boolean = false;
   /** 当前选中的角色 id */
@@ -97,7 +98,7 @@ export class CharacterViewModel {
     if (this.stopSessionWatch === undefined) {
       const users: UserService = UserService.getInstance();
       this.stopSessionWatch = users.addSessionRevisionListener((): void => {
-        if (this.active && !this.archiveId && !users.isSessionTransitionPending()) { this.load(this.currentUid); }
+        if (this.active && !this.archiveId) { this.load(this.currentUid); }
       });
     }
   }
@@ -139,6 +140,7 @@ export class CharacterViewModel {
     this.needRiskVerify = false;
     this.items = view.items;
     this.detailMap = view.details;
+    this.retryRoster = false;
     this.message = '';
     this.loading = false;
     this.detailLoading = false;
@@ -159,30 +161,40 @@ export class CharacterViewModel {
     const users: UserService = UserService.getInstance();
     const session: number = users.sessionRevision();
     this.currentUid = uid;
-    this.message = ''; this.detailLoading = false; this.loadingDetail = false;
+    this.message = ''; this.retryRoster = false; this.detailLoading = false; this.loadingDetail = false;
     this.needRiskVerify = false;
-    if (uid.length === 0) {
-      this.items = []; this.detailMap = new Map<number, CharacterDetail>();
-      this.selectedId = 0; this.detail = undefined; this.loading = false; this.loaded = true;
-      this.message = '请先在「账号与数据」选择默认 UID'; this.notify();
+    const service: CharacterService = CharacterService.getInstance();
+    const pending: boolean = users.isSessionTransitionPending();
+    const cache: CharacterCachedRoster | undefined = uid.length > 0 && !pending ? service.getCachedRoster(uid) : undefined;
+    if (!cache) {
+      this.items = [];
+      this.detailMap = new Map<number, CharacterDetail>();
+      this.selectedId = 0;
+      this.detail = undefined;
+      this.loading = pending;
+      this.loaded = !pending;
+      if (!pending) { this.message = '请先在「账号与数据」选择默认 UID'; }
+      this.notify();
       return;
     }
-    const service: CharacterService = CharacterService.getInstance();
-    this.items = service.getCachedList(uid);
-    this.detailMap = new Map<number, CharacterDetail>();
-    for (const detail of service.getCachedDetails(uid)) { this.detailMap.set(detail.id, detail); }
+    this.items = cache.items;
+    this.detailMap = cache.details;
     this.chooseSelection(preferred);
     this.loading = true;
     this.loaded = this.items.length > 0;
     this.notify();
-    // AppStorage 的 UID 变化可能先于账号事务结束；会话完成通知会重启当前 UID 的刷新。
-    if (users.isSessionTransitionPending()) { return; }
     const isCurrent: () => boolean = (): boolean => this.owns(revision, uid, session);
     try {
       const challenge: string = RiskUiHelper.consumePendingChallenge();
       const items: CharacterListItem[] = await service.fetchList(uid, challenge || undefined, isCurrent);
       if (!isCurrent()) { return; }
+      const kept: Map<number, CharacterDetail> = new Map<number, CharacterDetail>();
+      for (const item of items) {
+        const detail: CharacterDetail | undefined = this.detailMap.get(item.id);
+        if (detail !== undefined) { kept.set(item.id, detail); }
+      }
       this.items = items;
+      this.detailMap = kept;
       this.chooseSelection(this.selectedId || preferred);
       this.loaded = true;
       this.notify();
@@ -190,11 +202,11 @@ export class CharacterViewModel {
     } catch (e) {
       if (isCurrent()) { this.handleError(e); }
     } finally {
-      if (isCurrent()) { this.loading = false; this.loaded = true; this.notify(); }
+      if (isCurrent()) { this.loading = false; this.loadingDetail = false; this.loaded = true; this.notify(); }
     }
   }
 
-  /** 选中角色放在第一批；每批成功即可显示，失败保留已到达的数据与错误提示。 */
+  /** 选中角色放在第一批。后续批次失败时保留已有详情，缺项可单独重试。 */
   async loadAllDetails(uid: string): Promise<void> {
     if (!this.active || this.archiveId > 0 || uid !== this.currentUid || this.items.length === 0) { return; }
     const revision: number = this.requestRevision;
@@ -234,7 +246,9 @@ export class CharacterViewModel {
       this.notify();
       return;
     }
-    if (!this.active || uid !== this.currentUid) { return; }
+    if (!this.active || uid !== this.currentUid || !this.items.some((row: CharacterListItem): boolean => row.id === id)) {
+      return;
+    }
     const revision: number = this.requestRevision;
     const selection: number = ++this.selectionRevision;
     const session: number = UserService.getInstance().sessionRevision();
@@ -441,8 +455,9 @@ export class CharacterViewModel {
       this.riskPath = e.path;
       this.message = '需要完成人机验证';
     } else {
-      this.message = (e as Error).message;
-      Logger.warn(TAG, `load fail: ${this.message}`);
+      this.message = '';
+      this.retryRoster = this.items.length === 0;
+      Logger.warn(TAG, 'character refresh unavailable');
     }
   }
 

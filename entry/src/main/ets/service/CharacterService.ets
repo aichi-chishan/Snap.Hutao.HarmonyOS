@@ -51,6 +51,12 @@ class CharacterDetailWrite {
   constructor(uid: string) { this.uid = uid; }
 }
 
+/** A valid roster, including [], owns membership. An unavailable roster may be rebuilt for display. */
+export class CharacterCachedRoster {
+  items: CharacterListItem[] = [];
+  details: Map<number, CharacterDetail> = new Map<number, CharacterDetail>();
+}
+
 export class CharacterService {
   private static instance: CharacterService = new CharacterService();
   private detailWrites: CharacterDetailWrite[] = [];
@@ -59,10 +65,23 @@ export class CharacterService {
     return CharacterService.instance;
   }
 
-  /** 持久缓存按 UID 隔离。单条历史数据损坏时，其他角色仍可离线查看。 */
-  getCachedList(uid: string): CharacterListItem[] {
+  /** Check explicit identity fields even if the surrounding cache key already matches. */
+  private static belongsToRole(raw: Object, uid: string): boolean {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { return false; }
+    const row: Record<string, Object> = raw as Record<string, Object>;
+    for (const key of ['uid', 'role_id', 'game_uid']) {
+      const owner: Object | undefined = row[key];
+      if (owner !== undefined && ((typeof owner !== 'string' && typeof owner !== 'number') || String(owner) !== uid)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private cachedList(uid: string, rows: Object[]): CharacterListItem[] {
     const items: Map<number, CharacterListItem> = new Map<number, CharacterListItem>();
-    for (const item of this.readCached(uid, false)) {
+    for (const item of rows) {
+      if (!CharacterService.belongsToRole(item, uid)) { continue; }
       try {
         const parsed: CharacterListItem = this.parseListItem(item);
         if (Number.isSafeInteger(parsed.id) && parsed.id > 0) { items.set(parsed.id, parsed); }
@@ -71,15 +90,91 @@ export class CharacterService {
     return Array.from(items.values());
   }
 
-  getCachedDetails(uid: string): CharacterDetail[] {
+  getCachedList(uid: string): CharacterListItem[] {
+    return this.cachedList(uid, this.readCached(uid, false));
+  }
+
+  /** Only a complete identity is allowed to introduce a row when the list cannot be read. */
+  private recoveredItem(base: Record<string, Object>, detail: CharacterDetail): CharacterListItem | undefined {
+    const id: Object = base['id'];
+    const level: Object = base['level'];
+    if ((typeof id !== 'string' && typeof id !== 'number') || !/^1\d{7}$/.test(String(id)) ||
+      (typeof level !== 'string' && typeof level !== 'number') || !/^[1-9]\d{0,2}$/.test(String(level)) ||
+      detail.level > 100 || typeof base['name'] !== 'string' || !detail.name.trim() || detail.name.length > 128) {
+      return undefined;
+    }
+    const item: CharacterListItem = this.parseListItem(base);
+    if (!/^UI_AvatarIcon(?:Circle)?_[A-Za-z0-9_]+$/.test(item.icon)) { item.icon = ''; }
+    detail.icon = item.icon;
+    if (detail.weapon.equipmentState !== 'unknown') {
+      item.weapon.id = detail.weapon.id;
+      item.weapon.level = detail.weapon.level;
+      item.weapon.type = detail.weapon.type;
+      item.weapon.rarity = detail.weapon.rarity;
+      item.weapon.affixLevel = detail.weapon.affixLevel;
+    }
+    if (!item.weaponType) { item.weaponType = item.weapon.type; }
+    return item;
+  }
+
+  private cachedDetails(uid: string, recovered?: Map<number, CharacterListItem>): Map<number, CharacterDetail> {
     const items: Map<number, CharacterDetail> = new Map<number, CharacterDetail>();
     for (const item of this.readCached(uid, true)) {
       try {
+        const base: Record<string, Object> = ((item as Record<string, Object>)['base'] ?? item) as Record<string, Object>;
+        if (!CharacterService.belongsToRole(item, uid) || !CharacterService.belongsToRole(base, uid)) { continue; }
         const parsed: CharacterDetail = this.parseDetail(item);
-        if (Number.isSafeInteger(parsed.id) && parsed.id > 0) { items.set(parsed.id, parsed); }
+        if (!Number.isSafeInteger(parsed.id) || parsed.id <= 0) { continue; }
+        if (recovered !== undefined) {
+          const row: CharacterListItem | undefined = this.recoveredItem(base, parsed);
+          if (row === undefined) { continue; }
+          recovered.set(parsed.id, row);
+        }
+        items.set(parsed.id, parsed);
       } catch (_) { continue; }
     }
-    return Array.from(items.values());
+    return items;
+  }
+
+  getCachedDetails(uid: string): CharacterDetail[] {
+    return Array.from(this.cachedDetails(uid).values());
+  }
+
+  /** The UID can be published before an account switch commits. Never read a different role in that gap. */
+  private static ownsRoster(uid: string): boolean {
+    const users: UserService = UserService.getInstance();
+    const user: User | undefined = users.getCurrentUser();
+    if (users.isSessionTransitionPending() || !user || user.isOversea || !user.hasCookie() ||
+      !RegionUtil.isCnUid(uid) || user.id <= 0) { return false; }
+    const region: string = RegionUtil.regionOfUid(uid);
+    try {
+      return PreferencesStore.getCurrentUserId() === user.id && PreferencesStore.getCurrentUid() === uid &&
+        user.roles.some((role: UserGameRole): boolean => role.gameUid === uid && role.region === region &&
+          (!role.userId || role.userId === user.id));
+    } catch (_) { return false; }
+  }
+
+  getCachedRoster(uid: string): CharacterCachedRoster | undefined {
+    if (!CharacterService.ownsRoster(uid)) { return undefined; }
+    const result: CharacterCachedRoster = new CharacterCachedRoster();
+    const rows: Object[] | undefined = this.cacheArray(uid, false);
+    if (rows !== undefined && rows.length === 0) { return result; }
+    result.items = this.cachedList(uid, rows ?? []);
+    if (!result.items.length) {
+      // An explicitly foreign list is an ownership conflict, not a missing roster.
+      if (rows?.some((row: Object): boolean => row !== null && typeof row === 'object' &&
+        !Array.isArray(row) && !CharacterService.belongsToRole(row, uid))) { return result; }
+      const recovered: Map<number, CharacterListItem> = new Map<number, CharacterListItem>();
+      result.details = this.cachedDetails(uid, recovered);
+      result.items = Array.from(recovered.values());
+    } else {
+      const details: Map<number, CharacterDetail> = this.cachedDetails(uid);
+      for (const item of result.items) {
+        const detail: CharacterDetail | undefined = details.get(item.id);
+        if (detail !== undefined) { result.details.set(item.id, detail); }
+      }
+    }
+    return result;
   }
 
   /** Only an explicit save action may take a copy of the current local cache. It never calls a game API. */
@@ -96,19 +191,20 @@ export class CharacterService {
   }
 
   private readCached(uid: string, detail: boolean): Object[] {
-    if (!/^\d+$/.test(uid)) {
-      return [];
-    }
+    const rows: Object[] = this.cacheArray(uid, detail) ?? [];
+    return rows.filter((item: Object): boolean => item !== null && typeof item === 'object' && !Array.isArray(item));
+  }
+
+  private cacheArray(uid: string, detail: boolean): Object[] | undefined {
+    if (!/^\d+$/.test(uid)) { return undefined; }
     try {
       const key: string = detail ? `character.details.${uid}` : `character.list.${uid}`;
-      const parsed: Object = JSON.parse(PreferencesStore.getString(key, '[]')) as Object;
-      if (!Array.isArray(parsed)) {
-        return [];
-      }
-      const items: Object[] = parsed as Object[];
-      return items.filter((item: Object): boolean => item !== null && typeof item === 'object' && !Array.isArray(item));
+      const raw: string = PreferencesStore.getString(key, '');
+      if (!raw) { return undefined; }
+      const parsed: Object = JSON.parse(raw) as Object;
+      return Array.isArray(parsed) ? parsed as Object[] : undefined;
     } catch (e) {
-      return [];
+      return undefined;
     }
   }
 
@@ -183,19 +279,25 @@ export class CharacterService {
       throw new Error(resp.userFriendlyMessage());
     }
     const obj = resp.data as Record<string, Object>;
-    if (!Array.isArray(obj['list'])) {
+    if (!Array.isArray(obj['list']) || !CharacterService.belongsToRole(obj, uid)) {
       throw new Error('角色列表响应不完整，已保留本地缓存');
     }
     const list: Object[] = obj['list'] as Object[];
-    const items: CharacterListItem[] = [];
-    if (list !== undefined && list !== null) {
-      for (let i = 0; i < list.length; i++) {
-        const item: CharacterListItem = this.parseListItem(list[i]);
-        if (!Number.isSafeInteger(item.id) || item.id <= 0) {
-          throw new Error('角色列表包含无效条目，已保留本地缓存');
-        }
-        items.push(item);
+    // ApiResponse accepts a missing retcode as zero. Do not let an incomplete envelope erase a valid roster.
+    if (list.length === 0) {
+      const envelope: Record<string, Object> = JSON.parse(resp.raw) as Record<string, Object>;
+      if ((envelope['retcode'] !== 0 && envelope['retcode'] !== '0') || !CharacterService.belongsToRole(envelope, uid)) {
+        throw new Error('角色列表响应不完整，已保留本地缓存');
       }
+    }
+    const items: CharacterListItem[] = [];
+    for (const raw of list) {
+      if (!CharacterService.belongsToRole(raw, uid)) { throw new Error('角色列表包含无效条目，已保留本地缓存'); }
+      const item: CharacterListItem = this.parseListItem(raw);
+      if (!Number.isSafeInteger(item.id) || item.id <= 0) {
+        throw new Error('角色列表包含无效条目，已保留本地缓存');
+      }
+      items.push(item);
     }
     Logger.info(TAG, `characters count=${items.length}`);
     request.assertCurrent();
@@ -258,12 +360,16 @@ export class CharacterService {
       throw new Error(resp.userFriendlyMessage());
     }
     const obj = resp.data as Record<string, Object>;
-    if (!Array.isArray(obj['list'])) {
+    if (!Array.isArray(obj['list']) || !CharacterService.belongsToRole(obj, request.uid)) {
       throw new Error('角色详情响应不完整，已保留本地缓存');
     }
     const list: Object[] = obj['list'] as Object[];
     const details: CharacterDetail[] = [];
     for (const item of list) {
+      if (!CharacterService.belongsToRole(item, request.uid) ||
+        !CharacterService.belongsToRole((item as Record<string, Object>)['base'] ?? item, request.uid)) {
+        throw new Error('角色详情包含无效条目，已保留本地缓存');
+      }
       const detail: CharacterDetail = this.parseDetail(item);
       if (!Number.isSafeInteger(detail.id) || detail.id <= 0 || !ids.includes(detail.id)) {
         throw new Error('角色详情包含无效条目，已保留本地缓存');
