@@ -43,7 +43,7 @@ function fixture(text = 'unchanged') {
     const view=new Uint8Array(bytes.length+10);view.set(bytes,5);
     return view.subarray(5,5+bytes.length);
   });
-  return {state,Doc};
+  return {state,Doc,io};
 }
 
 test('split UTF-8 characters, UTF-16 surrogate boundaries and typed-array offsets survive a bounded round trip', async()=>{
