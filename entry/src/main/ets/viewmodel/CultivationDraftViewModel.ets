@@ -5,6 +5,7 @@ import { CharacterDetail, CharacterListItem } from '../model/CharacterData';
 import { CultivateEntry, CultivateProject, CultivationRepo, CultivationPreparedEntry, CultivationSaveReport, CultivationSaveReview } from '../data/repo/CultivationRepo';
 import { UserService } from '../service/UserService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 
 const BATCH_TARGET_KEY: string = 'cultivation.batch_targets.v1';
 
@@ -40,6 +41,7 @@ export class CultivationDraftViewModel {
   previewVersion: number = 0;
   hasRepeatedItems: boolean = false;
   private scope: string = '';
+  private restoreVersion: number = DatabaseRestoreState.version();
   private equipmentPlanning: boolean = false;
 
   private static accountScope(): string {
@@ -49,13 +51,21 @@ export class CultivationDraftViewModel {
 
   cancel(): void {
     this.revision++;
+    this.restoreVersion = DatabaseRestoreState.version();
     this.groups = []; this.groupLabels = []; this.groupIndex = 0; this.hasRepeatedItems = false; this.fieldVersion++;
     this.drafts = []; this.preview = []; this.busy = false; this.saved = false;
     this.batchTargets = undefined; this.batchSkipped = 0; this.equipmentPlanning = false; this.fromArchive = false;
   }
 
   private active(revision: number): boolean {
-    return revision === this.revision && this.scope === CultivationDraftViewModel.accountScope();
+    return revision === this.revision && this.acceptsDatabase(this.restoreVersion) &&
+      this.scope === CultivationDraftViewModel.accountScope();
+  }
+
+  private acceptsDatabase(version: number): boolean {
+    if (DatabaseRestoreState.current(version)) { return true; }
+    this.message = DatabaseRestoreState.version() < 0 ? '正在还原备份，请稍后重试' : '备份已还原，请重新打开目标编辑';
+    return false;
   }
 
   private indexGroups(): void {
@@ -99,6 +109,7 @@ export class CultivationDraftViewModel {
 
   async begin(drafts: CultivationDraft[], projectId: number = 0): Promise<void> {
     this.cancel();
+    if (!this.acceptsDatabase(this.restoreVersion)) { return; }
     this.scope = CultivationDraftViewModel.accountScope();
     const revision: number = this.revision;
     this.busy = true; this.message = ''; this.saveMode = CultivationSaveMode.Preserve;
@@ -247,6 +258,7 @@ export class CultivationDraftViewModel {
   }
 
   async edit(entry: CultivateEntry): Promise<void> {
+    if (!this.acceptsDatabase(entry.restoreVersion)) { return; }
     try {
       const draft: CultivationDraft = CultivationDraft.decode(entry.inputJson);
       draft.entryId = entry.id; draft.expectedInput = entry.inputJson;
@@ -300,6 +312,7 @@ export class CultivationDraftViewModel {
 
   async calculate(): Promise<void> {
     if (this.busy || this.saved || this.drafts.length === 0) { return; }
+    if (!this.acceptsDatabase(this.restoreVersion)) { return; }
     const revision: number = this.revision;
     this.busy = true; this.preview = [];
     try {
@@ -341,6 +354,7 @@ export class CultivationDraftViewModel {
 
   async save(confirmOverwrite?: (review: CultivationSaveReview) => Promise<boolean>): Promise<boolean> {
     if (this.busy || this.saved || this.preview.length !== this.drafts.length || this.preview.length === 0) { return false; }
+    if (!this.acceptsDatabase(this.restoreVersion)) { return false; }
     const revision: number = this.revision;
     if (!this.active(revision)) { this.message = '账号已切换，请重新打开目标编辑'; return false; }
     this.busy = true;

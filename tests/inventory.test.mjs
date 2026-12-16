@@ -48,8 +48,11 @@ const helper={getStore:()=>store,async query(pred){
   return {goToNextRow:()=>++i<rows.length,getColumnIndex:name=>name,getLong:name=>rows[i][name],close(){}};
 }};
 globalThis.__inventoryTest={helper,Pred};
+const restoreUrl=await ets('data/db/DatabaseRestoreState.ets');
+const {DatabaseRestoreState}=await import(restoreUrl);
 const repoUrl=await ets('data/repo/InventoryRepo.ets',{
   '@kit.ArkData':url('export const relationalStore={RdbPredicates:globalThis.__inventoryTest.Pred};'),
+  '../db/DatabaseRestoreState':restoreUrl,
   '../db/RelationalStoreHelper':url('export const RelationalStoreHelper=globalThis.__inventoryTest.helper;'),
 });
 const modelUrl=await ets('model/Calculate.ets');
@@ -220,5 +223,50 @@ await test('a partially cleared inventory rolls back every deletion and never ad
     await assert.rejects(InventoryRepo.clear(1),/完整清空/);
     assert.deepEqual(await InventoryRepo.getInventory(1),before);
   }finally{db.exec('DROP TRIGGER keep_one');}
+});
+await test('inventory refuses writes during a restore and retries a reviewed snapshot only after rollback',async()=>{
+  await InventoryRepo.replaceInventory(1,new Map([[202,0],[104003,12]]));
+  const version=DatabaseRestoreState.version();
+  const before=await InventoryRepo.getInventory(1,version);
+  const reviewed=new InventorySnapshot(1,'A',11,8,before,version);
+  const prior=writes;
+  DatabaseRestoreState.begin();
+  try {
+    await assert.rejects(InventoryRepo.getInventory(1),/正在还原/);
+    await assert.rejects(InventoryRepo.setCount(1,104003,44,reviewed),/正在还原/);
+    await assert.rejects(InventoryRepo.mergeInventory(1,new Map([[113003,6]])),/正在还原/);
+    await assert.rejects(InventoryRepo.clear(1,reviewed),/正在还原/);
+    assert.throws(()=>InventoryRepo.writeCountsInTransaction(store,1,new Map([[202,500]]),true,reviewed),/正在还原/);
+    assert.equal(writes,prior);
+  } finally { DatabaseRestoreState.finish(false); }
+  assert.deepEqual(await InventoryRepo.getInventory(1),before);
+  await InventoryRepo.setCount(1,104003,44,reviewed);
+  assert.equal((await InventoryRepo.getInventory(1)).get(104003),44);
+});
+
+await test('identical stock and project rows after commit cannot adopt a pending inventory review or read',async()=>{
+  const version=DatabaseRestoreState.version();
+  const before=await InventoryRepo.getInventory(1);
+  const reviewed=new InventorySnapshot(1,'A',11,8,before,version);
+  const file=InventoryFileCodec.read(lightweight([{itemId:104003,count:51}]));
+  const prior=writes;
+  await assert.rejects(InventoryService.mergeReviewed(file,reviewed,async()=>{
+    DatabaseRestoreState.begin();
+    DatabaseRestoreState.finish(true);
+    return true;
+  },()=>true),/备份已还原/);
+  await assert.rejects(InventoryRepo.setCount(1,202,900,reviewed),/备份已还原/);
+  await assert.rejects(InventoryRepo.setCount(1,113003,1,reviewed),/备份已还原/);
+  await assert.rejects(InventoryRepo.clear(1,reviewed),/备份已还原/);
+  assert.throws(()=>InventoryRepo.writeCountsInTransaction(store,1,new Map([[202,500]]),true,reviewed),/备份已还原/);
+  await assert.rejects(InventoryRepo.getInventory(1,version),/备份已还原/);
+  const reading=InventoryRepo.getInventory(1);
+  DatabaseRestoreState.begin();DatabaseRestoreState.finish(true);
+  await assert.rejects(reading,/备份已还原/);
+  assert.equal(writes,prior);
+  assert.deepEqual(await InventoryRepo.getInventory(1),before);
+  const current=new InventorySnapshot(1,'A',11,8,await InventoryRepo.getInventory(1));
+  await InventoryRepo.setCount(1,104003,51,current);
+  assert.equal((await InventoryRepo.getInventory(1)).get(104003),51);
 });
 db.close();

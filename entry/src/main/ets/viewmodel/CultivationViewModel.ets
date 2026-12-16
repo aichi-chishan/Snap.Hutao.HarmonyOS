@@ -17,6 +17,7 @@ import { CalculateService, CalculateInventoryCatalog, CalAvatarDelta } from '../
 import { CalBatchResult } from '../model/Calculate';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { CultivationRepo, CultivateProject, CultivateEntry, CultivateEntryItem, CultivationConflict } from '../data/repo/CultivationRepo';
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 import { ResinStatisticsService, ResinStatisticsResult, ResinDropDistribution } from '../service/ResinStatisticsService';
 import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryService, InventoryReview } from '../service/InventoryService';
@@ -220,6 +221,7 @@ export class CultivationViewModel {
   inventoryRows: InventoryMaterialView[] = [];
   private inventorySnapshot: InventorySnapshot | undefined = undefined;
   inventoryRevision: number = 0;
+  planRestoreVersion: number = DatabaseRestoreState.version();
   private entryRequest: number = 0;
   private projectListRequest: number = 0;
   private bannerEvents: GachaEventMeta[] = [];
@@ -420,6 +422,7 @@ export class CultivationViewModel {
 
   /** Keep only identity and non-default goal fields. Do not persist roster or equipment snapshots. */
   persistSelection(): void {
+    if (!DatabaseRestoreState.current(this.planRestoreVersion)) { this.selectionSaveFailed = true; return; }
     const selected: CultivationSelection[] = [];
     for (const row of this.targets) {
       if (row.selected) { selected.push(new CultivationSelection(row)); }
@@ -455,6 +458,7 @@ export class CultivationViewModel {
     const revision: number = this.revision;
     this.computing = true; this.result = undefined; this.prepared = [];
     try {
+      const restoreVersion: number = CultivationRepo.requireCurrent(this.planRestoreVersion);
       const selected: CultivateTarget[] = this.targets.filter((target: CultivateTarget): boolean => target.selected);
       if (selected.length === 0) { throw new Error('请先选择角色'); }
       let drafts: CultivationDraft[] = [];
@@ -475,6 +479,7 @@ export class CultivationViewModel {
       }
       const prepared: CultivationPreparedEntry[] = await CultivationService.calculate(drafts);
       if (revision !== this.revision) { return; }
+      CultivationRepo.requireCurrent(restoreVersion);
       this.prepared = prepared;
       this.message = '已完成计算，请在目标编辑器确认保存';
     } catch (e) { if (revision === this.revision) { this.message = (e as Error).message; } }
@@ -546,8 +551,17 @@ export class CultivationViewModel {
     this.planState = CultivationPlanState.Loading;
     this.planLoading = true;
     try {
+      const restoreVersion: number = CultivationRepo.requireCurrent();
       const projects: CultivateProject[] = await CultivationRepo.getProjects();
       if (request !== this.projectListRequest) { return; }
+      CultivationRepo.requireCurrent(restoreVersion);
+      if (this.planRestoreVersion !== restoreVersion) {
+        // Another window may finish restoration before this page receives its preference notification.
+        this.setActiveProject(0, false);
+        this.prepared = [];
+        this.result = undefined;
+        this.planRestoreVersion = restoreVersion;
+      }
       this.projects = projects;
       const preferred: number = this.currentProjectId || PreferencesStore.getNumber(KEY_CURRENT_PROJECT, 0);
       const current: number = projects.some((project: CultivateProject): boolean => project.id === preferred)
@@ -666,6 +680,7 @@ export class CultivationViewModel {
   async reloadEntries(): Promise<void> {
     const request: number = ++this.entryRequest;
     const projectId: number = this.currentProjectId;
+    const restoreVersion: number = this.planRestoreVersion;
     const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
     this.planLoading = projectId > 0;
     if (projectId <= 0) {
@@ -675,15 +690,18 @@ export class CultivationViewModel {
     }
     this.planState = CultivationPlanState.Loading;
     try {
+      CultivationRepo.requireCurrent(restoreVersion);
       const entries: CultivateEntry[] = await CultivationRepo.getEntries(projectId);
       if (request !== this.entryRequest) { return; }
-      const counts: Map<number, number> = await InventoryRepo.getInventory(projectId);
+      const counts: Map<number, number> = await InventoryRepo.getInventory(projectId, restoreVersion);
       if (request !== this.entryRequest) { return; }
+      CultivationRepo.requireCurrent(restoreVersion);
       const materials: Map<number, MetaMaterial> = await ResinStatisticsService.planningMaterials();
       const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
       const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
       const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents().catch((): GachaEventMeta[] => []);
       if (request !== this.entryRequest || projectId !== this.currentProjectId) { return; }
+      CultivationRepo.requireCurrent(restoreVersion);
 
       this.bannerEvents = events;
       this.materialMetadata = materials;
@@ -755,7 +773,7 @@ export class CultivationViewModel {
         !entry.items.some((item: CultivateEntryItem): boolean => item.itemId === 104003));
       const project: CultivateProject | undefined = this.projects.find((value: CultivateProject): boolean => value.id === projectId);
       this.inventorySnapshot = project === undefined ? undefined :
-        new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts);
+        new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts, restoreVersion);
       this.inventoryRevision++;
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
@@ -840,10 +858,13 @@ export class CultivationViewModel {
     if (projectId <= 0 || projectId !== this.currentProjectId) { return '养成项目已切换，请重新操作'; }
     if (this.planBusy || this.planLoading) { return '养成项目正在更新，请稍候'; }
     const owner: number = this.revision;
+    const restoreVersion: number = this.planRestoreVersion;
     this.planBusy = true;
     try {
+      CultivationRepo.requireCurrent(restoreVersion);
       const message: string = await action();
       if (owner !== this.revision || message.length === 0) { return ''; }
+      CultivationRepo.requireCurrent(restoreVersion);
       this.planMessage = message;
       if (reload !== undefined && !reload()) { return message; }
       try { await this.reloadEntries(); }
@@ -896,9 +917,11 @@ export class CultivationViewModel {
     const owner: number = this.revision;
     const request: number = this.entryRequest;
     const restored: number = AppStorage.get<number>('restoredPreferencesVersion') ?? 0;
+    const restoreVersion: number = this.planRestoreVersion;
     const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
     const displayed: CultivateEntry[] = this.planEntries;
     const owns = (): boolean => owner === this.revision && request === this.entryRequest &&
+      DatabaseRestoreState.current(restoreVersion) &&
       this.currentProjectId === projectId && this.planEntries === displayed &&
       restored === (AppStorage.get<number>('restoredPreferencesVersion') ?? 0) &&
       version === (AppStorage.get<number>('cultivationDataVersion') ?? 0) && current();
@@ -906,6 +929,7 @@ export class CultivationViewModel {
     return this.writePlan(projectId, async (): Promise<string> => {
       const snapshot: InventorySnapshot = this.reviewedInventory(projectId);
       const project: CultivateProject = new CultivateProject();
+      project.restoreVersion = snapshot.restoreVersion;
       project.id = snapshot.id; project.name = snapshot.name;
       project.createdAt = snapshot.createdAt; project.serverTimeZoneOffset = snapshot.offset;
       updated = await CultivationService.repairLegacyExperience(project, displayed,
@@ -918,6 +942,7 @@ export class CultivationViewModel {
   private reviewedInventory(projectId: number): InventorySnapshot {
     const snapshot: InventorySnapshot | undefined = this.inventorySnapshot;
     if (snapshot === undefined || snapshot.id !== projectId) { throw new Error('养成项目已变更，请刷新后重试'); }
+    InventoryRepo.requireCurrent(snapshot.restoreVersion);
     return snapshot;
   }
 
@@ -945,7 +970,7 @@ export class CultivationViewModel {
       if (!project) { throw new Error('养成项目已变更'); }
       const snapshot: InventorySnapshot = this.reviewedInventory(projectId);
       const owns = (): boolean => owner === this.revision && this.inventorySnapshot === snapshot &&
-        this.currentProjectId === projectId && current();
+        DatabaseRestoreState.current(snapshot.restoreVersion) && this.currentProjectId === projectId && current();
       const count: number | undefined = await BackpackService.syncReviewed(archive, project, true, confirm, owns, snapshot);
       return count === undefined ? '' : `已从背包同步 ${count} 种养成材料`;
     });
@@ -957,7 +982,7 @@ export class CultivationViewModel {
     return this.writePlan(projectId, async (): Promise<string> => {
       const expected: InventorySnapshot = this.reviewedInventory(projectId);
       const owns = (): boolean => owner === this.revision && this.inventorySnapshot === expected &&
-        this.currentProjectId === projectId && current();
+        DatabaseRestoreState.current(expected.restoreVersion) && this.currentProjectId === projectId && current();
       if (!owns()) { return ''; }
       const job: InventoryImportJob = new InventoryImportJob();
       this.inventoryJob = job;
@@ -972,12 +997,14 @@ export class CultivationViewModel {
   /** One session owns every batch, including retries and the final write after local calculation. */
   private syncOwner(): () => boolean {
     const revision: number = this.revision;
+    const restoreVersion: number = this.planRestoreVersion;
     const projectId: number = this.currentProjectId;
     const uid: string = this.loadedUid;
     const users: UserService = UserService.getInstance();
     const accountId: number = users.getCurrentUser()?.id ?? 0;
     const session: number = users.sessionRevision();
     return (): boolean => revision === this.revision && projectId === this.currentProjectId &&
+      DatabaseRestoreState.current(restoreVersion) &&
       uid === (AppStorage.get<string>('currentUid') ?? '') && !users.isSessionTransitionPending() &&
       session === users.sessionRevision() && accountId === (users.getCurrentUser()?.id ?? 0);
   }
@@ -1020,7 +1047,8 @@ export class CultivationViewModel {
 
   async setResinWorldLevel(worldLevel: number): Promise<void> {
     const stats: ResinStatisticsResult | undefined = this.resinStats;
-    if (stats === undefined || this.currentProjectId <= 0 || !Number.isInteger(worldLevel) ||
+    if (!DatabaseRestoreState.current(this.planRestoreVersion) || stats === undefined ||
+      this.currentProjectId <= 0 || !Number.isInteger(worldLevel) ||
       worldLevel < 5 || worldLevel > 9 || worldLevel === this.resinWorldLevel || this.planBusy || this.planLoading) { return; }
     try {
       const next: ResinStatisticsResult = ResinStatisticsService.forWorldLevel(stats, worldLevel);
@@ -1030,38 +1058,49 @@ export class CultivationViewModel {
     } catch (e) { this.planMessage = `刷新树脂统计失败：${(e as Error).message}`; }
   }
 
-  async selectProject(id: number): Promise<void> {
+  async selectProject(id: number, restoreVersion?: number): Promise<void> {
     if (this.planBusy || id === this.currentProjectId) { return; }
     try {
+      CultivationRepo.requireCurrent(restoreVersion ?? this.planRestoreVersion);
       this.projectListRequest++;
       this.setActiveProject(id);
       await this.reloadEntries();
     } catch (e) { this.planMessage = `读取计划失败：${(e as Error).message}`; }
   }
 
-  async createProject(name: string, serverTimeZoneOffset: number): Promise<boolean> {
+  async createProject(name: string, serverTimeZoneOffset: number, expectedVersion?: number): Promise<boolean> {
     if (this.planBusy || this.planLoading) { return false; }
+    const owner: number = this.revision;
+    const restoreVersion: number = expectedVersion ?? this.planRestoreVersion;
     this.planBusy = true;
     this.projectListRequest++;
     try {
-      const project: CultivateProject = await CultivationRepo.createProject(name, serverTimeZoneOffset);
+      const project: CultivateProject = await CultivationRepo.createProject(name, serverTimeZoneOffset, restoreVersion);
+      if (owner !== this.revision) { return false; }
+      CultivationRepo.requireCurrent(restoreVersion);
       this.projects = this.projects.concat([project]);
       this.setActiveProject(project.id);
       this.planMessage = `已创建「${project.name}」`;
-      try { await this.reloadEntries(); } catch (e) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; }
-      return true;
-    } catch (e) { this.planMessage = (e as Error).message; return false; }
-    finally { this.planBusy = false; }
+      try { await this.reloadEntries(); }
+      catch (e) { if (owner === this.revision) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; } }
+      return owner === this.revision && DatabaseRestoreState.current(restoreVersion);
+    } catch (e) {
+      if (owner === this.revision) { this.planMessage = (e as Error).message; }
+      return false;
+    } finally { if (owner === this.revision) { this.planBusy = false; } }
   }
 
-  async deleteCurrentProject(projectId: number): Promise<string> {
+  async deleteCurrentProject(projectId: number, expectedVersion?: number): Promise<string> {
     const owner: number = this.revision;
+    const restoreVersion: number = expectedVersion ?? this.planRestoreVersion;
     return this.writePlan(projectId, async (): Promise<string> => {
+      CultivationRepo.requireCurrent(restoreVersion);
       const project: CultivateProject | undefined = this.projects.find((item: CultivateProject): boolean => item.id === projectId);
       if (project === undefined) { throw new Error('养成项目已变更'); }
       this.projectListRequest++;
       await CultivationService.deleteProject(project);
       if (owner !== this.revision) { return ''; }
+      CultivationRepo.requireCurrent(restoreVersion);
       this.projects = this.projects.filter((project: CultivateProject): boolean => project.id !== projectId);
       this.setActiveProject(this.projects[0]?.id ?? 0);
       return '已删除养成项目';
@@ -1071,15 +1110,22 @@ export class CultivationViewModel {
   /** The legacy calculation path still commits the exact reviewed inputs. */
   async saveResultToPlan(): Promise<boolean> {
     if (this.planBusy || this.prepared.length === 0) { this.message = '请先计算并确认目标'; return false; }
+    const owner: number = this.revision;
+    const restoreVersion: number = this.planRestoreVersion;
     this.planBusy = true;
     try {
+      CultivationRepo.requireCurrent(restoreVersion);
       const report: CultivationSaveReport = await CultivationService.save(this.currentProjectId, this.prepared, false);
+      if (owner !== this.revision || !DatabaseRestoreState.current(restoreVersion)) { return false; }
       this.prepared = []; this.result = undefined;
       await this.reloadEntries();
+      if (owner !== this.revision || !DatabaseRestoreState.current(restoreVersion)) { return false; }
       this.message = `新增 ${report.added} · 更新 ${report.updated} · 跳过 ${report.skipped}`;
       return true;
-    } catch (e) { this.message = `保存失败：${(e as Error).message}`; return false; }
-    finally { this.planBusy = false; }
+    } catch (e) {
+      if (owner === this.revision) { this.message = `保存失败：${(e as Error).message}`; }
+      return false;
+    } finally { if (owner === this.revision) { this.planBusy = false; } }
   }
 
   async removeEntry(entry: CultivateEntry): Promise<string> {
@@ -1143,7 +1189,8 @@ export class CultivationViewModel {
       }
       const snapshot: InventorySnapshot = this.reviewedInventory(entry.projectId);
       const committed: number = await CultivationService.toggleItem(current, item, project);
-      if (owner !== this.revision || entry.projectId !== this.currentProjectId) { return ''; }
+      if (owner !== this.revision || entry.projectId !== this.currentProjectId ||
+        !DatabaseRestoreState.current(current.restoreVersion)) { return ''; }
       if (request === this.entryRequest && committed === version + 1 &&
         committed === AppStorage.get<number>('cultivationDataVersion')) {
         applied = this.applyItemToggle(current, item, snapshot, committed);

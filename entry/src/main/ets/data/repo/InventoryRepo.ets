@@ -1,5 +1,6 @@
 /** 项目级材料库存。未知库存不落库；显式 0 表示已确认没有该材料。 */
 import { relationalStore } from '@kit.ArkData';
+import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 
 /** Project and quantities presented to the user. An absent entry is distinct from an explicit zero. */
@@ -9,17 +10,27 @@ export class InventorySnapshot {
   readonly createdAt: number;
   readonly offset: number;
   readonly counts: Map<number, number>;
+  readonly restoreVersion: number;
 
-  constructor(id: number, name: string, createdAt: number, offset: number, counts: Map<number, number>) {
+  constructor(id: number, name: string, createdAt: number, offset: number, counts: Map<number, number>,
+    restoreVersion: number = DatabaseRestoreState.version()) {
     this.id = id;
     this.name = name;
     this.createdAt = createdAt;
     this.offset = offset;
     this.counts = counts;
+    this.restoreVersion = restoreVersion;
   }
 }
 
 export class InventoryRepo {
+  static requireCurrent(expected?: number): number {
+    const version: number = DatabaseRestoreState.version();
+    if (version < 0) { throw new Error('正在还原备份，请稍后重试'); }
+    if (expected !== undefined && expected !== version) { throw new Error('备份已还原，请刷新库存后重新确认'); }
+    return version;
+  }
+
   static validateProject(projectId: number): void {
     if (!Number.isSafeInteger(projectId) || projectId <= 0) {
       throw new Error('请选择有效的养成项目');
@@ -33,13 +44,15 @@ export class InventoryRepo {
     }
   }
 
-  static async getInventory(projectId: number): Promise<Map<number, number>> {
+  static async getInventory(projectId: number, restoreVersion?: number): Promise<Map<number, number>> {
+    const version: number = InventoryRepo.requireCurrent(restoreVersion);
     InventoryRepo.validateProject(projectId);
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_inventory');
     pred.equalTo('project_id', projectId);
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     const inventory: Map<number, number> = new Map<number, number>();
     try {
+      InventoryRepo.requireCurrent(version);
       const itemColumn: number = rs.getColumnIndex('item_id');
       const countColumn: number = rs.getColumnIndex('count');
       while (rs.goToNextRow()) { inventory.set(rs.getLong(itemColumn), rs.getLong(countColumn)); }
@@ -110,6 +123,7 @@ export class InventoryRepo {
 
   private static write(projectId: number, inventory: Map<number, number>, replace: boolean,
     expected?: InventorySnapshot): void {
+    InventoryRepo.requireCurrent(expected?.restoreVersion);
     InventoryRepo.validateProject(projectId);
     inventory.forEach((count: number, itemId: number) => InventoryRepo.validateCount(itemId, count));
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
@@ -127,6 +141,8 @@ export class InventoryRepo {
   /** Caller holds the transaction and has verified the project identity and input bounds. */
   static writeCountsInTransaction(store: relationalStore.RdbStore, projectId: number,
     inventory: Map<number, number>, replace: boolean, expected?: InventorySnapshot): void {
+    // Backpack sync also enters here directly under its own transaction.
+    InventoryRepo.requireCurrent(expected?.restoreVersion);
     if (expected !== undefined) {
       if (expected.id !== projectId) { throw new Error('养成项目已更改，请重新确认'); }
       InventoryRepo.checkCounts(store, expected, inventory, replace);

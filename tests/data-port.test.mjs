@@ -187,6 +187,7 @@ const store={
 globalThis.__dataPort.store=store;
 const {CultivationRepo}=await import(await ets('data/repo/CultivationRepo.ets',{
   '@kit.ArkData':url('export const relationalStore={};'),
+  '../db/DatabaseRestoreState':await ets('data/db/DatabaseRestoreState.ets'),
   '../db/RelationalStoreHelper':url('export const RelationalStoreHelper={getStore:()=>globalThis.__dataPort.store};'),
   '../../model/Calculate':calculateUrl,'../../common/Logger':logger,
   '../../model/CultivationDraft':await ets('model/CultivationDraft.ets'),

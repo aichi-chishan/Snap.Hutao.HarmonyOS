@@ -348,10 +348,12 @@ export class CultivationService {
   static async prepareProjectProgress(uid: string, entries: CultivateEntry[],
     isCurrent?: () => boolean): Promise<CultivationProgressUpdate> {
     if (!/^\d{9,10}$/.test(uid)) { throw new Error('请先登录并选择游戏 UID'); }
+    const version: number = CultivationRepo.requireCurrent();
     const update: CultivationProgressUpdate = new CultivationProgressUpdate();
     const saved: CultivationDraft[] = [];
     const ids: Set<number> = new Set<number>();
     for (const entry of entries) {
+      CultivationRepo.requireCurrent(entry.restoreVersion);
       if (entry.avatarId < 10000000) { continue; }
       try {
         const draft: CultivationDraft = CultivationDraft.decode(entry.inputJson);
@@ -367,6 +369,7 @@ export class CultivationService {
       } catch (e) { update.skipped++; }
     }
     const details: Map<number, CharacterDetail> = await CultivationService.fetchProgressDetails(uid, Array.from(ids), isCurrent);
+    CultivationRepo.requireCurrent(version);
     const changed: CultivationDraft[] = [];
     for (const draft of saved) {
       const detail: CharacterDetail | undefined = details.get(draft.avatarId);
@@ -498,6 +501,7 @@ export class CultivationService {
 
   static async calculate(drafts: CultivationDraft[]): Promise<CultivationPreparedEntry[]> {
     if (drafts.length === 0) { return []; }
+    const version: number = CultivationRepo.requireCurrent();
     // Freeze the reviewed inputs before the first asynchronous metadata read.
     const rows: CultivationDraft[] = drafts.map((draft: CultivationDraft): CultivationDraft => {
       CultivationDraft.validate(draft);
@@ -512,6 +516,7 @@ export class CultivationService {
       for (const weapon of await WikiMetaService.getWeapons()) { weapons.set(weapon.id, weapon); }
     }
     const results: CultivationPreparedEntry[] = [];
+    CultivationRepo.requireCurrent(version);
     for (const draft of rows) {
       const entry: CultivationPreparedEntry = new CultivationPreparedEntry();
       entry.draft = draft;
@@ -532,6 +537,7 @@ export class CultivationService {
       results.push(entry);
     }
     await CultivationService.decorateMaterials(results.map((entry: CultivationPreparedEntry): CalItem[] => entry.items));
+    CultivationRepo.requireCurrent(version);
     return results;
   }
 
@@ -591,6 +597,7 @@ export class CultivationService {
   static async repairLegacyExperience(project: CultivateProject, displayed: CultivateEntry[],
     confirm: (repairs: CultivationExperienceRepair[]) => Promise<boolean>, current: () => boolean): Promise<number> {
     if (!current()) { return -1; }
+    CultivationRepo.requireCurrent(project.restoreVersion);
     const expected: CultivateEntry[] = await CultivationRepo.reviewEntries(project.id, displayed);
     if (!current()) { return -1; }
     const avatars: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
@@ -617,11 +624,13 @@ export class CultivationService {
   /** Windows resolves replacement by item ID. One copy survives only if the final goal still needs materials. */
   static async reviewOverwrite(project: CultivateProject | undefined,
     prepared: CultivationPreparedEntry[]): Promise<CultivationSaveReview> {
+    const version: number = CultivationRepo.requireCurrent(project?.restoreVersion);
     const review: CultivationSaveReview = new CultivationSaveReview();
     review.project = project;
     review.overwrite = true;
     const needed: Map<number, boolean> = new Map<number, boolean>();
     for (const entry of prepared) {
+      CultivationRepo.requireCurrent(entry.restoreVersion);
       if (entry.draft.entryId > 0) { continue; }
       const id: number = entry.draft.itemId;
       if (needed.has(id)) { review.repeated++; }
@@ -629,6 +638,7 @@ export class CultivationService {
     }
     if (project === undefined || needed.size === 0) { return review; }
     review.existing = await CultivationRepo.matchingEntries(project.id, Array.from(needed.keys()));
+    CultivationRepo.requireCurrent(version);
     for (const entry of review.existing) {
       if (needed.get(entry.avatarId)) {
         review.updated++;

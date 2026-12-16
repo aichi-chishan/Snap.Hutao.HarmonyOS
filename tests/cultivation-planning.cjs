@@ -144,7 +144,7 @@ test('the first project guide waits for a successful read and stays distinct fro
   h.db.exec('DELETE FROM cultivate_projects');
   const model = new CultivationViewModel(), page = Object.assign(new exports.Page(), {
     vm: model, attached: true, foreground: true, routeVisible: true, showCreateProject: false,
-    projectName: 'old draft', projectOffsetIndex: 2,
+    projectName: 'old draft', projectOffsetIndex: 2, projectEditorToken: 0,
   });
   const projects = h.repo.getProjects, gate = defer();
   h.repo.getProjects = () => gate.promise;
@@ -1066,6 +1066,101 @@ test('reopened stock sheets, project changes and refreshed rows retire callbacks
   h.close();
 });
 
+test('an old inventory field cannot write during cleanup or after an identical restore without a page notification',async()=>{
+  const {h,page,model,edit,counts,messages}=await stockEditor();
+  const restore=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const old=edit(202), original=counts();
+  page.changeInventoryCount(old,'75');
+  restore.begin();
+  try {
+    await page.saveInventoryCount(old);
+    assert.match(messages.at(-1),/正在还原/);
+    assert.equal(page.inventoryCountText,'75');assert.deepEqual(counts(),original);
+    assert.equal(h.state.begins,0);
+  } finally { restore.finish(false); }
+  await page.saveInventoryCount(old);
+  assert.deepEqual(counts(),[[1,202,75],[1,104003,12],[2,202,33]]);
+  const held=edit(104003), version=model.inventoryRevision, before=counts(), writes=h.state.begins;
+  page.changeInventoryCount(held,'900');
+  restore.begin();restore.finish(true);
+  await page.saveInventoryCount(held);
+  assert.match(messages.at(-1),/备份已还原/);
+  assert.equal(h.state.begins,writes);assert.deepEqual(counts(),before);
+  assert.ok(model.inventoryRevision>version);assert.equal(page.inventoryEditId,0);
+  assert.equal(model.planRestoreVersion,restore.version());
+  const current=edit(104003);page.changeInventoryCount(current,'23');
+  await page.saveInventoryCount(held);await page.saveInventoryCount(current);
+  assert.deepEqual(counts(),[[1,202,75],[1,104003,23],[2,202,33]]);
+  h.close();
+});
+
+test('project, goal and material operations stay outside a replacement and cannot adopt matching restored rows',async()=>{
+  const h=harness(), {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  const restore=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,icon,level,target_level,created_at)
+    VALUES(11,1,10000002,'A','',1,90,5);
+    INSERT INTO cultivate_items(id,entry_id,item_id,name,icon,count,finished) VALUES(21,11,104003,'Book','',3,0);
+    INSERT INTO cultivate_inventory VALUES(1,104003,12)`);
+  const model=new CultivationViewModel();await model.loadPlan();
+  const project=model.projects[0], version=model.planRestoreVersion;
+  const first=model.planEntries[0];
+  restore.begin();
+  try {
+    assert.match(await model.togglePlanItem(first,21),/正在还原/);
+    assert.match(await model.deleteCurrentProject(1),/正在还原/);
+    assert.match(await model.removeEntry(first),/正在还原/);
+    assert.equal(await model.createProject('blocked',8),false);
+    await assert.rejects(h.repo.addEntry(1,10000002,'A','',1,90,[{id:202,num:1}]),/正在还原/);
+    assert.equal(h.state.begins,0);assert.equal(h.rows('cultivate_projects').length,2);
+  } finally { restore.finish(false); }
+  assert.match(await model.togglePlanItem(first,21),/已标记/);
+  const entry=model.planEntries[0], writes=h.state.begins;
+  const source=fs.readFileSync(path.join(root,'pages/CultivationPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=['private acceptReview','private confirmDeleteProject','private openProjectEditor',
+    'private ownsProjectEditor','private async createProject'].map(name=>{
+    const start=source.indexOf('  '+name+'(');assert.ok(start>=0,name);
+    return source.slice(start,source.indexOf('\n  }',start)+4);
+  });
+  const compiled=ts.transpileModule('export class Page {\n'+methods.join('\n')+'\n}',{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const exports={},dialogs=[];
+  vm.runInNewContext(compiled.outputText,{exports,$r:key=>key,UiSurface:{dialogMaterial(){}},
+    GameCalendarRules:{OFFSET_HOURS:[8]}});
+  const page=Object.assign(new exports.Page(),{attached:true,foreground:true,routeVisible:true,vm:model,
+    projectEditorToken:0,review:0,finishPlanAction(){},planReady(){},toast(){},
+    getUIContext:()=>({showAlertDialog:dialog=>dialogs.push(dialog)})});
+  page.openProjectEditor();page.projectName='draft before restore';
+  const token=page.projectEditorToken;
+  page.confirmDeleteProject();
+  restore.begin();
+  // The backup retains the project and the entire target but adds rows unknown to the old confirmation.
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,icon,level,target_level,created_at)
+    VALUES(12,1,10000003,'restored','',1,80,10);
+    INSERT INTO cultivate_inventory VALUES(1,202,99)`);
+  const restored=h.snapshot();
+  await assert.rejects(h.repo.toggleItem(entry,entry.items[0],project),/正在还原/);
+  await assert.rejects(h.repo.deleteProject(1,project),/正在还原/);
+  restore.finish(true);
+  await assert.rejects(h.repo.toggleItem(entry,entry.items[0],project),/备份已还原/);
+  await assert.rejects(h.repo.removeEntry(11,entry),/备份已还原/);
+  await assert.rejects(h.repo.deleteProject(1,project),/备份已还原/);
+  await assert.rejects(h.repo.createProject('stale',8,version),/备份已还原/);
+  await model.loadPlan();
+  assert.equal(model.currentProjectId,1);
+  assert.equal(model.planEntries.find(row=>row.id===11).sameContent(entry),false);
+  await page.createProject(token);
+  assert.equal(await model.togglePlanItem(entry,21),'');
+  const finished=defer();page.finishPlanAction=finished.resolve;
+  dialogs[0].secondaryButton.action();assert.match(await finished.promise,/备份已还原/);
+  assert.equal(h.state.begins,writes);
+  assert.equal(h.snapshot(),restored);
+  assert.equal(h.db.prepare('SELECT count FROM cultivate_inventory WHERE item_id=202').get().count,99);
+  const current=model.planEntries.find(row=>row.id===11);
+  assert.match(await model.togglePlanItem(current,21),/取消/);assert.equal(h.state.commits,2);
+  h.close();
+});
+
 test('the displayed inventory fences manual writes, replacement projects and clear actions',async()=>{
   const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
   const model=new CultivationViewModel();await model.loadPlan();
@@ -1865,6 +1960,83 @@ test('reviewed overwrite retires only matching completed goals and leaves explic
   await editor.calculate(); assert.equal(editor.preview[0].items.length, 0);
   assert.equal(await editor.save(), true);
   assert.deepEqual(h.rows('cultivate_entries').map(row => row.id), [entry.id]);
+  h.close();
+});
+
+test('an overwrite confirmation and independently retained previews cannot be reused after a committed restore',async()=>{
+  const h=harness(), editor=new h.Editor();
+  const restore=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const {CultivationSaveMode:Mode}=h.load('model/CultivationDraft');
+  const draft=await h.service.offlineWeapon(11501);
+  await h.service.save(1,await h.service.calculate([draft]),false);
+  const previous=(await h.repo.getEntries(1))[0];
+  draft.target=70;draft.targetPromote=5;
+  await editor.begin([draft],1);editor.saveMode=Mode.Overwrite;await editor.calculate();
+  const preview=editor.preview, start=h.state.begins, base=h.snapshot();
+  const version=h.storage.get('cultivationDataVersion');
+  assert.equal(preview[0].restoreVersion,restore.version());
+  assert.doesNotMatch(h.rows('cultivate_entries')[0].input_json,/restoreVersion/);
+  restore.begin();
+  try {
+    assert.equal(await editor.save(async()=>assert.fail('an active restore must not prompt')),false);
+    assert.match(editor.message,/正在还原/);
+    await assert.rejects(h.repo.saveDrafts(1,preview,false),/正在还原/);
+  } finally {restore.finish(false);}
+  let held;
+  assert.equal(await editor.save(async review=>{
+    assert.equal(review.updated,1);held=review;
+    restore.begin();restore.finish(true);
+    return true;
+  }),false);
+  assert.ok(held);assert.equal(editor.saved,false);
+  assert.equal(await editor.save(),false);assert.match(editor.message,/备份已还原/);
+  const current=await h.service.calculate([draft]);
+  await assert.rejects(h.service.save(1,preview,false),/备份已还原/);
+  await assert.rejects(h.service.save(0,preview,false,true),/备份已还原/);
+  await assert.rejects(h.service.save(1,current,true,false,held),/备份已还原/);
+  await assert.rejects(h.service.reviewOverwrite(held.project,current),/备份已还原/);
+  const edit=new h.Editor();await edit.edit(previous);
+  assert.equal(edit.drafts.length,0);assert.match(edit.message,/备份已还原/);
+  assert.equal(h.state.begins,start);assert.equal(h.snapshot(),base);
+  assert.equal(h.storage.get('cultivationDataVersion'),version);
+  await editor.begin([draft],1);editor.saveMode=Mode.Overwrite;await editor.calculate();
+  assert.equal(await editor.save(async()=>true),true);
+  assert.equal(h.rows('cultivate_entries')[0].target_level,70);
+  h.close();
+});
+
+test('project queries, delayed metadata and file reviews cannot cross database generations',async()=>{
+  const h=harness(), {CultivationViewModel,CultivationPlanState:State}=h.load('viewmodel/CultivationViewModel');
+  const restore=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const replace=()=>{restore.begin();restore.finish(true);};
+  const draft=await h.service.offlineWeapon(11501);
+  await h.service.save(1,await h.service.calculate([draft]),false);
+  const original=h.snapshot(), writes=h.state.begins;
+  const pending=[h.repo.getProjects(),h.repo.getEntries(1),h.repo.matchingEntries(1,[11501])];
+  replace();
+  await Promise.all(pending.map(read=>assert.rejects(read,/备份已还原/)));
+  assert.equal(h.state.open,h.state.closed);
+  const model=new CultivationViewModel();await model.loadPlan();
+  const rows=model.inventoryRows, inventoryVersion=model.inventoryRevision;
+  const entered=defer(), resume=defer(), materials=h.wiki.getMaterials;
+  let waiting=0;
+  h.wiki.getMaterials=async()=>{if(++waiting===2)entered.resolve();await resume.promise;return new Map();};
+  const preparing=h.service.calculate([draft]), loading=model.loadPlan();
+  // Wait for both consumers to enter the delayed material read before replacing the database.
+  await entered.promise;
+  const preview=assert.rejects(preparing,/备份已还原/);
+  replace();resume.resolve();await Promise.all([preview,loading]);
+  assert.equal(model.planState,State.Failed);assert.match(model.planMessage,/备份已还原/);
+  assert.equal(model.inventoryRows,rows);assert.equal(model.inventoryRevision,inventoryVersion);
+  h.wiki.getMaterials=materials;await model.loadPlan();
+  let confirmed=0;
+  const result=await model.importInventoryText(1,'{"materials":[{"itemId":104003,"count":88}]}',
+    async()=>{confirmed++;replace();return true;},()=>true);
+  assert.equal(confirmed,1);assert.equal(result,'');
+  assert.equal(h.state.begins,writes);assert.equal(h.snapshot(),original);
+  assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM cultivate_inventory').get().n,0);
+  await model.loadPlan();
+  assert.match(await model.setInventoryCount(1,104003,88),/已更新库存/);
   h.close();
 });
 

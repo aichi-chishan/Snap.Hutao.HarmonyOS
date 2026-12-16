@@ -85,6 +85,8 @@ export struct CultivationPage {
   private editRevision: number = -1;
   @State inventoryCountText: string = '';
   @State showCreateProject: boolean = false;
+  private projectEditorToken: number = 0;
+  private projectRestoreVersion: number = -1;
   @State projectName: string = '';
   @State projectOffsetIndex: number = 0;
   @State @Watch('onPlanFilterChanged') planSearch: string = '';
@@ -431,9 +433,17 @@ export struct CultivationPage {
     this.onPlanFilterChanged();
   }
 
-  private async createProject(): Promise<void> {
+  private ownsProjectEditor(token: number): boolean {
+    return this.attached && this.foreground && this.routeVisible && this.showCreateProject &&
+      token === this.projectEditorToken && this.projectRestoreVersion === this.vm.planRestoreVersion;
+  }
+
+  private async createProject(token: number): Promise<void> {
+    if (!this.ownsProjectEditor(token)) { return; }
     const offset: number = GameCalendarRules.OFFSET_HOURS[this.projectOffsetIndex];
-    if (await this.vm.createProject(this.projectName, offset)) {
+    const saved: boolean = await this.vm.createProject(this.projectName, offset, this.projectRestoreVersion);
+    if (!this.ownsProjectEditor(token)) { return; }
+    if (saved) {
       this.showCreateProject = false;
       this.planReady();
     }
@@ -574,6 +584,8 @@ export struct CultivationPage {
   private openProjectEditor(): void {
     if (!this.attached || !this.routeVisible || !this.foreground || this.showCreateProject ||
       this.vm.planLoading || this.vm.planBusy) { return; }
+    this.projectEditorToken++;
+    this.projectRestoreVersion = this.vm.planRestoreVersion;
     this.projectName = '';
     this.projectOffsetIndex = 0;
     this.showCreateProject = true;
@@ -601,9 +613,9 @@ export struct CultivationPage {
               .hoverEffect(HoverEffect.Highlight)
               .onClick(() => {
                 this.review++;
-                this.vm.selectProject(p.id).then((): void => this.planReady());
+                this.vm.selectProject(p.id, p.restoreVersion).then((): void => this.planReady());
               })
-          }, (p: CultivateProject) => `proj_${p.id}_${p.name}`)
+          }, (p: CultivateProject) => `proj_${p.restoreVersion}_${p.id}_${p.name}`)
         }
       }
       .scrollable(ScrollDirection.Horizontal)
@@ -671,22 +683,30 @@ export struct CultivationPage {
 
   @Builder
   createProjectSheet() {
+    this.projectFields(this.projectEditorToken)
+  }
+
+  @Builder
+  projectFields(token: number) {
     Scroll() {
       Column({ space: 14 }) {
         Text($r('app.string.cultivate_plan_new')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
         TextInput({ text: this.projectName, placeholder: $r('app.string.cultivate_plan_name') })
           .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
           .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).maxLength(80)
-          .onChange((value: string) => this.projectName = value)
+          .onChange((value: string): void => { if (this.ownsProjectEditor(token)) { this.projectName = value; } })
         Text($r('app.string.ui_server_time_zone')).fontSize(13).fontColor($r('app.color.text_secondary'))
         Select(this.selectOptions(GameCalendarRules.OFFSET_HOURS.map((offset: number): string => GameCalendarRules.offsetLabel(offset))))
           .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .selected(this.projectOffsetIndex).value(GameCalendarRules.offsetLabel(GameCalendarRules.OFFSET_HOURS[this.projectOffsetIndex]))
-          .width('100%').onSelect((index: number) => this.projectOffsetIndex = index)
+          .width('100%').onSelect((index: number): void => {
+            if (this.ownsProjectEditor(token)) { this.projectOffsetIndex = index; }
+          })
         Button($r('app.string.ui_setting_create_desktop_shortcut_action'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .width('100%').height(44)
-          .enabled(this.projectName.trim().length > 0 && !this.vm.planBusy).onClick(() => this.createProject())
+          .enabled(this.projectName.trim().length > 0 && !this.vm.planBusy)
+          .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.createProject(token); })
       }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
     }
       .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
@@ -694,13 +714,14 @@ export struct CultivationPage {
 
   private confirmDeleteProject(): void {
     const projectId: number = this.vm.currentProjectId;
+    const version: number = this.vm.planRestoreVersion;
     const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
       title: $r('app.string.cultivate_plan_delete'), message: $r('app.string.cultivate_plan_delete_note'),
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_account_insights_delete'), action: (): void => {
         if (!this.acceptReview(review, projectId)) { return; }
-        this.vm.deleteCurrentProject(projectId).then((message: string) => this.finishPlanAction(message));
+        this.vm.deleteCurrentProject(projectId, version).then((message: string) => this.finishPlanAction(message));
       } }
     });
   }

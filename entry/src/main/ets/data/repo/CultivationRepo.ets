@@ -4,6 +4,7 @@
  * 养成计划多项目管理、计算结果落库为条目、材料勾选状态（对齐 Windows CultivateProject/Entry/Item）。
  */
 import { relationalStore } from '@kit.ArkData';
+import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { CalItem } from '../../model/Calculate';
 import { CultivationDraft } from '../../model/CultivationDraft';
@@ -18,6 +19,8 @@ export class CultivationConflict extends Error {
 
 /** 养成项目 */
 export class CultivateProject {
+  /** In-memory ownership only. A database restore can recreate all persisted keys. */
+  restoreVersion: number = DatabaseRestoreState.version();
   id: number = 0;
   name: string = '';
   createdAt: number = 0;
@@ -36,6 +39,7 @@ export class CultivateEntryItem {
 
 /** 养成条目（一个角色/一批培养目标 + 其材料清单） */
 export class CultivateEntry {
+  restoreVersion: number = DatabaseRestoreState.version();
   id: number = 0;
   projectId: number = 0;
   createdAt: number = 0;
@@ -51,6 +55,7 @@ export class CultivateEntry {
   /** Keep previous callbacks bound to the old value, even after the row has been replaced. */
   withToggledItem(item: CultivateEntryItem, revision: number): CultivateEntry {
     const next: CultivateEntry = new CultivateEntry();
+    next.restoreVersion = this.restoreVersion;
     next.id = this.id; next.projectId = this.projectId; next.createdAt = this.createdAt;
     next.avatarId = this.avatarId; next.name = this.name; next.icon = this.icon;
     next.level = this.level; next.targetLevel = this.targetLevel; next.inputJson = this.inputJson;
@@ -66,7 +71,8 @@ export class CultivateEntry {
   }
 
   sameContent(previous: CultivateEntry): boolean {
-    if (this.id !== previous.id || this.projectId !== previous.projectId || this.createdAt !== previous.createdAt ||
+    if (this.restoreVersion !== previous.restoreVersion || this.id !== previous.id ||
+      this.projectId !== previous.projectId || this.createdAt !== previous.createdAt ||
       this.avatarId !== previous.avatarId || this.name !== previous.name || this.icon !== previous.icon ||
       this.level !== previous.level || this.targetLevel !== previous.targetLevel || this.inputJson !== previous.inputJson ||
       this.items.length !== previous.items.length) { return false; }
@@ -92,6 +98,7 @@ export class CultivateEntry {
 }
 
 export class CultivationPreparedEntry {
+  restoreVersion: number = DatabaseRestoreState.version();
   draft: CultivationDraft = new CultivationDraft();
   items: CalItem[] = [];
 }
@@ -113,6 +120,7 @@ export class CultivationExperienceRepair {
 
 /** Only the matching project rows from a user-reviewed replacement are compared on commit. */
 export class CultivationSaveReview {
+  restoreVersion: number = DatabaseRestoreState.version();
   project: CultivateProject | undefined = undefined;
   existing: CultivateEntry[] = [];
   updated: number = 0;
@@ -130,14 +138,24 @@ export class CultivationSaveReport {
 }
 
 export class CultivationRepo {
+  /** Check at the start and end of asynchronous reads and before entering synchronous write transactions. */
+  static requireCurrent(expected?: number): number {
+    const version: number = DatabaseRestoreState.version();
+    if (version < 0) { throw new Error('正在还原备份，请稍后重试'); }
+    if (expected !== undefined && expected !== version) { throw new CultivationConflict('备份已还原，请刷新后重新确认'); }
+    return version;
+  }
+
   // ================= 项目 =================
 
   static async getProjects(): Promise<CultivateProject[]> {
+    const version: number = CultivationRepo.requireCurrent();
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');
     pred.orderByAsc('id');
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     const list: CultivateProject[] = [];
     try {
+      CultivationRepo.requireCurrent(version);
       while (rs.goToNextRow()) {
         const p: CultivateProject = new CultivateProject();
         p.id = rs.getLong(rs.getColumnIndex('id'));
@@ -203,7 +221,8 @@ export class CultivationRepo {
     } finally { rs.close(); }
   }
 
-  static async createProject(name: string, serverTimeZoneOffset: number = 8): Promise<CultivateProject> {
+  static async createProject(name: string, serverTimeZoneOffset: number = 8, restoreVersion?: number): Promise<CultivateProject> {
+    CultivationRepo.requireCurrent(restoreVersion);
     const projectName: string = name.trim();
     if (projectName.length === 0) { throw new Error('请输入项目名称'); }
     const createdAt: number = Date.now();
@@ -231,6 +250,7 @@ export class CultivationRepo {
 
   /** 同一事务删除项目、条目、材料与该项目的库存。 */
   static async deleteProject(id: number, expected?: CultivateProject): Promise<void> {
+    CultivationRepo.requireCurrent(expected?.restoreVersion);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
@@ -258,12 +278,14 @@ export class CultivationRepo {
 
   /** 项目内条目（含材料清单） */
   static async getEntries(projectId: number): Promise<CultivateEntry[]> {
+    const version: number = CultivationRepo.requireCurrent();
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_entries');
     pred.equalTo('project_id', projectId);
     pred.orderByDesc('created_at');
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
-    const entries: CultivateEntry[] = CultivationRepo.readEntries(rs);
+    const entries: CultivateEntry[] = CultivationRepo.readEntries(rs, version);
     await CultivationRepo.attachItems(entries);
+    CultivationRepo.requireCurrent(version);
     return entries;
   }
 
@@ -274,9 +296,10 @@ export class CultivationRepo {
     return entries;
   }
 
-  private static readEntries(rs: relationalStore.ResultSet): CultivateEntry[] {
+  private static readEntries(rs: relationalStore.ResultSet, restoreVersion?: number): CultivateEntry[] {
     const entries: CultivateEntry[] = [];
     try {
+      CultivationRepo.requireCurrent(restoreVersion);
       while (rs.goToNextRow()) {
         const e: CultivateEntry = new CultivateEntry();
         e.id = rs.getLong(rs.getColumnIndex('id'));
@@ -304,13 +327,15 @@ export class CultivationRepo {
   }
 
   static async matchingEntries(projectId: number, ids: number[]): Promise<CultivateEntry[]> {
+    const version: number = CultivationRepo.requireCurrent();
     const entries: CultivateEntry[] = [];
     for (let start: number = 0; start < ids.length; start += 500) {
       const pred: relationalStore.RdbPredicates = CultivationRepo.matchingQuery(projectId, ids.slice(start, start + 500));
-      const batch: CultivateEntry[] = CultivationRepo.readEntries(await RelationalStoreHelper.query(pred));
+      const batch: CultivateEntry[] = CultivationRepo.readEntries(await RelationalStoreHelper.query(pred), version);
       for (const entry of batch) { entries.push(entry); }
     }
     await CultivationRepo.attachItems(entries);
+    CultivationRepo.requireCurrent(version);
     return entries;
   }
 
@@ -393,7 +418,8 @@ export class CultivationRepo {
    * 同名材料合并数量（avatar/skill/weapon consume 中会重复出现同类素材）。
    */
   static async addEntry(projectId: number, avatarId: number, name: string, icon: string,
-    level: number, targetLevel: number, items: CalItem[]): Promise<number> {
+    level: number, targetLevel: number, items: CalItem[], restoreVersion?: number): Promise<number> {
+    CultivationRepo.requireCurrent(restoreVersion);
     const entryValues: relationalStore.ValuesBucket = {
       'project_id': projectId,
       'avatar_id': avatarId,
@@ -470,6 +496,8 @@ export class CultivationRepo {
   static async repairExperience(project: CultivateProject, expected: CultivateEntry[],
     repairs: CultivationExperienceRepair[]): Promise<void> {
     if (repairs.length === 0) { return; }
+    CultivationRepo.requireCurrent(project.restoreVersion);
+    for (const entry of expected) { CultivationRepo.requireCurrent(entry.restoreVersion); }
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
@@ -516,7 +544,12 @@ export class CultivationRepo {
   static async saveDrafts(projectId: number, prepared: CultivationPreparedEntry[],
     overwrite: boolean, createNew: boolean = false, review?: CultivationSaveReview): Promise<CultivationSaveReport> {
     if (prepared.length === 0) { throw new Error('没有可保存的培养目标'); }
-    const encoded: string[] = prepared.map((entry: CultivationPreparedEntry): string => CultivationDraft.encode(entry.draft));
+    CultivationRepo.requireCurrent(review?.restoreVersion);
+    CultivationRepo.requireCurrent(review?.project?.restoreVersion);
+    const encoded: string[] = prepared.map((entry: CultivationPreparedEntry): string => {
+      CultivationRepo.requireCurrent(entry.restoreVersion);
+      return CultivationDraft.encode(entry.draft);
+    });
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     const report: CultivationSaveReport = new CultivationSaveReport();
     const replaceById: Map<number, number> = new Map<number, number>();
@@ -690,6 +723,7 @@ export class CultivationRepo {
   }
 
   static async removeEntry(entryId: number, expected?: CultivateEntry): Promise<void> {
+    CultivationRepo.requireCurrent(expected?.restoreVersion);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
@@ -706,6 +740,8 @@ export class CultivationRepo {
 
   /** Compare the reviewed target and material in the same transaction as the toggle. */
   static async toggleItem(entry: CultivateEntry, item: CultivateEntryItem, project?: CultivateProject): Promise<void> {
+    CultivationRepo.requireCurrent(entry.restoreVersion);
+    CultivationRepo.requireCurrent(project?.restoreVersion);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {

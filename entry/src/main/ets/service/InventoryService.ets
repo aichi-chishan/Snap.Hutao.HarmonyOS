@@ -38,6 +38,7 @@ export class InventoryService {
   static async mergeReviewed(file: InventoryFile, expected: InventorySnapshot,
     confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<number> {
     if (!current()) { return 0; }
+    InventoryRepo.requireCurrent(expected.restoreVersion);
     const incoming: Map<number, number> = InventoryFileCodec.counts(file);
     const summary: InventoryReview = InventoryService.compare(incoming, expected);
     summary.origin = (file.uiif ? 'UIIF v1.0' : 'JSON') + (file.uid ? ` · UID ${file.uid}` : '');
