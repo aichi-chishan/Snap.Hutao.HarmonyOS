@@ -5,6 +5,17 @@ const test = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const root = path.resolve(__dirname, '../entry/src/main/ets');
 const pageSource = fs.readFileSync(path.join(root, 'pages/GachaLogPage.ets'), 'utf8');
+const wishLabels = new Map();
+function wishText(locale, resource, args) {
+  if(!wishLabels.has(locale)){
+    const table=JSON.parse(fs.readFileSync(path.join(root,'../resources',locale,'element/gacha_summary_strings.json'),'utf8'));
+    wishLabels.set(locale,new Map(table.string.map(row=>[row.name,row.value])));
+  }
+  const pattern=wishLabels.get(locale).get(resource.split('.').at(-1));assert.ok(pattern,resource);
+  let index=0;
+  const result=pattern.replace(/%[sd]/g,()=>String(args[index++]));
+  assert.equal(index,args.length,resource);return result;
+}
 const A = '100000001', B = '700000002', C = '600000003';
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a;reject=b; });return { promise,resolve,reject }; };
 const flush = async () => { for(let index=0;index<200;index++)await Promise.resolve(); };
@@ -121,8 +132,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async importByUrl(url,uid,progress,full,onlyTypes){state.urlCalls.push({url,uid,progress,full,onlyTypes});if(state.nextUrl){const gate=state.nextUrl;state.nextUrl=undefined;return gate.promise;}return {ok:true,uid:C,message:'imported',fetchedCount:0};}
   };
   const globals={...sdk.globals,Error,Date,$r:(resource,...args)=>resource==='app.string.uigf_export_failed'?'导出失败 · '+args[0]:
-      resource==='app.string.wish_import_error'?'导入失败 · '+args[0]:
-      resource.startsWith('app.string.wish_stat_')?[resource,...args].join('|'):resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
+      /^app\.string\.wish_(?:import_error|stat_|delete_)/.test(resource)?wishText(state.wishLocale??'zh_Hans',resource,args):resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
   const metadata={ensureIconMaps:async()=>{},ensureBeyondItemMaps:async()=>{},getGachaEvents:async()=>[],getAvatars:async()=>[],getWeapons:async()=>[]};
   const preferences={KEY_GACHA_UNOBTAINED:'gacha.unobtained_visible',KEY_GACHA_EMPTY_HISTORY:'gacha.empty_history_visible',getBool:(_key,fallback)=>fallback};
   function load(name){
@@ -476,9 +486,16 @@ function strictModelTypes() {
     const gate=deferred();let choice=gate.promise;let lastTitle='';
     target.getUIContext=()=>({getPromptAction:()=>({showDialog:options=>{lastTitle=options.title;return choice;}})});
     const pending=target.removeLocalArchive();assert.match(lastTitle,new RegExp(B));
+    assert.equal(lastTitle,'删除归档 '+B);
     await target.chooseLocalArchive(1);gate.resolve({index:1});await pending;
     assert.deepEqual(state.deleted,[]);
+    state.wishLocale='en';
     choice=Promise.resolve({index:0});await target.removeLocalArchive();assert.deepEqual(state.deleted,[]);
+    assert.equal(lastTitle,'Delete archive '+A);
+    const replacement=deferred();choice=replacement.promise;
+    const stale=target.removeLocalArchive();model.currentUid=C;
+    replacement.resolve({index:1});await stale;assert.deepEqual(state.deleted,[]);
+    model.currentUid=A;
     choice=Promise.resolve({index:1});await target.removeLocalArchive();
     assert.deepEqual(state.deleted,[1]);assert.equal(model.currentUid,B);
   });
@@ -799,9 +816,12 @@ function strictModelTypes() {
     assert.deepEqual(plain(card.summaryItems.map(item=>[item.gachaId,item.rankType,item.lastPull])),[['8',4,4],['7',3,1],['6',3,4],['4',4,4],['2',3,2]]);
     assert.equal(card.avgPurple,4);assert.equal(card.threeCount,3);assert.equal(card.otherCount,4);
     assert.equal(target.statValueOf(card,0),'4.00');assert.equal(target.statShowUnitOf(1000,0),true);
-    assert.equal(target.statMiniTextOf(card,0),'app.string.wish_stat_max|4|4');
-    assert.equal(target.statMiniTextOf(card,1),'app.string.wish_stat_min|4|4');
-    assert.equal(target.guaranteeDescOf(card,2),'app.string.wish_stat_progress|2|10|3');
+    assert.equal(target.statMiniTextOf(card,0),'最长 4★ · 4');
+    assert.equal(target.statMiniTextOf(card,1),'最短 4★ · 4');
+    assert.equal(target.guaranteeDescOf(card,2),'2 / 10，已获得 3 个');
+    state.wishLocale='en';
+    assert.equal(target.statMiniTextOf(card,0),'Max 4★ · 4');
+    assert.equal(target.guaranteeDescOf(card,2),'2 of 10 wishes, 3 obtained');
     assert.equal(card.isCurrent,false);
     assert.equal(card.sinceLastFour,1);assert.equal(card.sinceLastThree,2);
     assert.equal(target.constructor.countText(card.threeCount,card.totalCount),'3 [33.33%]');

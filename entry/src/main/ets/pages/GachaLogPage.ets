@@ -53,7 +53,6 @@ const UIGF_MAX_BYTES: number = 32 * 1024 * 1024;
 const UIGF_EXPORT_OPTIONS: SelectOption[] = UigfCodec.VERSIONS.slice().reverse()
   .map((version: string): SelectOption => ({ value: version }));
 
-
 /** 宽屏按 Windows HorizontalEqualPanel 展示，窄屏纵向排列。 */
 const POOL_SINGLE_COLUMN_VP: number = 840;
 const POOL_MIN_CARD_WIDTH: number = 302;
@@ -393,19 +392,21 @@ export struct GachaLogPage {
 
   private async removeLocalArchive(): Promise<void> {
     const archiveId: number = this.vm.currentArchiveId;
+    const uid: string = this.vm.currentUid;
     let epoch: number = this.pageEpoch;
-    if (!this.pageActive || archiveId <= 0 || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!this.pageActive || archiveId <= 0 || !uid || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     try {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
-        title: $r('app.string.wish_delete_title', this.vm.currentUid),
+        title: $r('app.string.wish_delete_title', uid),
         message: $r('app.string.wish_delete_body'),
         buttons: [
           { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
           { text: $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
         ],
       }).catch((): undefined => undefined);
-      if (choice?.index !== 1 || !this.pageActive || epoch !== this.pageEpoch || archiveId !== this.vm.currentArchiveId) { return; }
+      if (choice?.index !== 1 || !this.pageActive || epoch !== this.pageEpoch || archiveId !== this.vm.currentArchiveId ||
+        uid !== this.vm.currentUid || this.vm.isRefreshing || this.vm.isTransferring) { return; }
       epoch = ++this.pageEpoch;
       this.vm.clearImport();
       await this.vm.deleteCurrentArchive();
