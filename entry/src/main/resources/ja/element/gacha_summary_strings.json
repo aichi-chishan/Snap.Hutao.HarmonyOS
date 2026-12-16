@@ -9,6 +9,10 @@
       "value": "確定"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "ピックアップ対象外"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "この祈願の履歴はありません"
     },

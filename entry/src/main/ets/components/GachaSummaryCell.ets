@@ -23,23 +23,42 @@ export class GachaSummaryCellData {
 @Reusable
 @Component
 export struct GachaSummaryCell {
-  @Prop item: GachaSummaryCellData = new GachaSummaryCellData();
+  @Prop @Watch('syncItem') item: GachaSummaryCellData = new GachaSummaryCellData();
   @StorageProp('isDarkMode') dark: boolean = false;
   @StorageProp('materialMode') mode: number = 0;
   @StorageProp('materialLevel') level: number = -1;
+  @StorageProp('helpLocaleVersion') @Watch('updateHint') localeVersion: number = 0;
+  @State private summaryHint: string = '';
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; });
+  private attached: boolean = false;
+  private boundCategory: string = '';
+  private boundIcon: string | undefined = undefined;
 
-  aboutToAppear(): void { this.bindIcon(); }
-  aboutToDisappear(): void { this.source.detach(); }
-  aboutToRecycle(): void { this.source.detach(); }
+  aboutToAppear(): void { this.attached = true; this.syncItem(); }
+  aboutToDisappear(): void { this.detach(); }
+  aboutToRecycle(): void { this.detach(); }
 
-  aboutToReuse(params: Record<string, ESObject>): void {
-    this.item = params['item'] as GachaSummaryCellData;
-    this.bindIcon();
+  private detach(): void {
+    this.attached = false;
+    this.boundIcon = undefined;
+    this.source.detach();
   }
 
-  private bindIcon(): void {
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.attached = false;
+    this.item = params['item'] as GachaSummaryCellData;
+    this.attached = true;
+    this.syncItem();
+  }
+
+  private syncItem(): void {
+    if (!this.attached) { return; }
+    this.updateHint();
+    // The same pull ID may acquire a different icon or status after metadata changes.
+    if (this.boundCategory === this.item.category && this.boundIcon === this.item.iconName) { return; }
+    this.boundCategory = this.item.category;
+    this.boundIcon = this.item.iconName;
     this.source.attach(this.item.category, this.item.iconName, 40, false, true);
   }
 
@@ -77,18 +96,43 @@ export struct GachaSummaryCell {
     return this.item.count > 0 ? String(this.item.count) : '—';
   }
 
-  private tip(): string {
-    return this.item.time.length > 0 ? `${this.item.name} · ${this.item.time}` : this.item.name;
+  private initial(): string {
+    const first: number = this.item.name.trim().codePointAt(0) ?? 0;
+    return first === 0 || (first >= 0xD800 && first <= 0xDFFF) ? '★' : String.fromCodePoint(first);
+  }
+
+  /** Resolve each visible row once for both screen readers and long press. Missing UP evidence stays unlabelled. */
+  private updateHint(): void {
+    if (!this.attached) { return; }
+    const item: GachaSummaryCellData = this.item;
+    const parts: string[] = [item.name.trim() || '★'];
+    if (item.time) { parts.push(item.time); }
+    let count: string = this.displayedCount();
+    let result: string = item.up ? 'UP' : '';
+    try {
+      const manager: resourceManager.ResourceManager | undefined = this.getUIContext().getHostContext()?.resourceManager;
+      if (manager !== undefined) {
+        if (item.count > 0) { count = manager.getStringSync($r('app.string.wish_count_compact').id, item.count); }
+        if (item.up && item.guarantee) {
+          result = manager.getStringSync($r('app.string.gacha_guaranteed').id) + ' · UP';
+        } else if (!item.up && item.lost) {
+          result = manager.getStringSync($r('app.string.gacha_off_banner').id);
+        }
+      }
+    } catch (_) { /* Keep this item's name and count if the window is closing. */ }
+    parts.push(count);
+    if (result) { parts.push(result); }
+    this.summaryHint = parts.join(' · ');
   }
 
   @Builder
   icon() {
     Stack() {
       Column().width(40).height(40).backgroundColor(this.tone()).opacity(0.18)
-      if (this.item.iconName.length > 0) {
+      if (this.frames.length > 0) {
         InlineMetaIcon({ frames: this.frames, source: this.source, size: 40, passive: true })
       } else {
-        Text(this.item.name.slice(0, 1) || '★').fontSize(15).fontWeight(FontWeight.Bold)
+        Text(this.initial()).fontSize(15).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary')).width(40).height(40).textAlign(TextAlign.Center)
       }
     }.width(40).height(40).borderRadius(6).clip(true)
@@ -135,7 +179,7 @@ export struct GachaSummaryCell {
       else { this.tile() }
     }.width('100%').alignItems(HorizontalAlign.Center)
       .hoverEffect(HoverEffect.Highlight)
-      .accessibilityGroup(true).accessibilityText(`${this.tip()} · ${this.displayedCount()}${this.item.up ? ' UP' : ''}`)
-      .bindTips(this.tip(), { systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) })
+      .accessibilityGroup(true).accessibilityText(this.summaryHint)
+      .bindTips(this.summaryHint, { systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) })
   }
 }

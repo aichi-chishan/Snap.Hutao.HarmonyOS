@@ -9,6 +9,10 @@
       "value": "Guaranteed"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "Not featured"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "No records for this banner"
     },

@@ -9,6 +9,10 @@
       "value": "Garantiert"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "Nicht im Fokus"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "Keine Einträge für dieses Gebet"
     },

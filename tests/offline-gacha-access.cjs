@@ -1068,21 +1068,95 @@ function strictModelTypes() {
     assert.equal(compiled.diagnostics.length,0);
     const icons=[];
     class MetaIconSource {attach(...args){icons.push(args);}detach(){icons.push('released');}}
-    const output={};vm.runInNewContext(compiled.outputText,{exports:output,MetaIconSource,State(){},Prop(){},StorageProp:()=>()=>{},$r:id=>({id})});
+    const output={};vm.runInNewContext(compiled.outputText,{exports:output,MetaIconSource,State(){},Prop(){},Watch:()=>()=>{},
+      StorageProp:()=>()=>{},$r:id=>({id})});
     const cell=new output.GachaSummaryCell();
+    let locale='zh_Hans';
     const palette={'app.color.success':0xff112233,'app.color.danger':0xff335577,
       'app.color.success_text':0xff556677,'app.color.danger_text':0xff778899};
-    cell.getUIContext=()=>({getHostContext:()=>({resourceManager:{getColorSync:id=>palette[id]}})});
-    cell.aboutToReuse({item:{list:true,name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
-    assert.equal(cell.displayedCount(),'—');assert.equal(cell.tip(),'甲 · 2026-10-05');assert.equal(cell.progressColor(false),palette['app.color.success']);
+    cell.getUIContext=()=>({getHostContext:()=>({resourceManager:{
+      getColorSync:id=>palette[id],getStringSync:(id,...args)=>wishText(locale,id,args)}})});
+    cell.aboutToReuse({item:{key:'same',list:true,name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
+    assert.equal(cell.displayedCount(),'—');assert.equal(cell.summaryHint,'甲 · 2026-10-05 · —');
+    assert.equal(cell.progressColor(false),palette['app.color.success']);
     assert.equal(cell.progressColor(false,true),palette['app.color.success_text']);
     cell.aboutToRecycle();
-    cell.aboutToReuse({item:{list:false,name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',count:190,threshold:180}});
+    cell.aboutToReuse({item:{key:'same',list:false,name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',
+      count:190,threshold:180,up:true,guarantee:true}});
     assert.deepEqual(icons,[['AvatarIcon','first',40,false,true],'released',['EquipIcon','second',40,false,true]]);
-    assert.equal(cell.displayedCount(),'190');assert.equal(cell.item.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
+    assert.equal(cell.displayedCount(),'190');assert.equal(cell.item.list,false);
+    assert.equal(cell.summaryHint,'乙 · 2026-11-05 · 190 抽 · 保底 · UP');
     assert.equal(cell.progressColor(true,true),palette['app.color.danger_text']);
     assert.equal(cell.progressColor(true),palette['app.color.danger']);palette['app.color.danger']=0xff123456;
-    assert.equal(cell.progressColor(false),0xff123456);assert.match(source,/\.bindTips\(this\.tip\(\)/);
+    assert.equal(cell.progressColor(false),0xff123456);
+    locale='en';cell.updateHint();
+    assert.equal(cell.summaryHint,'乙 · 2026-11-05 · Wishes · 190 · Guaranteed · UP');
+    for(const list of [true,false]){
+      cell.item={...cell.item,list,time:'',count:27,up:true,guarantee:false,lost:false};cell.syncItem();
+      assert.equal(cell.summaryHint,'乙 · Wishes · 27 · UP');
+      cell.item={...cell.item,up:false,lost:true};cell.syncItem();
+      assert.equal(cell.summaryHint,'乙 · Wishes · 27 · Not featured');
+      locale='zh_Hans';cell.updateHint();assert.equal(cell.summaryHint,'乙 · 27 抽 · 非 UP');
+      cell.item={...cell.item,lost:false};cell.syncItem();assert.equal(cell.summaryHint,'乙 · 27 抽');
+      locale='en';
+    }
+    assert.equal(icons.length,3,'status, layout and locale updates reuse the same image');
+    for(const dir of fs.readdirSync(path.join(root,'../resources'))){
+      if(!fs.existsSync(path.join(root,'../resources',dir,'element/gacha_summary_strings.json')))continue;
+      const off=wishText(dir,'gacha_off_banner',[]);
+      assert.ok(off.trim());assert.notEqual(off,wishText(dir,'gacha_guaranteed',[]));
+    }
+    assert.match(source,/\.accessibilityText\(this\.summaryHint\)\s*\.bindTips\(this\.summaryHint,/);
+    assert.match(source,/if \(this\.item\.list\) \{ this\.row\(\) \}\s*else \{ this\.tile\(\) \}/);
+    assert.match(source,/if \(this\.item\.threshold > 0\) \{\s*Progress\(/);
+    assert.equal((source.match(/InlineMetaIcon\(/g)??[]).length,1);assert.doesNotMatch(source,/\.visibility\(/);
+  });
+
+  await test('a reused wish icon falls back to one Unicode character, including failed decodes and same-ID replacements',async()=>{
+    const component=name=>fs.readFileSync(path.join(root,'components',name+'.ets'),'utf8').replaceAll('\r\n','\n');
+    const source=component('GachaSummaryCell'),meta=component('MetaIcon');
+    // Execute the production icon branch and MetaIconSource. Only the native Stack and image I/O are doubled.
+    const resolver=meta.slice(meta.indexOf('const META_TAG'),meta.indexOf('export interface InlineIconOptions'));
+    const life=source.slice(source.indexOf('export class GachaSummaryCellData'),source.indexOf('  @Builder'))
+      .replace('@Reusable\n@Component\nexport struct','export class');
+    const icon=source.slice(source.indexOf('  icon() {'),source.indexOf('  @Builder\n  row()'))
+      .replace('Stack() {','Stack(() => {').replace('}.width(40).height(40).borderRadius','}).width(40).height(40).borderRadius');
+    const code=ts.transpileModule(resolver+life+icon+'}',{reportDiagnostics:true,compilerOptions:{
+      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+    assert.equal(code.diagnostics.length,0);
+    const output={},reads=[],draws=[],failed=[],chain={};
+    for(const method of ['width','height','backgroundColor','opacity','fontSize','fontWeight','fontColor','textAlign',
+      'borderRadius','clip'])chain[method]=()=>chain;
+    vm.runInNewContext(code.outputText,{exports:output,State(){},Prop(){},Watch:()=>()=>{},StorageProp:()=>()=>{},
+      $r:id=>({id}),TextAlign:{Center:0},FontWeight:{Bold:1},Stack:paint=>{paint();return chain;},Column:()=>chain,
+      Text:text=>{draws.push(text);return chain;},InlineMetaIcon:opts=>{draws.push(opts.frames[0].source);},
+      GameDataService:{getInstance:()=>({readIcon:()=>''})},MediaCacheState:{generation:()=>1,isCurrent:n=>n===1},
+      BundledIconCache:{resolve:(category,name,wanted)=>{const gate=deferred();reads.push({category,name,wanted,...gate});return gate.promise;}},
+      fileUri:{getUriFromPath:file=>'file://'+file},CachedImageProbe:{report:path=>failed.push(path)},
+      Logger:{warn:()=>{}},DownloadLibraryService:{getInstance:()=>({isListed:async()=>true,image:async()=>''})}});
+    const cell=new output.GachaSummaryCell();
+    cell.getUIContext=()=>({getHostContext:()=>undefined});
+    const draw=()=>{draws.length=0;cell.icon();assert.equal(draws.length,1);return draws[0];};
+    const entry=(name,iconName)=>Object.assign(new output.GachaSummaryCellData(),
+      {key:'same',category:'AvatarIcon',name,iconName,rank:5,count:8});
+    cell.item=entry('甲','old');cell.aboutToAppear();assert.equal(draw(),'甲');
+    cell.item=entry('  𠮷光','new');cell.syncItem();assert.equal(draw(),'𠮷');
+    assert.equal(reads[0].wanted(),false);
+    reads[1].resolve('/new.png');await flush();assert.equal(draw(),'file:///new.png');
+    reads[0].resolve('/old.png');await flush();assert.equal(draw(),'file:///new.png');
+    const previous=cell.frames[0];cell.source.onImageError(previous);await flush();
+    assert.equal(draw(),'𠮷');assert.deepEqual(failed,['file:///new.png']);
+    cell.aboutToRecycle();cell.aboutToReuse({item:entry('🌙夜','new')});
+    assert.equal(draw(),'🌙');reads[2].resolve('/new.png');await flush();
+    cell.source.onImageError(previous);assert.equal(draw(),'file:///new.png');
+    cell.item=entry('乙','missing');cell.syncItem();assert.equal(draw(),'乙');
+    reads[3].resolve('');await flush();assert.equal(draw(),'乙');
+    cell.item=entry('🌟星','');cell.syncItem();assert.equal(draw(),'🌟');
+    for(const name of ['','   ','\ud83d','\ude00']){
+      cell.item=entry(name,'');cell.syncItem();assert.equal(draw(),'★');
+    }
+    assert.equal(reads.length,4);
+    cell.aboutToDisappear();
   });
 
   await test('100,006 summary rows stay lazy during pool switches and keep short keys on equal-count replacement',async()=>{

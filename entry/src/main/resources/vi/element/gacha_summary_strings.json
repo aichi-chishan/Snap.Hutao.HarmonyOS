@@ -9,6 +9,10 @@
       "value": "Bảo hiểm"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "Không thuộc nhóm tăng tỷ lệ"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "Chưa có lịch sử cho banner này"
     },

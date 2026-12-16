@@ -9,6 +9,10 @@
       "value": "Гарант"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "Без повышенного шанса"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "Для этого баннера нет записей"
     },

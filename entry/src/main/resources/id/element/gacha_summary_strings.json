@@ -9,6 +9,10 @@
       "value": "Dijamin"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "Bukan item unggulan"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "Tidak ada catatan untuk banner ini"
     },

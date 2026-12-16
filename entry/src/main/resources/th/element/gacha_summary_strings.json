@@ -9,6 +9,10 @@
       "value": "การันตี"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "ไม่ใช่ไอเทมเรตอัป"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "ไม่มีประวัติของตู้นี้"
     },

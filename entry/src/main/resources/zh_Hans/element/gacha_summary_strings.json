@@ -9,6 +9,10 @@
       "value": "保底"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "非 UP"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "当前卡池暂无抽卡明细"
     },

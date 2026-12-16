@@ -9,6 +9,10 @@
       "value": "확정"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "픽업 대상 아님"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "이 기원의 기록이 없습니다"
     },

@@ -9,6 +9,10 @@
       "value": "Garantili"
     },
     {
+      "name": "gacha_off_banner",
+      "value": "Öne çıkanlardan değil"
+    },
+    {
       "name": "gacha_history_empty",
       "value": "Bu sancak için kayıt yok"
     },
