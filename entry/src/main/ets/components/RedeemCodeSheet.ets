@@ -73,10 +73,11 @@ export struct RedeemCodeSheet {
 
   private tick(): void {
     if (!this.ready()) { return; }
-    this.now = Date.now();
+    const now: number = Date.now();
+    this.now = now;
     let next: number = 0;
     for (const row of this.rows) {
-      if (row.deadline > this.now && (!next || row.deadline < next)) { next = row.deadline; }
+      if (row.deadline > now && (!next || row.deadline < next)) { next = row.deadline; }
     }
     this.clock.schedule(next);
   }

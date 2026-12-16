@@ -12,7 +12,7 @@ const defer = () => { let resolve; const promise = new Promise(done => { resolve
 function harness() {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE cultivate_projects(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,created_at INTEGER,server_timezone_offset INTEGER NOT NULL DEFAULT 8);
-    CREATE TABLE cultivate_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER,avatar_id INTEGER,name TEXT,icon TEXT,level INTEGER,target_level INTEGER,created_at INTEGER,input_json TEXT NOT NULL DEFAULT '');
+    CREATE TABLE cultivate_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL,avatar_id INTEGER NOT NULL DEFAULT 0,name TEXT NOT NULL,icon TEXT NOT NULL DEFAULT '',level INTEGER NOT NULL DEFAULT 0,target_level INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,input_json TEXT NOT NULL DEFAULT '');
     CREATE TABLE cultivate_items(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER,item_id INTEGER,name TEXT,icon TEXT,count INTEGER,finished INTEGER);
     CREATE TABLE cultivate_inventory(project_id INTEGER,item_id INTEGER,count INTEGER,PRIMARY KEY(project_id,item_id));
     INSERT INTO cultivate_projects(id,name,created_at) VALUES(1,'One',1),(2,'Two',2);`);
@@ -102,7 +102,7 @@ function harness() {
 
 test('material reads are bounded by batches and preserve per-entry order, empty targets and project isolation', async () => {
   const h = harness();
-  const entry = h.db.prepare('INSERT INTO cultivate_entries(id,project_id,avatar_id,created_at) VALUES(?,?,?,?)');
+  const entry = h.db.prepare("INSERT INTO cultivate_entries(id,project_id,avatar_id,created_at,name) VALUES(?,?,?,?,'target')");
   const item = h.db.prepare('INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(?,?,?,?,?,?)');
   entry.run(2000, 2, 42, 2000);
   item.run(2000, 42, 'other', '', 1, 0);
@@ -269,7 +269,7 @@ test('project time zone and seven banner dates change the active cards at midnig
   const h = harness();
   const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
   h.db.exec(`UPDATE cultivate_projects SET server_timezone_offset=-5 WHERE id=2;
-    INSERT INTO cultivate_entries(id,project_id,avatar_id,created_at) VALUES(1,1,10000002,1),(2,2,11501,2);
+    INSERT INTO cultivate_entries(id,project_id,avatar_id,created_at,name) VALUES(1,1,10000002,1,'target'),(2,2,11501,2,'other');
     INSERT INTO cultivate_items(entry_id,item_id,count,finished) VALUES(1,104303,1,0),(2,114008,1,0);`);
   const hour = 3600000;
   const midnight = Date.UTC(2024, 0, 2, 5); // Tuesday 00:00 in UTC-5.
@@ -554,7 +554,7 @@ test('a stale project, changed inputs or completion state, and partial SQLite wr
       if (mutation === 'source') h.db.exec("UPDATE cultivate_entries SET input_json=input_json || ' ' WHERE id=1");
       if (mutation === 'count') h.db.exec('UPDATE cultivate_items SET count=count+1 WHERE entry_id=1 AND item_id=202');
       if (mutation === 'finished') h.db.exec('UPDATE cultivate_items SET finished=1 WHERE entry_id=2 AND item_id=104300');
-      if (mutation === 'added') h.db.exec('INSERT INTO cultivate_entries(project_id,avatar_id) VALUES(1,10000002)');
+      if (mutation === 'added') h.db.exec("INSERT INTO cultivate_entries(project_id,avatar_id,name,created_at) VALUES(1,10000002,'added',1)");
       if (mutation === 'removed') h.db.exec('DELETE FROM cultivate_items WHERE entry_id=1 AND item_id=104319');
       if (mutation === 'update') h.db.exec('CREATE TRIGGER reject_mora BEFORE UPDATE ON cultivate_items BEGIN SELECT RAISE(IGNORE); END');
       if (mutation === 'insert') h.state.shortTable = 'cultivate_items';
@@ -1377,10 +1377,18 @@ test('boss rarity uses the same local catalog as inventory through toggle, undo 
   assert.equal(model.resinStats.incomplete,false);
   assert.equal(wiki.size,0,'do not populate the shared wiki with planning fallbacks');
   const toggle = () => model.togglePlanItem(model.planEntries[0],model.planEntries[0].items[0].id);
-  await toggle(); assert.equal(model.resinStats.totalResin,0);
-  await toggle(); await model.setResinWorldLevel(5);
+  // The migration defaults levels to 0. A nullable fixture causes an intentional identity conflict (NULL != 0).
+  assert.deepEqual(h.rows('cultivate_entries').map(row=>[row.level,row.target_level,row.icon]),[[0,0,'']]);
+  assert.match(await toggle(),/已标记/);
+  assert.equal(h.rows('cultivate_items')[0].finished,1);
+  assert.equal(model.resinStats.totalResin,0);
+  assert.match(await toggle(),/已取消/);
+  assert.equal(h.rows('cultivate_items')[0].finished,0);
+  assert.equal(model.resinStats.totalResin,120);
+  await model.setResinWorldLevel(5);
   assert.deepEqual(result(model.resinStats), [[kind.WEEKLY_BOSS,3,180]]);
   assert.deepEqual([wikiReads,catalogReads],[1,1]);
+  console.log('HOST_RESIN_FALLBACK',JSON.stringify({material:113003,world9:120,world5:model.resinStats.totalResin,wikiReads,catalogReads}));
   wiki.set(113003,{n:"Dvalin's Plume",i:'local',r:0});
   await model.loadPlan();
   assert.deepEqual([row().name,row().icon,row().quality],["Dvalin's Plume",'local',5]);
