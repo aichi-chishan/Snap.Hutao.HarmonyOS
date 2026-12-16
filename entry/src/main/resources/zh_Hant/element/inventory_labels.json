@@ -33,6 +33,10 @@
       "value": "可合成抵扣 %s"
     },
     {
+      "name": "stock_count_invalid",
+      "value": "請輸入 0 至 4294967295 之間的整數"
+    },
+    {
       "name": "stock_count_placeholder",
       "value": "持有數量"
     },
@@ -583,6 +587,14 @@
     {
       "name": "cultivate_resin_cost",
       "value": "Fragile Resin ×%1$d · %2$d days"
+    },
+    {
+      "name": "cultivate_resin_partial",
+      "value": "樹脂估算不完整"
+    },
+    {
+      "name": "cultivate_resin_unclassified",
+      "value": "以下首領材料的品質未知，未計入樹脂估算。材料編號為 %s。"
     },
     {
       "name": "cultivate_resin_none",

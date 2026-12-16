@@ -92,13 +92,18 @@ export struct CultivationResinPanel {
     Scroll() {
       Column({ space: 12 }) {
         this.worldSelector()
+        if (this.vm.resinStats?.incomplete) {
+          Text($r('app.string.cultivate_resin_unclassified', this.vm.resinStats?.unclassifiedBossIds.join(' · ') ?? ''))
+            .fontSize(14).fontColor($r('app.color.text_primary')).width('100%').padding(12)
+            .attributeModifier(new InsetSurfaceModifier())
+        }
         if ((this.vm.resinStats?.totalResin ?? 0) > 0) {
           this.total()
           ForEach(this.vm.resinStats?.rows ?? [], (row: ResinCategoryRow) => {
             this.categoryRow(row)
           }, (row: ResinCategoryRow): string =>
             `${this.vm.resinWorldLevel}:${row.kind}:${row.demand}:${row.runs}:${this.vm.resinStats?.totalResin}`)
-        } else {
+        } else if (!this.vm.resinStats?.incomplete) {
           Text($r('app.string.cultivate_resin_none')).fontSize(15)
             .fontColor($r('app.color.text_primary')).width('100%').padding({ top: 16, bottom: 16 })
         }

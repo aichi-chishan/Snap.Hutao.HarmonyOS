@@ -78,8 +78,11 @@ export struct CultivationPage {
   @State materialQuery: string = '';
   @State materialRowCount: number = 0;
   @State incompleteFirst: boolean = false;
-  @State inventoryEditId: number = 0;
-  private editRevision: number = 0;
+  @State private inventoryEditId: number = 0;
+  @State private inventoryEditTitle: string = '';
+  @State private inventoryEditToken: number = 0;
+  private inventorySheetId: number = 0;
+  private editRevision: number = -1;
   @State inventoryCountText: string = '';
   @State showCreateProject: boolean = false;
   @State projectName: string = '';
@@ -869,7 +872,8 @@ export struct CultivationPage {
 
   @Builder
   resinButton() {
-    Button((this.vm.resinStats?.totalResin ?? 0) > 0 ?
+    Button(this.vm.resinStats?.incomplete ? $r('app.string.cultivate_resin_partial') :
+      (this.vm.resinStats?.totalResin ?? 0) > 0 ?
       $r('app.string.cultivate_resin_short', this.vm.resinStats?.totalResin ?? 0) :
       $r('app.string.cultivate_resin_title'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -904,6 +908,7 @@ export struct CultivationPage {
     const current = (): boolean => this.ownsInventoryRead(review, projectId) && version === this.vm.inventoryRevision;
     if (!current()) { return; }
     this.inventoryReading = true;
+    if (this.inventoryEditId > 0) { this.inventoryEditToken++; }
     try {
       const context: common.Context | undefined = this.getUIContext().getHostContext();
       if (context === undefined) { throw new Error('页面尚未就绪'); }
@@ -928,44 +933,88 @@ export struct CultivationPage {
   }
 
   private openMaterialSheet(editable: boolean): void {
-    this.review++;
+    this.inventorySheetId = ++this.review;
     this.inventoryReading = false;
     this.editingProject = this.vm.currentProjectId;
     this.editInventory = editable;
     this.materialQuery = '';
-    this.inventoryEditId = 0;
-    this.inventoryCountText = '';
+    this.clearInventoryEdit();
     this.showInventory = true;
+    this.refreshMaterials();
+  }
+
+  private clearInventoryEdit(): void {
+    this.inventoryEditId = 0;
+    this.inventoryEditTitle = '';
+    this.inventoryCountText = '';
+    this.editRevision = -1;
+  }
+
+  private changeMaterialQuery(sheet: number, value: string, preview?: PreviewText): void {
+    if (!this.attached || !this.showInventory || sheet !== this.inventorySheetId ||
+      (preview?.value.length ?? 0) > 0 || value === this.materialQuery) { return; }
+    this.materialQuery = value;
     this.refreshMaterials();
   }
 
   private refreshMaterials(): void {
     if (!this.attached || !this.showInventory) { return; }
     const rows: InventoryMaterialView[] = this.vm.filteredMaterials(this.materialQuery, this.editInventory, this.incompleteFirst);
+    if (this.inventoryEditId > 0 && (this.editRevision !== this.vm.inventoryRevision ||
+      this.editingProject !== this.vm.currentProjectId ||
+      !rows.some((row: InventoryMaterialView): boolean => row.itemId === this.inventoryEditId))) {
+      this.clearInventoryEdit();
+    }
     this.materialRowCount = rows.length;
     this.inventorySource.notifyDataReload(rows);
   }
 
   private finishPlanAction(message: string): void {
     if (!this.attached || !message) { return; }
-    if (this.editRevision !== this.vm.inventoryRevision) {
-      this.inventoryEditId = 0;
-      this.inventoryCountText = '';
-    }
     this.planReady();
     this.toast(message);
   }
 
-  private async saveInventoryCount(): Promise<void> {
-    if (!this.attached || !this.showInventory || !this.editInventory || this.editingProject !== this.vm.currentProjectId) { return; }
-    if (this.editRevision !== this.vm.inventoryRevision || this.inventoryEditId <= 0) {
-      this.toast('库存已刷新，请重新选择材料');
+  private canEditInventory(sheet: number, revision: number): boolean {
+    return this.attached && this.foreground && this.routeVisible && this.showInventory && this.editInventory &&
+      this.inventorySheetId === sheet && this.editingProject > 0 && this.editingProject === this.vm.currentProjectId &&
+      revision === this.vm.inventoryRevision && this.vm.planDataVersion === this.cultivationDataVersion &&
+      this.vm.materialLabelVersion === this.localeVersion && this.vm.planState !== CultivationPlanState.Failed &&
+      !this.vm.planBusy && !this.vm.planLoading && !this.inventoryReading;
+  }
+
+  private beginInventoryEdit(row: InventoryMaterialView, sheet: number, revision: number): void {
+    if (!this.canEditInventory(sheet, revision) || !this.inventorySource.getItems().includes(row)) { return; }
+    this.editRevision = revision;
+    this.inventoryEditId = row.itemId;
+    this.inventoryEditTitle = row.editTitle;
+    this.inventoryCountText = row.known ? String(row.current) : '';
+    this.inventoryEditToken++;
+  }
+
+  /** A newly mounted field has a new owner even when the same material was selected again. */
+  private ownsInventoryEdit(token: number): boolean {
+    return this.inventoryEditId > 0 && this.inventoryEditToken === token &&
+      this.canEditInventory(this.inventorySheetId, this.editRevision);
+  }
+
+  private changeInventoryCount(token: number, value: string): void {
+    if (this.ownsInventoryEdit(token)) { this.inventoryCountText = value; }
+  }
+
+  private async saveInventoryCount(token: number): Promise<void> {
+    if (!this.ownsInventoryEdit(token)) { return; }
+    const quantity: string = this.inventoryCountText.trim();
+    if (!/^\d+$/.test(quantity) || Number(quantity) > 4294967295) {
+      const context: common.Context | undefined = this.getUIContext().getHostContext();
+      if (context) { this.toast(context.resourceManager.getStringSync($r('app.string.stock_count_invalid').id)); }
       return;
     }
-    if (!/^\d+$/.test(this.inventoryCountText.trim())) { this.toast('请输入非负整数数量'); return; }
-    const message: string = await this.vm.setInventoryCount(
-      this.editingProject, this.inventoryEditId, Number(this.inventoryCountText));
-    this.finishPlanAction(message);
+    const sheet: number = this.inventorySheetId;
+    const message: string = await this.vm.setInventoryCount(this.editingProject, this.inventoryEditId, Number(quantity));
+    if (this.showInventory && this.inventorySheetId === sheet && this.inventoryEditToken === token) {
+      this.finishPlanAction(message);
+    } else if (message) { this.planReady(); }
   }
 
   private repairMessage(updated: number): string {
@@ -1084,7 +1133,7 @@ export struct CultivationPage {
   }
 
   @Builder
-  inventoryMaterialRow(row: InventoryMaterialView) {
+  inventoryMaterialRow(row: InventoryMaterialView, sheet: number, revision: number) {
     Row({ space: 10 }) {
       MetaIcon({ category: 'ItemIcon', name: row.icon, iconSize: 36, passive: true, previewOnly: true })
         .border({ width: 1, color: this.materialBorder(row.quality), radius: 6 })
@@ -1131,13 +1180,36 @@ export struct CultivationPage {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .accessibilityGroup(true).focusable(this.editInventory)
     .hoverEffect(this.editInventory ? HoverEffect.Highlight : HoverEffect.None)
-    .onClick(() => {
-      if (this.editInventory && !this.vm.planBusy && !this.inventoryReading) {
-        this.editRevision = this.vm.inventoryRevision;
-        this.inventoryEditId = row.itemId;
-        this.inventoryCountText = row.known ? String(row.current) : '';
-      }
-    })
+    .onClick((): void => this.beginInventoryEdit(row, sheet, revision))
+  }
+
+  @Builder
+  inventoryEditor(token: number) {
+    Column({ space: 4 }) {
+      Text(this.inventoryEditTitle).width('100%').fontSize(14).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+      Row({ space: 6 }) {
+        TextInput({ text: this.inventoryCountText, placeholder: $r('app.string.stock_count_placeholder') })
+          .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+          .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
+          .layoutWeight(1).accessibilityDescription(this.inventoryEditTitle)
+          .onChange((value: string): void => this.changeInventoryCount(token, value))
+          .onSubmit((): void => { this.saveInventoryCount(token); })
+        Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+          .height(44).fontSize(12).hoverEffect(HoverEffect.Highlight).accessibilityDescription(this.inventoryEditTitle)
+          .onClick((): void => { this.saveInventoryCount(token); })
+      }.width('100%')
+    }.width('100%').enabled(this.ownsInventoryEdit(token))
+  }
+
+  @Builder
+  inventorySearch(sheet: number) {
+    Search({ value: this.materialQuery, placeholder: $r('app.string.stock_search') })
+      .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+      .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
+      .accessibilityText($r('app.string.stock_search')).hoverEffect(HoverEffect.Highlight)
+      .onChange((value: string, preview?: PreviewText): void => this.changeMaterialQuery(sheet, value, preview))
   }
 
   @Builder
@@ -1171,19 +1243,9 @@ export struct CultivationPage {
           Text($r('app.string.ui_settings_processing')).fontSize(12).fontColor($r('app.color.text_secondary'))
         }
         if (this.inventoryEditId > 0 && !this.inventoryReading) {
-          Row({ space: 6 }) {
-            Text(`#${this.inventoryEditId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
-            TextInput({ text: this.inventoryCountText, placeholder: $r('app.string.stock_count_placeholder') })
-              .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).layoutWeight(1)
-              .onChange((value: string) => this.inventoryCountText = value)
-              .onSubmit(() => this.saveInventoryCount())
-            Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .height(44).fontSize(12).onClick(() => this.saveInventoryCount())
-          }
-          .width('100%')
-          .enabled(!this.vm.planBusy)
+          ForEach([this.inventoryEditToken], (token: number) => {
+            this.inventoryEditor(token)
+          }, (token: number): string => String(token))
         }
       } else {
         Row({ space: 5 }) {
@@ -1196,11 +1258,7 @@ export struct CultivationPage {
           Text($r('app.string.stock_gap_first')).fontSize(13).fontColor($r('app.color.text_secondary'))
         }
       }
-      Search({ value: this.materialQuery, placeholder: $r('app.string.stock_search') })
-        .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-        .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-        .accessibilityText($r('app.string.stock_search')).hoverEffect(HoverEffect.Highlight)
-        .onChange((value: string) => { this.materialQuery = value; this.refreshMaterials(); })
+      this.inventorySearch(this.inventorySheetId)
       if (this.materialRowCount === 0) {
         Text(this.materialQuery.trim().length > 0 ? $r('app.string.stock_no_match') : $r('app.string.stock_no_demand'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
@@ -1208,10 +1266,10 @@ export struct CultivationPage {
       } else {
         List({ space: 6 }) {
           LazyForEach(this.inventorySource, (row: InventoryMaterialView) => {
-            ListItem() { this.inventoryMaterialRow(row) }
+            ListItem() { this.inventoryMaterialRow(row, this.inventorySheetId, this.vm.inventoryRevision) }
           }, (row: InventoryMaterialView): string =>
             `${row.itemId}:${row.planned}:${row.required}:${row.shortfall}:${row.known}:${row.current}:${row.availableToday}:` +
-            `${row.name}:${row.icon}:${row.quality}:${this.editInventory}`)
+            `${row.name}:${row.icon}:${row.quality}:${this.editInventory}:${this.inventorySheetId}:${this.vm.inventoryRevision}`)
         }
         .width('100%')
         .layoutWeight(1)

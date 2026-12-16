@@ -101,6 +101,10 @@ export class InventoryMaterialView {
   availableToday: boolean = false;
 
   get stockReady(): boolean { return this.known && this.current >= this.planned; }
+  get editTitle(): string {
+    const id: string = `#${this.itemId}`;
+    return this.name.length > 0 && this.name !== id ? `${this.name} · ${id}` : id;
+  }
   get marked(): number { return this.planned - this.required; }
   /** After direct stock is applied, only whole lower-tier crafts can reduce this item's shortfall. */
   get crafted(): number { return Math.max(0, this.required - this.current - this.shortfall); }
@@ -675,9 +679,7 @@ export class CultivationViewModel {
       if (request !== this.entryRequest) { return; }
       const counts: Map<number, number> = await InventoryRepo.getInventory(projectId);
       if (request !== this.entryRequest) { return; }
-      const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
-      const catalog: Map<number, MetaMaterial> = await BackpackService.cultivationMaterialMetadata()
-        .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
+      const materials: Map<number, MetaMaterial> = await ResinStatisticsService.planningMaterials();
       const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
       const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
       const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents().catch((): GachaEventMeta[] => []);
@@ -694,9 +696,9 @@ export class CultivationViewModel {
       for (const id of counts.keys()) { ids.add(id); }
       for (const id of ids) {
         const row: InventoryMaterialView = new InventoryMaterialView();
-        const meta: MetaMaterial | undefined = materials.get(id) ?? catalog.get(id);
+        const meta: MetaMaterial | undefined = materials.get(id);
         row.itemId = id;
-        row.name = meta?.n ?? `材料 ${id}`;
+        row.name = meta?.n || '';
         row.icon = meta?.i ?? '';
         row.quality = meta?.r ?? 0;
         rows.set(id, row);
@@ -707,11 +709,12 @@ export class CultivationViewModel {
           let row: InventoryMaterialView | undefined = rows.get(item.itemId);
           if (row === undefined) {
             row = new InventoryMaterialView();
-            const meta: MetaMaterial | undefined = materials.get(item.itemId) ?? catalog.get(item.itemId);
-            row.itemId = item.itemId; row.name = meta?.n ?? item.name; row.icon = meta?.i ?? item.icon;
+            const meta: MetaMaterial | undefined = materials.get(item.itemId);
+            row.itemId = item.itemId; row.name = meta?.n || item.name; row.icon = meta?.i || item.icon;
             row.quality = meta?.r ?? 0;
             rows.set(item.itemId, row);
           }
+          if (!row.name && item.name) { row.name = item.name; }
           row.planned += item.count;
           if (!item.finished && (item.itemId > 0 || item.name.length > 0)) {
             row.required += item.count;
@@ -724,6 +727,7 @@ export class CultivationViewModel {
       this.materialRequirements = required;
       const names: Map<number, string> = new Map<number, string>();
       for (const row of materialRows) {
+        if (!row.name) { row.name = `#${row.itemId}`; }
         row.known = counts.has(row.itemId);
         row.current = counts.get(row.itemId) ?? 0;
         row.shortfall = stats.materialShortfalls.get(row.itemId) ?? 0;

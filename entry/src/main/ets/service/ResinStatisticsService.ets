@@ -22,10 +22,11 @@
  *
  * 已备齐的材料不计入缺口；库存余量按同系列配方向上合成。
  * 材料 id→分类用静态 id 段判定（鸿蒙 material_meta.json 无 Windows 的 Rank 字段）：
- * 202=摩拉；104001-104003=经验书；113xxx=Boss掉落（r==5 橙→周常，否则世界）；
+ * 202=摩拉；104001-104003=经验书；首领材料按品质区分（5→周常，4→世界，未知单列）；
  * 1043xx（除 104300/104319）=天赋书；114xxx=武器突破材料。
  */
 import { WikiMetaService, MetaMaterial } from './WikiMetaService';
+import { BackpackService } from './BackpackService';
 import { CultivateEntry } from '../data/repo/CultivationRepo';
 import { InventoryMaterialReference } from '../model/InventoryMaterialReference';
 import { GameCalendarRules, RotationalMaterialSeries, ROTATIONAL_SERIES } from './GameCalendarRules';
@@ -117,12 +118,14 @@ export class ResinStatisticsResult {
   totalFragile: number = 0;
   totalDays: number = 0;
   materialShortfalls: Map<number, number> = new Map<number, number>();
+  unclassifiedBossIds: number[] = [];
+
+  get incomplete(): boolean { return this.unclassifiedBossIds.length > 0; }
 }
 
 /** 聚合期间的材料累计 */
 class MaterialAgg {
   count: number = 0;
-  quality: number = 0;
 }
 
 export class ResinStatisticsService {
@@ -192,6 +195,60 @@ export class ResinStatisticsService {
     return demand;
   }
 
+  private static isBossDrop(id: number): boolean {
+    // 113021 is Dream Solvent, a conversion reagent.
+    return id >= 113001 && id <= 113099 && id !== 113021;
+  }
+
+  private static hasBossQuality(item: MetaMaterial | undefined): boolean {
+    return item?.r === 4 || item?.r === 5;
+  }
+
+  /** One localized catalog for both the displayed stock and the cached resin projection.
+   * Standalone estimates only need the backpack catalog if a required boss rarity is missing. */
+  static async planningMaterials(required?: Map<number, number>): Promise<Map<number, MetaMaterial>> {
+    const wiki: Map<number, MetaMaterial> = await WikiMetaService.getMaterials()
+      .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
+    if (required !== undefined) {
+      let needsFallback: boolean = false;
+      for (const id of required.keys()) {
+        if (ResinStatisticsService.isBossDrop(id) && !ResinStatisticsService.hasBossQuality(wiki.get(id))) {
+          needsFallback = true;
+          break;
+        }
+      }
+      if (!needsFallback) { return wiki; }
+    }
+    const fallback: Map<number, MetaMaterial> = await BackpackService.cultivationMaterialMetadata()
+      .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
+    if (fallback.size === 0) { return wiki; }
+    // Neither shared cache is writable by a project. Keep valid localized fields on partial rows.
+    let materials: Map<number, MetaMaterial> = wiki;
+    fallback.forEach((reference: MetaMaterial, id: number): void => {
+      const item: MetaMaterial | undefined = wiki.get(id);
+      const fillRank: boolean = ResinStatisticsService.isBossDrop(id) ?
+        !ResinStatisticsService.hasBossQuality(item) && ResinStatisticsService.hasBossQuality(reference) :
+        (item?.r ?? 0) <= 0 && reference.r > 0;
+      const fillName: boolean = !item?.n && !!reference.n;
+      const fillIcon: boolean = !item?.i && !!reference.i;
+      if (item !== undefined && !fillRank && !fillName && !fillIcon) { return; }
+      if (materials === wiki) { materials = new Map<number, MetaMaterial>(wiki); }
+      if (item === undefined) {
+        materials.set(id, reference);
+      } else {
+        const resolved: MetaMaterial = new MetaMaterial();
+        resolved.n = item.n || reference.n;
+        resolved.i = item.i || reference.i;
+        resolved.canonicalName = item.canonicalName || reference.canonicalName;
+        resolved.r = fillRank ? reference.r : item.r;
+        resolved.d = item.d;
+        resolved.e = item.e;
+        materials.set(id, resolved);
+      }
+    });
+    return materials;
+  }
+
   /**
    * 聚合当前项目全部未完成材料并折算树脂需求。
    * entries：当前项目的全部培养条目（含材料清单）。
@@ -210,7 +267,8 @@ export class ResinStatisticsService {
         required.set(item.itemId, (required.get(item.itemId) ?? 0) + item.count);
       }
     }
-    const materials: Map<number, MetaMaterial> | null = required.size > 0 ? await ResinStatisticsService.tryMaterials() : null;
+    const materials: Map<number, MetaMaterial> | null =
+      required.size > 0 ? await ResinStatisticsService.planningMaterials(required) : null;
     return ResinStatisticsService.fromRequirements(required, dist, inventory, materials);
   }
 
@@ -221,7 +279,6 @@ export class ResinStatisticsService {
     required.forEach((count: number, id: number): void => {
       const agg: MaterialAgg = new MaterialAgg();
       agg.count = count;
-      if (id >= 113001 && id <= 113099) { agg.quality = materials?.get(id)?.r ?? 4; }
       aggs.set(id, agg);
     });
     // 同材料先扣库存；仅同系列低阶余量按3:1向上合成，不跨系列抵扣。
@@ -271,15 +328,14 @@ export class ResinStatisticsService {
     // 图鉴仅列出首领可能掉落的材料，无法据此区分同场掉落。两类首领各自沿用原汇总。
     let normalBossCount: number = 0;
     let weeklyBossCount: number = 0;
+    const unclassified: number[] = [];
 
     aggs.forEach((agg: MaterialAgg, id: number) => {
-      if (id >= 113001 && id <= 113099) {
-        if (agg.quality >= 5) {
-          weeklyBossCount += agg.count;
-        } else {
-          normalBossCount += agg.count;
-        }
-      }
+      if (agg.count <= 0 || !ResinStatisticsService.isBossDrop(id)) { return; }
+      const quality: number = materials?.get(id)?.r ?? 0;
+      if (quality === 5) { weeklyBossCount += agg.count; }
+      else if (quality === 4) { normalBossCount += agg.count; }
+      else { unclassified.push(id); }
     });
 
     const basis: ResinDemand = new ResinDemand();
@@ -290,6 +346,7 @@ export class ResinStatisticsService {
     basis.bosses = normalBossCount;
     basis.weekly = weeklyBossCount;
     const result: ResinStatisticsResult = ResinStatisticsService.estimate(basis, dist);
+    result.unclassifiedBossIds = unclassified;
     aggs.forEach((agg: MaterialAgg, id: number) => result.materialShortfalls.set(id, agg.count));
     return result;
   }
@@ -299,6 +356,7 @@ export class ResinStatisticsService {
     const result: ResinStatisticsResult =
       ResinStatisticsService.estimate(snapshot.basis, ResinStatisticsService.distributionOf(worldLevel));
     result.materialShortfalls = new Map<number, number>(snapshot.materialShortfalls);
+    result.unclassifiedBossIds = snapshot.unclassifiedBossIds.slice();
     return result;
   }
 
@@ -375,15 +433,6 @@ export class ResinStatisticsService {
       return 0;
     }
     return row.runs * expectationMora + row.totalResin * ResinStatisticsService.MORA_PER_RESIN;
-  }
-
-  private static async tryMaterials(): Promise<Map<number, MetaMaterial> | null> {
-    try {
-      const m: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
-      return m;
-    } catch (e) {
-      return null;
-    }
   }
 
   /** 千分位格式化（整数） */

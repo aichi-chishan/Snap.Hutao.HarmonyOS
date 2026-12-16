@@ -75,7 +75,7 @@ function harness() {
     BackpackService:{cultivationMaterialMetadata:async()=>new Map()},
     PreferencesStore:{getNumber:(key,fallback)=>settings.get(key)??fallback,setNumber:(key,value)=>settings.set(key,value),
       getString:(key,fallback)=>settings.get(key)??fallback,setString:(key,value)=>settings.set(key,value)},
-    WikiMetaService:wiki,
+    WikiMetaService:wiki,'./WikiMetaService':{WikiMetaService:wiki,MetaMaterial:class{}},
   };
   const cache=new Map();
   function load(relative){
@@ -97,7 +97,7 @@ function harness() {
   const rows=table=>plain(db.prepare('SELECT * FROM '+table+' ORDER BY id').all());
   const snapshot=()=>JSON.stringify(['cultivate_projects','cultivate_entries','cultivate_items'].map(rows));
   const close=()=>{assert.equal(state.open,state.closed);db.close();};
-  return {db,state,Draft,repo,service,Editor,calculator,rows,snapshot,close,load,settings,storage,wiki};
+  return {db,state,Draft,repo,service,Editor,calculator,rows,snapshot,close,load,settings,storage,wiki,backpack:mocks.BackpackService};
 }
 
 test('material reads are bounded by batches and preserve per-entry order, empty targets and project isolation', async () => {
@@ -959,6 +959,113 @@ test('file import runs the worker, previews only counts, and ignores stale worke
   }
 });
 
+async function stockEditor() {
+  const h=harness(), {CultivationViewModel,CultivationPlanState}=h.load('viewmodel/CultivationViewModel');
+  const {SimpleDataSource}=h.load('components/SimpleDataSource');
+  const source=fs.readFileSync(path.join(root,'pages/CultivationPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const start=source.indexOf('  private openMaterialSheet('),end=source.indexOf('  private repairMessage(');
+  assert.ok(start>=0 && end>start);
+  const compiled=ts.transpileModule('export class StockPage {\n'+source.slice(start,end)+'\n}',{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const exports={};
+  vm.runInNewContext(compiled.outputText,{exports,CultivationPlanState,$r:id=>({id})});
+  h.db.exec('INSERT INTO cultivate_inventory VALUES (1,104003,12),(1,202,10),(2,202,33)');
+  const materials=new Map([[104003,{n:"Hero's Wit",r:4}],[202,{n:'Mora',r:3}]]);
+  h.wiki.getMaterials=async()=>materials;
+  const model=new CultivationViewModel();await model.loadPlan();
+  const messages=[];
+  const page=Object.assign(new exports.StockPage(),{
+    attached:true,foreground:true,routeVisible:true,vm:model,review:0,inventoryEditToken:0,
+    cultivationDataVersion:0,localeVersion:0,inventorySource:new SimpleDataSource([]),
+    planReady(){this.refreshMaterials();},toast(text){messages.push(text);},
+    getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>id}})}),
+  });
+  page.openMaterialSheet(true);
+  const row=id=>page.inventorySource.getItems().find(item=>item.itemId===id);
+  const edit=id=>{
+    const target=row(id);assert.ok(target);
+    page.beginInventoryEdit(target,page.inventorySheetId,model.inventoryRevision);
+    assert.equal(page.inventoryEditId,id);
+    return page.inventoryEditToken;
+  };
+  const counts=()=>plain(h.db.prepare('SELECT project_id,item_id,count FROM cultivate_inventory ORDER BY project_id,item_id')
+    .all()).map(item=>[item.project_id,item.item_id,item.count]);
+  return {h,source,page,model,materials,messages,edit,row,counts};
+}
+
+test('stock editing shows the localized name and ID, and a hidden or superseded field cannot write',async()=>{
+  const {h,source,page,model,edit,row,counts,messages}=await stockEditor();
+  const initial=counts(), sheet=page.inventorySheetId, revision=model.inventoryRevision, book=row(104003);
+  const first=edit(104003);
+  assert.equal(page.inventoryEditTitle,"Hero's Wit · #104003");assert.equal(page.inventoryCountText,'12');
+  page.changeInventoryCount(first,'64');
+  page.changeMaterialQuery(sheet,'x',{value:'x'});
+  assert.equal(page.materialQuery,'','IME composition is not a committed filter');
+  page.changeMaterialQuery(sheet,'wit');assert.equal(page.inventoryCountText,'64');
+  page.changeMaterialQuery(sheet,'Mora');
+  assert.equal(page.inventoryEditId,0);assert.equal(page.inventoryCountText,'');
+  page.beginInventoryEdit(book,sheet,revision);assert.equal(page.inventoryEditId,0);
+  const second=edit(202);assert.equal(page.inventoryEditTitle,'Mora · #202');
+  page.changeInventoryCount(first,'500');await page.saveInventoryCount(first);
+  assert.equal(page.inventoryCountText,'10');assert.deepEqual(counts(),initial);
+  page.changeMaterialQuery(sheet,'no such material');
+  assert.equal(page.materialRowCount,0);assert.equal(page.inventoryEditId,0);
+  await page.saveInventoryCount(second);assert.deepEqual(counts(),initial);
+  page.changeMaterialQuery(sheet,'');const current=edit(104003);
+  assert.notEqual(current,first);
+  page.changeInventoryCount(first,'100');await page.saveInventoryCount(first);
+  for(const bad of ['','-1','1.5','4294967296']){
+    page.changeInventoryCount(current,bad);await page.saveInventoryCount(current);
+    assert.equal(messages.at(-1),'app.string.stock_count_invalid');
+  }
+  assert.equal(h.state.commits,0);
+  page.changeInventoryCount(current,'0');
+  await Promise.all([page.saveInventoryCount(current),page.saveInventoryCount(current)]);
+  assert.equal(h.state.commits,1);assert.equal(page.inventoryEditId,0);
+  assert.deepEqual(counts(),[[1,202,10],[1,104003,0],[2,202,33]]);
+  assert.equal(row(104003).known,true);
+  const editor=source.slice(source.indexOf('  inventoryEditor('),source.indexOf('  inventorySearch('));
+  assert.match(editor,/Text\(this\.inventoryEditTitle\)\.width\('100%'\)/);
+  assert.doesNotMatch(editor,/\.maxLines\(|\.textOverflow\(/);
+  assert.equal((editor.match(/\.accessibilityDescription\(this\.inventoryEditTitle\)/g)||[]).length,2);
+  assert.equal((editor.match(/this\.saveInventoryCount\(token\)/g)||[]).length,2);
+  assert.match(source,/ForEach\(\[this\.inventoryEditToken\]/);
+  h.close();
+});
+
+test('reopened stock sheets, project changes and refreshed rows retire callbacks, even for the same material',async()=>{
+  const {h,page,model,materials,edit,row,counts}=await stockEditor();
+  const original=counts(),oldSheet=page.inventorySheetId,revision=model.inventoryRevision,previous=row(202);
+  const first=edit(202);page.changeInventoryCount(first,'444');
+  page.showInventory=false;await page.saveInventoryCount(first);
+  page.openMaterialSheet(true);
+  page.beginInventoryEdit(previous,oldSheet,revision);page.changeMaterialQuery(oldSheet,'wit');
+  assert.equal(page.inventoryEditId,0);assert.equal(page.materialQuery,'');
+  const current=edit(202);page.changeInventoryCount(first,'999');await page.saveInventoryCount(first);
+  assert.equal(page.inventoryCountText,'10');
+  for(const key of ['attached','foreground','routeVisible']){
+    page[key]=false;await page.saveInventoryCount(current);page[key]=true;
+  }
+  page.inventoryReading=true;await page.saveInventoryCount(current);page.inventoryReading=false;
+  page.cultivationDataVersion++;await page.saveInventoryCount(current);page.cultivationDataVersion--;
+  page.localeVersion=1;await page.saveInventoryCount(current);
+  materials.set(202,{n:'摩拉',r:3});h.storage.set('helpLocaleVersion',1);
+  await model.loadPlan();page.refreshMaterials();
+  assert.equal(page.inventoryEditId,0);
+  page.beginInventoryEdit(previous,page.inventorySheetId,revision);assert.equal(page.inventoryEditId,0);
+  const refreshed=edit(202);assert.equal(page.inventoryEditTitle,'摩拉 · #202');
+  await page.saveInventoryCount(current);
+  page.changeInventoryCount(refreshed,'555');
+  await model.selectProject(2);await page.saveInventoryCount(refreshed);
+  await model.selectProject(1);await page.saveInventoryCount(refreshed);
+  assert.deepEqual(counts(),original);assert.equal(h.state.commits,0);
+  page.refreshMaterials();const final=edit(202);
+  page.changeInventoryCount(final,'29');await page.saveInventoryCount(final);
+  assert.deepEqual(counts(),[[1,202,29],[1,104003,12],[2,202,33]]);
+  h.close();
+});
+
 test('the displayed inventory fences manual writes, replacement projects and clear actions',async()=>{
   const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
   const model=new CultivationViewModel();await model.loadPlan();
@@ -1246,6 +1353,81 @@ test('resin combines tiers and plans within one reward series after inventory, s
   assert.equal(stats.totalResin, 40);
   const lower = await resin.compute(entries, resin.distributionOf(5), inventory);
   assert.deepEqual(Array.from(lower.rows, row => row.runs), [2, 1]);
+  h.close();
+});
+
+test('boss rarity uses the same local catalog as inventory through toggle, undo and World Level changes', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const { ResinStatisticsService: resin, ResinCategoryKind: kind } = h.load('service/ResinStatisticsService');
+  const source = JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/backpack/reference.json'),'utf8'));
+  const entry = source.find(row => row.kind === 'material' && row.ids.includes(113003));
+  assert.equal(entry.rank, 5);
+  const fallback = new Map([[113003, {n:entry.name, i:entry.icon, r:entry.rank}]]);
+  let catalogReads = 0, wikiReads = 0;
+  const wiki = new Map();
+  h.wiki.getMaterials = async () => { wikiReads++; return wiki; };
+  h.backpack.cultivationMaterialMetadata = async () => { catalogReads++; return fallback; };
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES (11,1,10000002,'target',5);
+    INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES (11,113003,'old','',3,0);`);
+  const model = new CultivationViewModel(); await model.loadPlan();
+  const row = () => model.inventoryRows.find(item => item.itemId === 113003);
+  const result = stats => Array.from(stats.rows, item => [item.kind, item.runs, item.totalResin]);
+  assert.equal(row().name,entry.name); assert.equal(row().quality,5);
+  assert.deepEqual(result(model.resinStats), [[kind.WEEKLY_BOSS,2,120]]);
+  assert.equal(model.resinStats.incomplete,false);
+  assert.equal(wiki.size,0,'do not populate the shared wiki with planning fallbacks');
+  const toggle = () => model.togglePlanItem(model.planEntries[0],model.planEntries[0].items[0].id);
+  await toggle(); assert.equal(model.resinStats.totalResin,0);
+  await toggle(); await model.setResinWorldLevel(5);
+  assert.deepEqual(result(model.resinStats), [[kind.WEEKLY_BOSS,3,180]]);
+  assert.deepEqual([wikiReads,catalogReads],[1,1]);
+  wiki.set(113003,{n:"Dvalin's Plume",i:'local',r:0});
+  await model.loadPlan();
+  assert.deepEqual([row().name,row().icon,row().quality],["Dvalin's Plume",'local',5]);
+  assert.equal(wiki.get(113003).r,0);assert.equal(fallback.get(113003).n,entry.name);
+  assert.deepEqual(result(await resin.compute(model.planEntries,resin.distributionOf(9))),[[kind.WEEKLY_BOSS,2,120]]);
+  wiki.get(113003).r=4;
+  const reads=catalogReads;
+  assert.deepEqual(result(await resin.compute(model.planEntries,resin.distributionOf(9))),[[kind.NORMAL_BOSS,1,40]]);
+  assert.equal(catalogReads,reads,'a complete standalone estimate needs no second catalog');
+  wiki.set(113003,{n:'',i:'',r:4});
+  await model.loadPlan();
+  assert.deepEqual([row().name,row().icon,row().quality],[entry.name,entry.icon,4]);
+  assert.equal(wiki.get(113003).n,'');
+  h.close();
+});
+
+test('unresolved boss shortages are identified, never silently charged as world bosses or reported as zero demand', async () => {
+  const h=harness(), {ResinStatisticsService:resin,ResinCategoryKind:kind}=h.load('service/ResinStatisticsService');
+  const dist=resin.distributionOf(9);
+  h.wiki.getMaterials=async()=>{throw Error('wiki unavailable');};
+  h.backpack.cultivationMaterialMetadata=async()=>{throw Error('catalog unavailable');};
+  const goal={items:[{itemId:113003,count:3,finished:false},{itemId:113004,count:1,finished:true},
+    {itemId:113005,count:1,finished:false},{itemId:113021,count:1,finished:false}]};
+  const stats=await resin.compute([goal],dist,new Map([[113005,1]]));
+  assert.equal(stats.incomplete,true);assert.equal(stats.rows.length,0);
+  assert.deepEqual(plain(stats.unclassifiedBossIds),[113003]);assert.equal(stats.materialShortfalls.get(113003),3);
+  const next=resin.forWorldLevel(stats,5);
+  assert.equal(next.incomplete,true);assert.deepEqual(plain(next.unclassifiedBossIds),[113003]);
+  assert.notEqual(stats.unclassifiedBossIds,next.unclassifiedBossIds);
+  const covered=await resin.compute([goal],dist,new Map([[113003,3],[113005,1]]));
+  assert.equal(covered.incomplete,false);assert.equal(covered.rows.length,0);
+  h.wiki.getMaterials=async()=>new Map([[113003,{r:6}],[113005,{r:5}],[113021,{r:4}]]);
+  const partial=await resin.compute([goal],dist);
+  assert.deepEqual(plain(partial.unclassifiedBossIds),[113003]);
+  assert.deepEqual(Array.from(partial.rows,row=>[row.kind,row.totalResin]),[[kind.WEEKLY_BOSS,60]]);
+  const panel=fs.readFileSync(path.join(root,'components/CultivationResinPanel.ets'),'utf8');
+  const page=fs.readFileSync(path.join(root,'pages/CultivationPage.ets'),'utf8');
+  assert.match(page,/resinStats\?\.incomplete \? \$r\('app.string.cultivate_resin_partial'/);
+  assert.match(panel,/cultivate_resin_unclassified[\s\S]*unclassifiedBossIds\.join/);
+  assert.match(panel,/else if \(!this\.vm\.resinStats\?\.incomplete\)\s*{\s*Text\(\$r\('app.string.cultivate_resin_none'/);
+  for(const locale of ['zh_Hans','en']){
+    const labels=JSON.parse(fs.readFileSync(path.resolve(root,'../resources',locale,'element/inventory_labels.json'),'utf8'));
+    const label=key=>labels.string.find(row=>row.name===key).value;
+    assert.match(label('cultivate_resin_partial'),locale==='en'?/Partial/:/不完整/);
+    assert.match(label('cultivate_resin_unclassified').replace('%s',stats.unclassifiedBossIds.join(' · ')),/113003/);
+    assert.match(label('stock_count_invalid'),/4294967295/);
+  }
   h.close();
 });
 

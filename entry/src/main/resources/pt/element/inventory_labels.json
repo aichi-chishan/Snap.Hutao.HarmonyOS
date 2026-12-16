@@ -33,6 +33,10 @@
       "value": "Covered by crafting %s"
     },
     {
+      "name": "stock_count_invalid",
+      "value": "Enter a whole number from 0 to 4294967295."
+    },
+    {
       "name": "stock_count_placeholder",
       "value": "Quantity owned"
     },
@@ -583,6 +587,14 @@
     {
       "name": "cultivate_resin_cost",
       "value": "Fragile Resin ×%1$d · %2$d days"
+    },
+    {
+      "name": "cultivate_resin_partial",
+      "value": "Partial Resin estimate"
+    },
+    {
+      "name": "cultivate_resin_unclassified",
+      "value": "The estimate excludes boss materials with unknown rarity. Affected item IDs include %s."
     },
     {
       "name": "cultivate_resin_none",
