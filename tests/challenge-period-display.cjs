@@ -639,13 +639,16 @@ function enemyComponent(h){
     assert.equal(code.diagnostics.length,0);
     const exports={},actions=[];
     vm.runInNewContext(code.outputText,{exports,Prop(){},State(){},ChallengePeriod:h.Period,$r:(key,id)=>[key,id]});
-    const params=(id,date,picked,showNames)=>({period:new h.Period(id,0,0,date),picked,showNames,
-      formatRange:()=>date,onChoose:()=>actions.push(date)});
+    const controller={range:record=>record.name,onChoose:(record,revision)=>{
+      assert.equal(revision,record.scheduleId);actions.push(record.name);
+    }};
+    const params=(id,date,picked,showNames)=>({item:new h.Period(id,0,0,date),picked,showNames,
+      sourceRevision:id,controller});
     const row=Object.assign(new exports.Cell(),params(5269013,'first',true,true));
     row.aboutToAppear();
     const first=row.chooseAction(row.binding);
     assert.equal(row.periodTitle(row.period)[1],13);assert.equal(row.dateRange,'first');first();
-    row.aboutToRecycle();first();
+    row.aboutToRecycle();first();assert.equal(row.controller,undefined);assert.equal(row.item,undefined);
     row.aboutToReuse(params(5269013,'restored',false,true));first();
     assert.equal(row.picked,false);assert.equal(row.dateRange,'restored');
     const restored=row.chooseAction(row.binding);restored();

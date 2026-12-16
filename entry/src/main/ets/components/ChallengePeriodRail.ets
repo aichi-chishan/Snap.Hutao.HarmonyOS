@@ -19,6 +19,11 @@ export struct ChallengePeriodRail {
   private awaitingInitialSelection: boolean = false;
 
   aboutToAppear(): void {
+    this.rows.onChoose = (period: ChallengePeriod, revision: number): void => {
+      if (this.routeVisible && revision === this.sourceRevision && this.rows.owns(period)) {
+        this.onSelect(period.scheduleId);
+      }
+    };
     this.rows.select(this.selectedId);
     this.rows.publish(this.periods, this.showNames, this.sourceRevision);
     this.awaitingInitialSelection = !this.rows.has(this.selectedId);
@@ -42,23 +47,15 @@ export struct ChallengePeriodRail {
     }
   }
 
-  private choosePeriod(period: ChallengePeriod): () => void {
-    const revision: number = this.sourceRevision;
-    return (): void => {
-      if (this.routeVisible && revision === this.sourceRevision && this.rows.owns(period)) {
-        this.onSelect(period.scheduleId);
-      }
-    };
-  }
+  aboutToDisappear(): void { this.rows.onChoose = undefined; }
 
   build() {
     List({ space: 2, initialIndex: this.rows.firstVisible(), scroller: this.scroller }) {
       LazyForEach(this.rows, (period: ChallengePeriod) => {
         ListItem() {
           ChallengePeriodCell({
-            period: period, picked: this.selectedId === period.scheduleId, showNames: this.showNames,
-            formatRange: (): string => this.rows.range(period),
-            onChoose: this.choosePeriod(period)
+            item: period, picked: this.selectedId === period.scheduleId, showNames: this.showNames,
+            controller: this.rows, sourceRevision: this.sourceRevision
           }).reuseId(this.rows.reuseGroup(period))
         }
       }, (period: ChallengePeriod): string => this.rows.key(period))
@@ -77,41 +74,47 @@ export struct ChallengePeriodRail {
 @Reusable
 @Component
 struct ChallengePeriodCell {
-  @Prop period: ChallengePeriod = new ChallengePeriod(0, 0, 0);
+  item?: ChallengePeriod;
+  controller?: ChallengePeriodRows;
+  sourceRevision: number = 0;
+  @State private period: ChallengePeriod = new ChallengePeriod(0, 0, 0);
   @Prop picked: boolean = false;
   @Prop showNames: boolean = false;
   @State private dateRange: string = '';
   @State private binding: number = 0;
   private mounted: boolean = false;
-  formatRange: () => string = (): string => '';
-  onChoose: () => void = (): void => {};
 
   aboutToAppear(): void { this.bindRow(); }
   aboutToDisappear(): void { this.mounted = false; }
   aboutToRecycle(): void {
     this.mounted = false;
-    this.onChoose = (): void => {};
-    this.formatRange = (): string => '';
+    this.controller = undefined;
+    this.item = undefined;
   }
 
   aboutToReuse(params: Record<string, ESObject>): void {
-    this.period = params['period'] as ChallengePeriod;
+    this.item = params['item'] as ChallengePeriod;
+    this.controller = params['controller'] as ChallengePeriodRows;
+    this.sourceRevision = params['sourceRevision'] as number;
     this.picked = params['picked'] as boolean;
     this.showNames = params['showNames'] as boolean;
-    this.formatRange = params['formatRange'] as () => string;
-    this.onChoose = params['onChoose'] as () => void;
     this.bindRow();
   }
 
   private bindRow(): void {
     this.binding++;
-    this.mounted = true;
-    this.dateRange = this.formatRange();
+    this.mounted = this.item !== undefined && this.controller !== undefined;
+    if (this.item && this.controller) {
+      this.period = this.item;
+      this.dateRange = this.controller.range(this.item);
+    }
   }
 
   private chooseAction(binding: number): () => void {
     return (): void => {
-      if (this.mounted && this.binding === binding) { this.onChoose(); }
+      if (this.mounted && this.binding === binding && this.item) {
+        this.controller?.onChoose?.(this.item, this.sourceRevision);
+      }
     };
   }
 

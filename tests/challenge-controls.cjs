@@ -91,15 +91,21 @@ test('a queued period tap has to belong to the same bound item, even when the ID
   const {instance:list, update} = component('ChallengePeriodRail', {
     periods:[first], selectedId:3, onSelect:id => picks.push(id)
   });
-  const old = list.choosePeriod(first), key = list.rows.key(first);
+  const choosePeriod = period => {
+    const original = list.sourceRevision;
+    return () => list.rows.onChoose?.(period, original);
+  };
+  const old = choosePeriod(first), key = list.rows.key(first);
   old(); update('routeVisible', false); old(); update('routeVisible', true);
   const changed = {...first,summary:'2'};
   update('periods', [changed]); old();
-  const previous = list.choosePeriod(changed);
+  const previous = choosePeriod(changed);
   previous(); update('sourceRevision', 1); previous();
   update('periods', [{...first}]); old();
   assert.notEqual(list.rows.key(first), key);
-  list.choosePeriod(list.rows.getData(0))();
+  const latest=choosePeriod(list.rows.getData(0));
+  latest();list.aboutToDisappear();latest();
+  assert.equal(list.rows.onChoose,undefined);
   assert.deepEqual(picks, [3,3,3]);
 });
 

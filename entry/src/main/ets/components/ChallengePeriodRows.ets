@@ -3,6 +3,8 @@ import { SimpleDataSource } from './SimpleDataSource';
 
 /** Keep one source mounted while the rail changes selection, receives newer scores or switches archives. */
 export class ChallengePeriodRows extends SimpleDataSource<ChallengePeriod> {
+  /** One route-owned selection callback for the mounted list, released when it disappears. */
+  onChoose?: (period: ChallengePeriod, sourceRevision: number) => void;
   private readonly positions: Map<number, number> = new Map<number, number>();
   private readonly ranges: WeakMap<ChallengePeriod, string> = new WeakMap<ChallengePeriod, string>();
   private sourceRevision: number = 0;
