@@ -34,7 +34,7 @@ function harness() {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
     assert.equal(result.diagnostics.length, 0, name);
     const module = { exports: {} };
-    vm.runInNewContext(result.outputText, { module, exports: module.exports, require: id =>
+    vm.runInNewContext(result.outputText, { module, exports: module.exports, setTimeout, require: id =>
       load(path.posix.normalize(path.posix.join(path.posix.dirname(name), id))) });
     modules.set(name, module.exports);
     return module.exports;
@@ -248,4 +248,61 @@ test('offscreen rows release demand, stale errors cannot replace new frames, and
   assert.equal(requests[3].cacheOnly,true);banner.cacheCleared();assert.equal(requests[3].wanted(),false);
   requests[3].resolve('/b.jpg');await flush();assert.equal(banner.frames.length,0);assert.equal(banner.failed,true);
   banner.aboutToDisappear();
+});
+
+test('period rail shows separately ranked featured items, preserves zeroes and uses stable metadata tie order', async()=>{
+  const h=harness();
+  const ids=Array.from({length:14},(_,i)=>10000001+i);
+  h.state.avatars=ids.map((id,i)=>({...avatar(id,'item-'+i,i<7?5:4),canonicalName:'角色'+i}));
+  const event={type:500,from:Date.parse('2026-09-01T00:00:00+08:00'),to:Date.parse('2026-09-09T00:00:00+08:00'),
+    name:'Chronicled',version:'6.8',upOrange:ids.slice(0,7),upPurple:ids.slice(7)};
+  const pulls=[...Array(3).fill(item(ids[3],'translated',5,500)),item(ids[5],'alt',5,500),
+    item(0,'角色2',5,500),item(ids[12],'featured',4,500),item(ids[12],'featured',4,500),item(ids[10],'other',4,500)];
+  const [period]=await h.history.buildFromItems(pulls,[event],8,true,true);
+  assert.deepEqual(plain(period.orangeUps.map(v=>v.count)),[3,1,1,0,0,0,0]);
+  assert.deepEqual(plain(period.orangeUps.map(v=>v.itemId)),[ids[3],ids[2],ids[5],ids[0],ids[1],ids[4],ids[6]]);
+  assert.deepEqual(plain(period.purpleUps.map(v=>v.count)),[2,1,0,0,0,0,0]);
+  assert.ok(period.orangeUps.every(v=>v.rank===5));assert.ok(period.purpleUps.every(v=>v.rank===4));
+  assert.deepEqual(event.upOrange,ids.slice(0,7));assert.equal(period.totalCount,8);
+  let scans=0;
+  const rows=period.obtained;
+  Object.defineProperty(period,'obtained',{get(){scans++;return rows;}});
+  const {browser}=periodBrowser(h,[period]);browser.aboutToAppear();const old=browser.chooseAt(period,browser.dataVersion);
+  assert.equal(browser.breakdown.featured.length,14);
+  for(const [wide,slots] of [[false,6],[true,7]]){
+    browser.wide=wide;
+    const shown=browser.visibleUps(period);
+    assert.equal(shown.length,slots-1);assert.equal(shown.length+browser.hiddenUps(period),14);
+    assert.ok(shown.some(i=>i.itemId===ids[3])&&shown.some(i=>i.itemId===ids[12]));
+  }
+  for(let i=0;i<500;i++){
+    assert.equal(browser.rankTotal(5),5);assert.equal(browser.rankTotal(4),3);assert.equal(browser.rankTotal(3),0);
+    assert.equal(browser.rankItems(5).length,3);
+  }
+  assert.equal(scans,1);
+  const newer={...event,orangeUps:[],purpleUps:[],obtained:[{rankType:3,count:42}]};
+  browser.periods=[newer];browser.syncPeriods();old();
+  assert.equal(browser.current,newer);assert.equal(browser.rankTotal(3),42);assert.equal(browser.breakdown.featured.length,0);
+  browser.aboutToDisappear();old();assert.equal(browser.source.totalCount(),0);assert.equal(browser.current,undefined);
+});
+
+test('large period history processes each pull once, yields to replacement and does not retain the source rows',async()=>{
+  const h=harness();const count=32768;
+  const event={type:301,from:1,to:2,name:'long',version:'1.0',upOrange:[10000002],upPurple:[]};
+  const pull=item(10000002,'record',5,301),entries=Array(count).fill(pull);
+  h.state.avatars=[avatar(10000002,'name',5)];
+  let reads=0,checks=0;
+  const schedule={find(){reads++;return event;}};
+  const [row]=await h.history.buildFromItems(entries,[event],8,false,true,schedule,()=>{checks++;return true;});
+  assert.equal(reads,count);assert.ok(checks>=16);assert.equal(row.obtained.length,1);
+  assert.equal(row.orangeUps[0].count,count);assert.equal(row.totalCount,count);
+  assert.notEqual(row.obtained[0],pull);
+  console.log('HOST_WISH_PERIOD',JSON.stringify({pulls:count,lookups:reads,distinct:row.obtained.length,checks}));
+  reads=0;
+  const stale=await h.history.buildFromItems(entries,[event],8,false,true,schedule,()=>reads<2048);
+  assert.equal(reads,2048);assert.equal(stale.length,0);
+  const twins=[avatar(10000002,'same',5),avatar(10000003,'same',5)];h.state.avatars=twins;
+  const banner={...event,upOrange:twins.map(v=>v.id)};
+  const [ambiguous]=await h.history.buildFromItems([item(0,'same',5,301)], [banner],8,false,true,{find(){return banner;}});
+  assert.equal(ambiguous.totalCount,1);assert.ok(ambiguous.orangeUps.every(v=>v.count===0));
 });

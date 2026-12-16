@@ -51,6 +51,50 @@
     {
       "name": "wish_beyond_item",
       "value": "颂愿物品"
+    },
+    {
+      "name": "gacha_period_title",
+      "value": "期次历史"
+    },
+    {
+      "name": "gacha_period_hint",
+      "value": "按卡池期次汇总"
+    },
+    {
+      "name": "gacha_period_retry",
+      "value": "无法加载祈愿历史，点此重试"
+    },
+    {
+      "name": "gacha_period_no_data",
+      "value": "暂无期次记录，需要常规活动祈愿数据。"
+    },
+    {
+      "name": "gacha_period_no_archive",
+      "value": "暂无本地档案，先导入 UIGF 或登录后刷新。"
+    },
+    {
+      "name": "gacha_period_second",
+      "value": "角色活动祈愿-2"
+    },
+    {
+      "name": "gacha_period_pulls",
+      "value": "%d 抽"
+    },
+    {
+      "name": "gacha_period_featured",
+      "value": "当期 UP"
+    },
+    {
+      "name": "gacha_period_featured_overflow",
+      "value": "另有 %d 件 UP 物品，选择期次查看全部"
+    },
+    {
+      "name": "gacha_period_featured_item",
+      "value": "%1$s，%2$d 星，获得 %3$d 次"
+    },
+    {
+      "name": "gacha_period_no_records",
+      "value": "本期暂无祈愿记录"
     }
   ]
 }

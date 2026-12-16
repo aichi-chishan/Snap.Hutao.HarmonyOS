@@ -27,6 +27,8 @@ export class HistoryUpItem {
   icon: string = '';
   /** MetaIcon 类目目录名 */
   category: string = 'AvatarIcon';
+  rank: number = 0;
+  order: number = 0;
   count: number = 0;
 }
 
@@ -45,6 +47,70 @@ export class HistoryWishView {
   purpleUps: HistoryUpItem[] = [];
   /** 实际获得的物品，包含非 UP 和三星。与 UP 列表分开，以保留未抽中的 UP。 */
   obtained: GachaItemCount[] = [];
+}
+
+/** Per-banner counters keep explicit IDs authoritative. Old files lacking IDs may use an unambiguous alias. */
+class HistoryPeriodCounter {
+  private readonly view: HistoryWishView = new HistoryWishView();
+  private readonly byId: Map<number, HistoryUpItem> = new Map<number, HistoryUpItem>();
+  private readonly byName: Map<string, HistoryUpItem | undefined> = new Map<string, HistoryUpItem | undefined>();
+  readonly obtained: Map<string, GachaItemCount> | undefined;
+
+  constructor(event: GachaEventMeta, metadata: Map<number, HistoryUpItem>, includeObtained: boolean) {
+    this.view.version = event.version;
+    this.view.name = event.name;
+    this.view.type = event.type;
+    this.view.from = event.from;
+    this.view.to = event.to;
+    this.view.banner = event.banner;
+    this.obtained = includeObtained ? new Map<string, GachaItemCount>() : undefined;
+    for (const id of event.upOrange) { this.register(id, 5, metadata.get(id), this.view.orangeUps); }
+    for (const id of event.upPurple) { this.register(id, 4, metadata.get(id), this.view.purpleUps); }
+  }
+
+  private register(id: number, rank: number, meta: HistoryUpItem | undefined, group: HistoryUpItem[]): void {
+    if (this.byId.has(id)) { return; }
+    const item: HistoryUpItem = new HistoryUpItem();
+    item.itemId = id;
+    item.rank = rank;
+    item.order = group.length;
+    item.name = meta?.name || String(id);
+    item.canonicalName = meta?.canonicalName ?? '';
+    item.icon = meta?.icon ?? '';
+    item.category = meta?.category ?? (id >= 10000000 ? 'AvatarIcon' : 'EquipIcon');
+    group.push(item);
+    this.byId.set(id, item);
+    if (meta !== undefined) {
+      this.alias(item.name, item);
+      this.alias(item.canonicalName, item);
+    }
+  }
+
+  private alias(name: string, item: HistoryUpItem): void {
+    if (name.length === 0) { return; }
+    if (!this.byName.has(name)) { this.byName.set(name, item); }
+    else if (this.byName.get(name) !== item) { this.byName.set(name, undefined); }
+  }
+
+  track(item: GachaItem): HistoryUpItem | undefined {
+    this.view.totalCount++;
+    const up: HistoryUpItem | undefined = item.itemId > 0 ? this.byId.get(item.itemId) : this.byName.get(item.name);
+    if (up !== undefined) { up.count++; }
+    return up;
+  }
+
+  finish(): HistoryWishView {
+    // Match Windows ToStatisticsImmutableArray: descending count, preserving source order on ties.
+    const byCount = (left: HistoryUpItem, right: HistoryUpItem): number =>
+      right.count - left.count || left.order - right.order;
+    this.view.orangeUps.sort(byCount);
+    this.view.purpleUps.sort(byCount);
+    if (this.obtained !== undefined) {
+      this.view.obtained = Array.from(this.obtained.values()).sort((a: GachaItemCount, b: GachaItemCount): number =>
+        b.rankType - a.rankType || b.count - a.count);
+    }
+    return this.view;
+  }
 }
 
 export class GachaHistoryService {
@@ -85,104 +151,76 @@ export class GachaHistoryService {
    * 无归档数据时返回空数组。
    */
   async buildHistory(archiveId: number, showEmpty: boolean = false,
-    snapshot?: GachaHistorySnapshot): Promise<HistoryWishView[]> {
+    snapshot?: GachaHistorySnapshot, current?: () => boolean): Promise<HistoryWishView[]> {
+    if (current && !current()) { return []; }
     if (archiveId <= 0 || (!showEmpty && snapshot?.archiveId === archiveId && snapshot.allItems?.length === 0)) {
       return [];
     }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
+    if (current && !current()) { return []; }
     if (events.length === 0) {
       throw new Error('祈愿期次资料暂不可用');
     }
     if (snapshot !== undefined && snapshot.archiveId === archiveId && snapshot.allItems !== undefined) {
-      return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty, true);
+      return this.buildFromItems(snapshot.allItems, events, UigfService.timezoneOfUid(snapshot.uid), showEmpty, true, undefined, current);
     }
     const archive: GachaArchive | undefined = (await GachaRepo.getAllArchives())
       .find((entry: GachaArchive): boolean => entry.id === archiveId);
-    const timezone: number = UigfService.timezoneOfUid(archive?.uid ?? '');
-    const items: GachaItem[] = await GachaItemIdentityService.forDisplay(await GachaRepo.getItemsByArchive(archiveId));
-    return await this.buildFromItems(items, events, timezone, showEmpty, true);
+    if (!archive || (current && !current())) { return []; }
+    const timezone: number = UigfService.timezoneOfUid(archive.uid);
+    const rows: GachaItem[] = await GachaRepo.getItemsByArchive(archiveId, (): void => {
+      if (current && !current()) { throw new Error('祈愿历史加载已取消'); }
+    }, undefined, archive.uid);
+    if (current && !current()) { return []; }
+    const items: GachaItem[] = await GachaItemIdentityService.forDisplay(rows);
+    return this.buildFromItems(items, events, timezone, showEmpty, true, undefined, current);
   }
 
   async buildFromItems(items: GachaItem[], events: GachaEventMeta[], timezone: number,
-    showEmpty: boolean = false, includeObtained: boolean = false, index?: GachaEventIndex): Promise<HistoryWishView[]> {
+    showEmpty: boolean = false, includeObtained: boolean = false, index?: GachaEventIndex,
+    current?: () => boolean): Promise<HistoryWishView[]> {
+    if (current && !current()) { return []; }
     if (items.length === 0 && !showEmpty) {
       return [];
     }
-    // 只解析一次每条祈愿时间，按原始池号定位唯一的期次。
+    // Aggregate while scanning. Memory depends on distinct periods and drops, not the number of repeated pulls.
     const schedule: GachaEventIndex = index ?? new GachaEventIndex(events, timezone);
-    const buckets: Map<GachaEventMeta, GachaItem[]> = new Map<GachaEventMeta, GachaItem[]>();
-    for (const it of items) {
-      const t: number = it.gachaType;
-      if (t === GachaType.AVATAR_EVENT || t === 400 || t === GachaType.WEAPON_EVENT ||
-        t === GachaType.CHRONICLE) {
-        const event: GachaEventMeta | undefined = schedule.find(it);
-        if (event === undefined) { continue; }
-        const arr: GachaItem[] | undefined = buckets.get(event);
-        if (arr === undefined) {
-          buckets.set(event, [it]);
-        } else {
-          arr.push(it);
-        }
+    const buckets: Map<GachaEventMeta, HistoryPeriodCounter> = new Map<GachaEventMeta, HistoryPeriodCounter>();
+    let metadata: Map<number, HistoryUpItem> | undefined = undefined;
+    for (let offset: number = 0; offset < items.length; offset++) {
+      if (offset > 0 && offset % 2048 === 0) {
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+        if (current && !current()) { return []; }
+      }
+      const item: GachaItem = items[offset];
+      const type: number = item.gachaType;
+      if (type !== GachaType.AVATAR_EVENT && type !== 400 && type !== GachaType.WEAPON_EVENT &&
+        type !== GachaType.CHRONICLE) { continue; }
+      const event: GachaEventMeta | undefined = schedule.find(item);
+      if (!event) { continue; }
+      if (metadata === undefined) {
+        metadata = await this.metaLookupMaps();
+        if (current && !current()) { return []; }
+      }
+      let bucket: HistoryPeriodCounter | undefined = buckets.get(event);
+      if (bucket === undefined) {
+        bucket = new HistoryPeriodCounter(event, metadata, includeObtained);
+        buckets.set(event, bucket);
+      }
+      const up: HistoryUpItem | undefined = bucket.track(item);
+      if (bucket.obtained !== undefined) {
+        GachaHistoryService.countDrop(bucket.obtained, item, metadata.get(item.itemId) ?? up);
       }
     }
     if (buckets.size === 0 && !showEmpty) { return []; }
-    const metaMap: Map<number, HistoryUpItem> = await this.metaLookupMaps();
+    if (metadata === undefined) { metadata = await this.metaLookupMaps(); }
+    if (current && !current()) { return []; }
     const views: HistoryWishView[] = [];
-    for (const ev of events) {
-      const bucket: GachaItem[] = buckets.get(ev) ?? [];
-      if (bucket.length === 0 && !showEmpty) {
-        continue;
-      }
-      const view: HistoryWishView = new HistoryWishView();
-      view.version = ev.version;
-      view.name = ev.name;
-      view.type = ev.type;
-      view.from = ev.from;
-      view.to = ev.to;
-      view.banner = ev.banner;
-      const upIndex: Map<number, HistoryUpItem> = new Map<number, HistoryUpItem>();
-      const upByName: Map<string, HistoryUpItem> = new Map<string, HistoryUpItem>();
-      const registerUp = (id: number, list: HistoryUpItem[]): void => {
-        const meta: HistoryUpItem | undefined = metaMap.get(id);
-        const up: HistoryUpItem = new HistoryUpItem();
-        up.itemId = id;
-        up.name = meta !== undefined ? meta.name : `${id}`;
-        up.canonicalName = meta?.canonicalName ?? '';
-        up.icon = meta !== undefined ? meta.icon : '';
-        up.category = meta !== undefined ? meta.category : 'AvatarIcon';
-        list.push(up);
-        upIndex.set(id, up);
-        upByName.set(up.name, up);
-        if (up.canonicalName.length > 0 && !upByName.has(up.canonicalName)) {
-          upByName.set(up.canonicalName, up);
-        }
-      };
-      for (const id of ev.upOrange) {
-        registerUp(id, view.orangeUps);
-      }
-      for (const id of ev.upPurple) {
-        registerUp(id, view.purpleUps);
-      }
-      const obtained: Map<string, GachaItemCount> = new Map<string, GachaItemCount>();
-      for (const it of bucket) {
-        view.totalCount++;
-        // item_id 优先（服务端新数据），0 时按名称兜底（老记录/UIGF v3.x 导入）
-        const up: HistoryUpItem | undefined = it.itemId > 0
-          ? upIndex.get(it.itemId)
-          : upByName.get(it.name);
-        if (up !== undefined) {
-          up.count++;
-        }
-        // 账号洞察只消费期次和 UP 统计，无需构造明细或携带本地物品名。
-        if (includeObtained) {
-          GachaHistoryService.countDrop(obtained, it, metaMap.get(it.itemId) ?? up);
-        }
-      }
-      view.obtained = Array.from(obtained.values()).sort((a: GachaItemCount, b: GachaItemCount): number =>
-        b.rankType - a.rankType || b.count - a.count);
-      if (view.totalCount > 0 || showEmpty) {
-        views.push(view);
-      }
+    for (const event of events) {
+      const found: HistoryPeriodCounter | undefined = buckets.get(event);
+      if (!found && !showEmpty) { continue; }
+      const bucket: HistoryPeriodCounter = found ?? new HistoryPeriodCounter(event, metadata, false);
+      views.push(bucket.finish());
     }
     const order: number[] = [301, 400, 302, 500, 200, 100];
     views.sort((a: HistoryWishView, b: HistoryWishView): number =>

@@ -1,4 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { gachaPoolLabel } from '../common/GachaPoolLabel';
 import { CardSurfaceModifier, UiSurface } from '../common/UiSurface';
 import { GachaItemCount } from '../model/GachaStatistics';
 import { HistoryUpItem, HistoryWishView } from '../service/GachaHistoryService';
@@ -6,6 +7,23 @@ import { WishBannerImage } from './WishBannerImage';
 import { WishHistoryService } from '../service/WishHistoryService';
 import { SimpleDataSource } from './SimpleDataSource';
 import { MetaIcon } from './MetaIcon';
+
+/** Build detail groups at selection time, independent of how often ArkUI redraws their totals. */
+class PeriodBreakdown {
+  readonly rows: GachaItemCount[][] = [[], [], []];
+  readonly totals: number[] = [0, 0, 0];
+  readonly featured: HistoryUpItem[];
+
+  constructor(period?: HistoryWishView) {
+    this.featured = (period?.orangeUps ?? []).concat(period?.purpleUps ?? []);
+    for (const item of period?.obtained ?? []) {
+      const index: number = item.rankType - 3;
+      if (!Number.isInteger(index) || index < 0 || index >= this.rows.length) { continue; }
+      this.rows[index].push(item);
+      this.totals[index] += item.count;
+    }
+  }
+}
 
 /** 按原始池号选择期次，单独展示当期 UP 和实际获得的物品。 */
 @Component
@@ -18,6 +36,7 @@ export struct GachaPeriodBrowser {
   @Prop loadBanner: boolean = true;
   @State private current: HistoryWishView | undefined = undefined;
   @State private cacheOnly: boolean = false;
+  @State private breakdown: PeriodBreakdown = new PeriodBreakdown();
   private source: SimpleDataSource<HistoryWishView> = new SimpleDataSource<HistoryWishView>([]);
   private active: boolean = false;
   private dataVersion: number = 0;
@@ -29,6 +48,10 @@ export struct GachaPeriodBrowser {
 
   aboutToDisappear(): void {
     this.active = false;
+    this.dataVersion++;
+    this.source.notifyDataReload([]);
+    this.current = undefined;
+    this.breakdown = new PeriodBreakdown();
   }
 
   private static key(period: HistoryWishView): string {
@@ -58,16 +81,34 @@ export struct GachaPeriodBrowser {
   private show(period: HistoryWishView | undefined, load: boolean): void {
     if (!this.active) { return; }
     this.cacheOnly = !load;
+    if (this.current !== period) { this.breakdown = new PeriodBreakdown(period); }
     this.current = period;
     this.selectedKey = period === undefined ? '' : GachaPeriodBrowser.key(period);
   }
 
-  private rankItems(rank: number): GachaItemCount[] {
-    return this.current?.obtained.filter((item: GachaItemCount): boolean => item.rankType === rank) ?? [];
+  private chooseAt(period: HistoryWishView, version: number): () => void {
+    return (): void => {
+      if (this.active && version === this.dataVersion) { this.show(period, true); }
+    };
   }
 
-  private rankTotal(rank: number): number {
-    return this.rankItems(rank).reduce((total: number, item: GachaItemCount): number => total + item.count, 0);
+  private rankItems(rank: number): GachaItemCount[] { return this.breakdown.rows[rank - 3] ?? []; }
+  private rankTotal(rank: number): number { return this.breakdown.totals[rank - 3] ?? 0; }
+
+  private visibleUps(period: HistoryWishView): HistoryUpItem[] {
+    const orange: HistoryUpItem[] = period.orangeUps;
+    const purple: HistoryUpItem[] = period.purpleUps;
+    const capacity: number = this.wide ? 7 : 6;
+    if (orange.length + purple.length <= capacity) { return orange.concat(purple); }
+    const slots: number = capacity - 1;
+    const first: number = Math.min(orange.length, Math.max(Math.ceil(slots / 2), slots - purple.length));
+    return orange.slice(0, first).concat(purple.slice(0, slots - first));
+  }
+
+  private hiddenUps(period: HistoryWishView): number {
+    const total: number = period.orangeUps.length + period.purpleUps.length;
+    const capacity: number = this.wide ? 7 : 6;
+    return total > capacity ? total - capacity + 1 : 0;
   }
 
   private rankLabel(rank: number): Resource {
@@ -83,6 +124,40 @@ export struct GachaPeriodBrowser {
   }
 
   @Builder
+  preview(item: HistoryUpItem) {
+    Column({ space: 2 }) {
+      if (item.icon) {
+        MetaIcon({ category: item.category, name: item.icon, iconSize: 28, previewOnly: true, passive: true })
+          .opacity(item.count > 0 ? 1 : 0.55)
+      } else {
+        Text(item.name.slice(0, 1)).fontSize(12).fontColor($r('app.color.text_primary'))
+          .width(28).height(28).textAlign(TextAlign.Center)
+      }
+      Text(String(item.count)).fontSize(12).maxLines(1).minFontSize(9).maxFontSize(12)
+        .fontWeight(item.count > 0 ? FontWeight.Medium : FontWeight.Regular)
+        .fontColor(item.count === 0 ? $r('app.color.text_secondary') :
+          item.rank === 5 ? $r('app.color.five_star_text') : $r('app.color.four_star_text'))
+        .textAlign(TextAlign.Center).width('100%')
+      Row().height(2).width(24).borderRadius(1).backgroundColor(this.rankColor(item.rank))
+    }.width(30).accessibilityGroup(true)
+      .accessibilityText($r('app.string.gacha_period_featured_item', item.name, item.rank, item.count))
+  }
+
+  @Builder
+  previewRow(period: HistoryWishView) {
+    Row({ space: 5 }) {
+      ForEach(this.visibleUps(period), (item: HistoryUpItem) => {
+        this.preview(item)
+      }, (item: HistoryUpItem): string => `${item.itemId}:${item.rank}:${item.name}:${item.icon}:${item.count}`)
+      if (this.hiddenUps(period) > 0) {
+        Text('+' + this.hiddenUps(period)).fontSize(12).fontColor($r('app.color.text_secondary'))
+          .width(30).maxLines(1).textAlign(TextAlign.Center)
+          .accessibilityText($r('app.string.gacha_period_featured_overflow', this.hiddenUps(period)))
+      }
+    }.width('100%').alignItems(VerticalAlign.Center).hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
   periodRow(period: HistoryWishView) {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Column({ space: 4 }) {
@@ -90,20 +165,23 @@ export struct GachaPeriodBrowser {
           Text(`${period.version} · ${period.name}`).fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          Text(`${period.totalCount} 抽`).fontSize(12).fontColor($r('app.color.app_primary_text'))
+          Text($r('app.string.gacha_period_pulls', period.totalCount)).fontSize(12).fontColor($r('app.color.app_primary_text'))
         }.width('100%')
-        Text(WishHistoryService.poolTypeText(period.type)).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text(period.type === 400 ? $r('app.string.gacha_period_second') : gachaPoolLabel(period.type))
+          .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (period.orangeUps.length + period.purpleUps.length > 0) { this.previewRow(period) }
         Text(GachaPeriodBrowser.dates(period)).fontSize(11).fontColor($r('app.color.text_secondary'))
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
-    .width(this.wide ? '100%' : 236).height(84).padding({ left: 10, right: 10 })
+    .width(this.wide ? '100%' : 236).height(136).padding({ left: 10, right: 10 })
     .borderRadius(8)
     .backgroundColor(this.selectedKey === GachaPeriodBrowser.key(period) ? $r('app.color.app_primary_bg') : Color.Transparent)
     .border({ width: 1, color: this.selectedKey === GachaPeriodBrowser.key(period) ?
       $r('app.color.app_primary') : $r('app.color.card_stroke') })
     .accessibilitySelected(this.selectedKey === GachaPeriodBrowser.key(period))
     .hoverEffect(HoverEffect.Highlight)
-    .onClick((): void => { this.show(period, true); })
+    .onClick(this.chooseAt(period, this.dataVersion))
   }
 
   @Builder
@@ -114,7 +192,7 @@ export struct GachaPeriodBrowser {
       }, (period: HistoryWishView): string => `${GachaPeriodBrowser.key(period)}:${this.dataVersion}`)
     }
     .listDirection(this.wide ? Axis.Vertical : Axis.Horizontal)
-    .width(this.wide ? 288 : '100%').height(this.wide ? Math.min(444, this.periods.length * 90) : 92)
+    .width(this.wide ? 288 : '100%').height(this.wide ? Math.min(562, this.periods.length * 142) : 140)
     .cachedCount(2).scrollBar(BarState.Auto)
     .fadingEdge(true, UiSurface.scrollEdge(!this.wide, this.surfaceMode, this.surfaceLevel))
     .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
@@ -123,7 +201,7 @@ export struct GachaPeriodBrowser {
   @Builder
   featured() {
     Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
-      ForEach((this.current?.orangeUps ?? []).concat(this.current?.purpleUps ?? []), (item: HistoryUpItem) => {
+      ForEach(this.breakdown.featured, (item: HistoryUpItem) => {
         Column({ space: 3 }) {
           if (item.icon.length > 0) {
             MetaIcon({ category: item.category, name: item.icon, iconSize: 36 })
@@ -143,7 +221,7 @@ export struct GachaPeriodBrowser {
       Row({ space: 6 }) {
         Column().width(3).height(14).borderRadius(2).backgroundColor(this.rankColor(rank))
         Text(this.rankLabel(rank)).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text(`${this.rankTotal(rank)} 抽`).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.gacha_period_pulls', this.rankTotal(rank))).fontSize(12).fontColor($r('app.color.text_secondary'))
       }.width('100%')
       Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(6) } }) {
         ForEach(this.rankItems(rank), (item: GachaItemCount) => {
@@ -167,14 +245,17 @@ export struct GachaPeriodBrowser {
         if (this.current.banner.length > 0) {
           WishBannerImage({ url: this.current.banner, cacheOnly: this.cacheOnly })
         }
-        Text(`${this.current.version} · ${this.current.name} · ${this.current.totalCount} 抽`)
+        Text() {
+          Span(`${this.current.version} · ${this.current.name} · `)
+          Span($r('app.string.gacha_period_pulls', this.current.totalCount))
+        }
           .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         if (this.current.orangeUps.length + this.current.purpleUps.length > 0) {
-          Text('当期 UP').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.gacha_period_featured')).fontSize(12).fontColor($r('app.color.text_secondary'))
           this.featured()
         }
         if (this.current.totalCount === 0) {
-          Text('本期暂无祈愿记录').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.gacha_period_no_records')).fontSize(12).fontColor($r('app.color.text_secondary'))
         } else {
           Divider().color($r('app.color.divider'))
           this.obtainedGroup(5)

@@ -51,6 +51,50 @@
     {
       "name": "wish_beyond_item",
       "value": "별바다 세계 아이템"
+    },
+    {
+      "name": "gacha_period_title",
+      "value": "Wish periods"
+    },
+    {
+      "name": "gacha_period_hint",
+      "value": "By banner period"
+    },
+    {
+      "name": "gacha_period_retry",
+      "value": "Could not load wish history. Tap to retry."
+    },
+    {
+      "name": "gacha_period_no_data",
+      "value": "Import event wishes to see past periods."
+    },
+    {
+      "name": "gacha_period_no_archive",
+      "value": "Import a UIGF file or sign in to refresh your wishes."
+    },
+    {
+      "name": "gacha_period_second",
+      "value": "Character Event Wish-2"
+    },
+    {
+      "name": "gacha_period_pulls",
+      "value": "Wishes · %d"
+    },
+    {
+      "name": "gacha_period_featured",
+      "value": "Featured items"
+    },
+    {
+      "name": "gacha_period_featured_overflow",
+      "value": "Select this period to see %d more featured items"
+    },
+    {
+      "name": "gacha_period_featured_item",
+      "value": "%1$s, %2$d-star, obtained %3$d times"
+    },
+    {
+      "name": "gacha_period_no_records",
+      "value": "No wishes in this period"
     }
   ]
 }

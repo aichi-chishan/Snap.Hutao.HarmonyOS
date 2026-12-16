@@ -2314,7 +2314,9 @@ export struct GachaLogPage {
     try {
       const views: HistoryWishView[] = await GachaHistoryService.getInstance()
         .buildHistory(archiveId,
-        PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false), this.vm.historySnapshot);
+        PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false), this.vm.historySnapshot,
+        (): boolean => this.pageActive && epoch === this.pageEpoch && generation === this.historyGeneration &&
+          archiveId === this.vm.currentArchiveId);
       if (!this.pageActive || epoch !== this.pageEpoch || generation !== this.historyGeneration || archiveId !== this.vm.currentArchiveId) { return; }
       this.allowHistoryBanner = preloadBanners;
       this.historyWishes = views;
@@ -2332,7 +2334,7 @@ export struct GachaLogPage {
   historyWishSection() {
     Column({ space: 10 }) {
       Row({ space: 6 }) {
-        Text('期次历史')
+        Text($r('app.string.gacha_period_title'))
           .fontSize(14)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
@@ -2340,7 +2342,7 @@ export struct GachaLogPage {
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
         Blank()
-        Text('按卡池期次汇总')
+        Text($r('app.string.gacha_period_hint'))
           .fontSize(10)
           .fontColor($r('app.color.text_secondary'))
       }
@@ -2349,13 +2351,13 @@ export struct GachaLogPage {
       if (this.historyLoading) {
         Loading()
       } else if (this.historyError.length > 0) {
-        Button(this.historyError, { type: ButtonType.Normal })
+        Button($r('app.string.gacha_period_retry'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
-          .onClick((): void => { this.loadHistoryWishes(); })
+          .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.loadHistoryWishes(); })
       } else if (this.historyWishes.length === 0) {
         Text(this.vm.currentArchiveId > 0
-          ? '暂无期次记录（需常规池抽卡数据）'
-          : '暂无本地归档，先导入 UIGF 或登录后刷新')
+          ? $r('app.string.gacha_period_no_data')
+          : $r('app.string.gacha_period_no_archive'))
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')
