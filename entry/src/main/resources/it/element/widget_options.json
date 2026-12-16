@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Sfondo del biglietto da visita" },
     { "name": "widget_options_background_note", "value": "Si applica subito a tutti i widget. Non è necessario possedere il personaggio." },
     { "name": "widget_options_search", "value": "Nome, nome in codice inglese o ID" },
-    { "name": "widget_options_no_background", "value": "Nessuno sfondo" },
+    { "name": "widget_options_no_background", "value": "Ripristina immagine predefinita" },
     { "name": "widget_options_no_match", "value": "Nessun personaggio trovato" },
     { "name": "widget_options_load_failed", "value": "Impossibile caricare i biglietti da visita inclusi" },
-    { "name": "widget_options_cleared", "value": "Sfondo rimosso" },
+    { "name": "widget_options_cleared", "value": "Immagine predefinita ripristinata" },
+    { "name": "widget_options_visibility", "value": "Visibilità immagine" },
+    { "name": "widget_options_blur", "value": "Sfocatura sfondo" },
+    { "name": "widget_options_scale", "value": "Zoom immagine" },
+    { "name": "widget_options_preview", "value": "Anteprima · Dati di esempio" },
+    { "name": "widget_options_art_note", "value": "Sposta i cursori per vedere il risultato. Salva per aggiornare i widget." },
     { "name": "widget_options_hidden", "value": "Nascondi" }
   ]
 }

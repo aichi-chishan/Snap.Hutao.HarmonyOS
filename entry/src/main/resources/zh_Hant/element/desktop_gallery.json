@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "桌面裝飾卡片" },
+    { "name": "desktop_gallery_add", "value": "新增卡片" },
+    { "name": "desktop_gallery_manage", "value": "我的卡片" },
+    { "name": "desktop_gallery_namecard", "value": "純名片" },
+    { "name": "desktop_gallery_portrait", "value": "角色留影" },
+    { "name": "desktop_gallery_clock", "value": "時光名片" },
+    { "name": "desktop_gallery_birthday", "value": "生日倒數" },
+    { "name": "desktop_gallery_today", "value": "生日快樂！" },
+    { "name": "desktop_gallery_days", "value": "還有 %s 天" },
+    { "name": "desktop_gallery_number", "value": "卡片 %d" },
+    { "name": "desktop_gallery_choose", "value": "選擇角色" },
+    { "name": "desktop_gallery_fixed", "value": "固定角色" },
+    { "name": "desktop_gallery_daily", "value": "每日輪替" },
+    { "name": "desktop_gallery_daily_note", "value": "所選角色與預設角色每日輪替，預覽顯示今天的名片。" },
+    { "name": "desktop_gallery_empty", "value": "還沒有裝飾卡片" },
+    { "name": "desktop_gallery_help", "value": "請長按桌面空白處，開啟「服務卡片」，搜尋「胡桃」後新增。" },
+    { "name": "desktop_gallery_failed", "value": "無法重新整理卡片，請再試一次。" },
+    { "name": "desktop_gallery_removed", "value": "這張卡片已移除" },
+    { "name": "desktop_gallery_changed", "value": "已重新載入這張卡片的設定" },
+    { "name": "desktop_gallery_pending", "value": "已儲存，卡片將在下次重新整理時更新。" }
+  ]
+}

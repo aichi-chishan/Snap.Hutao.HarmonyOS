@@ -43,8 +43,8 @@ test('choices, timeliness, no nickname and separate body, refresh and page actio
     expeditionText:'派遣 2/5',refreshText:'11:40',freshness:'stale'});
   assert.equal(card.multipleRoles(),true);assert.equal(card.roleLabel(1),'Role 2');
   assert.ok(!card.roleLabel(0).includes('Example'));
-  assert.equal(card.updateTime(0),'Old data · 11:40');
-  card.freshness='fresh';assert.equal(card.updateTime(0),'Updated 11:40');
+  assert.doesNotMatch(source.slice(source.indexOf('  @Builder')),/refreshText|updateTime\(|widget_updated|widget_stale/);
+  card.freshness='fresh';
   card.taskState='claimable';card.dailyText='每日 4/4';assert.equal(card.rewardLabel(0),'Ready');
   card.taskState='claimed';assert.equal(card.rewardLabel(0),'Claimed');
   card.showNickname='1';card.nickname='100000001';assert.ok(!card.roleLabel(0).includes(card.nickname));
@@ -79,9 +79,18 @@ test('desktop text and reward colors retain contrast over the darkest and lighte
   let worst=100;
   for(const theme of ['base','dark']){
     const c=Object.fromEntries(JSON.parse(read('resources/'+theme+'/element/color.json')).color.map(e=>[e.name,rgba(e.value)]));
-    for(const picture of [rgba('#000000'),rgba('#FFFFFF')]){
-      const face=compose(c.widget_scrim,picture);
-      for(const bg of [face,c.widget_face,compose(c.widget_panel,face)]){
+    const {card}=mount();
+    assert.equal(card.pictureName(),'UI_NameCardPic_Hutao_P');
+    card.nameCardPic='../bad';assert.equal(card.pictureName(),'UI_NameCardPic_Hutao_P');
+    card.nameCardPic='UI_NameCardPic_Ganyu_P';assert.equal(card.pictureName(),card.nameCardPic);
+    card.artScale='161';card.blurRadius='25';card.artVisibility='';
+    assert.equal(card.zoomFactor(),1);assert.equal(card.softness(),0);
+    assert.ok(Math.abs(card.overlayAlpha()-0.32)<0.00001);
+    card.artScale='160';card.blurRadius='24';assert.equal(card.zoomFactor(),1.6);assert.equal(card.softness(),24);
+    for(const picture of [rgba('#000000'),rgba('#FFFFFF')])for(const alpha of [0,68,100]){
+      card.artVisibility=String(alpha);
+      const face=compose([...c.widget_overlay.slice(0,3),card.overlayAlpha()],picture);
+      for(const bg of [compose(c.widget_glass,face),compose(c.widget_panel,face)]){
         for(const label of ['text_primary','text_secondary','app_primary_text','widget_due_text']){
           worst=Math.min(worst,contrast(c[label],bg));
           assert.ok(contrast(c[label],bg)>=4.5,theme+' '+label);
@@ -93,5 +102,6 @@ test('desktop text and reward colors retain contrast over the darkest and lighte
       assert.ok(contrast(c.app_primary,c.widget_track)>=3,theme);
     }
   }
+  assert.match(source,/\.blur\(this\.softness\(\)\)/);assert.match(source,/\.opacity\(this\.overlayAlpha\(\)\)/);
   console.log('HOST_WIDGET_CONTRAST minimum='+worst.toFixed(2));
 });

@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Widget decorativi" },
+    { "name": "desktop_gallery_add", "value": "Aggiungi widget" },
+    { "name": "desktop_gallery_manage", "value": "I miei widget" },
+    { "name": "desktop_gallery_namecard", "value": "Biglietto da visita" },
+    { "name": "desktop_gallery_portrait", "value": "Ritratto" },
+    { "name": "desktop_gallery_clock", "value": "Biglietto con orologio" },
+    { "name": "desktop_gallery_birthday", "value": "Conto alla rovescia del compleanno" },
+    { "name": "desktop_gallery_today", "value": "Buon compleanno!" },
+    { "name": "desktop_gallery_days", "value": "Giorni rimasti · %s" },
+    { "name": "desktop_gallery_number", "value": "Widget %d" },
+    { "name": "desktop_gallery_choose", "value": "Scegli personaggio" },
+    { "name": "desktop_gallery_fixed", "value": "Fisso" },
+    { "name": "desktop_gallery_daily", "value": "Rotazione giornaliera" },
+    { "name": "desktop_gallery_daily_note", "value": "Il personaggio scelto si alterna con quelli predefiniti. L’anteprima mostra il biglietto di oggi." },
+    { "name": "desktop_gallery_empty", "value": "Nessun widget decorativo" },
+    { "name": "desktop_gallery_help", "value": "Tieni premuto uno spazio vuoto nella schermata Home e cerca Hutao nei widget di servizio." },
+    { "name": "desktop_gallery_failed", "value": "Aggiornamento non riuscito. Riprova." },
+    { "name": "desktop_gallery_removed", "value": "Questo widget è stato rimosso" },
+    { "name": "desktop_gallery_changed", "value": "Impostazioni del widget ricaricate" },
+    { "name": "desktop_gallery_pending", "value": "Salvato. Il widget cambierà al prossimo aggiornamento." }
+  ]
+}

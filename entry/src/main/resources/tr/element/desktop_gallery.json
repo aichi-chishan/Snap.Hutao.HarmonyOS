@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Dekoratif araçlar" },
+    { "name": "desktop_gallery_add", "value": "Araç ekle" },
+    { "name": "desktop_gallery_manage", "value": "Araçlarım" },
+    { "name": "desktop_gallery_namecard", "value": "İsim kartı" },
+    { "name": "desktop_gallery_portrait", "value": "Karakter portresi" },
+    { "name": "desktop_gallery_clock", "value": "Saatli kart" },
+    { "name": "desktop_gallery_birthday", "value": "Doğum günü sayacı" },
+    { "name": "desktop_gallery_today", "value": "İyi ki doğdun!" },
+    { "name": "desktop_gallery_days", "value": "Kalan gün · %s" },
+    { "name": "desktop_gallery_number", "value": "Araç %d" },
+    { "name": "desktop_gallery_choose", "value": "Karakter seç" },
+    { "name": "desktop_gallery_fixed", "value": "Sabit" },
+    { "name": "desktop_gallery_daily", "value": "Her gün değiştir" },
+    { "name": "desktop_gallery_daily_note", "value": "Seçtiğin karakter ve hazır karakterler sırayla gösterilir. Ön izlemede bugünün kartı yer alır." },
+    { "name": "desktop_gallery_empty", "value": "Henüz dekoratif araç yok" },
+    { "name": "desktop_gallery_help", "value": "Ana ekranda boş bir alana basılı tutup servis araçlarında Hutao’yu ara." },
+    { "name": "desktop_gallery_failed", "value": "Araçlar yenilenemedi. Tekrar dene." },
+    { "name": "desktop_gallery_removed", "value": "Bu araç kaldırıldı" },
+    { "name": "desktop_gallery_changed", "value": "Araç ayarları yeniden yüklendi" },
+    { "name": "desktop_gallery_pending", "value": "Kaydedildi. Araç bir sonraki yenilemede değişecek." }
+  ]
+}

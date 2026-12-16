@@ -89,14 +89,6 @@
       "value": "Kilitli"
     },
     {
-      "name": "widget_no_time",
-      "value": "Saat bilinmiyor"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Eski · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Yenileniyor…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Not yok"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Bir isim kartı seç veya her gün değiştir."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Karakterin isim kartında portre, ad ve unvan."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Sevdiğin kartla saat ve tarihi gör."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Seçtiğin karakterin doğum gününe kalan süre."
     }
   ]
 }

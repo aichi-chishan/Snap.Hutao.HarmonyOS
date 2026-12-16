@@ -248,7 +248,11 @@ function lifecycle(){
   const settings=read('pages/SettingPage');assert.match(settings,/this\.getUIContext\(\)\.getRouter\(\)\.pushUrl\(\{ url: 'pages\/UpdatePage'/);assert.match(settings,/pages\/HelpPage/);assert.match(settings,/cancelGameData/);assert.ok(!/checkAppUpdate|confirmOpenUrl|ApiClient|releases\/latest/.test(settings));assert.match(settings,/onPageHide\(\): void \{ this.backgroundControlsActive = false/);
   const ui=read('components/BackgroundTaskSettings');assert.match(ui,/Number\(area.width\) >= 840/);assert.equal((ui.match(/Button\(/g)||[]).length,(ui.match(/\.height\(44\)/g)||[]).length);assert.ok(!/requestPermission|requestEnableNotification|RiskVerifier/.test(ui+read('viewmodel/BackgroundTaskSettingsViewModel')));
   for(const mode of ['base','dark']){const colors=new Set(JSON.parse(fs.readFileSync(path.join(root,`../resources/${mode}/element/color.json`),'utf8')).color.map(x=>x.name));for(const match of ui.matchAll(/\$r\('app\.color\.([^']+)'\)/g))assert.ok(colors.has(match[1]),`${mode} ${match[1]}`);}
-  const backup=JSON.parse(fs.readFileSync(path.join(root,'../resources/base/profile/backup_config.json'),'utf8'));assert.equal(backup.allowToBackupRestore,true);assert.deepEqual(backup.excludes,['/data/storage/el2/database/entry/rdb/hutao_background/']);assert.match(read('data/repo/BackgroundTaskRepo'),/customDir:\s*'hutao_background'/);
+  const backup=JSON.parse(fs.readFileSync(path.join(root,'../resources/base/profile/backup_config.json'),'utf8'));
+  assert.equal(backup.allowToBackupRestore,true);
+  assert.deepEqual(backup.excludes,['/data/storage/el2/database/entry/rdb/hutao_background/','/data/storage/el2/database/entry/rdb/hutao_decor/']);
+  assert.match(read('data/repo/BackgroundTaskRepo'),/customDir:\s*'hutao_background'/);
+  assert.match(read('data/local/DecorCardStore'),/customDir:\s*'hutao_decor'/);
  });
  console.log('background-settings-integration: PASS (production VM, consent ownership, lifecycle, OS backup, route and resources)');
 })().catch(error=>{console.error(error);process.exitCode=1});

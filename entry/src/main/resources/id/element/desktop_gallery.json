@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Widget dekoratif" },
+    { "name": "desktop_gallery_add", "value": "Tambah widget" },
+    { "name": "desktop_gallery_manage", "value": "Widget saya" },
+    { "name": "desktop_gallery_namecard", "value": "Kartu nama" },
+    { "name": "desktop_gallery_portrait", "value": "Potret karakter" },
+    { "name": "desktop_gallery_clock", "value": "Kartu jam" },
+    { "name": "desktop_gallery_birthday", "value": "Hitung mundur ulang tahun" },
+    { "name": "desktop_gallery_today", "value": "Selamat ulang tahun!" },
+    { "name": "desktop_gallery_days", "value": "%s hari lagi" },
+    { "name": "desktop_gallery_number", "value": "Widget %d" },
+    { "name": "desktop_gallery_choose", "value": "Pilih karakter" },
+    { "name": "desktop_gallery_fixed", "value": "Tetap" },
+    { "name": "desktop_gallery_daily", "value": "Ganti tiap hari" },
+    { "name": "desktop_gallery_daily_note", "value": "Karakter pilihanmu bergantian dengan karakter bawaan. Pratinjau menampilkan kartu hari ini." },
+    { "name": "desktop_gallery_empty", "value": "Belum ada widget dekoratif" },
+    { "name": "desktop_gallery_help", "value": "Sentuh dan tahan area kosong di layar utama, lalu cari Hutao di widget layanan." },
+    { "name": "desktop_gallery_failed", "value": "Tidak dapat memuat ulang widget. Coba lagi." },
+    { "name": "desktop_gallery_removed", "value": "Widget ini telah dihapus" },
+    { "name": "desktop_gallery_changed", "value": "Pengaturan widget dimuat ulang" },
+    { "name": "desktop_gallery_pending", "value": "Tersimpan. Widget akan berubah saat pembaruan berikutnya." }
+  ]
+}

@@ -6,6 +6,20 @@ export class DailyCardOptions {
   secondary: string = 'coin';
   showNickname: boolean = true;
   showExtras: boolean = true;
+  artVisibility: number = 68;
+  blurRadius: number = 0;
+  artScale: number = 100;
+
+  private static bounded(value: number, fallback: number, low: number, high: number): number {
+    return Number.isFinite(value) ? Math.min(high, Math.max(low, Math.round(value))) : fallback;
+  }
+
+  /** Missing artwork fields in existing v1 settings keep their defaults. Do not coerce strings or booleans. */
+  static copyArtwork(source: DailyCardOptions, target: DailyCardOptions): void {
+    target.artVisibility = DailyCardOptions.bounded(source.artVisibility, 68, 0, 100);
+    target.blurRadius = DailyCardOptions.bounded(source.blurRadius, 0, 0, 24);
+    target.artScale = DailyCardOptions.bounded(source.artScale, 100, 100, 160);
+  }
 
   static copy(source: DailyCardOptions): DailyCardOptions {
     const copy: DailyCardOptions = new DailyCardOptions();
@@ -13,12 +27,14 @@ export class DailyCardOptions {
     copy.secondary = source.secondary;
     copy.showNickname = source.showNickname;
     copy.showExtras = source.showExtras;
+    DailyCardOptions.copyArtwork(source, copy);
     return copy;
   }
 
   static same(left: DailyCardOptions, right: DailyCardOptions): boolean {
     return left.primary === right.primary && left.secondary === right.secondary &&
-      left.showNickname === right.showNickname && left.showExtras === right.showExtras;
+      left.showNickname === right.showNickname && left.showExtras === right.showExtras &&
+      left.artVisibility === right.artVisibility && left.blurRadius === right.blurRadius && left.artScale === right.artScale;
   }
 }
 
@@ -46,6 +62,7 @@ export class DailyCardOptionsService {
       if (options.primary === options.secondary) { options.secondary = 'none'; }
       if (typeof value.showNickname === 'boolean') { options.showNickname = value.showNickname; }
       if (typeof value.showExtras === 'boolean') { options.showExtras = value.showExtras; }
+      DailyCardOptions.copyArtwork(value, options);
     } catch (_) {
       // The form process can start before PreferencesStore, and an older preference can be malformed.
     }

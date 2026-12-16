@@ -89,14 +89,6 @@
       "value": "Bloqueado"
     },
     {
-      "name": "widget_no_time",
-      "value": "Hora desconocida"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Anterior · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Actualizando…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Sin notas"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Muestra una tarjeta fija o cambia el diseño cada día."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Retrato, nombre y título en la tarjeta del personaje."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Hora y fecha sobre tu tarjeta favorita."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Días para el próximo cumpleaños del personaje elegido."
     }
   ]
 }

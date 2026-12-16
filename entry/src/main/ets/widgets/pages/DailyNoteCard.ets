@@ -32,6 +32,9 @@ struct DailyNoteCard {
   @Local extraPage: string = '0';
   @Local nameCardPic: string = '';
   @Local tipText: string = '';
+  @Local artVisibility: string = '68';
+  @Local blurRadius: string = '0';
+  @Local artScale: string = '100';
   @Local primaryDetail: string = 'expedition';
   @Local secondaryDetail: string = 'coin';
   @Local showNickname: string = '1';
@@ -354,12 +357,21 @@ struct DailyNoteCard {
     return '--';
   }
 
-  private updateTime(slot: number): ResourceStr {
-    const time: string = this.entryField(slot, 'refreshText');
-    if (!/^\d{2}:\d{2}$/.test(time)) { return $r('app.string.widget_no_time'); }
-    if (this.entryField(slot, 'freshness') !== 'fresh') { return $r('app.string.widget_stale', time); }
-    return this.isWideCard() && slot === 0 ? $r('app.string.widget_updated', time) : time;
+  private numberOption(text: string, low: number, high: number, fallback: number): number {
+    const value: number = Number(text);
+    return /^\d{1,3}$/.test(text) && Number.isInteger(value) && value >= low && value <= high ? value : fallback;
   }
+
+  private pictureName(): string {
+    return /^UI_NameCardPic_[A-Za-z0-9_-]+_P$/.test(this.nameCardPic) ? this.nameCardPic : 'UI_NameCardPic_Hutao_P';
+  }
+
+  private overlayAlpha(): number {
+    return 1 - this.numberOption(this.artVisibility, 0, 100, 68) / 100;
+  }
+
+  private zoomFactor(): number { return this.numberOption(this.artScale, 100, 160, 100) / 100; }
+  private softness(): number { return this.numberOption(this.blurRadius, 0, 24, 0); }
 
   private tipLabel(): Resource {
     if (this.tipText === 'loading' || this.tipText === '刷新中…') { return $r('app.string.widget_loading'); }
@@ -373,19 +385,14 @@ struct DailyNoteCard {
   @Builder
   cardHeader() {
     Row({ space: 5 }) {
-      Text(this.roleLabel(0))
-        .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        .height(30).onClick((): void => this.openNote())
+      Row() {
+        Text(this.isWideCard() && this.tipText.length > 0 ? this.tipLabel() : this.roleLabel(0))
+          .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '100%' }).height(26).padding({ left: 8, right: 8 })
+          .backgroundColor($r('app.color.widget_glass')).borderRadius(13)
+      }.layoutWeight(1).height(30).onClick((): void => this.openNote())
       if (this.isWideCard()) {
-        if (this.tipText.length > 0) {
-          Text(this.tipLabel()).fontSize(12).fontColor($r('app.color.app_primary_text'))
-            .constraintSize({ maxWidth: '46%' }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        } else if (this.hasEntry(0)) {
-          Text(this.updateTime(0)).fontSize(12)
-            .fontColor(this.freshness === 'fresh' ? $r('app.color.text_secondary') : $r('app.color.widget_due_text'))
-            .constraintSize({ maxWidth: '42%' }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
         if (this.pageCount() > 1 && this.multipleRoles()) {
           Text(`${this.pageIndex() + 1}/${this.pageCount()}  ›`)
             .fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
@@ -449,7 +456,7 @@ struct DailyNoteCard {
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
       Text(this.detailValue(index)).fontSize(12).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(1)
-    }.width('100%').justifyContent(this.isWideCard() ? FlexAlign.SpaceBetween : FlexAlign.Start)
+    }.width('100%').justifyContent(FlexAlign.SpaceBetween)
       .accessibilityGroup(true)
   }
 
@@ -462,7 +469,7 @@ struct DailyNoteCard {
       Text($r('app.string.widget_open')).fontSize(12).fontColor($r('app.color.app_primary_text'))
         .textAlign(TextAlign.Center).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
     }.width('100%').height('100%').justifyContent(FlexAlign.Center)
-      .accessibilityGroup(true)
+      .backgroundColor($r('app.color.widget_glass')).borderRadius(13).accessibilityGroup(true)
   }
 
   @Builder
@@ -474,15 +481,8 @@ struct DailyNoteCard {
         if (this.tipText.length > 0) {
           Text(this.tipLabel()).fontSize(12).fontColor($r('app.color.app_primary_text')).width('100%')
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        } else {
-          Row({ space: 3 }) {
-            if (this.detailKey(0) !== 'none' && this.freshness === 'fresh') {
-              Row() { this.metric(0) }.layoutWeight(1)
-            }
-            Text(this.updateTime(0)).fontSize(11)
-              .fontColor(this.freshness === 'fresh' ? $r('app.color.text_secondary') : $r('app.color.widget_due_text'))
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          }.width('100%')
+        } else if (this.detailKey(0) !== 'none') {
+          this.metric(0)
         }
       } else if (this.tipText.length > 0) {
         Text(this.tipLabel()).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
@@ -491,18 +491,21 @@ struct DailyNoteCard {
         this.noSnapshot()
       }
     }.width('100%').layoutWeight(1).justifyContent(FlexAlign.SpaceEvenly)
+      .margin({ top: 3 }).padding({ left: 7, right: 7 })
+      .backgroundColor($r('app.color.widget_glass')).borderRadius(13)
       .onClick((): void => this.openNote())
   }
 
   @Builder
   singleWide() {
-    Row({ space: 12 }) {
+    Row({ space: 6 }) {
       if (this.hasEntry(0)) {
         Column({ space: 5 }) {
           Text($r('app.string.widget_resin')).fontSize(13).fontColor($r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           this.resinBlock()
-        }.alignItems(HorizontalAlign.Start).layoutWeight(9)
+        }.alignItems(HorizontalAlign.Start).layoutWeight(9).height('100%').justifyContent(FlexAlign.Center)
+          .padding({ left: 9, right: 9 }).backgroundColor($r('app.color.widget_glass')).borderRadius(13)
         Column() {
           this.commissionLine(0)
           if (this.detailKey(0) !== 'none') {
@@ -531,10 +534,8 @@ struct DailyNoteCard {
           .fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary')).maxLines(1)
       }.width('100%')
       this.commissionLine(slot)
-      if (this.entryCountNum() === 2 + this.pageIndex() * 2 || this.entryField(slot, 'freshness') !== 'fresh') {
-        Text(this.entryField(slot, 'freshness') === 'fresh' ? this.recoveryLabel(slot) : this.updateTime(slot))
-          .fontSize(11).fontColor(this.entryField(slot, 'freshness') === 'fresh' ?
-            $r('app.color.text_secondary') : $r('app.color.widget_due_text'))
+      if (this.entryCountNum() === 2 + this.pageIndex() * 2) {
+        Text(this.recoveryLabel(slot)).fontSize(11).fontColor($r('app.color.text_secondary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
       }
     }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
@@ -551,6 +552,7 @@ struct DailyNoteCard {
           if (this.detailKey(0) !== 'none') { this.metric(0) }
         } else { this.noSnapshot() }
       }.layoutWeight(10).height('100%').justifyContent(FlexAlign.SpaceEvenly).alignItems(HorizontalAlign.Start)
+        .padding({ left: 7, right: 7 }).backgroundColor($r('app.color.widget_glass')).borderRadius(13)
       Column({ space: 2 }) {
         if (this.pageIndex() === 0) {
           this.entryBlock(1)
@@ -569,11 +571,12 @@ struct DailyNoteCard {
 
   @Builder
   backgroundLayer() {
-    if (this.nameCardPic.length > 0 && /^[A-Za-z0-9_-]+$/.test(this.nameCardPic)) {
-      Image($rawfile(`icons/NameCardPic/${this.nameCardPic}.png`))
-        .width('100%').height('100%').objectFit(ImageFit.Cover)
-      Column().width('100%').height('100%').backgroundColor($r('app.color.widget_scrim'))
-    }
+    Image($rawfile(`icons/NameCardPic/${this.pictureName()}.png`))
+      .width('100%').height('100%').objectFit(ImageFit.Cover)
+      .scale({ x: this.zoomFactor(), y: this.zoomFactor() })
+      .blur(this.softness())
+    Column().width('100%').height('100%').backgroundColor($r('app.color.widget_overlay'))
+      .opacity(this.overlayAlpha())
   }
 
   build() {
@@ -585,7 +588,7 @@ struct DailyNoteCard {
         else if (this.multipleRoles()) { this.multiWide() }
         else { this.singleWide() }
       }.width('100%').height('100%')
-        .padding({ top: 6, bottom: 7, left: this.isWideCard() ? 12 : 9, right: this.isWideCard() ? 12 : 9 })
+        .padding({ top: 5, bottom: 6, left: this.isWideCard() ? 9 : 6, right: this.isWideCard() ? 9 : 6 })
     }
     .width('100%').height('100%')
     .backgroundColor($r('app.color.widget_face'))

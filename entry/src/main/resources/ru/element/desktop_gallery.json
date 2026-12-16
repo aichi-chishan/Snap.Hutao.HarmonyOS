@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Декоративные виджеты" },
+    { "name": "desktop_gallery_add", "value": "Добавить виджет" },
+    { "name": "desktop_gallery_manage", "value": "Мои виджеты" },
+    { "name": "desktop_gallery_namecard", "value": "Именная карта" },
+    { "name": "desktop_gallery_portrait", "value": "Портрет персонажа" },
+    { "name": "desktop_gallery_clock", "value": "Карта с часами" },
+    { "name": "desktop_gallery_birthday", "value": "До дня рождения" },
+    { "name": "desktop_gallery_today", "value": "С днём рождения!" },
+    { "name": "desktop_gallery_days", "value": "Дней осталось · %s" },
+    { "name": "desktop_gallery_number", "value": "Виджет %d" },
+    { "name": "desktop_gallery_choose", "value": "Выбрать персонажа" },
+    { "name": "desktop_gallery_fixed", "value": "Один персонаж" },
+    { "name": "desktop_gallery_daily", "value": "Менять ежедневно" },
+    { "name": "desktop_gallery_daily_note", "value": "Выбранный персонаж чередуется с предустановленными. На экране показана сегодняшняя карта." },
+    { "name": "desktop_gallery_empty", "value": "Пока нет декоративных виджетов" },
+    { "name": "desktop_gallery_help", "value": "Нажмите и удерживайте пустое место на рабочем столе. Найдите Hutao в разделе сервисных виджетов." },
+    { "name": "desktop_gallery_failed", "value": "Не удалось обновить виджеты. Повторите попытку." },
+    { "name": "desktop_gallery_removed", "value": "Этот виджет удалён" },
+    { "name": "desktop_gallery_changed", "value": "Настройки виджета загружены заново" },
+    { "name": "desktop_gallery_pending", "value": "Сохранено. Изменения появятся при следующем обновлении." }
+  ]
+}

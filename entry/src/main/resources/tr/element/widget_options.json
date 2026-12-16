@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "İsim kartı arka planı" },
     { "name": "widget_options_background_note", "value": "Seçim hemen tüm araçlara uygulanır. Karaktere sahip olman gerekmez." },
     { "name": "widget_options_search", "value": "Ad, İngilizce kod adı veya kimlik" },
-    { "name": "widget_options_no_background", "value": "Arka plan yok" },
+    { "name": "widget_options_no_background", "value": "Varsayılan görsele dön" },
     { "name": "widget_options_no_match", "value": "Eşleşen karakter yok" },
     { "name": "widget_options_load_failed", "value": "Dahili isim kartları yüklenemedi" },
-    { "name": "widget_options_cleared", "value": "Arka plan kaldırıldı" },
+    { "name": "widget_options_cleared", "value": "Varsayılan görsel geri yüklendi" },
+    { "name": "widget_options_visibility", "value": "Görsel görünürlüğü" },
+    { "name": "widget_options_blur", "value": "Arka plan bulanıklığı" },
+    { "name": "widget_options_scale", "value": "Görsel yakınlaştırma" },
+    { "name": "widget_options_preview", "value": "Önizleme · Örnek veriler" },
+    { "name": "widget_options_art_note", "value": "Önizleme için kaydır. Araçları güncellemek için kaydet." },
     { "name": "widget_options_hidden", "value": "Gizle" }
   ]
 }

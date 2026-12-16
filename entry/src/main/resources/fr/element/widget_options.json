@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Fond de carte de visite" },
     { "name": "widget_options_background_note", "value": "La sélection s’applique immédiatement à tous les widgets. Le personnage n’est pas requis." },
     { "name": "widget_options_search", "value": "Nom, nom de code anglais ou ID" },
-    { "name": "widget_options_no_background", "value": "Aucun fond" },
+    { "name": "widget_options_no_background", "value": "Rétablir l’illustration par défaut" },
     { "name": "widget_options_no_match", "value": "Aucun personnage trouvé" },
     { "name": "widget_options_load_failed", "value": "Impossible de charger les cartes intégrées" },
-    { "name": "widget_options_cleared", "value": "Fond supprimé" },
+    { "name": "widget_options_cleared", "value": "Illustration par défaut rétablie" },
+    { "name": "widget_options_visibility", "value": "Visibilité de l’illustration" },
+    { "name": "widget_options_blur", "value": "Flou du fond" },
+    { "name": "widget_options_scale", "value": "Zoom sur l’illustration" },
+    { "name": "widget_options_preview", "value": "Aperçu · Données fictives" },
+    { "name": "widget_options_art_note", "value": "Déplacez les curseurs pour voir le résultat. Enregistrez pour actualiser les widgets." },
     { "name": "widget_options_hidden", "value": "Masquer" }
   ]
 }

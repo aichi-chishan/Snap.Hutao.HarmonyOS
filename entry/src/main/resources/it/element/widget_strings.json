@@ -89,14 +89,6 @@
       "value": "Bloccato"
     },
     {
-      "name": "widget_no_time",
-      "value": "Ora sconosciuta"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Dati vecchi · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Aggiornamento…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Nessuna nota"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Scegli un biglietto da visita fisso o cambialo ogni giorno."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Ritratto, nome e titolo sul biglietto del personaggio."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Ora e data sul tuo sfondo preferito."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Giorni al prossimo compleanno del personaggio scelto."
     }
   ]
 }

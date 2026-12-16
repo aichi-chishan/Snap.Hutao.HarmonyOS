@@ -2,6 +2,7 @@ import { DailyCardOptions, DailyCardOptionsService } from '../service/DailyCardO
 import { DailyNoteService } from '../service/DailyNoteService';
 
 export enum DailyCardSaveResult { Idle, Updated, RefreshNeeded, Failed }
+export enum DailyCardArtControl { Visibility, Blur, Scale }
 
 @Observed
 export class DailyCardOptionsViewModel {
@@ -52,8 +53,36 @@ export class DailyCardOptionsViewModel {
     this.update(next);
   }
 
-  defaults(): void {
-    if (this.active && !this.saving) { this.update(new DailyCardOptions()); }
+  artValue(control: DailyCardArtControl): number {
+    if (control === DailyCardArtControl.Visibility) { return this.draft.artVisibility; }
+    if (control === DailyCardArtControl.Blur) { return this.draft.blurRadius; }
+    return this.draft.artScale;
+  }
+
+  adjust(control: DailyCardArtControl, value: number): void {
+    if (!this.active || this.saving || !Number.isFinite(value)) { return; }
+    const next: DailyCardOptions = DailyCardOptions.copy(this.draft);
+    if (control === DailyCardArtControl.Visibility) { next.artVisibility = value; }
+    else if (control === DailyCardArtControl.Blur) { next.blurRadius = value; }
+    else if (control === DailyCardArtControl.Scale) { next.artScale = value; }
+    else { return; }
+    DailyCardOptions.copyArtwork(next, next);
+    this.update(next);
+  }
+
+  overlayOpacity(): number { return 1 - this.draft.artVisibility / 100; }
+
+  defaults(artwork: boolean = false): void {
+    if (!this.active || this.saving) { return; }
+    const defaults: DailyCardOptions = new DailyCardOptions();
+    if (artwork) {
+      const next: DailyCardOptions = DailyCardOptions.copy(this.draft);
+      DailyCardOptions.copyArtwork(defaults, next);
+      this.update(next);
+    } else {
+      DailyCardOptions.copyArtwork(this.draft, defaults);
+      this.update(defaults);
+    }
   }
 
   private update(next: DailyCardOptions): void {

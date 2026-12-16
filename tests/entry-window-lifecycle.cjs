@@ -490,8 +490,26 @@ test('a desktop note waits for the foreground and the loaded window, coalescing 
     ability.onNewWant({parameters:{params:'  { "targetPage" : "dailyNote" }\n'}},{});await flush();
     assert.deepEqual(nav.opened,[noteRoute,noteRoute,noteRoute]);
     ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
-    assert.equal(ability.pendingDailyNote,false);
+    assert.equal(ability.pendingCardPage,'');
   }
+});
+
+test('decoration cards can only open the fixed gallery and cannot pass a form or role selector',async()=>{
+  const {ability}=fixture(),win=routedWindow(),{nav}=win;
+  const want={parameters:{params:JSON.stringify({targetPage:'desktopGallery'})}};
+  ability.onCreate(want,{});ability.onWindowStageCreate(win.stage);await flush();
+  win.stage.loaded({code:0});ability.onForeground();await flush();
+  const destination={url:'pages/DesktopGalleryPage',recoverable:false};
+  assert.deepEqual(nav.opened,[destination]);
+  ability.onNewWant(want,{});await flush();
+  nav.top='Index';
+  for(const param of [{targetPage:'desktopGallery',id:'sample'}, {targetPage:'pages/DesktopGalleryPage'},
+    {targetPage:'desktopGallery',uid:'demo'}]){
+    ability.onNewWant({parameters:{params:JSON.stringify(param)}},{});
+  }
+  await flush();assert.deepEqual(nav.opened,[destination]);
+  ability.onNewWant(cardWant,{});await flush();assert.deepEqual(nav.opened,[destination,noteRoute]);
+  ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
 });
 
 test('a widget cannot select an arbitrary route, carry a business parameter or combine navigation with a URI',async()=>{

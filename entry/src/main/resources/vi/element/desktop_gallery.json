@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Tiện ích trang trí" },
+    { "name": "desktop_gallery_add", "value": "Thêm tiện ích" },
+    { "name": "desktop_gallery_manage", "value": "Tiện ích của tôi" },
+    { "name": "desktop_gallery_namecard", "value": "Danh thiếp" },
+    { "name": "desktop_gallery_portrait", "value": "Chân dung nhân vật" },
+    { "name": "desktop_gallery_clock", "value": "Đồng hồ danh thiếp" },
+    { "name": "desktop_gallery_birthday", "value": "Đếm ngược sinh nhật" },
+    { "name": "desktop_gallery_today", "value": "Chúc mừng sinh nhật!" },
+    { "name": "desktop_gallery_days", "value": "Còn %s ngày" },
+    { "name": "desktop_gallery_number", "value": "Tiện ích %d" },
+    { "name": "desktop_gallery_choose", "value": "Chọn nhân vật" },
+    { "name": "desktop_gallery_fixed", "value": "Cố định" },
+    { "name": "desktop_gallery_daily", "value": "Đổi mỗi ngày" },
+    { "name": "desktop_gallery_daily_note", "value": "Nhân vật đã chọn luân phiên với các nhân vật có sẵn. Bản xem trước hiển thị danh thiếp hôm nay." },
+    { "name": "desktop_gallery_empty", "value": "Chưa có tiện ích trang trí" },
+    { "name": "desktop_gallery_help", "value": "Nhấn giữ khoảng trống trên màn hình chính rồi tìm Hutao trong tiện ích dịch vụ." },
+    { "name": "desktop_gallery_failed", "value": "Không thể làm mới tiện ích. Hãy thử lại." },
+    { "name": "desktop_gallery_removed", "value": "Tiện ích này đã bị xóa" },
+    { "name": "desktop_gallery_changed", "value": "Đã tải lại cài đặt tiện ích" },
+    { "name": "desktop_gallery_pending", "value": "Đã lưu. Tiện ích sẽ thay đổi vào lần làm mới tiếp theo." }
+  ]
+}

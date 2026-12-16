@@ -89,14 +89,6 @@
       "value": "ล็อก"
     },
     {
-      "name": "widget_no_time",
-      "value": "ไม่ทราบเวลา"
-    },
-    {
-      "name": "widget_stale",
-      "value": "ข้อมูลเก่า %s"
-    },
-    {
       "name": "widget_loading",
       "value": "กำลังอัปเดต…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "ยังไม่มีบันทึก"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "ใช้ภาพนามบัตรที่ชอบหรือเปลี่ยนภาพทุกวัน"
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "รูป ชื่อ และฉายาบนนามบัตรตัวละคร"
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "ดูเวลาและวันที่บนนามบัตรที่ชื่นชอบ"
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "นับถอยหลังถึงวันเกิดของตัวละครที่เลือก"
     }
   ]
 }

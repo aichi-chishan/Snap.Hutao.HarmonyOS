@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "พื้นหลังนามบัตร" },
     { "name": "widget_options_background_note", "value": "แตะเพื่อใช้กับทุกวิดเจ็ตทันที ไม่จำเป็นต้องมีตัวละครนั้น" },
     { "name": "widget_options_search", "value": "ชื่อ รหัสภาษาอังกฤษ หรือ ID" },
-    { "name": "widget_options_no_background", "value": "ไม่มีพื้นหลัง" },
+    { "name": "widget_options_no_background", "value": "คืนค่าภาพเริ่มต้น" },
     { "name": "widget_options_no_match", "value": "ไม่พบตัวละครที่ตรงกัน" },
     { "name": "widget_options_load_failed", "value": "โหลดนามบัตรในแอปไม่ได้" },
-    { "name": "widget_options_cleared", "value": "ลบพื้นหลังแล้ว" },
+    { "name": "widget_options_cleared", "value": "คืนค่าภาพเริ่มต้นแล้ว" },
+    { "name": "widget_options_visibility", "value": "ความชัดของภาพ" },
+    { "name": "widget_options_blur", "value": "ความเบลอพื้นหลัง" },
+    { "name": "widget_options_scale", "value": "การขยายภาพ" },
+    { "name": "widget_options_preview", "value": "ตัวอย่าง · ข้อมูลสมมติ" },
+    { "name": "widget_options_art_note", "value": "เลื่อนเพื่อดูตัวอย่าง แล้วกดบันทึกเพื่ออัปเดตวิดเจ็ต" },
     { "name": "widget_options_hidden", "value": "ซ่อน" }
   ]
 }

@@ -8,6 +8,7 @@ export class DailyCardBackgroundViewModel {
   selected: string = '';
   query: string = '';
   loading: boolean = false;
+  pictureReady: boolean = false;
   loadFailed: boolean = false;
   saving: boolean = false;
   result: DailyCardBackgroundResult = DailyCardBackgroundResult.Idle;
@@ -21,6 +22,8 @@ export class DailyCardBackgroundViewModel {
     this.active = true;
     this.saving = false;
     this.loading = false;
+    this.pictureReady = false;
+    this.selected = '';
     this.query = '';
     this.result = DailyCardBackgroundResult.Idle;
   }
@@ -38,12 +41,16 @@ export class DailyCardBackgroundViewModel {
     this.loadFailed = false;
     this.result = DailyCardBackgroundResult.Idle;
     try {
+      // Resolve the selected picture independently of the translated picker rows.
+      if (!this.pictureReady) {
+        const selected: string = await DailyCardBackgroundService.current();
+        if (!this.active || revision !== this.revision) { return false; }
+        this.selected = selected;
+        this.pictureReady = true;
+      }
       const rows: DailyCardBackground[] = await DailyCardBackgroundService.choices();
       if (!this.active || revision !== this.revision) { return false; }
-      const selected: string = await DailyCardBackgroundService.current();
-      if (!this.active || revision !== this.revision) { return false; }
       this.rows = rows;
-      this.selected = selected;
     } catch (_) {
       if (!this.active || revision !== this.revision) { return false; }
       this.rows = [];

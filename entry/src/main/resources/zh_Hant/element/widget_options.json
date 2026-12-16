@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "名片背景" },
     { "name": "widget_options_background_note", "value": "選取後立即套用至所有卡片，無須擁有對應角色。" },
     { "name": "widget_options_search", "value": "依角色名稱、英文代號或 ID 搜尋" },
-    { "name": "widget_options_no_background", "value": "無背景" },
+    { "name": "widget_options_no_background", "value": "還原預設插畫" },
     { "name": "widget_options_no_match", "value": "找不到相符的角色" },
     { "name": "widget_options_load_failed", "value": "無法讀取內建名片" },
-    { "name": "widget_options_cleared", "value": "已移除卡片背景" },
+    { "name": "widget_options_cleared", "value": "已還原預設插畫" },
+    { "name": "widget_options_visibility", "value": "插畫可見度" },
+    { "name": "widget_options_blur", "value": "背景模糊" },
+    { "name": "widget_options_scale", "value": "插畫縮放" },
+    { "name": "widget_options_preview", "value": "效果預覽 · 範例資料" },
+    { "name": "widget_options_art_note", "value": "拖曳可預覽效果，點選儲存後更新桌面卡片。" },
     { "name": "widget_options_hidden", "value": "隱藏" }
   ]
 }

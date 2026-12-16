@@ -482,6 +482,7 @@ export class DailyNoteService {
         const forms: formInfo.RunningFormInfo[] = await formProvider.getPublishedRunningFormInfos();
         const match: formInfo.RunningFormInfo | undefined = forms.find((form: formInfo.RunningFormInfo): boolean =>
           form.formId === formId);
+        if (match && !this.isNoteCard(match)) { return; }
         dimension = match?.dimension === 3 ? 3 : 2;
       } catch (_) { dimension = 2; }
     }
@@ -492,6 +493,9 @@ export class DailyNoteService {
     const data: Record<string, string> = await this.cardDataForCurrentOwner();
     const options: DailyCardOptions = DailyCardOptionsService.current();
     data['tipText'] = tip;
+    data['artVisibility'] = String(options.artVisibility);
+    data['blurRadius'] = String(options.blurRadius);
+    data['artScale'] = String(options.artScale);
     data['primaryDetail'] = options.primary;
     data['secondaryDetail'] = options.secondary;
     data['showNickname'] = options.showNickname ? '1' : '0';
@@ -592,12 +596,18 @@ export class DailyNoteService {
     } catch (_) { return false; }
   }
 
+  private isNoteCard(form: formInfo.RunningFormInfo): boolean {
+    return form.abilityName === 'DailyNoteFormExtensionAbility' && form.formName === 'DailyNoteCard';
+  }
+
   private async pushAllCards(guard?: BackgroundTaskGuard, strict: boolean = false): Promise<void> {
     try {
       const forms: Array<formInfo.RunningFormInfo> = await formProvider.getPublishedRunningFormInfos();
       const targets: DailyNoteCardTarget[] = [];
       for (const form of forms) {
-        if (form.formId.length > 0) { targets.push(new DailyNoteCardTarget(form.formId, form.dimension)); }
+        if (this.isNoteCard(form) && form.formId.length > 0 && form.formId.length <= 256) {
+          targets.push(new DailyNoteCardTarget(form.formId, form.dimension));
+        }
       }
       await this.publishBatch(targets, '', guard);
     } catch (e) {

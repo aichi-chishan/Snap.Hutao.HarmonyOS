@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "名刺背景" },
     { "name": "widget_options_background_note", "value": "選択すると全ウィジェットに即時反映されます。該当キャラの所持は不要です。" },
     { "name": "widget_options_search", "value": "キャラ名、英語のコード名、IDで検索" },
-    { "name": "widget_options_no_background", "value": "背景なし" },
+    { "name": "widget_options_no_background", "value": "標準のイラストに戻す" },
     { "name": "widget_options_no_match", "value": "一致するキャラがいません" },
     { "name": "widget_options_load_failed", "value": "内蔵の名刺を読み込めませんでした" },
-    { "name": "widget_options_cleared", "value": "背景を削除しました" },
+    { "name": "widget_options_cleared", "value": "標準のイラストに戻しました" },
+    { "name": "widget_options_visibility", "value": "イラストの濃さ" },
+    { "name": "widget_options_blur", "value": "背景のぼかし" },
+    { "name": "widget_options_scale", "value": "イラストの拡大率" },
+    { "name": "widget_options_preview", "value": "プレビュー · サンプルデータ" },
+    { "name": "widget_options_art_note", "value": "スライダーで仕上がりを確認し、保存するとウィジェットに反映されます。" },
     { "name": "widget_options_hidden", "value": "非表示" }
   ]
 }

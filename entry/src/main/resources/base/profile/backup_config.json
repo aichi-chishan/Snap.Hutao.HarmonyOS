@@ -1,6 +1,7 @@
 {
   "allowToBackupRestore": true,
   "excludes": [
-    "/data/storage/el2/database/entry/rdb/hutao_background/"
+    "/data/storage/el2/database/entry/rdb/hutao_background/",
+    "/data/storage/el2/database/entry/rdb/hutao_decor/"
   ]
 }

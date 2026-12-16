@@ -1267,6 +1267,11 @@ export struct SettingPage {
       .borderRadius(12)
 
       MaterialChoice()
+      this.rowItem($r('app.string.desktop_gallery_title'), '', (): void => {
+        if (!this.routeVisible) { return; }
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/DesktopGalleryPage' })
+          .catch((): void => this.toast($r('app.string.ui_open_failed')));
+      })
       this.backgroundMediaSection()
       Column({ space: 8 }) {
         this.wallpaperSelector()

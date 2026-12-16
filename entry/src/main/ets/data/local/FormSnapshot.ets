@@ -221,6 +221,7 @@ export class FormSnapshot {
       'nameCardPic': '', 'entryCount': '0', 'extraPage': '0', 'formDimension': '2',
       'taskState': 'unknown', 'freshness': 'unknown', 'weeklyText': '', 'transformerText': '',
       'primaryDetail': 'expedition', 'secondaryDetail': 'coin', 'showNickname': '1', 'showExtras': '1',
+      'artVisibility': '68', 'blurRadius': '0', 'artScale': '100',
     };
     // The launcher may merge form updates. Explicitly erase every field from previously visible slots.
     const fields: string[] = ['nickname', 'resin', 'maxResin', 'expeditionText', 'dailyText',

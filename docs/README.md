@@ -8,6 +8,7 @@
 | 对照 Windows 命令、查看已接通入口与待补功能 | [移植核对表](PORT_PARITY.md) |
 | 找到某项功能的页面、状态、服务和持久化实现 | [工程架构与模块地图](ARCHITECTURE.md) |
 | 接手项目、配置环境、复测性能 | [维护者交接](HANDOFF.md) |
+| 选择便笺内容、名片背景、时钟和生日倒计时 | [桌面卡片](DESKTOP_WIDGETS.md) |
 | 管理下载目录、离线原图和构建体积 | [下载目录与资源验证](DOWNLOAD_LIBRARY.md) |
 | 理解本地档案、导入导出与资源更新 | [数据与文件交换](DATA_AND_INTERCHANGE.md)、[业务备份](BACKUP_FORMAT.md) |
 | 执行离线测试与构建 | [测试与验收](TESTING.md)、[CI 配置](../.github/workflows/ci.yml) |

@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Namecard background" },
     { "name": "widget_options_background_note", "value": "Tap to apply to all widgets. You don’t need to own the character." },
     { "name": "widget_options_search", "value": "Search by name, English codename or ID" },
-    { "name": "widget_options_no_background", "value": "No background" },
+    { "name": "widget_options_no_background", "value": "Restore default artwork" },
     { "name": "widget_options_no_match", "value": "No matching characters" },
     { "name": "widget_options_load_failed", "value": "Could not load bundled namecards" },
-    { "name": "widget_options_cleared", "value": "Background removed" },
+    { "name": "widget_options_cleared", "value": "Default artwork restored" },
+    { "name": "widget_options_visibility", "value": "Artwork visibility" },
+    { "name": "widget_options_blur", "value": "Background blur" },
+    { "name": "widget_options_scale", "value": "Artwork zoom" },
+    { "name": "widget_options_preview", "value": "Preview · Sample data" },
+    { "name": "widget_options_art_note", "value": "Drag to preview. Save to update your Home screen widgets." },
     { "name": "widget_options_hidden", "value": "Hide" }
   ]
 }

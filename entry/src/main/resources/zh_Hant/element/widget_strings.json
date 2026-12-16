@@ -89,14 +89,6 @@
       "value": "未解鎖"
     },
     {
-      "name": "widget_no_time",
-      "value": "時間未知"
-    },
-    {
-      "name": "widget_stale",
-      "value": "舊資料 %s"
-    },
-    {
       "name": "widget_loading",
       "value": "更新中…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "暫無便箋"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "讓喜愛的角色名片鋪滿卡片，可固定或每日輪換。"
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "在專屬名片上展示角色頭像、名字與稱號。"
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "在角色名片上查看目前時間和日期。"
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "看看距離所選角色的下次生日還有幾天。"
     }
   ]
 }

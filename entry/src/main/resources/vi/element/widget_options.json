@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Hình nền danh thiếp" },
     { "name": "widget_options_background_note", "value": "Chạm để áp dụng ngay cho mọi tiện ích. Không cần sở hữu nhân vật tương ứng." },
     { "name": "widget_options_search", "value": "Tên, mã tiếng Anh hoặc ID" },
-    { "name": "widget_options_no_background", "value": "Không có hình nền" },
+    { "name": "widget_options_no_background", "value": "Khôi phục ảnh mặc định" },
     { "name": "widget_options_no_match", "value": "Không có nhân vật phù hợp" },
     { "name": "widget_options_load_failed", "value": "Không thể tải danh thiếp đi kèm" },
-    { "name": "widget_options_cleared", "value": "Đã xóa hình nền" },
+    { "name": "widget_options_cleared", "value": "Đã khôi phục ảnh mặc định" },
+    { "name": "widget_options_visibility", "value": "Độ hiển thị ảnh" },
+    { "name": "widget_options_blur", "value": "Độ mờ nền" },
+    { "name": "widget_options_scale", "value": "Độ phóng to ảnh" },
+    { "name": "widget_options_preview", "value": "Xem trước · Dữ liệu mẫu" },
+    { "name": "widget_options_art_note", "value": "Kéo để xem trước. Nhấn lưu để cập nhật tiện ích." },
     { "name": "widget_options_hidden", "value": "Ẩn" }
   ]
 }

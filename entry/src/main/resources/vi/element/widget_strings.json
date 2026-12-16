@@ -89,14 +89,6 @@
       "value": "Đã khóa"
     },
     {
-      "name": "widget_no_time",
-      "value": "Chưa rõ giờ"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Dữ liệu cũ %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Đang làm mới…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Chưa có ghi chú"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Chọn danh thiếp yêu thích hoặc thay đổi mỗi ngày."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Chân dung, tên và danh hiệu trên danh thiếp nhân vật."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Xem giờ và ngày trên danh thiếp yêu thích."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Đếm ngược đến sinh nhật nhân vật đã chọn."
     }
   ]
 }

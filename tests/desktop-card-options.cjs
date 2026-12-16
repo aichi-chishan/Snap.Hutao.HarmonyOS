@@ -15,13 +15,14 @@ const defer = () => {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 };
-const defaults = { primary: 'expedition', secondary: 'coin', showNickname: true, showExtras: true };
-const custom = { primary: 'weekly', secondary: 'transformer', showNickname: false, showExtras: false };
+const artDefaults = { artVisibility: 68, blurRadius: 0, artScale: 100 };
+const defaults = { primary: 'expedition', secondary: 'coin', showNickname: true, showExtras: true, ...artDefaults };
+const custom = { primary: 'weekly', secondary: 'transformer', showNickname: false, showExtras: false, ...artDefaults };
 const metrics = ['expedition', 'coin', 'weekly', 'transformer', 'none'];
 
 function fixture() {
   const state = { store: new Map(), disk: new Map(), gates: [], writes: [], flushes: 0, calls: [],
-    pictures: 0, selected: '', backgroundCalls: [], published: true, locale: 'zh_Hans' };
+    pictures: 0, selected: '', selectedReads: 0, images: [], backgroundCalls: [], published: true, locale: 'zh_Hans' };
   const store = {
     hasSync: key => state.store.has(key),
     getSync: (key, fallback) => state.store.has(key) ? state.store.get(key) : fallback,
@@ -58,7 +59,7 @@ function fixture() {
         if (state.pictureGate) await state.pictureGate.promise;
         return [{ avatarId: 10000046, name: '胡桃', picture: 'sample', search: '胡桃 hutao 10000046' }];
       },
-      current: async () => state.selected
+      current: async () => { state.selectedReads++; return state.selected; }
     } },
     '@kit.AbilityKit': {}, '@kit.FormKit': {}, '@kit.ArkData': {},
   };
@@ -75,7 +76,8 @@ function fixture() {
     const exports = modules[name] = {};
     vm.runInNewContext(out.outputText, { exports,
       require: key => load(key.startsWith('.') ? path.posix.join(path.posix.dirname(name), key) : key),
-      Error, Observed: target => target, State() {}, ObjectLink() {}, StorageProp: () => () => {}, Watch: () => () => {},
+      Error, Observed: target => target, State() {}, Prop() {}, ObjectLink() {}, StorageProp: () => () => {}, Watch: () => () => {},
+      $rawfile: path => { state.images.push(path); return { path }; },
       $r: key => resources(state.locale)(key)
     }, { filename: name + '.ets' });
     return exports;
@@ -107,7 +109,7 @@ test('cold, malformed and unsupported preferences are read safely without creati
   assert.equal(state.writes.length, 0);
 });
 
-test('one four-field device-local key survives portable restores and excludes incidental identifiers', async () => {
+test('one seven-field device-local key survives portable restores and excludes incidental identifiers', async () => {
   const { state, prefs, key, load, DailyCardOptionsService: service } = fixture();
   const validator = load('model/BackupSnapshot').BackupSnapshotValidator;
   assert.equal(validator.portableKey(key), false);
@@ -124,6 +126,88 @@ test('one four-field device-local key survives portable restores and excludes in
   assert.deepEqual(plain(prefs.exportPortable()), { 'theme.mode': 'dark' });
   await service.save({ ...custom, primary: 'none', secondary: 'none' });
   assert.equal(service.current().secondary, 'none');
+});
+
+test('the existing v1 key keeps old choices and bounds finite numbers without coercing corrupt fields', async () => {
+  const { state, key, DailyCardOptionsService: service } = fixture();
+  const legacy = { primary: 'weekly', secondary: 'transformer', showNickname: false, showExtras: false };
+  state.store.set(key, JSON.stringify(legacy));
+  assert.deepEqual(plain(service.current()), custom);
+  assert.equal(state.writes.length, 0);
+  for (const invalid of [null, '12', true, [], {}]) {
+    state.store.set(key, JSON.stringify({ ...legacy, artVisibility: invalid, blurRadius: invalid, artScale: invalid }));
+    assert.deepEqual(plain(service.current()), custom);
+  }
+  for (const [values, expected] of [
+    [[-5, -1, 75], [0, 0, 100]], [[105, 80, 200], [100, 24, 160]], [[60.3, 5.8, 118.5], [60, 6, 119]]
+  ]) {
+    const [artVisibility, blurRadius, artScale] = values;
+    state.store.set(key, JSON.stringify({ ...legacy, artVisibility, blurRadius, artScale }));
+    const result = service.current();
+    assert.deepEqual([result.artVisibility, result.blurRadius, result.artScale], expected);
+    assert.equal(result.showNickname, false);
+  }
+  await service.save(legacy);
+  assert.deepEqual(JSON.parse(state.disk.get(key)), custom);
+  await service.save({ ...legacy, artVisibility: Infinity, blurRadius: NaN, artScale: -Infinity });
+  assert.deepEqual(JSON.parse(state.disk.get(key)), custom);
+});
+
+test('sliding only updates the draft and cached preview, with bounded opacity and independent defaults', async () => {
+  const { state, load, key, DailyCardOptionsViewModel: Model, DailyCardArtControl: Control } = fixture();
+  const Controls = load('components/DailyCardContentSettings').DailyCardContentSettings;
+  const panel = new Controls(), model = panel.vm = new Model();
+  model.activate();panel.aboutToAppear();
+  assert.equal(state.images.length, 0, 'the content tab does not load a picture');
+  panel.artwork = true;panel.aboutToAppear();
+  assert.deepEqual(state.images, ['icons/NameCardPic/UI_NameCardPic_Hutao_P.png']);
+  assert.ok(fs.existsSync(path.resolve(root, '../resources/rawfile', state.images[0])));
+  const image = panel.artSource;
+  for (const [amount, opacity] of [[0, 1], [68, 0.32], [100, 0]]) {
+    model.adjust(Control.Visibility, amount);
+    assert.ok(Math.abs(model.overlayOpacity() - opacity) < 1e-9);
+  }
+  for (let step = 0; step <= 160; step++) {
+    model.adjust(Control.Visibility, step);model.adjust(Control.Blur, step);model.adjust(Control.Scale, step);
+    panel.syncPicture();
+  }
+  assert.equal(panel.artSource, image);assert.equal(state.images.length, 1);
+  assert.equal(panel.artNumber(Control.Visibility), '100%');assert.equal(panel.artNumber(Control.Blur), '24');
+  assert.equal(panel.artNumber(Control.Scale), '160%');
+  model.adjust(Control.Visibility, NaN);model.adjust(Control.Blur, Infinity);model.adjust(45, 9);
+  assert.deepEqual(plain(model.draft), { ...defaults, artVisibility: 100, blurRadius: 24, artScale: 160 });
+  model.choose(true, 'weekly');model.toggle(true, false);model.defaults(true);
+  assert.deepEqual(plain(model.draft), { ...defaults, primary: 'weekly', showNickname: false });
+  model.adjust(Control.Scale, 123.6);model.defaults(false);
+  assert.deepEqual(plain(model.draft), { ...defaults, artScale: 124 });
+  assert.equal(state.images.length, 1);assert.equal(state.writes.length, 0);assert.equal(state.calls.length, 0);
+  await model.save();await model.save();
+  assert.equal(state.calls.length, 1);assert.equal(state.flushes, 1);
+  assert.deepEqual(JSON.parse(state.disk.get(key)), { ...defaults, artScale: 124 });
+  model.dispose();model.activate();assert.equal(model.draft.artScale, 124);
+  model.defaults(true);assert.equal(model.draft.artScale, 100);assert.equal(state.flushes, 1);
+  panel.picture = '../untrusted';panel.syncPicture();assert.equal(state.images.length, 1);
+  panel.picture = 'UI_NameCardPic_Fixture_P';panel.syncPicture();panel.syncPicture();
+  assert.equal(state.images.length, 2);assert.equal(state.images[1], 'icons/NameCardPic/UI_NameCardPic_Fixture_P.png');
+});
+
+test('background preview retains the chosen image across searches and locale reloads, and gallery navigation carries no payload', async () => {
+  const { state, load } = fixture();
+  const Picker = load('components/DailyCardBackgroundPicker').DailyCardBackgroundPicker;
+  const picker = new Picker(), links = [];
+  picker.getUIContext = () => ({ getRouter: () => ({ pushUrl: async request => { links.push(plain(request)); } }) });
+  state.selected = 'UI_NameCardPic_Fixture_P';
+  picker.aboutToAppear();picker.changeTab(true);await turn();
+  assert.equal(picker.vm.pictureReady, true);assert.equal(picker.vm.selected, state.selected);
+  picker.vm.query = 'no match';picker.updateList();assert.equal(picker.count, 0);
+  picker.localeVersion++;await picker.reload();picker.changeTab(false);picker.changeTab(true);await turn();
+  assert.equal(state.selectedReads, 1);assert.equal(picker.vm.selected, state.selected);
+  assert.equal(state.calls.length + state.writes.length + state.backgroundCalls.length, 0);
+  await picker.chooseBackground('');assert.equal(picker.vm.selected, '');
+  assert.deepEqual(state.backgroundCalls, ['']);
+  picker.changeTab(false);await Promise.all([picker.openGallery(), picker.openGallery()]);
+  assert.deepEqual(links, [{ url: 'pages/DesktopGalleryPage' }]);
+  picker.aboutToDisappear();await picker.openGallery();assert.equal(links.length, 1);
 });
 
 test('queued writes hide provisional state and restore either the prior value or an absent key on failure', async () => {
@@ -231,6 +315,8 @@ test('every locale exposes the same options, fixed content, hidden nickname beha
   }
   assert.match(resources('zh_Hans')('app.string.widget_options_scope'), /原粹树脂.*每日委托/);
   assert.match(resources('zh_Hans')('app.string.widget_options_numbered'), /序号/);
+  assert.equal(resources('zh_Hans')('app.string.widget_options_no_background'), '恢复默认插画');
+  assert.equal(resources('en')('app.string.widget_options_no_background'), 'Restore default artwork');
   assert.match(resources('zh_Hans')('app.string.widget_options_second'), /2×4 单角色/);
   assert.match(resources('zh_Hans')('app.string.widget_options_swap'), /紧凑卡和多角色宽卡只显示第一项/);
   assert.match(resources('en')('app.string.widget_options_second'), /Single-character 2×4 only/);
@@ -238,5 +324,14 @@ test('every locale exposes the same options, fixed content, hidden nickname beha
   assert.match(picker, /this\.managerButton\(false\)[\s\S]*this\.managerButton\(true\)/);
   assert.match(picker, /List\([\s\S]*LazyForEach/);assert.match(picker, /Scroll\(\)/);
   assert.match(content, /FlexWrap\.Wrap/);assert.match(content, /ControlMaterialModifier/);
+  assert.deepEqual([...content.matchAll(/this\.artSlider\(DailyCardArtControl\.(\w+)\)/g)].map(match => match[1]),
+    ['Visibility', 'Blur', 'Scale']);
+  assert.match(content, /Slider\(\{[^}]*step: 1/);
+  const preview = content.slice(content.indexOf('  preview() {'), content.indexOf('  artSlider('));
+  assert.match(preview, /Image\(this\.artSource\)[\s\S]*\.scale\([\s\S]*\.blur\(this\.vm\.draft\.blurRadius\)/);
+  const overlay = preview.slice(preview.indexOf('app.color.widget_overlay'));
+  assert.match(overlay, /opacity\(this\.vm\.overlayOpacity\(\)\)[\s\S]*app\.color\.widget_panel/);
+  assert.doesNotMatch(overlay, /\.(?:blur|scale)\(/);
+  assert.match(picker, /List\(\{ space: 4 \}\)[\s\S]*artwork: true[\s\S]*this\.controls\(\)/);
   assert.match(read('pages/DailyNotePage'), /\.bindSheet\(\$\$this\.showCardBackground, this\.desktopCardSheet\(\)/);
 });

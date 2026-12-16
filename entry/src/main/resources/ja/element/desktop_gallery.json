@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "ホーム画面の装飾ウィジェット" },
+    { "name": "desktop_gallery_add", "value": "追加" },
+    { "name": "desktop_gallery_manage", "value": "マイウィジェット" },
+    { "name": "desktop_gallery_namecard", "value": "名刺" },
+    { "name": "desktop_gallery_portrait", "value": "キャラクター写真" },
+    { "name": "desktop_gallery_clock", "value": "名刺時計" },
+    { "name": "desktop_gallery_birthday", "value": "誕生日カウントダウン" },
+    { "name": "desktop_gallery_today", "value": "誕生日おめでとう！" },
+    { "name": "desktop_gallery_days", "value": "あと%s日" },
+    { "name": "desktop_gallery_number", "value": "ウィジェット %d" },
+    { "name": "desktop_gallery_choose", "value": "キャラを選択" },
+    { "name": "desktop_gallery_fixed", "value": "固定" },
+    { "name": "desktop_gallery_daily", "value": "日替わり" },
+    { "name": "desktop_gallery_daily_note", "value": "選んだキャラとプリセットが日替わりで表示されます。プレビューは今日の名刺です。" },
+    { "name": "desktop_gallery_empty", "value": "装飾ウィジェットはまだありません" },
+    { "name": "desktop_gallery_help", "value": "ホーム画面の空白を長押しし、「サービスウィジェット」で「Hutao」を検索して追加してください。" },
+    { "name": "desktop_gallery_failed", "value": "更新できませんでした。もう一度お試しください。" },
+    { "name": "desktop_gallery_removed", "value": "このウィジェットは削除されました" },
+    { "name": "desktop_gallery_changed", "value": "設定を読み込み直しました" },
+    { "name": "desktop_gallery_pending", "value": "保存しました。次回の更新時に反映されます。" }
+  ]
+}

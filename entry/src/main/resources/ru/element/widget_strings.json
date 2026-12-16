@@ -89,14 +89,6 @@
       "value": "Закрыт"
     },
     {
-      "name": "widget_no_time",
-      "value": "Время неизвестно"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Старые · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Обновление…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Нет данных"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Выберите именную карту или меняйте её каждый день."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Портрет, имя и титул на именной карте персонажа."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Время и дата на любимой именной карте."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Дней до следующего дня рождения персонажа."
     }
   ]
 }

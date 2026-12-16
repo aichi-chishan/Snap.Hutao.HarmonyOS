@@ -89,14 +89,6 @@
       "value": "잠김"
     },
     {
-      "name": "widget_no_time",
-      "value": "시간 정보 없음"
-    },
-    {
-      "name": "widget_stale",
-      "value": "이전 정보 %s"
-    },
-    {
       "name": "widget_loading",
       "value": "갱신 중…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "메모 없음"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "좋아하는 명함을 고정하거나 매일 바꿔 보세요."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "캐릭터 명함에 초상화, 이름과 칭호를 표시합니다."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "명함 위에 시간과 날짜를 표시합니다."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "선택한 캐릭터의 생일까지 남은 날짜를 표시합니다."
     }
   ]
 }

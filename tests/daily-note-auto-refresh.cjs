@@ -95,7 +95,7 @@ function fixture() {
   const mocks = {
     '@kit.FormKit': {
       formProvider: {
-        getPublishedRunningFormInfos: async () => [{ formId: 'fixture-form' }],
+        getPublishedRunningFormInfos: async () => [{ formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId: 'fixture-form' }],
         updateForm: async (id, data) => { calls.forms.push({ id, data }); },
       },
       formBindingData: { createFormBindingData: data => ({ ...data }) },

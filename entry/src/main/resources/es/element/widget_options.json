@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Fondo de tarjeta" },
     { "name": "widget_options_background_note", "value": "Se aplica al instante a todos los widgets. No necesitas tener al personaje." },
     { "name": "widget_options_search", "value": "Nombre, nombre en clave en inglés o ID" },
-    { "name": "widget_options_no_background", "value": "Sin fondo" },
+    { "name": "widget_options_no_background", "value": "Restaurar imagen predeterminada" },
     { "name": "widget_options_no_match", "value": "No hay personajes coincidentes" },
     { "name": "widget_options_load_failed", "value": "No se pudieron cargar las tarjetas incluidas" },
-    { "name": "widget_options_cleared", "value": "Fondo eliminado" },
+    { "name": "widget_options_cleared", "value": "Imagen predeterminada restaurada" },
+    { "name": "widget_options_visibility", "value": "Visibilidad de la imagen" },
+    { "name": "widget_options_blur", "value": "Desenfoque del fondo" },
+    { "name": "widget_options_scale", "value": "Zoom de la imagen" },
+    { "name": "widget_options_preview", "value": "Vista previa · Datos de ejemplo" },
+    { "name": "widget_options_art_note", "value": "Ajusta los controles para ver el resultado. Guarda para actualizar los widgets." },
     { "name": "widget_options_hidden", "value": "Ocultar" }
   ]
 }

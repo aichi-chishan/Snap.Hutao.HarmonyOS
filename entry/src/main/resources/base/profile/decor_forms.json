@@ -1,0 +1,88 @@
+{
+  "forms": [
+    {
+      "name": "NameCardGallery",
+      "displayName": "$string:desktop_gallery_namecard",
+      "description": "$string:decor_gallery_desc",
+      "src": "./ets/widgets/pages/NameCardGallery.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 0,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "scheduledUpdateTime": "00:03"
+    },
+    {
+      "name": "CharacterPortrait",
+      "displayName": "$string:desktop_gallery_portrait",
+      "description": "$string:decor_portrait_desc",
+      "src": "./ets/widgets/pages/CharacterPortrait.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 0,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "scheduledUpdateTime": "00:03"
+    },
+    {
+      "name": "ScenicClock",
+      "displayName": "$string:desktop_gallery_clock",
+      "description": "$string:decor_clock_desc",
+      "src": "./ets/widgets/pages/ScenicClock.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 0,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "scheduledUpdateTime": "00:03"
+    },
+    {
+      "name": "CharacterBirthday",
+      "displayName": "$string:desktop_gallery_birthday",
+      "description": "$string:decor_birthday_desc",
+      "src": "./ets/widgets/pages/CharacterBirthday.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 0,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "scheduledUpdateTime": "00:03"
+    }
+  ]
+}

@@ -462,7 +462,7 @@ async function setup(kind = K.SIGN_IN) {
   const kit = mocks.get('@kit.FormKit'); const published = [];
   let releasePublish, delayFirstPublish = false;
   kit.formBindingData.createFormBindingData = data => JSON.parse(JSON.stringify(data));
-  kit.formProvider.getPublishedRunningFormInfos = async () => [{ formId: 'fixture-form' }];
+  kit.formProvider.getPublishedRunningFormInfos = async () => [{formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'fixture-form' }];
   kit.formProvider.updateForm = async (id, data) => {
     if (delayFirstPublish) { delayFirstPublish = false; await new Promise(resolve => { releasePublish = resolve; }); }
     published.push(data);
@@ -491,7 +491,7 @@ async function setup(kind = K.SIGN_IN) {
   assert.equal(published.at(-1).resin, '80');
   const running = kit.formProvider.getPublishedRunningFormInfos;
   const publish = kit.formProvider.updateForm;
-  kit.formProvider.getPublishedRunningFormInfos = async () => [{formId:'failed'}, {formId:'fixture-form', dimension:3}];
+  kit.formProvider.getPublishedRunningFormInfos = async () => [{formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'failed'}, {formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'fixture-form', dimension:3}];
   kit.formProvider.updateForm = async (id, data) => {
     if (id === 'failed') throw Error('removed form');
     return publish(id, data);
@@ -716,7 +716,7 @@ async function setup(kind = K.SIGN_IN) {
     repos.UserRepo.getCardRoles=async ids=>{queries++;return project(ids);};
     repos.UserRepo.getUserById=async id=>{credentialReads++;return readUser(id);};
     kit.formProvider.getPublishedRunningFormInfos=async()=>[
-      {formId:'small',dimension:2},{formId:'wide',dimension:3},{formId:'second-wide',dimension:3}];
+      {formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'small',dimension:2},{formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'wide',dimension:3},{formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'second-wide',dimension:3}];
     kit.formProvider.updateForm=async(id,data)=>sent.set(id,{...sent.get(id),...data});
     await daily.pushAllCards(undefined,true);
     assert.equal(queries,2,'three cards share a before and after ownership query');

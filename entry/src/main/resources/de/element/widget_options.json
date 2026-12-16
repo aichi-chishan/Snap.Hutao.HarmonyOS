@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Profilkartenhintergrund" },
     { "name": "widget_options_background_note", "value": "Die Auswahl gilt sofort für alle Widgets. Du musst die Figur nicht besitzen." },
     { "name": "widget_options_search", "value": "Name, englischer Codename oder ID" },
-    { "name": "widget_options_no_background", "value": "Kein Hintergrund" },
+    { "name": "widget_options_no_background", "value": "Standardbild wiederherstellen" },
     { "name": "widget_options_no_match", "value": "Keine passenden Figuren" },
     { "name": "widget_options_load_failed", "value": "Mitgelieferte Profilkarten konnten nicht geladen werden" },
-    { "name": "widget_options_cleared", "value": "Hintergrund entfernt" },
+    { "name": "widget_options_cleared", "value": "Standardbild wiederhergestellt" },
+    { "name": "widget_options_visibility", "value": "Sichtbarkeit des Bildes" },
+    { "name": "widget_options_blur", "value": "Hintergrundunschärfe" },
+    { "name": "widget_options_scale", "value": "Bildzoom" },
+    { "name": "widget_options_preview", "value": "Vorschau · Beispieldaten" },
+    { "name": "widget_options_art_note", "value": "Ziehe die Regler für die Vorschau. Speichere, um die Widgets zu aktualisieren." },
     { "name": "widget_options_hidden", "value": "Ausblenden" }
   ]
 }

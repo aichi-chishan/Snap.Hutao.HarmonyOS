@@ -25,6 +25,7 @@ import { AppLocaleService } from '../service/AppLocaleService';
 const DOMAIN = 0x4E50;
 const TAG = 'EntryAbility';
 const DAILY_NOTE_PAGE: string = 'pages/DailyNotePage';
+const GALLERY_PAGE: string = 'pages/DesktopGalleryPage';
 
 export default class EntryAbility extends UIAbility {
   private static runtimeInitialization: Promise<void> | undefined = undefined;
@@ -43,7 +44,7 @@ export default class EntryAbility extends UIAbility {
   private startupPending: boolean = false;
   private windowForeground: boolean = false;
   private pendingAchievementPaste: boolean = false;
-  private pendingDailyNote: boolean = false;
+  private pendingCardPage: string = '';
   private openingPage: string = '';
   private entryRevision: number = 0;
   private startupErrorLoaded: boolean = false;
@@ -60,49 +61,52 @@ export default class EntryAbility extends UIAbility {
   }
 
   /** FormKit serializes router params as JSON. Match the single literal field, rejecting duplicate keys too. */
-  private static dailyNoteCard(want: Want): boolean {
-    if (want.action || want.uri || want.type || !want.parameters) { return false; }
+  private static cardPage(want: Want): string {
+    if (want.action || want.uri || want.type || !want.parameters) { return ''; }
     const raw: Object | undefined = want.parameters['params'];
-    if (typeof raw !== 'string' || raw.length > 128) { return false; }
-    // System metadata may accompany the form. No other application data is accepted or forwarded.
+    if (typeof raw !== 'string' || raw.length > 128) { return ''; }
     const keys: string[] = Object.keys(want.parameters);
     if (!keys.includes('params') || keys.some((key: string): boolean => key !== 'params' && !key.startsWith('ohos.'))) {
-      return false;
+      return '';
     }
-    return /^[ \t\r\n]*\{[ \t\r\n]*"targetPage"[ \t\r\n]*:[ \t\r\n]*"dailyNote"[ \t\r\n]*\}[ \t\r\n]*$/.test(raw);
+    const match: RegExpExecArray | null =
+      /^\s*\{\s*"targetPage"\s*:\s*"(dailyNote|desktopGallery)"\s*\}\s*$/.exec(raw);
+    if (!match) { return ''; }
+    return match[1] === 'dailyNote' ? DAILY_NOTE_PAGE : GALLERY_PAGE;
   }
 
   private captureEntry(want: Want): void {
     this.entryRevision++;
     this.pendingAchievementPaste = this.openingPage !== AchievementImportLink.PAGE &&
       AchievementImportLink.accepts(want.action, want.uri);
-    this.pendingDailyNote = this.openingPage !== DAILY_NOTE_PAGE && EntryAbility.dailyNoteCard(want);
+    const card: string = EntryAbility.cardPage(want);
+    this.pendingCardPage = this.openingPage === card ? '' : card;
   }
 
   private clearPendingEntry(): void {
     this.entryRevision++;
     this.pendingAchievementPaste = false;
-    this.pendingDailyNote = false;
+    this.pendingCardPage = '';
   }
 
-  /** Serialize the two fixed destinations. The ready window and foreground may arrive in either order. */
+  /** Serialize fixed destinations. The ready window and foreground may arrive in either order. */
   private async openPendingEntry(): Promise<void> {
     const owner: window.Window | undefined = this.mainWindow;
     const stage: window.WindowStage | undefined = this.windowStage;
-    if ((!this.pendingAchievementPaste && !this.pendingDailyNote) || this.openingPage || !this.windowForeground || !owner) {
+    if ((!this.pendingAchievementPaste && !this.pendingCardPage) || this.openingPage || !this.windowForeground || !owner) {
       return;
     }
     const revision: number = this.entryRevision;
-    const note: boolean = this.pendingDailyNote;
+    const card: string = this.pendingCardPage;
     this.pendingAchievementPaste = false;
-    this.pendingDailyNote = false;
-    this.openingPage = note ? DAILY_NOTE_PAGE : AchievementImportLink.PAGE;
+    this.pendingCardPage = '';
+    this.openingPage = card || AchievementImportLink.PAGE;
     try {
       const context: UIContext = owner.getUIContext();
       const page: string = context.getRouter().getState().name;
-      if (note) {
-        if (page !== 'DailyNotePage' && page !== DAILY_NOTE_PAGE) {
-          await context.getRouter().pushUrl({ url: DAILY_NOTE_PAGE, recoverable: false });
+      if (card) {
+        if (page !== card && 'pages/' + page !== card) {
+          await context.getRouter().pushUrl({ url: card, recoverable: false });
         }
         return;
       }
@@ -121,7 +125,7 @@ export default class EntryAbility extends UIAbility {
     } finally {
       if (owner === this.mainWindow && stage === this.windowStage) {
         this.openingPage = '';
-        if (this.pendingAchievementPaste || this.pendingDailyNote) { this.openPendingEntry(); }
+        if (this.pendingAchievementPaste || this.pendingCardPage) { this.openPendingEntry(); }
       }
     }
   }

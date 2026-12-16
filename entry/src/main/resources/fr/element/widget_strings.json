@@ -89,14 +89,6 @@
       "value": "Bloqué"
     },
     {
-      "name": "widget_no_time",
-      "value": "Heure inconnue"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Ancien · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Mise à jour…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Aucune note"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Affichez une carte de visite fixe ou différente chaque jour."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Portrait, nom et titre sur la carte de visite du personnage."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "L’heure et la date sur votre carte préférée."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Jours avant le prochain anniversaire du personnage."
     }
   ]
 }

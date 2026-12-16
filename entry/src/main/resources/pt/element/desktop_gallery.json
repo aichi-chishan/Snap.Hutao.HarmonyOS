@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Widgets decorativos" },
+    { "name": "desktop_gallery_add", "value": "Adicionar widget" },
+    { "name": "desktop_gallery_manage", "value": "Meus widgets" },
+    { "name": "desktop_gallery_namecard", "value": "Cartão de visita" },
+    { "name": "desktop_gallery_portrait", "value": "Retrato de personagem" },
+    { "name": "desktop_gallery_clock", "value": "Cartão com relógio" },
+    { "name": "desktop_gallery_birthday", "value": "Contagem para o aniversário" },
+    { "name": "desktop_gallery_today", "value": "Feliz aniversário!" },
+    { "name": "desktop_gallery_days", "value": "Dias restantes · %s" },
+    { "name": "desktop_gallery_number", "value": "Widget %d" },
+    { "name": "desktop_gallery_choose", "value": "Escolher personagem" },
+    { "name": "desktop_gallery_fixed", "value": "Fixo" },
+    { "name": "desktop_gallery_daily", "value": "Alternar diariamente" },
+    { "name": "desktop_gallery_daily_note", "value": "O personagem escolhido alterna com os predefinidos. A prévia mostra o cartão de hoje." },
+    { "name": "desktop_gallery_empty", "value": "Ainda não há widgets decorativos" },
+    { "name": "desktop_gallery_help", "value": "Toque e segure uma área vazia da tela inicial e procure Hutao nos widgets de serviço." },
+    { "name": "desktop_gallery_failed", "value": "Não foi possível atualizar. Tente novamente." },
+    { "name": "desktop_gallery_removed", "value": "Este widget foi removido" },
+    { "name": "desktop_gallery_changed", "value": "Configurações do widget recarregadas" },
+    { "name": "desktop_gallery_pending", "value": "Salvo. O widget mudará na próxima atualização." }
+  ]
+}

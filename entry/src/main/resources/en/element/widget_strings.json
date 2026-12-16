@@ -89,14 +89,6 @@
       "value": "Locked"
     },
     {
-      "name": "widget_no_time",
-      "value": "Time unknown"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Old data · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Refreshing…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "No notes yet"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Fill the widget with a favorite namecard or rotate the artwork daily."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "A portrait, name and title on the character’s own namecard."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "See the time and date against your favorite artwork."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Count down to the next birthday of your chosen character."
     }
   ]
 }

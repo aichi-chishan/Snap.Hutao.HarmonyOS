@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Decorative widgets" },
+    { "name": "desktop_gallery_add", "value": "Add a widget" },
+    { "name": "desktop_gallery_manage", "value": "My widgets" },
+    { "name": "desktop_gallery_namecard", "value": "Namecard" },
+    { "name": "desktop_gallery_portrait", "value": "Character portrait" },
+    { "name": "desktop_gallery_clock", "value": "Namecard clock" },
+    { "name": "desktop_gallery_birthday", "value": "Birthday countdown" },
+    { "name": "desktop_gallery_today", "value": "Happy birthday!" },
+    { "name": "desktop_gallery_days", "value": "Days left · %s" },
+    { "name": "desktop_gallery_number", "value": "Widget %d" },
+    { "name": "desktop_gallery_choose", "value": "Choose character" },
+    { "name": "desktop_gallery_fixed", "value": "Fixed" },
+    { "name": "desktop_gallery_daily", "value": "Rotate daily" },
+    { "name": "desktop_gallery_daily_note", "value": "Your character rotates with the presets. The preview shows today’s namecard." },
+    { "name": "desktop_gallery_empty", "value": "No decorative widgets yet" },
+    { "name": "desktop_gallery_help", "value": "Touch and hold an empty spot on the home screen, open Service widgets and search for Hutao." },
+    { "name": "desktop_gallery_failed", "value": "Couldn’t refresh widgets. Try again." },
+    { "name": "desktop_gallery_removed", "value": "This widget was removed" },
+    { "name": "desktop_gallery_changed", "value": "Widget settings reloaded" },
+    { "name": "desktop_gallery_pending", "value": "Saved. The widget will update on its next refresh." }
+  ]
+}

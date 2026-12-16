@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "명함 배경" },
     { "name": "widget_options_background_note", "value": "선택 즉시 모든 위젯에 적용됩니다. 해당 캐릭터를 보유할 필요는 없습니다." },
     { "name": "widget_options_search", "value": "캐릭터 이름, 영문 코드명 또는 ID 검색" },
-    { "name": "widget_options_no_background", "value": "배경 없음" },
+    { "name": "widget_options_no_background", "value": "기본 일러스트 복원" },
     { "name": "widget_options_no_match", "value": "일치하는 캐릭터 없음" },
     { "name": "widget_options_load_failed", "value": "내장 명함을 불러올 수 없습니다" },
-    { "name": "widget_options_cleared", "value": "배경을 삭제했습니다" },
+    { "name": "widget_options_cleared", "value": "기본 일러스트를 복원했습니다" },
+    { "name": "widget_options_visibility", "value": "일러스트 표시 강도" },
+    { "name": "widget_options_blur", "value": "배경 흐림" },
+    { "name": "widget_options_scale", "value": "일러스트 확대" },
+    { "name": "widget_options_preview", "value": "미리보기 · 예시 데이터" },
+    { "name": "widget_options_art_note", "value": "슬라이더로 미리 보고 저장하면 위젯에 적용됩니다." },
     { "name": "widget_options_hidden", "value": "숨기기" }
   ]
 }

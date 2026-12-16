@@ -89,14 +89,6 @@
       "value": "未開放"
     },
     {
-      "name": "widget_no_time",
-      "value": "時刻不明"
-    },
-    {
-      "name": "widget_stale",
-      "value": "古い情報 %s"
-    },
-    {
       "name": "widget_loading",
       "value": "更新中…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "データなし"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "お気に入りの名刺を固定または日替わりで表示します。"
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "キャラクターの顔と名前、称号を名刺に表示します。"
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "名刺を背景に日付と時刻を表示します。"
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "選んだキャラクターの次の誕生日までの日数を表示します。"
     }
   ]
 }

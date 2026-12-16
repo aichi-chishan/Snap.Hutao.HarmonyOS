@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Фон именной карты" },
     { "name": "widget_options_background_note", "value": "Выбор сразу применяется ко всем виджетам. Персонаж не обязательно должен быть у вас." },
     { "name": "widget_options_search", "value": "Имя, английское кодовое имя или ID" },
-    { "name": "widget_options_no_background", "value": "Без фона" },
+    { "name": "widget_options_no_background", "value": "Вернуть исходный рисунок" },
     { "name": "widget_options_no_match", "value": "Персонажи не найдены" },
     { "name": "widget_options_load_failed", "value": "Не удалось загрузить встроенные карты" },
-    { "name": "widget_options_cleared", "value": "Фон удалён" },
+    { "name": "widget_options_cleared", "value": "Исходный рисунок восстановлен" },
+    { "name": "widget_options_visibility", "value": "Видимость рисунка" },
+    { "name": "widget_options_blur", "value": "Размытие фона" },
+    { "name": "widget_options_scale", "value": "Масштаб рисунка" },
+    { "name": "widget_options_preview", "value": "Предпросмотр · Пример данных" },
+    { "name": "widget_options_art_note", "value": "Передвигайте ползунки для просмотра. Сохраните, чтобы обновить виджеты." },
     { "name": "widget_options_hidden", "value": "Скрыть" }
   ]
 }

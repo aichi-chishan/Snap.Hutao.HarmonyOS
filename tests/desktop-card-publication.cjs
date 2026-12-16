@@ -23,8 +23,8 @@ function snapshot(empty=false) {
   return data;
 }
 function fixture() {
-  const writes=[],host=new Map(), settings={primary:'weekly',secondary:'coin',showNickname:true,showExtras:true};
-  const state={data:snapshot(),reads:0,lookups:0,forms:[{formId:'wide',dimension:3},{formId:'small',dimension:2}]};
+  const writes=[],host=new Map(), settings={primary:'weekly',secondary:'coin',showNickname:true,showExtras:true,artScale:110,artVisibility:78,blurRadius:4};
+  const state={data:snapshot(),reads:0,lookups:0,forms:[{formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'wide',dimension:3},{formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId:'small',dimension:2}]};
   const platform={
     async getPublishedRunningFormInfos(){state.lookups++;return state.forms;},
     async updateForm(id,data){
@@ -51,6 +51,23 @@ function noExtras(row) {
   for(const key of slots)assert.equal(row[key],'',key);
   assert.equal(row.extraPage,'0');
 }
+test('account snapshots can only reach the registered daily-note form and extension',async()=>{
+  const {service,state,host,writes}=fixture();
+  const types=['NameCardGallery','CharacterPortrait','ScenicClock','CharacterBirthday'];
+  state.forms.push(...types.map(kind=>({formId:kind,formName:kind,dimension:3,abilityName:'DecorFormExtensionAbility'})));
+  state.forms.push({formName:'DailyNoteCard',formId:'wrong',dimension:3,abilityName:'DecorFormExtensionAbility'},
+    {formName:'ScenicClock',formId:'other',dimension:2,abilityName:'DailyNoteFormExtensionAbility'},
+    {formId:'missing',dimension:2});
+  await service.pushAllCards(undefined,true);
+  for(const id of [...types,'missing','wrong','other'])await service.publishCard(id);
+  assert.deepEqual([...host.keys()].sort(),['small','wide']);assert.equal(writes.length,2);
+  assert.equal(host.get('wide').artScale,'110');assert.equal(host.get('small').artVisibility,'78');
+  assert.equal(host.get('wide').blurRadius,'4');
+  state.forms=state.forms.slice(2);
+  const before=state.reads;await service.pushAllCards(undefined,true);
+  assert.equal(state.reads,before,'a desktop with only art never needs a daily snapshot');
+});
+
 test('recreated form size is checked, failed size lookup erases every secondary field',async()=>{
   const {service,host,state,platform}=fixture();
   await service.publishCard('wide');

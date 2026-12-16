@@ -282,11 +282,7 @@
     },
     {
       "name": "widget_panel",
-      "value": "#EB2A2938"
-    },
-    {
-      "name": "widget_scrim",
-      "value": "#E6181821"
+      "value": "#E02A2938"
     },
     {
       "name": "widget_chip",
@@ -307,6 +303,30 @@
     {
       "name": "widget_track",
       "value": "#47435E"
+    },
+    {
+      "name": "widget_overlay",
+      "value": "#181821"
+    },
+    {
+      "name": "widget_glass",
+      "value": "#D91B1923"
+    },
+    {
+      "name": "decor_shade",
+      "value": "#A00F1021"
+    },
+    {
+      "name": "decor_calendar",
+      "value": "#60212437"
+    },
+    {
+      "name": "decor_portrait_disc",
+      "value": "#55FFFFFF"
+    },
+    {
+      "name": "decor_rim",
+      "value": "#8DFFFFFF"
     }
   ]
 }

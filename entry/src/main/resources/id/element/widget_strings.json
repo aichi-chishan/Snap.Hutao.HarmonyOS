@@ -89,14 +89,6 @@
       "value": "Terkunci"
     },
     {
-      "name": "widget_no_time",
-      "value": "Waktu tidak ada"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Data lama · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Memperbarui…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Belum ada catatan"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Tampilkan kartu nama favorit atau ganti setiap hari."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Potret, nama, dan gelar di kartu nama karakter."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Waktu dan tanggal dengan latar kartu nama."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Hitung mundur ulang tahun karakter pilihan."
     }
   ]
 }

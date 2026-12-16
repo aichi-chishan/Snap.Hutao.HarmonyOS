@@ -89,14 +89,6 @@
       "value": "Gesperrt"
     },
     {
-      "name": "widget_no_time",
-      "value": "Zeit unbekannt"
-    },
-    {
-      "name": "widget_stale",
-      "value": "Veraltet · %s"
-    },
-    {
       "name": "widget_loading",
       "value": "Aktualisiere…"
     },
@@ -123,6 +115,22 @@
     {
       "name": "widget_empty",
       "value": "Keine Notizen"
+    },
+    {
+      "name": "decor_gallery_desc",
+      "value": "Wähle eine feste Namenskarte oder wechsle sie täglich."
+    },
+    {
+      "name": "decor_portrait_desc",
+      "value": "Porträt, Name und Titel auf der Namenskarte der Figur."
+    },
+    {
+      "name": "decor_clock_desc",
+      "value": "Uhrzeit und Datum auf deiner Lieblingskarte."
+    },
+    {
+      "name": "decor_birthday_desc",
+      "value": "Tage bis zum nächsten Geburtstag deiner Figur."
     }
   ]
 }

@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Fundo de cartão de visita" },
     { "name": "widget_options_background_note", "value": "A seleção vale imediatamente para todos os widgets. Não é preciso ter o personagem." },
     { "name": "widget_options_search", "value": "Nome, codinome em inglês ou ID" },
-    { "name": "widget_options_no_background", "value": "Sem fundo" },
+    { "name": "widget_options_no_background", "value": "Restaurar imagem padrão" },
     { "name": "widget_options_no_match", "value": "Nenhum personagem encontrado" },
     { "name": "widget_options_load_failed", "value": "Não foi possível carregar os cartões incluídos" },
-    { "name": "widget_options_cleared", "value": "Fundo removido" },
+    { "name": "widget_options_cleared", "value": "Imagem padrão restaurada" },
+    { "name": "widget_options_visibility", "value": "Visibilidade da imagem" },
+    { "name": "widget_options_blur", "value": "Desfoque do fundo" },
+    { "name": "widget_options_scale", "value": "Zoom da imagem" },
+    { "name": "widget_options_preview", "value": "Prévia · Dados de exemplo" },
+    { "name": "widget_options_art_note", "value": "Arraste para visualizar. Salve para atualizar os widgets." },
     { "name": "widget_options_hidden", "value": "Ocultar" }
   ]
 }

@@ -19,6 +19,8 @@ export struct DailyCardBackgroundPicker {
   @State private backgroundTab: boolean = false;
   @State private count: number = 0;
   @State private managerUnavailable: boolean = false;
+  @State private galleryOpening: boolean = false;
+  @State private galleryUnavailable: boolean = false;
   private source: SimpleDataSource<DailyCardBackground> = new SimpleDataSource<DailyCardBackground>([]);
   private active: boolean = false;
   private loaded: boolean = false;
@@ -28,6 +30,8 @@ export struct DailyCardBackgroundPicker {
     this.loaded = false;
     this.backgroundTab = false;
     this.managerUnavailable = false;
+    this.galleryOpening = false;
+    this.galleryUnavailable = false;
     this.options.activate();
     this.vm.activate();
   }
@@ -63,7 +67,7 @@ export struct DailyCardBackgroundPicker {
   }
 
   private async chooseBackground(picture: string): Promise<void> {
-    if (!this.active || !this.backgroundTab || this.vm.saving || this.vm.loading) { return; }
+    if (!this.active || !this.backgroundTab || this.vm.saving || this.options.saving || this.vm.loading) { return; }
     const locale: number = this.localeVersion;
     await this.vm.select(picture);
     if (this.active && locale !== this.localeVersion) { this.reload(); }
@@ -78,6 +82,17 @@ export struct DailyCardBackgroundPicker {
       case DailyCardBackgroundResult.Failed: return $r('app.string.widget_options_failed');
       default: return $r('app.string.widget_options_saved');
     }
+  }
+
+  private async openGallery(): Promise<void> {
+    if (!this.active || this.galleryOpening || this.options.saving || this.vm.saving) { return; }
+    this.galleryOpening = true;
+    this.galleryUnavailable = false;
+    try {
+      await this.getUIContext().getRouter().pushUrl({ url: 'pages/DesktopGalleryPage' });
+    } catch (_) {
+      if (this.active) { this.galleryUnavailable = true; }
+    } finally { this.galleryOpening = false; }
   }
 
   /** 仅打开系统卡片管理页。由桌面确认添加，不在 Want 中传入账户或便笺数据。 */
@@ -113,7 +128,7 @@ export struct DailyCardBackgroundPicker {
     }
     .height(66).width('100%').borderRadius(8).padding({ left: 8, right: 8 })
     .backgroundColor(this.vm.selected === item.picture ? $r('app.color.app_primary_bg') : Color.Transparent)
-    .enabled(!this.vm.saving && !this.vm.loading)
+    .enabled(!this.vm.saving && !this.options.saving && !this.vm.loading)
     .accessibilitySelected(this.vm.selected === item.picture).accessibilityText(item.name)
     .hoverEffect(HoverEffect.Highlight)
     .onClick((): void => { this.chooseBackground(item.picture); })
@@ -161,6 +176,18 @@ export struct DailyCardBackgroundPicker {
           Text($r('app.string.widget_options_unavailable')).fontSize(13)
             .fontColor($r('app.color.text_secondary')).width('100%')
         }
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 8 }) {
+            Text($r('app.string.desktop_gallery_title')).layoutWeight(1).fontSize(14).fontColor($r('app.color.text_primary'))
+            Text('›').fontSize(20).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+          }.width('100%')
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .constraintSize({ minHeight: 44 }).width('100%').hoverEffect(HoverEffect.Highlight)
+          .enabled(!this.galleryOpening && !this.options.saving).accessibilityText($r('app.string.desktop_gallery_title'))
+          .onClick((): void => { this.openGallery(); })
+        if (this.galleryUnavailable) {
+          Text($r('app.string.ui_open_failed')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+        }
       }.width('100%').padding({ left: 16, right: 16, bottom: 16 })
     }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
@@ -188,7 +215,7 @@ export struct DailyCardBackgroundPicker {
         }
       }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .constraintSize({ minHeight: 44 }).width('100%').hoverEffect(HoverEffect.Highlight)
-        .enabled(!this.vm.saving && !this.vm.loading).accessibilitySelected(this.vm.selected.length === 0)
+        .enabled(!this.vm.saving && !this.options.saving && !this.vm.loading).accessibilitySelected(this.vm.selected.length === 0)
         .onClick((): void => { this.chooseBackground(''); })
       if (this.vm.result !== DailyCardBackgroundResult.Idle || this.vm.saving) {
         Text(this.backgroundMessage()).width('100%').fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -216,6 +243,12 @@ export struct DailyCardBackgroundPicker {
       }.width('100%').padding({ left: 16, right: 16 })
       if (this.backgroundTab) {
         List({ space: 4 }) {
+          if (this.vm.pictureReady) {
+            ListItem() {
+              DailyCardContentSettings({ vm: this.options, artwork: true, picture: this.vm.selected })
+                .enabled(!this.vm.saving).margin({ bottom: 16 })
+            }
+          }
           ListItem() { this.controls() }
           if (!this.vm.loading && this.count > 0) {
             LazyForEach(this.source, (item: DailyCardBackground) => {

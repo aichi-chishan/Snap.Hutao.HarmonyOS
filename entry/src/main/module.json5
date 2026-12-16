@@ -84,6 +84,20 @@
         ],
       },
       {
+        "name": "DecorFormExtensionAbility",
+        "srcEntry": "./ets/widgets/DecorFormExtensionAbility.ets",
+        "label": "$string:desktop_gallery_title",
+        "description": "$string:decor_gallery_desc",
+        "type": "form",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:decor_forms"
+          }
+        ]
+      },
+      {
         "name": "DailyNoteFormExtensionAbility",
         "srcEntry": "./ets/widgets/DailyNoteFormExtensionAbility.ets",
         "label": "$string:daily_note_form_name",

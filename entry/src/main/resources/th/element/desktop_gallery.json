@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "วิดเจ็ตตกแต่งหน้าจอ" },
+    { "name": "desktop_gallery_add", "value": "เพิ่มวิดเจ็ต" },
+    { "name": "desktop_gallery_manage", "value": "วิดเจ็ตของฉัน" },
+    { "name": "desktop_gallery_namecard", "value": "นามบัตร" },
+    { "name": "desktop_gallery_portrait", "value": "ภาพตัวละคร" },
+    { "name": "desktop_gallery_clock", "value": "นาฬิกานามบัตร" },
+    { "name": "desktop_gallery_birthday", "value": "นับถอยหลังวันเกิด" },
+    { "name": "desktop_gallery_today", "value": "สุขสันต์วันเกิด!" },
+    { "name": "desktop_gallery_days", "value": "อีก %s วัน" },
+    { "name": "desktop_gallery_number", "value": "วิดเจ็ต %d" },
+    { "name": "desktop_gallery_choose", "value": "เลือกตัวละคร" },
+    { "name": "desktop_gallery_fixed", "value": "คงที่" },
+    { "name": "desktop_gallery_daily", "value": "สลับทุกวัน" },
+    { "name": "desktop_gallery_daily_note", "value": "ตัวละครที่เลือกจะสลับกับตัวละครเริ่มต้นทุกวัน ตัวอย่างแสดงนามบัตรของวันนี้" },
+    { "name": "desktop_gallery_empty", "value": "ยังไม่มีวิดเจ็ตตกแต่ง" },
+    { "name": "desktop_gallery_help", "value": "แตะพื้นที่ว่างบนหน้าจอหลักค้างไว้ แล้วค้นหา Hutao ในวิดเจ็ตบริการ" },
+    { "name": "desktop_gallery_failed", "value": "รีเฟรชวิดเจ็ตไม่ได้ โปรดลองอีกครั้ง" },
+    { "name": "desktop_gallery_removed", "value": "วิดเจ็ตนี้ถูกนำออกแล้ว" },
+    { "name": "desktop_gallery_changed", "value": "โหลดการตั้งค่าวิดเจ็ตใหม่แล้ว" },
+    { "name": "desktop_gallery_pending", "value": "บันทึกแล้ว วิดเจ็ตจะเปลี่ยนเมื่อรีเฟรชครั้งถัดไป" }
+  ]
+}

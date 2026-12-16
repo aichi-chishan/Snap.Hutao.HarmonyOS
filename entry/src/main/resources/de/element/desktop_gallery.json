@@ -1,0 +1,24 @@
+{
+  "string": [
+    { "name": "desktop_gallery_title", "value": "Dekorative Widgets" },
+    { "name": "desktop_gallery_add", "value": "Widget hinzufügen" },
+    { "name": "desktop_gallery_manage", "value": "Meine Widgets" },
+    { "name": "desktop_gallery_namecard", "value": "Namenskärtchen" },
+    { "name": "desktop_gallery_portrait", "value": "Figurenporträt" },
+    { "name": "desktop_gallery_clock", "value": "Kärtchen mit Uhr" },
+    { "name": "desktop_gallery_birthday", "value": "Geburtstags-Countdown" },
+    { "name": "desktop_gallery_today", "value": "Alles Gute!" },
+    { "name": "desktop_gallery_days", "value": "Tage übrig · %s" },
+    { "name": "desktop_gallery_number", "value": "Widget %d" },
+    { "name": "desktop_gallery_choose", "value": "Figur wählen" },
+    { "name": "desktop_gallery_fixed", "value": "Fest" },
+    { "name": "desktop_gallery_daily", "value": "Täglich wechseln" },
+    { "name": "desktop_gallery_daily_note", "value": "Die gewählte Figur wechselt sich mit den Vorgaben ab. Die Vorschau zeigt das heutige Kärtchen." },
+    { "name": "desktop_gallery_empty", "value": "Noch keine dekorativen Widgets" },
+    { "name": "desktop_gallery_help", "value": "Halte eine freie Stelle auf dem Startbildschirm gedrückt und suche unter Service-Widgets nach Hutao." },
+    { "name": "desktop_gallery_failed", "value": "Aktualisierung fehlgeschlagen. Bitte erneut versuchen." },
+    { "name": "desktop_gallery_removed", "value": "Dieses Widget wurde entfernt" },
+    { "name": "desktop_gallery_changed", "value": "Widget-Einstellungen neu geladen" },
+    { "name": "desktop_gallery_pending", "value": "Gespeichert. Die Änderung erscheint bei der nächsten Aktualisierung." }
+  ]
+}

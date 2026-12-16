@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "名片背景" },
     { "name": "widget_options_background_note", "value": "选中后立即应用到所有卡片，无需拥有对应角色。" },
     { "name": "widget_options_search", "value": "按角色名、英文代号或 ID 搜索" },
-    { "name": "widget_options_no_background", "value": "无背景" },
+    { "name": "widget_options_no_background", "value": "恢复默认插画" },
     { "name": "widget_options_no_match", "value": "没有匹配的角色" },
     { "name": "widget_options_load_failed", "value": "无法读取随包名片" },
-    { "name": "widget_options_cleared", "value": "已移除卡片背景" },
+    { "name": "widget_options_cleared", "value": "已恢复默认插画" },
+    { "name": "widget_options_visibility", "value": "插画可见度" },
+    { "name": "widget_options_blur", "value": "背景虚化" },
+    { "name": "widget_options_scale", "value": "插画缩放" },
+    { "name": "widget_options_preview", "value": "效果预览 · 示例数据" },
+    { "name": "widget_options_art_note", "value": "拖动可预览效果，点保存后更新桌面卡片。" },
     { "name": "widget_options_hidden", "value": "隐藏" }
   ]
 }

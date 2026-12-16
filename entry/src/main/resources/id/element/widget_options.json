@@ -23,10 +23,15 @@
     { "name": "widget_options_namecard", "value": "Latar kartu nama" },
     { "name": "widget_options_background_note", "value": "Ketuk untuk langsung menerapkan ke semua widget. Kamu tidak perlu memiliki karakternya." },
     { "name": "widget_options_search", "value": "Nama, nama kode Inggris atau ID" },
-    { "name": "widget_options_no_background", "value": "Tanpa latar" },
+    { "name": "widget_options_no_background", "value": "Pulihkan gambar bawaan" },
     { "name": "widget_options_no_match", "value": "Tidak ada karakter yang cocok" },
     { "name": "widget_options_load_failed", "value": "Gagal memuat kartu nama bawaan" },
-    { "name": "widget_options_cleared", "value": "Latar dihapus" },
+    { "name": "widget_options_cleared", "value": "Gambar bawaan dipulihkan" },
+    { "name": "widget_options_visibility", "value": "Visibilitas gambar" },
+    { "name": "widget_options_blur", "value": "Keburaman latar" },
+    { "name": "widget_options_scale", "value": "Perbesaran gambar" },
+    { "name": "widget_options_preview", "value": "Pratinjau · Data contoh" },
+    { "name": "widget_options_art_note", "value": "Geser untuk melihat pratinjau. Simpan untuk memperbarui widget." },
     { "name": "widget_options_hidden", "value": "Sembunyikan" }
   ]
 }
