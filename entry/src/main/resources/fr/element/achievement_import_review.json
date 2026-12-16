@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "ID absents du catalogue local · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Impossible de charger les archives des succès"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Échec de l’actualisation. Cette archive est temporairement en lecture seule."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Enregistrement des succès…"
     }
   ]
 }

@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "IDs ausentes no catálogo local · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Não foi possível carregar os arquivos de conquistas"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Falha ao atualizar. Por enquanto, este arquivo está disponível apenas para leitura."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Salvando conquistas…"
     }
   ]
 }

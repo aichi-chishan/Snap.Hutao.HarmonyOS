@@ -83,9 +83,11 @@ function harness(preferences=new Map()){
       state.afterCompletion?.(result);
       return result;
     },
-    async commitUiaf(id,incoming,strategy,archive,reviewed,known){
+    async commitUiaf(id,incoming,strategy,archive,reviewed,known,current,report){
       if(state.restoring||archive.restoreVersion!==state.restoreVersion)throw new model.AchievementRestoreConflict(state.restoring);
       assert.equal(archive.id,id);assert.ok(reviewed);assert.equal(known.size,5);
+      if(state.writeFlow)await state.writeFlow(current,report);
+      if(current&&!current())throw Error('cancelled');
       state.calls.push(['import',id,strategy,state.closes]);
       const rows=model.UiafCodec.merge(state.records.get(id)??new Map(),incoming,strategy);
       state.records.set(id,new Map(rows.map(record=>[record.achId,record])));
@@ -168,6 +170,99 @@ function harness(preferences=new Map()){
 }
 const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
 (async()=>{
+  await test('failed archive list, record and metadata reads are recoverable without presenting a new archive',async()=>{
+    for(const fault of ['headers','records','groups','empty']){
+      const h=harness(),{page,service,state}=h;
+      const method=fault==='headers'?'getArchives':fault==='records'?'getRecords':'getCategoryStats';
+      const read=service[method];
+      service[method]=async()=>{if(fault==='empty')return [];throw Error('temporary storage failure');};
+      await page.reload();
+      assert.equal(page.readFailed,true,fault);assert.equal(page.loading,false);
+      assert.equal(page.currentArchiveId,-1);assert.equal(page.listVm,undefined);
+      assert.equal(page.entrySource.rows.length,0);
+      assert.equal(page.pageActions().find(action=>action.value.id==='app.string.ach_add_archive').enabled,false);
+      page.newName='unavailable';await page.createArchive();
+      assert.equal(state.calls.some(call=>call[0]==='create'),false);
+      assert.deepEqual(state.toasts,[]);
+      service[method]=read;
+      const retry=page.retryRead();
+      retry();retry();await turn();
+      assert.equal(page.readFailed,false);assert.equal(page.currentArchiveId,11);
+      assert.equal(page.loading,false);assert.equal(page.stats.total,5);
+      const sequence=page.archiveSequence;
+      retry();assert.equal(page.archiveSequence,sequence);
+    }
+    assert.match(source,/else if \(this\.readFailed && this\.currentArchiveId < 0\)[\s\S]*?else if \(this\.currentArchiveId < 0\)/);
+    assert.match(source,/\.onClick\(this\.retryRead\(\)\)/);
+    assert.match(source,/\.select\(row\.completed\)\.enabled\(!this\.busy && !this\.readFailed\)/);
+  });
+  await test('a failed refresh retains only the current archive read-only, including old menus and direct calls',async()=>{
+    for(const fault of ['getArchives','getRecords','getCategoryStats']){
+      const {page,state,service}=harness();await page.reload();
+      const snapshot=page.listVm,entry=page.entrySource.rows[0],stats=page.stats;
+      const select=page.archiveSelection(),menu=page.pageActions(),actions=page.achievementActions(entry);
+      const read=service[fault];
+      service[fault]=async()=>{throw Error('busy');};
+      await page.reload();
+      assert.equal(page.readFailed,true,fault);assert.equal(page.listVm,snapshot);
+      assert.equal(page.stats,stats);assert.equal(page.entrySource.rows[0],entry);
+      const before=state.calls.length;
+      select(1,'备用');
+      for(const action of [...menu,...actions,...page.pageActions(),...page.importActions()])action.action();
+      await page.setCompletion(entry,!entry.completed);
+      page.newName='no changes';await page.createArchive();
+      await page.switchArchive(22);await page.deleteCurrentArchive();await page.exportUiaf();
+      page.offerClipboardImport();await page.importUiafFromClipboard(0);await page.importUiaf();
+      assert.equal(state.calls.length,before);assert.equal(page.currentArchiveId,11);
+      assert.equal(state.selects.length+state.saves.length+state.dialogs.length+state.copies.length+state.links.length,0);
+      assert.equal(state.clipboardReads,0);assert.equal(state.published,0);
+      service[fault]=read;page.retryRead()();await turn();
+      assert.equal(page.readFailed,false);assert.notEqual(page.listVm,snapshot);
+      await page.setCompletion(entry,!entry.completed);
+      assert.equal(state.published,0,'a recovered list does not own the previous checkbox');
+      const fresh=page.entrySource.rows[0];await page.setCompletion(fresh,!fresh.completed);
+      assert.equal(state.published,1);
+    }
+  });
+  await test('a failed switch, replacement or restore cannot display another archive or authorize stale writes',async()=>{
+    for(const fault of ['switch','renamed','recreated','restored','changed headers','during read']){
+      const {page,state,service}=harness();
+      state.archives[0].createdAt=70;await page.reload();
+      const row=page.entrySource.rows[0],headers=service.getArchives,records=service.getRecords;
+      if(fault==='renamed')state.archives[0].name='renamed';
+      if(fault==='recreated')state.archives[0].createdAt++;
+      if(fault==='restored')state.restoreVersion++;
+      if(fault==='changed headers'){page.dataVersion++;service.getArchives=async()=>{throw Error('busy');};}
+      if(fault==='during read'){
+        const gate=state.recordGate=deferred();
+        const pending=page.reload();await turn();state.restoreVersion++;gate.resolve();await pending;
+      }else{
+        service.getRecords=async()=>{throw Error('busy');};
+        if(fault==='switch')await page.switchArchive(22);else await page.reload();
+      }
+      assert.equal(page.readFailed,true,fault);
+      assert.equal(page.currentArchiveId,-1);assert.equal(page.stats.total,0);
+      assert.equal(page.entrySource.rows.length,0);assert.equal(page.categoryRows.length,0);
+      assert.equal(page.listVm,undefined);assert.equal(page.busy,false);
+      await page.setCompletion(row,!row.completed);assert.equal(state.published,0);
+      service.getArchives=headers;service.getRecords=records;page.retryRead()();await turn();
+      assert.equal(page.readFailed,false);assert.equal(page.currentArchiveId,fault==='switch'?22:11);
+      assert.equal(page.appliedRestoreVersion,state.restoreVersion);
+    }
+  });
+  await test('a late error or obsolete retry cannot cover a newer read or another attachment',async()=>{
+    const {page,state}=harness();await page.reload();
+    const gate=state.recordGate=deferred(),older=page.reload();await turn();
+    state.archives=[{id:22,name:'备用',isSelected:true}];await page.reload();
+    gate.reject(Error('stale'));await older;
+    assert.equal(page.currentArchiveId,22);assert.equal(page.readFailed,false);
+    const fault=state.archiveGate=deferred(),load=page.reload();
+    fault.reject(Error('temporary'));await load;state.archiveGate=undefined;
+    assert.equal(page.readFailed,true);
+    const action=page.retryRead();page.aboutToDisappear();page.aboutToAppear();await turn();
+    const sequence=page.archiveSequence;action();assert.equal(page.archiveSequence,sequence);
+    assert.equal(page.currentArchiveId,22);assert.equal(page.readFailed,false);
+  });
   await test('link activation reveals only the system paste control for a current ready archive',async()=>{
     const {page,state}=harness();page.pasteRequest=1;
     page.aboutToAppear();await turn();
@@ -597,6 +692,49 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.equal(page.onBackPress(),true);assert.equal(page.gridMode,true);assert.equal(page.onBackPress(),false);
     assert.equal(state.groupReads,1);
   });
+  await test('a final keyword/status hit leaves the selected category and zero count reachable only in details',async()=>{
+    const h=harness(),{page,state}=h;state.records.get(11).delete(301);
+    await page.reload();page.onContentAreaChange(920);page.setLayout(true,true);
+    page.statusFilter=2;page.search('完成');h.flushSearch();
+    assert.equal(page.visibleCount,2);
+    page.openCategory(2);page.categoryVisibility(page.panelScroller,true);
+    assert.equal(page.visibleCount,1);
+    await page.setCompletion(page.entrySource.rows[0],true);
+    assert.equal(page.categoryFilter,2);assert.equal(page.keyword,'完成');assert.equal(page.statusFilter,2);
+    assert.equal(page.visibleCount,0);assert.equal(page.entrySource.rows.length,0);
+    assert.deepEqual(Array.from(page.categoryRows,row=>row.category.id),[3,2]);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.panelScroller,2,false,'center']);
+    page.onContentAreaChange(359);page.categoryVisibility(page.chipsScroller,true);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.chipsScroller,2,false,'center']);
+    assert.equal(page.onBackPress(),true);
+    assert.equal(page.gridMode,true);assert.equal(page.visibleCount,1);
+    assert.deepEqual(Array.from(page.categoryRows,row=>row.category.id),[3]);
+    assert.equal(state.groupReads,1);assert.equal(state.published,1);
+  });
+  await test('only changed category positions scroll, and daily filters preserve an explicit selection across layouts',async()=>{
+    const {page,state}=harness();await page.reload();
+    page.onContentAreaChange(890);page.chooseCategory(1);page.categoryVisibility(page.panelScroller,true);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.panelScroller,2,false,'center']);
+    page.toggleSort();
+    assert.deepEqual(state.scrollTargets.at(-1),[page.panelScroller,1,false,'center']);
+    const count=state.scrolls.length;
+    page.toggleDaily();
+    assert.equal(page.categoryFilter,1);assert.equal(page.visibleCount,0);
+    assert.deepEqual(Array.from(page.categoryRows,item=>item.category.id),[1,2]);
+    assert.equal(state.scrolls.length,count,'the selected position did not move');
+    page.setLayout(true,true);
+    assert.deepEqual(Array.from(page.categoryRows,item=>item.category.id),[2]);
+    assert.equal(page.visibleCount,1,'grid counts actual matches');
+    page.setLayout(false,true);
+    assert.equal(page.categoryFilter,1);assert.equal(page.visibleCount,0);
+    page.onContentAreaChange(330);page.categoryVisibility(page.chipsScroller,true);page.toggleDaily();
+    assert.equal(page.categoryFilter,1);assert.equal(page.visibleCount,2);
+    page.toggleSort();assert.deepEqual(state.scrollTargets.at(-1),[page.chipsScroller,2,false,'center']);
+    page.clearFilters();const unselected=state.scrolls.length;
+    await page.setCompletion(page.entrySource.rows[0],true);
+    assert.equal(state.scrolls.length,unselected,'an unrelated update must not scroll the category strip');
+    assert.equal(state.groupReads,1);
+  });
   await test('embedded Back and Escape dismiss only the current layer and never change the saved view',async()=>{
     const prefs=new Map(),h=harness(prefs),{page,EmbeddedBack}=h;
     const back=page.embeddedBack=new EmbeddedBack();page.embedMode=true;page.aboutToAppear();await turn();
@@ -842,6 +980,71 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
       state.workerGate?.resolve();await pending;
       assert.equal(state.workerCalls,1);assert.equal(state.dialogs.length,0);assert.equal(state.reviews.length,0);
       assert.equal(state.calls.filter(row=>row[0]==='import').length,0);assert.equal(state.records.get(11).size,3);
+    }
+  });
+  await test('UIAF cancellation stays modal through rollback and late callbacks cannot stop the next write',async()=>{
+    const {page,state,model}=harness();await page.reload();
+    state.input=uiaf([{id:201,status:3,current:1,timestamp:110}]);
+    const begin=async()=>{
+      const shown=deferred(),gate=deferred();
+      state.writeFlow=async(current,report)=>{
+        report(new model.UiafWriteProgress(0,1));
+        shown.resolve({current,report});await gate.promise;
+      };
+      const done=page.importUiaf(),signals=await shown.promise;
+      return {...signals,done,gate};
+    };
+    const actions=[];
+    for(const route of ['button','back','escape','modal']){
+      const writing=await begin();
+      assert.equal(page.writeProgress.processed,0);assert.equal(page.busy,true);
+      assert.equal(page.importing,true);assert.equal(page.stoppingWrite,false);
+      for(const old of actions)old();
+      assert.equal(writing.current(),true);
+      const cancel=page.writeAction(page.writeTicket),dismiss=page.dismissWrite(page.writeTicket);
+      actions.push(cancel,dismiss);
+      if(route==='button')cancel();
+      if(route==='back')assert.equal(page.onBackPress(),true);
+      if(route==='escape'){
+        let stopped=false;
+        assert.equal(page.onSearchKey({type:0,keyCode:2070,metaKey:0,getModifierKeyState:()=>false,
+          stopPropagation(){stopped=true;}}),true);
+        assert.equal(stopped,true);
+      }
+      if(route==='modal')dismiss({dismiss:()=>assert.fail('do not dismiss before rollback')});
+      assert.equal(writing.current(),false);
+      writing.report(new model.UiafWriteProgress(1,1,true));
+      assert.equal(page.stoppingWrite,true);assert.equal(page.writeProgress.committing,false);
+      writing.gate.resolve();await writing.done;
+      assert.equal(page.busy,false);assert.equal(page.writeProgress,undefined);assert.equal(page.importing,false);
+      assert.equal(state.records.get(11).has(201),false);assert.deepEqual(state.toasts,[]);
+    }
+    const last=await begin();
+    last.report(new model.UiafWriteProgress(1,1,true));
+    page.writeAction(page.writeTicket)();assert.equal(page.onBackPress(),true);
+    assert.equal(page.stoppingWrite,false);assert.equal(last.current(),true);
+    last.gate.resolve();await last.done;
+    assert.equal(state.calls.filter(call=>call[0]==='import').length,1);
+    assert.equal(state.records.get(11).get(201).status,3);
+    assert.equal(page.writeProgress,undefined);assert.equal(page.busy,false);
+    assert.match(source,/\.bindContentCover\(this\.writeProgress !== undefined, this\.writeDialog\(\)/);
+    assert.match(source,/\.onClick\(this\.writeAction\(this\.writeTicket\)\)/);
+  });
+  await test('UIAF loses ownership mid-write on a new selection or detach without publishing success',async()=>{
+    for(const cause of ['selection','detach']){
+      const {page,state,model}=harness();await page.reload();
+      state.input=uiaf([{id:201,status:3,current:1,timestamp:110}]);
+      const gate=deferred(),shown=deferred();
+      state.writeFlow=async(current,report)=>{
+        report(new model.UiafWriteProgress(0,1));shown.resolve(current);await gate.promise;
+      };
+      const task=page.importUiaf(),current=await shown.promise;
+      if(cause==='selection'){
+        state.archives=[{id:22,name:'备用',isSelected:true}];page.dataVersion++;page.onArchivesChanged();
+      }else page.aboutToDisappear();
+      assert.equal(current(),false);gate.resolve();await task;await turn();
+      assert.equal(state.records.get(11).has(201),false);assert.deepEqual(state.toasts,[]);
+      if(cause==='selection'){assert.equal(page.currentArchiveId,22);assert.equal(page.writeProgress,undefined);}
     }
   });
   await test('multi-chunk imports preserve the entire integer and timestamp ranges and ignore late dialog approvals',async()=>{

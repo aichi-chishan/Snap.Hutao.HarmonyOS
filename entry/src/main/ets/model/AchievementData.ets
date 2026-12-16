@@ -134,6 +134,19 @@ export class UiafTransfer {
   rows: ArrayBuffer = new ArrayBuffer(0);
 }
 
+/** Processed input rows include skipped records. Only the final transaction commit makes changes durable. */
+export class UiafWriteProgress {
+  readonly processed: number;
+  readonly total: number;
+  readonly committing: boolean;
+
+  constructor(processed: number, total: number, committing: boolean = false) {
+    this.processed = processed;
+    this.total = total;
+    this.committing = committing;
+  }
+}
+
 export class UiafChanges {
   fileCount: number = 0;
   mergedDone: number = 0;
@@ -319,12 +332,12 @@ export class UiafCodec {
     return records;
   }
 
-  static validateRecords(archiveId: number, records: AchievementRecord[], strategy: UiafImportStrategy): void {
+  static validateRecords(archiveId: number, records: AchievementRecord[], strategy: UiafImportStrategy,
+    seen: Set<number> = new Set<number>()): void {
     if (!Number.isSafeInteger(archiveId) || archiveId <= 0 ||
       ![UiafImportStrategy.Lazy, UiafImportStrategy.Aggressive, UiafImportStrategy.Overwrite].includes(strategy)) {
       throw new Error('成就目标或导入策略无效');
     }
-    const seen: Set<number> = new Set<number>();
     for (const record of records) {
       if (record.archiveId !== archiveId || seen.has(record.achId)) { throw new Error('成就记录重复或归属无效'); }
       UiafCodec.integer(record.achId, 'id', 1, 4294967295);

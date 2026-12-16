@@ -4,6 +4,7 @@
  * 元数据优先使用 Snap.Metadata，缺失时使用社区数据集。
  */
 import { AchievementImportLink } from '../common/AchievementImportLink';
+import { Motion } from '../common/Motion';
 import { ExchangeDestination } from '../service/ExchangeDestination';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -25,6 +26,7 @@ import {
   UiafImportStrategy,
   UiafChanges,
   UiafReview,
+  UiafWriteProgress,
 } from '../model/AchievementData';
 import { UiafImportPanel } from '../components/UiafImportPanel';
 import { PageToolbar } from '../components/PageToolbar';
@@ -32,7 +34,8 @@ import { AppBackButton } from '../components/AppBackButton';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { PageBackdrop } from '../components/PageBackdrop';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier, OverlaySurfaceModifier, SelectMaterialModifier, UiSurface,
+  FieldSurfaceModifier } from '../common/UiSurface';
 
 const UIAF_MAX_BYTES: number = 32 * 1024 * 1024;
 
@@ -50,6 +53,8 @@ export struct AchievementPage {
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
+  @State private readFailed: boolean = false;
+  private appliedHeader: AchievementArchive | undefined = undefined;
   @State isWide: boolean = false;
   @State contentWidth: number = 0;
   @State gridMode: boolean = false;
@@ -76,6 +81,9 @@ export struct AchievementPage {
   @State newName: string = '';
   @State busy: boolean = false;
   @State importing: boolean = false;
+  @State private writeProgress: UiafWriteProgress | undefined = undefined;
+  @State private stoppingWrite: boolean = false;
+  private writeTicket: number = 0;
   @State showUiafReview: boolean = false;
   private review: UiafReview = new UiafReview();
   private reviewChoice: UiafImportStrategy | undefined = undefined;
@@ -116,13 +124,15 @@ export struct AchievementPage {
     this.gridMode = AchievementLayoutService.useGrid();
     this.busy = false;
     this.importing = false;
+    this.writeProgress = undefined;
+    this.stoppingWrite = false;
     this.pageEpoch++;
     this.startReload(!this.embedMode && this.pasteRequest > 0);
   }
 
   private onArchivesChanged(): void {
     if (!this.attached) { return; }
-    if (this.appliedVersion === this.dataVersion && this.loadedArchive === this.currentArchiveId) { return; }
+    if (!this.readFailed && this.appliedVersion === this.dataVersion && this.loadedArchive === this.currentArchiveId) { return; }
     this.pasteArchiveId = -1;
     if (this.busy) {
       // Our own successful writes also publish a change. Their normal refresh consumes it.
@@ -146,17 +156,12 @@ export struct AchievementPage {
   }
 
   private startReload(offerPaste: boolean = false): void {
-    this.loadedArchive = -1;
     const epoch: number = this.pageEpoch;
     const sequence: number = this.archiveSequence + 1;
     const version: number = this.dataVersion;
     this.reload().then((): void => {
-      if (offerPaste && this.attached && epoch === this.pageEpoch &&
+      if (offerPaste && !this.readFailed && this.attached && epoch === this.pageEpoch &&
         sequence === this.archiveSequence && version === this.dataVersion) { this.onPasteRequest(); }
-    }).catch((e: Error): void => {
-      if (this.attached && epoch === this.pageEpoch && sequence === this.archiveSequence) {
-        this.failure($r('app.string.ui_read_failed'), e.message);
-      }
     });
   }
 
@@ -169,6 +174,7 @@ export struct AchievementPage {
     this.pasteArchiveId = -1;
     this.findFocus.cancel();
     this.composing = false;
+    this.writeTicket++;
     this.importVm.cancel();
     this.finishUiafReview();
     this.pageEpoch++;
@@ -178,12 +184,63 @@ export struct AchievementPage {
   }
 
   private onLocaleChanged(): void {
-    if (!this.attached || this.currentArchiveId < 0) { return; }
+    if (!this.attached || this.loading || this.readFailed || this.currentArchiveId < 0) { return; }
+    this.refreshData();
+  }
+
+  private discardRows(): void {
+    this.listVm = undefined;
+    this.loadedArchive = -1;
+    this.appliedHeader = undefined;
+    this.appliedVersion = -1;
+    this.appliedRestoreVersion = undefined;
+    if (this.gridOrigin >= 0) {
+      this.setLayout(true, false);
+      this.returningCategory = -1;
+    }
+    this.categoryRows = [];
+    this.stats = new AchievementStats();
+    this.visibleCount = 0;
+    this.dailyQuestCount = 0;
+    this.displayedResults = new AchievementResults();
+    this.entrySource.notifyDataReload([]);
+  }
+
+  private sameArchive(header?: AchievementArchive): boolean {
+    const applied: AchievementArchive | undefined = this.appliedHeader;
+    return this.listVm !== undefined && applied !== undefined && header !== undefined &&
+      this.loadedArchive === header.id && applied.id === header.id && applied.name === header.name &&
+      applied.createdAt === header.createdAt && applied.isSelected === header.isSelected &&
+      applied.restoreVersion === header.restoreVersion && this.appliedRestoreVersion === header.restoreVersion &&
+      header.restoreVersion !== undefined && AchievementService.isArchiveVersionCurrent(header.restoreVersion);
+  }
+
+  private readFailure(headersKnown: boolean): void {
+    this.readFailed = true;
+    this.showCreate = false;
+    this.pasteArchiveId = -1;
+    this.cancelSearchTimer();
+    // If even the header query failed, an intervening selection change cannot be ruled out.
+    if ((headersKnown || this.appliedVersion === this.dataVersion) &&
+      this.sameArchive(this.archiveHeader(this.currentArchiveId))) {
+      this.listRevision++;
+      this.entrySource.notifyDataReload(this.displayedResults.rows);
+      return;
+    }
+    this.discardRows();
+    this.currentArchiveId = -1;
+    this.archiveIndices.clear();
+    this.archives = [];
+    this.archiveOptions = [];
+  }
+
+  private retryRead(): () => void {
     const epoch: number = this.pageEpoch;
-    const sequence: number = this.dataSequence + 1;
-    this.refreshData().catch((e: Error): void => {
-      if (this.attached && epoch === this.pageEpoch && sequence === this.dataSequence) { this.failure($r('app.string.ui_read_failed'), e.message); }
-    });
+    const sequence: number = this.archiveSequence;
+    return (): void => {
+      if (this.attached && this.pageEpoch === epoch && this.archiveSequence === sequence &&
+        this.readFailed && !this.busy && !this.loading) { this.startReload(); }
+    };
   }
 
   async reload(): Promise<void> {
@@ -192,10 +249,11 @@ export struct AchievementPage {
     this.pasteArchiveId = -1;
     const sequence: number = ++this.archiveSequence;
     const epoch: number = this.pageEpoch;
+    const current = (): boolean => this.attached && epoch === this.pageEpoch && sequence === this.archiveSequence;
     this.loading = true;
     try {
       const archives: AchievementArchive[] = await AchievementService.getArchives();
-      if (!this.attached || epoch !== this.pageEpoch || sequence !== this.archiveSequence) { return; }
+      if (!current()) { return; }
       this.archiveIndices.clear();
       for (let index: number = 0; index < archives.length; index++) { this.archiveIndices.set(archives[index].id, index); }
       this.archives = archives;
@@ -203,52 +261,58 @@ export struct AchievementPage {
       const target: AchievementArchive | undefined = archives.find((archive: AchievementArchive): boolean => archive.isSelected) ?? archives[0];
       this.currentArchiveId = target?.id ?? -1;
       await this.refreshData();
+    } catch (_) {
+      if (current()) { this.readFailure(false); }
     } finally {
-      if (this.attached && epoch === this.pageEpoch && sequence === this.archiveSequence) { this.loading = false; }
+      if (current()) { this.loading = false; }
     }
   }
 
-  /** 重读当前档案完成状态并重建列表 */
+  /** Only the newest complete owner, records and metadata can publish a writable snapshot. */
   async refreshData(): Promise<void> {
     const sequence: number = ++this.dataSequence;
     const archiveId: number = this.currentArchiveId;
     const version: number = this.dataVersion;
-    if (archiveId < 0 || this.loadedArchive !== archiveId) {
-      if (this.gridOrigin >= 0) {
-        this.setLayout(true, false);
-        this.returningCategory = -1;
-      }
-      this.listVm = undefined;
-      this.loadedArchive = -1;
-      this.categoryRows = [];
-      this.stats = new AchievementStats();
-      this.visibleCount = 0;
-      this.dailyQuestCount = 0;
-      this.displayedResults = new AchievementResults();
-      this.appliedVersion = -1;
-      this.appliedRestoreVersion = undefined;
-      this.entrySource.notifyDataReload([]);
-      if (archiveId < 0) {
-        this.clearFilters();
+    const current = (): boolean => this.attached && sequence === this.dataSequence && archiveId === this.currentArchiveId;
+    if (!this.sameArchive(this.archiveHeader(archiveId))) { this.discardRows(); }
+    if (archiveId < 0) {
+      this.clearFilters();
+      this.readFailed = false;
+      return;
+    }
+    try {
+      const archive: AchievementArchive = this.archiveSnapshot(archiveId);
+      if (archive.restoreVersion !== undefined && !AchievementService.isArchiveVersionCurrent(archive.restoreVersion)) {
+        this.readFailure(false);
         return;
       }
+      const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId, archive);
+      if (!current()) { return; }
+      const groups: CategoryStats[] = await AchievementService.getCategoryStats(archiveId, records);
+      if (!current()) { return; }
+      if (this.pendingReload || version !== this.dataVersion ||
+        (archive.restoreVersion !== undefined && !AchievementService.isArchiveVersionCurrent(archive.restoreVersion))) {
+        this.readFailure(false);
+        return;
+      }
+      const snapshot: AchievementListViewModel = new AchievementListViewModel(archiveId, groups, records);
+      // A real empty archive still has the achievement catalog. An unavailable catalog cannot justify zero totals.
+      if (snapshot.stats.total === 0) { this.readFailure(true); return; }
+      this.listVm = snapshot;
+      this.loadedArchive = archiveId;
+      this.appliedHeader = archive;
+      this.appliedVersion = version;
+      this.appliedRestoreVersion = archive.restoreVersion;
+      this.listRevision++;
+      this.stats = snapshot.stats;
+      this.dailyQuestCount = snapshot.dailyCount;
+      if (snapshot.dailyCount === 0) { this.dailyQuestOnly = false; }
+      if (this.categoryFilter >= 0 && !snapshot.hasCategory(this.categoryFilter)) { this.categoryFilter = -1; }
+      this.readFailed = false;
+      this.rebuildEntries();
+    } catch (_) {
+      if (current()) { this.readFailure(true); }
     }
-    const archive: AchievementArchive = this.archiveSnapshot(archiveId);
-    const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId, archive);
-    if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
-    const groups: CategoryStats[] = await AchievementService.getCategoryStats(archiveId, records);
-    if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
-    const snapshot: AchievementListViewModel = new AchievementListViewModel(archiveId, groups, records);
-    this.listVm = snapshot;
-    this.loadedArchive = archiveId;
-    this.appliedVersion = version;
-    this.appliedRestoreVersion = archive.restoreVersion;
-    this.listRevision++;
-    this.stats = snapshot.stats;
-    this.dailyQuestCount = snapshot.dailyCount;
-    if (snapshot.dailyCount === 0) { this.dailyQuestOnly = false; }
-    if (this.categoryFilter >= 0 && !snapshot.hasCategory(this.categoryFilter)) { this.categoryFilter = -1; }
-    this.rebuildEntries();
   }
 
   private rebuildEntries(resetPosition: boolean = false): void {
@@ -256,13 +320,14 @@ export struct AchievementPage {
     const filters: AchievementFilters = new AchievementFilters();
     filters.query = this.keyword;
     filters.status = this.statusFilter;
-    filters.category = this.categoryFilter;
+    // A grid can remember the highlighted category for positioning, but counts all matching rows.
+    filters.category = this.gridMode ? -1 : this.categoryFilter;
     filters.daily = this.dailyQuestOnly;
     filters.unfinishedFirst = this.uncompletedFirst;
     const result: AchievementResults = this.listVm.filter(filters);
     this.displayedFilters = filters;
     this.displayedResults = result;
-    this.categoryRows = result.categories;
+    this.publishCategories(result.categories);
     this.visibleCount = result.rows.length;
     this.entrySource.notifyDataReload(result.rows);
     if (resetPosition && this.attached && !this.loading) {
@@ -288,6 +353,14 @@ export struct AchievementPage {
 
   private activeCategories(): Scroller {
     return this.gridMode ? this.groupsScroller : (this.isWide ? this.panelScroller : this.chipsScroller);
+  }
+
+  private publishCategories(next: CategoryStats[]): void {
+    const id: number = this.categoryFilter;
+    const previous: number = this.gridMode || id < 0 ? -1 :
+      this.categoryRows.findIndex((group: CategoryStats): boolean => group.category.id === id);
+    this.categoryRows = next;
+    if (previous >= 0 && next[previous]?.category.id !== id) { this.centerCategory(); }
   }
 
   private categoryVisibility(scroller: Scroller, visible: boolean): void {
@@ -321,12 +394,13 @@ export struct AchievementPage {
       this.categoryFilter = -1;
     }
     if (grid || remember) { this.gridOrigin = -1; }
-    if (this.gridMode !== grid) {
+    const changed: boolean = this.gridMode !== grid;
+    if (changed) {
       this.visibleCategories = undefined;
       this.entriesVisible = false;
       this.gridMode = grid;
     }
-    if (returning) { this.rebuildEntries(); }
+    if (returning || (changed && remember && this.categoryFilter >= 0)) { this.rebuildEntries(); }
     if (remember) { AchievementLayoutService.save(grid); }
   }
 
@@ -434,7 +508,7 @@ export struct AchievementPage {
     const restored: number | undefined = owner?.restoreVersion;
     return (): boolean => {
       if (!this.ownsArchive(epoch, id) || this.archiveSequence !== sequence || this.archives !== headers ||
-        this.dataVersion !== version || this.loading || this.busy || this.pendingReload) { return false; }
+        this.dataVersion !== version || this.loading || this.busy || this.readFailed || this.pendingReload) { return false; }
       if (id < 0) { return headers.length === 0; }
       const current: AchievementArchive | undefined = this.archiveHeader(id);
       return current !== undefined && current.name === name && current.createdAt === createdAt &&
@@ -495,7 +569,7 @@ export struct AchievementPage {
     const name: string = row.entry.name;
     const canonical: string = row.entry.canonicalName || name;
     const current = (): boolean => this.ownsArchive(epoch, archiveId) && this.loadedArchive === archiveId &&
-      !this.busy && !this.loading && !this.pendingReload && !this.gridMode && this.listRevision === revision &&
+      !this.busy && !this.loading && !this.readFailed && !this.pendingReload && !this.gridMode && this.listRevision === revision &&
       row.entry.id === id && this.listVm?.contains(row) === true && this.entrySource.getItems().includes(row);
     return [
       { value: $r('app.string.ui_copy_id', String(id)), action: (): void => { this.copyAchievementId(id, current); } },
@@ -527,7 +601,7 @@ export struct AchievementPage {
 
   private async setCompletion(row: AchievementRow, completed: boolean): Promise<void> {
     const snapshot: AchievementListViewModel | undefined = this.listVm;
-    if (!this.attached || this.busy || this.loading || this.pendingReload || this.currentArchiveId < 0 ||
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.pendingReload || this.currentArchiveId < 0 ||
       this.loadedArchive !== this.currentArchiveId || row.archiveId !== this.currentArchiveId ||
       !snapshot || !snapshot.contains(row) || !this.displayedResults.rows.includes(row) || row.completed === completed) { return; }
     if (this.appliedVersion !== this.dataVersion) { this.startReload(); return; }
@@ -554,7 +628,7 @@ export struct AchievementPage {
       this.appliedVersion = saved.version;
       this.pendingReload = false;
       this.stats = snapshot.stats;
-      this.categoryRows = result.categories;
+      this.publishCategories(result.categories);
       this.displayedResults = result;
       // Filtering or moving between completed and unfinished groups can change the list structure.
       if (index >= 0 && result.rows.length === this.visibleCount && result.rows[index].entry.id === row.entry.id) {
@@ -576,7 +650,7 @@ export struct AchievementPage {
   }
 
   async switchArchive(id: number): Promise<void> {
-    if (!this.attached || this.busy || this.loading || this.pendingReload || id === this.currentArchiveId ||
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.pendingReload || id === this.currentArchiveId ||
       !this.archiveHeader(id)) {
       return;
     }
@@ -602,7 +676,7 @@ export struct AchievementPage {
   }
 
   async createArchive(): Promise<void> {
-    if (!this.attached || this.busy) { return; }
+    if (!this.attached || this.busy || this.loading || this.readFailed) { return; }
     const name: string = this.newName.trim();
     if (name.length === 0) {
       this.toast($r('app.string.ach_invalid_name'));
@@ -615,6 +689,7 @@ export struct AchievementPage {
       if (!this.attached || epoch !== this.pageEpoch) { return; }
       this.showCreate = false;
       this.newName = '';
+      this.discardRows();
       await this.reload();
     } catch (e) {
       if (this.attached && epoch === this.pageEpoch && !this.handleRestoreConflict(e as Error)) {
@@ -630,7 +705,7 @@ export struct AchievementPage {
   }
 
   async deleteCurrentArchive(): Promise<void> {
-    if (!this.attached || this.busy || this.currentArchiveId < 0) { return; }
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0) { return; }
     const archiveId: number = this.currentArchiveId;
     const epoch: number = this.pageEpoch;
     this.busy = true;
@@ -647,7 +722,10 @@ export struct AchievementPage {
       }).catch((): undefined => undefined);
       if (choice?.index !== 1 || this.pendingReload || !this.ownsArchive(epoch, archiveId)) { return; }
       await AchievementService.deleteArchive(archiveId, expected);
-      if (this.ownsArchive(epoch, archiveId)) { await this.reload(); }
+      if (this.ownsArchive(epoch, archiveId)) {
+        this.discardRows();
+        await this.reload();
+      }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId) && !this.handleRestoreConflict(e as Error)) {
         this.failure($r('app.string.ui_delete_failed'), (e as Error).message);
@@ -658,13 +736,13 @@ export struct AchievementPage {
   }
 
   private offerClipboardImport(): void {
-    if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0) { return; }
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0) { return; }
     this.pasteArchiveId = this.currentArchiveId;
   }
 
   /** 菜单仅展开系统安全控件。临时授权成功后才读取当前剪贴板，不请求常驻权限。 */
   async importUiafFromClipboard(result: PasteButtonOnClickResult): Promise<void> {
-    if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0 ||
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0 ||
       this.pasteArchiveId !== this.currentArchiveId) { return; }
     if (result !== PasteButtonOnClickResult.SUCCESS) { this.toast($r('app.string.paste_denied')); return; }
     this.pasteArchiveId = -1;
@@ -694,7 +772,7 @@ export struct AchievementPage {
   /** 选择文件导入 UIAF */
   async importUiaf(): Promise<void> {
     this.pasteArchiveId = -1;
-    if (!this.attached || this.busy || this.currentArchiveId < 0) {
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0) {
       return;
     }
     const archiveId: number = this.currentArchiveId;
@@ -781,14 +859,44 @@ export struct AchievementPage {
     return dialog?.index === 1;
   }
 
+  private cancelWrite(ticket: number): void {
+    if (!this.attached || ticket !== this.writeTicket || !this.writeProgress ||
+      this.writeProgress.committing || this.stoppingWrite) { return; }
+    this.stoppingWrite = true;
+    this.importVm.cancel();
+  }
+
+  private dismissWrite(ticket: number): (action: DismissContentCoverAction) => void {
+    // Keep the modal in place until SQLite has actually committed or rolled back.
+    return (_action: DismissContentCoverAction): void => { this.cancelWrite(ticket); };
+  }
+
+  private writeAction(ticket: number): () => void {
+    return (): void => { this.cancelWrite(ticket); };
+  }
+
   private async applyUiaf(text: string, archiveId: number, epoch: number, expected: AchievementArchive): Promise<void> {
-    if (!this.ownsArchive(epoch, archiveId)) { return; }
+    if (!this.ownsArchive(epoch, archiveId) || this.readFailed) { return; }
     this.importing = true;
     const before: number = this.dataVersion;
-    const owns = (): boolean => this.ownsArchive(epoch, archiveId) && !this.pendingReload;
-    const result: UiafImportResult | undefined = await this.importVm.importText(text, expected, owns,
-      (preview: UiafReview): Promise<UiafImportStrategy | undefined> => this.selectUiafStrategy(preview),
-      (strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary));
+    const ticket: number = ++this.writeTicket;
+    const owns = (): boolean => this.ownsArchive(epoch, archiveId) && !this.pendingReload && !this.readFailed &&
+      ticket === this.writeTicket && !this.stoppingWrite && this.dataVersion === before;
+    let result: UiafImportResult | undefined = undefined;
+    try {
+      result = await this.importVm.importText(text, expected, owns,
+        (preview: UiafReview): Promise<UiafImportStrategy | undefined> => this.selectUiafStrategy(preview),
+        (strategy: UiafImportStrategy, summary: UiafChanges): Promise<boolean> => this.confirmUiaf(expected, strategy, summary),
+        (progress: UiafWriteProgress): void => {
+          if (owns()) { this.writeProgress = progress; }
+        });
+    } finally {
+      if (ticket === this.writeTicket && this.attached) {
+        this.writeProgress = undefined;
+        this.stoppingWrite = false;
+        this.importing = false;
+      }
+    }
     if (!result || !this.ownsArchive(epoch, archiveId)) { return; }
     if (!result.ok) { this.failure($r('app.string.ui_file_import_error'), result.message); return; }
     this.toast($r('app.string.ach_import_summary', result.visibleDone, result.added, result.updated, result.removed));
@@ -798,7 +906,7 @@ export struct AchievementPage {
 
   /** 导出 UIAF 到用户选择的文件 */
   async exportUiaf(): Promise<void> {
-    if (!this.attached || this.busy || this.currentArchiveId < 0) { return; }
+    if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0) { return; }
     const epoch: number = this.pageEpoch;
     const archiveId: number = this.currentArchiveId;
     const restored: number | undefined = this.appliedRestoreVersion;
@@ -834,7 +942,7 @@ export struct AchievementPage {
   }
 
   private importActions(): MenuElement[] {
-    const enabled: boolean = !this.busy && !this.loading && this.currentArchiveId >= 0;
+    const enabled: boolean = !this.busy && !this.loading && !this.readFailed && this.currentArchiveId >= 0;
     return [
       { value: $r('app.string.ach_import_clipboard'), enabled: enabled,
         action: this.archiveAction((): void => { this.offerClipboardImport(); }) },
@@ -844,9 +952,9 @@ export struct AchievementPage {
   }
 
   private pageActions(): MenuElement[] {
-    const enabled: boolean = !this.busy && !this.loading && this.currentArchiveId >= 0;
+    const enabled: boolean = !this.busy && !this.loading && !this.readFailed && this.currentArchiveId >= 0;
     return [
-      { value: $r('app.string.ach_add_archive'), enabled: !this.busy && !this.loading,
+      { value: $r('app.string.ach_add_archive'), enabled: !this.busy && !this.loading && !this.readFailed,
         action: this.archiveAction((): void => { this.showCreate = !this.showCreate; }) },
       { value: $r('app.string.ach_drop_archive'), enabled: enabled,
         action: this.archiveAction((): void => { this.deleteCurrentArchive(); }) },
@@ -878,8 +986,8 @@ export struct AchievementPage {
   }
 
   private toggleDaily(): void {
+    this.cancelSearchTimer();
     this.dailyQuestOnly = !this.dailyQuestOnly;
-    this.categoryFilter = -1;
     this.rebuildEntries(true);
   }
 
@@ -928,6 +1036,11 @@ export struct AchievementPage {
   }
 
   private onSearchKey(event: KeyEvent): boolean {
+    if (this.attached && this.writeProgress && DesktopNavigation.isEscape(event)) {
+      this.cancelWrite(this.writeTicket);
+      event.stopPropagation();
+      return true;
+    }
     if (!this.attached || this.busy || this.loading || this.composing) { return false; }
     if (!this.embedMode && this.currentArchiveId >= 0 && DesktopNavigation.isFind(event)) {
       this.onFindRequested();
@@ -941,6 +1054,10 @@ export struct AchievementPage {
   }
 
   onBackPress(): boolean {
+    if (this.attached && this.writeProgress) {
+      this.cancelWrite(this.writeTicket);
+      return true;
+    }
     if (!this.attached || this.busy || this.loading || this.composing || !this.hasBackStep()) { return false; }
     this.findFocus.cancel();
     if (this.pasteArchiveId >= 0) { this.pasteArchiveId = -1; }
@@ -960,6 +1077,8 @@ export struct AchievementPage {
             LoadingProgress().width(36).height(36).color($r('app.color.app_primary'))
             Text($r('app.string.ui_common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        } else if (this.readFailed && this.currentArchiveId < 0) {
+          Column() { this.readNotice() }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         } else if (this.currentArchiveId < 0) {
           Column({ space: 12 }) {
             Text($r('app.string.ach_add_hint')).fontSize(15).fontColor($r('app.color.text_secondary'))
@@ -981,6 +1100,10 @@ export struct AchievementPage {
       })
     }.width('100%').height('100%')
       .onKeyEvent((event: KeyEvent): void => { this.onSearchKey(event); })
+      .bindContentCover(this.writeProgress !== undefined, this.writeDialog(), {
+        backgroundColor: Color.Transparent, transition: TransitionEffect.OPACITY.animation(Motion.easeOut(120)),
+        onWillDismiss: this.dismissWrite(this.writeTicket)
+      })
       .bindSheet($$this.showUiafReview, this.uiafSheet(), {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
@@ -990,6 +1113,47 @@ export struct AchievementPage {
         backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
         onDisappear: (): void => { this.finishUiafReview(); },
       })
+  }
+
+  @Builder
+  writeDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column({ space: 12 }) {
+        Scroll() {
+          Column({ space: 10 }) {
+            Text($r('app.string.ach_import_progress')).fontSize(17).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary')).width('100%')
+            Text(this.stoppingWrite ? $r('app.string.uigf_stopping') : this.writeProgress?.committing ?
+              $r('app.string.ach_import_committing') : $r('app.string.uigf_writing',
+              this.writeProgress?.processed ?? 0, this.writeProgress?.total ?? 0))
+              .fontSize(14).fontColor($r('app.color.text_secondary')).width('100%')
+            Progress({ value: this.writeProgress?.processed ?? 0, total: Math.max(1, this.writeProgress?.total ?? 0),
+              type: ProgressType.Linear }).color($r('app.color.app_primary')).width('100%')
+          }.width('100%').accessibilityGroup(true)
+        }.width('100%').constraintSize({ maxHeight: 180 }).flexShrink(1).scrollBar(BarState.Auto)
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+        Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .width('100%').constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+          .enabled(!this.stoppingWrite && this.writeProgress?.committing === false)
+          .onClick(this.writeAction(this.writeTicket))
+      }.width('100%').constraintSize({ maxWidth: 380, maxHeight: '100%' }).padding(18).borderRadius(22)
+        .attributeModifier(new OverlaySurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    }.width('100%').height('100%').padding({ left: 14, right: 14, top: 28, bottom: 28 })
+      .backgroundColor($r('app.color.overlay_scrim'))
+  }
+
+  @Builder
+  readNotice() {
+    Row({ space: 12 }) {
+      Text(this.currentArchiveId >= 0 ? $r('app.string.ach_read_retained') : $r('app.string.ach_read_failed'))
+        .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        .constraintSize({ minHeight: 44, maxWidth: '42%' }).hoverEffect(HoverEffect.Highlight)
+        .enabled(!this.busy && !this.loading).onClick(this.retryRead())
+    }.width('100%').padding(12).borderRadius(12)
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
   }
 
   @Builder
@@ -1019,12 +1183,14 @@ export struct AchievementPage {
     Column({ space: 8 }) {
       PageToolbar({ embedMode: this.embedMode || this.hasBackStep(),
         leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
+      if (this.readFailed && !this.loading && this.currentArchiveId >= 0) { this.readNotice() }
       if (this.currentArchiveId >= 0 && this.contentWidth < 1200) {
         Row({ space: 8 }) {
           this.archiveSelector()
           Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-            .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
+            .enabled(!this.busy && !this.loading && !this.readFailed)
+            .hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
           this.importButton()
           this.exportButton()
         }.width('100%')
@@ -1050,7 +1216,7 @@ export struct AchievementPage {
             .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.createArchive())
         }.width('100%')
       }
-      if (this.importing && !this.showUiafReview) {
+      if (this.importing && !this.showUiafReview && this.writeProgress === undefined) {
         Row({ space: 8 }) {
           LoadingProgress().width(20).height(20).color($r('app.color.app_primary'))
           Text($r('app.string.ach_import_progress')).fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -1081,10 +1247,11 @@ export struct AchievementPage {
       Row({ space: 4 }) { this.archiveSelector() }.width(140)
       Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-        .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
+        .enabled(!this.busy && !this.loading && !this.readFailed)
+        .hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
       Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-        .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight)
+        .enabled(!this.busy && !this.loading && !this.readFailed).hoverEffect(HoverEffect.Highlight)
         .onClick(this.archiveAction((): void => { this.deleteCurrentArchive(); }))
       this.importButton()
       this.exportButton()
@@ -1097,6 +1264,7 @@ export struct AchievementPage {
     Button($r('app.string.ui_action_more'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
       .accessibilityText($r('app.string.ach_more')).hoverEffect(HoverEffect.Highlight)
+      .enabled(!this.readFailed && !this.busy && !this.loading)
       .bindMenu(this.pageActions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
@@ -1120,7 +1288,8 @@ export struct AchievementPage {
       .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
       .selected(this.archiveIndices.get(this.currentArchiveId) ?? -1)
       .value(this.currentName()).layoutWeight(1).constraintSize({ minHeight: 44 }).font({ size: 12 })
-      .accessibilityText($r('app.string.ach_select_archive')).enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight)
+      .accessibilityText($r('app.string.ach_select_archive')).enabled(!this.busy && !this.loading && !this.readFailed)
+      .hoverEffect(HoverEffect.Highlight)
       .onSelect(this.archiveSelection())
   }
 
@@ -1140,7 +1309,7 @@ export struct AchievementPage {
   importButton() {
     Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-      .enabled(!this.busy).hoverEffect(HoverEffect.Highlight)
+      .enabled(!this.busy && !this.loading && !this.readFailed).hoverEffect(HoverEffect.Highlight)
       .bindMenu(this.importActions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
@@ -1148,7 +1317,7 @@ export struct AchievementPage {
   exportButton() {
     Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-      .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight)
+      .enabled(!this.busy && !this.loading && !this.readFailed).hoverEffect(HoverEffect.Highlight)
       .onClick(this.archiveAction((): void => { this.exportUiaf(); }))
   }
 
@@ -1310,7 +1479,7 @@ export struct AchievementPage {
     Menu() {
       ForEach(this.achievementActions(row), (item: MenuElement) => {
         MenuItem({ content: item.value })
-          .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight).onClick(item.action)
+          .enabled(!this.busy && !this.loading && !this.readFailed).hoverEffect(HoverEffect.Highlight).onClick(item.action)
       }, (item: MenuElement): string =>
         `${row.archiveId}_${this.listRevision}_${row.entry.id}_${row.revision}_${typeof item.value === 'string' ? item.value : item.value.id}`)
     }
@@ -1322,7 +1491,7 @@ export struct AchievementPage {
       // 完成标记：对齐 Windows 20px 小盒——系统小圆标 + 24 下限（便于点按），
       // 不再显式放大到 44 占整行高；左距拉开与文本列的呼吸位
       Checkbox({ name: `achievement_${row.entry.id}` })
-        .select(row.completed).enabled(!this.busy)
+        .select(row.completed).enabled(!this.busy && !this.readFailed)
         .constraintSize({ minWidth: 24, minHeight: 24 }).margin({ left: 8, right: 4 })
         .accessibilityText(row.entry.name)
         .hoverEffect(HoverEffect.Highlight).onChange((done: boolean) => this.setCompletion(row, done))
@@ -1355,7 +1524,7 @@ export struct AchievementPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .width(44).height(44).fontSize(18).hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.ui_action_more')).accessibilityDescription(row.entry.name)
-        .enabled(!this.busy && !this.loading)
+        .enabled(!this.busy && !this.loading && !this.readFailed)
         .bindMenu((): void => { this.achievementMenu(row); },
           { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     }.width('100%').padding(12).borderRadius(12)

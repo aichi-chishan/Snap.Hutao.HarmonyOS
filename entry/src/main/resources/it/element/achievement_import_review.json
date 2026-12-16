@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "ID assenti dal catalogo locale · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Impossibile caricare gli archivi degli obiettivi"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Aggiornamento non riuscito. Questo archivio è temporaneamente di sola lettura."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Salvataggio degli obiettivi…"
     }
   ]
 }

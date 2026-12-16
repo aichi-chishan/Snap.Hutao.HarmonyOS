@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "Yerel katalogda olmayan kimlikler · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Başarım arşivleri yüklenemedi"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Yenileme başarısız. Bu arşiv şimdilik salt okunur."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Başarımlar kaydediliyor…"
     }
   ]
 }

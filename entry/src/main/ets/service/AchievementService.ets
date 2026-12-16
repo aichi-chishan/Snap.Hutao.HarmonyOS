@@ -20,6 +20,7 @@ import {
   UiafChanges,
   UiafCodec,
   UiafImportStrategy,
+  UiafWriteProgress,
 } from '../model/AchievementData';
 import { Logger } from '../common/Logger';
 import { GameDataService, GameDataDomain } from './GameDataService';
@@ -506,11 +507,12 @@ export class AchievementService {
   }
 
   static async commitUiaf(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
-    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>, known?: Set<number>): Promise<UiafImportResult> {
+    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>, known?: Set<number>,
+    current?: () => boolean, report?: (progress: UiafWriteProgress) => void): Promise<UiafImportResult> {
     const restoreVersion: number = AchievementRepo.versionOf(reviewed);
     const ids: Set<number> = known ?? await AchievementService.knownAchievementIds();
     const existing: Map<number, AchievementRecord> =
-      await AchievementRepo.importRecords(archiveId, incoming, strategy, expected, reviewed, restoreVersion);
+      await AchievementRepo.importRecords(archiveId, incoming, strategy, expected, reviewed, restoreVersion, current, report);
     const result: UiafImportResult = new UiafImportResult();
     result.describe(existing, incoming, strategy, ids);
     if (result.added > 0 || result.updated > 0 || result.removed > 0) { AchievementService.publishDataChange(); }

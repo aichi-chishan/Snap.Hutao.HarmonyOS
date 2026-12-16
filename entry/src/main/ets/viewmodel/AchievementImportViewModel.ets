@@ -1,4 +1,5 @@
-import { AchievementArchive, AchievementRecord, UiafChanges, UiafCounts, UiafImportStrategy, UiafReview } from '../model/AchievementData';
+import { AchievementArchive, AchievementRecord, UiafChanges, UiafCounts, UiafImportStrategy,
+  UiafReview, UiafWriteProgress } from '../model/AchievementData';
 import { UiafImportJob } from '../service/UiafImportJob';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
 
@@ -16,7 +17,8 @@ export class AchievementImportViewModel {
 
   async importText(text: string, archive: AchievementArchive, current: () => boolean,
     review: (preview: UiafReview) => Promise<UiafImportStrategy | undefined>,
-    confirm: (strategy: UiafImportStrategy, summary: UiafChanges) => Promise<boolean>): Promise<UiafImportResult | undefined> {
+    confirm: (strategy: UiafImportStrategy, summary: UiafChanges) => Promise<boolean>,
+    report?: (progress: UiafWriteProgress) => void): Promise<UiafImportResult | undefined> {
     const sequence: number = ++this.sequence;
     const owns = (): boolean => sequence === this.sequence && current();
     if (!owns()) { return undefined; }
@@ -50,6 +52,13 @@ export class AchievementImportViewModel {
     if (strategy === UiafImportStrategy.Overwrite || summary.updated > 0) {
       if (!await confirm(strategy, summary) || !owns()) { return undefined; }
     }
-    return AchievementService.commitUiaf(archive.id, incoming, strategy, archive, reviewed, known);
+    try {
+      // A successful commit publishes its own version. Only failed work may be suppressed by the ownership check.
+      return await AchievementService.commitUiaf(archive.id, incoming, strategy, archive, reviewed, known, owns, report);
+    } catch (error) {
+      if (!owns()) { return undefined; }
+      if (error instanceof Error) { throw error; }
+      throw new Error('成就导入失败');
+    }
   }
 }

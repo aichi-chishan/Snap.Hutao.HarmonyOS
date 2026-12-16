@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "ID chưa có trong danh mục cục bộ · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Không thể tải hồ sơ thành tựu"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Không thể làm mới. Tạm thời bạn chỉ có thể xem hồ sơ này."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Đang lưu thành tựu…"
     }
   ]
 }

@@ -33,6 +33,8 @@ globalThis.AppStorage = { get: key => appStorage.get(key), setOrCreate: (key, va
 let batchCalls = 0, batchRows = 0, deletedRows = 0;
 let failAtBatch = 0;
 let transactionCount = 0;
+let writeTail=Promise.resolve(), writeHook;
+const txStats={commit:0,rollback:0,open:0,close:0,batches:[]};
 class Predicates {
   constructor(table) { this.table = table; this.fields = []; this.values = []; }
   equalTo(field, value) { this.fields.push(`${field} = ?`); this.values.push(value); return this; }
@@ -47,6 +49,45 @@ function insert(values, table = 'achievement_entries') {
   return db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...Object.values(values));
 }
 const store = {
+  // A single SQLite writer mirrors the independent IMMEDIATE transactions used on device.
+  async createTransaction(options) {
+    assert.equal(options.transactionType,1);
+    const prior=writeTail,done=Promise.withResolvers();
+    writeTail=done.promise;
+    await prior;
+    transactionCount++;batchCalls=0;
+    db.exec('BEGIN IMMEDIATE');
+    await writeHook?.('begin');
+    return {
+      async query(pred,columns){
+        const rs=store.querySync(pred);
+        txStats.open++;
+        let closed=false;
+        rs.close=()=>{assert.equal(closed,false);closed=true;txStats.close++;};
+        if(pred.table==='achievement_entries')assert.deepEqual(columns,['id','ach_id','current','status','timestamp']);
+        await writeHook?.(pred.table);
+        return rs;
+      },
+      async delete(pred){
+        const count=store.deleteSync(pred);
+        await writeHook?.('delete');
+        return count;
+      },
+      async batchInsert(table,rows){
+        assert.equal(table,'achievement_entries');
+        assert.ok(rows.length>0&&rows.length<=500);
+        assert.ok(rows.every(row=>('id' in row)===('id' in rows[0])),'do not mix explicit IDs and new rows');
+        txStats.batches.push(rows.length);
+        const count=store.batchInsertSync(table,rows);
+        return (await writeHook?.('write'))??count;
+      },
+      async commit(){
+        await writeHook?.('commit');
+        store.commit();txStats.commit++;done.resolve();
+      },
+      async rollback(){store.rollBack();txStats.rollback++;done.resolve();},
+    };
+  },
   async querySql(sql,values=[]) {
     queries++;lastScan=sql;
     const result=db.prepare(sql);result.setReturnArrays(true);
@@ -132,10 +173,22 @@ const json = list => JSON.stringify({ info: { export_app: 'fixture', uiaf_versio
 const parse = list => UiafCodec.parse(json(list), 7);
 const records = list => new Map(parse(list).map(record => [record.achId, record]));
 function clearDb(seed=true) {
+  writeHook=undefined;txStats.batches=[];
   db.exec('DELETE FROM achievement_entries;DELETE FROM achievement_archives');failAtBatch=0;
   if(seed)db.exec("INSERT INTO achievement_archives VALUES(7,'fixture',1,100)");
 }
 
+await test('a delayed empty archive list cannot announce a new install after restore',async()=>{
+  clearDb(false);
+  const query=helper.query,gate=Promise.withResolvers();
+  try {
+    helper.query=async pred=>{const rows=await query(pred);await gate.promise;return rows;};
+    const reading=AchievementRepo.getAllArchives();
+    restore.begin();clearDb();restore.finish(true);gate.resolve();
+    await assert.rejects(reading,/已变更/);
+  } finally {helper.query=query;}
+  assert.equal((await AchievementRepo.getAllArchives()).length,1);
+});
 await test('duplicate UIAF keys, duplicate lists and precision-losing numeric tokens never start replacement',async()=>{
   clearDb();const start=transactionCount;
   const original=json([item(11,2,17,110)]);
@@ -154,6 +207,94 @@ await test('duplicate UIAF keys, duplicate lists and precision-losing numeric to
   assert.equal(transactionCount,start);
 });
 
+function prepareBulkImport(){
+  clearDb();
+  db.exec("INSERT INTO achievement_archives VALUES (8,'other',0,110)");
+  for(const [archive_id,ach_id,current] of [[7,1,18],[7,1,31],[7,2,42],[7,9000,5],[8,1,96]]){
+    insert({archive_id,ach_id,status:1,current,timestamp:0});
+  }
+  return parse(Array.from({length:2049},(_,i)=>item(i+1,i%2?3:2,i+211,1700000000+i)));
+}
+const physicalRows=()=>db.prepare('SELECT * FROM achievement_entries ORDER BY id').all();
+await test('2049 input rows use one commit and preserve each strategy, selected owner and historical duplicates',async()=>{
+  for(const strategy of [UiafImportStrategy.Lazy,UiafImportStrategy.Aggressive,UiafImportStrategy.Overwrite]){
+    const rows=prepareBulkImport(),[owner]=await AchievementRepo.getAllArchives();
+    const prior=await AchievementRepo.getRecords(7,owner),before=physicalRows(),events=[];
+    const starts=transactionCount,commits=txStats.commit,rollbacks=txStats.rollback;
+    const version=appStorage.get('achievementDataVersion')??0;
+    const result=await AchievementService.commitUiaf(7,rows,strategy,owner,prior,new Set([1,2,3]),()=>true,stage=>{
+      events.push([stage.processed,stage.total,stage.committing]);
+      assert.equal(txStats.commit,commits,'do not publish a receipt before COMMIT');
+      assert.equal(appStorage.get('achievementDataVersion')??0,version);
+    });
+    assert.deepEqual(events,[0,500,1000,1500,2000,2049,2049].map((n,i)=>[n,2049,i===6]));
+    assert.equal(transactionCount,starts+1);assert.equal(txStats.commit,commits+1);assert.equal(txStats.rollback,rollbacks);
+    assert.equal(appStorage.get('achievementDataVersion'),version+1);
+    assert.equal(txStats.open,txStats.close);
+    const after=physicalRows(),expected=UiafCodec.merge(prior,rows,strategy);
+    assert.deepEqual([...await AchievementRepo.getRecords(7)].sort((a,b)=>a[0]-b[0]),expected.map(row=>[row.achId,row]));
+    assert.deepEqual(after.find(row=>row.archive_id===8),before.find(row=>row.archive_id===8));
+    assert.equal(result.added,2047);
+    assert.equal(result.updated,strategy===UiafImportStrategy.Lazy?0:2);
+    assert.equal(result.removed,strategy===UiafImportStrategy.Overwrite?1:0);
+    assert.equal(result.visibleDone,strategy===UiafImportStrategy.Lazy?1:3);
+    const duplicate=after.filter(row=>row.archive_id===7 && row.ach_id===1);
+    if(strategy===UiafImportStrategy.Overwrite){
+      assert.equal(duplicate.length,1);assert.equal(duplicate[0].current,211);
+    }else{
+      assert.equal(duplicate.length,2);
+      assert.deepEqual(duplicate[0],before[0]);
+      assert.equal(duplicate[1].id,before[1].id);
+      assert.equal(duplicate[1].current,strategy===UiafImportStrategy.Lazy?31:211);
+    }
+  }
+});
+await test('cancellation before commit, owner loss and failed UIAF writes roll back every batch',async()=>{
+  for(const stage of ['begin','achievement_archives','achievement_entries','delete','write','first progress',
+    'last progress','restore','new database','missing row','late conflict','batch failure','commit failure']){
+    const rows=prepareBulkImport(),[owner]=await AchievementRepo.getAllArchives();
+    const previous=await AchievementRepo.getRecords(7,owner);
+    const strategy=stage==='late conflict'?UiafImportStrategy.Aggressive:UiafImportStrategy.Overwrite;
+    if(stage==='late conflict')insert({archive_id:7,ach_id:2001,status:2,current:61,timestamp:1});
+    const before=physicalRows(),version=appStorage.get('achievementDataVersion');
+    const starts=transactionCount,commits=txStats.commit,rollbacks=txStats.rollback;
+    let active=true;
+    if(stage==='batch failure')failAtBatch=3;
+    writeHook=phase=>{
+      if(phase===stage)active=false;
+      if(phase==='commit' && stage==='commit failure')throw Error('commit failed');
+      if(phase!=='write'||batchCalls!==2)return;
+      if(stage==='missing row')return 499;
+      if(stage==='restore')restore.begin();
+      if(stage==='new database'){restore.begin();restore.finish(true);}
+    };
+    try {
+      await assert.rejects(AchievementService.commitUiaf(7,rows,strategy,owner,previous,new Set([1,2,3]),()=>active,
+        progress=>{
+          if(stage==='first progress'&&progress.processed===500)active=false;
+          if(stage==='last progress'&&!progress.committing&&progress.processed===2049)active=false;
+        }),/取消|已变更|还原|不完整|进度已变化|disk failure|commit failed/,stage);
+    } finally {
+      writeHook=undefined;failAtBatch=0;
+      if(stage==='restore')restore.finish(false);
+    }
+    assert.deepEqual(physicalRows(),before,stage);
+    assert.equal(transactionCount,starts+1,stage);
+    assert.equal(txStats.commit,commits,stage);assert.equal(txStats.rollback,rollbacks+1,stage);
+    assert.equal(txStats.open,txStats.close,stage);assert.equal(appStorage.get('achievementDataVersion'),version,stage);
+    if(stage==='late conflict')assert.ok(txStats.batches.length>0,'a conflict in the fifth input chunk reverses earlier batches');
+  }
+});
+await test('UIAF validates cross-batch duplicates and rejects a selection change before the first write',async()=>{
+  const rows=prepareBulkImport(),[owner]=await AchievementRepo.getAllArchives();
+  const before=physicalRows(),previous=await AchievementRepo.getRecords(7,owner),starts=transactionCount;
+  await assert.rejects(AchievementService.commitUiaf(7,[...rows,rows[0]],UiafImportStrategy.Overwrite,owner,previous),/重复/);
+  assert.equal(transactionCount,starts);
+  db.exec('UPDATE achievement_archives SET is_selected=1-is_selected');
+  await assert.rejects(AchievementService.commitUiaf(7,rows,UiafImportStrategy.Overwrite,owner,previous),/已变更/);
+  assert.equal(txStats.batches.length,0);assert.deepEqual(physicalRows(),before);
+  assert.equal(txStats.open,txStats.close);
+});
 await test('review counts match actual changes and preserve the identities of unrelated achievement records',async()=>{
   clearDb();
   const original=Array.from({length:2000},(_,i)=>item(i+1,3,i+1,1700000000+i));

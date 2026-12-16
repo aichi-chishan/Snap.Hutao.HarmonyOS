@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "本機圖鑑未收錄 · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "無法讀取成就檔案"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "更新失敗，目前的檔案暫時只能檢視"
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "正在儲存成就…"
     }
   ]
 }

@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "ID ที่ไม่มีในรายการบนอุปกรณ์ · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "ไม่สามารถโหลดคลังความสำเร็จได้"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "รีเฟรชไม่สำเร็จ ขณะนี้ดูได้อย่างเดียวชั่วคราว"
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "กำลังบันทึกความสำเร็จ…"
     }
   ]
 }

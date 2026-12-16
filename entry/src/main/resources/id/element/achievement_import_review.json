@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "ID di luar katalog lokal · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Arsip pencapaian tidak dapat dimuat"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Gagal memperbarui. Untuk sementara arsip ini hanya dapat dibaca."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Menyimpan pencapaian…"
     }
   ]
 }

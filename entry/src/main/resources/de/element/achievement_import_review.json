@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "Lokal unbekannte IDs · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Erfolgsarchive konnten nicht geladen werden"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Aktualisierung fehlgeschlagen. Dieses Archiv ist vorerst schreibgeschützt."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Erfolge werden gespeichert…"
     }
   ]
 }

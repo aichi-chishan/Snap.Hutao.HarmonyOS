@@ -6,9 +6,11 @@ import { relationalStore } from '@kit.ArkData';
 import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { AchievementArchive, AchievementCompletion, AchievementRecord, AchievementRestoreConflict, UiafChanges,
-  UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
+  UiafCodec, UiafImportStrategy, UiafWriteProgress } from '../../model/AchievementData';
 
 export class AchievementRepo {
+  private static readonly READ_BATCH: number = 2048;
+  private static readonly WRITE_BATCH: number = 500;
   /** A reviewed map may be empty. Its identity survives until that particular review is released. */
   private static readonly versions: WeakMap<Map<number, AchievementRecord>, number> =
     new WeakMap<Map<number, AchievementRecord>, number>();
@@ -45,6 +47,8 @@ export class AchievementRepo {
     } finally {
       rs.close();
     }
+    // Nonempty results carry their own version. An empty result must not look like a newly installed app mid-restore.
+    if (list.length === 0) { AchievementRepo.requireCurrent(version); }
     return list;
   }
 
@@ -68,7 +72,11 @@ export class AchievementRepo {
     checkSelection: boolean = false): void {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
     pred.equalTo('id', id);
-    const rs: relationalStore.ResultSet = store.querySync(pred);
+    AchievementRepo.checkHeader(store.querySync(pred), id, expected, checkSelection);
+  }
+
+  private static checkHeader(rs: relationalStore.ResultSet, id: number, expected?: AchievementArchive,
+    checkSelection: boolean = false): void {
     try {
       if (!rs.goToNextRow() || (expected !== undefined && (expected.id !== id ||
         expected.name !== rs.getString(rs.getColumnIndex('name')) ||
@@ -174,9 +182,9 @@ export class AchievementRepo {
         'FROM achievement_archives a LEFT JOIN achievement_entries e ON e.archive_id = a.id ' +
         'WHERE a.id = ? AND a.name = ? AND a.created_at = ? ORDER BY e.id',
         [archiveId, expected.name, expected.createdAt]);
-      records = AchievementRepo.readRecords(archiveId, rs, undefined, true);
+      records = await AchievementRepo.readInBatches(archiveId, rs, undefined, true);
     } else {
-      records = AchievementRepo.readRecords(archiveId, await RelationalStoreHelper.query(AchievementRepo.entriesFor(archiveId)));
+      records = await AchievementRepo.readInBatches(archiveId, await RelationalStoreHelper.query(AchievementRepo.entriesFor(archiveId)));
     }
     AchievementRepo.versions.set(records, version);
     return records;
@@ -189,33 +197,47 @@ export class AchievementRepo {
     return pred;
   }
 
-  private static readRecords(archiveId: number, rs: relationalStore.ResultSet,
-    rowIds?: Map<number, number>, joined: boolean = false): Map<number, AchievementRecord> {
-    const map: Map<number, AchievementRecord> = new Map();
+  private static readBatch(archiveId: number, rs: relationalStore.ResultSet, map: Map<number, AchievementRecord>,
+    rowIds?: Map<number, number>, joined: boolean = false): number {
+    const id: number = rs.getColumnIndex('id');
+    const achievement: number = rs.getColumnIndex('ach_id');
+    const progress: number = rs.getColumnIndex('current');
+    const status: number = rs.getColumnIndex('status');
+    const stamp: number = rs.getColumnIndex('timestamp');
+    let count: number = 0;
+    while (count < AchievementRepo.READ_BATCH && rs.goToNextRow()) {
+      if (joined && count === 0 && rs.isColumnNull(id)) { return 0; }
+      const row: AchievementRecord = new AchievementRecord();
+      row.archiveId = archiveId;
+      row.achId = rs.getLong(achievement);
+      row.current = rs.getLong(progress);
+      row.status = rs.getLong(status);
+      row.timestamp = rs.getLong(stamp);
+      map.set(row.achId, row);
+      rowIds?.set(row.achId, rs.getLong(id));
+      count++;
+    }
+    if (joined && count === 0) { throw new Error('成就档案已变更，请刷新后重试'); }
+    return count;
+  }
+
+  private static pause(): Promise<void> {
+    return new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+  }
+
+  private static async readInBatches(archiveId: number, rs: relationalStore.ResultSet,
+    rowIds?: Map<number, number>, joined: boolean = false, check?: () => void): Promise<Map<number, AchievementRecord>> {
+    const map: Map<number, AchievementRecord> = new Map<number, AchievementRecord>();
     try {
-      const id: number = rs.getColumnIndex('id');
-      const achievement: number = rs.getColumnIndex('ach_id');
-      const progress: number = rs.getColumnIndex('current');
-      const status: number = rs.getColumnIndex('status');
-      const stamp: number = rs.getColumnIndex('timestamp');
-      let found: boolean = false;
-      while (rs.goToNextRow()) {
-        if (joined && !found) {
-          found = true;
-          if (rs.isColumnNull(id)) { break; }
-        }
-        const r: AchievementRecord = new AchievementRecord();
-        r.archiveId = archiveId;
-        r.achId = rs.getLong(achievement);
-        r.current = rs.getLong(progress);
-        r.status = rs.getLong(status);
-        r.timestamp = rs.getLong(stamp);
-        map.set(r.achId, r);
-        rowIds?.set(r.achId, rs.getLong(id));
+      check?.();
+      let first: boolean = true;
+      while (AchievementRepo.readBatch(archiveId, rs, map, rowIds, joined && first) === AchievementRepo.READ_BATCH) {
+        first = false;
+        await AchievementRepo.pause();
+        check?.();
       }
-      if (joined && !found) { throw new Error('成就档案已变更，请刷新后重试'); }
+      return map;
     } finally { rs.close(); }
-    return map;
   }
 
   /** One ordered scan of four scalar columns. Only the current archive's completion map is live. */
@@ -255,7 +277,12 @@ export class AchievementRepo {
     rowIds?: Map<number, number>): AchievementRecord | undefined {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
     pred.equalTo('archive_id', archiveId).and().equalTo('ach_id', achId).orderByDesc('id').limitAs(1);
-    return AchievementRepo.readRecords(archiveId, store.querySync(pred), rowIds).get(achId);
+    const rs: relationalStore.ResultSet = store.querySync(pred);
+    const map: Map<number, AchievementRecord> = new Map<number, AchievementRecord>();
+    try {
+      AchievementRepo.readBatch(archiveId, rs, map, rowIds);
+      return map.get(achId);
+    } finally { rs.close(); }
   }
 
   /** Compare the raw record, including hidden progress and timestamp sentinels, in the same transaction. */
@@ -343,29 +370,16 @@ export class AchievementRepo {
     return values;
   }
 
-  private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[],
-    rowIds?: Map<number, number>): number {
-    let inserted: number = 0;
-    const CHUNK: number = 500;
-    for (let i: number = 0; i < records.length; i += CHUNK) {
-      const end: number = Math.min(i + CHUNK, records.length);
-      const batch: Array<relationalStore.ValuesBucket> = [];
-      for (let j: number = i; j < end; j++) {
-        const values: relationalStore.ValuesBucket = AchievementRepo.entryValues(archiveId, records[j]);
-        if (rowIds !== undefined) {
-          const rowId: number | undefined = rowIds.get(records[j].achId);
-          if (rowId === undefined || !Number.isSafeInteger(rowId) || rowId <= 0) { throw new Error('成就记录标识无效'); }
-          values['id'] = rowId;
-        }
-        batch.push(values);
-      }
-      const count: number = store.batchInsertSync('achievement_entries', batch);
-      if (count !== batch.length) {
+  private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[]): number {
+    for (let i: number = 0; i < records.length; i += AchievementRepo.WRITE_BATCH) {
+      const end: number = Math.min(i + AchievementRepo.WRITE_BATCH, records.length);
+      const batch: relationalStore.ValuesBucket[] = [];
+      for (let j: number = i; j < end; j++) { batch.push(AchievementRepo.entryValues(archiveId, records[j])); }
+      if (store.batchInsertSync('achievement_entries', batch) !== batch.length) {
         throw new Error('成就写入不完整，导入已回滚');
       }
-      inserted += count;
     }
-    return inserted;
+    return records.length;
   }
 
   private static replace(store: relationalStore.RdbStore, id: number, records: AchievementRecord[]): number {
@@ -382,48 +396,107 @@ export class AchievementRepo {
     });
   }
 
-  private static assertReviewed(existing: Map<number, AchievementRecord>, incoming: AchievementRecord[],
-    strategy: UiafImportStrategy, reviewed?: Map<number, AchievementRecord>): void {
+  /** Check overwrite conflicts before the delete. Merge strategies compare only IDs in their input. */
+  private static async checkReplacement(existing: Map<number, AchievementRecord>,
+    reviewed: Map<number, AchievementRecord> | undefined, check: () => void): Promise<void> {
     if (reviewed === undefined) { return; }
     const stale: string = '成就进度已变化，请重新预览后导入';
-    if (strategy === UiafImportStrategy.Overwrite) {
-      if (existing.size !== reviewed.size) { throw new Error(stale); }
-      for (const row of existing.values()) {
-        if (!UiafChanges.equal(row, reviewed.get(row.achId))) { throw new Error(stale); }
-      }
-    } else {
-      for (const row of incoming) {
-        if (!UiafChanges.equal(existing.get(row.achId), reviewed.get(row.achId))) { throw new Error(stale); }
+    if (existing.size !== reviewed.size) { throw new Error(stale); }
+    let count: number = 0;
+    for (const row of existing.values()) {
+      if (!UiafChanges.equal(row, reviewed.get(row.achId))) { throw new Error(stale); }
+      if (++count % AchievementRepo.READ_BATCH === 0) {
+        await AchievementRepo.pause();
+        check();
       }
     }
+  }
+
+  private static async insertBatch(tx: relationalStore.Transaction, batch: relationalStore.ValuesBucket[],
+    check: () => void): Promise<void> {
+    if (await tx.batchInsert('achievement_entries', batch) !== batch.length) {
+      throw new Error('成就写入不完整，导入已回滚');
+    }
+    check();
   }
 
   /** The last physical row for a repeated ID is the visible one. Never take local row IDs from a file. */
   static async importRecords(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
     expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>,
-    version: number = AchievementRepo.versionOf(reviewed)): Promise<Map<number, AchievementRecord>> {
-    UiafCodec.validateRecords(archiveId, incoming, strategy);
-    return AchievementRepo.write<Map<number, AchievementRecord>>((store: relationalStore.RdbStore): Map<number, AchievementRecord> => {
-      AchievementRepo.assertArchive(store, archiveId, expected);
+    version: number = AchievementRepo.versionOf(reviewed), current?: () => boolean,
+    report?: (progress: UiafWriteProgress) => void): Promise<Map<number, AchievementRecord>> {
+    const total: number = incoming.length;
+    const check = (): void => {
+      AchievementRepo.requireCurrent(version, expected);
+      if (current && !current()) { throw new Error('成就导入已取消'); }
+    };
+    check();
+    report?.(new UiafWriteProgress(0, total));
+    const seen: Set<number> = new Set<number>();
+    for (let start: number = 0; start < Math.max(1, total); start += AchievementRepo.READ_BATCH) {
+      if (start > 0) { await AchievementRepo.pause(); }
+      check();
+      UiafCodec.validateRecords(archiveId, incoming.slice(start, start + AchievementRepo.READ_BATCH), strategy, seen);
+    }
+    seen.clear();
+    const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
+    const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
+    try {
+      check();
+      const header: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
+      header.equalTo('id', archiveId);
+      AchievementRepo.checkHeader(await tx.query(header), archiveId, expected, true);
+      check();
+      const replace: boolean = strategy === UiafImportStrategy.Overwrite;
       const rowIds: Map<number, number> = new Map<number, number>();
-      const existing: Map<number, AchievementRecord> = AchievementRepo.readRecords(archiveId,
-        store.querySync(AchievementRepo.entriesFor(archiveId)), strategy === UiafImportStrategy.Aggressive ? rowIds : undefined);
-      AchievementRepo.assertReviewed(existing, incoming, strategy, reviewed);
-      if (strategy === UiafImportStrategy.Overwrite) {
-        AchievementRepo.replace(store, archiveId, incoming);
-        return existing;
+      const existing: Map<number, AchievementRecord> = await AchievementRepo.readInBatches(archiveId,
+        await tx.query(AchievementRepo.entriesFor(archiveId), ['id', 'ach_id', 'current', 'status', 'timestamp']),
+        strategy === UiafImportStrategy.Aggressive ? rowIds : undefined, false, check);
+      check();
+      if (replace) {
+        await AchievementRepo.checkReplacement(existing, reviewed, check);
+        check();
+        const remove: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
+        remove.equalTo('archive_id', archiveId);
+        if (await tx.delete(remove) < 0) { throw new Error('无法替换成就记录'); }
+        check();
       }
-      const additions: AchievementRecord[] = [];
-      const updates: AchievementRecord[] = [];
-      for (const row of incoming) {
-        const prior: AchievementRecord | undefined = existing.get(row.achId);
-        if (prior === undefined) { additions.push(row); }
-        else if (strategy === UiafImportStrategy.Aggressive && !UiafChanges.equal(prior, row)) { updates.push(row); }
+      for (let start: number = 0; start < total; start += AchievementRepo.WRITE_BATCH) {
+        const end: number = Math.min(start + AchievementRepo.WRITE_BATCH, total);
+        const additions: relationalStore.ValuesBucket[] = [];
+        const updates: relationalStore.ValuesBucket[] = [];
+        for (let index: number = start; index < end; index++) {
+          const row: AchievementRecord = incoming[index];
+          const prior: AchievementRecord | undefined = existing.get(row.achId);
+          if (!replace && reviewed && !UiafChanges.equal(prior, reviewed.get(row.achId))) {
+            throw new Error('成就进度已变化，请重新预览后导入');
+          }
+          if (replace || prior === undefined) {
+            additions.push(AchievementRepo.entryValues(archiveId, row));
+          } else if (strategy === UiafImportStrategy.Aggressive && !UiafChanges.equal(prior, row)) {
+            const rowId: number | undefined = rowIds.get(row.achId);
+            if (rowId === undefined || !Number.isSafeInteger(rowId) || rowId <= 0) { throw new Error('成就记录标识无效'); }
+            const values: relationalStore.ValuesBucket = AchievementRepo.entryValues(archiveId, row);
+            values['id'] = rowId;
+            updates.push(values);
+          }
+        }
+        // Explicit IDs and auto-incremented insertions must not share a batch's column set.
+        if (updates.length > 0) { await AchievementRepo.insertBatch(tx, updates, check); }
+        if (additions.length > 0) { await AchievementRepo.insertBatch(tx, additions, check); }
+        if (!updates.length && !additions.length && end < total) { await AchievementRepo.pause(); }
+        check();
+        report?.(new UiafWriteProgress(end, total));
+        check();
       }
-      // Keep explicit-ID replacements separate from auto-incrementing insertions.
-      AchievementRepo.writeRecords(store, archiveId, updates, rowIds);
-      AchievementRepo.writeRecords(store, archiveId, additions);
+      report?.(new UiafWriteProgress(total, total, true));
+      check();
+      await tx.commit();
       return existing;
-    }, expected, version);
+    } catch (error) {
+      await tx.rollback();
+      if (error instanceof Error) { throw error; }
+      throw new Error('成就写入失败，已回滚');
+    }
   }
 }

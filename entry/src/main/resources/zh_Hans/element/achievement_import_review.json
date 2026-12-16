@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "本机图鉴未收录 · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "无法读取成就档案"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "刷新失败，当前档案暂时只读"
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "正在保存成就…"
     }
   ]
 }

@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "IDs outside the local catalog · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "Couldn’t load achievement archives"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "Couldn’t refresh. This archive is read-only for now."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "Saving achievements…"
     }
   ]
 }

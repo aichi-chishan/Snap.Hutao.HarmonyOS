@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "ローカル図鑑にない ID · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "アチーブメントの記録を読み込めません"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "更新できませんでした。現在の記録は一時的に閲覧のみ可能です。"
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "アチーブメントを保存中…"
     }
   ]
 }

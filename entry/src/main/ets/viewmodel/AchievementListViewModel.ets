@@ -208,8 +208,7 @@ export class AchievementListViewModel {
     let candidates: AchievementRow[];
     if (exactId) {
       const row: AchievementRow | undefined = this.byId.get(Number(query));
-      if (!row) { return result; }
-      candidates = [row];
+      candidates = row === undefined ? [] : [row];
     } else {
       candidates = this.sortedRows(filters.unfinishedFirst);
     }
@@ -228,7 +227,7 @@ export class AchievementListViewModel {
     if (!allGroups) {
       // Keep the selected chip reachable after marking the last matching achievement complete.
       result.categories = groups.filter((item: CategoryStats): boolean =>
-        selected.has(item.category.id) || (query.length === 0 && item.category.id === filters.category));
+        selected.has(item.category.id) || item.category.id === filters.category);
     }
     return result;
   }

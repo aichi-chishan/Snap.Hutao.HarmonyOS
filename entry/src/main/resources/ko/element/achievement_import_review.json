@@ -63,6 +63,18 @@
     {
       "name": "ach_unlisted",
       "value": "로컬 도감에 없는 ID · %d"
+    },
+    {
+      "name": "ach_read_failed",
+      "value": "업적 기록을 불러올 수 없습니다"
+    },
+    {
+      "name": "ach_read_retained",
+      "value": "새로고침에 실패했습니다. 현재 기록은 일시적으로 읽기 전용입니다."
+    },
+    {
+      "name": "ach_import_committing",
+      "value": "업적 저장 중…"
     }
   ]
 }
