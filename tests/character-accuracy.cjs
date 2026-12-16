@@ -78,6 +78,54 @@ function character(id, count, levels) {
   });
 }
 
+test('roster tiles reuse skill projections, distinguish C0, unknown, equipment changes and unsupported depots', () => {
+  const model = new CharacterViewModel();
+  const row = service.parseListItem({id:10000002,name:'神里绫华',fetter:9,level:80,actived_constellation_num:0,
+    weapon:{id:11502,level:80,affix_level:2}});
+  const weaponOf=wiki.weaponOf,resolve=skills.resolve;
+  let names=0,resolutions=0,language='原名';
+  wiki.weaponOf=id=>{names++;return {name:language+id,icon:'icon_'+id};};
+  skills.resolve=detail=>{resolutions++;return resolve(detail);};
+  try {
+    const before=model.gridSummary(row,1);
+    assert.equal(before.constellation,'0');assert.equal(before.friendship,'9');
+    assert.equal(before.weaponId,11502);assert.equal(before.weaponLevel,'80');
+    assert.deepEqual([before.normal,before.skill,before.burst],['—','—','—']);
+    assert.equal(resolutions,0);
+    const detail=character(row.id,3,[6,9,11]);
+    detail.fetter=10;detail.skills.reverse();
+    model.detailMap=new Map([[row.id,detail]]);
+    const first=model.gridSummary(row,1);
+    assert.equal(first.constellation,'3');assert.equal(first.friendship,'10');
+    assert.deepEqual([first.normal,first.skill,first.burst],['6','9','11']);
+    assert.deepEqual([first.weaponId,first.weaponLevel,first.refinement],[11501,'80','1']);
+    assert.notEqual(before.key,first.key);
+    model.detailMap=new Map([...model.detailMap,[10000046,character(10000046,1,[7,8,8])]]);
+    for(let index=0;index<500;index++)assert.equal(model.gridSummary(row,1),first);
+    assert.equal(resolutions,1);assert.equal(names,2);
+    assert.equal('detail' in first || 'skills' in first || 'reliquaries' in first,false);
+    const changed=character(row.id,3,[6,9,11]);changed.weapon.id=11502;
+    model.detailMap=new Map([[row.id,changed]]);
+    const swapped=model.gridSummary(row,1);
+    assert.notEqual(swapped.key,first.key);assert.equal(swapped.weaponLevel,first.weaponLevel);
+    assert.equal(swapped.weaponIcon,'icon_11502');assert.equal(swapped.weaponName,'原名11502');
+    language='translated';assert.equal(model.gridSummary(row,2).weaponName,'translated11502');
+    const conflict=character(row.id,3,[6,9,11]);conflict.constellations[0].isActived=false;
+    model.detailMap=new Map([[row.id,conflict]]);
+    assert.equal(model.gridSummary(row,2).constellation,'?');
+    model.detailMap=new Map([[row.id,parse({base:{id:row.id},weapon:null})]]);
+    const empty=model.gridSummary(row,2);
+    assert.equal(empty.unequipped,true);assert.equal(empty.weaponId,0);
+    const traveler=service.parseListItem({id:10000005});
+    model.detailMap=new Map([[traveler.id,parse({base:{id:traveler.id,skill_depot_id:504},
+      skills:detail.skills.map(skill=>({skill_id:skill.skillId,level:skill.level}))})]]);
+    const unknown=model.gridSummary(traveler,2);
+    assert.equal(unknown.constellation,'?');assert.equal(unknown.unequipped,false);
+    assert.equal(unknown.friendship,'—');assert.equal(unknown.weaponId,0);
+    assert.deepEqual([unknown.normal,unknown.skill,unknown.burst],['—','—','—']);
+  } finally {wiki.weaponOf=weaponOf;skills.resolve=resolve;}
+});
+
 test('constellation projection is shared only within one account, archive, detail and locale snapshot', async () => {
   const { CharacterConstellationViewModel } = load('viewmodel/CharacterConstellationViewModel');
   const view = new CharacterConstellationViewModel();

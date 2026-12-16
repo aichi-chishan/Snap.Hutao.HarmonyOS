@@ -237,6 +237,41 @@ test('virtual roster shares rows across views, restores selection and discards r
   assert.doesNotMatch(roster, /ForEach\(this\.filteredItems/);
 });
 
+test('late detail maps update only changed grid positions and toggling layout does not request a detail',()=>{
+  const {page,calls}=harness();
+  const [alpha,beta]=page.vm.items;
+  for (const item of page.vm.items) item.weapon={id:11501,level:80,affixLevel:1};
+  let projections=0;
+  page.vm.gridSummary=item=>{projections++;return {key:page.vm.detailMap.get(item.id)?.key || 'pending'};};
+  const changed=[];
+  let reloads=0;
+  page.rosterSource.registerDataChangeListener({
+    onDataReloaded(){reloads++;},onDataChange(index){changed.push(index);},
+  });
+  page.publishRoster(page.vm.items);
+  page.rosterKey(alpha);assert.equal(projections,0,'list mode has no grid projection');
+  page.selectView(true);
+  const oldAlpha=page.rosterKey(alpha),oldBeta=page.rosterKey(beta);
+  const arrived={key:'C3/E11'};
+  page.vm.detailMap=new Map([[beta.id,arrived]]);
+  page.publishRoster(page.vm.items.slice());
+  assert.deepEqual(changed,[1]);assert.equal(reloads,1);
+  assert.notEqual(page.rosterKey(beta),oldBeta);assert.equal(page.rosterKey(alpha),oldAlpha);
+  page.vm.detailMap=new Map([[beta.id,arrived]]);page.publishRoster(page.vm.items);
+  assert.deepEqual(changed,[1],'a copied map alone is not a new row');
+  page.selectView(false);page.vm.detailMap=new Map([[alpha.id,{key:'weapon'}],[beta.id,arrived]]);
+  page.publishRoster(page.vm.items);assert.deepEqual(changed,[1]);
+  page.selectView(true);assert.notEqual(page.rosterKey(alpha),oldAlpha);
+  assert.equal(calls.length,0);
+  for (const [width,columns,compact] of [[212,1,false],[272,2,false],[320,3,true],[442,3,false],[600,4,false]]) {
+    page.measureRoster(width);assert.equal(page.rosterColumns.split(' ').length,columns);
+    assert.equal(page.compactGrid,compact);
+  }
+  const tile=source.slice(source.indexOf('  private gridWeapon('),source.indexOf('  planSelectionActions('));
+  assert.ok(tile.includes('previewOnly: true, remoteFallback: false, passive: true'));
+  assert.doesNotMatch(tile,/loadDetail\(|fetchDetail|SkillLevelService\.resolve|NameCardImage\(/);
+});
+
 test('page subscribes before loading and publishes cached detail without waiting for network completion', async () => {
   const h = harness(); h.state.networkGate = deferred();
   h.page.aboutToAppear();

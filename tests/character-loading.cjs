@@ -193,6 +193,24 @@ test('each successful batch publishes before bulk completion; selecting an uncac
   assert.deepEqual(h.individual, []);
 });
 
+test('an old live batch cannot change the weapon of an offline grid cell with the same avatar ID', async () => {
+  const h=harness();h.activate();
+  const pending=h.model.load(UID_A);
+  h.lists[0].resolve([h.item(ALPHA)]);await turn();
+  const live=h.batches[0],late=h.detail(ALPHA,'late');
+  Object.assign(late.weapon,{equipmentState:'equipped',id:11501,level:80,affixLevel:1});
+  const saved=h.detail(ALPHA,'saved'),item=h.item(ALPHA);
+  Object.assign(saved.weapon,{equipmentState:'equipped',id:11502,level:80,affixLevel:4});
+  h.model.openArchive({archive:{id:9,uid:UID_A,createdAt:44,count:1},items:[item],details:new Map([[ALPHA,saved]])});
+  const summary=h.model.gridSummary(item,0);
+  assert.equal(summary.weaponId,11502);assert.equal(summary.refinement,'4');
+  live.onBatch([late]);live.resolve();await pending;
+  assert.equal(h.model.gridSummary(item,0),summary);
+  assert.equal(h.model.detailOfSelected(),saved);
+  assert.equal(h.lists.length,1);assert.equal(h.batches.length,1);assert.equal(h.individual.length,0);
+  h.model.dispose();
+});
+
 test('a UID change discards a late roster and never starts bulk loading for the old UID', async () => {
   const h = harness();
   h.listCache.set(UID_B, [h.item(BETA)]);

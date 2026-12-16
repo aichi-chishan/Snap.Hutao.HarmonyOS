@@ -7,6 +7,7 @@ import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopN
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterViewModel';
+import { CharacterGridSummary } from '../viewmodel/CharacterGridSummary';
 import { CharacterOfflineGuide } from '../components/CharacterOfflineGuide';
 import { CharacterArchivePanel } from '../components/CharacterArchivePanel';
 import { CharacterArchiveView } from '../service/CharacterArchiveService';
@@ -79,11 +80,13 @@ export struct CharacterPage {
   @State relicSetNames: Map<number, string> = new Map<number, string>();
   private detailScroller: Scroller = new Scroller();
   @State private rosterColumns: string = '1fr 1fr';
+  @State private compactGrid: boolean = false;
   @State private rosterCount: number = 0;
   private readonly rosterSource: SimpleDataSource<CharacterListItem> = new SimpleDataSource<CharacterListItem>([]);
   private readonly rosterPosition: WikiCatalogPosition = new WikiCatalogPosition((grid: boolean): number =>
     this.rosterIndex(grid));
   private rosterOwner: CharacterListItem[] | undefined = undefined;
+  private rosterDetails: Map<number, CharacterDetail> | undefined = undefined;
   private rosterVersion: number = 0;
   private rosterLocale: number = -1;
   /** 当前选中角色详情（页面 @State 驱动刷新；VM 内 @Observed 深属性不触发刷新） */
@@ -151,6 +154,7 @@ export struct CharacterPage {
     this.rosterPosition.detach();
     this.findFocus.cancel();
     this.rosterOwner = undefined;
+    this.rosterDetails = undefined;
     this.closeSkillSheet();
     this.constellationVm.invalidate();
     this.showArchives = false;
@@ -367,8 +371,20 @@ export struct CharacterPage {
     const next: CharacterListItem[] = this.vm.items;
     const changed: boolean = this.rosterOwner !== next || this.rosterLocale !== this.appliedLocaleVersion;
     const previous: CharacterListItem[] = this.rosterSource.getItems();
+    const priorDetails: Map<number, CharacterDetail> | undefined = this.rosterDetails;
+    const details: Map<number, CharacterDetail> = this.vm.detailMap;
+    this.rosterDetails = details;
     if (!changed && (previous === rows || (previous.length === rows.length &&
-      rows.every((item: CharacterListItem, index: number): boolean => previous[index] === item)))) { return; }
+      rows.every((item: CharacterListItem, index: number): boolean => previous[index] === item)))) {
+      // Each accepted batch supplies a new map with unchanged entries shared by reference.
+      if (this.showGrid && priorDetails !== undefined && priorDetails !== details) {
+        for (let index: number = 0; index < rows.length; index++) {
+          const item: CharacterListItem = rows[index];
+          if (priorDetails.get(item.id) !== details.get(item.id)) { this.rosterSource.replaceAt(index, item); }
+        }
+      }
+      return;
+    }
     if (changed) {
       this.rosterOwner = next;
       this.rosterLocale = this.appliedLocaleVersion;
@@ -405,7 +421,9 @@ export struct CharacterPage {
 
   private measureRoster(width: number): void {
     if (!Number.isFinite(width) || width <= 0) { return; }
-    const columns: string = width >= 600 ? '1fr 1fr 1fr 1fr' : width >= 320 ? '1fr 1fr 1fr' : '1fr 1fr';
+    const count: number = width >= 600 ? 4 : width >= 320 ? 3 : width >= 216 ? 2 : 1;
+    this.compactGrid = (width - 6 * (count - 1)) / count < 130;
+    const columns: string = count === 4 ? '1fr 1fr 1fr 1fr' : count === 3 ? '1fr 1fr 1fr' : count === 2 ? '1fr 1fr' : '1fr';
     if (columns === this.rosterColumns) { return; }
     this.rosterColumns = columns;
     this.revealRoster();
@@ -422,6 +440,7 @@ export struct CharacterPage {
       this.vm.archiveUid || this.currentUid, String(this.vm.archiveId), item.name, item.icon, item.element,
       String(item.weaponType), String(item.weapon.id), String(item.weapon.type), String(item.weapon.level),
       String(item.weapon.rarity), String(item.weapon.affixLevel)];
+    if (this.showGrid) { fields.push(this.vm.gridSummary(item, this.appliedLocaleVersion).key); }
     return JSON.stringify(fields);
   }
 
@@ -786,23 +805,64 @@ export struct CharacterPage {
   }
 
   @Builder
-  characterTile(c: CharacterListItem) {
+  private gridWeapon(summary: CharacterGridSummary) {
+    Row({ space: 5 }) {
+      if (summary.weaponId > 0) {
+        if (summary.weaponIcon) {
+          MetaIcon({ category: 'EquipIcon', name: summary.weaponIcon, iconSize: this.compactGrid ? 24 : 30,
+            previewOnly: true, remoteFallback: false, passive: true }).accessibilityLevel('no')
+        }
+        Column({ space: 2 }) {
+          if (!this.compactGrid || !summary.weaponIcon) {
+            Text(summary.weaponName).fontSize(11).fontColor($r('app.color.text_primary'))
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          }
+          Text(`Lv.${summary.weaponLevel} · R${summary.refinement}`)
+            .maxLines(1).minFontSize(9).maxFontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      } else {
+        Text(summary.unequipped ? $r('app.string.bag_unequipped') : $r('app.string.bag_unknown_equipped'))
+          .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%').textAlign(TextAlign.Center)
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+    }.width('100%').constraintSize({ minHeight: 34 }).accessibilityGroup(true)
+      .accessibilityDescription(this.compactGrid && summary.weaponIcon ? summary.weaponName : '')
+  }
+
+  @Builder
+  characterTile(c: CharacterListItem, summary: CharacterGridSummary) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 4 }) {
-        MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(c.id) || c.icon, iconSize: 60, previewOnly: true, remoteFallback: true, passive: true })
-        Text(this.avatarName(c.id, c.name)).fontSize(12).fontColor($r('app.color.text_primary'))
+        Row({ space: 6 }) {
+          MetaIcon({ category: 'AvatarIcon', name: WikiMetaService.iconOfAvatar(c.id) || c.icon, iconSize: 48, previewOnly: true, remoteFallback: true, passive: true })
+          Column({ space: 4 }) {
+            Text('C' + summary.constellation).fontSize(12).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.app_primary_text')).accessibilityDescription($r('app.string.ui_character_constellation'))
+            Text('♥ ' + summary.friendship).fontSize(11).fontColor($r('app.color.text_secondary'))
+              .accessibilityDescription($r('app.string.ui_character_friendship'))
+          }.alignItems(HorizontalAlign.Start)
+        }
+        Text(this.avatarName(c.id, c.name)).fontSize(13).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).width('100%').textAlign(TextAlign.Center)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Row({ space: 6 }) {
-          Text('Lv. ' + c.level).fontSize(11).fontColor($r('app.color.text_secondary'))
+          Text(c.level > 0 ? `Lv. ${c.level}` : 'Lv. —').fontSize(12).fontColor($r('app.color.text_secondary'))
           if (this.selectingForPlan) { this.planMark(c.id) }
-        }
-      }.width('100%').padding({ top: 8, bottom: 8, left: 4, right: 4 })
+        }.constraintSize({ minHeight: 22 })
+        Divider().color($r('app.color.divider'))
+        this.gridWeapon(summary)
+        Text(`A ${summary.normal}  E ${summary.skill}  Q ${summary.burst}`)
+          .width('100%').maxLines(1).minFontSize(10).maxFontSize(13).fontWeight(FontWeight.Medium)
+          .textAlign(TextAlign.Center).fontColor($r('app.color.text_primary'))
+          .accessibilityDescription($r('app.string.character_skill_title'))
+      }.width('100%').padding({ top: 8, bottom: 8, left: 6, right: 6 })
     }
     .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-    .width('100%').padding(0).constraintSize({ minHeight: 116 }).borderRadius(6)
+    .width('100%').padding(0).constraintSize({ minHeight: 174 }).borderRadius(8)
     .backgroundColor(this.selectedId === c.id ? $r('app.color.app_primary_bg') : Color.Transparent)
     .border({ width: this.selectedId === c.id ? 1 : 0, color: $r('app.color.app_primary') })
-    .accessibilityGroup(true).accessibilitySelected(this.selectingForPlan ? this.planSelectedIds.includes(c.id) : this.selectedId === c.id).accessibilityText(this.avatarName(c.id, c.name) + '，等级 ' + c.level)
+    .accessibilityGroup(true).accessibilitySelected(this.selectingForPlan ? this.planSelectedIds.includes(c.id) : this.selectedId === c.id)
+    .hoverEffect(HoverEffect.Highlight).focusable(true)
     .onClick(() => this.activateRosterItem(c))
     .bindContextMenuWithResponse((): void => { this.rosterActions(c); },
       { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
@@ -825,7 +885,7 @@ export struct CharacterPage {
       if (this.showGrid) {
         Grid(this.rosterPosition.grid) {
           LazyForEach(this.rosterSource, (item: CharacterListItem) => {
-            GridItem() { this.characterTile(item) }
+            GridItem() { this.characterTile(item, this.vm.gridSummary(item, this.appliedLocaleVersion)) }
           }, (item: CharacterListItem): string => this.rosterKey(item))
         }
         .columnsTemplate(this.rosterColumns).columnsGap(6).rowsGap(6).cachedCount(2)
@@ -853,7 +913,7 @@ export struct CharacterPage {
       Text('共 ' + this.rosterCount + ' 位角色')
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').textAlign(TextAlign.Center).padding(8)
     }
-    .width(this.isWide ? (this.showGrid ? 284 : 220) : '100%').height('100%').padding(6)
+    .width(this.isWide ? (this.showGrid ? (this.contentWidth >= 1200 ? 454 : 284) : 220) : '100%').height('100%').padding(6)
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
   }
 

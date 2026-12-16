@@ -14,6 +14,7 @@ import { RiskControlError } from '../data/network/RiskVerifier';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { Logger } from '../common/Logger';
 import { CharacterFilterKind, CharacterFilterToken } from './CharacterFilter';
+import { CharacterGridSnapshot, CharacterGridSummary } from './CharacterGridSummary';
 
 const TAG: string = 'CharacterViewModel';
 const ELEMENT_ORDER: string[] = ['', 'Pyro', 'Hydro', 'Dendro', 'Electro', 'Cryo', 'Frozen', 'Anemo', 'Geo'];
@@ -63,6 +64,8 @@ class CharacterFilterSnapshot {
 @Observed
 export class CharacterViewModel {
   private readonly filterSnapshot: CharacterFilterSnapshot = new CharacterFilterSnapshot();
+  private readonly gridRows: WeakMap<CharacterListItem, CharacterGridSnapshot> =
+    new WeakMap<CharacterListItem, CharacterGridSnapshot>();
   archiveId: number = 0;
   archiveUid: string = '';
   archivedAt: number = 0;
@@ -263,6 +266,18 @@ export class CharacterViewModel {
   /** 当前选中角色的详情（页面调用后回填 @State） */
   detailOfSelected(): CharacterDetail | undefined {
     return this.detailMap.get(this.selectedId);
+  }
+
+  /** Project on demand. Unrelated detail batches keep the other visible cells and their skill calculations. */
+  gridSummary(item: CharacterListItem, locale: number): CharacterGridSummary {
+    const candidate: CharacterDetail | undefined = this.detailMap.get(item.id);
+    const detail: CharacterDetail | undefined = candidate?.id === item.id ? candidate : undefined;
+    let row: CharacterGridSnapshot | undefined = this.gridRows.get(item);
+    if (row === undefined || row.detail !== detail || row.locale !== locale) {
+      row = new CharacterGridSnapshot(item, detail, locale);
+      this.gridRows.set(item, row);
+    }
+    return row.summary;
   }
 
   /** The page publishes new roster and detail references on each accepted batch. Other callers can omit
