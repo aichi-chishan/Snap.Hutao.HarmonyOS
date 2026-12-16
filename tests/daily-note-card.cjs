@@ -111,7 +111,11 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
     getString: () => selected,
     saveDailyCardBackground: async picture => { selected = picture; saves++; },
   };
+  const updated='UI_NameCardPic_NewOnly_P', lookups=[];
   const pictures = compile(read('service/NameCardPictureService'), {
+    GameDataService: {GameDataService:{getInstance:()=>({readIcon(category,name){
+      lookups.push([category,name]);return name===updated?'file:///snapshot/new.png':'';
+    }})}},
     AppContext: { AppContextProvider: { getResourceManager: () => ({ getRawFileList: async dir => {
       reads++; assert.equal(dir, 'icons/NameCardPic');
       if (fail) throw Error('unavailable');
@@ -126,6 +130,10 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
   });
   const service = background.DailyCardBackgroundService;
   assert.equal(await service.current(), '');
+  assert.equal(reads,0,'unsafe names never reach a resource lookup');
+  selected=updated;
+  assert.equal(await service.current(),'','unavailable bundled directory cannot grant access to an update');
+  assert.equal(reads,1);assert.deepEqual(lookups,[]);
   fail = false;
   const { DailyCardBackgroundViewModel: Model } = compile(read('viewmodel/DailyCardBackgroundViewModel'), {
     DailyCardBackgroundService: background,
@@ -144,6 +152,13 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
   }
   const picture = model.visible()[0].picture;
   assert.equal(await pictures.NameCardPictureService.resolve(picture), picture);
+  assert.equal(pictures.NameCardPictureService.hasPreview(picture),true);
+  assert.equal(await pictures.NameCardPictureService.resolve(updated),'','desktop rawfile is still required');
+  assert.equal(await pictures.NameCardPictureService.resolve('../file',true),'');
+  assert.deepEqual(lookups,[]);
+  assert.equal(await pictures.NameCardPictureService.resolve(updated,true),updated);
+  assert.equal(pictures.NameCardPictureService.hasPreview(updated),false);
+  assert.deepEqual(lookups,[['NameCardPic',updated]]);
   for (const invalid of ['UI_NameCardPicrune_P','../file','UI_NameCardPic_NotBundled_P','']) {
     assert.equal(await pictures.NameCardPictureService.resolve(invalid), '');
   }

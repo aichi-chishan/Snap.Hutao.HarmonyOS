@@ -23,6 +23,8 @@ import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
+import { GameDataService } from '../service/GameDataService';
+import { MediaCacheState } from '../data/local/MediaCacheState';
 import { StandardIconService } from '../data/remote/StandardIconService';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
@@ -30,7 +32,11 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurf
 class WikiWeaponArtFrame {
   source: string;
   sequence: number;
-  constructor(source: string, sequence: number) { this.source = source; this.sequence = sequence; }
+  readonly updated: boolean;
+  readonly generation: number = MediaCacheState.generation();
+  constructor(source: string, sequence: number, updated: boolean = false) {
+    this.source = source; this.sequence = sequence; this.updated = updated;
+  }
 }
 
 /** Windows GachaEquipIconConverter uses the same icon identity with a UI_Gacha_ prefix. */
@@ -44,13 +50,23 @@ struct WikiWeaponArt {
   aboutToAppear(): void { this.active = true; this.resolve(); }
   aboutToDisappear(): void { this.active = false; this.sequence++; }
 
-  private async resolve(): Promise<void> {
+  private resolve(): Promise<void> { return this.loadArt(true); }
+
+  private async loadArt(preferUpdate: boolean): Promise<void> {
     const sequence: number = ++this.sequence;
+    const generation: number = MediaCacheState.generation();
     this.sources = [];
     if (!this.active || !/^UI_EquipIcon_[A-Za-z0-9_-]+$/.test(this.icon)) { return; }
     const name: string = `UI_Gacha_${this.icon.substring(3)}`;
+    if (preferUpdate) {
+      try {
+        const uri: string = GameDataService.getInstance().readIcon('GachaEquipIcon', name);
+        if (uri) { this.sources = [new WikiWeaponArtFrame(uri, sequence, true)]; return; }
+      } catch (_) { /* The packaged icon remains available. */ }
+    }
+    if (!MediaCacheState.isCurrent(generation)) { return; }
     const path: string = await StandardIconService.ensure('GachaEquipIcon', name);
-    if (this.active && sequence === this.sequence && path.length > 0) {
+    if (this.active && sequence === this.sequence && MediaCacheState.isCurrent(generation) && path.length > 0) {
       this.sources = [new WikiWeaponArtFrame(fileUri.getUriFromPath(path), sequence)];
     }
   }
@@ -62,10 +78,10 @@ struct WikiWeaponArt {
           Image(frame.source).width('100%').height('100%').objectFit(ImageFit.Contain)
             .draggable(false).copyOption(CopyOptions.LocalDevice)
             .onError(() => {
-              if (this.active && this.sources[0] === frame) {
-                CachedImageProbe.report(frame.source);
-                this.sources = [];
-              }
+              if (!this.active || this.sources[0]?.sequence !== frame.sequence) { return; }
+              this.sources = [];
+              if (!frame.updated) { CachedImageProbe.report(frame.source); }
+              else if (MediaCacheState.isCurrent(frame.generation)) { this.loadArt(false); }
             })
         }, (frame: WikiWeaponArtFrame): string => `${frame.sequence}_${frame.source}`)
       } else {

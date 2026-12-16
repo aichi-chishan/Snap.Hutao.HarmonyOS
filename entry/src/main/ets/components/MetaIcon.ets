@@ -7,6 +7,7 @@
  * 因此 rawfile 图标通过 resourceManager.getRawFileContent 读入后落盘 cacheDir/rawicons/，
  * Image 以 file:// 引用；同一图标进程内缓存，避免重复读包。
  */
+import { MediaCacheState } from '../data/local/MediaCacheState';
 import { BundledIconCache } from '../data/local/BundledIconCache';
 import { CachedImageProbe } from '../data/local/CachedImageProbe';
 import { fileUri } from '@kit.CoreFileKit';
@@ -161,7 +162,8 @@ export class MetaIconSource {
   }
 
   private async loadRawfileCached(category: string, name: string, token: number): Promise<void> {
-    const current = (): boolean => this.attached && token === this.resolveToken;
+    const generation: number = MediaCacheState.generation();
+    const current = (): boolean => this.attached && token === this.resolveToken && MediaCacheState.isCurrent(generation);
     const path: string = await BundledIconCache.resolve(category, name, current);
     if (!current()) { return; }
     if (path.length > 0) {
@@ -169,15 +171,15 @@ export class MetaIconSource {
       this.publishSource(this.preview);
       if (this.wantsDetail()) { await this.loadOriginal(token); }
     } else if (this.remoteFallback) {
-      await this.tryRemote(category, name, token);
+      await this.tryRemote(category, name, current);
     }
   }
 
   /** Raw assets absent from the package may use a static CDN when the caller enables it. */
-  private async tryRemote(category: string, name: string, token: number): Promise<void> {
+  private async tryRemote(category: string, name: string, owner: () => boolean): Promise<void> {
     const library: DownloadLibraryService = DownloadLibraryService.getInstance();
     const listed: boolean | undefined = await library.isListed(category, name);
-    const current = (): boolean => this.attached && token === this.resolveToken && this.remoteFallback;
+    const current = (): boolean => owner() && this.remoteFallback;
     if (!current()) { return; }
     if (listed !== false) {
       const uri: string = await library.image(category, name, current, this.wantsDetail());
@@ -185,7 +187,7 @@ export class MetaIconSource {
       return;
     }
     const found: string = await StandardIconService.ensure(category, name);
-    if (!this.attached || token !== this.resolveToken || !this.remoteFallback) { return; }
+    if (!current()) { return; }
     if (found.length > 0) {
       this.publishSource(fileUri.getUriFromPath(found));
     }

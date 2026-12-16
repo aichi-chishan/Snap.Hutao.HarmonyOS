@@ -1,16 +1,20 @@
+import { NameCardPictureService } from '../service/NameCardPictureService';
 import { DownloadLibraryService } from '../service/DownloadLibraryService';
 
 class NameCardOriginal {
   readonly uri: string;
   readonly token: number;
 
-  constructor(uri: string, token: number) {
+  readonly updated: boolean;
+
+  constructor(uri: string, token: number, updated: boolean = false) {
+    this.updated = updated;
     this.uri = uri;
     this.token = token;
   }
 }
 
-/** Always render the packaged preview. Only a visible card asks for its verified original. */
+/** Use a packaged preview only when present. The current game-data snapshot precedes managed originals. */
 @Component
 export struct NameCardImage {
   @Prop @Watch('pictureChanged') picture: string = '';
@@ -18,6 +22,7 @@ export struct NameCardImage {
   @Prop decorative: boolean = false;
   @StorageProp('appForeground') @Watch('syncOriginal') foreground: boolean = true;
   @State private sources: NameCardOriginal[] = [];
+  @State private preview: boolean = false;
   private request: number = 0;
   private mounted: boolean = false;
   private visible: boolean = false;
@@ -26,6 +31,7 @@ export struct NameCardImage {
   aboutToDisappear(): void { this.mounted = false; this.visible = false; this.request++; }
 
   private pictureChanged(): void {
+    this.preview = NameCardPictureService.hasPreview(this.picture);
     this.sources = [];
     this.syncOriginal();
   }
@@ -36,12 +42,20 @@ export struct NameCardImage {
     this.syncOriginal();
   }
 
-  private async syncOriginal(): Promise<void> {
+  private syncOriginal(): void { this.loadSource(true); }
+
+  private async loadSource(preferUpdate: boolean): Promise<void> {
     const token: number = ++this.request;
     const name: string = this.picture;
     if (!this.mounted || !this.visible || !this.foreground || !name || this.sources.length) { return; }
     const current = (): boolean => this.mounted && this.visible && this.foreground &&
       this.request === token && this.picture === name;
+    const updated: string = preferUpdate ? NameCardPictureService.updated(name) : '';
+    if (updated) {
+      this.sources = [new NameCardOriginal(updated, token, true)];
+      return;
+    }
+    if (!this.preview) { return; }
     try {
       const uri: string = await DownloadLibraryService.getInstance().image('NameCardPic', name, current);
       if (current() && uri) { this.sources = [new NameCardOriginal(uri, token)]; }
@@ -49,22 +63,26 @@ export struct NameCardImage {
   }
 
   private decodeFailed(original: NameCardOriginal): void {
-    if (this.mounted && this.sources[0]?.token === original.token) { this.sources = []; }
+    if (!this.mounted || this.sources[0]?.token !== original.token) { return; }
+    this.sources = [];
+    if (original.updated) { this.loadSource(false); }
   }
 
   build() {
     Stack() {
-      Image($rawfile(`icons/NameCardPic/${this.picture}.png`))
-        .width('100%').height(this.bannerHeight).objectFit(ImageFit.Cover).draggable(false)
-        .accessibilityLevel(this.decorative ? 'no' : 'auto')
-        .copyOption(this.decorative ? CopyOptions.None : CopyOptions.LocalDevice)
+      if (this.preview) {
+        Image($rawfile(`icons/NameCardPic/${this.picture}.png`))
+          .width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
+          .accessibilityLevel(this.decorative ? 'no' : 'auto')
+          .copyOption(this.decorative ? CopyOptions.None : CopyOptions.LocalDevice)
+      }
       ForEach(this.sources, (original: NameCardOriginal) => {
         Image(original.uri).width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
           .position({ x: 0, y: 0 }).accessibilityLevel('no')
           .copyOption(this.decorative ? CopyOptions.None : CopyOptions.LocalDevice)
           .onError((): void => { this.decodeFailed(original); })
       }, (original: NameCardOriginal): string => String(original.token))
-    }.width('100%').height(this.bannerHeight).clip(true)
+    }.width('100%').height(this.bannerHeight).aspectRatio(this.bannerHeight === undefined ? 2.1 : undefined).clip(true)
       .onVisibleAreaChange([0], (shown: boolean): void => this.setVisible(shown))
   }
 }

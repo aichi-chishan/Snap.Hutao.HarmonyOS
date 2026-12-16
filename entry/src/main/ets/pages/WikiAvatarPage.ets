@@ -32,6 +32,8 @@ import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarToken } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
+import { MediaCacheState } from '../data/local/MediaCacheState';
+import { GameDataService } from '../service/GameDataService';
 import { DownloadLibraryService } from '../service/DownloadLibraryService';
 import { NameCardImage } from '../components/NameCardImage';
 import { NameCardPictureService } from '../service/NameCardPictureService';
@@ -41,7 +43,7 @@ import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurf
 
 /** 立绘 CDN 类目（对齐 Windows GachaAvatarImgConverter：2048×1024 横版完整立绘） */
 const SPLASH_IMG_CATEGORY: string = 'GachaAvatarImg';
-/** 角色抠图类目（320×1024 竖版；完整立绘缺失时回退，包内已预打包） */
+/** 角色抠图类目（320×1024 竖版，随包索引对应下载目录中的已验证原图） */
 const SPLASH_ICON_CATEGORY: string = 'GachaAvatarIcon';
 /** 皮肤立绘类目（对齐 Windows CostumeConverter：官方静态 CDN Costumes 全身立绘） */
 const COSTUME_ART_CATEGORY: string = 'Costume';
@@ -51,7 +53,15 @@ class SplashArtFrame {
   readonly source: string;
   readonly portraitSuffix: string;
 
-  constructor(token: number, source: string, portraitSuffix: string = '') {
+  readonly generation: number = MediaCacheState.generation();
+  readonly category: string;
+  readonly name: string;
+  readonly updated: boolean;
+
+  constructor(token: number, source: string, category: string, name: string, portraitSuffix: string, updated: boolean) {
+    this.category = category;
+    this.name = name;
+    this.updated = updated;
     this.token = token;
     this.source = source;
     this.portraitSuffix = portraitSuffix;
@@ -74,6 +84,7 @@ export struct SplashArtView {
   @Prop @Watch('onIconChanged') costumeFrontIcon: string = '';
   @StorageProp('appForeground') @Watch('syncArt') foreground: boolean = true;
   @State private frames: SplashArtFrame[] = [];
+  @State private resolvingArt: boolean = false;
   private inView: boolean = false;
   private resolveToken: number = 0;
   private active: boolean = false;
@@ -96,6 +107,7 @@ export struct SplashArtView {
 
   private syncArt(): void {
     if (!this.active || !this.inView || !this.foreground) {
+      this.resolvingArt = false;
       this.resolveToken++;
       return;
     }
@@ -123,53 +135,85 @@ export struct SplashArtView {
     if (!this.active) { return; }
     // A replaced avatar must not display the previous identity while its image is loading.
     this.frames = [];
+    this.resolvingArt = false;
     if (!this.inView || !this.foreground) { return; }
     if (/^UI_AvatarIcon_[A-Za-z0-9_-]+$/.test(this.costumeFrontIcon)) {
       const artName: string = WikiMetaService.costumeArtName(this.costumeFrontIcon);
-      const path: string = await this.cachedOrFetch(COSTUME_ART_CATEGORY, artName, token);
-      if (this.current(token) && path.length > 0) { this.frames = [new SplashArtFrame(token, path)]; }
+      await this.loadArt(COSTUME_ART_CATEGORY, artName, token);
       return;
     }
     if (!/^UI_AvatarIcon_[A-Za-z0-9_-]+$/.test(this.icon)) { return; }
     const suffix: string = this.icon.substring('UI_AvatarIcon_'.length);
-    const path: string = await this.cachedOrFetch(SPLASH_IMG_CATEGORY, `UI_Gacha_AvatarImg_${suffix}`, token);
-    if (!this.current(token)) { return; }
-    if (path.length > 0) {
-      this.frames = [new SplashArtFrame(token, path, suffix)];
-    } else {
-      await this.loadPortrait(suffix, token);
+    await this.loadArt(SPLASH_IMG_CATEGORY, `UI_Gacha_AvatarImg_${suffix}`, token, suffix);
+  }
+
+  private updatedImage(category: string, name: string): string {
+    try { return GameDataService.getInstance().readIcon(category, name); }
+    catch (_) { return ''; }
+  }
+
+  private async loadArt(category: string, name: string, token: number, portrait: string = '',
+    preferUpdate: boolean = true): Promise<void> {
+    const generation: number = MediaCacheState.generation();
+    const current = (): boolean => this.current(token) && MediaCacheState.isCurrent(generation);
+    if (!current() || !/^[A-Za-z0-9_-]+$/.test(name)) { return; }
+    this.resolvingArt = true;
+    try {
+      const updated: string = preferUpdate ? this.updatedImage(category, name) : '';
+      if (updated) {
+        this.frames = [new SplashArtFrame(token, updated, category, name, portrait, true)];
+        return;
+      }
+      const path: string = await BundledIconCache.resolve(category, name, current);
+      if (!current()) { return; }
+      if (path) {
+        this.frames = [new SplashArtFrame(token, fileUri.getUriFromPath(path), category, name, portrait, false)];
+        return;
+      }
+      // If only the portrait is installed, show it immediately instead of waiting on a network miss.
+      if (portrait) {
+        const key: string = `UI_Gacha_AvatarIcon_${portrait}`;
+        const local: string = this.updatedImage(SPLASH_ICON_CATEGORY, key);
+        if (local) {
+          this.frames = [new SplashArtFrame(token, local, SPLASH_ICON_CATEGORY, key, '', true)];
+          return;
+        }
+      }
+      const uri: string = await this.original(category, name, current);
+      if (!current()) { return; }
+      if (uri) { this.frames = [new SplashArtFrame(token, uri, category, name, portrait, false)]; }
+      else if (portrait) { await this.loadPortrait(portrait); }
+    } catch (_) {
+      if (current() && portrait) { await this.loadPortrait(portrait); }
+    } finally {
+      if (this.resolveToken === token) { this.resolvingArt = false; }
     }
   }
 
-  private async loadPortrait(suffix: string, token: number): Promise<void> {
-    const path: string = await this.cachedOrFetch(SPLASH_ICON_CATEGORY, `UI_Gacha_AvatarIcon_${suffix}`, token);
-    if (this.current(token) && path.length > 0) { this.frames = [new SplashArtFrame(token, path)]; }
+  private async original(category: string, name: string, current: () => boolean): Promise<string> {
+    if (category === SPLASH_ICON_CATEGORY) {
+      const library: DownloadLibraryService = DownloadLibraryService.getInstance();
+      const listed: boolean | undefined = await library.isListed(category, name);
+      if (!current()) { return ''; }
+      if (listed !== false) { return library.image(category, name, current); }
+    }
+    const path: string = await StandardIconService.ensure(category, name);
+    return current() && path ? fileUri.getUriFromPath(path) : '';
+  }
+
+  private loadPortrait(suffix: string): Promise<void> {
+    return this.loadArt(SPLASH_ICON_CATEGORY, `UI_Gacha_AvatarIcon_${suffix}`, ++this.resolveToken);
   }
 
   private onImageError(frame: SplashArtFrame): void {
     if (!this.active || this.frames[0]?.token !== frame.token) { return; }
-    CachedImageProbe.report(frame.source);
     this.frames = [];
-    // 文件存在并不保证能解码。仅默认横版图可再试竖版，皮肤不能误用默认造型。
-    if (this.inView && this.foreground && frame.portraitSuffix.length > 0) {
-      this.loadPortrait(frame.portraitSuffix, ++this.resolveToken);
-    }
-  }
-
-  private async cachedOrFetch(category: string, name: string, token: number): Promise<string> {
-    if (!this.current(token)) { return ''; }
-    try {
-      let path: string = await BundledIconCache.resolve(category, name, (): boolean => this.current(token));
-      if (!path && this.current(token) && category === SPLASH_ICON_CATEGORY) {
-        const library: DownloadLibraryService = DownloadLibraryService.getInstance();
-        if (await library.isListed(category, name) !== false) {
-          return await library.image(category, name, (): boolean => this.current(token));
-        }
-      }
-      if (this.current(token) && path.length === 0) { path = await StandardIconService.ensure(category, name); }
-      return this.current(token) && path.length > 0 ? fileUri.getUriFromPath(path) : '';
-    } catch (e) {
-      return '';
+    if (!frame.updated) { CachedImageProbe.report(frame.source); }
+    if (!this.inView || !this.foreground || !MediaCacheState.isCurrent(frame.generation)) { return; }
+    if (frame.updated) {
+      this.loadArt(frame.category, frame.name, ++this.resolveToken, frame.portraitSuffix, false);
+    } else if (frame.portraitSuffix) {
+      this.loadPortrait(frame.portraitSuffix);
     }
   }
 
@@ -187,10 +231,12 @@ export struct SplashArtView {
         }, (frame: SplashArtFrame): string => `${frame.token}`)
       } else {
         Column() {
-          Text($r('app.string.wiki_no_splash'))
-            .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
-            .opacity(0.5)
+          if (this.resolvingArt) {
+            LoadingProgress().width(26).height(26).color($r('app.color.app_primary'))
+              .accessibilityText($r('app.string.common_loading'))
+          } else {
+            Text($r('app.string.wiki_no_splash')).fontSize(13).fontColor($r('app.color.text_secondary'))
+          }
         }
         .width('100%')
         .height('100%')
@@ -699,7 +745,7 @@ export struct WikiAvatarPage {
       this.current?.id === avatar.id && this.current?.nameCardPic === avatar.nameCardPic;
     const details: Promise<NameCardMeta | undefined> = WikiMetaService.getNameCardByPic(avatar.nameCardPic)
       .catch((): undefined => undefined);
-    const picture: string = await NameCardPictureService.resolve(avatar.nameCardPic);
+    const picture: string = await NameCardPictureService.resolve(avatar.nameCardPic, true);
     if (!current()) { return; }
     this.ncPicture = picture;
     const info: NameCardMeta | undefined = await details;

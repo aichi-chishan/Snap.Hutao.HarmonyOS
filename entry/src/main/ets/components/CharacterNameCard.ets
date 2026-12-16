@@ -70,7 +70,7 @@ export struct CharacterNameCard {
     const name: string = this.data.nameCardPic;
     if (!this.active || this.picture === name) { return; }
     this.picture = '';
-    const resolved: string = await NameCardPictureService.resolve(name);
+    const resolved: string = await NameCardPictureService.resolve(name, true);
     if (this.active && request === this.pictureRequest && this.data.nameCardPic === name) { this.picture = resolved; }
   }
 

@@ -17,6 +17,7 @@ let bundleUpdateTime=100;let bundleReads=0;
 let loadOriginal=async()=>'';
 let isListed=async()=>false;
 const mocks={
+ MediaCacheState:require('./helpers/media-cache-state.cjs')(),
  DownloadLibraryService:{DownloadLibraryService:{getInstance:()=>({image:(...args)=>loadOriginal(...args),isListed:(...args)=>isListed(...args)})}},
  CachedImageProbe:require('./helpers/cached-image-probe.cjs')(),
  '@kit.AbilityKit':{bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},async getBundleInfoForSelf(){bundleReads++;return {versionCode:7,updateTime:bundleUpdateTime}}}},
@@ -258,6 +259,13 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
    managed.aboutToAppear();await flush();raws.at(-1).reject(Error('no preview'));await flush();
    assert.equal(called,true);assert.equal(cdns.length,cdnCount);assert.equal(managed.source.src,'');
  }
+ // The index lookup outlives a cache clear. It must not authorize a new generic request.
+ const probing=deferred();isListed=()=>probing.promise;
+ const previous=new C();previous.name='lookup_before_clear';previous.category='AvatarIcon';previous.remoteFallback=true;
+ previous.aboutToAppear();await flush();raws.at(-1).reject(Error('no preview'));await flush();
+ const boundary=mocks.MediaCacheState.MediaCacheState;
+ await boundary.beginClear();boundary.endClear();probing.resolve(false);await flush();
+ assert.equal(cdns.length,cdnCount);assert.equal(previous.source.src,'');
  const shape='a'.repeat(64),replacementSet='b'.repeat(64);
  let markerReads=0;
  const stable=()=>loadCache({...mocks,readIconSet:async()=>{markerReads++;return Buffer.from(shape);}}).BundledIconCache;
@@ -305,10 +313,11 @@ require('node:test')('name card originals wait for visibility and ignore stale w
   const result=ts.transpileModule(part,{reportDiagnostics:true,compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
   assert.equal(result.diagnostics.length,0);
-  const exports={},reads=[];
+  const exports={},reads=[],updates=new Map();
+  const NameCardPictureService={hasPreview:name=>name!=='UpdatedOnly',updated:name=>updates.get(name)??''};
   const service={image:(category,name,current)=>new Promise((resolve,reject)=>reads.push({category,name,current,resolve,reject}))};
   vm.runInNewContext(result.outputText,{exports,StorageProp:()=>()=>{},Watch:()=>()=>{},Prop(){},State(){},
-    require:()=>({DownloadLibraryService:{getInstance:()=>service}})});
+    require:()=>({NameCardPictureService,DownloadLibraryService:{getInstance:()=>service}})});
   const tick=async()=>{await new Promise(done=>setImmediate(done));};
   const banner=new exports.NameCardImage();banner.picture='First';
   banner.aboutToAppear();await tick();assert.equal(reads.length,0);
@@ -331,4 +340,15 @@ require('node:test')('name card originals wait for visibility and ignore stale w
   reads[4].resolve('late');await tick();assert.equal(banner.sources.length,0);
   assert.match(input,/\.onVisibleAreaChange\(\[0\],[^\n]+setVisible\(shown\)/);
   assert.match(input,/Image\(\$rawfile\(/);
+  const fresh=new exports.NameCardImage();
+  updates.set('Second','file:///snapshot/two.png');fresh.picture='Second';
+  fresh.aboutToAppear();fresh.setVisible(true);
+  const remote=fresh.sources[0];assert.equal(remote.uri,updates.get('Second'));assert.equal(reads.length,5);
+  fresh.decodeFailed(remote);fresh.decodeFailed(remote);assert.equal(reads.length,6);
+  reads[5].resolve('file:///verified/two.png');await tick();assert.equal(fresh.sources[0].uri,'file:///verified/two.png');
+  fresh.decodeFailed(remote);assert.equal(fresh.sources.length,1);
+  updates.set('UpdatedOnly','file:///snapshot/new.png');fresh.picture='UpdatedOnly';fresh.pictureChanged();
+  assert.equal(fresh.preview,false);assert.equal(fresh.sources[0].uri,updates.get('UpdatedOnly'));
+  fresh.decodeFailed(fresh.sources[0]);assert.equal(fresh.sources.length,0);assert.equal(reads.length,6);
+  assert.match(input,/if \(this\.preview\) \{\s*Image\(\$rawfile/);
 });

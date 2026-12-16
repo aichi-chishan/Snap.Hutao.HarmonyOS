@@ -23,7 +23,9 @@ const uri = value => `file://fixture/${encodeURIComponent(value)}`;
 const fullPath = name => `/sandbox/cache/rawicons/7-100/GachaAvatarImg/UI_Gacha_AvatarImg_${name}.png`;
 function harness() {
   const local = [], remote = [], writes = [], mkdirs = [], uriCalls = [];
-  const state = { cacheDir: '/sandbox/cache', shortWrite: false };
+  const state = { cacheDir: '/sandbox/cache', shortWrite: false, snapshots:new Map(), requests:[], originalReads:0 };
+  const media=require('./helpers/media-cache-state.cjs')();
+  state.media=media.MediaCacheState;
   const files = new Map(), handles = new Map(), dirs = new Set(['/', '/sandbox', '/sandbox/cache']);
   let nextFd = 1;
   const fileIo = {
@@ -47,6 +49,10 @@ function harness() {
     rmdir: async dir => { for(const file of files.keys())if(file.startsWith(dir+'/'))files.delete(file);dirs.delete(dir); },
   };
   const mocks = {
+    '../data/local/MediaCacheState':media,
+    '../service/GameDataService':{GameDataService:{getInstance:()=>({readIcon(category,name){
+      const key=category+'/'+name;state.requests.push(key);return state.snapshots.get(key)??'';
+    }})}},
     '../data/local/CachedImageProbe': require('./helpers/cached-image-probe.cjs')(
       file => files.get(file), bytes => bytes[0] === 137),
     '@kit.CoreFileKit': { fileIo, fileUri: { getUriFromPath: value => { uriCalls.push(value); return uri(value); } } },
@@ -54,7 +60,7 @@ function harness() {
       getCacheDir: () => state.cacheDir,
       getResourceManager: () => ({ getRawFileContent: name => { const d = deferred(); local.push({ name, ...d }); return d.promise; } }),
     } },
-    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => state.original ?? '', isListed: async () => state.indexUnavailable ? undefined : !!state.listed }) } },
+    '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => { state.originalReads++;return state.original ?? ''; }, isListed: async () => state.indexGate?state.indexGate.promise:state.indexUnavailable ? undefined : !!state.listed }) } },
     '../data/remote/StandardIconService': { StandardIconService: {
       ensure: (category, name) => { const d = deferred(); remote.push({ category, name, ...d }); return d.promise; },
     } },
@@ -63,6 +69,7 @@ function harness() {
     costumeArtName: icon => icon.replace('UI_AvatarIcon_', 'UI_Costume_'),
   } };
   const cache = loadCache({
+    MediaCacheState:media,
     CachedImageProbe: mocks['../data/local/CachedImageProbe'],
     '@kit.CoreFileKit': mocks['@kit.CoreFileKit'],
     '@kit.AbilityKit': { bundleManager: { BundleFlag: { GET_BUNDLE_INFO_DEFAULT: 0 },
@@ -87,6 +94,46 @@ function show(art) { art.aboutToAppear();art.setInView(true); }
     const h=harness();const dest=fullPath('Existing');h.files.set(dest,raw());h.state.shortWrite=true;
     await assert.rejects(h.cache.writeCache(dest,new Uint8Array([1,2,3]),()=>true),/Incomplete/);
     assert.deepEqual(h.files.get(dest),raw());assert.ok([...h.files.keys()].every(p=>!p.includes('.stage-')));assert.equal(h.handles.size,0);
+  }
+  // A verified snapshot wins over rawfile, managed originals and network. Decoding it never damages a shared file.
+  for(const costume of [false,true]){
+    const h=harness();h.art.icon='UI_AvatarIcon_A';
+    if(costume)h.art.costumeFrontIcon='UI_AvatarIcon_ASkin';
+    const path=costume?'Costume/UI_Costume_ASkin':'GachaAvatarImg/UI_Gacha_AvatarImg_A';
+    h.state.snapshots.set(path,'file:///snapshot/current.png');show(h.art);await flush();
+    assert.equal(sourceOf(h.art),'file:///snapshot/current.png');
+    assert.deepEqual(h.state.requests,[path]);assert.equal(h.local.length+h.remote.length,0);
+    const update=h.art.frames[0];h.art.onImageError(update);h.art.onImageError(update);await flush();
+    assert.equal(h.local.length,1);assert.equal(h.local[0].name,'icons/'+path+'.png');
+    h.local[0].resolve(raw());await flush();const cached=sourceOf(h.art);assert.match(cached,/rawicons/);
+    h.art.onImageError(update);assert.equal(sourceOf(h.art),cached);assert.equal(h.remote.length,0);
+  }
+  {
+    const h=harness();h.art.icon='UI_AvatarIcon_P';h.state.listed=true;
+    h.state.snapshots.set('GachaAvatarIcon/UI_Gacha_AvatarIcon_P','file:///snapshot/portrait.png');
+    show(h.art);await flush();h.local[0].reject(Error('no landscape'));await flush();
+    assert.equal(sourceOf(h.art),'file:///snapshot/portrait.png');assert.equal(h.remote.length,0);
+    h.art.onImageError(h.art.frames[0]);await flush();h.state.original='file:///verified/portrait.png';
+    h.local[1].reject(Error('index only'));await flush();
+    assert.equal(sourceOf(h.art),h.state.original);assert.equal(h.state.originalReads,1);
+    assert.equal(h.remote.length,0);assert.equal(h.art.resolvingArt,false);
+  }
+  for(const stage of ['local','network','catalog']){
+    const h=harness();h.art.icon='UI_AvatarIcon_P';show(h.art);await flush();
+    const clear=async()=>{await h.state.media.beginClear();h.state.media.endClear();};
+    if(stage==='local')await clear();
+    h.local[0].reject(Error('not bundled'));await flush();
+    if(stage!=='local'){
+      if(stage==='network')await clear();
+      h.remote[0].resolve('');await flush();
+      if(stage==='catalog'){
+        h.state.indexGate=deferred();h.local[1].reject(Error('no portrait'));await flush();await clear();
+        h.state.indexGate.resolve(false);await flush();
+      }
+    }
+    assert.equal(h.remote.length,stage==='local'?0:1);
+    assert.equal(h.local.length,stage==='catalog'?2:1);assert.equal(h.state.originalReads,0);
+    assert.equal(sourceOf(h.art),'');assert.equal(h.art.resolvingArt,false);
   }
   // Cached Swiper neighbors and recycled components remain dormant until visible.
   {
