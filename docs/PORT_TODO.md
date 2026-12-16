@@ -2,6 +2,8 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
+**当前进度**　已通过 CI 6 / 17 项，设备交互待实测。
+
 ## 执行顺序
 
 1. 先做 P1。先验证数据归属和计算，再接入界面，最后补行为回归与长列表样本。
@@ -12,27 +14,27 @@
 
 ## P1 功能与数据一致性
 
-- [ ] **01 · P1 · 祈愿期次直接显示 UP 收获**
+- [x] **01 · P1 · 祈愿期次直接显示 UP 收获**
   - Windows 的[期次列表](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml#L230-L296)、[按次数排序](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsExtension.cs#L42-L48)与鸿蒙的[GachaPeriodBrowser](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/GachaPeriodBrowser.ets#L84-L168)、[GachaHistoryService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/service/GachaHistoryService.ets#L106-L191)对照。
   - 期次选择区只有日期和总抽数。补上五星与四星 UP 的图标和次数，组内按获得次数降序，同数保留原顺序。集录的大名单要限制首屏节点。
   - 验收时覆盖双角色池、武器池、集录、零获得和同次数，核对简中与英文、长名、读屏和窄窗横滑。
 
-- [ ] **02 · P1 · 祈愿历史只扫描一次**
+- [x] **02 · P1 · 祈愿历史只扫描一次**
   - Windows 的[按池归属](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs#L51-L82)、[分级计数](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/HistoryWishBuilder.cs#L60-L101)与鸿蒙的[GachaHistoryService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/service/GachaHistoryService.ets#L109-L191)、[GachaPeriodBrowser](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/GachaPeriodBrowser.ets#L65-L71)对照。
   - 原实现为每期保存每一抽的引用，界面反复筛选和求和。按期次直接累计，按需准备选中期次的分组，及时停止过期工作。
   - 验收时检查原始 301 和 400、重叠边界、旧记录名称回退与空期次。抽数按记录计，洞察模式不保存明细。
 
-- [ ] **03 · P1 · 备齐勾选冲突恢复与局部更新**
+- [x] **03 · P1 · 备齐勾选冲突恢复与局部更新**
   - Windows 的[勾选处理](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs#L282-L310)与鸿蒙的[CultivationRepo](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/data/repo/CultivationRepo.ets#L635-L650)、[CultivationViewModel](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/viewmodel/CultivationViewModel.ets#L773-L786)对照。
   - 原页失败只返回消息，成功会重读全项目、库存和元数据。区分冲突与一般错误，冲突后刷新，成功仅更新目标行和必要统计。
   - 验收时模拟 1,024 个目标、外部修改勾选、切项目和写入失败。记录额外数据库读取、图鉴读取与列表更新数量。
 
-- [ ] **04 · P1 · 区分库存、备齐和合成抵扣**
+- [x] **04 · P1 · 区分库存、备齐和合成抵扣**
   - Windows 的[统计计算](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationService.cs#L125-L152)、[达标判定](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/StatisticsCultivateItem.cs#L33-L47)、[统计行](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/CultivationPage.xaml#L496-L532)与鸿蒙的[CultivationPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/CultivationPage.ets#L1006-L1025)、[ResinStatisticsService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/service/ResinStatisticsService.ets#L202-L240)对照。
   - 总需求为 10、库存为 0 时，手动备齐或低阶合成可能让缺口显示 0。补上各自数量和实有达标状态，保留库存未知。
   - 验收时分别覆盖手动备齐、低阶三合一、库存未知、实有刚好达标及混合情况，不改库存和树脂公式。
 
-- [ ] **05 · P1 · 角色名片打开当前装备详情**
+- [x] **05 · P1 · 角色名片打开当前装备详情**
   - Windows 的[装备浮层](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AvatarPropertyPage.xaml#L955-L1019)、[等级和精炼](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/SummaryAvatarFactory.cs#L110-L138)与鸿蒙的[CharacterNameCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/CharacterNameCard.ets#L174-L205)、[CharacterService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/service/CharacterService.ets#L432-L456)对照。
   - 已有武器图、等级和精炼阶数，缺当前突破状态、主副属性及该精炼阶的效果。优先用已有详情，必要时从本地图鉴计算。
   - 验收时覆盖同一等级突破前后、精炼 1 和 5、缺少副属性、未知突破，以及切换快照后旧回调。
@@ -42,7 +44,7 @@
   - 提交“已锁定”等文本原本只查名称。复用分类候选及稳定的属性编号，未命中仍按名称或实例标识查找。
   - 验收时对照同名装备的不同锁定状态、同类并集、跨类交集、输入法预编辑、切类后的旧候选和长 GUID。
 
-- [ ] **07 · P1 · 武器图鉴搜索识别品质、类型与副属性**
+- [x] **07 · P1 · 武器图鉴搜索识别品质、类型与副属性**
   - Windows 的[搜索词](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSuggestBox/SearchTokens.cs#L57-L65)、[武器筛选](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Wiki/WeaponFilter.cs#L30-L67)与鸿蒙的[WikiWeaponPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/WikiWeaponPage.ets#L341-L352)、[WikiWeaponPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/WikiWeaponPage.ets#L437-L460)对照。
   - 提交始终生成名称条件。让明确匹配的本地化属性与筛选菜单共享编号和五项上限，保留原名与 ID 搜索。
   - 验收时用“五星”“长柄武器”找到护摩之杖，切换英文后编号不变。同名物品不合并。
@@ -102,4 +104,5 @@
 ## 验收记录
 
 - [基线 CI 49723970850](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49723970850) 通过 104 套主机回归、API 26 构建和原生检查。未签名 HAP 为 96,818,010 字节，原生检查 0 错误、16 条性能警告。
+- [第 01、02、03、04、05、07 项 · d1fe90c](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49725839544) 104 套主机回归通过。32,768 条重复祈愿只查找 32,768 次，得到 1 项计数，期间检查有效性 18 次。1,024 个养成目标中两次勾选用了 6 次查询，只通知 2 行变化。角色面板核对了突破前后和精炼 1、5，武器搜索以中英文及随包数据核对。
 - 下一次设备验证按[离线复测清单](TESTING.md#2026-12-16-离线移植验证)执行。真机未连接期间只记录源码和 CI 证据。
