@@ -18,6 +18,19 @@ PROJECT = Path(__file__).resolve().parents[1]
 RAW = Path("entry/src/main/resources/rawfile")
 LOCALES = ("zh-Hans", "zh-Hant", "en", "de", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "th", "tr", "vi")
 TABLES = tuple(f"{prefix}{locale}.json" for prefix in ("metadata/locale_", "metadata/avatar_skill_", "backpack/materials/") for locale in LOCALES)
+# Small supporting catalogs are read directly by ArkTS. Keep them out of the language packer.
+REFERENCE_TABLES = (
+    "backpack/attributes.json", "backpack/filters.json", "backpack/reference.json",
+    "character/constellations.json", "character/wiki_terms.json",
+    "metadata/Achievement.json", "metadata/AchievementGoal.json", "metadata/AvatarCurve.json",
+    "metadata/AvatarPromote.json", "metadata/BeyondItem.json", "metadata/Chapter.json",
+    "metadata/GachaEvent.json", "metadata/HardChallengeSchedule.json", "metadata/MonsterCurve.json",
+    "metadata/NameCard.json", "metadata/ProfilePicture.json", "metadata/RoleCombatSchedule.json",
+    "metadata/TowerFloor.json", "metadata/TowerLevel.json", "metadata/TowerSchedule.json",
+    "metadata/WeaponCurve.json", "metadata/WeaponPromote.json", "metadata/avatar_associations.json",
+    "metadata/material_meta.json", "metadata/monster_drop_meta.json", "metadata/monster_meta.json",
+    "metadata/weapon_meta.json",
+)
 MAX_BYTES = 16 * 1024 * 1024
 
 
@@ -156,6 +169,19 @@ def stage_language(root, name, content):
             file.write(frame)
 
 
+def verify_references(archive, counts, source):
+    size = 0
+    for name in REFERENCE_TABLES:
+        path = "resources/rawfile/" + name
+        if counts[path] != 1:
+            raise ValueError("Missing or duplicate reference table " + name)
+        original = (source / name).read_bytes()
+        if not original or archive.getinfo(path).file_size != len(original) or archive.read(path) != original:
+            raise ValueError("Unexpected reference table content " + name)
+        size += len(original)
+    return {"files": len(REFERENCE_TABLES), "bytes": size}
+
+
 def verify_hap(archive):
     counts = Counter(archive.namelist())
     before = after = sections = deferred = 0
@@ -189,12 +215,15 @@ def verify_hap(archive):
             raise ValueError("Unexpected text resource " + path)
     if after >= before or not deferred:
         raise ValueError("Packing did not reduce the resource footprint")
+    references = verify_references(archive, counts, PROJECT / RAW)
+    print(f"Verified {references['files']} offline reference tables ({references['bytes']} bytes)", file=sys.stderr)
     rank_bytes = verify_ranks(archive, PROJECT / RAW)
     print(f"Verified wish rank index ({rank_bytes} bytes)", file=sys.stderr)
     print(f"Verified {len(TABLES) + 1} text sources including {sections} independently readable tables"
           f" ({before} -> {after} bytes, {deferred} uncompressed avatar text bytes deferred)", file=sys.stderr)
     return {"files": len(TABLES) + 1, "sections": sections, "originalBytes": before,
-            "packedBytes": after, "deferredBytes": deferred, "wishRankBytes": rank_bytes}
+            "packedBytes": after, "deferredBytes": deferred, "wishRankBytes": rank_bytes,
+            "references": references}
 
 
 def stage(output):

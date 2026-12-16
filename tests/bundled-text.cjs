@@ -201,3 +201,46 @@ test('HTA1 reconstructs every canonical byte and rejects invalid offsets or part
   await assert.rejects(h.reader.unpackTable('metadata/../avatar_meta.json',header,0,true));
   await assert.rejects(h.reader.unpackTable(source,header,5,false));
 });
+
+test('the HAP contains exactly the reviewed offline reference tables, down to their original bytes',()=>{
+  const code=`
+from collections import Counter
+from io import BytesIO
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import warnings, zipfile
+from ci.bundled_text import REFERENCE_TABLES, PROJECT, RAW, TABLES, AVATAR_FILE, verify_references
+direct={p.relative_to(PROJECT/RAW).as_posix() for d in ('character','metadata','backpack')
+        for p in (PROJECT/RAW/d).glob('*.json')} - set(TABLES) - {AVATAR_FILE}
+assert direct == set(REFERENCE_TABLES)
+assert len(REFERENCE_TABLES) == len(direct)
+assert {'character/wiki_terms.json','character/constellations.json','backpack/reference.json'} <= direct
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    for name in REFERENCE_TABLES:
+        (folder/name).parent.mkdir(exist_ok=True)
+        (folder/name).write_bytes(b'{"v":1}')
+    for case in ['valid','missing','duplicate','replaced','truncated']:
+        pack=BytesIO()
+        with warnings.catch_warnings(), zipfile.ZipFile(pack,'w') as z:
+            warnings.simplefilter('ignore',UserWarning)
+            for name in REFERENCE_TABLES:
+                raw='resources/rawfile/'+name
+                if name=='character/wiki_terms.json':
+                    if case=='missing':continue
+                    if case=='duplicate':z.writestr(raw,b'{"v":1}')
+                    if case=='replaced':z.writestr(raw,b'{"v":2}');continue
+                    if case=='truncated':z.writestr(raw,b'{}');continue
+                z.writestr(raw,(folder/name).read_bytes())
+        with zipfile.ZipFile(pack) as z:
+            try:
+                totals=verify_references(z,Counter(z.namelist()),folder)
+            except ValueError as exc:
+                assert case!='valid' and 'character/wiki_terms.json' in str(exc), str(exc)
+            else:
+                assert case=='valid',case
+                assert totals=={'files':len(direct),'bytes':7*len(direct)}
+`;
+  const result=spawnSync(process.platform==='win32'?'python':'python3',['-B','-c',code],{cwd:path.join(__dirname,'..')});
+  assert.equal(result.status,0,result.stderr?.toString());
+});
