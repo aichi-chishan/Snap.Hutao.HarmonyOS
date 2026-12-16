@@ -38,13 +38,15 @@
 
 ### 星级显示与统计
 
-Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs)按物品 ID 查表。鸿蒙的[星级读取](../entry/src/main/ets/service/WishRankService.ets)将常规祈愿和颂愿分开查找。仅已知且有差异的记录生成展示副本，副本另存档案原值。导出器拒绝显示副本和未知字段。首页保底、总览、明细、期次和洞察共用规则。档案冲突检测、刷新比对以及 UIGF 导出仍读取原始值。未知物品保留档案星级。
+Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs)按物品 ID 查表。鸿蒙的[星级读取](../entry/src/main/ets/service/WishRankService.ets)将常规祈愿和颂愿分开查找。仅已知且有差异的记录生成展示副本，副本另存档案原值。导出器拒绝显示副本和未知字段。首页保底、总览、明细、期次和洞察共用规则。档案冲突检测、刷新比对以及 UIGF 导出仍读取原始值。未知物品保留档案星级。收藏和期次详情以记录中的类型、星级与物品编号区分未收录的物品。没有名称时显示 `#编号`，不会把占位名写回档案。
 
 [CI 脚本](../ci/wish_ranks.py)根据随包的角色、武器和颂愿元数据生成 `wish-ranks.bin`。表头为 `HTR1` 和两个小端 32 位计数，其后按两个分区分别存放小端 32 位 ID 与单字节星级。HAP 校验器逐字节复算。已有生效的游戏数据快照时改读当前表。未带索引的开发包也可从本地表恢复。见[星级回归](../tests/wish-ranks.cjs)。
 
 出金间隔按精确记录 ID 计算。日期区间单独取档案中最早和最晚的有效日期，不改变记录顺序。只有对应期次的 UP 名单和身份信息可靠时才标记非 UP。集录祈愿缺少定轨信息时不推断失利。
 
 [祈愿统计](../entry/src/main/ets/service/GachaStatisticsService.ets)在原始池号和时间范围内查找期次。活动颂愿只有在六位物品编号和当期名单都可确认时才判断 UP。未分类的五星可能已结束一个 UP 区间。保留其普通五星间隔，在下一个已确认 UP 处重新计数。包含未知结果的区间不进入 UP 均值，合并模式不绘制虚假的进度，账号分析中也不将其表示为零抽。常驻颂愿以四星作为主统计等级。
+
+祈愿页隐藏时暂缓语言刷新。恢复时仅处理最新一次变更。未修改的普通档案可复用既有快照，超过 100,000 条的档案仅在当前可见的期次统计中临时共用完整读取结果。切换档案或确认导入后重新读取。见[祈愿页面回归](../tests/offline-gacha-access.cjs)。
 
 ## 文件入口与格式边界
 
