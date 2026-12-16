@@ -187,21 +187,19 @@ struct HomeAchievementSlide {
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       }.width('100%')
-      if (this.page.recent.length > 0) {
-        Row({ space: 10 }) {
-          ForEach(this.page.recent, (item: AchievementRecentCompletion) => {
-            Column({ space: 2 }) {
-              Text(item.entry.name).fontSize(13).fontColor($r('app.color.text_primary'))
-                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              if (item.timestamp > 0) {
-                Text(DateUtil.formatTimestamp(item.timestamp * 1000).replace(/-/g, '.'))
-                  .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-          }, (item: AchievementRecentCompletion): string => `${item.entry.id}:${item.entry.name}:${item.timestamp}`)
-        }.width('100%').alignItems(VerticalAlign.Top)
-      }
+      Row({ space: 10 }) {
+        ForEach(this.page.recent, (item: AchievementRecentCompletion) => {
+          Column({ space: 2 }) {
+            Text(item.entry.name).fontSize(13).fontColor($r('app.color.text_primary'))
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(item.timestamp > 0 ? DateUtil.formatTimestamp(item.timestamp * 1000).replace(/-/g, '.') : '')
+              .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .visibility(item.timestamp > 0 ? Visibility.Visible : Visibility.None)
+          }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        }, (item: AchievementRecentCompletion): string => `${item.entry.id}:${item.entry.name}:${item.timestamp}`)
+      }.width('100%').alignItems(VerticalAlign.Top)
+        .visibility(this.page.recent.length > 0 ? Visibility.Visible : Visibility.None)
     }.width('100%').height('100%').justifyContent(FlexAlign.Center)
       .padding({ bottom: this.inset })
   }

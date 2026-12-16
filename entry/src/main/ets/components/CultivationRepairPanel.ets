@@ -1,6 +1,6 @@
 import { CultivationRepairReview, CultivationRepairRow } from '../viewmodel/CultivationViewModel';
 import { AppButtonModifier, InsetSurfaceModifier, UiSurface } from '../common/UiSurface';
-import { MetaIcon } from './MetaIcon';
+import { InlineMetaIcon, MetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
 import { SimpleDataSource } from './SimpleDataSource';
 
 /** A single immutable review lives for one sheet. Keep the actions reachable when the list grows. */
@@ -58,7 +58,7 @@ export struct CultivationRepairPanel {
         LazyForEach(this.rows, (item: CultivationRepairRow) => {
           ListItem() {
             CultivationRepairItem({ change: item })
-              .reuseId(item.resetMora ? 'repair-reset' : 'repair-add')
+              .reuseId('cultivation-repair')
           }
         }, (item: CultivationRepairRow): string => String(item.entryId))
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).cachedCount(2)
@@ -82,17 +82,23 @@ export struct CultivationRepairPanel {
 @Component
 struct CultivationRepairItem {
   @Prop change: CultivationRepairRow = new CultivationRepairRow();
+  @State private frames: MetaIconFrame[] = [];
+  private readonly portrait: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => {
+    this.frames = frames;
+  }, true);
+
+  aboutToAppear(): void { this.portrait.attach('AvatarIcon', this.change.icon, 40, true, false); }
+  aboutToDisappear(): void { this.portrait.detach(); }
+  aboutToRecycle(): void { this.portrait.detach(); }
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.change = params['change'] as CultivationRepairRow;
+    this.portrait.attach('AvatarIcon', this.change.icon, 40, true, false);
   }
 
   build() {
     Row({ space: 10 }) {
-      if (this.change.icon) {
-        MetaIcon({ category: 'AvatarIcon', name: this.change.icon, iconSize: 40, previewOnly: true, passive: true })
-          .borderRadius(20).clip(true)
-      }
+      InlineMetaIcon({ frames: this.frames, source: this.portrait, size: 40, passive: true })
       Column({ space: 4 }) {
         Row({ space: 6 }) {
           Text(this.change.name || String(this.change.avatarId)).fontWeight(FontWeight.Medium).fontSize(15)
@@ -103,9 +109,8 @@ struct CultivationRepairItem {
         }.width('100%')
         Text($r('app.string.cultivate_repair_delta', this.change.books, this.change.mora))
           .fontSize(13).fontColor($r('app.color.text_secondary'))
-        if (this.change.resetMora) {
-          Text($r('app.string.cultivate_repair_recheck')).fontSize(12).fontColor($r('app.color.notice_text'))
-        }
+        Text($r('app.string.cultivate_repair_recheck')).fontSize(12).fontColor($r('app.color.notice_text'))
+          .visibility(this.change.resetMora ? Visibility.Visible : Visibility.None)
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
     }.width('100%').padding(12).attributeModifier(new InsetSurfaceModifier()).accessibilityGroup(true)
   }
