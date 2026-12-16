@@ -75,6 +75,14 @@ test('settings ignores duplicate, cancelled, hidden and superseded deletion conf
   assert.equal(writes.length,0);
   const valid=page.confirmGachaRemoval(rows[0]);dialogs[3].resolve({index:1});await valid;
   assert.deepEqual(writes,[[A,false]]);
+  const old=rows[0];
+  rows[0]={...old,restoreVersion:2};
+  page.invalidateGachaRows();await flush();
+  await page.confirmGachaRemoval(old);assert.equal(dialogs.length,4);
+  const fresh=page.confirmGachaRemoval(rows[0]);dialogs[4].resolve({index:1});await fresh;
+  assert.deepEqual(writes,[[A,false],[A,false]]);
+  assert.ok(source.includes("@StorageProp('restoredPreferencesVersion') @Watch('invalidateGachaRows')"));
+  assert.ok(source.includes('gr_${row.restoreVersion}_${row.id}'));
 });
 const plain = value => JSON.parse(JSON.stringify(value));
 function method(name) {

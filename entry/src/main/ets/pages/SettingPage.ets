@@ -201,6 +201,7 @@ export struct SettingPage {
   @State private backupBusy: boolean = false;
   private backupPrompt: number = 0;
   @StorageProp('gachaDataVersion') @Watch('invalidateGachaRows') gachaVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('invalidateGachaRows') gachaRestore: number = 0;
   @State gachaActionBusy: boolean = false;
   @State gachaReadFailed: boolean = false;
   @State gachaReading: boolean = false;
@@ -372,7 +373,7 @@ export struct SettingPage {
         this.loadPreferences();
         this.applyTheme(this.themeMode);
         this.refreshUserCard();
-        this.invalidateGachaRows();
+        // Every mounted settings view receives the restore notification, including after a cleanup failure.
       }
       this.toast(result.needsRecovery ? $r('app.string.backup_recovery') :
         result.ok ? $r('app.string.backup_restored') : $r('app.string.backup_restore_failed'));
@@ -1498,7 +1499,7 @@ export struct SettingPage {
                 }).reuseId('wish-archive-setting')
               }
             }, (row: GachaArchiveRowInfo): string =>
-              `gr_${row.id}_${row.uid}_${row.count}_${row.physicalCount}_${row.lastRowId}`)
+              `gr_${row.restoreVersion}_${row.id}_${row.uid}_${row.count}_${row.physicalCount}_${row.lastRowId}`)
           }
           .width('100%').constraintSize({ maxHeight: 336 }).cachedCount(2).scrollBar(BarState.Auto)
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
