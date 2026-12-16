@@ -48,7 +48,7 @@ export struct RedeemCodeSheet {
   @State private now: number = Date.now();
   @State private feedback: Resource | undefined = undefined;
   private attached: boolean = false;
-  private copying: boolean = false;
+  @State private copying: boolean = false;
   private revision: number = 0;
   private readonly clock: AnnouncementClock = new AnnouncementClock((): void => this.tick());
 
@@ -129,7 +129,7 @@ export struct RedeemCodeSheet {
               Column({ space: 6 }) {
                 if (row.title.length > 0) {
                   Text(row.title).fontSize(13).fontColor($r('app.color.text_secondary'))
-                    .width('100%').wordBreak(WordBreak.BREAK_ALL)
+                    .width('100%').wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.LocalDevice)
                 }
                 Text(row.code).fontSize(18).fontWeight(FontWeight.Medium)
                   .fontColor($r('app.color.text_primary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
@@ -141,6 +141,7 @@ export struct RedeemCodeSheet {
                 Button($r('app.string.ui_settings_page_label_copy_profile'), { type: ButtonType.Normal })
                   .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
                   .width('100%').height(44).hoverEffect(HoverEffect.Highlight)
+                  .enabled(!this.copying).accessibilityDescription(row.code)
                   .onClick((): void => { this.copy(row); })
               }
               .width('100%').padding(12).attributeModifier(new InsetSurfaceModifier())

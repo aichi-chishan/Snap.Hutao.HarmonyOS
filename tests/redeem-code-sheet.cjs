@@ -160,6 +160,8 @@ test('both native sheets leave narrow widths to ArkUI and keep long codes readab
     assert.doesNotMatch(host,/pasteboard\./);
   }
   assert.match(sheet,/Text\(row.code\)[\s\S]*?wordBreak\(WordBreak.BREAK_ALL\)\s*\.copyOption\(CopyOptions.LocalDevice\)/);
+  assert.match(sheet,/Text\(row\.title\)[\s\S]{0,175}\.copyOption\(CopyOptions.LocalDevice\)/);
+  assert.match(sheet,/\.enabled\(!this\.copying\)\.accessibilityDescription\(row\.code\)/);
   assert.match(sheet,/redeem_code_check_expiry/);
   assert.doesNotMatch(sheet,/enabled\(!row\.expired/);
   assert.match(sheet,/\.defaultFocus\(true\)/);assert.doesNotMatch(sheet,/\.width\(360\)|\.maxLines\(/);
