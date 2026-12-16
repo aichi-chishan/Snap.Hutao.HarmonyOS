@@ -1154,7 +1154,7 @@ class DashCardSpec {
   }
 
   @Builder
-  bottomTab(index: number, icon: string, label: ResourceStr) {
+  bottomTab(index: number, icon: string, label: Resource) {
     Column({ space: 2 }) {
       Image(NavIcon.resolve(icon))
         .backgroundColor(this.phoneTab === index ? $r('app.color.app_primary_bg') : Color.Transparent)

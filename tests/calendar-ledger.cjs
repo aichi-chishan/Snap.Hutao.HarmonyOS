@@ -84,7 +84,7 @@ function createFixture() {
     } },
     CalendarService: { CalendarService: { getInstance: () => ({ fetchCalendar: async () => [] }) } },
     // Home's clock test uses the production activity grouping and names without starting the other Home sources.
-    GachaHomeStatService: {}, DailyNoteService: {}, SignInService: {}, RegionalContent: {},
+    GachaHomeStatService: {}, DailyNoteService: {}, DailyNoteCacheService: {}, SignInService: {}, RegionalContent: {},
     AnnouncementService: {}, UserService: {}, Logger: {},
   };
   const modules = new Map();

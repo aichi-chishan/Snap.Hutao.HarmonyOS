@@ -16,7 +16,7 @@ const request = (id = 1705) => ({ archon_quest_progress: { list: [
 
 function harness() {
   const state = { locale: 'zh-Hans', note: undefined, missing: false, legacyArchon: '', gates: new Map(), reads: [],
-    current: { id: 1 }, uid: '100000001' };
+    current: { id: 1 }, uid: '100000001', readOnlyRequests: [] };
   const modules = new Map();
   const boundaries = {
     'service/GameDataService': { GameDataService: {
@@ -31,6 +31,9 @@ function harness() {
       },
     } },
     'service/AppLocaleService': { AppLocaleService: { current: () => state.locale } },
+    'service/DailyNoteCacheService': { DailyNoteCacheService: {
+      async readSelected(uid, owner) { state.readOnlyRequests.push([owner, uid]); return []; },
+    } },
     'service/DailyNoteService': { NotifyFlags: { ALL: 31 }, KEY_NOTE_VERSION: 'dailyNoteVersion', DailyNoteService: {
       getInstance: () => ({ isTimerRunning: () => false, trackedEntries: async () => [{ userId: 1, uid: state.uid,
         nickname: '角色', region: 'cn_gf01', level: 60, record: state.note ? { note: state.note } : undefined }] }),
@@ -170,8 +173,17 @@ test('missing optional metadata and unfetched notes keep their truthful display 
   await view.load(state.uid); let entry = view.buildCardEntries()[0];
   assert.equal(entry.archonProgress, -1); assert.equal(entry.archonTotal, 0);
   assert.equal(entry.note.archonQuestSubText(), '接口章名 接口标题');
-  state.note = undefined; await view.load(''); entry = view.buildCardEntries()[0];
+  // An unfetched role is still selected and tracked. Only the snapshot is missing.
+  state.note = undefined; await view.load(state.uid); entry = view.buildCardEntries()[0];
+  assert.equal(entry.uid, state.uid); assert.equal(entry.tracked, true); assert.equal(entry.isCurrent, true);
   assert.equal(entry.note, undefined); assert.equal(entry.archonProgress, -1);
+  assert.equal(entry.archonTotal, 0); assert.equal(entry.archonChapterText, '');
+  assert.equal(state.readOnlyRequests.length, 0);
+
+  // With no foreground UID, the read-only path cannot expose a tracked role without a saved note.
+  await view.load('');
+  assert.deepEqual(state.readOnlyRequests, [[state.current.id, '']]);
+  assert.equal(view.readOnly, true); assert.equal(view.cards.length, 0); assert.equal(view.buildCardEntries().length, 0);
 });
 
 test('stored snapshots preserve the capture payload while malformed and empty data use the original columns',()=>{
