@@ -163,6 +163,38 @@
     {
       "name": "uigf_stopped",
       "value": "Import cancelled. Nothing was saved. You can try again."
+    },
+    {
+      "name": "uigf_export_reading",
+      "value": "Reading archive %1$d of %2$d"
+    },
+    {
+      "name": "uigf_export_encoding",
+      "value": "Archive %1$d of %2$d · %3$d of %4$d wishes converted"
+    },
+    {
+      "name": "uigf_export_checking",
+      "value": "Checking archives and file size…"
+    },
+    {
+      "name": "uigf_export_saving",
+      "value": "Saving the export…"
+    },
+    {
+      "name": "uigf_export_stopping",
+      "value": "Stopping export…"
+    },
+    {
+      "name": "uigf_export_stopped",
+      "value": "Export canceled. Your selected archives and version are unchanged."
+    },
+    {
+      "name": "uigf_export_saved",
+      "value": "Exported UIGF %s"
+    },
+    {
+      "name": "uigf_export_failed",
+      "value": "Export failed · %s"
     }
   ]
 }

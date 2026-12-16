@@ -54,3 +54,22 @@ export class GachaImportProgress {
     this.committing = committing;
   }
 }
+
+export enum GachaExportPhase { Reading, Encoding, Checking, Saving }
+
+/** Progress within one selected archive. No extra count pass over the database is needed. */
+export class GachaExportProgress {
+  readonly phase: GachaExportPhase;
+  readonly archive: number;
+  readonly archives: number;
+  readonly processed: number;
+  readonly total: number;
+
+  constructor(phase: GachaExportPhase, archive: number, archives: number, processed: number = 0, total: number = 0) {
+    this.phase = phase;
+    this.archive = archive;
+    this.archives = archives;
+    this.processed = processed;
+    this.total = total;
+  }
+}

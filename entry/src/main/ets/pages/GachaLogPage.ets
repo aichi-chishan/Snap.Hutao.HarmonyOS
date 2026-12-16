@@ -25,13 +25,12 @@ import { gachaPoolLabel } from '../common/GachaPoolLabel';
 import { GachaItem } from '../model/GachaItem';
 import { GachaArchive } from '../model/GachaArchive';
 import { InterchangeSourceFields } from '../components/InterchangeSourceFields';
-import { WishImportProgress } from '../components/WishImportProgress';
+import { WishExportProgress, WishImportProgress } from '../components/WishImportProgress';
 import { UigfArchiveList } from '../components/UigfArchiveList';
 import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
 import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
 import { GachaSummaryCell, GachaSummaryCellData } from '../components/GachaSummaryCell';
 import { LazyProjection, SimpleDataSource } from '../components/SimpleDataSource';
-import { UigfService } from '../service/UigfService';
 import { UigfCodec } from '../service/UigfCodec';
 import { WikiMetaService } from '../service/WikiMetaService';
 import { GachaHistoryService, HistoryWishView } from '../service/GachaHistoryService';
@@ -1723,17 +1722,19 @@ export struct GachaLogPage {
 
   /** 用户选择目标版本和 UID 后导出；不能表示的数据会明确拒绝。 */
   async uigfExport(): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring || this.vm.archives.length === 0) { return; }
+    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring || this.vm.archives.length === 0 ||
+      this.vm.exportUids.length === 0) { return; }
     const epoch: number = this.pageEpoch;
+    const revision: number = this.dataVersion;
+    const attached = (): boolean => this.pageActive && epoch === this.pageEpoch;
+    const current = (): boolean => attached() && revision === this.dataVersion && !this.vm.stoppingExport;
     this.vm.isTransferring = true;
     try {
-      const json: string = await UigfService.getInstance().buildExportJson(this.vm.exportUids.slice(), this.vm.exportVersion,
-        this.vm.archives, (): boolean => this.pageActive && epoch === this.pageEpoch);
-      if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      const document: JsonDocument = await JsonDocument.prepare(json, UIGF_MAX_BYTES);
-      if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      const current = (): boolean => this.pageActive && epoch === this.pageEpoch;
+      const json: string = await this.vm.prepareExportJson(current);
       if (!current()) { return; }
+      const document: JsonDocument = await JsonDocument.prepare(json, UIGF_MAX_BYTES, current);
+      if (!current()) { return; }
+      this.vm.beginExportWrite();
       if (await ExchangeDestination.save('UIGF', document, current)) {
         if (current()) { this.showExportOptions = false; this.toast($r('app.string.library_saved')); }
         return;
@@ -1743,18 +1744,26 @@ export struct GachaLogPage {
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = ['uigf_gacha_export.json'];
       const uris: string[] = await docPicker.save(opts);
-      if (!this.pageActive || epoch !== this.pageEpoch || uris.length === 0) {
-        return;
-      }
-      await document.write(uris[0], (): boolean => this.pageActive && epoch === this.pageEpoch);
-      if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+      if (!current() || uris.length === 0) { return; }
+      await document.write(uris[0], current);
+      if (!current()) { return; }
       this.showExportOptions = false;
-      this.toast(`导出成功（UIGF ${this.vm.exportVersion}）`);
+      this.toast($r('app.string.uigf_export_saved', this.vm.exportVersion));
     } catch (e) {
-      const message: string = `导出失败：${(e as Error).message}`;
-      Logger.warn('GachaLogPage', 'UIGF export did not complete');
-      if (this.pageActive && epoch === this.pageEpoch) { this.toast(message); }
-    } finally { this.vm.isTransferring = false; }
+      if (current()) {
+        Logger.warn('GachaLogPage', 'UIGF export did not complete');
+        this.toast($r('app.string.uigf_export_failed', (e as Error).message));
+      }
+    } finally {
+      const stopped: boolean = this.vm.stoppingExport;
+      this.vm.finishExport();
+      if (attached() && revision !== this.dataVersion) {
+        this.showExportOptions = false;
+        this.vm.exportUids = [];
+        this.toast($r('app.string.uigf_local_change'));
+        this.reloadData();
+      } else if (attached() && stopped) { this.toast($r('app.string.uigf_export_stopped')); }
+    }
   }
 
   private async confirmUigfImport(fillGaps: boolean = false): Promise<void> {
@@ -1802,7 +1811,10 @@ export struct GachaLogPage {
 
   private cancelUigfReview(): void {
     if (this.vm.isRefreshing) { return; }
-    if (this.vm.isTransferring) { this.vm.cancelImportWrite(); return; }
+    if (this.vm.isTransferring) {
+      if (this.showExportOptions) { this.vm.cancelExport(); } else { this.vm.cancelImportWrite(); }
+      return;
+    }
     if (this.showImportPreview) { this.vm.clearImport(); }
     if (this.showExportOptions) { this.vm.exportUids = []; }
     this.showImportPreview = false;
@@ -1897,6 +1909,8 @@ export struct GachaLogPage {
       Column() {
         if (this.vm.writeStatus !== undefined) {
           WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite })
+        } else if (this.vm.exportStatus !== undefined) {
+          WishExportProgress({ status: this.vm.exportStatus, stopping: this.vm.stoppingExport })
         }
         if (this.showImportPreview || this.showExportOptions) {
           UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, revision: this.vm.importRevision,
@@ -1909,7 +1923,7 @@ export struct GachaLogPage {
         Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(48).layoutWeight(1).labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 })
-          .enabled(!this.vm.isRefreshing && (!this.vm.isTransferring || this.vm.canCancelWrite()))
+          .enabled(!this.vm.isRefreshing && (!this.vm.isTransferring || this.vm.canCancelWrite() || this.vm.canCancelExport()))
           .hoverEffect(HoverEffect.Highlight)
           .onClick((): void => { this.cancelUigfReview(); })
         if (this.showImportPreview) {

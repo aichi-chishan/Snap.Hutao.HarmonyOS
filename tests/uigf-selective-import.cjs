@@ -184,6 +184,24 @@ function strictGraphTypes(){
     assert.equal(root.hk4e[0].list[0].id,big);assert.equal(root.hk4e[0].list[0].gacha_type,'400');assert.equal(root.hk4e[0].list[0].uigf_gacha_type,'301');assert.equal(root.hk4e[0].list[0].time,'2026-10-05 03:00:00');
     assert.equal(root.hk4e_ugc[0].list[0].count,'3');assert.equal(root.hk4e_ugc[0].list[0].schedule_id,'123');assert.equal((await service.importFromText(output)).inserted,0);
   });
+  await test('encoding reports bounded per-archive blocks and stops before a second UID or final verification',async()=>{
+    const {service,state,repo,db}=harness();const input=file([section(A,Array.from({length:777},(_,n)=>row(String(n+1)))),section(B,[row('11')])]);
+    assert.equal((await service.importFromText(input)).inserted,778);
+    const reviewed=await repo.getAllArchives(), events=[];
+    let current=true;state.readIds=[];
+    await assert.rejects(service.buildExportJson([A,B],'v4.2',reviewed,()=>current,status=>{
+      events.push([status.archive,status.archives,status.processed,status.total]);
+      if(status.processed===256)current=false;
+    }),/取消/);
+    assert.deepEqual(events,[[1,2,0,0],[1,2,256,777]]);assert.deepEqual(state.readIds,[reviewed[0].id]);
+    assert.equal(state.resultSets,state.closedSets);
+    const blocks=[];const output=await service.buildExportJson([A,B],'v4.2',reviewed,()=>true,status=>{
+      if(status.total>0)blocks.push([status.archive,status.processed,status.total]);
+    });
+    assert.deepEqual(blocks,[[1,256,777],[1,512,777],[1,768,777],[1,777,777],[2,1,1]]);
+    assert.deepEqual(JSON.parse(output).hk4e.map(section=>section.list.length),[777,1]);
+    db.close();
+  });
   await test('export freezes reviewed identities, rejects replacement, and stops between UID reads on detach',async()=>{
     const {service,state,repo,db}=harness();await service.importFromText(file([section(A,[row()]),section(B,[row('8')])]));
     const reviewed=await repo.getAllArchives();
@@ -417,6 +435,13 @@ function strictGraphTypes(){
     const reviewed=repo.slice(repo.indexOf('  private static async importReviewed('),repo.indexOf('  static async importArchives('));
     assert.match(reviewed,/createTransaction\(options\)/);assert.match(reviewed,/await tx\.commit\(\)/);
     assert.match(reviewed,/await tx\.rollback\(\)/);assert.doesNotMatch(reviewed,/beginTransaction\(|\.batchInsertSync\(/);
-    const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');assert.match(page,/this\.importPreviewPanel\(\)/);assert.match(page,/this\.exportOptionsPanel\(\)/);assert.match(page,/buildExportJson\(this\.vm\.exportUids\.slice\(\), this\.vm\.exportVersion,\s*this\.vm\.archives, \(\): boolean => this\.pageActive && epoch === this\.pageEpoch\)/);
+    const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');
+    assert.match(page,/this\.importPreviewPanel\(\)/);assert.match(page,/this\.exportOptionsPanel\(\)/);
+    assert.match(page,/this\.vm\.prepareExportJson\(current\)/);
+    assert.match(page,/JsonDocument\.prepare\(json, UIGF_MAX_BYTES, current\)/);
+    assert.match(page,/WishExportProgress\(\{ status: this\.vm\.exportStatus/);
+    assert.match(page,/this\.vm\.canCancelExport\(\)/);
+    const exporter=fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8');
+    assert.match(exporter,/buildExportJson\(this\.exportUids\.slice\(\), this\.exportVersion, this\.archives, active,/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

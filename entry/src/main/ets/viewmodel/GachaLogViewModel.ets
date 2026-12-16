@@ -5,7 +5,7 @@
 import { GachaLogService, RefreshResult } from '../service/GachaLogService';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaType } from '../model/GachaType';
-import { GachaArchive, GachaImportCancelled, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
+import { GachaArchive, GachaExportPhase, GachaExportProgress, GachaImportCancelled, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
 import { GachaItem } from '../model/GachaItem';
 import { GachaHistorySnapshot, GachaStatistics, PoolStatistics } from '../model/GachaStatistics';
 import { GachaStatisticsService } from '../service/GachaStatisticsService';
@@ -50,6 +50,42 @@ export class GachaLogViewModel {
 
   cancelImportWrite(): void {
     if (this.canCancelWrite()) { this.stoppingWrite = true; }
+  }
+
+  exportStatus: GachaExportProgress | undefined = undefined;
+  stoppingExport: boolean = false;
+
+  canCancelExport(): boolean {
+    return this.exportStatus !== undefined && this.exportStatus.phase !== GachaExportPhase.Saving && !this.stoppingExport;
+  }
+
+  cancelExport(): void {
+    if (this.canCancelExport()) { this.stoppingExport = true; }
+  }
+
+  async prepareExportJson(current: () => boolean): Promise<string> {
+    const generation: number = this.operationGeneration;
+    const active = (): boolean => this.operationGeneration === generation && !this.stoppingExport && current();
+    let nextReport: number = 0;
+    return UigfService.getInstance().buildExportJson(this.exportUids.slice(), this.exportVersion, this.archives, active,
+      (status: GachaExportProgress): void => {
+        const now: number = Date.now();
+        if (!active() || (status.phase !== GachaExportPhase.Checking && now < nextReport)) { return; }
+        nextReport = now + 80;
+        this.exportStatus = status;
+      });
+  }
+
+  /** The picker or download library now owns the destination. Never interrupt an accepted write. */
+  beginExportWrite(): void {
+    const count: number = this.exportUids.length;
+    this.exportStatus = new GachaExportProgress(GachaExportPhase.Saving, count, count);
+  }
+
+  finishExport(): void {
+    this.exportStatus = undefined;
+    this.stoppingExport = false;
+    this.isTransferring = false;
   }
 
   isTransferring: boolean = false;
@@ -106,6 +142,7 @@ export class GachaLogViewModel {
   /** 使旧页面/账号读取失效；网络任务仍占用忙碌锁，直到底层调用结束。 */
   invalidateRequests(): void {
     this.historySnapshot = undefined;
+    this.cancelExport();
     this.clearImport();
     this.exportUids = [];
     this.loadGeneration++;

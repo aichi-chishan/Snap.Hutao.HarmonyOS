@@ -52,7 +52,8 @@ export class JsonDocument {
   }
 
   /** Check the UTF-8 limit before opening the picker or touching its destination. */
-  static async prepare(text: string, limit: number): Promise<JsonDocument> {
+  static async prepare(text: string, limit: number, current?: () => boolean): Promise<JsonDocument> {
+    if (current) { JsonDocument.ensureCurrent(current); }
     const message: string = `导出内容为空或超过 ${limit / 1048576} MiB 限制`;
     if (text.length < 1 || text.length > limit) { throw new Error(message); }
     if (text.length * 3 > limit) {
@@ -65,7 +66,10 @@ export class JsonDocument {
         bytes += encoder.encodeInto(text.substring(start, end)).byteLength;
         if (bytes > limit) { throw new Error(message); }
         start = end;
-        if (++chunks % 8 === 0) { await new Promise<void>((resolve) => { setTimeout(resolve, 0); }); }
+        if (++chunks % 8 === 0) {
+          await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+          if (current) { JsonDocument.ensureCurrent(current); }
+        }
       }
     }
     return new JsonDocument(text);

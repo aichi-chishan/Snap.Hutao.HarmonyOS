@@ -292,7 +292,7 @@ export class UigfExportCodec {
   }
 
   /** Only repository results can use the single-pass path. Validate ordering across every boundary. */
-  async appendArchive(uid: string, rows: GachaItem[], check: () => void): Promise<void> {
+  async appendArchive(uid: string, rows: GachaItem[], check: () => void, report?: (done: number) => void): Promise<void> {
     check();
     const entry: UigfEntry = this.start(uid);
     if (this.output.total() + rows.length > UigfBounds.MAX_ROWS) { throw new Error('UIGF 导出超过 262144 条记录限制'); }
@@ -320,12 +320,14 @@ export class UigfExportCodec {
         compact?.flush(entry, other);
         block = 0;
         units = 0;
+        if (index + 1 < rows.length) { report?.(index + 1); }
         await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
         check();
       }
     }
     this.textUnits += units;
     this.close(uid, entry, other);
+    report?.(rows.length);
   }
 
   snapshot(): string {

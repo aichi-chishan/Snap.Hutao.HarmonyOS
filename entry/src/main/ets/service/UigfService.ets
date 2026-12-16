@@ -5,7 +5,7 @@
  */
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaItem, GachaRecordConflict } from '../model/GachaItem';
-import { GachaArchive, GachaArchiveRowInfo, GachaImportCancelled, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
+import { GachaArchive, GachaArchiveRowInfo, GachaExportPhase, GachaExportProgress, GachaImportCancelled, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../model/GachaArchive';
 import { UigfImportPreparation } from '../model/UigfImportPreparation';
 import { WishItemCatalog } from './WishItemCatalog';
 import { UigfCodec, UigfImportDraft } from './UigfCodec';
@@ -35,7 +35,7 @@ export class UigfService {
 
   /** Select before reading records. A legacy export never silently drops another UID. */
   async buildExportJson(selectedUids?: string[], version: string = 'v4.2', reviewed?: GachaArchive[],
-    current?: () => boolean): Promise<string> {
+    current?: () => boolean, progress?: (status: GachaExportProgress) => void): Promise<string> {
     const requested: string[] | undefined = selectedUids?.slice();
     const check = (): void => {
       if (current !== undefined && !current()) { throw new Error('祈愿导出已取消'); }
@@ -61,14 +61,21 @@ export class UigfService {
       const stamp: GachaArchiveRowInfo = new GachaArchiveRowInfo();
       stamp.id = targets.get(uid) ?? 0;
       stamp.uid = uid;
+      const index: number = stamps.length + 1;
+      progress?.(new GachaExportProgress(GachaExportPhase.Reading, index, targets.size));
+      check();
       const rows: GachaItem[] = await GachaRepo.getItemsByArchive(stamp.id, check, stamp);
       check();
       const items: GachaItem[] = await GachaItemIdentityService.resolveMissing(rows);
       check();
-      await encoder.appendArchive(uid, items, check);
+      await encoder.appendArchive(uid, items, check, (done: number): void => {
+        progress?.(new GachaExportProgress(GachaExportPhase.Encoding, index, targets.size, done, items.length));
+      });
       stamps.push(stamp);
       check();
     }
+    progress?.(new GachaExportProgress(GachaExportPhase.Checking, targets.size, targets.size));
+    check();
     await GachaRepo.verifyExport(stamps, check);
     check();
     const json: string = encoder.finish();

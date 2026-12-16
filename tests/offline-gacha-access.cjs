@@ -120,7 +120,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async refreshByStoken(uid,progress,full,onlyTypes){state.refreshCalls.push({uid,progress,full,onlyTypes});if(state.nextRefresh){const gate=state.nextRefresh;state.nextRefresh=undefined;return gate.promise;}return {ok:true,uid,message:'refreshed',fetchedCount:0};},
     async importByUrl(url,uid,progress,full,onlyTypes){state.urlCalls.push({url,uid,progress,full,onlyTypes});if(state.nextUrl){const gate=state.nextUrl;state.nextUrl=undefined;return gate.promise;}return {ok:true,uid:C,message:'imported',fetchedCount:0};}
   };
-  const globals={...sdk.globals,Error,Date,$r:resource=>resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
+  const globals={...sdk.globals,Error,Date,$r:(resource,...args)=>resource==='app.string.uigf_export_failed'?'导出失败 · '+args[0]:resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
   const metadata={ensureIconMaps:async()=>{},ensureBeyondItemMaps:async()=>{},getGachaEvents:async()=>[],getAvatars:async()=>[],getWeapons:async()=>[]};
   const preferences={KEY_GACHA_UNOBTAINED:'gacha.unobtained_visible',KEY_GACHA_EMPTY_HISTORY:'gacha.empty_history_visible',getBool:(_key,fallback)=>fallback};
   function load(name){
@@ -201,7 +201,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
         return state.shortWrite?bytes.byteLength-1:bytes.byteLength;},
     },state.allocations)
   })(pageModule,pageModule.exports);
-  function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
+  function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,dataVersion:0,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
     vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,urlRead:0,readingUrl:false,
     historyWishes:[],poolCards:[],poolViewList:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
     poolSelectionRequest:0,poolItemsLoading:false,poolItemsFailed:false,
@@ -223,8 +223,9 @@ function strictModelTypes() {
   put('service/GachaItemIdentityService',`import {GachaItem} from '../model/GachaItem';export class GachaItemIdentityService{
     static async forDisplay(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
-  put('service/UigfService',`import {GachaImportImpact,GachaImportProgress} from '../model/GachaArchive';import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportResult{reviewChanged=false;ok=false;uid='';message='';inserted=0;archiveCount=0;}
+  put('service/UigfService',`import {GachaArchive,GachaExportProgress,GachaImportImpact,GachaImportProgress} from '../model/GachaArchive';import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportResult{reviewChanged=false;ok=false;uid='';message='';inserted=0;archiveCount=0;}
     export class UigfService{static getInstance():UigfService{return new UigfService();}static timezoneOfUid(uid:string):number{return 8;}static normalizeTime(value:string,from:number,to:number):string{return value;}
+      async buildExportJson(uids:string[],version:string,reviewed:GachaArchive[],current:()=>boolean,progress:(status:GachaExportProgress)=>void):Promise<string>{return '';}
       prepareImport(text:string):UigfImportPreparation{return new UigfImportPreparation('v4.2',new Map());}async reviewImport(prepared:UigfImportPreparation,check:()=>void):Promise<Map<string,GachaImportImpact>>{return new Map();}async importPrepared(prepared:UigfImportPreparation,selected?:string[],checkCurrent?:()=>void,fillGaps?:boolean,reviews?:Map<string,GachaImportImpact>,progress?:(status:GachaImportProgress)=>void):Promise<UigfImportResult>{return new UigfImportResult();}}`);
   put('service/UigfImportJob',`import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportJob{cancel():void{}async prepare(source:string,isFile:boolean,checkCurrent:()=>void):Promise<UigfImportPreparation>{throw Error();}}`);
   put('service/WikiMetaService',`export class GachaEventMeta{type=0;from=0;to=0;upOrange:number[]=[];upPurple:number[]=[];}
@@ -503,6 +504,39 @@ function strictModelTypes() {
     const {state,model,page}=harness();const {target,toasts}=page();const gate=deferred();state.nextPicker=gate;state.text=uigfFile(C);
     const pending=target.uigfImport();await target.uigfImport();assert.equal(state.pickerCalls,1);await assert.rejects(model.selectArchive(1),/等待/);
     target.aboutToDisappear();gate.resolve(['/fixture.json']);await pending;assert.equal(state.opens,0);assert.equal(state.created.length,0);assert.equal(toasts.length,0);assert.equal(model.isTransferring,false);
+  });
+  await test('canceling a pending UIGF export never touches a destination and keeps the UID and format for retry',async()=>{
+    for(const settings of [false,true]){
+      const {state,model,page}=harness();await model.load('');const {target,toasts}=page();target.transferOnly=settings;
+      target.prepareUigfExport();target.changeUigfSelection(A,false,false);target.chooseExportVersion(1);
+      const gate=state.nextArchiveItems=deferred();const pending=target.uigfExport();await flush();
+      const reads=state.detailReads.length;
+      assert.equal(model.canCancelExport(),true);assert.equal(model.exportStatus.archive,1);assert.equal(model.exportStatus.archives,1);
+      target.cancelUigfReview();target.cancelUigfReview();assert.equal(model.canCancelExport(),false);
+      assert.equal(model.stoppingExport,true);assert.equal(model.isTransferring,true);
+      await target.uigfExport();assert.equal(state.detailReads.length,reads,'a draining read retains the busy guard');
+      gate.resolve([]);await pending;
+      assert.equal(model.exportStatus,undefined);assert.equal(model.stoppingExport,false);assert.equal(model.isTransferring,false);
+      assert.equal(target.showExportOptions,true);assert.deepEqual(Array.from(model.exportUids),[B]);
+      assert.equal(model.exportVersion,'v4.1');assert.deepEqual(toasts,['app.string.uigf_export_stopped']);
+      assert.equal(state.pickerCalls,0);assert.equal(state.opens,0);assert.equal(state.writes.length,0);
+      await target.uigfExport();assert.equal(state.writes.length,1);
+      assert.equal(JSON.parse(state.writes[0]).info.version,'v4.1');assert.equal(target.showExportOptions,false);
+    }
+  });
+  await test('the destination boundary blocks late cancellation and a changed local archive invalidates an open picker',async()=>{
+    for(const changed of [false,true]){
+      const {state,model,page}=harness();await model.load('');const {target,toasts}=page();
+      target.prepareUigfExport();const gate=state.nextPicker=deferred();const pending=target.uigfExport();await flush();
+      assert.equal(state.pickerCalls,1);assert.equal(model.canCancelExport(),false);target.cancelUigfReview();
+      assert.equal(model.stoppingExport,false);assert.equal(model.isTransferring,true);
+      if(changed){target.dataVersion++;state.archives=[{id:2,uid:C,isSelected:true}];}
+      gate.resolve(['/export.json']);await pending;await flush();
+      assert.equal(state.writes.length,changed?0:1);assert.equal(model.isTransferring,false);
+      assert.equal(model.exportStatus,undefined);assert.equal(target.showExportOptions,false);
+      assert.equal(toasts[0],changed?'app.string.uigf_local_change':'app.string.uigf_export_saved');
+      if(changed){assert.equal(state.opens,0);assert.equal(model.currentUid,C);assert.equal(model.exportUids.length,0);}
+    }
   });
   await test('an export picker completing after unmount never opens or writes the destination',async()=>{
     const {state,model,page}=harness();await model.load('');const {target}=page();const gate=deferred();state.nextPicker=gate;

@@ -132,6 +132,7 @@ export struct HomeAchievementCard {
         Swiper(this.slides.controller) {
           LazyForEach(this.pageSource, (page: AchievementArchiveSummary) => {
             HomeAchievementSlide({ page: page, inset: this.pages.length > 1 ? 20 : 0 })
+              .reuseId(`achievement-${page.recent.length}`)
               .focusable(true).hoverEffect(HoverEffect.Highlight)
               .accessibilityDescription($r('app.string.ui_nav_achievement')).onClick(() => this.openArchive())
           }, (page: AchievementArchiveSummary): string =>

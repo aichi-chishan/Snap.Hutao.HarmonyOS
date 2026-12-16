@@ -99,3 +99,14 @@ test('short, failed or unflushed output cannot report success',async()=>{
     else if(fault!=='noClose')assert.equal(state.bytes.length,0);
   }
 });
+
+test('a canceled export stops during UTF-8 sizing before opening the provider',async()=>{
+  const {io,state}=fixture();let encoded=0;
+  const Doc=load(io,state.allocations,text=>{encoded++;return new TextEncoder().encode(text);});
+  const text='x'.repeat(6*CHUNK);
+  await assert.rejects(Doc.prepare(text,text.length,()=>false),/取消/);
+  assert.equal(encoded,0);
+  await assert.rejects(Doc.prepare(text,text.length,()=>encoded<8),/取消/);
+  assert.equal(encoded,8);assert.equal(state.opened,0);assert.equal(state.truncations,0);
+  assert.equal(state.bytes.toString(),'unchanged');
+});
