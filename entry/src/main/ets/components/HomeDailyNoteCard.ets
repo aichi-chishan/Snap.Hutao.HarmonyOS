@@ -22,6 +22,7 @@ export struct HomeDailyNoteCard {
   onRefresh: () => void = () => {};
 
   @State pageIndex: number = 0;
+  @State private pagerRevision: number = 0;
   @State cardWidth: number = 0;
   @State displayNow: number = Date.now();
   private displayedKey: string = '';
@@ -39,6 +40,7 @@ export struct HomeDailyNoteCard {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.pagerRevision++;
     this.inViewport = false;
     this.displayClock.cancel();
   }
@@ -59,6 +61,7 @@ export struct HomeDailyNoteCard {
   }
 
   onEntriesChanged(): void {
+    this.pagerRevision++;
     if (this.entries.length === 0) {
       this.pageIndex = 0;
       this.displayClock.cancel();
@@ -68,6 +71,16 @@ export struct HomeDailyNoteCard {
     const index: number = this.entries.findIndex((entry: HomeNoteEntry): boolean =>
       HomeDailyNoteCard.ownerKey(entry) === displayedKey);
     this.selectPage(Math.max(0, index));
+  }
+
+  /** A delayed native swipe belongs to the list that was on screen when it began. */
+  private changePage(revision: number): (index: number) => void {
+    return (index: number): void => {
+      if (!this.attached || !this.active || !this.foreground || !this.inViewport || !this.loaded ||
+        this.pagerRevision !== revision || !Number.isInteger(index) || index < 0 || index >= this.entries.length ||
+        index === this.pageIndex) { return; }
+      this.selectPage(index);
+    };
   }
 
   private selectPage(index: number): void {
@@ -268,9 +281,7 @@ export struct HomeDailyNoteCard {
         .displayArrow(this.entries.length > 1, true).disableSwipe(this.entries.length < 2)
         .duration(this.reduceMotion ? 0 : 240)
         .effectMode(this.reduceMotion ? EdgeEffect.None : EdgeEffect.Spring)
-        .onChange((index: number) => {
-          this.selectPage(index);
-        })
+        .onChange(this.changePage(this.pagerRevision))
         .width('100%').height(this.fillHeight ? undefined : 162).layoutWeight(this.fillHeight ? 1 : 0)
       }
     }.width('100%').height(this.fillHeight ? '100%' : undefined).padding(12).borderRadius(12)

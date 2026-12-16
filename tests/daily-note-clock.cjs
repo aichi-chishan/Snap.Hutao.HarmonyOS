@@ -94,6 +94,28 @@ function setup() {
   return {card,page,sheet,io,row,at,tick,timers,Card:HomeDailyNoteCard};
 }
 
+test('late daily-note swipes cannot change the displayed role or its wake-up after reorder or remount',()=>{
+  const {card,row,at,io}=setup();
+  const first=row(1,{current_resin:190,max_resin:200,resin_recovery_time:60});
+  const second=row(2,{current_resin:197,max_resin:200,resin_recovery_time:15});
+  assert.equal(first.uid,second.uid,'equal UIDs across archives must still have distinct owners');
+  card.entries=[first,second];card.loaded=true;card.aboutToAppear();card.updateViewport(true);
+  const old=card.changePage(card.pagerRevision);
+  old(1);assert.equal(card.currentEntry(),second);assert.equal(at(),anchor+15000);
+  card.entries=[second,first];card.onEntriesChanged();
+  old(1);assert.equal(card.pageIndex,0);assert.equal(card.currentEntry(),second);assert.equal(at(),anchor+15000);
+  const current=card.changePage(card.pagerRevision);
+  for(const index of [-1,0.5,2,NaN])current(index);
+  card.updateViewport(false);current(1);assert.equal(card.pageIndex,0);assert.equal(at(),0);
+  card.updateViewport(true);current(1);assert.equal(card.currentEntry(),first);assert.equal(at(),anchor+60000);
+  card.aboutToDisappear();current(0);assert.equal(at(),0);
+  card.aboutToAppear();card.updateViewport(true);current(0);
+  assert.equal(card.currentEntry(),first);assert.equal(at(),anchor+60000);
+  card.entries=[];card.onEntriesChanged();assert.equal(at(),0);
+  assert.equal(io.reads+io.refreshes+io.reloads,0);
+  card.aboutToDisappear();
+});
+
 test('visible note cards share one wake-up and projected text never changes completion, network or cache',async()=>{
   const {card,page,io,row,at,tick,Card}=setup();
   const primary=row(1,{current_resin:198,max_resin:200,resin_recovery_time:30,
