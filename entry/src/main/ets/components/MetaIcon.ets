@@ -38,6 +38,7 @@ export class MetaIconFrame {
 /** One resolver per mounted image owner. Reusable cells own the native Image without a child component. */
 export class MetaIconSource {
   private preview: string = '';
+  private failedPreview: string = '';
   private previewOnly: boolean;
   private detailRevision: number = 0;
   private usingUpdate: boolean = false;
@@ -87,23 +88,26 @@ export class MetaIconSource {
     this.previewOnly = preview;
     this.iconSize = size;
     this.circular = circular;
-    if (!this.attached || !this.src) { return; }
+    if (!this.attached) { return; }
     const detail: boolean = this.wantsDetail();
+    // A failed preview leaves no visible frame, but shrinking must still retire its pending original.
     if (detail !== wasDetail) { this.detailRevision++; }
-    this.publishSource(!detail && this.preview.length > 0 ? this.preview : this.src);
-    if (detail && !wasDetail && this.preview) {
+    if (this.src) { this.publishSource(!detail && this.preview.length > 0 ? this.preview : this.src); }
+    const canUpgrade: boolean = this.preview.length > 0 || (this.failedPreview.length > 0 && !this.src);
+    if (detail && !wasDetail && canUpgrade) {
       this.loadOriginal(this.resolveToken).catch((): void => { Logger.warn(META_TAG, 'original unavailable'); });
     }
   }
 
   private async loadOriginal(token: number): Promise<void> {
     const revision: number = this.detailRevision;
-    const preview: string = this.preview;
-    // A size or shape change creates a new native frame without invalidating the same detail request.
+    const generation: number = this.mediaGeneration;
+    // The original belongs to the detail request, independent of whether its preview can decode.
     const wanted = (): boolean => this.attached && token === this.resolveToken && revision === this.detailRevision &&
-      this.wantsDetail() && this.src === preview && this.preview === preview;
+      this.wantsDetail() && MediaCacheState.isCurrent(generation);
+    if (!wanted()) { return; }
     const original: string = await DownloadLibraryService.getInstance().image(this.category, this.name, wanted);
-    if (original && wanted()) { this.publishSource(original); }
+    if (original && original !== this.failedPreview && wanted()) { this.publishSource(original); }
   }
 
   private publishSource(source: string): void {
@@ -117,6 +121,7 @@ export class MetaIconSource {
     this.publishSource('');
     if (!MediaCacheState.isCurrent(this.mediaGeneration)) {
       this.preview = '';
+      this.failedPreview = '';
       this.usingUpdate = false;
       return;
     }
@@ -127,6 +132,7 @@ export class MetaIconSource {
       this.usingUpdate = false;
       this.resolveBundled(frame.token);
     } else if (/^[A-Za-z0-9_-]+$/.test(this.name)) {
+      if (this.preview === frame.source) { this.failedPreview = frame.source; }
       this.preview = '';
       CachedImageProbe.report(frame.source);
     }
@@ -138,6 +144,7 @@ export class MetaIconSource {
     this.mediaGeneration = MediaCacheState.generation();
     this.usingUpdate = false;
     this.preview = '';
+    this.failedPreview = '';
     this.publishSource('');
     if (this.name.length === 0) {
       return;

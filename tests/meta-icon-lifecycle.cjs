@@ -74,6 +74,94 @@ const render=x=>{rendered.length=0;x.build();assert.equal(rendered.length,1);ret
 const expectImage=x=>{const node=render(x);assert.equal(node.kind,'Image');assert.equal(typeof node.onError,'function');assert.equal(node.autoResize,true);return node};
 // 缺图占位必须是中性主题色：曾用 app.color.page_background，深色主题下即纯黑（真机显示为黑块）。
 const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);assert.equal(node.kind,'Column');assert.equal(node.backgroundColor,'app.color.icon_placeholder');assert.equal(node.width,x.iconSize);assert.equal(node.height,x.iconSize)};
+
+// Keep these requests in the same sequence as the other icon fixtures: they share the cache generation.
+async function checkPreviewDecodeRace(){
+ const requests=[],beforeCdn=cdns.length,originalLoader=loadOriginal;
+ loadOriginal=(category,name,wanted)=>{
+   const pending=deferred();
+   requests.push({category,name,wanted,...pending});
+   return pending.promise;
+ };
+ const mount=async(name,previewOnly=false)=>{
+   const icon=new C();icon.category='AvatarIcon';icon.name=name;icon.iconSize=80;icon.previewOnly=previewOnly;
+   const before=requests.length;
+   icon.aboutToAppear();await flush();raws.at(-1).resolve(new Uint8Array([5]));await flush();
+   const preview=expectImage(icon);assert.match(preview.source,/rawicons/);
+   assert.equal(requests.length,before+Number(!previewOnly));
+   return {icon,preview,pending:requests[before]};
+ };
+ try {
+   const {icon,preview,pending}=await mount('failed_before_original');
+   const reads=raws.length;
+   preview.onError();preview.onError();expectMissing(icon);
+   assert.equal(pending.wanted(),true,'losing the preview does not cancel an independent original');
+   icon.circular=true;icon.iconSize=104;icon.onRenderChanged();
+   assert.equal(requests.length,1);assert.equal(raws.length,reads);
+   pending.resolve('file://fixture/recovered.png');await flush();
+   const hd=expectImage(icon);
+   assert.equal(hd.source,'file://fixture/recovered.png');assert.equal(hd.width,104);assert.equal(hd.objectFit,'Cover');
+   preview.onError();assert.equal(expectImage(icon).key,hd.key);
+   hd.onError();hd.onError();await flush();expectMissing(icon);
+   assert.equal(requests.length,1,'double decode failure must not retry either frame');assert.equal(raws.length,reads);
+
+   for(const outcome of ['empty','rejected','same_uri']){
+     const failed=await mount('both_failed_'+outcome);
+     const calls=requests.length;
+     failed.preview.onError();
+     if(outcome==='rejected')failed.pending.reject(Error('unavailable'));
+     else failed.pending.resolve(outcome==='empty'?'':failed.preview.source);
+     await flush();expectMissing(failed.icon);assert.equal(requests.length,calls);
+   }
+
+   const tile=await mount('failed_preview_only',true);
+   const calls=requests.length;
+   tile.preview.onError();expectMissing(tile.icon);assert.equal(requests.length,calls);
+   tile.icon.previewOnly=false;tile.icon.onRenderChanged();
+   const prior=requests.at(-1);assert.equal(requests.length,calls+1);assert.equal(prior.wanted(),true);
+   tile.icon.iconSize=32;tile.icon.onRenderChanged();assert.equal(prior.wanted(),false);
+   tile.icon.iconSize=72;tile.icon.onRenderChanged();assert.equal(requests.length,calls+2);
+   const fresh=requests.at(-1);assert.equal(prior.wanted(),false);
+   prior.resolve('file://fixture/old.png');await flush();expectMissing(tile.icon);
+   fresh.resolve('file://fixture/fresh.png');await flush();assert.equal(expectImage(tile.icon).source,'file://fixture/fresh.png');
+
+   for(const reason of ['replace','detach','preview_only','clear']){
+     const old=await mount('failed_preview_'+reason);
+     old.preview.onError();
+     if(reason==='replace'){old.icon.name='file://fixture/next.png';old.icon.onMetaChanged();}
+     if(reason==='detach')old.icon.aboutToDisappear();
+     if(reason==='preview_only'){old.icon.previewOnly=true;old.icon.onRenderChanged();}
+     if(reason==='clear'){
+       const media=mocks.MediaCacheState.MediaCacheState;
+       const visible=await mount('valid_preview_at_clear');
+       await media.beginClear();
+       assert.equal(old.pending.wanted(),false);assert.equal(visible.pending.wanted(),false);
+       media.endClear();
+       visible.pending.resolve('file://fixture/obsolete.png');await flush();
+       assert.equal(expectImage(visible.icon).key,visible.preview.key);
+       const before=requests.length;
+       old.icon.iconSize=32;old.icon.onRenderChanged();old.icon.iconSize=72;old.icon.onRenderChanged();
+       assert.equal(requests.length,before,'a stale owner cannot begin another read after clearing');
+     }
+     assert.equal(old.pending.wanted(),false,reason);
+     old.pending.resolve('file://fixture/late.png');await flush();
+     if(reason==='replace')assert.equal(expectImage(old.icon).source,old.icon.name);
+     else expectMissing(old.icon);
+     if(reason==='clear'){
+       const before=requests.length,reads=raws.length;
+       disk.delete(old.preview.source.slice('uri:'.length));
+       old.icon.onMetaChanged();await flush();assert.equal(raws.length,reads+1);
+       raws.at(-1).resolve(new Uint8Array([7]));await flush();
+       old.preview.onError();assert.equal(expectImage(old.icon).source,old.preview.source);
+       assert.equal(requests.length,before+1);assert.equal(requests.at(-1).wanted(),true);
+       requests.at(-1).resolve('file://fixture/after_clear.png');await flush();
+       assert.equal(expectImage(old.icon).source,'file://fixture/after_clear.png');
+     }
+   }
+   assert.equal(cdns.length,beforeCdn,'a decode failure never bypasses the managed library');
+ }finally{loadOriginal=originalLoader;}
+}
+
 (async()=>{
  const reward=new C();reward.fallbackSymbol='sys.symbol.gift';reward.fallbackBottom=13;
  reward.iconSize=36;reward.passive=true;reward.aboutToAppear();
@@ -267,6 +355,7 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  roster.previewOnly=true;roster.onRenderChanged();assert.equal(detailCalls[3].wanted(),false);
  detailCalls[3].resolve('file://late_roster.png');await flush();
  assert.equal(expectImage(roster).source,rosterPreview.source);
+ await checkPreviewDecodeRace();
  // A missing preview for a listed asset only uses the pinned library, even if remote fallback is enabled.
  const cdnCount=cdns.length;
  for (const size of [32,80]) {
