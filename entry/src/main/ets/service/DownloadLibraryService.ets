@@ -685,9 +685,14 @@ export class DownloadLibraryService {
     }
   }
 
-  static async exportFile(format: string, document: JsonDocument, current: () => boolean): Promise<void> {
+  private static exportStamp: number = 0;
+
+  static async exportFile(format: string, document: JsonDocument, current: () => boolean): Promise<string> {
     const directory: DownloadDirectory = await DownloadWorkspace.open();
     if (!current() || !directory.shared) { throw new Error('Download directory unavailable'); }
-    await directory.exportDocument(format + '_' + Date.now() + '.json', document, current);
+    DownloadLibraryService.exportStamp = Math.max(Date.now(), DownloadLibraryService.exportStamp + 1);
+    const name: string = format + '_' + DownloadLibraryService.exportStamp + '.json';
+    await directory.exportDocument(name, document, current);
+    return directory.displayPath + '/' + DownloadArea.EXPORT + '/' + name;
   }
 }

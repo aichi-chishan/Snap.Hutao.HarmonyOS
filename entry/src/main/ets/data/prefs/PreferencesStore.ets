@@ -137,7 +137,7 @@ export class PreferencesStore {
 
   /** These device-local choices need confirmed persistence before the UI can report success. */
   static async saveLocalChoice(key: string, value: boolean | number): Promise<boolean> {
-    if (key === 'storage.library.on_demand.v1') {
+    if (key === 'storage.library.on_demand.v1' || key === 'storage.download.exchange.v1') {
       if (typeof value !== 'boolean') { return false; }
     } else if ((key !== 'setup.local.stage.v1' && key !== 'storage.library.pack.v1') ||
       typeof value !== 'number' || !Number.isSafeInteger(value)) { return false; }

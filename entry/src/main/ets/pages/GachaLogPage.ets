@@ -1735,8 +1735,9 @@ export struct GachaLogPage {
       const document: JsonDocument = await JsonDocument.prepare(json, UIGF_MAX_BYTES, current);
       if (!current()) { return; }
       this.vm.beginExportWrite();
-      if (await ExchangeDestination.save('UIGF', document, current)) {
-        if (current()) { this.showExportOptions = false; this.toast($r('app.string.library_saved')); }
+      const savedName: string = await ExchangeDestination.save('UIGF', document, current);
+      if (savedName) {
+        if (current()) { this.showExportOptions = false; this.toast($r('app.string.library_export_written', savedName)); }
         return;
       }
       if (!current()) { return; }

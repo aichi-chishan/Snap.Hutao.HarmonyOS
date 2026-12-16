@@ -607,19 +607,75 @@ test('exchange opt-in is device local and never redirects a full backup', async 
   const h=await harness(t);
   const dest=h.ExchangeDestination,doc=await h.JsonDocument.prepare('{"list":[]}',512);
   assert.equal(dest.enabled(),false);assert.equal(await dest.initialFolder(),'');
-  assert.equal(await dest.save('UIGF',doc,()=>true),false);
+  assert.equal(await dest.save('UIGF',doc,()=>true),'');
   assert.equal(h.state.saves,0);
-  assert.equal(dest.select(true),true);
+  assert.equal(await dest.select(true),true);
   assert.equal(await dest.initialFolder(),'file://'+path.join(h.base,h.Area.EXPORT));
   await assert.rejects(dest.save('backup',doc,()=>true));
-  assert.equal(await dest.save('UIAF',doc,()=>false),false);
-  for (const kind of ['UIGF','UIAF','UIIF']) assert.equal(await dest.save(kind,doc,()=>true),true);
+  assert.equal(await dest.save('UIAF',doc,()=>false),'');
+  for (const kind of ['UIGF','UIAF','UIIF']) {
+    const name=await dest.save(kind,doc,()=>true);
+    assert.ok(name.startsWith(kind+'_'));assert.match(name,/^[A-Z]+_\d+\.json$/);
+    assert.equal(await fsp.readFile(path.join(h.base,h.Area.EXPORT,name),'utf8'),'{"list":[]}');
+  }
   assert.deepEqual((await fsp.readdir(path.join(h.base,h.Area.EXPORT))).map(file=>file.slice(0,4)).sort(),['UIAF','UIGF','UIIF']);
-  assert.equal(dest.select(false),true);assert.equal(await dest.initialFolder(),'');
-  assert.equal(await dest.save('UIIF',doc,()=>true),false);
+  assert.equal(await dest.select(false),true);assert.equal(await dest.initialFolder(),'');
+  assert.equal(await dest.save('UIIF',doc,()=>true),'');
   const settings = fs.readFileSync(path.join(root,'pages/SettingPage.ets'),'utf8');
   assert.doesNotMatch(settings.slice(settings.indexOf('  async exportBackup()'),settings.indexOf('  private async confirmRestoreBackup')),
     /ExchangeDestination|DownloadLibraryService|exportDocument/);
+});
+
+test('export choices wait for a durable write and all visible panels roll back together',async t=>{
+  const h=await harness(t),key='storage.download.exchange.v1',dest=h.ExchangeDestination;
+  const View=h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel;
+  const first=new View(),second=new View();
+  await h.library.start();first.attach(false);
+  const doc=await h.JsonDocument.prepare('{"list":[]}',512);
+  const gate1=gate();
+  h.state.flushChoice=async(k,v)=>{assert.equal(k,key);assert.equal(v,true);return gate1.promise;};
+  const changing=first.chooseExport(true);second.attach(false);
+  assert.equal(first.exportSaving,true);assert.equal(second.exportSaving,true);
+  assert.equal(second.exportEnabled,true);assert.equal(dest.enabled(),false);
+  assert.equal(second.exportFolder(),'');assert.equal(await second.chooseExport(false),false);
+  assert.equal(await dest.save('UIAF',doc,()=>true),'');
+  gate1.resolve(false);assert.equal(await changing,false);
+  assert.equal(first.exportSaving,false);assert.equal(second.exportEnabled,false);
+  assert.equal((await fsp.readdir(path.join(h.base,h.Area.EXPORT))).length,0);
+  h.state.flushChoice=undefined;
+  assert.equal(await second.chooseExport(true),true);
+  assert.equal(first.exportFolder(),'Download/hutao/导出');assert.equal(first.exportEnabled,true);
+  const result=await dest.save('UIGF',doc,()=>true);
+  assert.equal(second.latestExport(),first.exportFolder()+'/'+result);
+  assert.equal(first.latestExport(),second.latestExport());assert.ok(!first.latestExport().includes(h.base));
+  const gate2=gate();h.state.flushChoice=async()=>gate2.promise;
+  const disabling=first.chooseExport(false);assert.equal(dest.enabled(),false);assert.equal(second.latestExport(),'');
+  first.detach();gate2.resolve(false);assert.equal(await disabling,false);
+  assert.equal(second.exportEnabled,true);assert.ok(second.latestExport().endsWith(result));
+  h.state.flushChoice=undefined;
+  assert.equal(await second.chooseExport(false),true);
+  assert.equal(await second.chooseExport(true),true);assert.equal(second.latestExport(),'','no old receipt on re-enable');
+  second.status.shared=false;second.status.path='/private/never-show';assert.equal(second.exportFolder(),'');
+  assert.equal(await second.chooseExport(false),true);assert.equal(await second.chooseExport(true),false);
+  second.detach();assert.equal(await second.chooseExport(true),false);
+});
+
+test('changing the export location off and on invalidates both the old picker hint and a staged document',async t=>{
+  const h=await harness(t),dest=h.ExchangeDestination;
+  await dest.select(true);const directory=await h.Workspace.open();
+  const entered=gate(),ready=gate(),released=gate();
+  directory.exportFolderUri=async()=>{entered.resolve();return released.promise;};
+  const hint=dest.initialFolder();await entered.promise;
+  const doc=await h.JsonDocument.prepare('{"list":[]}',512);
+  const save=dest.save('UIIF',{write:async(path,current)=>{
+    await doc.write(path,current);ready.resolve();await released.promise;
+  }},()=>true);
+  await ready.promise;await dest.select(false);await dest.select(true);
+  released.resolve('file://stale');assert.equal(await hint,'');assert.equal(await save,'');
+  assert.deepEqual(await fsp.readdir(path.join(h.base,h.Area.EXPORT)),[]);
+  const paths=await Promise.all([dest.save('UIIF',doc,()=>true),dest.save('UIIF',doc,()=>true)]);
+  assert.equal(new Set(paths).size,2);assert.ok(paths.every(name=>name.startsWith('UIIF_')));
+  assert.deepEqual((await fsp.readdir(path.join(h.base,h.Area.EXPORT))).sort(),paths.sort());
 });
 
 test('cache cleanup notices a same-size replacement after digest verification',async t=>{

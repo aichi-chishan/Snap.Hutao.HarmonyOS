@@ -656,8 +656,9 @@ export struct BackpackPage {
       const document: JsonDocument = await JsonDocument.prepare(text, UIIFService.MAX_FILE_BYTES);
       const current = (): boolean => this.current(epoch) && this.vm.currentId === archive.id;
       if (!current()) { return; }
-      if (await ExchangeDestination.save('UIIF', document, current)) {
-        if (current()) { this.toast($r('app.string.library_saved')); }
+      const savedName: string = await ExchangeDestination.save('UIIF', document, current);
+      if (savedName) {
+        if (current()) { this.toast($r('app.string.library_export_written', savedName)); }
         return;
       }
       if (!current()) { return; }

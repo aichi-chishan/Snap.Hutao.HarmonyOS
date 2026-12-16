@@ -9,6 +9,9 @@ export { LibraryAction, LibraryPack };
 export class DownloadLibraryViewModel {
   status: LibraryStatus = new LibraryStatus();
   exportEnabled: boolean = false;
+  exportSaving: boolean = false;
+  private exportReceipt: string = '';
+  private unobserveExport: (() => void) | undefined = undefined;
   usage: ApplicationStorageUsage | undefined = undefined;
   private measurement: number = 0;
   private unsubscribe: (() => void) | undefined = undefined;
@@ -16,7 +19,11 @@ export class DownloadLibraryViewModel {
 
   attach(includeUsage: boolean = true): void {
     this.detach();
-    this.exportEnabled = ExchangeDestination.enabled();
+    this.unobserveExport = ExchangeDestination.subscribe((enabled: boolean, saving: boolean, receipt: string): void => {
+      this.exportEnabled = enabled;
+      this.exportSaving = saving;
+      this.exportReceipt = receipt;
+    });
     this.unsubscribe = this.library.subscribe((status: LibraryStatus): void => { this.status = status; });
     this.library.start();
     if (includeUsage) { this.measure(); }
@@ -29,7 +36,13 @@ export class DownloadLibraryViewModel {
     if (request === this.measurement && this.unsubscribe !== undefined) { this.usage = usage; }
   }
 
-  detach(): void { this.measurement++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  detach(): void {
+    this.measurement++;
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.unobserveExport?.();
+    this.unobserveExport = undefined;
+  }
   refresh(): void {
     if (this.unsubscribe && !this.status.locked()) { this.library.start(true); this.measure(); }
   }
@@ -72,11 +85,20 @@ export class DownloadLibraryViewModel {
     return reviewed;
   }
 
-  chooseExport(enable: boolean): boolean {
-    if (!this.unsubscribe || (enable && !this.status.shared)) { return false; }
-    const saved: boolean = ExchangeDestination.select(enable);
-    this.exportEnabled = ExchangeDestination.enabled();
-    return saved;
+  async chooseExport(enable: boolean): Promise<boolean> {
+    if (!this.unsubscribe || this.exportSaving || (enable && !this.status.shared)) { return false; }
+    if (this.exportEnabled === enable) { return true; }
+    return ExchangeDestination.select(enable);
+  }
+
+  exportFolder(): string {
+    if (!this.exportEnabled || this.exportSaving || !this.status.shared || this.status.phase === 'opening') { return ''; }
+    return ExchangeDestination.displayFolder(this.status.path);
+  }
+
+  latestExport(): string {
+    const folder: string = this.exportFolder();
+    return folder && this.exportReceipt.startsWith(folder + '/') ? this.exportReceipt : '';
   }
 
   size(bytes: number): string { return DownloadLibraryViewModel.formatSize(bytes); }

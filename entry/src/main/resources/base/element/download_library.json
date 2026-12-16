@@ -183,6 +183,30 @@
     {
       "name": "storage_old_unavailable",
       "value": "旧版本检查未完成。请等待数据更新结束，或重启应用后再试。"
+    },
+    {
+      "name": "library_export_in_progress",
+      "value": "正在保存位置设置…"
+    },
+    {
+      "name": "library_export_folder",
+      "value": "交换文件目录"
+    },
+    {
+      "name": "library_export_latest",
+      "value": "本次运行最近导出的文件"
+    },
+    {
+      "name": "library_export_pick",
+      "value": "导出时由你选择保存位置。"
+    },
+    {
+      "name": "library_export_fallback",
+      "value": "专属目录暂不可用，导出时会打开文件选择器。"
+    },
+    {
+      "name": "library_export_written",
+      "value": "已保存到「导出」· %s"
     }
   ]
 }

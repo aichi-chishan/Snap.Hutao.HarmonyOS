@@ -167,11 +167,13 @@ test('two visible cards cannot both change the stored stage before one commit co
 
 test('device-local choice failures restore exact booleans and numbers without replacing a newer owner',async()=>{
   const {prefs,state}=fixture(),demand='storage.library.on_demand.v1',pack='storage.library.pack.v1';
+  const destination='storage.download.exchange.v1';
+  assert.equal(await prefs.saveLocalChoice(destination,1),false);
   assert.equal(await prefs.saveLocalChoice('other.setting',1),false);
   assert.equal(await prefs.saveLocalChoice(demand,1),false);
   assert.equal(await prefs.saveLocalChoice(pack,true),false);
   assert.equal(state.writes.length,0);
-  for (const [key,prior,attempt] of [[demand,false,true],[pack,0,2]]) {
+  for (const [key,prior,attempt] of [[demand,false,true],[pack,0,2],[destination,true,false],[destination,false,true]]) {
     state.store.set(key,prior);
     const gate=deferred();state.gates.push(gate);
     const saving=prefs.saveLocalChoice(key,attempt);

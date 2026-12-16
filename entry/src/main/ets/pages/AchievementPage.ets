@@ -610,8 +610,9 @@ export struct AchievementPage {
       if (!current()) { return; }
       const document: JsonDocument = await JsonDocument.prepare(json, UIAF_MAX_BYTES);
       if (!current()) { return; }
-      if (await ExchangeDestination.save('UIAF', document, current)) {
-        if (current()) { this.toast($r('app.string.library_saved')); }
+      const savedName: string = await ExchangeDestination.save('UIAF', document, current);
+      if (savedName) {
+        if (current()) { this.toast($r('app.string.library_export_written', savedName)); }
         return;
       }
       if (!current()) { return; }

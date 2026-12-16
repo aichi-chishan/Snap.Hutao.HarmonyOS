@@ -183,6 +183,30 @@
     {
       "name": "storage_old_unavailable",
       "value": "Could not finish checking older versions. Wait for updates to finish or restart the app."
+    },
+    {
+      "name": "library_export_in_progress",
+      "value": "Saving your location preference…"
+    },
+    {
+      "name": "library_export_folder",
+      "value": "Exchange folder"
+    },
+    {
+      "name": "library_export_latest",
+      "value": "Last export this session"
+    },
+    {
+      "name": "library_export_pick",
+      "value": "Choose a location each time you export."
+    },
+    {
+      "name": "library_export_fallback",
+      "value": "The download folder is unavailable. Choose a location when exporting."
+    },
+    {
+      "name": "library_export_written",
+      "value": "Saved in 导出 · %s"
     }
   ]
 }
