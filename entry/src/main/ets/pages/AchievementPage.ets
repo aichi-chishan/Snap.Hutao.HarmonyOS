@@ -16,6 +16,7 @@ import { AchievementFilters, AchievementListViewModel, AchievementResults, Achie
 import { AchievementImportViewModel } from '../viewmodel/AchievementImportViewModel';
 import {
   AchievementArchive,
+  AchievementCompletion,
   AchievementRecord,
   AchievementStats,
   CategoryStats,
@@ -76,6 +77,9 @@ export struct AchievementPage {
   private listVm: AchievementListViewModel | undefined = undefined;
   private loadedArchive: number = -1;
   private listRevision: number = 0;
+  private appliedVersion: number = -1;
+  private displayedFilters: AchievementFilters = new AchievementFilters();
+  private displayedResults: AchievementResults = new AchievementResults();
   private readonly entriesScroller: Scroller = new Scroller();
   private readonly groupsScroller: Scroller = new Scroller();
   private readonly panelScroller: Scroller = new Scroller();
@@ -103,6 +107,7 @@ export struct AchievementPage {
 
   private onArchivesChanged(): void {
     if (!this.attached) { return; }
+    if (this.appliedVersion === this.dataVersion && this.loadedArchive === this.currentArchiveId) { return; }
     this.pasteArchiveId = -1;
     if (this.busy) {
       // Our own successful writes also publish a change. Their normal refresh consumes it.
@@ -175,6 +180,7 @@ export struct AchievementPage {
   async refreshData(): Promise<void> {
     const sequence: number = ++this.dataSequence;
     const archiveId: number = this.currentArchiveId;
+    const version: number = this.dataVersion;
     if (archiveId < 0 || this.loadedArchive !== archiveId) {
       this.listVm = undefined;
       this.loadedArchive = -1;
@@ -182,6 +188,8 @@ export struct AchievementPage {
       this.stats = new AchievementStats();
       this.visibleCount = 0;
       this.dailyQuestCount = 0;
+      this.displayedResults = new AchievementResults();
+      this.appliedVersion = -1;
       this.entrySource.notifyDataReload([]);
       if (archiveId < 0) {
         this.clearFilters();
@@ -195,6 +203,7 @@ export struct AchievementPage {
     const snapshot: AchievementListViewModel = new AchievementListViewModel(archiveId, groups, records);
     this.listVm = snapshot;
     this.loadedArchive = archiveId;
+    this.appliedVersion = version;
     this.listRevision++;
     this.stats = snapshot.stats;
     this.dailyQuestCount = snapshot.dailyCount;
@@ -212,6 +221,8 @@ export struct AchievementPage {
     filters.daily = this.dailyQuestOnly;
     filters.unfinishedFirst = this.uncompletedFirst;
     const result: AchievementResults = this.listVm.filter(filters);
+    this.displayedFilters = filters;
+    this.displayedResults = result;
     this.categoryRows = result.categories;
     this.visibleCount = result.rows.length;
     this.entrySource.notifyDataReload(result.rows);
@@ -307,6 +318,7 @@ export struct AchievementPage {
     snapshot.id = archive.id;
     snapshot.name = archive.name;
     snapshot.createdAt = archive.createdAt;
+    snapshot.isSelected = archive.isSelected;
     return snapshot;
   }
 
@@ -385,17 +397,48 @@ export struct AchievementPage {
   }
 
   private async setCompletion(row: AchievementRow, completed: boolean): Promise<void> {
-    if (!this.attached || this.busy || this.currentArchiveId < 0 || row.archiveId !== this.currentArchiveId ||
-      !this.listVm?.contains(row) || row.completed === completed) { return; }
+    const snapshot: AchievementListViewModel | undefined = this.listVm;
+    if (!this.attached || this.busy || this.loading || this.pendingReload || this.currentArchiveId < 0 ||
+      this.loadedArchive !== this.currentArchiveId || row.archiveId !== this.currentArchiveId ||
+      !snapshot || !snapshot.contains(row) || !this.displayedResults.rows.includes(row) || row.completed === completed) { return; }
+    if (this.appliedVersion !== this.dataVersion) { this.startReload(); return; }
     this.busy = true;
     const archiveId: number = this.currentArchiveId;
     const epoch: number = this.pageEpoch;
+    const sequence: number = this.dataSequence;
+    const before: number = this.appliedVersion;
     try {
-      const before: number = this.dataVersion;
-      await AchievementService.setCompleted(archiveId, row.entry.id, completed, this.archiveSnapshot(archiveId));
-      if (this.ownsArchive(epoch, archiveId)) { await this.refreshCommitted(before); }
+      const saved: AchievementCompletion = await AchievementService.setCompleted(archiveId, row.entry.id, completed,
+        this.archiveSnapshot(archiveId), new AchievementCompletion(before, row.record));
+      if (!this.ownsArchive(epoch, archiveId)) { return; }
+      if (snapshot !== this.listVm || sequence !== this.dataSequence || saved.version !== before + 1 ||
+        (this.dataVersion !== before && this.dataVersion !== saved.version) ||
+        saved.record === undefined || saved.record.status !== (completed ? 3 : 0)) {
+        this.pendingReload = true;
+        return;
+      }
+      const index: number = this.displayedResults.rows.indexOf(row);
+      const result: AchievementResults | undefined = snapshot.applyCompletion(row, saved.record,
+        this.displayedFilters, this.displayedResults);
+      if (!result) { this.pendingReload = true; return; }
+      this.appliedVersion = saved.version;
+      this.pendingReload = false;
+      this.stats = snapshot.stats;
+      this.categoryRows = result.categories;
+      this.displayedResults = result;
+      // Filtering or moving between completed and unfinished groups can change the list structure.
+      if (index >= 0 && result.rows.length === this.visibleCount && result.rows[index].entry.id === row.entry.id) {
+        this.entrySource.replaceAt(index, result.rows[index]);
+      } else {
+        this.visibleCount = result.rows.length;
+        this.entrySource.notifyDataReload(result.rows);
+      }
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_save_failed'), (e as Error).message); }
+      if (this.ownsArchive(epoch, archiveId)) {
+        // The native checkbox may already show the proposed state. Restore from storage without replaying the tap.
+        this.pendingReload = true;
+        this.failure($r('app.string.ui_save_failed'), (e as Error).message);
+      }
     } finally {
       this.endOperation(epoch);
     }
@@ -413,6 +456,8 @@ export struct AchievementPage {
       const before: number = this.dataVersion;
       await AchievementService.selectArchive(id, this.archiveSnapshot(id));
       if (!this.attached || epoch !== this.pageEpoch) { return; }
+      // A successful switch reads only the new records. Keep the selection token in the cached headers current.
+      for (const archive of this.archives) { archive.isSelected = archive.id === id; }
       this.currentArchiveId = id;
       await this.refreshCommitted(before);
     } catch (e) {
@@ -963,7 +1008,7 @@ export struct AchievementPage {
         LazyForEach(this.entrySource, (row: AchievementRow) => {
           ListItem() { this.achievementRow(row) }
         }, (row: AchievementRow): string =>
-          `achievement_${row.archiveId}_${this.listRevision}_${row.entry.id}`)
+          `achievement_${row.archiveId}_${this.listRevision}_${row.entry.id}_${row.revision}`)
       }
     }.layoutWeight(1).height('100%').cachedCount(5).scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
@@ -1111,7 +1156,7 @@ export struct AchievementPage {
         MenuItem({ content: item.value })
           .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight).onClick(item.action)
       }, (item: MenuElement): string =>
-        `${row.archiveId}_${this.listRevision}_${row.entry.id}_${typeof item.value === 'string' ? item.value : item.value.id}`)
+        `${row.archiveId}_${this.listRevision}_${row.entry.id}_${row.revision}_${typeof item.value === 'string' ? item.value : item.value.id}`)
     }
   }
 

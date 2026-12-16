@@ -4,7 +4,7 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { AchievementArchive, AchievementRecord, UiafChanges, UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
+import { AchievementArchive, AchievementCompletion, AchievementRecord, UiafChanges, UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
 
 export class AchievementRepo {
   // ================= 档案 =================
@@ -43,14 +43,16 @@ export class AchievementRepo {
     }
   }
 
-  private static assertArchive(store: relationalStore.RdbStore, id: number, expected?: AchievementArchive): void {
+  private static assertArchive(store: relationalStore.RdbStore, id: number, expected?: AchievementArchive,
+    checkSelection: boolean = false): void {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
     pred.equalTo('id', id);
     const rs: relationalStore.ResultSet = store.querySync(pred);
     try {
       if (!rs.goToNextRow() || (expected !== undefined && (expected.id !== id ||
         expected.name !== rs.getString(rs.getColumnIndex('name')) ||
-        expected.createdAt !== rs.getLong(rs.getColumnIndex('created_at'))))) {
+        expected.createdAt !== rs.getLong(rs.getColumnIndex('created_at')) ||
+        (checkSelection && expected.isSelected !== (rs.getLong(rs.getColumnIndex('is_selected')) === 1))))) {
         throw new Error('成就档案已变更，请刷新后重试');
       }
     } finally { rs.close(); }
@@ -221,26 +223,43 @@ export class AchievementRepo {
     } finally { rs.close(); }
   }
 
-  /** 手动勾选只更新完成状态及时间，保留原始进度（对齐 Windows AchievementView）。 */
+  /** Imported legacy duplicates use the last physical row, as in readRecords and visitCompletions. */
+  private static latestRecord(store: relationalStore.RdbStore, archiveId: number, achId: number,
+    rowIds?: Map<number, number>): AchievementRecord | undefined {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
+    pred.equalTo('archive_id', archiveId).and().equalTo('ach_id', achId).orderByDesc('id').limitAs(1);
+    return AchievementRepo.readRecords(archiveId, store.querySync(pred), rowIds).get(achId);
+  }
+
+  /** Compare the raw record, including hidden progress and timestamp sentinels, in the same transaction. */
   static async setRecord(archiveId: number, achId: number, done: boolean, timestampSec: number,
-    expected?: AchievementArchive): Promise<void> {
-    AchievementRepo.write<void>((store: relationalStore.RdbStore): void => {
-      AchievementRepo.assertArchive(store, archiveId, expected);
-      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
-      pred.equalTo('archive_id', archiveId);
-      pred.and();
-      pred.equalTo('ach_id', achId);
-      const state: relationalStore.ValuesBucket = {
-        'status': done ? 3 : 0,
-        'timestamp': done ? timestampSec : 0,
-      };
-      const count: number = store.updateSync(state, pred);
-      if (count < 0) { throw new Error('无法更新成就记录'); }
-      if (count > 0 || !done) { return; }
-      const values: relationalStore.ValuesBucket = {
-        'archive_id': archiveId, 'ach_id': achId, 'current': 0, 'status': 3, 'timestamp': timestampSec,
-      };
-      if (store.insertSync('achievement_entries', values) <= 0) { throw new Error('无法添加成就记录'); }
+    expected?: AchievementArchive, reviewed?: AchievementCompletion): Promise<AchievementRecord | undefined> {
+    return AchievementRepo.write<AchievementRecord | undefined>((store: relationalStore.RdbStore): AchievementRecord | undefined => {
+      AchievementRepo.assertArchive(store, archiveId, expected, reviewed !== undefined);
+      const rowIds: Map<number, number> = new Map<number, number>();
+      const previous: AchievementRecord | undefined = AchievementRepo.latestRecord(store, archiveId, achId, rowIds);
+      if (reviewed !== undefined && ((reviewed.record !== undefined && reviewed.record.archiveId !== archiveId) ||
+        !UiafChanges.equal(previous, reviewed.record))) {
+        throw new Error('成就进度已变化，请重新确认');
+      }
+      const status: number = done ? 3 : 0;
+      const timestamp: number = done ? timestampSec : 0;
+      if (previous !== undefined) {
+        const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_entries');
+        pred.equalTo('id', rowIds.get(achId)!).and().equalTo('archive_id', archiveId).and().equalTo('ach_id', achId);
+        const state: relationalStore.ValuesBucket = { 'status': status, 'timestamp': timestamp };
+        if (store.updateSync(state, pred) !== 1) { throw new Error('无法更新成就记录'); }
+      } else {
+        if (!done) { return undefined; }
+        const values: relationalStore.ValuesBucket = {
+          'archive_id': archiveId, 'ach_id': achId, 'current': 0, 'status': status, 'timestamp': timestamp,
+        };
+        if (store.insertSync('achievement_entries', values) <= 0) { throw new Error('无法添加成就记录'); }
+      }
+      const saved: AchievementRecord | undefined = AchievementRepo.latestRecord(store, archiveId, achId);
+      if (saved === undefined || saved.status !== status || saved.timestamp !== timestamp ||
+        saved.current !== (previous?.current ?? 0)) { throw new Error('成就记录未完整写入'); }
+      return saved;
     });
   }
 

@@ -70,6 +70,17 @@ export class AchievementRecord {
   }
 }
 
+/** A reviewed absence is distinct from an unchecked one-shot write. Versions are never exported to UIAF. */
+export class AchievementCompletion {
+  readonly version: number;
+  readonly record: AchievementRecord | undefined;
+
+  constructor(version: number, record?: AchievementRecord) {
+    this.version = version;
+    this.record = record;
+  }
+}
+
 /** 对齐 Windows ImportStrategy：Lazy 保留已有项；Aggressive 更新同 ID；Overwrite 替换全部。 */
 export enum UiafImportStrategy {
   Lazy = 0,

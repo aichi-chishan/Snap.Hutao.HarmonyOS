@@ -9,17 +9,30 @@ export class AchievementRow {
   completed: boolean;
   timestamp: number;
   progress: number;
+  readonly record: AchievementRecord | undefined;
+  readonly ordinal: number;
+  readonly revision: number;
   private searchText: string | undefined = undefined;
 
-  constructor(archiveId: number, group: CategoryStats, entry: AchievementEntry, record?: AchievementRecord) {
+  constructor(archiveId: number, group: CategoryStats, entry: AchievementEntry, record?: AchievementRecord,
+    ordinal: number = 0, revision: number = 0) {
     this.archiveId = archiveId;
     this.categoryId = group.category.id;
     this.categoryName = group.category.name;
     this.entry = entry;
+    this.record = record;
+    this.ordinal = ordinal;
+    this.revision = revision;
     this.completed = AchievementRecord.isDone(record);
     const time: number = record?.timestamp ?? 0;
     this.timestamp = this.completed && time > 0 && time < 253402271999 ? time : 0;
     this.progress = record?.status === 1 ? record.current : -1;
+  }
+
+  withRecord(group: CategoryStats, record: AchievementRecord): AchievementRow {
+    const next: AchievementRow = new AchievementRow(this.archiveId, group, this.entry, record, this.ordinal, this.revision + 1);
+    next.searchText = this.searchText;
+    return next;
   }
 
   /** Never infer completion from an imported count, even when it reaches or exceeds the target. */
@@ -55,11 +68,11 @@ export class AchievementFilters {
   unfinishedFirst: boolean = true;
 }
 
-/** Immutable until the archive, records or metadata locale change. Sort each order at most once per snapshot. */
+/** Cache both orders for the archive. A confirmed manual change replaces only its own row and category. */
 export class AchievementListViewModel {
-  readonly stats: AchievementStats = new AchievementStats();
+  stats: AchievementStats = new AchievementStats();
   readonly dailyCount: number;
-  private readonly categories: CategoryStats[];
+  private categories: CategoryStats[];
   private readonly rows: AchievementRow[] = [];
   private readonly byId: Map<number, AchievementRow> = new Map();
   private ordered: AchievementRow[] | undefined = undefined;
@@ -75,7 +88,7 @@ export class AchievementListViewModel {
       this.stats.primogemsTotal += group.stats.primogemsTotal;
       this.stats.primogemsEarned += group.stats.primogemsEarned;
       for (const entry of group.category.entries) {
-        const row: AchievementRow = new AchievementRow(archiveId, group, entry, records.get(entry.id));
+        const row: AchievementRow = new AchievementRow(archiveId, group, entry, records.get(entry.id), this.rows.length);
         this.rows.push(row);
         this.byId.set(entry.id, row);
         if (entry.isDailyQuest) { daily++; }
@@ -109,10 +122,75 @@ export class AchievementListViewModel {
       return this.ordered;
     }
     if (!this.unfinished) {
-      this.unfinished = this.rows.slice().sort((a: AchievementRow, b: AchievementRow): number =>
-        Number(a.completed) - Number(b.completed) || b.timestamp - a.timestamp || a.entry.order - b.entry.order);
+      this.unfinished = this.rows.slice().sort(AchievementListViewModel.comparePriority);
     }
     return this.unfinished;
+  }
+
+  private static comparePriority(a: AchievementRow, b: AchievementRow): number {
+    return Number(a.completed) - Number(b.completed) || b.timestamp - a.timestamp ||
+      a.entry.order - b.entry.order || a.ordinal - b.ordinal;
+  }
+
+  private static updateOrder(rows: AchievementRow[], old: AchievementRow, next: AchievementRow,
+    priority: boolean): AchievementRow[] {
+    const index: number = rows.indexOf(old);
+    if (index < 0) { return rows; }
+    const result: AchievementRow[] = rows.slice();
+    if (!priority) { result[index] = next; return result; }
+    result.splice(index, 1);
+    let low: number = 0;
+    let high: number = result.length;
+    while (low < high) {
+      const mid: number = Math.floor((low + high) / 2);
+      if (AchievementListViewModel.comparePriority(result[mid], next) < 0) { low = mid + 1; }
+      else { high = mid; }
+    }
+    result.splice(low, 0, next);
+    return result;
+  }
+
+  private static changeStats(previous: AchievementStats, delta: number, reward: number): AchievementStats {
+    const result: AchievementStats = new AchievementStats();
+    result.total = previous.total;
+    result.done = previous.done + delta;
+    result.primogemsTotal = previous.primogemsTotal;
+    result.primogemsEarned = previous.primogemsEarned + delta * reward;
+    return result;
+  }
+
+  applyCompletion(row: AchievementRow, record: AchievementRecord, filters: AchievementFilters,
+    visible: AchievementResults): AchievementResults | undefined {
+    if (!this.contains(row) || row.archiveId !== record.archiveId || row.entry.id !== record.achId ||
+      row.completed === AchievementRecord.isDone(record) || record.current !== (row.record?.current ?? 0)) { return undefined; }
+    const index: number = this.categories.findIndex((group: CategoryStats): boolean => group.category.id === row.categoryId);
+    if (index < 0) { return undefined; }
+    const delta: number = row.completed ? -1 : 1;
+    const group: CategoryStats = new CategoryStats();
+    group.category = this.categories[index].category;
+    group.stats = AchievementListViewModel.changeStats(this.categories[index].stats, delta, row.entry.reward);
+    this.stats = AchievementListViewModel.changeStats(this.stats, delta, row.entry.reward);
+    this.categories = this.categories.slice();
+    this.categories[index] = group;
+    this.priorityCategories = undefined;
+    const next: AchievementRow = row.withRecord(group, record);
+    this.rows[row.ordinal] = next;
+    this.byId.set(next.entry.id, next);
+    const completeOrder: boolean = visible.rows === (filters.unfinishedFirst ? this.unfinished : this.ordered);
+    if (this.ordered) { this.ordered = AchievementListViewModel.updateOrder(this.ordered, row, next, false); }
+    if (this.unfinished) { this.unfinished = AchievementListViewModel.updateOrder(this.unfinished, row, next, true); }
+    // A status filter can remove the last match from a category. Reuse the regular empty-chip rules in that case.
+    if (filters.status !== 0) { return this.filter(filters); }
+    const result: AchievementResults = new AchievementResults();
+    result.rows = completeOrder ? this.sortedRows(filters.unfinishedFirst) :
+      AchievementListViewModel.updateOrder(visible.rows, row, next, filters.unfinishedFirst);
+    const groups: CategoryStats[] = this.sortedCategories(filters.unfinishedFirst);
+    if (visible.categories.length === groups.length) { result.categories = groups; }
+    else {
+      const shown: Set<number> = new Set<number>(visible.categories.map((item: CategoryStats): number => item.category.id));
+      result.categories = groups.filter((item: CategoryStats): boolean => shown.has(item.category.id));
+    }
+    return result;
   }
 
   filter(filters: AchievementFilters): AchievementResults {

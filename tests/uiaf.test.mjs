@@ -18,13 +18,13 @@ async function etsUrl(path, imports = {}) {
 }
 const slicesUrl = await etsUrl('model/InterchangeJson.ets');
 const modelUrl = await etsUrl('model/AchievementData.ets', {'./InterchangeJson':slicesUrl});
-const { AchievementRecord, UiafCodec, UiafImportStrategy, UiafChanges } = await import(modelUrl);
+const { AchievementCompletion, AchievementRecord, UiafCodec, UiafImportStrategy, UiafChanges } = await import(modelUrl);
 
 const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE achievement_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, archive_id INTEGER, ach_id INTEGER, current INTEGER, status INTEGER, timestamp INTEGER)`);
 db.exec(`CREATE TABLE achievement_archives (id INTEGER PRIMARY KEY, name TEXT, is_selected INTEGER, created_at INTEGER)`);
 db.exec('CREATE INDEX idx_achievement_entries_archive ON achievement_entries(archive_id)');
-let queries=0,closedStreams=0,lastScan='';
+let queries=0,closedStreams=0,lastScan='',entryRowsRead=0;
 const appStorage = new Map();
 globalThis.AppStorage = { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) };
 let batchCalls = 0, batchRows = 0, deletedRows = 0;
@@ -35,6 +35,7 @@ class Predicates {
   equalTo(field, value) { this.fields.push(`${field} = ?`); this.values.push(value); return this; }
   and() { return this; }
   orderByAsc(field) { this.order = ` ORDER BY ${field}`; return this; }
+  orderByDesc(field) { this.order = ` ORDER BY ${field} DESC`; return this; }
   limitAs(size) { this.limit = ` LIMIT ${size}`; return this; }
   where() { return this.fields.length ? ` WHERE ${this.fields.join(' AND ')}` : ''; }
 }
@@ -55,6 +56,7 @@ const store = {
   querySync(pred) {
     queries++;
     const rows=db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order ?? ''}${pred.limit ?? ''}`).all(...pred.values);
+    if(pred.table==='achievement_entries')entryRowsRead+=rows.length;
     let index=-1;
     return { goToNextRow:()=>++index<rows.length,getColumnIndex:name=>name,
       getLong:name=>rows[index][name],getString:name=>rows[index][name],close(){} };
@@ -293,6 +295,71 @@ await test('manual checking and unchecking preserves known progress', async () =
   saved=(await AchievementRepo.getRecords(7)).get(1);
   assert.equal(saved.current,30); assert.equal(saved.status,0); assert.equal(saved.timestamp,0);
 });
+await test('reviewed completion returns the committed row with a bounded read and preserves earlier physical duplicates',async()=>{
+  clearDb();
+  db.exec(`WITH RECURSIVE ids(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM ids WHERE id<2000)
+    INSERT INTO achievement_entries(archive_id,ach_id,current,status,timestamp) SELECT 7,id,12,1,0 FROM ids`);
+  insert({archive_id:7,ach_id:1001,current:37,status:1,timestamp:253402271999});
+  const [archive]=await AchievementService.getArchives();
+  const version=()=>appStorage.get('achievementDataVersion')??0;
+  const reviewed=new AchievementCompletion(version(),(await AchievementService.getRecords(7,archive)).get(1001));
+  const physical=()=>db.prepare('SELECT * FROM achievement_entries WHERE archive_id=7 AND ach_id=1001 ORDER BY id').all();
+  const rows=physical(), start=queries, rowStart=entryRowsRead, initial=version(), transactions=transactionCount;
+  const completion=await AchievementService.setCompleted(7,1001,true,archive,reviewed);
+  assert.equal(completion.version,initial+1);
+  assert.equal(completion.record.current,37);assert.equal(completion.record.status,3);
+  assert.ok(completion.record.timestamp>0);assert.equal(completion.record.timestamp,physical()[1].timestamp);
+  assert.deepEqual(physical()[0],rows[0]);assert.equal(physical()[1].id,rows[1].id);
+  assert.equal(reviewed.record.timestamp,253402271999,'the original UIAF sentinel remains part of the old snapshot');
+  const undone=await AchievementService.setCompleted(7,1001,false,archive,completion);
+  assert.equal(undone.version,initial+2);assert.equal(undone.record.status,0);
+  assert.equal(undone.record.current,37);assert.equal(undone.record.timestamp,0);
+  assert.equal(queries-start,6);assert.equal(entryRowsRead-rowStart,4);
+  assert.equal(transactionCount-transactions,2);
+  console.log('HOST_ACHIEVEMENT_SQL',JSON.stringify({goals:2000,taps:2,queries:queries-start,
+    entryRowsRead:entryRowsRead-rowStart,transactions:transactionCount-transactions,publications:version()-initial}));
+  const missing=new AchievementCompletion(version());
+  const created=await AchievementService.setCompleted(7,3001,true,archive,missing);
+  assert.equal(created.record.current,0);assert.equal(created.record.status,3);assert.equal(created.record.achId,3001);
+  assert.equal(created.record.archiveId,7);
+  const count=transactionCount;
+  await assert.rejects(AchievementService.setCompleted(7,1001,true,archive,undone),/变更/);
+  assert.equal(transactionCount,count,'a newer published version refuses a stale write before starting SQLite');
+});
+await test('concurrent progress, absent rows, changed owners and write faults never publish a stale completion',async()=>{
+  clearDb();
+  const [owner]=await AchievementService.getArchives();
+  const version=()=>appStorage.get('achievementDataVersion')??0;
+  const initial=version();
+  const absent=new AchievementCompletion(initial);
+  insert({archive_id:7,ach_id:42,current:31,status:1,timestamp:0});
+  const snapshot=()=>db.prepare('SELECT * FROM achievement_entries ORDER BY id').all();
+  const capture=async()=>new AchievementCompletion(version(),(await AchievementService.getRecords(7,owner)).get(42));
+  const refuse=async(expected,error)=>{
+    const before=snapshot();
+    await assert.rejects(AchievementService.setCompleted(7,42,true,owner,expected),error);
+    assert.deepEqual(snapshot(),before);assert.equal(version(),initial);
+  };
+  await refuse(absent,/变化/);
+  for(const change of ['current=61','timestamp=23','status=2']){
+    const prior=await capture();
+    db.exec('UPDATE achievement_entries SET '+change+' WHERE ach_id=42');
+    await refuse(prior,/变化/);
+  }
+  db.exec('UPDATE achievement_entries SET status=1 WHERE ach_id=42');
+  const previous=await capture();
+  db.exec('UPDATE achievement_archives SET is_selected=0 WHERE id=7');
+  await refuse(previous,/变更/);
+  db.exec('UPDATE achievement_archives SET is_selected=1 WHERE id=7');
+  db.exec("CREATE TRIGGER failed_toggle BEFORE UPDATE ON achievement_entries BEGIN SELECT RAISE(ABORT,'disk failure'); END");
+  await refuse(previous,/disk failure/);db.exec('DROP TRIGGER failed_toggle');
+  db.exec('CREATE TRIGGER corrupt_toggle AFTER UPDATE OF status ON achievement_entries BEGIN UPDATE achievement_entries SET current=0 WHERE id=NEW.id; END');
+  await refuse(previous,/完整写入/);db.exec('DROP TRIGGER corrupt_toggle');
+  db.exec('DELETE FROM achievement_entries WHERE ach_id=42');
+  await refuse(previous,/变化/);
+  assert.equal(snapshot().length,0);
+});
+
 await test('archive selection and writes publish dashboard changes even when completion count stays the same', async () => {
   clearDb(false);
   const revision = () => appStorage.get('achievementDataVersion') ?? 0;

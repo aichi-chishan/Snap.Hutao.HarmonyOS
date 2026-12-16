@@ -20,7 +20,8 @@ function format(resource){
 function harness(preferences=new Map()){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
-    input:'',clipboard:'',clipboardReads:0,copies:[],links:[],choice:1,readCount:0,scrollTargets:[]};
+    input:'',clipboard:'',clipboardReads:0,copies:[],links:[],choice:1,readCount:0,scrollTargets:[],
+    groupReads:0,rowUpdates:[],listUpdates:0,published:0};
   const modules=new Map();
   const pool={Task:class{
     constructor(run,...args){this.run=run;this.args=args;}
@@ -56,11 +57,28 @@ function harness(preferences=new Map()){
     async getRecords(id,expected){
       assert.equal(expected.id,id);state.expectedRead=expected;state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
     async knownAchievementIds(){return new Set(state.groups.flatMap(group=>group.entries.map(row=>row.id)));},
-    async getCategoryStats(id,records){return state.groups.map(category=>{const stats=new model.AchievementStats();for(const entry of category.entries){stats.total++;stats.primogemsTotal+=entry.reward;if(model.AchievementRecord.isDone(records.get(entry.id))){stats.done++;stats.primogemsEarned+=entry.reward;}}return {category,stats};});},
+    async getCategoryStats(id,records){state.groupReads++;return state.groups.map(category=>{const stats=new model.AchievementStats();for(const entry of category.entries){stats.total++;stats.primogemsTotal+=entry.reward;if(model.AchievementRecord.isDone(records.get(entry.id))){stats.done++;stats.primogemsEarned+=entry.reward;}}return {category,stats};});},
     async selectArchive(id){state.calls.push(['select',id]);if(state.selectionGate)await state.selectionGate.promise;state.archives=state.archives.map(archive=>({...archive,isSelected:archive.id===id}));},
     async createArchive(name){state.calls.push(['create',name]);if(state.archives.some(archive=>archive.name===name))throw Error('已存在同名档案');const id=Math.max(0,...state.archives.map(archive=>archive.id))+1;state.archives.push({id,name,isSelected:false});await service.selectArchive(id);},
     async deleteArchive(id){state.calls.push(['delete',id]);state.archives=state.archives.filter(archive=>archive.id!==id);state.records.delete(id);if(state.archives.length)state.archives[0].isSelected=true;},
-    async setCompleted(id,achId,done){state.calls.push(['complete',id,achId,done]);if(state.completionGate)await state.completionGate.promise;const records=new Map(state.records.get(id)??[]);const record=new model.AchievementRecord();Object.assign(record,{archiveId:id,achId,status:done?3:1,timestamp:done?1700000100:0});records.set(achId,record);state.records.set(id,records);},
+    async setCompleted(id,achId,done,expected,reviewed){
+      state.calls.push(['complete',id,achId,done]);
+      if(state.completionGate)await state.completionGate.promise;
+      if(state.writeError)throw Error('fixture write failure');
+      const records=new Map(state.records.get(id)??[]),prior=records.get(achId);
+      const owner=state.archives.find(item=>item.id===id);
+      if(reviewed.version!==page.dataVersion||expected.id!==id||!owner||owner.isSelected!==expected.isSelected||
+        !model.UiafChanges.equal(prior,reviewed.record))throw Error('changed');
+      const saved=Object.assign(new model.AchievementRecord(),{
+        archiveId:id,achId,current:prior?.current??0,status:done?3:0,timestamp:done?(state.time??1700000100):0,
+      });
+      records.set(achId,saved);state.records.set(id,records);
+      const result=new model.AchievementCompletion(page.dataVersion+1,saved);
+      state.published++;
+      if(!state.delayNotification){page.dataVersion=result.version;page.onArchivesChanged();}
+      state.afterCompletion?.(result);
+      return result;
+    },
     async commitUiaf(id,incoming,strategy,archive,reviewed,known){
       assert.equal(archive.id,id);assert.ok(reviewed);assert.equal(known.size,5);
       state.calls.push(['import',id,strategy,state.closes]);
@@ -100,7 +118,15 @@ function harness(preferences=new Map()){
     if(id.endsWith('/AchievementLayoutService'))return logicModule('service/AchievementLayoutService');
     if(id.endsWith('/AchievementImportViewModel'))return logicModule('viewmodel/AchievementImportViewModel');
     if(id.endsWith('/AchievementService'))return {AchievementService:service};
-    if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}getItems(){return this.rows;}}};
+    if(id.endsWith('/SimpleDataSource')){
+      const {SimpleDataSource}=logicModule('components/SimpleDataSource');
+      return {SimpleDataSource:class extends SimpleDataSource{
+        constructor(rows){super(rows);this.registerDataChangeListener({
+          onDataChange:index=>state.rowUpdates.push(index),onDataReloaded:()=>state.listUpdates++,
+        });}
+        get rows(){return this.getItems();}
+      }};
+    }
     if(id.endsWith('/UiSurface'))return {UiSurface:{dialogMaterial:()=>undefined}};
     if(id==='@kit.CoreFileKit')return {fileIo,picker};
     if(id.endsWith('/ExchangeDestination'))return {ExchangeDestination:{enabled:()=>false,save:async(format,doc,current)=>{assert.equal(format,'UIAF');assert.ok(current());return false;}}};
@@ -205,6 +231,146 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.equal(page.stats.done,3);assert.equal(state.records.get(11).get(101).timestamp,1700000000);
     page.toggleSort();assert.deepEqual(Array.from(page.categoryRows,group=>group.category.id),[1,2,3]);
     assert.deepEqual(Array.from(page.entrySource.rows,row=>row.entry.id),[101,102,201,202,301]);
+  });
+  await test('2000 achievements reuse the catalog and all untouched rows across mark, undo and priority moves',async()=>{
+    const {page,state,model,record}=harness();
+    const records=new Map();state.groups=[];
+    for(let group=0;group<40;group++){
+      const category=Object.assign(new model.AchievementCategory(),{id:group+1,name:'group '+group});
+      for(let slot=0;slot<50;slot++){
+        const n=group*50+slot+1,id=10000+n;
+        category.entries.push(Object.assign(new model.AchievementEntry(),{
+          id,order:n,name:'goal '+n,ver:'6.1',reward:5*(1+n%4),isDailyQuest:n%7===0,
+        }));
+        records.set(id,record(11,id,n%4===0?3:1,n%4===0?1700000000+n:0,n));
+      }
+      state.groups.push(category);
+    }
+    state.records.set(11,records);state.time=1741234567;
+    await page.reload();page.toggleSort();
+    const snapshot=page.listVm, revision=page.listRevision, stats=page.stats;
+    const readCount=()=>state.calls.filter(call=>call[0]==='read').length;
+    const reads=readCount(),groups=state.groupReads,resets=state.listUpdates;
+    let filters=0,rebuilt=0;
+    const filter=snapshot.filter.bind(snapshot);
+    snapshot.filter=input=>{filters++;return filter(input);};
+    assert.equal(page.entrySource.rows.length,2000);assert.equal(stats.done,500);
+    const compare=async(row,done)=>{
+      const original=new Map(page.entrySource.rows.map(item=>[item.entry.id,item]));
+      const oldGroups=new Map(page.categoryRows.map(item=>[item.category.id,item]));
+      const oldStats=page.stats;
+      const expected=(done?1:-1)*row.entry.reward;
+      await page.setCompletion(row,done);
+      assert.equal(page.listVm,snapshot);assert.equal(page.listRevision,revision);
+      const next=page.entrySource.rows.find(item=>item.entry.id===row.entry.id);
+      const fresh=page.entrySource.rows.filter(item=>original.get(item.entry.id)!==item);
+      rebuilt+=fresh.length;assert.equal(fresh.length,1);assert.equal(fresh[0],next);
+      assert.equal(next.completed,done);assert.equal(row.completed,!done);
+      assert.equal(next.record.current,row.record.current);assert.equal(next.timestamp,done?state.time:0);
+      assert.equal(next.record.status,done?3:0);assert.equal(next.revision,row.revision+1);
+      assert.equal(page.stats.total,oldStats.total);
+      assert.equal(page.stats.done,oldStats.done+(done?1:-1));
+      assert.equal(page.stats.primogemsEarned,oldStats.primogemsEarned+expected);
+      assert.equal(page.stats.primogemsTotal,oldStats.primogemsTotal);
+      const touched=page.categoryRows.filter(item=>oldGroups.get(item.category.id)!==item);
+      assert.equal(touched.length,1);assert.equal(touched[0].category.id,row.categoryId);
+      const old=oldGroups.get(row.categoryId).stats;
+      assert.equal(touched[0].stats.done,old.done+(done?1:-1));
+      assert.equal(touched[0].stats.primogemsEarned,old.primogemsEarned+expected);
+      return next;
+    };
+    const original=page.entrySource.rows[6],menu=page.achievementActions(original);
+    const marked=await compare(original,true);
+    for(const item of menu)item.action();
+    await page.setCompletion(original,true);
+    assert.equal(state.copies.length+state.links.length,0);
+    const undone=await compare(marked,false);
+    assert.equal(undone.progressText(),'');assert.equal(undone.record.current,7);
+    assert.deepEqual(plain(page.stats),plain(stats));
+    assert.deepEqual(state.rowUpdates,[6,6]);assert.equal(state.listUpdates,resets);assert.equal(filters,0);
+    page.toggleSort();
+    const priorityStart=state.listUpdates, first=page.entrySource.rows[0];
+    const moved=await compare(first,true);
+    assert.equal(page.entrySource.rows[1499],moved,'the new completion is first among completed items');
+    assert.equal(state.listUpdates,priorityStart+1);
+    assert.equal(page.categoryRows.findIndex(group=>group.category.id===first.categoryId),19,
+      'the changed group follows the remaining 19 less-complete groups and leads the tied groups');
+    assert.equal(readCount(),reads);assert.equal(state.groupReads,groups);
+    assert.equal(state.published,3);assert.equal(filters,1,'only the explicit sort change runs the list filter');
+    assert.equal(state.calls.filter(call=>call[0]==='complete').length,3);
+    console.log('HOST_ACHIEVEMENT_PATCH',JSON.stringify({goals:2000,taps:3,archiveReads:readCount()-reads,
+      catalogReads:state.groupReads-groups,rowsRebuilt:rebuilt,rowNotifications:state.rowUpdates.length,
+      structuralNotifications:state.listUpdates-priorityStart,publications:state.published}));
+    page.toggleSort();
+    assert.equal(page.entrySource.rows[0],moved);assert.equal(page.entrySource.rows[6],undone);
+  });
+  await test('the first tap after switching archives uses the committed selection token and leaves the first archive intact',async()=>{
+    const {page,state}=harness();await page.reload();
+    const first=page.entrySource.rows[0];await page.switchArchive(22);
+    await page.setCompletion(first,true);
+    const next=page.entrySource.rows.find(row=>row.entry.id===first.entry.id);
+    await page.setCompletion(next,true);
+    assert.equal(state.published,1);
+    assert.equal(state.records.get(22).get(102).status,3);
+    assert.equal(state.records.get(11).get(102).current,31);
+    assert.equal(state.records.get(11).get(102).status,1);
+    assert.equal(state.groupReads,2);
+    assert.deepEqual(Array.from(page.archives,archive=>archive.isSelected),[false,true]);
+  });
+  await test('a completion keeps daily and text filters, and removing a status match updates visible categories',async()=>{
+    const h=harness(),{page,state}=h;await page.reload();
+    const old=page.entrySource.rows[0];
+    page.toggleDaily();page.search('你好朋友');h.flushSearch();
+    assert.deepEqual(Array.from(page.entrySource.rows,row=>row.entry.id),[201]);
+    await page.setCompletion(old,true);assert.equal(state.published,0,'a filtered-out callback is stale');
+    const before=state.listUpdates;
+    await page.setCompletion(page.entrySource.rows[0],true);
+    assert.equal(page.keyword,'你好朋友');assert.equal(page.dailyQuestOnly,true);
+    assert.equal(page.visibleCount,1);assert.equal(page.entrySource.rows[0].completed,true);
+    assert.equal(page.categoryRows[0].stats.done,1);assert.equal(page.stats.done,3);
+    assert.equal(state.listUpdates,before);assert.deepEqual(state.rowUpdates,[0]);
+    page.statusFilter=1;page.rebuildEntries();
+    await page.setCompletion(page.entrySource.rows[0],false);
+    assert.equal(page.visibleCount,0);assert.equal(page.entrySource.rows.length,0);
+    assert.equal(page.categoryRows.length,0);assert.equal(page.stats.done,2);
+    page.clearFilters();assert.equal(page.entrySource.rows.length,5);
+    assert.equal(state.groupReads,1);assert.equal(state.published,2);
+  });
+  await test('failed checks and overlapping archive versions reload once without applying a guessed checkbox',async()=>{
+    for(const cause of ['write','progress','during','after','late']){
+      const h=harness(),{page,state,record}=h;await page.reload();
+      const old=page.entrySource.rows[0],before=page.stats,initial=page.listVm;
+      if(cause==='write')state.writeError=true;
+      if(cause==='progress')state.records.get(11).set(102,record(11,102,1,0,99));
+      if(cause==='during')state.completionGate=deferred();
+      if(cause==='after')state.afterCompletion=()=>{
+        state.records.get(11).set(102,record(11,102,1,0,88));
+        page.dataVersion++;page.onArchivesChanged();
+      };
+      if(cause==='late')state.delayNotification=true;
+      const pending=page.setCompletion(old,true);
+      if(cause==='during'){
+        await page.switchArchive(22);assert.equal(page.currentArchiveId,11);
+        state.archives=[{id:22,name:'other',isSelected:true}];
+        page.dataVersion++;page.onArchivesChanged();state.completionGate.resolve();
+      }
+      await pending;await turn();
+      if(cause==='late'){page.dataVersion++;page.onArchivesChanged();await turn();}
+      assert.equal(page.pendingReload,false,cause);assert.equal(page.busy,false,cause);
+      assert.equal(before.done,2,cause);
+      assert.equal(state.published,Number(cause==='late'||cause==='after'),cause);
+      assert.equal(state.groupReads,cause==='late'?1:2,cause);
+      assert.equal(state.calls.filter(call=>call[0]==='read').length,cause==='late'?1:2,cause);
+      assert.equal(page.listVm===initial,cause==='late',cause);
+      if(cause==='during'){assert.equal(page.currentArchiveId,22);assert.equal(page.stats.done,0);}
+      else {
+        const value=page.entrySource.rows.find(row=>row.entry.id===102);
+        assert.equal(value.completed,cause==='late',cause);
+        if(cause==='progress'||cause==='after')assert.equal(value.progress,cause==='progress'?99:88,cause);
+      }
+      await page.setCompletion(old,true);
+      assert.equal(state.calls.filter(call=>call[0]==='complete').length,1,cause);
+    }
   });
   await test('achievement progress is a read-only display of unfinished records and known multi-step targets',async()=>{
     const h=harness(),{page,state,record}=h;
@@ -547,11 +713,11 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
   });
   await test('external notifications replace idle lists, local commits consume their own refresh and stale callbacks stay inert',async()=>{
     const {page,state,service}=harness();await page.reload();
-    const old=page.entrySource.rows[0], persist=service.setCompleted;
+    const old=page.entrySource.rows[0];
     let headers=0;const load=service.getArchives;service.getArchives=async()=>{headers++;return load();};
-    service.setCompleted=async(...args)=>{await persist(...args);page.dataVersion++;page.onArchivesChanged();};
     await page.setCompletion(old,!old.completed);await turn();
-    assert.equal(headers,0);assert.equal(state.calls.filter(call=>call[0]==='read').length,2);
+    assert.equal(headers,0);assert.equal(state.calls.filter(call=>call[0]==='read').length,1);
+    assert.equal(state.published,1);
     assert.equal(page.pendingReload,false);assert.equal(page.busy,false);
     state.archives=[{id:22,name:'备用',isSelected:true}];page.dataVersion++;page.onArchivesChanged();await turn();
     assert.equal(headers,1);assert.equal(page.currentArchiveId,22);assert.equal(page.stats.done,0);

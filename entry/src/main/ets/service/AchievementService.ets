@@ -11,6 +11,7 @@ import { WikiMetaService } from './WikiMetaService';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import {
   AchievementArchive,
+  AchievementCompletion,
   AchievementCategory,
   AchievementEntry,
   AchievementRecord,
@@ -101,9 +102,10 @@ export class AchievementService {
     return AchievementRepo.getRecords(archiveId, expected);
   }
 
-  private static publishDataChange(): void {
+  private static publishDataChange(): number {
     const revision: number = AppStorage.get<number>('achievementDataVersion') ?? 0;
     AppStorage.setOrCreate<number>('achievementDataVersion', revision + 1);
+    return revision + 1;
   }
 
   /** 元数据分类列表（官方包优先 → 远端 paimon 遗留 → rawfile paimon 兜底；进程内缓存一次） */
@@ -450,9 +452,13 @@ export class AchievementService {
     return done;
   }
 
-  static async setCompleted(archiveId: number, achId: number, done: boolean, expected?: AchievementArchive): Promise<void> {
-    await AchievementRepo.setRecord(archiveId, achId, done, Math.floor(Date.now() / 1000), expected);
-    AchievementService.publishDataChange();
+  static async setCompleted(archiveId: number, achId: number, done: boolean, expected?: AchievementArchive,
+    reviewed?: AchievementCompletion): Promise<AchievementCompletion> {
+    const version: number = AppStorage.get<number>('achievementDataVersion') ?? 0;
+    if (reviewed !== undefined && reviewed.version !== version) { throw new Error('成就档案已变更，请刷新后重试'); }
+    const saved: AchievementRecord | undefined = await AchievementRepo.setRecord(archiveId, achId, done,
+      Math.floor(Date.now() / 1000), expected, reviewed);
+    return new AchievementCompletion(saved === undefined ? version : AchievementService.publishDataChange(), saved);
   }
 
   /** UIAF v1.1 导出（JSON 字符串） */
