@@ -705,3 +705,65 @@ test('abandoned picker, changed file during read, cancellation, closing and imme
   assert.doesNotMatch(read('data/db/WindowsDatabase'),/copyFile|writeSync|deleteRdbStore|\.attach\(|Logger\./);
   h.close();
 });
+
+test('reviewed Windows copies roll back on cancellation, keep the preview and commit a retry without rereading the file',async()=>{
+  const cases=[
+    ['achievements',['achievement_archives','achievement_entries'],3,'achievementDataVersion'],
+    ['project',['cultivate_projects','cultivate_entries','cultivate_items','cultivate_inventory'],9,'cultivationDataVersion'],
+    ['inventory',['cultivate_projects','cultivate_inventory'],1,'cultivationDataVersion'],
+    ['backpack',['backpack_archives','backpack_items'],5,'backpackDataVersion'],
+    ['challenge',['challenge_records'],10,'challengeDataVersion'],
+  ];
+  for(const [kind,tables,total,signal] of cases){
+    const h=make(),{model:m,I,w}=h;
+    if(kind==='achievements')h.seed();
+    else if(kind==='backpack')seedBackpack(h);
+    else if(kind==='challenge'){
+      const put=h.source.prepare('INSERT INTO spiral_abysses VALUES(?,?,?,?)');
+      for(let id=1;id<=10;id++)put.run(guid(1200+id),uid,id,JSON.stringify(abyssPeriod(id)));
+    }else projectFixture(h);
+    await h.choose();
+    if(kind==='challenge')await choosePeriod(h,h.K.Abyss);
+    else await select(h,kind==='achievements'?6:kind==='backpack'?400:kind==='project'?300:301);
+    if(kind==='backpack')m.backpackUid=uid;
+    assert.equal(m.issue,I.None,kind);assert.equal(m.canConfirm(),true);
+    const opened=w.opened,preview=m.selected;
+    const captured=[];h.state.afterBatch=async()=>{
+      captured.push([m.writeStatus?.total,m.canCancelWrite()]);
+      m.cancelImportWrite();
+    };
+    await m.confirm();
+    assert.deepEqual(captured,[[total,true]],kind);assert.equal(m.issue,I.Cancelled,kind);
+    assert.equal(m.selected,preview);assert.equal(m.canConfirm(),true);assert.equal(h.state.rollbacks,1);
+    assert.equal(h.state.commits,0);assert.equal(w.observed.size,0);assert.equal(m.writeStatus,undefined);
+    for(const table of tables)assert.equal(h.db.prepare('SELECT COUNT(*) n FROM '+table).get().n,0,table);
+    h.state.afterBatch=undefined;w.change++;
+    let committing;
+    h.state.beforeCommit=()=>{committing=[m.writeStatus?.processed,m.writeStatus?.total,m.canCancelWrite()];m.cancelImportWrite();};
+    await m.confirm();
+    assert.deepEqual(committing,[total,total,false],kind);assert.equal(m.issue,I.None,kind);
+    assert.equal(m.result.inserted,total);assert.equal(w.opened,opened);assert.equal(h.state.commits,1);
+    assert.deepEqual(Array.from(w.observed.keys()),[signal]);assert.equal(w.requests,0);h.close();
+  }
+});
+
+test('a restore invalidates Windows previews before writing and while a project is being inserted',async()=>{
+  for(const point of ['before','batch']){
+    const h=make(),{model:m,I,w}=h;projectFixture(h);await h.choose();await select(h,300);
+    const revision=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+    const replace=()=>{revision.begin();revision.finish(true);};
+    if(point==='before')replace();else h.state.afterBatch=replace;
+    await m.confirm();assert.equal(m.issue,I.LocalChanged);assert.equal(m.selected,undefined);
+    assert.equal(h.state.commits,0);assert.equal(h.state.rollbacks,point==='batch'?1:0);
+    assert.equal(h.db.prepare('SELECT COUNT(*) n FROM cultivate_projects').get().n,0);
+    assert.equal(w.observed.size,0);assert.equal(w.requests,0);h.close();
+  }
+});
+
+test('the progress view replaces a scrolled catalog and pins a cancellable action outside its scroll region',()=>{
+  const source=read('components/WindowsImportPanel');
+  const activity=source.slice(source.indexOf('  operationStatus() {'),source.indexOf('  contents() {'));
+  assert.match(activity,/WishImportProgress\(\{ status: this\.vm\.writeStatus/);
+  assert.match(activity,/\.fadingEdge\(true, UiSurface\.scrollEdge[\s\S]*if \(!this\.vm\.saving \|\| this\.vm\.canCancelWrite\(\)\)[\s\S]*this\.cancel\(\)/);
+  assert.match(source,/if \(this\.vm\.busy \|\| this\.vm\.saving\) \{\s*this\.operationStatus\(\)\s*\} else if \(this\.split\(\)\)/);
+});

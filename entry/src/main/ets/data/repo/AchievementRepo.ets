@@ -66,8 +66,11 @@ export class AchievementRepo {
   }
 
   private static names(store: relationalStore.RdbStore): Set<string> {
+    return AchievementRepo.readNames(store.querySync(new relationalStore.RdbPredicates('achievement_archives')));
+  }
+
+  private static readNames(rs: relationalStore.ResultSet): Set<string> {
     const names: Set<string> = new Set<string>();
-    const rs: relationalStore.ResultSet = store.querySync(new relationalStore.RdbPredicates('achievement_archives'));
     try {
       const column: number = rs.getColumnIndex('name');
       while (rs.goToNextRow()) { names.add(rs.getString(column)); }
@@ -242,18 +245,50 @@ export class AchievementRepo {
   }
 
   /** New archive and records share one transaction. Existing archives and the user's selection are left intact. */
-  static async createWithRecords(name: string, records: AchievementRecord[]): Promise<string> {
+  static async createWithRecords(name: string, records: AchievementRecord[],
+    report?: (processed: number, committing: boolean) => void): Promise<string> {
     const base: string = name.trim();
     if (!base || records.length === 0) { throw new Error('成就档案为空'); }
-    return AchievementRepo.write<string>((store: relationalStore.RdbStore): string => {
-      const names: Set<string> = AchievementRepo.names(store);
+    const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
+    const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
+    try {
+      const names: Set<string> = AchievementRepo.readNames(
+        await tx.query(new relationalStore.RdbPredicates('achievement_archives')));
       let title: string = base;
       let suffix: number = 2;
       while (names.has(title)) { title = `${base} (${suffix++})`; }
-      const archive: AchievementArchive = AchievementRepo.insertArchive(store, title);
-      AchievementRepo.writeRecords(store, archive.id, records);
+      report?.(0, false);
+      const id: number = await tx.insert('achievement_archives', {
+        'name': title, 'is_selected': 0, 'created_at': Date.now()
+      });
+      if (id <= 0) { throw new Error('创建成就档案失败'); }
+      for (let start: number = 0; start < records.length; start += 500) {
+        report?.(start, false);
+        const end: number = Math.min(start + 500, records.length);
+        const batch: relationalStore.ValuesBucket[] = [];
+        for (let index: number = start; index < end; index++) {
+          batch.push(AchievementRepo.entryValues(id, records[index]));
+        }
+        if (await tx.batchInsert('achievement_entries', batch) !== batch.length) {
+          throw new Error('成就写入不完整，导入已回滚');
+        }
+      }
+      report?.(records.length, true);
+      await tx.commit();
       return title;
-    });
+    } catch (error) {
+      await tx.rollback();
+      if (error instanceof Error) { throw error; }
+      throw new Error('成就写入失败，已回滚');
+    }
+  }
+
+  private static entryValues(archiveId: number, record: AchievementRecord): relationalStore.ValuesBucket {
+    const values: relationalStore.ValuesBucket = {
+      'archive_id': archiveId, 'ach_id': record.achId, 'current': record.current,
+      'status': record.status, 'timestamp': record.timestamp
+    };
+    return values;
   }
 
   private static writeRecords(store: relationalStore.RdbStore, archiveId: number, records: AchievementRecord[],
@@ -264,13 +299,7 @@ export class AchievementRepo {
       const end: number = Math.min(i + CHUNK, records.length);
       const batch: Array<relationalStore.ValuesBucket> = [];
       for (let j: number = i; j < end; j++) {
-        const values: relationalStore.ValuesBucket = {
-          'archive_id': archiveId,
-          'ach_id': records[j].achId,
-          'current': records[j].current,
-          'status': records[j].status,
-          'timestamp': records[j].timestamp,
-        };
+        const values: relationalStore.ValuesBucket = AchievementRepo.entryValues(archiveId, records[j]);
         if (rowIds !== undefined) {
           const rowId: number | undefined = rowIds.get(records[j].achId);
           if (rowId === undefined || !Number.isSafeInteger(rowId) || rowId <= 0) { throw new Error('成就记录标识无效'); }

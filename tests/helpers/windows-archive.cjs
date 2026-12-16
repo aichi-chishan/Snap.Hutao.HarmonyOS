@@ -127,10 +127,15 @@ function make(sample) {
           async batchInsert(table,rows){
             const batch=++h.state.batches;
             for(const row of rows) insert(table,row);
+            if(h.state.afterBatch)await h.state.afterBatch(batch);
             if(h.state.failBatch===batch)throw Error('injected batch failure');
             return h.state.shortBatch===batch ? rows.length-1 : rows.length;
           },
-          async commit(){assert.ok(!closed);closed=true;h.db.exec('COMMIT');h.state.commits++;},
+          async commit(){
+            assert.ok(!closed);
+            if(h.state.beforeCommit)await h.state.beforeCommit();
+            closed=true;h.db.exec('COMMIT');h.state.commits++;
+          },
           async rollback(){assert.ok(!closed);closed=true;h.db.exec('ROLLBACK');h.state.rollbacks++;},
         };
       },

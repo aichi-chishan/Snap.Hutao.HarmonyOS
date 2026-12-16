@@ -65,6 +65,7 @@ export class WindowsPeriod {
 
 export class WindowsPreview {
   archive: WindowsArchive;
+  databaseVersion: number = -1;
   wishes: GachaItem[] = [];
   achievements: AchievementRecord[] = [];
   project: WindowsProject | undefined = undefined;

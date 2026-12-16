@@ -138,7 +138,7 @@ export struct WindowsImportPanel {
       case WindowsImportIssue.Conflict: return $r('app.string.win_conflict');
       case WindowsImportIssue.Write: return $r('app.string.win_write_error');
       case WindowsImportIssue.Empty: return $r('app.string.win_none');
-      case WindowsImportIssue.Cancelled: return this.vm.selected?.kind === WindowsArchiveKind.Wishes ?
+      case WindowsImportIssue.Cancelled: return this.vm.selected !== undefined ?
         $r('app.string.uigf_stopped') : $r('app.string.ui_update_cancelled');
       default: return $r('app.string.win_invalid');
     }
@@ -153,7 +153,7 @@ export struct WindowsImportPanel {
         Button($r('app.string.win_pick'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level, this.vm.archives.length === 0))
           .constraintSize({ minHeight: 44 }).enabled(!this.vm.busy && !this.vm.saving)
-          .onClick((): void => { this.sync((): Promise<void> => this.vm.choose((): Promise<string> => this.pick())); })
+          .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.sync((): Promise<void> => this.vm.choose((): Promise<string> => this.pick())); })
       }
       if (this.vm.skipped > 0) {
         Text($r('app.string.win_skipped_archives', this.vm.skipped)).fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -212,14 +212,43 @@ export struct WindowsImportPanel {
         Row({ space: 10 }) {
           Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.mode, this.level)).layoutWeight(1).height(44)
-            .enabled(!this.vm.saving).onClick((): void => this.cancel())
+            .enabled(!this.vm.saving).hoverEffect(HoverEffect.Highlight).onClick((): void => this.cancel())
           Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.mode, this.level, true)).layoutWeight(1).height(44)
-            .enabled(this.vm.canConfirm()).onClick((): void => { this.sync((): Promise<void> => this.vm.confirm()); })
+            .enabled(this.vm.canConfirm()).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.sync((): Promise<void> => this.vm.confirm()); })
         }.width('100%')
       }
     }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.mode, this.level))
+  }
+
+  /** A long guide or a scrolled archive list must never push cancellation outside the visible panel. */
+  @Builder
+  operationStatus() {
+    Column({ space: 16 }) {
+      Scroll() {
+        Column({ space: 12 }) {
+          LoadingProgress().width(32).height(32).color($r('app.color.app_primary'))
+            .accessibilityText($r('app.string.common_loading'))
+          if (this.vm.selected !== undefined) {
+            Text(this.vm.selected.kind === WindowsArchiveKind.Scores ? $r('app.string.win_scores') : this.vm.selected.title)
+              .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          if (this.vm.writeStatus !== undefined) {
+            WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite })
+          } else {
+            Text($r('app.string.common_loading')).fontSize(14).fontColor($r('app.color.text_secondary'))
+          }
+        }.width('100%').padding(16).attributeModifier(new CardSurfaceModifier(this.mode, this.level))
+      }.layoutWeight(1).width('100%').align(Alignment.Center)
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
+      if (!this.vm.saving || this.vm.canCancelWrite()) {
+        Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.mode, this.level)).width('100%').height(48)
+          .flexShrink(0).hoverEffect(HoverEffect.Highlight).onClick((): void => this.cancel())
+      }
+    }.width('100%').height('100%').constraintSize({ maxWidth: 540 })
   }
 
   @Builder
@@ -234,25 +263,7 @@ export struct WindowsImportPanel {
             .fontColor(this.vm.issue === WindowsImportIssue.Empty ? $r('app.color.text_secondary') : $r('app.color.danger_text'))
         }
       }
-      if (this.vm.busy || this.vm.saving) {
-        ListItem() {
-          Row({ space: 10 }) {
-            LoadingProgress().width(24).height(24)
-            if (this.vm.writeStatus !== undefined) {
-              Column() {
-                WishImportProgress({ status: this.vm.writeStatus, stopping: this.vm.stoppingWrite })
-              }.layoutWeight(1)
-            } else {
-              Text($r('app.string.common_loading')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-            }
-            if (!this.vm.saving || this.vm.canCancelWrite()) {
-              Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.mode, this.level)).height(44)
-                .onClick((): void => this.cancel())
-            }
-          }.width('100%')
-        }
-      } else if (this.vm.selected !== undefined) {
+      if (this.vm.selected !== undefined) {
         ListItem() { this.preview() }
       } else {
         if (this.vm.result !== undefined) {
@@ -283,7 +294,9 @@ export struct WindowsImportPanel {
 
   build() {
     Column() {
-      if (this.split()) {
+      if (this.vm.busy || this.vm.saving) {
+        this.operationStatus()
+      } else if (this.split()) {
         Row({ space: 24 }) {
           Scroll() { this.guide() }.width('35%').height('100%').align(Alignment.Top)
             .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))

@@ -86,7 +86,8 @@ export class WindowsProjectRepo {
     return goal;
   }
 
-  static async insert(archive: WindowsArchive, project: WindowsProject): Promise<string> {
+  static async insert(archive: WindowsArchive, project: WindowsProject,
+    report?: (processed: number, committing: boolean) => void): Promise<string> {
     if (project.goals.length !== archive.count || project.inventory.size !== archive.extra ||
       project.materialCount !== archive.materials) { throw new WindowsImportError(WindowsImportIssue.Data); }
     const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
@@ -101,34 +102,47 @@ export class WindowsProjectRepo {
       let suffix: number = 2;
       while (names.has(title)) { title = `${archive.title} (${suffix++})`; }
       const now: number = Date.now();
+      report?.(0, false);
       const id: number = await tx.insert('cultivate_projects', {
         'name': title, 'server_timezone_offset': archive.timezone, 'created_at': now
       });
       if (id <= 0) { throw new WindowsImportError(WindowsImportIssue.Write); }
       const batch: relationalStore.ValuesBucket[] = [];
       let written: number = 0;
+      let processed: number = 0;
       for (const goal of project.goals) {
         const entry: number = await tx.insert('cultivate_entries', {
           'project_id': id, 'avatar_id': goal.itemId, 'name': goal.name, 'icon': goal.icon,
           'level': goal.current, 'target_level': goal.target, 'created_at': now, 'input_json': goal.input
         });
         if (entry <= 0) { throw new WindowsImportError(WindowsImportIssue.Write); }
+        report?.(++processed, false);
         for (const item of goal.materials) {
           batch.push({ 'entry_id': entry, 'item_id': item.id, 'count': item.count,
             'name': item.name, 'icon': item.icon, 'finished': item.finished ? 1 : 0 });
           written++;
-          if (batch.length === 500) { await WindowsProjectRepo.flush(tx, 'cultivate_items', batch); }
+          processed++;
+          if (batch.length === 500) {
+            await WindowsProjectRepo.flush(tx, 'cultivate_items', batch);
+            report?.(processed, false);
+          }
         }
       }
       if (written !== archive.materials) { throw new WindowsImportError(WindowsImportIssue.Data); }
       await WindowsProjectRepo.flush(tx, 'cultivate_items', batch);
+      report?.(processed, false);
       for (const itemId of project.inventory.keys()) {
         const count: number = project.inventory.get(itemId) ?? -1;
         InventoryRepo.validateCount(itemId, count);
         batch.push({ 'project_id': id, 'item_id': itemId, 'count': count });
-        if (batch.length === 500) { await WindowsProjectRepo.flush(tx, 'cultivate_inventory', batch); }
+        processed++;
+        if (batch.length === 500) {
+          await WindowsProjectRepo.flush(tx, 'cultivate_inventory', batch);
+          report?.(processed, false);
+        }
       }
       await WindowsProjectRepo.flush(tx, 'cultivate_inventory', batch);
+      report?.(processed, true);
       await tx.commit();
       return title;
     } catch (_) {

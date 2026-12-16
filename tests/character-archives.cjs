@@ -192,3 +192,17 @@ test('leaving the Windows confirmation before character insertion rolls back unp
   assert.equal(h.state.commits,0);assert.equal(h.state.rollbacks,1);assert.equal(h.w.observed.has('characterArchiveVersion'),false);
   h.close();
 });
+
+test('the Windows character copy cancels and retries as one snapshot, excluding duplicate details from progress',async()=>{
+  const h=make(),{model:m,w,I}=h;seed(h);await h.choose();await m.prepare(m.archives[0].key());
+  const before=w.opened;let total=0;
+  h.state.afterBatch=()=>{total=m.writeStatus?.total;m.cancelImportWrite();};
+  await m.confirm();assert.equal(total,2);assert.equal(m.issue,I.Cancelled);
+  assert.equal(h.state.rollbacks,1);assert.equal(m.canConfirm(),true);assert.equal(w.observed.size,0);
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM character_archive_items').get().n,0);
+  h.state.afterBatch=undefined;let boundary;
+  h.state.beforeCommit=()=>{boundary=[m.writeStatus?.processed,m.canCancelWrite()];m.cancelImportWrite();};
+  await m.confirm();assert.deepEqual(boundary,[2,false]);
+  assert.equal(m.result.inserted,2);assert.equal(m.result.skipped,1);assert.equal(w.opened,before);
+  assert.equal(h.state.commits,1);assert.equal(w.requests,0);h.close();
+});

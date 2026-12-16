@@ -55,7 +55,7 @@ export class CharacterArchiveRepo {
   }
 
   static async create(uid: string, source: string, rows: CharacterArchiveRow[],
-    current?: () => boolean): Promise<CharacterArchive> {
+    current?: () => boolean, report?: (processed: number, committing: boolean) => void): Promise<CharacterArchive> {
     const version: number = DatabaseRestoreState.version();
     if (version < 0) { throw new Error('正在还原数据'); }
     if (!CharacterArchiveCodec.cnUid(uid) || (source !== 'windows' && source !== 'local') ||
@@ -69,6 +69,7 @@ export class CharacterArchiveRepo {
     const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
     try {
       if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已取消'); }
+      report?.(0, false);
       archive.id = await tx.insert('character_archives', { 'uid': uid, 'source': source, 'created_at': archive.createdAt });
       if (archive.id < 1) { throw new Error('创建角色快照失败'); }
       let bytes: number = 0;
@@ -84,8 +85,10 @@ export class CharacterArchiveRepo {
         if (await tx.batchInsert('character_archive_items', values) !== values.length) {
           throw new Error('写入角色详情不完整');
         }
+        report?.(index + values.length, false);
       }
       if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已取消'); }
+      report?.(rows.length, true);
       await tx.commit();
       return archive;
     } catch (_) {

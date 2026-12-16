@@ -46,7 +46,8 @@ export class WindowsBackpackRepo {
   }
 
   /** Only a reviewed, separate copy can be inserted. Never replace an existing snapshot or change selection. */
-  static async insert(archive: WindowsArchive, uid: string, bag: BackpackImport): Promise<string> {
+  static async insert(archive: WindowsArchive, uid: string, bag: BackpackImport,
+    report?: (processed: number, committing: boolean) => void): Promise<string> {
     if (bag.items.length !== archive.count || !archive.count || !archive.title || archive.title.length > 80) {
       throw new WindowsImportError(WindowsImportIssue.Data);
     }
@@ -66,18 +67,25 @@ export class WindowsBackpackRepo {
         title = archive.title.slice(0, 80 - ending.length).replace(/[\ud800-\udbff]$/, '') + ending;
       }
       const now: number = Date.now();
+      report?.(0, false);
       const id: number = await tx.insert('backpack_archives', {
         'name': title, 'uid': uid, 'is_selected': 0, 'created_at': now, 'updated_at': now,
         'source': bag.source, 'document_json': bag.documentJson
       });
       if (id <= 0) { throw new WindowsImportError(WindowsImportIssue.Write); }
       const batch: relationalStore.ValuesBucket[] = [];
+      let processed: number = 0;
       for (const item of bag.items) {
         batch.push({ 'archive_id': id, 'instance_id': item.instanceId, 'item_id': item.itemId,
           'kind': item.kind, 'category': item.category, 'raw_json': item.rawJson });
-        if (batch.length === 500) { await WindowsBackpackRepo.flush(tx, batch); }
+        processed++;
+        if (batch.length === 500) {
+          await WindowsBackpackRepo.flush(tx, batch);
+          report?.(processed, false);
+        }
       }
       await WindowsBackpackRepo.flush(tx, batch);
+      report?.(processed, true);
       await tx.commit();
       return title;
     } catch (_) {

@@ -66,7 +66,8 @@ export class WindowsChallengeRepo {
   }
 
   /** Fill gaps under the source role, without changing the signed-in user or replacing a local score. */
-  static async insert(archive: WindowsArchive, periods: WindowsPeriod[], reviewed: Set<number>): Promise<number> {
+  static async insert(archive: WindowsArchive, periods: WindowsPeriod[], reviewed: Set<number>,
+    report?: (processed: number, committing: boolean) => void): Promise<number> {
     const uid: string = archive.title;
     if (!RegionUtil.isCnUid(uid) || uid !== archive.id || !periods.length || periods.length > archive.count) {
       throw new WindowsImportError(WindowsImportIssue.Data);
@@ -89,17 +90,24 @@ export class WindowsChallengeRepo {
           throw new WindowsImportError(WindowsImportIssue.LocalChanged);
         }
       }
+      report?.(0, false);
+      let processed: number = 0;
       let inserted: number = 0;
       const rows: relationalStore.ValuesBucket[] = [];
       for (const period of periods) {
+        processed++;
         if (existing.has(period.scheduleId)) { continue; }
         // Windows has no local save timestamp. It must not look like a successful online refresh.
         rows.push({ 'kind': kind, 'uid': uid, 'region': region, 'schedule_id': period.scheduleId,
           'start_time': period.startTime, 'end_time': period.endTime, 'total_star': period.stars,
           'raw_json': period.json, 'record_time': 0 });
-        if (rows.length === 8) { inserted += await WindowsChallengeRepo.flush(tx, rows); }
+        if (rows.length === 8) {
+          inserted += await WindowsChallengeRepo.flush(tx, rows);
+          report?.(processed, false);
+        }
       }
       inserted += await WindowsChallengeRepo.flush(tx, rows);
+      report?.(processed, true);
       await tx.commit();
       return inserted;
     } catch (error) {
