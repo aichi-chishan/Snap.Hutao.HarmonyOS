@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "Đã lưu %1$s × %2$s. Bản ghi đã bị xóa ở cửa sổ khác. Không rõ số lượng hiện tại."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "Số lượng %1$s đã thay đổi ở cửa sổ khác. Giá trị %2$s chưa được lưu. Hãy chọn lại nguyên liệu."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · Đã đồng bộ %2$s loại nguyên liệu"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Hãy tạo dự án trong kế hoạch trước khi đồng bộ kho."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Đã lưu số lượng"
     }
   ]
 }

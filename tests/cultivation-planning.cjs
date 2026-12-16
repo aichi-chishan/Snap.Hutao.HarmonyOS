@@ -970,7 +970,7 @@ async function stockEditor() {
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);
   const exports={};
-  vm.runInNewContext(compiled.outputText,{exports,CultivationPlanState,$r:id=>({id})});
+  vm.runInNewContext(compiled.outputText,{exports,CultivationPlanState,$r:(id,...args)=>({id,args})});
   h.db.exec('INSERT INTO cultivate_inventory VALUES (1,104003,12),(1,202,10),(2,202,33)');
   const materials=new Map([[104003,{n:"Hero's Wit",r:4}],[202,{n:'Mora',r:3}]]);
   h.wiki.getMaterials=async()=>materials;
@@ -1080,8 +1080,10 @@ test('external stock never repurposes a draft and only changes the affected proj
   assert.equal(page.ownsInventoryEdit(token),true);assert.equal(page.inventoryCountText,'51');
   receipt(202,99);await settle();await page.saveInventoryCount(token);
   assert.equal(page.ownsInventoryEdit(token),false);assert.equal(row(202).current,99);
+  assert.equal(page.inventoryEditNotice.id,'app.string.inventory_edit_superseded');
+  assert.deepEqual(Array.from(page.inventoryEditNotice.args),['Mora · #202','51']);
   assert.equal(h.state.commits,0,'a draft for an outdated count cannot write');
-  const unseen=edit(104001);page.changeInventoryCount(unseen,'4');
+  const unseen=edit(104001);assert.equal(page.inventoryEditNotice,'');page.changeInventoryCount(unseen,'4');
   receipt(104001,0);await settle();
   assert.equal(row(104001).known,true);assert.equal(row(104001).current,0);
   assert.equal(page.ownsInventoryEdit(unseen),false,'unknown and explicit zero are different');
@@ -1233,6 +1235,10 @@ test('a second window changing or clearing the same item after commit updates th
     const entries=Object.fromEntries(labels.string.map(row=>[row.name,row.value]));
     assert.deepEqual(entries.inventory_save_changed.match(/%\d\$s/g),['%1$s','%2$s','%3$s'],locale);
     assert.deepEqual(entries.inventory_save_cleared.match(/%\d\$s/g),['%1$s','%2$s'],locale);
+    for (const key of ['inventory_edit_superseded','bag_inventory_synced']) {
+      assert.deepEqual(entries[key].match(/%\d\$s/g),['%1$s','%2$s'],locale+' '+key);
+    }
+    assert.ok(entries.bag_quantity_saved && entries.bag_inventory_create_plan);
     terms.set(locale,entries);
   }
   for(const [locale,cleared] of [['en',false],['zh_Hans',true]]){

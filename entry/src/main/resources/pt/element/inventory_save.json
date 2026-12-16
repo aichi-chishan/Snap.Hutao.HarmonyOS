@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s salvo. O registro foi apagado em outra janela. A quantidade atual é desconhecida."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "O estoque de %1$s mudou em outra janela. O valor %2$s não foi salvo. Selecione o material novamente."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s tipos de materiais sincronizados"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Crie um projeto no planejador antes de sincronizar o estoque."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Quantidade salva"
     }
   ]
 }

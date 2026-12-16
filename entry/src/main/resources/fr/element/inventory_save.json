@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s enregistré. La quantité a été effacée dans une autre fenêtre et est désormais inconnue."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "Le stock de %1$s a changé dans une autre fenêtre. La valeur %2$s n’a pas été enregistrée. Sélectionnez à nouveau le matériau."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s types de matériaux synchronisés"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Créez un projet dans le planificateur avant de synchroniser le stock."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Quantité enregistrée"
     }
   ]
 }

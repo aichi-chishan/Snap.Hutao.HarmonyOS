@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "已儲存 %1$s × %2$s。另一個視窗已清除紀錄，目前數量未知。"
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "%1$s 的庫存已在另一視窗更新。你輸入的 %2$s 未儲存，請重新選取材料確認。"
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "已向「%1$s」同步 %2$s 種材料"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "請先在養成計畫中建立專案，再同步庫存。"
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "數量已儲存"
     }
   ]
 }

@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "已保存 %1$s × %2$s。另一窗口已清除记录，当前数量未知。"
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "%1$s 的库存已在另一窗口更新。你输入的 %2$s 未保存，请重新选择材料核对。"
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "已向「%1$s」同步 %2$s 种材料"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "请先在养成计划中创建项目，再同步库存。"
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "数量已保存"
     }
   ]
 }

@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s kaydedildi. Başka bir pencerede kayıt silindi. Mevcut miktar bilinmiyor."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "%1$s miktarı başka bir pencerede değişti. Girdiğiniz %2$s kaydedilmedi. Malzemeyi tekrar seçin."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s malzeme türü eşitlendi"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Stoku eşitlemeden önce planlayıcıda bir proje oluşturun."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Miktar kaydedildi"
     }
   ]
 }

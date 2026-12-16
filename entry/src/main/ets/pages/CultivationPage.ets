@@ -83,6 +83,7 @@ export struct CultivationPage {
   @State incompleteFirst: boolean = false;
   @State private inventoryEditId: number = 0;
   @State private inventoryEditTitle: string = '';
+  @State private inventoryEditNotice: ResourceStr = '';
   @State private inventoryEditToken: number = 0;
   private inventorySheetId: number = 0;
   private editRevision: number = -1;
@@ -1002,6 +1003,7 @@ export struct CultivationPage {
 
   private clearInventoryEdit(): void {
     this.inventoryEditId = 0;
+    this.inventoryEditNotice = '';
     this.inventoryEditTitle = '';
     this.inventoryCountText = '';
     this.editRevision = -1;
@@ -1044,6 +1046,7 @@ export struct CultivationPage {
     if (!this.canEditInventory(sheet, revision) || !this.inventorySource.getItems().includes(row) ||
       !this.vm.inventoryRows.includes(row)) { return; }
     this.editRevision = revision;
+    this.inventoryEditNotice = '';
     this.inventoryEditId = row.itemId;
     this.inventoryEditTitle = row.editTitle;
     this.inventoryCountText = row.known ? String(row.current) : '';
@@ -1072,7 +1075,14 @@ export struct CultivationPage {
       const after: InventoryMaterialView | undefined = changes.get(this.inventoryEditId);
       if (before && (!after || (before.known === after.known && before.current === after.current))) {
         this.editRevision = this.vm.inventoryRevision;
-      } else { this.clearInventoryEdit(); }
+      } else {
+        const draft: string = this.inventoryCountText.trim();
+        const title: string = this.inventoryEditTitle;
+        this.clearInventoryEdit();
+        if (/^\d{1,10}$/.test(draft) && before && (!before.known || draft !== String(before.current))) {
+          this.inventoryEditNotice = $r('app.string.inventory_edit_superseded', title, draft);
+        }
+      }
     } else if (!external || this.inventoryEditId > 0) { this.clearInventoryEdit(); }
     for (let i: number = 0; i < visible.length; i++) {
       const next: InventoryMaterialView | undefined = changes.get(visible[i].itemId);
@@ -1342,6 +1352,10 @@ export struct CultivationPage {
         .enabled(!this.inventoryReading && !this.vm.planBusy && !this.vm.planLoading)
         if (this.inventoryReading) {
           Text($r('app.string.ui_settings_processing')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        }
+        if (this.inventoryEditNotice !== '' && !this.inventoryReading) {
+          Text(this.inventoryEditNotice).width('100%').fontSize(13).fontColor($r('app.color.text_primary'))
+            .wordBreak(WordBreak.BREAK_WORD)
         }
         if (this.inventoryEditId > 0 && !this.inventoryReading) {
           ForEach([this.inventoryEditToken], (token: number) => {

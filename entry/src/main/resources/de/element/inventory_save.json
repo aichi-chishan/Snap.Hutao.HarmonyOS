@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s gespeichert. In einem anderen Fenster wurde der Eintrag gelöscht. Die Menge ist jetzt unbekannt."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "Der Bestand von %1$s wurde in einem anderen Fenster geändert. Die Eingabe %2$s wurde nicht gespeichert. Material erneut auswählen."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s Materialarten synchronisiert"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Erstelle vor dem Bestandsabgleich ein Projekt im Planer."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Menge gespeichert"
     }
   ]
 }

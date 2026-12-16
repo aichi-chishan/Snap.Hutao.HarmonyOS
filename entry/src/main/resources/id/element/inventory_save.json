@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s disimpan. Catatan dihapus di jendela lain. Jumlah saat ini tidak diketahui."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "Stok %1$s berubah di jendela lain. Nilai %2$s tidak disimpan. Pilih ulang material untuk memeriksanya."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s jenis material disinkronkan"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Buat proyek di perencana sebelum menyinkronkan stok."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Jumlah disimpan"
     }
   ]
 }

@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s 저장 완료. 다른 창에서 기록을 삭제해 현재 수량을 알 수 없습니다."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "다른 창에서 %1$s 수량이 변경되었습니다. 입력한 값 %2$s은(는) 저장되지 않았습니다. 재료를 다시 선택하세요."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · 동기화한 재료 종류 %2$s개"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "수량을 동기화하기 전에 육성 계획에서 프로젝트를 만드세요."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "수량을 저장했습니다"
     }
   ]
 }

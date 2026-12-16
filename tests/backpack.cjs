@@ -1543,7 +1543,7 @@ async function mountBackpack() {
     exports,State(){},Prop(){},StorageProp:key=>(_,field)=>{props.set(key,field);},
     Watch:method=>(_,field)=>{watch.set(field,method);},
     ...load('model/BackpackData'),...load('model/BackpackScore'),...load('components/SimpleDataSource'),
-    BackpackViewModel:ViewModel,BackpackCatalog:Catalog,UiSurface:{dialogMaterial(){}},$r:id=>({id}),
+    BackpackViewModel:ViewModel,BackpackCatalog:Catalog,UiSurface:{dialogMaterial(){}},$r:(id,...args)=>({id,args}),
     InventoryReviewDialog:{show:(context,...args)=>context.getPromptAction().review(...args)},
     BackpackFilterIndex:load('model/BackpackFilterIndex').BackpackFilterIndex,
     BackpackLabels:{choice:row=>row.label},WikiMetaService:{weaponTypeName:t=>t===1?'单手剑':'weapon-'+t},
@@ -1947,7 +1947,8 @@ test('an external project change invalidates a pending preview, a self-notificat
     await page.syncMaterials();await nextTask();await nextTask();
     assert.equal(stockSignals.length,before+1);assert.equal(headers,1,'inventory changes do not request project headers');
     assert.equal(page.busy,false);assert.equal(page.showSheet,false);assert.equal(page.projectsPending,false);
-    assert.equal(receipts.length,1);assert.match(receipts[0],/new target/);
+    assert.equal(receipts.length,1);assert.equal(receipts[0].id,'app.string.bag_inventory_synced');
+    assert.deepEqual(Array.from(receipts[0].args),['new target','1']);
     assert.equal(db.prepare('SELECT count FROM cultivate_inventory WHERE project_id=9105 AND item_id=104002').get().count,12);
     page.aboutToDisappear();
   }finally{

@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s salvato. Il dato è stato eliminato in un’altra finestra e ora la quantità è sconosciuta."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "La quantità di %1$s è cambiata in un’altra finestra. Il valore %2$s non è stato salvato. Seleziona di nuovo il materiale."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s tipi di materiali sincronizzati"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Crea un progetto nel pianificatore prima di sincronizzare le scorte."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Quantità salvata"
     }
   ]
 }

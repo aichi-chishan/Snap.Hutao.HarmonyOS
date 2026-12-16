@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "Se guardó %1$s × %2$s. El registro se borró en otra ventana y se desconoce la cantidad actual."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "La cantidad de %1$s cambió en otra ventana. No se guardó el valor %2$s. Vuelve a seleccionar el material."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s tipos de material sincronizados"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Crea un proyecto en el planificador antes de sincronizar el inventario."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Cantidad guardada"
     }
   ]
 }

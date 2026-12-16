@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "%1$s × %2$s を保存しました。別のウィンドウで記録が削除され、現在の数量は不明です。"
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "別のウィンドウで %1$s の所持数が変更されました。入力した %2$s は保存されていません。素材を選び直してください。"
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "「%1$s」に素材を %2$s 種類同期しました"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "先に育成計画でプロジェクトを作成してから所持数を同期してください。"
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "数量を保存しました"
     }
   ]
 }

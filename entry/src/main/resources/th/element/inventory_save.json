@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "บันทึก %1$s × %2$s แล้ว มีการลบรายการในอีกหน้าต่างหนึ่ง จึงไม่ทราบจำนวนปัจจุบัน"
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "จำนวน %1$s เปลี่ยนในอีกหน้าต่างหนึ่ง ค่าที่ป้อน %2$s ยังไม่ได้บันทึก โปรดเลือกวัสดุอีกครั้ง"
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · ซิงค์วัสดุแล้ว %2$s ชนิด"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "สร้างโครงการในแผนพัฒนาก่อนซิงค์คลังวัสดุ"
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "บันทึกจำนวนแล้ว"
     }
   ]
 }

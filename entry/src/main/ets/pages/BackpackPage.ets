@@ -923,7 +923,7 @@ export struct BackpackPage {
           this.sheetMode === 'sync' && revision === this.projectRevision && this.vm.projects[this.projectIndex] === project);
       // The inventory transaction has already committed. A later project update cannot revoke its receipt.
       if (!this.current(epoch) || count === undefined) { return; }
-      this.showSheet = false; this.toast(`已向「${project.name}」同步 ${count} 种材料`);
+      this.showSheet = false; this.toast($r('app.string.bag_inventory_synced', project.name, String(count)));
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -936,7 +936,7 @@ export struct BackpackPage {
     try {
       await this.vm.updateCount(item, this.editCount); if (!this.current(epoch)) { return; }
       this.refreshEditedRow(item);
-      this.toast('数量已保存');
+      this.toast($r('app.string.bag_quantity_saved'));
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -1688,7 +1688,7 @@ export struct BackpackPage {
           } else if (this.projectsPending) {
             Text($r('app.string.common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
           } else if (this.vm.projects.length === 0) {
-            EmptyState({ text: '暂无养成项目，请先在养成计算中创建项目' })
+            EmptyState({ text: $r('app.string.bag_inventory_create_plan') })
           } else {
             Select(this.options(this.vm.projects.map((project: CultivateProject): string => project.name)))
               .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.projectIndex)

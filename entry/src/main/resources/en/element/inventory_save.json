@@ -7,6 +7,22 @@
     {
       "name": "inventory_save_cleared",
       "value": "Saved %1$s × %2$s. Another window cleared the record. The quantity is now unknown."
+    },
+    {
+      "name": "inventory_edit_superseded",
+      "value": "%1$s changed in another window. Your entry of %2$s was not saved. Select the material again to review the new quantity."
+    },
+    {
+      "name": "bag_inventory_synced",
+      "value": "%1$s · %2$s material types synced"
+    },
+    {
+      "name": "bag_inventory_create_plan",
+      "value": "Create a project in the planner before syncing stock."
+    },
+    {
+      "name": "bag_quantity_saved",
+      "value": "Quantity saved"
     }
   ]
 }
