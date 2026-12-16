@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "Level dasar dan bonus tidak diketahui"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "Talenta tidak dapat diidentifikasi"
+    },
+    {
+      "name": "character_export_score",
+      "value": "Skor %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "Tidak ada karakter untuk diekspor"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "Detail beberapa karakter tidak tersedia. Sinkronkan karakter sebelum mengekspor."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "Profil karakter yang disalin · %d"
+    }
+  ]
+}

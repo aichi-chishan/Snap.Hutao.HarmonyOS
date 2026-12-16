@@ -10,19 +10,23 @@ const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/chara
 const preferences = new Map();
 const fixtureUser = { hasCookie: () => true, roles: [{ gameUid:'100000049', region:'cn_gf01' }] };
 const wiki = {
+  getAvatars: async () => [],
   iconOfAvatar: () => '', cleanText: value => value, nameOfWeapon: id => `weapon ${id}`,
   avatarOf: id => id === 10000062 ? { quality: 105 } : undefined,
   weaponOf: id => id === 15501 ? { weaponType: 12 } : undefined,
   getWeapons: async () => [{ id: 11501, rankLevel: 5 }, { id: 11101, rankLevel: 1 }],
 };
 const mocks = {
+  GameDataService: {},
+  LocalizedGameDataService: {current: () => 'zh-Hans', names: async () => new Map()},
+  ItemReferenceService: {},
   ApiClient: {}, ApiResponse: class {}, HoyolabClient: {}, DsSigner: {},
   AppLocaleService: { current: () => 'zh-Hans' },
   CharacterConstellationService: {
     load: async () => JSON.parse(fs.readFileSync(path.resolve(root, '../resources/rawfile/character/constellations.json'), 'utf8')).avatars,
   },
   RiskVerifier: {}, RiskControlError: class extends Error {},
-  UserService: { getInstance: () => ({ getCurrentUser: () => fixtureUser, sessionRevision: () => 1 }) },
+  UserService: { getInstance: () => ({ getCurrentUser: () => fixtureUser, sessionRevision: () => 1, isSessionTransitionPending: () => false }) },
   Constants: { RegionUtil: { regionOfUid: () => 'cn_gf01' }, AppConstants: {} },
   HoyolabEndpoints: { gameRecordUrl: path => path }, Logger: { info() {}, warn() {} },
   PreferencesStore: { getString: (key, value) => preferences.get(key) ?? value,
@@ -54,7 +58,7 @@ const { CharacterService } = load('service/CharacterService');
 const { SkillLevelService: skills } = load('service/SkillLevelService');
 const { AvatarSkillCatalog } = load('model/AvatarSkillReference');
 const { PromoteState } = load('model/PromoteState');
-const { CharacterExportService } = load('service/CharacterExportService');
+const { CharacterExportLabels, CharacterExportService } = load('service/CharacterExportService');
 const { ReliquaryScore } = load('common/ReliquaryScore');
 const { CharacterListItem } = load('model/CharacterData');
 const { CharacterViewModel, CharacterSortKind } = load('viewmodel/CharacterViewModel');
@@ -292,9 +296,9 @@ test('equipped weapon details preserve recorded fields, use the exact local asce
   } }).weapon;
   const original = { getWeapons: wiki.getWeapons, weaponOf: wiki.weaponOf };
   const reads = [];
-  mocks.GameDataService = { readMetadataFile: async file => {
+  mocks.GameDataService.readMetadataFile = async file => {
     reads.push(file); return fs.readFileSync(path.join(metadata, file), 'utf8');
-  } };
+  };
   wiki.getWeapons = async () => catalog;
   wiki.weaponOf = id => {
     const entry = catalog.find(row => row.id === id);
@@ -327,6 +331,10 @@ test('equipped weapon details preserve recorded fields, use the exact local asce
     await model.load(weapon({affix_level:0, main_property:{property_type:4,value:'001'}}));
     assert.equal(model.display.mainValue,'001');assert.equal(model.display.mainCalculated,false);
     assert.equal(model.display.subValue,'+37.7%');assert.equal(model.display.affixText,'');
+    await model.load(weapon({sub_property:{property_type:'FIGHT_PROP_PHYSICAL_ADD_HURT',value:''}}));
+    assert.equal(model.display.subValue,'+37.7%');assert.equal(model.display.subCalculated,true);
+    await model.load(weapon({sub_property:{property_type:'FIGHT_PROP_ATTACK_PERCENT',value:''}}));
+    assert.equal(model.display.subValue,'');assert.equal(model.display.subCalculated,false);
     await model.load(weapon({id:11101,rarity:1,level:70,promote_level:4,affix_level:0}));
     assert.ok(Number(model.display.mainValue)>0);assert.equal(model.display.subValue,'');
     assert.equal(model.display.affixText,'');assert.equal(model.display.refinement,0);
@@ -343,7 +351,64 @@ test('equipped weapon details preserve recorded fields, use the exact local asce
     assert.equal(model.display.id,0);assert.equal(model.loading,false);
     wiki.getWeapons=async()=>{throw Error('metadata unavailable');};
     await model.load(recorded);assert.equal(model.display.mainValue,'777');assert.equal(model.display.subValue,'0.0%');
-  } finally { Object.assign(wiki, original);delete mocks.GameDataService; }
+  } finally { Object.assign(wiki, original);delete mocks.GameDataService.readMetadataFile; }
+});
+test('clipboard projections use exact weapon curves only for absent values and keep the raw snapshot intact', async () => {
+  const metadata = path.resolve(root, '../resources/rawfile/metadata');
+  const falcon = JSON.parse(fs.readFileSync(path.join(metadata, 'weapon_meta.json'), 'utf8')).find(row => row.id === 11501);
+  const saved = { getWeapons: wiki.getWeapons, weaponOf: wiki.weaponOf };
+  const original = mocks.GameDataService.readMetadataFile;
+  mocks.GameDataService.readMetadataFile = async file => fs.readFileSync(path.join(metadata, file), 'utf8');
+  let loads = 0;
+  wiki.getWeapons = async () => { loads++; return [falcon]; };
+  wiki.weaponOf = id => id === falcon.id ? { ...falcon, secondaryProperty: 30 } : undefined;
+  const projection = (name, override) => parse({base:{id:10000002,name},weapon:{
+    id:11501,level:20,promote_level:0,rarity:5,affix_level:1,...override,
+  }});
+  const sample = [
+    projection('before', {}), projection('after', {promote_level:1,
+      sub_property:{property_type:'FIGHT_PROP_PHYSICAL_ADD_HURT',value:''}}),
+    projection('known', { main_property:{property_type:4,value:'001'}, sub_property:{property_type:30,value:'0.0%'} }),
+    projection('mixed', {main_property:{value:'777'}}),
+    projection('unknown', {promote_level:undefined, affix_level:undefined}),
+    projection('mismatch', {rarity:3}), projection('other', {id:99999}),
+    projection('types', {main_property:{property_type:3}, sub_property:{property_type:23}}),
+    projection('symbols', {main_property:{property_type:3}, sub_property:{property_type:'FIGHT_PROP_ATTACK_PERCENT'}}),
+  ];
+  const before = JSON.stringify(sample);
+  const labels = Object.assign(new CharacterExportLabels(), {calculated:'local curve',main:'Main',unknownLevel:'?',friendship:'Friendship'});
+  const model = new CharacterViewModel();
+  model.selectedId = sample[0].id;
+  const calls = [];
+  try {
+    const text = await model.beginTextExport(() => true).text(sample, (type,relic) => {
+      calls.push([type,relic]); return type;
+    }, labels);
+    const rows = text.split('\n\n// =====================\n');
+    assert.equal(loads,1,'a batch should request metadata once');
+    assert.equal(rows.length,sample.length);
+    assert.match(rows[0],/before .*Friendship/);
+    assert.match(rows[0],/\[4: 133\] · local curve/);
+    assert.match(rows[1],/\[4: 164\] · local curve/);
+    assert.match(rows[1],/\[30: \+15\.9%\] · local curve/);
+    assert.match(rows[2],/\[4: 001\]\n\/\/ \[30: 0\.0%\]/);
+    assert.doesNotMatch(rows[2],/local curve/);
+    assert.match(rows[3],/\[Main: 777\]\n\/\/ \[30: \+15\.9%\] · local curve/);
+    assert.match(rows[4],/❖\?, 突破未知/);
+    for (const row of rows.slice(4)) assert.doesNotMatch(row,/local curve|\/\/ \[\d+:/);
+    assert.deepEqual(calls,[['4',false],['30',false]]);
+    assert.equal(JSON.stringify(sample),before);
+    wiki.getWeapons=async()=>{throw Error('missing table');};
+    const fallback=await model.beginTextExport(()=>true).text([sample[3]],type=>type,labels);
+    assert.match(fallback,/\[Main: 777\]/);assert.doesNotMatch(fallback,/local curve/);
+    const block=Promise.withResolvers();
+    wiki.getWeapons=()=>block.promise;
+    const old=model.beginTextExport(()=>true).text(sample,type=>type,labels);
+    model.detailMap=new Map(model.detailMap);block.resolve([falcon]);
+    assert.equal(await old,'','a refreshed snapshot invalidates the entire export');
+  } finally {
+    Object.assign(wiki,saved);mocks.GameDataService.readMetadataFile=original;
+  }
 });
 test('text export labels base plus bonus, exact promotion and unknown equipment without inventing stats', () => {
   const detail = character(10000002, 3, [6, 9, 11]);

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "基础等级和加成未知"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "无法确认天赋对应关系"
+    },
+    {
+      "name": "character_export_score",
+      "value": "评分 %s 分"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "没有可导出的角色"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "部分角色缺少详情，请同步角色信息后再导出。"
+    },
+    {
+      "name": "character_export_copied",
+      "value": "已复制 %d 个角色"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "Temel seviye ve bonus bilinmiyor"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "Yetenekler eşleştirilemedi"
+    },
+    {
+      "name": "character_export_score",
+      "value": "Puan %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "Dışa aktarılacak karakter yok"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "Bazı karakterlerin bilgileri eksik. Dışa aktarmadan önce karakterleri eşitleyin."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "Kopyalanan karakter profili sayısı · %d"
+    }
+  ]
+}

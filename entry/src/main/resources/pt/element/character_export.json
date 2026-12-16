@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "Nível básico e bônus desconhecidos"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "Não foi possível identificar os talentos"
+    },
+    {
+      "name": "character_export_score",
+      "value": "Pontuação %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "Nenhum personagem para exportar"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "Faltam detalhes de alguns personagens. Sincronize seus personagens antes de exportar."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "Perfis de personagens copiados · %d"
+    }
+  ]
+}

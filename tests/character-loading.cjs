@@ -63,6 +63,9 @@ function harness() {
     },
   };
   const dependencies = {
+    GameDataService: { GameDataService: {} },
+    LocalizedGameDataService: { LocalizedGameDataService: {} },
+    ItemReferenceService: { ItemReferenceService: {} },
     CharacterService: { CharacterService: { getInstance: () => service } },
     UserService: { UserService: { getInstance: () => users } },
     BackpackScoreService: { BackpackScoreService: { characterOptions: () => [] } },
@@ -112,6 +115,21 @@ function harness() {
     },
   };
 }
+
+test('clipboard ownership follows the active roster, score settings and live account transition',()=>{
+  const h=harness();
+  const current=()=>h.model.beginTextExport(()=>true).current;
+  const first=current();assert.equal(first(),true);
+  h.transition(true);assert.equal(first(),false);assert.equal(current()(),false);
+  h.transition(false);const next=current();assert.equal(next(),true);
+  const view={archive:{id:3,uid:UID_A,createdAt:1,count:1},
+    items:[h.item(ALPHA)],details:new Map([[ALPHA,h.detail(ALPHA,'saved')]])};
+  h.model.openArchive(view);assert.equal(next(),false);
+  const offline=current();h.transition(true);assert.equal(offline(),true);
+  h.model.scoreSettings.revision++;assert.equal(offline(),false);
+  const prior=current();h.model.openArchive(view);assert.equal(prior(),false,'even a reopened archive owns a new request');
+  const leaving=current();h.model.dispose();assert.equal(leaving(),false);
+});
 
 test('a selected offline snapshot ignores late detail and session callbacks, including same-UID responses',async()=>{
   const h=harness();h.activate();

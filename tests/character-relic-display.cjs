@@ -28,7 +28,10 @@ function harness() {
     'data/repo/BackpackRepo':{ BackpackRepo:{ getItems:async()=>state.items } },
     'data/repo/InventoryRepo':{},'data/repo/CultivationRepo':{},'service/InventoryService':{},
     'service/UiifImportJob':{},'service/UiifExportJob':{},'service/UIIFService':{},
-    'service/BaseValueService':{},'service/WikiMetaService':{},
+    'service/BaseValueService':{},'service/WikiMetaService':{WikiMetaService:{
+      getAvatars:async includeText=>{assert.equal(includeText,false);return [];},
+      avatarOf:id=>id===10000002?{id,name:'Kamisato Ayaka',canonicalName:'神里绫华'}:undefined,
+    }},
     'service/BackpackDetailService':{BackpackDetailService:{fillMainStats:async()=>{}}},
     'service/LocalizedGameDataService':{LocalizedGameDataService:{
       current:()=>state.locale,
@@ -59,6 +62,28 @@ function harness() {
   return {state,load,view:new CharacterRelicViewModel(),icon:CharacterRelicDisplay.iconName,
     relic:fields=>Object.assign(new Reliquary(),{id:75544,level:20},fields)};
 }
+
+test('English exports use verified catalog identities, keep custom names and preserve contradictory records',async()=>{
+  const {load,state,relic}=harness();state.locale='en';
+  const {CharacterExportLabels,CharacterExportService}=load('service/CharacterExportService');
+  const {CharacterDetail}=load('model/CharacterData');
+  const group={id:93543,setId:2150191,pos:1,rarity:5,name:'羁缠之花',setName:'追忆之注连'};
+  const character=(id,name,reliquaries)=>Object.assign(new CharacterDetail(),{id,name,reliquaries});
+  const rows=[character(10000002,'神里绫华',[relic(group),relic({id:75544,pos:1})]),
+    character(10000002,'Custom name',[relic({...group,id:88543})]),
+    character(19999999,'Unlisted',[relic({id:99999,setId:99999,setName:'Other set'})])];
+  const saved=JSON.stringify(rows);
+  const operation=new CharacterExportService(()=>true,()=>undefined);
+  const text=await operation.text(rows,type=>type,new CharacterExportLabels());
+  assert.ok(text.includes('// Kamisato Ayaka ['));
+  assert.ok(text.includes("Shimenawa's Reminiscence")&&text.includes("Gladiator's Finale"));
+  assert.equal(text.split("Shimenawa's Reminiscence").length,2);
+  assert.ok(text.includes('// Custom name [')&&text.includes('追忆之注连'));
+  assert.ok(text.includes('// Unlisted [')&&text.includes('Other set'));
+  assert.equal(JSON.stringify(rows),saved);
+  assert.deepEqual(state.reads,[reference,filters]);
+  assert.equal(state.localized.length,2);
+});
 
 test('complete relic icons retain the slot suffix, with no reference read for a complete character',async()=>{
   const {view,relic,icon,state}=harness();

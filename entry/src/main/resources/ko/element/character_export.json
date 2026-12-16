@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "기본 레벨 및 추가 레벨 미확인"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "특성 정보를 확인할 수 없습니다"
+    },
+    {
+      "name": "character_export_score",
+      "value": "점수 %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "내보낼 캐릭터가 없습니다"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "일부 캐릭터의 상세 정보가 없습니다. 캐릭터 정보를 동기화한 후 내보내세요."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "캐릭터 %d명의 정보를 복사했습니다"
+    }
+  ]
+}

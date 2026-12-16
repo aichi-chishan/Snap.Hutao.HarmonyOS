@@ -29,7 +29,7 @@ import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService, WikiAvatarMeta, MetaSkill } from '../service/WikiMetaService';
 import { CharacterRelicDisplay, CharacterRelicViewModel } from '../viewmodel/CharacterRelicViewModel';
-import { CharacterExportService } from '../service/CharacterExportService';
+import { CharacterExportLabels, CharacterExportService } from '../service/CharacterExportService';
 import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewModel';
 import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
 import { ReliquaryScoreEditor } from '../components/ReliquaryScoreEditor';
@@ -114,6 +114,7 @@ export struct CharacterPage {
   @State appliedLocaleVersion: number = -1;
   private attached: boolean = false;
   private metadataSequence: number = 0;
+  private exportRequest: number = 0;
 
   private onRestored(): void {
     if (!this.attached) { return; }
@@ -151,6 +152,7 @@ export struct CharacterPage {
   }
 
   aboutToDisappear(): void {
+    this.exportRequest++;
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
@@ -209,7 +211,7 @@ export struct CharacterPage {
   private onRouteVisibility(): void {
     this.refreshRelics();
     if (this.routeVisible) { this.onPageShow(); }
-    else { this.findFocus.cancel(); this.closeSkillSheet(); this.showArchives = false; }
+    else { this.exportRequest++; this.findFocus.cancel(); this.closeSkillSheet(); this.showArchives = false; }
   }
 
   private canFind(): boolean {
@@ -365,7 +367,7 @@ export struct CharacterPage {
     return localized || detail.weapon.name;
   }
 
-  toast(msg: string): void {
+  toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1500 });
   }
 
@@ -1247,40 +1249,76 @@ export struct CharacterPage {
       onClose: (): void => { this.showPlanSheet = false; this.draftVm.cancel(); } })
   }
 
-  /** 导出当前角色文本到剪贴板（对齐 Windows ExportToTextCommand，默认模板固定拼装） */
-  private exportDetailText(): void {
-    const d: CharacterDetail | undefined = this.currentDetail;
-    if (d === undefined) {
-      return;
-    }
-    const text: string = CharacterExportService.buildExportText(d,
-      (type: string, relic: boolean): string => this.propertyText(type, relic), this.vm.scoreWeights(d.id));
-    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
-    pasteboard.getSystemPasteboard().setData(data).then(() => {
-      this.toast('已复制');
-    }).catch(() => {
-      this.toast('复制失败');
-    });
+  private exportLabels(): CharacterExportLabels {
+    const labels: CharacterExportLabels = new CharacterExportLabels();
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    if (context === undefined) { return labels; }
+    const text = (key: Resource): string => context.resourceManager.getStringSync(key.id);
+    labels.friendship = text($r('app.string.ui_character_friendship'));
+    labels.weapon = text($r('app.string.ui_gacha_pivot_weapon')) + ' · ';
+    labels.unequipped = text($r('app.string.bag_unequipped'));
+    labels.unknownEquipment = text($r('app.string.bag_unknown_equipped'));
+    labels.main = text($r('app.string.character_weapon_main'));
+    labels.secondary = text($r('app.string.wiki_secondary'));
+    labels.calculated = text($r('app.string.character_weapon_curve'));
+    labels.unknownLevel = text($r('app.string.character_skill_unknown'));
+    labels.unknownBonus = text($r('app.string.character_export_unknown_bonus'));
+    labels.unknownTalents = text($r('app.string.character_export_unknown_talents'));
+    labels.ascension = (stage: number): string => stage < 0 ? text($r('app.string.character_weapon_unknown_ascension')) :
+      context.resourceManager.getStringSync($r('app.string.bag_equipment_ascension').id, stage);
+    labels.score = (amount: string): string =>
+      context.resourceManager.getStringSync($r('app.string.character_export_score').id, amount);
+    return labels;
+  }
+
+  private async exportDetailText(): Promise<void> {
+    const request: number = ++this.exportRequest;
+    const detail: CharacterDetail | undefined = this.currentDetail;
+    if (detail === undefined || this.selectedId !== detail.id || this.vm.selectedId !== detail.id) { return; }
+    await this.copyCharacters([detail], false, request);
   }
 
   private async exportAllText(): Promise<void> {
+    // An incomplete batch is still a newer choice and cancels a pending single-character copy.
+    const request: number = ++this.exportRequest;
     const visible: CharacterListItem[] = this.filteredItems();
-    if (visible.length === 0) { this.toast('没有可导出的角色'); return; }
-    const texts: string[] = [];
+    if (visible.length === 0) { this.toast($r('app.string.character_export_empty')); return; }
+    const details: CharacterDetail[] = [];
     for (const item of visible) {
       const detail: CharacterDetail | undefined = this.vm.detailMap.get(item.id);
-      if (detail === undefined) {
-        this.toast('列表中还有角色缺少详情，请同步角色信息后再导出');
+      if (detail === undefined || detail.id !== item.id) {
+        this.toast($r('app.string.character_export_incomplete'));
         return;
       }
-      texts.push(CharacterExportService.buildExportText(detail,
-        (type: string, relic: boolean): string => this.propertyText(type, relic), this.vm.scoreWeights(detail.id)));
+      details.push(detail);
     }
+    await this.copyCharacters(details, true, request);
+  }
+
+  private async copyCharacters(details: CharacterDetail[], batch: boolean, request: number): Promise<void> {
+    const locale: number = this.localeVersion;
+    const restored: number = this.restoreVersion;
+    const score: number = this.scoreVersion;
+    const filters: CharacterFilterToken[] = this.charTokens;
+    const sort: CharacterSortKind = this.charSort;
+    const uid: string = this.currentUid;
+    const revision: number = this.detailRevision;
+    const operation: CharacterExportService = this.vm.beginTextExport((): boolean =>
+      request === this.exportRequest && this.attached && this.routeVisible &&
+      locale === this.localeVersion && restored === this.restoreVersion && score === this.scoreVersion && uid === this.currentUid &&
+      (batch ? filters === this.charTokens && sort === this.charSort :
+        revision === this.detailRevision && this.selectedId === details[0].id && this.currentDetail === details[0]));
+    if (!operation.current()) { return; }
     try {
-      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, texts.join('\n\n')));
-      this.toast(`已复制 ${texts.length} 个角色`);
-    } catch (e) {
-      this.toast('复制失败');
+      const text: string = await operation.text(details,
+        (type: string, relic: boolean): string => this.propertyText(type, relic), this.exportLabels());
+      if (!text || !operation.current()) { return; }
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+      if (operation.current()) {
+        this.toast(batch ? $r('app.string.character_export_copied', details.length) : $r('app.string.ui_ai_copied_text'));
+      }
+    } catch (_) {
+      if (operation.current()) { this.toast($r('app.string.ui_copy_failed')); }
     }
   }
 

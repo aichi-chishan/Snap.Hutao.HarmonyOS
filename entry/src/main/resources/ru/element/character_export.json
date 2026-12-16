@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "Базовый уровень и бонус неизвестны"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "Не удалось сопоставить таланты"
+    },
+    {
+      "name": "character_export_score",
+      "value": "Оценка %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "Нет персонажей для экспорта"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "Не хватает данных о некоторых персонажах. Синхронизируйте персонажей перед экспортом."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "Скопировано профилей персонажей · %d"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "Không rõ cấp cơ bản và cấp cộng thêm"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "Không thể xác định thiên phú"
+    },
+    {
+      "name": "character_export_score",
+      "value": "Điểm %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "Không có nhân vật để xuất"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "Thiếu thông tin chi tiết của một số nhân vật. Hãy đồng bộ nhân vật trước khi xuất."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "Số hồ sơ nhân vật đã sao chép · %d"
+    }
+  ]
+}

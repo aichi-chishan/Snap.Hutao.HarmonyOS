@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "基礎レベルと加算分は不明"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "天賦の対応を確認できません"
+    },
+    {
+      "name": "character_export_score",
+      "value": "スコア %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "出力できるキャラクターがいません"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "一部のキャラクターの詳細がありません。キャラクター情報を同期してから出力してください。"
+    },
+    {
+      "name": "character_export_copied",
+      "value": "%d 人分の情報をコピーしました"
+    }
+  ]
+}

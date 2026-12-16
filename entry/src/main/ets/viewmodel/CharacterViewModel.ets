@@ -4,6 +4,7 @@
  * 缓存先显示；远端列表及每个详情批次逐步发布，整轮仅合并写入一次详情缓存。
  */
 import { CharacterService } from '../service/CharacterService';
+import { CharacterExportService } from '../service/CharacterExportService';
 import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { UserService } from '../service/UserService';
 import { BaseProperty, CharacterListItem, CharacterDetail, Constellation, DetailedWeapon } from '../model/CharacterData';
@@ -266,6 +267,22 @@ export class CharacterViewModel {
   /** 当前选中角色的详情（页面调用后回填 @State） */
   detailOfSelected(): CharacterDetail | undefined {
     return this.detailMap.get(this.selectedId);
+  }
+
+  /** A later roster, account, archive or scoring revision must not replace the clipboard. */
+  beginTextExport(current: () => boolean): CharacterExportService {
+    const revision: number = this.requestRevision;
+    const details: Map<number, CharacterDetail> = this.detailMap;
+    const roster: CharacterListItem[] = this.items;
+    const archive: number = this.archiveId;
+    const score: number = this.scoreSettings.revision;
+    const option: number = this.scoreOptionIndex;
+    const users: UserService | undefined = archive ? undefined : UserService.getInstance();
+    const session: number | undefined = users?.sessionRevision();
+    const valid = (): boolean => this.active && revision === this.requestRevision && this.archiveId === archive &&
+      this.detailMap === details && this.items === roster && this.scoreSettings.revision === score && this.scoreOptionIndex === option &&
+      (users === undefined || (!users.isSessionTransitionPending() && users.sessionRevision() === session)) && current();
+    return new CharacterExportService(valid, (id: number): number[] | undefined => this.scoreWeights(id));
   }
 
   /** Project on demand. Unrelated detail batches keep the other visible cells and their skill calculations. */

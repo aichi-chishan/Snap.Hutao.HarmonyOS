@@ -89,6 +89,19 @@ function harness() {
     }
     async select(uid, id) { calls.push(['select', uid, id]); this.selectedId = id; }
     detailOfSelected() { return this.items.find(item => item.id === this.selectedId); }
+    beginTextExport(current) {
+      const archive = this.archiveId, roster = this.items, snapshot = this.detailMap;
+      return {
+        current: () => current() && this.archiveId === archive && this.items === roster && this.detailMap === snapshot,
+        async text(details, label) {
+          if (state.exportGate) await state.exportGate.promise;
+          return details.map(detail => {
+            state.exportLabels.push([label('2', false), label('2', true)]);
+            return detail.name;
+          }).join('\n\n');
+        },
+      };
+    }
     loadScoreOptions() { this.scoreLoads++; }
     scoreWeights() { return undefined; }
   }
@@ -121,10 +134,7 @@ function harness() {
       },
       CharacterNameCardConstellation: class {},
     },
-    CharacterExportService: { CharacterExportService: { buildExportText(detail, label) {
-      state.exportLabels.push([label('2', false), label('2', true)]);
-      return detail.name;
-    } } },
+    CharacterExportService: { CharacterExportLabels: class {} },
     '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain', createData: (_type, text) => text,
       getSystemPasteboard: () => ({ setData: async text => { state.clipboard.push(text); } }) } },
     CultivationDraftViewModel: { CultivationDraftViewModel: DraftModel },
@@ -141,7 +151,7 @@ function harness() {
   const text = source.slice(0, source.indexOf('  @Builder'))
     .replace(/@Component\s*export struct CharacterPage/, 'export class CharacterPage') +
     ['addCurrentToPlan', 'openCharacterDraft', 'addCurrentWithWeapon', 'openBatchCharacterDraft',
-      'exportDetailText', 'exportAllText'].map(method).join('\n') + propertyLabelMethods() +
+      'exportDetailText', 'exportAllText', 'exportLabels', 'copyCharacters'].map(method).join('\n') + propertyLabelMethods() +
     ['exportMenu', 'cultivationMenu', 'rosterActions'].map(menuMethod).join('\n') +
     buttonMethod('planSelectionActions') + '\n}';
   const output = ts.transpileModule(text, { compilerOptions: {
@@ -161,7 +171,7 @@ function harness() {
     throw Error('Unexpected runtime dependency: ' + id);
   }, module, module.exports);
   const page = new module.exports.CharacterPage();
-  page.getUIContext = () => ({ postFrameCallback: frame => state.frames.push(frame),
+  page.getUIContext = () => ({ getHostContext: () => undefined, postFrameCallback: frame => state.frames.push(frame),
     getFocusController: () => ({ requestFocus: id => state.focus.push(id) }) });
   page.attached = true; page.currentUid = '100000001';
   page.toast = message => state.messages.push(message);
@@ -376,6 +386,7 @@ test('the clipboard menu exports the current role or the complete sorted filter 
   h.page.vm.items.push(another);
   for (const item of [alpha, beta, another]) { h.page.vm.detailMap.set(item.id, item); }
   h.page.currentDetail = alpha;
+  h.page.selectedId = h.page.vm.selectedId = alpha.id;
   h.page.charTokens = [{ kind: 0, value: 'Alpha', label: 'Alpha' }];
   h.page.charSort = 1;
   h.page.exportMenu();
@@ -388,7 +399,80 @@ test('the clipboard menu exports the current role or the complete sorted filter 
   h.page.vm.detailMap.delete(another.id);
   await h.state.menu.get('app.string.ui_character_export_all_to_text').action();
   assert.equal(h.state.clipboard.length, 2, 'incomplete visible details must not replace the previous clipboard');
-  assert.match(h.state.messages.at(-1), /缺少详情/);
+  assert.equal(h.state.messages.at(-1), 'app.string.character_export_incomplete');
+});
+
+test('replaced clipboard requests never publish stale details or overwrite a later choice', async () => {
+  for (const change of [
+    p => p.localeVersion++, p => p.restoreVersion++, p => p.scoreVersion++, p => p.currentUid = '100000002',
+    p => p.vm.archiveId = 5, p => p.vm.detailMap = new Map(p.vm.detailMap), p => p.aboutToDisappear(),
+    p => { p.routeVisible=false; p.onRouteVisibility(); p.routeVisible=true; },
+  ]) {
+    const {page,state}=harness();
+    const alpha=page.vm.items[0];
+    page.selectedId=page.vm.selectedId=alpha.id;page.currentDetail=alpha;
+    state.exportGate=deferred();
+    const old=page.exportDetailText();change(page);state.exportGate.resolve();await old;
+    assert.deepEqual(state.clipboard,[]);assert.deepEqual(state.messages,[]);
+  }
+  const {page,state}=harness();
+  const [alpha,beta]=page.vm.items;
+  for(const item of page.vm.items)page.vm.detailMap.set(item.id,item);
+  page.currentDetail=alpha;page.selectedId=page.vm.selectedId=alpha.id;
+  state.exportGate=deferred();
+  const filtered=page.exportAllText();page.charSort=1;state.exportGate.resolve();await filtered;
+  assert.deepEqual(state.clipboard,[]);
+  const gate=state.exportGate=deferred();
+  const old=page.exportAllText();state.exportGate=undefined;
+  page.currentDetail=beta;page.selectedId=page.vm.selectedId=beta.id;
+  await page.exportDetailText();gate.resolve();await old;
+  assert.deepEqual(state.clipboard,['Beta']);
+});
+
+test('a later request cancels an older clipboard write even when the new choice fails preflight',async()=>{
+  const {page,state}=harness();
+  const [alpha]=page.vm.items;
+  page.vm.detailMap.set(alpha.id,alpha);
+  page.selectedId=page.vm.selectedId=alpha.id;page.currentDetail=alpha;
+  const gate=state.exportGate=deferred();
+  const pending=page.exportDetailText();
+  await page.exportAllText();
+  assert.deepEqual(state.messages,['app.string.character_export_incomplete']);
+  gate.resolve();await pending;
+  assert.deepEqual(state.clipboard,[]);
+  assert.deepEqual(state.messages,['app.string.character_export_incomplete']);
+});
+
+test('clipboard labels use the current language, including the calculation source and unknown states',()=>{
+  const root='entry/src/main/resources/';
+  const locales=fs.readdirSync(root).filter(dir=>fs.existsSync(root+dir+'/element/character_details.json'));
+  const logic='class CharacterPage {\n'+method('exportLabels')+'\n}\nresult=CharacterPage;';
+  const output=ts.transpileModule(logic,{compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(output.diagnostics.length,0);
+  const context={result:undefined,CharacterExportLabels:class {},$r:id=>({id:id.slice('app.string.'.length)})};
+  vm.runInNewContext(output.outputText,context);
+  const page=new context.result();
+  const tags=[...new Set(Array.from(source.matchAll(/app\.string\.(character_export_[a-z_]+)/g),m=>m[1]))].sort();
+  for(const dir of locales){
+    const rows=JSON.parse(fs.readFileSync(root+dir+'/element/character_export.json','utf8')).string;
+    assert.deepEqual(rows.map(row=>row.name).sort(),tags,dir);
+    for(const {name,value} of rows){
+      assert.ok(value.trim(),dir);
+      assert.deepEqual(value.match(/%[sd]/g)||[],name.endsWith('_copied')?['%d']:name.endsWith('_score')?['%s']:[],dir);
+    }
+  }
+  for(const dir of ['zh_Hans','en']){
+    const folder=root+dir+'/element/';
+    const files=['character_and_record_labels','ui_labels','character_skill','character_weapon',
+      'backpack_equipment','backpack_browser','wiki_catalog_labels','character_export'];
+    const dictionary=Object.fromEntries(files.flatMap(name=>JSON.parse(fs.readFileSync(folder+name+'.json','utf8')).string)
+      .map(row=>[row.name,row.value]));
+    page.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync:(id,n)=>dictionary[id].replace(/%[sd]/,n)}})});
+    const labels=page.exportLabels();
+    assert.equal(labels.calculated,dir==='en'?'Calculated from local growth data':'按本地成长曲线计算');
+    assert.match(labels.ascension(0),/0/);assert.equal(labels.ascension(-1),dictionary.character_weapon_unknown_ascension);
+    assert.equal(labels.score('1.2'),dir==='en'?'Score 1.2':'评分 1.2 分');
+  }
 });
 
 test('reading an offline archive routes every cultivation action to that snapshot without reusing the live UID',()=>{

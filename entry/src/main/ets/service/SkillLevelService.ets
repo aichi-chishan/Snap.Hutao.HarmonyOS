@@ -28,6 +28,12 @@ export class ResolvedAvatarConstellation {
   }
 }
 
+export class SkillLevelLabels {
+  unknownLevel: string = '等级未知';
+  unknownBonus: string = '基础/加成未知';
+  unknownTalents: string = '天赋映射未知';
+}
+
 export class SkillLevelService {
   private static readonly profiles: Map<number, AvatarSkillProfile> = new Map<number, AvatarSkillProfile>();
   /** The pinned source contains no depot IDs. Explicit unverified depots remain unknown. */
@@ -90,23 +96,24 @@ export class SkillLevelService {
     return SkillLevelService.referenceSkills(detail.id, detail.skillDepotId).length > 0 && meta.k !== 'P' ? 'X' : meta.k;
   }
 
-  static formatSkill(skill: ResolvedAvatarSkill): string {
+  static formatSkill(skill: ResolvedAvatarSkill, labels?: SkillLevelLabels): string {
     if (skill.displayLevel < 1) {
-      return '等级未知';
+      return labels?.unknownLevel ?? '等级未知';
     }
     if (skill.baseLevel < 1 || skill.extraLevel < 0) {
-      return `Lv.${skill.displayLevel}（基础/加成未知）`;
+      return labels === undefined ? `Lv.${skill.displayLevel}（基础/加成未知）` :
+        `Lv.${skill.displayLevel} (${labels.unknownBonus})`;
     }
     return skill.extraLevel > 0 ? `Lv.${skill.baseLevel}+${skill.extraLevel}` : `Lv.${skill.baseLevel}`;
   }
 
-  static formatDetail(detail: CharacterDetail): string {
+  static formatDetail(detail: CharacterDetail, labels?: SkillLevelLabels): string {
     const skills: ResolvedAvatarSkill[] = SkillLevelService.resolve(detail);
     if (skills.length === 0) {
-      return '天赋映射未知';
+      return labels?.unknownTalents ?? '天赋映射未知';
     }
     return skills.map((skill: ResolvedAvatarSkill): string =>
-      `${skill.kind} ${SkillLevelService.formatSkill(skill)}`).join(', ');
+      `${skill.kind} ${SkillLevelService.formatSkill(skill, labels)}`).join(', ');
   }
 
   private static profile(avatarId: number, skillDepotId: number): AvatarSkillProfile | undefined {

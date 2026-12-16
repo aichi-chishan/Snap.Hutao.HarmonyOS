@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "character_export_unknown_bonus",
+      "value": "Grundstufe und Bonus unbekannt"
+    },
+    {
+      "name": "character_export_unknown_talents",
+      "value": "Talentzuordnung unbekannt"
+    },
+    {
+      "name": "character_export_score",
+      "value": "Punkte %s"
+    },
+    {
+      "name": "character_export_empty",
+      "value": "Keine Figuren zum Exportieren"
+    },
+    {
+      "name": "character_export_incomplete",
+      "value": "Einige Figurendetails fehlen. Synchronisiere deine Figuren vor dem Export."
+    },
+    {
+      "name": "character_export_copied",
+      "value": "Kopierte Figurenprofile · %d"
+    }
+  ]
+}
