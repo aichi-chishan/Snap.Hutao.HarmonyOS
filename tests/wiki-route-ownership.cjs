@@ -802,6 +802,34 @@ function harness(kind) {
     page.suggestionCount=2;assert.equal(page.suggestionHeight(),88);
     page.suggestionCount=0;assert.equal(page.suggestionHeight(),0);
   });
+  await test('horizontal avatar swipes anchor artwork through asynchronous reflow until the reader moves',async()=>{
+    const {page,state,ids,source}=harness('Avatar');
+    page.isWide=true;page.aboutToAppear();await flush();
+    const revision=page.splashRevision;
+    page.detailScroller.currentOffset=()=>({yOffset:1750});
+    page.resizeTextPanels(520);
+    page.placeSplash(true,1800,revision);page.placeSplash(false,64,revision);
+    assert.equal(state.scrolls.length,0);
+    page.finishSwipe(revision,0);
+    assert.equal(page.selectedId,ids[0]);assert.equal(state.scrolls.length,0,'the pager never jumps to the profile');
+    page.placeSplash(true,1660,revision);
+    page.placeSplash(false,112,revision);
+    page.placeSplash(true,1860,revision);
+    assert.deepEqual(state.scrolls.map(o=>o.yOffset),[1610,1658,1858]);
+    assert.ok(state.scrolls.every(o=>o.animation===false));
+    page.placeSplash(false,112,revision);page.placeSplash(true,NaN,revision);
+    page.placeSplash(false,72,revision-1);assert.equal(state.scrolls.length,3);
+    page.pinnedSplashRevision=-1;page.placeSplash(true,1801,revision);assert.equal(state.scrolls.length,3);
+    assert.match(source,/source !== ScrollSource.SCROLLER\) \{ this.pinnedSplashRevision = -1/);
+    page.finishSwipe(revision,1);page.resizeTextPanels(400);
+    page.placeSplash(true,1700,revision);assert.equal(state.scrolls.length,3);
+    page.finishSwipe(revision,0);page.select(state.items[1]);
+    assert.equal(state.scrolls.length,4);assert.equal(state.scrolls[3].yOffset,0,'a roster tap still opens the profile');
+    page.placeSplash(true,1600,revision);page.placeSplash(true,1500,page.splashRevision);
+    assert.equal(state.scrolls.length,4);
+    const fresh=page.splashRevision;page.finishSwipe(fresh,0);page.aboutToDisappear();
+    page.placeSplash(true,2000,fresh);assert.equal(state.scrolls.length,4);
+  });
   await test('Avatar: native swipes are constant-time and old pagers cannot change a new selection',async()=>{
     const {page,state,ids,source}=harness('Avatar');
     state.items[0].costumes=[{id:11,isDefault:true},{id:22,frontIcon:'costume'}];
@@ -934,6 +962,10 @@ function harness(kind) {
       assert.equal(fresh.uniqueName(oldLabel)?.label,state.items[0].name,'canonical names point to a fresh label');
       assert.equal(first.uniqueName(oldLabel)?.label,oldLabel);
       assert.ok(fresh.uniqueName(state.items[0].name));
+      state.items[0].name='renamed';await page.load(true);
+      assert.notEqual(page.nameIndex,fresh);
+      assert.equal(page.nameIndex.uniqueName('renamed')?.id,initial.id);
+      assert.equal(page.nameIndex.uniqueName('new_'+state.items[0].id),undefined);
       page.localeVersion++;state.items[0].name='localized';
       await page.load(true);assert.notEqual(page.nameIndex,fresh);
       assert.equal(page.nameIndex.uniqueName('localized').id,initial.id);

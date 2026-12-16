@@ -76,6 +76,9 @@ export class WikiNameSnapshot<T> {
 export class WikiNameCache<T> {
   private readonly snapshots: WeakMap<T[], WikiNameSnapshot<T>> = new WeakMap<T[], WikiNameSnapshot<T>>();
 
+  /** An explicit metadata refresh can update names in place without changing the array or UI version. */
+  invalidate(source: T[]): void { this.snapshots.delete(source); }
+
   get(source: T[], version: number, order: (a: T, b: T) => number, project: (item: T) => WikiNameToken): WikiNameSnapshot<T> {
     const previous: WikiNameSnapshot<T> | undefined = this.snapshots.get(source);
     if (previous !== undefined && previous.version === version) { return previous; }

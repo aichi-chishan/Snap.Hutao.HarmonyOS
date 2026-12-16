@@ -227,6 +227,7 @@ export struct WikiWeaponPage {
       if (weapons.length === 0) { throw new Error('武器资料不可用'); }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
       if (!this.ownsLoad(sequence)) { return; }
+      if (preserveSelection) { WikiWeaponPage.searchCatalog.invalidate(weapons); }
       const catalog: WikiNameSnapshot<WikiWeaponMeta> = WikiWeaponPage.searchCatalog.get(weapons, this.localeVersion,
         (left: WikiWeaponMeta, right: WikiWeaponMeta): number => right.sort - left.sort,
         (item: WikiWeaponMeta): WikiNameToken =>

@@ -110,6 +110,7 @@ export struct WikiMonsterPage {
       if (monsters.length === 0) { throw new Error('怪物资料不可用'); }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMonsterDrops();
       if (!this.active || sequence !== this.loadSequence) { return; }
+      if (preserveSelection) { WikiMonsterPage.searchCatalog.invalidate(monsters); }
       const catalog: WikiNameSnapshot<WikiMonsterMeta> = WikiMonsterPage.searchCatalog.get(monsters, this.localeVersion,
         (left: WikiMonsterMeta, right: WikiMonsterMeta): number => left.describeId - right.describeId,
         (item: WikiMonsterMeta): WikiNameToken =>

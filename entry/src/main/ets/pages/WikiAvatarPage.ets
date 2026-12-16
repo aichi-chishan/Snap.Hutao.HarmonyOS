@@ -299,6 +299,11 @@ export struct WikiAvatarPage {
   @State isWide: boolean = false;
   private detailScroller: Scroller = new Scroller();
   private detailViewport: number = 0;
+  // The outer card moves when skill/constellation content reflows. Its pager also moves under the outfit strip.
+  private splashCardTop: number = 0;
+  private splashInset: number = 0;
+  private pinnedSplashY: number = 0;
+  private pinnedSplashRevision: number = -1;
   private topBinding: number = 0;
   @State private showDetailTop: boolean = false;
   @State baseExpanded: boolean = true;
@@ -384,6 +389,9 @@ export struct WikiAvatarPage {
     this.composing = false;
     this.active = false;
     this.detailViewport = 0;
+    this.pinnedSplashRevision = -1;
+    this.splashCardTop = 0;
+    this.splashInset = 0;
     this.setDetailTop(false);
     this.syncTextPanels(false);
     this.catalogPosition.detach();
@@ -513,17 +521,18 @@ export struct WikiAvatarPage {
     this.syncCurIdx();
   }
 
-  private openDetail(avatar: WikiAvatarMeta): void {
+  private openDetail(avatar: WikiAvatarMeta, fromSwipe: boolean = false): void {
     this.showFilters = false;
     this.routeMessage = '';
     this.showDetail = true;
-    this.setCurrent(avatar);
+    this.setCurrent(avatar, fromSwipe);
   }
 
-  private setCurrent(avatar: WikiAvatarMeta | undefined): void {
+  private setCurrent(avatar: WikiAvatarMeta | undefined, fromSwipe: boolean = false): void {
+    if (!fromSwipe) { this.pinnedSplashRevision = -1; }
     if (this.current?.id === avatar?.id) { this.syncDetailTop(); return; }
-    this.setDetailTop(false);
-    if (this.current !== undefined && avatar !== undefined) {
+    if (!fromSwipe) { this.setDetailTop(false); }
+    if (!fromSwipe && this.current !== undefined && avatar !== undefined) {
       this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     }
     this.current = avatar;
@@ -552,14 +561,44 @@ export struct WikiAvatarPage {
     BundledIconCache.resolve('AvatarIcon', target.icon, current).catch((): string => '');
   }
 
+  private pinSplash(): void {
+    this.pinnedSplashRevision = -1;
+    if (this.splashCardTop <= 0) { return; }
+    try {
+      const offset: number = this.detailScroller.currentOffset().yOffset;
+      if (!Number.isFinite(offset) || offset <= 0) { return; }
+      this.pinnedSplashY = this.splashCardTop + this.splashInset - offset;
+      this.pinnedSplashRevision = this.splashRevision;
+    } catch (_) { /* An unmeasured viewport keeps its normal offset. */ }
+  }
+
+  /** Use parent-relative layout coordinates. Scrolling itself must never generate a second correction. */
+  private placeSplash(card: boolean, top: number, revision: number): void {
+    if (!this.active || revision !== this.splashRevision || !Number.isFinite(top) || top < 0) { return; }
+    if (card) {
+      if (top === this.splashCardTop) { return; }
+      this.splashCardTop = top;
+    } else {
+      if (top === this.splashInset) { return; }
+      this.splashInset = top;
+    }
+    if (this.pinnedSplashRevision !== revision || this.loading || !this.current ||
+      (!this.isWide && !this.showDetail)) { return; }
+    const offset: number = Math.max(0, this.splashCardTop + this.splashInset - this.pinnedSplashY);
+    try {
+      this.detailScroller.scrollTo({ xOffset: 0, yOffset: offset, animation: false });
+    } catch (_) { this.pinnedSplashRevision = -1; }
+  }
+
   private finishSwipe(revision: number, index: number): void {
     if (!this.active || revision !== this.splashRevision || (!this.isWide && !this.showDetail)
       || !Number.isInteger(index) || index < 0 || index >= this.splashCount || index === this.curIdx) { return; }
     const target: WikiAvatarMeta = this.splashSource.getData(index);
     if (target === undefined || target.id === this.selectedId) { return; }
     // A native swipe already knows the position. Keep its pager and cached neighbours mounted.
+    this.pinSplash();
     this.curIdx = index;
-    this.openDetail(target);
+    this.openDetail(target, true);
     this.catalogPosition.reveal(this.getUIContext());
   }
 
@@ -655,6 +694,7 @@ export struct WikiAvatarPage {
 
   private resizeTextPanels(viewport: number): void {
     if (!Number.isFinite(viewport) || viewport <= 0) { return; }
+    if (viewport !== this.detailViewport) { this.pinnedSplashRevision = -1; }
     this.detailViewport = viewport;
     this.syncDetailTop();
     const height: number = Math.max(120, Math.min(400, Math.round(viewport * 0.65)));
@@ -683,6 +723,7 @@ export struct WikiAvatarPage {
     return (): void => {
       if (binding !== this.topBinding || !this.showDetailTop || !this.active || this.loading || !this.current ||
         this.showFilters || this.showPlanSheet || (!this.isWide && !this.showDetail)) { return; }
+      this.pinnedSplashRevision = -1;
       try {
         if (this.reduceMotion) {
           this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
@@ -876,6 +917,7 @@ export struct WikiAvatarPage {
     if (!Number.isFinite(width) || width <= 0) { return; }
     const wide: boolean = width >= 840;
     if (wide === this.isWide) { return; }
+    this.pinnedSplashRevision = -1;
     this.isWide = wide;
     this.syncDetailTop();
     this.catalogPosition.reveal(this.getUIContext());
@@ -1417,6 +1459,9 @@ export struct WikiAvatarPage {
         .width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         .onAreaChange((_old: Area, area: Area): void => this.resizeTextPanels(Number(area.height)))
+        .onWillScroll((_x: number, _y: number, _state: ScrollState, source: ScrollSource): void => {
+          if (source !== ScrollSource.SCROLLER) { this.pinnedSplashRevision = -1; }
+        })
         .onDidScroll((): void => this.syncDetailTop())
         if (this.showDetailTop && !this.showFilters && !this.showPlanSheet) {
           Button({ type: ButtonType.Capsule }) {
@@ -1526,6 +1571,7 @@ export struct WikiAvatarPage {
             .cachedCount(1)
             .onAnimationStart((from: number, target: number): void => { this.preloadSwipe(revision, from, target); })
             .onChange((idx: number): void => { this.finishSwipe(revision, idx); })
+            .onAreaChange((_old: Area, area: Area): void => this.placeSplash(false, Number(area.position.y), revision))
             .width('100%')
             // 2:1 比例（对齐 Windows ConstrainedBox AspectRatio 2048:1024）：完整立绘铺满不裁切
             .aspectRatio(2)
@@ -1536,6 +1582,7 @@ export struct WikiAvatarPage {
         }
       }
       .width('100%')
+      .onAreaChange((_old: Area, area: Area): void => this.placeSplash(true, Number(area.position.y), this.splashRevision))
       .padding(14)
       .borderRadius($r('app.float.card_radius'))
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
