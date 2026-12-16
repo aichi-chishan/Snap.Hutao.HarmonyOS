@@ -1,4 +1,3 @@
-import { GameDataService } from './GameDataService';
 import { AppContextProvider } from '../common/AppContext';
 
 /** NameCardPic is optional metadata. Only images installed with this application may be used as rawfile paths. */
@@ -7,12 +6,6 @@ export class NameCardPictureService {
   private static previews: Set<string> = new Set<string>();
 
   static hasPreview(name: string): boolean { return NameCardPictureService.previews.has(name); }
-
-  static updated(name: string): string {
-    if (!/^UI_NameCardPic_[A-Za-z0-9_-]+_P$/.test(name)) { return ''; }
-    try { return GameDataService.getInstance().readIcon('NameCardPic', name); }
-    catch (_) { return ''; }
-  }
 
   static bundled(): Promise<Set<string>> {
     if (NameCardPictureService.files === undefined) {
@@ -36,12 +29,11 @@ export class NameCardPictureService {
     return pictures;
   }
 
-  /** Widgets require a packaged rawfile. Only in-app callers may opt into a verified snapshot. */
-  static async resolve(picture: string, inApp: boolean = false): Promise<string> {
+  static async resolve(picture: string): Promise<string> {
     if (!/^UI_NameCardPic_[A-Za-z0-9_-]+_P$/.test(picture)) { return ''; }
     try {
       if ((await NameCardPictureService.bundled()).has(picture)) { return picture; }
-    } catch (_) { /* A verified update can be displayed without a bundled preview. */ }
-    return inApp && NameCardPictureService.updated(picture) ? picture : '';
+    } catch (_) { /* A future lookup may retry listing the package. */ }
+    return '';
   }
 }

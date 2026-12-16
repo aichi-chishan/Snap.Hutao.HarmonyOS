@@ -1,3 +1,4 @@
+import { AppNameCardService } from '../service/AppNameCardService';
 import { NameCardPictureService } from '../service/NameCardPictureService';
 import { DownloadLibraryService } from '../service/DownloadLibraryService';
 
@@ -50,7 +51,7 @@ export struct NameCardImage {
     if (!this.mounted || !this.visible || !this.foreground || !name || this.sources.length) { return; }
     const current = (): boolean => this.mounted && this.visible && this.foreground &&
       this.request === token && this.picture === name;
-    const updated: string = preferUpdate ? NameCardPictureService.updated(name) : '';
+    const updated: string = preferUpdate ? AppNameCardService.updated(name) : '';
     if (updated) {
       this.sources = [new NameCardOriginal(updated, token, true)];
       return;

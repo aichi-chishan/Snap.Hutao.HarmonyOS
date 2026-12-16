@@ -1,7 +1,7 @@
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { NameCardImage } from './NameCardImage';
 import { MetaIcon } from './MetaIcon';
-import { NameCardPictureService } from '../service/NameCardPictureService';
+import { AppNameCardService } from '../service/AppNameCardService';
 import { CharacterNameCardConstellation } from '../viewmodel/CharacterConstellationViewModel';
 import { constellationStatusLabel } from './CharacterConstellationDetails';
 
@@ -70,7 +70,7 @@ export struct CharacterNameCard {
     const name: string = this.data.nameCardPic;
     if (!this.active || this.picture === name) { return; }
     this.picture = '';
-    const resolved: string = await NameCardPictureService.resolve(name, true);
+    const resolved: string = await AppNameCardService.resolve(name);
     if (this.active && request === this.pictureRequest && this.data.nameCardPic === name) { this.picture = resolved; }
   }
 

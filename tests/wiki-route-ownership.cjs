@@ -61,7 +61,7 @@ function harness(kind) {
     '../viewmodel/CultivationDraftViewModel':{CultivationDraftViewModel:class {cancel(){state.cancelled++;}}},
     '../service/WikiMetaService':{WikiMetaService:metadata},
     '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
-    '../service/NameCardPictureService':{NameCardPictureService:{resolve:async pic=>state.noPicture?'':pic}},
+    '../service/AppNameCardService':{AppNameCardService:{resolve:async pic=>state.noPicture?'':pic}},
     '../service/AppLocaleService':{AppLocaleService:{current:()=>state.locale}},
     '../service/WikiAvatarFilter':loadPure('entry/src/main/ets/service/WikiAvatarFilter.ets'),
     '../service/WikiAvatarGuide':loadPure('entry/src/main/ets/service/WikiAvatarGuide.ets'),
@@ -212,7 +212,7 @@ function harness(kind) {
     assert.equal(code.diagnostics.length,0);
     const pending=[],exports={};
     vm.runInNewContext(code.outputText,{exports,State:()=>{},Prop:()=>{},Watch:()=>()=>{},StorageProp:()=>()=>{},
-      require:()=>({NameCardPictureService:{resolve:name=>{const gate=deferred();pending.push({name,...gate});return gate.promise;}}})});
+      require:()=>({AppNameCardService:{resolve:name=>{const gate=deferred();pending.push({name,...gate});return gate.promise;}}})});
     const card=new exports.CharacterNameCard();
     card.data.nameCardPic='first';card.aboutToAppear();
     card.data.nameCardPic='missing';const changed=card.syncPicture();

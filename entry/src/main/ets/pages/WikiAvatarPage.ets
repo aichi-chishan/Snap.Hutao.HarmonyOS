@@ -36,7 +36,7 @@ import { MediaCacheState } from '../data/local/MediaCacheState';
 import { GameDataService } from '../service/GameDataService';
 import { DownloadLibraryService } from '../service/DownloadLibraryService';
 import { NameCardImage } from '../components/NameCardImage';
-import { NameCardPictureService } from '../service/NameCardPictureService';
+import { AppNameCardService } from '../service/AppNameCardService';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { BaseValueService, AvatarGrowInfo, AvatarBaseValues } from '../service/BaseValueService';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier, InsetSurfaceModifier } from '../common/UiSurface';
@@ -745,7 +745,7 @@ export struct WikiAvatarPage {
       this.current?.id === avatar.id && this.current?.nameCardPic === avatar.nameCardPic;
     const details: Promise<NameCardMeta | undefined> = WikiMetaService.getNameCardByPic(avatar.nameCardPic)
       .catch((): undefined => undefined);
-    const picture: string = await NameCardPictureService.resolve(avatar.nameCardPic, true);
+    const picture: string = await AppNameCardService.resolve(avatar.nameCardPic);
     if (!current()) { return; }
     this.ncPicture = picture;
     const info: NameCardMeta | undefined = await details;

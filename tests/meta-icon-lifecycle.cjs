@@ -317,7 +317,7 @@ require('node:test')('name card originals wait for visibility and ignore stale w
   const NameCardPictureService={hasPreview:name=>name!=='UpdatedOnly',updated:name=>updates.get(name)??''};
   const service={image:(category,name,current)=>new Promise((resolve,reject)=>reads.push({category,name,current,resolve,reject}))};
   vm.runInNewContext(result.outputText,{exports,StorageProp:()=>()=>{},Watch:()=>()=>{},Prop(){},State(){},
-    require:()=>({NameCardPictureService,DownloadLibraryService:{getInstance:()=>service}})});
+    require:()=>({NameCardPictureService,AppNameCardService:NameCardPictureService,DownloadLibraryService:{getInstance:()=>service}})});
   const tick=async()=>{await new Promise(done=>setImmediate(done));};
   const banner=new exports.NameCardImage();banner.picture='First';
   banner.aboutToAppear();await tick();assert.equal(reads.length,0);

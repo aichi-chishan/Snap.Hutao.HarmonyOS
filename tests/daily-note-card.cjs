@@ -113,14 +113,18 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
   };
   const updated='UI_NameCardPic_NewOnly_P', lookups=[];
   const pictures = compile(read('service/NameCardPictureService'), {
-    GameDataService: {GameDataService:{getInstance:()=>({readIcon(category,name){
-      lookups.push([category,name]);return name===updated?'file:///snapshot/new.png':'';
-    }})}},
     AppContext: { AppContextProvider: { getResourceManager: () => ({ getRawFileList: async dir => {
       reads++; assert.equal(dir, 'icons/NameCardPic');
       if (fail) throw Error('unavailable');
       return files;
     } }) } },
+  });
+  assert.doesNotMatch(read('service/NameCardPictureService'), /from '.+GameDataService'/);
+  const {AppNameCardService} = compile(read('service/AppNameCardService'), {
+    GameDataService: {GameDataService:{getInstance:()=>({readIcon(category,name){
+      lookups.push([category,name]);return name===updated?'file:///snapshot/new.png':'';
+    }})}},
+    NameCardPictureService: pictures,
   });
   const background = compile(read('service/DailyCardBackgroundService'), {
     PreferencesStore: { PreferencesStore: preferences },
@@ -154,9 +158,9 @@ test('desktop backgrounds use installed pictures and local metadata, with a sear
   assert.equal(await pictures.NameCardPictureService.resolve(picture), picture);
   assert.equal(pictures.NameCardPictureService.hasPreview(picture),true);
   assert.equal(await pictures.NameCardPictureService.resolve(updated),'','desktop rawfile is still required');
-  assert.equal(await pictures.NameCardPictureService.resolve('../file',true),'');
+  assert.equal(await AppNameCardService.resolve('../file'),'');
   assert.deepEqual(lookups,[]);
-  assert.equal(await pictures.NameCardPictureService.resolve(updated,true),updated);
+  assert.equal(await AppNameCardService.resolve(updated),updated);
   assert.equal(pictures.NameCardPictureService.hasPreview(updated),false);
   assert.deepEqual(lookups,[['NameCardPic',updated]]);
   for (const invalid of ['UI_NameCardPicrune_P','../file','UI_NameCardPic_NotBundled_P','']) {
