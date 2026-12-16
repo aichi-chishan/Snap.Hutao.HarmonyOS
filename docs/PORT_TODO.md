@@ -2,7 +2,25 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 40 / 40 项，设备交互待实测。
+## 当前待办
+
+以下按 [Windows ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 与[鸿蒙 5926a24](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/5926a24cffd772024c0507351f8e911a0c511582) 对照。每项给出参考实现、需要补齐的行为和验收条件。进度在 [dev 的这张表](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/dev/docs/PORT_TODO.md) 更新。打勾表示代码和 CI 验证完成，真机验收另记。
+
+| 进度 | Windows 依据 | 鸿蒙差距与验收 |
+| --- | --- | --- |
+| [ ] 41 · 剧诗历史 | [CreateSeries](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AccountInsights/AccountInsightsHistoryService.cs) | `AccountInsightsService` 先限行会让坏记录挤掉有效期次。倒序读取到 12 个有效勋章点，跳过缺失、错期和异常，保留真实零分 |
+| [ ] 42 · 祈愿分池 | [GachaConfigTypeExtension](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Web/Hoyolab/Hk4e/Event/GachaInfo/GachaConfigTypeExtension.cs) | 洞察图使用统一查询池，合并双角色池和颂愿子池，等量分组不重键。保留原始记录与导出值 |
+| [ ] 43 · 洞察图表 | [CreateChart](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Window/AccountInsightsWindow.Charts.cs) | 时序展示趋势、均值、最新和变化，分类展示总计与实际比例。覆盖单点、零值、下降及同长度替换 |
+| [ ] 44 · 角色装扮 | [CostumeTemplate](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml) | 只有默认装扮的角色也能读到装扮原名与描述。切换角色、服装、语言和缺图时核对同一条目 |
+| [ ] 45 · 图鉴格式 | [DescriptionTextBlock](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/TextBlock/DescriptionTextBlock.cs) | 武器精炼的指定数值和怪物说明中的斜体保留强调。区分常量和随精炼变化的数值，异常标记安全降级 |
+| [ ] 46 · 装备导出 | [CreateWeapon](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/SummaryAvatarFactory.cs) | 角色文本导出与装备面板采用相同曲线和突破阶段，优先原值。单人、筛选批量和突破未知时都不修改快照 |
+| [ ] 47 · 库存更新 | [CultivationViewModel](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs) | 单项库存保存后核对缺口、合成和树脂，避免重读全部目标，切项目或还原时禁止旧界面继续写入 |
+| [ ] 48 · 手动精炼 | [BackpackWeaponItemView](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Backpack/BackpackWeaponItemView.cs) | `UIIFCodec.manual` 缺词条 ID 时丢弃精炼。区分未知和一阶，支持一至五阶展示与往返，拒绝越界且不伪造词条 |
+| [ ] 49 · 周历材料 | [CalendarCard](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Card/CalendarCard.xaml) | 首页和日历弹层区分天赋书与武器突破材料，展示计划命中对象。统一中英文提示，切日、切计划或隐藏后不接受旧入口跳转 |
+
+## 已完成批次
+
+前 40 项已通过 CI。设备覆盖情况见 [12 月 16 日 MatePad Pro 记录](DEVICE_VALIDATION_2026-12-16.md)。另需在手机窄窗、英文及大字号下复验本轮新增界面。
 
 ## 执行顺序
 

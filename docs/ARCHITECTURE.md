@@ -165,4 +165,4 @@ oh-package*.json5                 工程依赖与锁定文件
 
 `tests/run.cjs` 自动发现 `tests/` 下所有 `.cjs/.mjs`，另执行 `scripts/test-challenge-regressions.cjs`；它们转译/加载生产代码，并替换系统边界，部分使用 SQLite 检查实际读写。`entry/src/test`、`entry/src/ohosTest` 是 ArkTS 本地/设备测试入口。新增主机套件无需维护手工总清单。
 
-CI 使用 `ci/package-lock.json` 固定测试编译器；原生 lint 经 `ci/run-native-lint.cjs` 与 `check-lint-report.cjs` 检查完整报告，HAP 经 `check-hap.py` 检查产物，官方工具下载由 `install-clt.sh/verify-clt.py` 校验。原生 lint/构建 job 依赖已配置的工具下载变量。构建、测试命令与设备检查见 [AGENTS.md](../AGENTS.md) 和 [测试说明](TESTING.md)；变更模块时优先运行其领域套件，再进行统一 ArkTS/HAP 编译和实际交互验证。
+CI 使用 `ci/package-lock.json` 固定测试编译器；原生 lint 经 `ci/run-native-lint.cjs` 与 `check-lint-report.cjs` 检查完整报告，HAP 经 `check-hap.py` 检查产物，官方工具下载由 `install-clt.sh/verify-clt.py` 校验。原生 lint/构建 job 依赖已配置的工具下载变量。开发流程见 [AGENTS.md](../AGENTS.md)。模块改动随附回归与说明，通过 [GitHub CI](TESTING.md#github-ci-构建验收) 完成转译、原生检查和 HAP 构建，设备交互另行验证。

@@ -14,7 +14,7 @@ bash ci/check-privacy.sh
 
 ## GitHub CI 构建验收
 
-独立开发分支推送后使用 `gh workflow run ci.yml --ref <分支名>`。核对运行的提交 SHA 与待测分支一致。验收时检查四个任务的实际结果，跳过原生任务的运行无法验证 ArkTS、资源和 HAP。
+推送 `dev`、`main` 或提交 PR 会触发 [GitHub CI](../.github/workflows/ci.yml)。其他分支或指定重跑可用 `gh workflow run ci.yml --ref <分支名>`。核对运行的提交 SHA 与待测分支一致。验收时检查四个任务的实际结果，跳过原生任务的运行无法验证 ArkTS、资源和 HAP。
 
 - `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。每套独立运行，出错后继续其余套件。子进程超时、异常退出或非零退出均使整个任务失败。按套件限制日志大小，避免将包含内嵌模块的超长堆栈写入报告。`Repo invariants` 检查配置、仓库边界和隐私项。
 - `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
@@ -25,24 +25,15 @@ bash ci/check-privacy.sh
 
 ## 主机回归
 
-在仓库根目录运行 Node.js 24。测试编译实际的 ArkTS 业务方法、模型和页面事件，并使用 SQLite 或系统 API 替身覆盖导入、计算、切换和取消等分支。
+GitHub CI 的 `logic` 在 Node.js 24 下按 [锁文件](../ci/package-lock.json) 安装测试编译器，通过 [run.cjs](../tests/run.cjs) 自动发现套件。主机测试会转译实际的 ArkTS 业务方法、模型和页面事件，使用 SQLite 或系统 API 替身覆盖导入、计算、切换和取消。新增回归优先扩展对应模块的现有用例。使用合成档案、可控时钟和延迟，避免引入真实账号或设备依赖。
 
-```powershell
-npm ci --prefix ci --ignore-scripts
-$env:TYPESCRIPT_PATH = (Resolve-Path 'ci/node_modules/typescript').Path
-node tests/run.cjs
-```
-
-Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" node tests/run.cjs`。已安装依赖后，整套主机回归可离线运行。单独运行某个 `tests/*.cjs` 或 `tests/*.mjs` 可缩短定位时间。例如，`node tests/gacha-logical-records.cjs` 覆盖 64 位 ID、历史重复、命名空间和超过十万条的分页边界。新增套件会由 [run.cjs](../tests/run.cjs) 自动发现。
+例如，[祈愿逻辑记录回归](../tests/gacha-logical-records.cjs)覆盖 64 位 ID、历史重复、命名空间和超过十万条的分页边界。排查失败时在 Actions 的 `Run production logic and SQLite regressions` 步骤搜索失败的套件文件名。
 
 ## 原生验证
 
-1. 使用 [API 26 工程模板](../ci/build-profile.ci.json5) 初始化新检出的本地构建配置，执行 `ohpm install --all`。
-2. 运行 `hvigorw assembleHap --mode module -p module=entry@default -p product=default --no-daemon`。Windows 使用 `hvigorw.bat`。本地签名配置控制签名包的生成。
-3. 在无签名构建环境执行 `python ci/check-hap.py entry/build/default/outputs/default/entry-default-unsigned.hap`，校验包完整性、最低/目标 API 与设备类型。
-4. 原生 ArkTS 本地用例见 [entry/src/test](../entry/src/test)，设备侧用例见 [entry/src/ohosTest](../entry/src/ohosTest)。在 DevEco Studio 选择对应测试运行配置。
+[工作流](../.github/workflows/ci.yml)通过 `DEVECO_CLT_URL` 取得已校验的工具，来源和摘要见 [install-clt.sh](../ci/install-clt.sh) 和 [verify-clt.py](../ci/verify-clt.py)。`lint` 使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 生成完整报告。`build` 从 [API 26 模板](../ci/build-profile.ci.json5) 初始化独立工程，构建 `entry@default` 并由包校验器核对未签名 HAP。所有编译均在 GitHub CI 进行。
 
-[CI](../.github/workflows/ci.yml) 在推送到 main 或提交 PR 时运行主机测试和仓库检查。独立分支可用 `gh workflow run ci.yml --ref <分支名>` 手动触发，核对运行的提交 SHA 与分支最新提交一致。配置了 `DEVECO_CLT_URL` 的仓库还会运行原生 lint 和无签名 HAP 构建。工具源及摘要固定在 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)，lint 验收使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 的完整扫描报告。
+[原生用例](../entry/src/test)和[设备用例](../entry/src/ohosTest)单独记录执行情况。仅凭构建成功不能标为真机通过。后续设备复测按场景记录包的提交号、机型、语言、窗口和操作结果。
 
 ### 2026-12-16 离线移植验证
 

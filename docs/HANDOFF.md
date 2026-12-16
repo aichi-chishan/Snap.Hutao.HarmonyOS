@@ -4,60 +4,33 @@
 
 最低和目标系统均为 HarmonyOS API 26，设备类型为 phone、tablet、2in1。模块与持久化入口见[工程地图](ARCHITECTURE.md)和[数据与互通](DATA_AND_INTERCHANGE.md)。
 
-## 开发分支验证
+## 日常开发
 
-在 [GitHub CI](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择待测分支。核对提交及四个任务结果，按[测试说明](TESTING.md)下载和检查同次构建的未签名 HAP 与构建证明。分表、语音和故事的按需读取以及预览图片均由该工作流暂存，不会改写源文件。最近的实机与 CI 结果见[12 月 16 日平板调试](DEVICE_VALIDATION_2026-12-16.md)。分组下载等操作另见[12 月 15 日验收记录](DEVICE_VALIDATION_2026-12-15.md)。
+- 用 `git status -sb` 确认原有修改。日常工作在 `dev`，已有开发副本在没有本地冲突时用 `git switch dev`、`git pull --ff-only` 同步。首次检出见 [README](../README.md#从源码开始)。
+- 从[当前待办](PORT_TODO.md#当前待办)选一个能独立验证的改动。写同模块的回归和文档，明确影响的操作、例外与复测步骤。沿用现有短提交标题即可。
+- 用 `git add -- <具体文件>` 选择改动。提交前看 `git diff --cached`，执行 `git diff --cached --check` 与 `bash ci/check-privacy.sh`。保留用户的未提交文件，真实设备资料留在忽略目录。
+- 直接推送 `dev` 即可。需要协作时可以用短期分支和 PR，避免长期并行维护多个版本。没有额外审批步骤。
 
-## 新环境构建
+## CI 与交付
 
-安装 DevEco Studio 或 HarmonyOS Command Line Tools，准备 API 26 SDK、OHPM、Hvigor、Node.js 24 和 Python 3.11+。CI 使用 JDK 21，主机测试编译器固定在 [ci/package-lock.json](../ci/package-lock.json)。日常编译需要当前源码和随包资源，更新资源时再检出参考仓。
+回归、原生检查和打包只在 [GitHub CI](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 执行。推送 `main`、`dev` 或提交 PR 会触发工作流。需要重跑时在 Actions 选择目标分支，按[测试说明](TESTING.md)核对 SHA、四个任务和构建证明。
 
-Windows PowerShell，在仓库根目录运行：
+开发环境可用带 API 26 SDK 的 DevEco Studio 查看项目。新环境需要配置时只在根目录缺少 `build-profile.json5` 的情况下复制 [CI 工程模板](../ci/build-profile.ci.json5)。开发者自己的签名配置与 `local.properties` 不入库。
 
-```powershell
-# 将占位符改为维护者自己的安装位置，仅设置当前进程环境。
-$env:DEVECO_HOME = '<DevEco Studio 安装目录>'
-$env:DEVECO_CLI_STUDIO_PATH = $env:DEVECO_HOME
-$env:DEVECO_SDK_HOME = Join-Path $env:DEVECO_HOME 'sdk'
-$env:JAVA_HOME = Join-Path $env:DEVECO_HOME 'jbr'
-$Ohpm = Join-Path $env:DEVECO_HOME 'tools/ohpm/bin/ohpm.bat'
-$Hvigor = Join-Path $env:DEVECO_HOME 'tools/hvigor/bin/hvigorw.bat'
+## 同步稳定版
 
-if (!(Test-Path -LiteralPath 'build-profile.json5')) {
-  Copy-Item -LiteralPath 'ci/build-profile.ci.json5' -Destination 'build-profile.json5'
-}
-& $Ohpm install --all                     # 首次准备；离线且依赖齐全时跳过
-& $Hvigor assembleHap --mode module -p module=entry@default -p product=default --no-daemon
+维护者选定一个通过 CI 的 `dev` 提交后，再从干净工作区同步。用明确的提交号，避免把此后推送的新功能带入稳定版。
+
+```sh
+git fetch origin
+git switch main
+git merge --ff-only origin/main
+git merge --ff-only <选定的已验证提交号>
+git push origin main
+git switch dev
 ```
 
-Linux / CLT：
-
-```bash
-export DEVECO_CLI_CLT_PATH='<command-line-tools 根目录>'
-export DEVECO_SDK_HOME="$DEVECO_CLI_CLT_PATH/sdk"
-export JAVA_HOME='<JDK 21 根目录>'
-export PATH="$DEVECO_CLI_CLT_PATH/bin:$DEVECO_CLI_CLT_PATH/tool/node/bin:$JAVA_HOME/bin:$PATH"
-test -f build-profile.json5 || cp ci/build-profile.ci.json5 build-profile.json5
-ohpm install --all                        # 首次准备；离线且依赖齐全时跳过
-hvigorw assembleHap --mode module -p module=entry@default -p product=default --no-daemon
-```
-
-构建输出在 `entry/build/default/outputs/default/`。如需设备调试，在 DevEco Studio 的 Signing Configs 中配置自己的调试证书、Profile 和密钥，并将签名配置关联到 `default`。根目录构建配置、签名文件和 `local.properties` 由 Git 忽略。
-
-Windows 若提示资源转码库装载错误 126，先确认资源文件在当前用户下可读，并在当前 PowerShell 会话补充 SDK 的 DLL 目录后重新运行 Hvigor。
-
-```powershell
-$SdkDefault = Join-Path $env:DEVECO_SDK_HOME 'default'
-$env:Path = (Join-Path $SdkDefault 'hms/toolchains/lib') + ';' +
-  (Join-Path $SdkDefault 'openharmony/previewer/common/bin') + ';' + $env:Path
-```
-
-## 验证和交付
-
-1. 首次准备主机测试环境时执行 `npm ci --prefix ci --ignore-scripts`。此后用 [TESTING.md](TESTING.md) 中的命令运行全部 Node/SQLite 回归。
-2. 运行原生 ArkTS 检查和 Hvigor 构建。从当次生成的无签名 HAP 执行 `python ci/check-hap.py entry/build/default/outputs/default/entry-default-unsigned.hap`，检查 CRC、API 和设备类型。
-3. 推送前核对 `git diff --cached --stat` 和 `git diff --cached --check`。将自己的照片、文件选择器转储、数据库和导出备份留在 `.local/`。软件源带来的公共资源在对应目录记录版本、来源与许可。
-4. GitHub Actions 的 `logic`、`meta` 检查随 main 推送和 PR 运行；配置 `DEVECO_CLT_URL` 后还会运行 `lint`、`build`。Linux CLT 的实际版本和校验值见 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)。
+若无法快进，先检查分歧，保留两侧提交。同步分支不改发布版本、不自动打标签。需要发布时从确认过的运行取出未签名 HAP 和报告，核对包名、API、版本、提交与摘要。设备验证先确认授权和签名，再覆盖安装，保留原数据。设备不在线时标注待复测。最近的真机证据见 [12 月 16 日平板调试](DEVICE_VALIDATION_2026-12-16.md)。
 
 ## 更新游戏数据
 

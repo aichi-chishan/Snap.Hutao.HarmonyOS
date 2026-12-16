@@ -4,10 +4,10 @@ name: CI
 # 在仓库 Settings → Secrets and variables → Actions → Variables 配置
 #   DEVECO_CLT_URL = ci/install-clt.sh 中的 approved URL。
 # 安装脚本按固定大小与 SHA-256 校验已审核的工具包。
-# 后本工作流自动启用；未配置时两个 job 跳过（不阻塞 PR）。
+# 缺少变量时原生 Lint 和 HAP 构建会跳过。
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 

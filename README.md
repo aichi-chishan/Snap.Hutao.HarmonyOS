@@ -2,6 +2,8 @@
 
 胡桃工具箱的 HarmonyOS 移植版。当前发布版本为 **2.0.1.0**，与 [Windows 版 2.0.1 的包清单](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/7a9df50ea688ad9ae9740ff286e0457ee3cb27af/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Package.appxmanifest) 一致。项目使用 ArkTS 和 ArkUI，支持 API 26 起的手机、平板和二合一设备。平板和宽窗口采用侧栏、工具栏与列表详情分栏，手机使用底部页签。
 
+[下载发布包](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/releases) · [开发分支](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/dev) · [路线图](ROADMAP.md) · [移植清单](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/dev/docs/PORT_TODO.md) · [文档](docs/README.md)
+
 ## 下载和安装
 
 从 [GitHub Releases](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/releases) 下载文件名以 `-unsigned.hap` 结尾的附件，核对发布说明中的 SHA-256。包名为 `com.example.snaphutaoharmonyos`。安装者使用自己的调试证书、密钥库以及与包名、证书和目标设备匹配的调试 Profile，通过 `hap-sign-tool sign-app` 签名，再用 `hdc install` 安装生成的已签名 HAP。覆盖安装时应沿用原签名。[华为命令行签名指南](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-hmos-command-line-building-app/)
@@ -53,19 +55,22 @@
 
 ## 从源码开始
 
-在 [GitHub Actions](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择分支运行 CI。确认离线回归、仓库检查、原生 Lint 和无签名构建均成功后，从同一次运行中获取 `entry-unsigned-hap` 与 `build-evidence`。校验步骤见[测试说明](docs/TESTING.md)。源码目录保留可读的 JSON 和完整原图。CI 在独立目录压缩语言数据、生成预览图及原图清单。
-
-### 开发环境
-
-1. 安装带 HarmonyOS API 26 SDK 的 DevEco Studio，或配好相同版本的 SDK、OHPM 与 Hvigor。
-2. 第一次检出时，将 [无签名工程模板](ci/build-profile.ci.json5) 复制成项目根目录的 `build-profile.json5`。已有本地签名配置的工作区直接沿用它。
-3. 在根目录执行 `ohpm install --all`，然后构建 `entry@default`。静态图标与元数据已随源码提供。参考源码仓和数据生成环境用于维护及更新资源。
+| 分支 | 用途 |
+| --- | --- |
+| [main](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/main) | 稳定版本。维护者从已验证的开发提交中选定同步点，发布时另建标签 |
+| [dev](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/dev) | 日常开发和 Windows 功能移植。想试新功能或贡献代码时从这里开始 |
 
 ```sh
-hvigorw assembleHap --mode module -p module=entry@default -p product=default --no-daemon
+git clone --branch dev https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS.git
+cd Snap.Hutao.HarmonyOS
+git status -sb
 ```
 
-Windows 可在 DevEco Studio 终端运行 `hvigorw.bat`。输出目录为 `entry/build/default/outputs/default/`。Node.js 24 主机回归、原生包校验和 CI 配置见[测试说明](docs/TESTING.md)。
+在 DevEco Studio 查看工程时使用 API 26 SDK。新环境需要根目录配置时可复制[无签名模板](ci/build-profile.ci.json5)为 `build-profile.json5`，保留已有本机配置。独立的 Windows 源码和数据仓仅用于对照与维护资源。
+
+日常可以直接在 `dev` 提交。每次解决一个具体问题，带上相关回归和一小段使用或维护说明。提交前检查暂存区和隐私，做法见[开发约定](AGENTS.md)和[测试说明](docs/TESTING.md#提交前检查)。不要求每个改动开 PR。
+
+构建、原生 Lint 和回归统一在 [GitHub Actions](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 运行。推送 `dev` 或 `main` 会自动触发。下载开发包时，选取四个任务都成功的运行，取同一次的 `entry-unsigned-hap` 和 `build-evidence`，对照提交号、文件大小和 SHA-256 后再签名安装。
 
 ## 维护文档
 
@@ -74,7 +79,7 @@ Windows 可在 DevEco Studio 终端运行 `hvigorw.bat`。输出目录为 `entry
 - [从 Windows 迁移](docs/DATA_AND_INTERCHANGE.md#从-windows-迁移) 可在设置的备份区选择完整的 `Userdata.db`，确认导入国服祈愿、颂愿、成就、养成项目与库存、离线背包、圣遗物评分方案、角色快照和三种周期战绩。
 - [工程架构与模块地图](docs/ARCHITECTURE.md) 给出目录、页面入口、状态和持久化归属。
 - [数据与文件交换](docs/DATA_AND_INTERCHANGE.md) 说明档案身份、文件格式、备份恢复及游戏数据更新。
-- [维护者交接](docs/HANDOFF.md) 收录新环境构建步骤、复测方法和后续验证项。
+- [维护者交接](docs/HANDOFF.md) 收录分支同步、CI 验证和后续复测事项。
 - [贡献约定](AGENTS.md) 记录 ArkTS、界面材质、资源和仓库操作约定。
 - [文档索引](docs/README.md) 收录各领域专项说明和历次移植记录。
 
