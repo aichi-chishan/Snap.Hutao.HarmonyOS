@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Se está restaurando una copia de seguridad. Vuelve a intentarlo cuando termine."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Crear nuevo archivo"
     },

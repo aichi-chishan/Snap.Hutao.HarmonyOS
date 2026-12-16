@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "A backup is being restored. Try again when it finishes."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Create archive"
     },

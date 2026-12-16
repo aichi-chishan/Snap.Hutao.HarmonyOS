@@ -18,6 +18,7 @@ import {
   AchievementArchive,
   AchievementCompletion,
   AchievementRecord,
+  AchievementRestoreConflict,
   AchievementStats,
   CategoryStats,
   UiafImportStrategy,
@@ -78,6 +79,7 @@ export struct AchievementPage {
   private loadedArchive: number = -1;
   private listRevision: number = 0;
   private appliedVersion: number = -1;
+  private appliedRestoreVersion: number | undefined = undefined;
   private displayedFilters: AchievementFilters = new AchievementFilters();
   private displayedResults: AchievementResults = new AchievementResults();
   private readonly entriesScroller: Scroller = new Scroller();
@@ -190,13 +192,15 @@ export struct AchievementPage {
       this.dailyQuestCount = 0;
       this.displayedResults = new AchievementResults();
       this.appliedVersion = -1;
+      this.appliedRestoreVersion = undefined;
       this.entrySource.notifyDataReload([]);
       if (archiveId < 0) {
         this.clearFilters();
         return;
       }
     }
-    const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId, this.archiveSnapshot(archiveId));
+    const archive: AchievementArchive = this.archiveSnapshot(archiveId);
+    const records: Map<number, AchievementRecord> = await AchievementService.getRecords(archiveId, archive);
     if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
     const groups: CategoryStats[] = await AchievementService.getCategoryStats(archiveId, records);
     if (!this.attached || sequence !== this.dataSequence || archiveId !== this.currentArchiveId) { return; }
@@ -204,6 +208,7 @@ export struct AchievementPage {
     this.listVm = snapshot;
     this.loadedArchive = archiveId;
     this.appliedVersion = version;
+    this.appliedRestoreVersion = archive.restoreVersion;
     this.listRevision++;
     this.stats = snapshot.stats;
     this.dailyQuestCount = snapshot.dailyCount;
@@ -319,7 +324,24 @@ export struct AchievementPage {
     snapshot.name = archive.name;
     snapshot.createdAt = archive.createdAt;
     snapshot.isSelected = archive.isSelected;
+    snapshot.restoreVersion = archive.restoreVersion;
     return snapshot;
+  }
+
+  private handleRestoreConflict(error: Error, checkbox: boolean = false): boolean {
+    if (!(error instanceof AchievementRestoreConflict)) { return false; }
+    if (error.restoring) {
+      // Recreate native checkboxes without replacing the list that remains valid on rollback.
+      if (checkbox && !this.pendingReload) {
+        this.listRevision++;
+        this.entrySource.notifyDataReload(this.displayedResults.rows);
+      }
+      this.toast($r('app.string.ach_restore_wait'));
+    } else {
+      this.pendingReload = true;
+      this.toast($r('app.string.ach_archive_changed'));
+    }
+    return true;
   }
 
   private endOperation(epoch: number): void {
@@ -408,8 +430,9 @@ export struct AchievementPage {
     const sequence: number = this.dataSequence;
     const before: number = this.appliedVersion;
     try {
+      const archive: AchievementArchive = this.archiveSnapshot(archiveId);
       const saved: AchievementCompletion = await AchievementService.setCompleted(archiveId, row.entry.id, completed,
-        this.archiveSnapshot(archiveId), new AchievementCompletion(before, row.record));
+        archive, new AchievementCompletion(before, row.record, this.appliedRestoreVersion));
       if (!this.ownsArchive(epoch, archiveId)) { return; }
       if (snapshot !== this.listVm || sequence !== this.dataSequence || saved.version !== before + 1 ||
         (this.dataVersion !== before && this.dataVersion !== saved.version) ||
@@ -435,6 +458,7 @@ export struct AchievementPage {
       }
     } catch (e) {
       if (this.ownsArchive(epoch, archiveId)) {
+        if (this.handleRestoreConflict(e as Error, true)) { return; }
         // The native checkbox may already show the proposed state. Restore from storage without replaying the tap.
         this.pendingReload = true;
         this.failure($r('app.string.ui_save_failed'), (e as Error).message);
@@ -461,7 +485,9 @@ export struct AchievementPage {
       this.currentArchiveId = id;
       await this.refreshCommitted(before);
     } catch (e) {
-      if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_switch_failed'), (e as Error).message); }
+      if (this.attached && epoch === this.pageEpoch && !this.handleRestoreConflict(e as Error)) {
+        this.failure($r('app.string.ui_switch_failed'), (e as Error).message);
+      }
     } finally {
       this.endOperation(epoch);
     }
@@ -483,7 +509,9 @@ export struct AchievementPage {
       this.newName = '';
       await this.reload();
     } catch (e) {
-      if (this.attached && epoch === this.pageEpoch) { this.failure($r('app.string.ui_create_failed'), (e as Error).message); }
+      if (this.attached && epoch === this.pageEpoch && !this.handleRestoreConflict(e as Error)) {
+        this.failure($r('app.string.ui_create_failed'), (e as Error).message);
+      }
     } finally {
       this.endOperation(epoch);
     }
@@ -521,7 +549,9 @@ export struct AchievementPage {
       await AchievementService.deleteArchive(archiveId, expected);
       if (this.ownsArchive(epoch, archiveId)) { await this.reload(); }
     } catch (e) {
-      if (this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_delete_failed'), (e as Error).message); }
+      if (this.ownsArchive(epoch, archiveId) && !this.handleRestoreConflict(e as Error)) {
+        this.failure($r('app.string.ui_delete_failed'), (e as Error).message);
+      }
     } finally {
       this.endOperation(epoch);
     }
@@ -553,7 +583,9 @@ export struct AchievementPage {
       }
       await this.applyUiaf(text, archiveId, epoch, expected);
     } catch (e) {
-      if (!this.pendingReload && this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
+      if (!this.pendingReload && this.ownsArchive(epoch, archiveId) && !this.handleRestoreConflict(e as Error)) {
+        this.failure($r('app.string.ui_file_import_error'), (e as Error).message);
+      }
     } finally {
       this.endOperation(epoch);
     }
@@ -587,7 +619,9 @@ export struct AchievementPage {
         (): boolean => !this.pendingReload && this.ownsArchive(epoch, archiveId));
       if (!this.pendingReload && this.ownsArchive(epoch, archiveId)) { await this.applyUiaf(text, archiveId, epoch, expected); }
     } catch (e) {
-      if (!this.pendingReload && this.ownsArchive(epoch, archiveId)) { this.failure($r('app.string.ui_file_import_error'), (e as Error).message); }
+      if (!this.pendingReload && this.ownsArchive(epoch, archiveId) && !this.handleRestoreConflict(e as Error)) {
+        this.failure($r('app.string.ui_file_import_error'), (e as Error).message);
+      }
     } finally {
       this.endOperation(epoch);
     }

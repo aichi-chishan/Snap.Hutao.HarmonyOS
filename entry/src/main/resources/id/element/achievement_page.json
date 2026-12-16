@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Cadangan sedang dipulihkan. Coba lagi setelah selesai."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Buat Arsip Baru"
     },

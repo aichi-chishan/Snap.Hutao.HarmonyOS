@@ -21,7 +21,7 @@ function harness(preferences=new Map()){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
     input:'',clipboard:'',clipboardReads:0,copies:[],links:[],choice:1,readCount:0,scrollTargets:[],
-    groupReads:0,rowUpdates:[],listUpdates:0,published:0};
+    groupReads:0,rowUpdates:[],listUpdates:0,published:0,restoreVersion:0,restoring:false};
   const modules=new Map();
   const pool={Task:class{
     constructor(run,...args){this.run=run;this.args=args;}
@@ -53,7 +53,7 @@ function harness(preferences=new Map()){
   const model=logicModule('model/AchievementData');
   const service={
     guideUrl(name,hoyolab){return {name,hoyolab};},
-    async getArchives(){const snapshot=state.archives.map(archive=>({...archive}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
+    async getArchives(){const snapshot=state.archives.map(archive=>({...archive,restoreVersion:state.restoreVersion}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
     async getRecords(id,expected){
       assert.equal(expected.id,id);state.expectedRead=expected;state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
     async knownAchievementIds(){return new Set(state.groups.flatMap(group=>group.entries.map(row=>row.id)));},
@@ -64,6 +64,9 @@ function harness(preferences=new Map()){
     async setCompleted(id,achId,done,expected,reviewed){
       state.calls.push(['complete',id,achId,done]);
       if(state.completionGate)await state.completionGate.promise;
+      if(state.restoring||expected.restoreVersion!==state.restoreVersion||reviewed.restoreVersion!==state.restoreVersion){
+        throw new model.AchievementRestoreConflict(state.restoring);
+      }
       if(state.writeError)throw Error('fixture write failure');
       const records=new Map(state.records.get(id)??[]),prior=records.get(achId);
       const owner=state.archives.find(item=>item.id===id);
@@ -80,6 +83,7 @@ function harness(preferences=new Map()){
       return result;
     },
     async commitUiaf(id,incoming,strategy,archive,reviewed,known){
+      if(state.restoring||archive.restoreVersion!==state.restoreVersion)throw new model.AchievementRestoreConflict(state.restoring);
       assert.equal(archive.id,id);assert.ok(reviewed);assert.equal(known.size,5);
       state.calls.push(['import',id,strategy,state.closes]);
       const rows=model.UiafCodec.merge(state.records.get(id)??new Map(),incoming,strategy);
@@ -335,6 +339,59 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.equal(page.categoryRows.length,0);assert.equal(page.stats.done,2);
     page.clearFilters();assert.equal(page.entrySource.rows.length,5);
     assert.equal(state.groupReads,1);assert.equal(state.published,2);
+  });
+  await test('a busy restore reverts the checkbox without rereading transitional rows and a rollback permits retry',async()=>{
+    const {page,state}=harness();await page.reload();
+    const row=()=>page.entrySource.rows.find(item=>item.entry.id===102);
+    const snapshot=page.listVm,initial=state.listUpdates,revision=page.listRevision;
+    state.restoring=true;
+    await page.setCompletion(row(),true);await turn();
+    assert.equal(page.busy,false);assert.equal(page.pendingReload,false);
+    assert.equal(page.listVm,snapshot);assert.equal(page.listRevision,revision+1);
+    assert.equal(row().completed,false);assert.equal(row().progress,31);
+    assert.equal(state.listUpdates,initial+1);
+    assert.equal(state.groupReads,1);assert.equal(state.rowUpdates.length,0);
+    assert.equal(state.published,0);assert.equal(page.stats.done,2);
+    assert.deepEqual(state.toasts,[strings.get('app.string.ach_restore_wait')]);
+    state.restoring=false;
+    await page.setCompletion(row(),true);
+    assert.equal(row().completed,true);assert.equal(page.stats.done,3);
+    assert.equal(state.groupReads,1);assert.equal(state.published,1);
+    console.log('HOST_ACHIEVEMENT_RESTORE_UI',JSON.stringify({archiveReads:state.calls.filter(c=>c[0]==='read').length,
+      attempts:state.calls.filter(c=>c[0]==='complete').length,publications:state.published,reverted:1}));
+  });
+  await test('reused archive headers reject the previous checkbox or UIAF review before any change notification',async()=>{
+    for(const action of ['check','new-header','import']){
+      const {page,state,record}=harness();state.archives[0].createdAt=100;await page.reload();
+      const old=page.entrySource.rows.find(item=>item.entry.id===102);
+      let pending;
+      if(action==='new-header'){
+        state.restoreVersion++;
+        page.archives[0].restoreVersion=state.restoreVersion;
+        pending=page.setCompletion(old,true);
+      }else if(action==='check'){
+        state.completionGate=deferred();pending=page.setCompletion(old,true);
+      }else{
+        state.manualReview=true;state.input=uiaf([{id:202,status:3,current:1,timestamp:155}]);
+        pending=page.importUiaf();await turn();assert.equal(page.showUiafReview,true);
+      }
+      if(action!=='new-header')state.restoreVersion++;
+      state.records.get(11).set(101,record(11,101,1,0,17));
+      if(action==='check')state.completionGate.resolve();
+      if(action==='import'){page.dismissUiafReview(0);page.finishUiafReview();}
+      await pending;await turn();
+      assert.equal(page.busy,false);assert.equal(page.importing,false);assert.equal(page.pendingReload,false);
+      assert.equal(state.published,0);assert.equal(state.groupReads,2);
+      assert.equal(state.calls.filter(c=>c[0]==='import').length,0);
+      assert.equal(state.expectedRead.restoreVersion,1);assert.equal(page.stats.done,1);
+      assert.equal(state.records.get(11).get(102).current,31);
+      assert.equal(state.records.get(11).get(102).status,1);
+      assert.equal(state.records.get(11).has(202),false);
+      assert.deepEqual(state.toasts,[strings.get('app.string.ach_archive_changed')]);
+      await page.setCompletion(old,true);assert.equal(state.published,0);
+      await page.setCompletion(page.entrySource.rows.find(item=>item.entry.id===102),true);
+      assert.equal(state.published,1);assert.equal(page.stats.done,2);
+    }
   });
   await test('failed checks and overlapping archive versions reload once without applying a guessed checkbox',async()=>{
     for(const cause of ['write','progress','during','after','late']){

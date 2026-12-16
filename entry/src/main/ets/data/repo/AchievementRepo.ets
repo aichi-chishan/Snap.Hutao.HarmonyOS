@@ -3,13 +3,31 @@
  * achievement_archives / achievement_entries 表 CRUD：多档案管理、完整成就记录读写、原子替换。
  */
 import { relationalStore } from '@kit.ArkData';
+import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
-import { AchievementArchive, AchievementCompletion, AchievementRecord, UiafChanges, UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
+import { AchievementArchive, AchievementCompletion, AchievementRecord, AchievementRestoreConflict, UiafChanges,
+  UiafCodec, UiafImportStrategy } from '../../model/AchievementData';
 
 export class AchievementRepo {
+  /** A reviewed map may be empty. Its identity survives until that particular review is released. */
+  private static readonly versions: WeakMap<Map<number, AchievementRecord>, number> =
+    new WeakMap<Map<number, AchievementRecord>, number>();
+
+  static versionOf(records?: Map<number, AchievementRecord>): number {
+    return (records === undefined ? undefined : AchievementRepo.versions.get(records)) ?? DatabaseRestoreState.version();
+  }
+
+  private static requireCurrent(version: number, expected?: AchievementArchive): void {
+    if (!DatabaseRestoreState.current(version) ||
+      (expected?.restoreVersion !== undefined && expected.restoreVersion !== version)) {
+      throw new AchievementRestoreConflict(DatabaseRestoreState.version() < 0);
+    }
+  }
+
   // ================= 档案 =================
 
   static async getAllArchives(): Promise<AchievementArchive[]> {
+    const version: number = DatabaseRestoreState.version();
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('achievement_archives');
     pred.orderByAsc('id');
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
@@ -17,6 +35,7 @@ export class AchievementRepo {
     try {
       while (rs.goToNextRow()) {
         const a: AchievementArchive = new AchievementArchive();
+        a.restoreVersion = version;
         a.id = rs.getLong(rs.getColumnIndex('id'));
         a.name = rs.getString(rs.getColumnIndex('name'));
         a.createdAt = rs.getLong(rs.getColumnIndex('created_at'));
@@ -29,7 +48,9 @@ export class AchievementRepo {
     return list;
   }
 
-  private static write<T>(operation: (store: relationalStore.RdbStore) => T): T {
+  private static write<T>(operation: (store: relationalStore.RdbStore) => T, expected?: AchievementArchive,
+    version: number = DatabaseRestoreState.version()): T {
+    AchievementRepo.requireCurrent(version, expected);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
@@ -82,6 +103,7 @@ export class AchievementRepo {
 
   private static insertArchive(store: relationalStore.RdbStore, name: string): AchievementArchive {
     const archive: AchievementArchive = new AchievementArchive();
+    archive.restoreVersion = DatabaseRestoreState.version();
     archive.name = name;
     archive.createdAt = Date.now();
     const values: relationalStore.ValuesBucket = { 'name': name, 'is_selected': 0, 'created_at': archive.createdAt };
@@ -106,7 +128,7 @@ export class AchievementRepo {
     AchievementRepo.write<void>((store: relationalStore.RdbStore): void => {
       AchievementRepo.assertArchive(store, id, expected);
       AchievementRepo.select(store, id);
-    });
+    }, expected);
   }
 
   static async deleteArchive(id: number, expected?: AchievementArchive): Promise<void> {
@@ -135,13 +157,15 @@ export class AchievementRepo {
         }
       } finally { rs.close(); }
       if (first > 0) { AchievementRepo.select(store, selected || first); }
-    });
+    }, expected);
   }
 
   // ================= 完成记录 =================
 
   /** 读某档案全部成就记录（含未完成进度） */
   static async getRecords(archiveId: number, expected?: AchievementArchive): Promise<Map<number, AchievementRecord>> {
+    const version: number = DatabaseRestoreState.version();
+    let records: Map<number, AchievementRecord>;
     if (expected !== undefined) {
       if (expected.id !== archiveId) { throw new Error('成就档案已变更，请刷新后重试'); }
       // Resolve the parent and its records in the same SQLite snapshot. An empty archive still has a parent row.
@@ -150,9 +174,12 @@ export class AchievementRepo {
         'FROM achievement_archives a LEFT JOIN achievement_entries e ON e.archive_id = a.id ' +
         'WHERE a.id = ? AND a.name = ? AND a.created_at = ? ORDER BY e.id',
         [archiveId, expected.name, expected.createdAt]);
-      return AchievementRepo.readRecords(archiveId, rs, undefined, true);
+      records = AchievementRepo.readRecords(archiveId, rs, undefined, true);
+    } else {
+      records = AchievementRepo.readRecords(archiveId, await RelationalStoreHelper.query(AchievementRepo.entriesFor(archiveId)));
     }
-    return AchievementRepo.readRecords(archiveId, await RelationalStoreHelper.query(AchievementRepo.entriesFor(archiveId)));
+    AchievementRepo.versions.set(records, version);
+    return records;
   }
 
   private static entriesFor(archiveId: number): relationalStore.RdbPredicates {
@@ -260,7 +287,7 @@ export class AchievementRepo {
       if (saved === undefined || saved.status !== status || saved.timestamp !== timestamp ||
         saved.current !== (previous?.current ?? 0)) { throw new Error('成就记录未完整写入'); }
       return saved;
-    });
+    }, expected, reviewed?.restoreVersion);
   }
 
   /** New archive and records share one transaction. Existing archives and the user's selection are left intact. */
@@ -268,15 +295,19 @@ export class AchievementRepo {
     report?: (processed: number, committing: boolean) => void): Promise<string> {
     const base: string = name.trim();
     if (!base || records.length === 0) { throw new Error('成就档案为空'); }
+    const version: number = DatabaseRestoreState.version();
+    AchievementRepo.requireCurrent(version);
     const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
     const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
     try {
+      AchievementRepo.requireCurrent(version);
       const names: Set<string> = AchievementRepo.readNames(
         await tx.query(new relationalStore.RdbPredicates('achievement_archives')));
       let title: string = base;
       let suffix: number = 2;
       while (names.has(title)) { title = `${base} (${suffix++})`; }
       report?.(0, false);
+      AchievementRepo.requireCurrent(version);
       const id: number = await tx.insert('achievement_archives', {
         'name': title, 'is_selected': 0, 'created_at': Date.now()
       });
@@ -288,11 +319,13 @@ export class AchievementRepo {
         for (let index: number = start; index < end; index++) {
           batch.push(AchievementRepo.entryValues(id, records[index]));
         }
+        AchievementRepo.requireCurrent(version);
         if (await tx.batchInsert('achievement_entries', batch) !== batch.length) {
           throw new Error('成就写入不完整，导入已回滚');
         }
       }
       report?.(records.length, true);
+      AchievementRepo.requireCurrent(version);
       await tx.commit();
       return title;
     } catch (error) {
@@ -367,7 +400,8 @@ export class AchievementRepo {
 
   /** The last physical row for a repeated ID is the visible one. Never take local row IDs from a file. */
   static async importRecords(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
-    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>): Promise<Map<number, AchievementRecord>> {
+    expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>,
+    version: number = AchievementRepo.versionOf(reviewed)): Promise<Map<number, AchievementRecord>> {
     UiafCodec.validateRecords(archiveId, incoming, strategy);
     return AchievementRepo.write<Map<number, AchievementRecord>>((store: relationalStore.RdbStore): Map<number, AchievementRecord> => {
       AchievementRepo.assertArchive(store, archiveId, expected);
@@ -390,6 +424,6 @@ export class AchievementRepo {
       AchievementRepo.writeRecords(store, archiveId, updates, rowIds);
       AchievementRepo.writeRecords(store, archiveId, additions);
       return existing;
-    });
+    }, expected, version);
   }
 }

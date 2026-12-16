@@ -99,8 +99,11 @@ const helper = {
 };
 globalThis.__uiafTest = { helper, Predicates };
 const loggerUrl = moduleUrl('export const Logger = {info(){},warn(){}};');
+const restoreUrl = await etsUrl('data/db/DatabaseRestoreState.ets');
+const { DatabaseRestoreState: restore } = await import(restoreUrl);
 const repoUrl = await etsUrl('data/repo/AchievementRepo.ets', {
-  '@kit.ArkData': moduleUrl('export const relationalStore = {RdbPredicates:globalThis.__uiafTest.Predicates};'),
+  '@kit.ArkData': moduleUrl('export const relationalStore = {RdbPredicates:globalThis.__uiafTest.Predicates,TransactionType:{IMMEDIATE:1}};'),
+  '../db/DatabaseRestoreState': restoreUrl,
   '../db/RelationalStoreHelper': moduleUrl('export const RelationalStoreHelper=globalThis.__uiafTest.helper;'),
   '../../model/AchievementData': modelUrl,
   '../../common/Logger': loggerUrl,
@@ -299,6 +302,98 @@ await test('manual checking and unchecking preserves known progress', async () =
   await AchievementRepo.setRecord(7,1,false,0);
   saved=(await AchievementRepo.getRecords(7)).get(1);
   assert.equal(saved.current,30); assert.equal(saved.status,0); assert.equal(saved.timestamp,0);
+});
+await test('busy restore rejects all achievement writes before SQLite, rollback keeps the reviewed absence valid',async()=>{
+  clearDb();
+  const version=()=>appStorage.get('achievementDataVersion')??0;
+  const [owner]=await AchievementService.getArchives();
+  const reviewed=await AchievementRepo.getRecords(7,owner);
+  const previous=new AchievementCompletion(version(),undefined,owner.restoreVersion);
+  const incoming=parse([item(42,1,19)]);
+  const operations=[
+    ()=>AchievementService.createArchive('new'),
+    ()=>AchievementService.selectArchive(7,owner),
+    ()=>AchievementService.deleteArchive(7,owner),
+    ()=>AchievementService.setCompleted(7,42,true,owner,previous),
+    ()=>AchievementRepo.replaceRecords(7,incoming),
+    ()=>AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Overwrite,owner,reviewed,new Set([42])),
+    ()=>AchievementRepo.createWithRecords('new',incoming),
+  ];
+  const start=transactionCount, reads=queries, before=version();
+  restore.begin();
+  try {
+    for(const run of operations)await assert.rejects(run(),error=>error.restoring===true);
+    assert.equal(transactionCount,start);assert.equal(queries,reads);assert.equal(version(),before);
+  } finally { restore.finish(false); }
+  const saved=await AchievementService.setCompleted(7,42,true,owner,previous);
+  assert.equal(saved.record.status,3);assert.equal(saved.restoreVersion,owner.restoreVersion);
+  assert.equal(transactionCount,start+1);assert.equal(version(),before+1);
+  console.log('HOST_ACHIEVEMENT_RESTORE_BUSY',JSON.stringify({refused:operations.length,
+    busyTransactions:transactionCount-start-1,acceptedAfterRollback:version()-before}));
+});
+await test('identical headers and target values cannot revive a stale UIAF review or delayed toggle',async()=>{
+  clearDb();
+  const [owner]=await AchievementService.getArchives();
+  const empty=await AchievementRepo.getRecords(7,owner);
+  const incoming=parse([item(42,1,19)]);
+  const originalQuery=helper.query, originalKnown=AchievementService.knownAchievementIds;
+  const gate=Promise.withResolvers();
+  const start=transactionCount, before=appStorage.get('achievementDataVersion');
+  try {
+    helper.query=async pred=>{const rows=await originalQuery(pred);await gate.promise;return rows;};
+    AchievementService.knownAchievementIds=async()=>{await gate.promise;return new Set([42]);};
+    const listing=AchievementRepo.getAllArchives();
+    const toggling=AchievementService.toggle(7,42);
+    const importing=AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Lazy);
+    restore.begin();
+    clearDb(); // Same ID, name, timestamp and selection. Even the absence of achievement 42 is unchanged.
+    restore.finish(true);
+    gate.resolve();
+    const [delayed]=await listing;
+    assert.equal(delayed.restoreVersion,owner.restoreVersion);
+    await assert.rejects(toggling,/已变更/);await assert.rejects(importing,/已变更/);
+    await assert.rejects(AchievementService.setCompleted(7,42,true,delayed),/已变更/);
+    await assert.rejects(AchievementService.deleteArchive(7,owner),/已变更/);
+    await assert.rejects(AchievementService.selectArchive(7,owner),/已变更/);
+    await assert.rejects(AchievementService.commitUiaf(7,incoming,UiafImportStrategy.Lazy,undefined,empty),/已变更/);
+    assert.equal(transactionCount,start);assert.equal(appStorage.get('achievementDataVersion'),before);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM achievement_entries').get().n,0);
+  } finally { helper.query=originalQuery;AchievementService.knownAchievementIds=originalKnown; }
+  const [fresh]=await AchievementService.getArchives();
+  assert.equal(fresh.restoreVersion,owner.restoreVersion+1);
+  const saved=await AchievementService.setCompleted(7,42,true,fresh);
+  assert.equal(saved.record.status,3);assert.equal(transactionCount,start+1);
+  restore.begin();restore.finish(true);
+  await assert.rejects(AchievementService.setCompleted(7,42,false,undefined,saved),/已变更/);
+  assert.equal(transactionCount,start+1,'an earlier committed result also belongs to its original database');
+});
+await test('a new archive rolls back if restore wins while waiting for the transaction or a batch',async()=>{
+  const original=store.createTransaction;
+  try {
+    for(const stage of ['begin','batch']){
+      clearDb();
+      const entered=Promise.withResolvers(),release=Promise.withResolvers();
+      const pause=async step=>{if(step===stage){entered.resolve();await release.promise;}};
+      let commits=0,rollbacks=0;
+      store.createTransaction=async()=>{
+        await pause('begin');store.beginTransaction();
+        return {query:async pred=>store.querySync(pred),
+          insert:async(table,row)=>store.insertSync(table,row),
+          batchInsert:async(table,batch)=>{const count=store.batchInsertSync(table,batch);await pause('batch');return count;},
+          commit:async()=>{commits++;store.commit();},rollback:async()=>{rollbacks++;store.rollBack();}};
+      };
+      const pending=AchievementRepo.createWithRecords('pending',parse([item(17,1,5)]));
+      await entered.promise;
+      restore.begin();
+      if(stage==='begin')restore.finish(true);
+      release.resolve();
+      try {await assert.rejects(pending,/还原|已变更/);}
+      finally {if(stage==='batch')restore.finish(false);}
+      assert.equal(commits,0);assert.equal(rollbacks,1);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM achievement_archives').get().n,1);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM achievement_entries').get().n,0);
+    }
+  } finally {store.createTransaction=original;}
 });
 await test('reviewed completion returns the committed row with a bounded read and preserves earlier physical duplicates',async()=>{
   clearDb();

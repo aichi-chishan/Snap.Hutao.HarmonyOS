@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Restauration de la sauvegarde en cours. Réessayez une fois la restauration terminée."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Créer une nouvelle archive"
     },

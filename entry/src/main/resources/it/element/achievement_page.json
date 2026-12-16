@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Ripristino del backup in corso. Riprova al termine."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Crea nuovo archivio"
     },

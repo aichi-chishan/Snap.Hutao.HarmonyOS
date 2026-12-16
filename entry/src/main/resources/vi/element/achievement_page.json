@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Đang khôi phục bản sao lưu. Vui lòng thử lại sau khi hoàn tất."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Tạo lưu trữ mới"
     },

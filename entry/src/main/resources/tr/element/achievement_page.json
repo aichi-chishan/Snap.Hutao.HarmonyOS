@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Yedek geri yükleniyor. İşlem tamamlandığında tekrar deneyin."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Yeni Arşiv Oluştur"
     },

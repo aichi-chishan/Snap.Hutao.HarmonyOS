@@ -18,7 +18,14 @@ const legacy = { app:'snaphutao-harmonyos-backup', version:1, users:[], gacha:[]
   themeMode:'system', refreshInterval:30, autoRefresh:true, ambientStrength:0.25, dailyBgEnabled:true,
   bgImageType:'none', bgFolderPath:'', geetestUrl:'', currentUid:''
 }};
-class Predicates { constructor(table) { this.table = table; } }
+class Predicates {
+  constructor(table) { this.table = table; this.conditions=[]; this.args=[]; this.order=''; this.limit=''; }
+  equalTo(name,value){ this.conditions.push(name+'=?');this.args.push(value);return this; }
+  and(){ return this; }
+  orderByAsc(name){ this.order=' ORDER BY '+name;return this; }
+  orderByDesc(name){ this.order=' ORDER BY '+name+' DESC';return this; }
+  limitAs(size){ this.limit=' LIMIT '+size;return this; }
+}
 
 function harness() {
   const db = new DatabaseSync(':memory:');
@@ -45,6 +52,17 @@ function harness() {
     commit() { if(state.failCommit)throw Error('injected commit failure'); db.exec('COMMIT'); state.commits++; },
     rollBack() { db.exec('ROLLBACK'); state.rollbacks++; },
     async querySql(sql, parameters) { return resultSet(sql,parameters); },
+    async query(pred) { return store.querySync(pred); },
+    querySync(pred) {
+      const where=pred.conditions.length?' WHERE '+pred.conditions.join(' AND '):'';
+      return resultSet('SELECT * FROM '+pred.table+where+pred.order+pred.limit,pred.args);
+    },
+    insertSync(table,row) {
+      assert.equal(table,'achievement_entries');
+      const keys=Object.keys(row);
+      return Number(db.prepare('INSERT INTO '+table+' ('+keys.join(',')+') VALUES ('+keys.map(()=>'?').join(',')+')')
+        .run(...Object.values(row)).lastInsertRowid);
+    },
     async createTransaction() {
       store.beginTransaction();
       return { querySql:async sql=>resultSet(sql),
@@ -89,7 +107,8 @@ function harness() {
     } },
     BackgroundMediaService:{ changed(){ state.storage.set('backgroundMediaVersion',(state.storage.get('backgroundMediaVersion')??0)+1); } },
     DailyNoteService:{ getInstance:()=>({ isTimerRunning:()=>true, stopAutoRefresh(){}, startAutoRefresh(){} }) },
-    UserService:{ getInstance:()=>({ beginLocalSessionReplacement:async()=>1, cancelLocalSessionReplacement(){}, reloadLocalSession:async()=>{state.reloads++;if(state.onReload)await state.onReload();} }) }
+    UserService:{ getInstance:()=>({ beginLocalSessionReplacement:async()=>{if(state.onBegin)await state.onBegin();return 1;},
+      cancelLocalSessionReplacement(){}, reloadLocalSession:async()=>{state.reloads++;if(state.onReload)await state.onReload();} }) }
   };
   const cache = new Map();
   function load(relative) {
@@ -658,6 +677,59 @@ function strictModelTypes() {
         }
       }
       h.close();
+    }
+  });
+  await test('achievement taps cannot enter before restore transaction or during post-commit cleanup',async()=>{
+    for(const rollback of [false,true]){
+      const h=harness();await h.init();
+      const before=Promise.withResolvers(),start=Promise.withResolvers(),after=Promise.withResolvers(),finish=Promise.withResolvers();
+      try{
+        h.db.exec("INSERT INTO achievement_archives VALUES (7,'same',1,100)");
+        h.db.exec('INSERT INTO achievement_entries(archive_id,ach_id,current,status,timestamp) VALUES(7,21,3,1,0)');
+        const snapshot=await h.service.buildBackupJson();
+        h.db.exec('UPDATE achievement_entries SET current=9 WHERE ach_id=21');
+        const repo=h.load('data/repo/AchievementRepo').AchievementRepo;
+        const {AchievementCompletion}=h.load('model/AchievementData');
+        const [owner]=await repo.getAllArchives();
+        const reviewed=new AchievementCompletion(0,undefined,owner.restoreVersion);
+        const attempt=()=>repo.setRecord(7,42,true,1000,owner,reviewed);
+        const target=()=>h.db.prepare('SELECT * FROM achievement_entries WHERE ach_id=42').all();
+        const initial=h.state.begins;
+        h.state.failCommit=rollback;
+        h.state.onBegin=async()=>{before.resolve('before');await start.promise;};
+        h.state.onReload=async()=>{after.resolve('after');await finish.promise;};
+        const replacing=h.service.restoreFromText(snapshot,async()=>true);
+        assert.equal(await Promise.race([before.promise,replacing]),'before');
+        await assert.rejects(attempt(),error=>error.restoring===true);
+        assert.equal(h.state.begins,initial);
+        assert.deepEqual(target(),[]);
+        start.resolve();
+        if(!rollback){
+          assert.equal(await Promise.race([after.promise,replacing]),'after');
+          assert.equal(h.rows('achievement_entries')[0].current,3);
+          assert.equal(h.state.storage.has('achievementDataVersion'),false);
+          await assert.rejects(attempt(),error=>error.restoring===true);
+          assert.equal(h.state.begins,initial+1);
+          assert.deepEqual(target(),[]);
+          finish.resolve();
+        }
+        const result=await replacing;h.state.failCommit=false;
+        assert.equal(result.ok,!rollback,result.message);
+        assert.equal(h.rows('achievement_entries')[0].current,rollback?9:3);
+        if(rollback){
+          assert.equal(h.state.storage.has('achievementDataVersion'),false);
+          assert.equal((await attempt()).status,3);
+        }else{
+          await assert.rejects(attempt(),error=>error.restoring===false);
+          assert.equal(h.state.begins,initial+1);
+          const [fresh]=await repo.getAllArchives();
+          assert.equal(fresh.restoreVersion,owner.restoreVersion+1);
+          assert.equal((await repo.setRecord(7,42,true,1000,fresh)).status,3);
+        }
+        assert.equal(target().length,1);assert.equal(h.state.begins,initial+2);
+        console.log('HOST_BACKUP_ACHIEVEMENT',JSON.stringify({rollback,blocked:rollback?1:3,
+          transactions:h.state.begins-initial,notifications:h.state.storage.get('achievementDataVersion')??0}));
+      }finally{start.resolve();finish.resolve();h.close();}
     }
   });
   await test('all schema1–8 snapshots default missing project time zones and legacy conversion preserves existing drafts',async()=>{

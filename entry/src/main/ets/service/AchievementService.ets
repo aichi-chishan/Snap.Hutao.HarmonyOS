@@ -446,9 +446,12 @@ export class AchievementService {
 
   /** 手动切换完成状态 */
   static async toggle(archiveId: number, achId: number): Promise<boolean> {
+    const version: number = AppStorage.get<number>('achievementDataVersion') ?? 0;
     const records: Map<number, AchievementRecord> = await AchievementRepo.getRecords(archiveId);
-    const done: boolean = !AchievementRecord.isDone(records.get(achId));
-    await AchievementService.setCompleted(archiveId, achId, done);
+    const previous: AchievementRecord | undefined = records.get(achId);
+    const done: boolean = !AchievementRecord.isDone(previous);
+    await AchievementService.setCompleted(archiveId, achId, done, undefined,
+      new AchievementCompletion(version, previous, AchievementRepo.versionOf(records)));
     return done;
   }
 
@@ -456,9 +459,11 @@ export class AchievementService {
     reviewed?: AchievementCompletion): Promise<AchievementCompletion> {
     const version: number = AppStorage.get<number>('achievementDataVersion') ?? 0;
     if (reviewed !== undefined && reviewed.version !== version) { throw new Error('成就档案已变更，请刷新后重试'); }
+    const restoreVersion: number = AchievementRepo.versionOf();
     const saved: AchievementRecord | undefined = await AchievementRepo.setRecord(archiveId, achId, done,
       Math.floor(Date.now() / 1000), expected, reviewed);
-    return new AchievementCompletion(saved === undefined ? version : AchievementService.publishDataChange(), saved);
+    return new AchievementCompletion(saved === undefined ? version : AchievementService.publishDataChange(), saved,
+      restoreVersion);
   }
 
   /** UIAF v1.1 导出（JSON 字符串） */
@@ -497,9 +502,10 @@ export class AchievementService {
 
   static async commitUiaf(archiveId: number, incoming: AchievementRecord[], strategy: UiafImportStrategy,
     expected?: AchievementArchive, reviewed?: Map<number, AchievementRecord>, known?: Set<number>): Promise<UiafImportResult> {
+    const restoreVersion: number = AchievementRepo.versionOf(reviewed);
     const ids: Set<number> = known ?? await AchievementService.knownAchievementIds();
     const existing: Map<number, AchievementRecord> =
-      await AchievementRepo.importRecords(archiveId, incoming, strategy, expected, reviewed);
+      await AchievementRepo.importRecords(archiveId, incoming, strategy, expected, reviewed, restoreVersion);
     const result: UiafImportResult = new UiafImportResult();
     result.describe(existing, incoming, strategy, ids);
     if (result.added > 0 || result.updated > 0 || result.removed > 0) { AchievementService.publishDataChange(); }

@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "Eine Sicherung wird wiederhergestellt. Bitte versuchen Sie es danach erneut."
+    },
+    {
       "name": "ach_add_archive",
       "value": "Neues Archiv erstellen"
     },

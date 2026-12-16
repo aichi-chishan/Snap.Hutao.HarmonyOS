@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "バックアップを復元中です。復元が完了してからもう一度お試しください。"
+    },
+    {
       "name": "ach_add_archive",
       "value": "新規アーカイブ"
     },

@@ -52,6 +52,17 @@ export class AchievementArchive {
   name: string = '';
   createdAt: number = 0;
   isSelected: boolean = false;
+  /** Identity of the database that supplied this header. Never persisted or exported. */
+  restoreVersion: number | undefined = undefined;
+}
+
+export class AchievementRestoreConflict extends Error {
+  readonly restoring: boolean;
+
+  constructor(restoring: boolean) {
+    super(restoring ? '正在还原备份，请稍后重试' : '成就档案已变更，请刷新后重试');
+    this.restoring = restoring;
+  }
 }
 
 /** 档案内成就记录（保留未完成进度，不能用是否有记录判断完成） */
@@ -74,10 +85,12 @@ export class AchievementRecord {
 export class AchievementCompletion {
   readonly version: number;
   readonly record: AchievementRecord | undefined;
+  readonly restoreVersion: number | undefined;
 
-  constructor(version: number, record?: AchievementRecord) {
+  constructor(version: number, record?: AchievementRecord, restoreVersion?: number) {
     this.version = version;
     this.record = record;
+    this.restoreVersion = restoreVersion;
   }
 }
 

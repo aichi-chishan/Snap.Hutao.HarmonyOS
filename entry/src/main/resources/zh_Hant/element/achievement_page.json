@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "ach_restore_wait",
+      "value": "正在還原備份，請在還原完成後再試一次。"
+    },
+    {
       "name": "ach_add_archive",
       "value": "建立新存檔"
     },
