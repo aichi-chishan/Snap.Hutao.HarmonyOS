@@ -243,7 +243,7 @@ test('Ctrl+F is scoped to the mounted backpack tab and never triggers another pa
   const hidden=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(hidden,false);assert.equal(hidden.stopped(),0);
   assert.equal(page.backpackFindRequest,2);assert.equal(page.achievementFindRequest,0);
   assert.deepEqual(page.wikiFindRequests,[0,0,0]);
-  assert.ok(shell.includes('BackpackPage({ embedMode: true, findRequest: this.backpackFindRequest })'));
+  assert.ok(shell.includes('BackpackPage({ embedMode: true, routeVisible: this.homeRouteVisible, findRequest: this.backpackFindRequest })'));
 });
 test('unmapped sidebar destinations retain one subtree across the 720 vp boundary, including the launch context',()=>{
   for(const index of [2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]){

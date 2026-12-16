@@ -994,6 +994,62 @@ async function stockEditor() {
   return {h,source,page,model,materials,messages,edit,row,counts};
 }
 
+test('creating and deleting a project announce committed headers once, never rejected or failed changes',async()=>{
+  const h=harness(),{CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  const model=new CultivationViewModel();await model.loadPlan();
+  const publish=h.storage.set.bind(h.storage),observed=[];
+  h.storage.set=(key,value)=>{
+    if(key==='cultivationDataVersion')observed.push([value,h.rows('cultivate_projects').map(project=>project.name)]);
+    return publish(key,value);
+  };
+  assert.equal(await model.createProject('One',8),false);
+  h.state.shortTable='cultivate_projects';assert.equal(await model.createProject('Failed',8),false);
+  h.state.shortTable='';assert.deepEqual(observed,[]);
+  assert.equal(await model.createProject('Three',1),true);
+  assert.equal(model.planDataVersion,1);assert.deepEqual(observed,[[1,['One','Two','Three']]]);
+  const id=model.currentProjectId;h.state.shortDelete=true;
+  await model.deleteCurrentProject(id);h.state.shortDelete=false;
+  assert.equal(observed.length,1);assert.equal(model.currentProjectId,id);
+  await model.deleteCurrentProject(id);
+  assert.deepEqual(observed,[[1,['One','Two','Three']],[2,['One','Two']]]);
+  assert.equal(model.planDataVersion,2);h.close();
+});
+
+test('backpack receipts refresh a hidden plan once, recalculate crafting and resin, and skip a redundant self-reload',async()=>{
+  const {h,source,page,model,row}=await stockEditor();
+  h.db.exec("INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES(1,1,10000002,'target',1); "+
+    "INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(1,104302,'middle','',1,0),(1,104303,'high','',1,0)");
+  await model.loadPlan();page.refreshMaterials();
+  const start=source.indexOf('  private loadSavedPlan('),end=source.indexOf('  private localeChanged(',start);
+  assert.ok(start>=0&&end>start);
+  const output=ts.transpileModule('export class PlanPage {\n'+source.slice(start,end)+'\n}',{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(output.diagnostics.length,0);
+  const exports={};vm.runInNewContext(output.outputText,{exports});
+  const owner=Object.assign(new exports.PlanPage(),{vm:model,attached:true,foreground:true,routeVisible:false,
+    accountReload:-1,cultivationDataVersion:0,planReady(){page.refreshMaterials();}});
+  const read=model.loadPlan.bind(model);let loads=0,pending;
+  model.loadPlan=()=>{loads++;return pending=read();};
+  const receipt=count=>{
+    h.db.prepare('INSERT OR REPLACE INTO cultivate_inventory VALUES(1,104301,?)').run(count);
+    h.storage.set('cultivationDataVersion',++owner.cultivationDataVersion);owner.refreshSavedPlan();
+  };
+  assert.equal(model.resinStats.totalResin,40);
+  receipt(3);receipt(12);assert.equal(loads,0);assert.equal(row(104301).known,false);
+  owner.routeVisible=true;owner.flushPlanRefresh();await pending;
+  assert.equal(loads,1);assert.equal(row(104301).current,12);assert.equal(row(104303).shortfall,0);
+  assert.equal(model.resinStats.totalResin,0);assert.equal(model.planDataVersion,2);
+  h.backpack.syncReviewed=async(_archive,project,replace,confirm,current)=>{
+    assert.equal(project.id,1);assert.equal(replace,true);assert.ok(await confirm({}));assert.ok(current());
+    receipt(0);assert.equal(loads,1);return 1;
+  };
+  assert.match(await model.syncBackpackInventory({id:9},1,async()=>true,()=>true),/同步 1/);
+  owner.flushPlanRefresh();page.refreshMaterials();
+  assert.equal(loads,1);assert.equal(model.planDataVersion,3);assert.equal(row(104301).current,0);
+  assert.equal(row(104303).shortfall,1);assert.equal(model.resinStats.totalResin,40);
+  assert.equal(owner.pendingPlanRefresh,false);h.close();
+});
+
 test('a single stock edit keeps 1,024 goals and patches only changed material rows and crafting gaps',async()=>{
   const {h,page,model,edit,row,source}=await stockEditor();
   h.db.exec("WITH RECURSIVE ids(id) AS (VALUES (1) UNION ALL SELECT id+1 FROM ids WHERE id<1024) "+

@@ -32,6 +32,7 @@ export class BackpackViewModel {
   scoreSettings: BackpackScoreSettings = new BackpackScoreSettings();
   private generation: number = 0;
   private archiveListRequest: number = 0;
+  private projectRequest: number = 0;
   private displayRequest: number = 0;
   private displayPending: number = 0;
   private displayRevision: number = 0;
@@ -107,6 +108,31 @@ export class BackpackViewModel {
     }
   }
 
+  /** Keep the selected project only if this is the very same project in the same database. */
+  private publishProjects(projects: CultivateProject[]): void {
+    const previous: Map<number, CultivateProject> = new Map<number, CultivateProject>();
+    for (const project of this.projects) { previous.set(project.id, project); }
+    this.projects = projects.map((project: CultivateProject): CultivateProject => {
+      const old: CultivateProject | undefined = previous.get(project.id);
+      return old && old.restoreVersion === project.restoreVersion && old.createdAt === project.createdAt &&
+        old.name === project.name && old.serverTimeZoneOffset === project.serverTimeZoneOffset ? old : project;
+    });
+  }
+
+  /** Read only the destination headers. Never rebuild equipment, scores or search state for a plan change. */
+  async refreshProjects(current: () => boolean): Promise<boolean> {
+    if (!this.active || this.loading || !current()) { return false; }
+    const request: number = ++this.projectRequest;
+    const generation: number = this.generation;
+    const archive: BackpackArchive | undefined = this.currentArchive();
+    if (!archive || !BackpackService.currentArchive(archive)) { return false; }
+    const projects: CultivateProject[] = await BackpackService.getProjects();
+    if (!this.active || this.loading || request !== this.projectRequest || generation !== this.generation ||
+      archive !== this.currentArchive() || !BackpackService.currentArchive(archive) || !current()) { return false; }
+    this.publishProjects(projects);
+    return true;
+  }
+
   async load(preferredId: number = 0, discardPrevious: boolean = false): Promise<void> {
     if (!this.active) { return; }
     this.cancelFileJobs();
@@ -140,7 +166,7 @@ export class BackpackViewModel {
       }
       if (this.currentId !== (selected?.id ?? 0)) { this.filter = new BackpackFilter(); }
       this.archives = archives;
-      this.projects = projects;
+      this.publishProjects(projects);
       this.currentId = selected?.id ?? 0;
       this.details = new BackpackItemDetails();
       this.scoreSettings = BackpackScoreService.load();

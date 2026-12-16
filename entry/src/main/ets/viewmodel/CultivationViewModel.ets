@@ -1127,7 +1127,7 @@ export class CultivationViewModel {
     this.planBusy = true;
     this.projectListRequest++;
     try {
-      const project: CultivateProject = await CultivationRepo.createProject(name, serverTimeZoneOffset, restoreVersion);
+      const project: CultivateProject = await CultivationService.createProject(name, serverTimeZoneOffset, restoreVersion);
       if (owner !== this.revision) { return false; }
       CultivationRepo.requireCurrent(restoreVersion);
       this.projects = this.projects.concat([project]);

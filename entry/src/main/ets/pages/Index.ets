@@ -1060,7 +1060,7 @@ class DashCardSpec {
         }
       } else if (this.currentIndex === 17) {
         PageContainer() {
-          BackpackPage({ embedMode: true, findRequest: this.backpackFindRequest })
+          BackpackPage({ embedMode: true, routeVisible: this.homeRouteVisible, findRequest: this.backpackFindRequest })
         }
       } else if (this.currentIndex === 16) {
         PageContainer() {

@@ -47,6 +47,8 @@ export struct BackpackPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
+  @StorageProp('appForeground') @Watch('onRouteVisibility') foreground: boolean = true;
   @Prop @Watch('requestFind') findRequest: number = 0;
   @StorageProp('keyboardTopVp') keyboardTopVp: number = 0;
   @State searchFocused: boolean = false;
@@ -61,8 +63,9 @@ export struct BackpackPage {
   @StorageProp('backpackDataVersion') @Watch('archivesChanged') archiveVersion: number = 0;
   @StorageProp('backpackScoreVersion') @Watch('scoresChanged') scoreVersion: number = 0;
   @StorageProp('restoredPreferencesVersion') @Watch('archivesReplaced') restoreVersion: number = 0;
+  @StorageProp('cultivationDataVersion') @Watch('projectsChanged') cultivationVersion: number = 0;
   @State vm: BackpackViewModel = new BackpackViewModel();
-  @State busy: boolean = false;
+  @State @Watch('onBusyChanged') busy: boolean = false;
   @State isWide: boolean = false;
   @State private itemColumns: number = 1;
   @State keyword: string = '';
@@ -90,6 +93,10 @@ export struct BackpackPage {
   @State manualAppend: string = '';
   @State projectIndex: number = 0;
   @State replaceMaterials: boolean = false;
+  @State private projectRevision: number = 0;
+  @State private projectsPending: boolean = false;
+  @State private projectsFailed: boolean = false;
+  private readingProjects: number = -1;
   @State editCount: string = '';
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
   private source: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
@@ -115,6 +122,7 @@ export struct BackpackPage {
   aboutToDisappear(): void {
     this.attached = false;
     this.attachment++;
+    this.projectRevision++;
     this.vm.invalidate();
     this.showSheet = false;
     this.selected = undefined;
@@ -184,6 +192,9 @@ export struct BackpackPage {
   private refreshList(): void {
     if (this.vm.currentId <= 0) { this.resetArchiveView(); return; }
     if (this.filterOwner !== this.vm.currentId) {
+      this.projectRevision++;
+      this.projectIndex = 0;
+      this.replaceMaterials = false;
       // A dismissed sheet may be reopened in the same archive, never across two different archives.
       this.resetManualDraft();
       if (this.sheetMode === 'manual') { this.showSheet = false; this.sheetMode = ''; }
@@ -200,6 +211,7 @@ export struct BackpackPage {
     this.updateSuggestions();
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
+    if (this.projectsPending) { this.flushProjects(); }
   }
 
   private refreshEditedRow(item: BackpackItem): void {
@@ -243,6 +255,9 @@ export struct BackpackPage {
     this.showSheet = false;
     this.sheetMode = '';
     this.scoreEdit = new BackpackScoreEdit();
+    this.projectRevision++;
+    this.projectsPending = false;
+    this.projectsFailed = false;
     this.projectIndex = 0;
     this.replaceMaterials = false;
     this.editCount = '';
@@ -363,8 +378,10 @@ export struct BackpackPage {
       this.filterVersion++;
     }
     if (mode === 'sync') {
+      this.projectRevision++;
       this.replaceMaterials = false;
       if (this.projectIndex >= this.vm.projects.length) { this.projectIndex = 0; }
+      if (this.projectsPending) { this.flushProjects(); }
     }
     this.sheetMode = mode;
     this.showSheet = true;
@@ -671,14 +688,78 @@ export struct BackpackPage {
     this.categoryIndex = 0;
     this.applyFilters();
   }
+  private onRouteVisibility(): void {
+    // Check the list once on return even if the other window committed before our observer was attached.
+    this.projectsChanged();
+  }
+
+  private async projectsChanged(): Promise<void> {
+    if (!this.attached) { return; }
+    this.projectRevision++;
+    this.projectsPending = true;
+    await this.flushProjects();
+  }
+
+  private onBusyChanged(): void {
+    if (!this.attached || !this.projectsPending) { return; }
+    if (this.busy) { this.projectRevision++; }
+    else { this.flushProjects(); }
+  }
+
+  private async flushProjects(): Promise<void> {
+    if (!this.projectsPending || !this.available() || !this.routeVisible || !this.foreground ||
+      this.vm.currentId <= 0 || this.readingProjects === this.projectRevision) { return; }
+    const epoch: number = this.attachment;
+    const revision: number = this.projectRevision;
+    const selected: CultivateProject | undefined = this.vm.projects[this.projectIndex];
+    const current: () => boolean = (): boolean => this.current(epoch) && this.projectRevision === revision &&
+      this.routeVisible && this.foreground && this.available();
+    this.readingProjects = revision;
+    this.projectsFailed = false;
+    try {
+      // A restore can notify both the archive and the project list during one turn.
+      await Promise.resolve();
+      if (!current()) { return; }
+      const ready: boolean = await this.vm.refreshProjects(current);
+      if (!current()) { return; }
+      if (!ready) { this.projectsFailed = true; return; }
+      const index: number = selected === undefined ? -1 : this.vm.projects.indexOf(selected);
+      this.projectIndex = Math.max(0, index);
+      if (index < 0) { this.replaceMaterials = false; }
+      this.projectsPending = false;
+    } catch (_) {
+      if (current()) { this.projectsFailed = true; }
+    } finally {
+      if (this.readingProjects === revision) { this.readingProjects = -1; }
+    }
+  }
+
+  private projectReady(): boolean {
+    return this.available() && this.routeVisible && this.foreground && !this.projectsPending &&
+      this.showSheet && this.sheetMode === 'sync';
+  }
+
+  private projectSelection(revision: number): (index: number) => void {
+    return (index: number): void => { if (this.projectRevision === revision) { this.chooseProject(index); } };
+  }
+
+  private replacementSelection(revision: number): (replace: boolean) => void {
+    return (replace: boolean): void => { if (this.projectRevision === revision) { this.chooseReplacement(replace); } };
+  }
+
+  private projectPreview(revision: number): () => void {
+    return (): void => { if (this.projectRevision === revision) { this.syncMaterials(); } };
+  }
+
   private chooseProject(index: number): void {
-    if (!this.available() || !this.showSheet || this.sheetMode !== 'sync' || this.vm.projects[index] === undefined ||
+    if (!this.projectReady() || !Number.isInteger(index) || this.vm.projects[index] === undefined ||
       index === this.projectIndex) { return; }
+    this.projectRevision++;
     this.projectIndex = index;
     this.replaceMaterials = false;
   }
   private chooseReplacement(replace: boolean): void {
-    if (!this.available() || !this.showSheet || this.sheetMode !== 'sync' || !this.vm.projects[this.projectIndex]) { return; }
+    if (!this.projectReady() || !this.vm.projects[this.projectIndex]) { return; }
     this.replaceMaterials = replace;
   }
   private async confirm(title: ResourceStr, message: string, action: ResourceStr): Promise<boolean> {
@@ -830,14 +911,17 @@ export struct BackpackPage {
   private async syncMaterials(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     const project: CultivateProject | undefined = this.vm.projects[this.projectIndex];
-    if (!this.available() || !this.showSheet || this.sheetMode !== 'sync' || archive === undefined || project === undefined) { return; }
+    if (!this.projectReady() || archive === undefined || project === undefined) { return; }
     const epoch: number = this.attachment;
+    const revision: number = this.projectRevision;
     this.busy = true;
     try {
       const replace: boolean = this.replaceMaterials;
       const count: number | undefined = await this.vm.syncMaterials(archive, project, replace,
         (summary: InventoryReview): Promise<boolean> => InventoryReviewDialog.show(this.getUIContext(), summary, true, replace),
-        (): boolean => this.current(epoch) && this.showSheet && this.sheetMode === 'sync' && this.vm.projects[this.projectIndex] === project);
+        (): boolean => this.current(epoch) && this.routeVisible && this.foreground && this.showSheet &&
+          this.sheetMode === 'sync' && revision === this.projectRevision && this.vm.projects[this.projectIndex] === project);
+      // Our own successful commit also changes the project revision. Never discard its receipt or replay the write.
       if (!this.current(epoch) || count === undefined) { return; }
       this.showSheet = false; this.toast(`已向「${project.name}」同步 ${count} 种材料`);
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
@@ -1595,17 +1679,25 @@ export struct BackpackPage {
         } else if (this.sheetMode === 'sync') {
           Text($r('app.string.bag_sync')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           Text(this.title()).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
-          if (this.vm.projects.length === 0) {
+          if (this.projectsPending && this.projectsFailed) {
+            Text($r('app.string.ui_read_failed')).fontSize(13).fontColor($r('app.color.text_secondary'))
+            Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).width('100%').hoverEffect(HoverEffect.Highlight)
+              .enabled(this.available()).onClick((): void => { this.flushProjects(); })
+          } else if (this.projectsPending) {
+            Text($r('app.string.common_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
+          } else if (this.vm.projects.length === 0) {
             EmptyState({ text: '暂无养成项目，请先在养成计算中创建项目' })
           } else {
             Select(this.options(this.vm.projects.map((project: CultivateProject): string => project.name)))
               .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.projectIndex)
               .width('100%').height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available())
-              .value(this.vm.projects[this.projectIndex]?.name ?? '').onSelect((index: number) => this.chooseProject(index))
+              .value(this.vm.projects[this.projectIndex]?.name ?? '').onSelect(this.projectSelection(this.projectRevision))
             Row({ space: 8 }) {
               Checkbox({ name: 'replace' }).select(this.replaceMaterials)
                 .accessibilityText($r('app.string.stock_replace')).hoverEffect(HoverEffect.Highlight)
-                .onChange((checked: boolean) => this.chooseReplacement(checked))
+                .onChange(this.replacementSelection(this.projectRevision))
               Text($r('app.string.stock_replace')).fontSize(14).fontColor($r('app.color.text_primary'))
                 .layoutWeight(1).accessibilityLevel('no')
             }.width('100%').constraintSize({ minHeight: 44 }).enabled(this.available())
@@ -1613,7 +1705,8 @@ export struct BackpackPage {
               .fontSize(13).fontColor(this.replaceMaterials ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
             Button($r('app.string.bag_sync_preview'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .height(44).width('100%').hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.syncMaterials())
+              .height(44).width('100%').hoverEffect(HoverEffect.Highlight).enabled(this.projectReady())
+              .onClick(this.projectPreview(this.projectRevision))
           }
         } else { this.details() }
       }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
@@ -1704,9 +1797,14 @@ export struct BackpackPage {
 @Entry
 @Component
 struct BackpackPageRoute {
+  @State private routeVisible: boolean = true;
+
+  onPageShow(): void { this.routeVisible = true; }
+  onPageHide(): void { this.routeVisible = false; }
+
   build() {
     Stack() {
-      BackpackPage()
+      BackpackPage({ routeVisible: this.routeVisible })
     }.width('100%').height('100%')
   }
 }

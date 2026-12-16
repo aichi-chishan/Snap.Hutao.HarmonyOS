@@ -12,6 +12,19 @@ const rawRoot = path.resolve(root, '../resources/rawfile');
 const db = new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 let failTable = '', writes = 0, opened = 0, closed = 0;
+let inventoryCommits = 0, onPlanPublished;
+const uiStorage = new Map(), planSignals = [];
+const appStorage = {
+  get: key => uiStorage.get(key),
+  setOrCreate(key,value) {
+    uiStorage.set(key,value);
+    if (key === 'cultivationDataVersion') {
+      planSignals.push([value,inventoryCommits]);
+      onPlanPublished?.(value);
+    }
+  },
+};
+const nextTask = () => new Promise(resolve => setImmediate(resolve));
 let frozenTime;
 let displayLocale = 'zh-Hans';
 const localizedNames = new Map();
@@ -37,7 +50,7 @@ const store={
   get version(){return db.prepare('PRAGMA user_version').get().user_version;},
   set version(value){db.exec(`PRAGMA user_version=${value}`);},
   async executeSql(sql){db.exec(sql);},
-  beginTransaction(){db.exec('BEGIN');},commit(){db.exec('COMMIT');},rollBack(){db.exec('ROLLBACK');},
+  beginTransaction(){db.exec('BEGIN');},commit(){db.exec('COMMIT');inventoryCommits++;},rollBack(){db.exec('ROLLBACK');},
   querySync(pred){return resultSet(`SELECT * FROM ${pred.table}${pred.where()}${pred.order}`,pred.values);},
   querySqlSync(sql,args){return resultSet(sql,args);},
   async query(pred){return this.querySync(pred);},async querySql(sql,args){return resultSet(sql,args);},
@@ -111,7 +124,7 @@ function load(relative) {
   const module={exports:{}};cache.set(file,module.exports);
   const requireLocal=id=>{if(mocks[id])return mocks[id];const name=path.basename(id);if(name==='AppContext')return {AppContextProvider:mocks.AppContextProvider};if(mocks[name])return {[name]:mocks[name]};
     assert.ok(id.startsWith('.'),'unexpected native dependency: '+id);return load(path.resolve(path.dirname(file),id));};
-  vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{Date:TestClock,setTimeout,clearTimeout})(requireLocal,module,module.exports);
+  vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{Date:TestClock,setTimeout,clearTimeout,AppStorage:appStorage})(requireLocal,module,module.exports);
   return module.exports;
 }
 const {UIIFCodec:Codec,BackpackJson}=load('model/UIIFCodec');
@@ -1039,7 +1052,7 @@ test('reviewed material sync and deletion reject re-used source and target IDs b
 
 test('leaving and remounting a backpack page invalidates the old confirmation and keeps newer busy state',async()=>{
   const source=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
-  const methods=['current','available','confirm','syncMaterials'].map(name=>{
+  const methods=['current','available','projectReady','confirm','syncMaterials'].map(name=>{
     const start=source.search(new RegExp('^  private (?:async )?'+name+'\\(','m'));assert.ok(start>=0);
     const block=source.slice(start);
     const end=block.indexOf('\n');
@@ -1052,6 +1065,7 @@ test('leaving and remounting a backpack page invalidates the old confirmation an
   const globals={exports:{},UiSurface:{dialogMaterial(){}},$r:id=>({id})};vm.runInNewContext(output.outputText,globals);
   const decisions=[],syncs=[];
   const page=Object.assign(new globals.exports.Page(),{attached:true,attachment:1,busy:false,showSheet:true,sheetMode:'sync',projectIndex:0,replaceMaterials:false,
+    routeVisible:true,foreground:true,projectRevision:1,projectsPending:false,
     vm:{projects:[{id:1,name:'test'}],currentArchive:()=>({id:2,name:'reviewed',uid:'100000001'}),
       syncMaterials:async(...args)=>{
         const summary={origin:'test',project:'reviewed',added:1,changed:0,unchanged:0,zero:0,kept:2};
@@ -1530,6 +1544,7 @@ async function mountBackpack() {
     Watch:method=>(_,field)=>{watch.set(field,method);},
     ...load('model/BackpackData'),...load('model/BackpackScore'),...load('components/SimpleDataSource'),
     BackpackViewModel:ViewModel,BackpackCatalog:Catalog,UiSurface:{dialogMaterial(){}},$r:id=>({id}),
+    InventoryReviewDialog:{show:(context,...args)=>context.getPromptAction().review(...args)},
     BackpackFilterIndex:load('model/BackpackFilterIndex').BackpackFilterIndex,
     BackpackLabels:{choice:row=>row.label},WikiMetaService:{weaponTypeName:t=>t===1?'单手剑':'weapon-'+t},
     SearchFocus:class {cancel(){}},Scroller:class {scrollToIndex(){}},
@@ -1538,7 +1553,10 @@ async function mountBackpack() {
   const page=new exports.BackpackPage();
   const prompt={showDialog:async()=>({index:1}),showToast(){}};
   page.getUIContext=()=>({getPromptAction:()=>prompt,getHostContext:()=>({resourceManager:{getStringSync:id=>id}})});
-  let selected,reload,inspection;
+  let selected,reload,inspection,busy=page.busy;
+  Object.defineProperty(page,'busy',{get:()=>busy,set(next){
+    if(next!==busy){busy=next;page[watch.get('busy')]();}
+  }});
   Object.defineProperty(page,'selected',{get:()=>selected,set(next){
     if(next!==selected){selected=next;page[watch.get('selected')]();}
   }});
@@ -1793,6 +1811,172 @@ test('clearing a failed backpack search preserves the archive and sort order, ig
     assert.equal(page.source.totalCount(),1);assert.equal(view.currentArchive(),owner);
     assert.equal(writes,before);page.aboutToDisappear();
   } finally {await Repo.deleteArchive(id);}
+});
+
+test('inventory merge and replacement signal exactly once after commit, never for cancellation, conflict or rollback',async()=>{
+  const id=await Service.createArchive('commit receipt','100000001');
+  db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(9101,'commit target',9101); "+
+    "INSERT INTO cultivate_inventory VALUES(9101,104002,1),(9101,99,3)");
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif(['{"itemId":104002,"material":{"count":12}}'])));
+    const archive=await Repo.getArchive(id),project=(await Service.getProjects()).find(p=>p.id===9101);
+    const read=()=>clone(db.prepare('SELECT item_id,count FROM cultivate_inventory WHERE project_id=9101 ORDER BY item_id').all());
+    const sync=(replace,confirm)=>Service.syncReviewed(archive,project,replace,confirm,()=>true);
+    const start=planSignals.length,version=uiStorage.get('cultivationDataVersion')??0;
+    assert.equal(await sync(false,async()=>false),undefined);
+    await assert.rejects(sync(false,async()=>{
+      db.exec('UPDATE cultivate_inventory SET count=2 WHERE project_id=9101 AND item_id=104002');return true;
+    }),/库存已更改/);
+    failTable='cultivate_inventory';
+    await assert.rejects(sync(true,async()=>true),/storage failure/);failTable='';
+    assert.equal(planSignals.length,start);
+    const records=[],committed=inventoryCommits;
+    onPlanPublished=()=>records.push(read());
+    assert.equal(await sync(false,async()=>true),1);
+    assert.equal(await sync(true,async()=>true),1);
+    assert.deepEqual(planSignals.slice(start),[[version+1,committed+1],[version+2,committed+2]]);
+    assert.deepEqual(records,[[{item_id:99,count:3},{item_id:104002,count:12}],[{item_id:104002,count:12}]]);
+  }finally{
+    failTable='';onPlanPublished=undefined;
+    db.exec('DELETE FROM cultivate_inventory WHERE project_id=9101; DELETE FROM cultivate_projects WHERE id=9101');
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
+});
+
+test('project-only refresh preserves filters, drafts and the selected target across reordering and drops stale controls',async()=>{
+  const id=await Service.createArchive('project list','100000001');
+  const projectRead=Service.getProjects,itemRead=Service.getItems;
+  db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(9103,'move me',9103)");
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([weapon,material])));
+    const mounted=await mountBackpack(),{page}=mounted,view=page.vm;
+    page.contentWidthChanged(940);page.selectCategory(Category.UpgradeItem+1);page.submitSearch('104003');
+    const selected=view.items[0];assert.ok(selected);page.inspectRow(selected);await mounted.inspection;
+    page.editCount='47';page.openSheet('sync');page.chooseProject(view.projects.findIndex(p=>p.id===9103));
+    page.chooseReplacement(true);
+    const choice=view.projects[page.projectIndex],original=page.projectIndex,rows=view.items;
+    const pick=page.projectSelection(page.projectRevision),check=page.replacementSelection(page.projectRevision);
+    const preview=page.projectPreview(page.projectRevision);
+    let headers=0,items=0;
+    Service.getItems=async(...args)=>{items++;return itemRead(...args);};
+    Service.getProjects=async()=>{headers++;return projectRead();};
+    const before=writes;
+    db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(9102,'before',9102)");
+    await Promise.all([mounted.notify('cultivationDataVersion'),mounted.notify('cultivationDataVersion')]);
+    assert.equal(headers,1);assert.equal(page.projectIndex,original+1);
+    assert.equal(view.projects[page.projectIndex],choice);assert.equal(page.replaceMaterials,true);
+    pick(0);check(false);preview();assert.equal(page.busy,false);
+    assert.equal(view.projects[page.projectIndex],choice);assert.equal(page.replaceMaterials,true);
+    db.exec("UPDATE cultivate_projects SET created_at=9111 WHERE id=9103");
+    await mounted.notify('cultivationDataVersion');
+    assert.equal(page.projectIndex,0);assert.equal(page.replaceMaterials,false);
+    assert.notEqual(view.projects.find(row=>row.id===9103),choice);
+    page.chooseProject(view.projects.findIndex(p=>p.id===9103));page.chooseReplacement(true);
+    db.exec('DELETE FROM cultivate_projects WHERE id=9103');
+    await mounted.notify('cultivationDataVersion');
+    assert.equal(page.projectIndex,0);assert.equal(page.replaceMaterials,false);assert.equal(headers,3);
+    assert.equal(view.items,rows);assert.equal(page.selected,selected);assert.equal(page.editCount,'47');
+    assert.deepEqual(Array.from(page.searchNames),['104003']);assert.equal(page.categoryIndex,Category.UpgradeItem+1);
+    assert.equal(items,0);assert.equal(writes,before);page.aboutToDisappear();
+  }finally{
+    Service.getProjects=projectRead;Service.getItems=itemRead;
+    db.exec('DELETE FROM cultivate_projects WHERE id IN (9102,9103)');
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
+});
+
+test('hidden project changes coalesce on return, retry after a failed read and supersede a late list',async()=>{
+  const mounted=await mountBackpack(),{page}=mounted,view=page.vm;
+  const read=Service.getProjects,rows=view.allItems;
+  let headers=0,fail=false,block=false,release;
+  try{
+    Service.getProjects=async()=>{
+      headers++;
+      if(fail)throw Error('project read failed');
+      const list=await read();
+      if(block){block=false;await new Promise(resolve=>{release=resolve;});}
+      return list;
+    };
+    page.routeVisible=false;page.onRouteVisibility();await mounted.notify('cultivationDataVersion');
+    page.foreground=false;page.onRouteVisibility();page.routeVisible=true;page.onRouteVisibility();
+    await nextTask();assert.equal(headers,0);
+    db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(9104,'while hidden',9104)");
+    page.foreground=true;page.onRouteVisibility();await nextTask();
+    assert.equal(headers,1);assert.ok(view.projects.some(p=>p.id===9104));
+    page.routeVisible=false;page.onRouteVisibility();
+    db.exec("UPDATE cultivate_projects SET name='missed notice' WHERE id=9104");
+    page.routeVisible=true;page.onRouteVisibility();await nextTask();
+    assert.equal(headers,2);assert.equal(view.projects.find(p=>p.id===9104).name,'missed notice');
+    page.openSheet('sync');fail=true;await mounted.notify('cultivationDataVersion');
+    assert.equal(page.projectsFailed,true);assert.equal(page.projectReady(),false);assert.equal(view.allItems,rows);
+    fail=false;await page.flushProjects();
+    assert.equal(page.projectsFailed,false);assert.equal(page.projectReady(),true);
+    block=true;const earlier=mounted.notify('cultivationDataVersion');await nextTask();assert.ok(release);
+    db.exec('DELETE FROM cultivate_projects WHERE id=9104');
+    await mounted.notify('cultivationDataVersion');
+    release();await earlier;assert.ok(!view.projects.some(p=>p.id===9104));assert.equal(page.projectsPending,false);
+    assert.equal(view.allItems,rows);assert.equal(headers,6);
+    block=true;release=undefined;const late=mounted.notify('cultivationDataVersion');await nextTask();assert.ok(release);
+    const retained=view.projects;page.aboutToDisappear();release();await late;assert.equal(view.projects,retained);
+  }finally{Service.getProjects=read;db.exec('DELETE FROM cultivate_projects WHERE id=9104');}
+});
+
+test('an external project change invalidates a pending preview, a self-notification keeps the commit receipt and never loops',async()=>{
+  const id=await Service.createArchive('synchronization','100000001');
+  db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(9105,'old target',9105)");
+  const read=Service.getProjects;
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif(['{"itemId":104002,"material":{"count":12}}'])));
+    const mounted=await mountBackpack(),{page,prompt}=mounted,view=page.vm;
+    const select=()=>page.chooseProject(view.projects.findIndex(p=>p.id===9105));
+    page.openSheet('sync');select();page.chooseReplacement(true);
+    let release,headers=0;
+    const receipts=[];prompt.showToast=opts=>receipts.push(opts.message);
+    prompt.review=()=>new Promise(resolve=>{release=resolve;});
+    Service.getProjects=async()=>{headers++;return read();};
+    const before=planSignals.length,attempt=page.syncMaterials();await nextTask();assert.ok(release);
+    db.exec("UPDATE cultivate_projects SET name='new target' WHERE id=9105");
+    await mounted.notify('cultivationDataVersion');assert.equal(headers,0);assert.equal(page.busy,true);
+    release(true);await attempt;await nextTask();
+    assert.equal(page.projectIndex,0);assert.equal(page.replaceMaterials,false);assert.equal(page.showSheet,true);
+    assert.equal(planSignals.length,before);assert.equal(headers,1);assert.equal(receipts.length,0);
+    select();prompt.review=async()=>true;
+    onPlanPublished=value=>{page.cultivationVersion=value;page.projectsChanged();};
+    await page.syncMaterials();await nextTask();await nextTask();
+    assert.equal(planSignals.length,before+1);assert.equal(headers,2);
+    assert.equal(page.busy,false);assert.equal(page.showSheet,false);assert.equal(page.projectsPending,false);
+    assert.equal(receipts.length,1);assert.match(receipts[0],/new target/);
+    assert.equal(db.prepare('SELECT count FROM cultivate_inventory WHERE project_id=9105 AND item_id=104002').get().count,12);
+    page.aboutToDisappear();
+  }finally{
+    Service.getProjects=read;onPlanPublished=undefined;
+    db.exec('DELETE FROM cultivate_inventory WHERE project_id=9105; DELETE FROM cultivate_projects WHERE id=9105');
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
+});
+
+test('a project change during an archive read is retried after switching, without a second equipment query',async()=>{
+  const id=await Service.createArchive('new selection','100000001');
+  const read=Service.getItems;
+  try{
+    await Repo.selectArchive(first);
+    const {page,notify}=await mountBackpack();let release,reads=0;
+    Service.getItems=async archive=>{
+      reads++;const rows=await read(archive);
+      if(archive===id)await new Promise(resolve=>{release=resolve;});
+      return rows;
+    };
+    const moving=page.selectArchive(page.vm.archives.findIndex(a=>a.id===id));
+    await nextTask();assert.ok(release);
+    db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(9106,'after selection',9106)");
+    await notify('cultivationDataVersion');assert.equal(page.projectsPending,true);
+    release();await moving;await nextTask();
+    assert.equal(page.vm.currentId,id);assert.equal(reads,1);assert.equal(page.projectsPending,false);
+    assert.ok(page.vm.projects.some(p=>p.id===9106));page.aboutToDisappear();
+  }finally{
+    Service.getItems=read;db.exec('DELETE FROM cultivate_projects WHERE id=9106');
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
 });
 
 test('changing the inventory target clears replacement, preview locks both controls and new details start at the top',async()=>{

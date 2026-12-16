@@ -69,7 +69,7 @@ test('each details route owns a back dispatcher independent from another window 
 test('visibility is propagated on hide and resume without affecting other routes',()=>{
   const index=source('pages/Index');
   for(const name of ['AccountInsightsPage','UserPage','AnnouncementPage','CalendarPage','CharacterPage',
-    'SpiralAbyssPage','RoleCombatPage','HardChallengePage','SettingPage','WishHistoryPage','HelpPage','UpdatePage']){
+    'SpiralAbyssPage','RoleCombatPage','HardChallengePage','SettingPage','WishHistoryPage','BackpackPage','HelpPage','UpdatePage']){
     const a=adapter(name),b=adapter(name);
     assert.equal(a.render().routeVisible,true);
     a.root.onPageHide();assert.equal(a.render().routeVisible,false);assert.equal(b.render().routeVisible,true);

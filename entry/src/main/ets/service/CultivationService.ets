@@ -655,6 +655,12 @@ export class CultivationService {
     return report;
   }
 
+  static async createProject(name: string, offset: number, restoreVersion: number): Promise<CultivateProject> {
+    const project: CultivateProject = await CultivationRepo.createProject(name, offset, restoreVersion);
+    CultivationService.notifyEntriesChanged();
+    return project;
+  }
+
   static async deleteProject(project: CultivateProject): Promise<void> {
     await CultivationRepo.deleteProject(project.id, project);
     CultivationService.notifyEntriesChanged();
