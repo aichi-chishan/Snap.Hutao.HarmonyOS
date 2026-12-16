@@ -275,6 +275,38 @@
     {
       "name": "reliquary_roll_high",
       "value": "#FFFD0093"
+    },
+    {
+      "name": "widget_face",
+      "value": "#F9F8FE"
+    },
+    {
+      "name": "widget_panel",
+      "value": "#E9ECE9F6"
+    },
+    {
+      "name": "widget_scrim",
+      "value": "#E0FCFBFF"
+    },
+    {
+      "name": "widget_chip",
+      "value": "#E5DFF9"
+    },
+    {
+      "name": "widget_done",
+      "value": "#DCF3E5"
+    },
+    {
+      "name": "widget_due",
+      "value": "#FFE9B6"
+    },
+    {
+      "name": "widget_due_text",
+      "value": "#753B00"
+    },
+    {
+      "name": "widget_track",
+      "value": "#DFDAED"
     }
   ]
 }

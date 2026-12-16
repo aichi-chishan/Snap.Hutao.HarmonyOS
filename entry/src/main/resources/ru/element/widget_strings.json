@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Обновлено %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Герой %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Готово"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Получено"
+    },
+    {
+      "name": "widget_progress",
+      "value": "В работе"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Сверить"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Обновить"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Нет"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Монеты"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Боссы"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Преобразователь"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Эксп."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Готов"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Закрыт"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Время неизвестно"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Старые · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Обновление…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Войдите в приложение"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Время истекло"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Обновление…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Открыть заметки"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Ошибка обновления"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Нет данных"
     }
   ]
 }

@@ -17,11 +17,31 @@ function compile(code, mocks={}) {
   return exports;
 }
 const {EmbeddedBack}=compile(source('common/DesktopNavigation'));
+
+function noteAdapter(route) {
+  assert.match(route,/build\(\) \{\s*Stack\(\) \{\s*PageBackdrop\(\)\s*Column\(\) \{\s*PageHeader\(/);
+  const launcher=source('pages/LaunchGamePage');
+  const {NoteLaunchParams}=compile(launcher.slice(launcher.indexOf('export class NoteLaunchParams'),launcher.indexOf('@Component')));
+  const body=route.replace('@Entry\n@Component\nstruct','export class')
+    .replace(/(Stack|Column)\(\) \{/g,'$1(() => {')
+    .replaceAll("}.width('100%').height('100%')","}).width('100%').height('100%')");
+  const box={width(){return this;},height(){return this;},layoutWeight(){return this;}};
+  const container=render=>{render();return box;};
+  let props;
+  const headers=[];
+  const {DailyNotePageRoute}=compile(body,{NoteLaunchParams,StorageProp:()=>()=>{},$r:key=>key,
+    UiSurface:{dialogMaterial(){}},Stack:container,Column:container,PageBackdrop(){},
+    PageHeader:options=>headers.push(options),DailyNotePage:options=>{props=options;return box;}});
+  const root=new DailyNotePageRoute();
+  return {root,headers,render:()=>{root.build();return props;}};
+}
+
 function adapter(name) {
   const text=source('pages/'+name);
   const start=text.indexOf('@Entry\n@Component\nstruct '+name+'Route {');
   assert.ok(start>=0,name);
   const route=text.slice(start);
+  if(name==='DailyNotePage')return noteAdapter(route);
   // The official compiler requires an ArkUI container root on @Entry. Preserve the child call in the host test.
   assert.match(route,/build\(\) \{\s*Stack\(\) \{\s*\w+Page\(/);
   const body=route.replace('@Entry\n@Component\nstruct','export class')
@@ -48,6 +68,34 @@ test('every registered route has one private entry with no parent-only propertie
       assert.equal(render().embedMode,undefined,short+' standalone mode is never inherited from a shell');
     }
   }
+});
+
+test('desktop notes have their own back header, visibility and explicit in-app launcher action',async()=>{
+  assert.ok(pages.includes('pages/DailyNotePage'));
+  const a=adapter('DailyNotePage'),b=adapter('DailyNotePage'),opens=[],notices=[];
+  let reject;
+  const first=new Promise((_resolve,fail)=>{reject=fail;});
+  a.root.getUIContext=()=>({
+    getRouter:()=>({pushUrl:options=>{opens.push(options);return opens.length===1?first:Promise.resolve();}}),
+    getPromptAction:()=>({showToast:notice=>notices.push(notice)})
+  });
+  a.root.topAvoidVp=37;
+  const visible=a.render();
+  assert.equal(visible.pageVisible,true);
+  assert.equal(a.headers[0].topAvoidVp,37);
+  assert.equal(a.headers[0].title,'app.string.page_title_note');
+  assert.equal(a.headers[0].embedMode,undefined);
+  assert.match(source('components/PageHeader'),/if \(!this\.embedMode\)[\s\S]*?AppBackButton\(\)/);
+  visible.onOpenLaunch('');
+  assert.equal(opens.length,0);
+  visible.onOpenLaunch('100000001');visible.onOpenLaunch('100000002');
+  assert.deepEqual(JSON.parse(JSON.stringify(opens)),[{url:'pages/LaunchGamePage',params:{noteUid:'100000001'}}]);
+  a.root.onPageHide();assert.equal(a.render().pageVisible,false);assert.equal(b.render().pageVisible,true);
+  reject(Error('old page'));await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(notices.length,0);
+  visible.onOpenLaunch('100000002');assert.equal(opens.length,1);
+  a.root.onPageShow();a.render().onOpenLaunch('100000003');
+  assert.equal(opens[1].params.noteUid,'100000003');
 });
 
 test('each details route owns a back dispatcher independent from another window and an old detach',()=>{

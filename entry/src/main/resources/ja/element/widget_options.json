@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "表示内容" },
+    { "name": "widget_options_background", "value": "背景" },
+    { "name": "widget_options_scope", "value": "この端末のリアルタイムノートはすべて共通設定です。天然樹脂とデイリー依頼は常に表示されます。" },
+    { "name": "widget_options_first", "value": "追加項目 1 · 2×2 と 2×4" },
+    { "name": "widget_options_second", "value": "追加項目 2 · 2×4でキャラ1人の場合のみ" },
+    { "name": "widget_options_weekly", "value": "週ボスの割引残り回数" },
+    { "name": "widget_options_swap", "value": "コンパクト版と複数キャラを表示するワイド版は項目 1 のみ表示します。もう一方の項目を選ぶと入れ替わります。" },
+    { "name": "widget_options_nickname", "value": "ニックネームを表示" },
+    { "name": "widget_options_numbered", "value": "オフにすると他のキャラを番号で表示します。" },
+    { "name": "widget_options_others", "value": "ワイド版に他の追跡中のキャラを表示" },
+    { "name": "widget_options_defaults", "value": "初期値に戻す" },
+    { "name": "widget_options_unsaved", "value": "変更は未保存です" },
+    { "name": "widget_options_saving", "value": "ウィジェットを更新中…" },
+    { "name": "widget_options_saved", "value": "ウィジェットを更新しました" },
+    { "name": "widget_options_pending", "value": "保存しました。一部のウィジェットには次回更新時に反映されます。" },
+    { "name": "widget_options_failed", "value": "保存できませんでした。もう一度お試しください。" },
+    { "name": "widget_options_add", "value": "ホーム画面に追加" },
+    { "name": "widget_options_compact", "value": "コンパクト" },
+    { "name": "widget_options_wide", "value": "ワイド" },
+    { "name": "widget_options_unavailable", "value": "管理画面を開けません。ホーム画面からリアルタイムノートを追加してください。" },
+    { "name": "widget_options_namecard", "value": "名刺背景" },
+    { "name": "widget_options_background_note", "value": "選択すると全ウィジェットに即時反映されます。該当キャラの所持は不要です。" },
+    { "name": "widget_options_search", "value": "キャラ名、英語のコード名、IDで検索" },
+    { "name": "widget_options_no_background", "value": "背景なし" },
+    { "name": "widget_options_no_match", "value": "一致するキャラがいません" },
+    { "name": "widget_options_load_failed", "value": "内蔵の名刺を読み込めませんでした" },
+    { "name": "widget_options_cleared", "value": "背景を削除しました" },
+    { "name": "widget_options_hidden", "value": "非表示" }
+  ]
+}

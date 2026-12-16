@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "内容" },
+    { "name": "widget_options_background", "value": "背景" },
+    { "name": "widget_options_scope", "value": "本机所有实时便笺卡片共用设置。原粹树脂与每日委托始终显示。" },
+    { "name": "widget_options_first", "value": "首项 · 2×2 和 2×4" },
+    { "name": "widget_options_second", "value": "第二项 · 仅 2×4 单角色宽卡" },
+    { "name": "widget_options_weekly", "value": "周本折扣剩余次数" },
+    { "name": "widget_options_swap", "value": "紧凑卡和多角色宽卡只显示第一项。选到另一栏的内容会交换两项。" },
+    { "name": "widget_options_nickname", "value": "显示角色昵称" },
+    { "name": "widget_options_numbered", "value": "关闭后，其他角色以序号显示。" },
+    { "name": "widget_options_others", "value": "在宽卡显示其他追踪角色" },
+    { "name": "widget_options_defaults", "value": "恢复默认" },
+    { "name": "widget_options_unsaved", "value": "更改尚未保存" },
+    { "name": "widget_options_saving", "value": "正在更新卡片…" },
+    { "name": "widget_options_saved", "value": "桌面卡片已更新" },
+    { "name": "widget_options_pending", "value": "已保存，部分卡片将在下次刷新时更新。" },
+    { "name": "widget_options_failed", "value": "无法保存设置，请重试。" },
+    { "name": "widget_options_add", "value": "添加到桌面" },
+    { "name": "widget_options_compact", "value": "紧凑卡片" },
+    { "name": "widget_options_wide", "value": "宽卡片" },
+    { "name": "widget_options_unavailable", "value": "无法打开系统卡片管理。可从桌面添加「实时便笺」。" },
+    { "name": "widget_options_namecard", "value": "名片背景" },
+    { "name": "widget_options_background_note", "value": "选中后立即应用到所有卡片，无需拥有对应角色。" },
+    { "name": "widget_options_search", "value": "按角色名、英文代号或 ID 搜索" },
+    { "name": "widget_options_no_background", "value": "无背景" },
+    { "name": "widget_options_no_match", "value": "没有匹配的角色" },
+    { "name": "widget_options_load_failed", "value": "无法读取随包名片" },
+    { "name": "widget_options_cleared", "value": "已移除卡片背景" },
+    { "name": "widget_options_hidden", "value": "隐藏" }
+  ]
+}

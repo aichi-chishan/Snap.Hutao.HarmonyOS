@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Содержимое" },
+    { "name": "widget_options_background", "value": "Фон" },
+    { "name": "widget_options_scope", "value": "Настройки общие для всех виджетов заметок на устройстве. Первородная смола и ежедневные поручения видны всегда." },
+    { "name": "widget_options_first", "value": "Первый пункт · 2×2 и 2×4" },
+    { "name": "widget_options_second", "value": "Второй пункт · Только 2×4 с одним персонажем" },
+    { "name": "widget_options_weekly", "value": "Осталось скидок на еженедельных боссов" },
+    { "name": "widget_options_swap", "value": "Компактные виджеты и широкие виджеты с несколькими персонажами показывают только первый пункт. Выберите пункт из другого поля, чтобы поменять их местами." },
+    { "name": "widget_options_nickname", "value": "Показывать имена" },
+    { "name": "widget_options_numbered", "value": "Если выключить, другие персонажи будут пронумерованы." },
+    { "name": "widget_options_others", "value": "Показывать других отслеживаемых персонажей на широком виджете" },
+    { "name": "widget_options_defaults", "value": "Сбросить" },
+    { "name": "widget_options_unsaved", "value": "Есть несохранённые изменения" },
+    { "name": "widget_options_saving", "value": "Обновление виджетов…" },
+    { "name": "widget_options_saved", "value": "Виджеты обновлены" },
+    { "name": "widget_options_pending", "value": "Сохранено. Часть виджетов изменится при следующем обновлении." },
+    { "name": "widget_options_failed", "value": "Не удалось сохранить. Повторите попытку." },
+    { "name": "widget_options_add", "value": "Добавить на главный экран" },
+    { "name": "widget_options_compact", "value": "Компактный" },
+    { "name": "widget_options_wide", "value": "Широкий" },
+    { "name": "widget_options_unavailable", "value": "Менеджер виджетов недоступен. Добавьте заметки с главного экрана." },
+    { "name": "widget_options_namecard", "value": "Фон именной карты" },
+    { "name": "widget_options_background_note", "value": "Выбор сразу применяется ко всем виджетам. Персонаж не обязательно должен быть у вас." },
+    { "name": "widget_options_search", "value": "Имя, английское кодовое имя или ID" },
+    { "name": "widget_options_no_background", "value": "Без фона" },
+    { "name": "widget_options_no_match", "value": "Персонажи не найдены" },
+    { "name": "widget_options_load_failed", "value": "Не удалось загрузить встроенные карты" },
+    { "name": "widget_options_cleared", "value": "Фон удалён" },
+    { "name": "widget_options_hidden", "value": "Скрыть" }
+  ]
+}

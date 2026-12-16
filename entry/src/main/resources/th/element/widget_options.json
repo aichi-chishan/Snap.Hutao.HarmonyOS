@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "เนื้อหา" },
+    { "name": "widget_options_background", "value": "พื้นหลัง" },
+    { "name": "widget_options_scope", "value": "วิดเจ็ตบันทึกแบบเรียลไทม์ทั้งหมดในเครื่องนี้ใช้การตั้งค่าเดียวกัน เรซินดั้งเดิมและภารกิจรายวันจะแสดงเสมอ" },
+    { "name": "widget_options_first", "value": "รายการแรก · 2×2 และ 2×4" },
+    { "name": "widget_options_second", "value": "รายการที่สอง · เฉพาะ 2×4 ที่มีตัวละครเดียว" },
+    { "name": "widget_options_weekly", "value": "ส่วนลดบอสรายสัปดาห์ที่เหลือ" },
+    { "name": "widget_options_swap", "value": "วิดเจ็ตขนาดเล็กและแบบกว้างที่มีหลายตัวละครจะแสดงเฉพาะรายการแรก เลือกรายการในอีกช่องเพื่อสลับตำแหน่ง" },
+    { "name": "widget_options_nickname", "value": "แสดงชื่อเล่น" },
+    { "name": "widget_options_numbered", "value": "เมื่อปิดจะแสดงตัวละครอื่นเป็นตัวเลข" },
+    { "name": "widget_options_others", "value": "แสดงตัวละครอื่นที่ติดตามในวิดเจ็ตแบบกว้าง" },
+    { "name": "widget_options_defaults", "value": "คืนค่าเริ่มต้น" },
+    { "name": "widget_options_unsaved", "value": "ยังไม่ได้บันทึกการเปลี่ยนแปลง" },
+    { "name": "widget_options_saving", "value": "กำลังอัปเดตวิดเจ็ต…" },
+    { "name": "widget_options_saved", "value": "อัปเดตวิดเจ็ตแล้ว" },
+    { "name": "widget_options_pending", "value": "บันทึกแล้ว วิดเจ็ตบางรายการจะเปลี่ยนเมื่อรีเฟรชครั้งถัดไป" },
+    { "name": "widget_options_failed", "value": "บันทึกไม่ได้ โปรดลองอีกครั้ง" },
+    { "name": "widget_options_add", "value": "เพิ่มไปยังหน้าจอหลัก" },
+    { "name": "widget_options_compact", "value": "แบบเล็ก" },
+    { "name": "widget_options_wide", "value": "แบบกว้าง" },
+    { "name": "widget_options_unavailable", "value": "เปิดตัวจัดการวิดเจ็ตไม่ได้ โปรดเพิ่มบันทึกแบบเรียลไทม์จากหน้าจอหลัก" },
+    { "name": "widget_options_namecard", "value": "พื้นหลังนามบัตร" },
+    { "name": "widget_options_background_note", "value": "แตะเพื่อใช้กับทุกวิดเจ็ตทันที ไม่จำเป็นต้องมีตัวละครนั้น" },
+    { "name": "widget_options_search", "value": "ชื่อ รหัสภาษาอังกฤษ หรือ ID" },
+    { "name": "widget_options_no_background", "value": "ไม่มีพื้นหลัง" },
+    { "name": "widget_options_no_match", "value": "ไม่พบตัวละครที่ตรงกัน" },
+    { "name": "widget_options_load_failed", "value": "โหลดนามบัตรในแอปไม่ได้" },
+    { "name": "widget_options_cleared", "value": "ลบพื้นหลังแล้ว" },
+    { "name": "widget_options_hidden", "value": "ซ่อน" }
+  ]
+}

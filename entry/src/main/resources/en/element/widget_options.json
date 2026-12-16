@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Content" },
+    { "name": "widget_options_background", "value": "Background" },
+    { "name": "widget_options_scope", "value": "All Real-Time Notes widgets on this device share these settings. Original Resin and Daily Commissions are always shown." },
+    { "name": "widget_options_first", "value": "First extra · 2×2 and 2×4" },
+    { "name": "widget_options_second", "value": "Second extra · Single-character 2×4 only" },
+    { "name": "widget_options_weekly", "value": "Weekly boss discounts left" },
+    { "name": "widget_options_swap", "value": "Compact widgets and wide widgets with multiple characters show only the first extra. Choosing the item in the other slot swaps the two." },
+    { "name": "widget_options_nickname", "value": "Show nicknames" },
+    { "name": "widget_options_numbered", "value": "When off, other characters are numbered." },
+    { "name": "widget_options_others", "value": "Show other tracked characters on wide widgets" },
+    { "name": "widget_options_defaults", "value": "Use defaults" },
+    { "name": "widget_options_unsaved", "value": "Unsaved changes" },
+    { "name": "widget_options_saving", "value": "Updating widgets…" },
+    { "name": "widget_options_saved", "value": "Widgets updated" },
+    { "name": "widget_options_pending", "value": "Saved. Some widgets will update on their next refresh." },
+    { "name": "widget_options_failed", "value": "Could not save settings. Try again." },
+    { "name": "widget_options_add", "value": "Add to Home screen" },
+    { "name": "widget_options_compact", "value": "Compact" },
+    { "name": "widget_options_wide", "value": "Wide" },
+    { "name": "widget_options_unavailable", "value": "Widget manager unavailable. Add Real-Time Notes from your Home screen." },
+    { "name": "widget_options_namecard", "value": "Namecard background" },
+    { "name": "widget_options_background_note", "value": "Tap to apply to all widgets. You don’t need to own the character." },
+    { "name": "widget_options_search", "value": "Search by name, English codename or ID" },
+    { "name": "widget_options_no_background", "value": "No background" },
+    { "name": "widget_options_no_match", "value": "No matching characters" },
+    { "name": "widget_options_load_failed", "value": "Could not load bundled namecards" },
+    { "name": "widget_options_cleared", "value": "Background removed" },
+    { "name": "widget_options_hidden", "value": "Hide" }
+  ]
+}

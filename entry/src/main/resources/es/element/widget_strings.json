@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Actualizado %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Personaje %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Lista"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Recibida"
+    },
+    {
+      "name": "widget_progress",
+      "value": "En curso"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Revisar"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Actualizar"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Sin datos"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Monedas"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Jefes restantes"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Transformador"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Exp."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Listo"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Bloqueado"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Hora desconocida"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Anterior · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Actualizando…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Inicia sesión en la app"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Tiempo agotado"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Actualizando…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Abrir notas"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Error de actualización"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Sin notas"
     }
   ]
 }

@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Contenu" },
+    { "name": "widget_options_background", "value": "Arrière-plan" },
+    { "name": "widget_options_scope", "value": "Ces réglages sont communs à tous les widgets de notes en temps réel sur cet appareil. La résine originelle et les missions quotidiennes restent visibles." },
+    { "name": "widget_options_first", "value": "Premier élément · 2×2 et 2×4" },
+    { "name": "widget_options_second", "value": "Deuxième élément · 2×4 avec un seul personnage" },
+    { "name": "widget_options_weekly", "value": "Réductions de boss hebdomadaires restantes" },
+    { "name": "widget_options_swap", "value": "Les widgets compacts et les widgets larges avec plusieurs personnages affichent seulement le premier élément. Sélectionner celui de l’autre emplacement les intervertit." },
+    { "name": "widget_options_nickname", "value": "Afficher les pseudos" },
+    { "name": "widget_options_numbered", "value": "Sinon, les autres personnages sont numérotés." },
+    { "name": "widget_options_others", "value": "Afficher les autres personnages suivis sur le widget large" },
+    { "name": "widget_options_defaults", "value": "Réinitialiser" },
+    { "name": "widget_options_unsaved", "value": "Modifications non enregistrées" },
+    { "name": "widget_options_saving", "value": "Mise à jour des widgets…" },
+    { "name": "widget_options_saved", "value": "Widgets mis à jour" },
+    { "name": "widget_options_pending", "value": "Enregistré. Certains widgets seront mis à jour à la prochaine actualisation." },
+    { "name": "widget_options_failed", "value": "Échec de l’enregistrement. Réessayez." },
+    { "name": "widget_options_add", "value": "Ajouter à l’écran d’accueil" },
+    { "name": "widget_options_compact", "value": "Compact" },
+    { "name": "widget_options_wide", "value": "Large" },
+    { "name": "widget_options_unavailable", "value": "Gestionnaire indisponible. Ajoutez les notes en temps réel depuis l’écran d’accueil." },
+    { "name": "widget_options_namecard", "value": "Fond de carte de visite" },
+    { "name": "widget_options_background_note", "value": "La sélection s’applique immédiatement à tous les widgets. Le personnage n’est pas requis." },
+    { "name": "widget_options_search", "value": "Nom, nom de code anglais ou ID" },
+    { "name": "widget_options_no_background", "value": "Aucun fond" },
+    { "name": "widget_options_no_match", "value": "Aucun personnage trouvé" },
+    { "name": "widget_options_load_failed", "value": "Impossible de charger les cartes intégrées" },
+    { "name": "widget_options_cleared", "value": "Fond supprimé" },
+    { "name": "widget_options_hidden", "value": "Masquer" }
+  ]
+}

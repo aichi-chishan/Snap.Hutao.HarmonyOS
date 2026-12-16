@@ -8,6 +8,7 @@
     "pages/CalendarPage",
     "pages/CharacterPage",
     "pages/CultivationPage",
+    "pages/DailyNotePage",
     "pages/GeetestVerifyPage",
     "pages/HardChallengePage",
     "pages/Index",

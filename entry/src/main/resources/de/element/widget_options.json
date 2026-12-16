@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Inhalt" },
+    { "name": "widget_options_background", "value": "Hintergrund" },
+    { "name": "widget_options_scope", "value": "Diese Einstellungen gelten für alle Echtzeitnotiz-Widgets auf diesem Gerät. Ursprüngliches Harz und tägliche Aufträge sind immer sichtbar." },
+    { "name": "widget_options_first", "value": "Erste Zusatzinfo · 2×2 und 2×4" },
+    { "name": "widget_options_second", "value": "Zweite Zusatzinfo · Nur 2×4 mit einer Figur" },
+    { "name": "widget_options_weekly", "value": "Verbleibende Wochenboss-Rabatte" },
+    { "name": "widget_options_swap", "value": "Kompakte Widgets und breite Widgets mit mehreren Figuren zeigen nur die erste Zusatzinfo. Wähle den Eintrag im anderen Feld, um beide zu tauschen." },
+    { "name": "widget_options_nickname", "value": "Spitznamen anzeigen" },
+    { "name": "widget_options_numbered", "value": "Sonst werden weitere Figuren nummeriert." },
+    { "name": "widget_options_others", "value": "Weitere verfolgte Figuren im breiten Widget anzeigen" },
+    { "name": "widget_options_defaults", "value": "Standardwerte" },
+    { "name": "widget_options_unsaved", "value": "Ungespeicherte Änderungen" },
+    { "name": "widget_options_saving", "value": "Widgets werden aktualisiert…" },
+    { "name": "widget_options_saved", "value": "Widgets aktualisiert" },
+    { "name": "widget_options_pending", "value": "Gespeichert. Einige Widgets übernehmen die Änderung bei der nächsten Aktualisierung." },
+    { "name": "widget_options_failed", "value": "Speichern fehlgeschlagen. Versuche es erneut." },
+    { "name": "widget_options_add", "value": "Zum Startbildschirm hinzufügen" },
+    { "name": "widget_options_compact", "value": "Kompakt" },
+    { "name": "widget_options_wide", "value": "Breit" },
+    { "name": "widget_options_unavailable", "value": "Widget-Verwaltung nicht verfügbar. Füge die Echtzeitnotizen über den Startbildschirm hinzu." },
+    { "name": "widget_options_namecard", "value": "Profilkartenhintergrund" },
+    { "name": "widget_options_background_note", "value": "Die Auswahl gilt sofort für alle Widgets. Du musst die Figur nicht besitzen." },
+    { "name": "widget_options_search", "value": "Name, englischer Codename oder ID" },
+    { "name": "widget_options_no_background", "value": "Kein Hintergrund" },
+    { "name": "widget_options_no_match", "value": "Keine passenden Figuren" },
+    { "name": "widget_options_load_failed", "value": "Mitgelieferte Profilkarten konnten nicht geladen werden" },
+    { "name": "widget_options_cleared", "value": "Hintergrund entfernt" },
+    { "name": "widget_options_hidden", "value": "Ausblenden" }
+  ]
+}

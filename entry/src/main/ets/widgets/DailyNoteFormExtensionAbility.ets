@@ -47,20 +47,31 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
     this.generations.set(formId, generation);
     const cancelled = (): boolean => this.generations.get(formId) !== generation;
     const live = (): boolean => !cancelled();
-    const publish = (tip: string): Promise<void> =>
-      DailyNoteService.getInstance().publishCard(formId, tip, undefined, this.dimensions.get(formId) ?? 0, live);
+    const publish = async (tip: string): Promise<void> => {
+      let size: number;
+      do {
+        size = this.dimensions.get(formId) ?? 0;
+        await DailyNoteService.getInstance().publishCard(formId, tip, undefined, size, live);
+        // A system resize can arrive during the last OS write without requiring another network request.
+      } while (live() && size !== (this.dimensions.get(formId) ?? 0));
+    };
     try {
       await this.ensureRuntime();
       if (cancelled()) { return; }
-      await publish('刷新中…');
+      await publish('loading');
       if (cancelled()) { return; }
       const result: BackgroundTaskResult = await BackgroundTaskService.refreshWidget(CARD_REFRESH_TIMEOUT_MS, cancelled);
       if (!cancelled()) {
-        await publish(result.status === 'success' ? '' : result.message);
+        const status: string = result.status;
+        // Never put a raw service error, account identifier or request detail on the desktop.
+        const tip: string = status === 'success' ? '' :
+          (status === 'timeout' || status === 'cooldown' || status === 'login_required' ||
+            status === 'manual' || status === 'captcha' ? status : 'failed');
+        await publish(tip);
       }
     } catch (e) {
       if (!cancelled()) {
-        try { await publish('刷新失败，请打开应用查看'); } catch (ignored) {}
+        try { await publish('failed'); } catch (ignored) {}
       }
     } finally {
       if (this.generations.get(formId) === generation) {
@@ -76,6 +87,7 @@ export default class DailyNoteFormExtensionAbility extends FormExtensionAbility 
     const formId: string = String(want.parameters?.[formInfo.FormParam.IDENTITY_KEY] ?? '');
     const formDimension: number = Number(want.parameters?.[formInfo.FormParam.DIMENSION_KEY] ?? 0);
     const initial: Record<string, string> = FormSnapshot.empty();
+    initial['formDimension'] = '2';
     if (formId.length > 0 && formId.length <= 256) {
       if (formDimension === 2 || formDimension === 3) {
         this.dimensions.set(formId, formDimension);

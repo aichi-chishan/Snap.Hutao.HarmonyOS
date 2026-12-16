@@ -24,6 +24,7 @@ import { AppLocaleService } from '../service/AppLocaleService';
 
 const DOMAIN = 0x4E50;
 const TAG = 'EntryAbility';
+const DAILY_NOTE_PAGE: string = 'pages/DailyNotePage';
 
 export default class EntryAbility extends UIAbility {
   private static runtimeInitialization: Promise<void> | undefined = undefined;
@@ -42,48 +43,91 @@ export default class EntryAbility extends UIAbility {
   private startupPending: boolean = false;
   private windowForeground: boolean = false;
   private pendingAchievementPaste: boolean = false;
-  private openingAchievementPaste: boolean = false;
+  private pendingDailyNote: boolean = false;
+  private openingPage: string = '';
+  private entryRevision: number = 0;
   private startupErrorLoaded: boolean = false;
   private startupRetryListener: (() => void) | undefined = undefined;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'Ability onCreate');
-    this.pendingAchievementPaste = AchievementImportLink.accepts(want.action, want.uri);
+    this.captureEntry(want);
   }
 
   onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
-    this.pendingAchievementPaste = !this.openingAchievementPaste && AchievementImportLink.accepts(want.action, want.uri);
-    this.openAchievementPaste();
+    this.captureEntry(want);
+    this.openPendingEntry();
   }
 
-  /** A link can only reveal the system PasteButton. The window and foreground may arrive in either order. */
-  private async openAchievementPaste(): Promise<void> {
-    const owner: window.Window | undefined = this.mainWindow;
-    if (!this.pendingAchievementPaste || this.openingAchievementPaste || !this.windowForeground || !owner) { return; }
+  /** FormKit serializes router params as JSON. Match the single literal field, rejecting duplicate keys too. */
+  private static dailyNoteCard(want: Want): boolean {
+    if (want.action || want.uri || want.type || !want.parameters) { return false; }
+    const raw: Object | undefined = want.parameters['params'];
+    if (typeof raw !== 'string' || raw.length > 128) { return false; }
+    // System metadata may accompany the form. No other application data is accepted or forwarded.
+    const keys: string[] = Object.keys(want.parameters);
+    if (!keys.includes('params') || keys.some((key: string): boolean => key !== 'params' && !key.startsWith('ohos.'))) {
+      return false;
+    }
+    return /^[ \t\r\n]*\{[ \t\r\n]*"targetPage"[ \t\r\n]*:[ \t\r\n]*"dailyNote"[ \t\r\n]*\}[ \t\r\n]*$/.test(raw);
+  }
+
+  private captureEntry(want: Want): void {
+    this.entryRevision++;
+    this.pendingAchievementPaste = this.openingPage !== AchievementImportLink.PAGE &&
+      AchievementImportLink.accepts(want.action, want.uri);
+    this.pendingDailyNote = this.openingPage !== DAILY_NOTE_PAGE && EntryAbility.dailyNoteCard(want);
+  }
+
+  private clearPendingEntry(): void {
+    this.entryRevision++;
     this.pendingAchievementPaste = false;
-    this.openingAchievementPaste = true;
+    this.pendingDailyNote = false;
+  }
+
+  /** Serialize the two fixed destinations. The ready window and foreground may arrive in either order. */
+  private async openPendingEntry(): Promise<void> {
+    const owner: window.Window | undefined = this.mainWindow;
+    const stage: window.WindowStage | undefined = this.windowStage;
+    if ((!this.pendingAchievementPaste && !this.pendingDailyNote) || this.openingPage || !this.windowForeground || !owner) {
+      return;
+    }
+    const revision: number = this.entryRevision;
+    const note: boolean = this.pendingDailyNote;
+    this.pendingAchievementPaste = false;
+    this.pendingDailyNote = false;
+    this.openingPage = note ? DAILY_NOTE_PAGE : AchievementImportLink.PAGE;
     try {
       const context: UIContext = owner.getUIContext();
       const page: string = context.getRouter().getState().name;
+      if (note) {
+        if (page !== 'DailyNotePage' && page !== DAILY_NOTE_PAGE) {
+          await context.getRouter().pushUrl({ url: DAILY_NOTE_PAGE, recoverable: false });
+        }
+        return;
+      }
       if (page === 'AchievementPage' || page === AchievementImportLink.PAGE) {
         this.context.eventHub.emit(AchievementImportLink.EVENT);
         return;
       }
       await context.getRouter().pushUrl({ url: AchievementImportLink.PAGE, params: new AchievementImportLink(), recoverable: false });
     } catch (_) {
-      if (owner !== this.mainWindow || !this.windowForeground) { return; }
+      if (revision !== this.entryRevision || owner !== this.mainWindow || !this.windowForeground) { return; }
       try {
         owner.getUIContext().getPromptAction().showToast({
           message: $r('app.string.ui_open_failed'), systemMaterial: UiSurface.dialogMaterial()
         });
       } catch (_) { /* The target window was closed. */ }
     } finally {
-      if (owner === this.mainWindow) { this.openingAchievementPaste = false; }
+      if (owner === this.mainWindow && stage === this.windowStage) {
+        this.openingPage = '';
+        if (this.pendingAchievementPaste || this.pendingDailyNote) { this.openPendingEntry(); }
+      }
     }
   }
 
   onDestroy(): void {
-    this.pendingAchievementPaste = false;
+    this.clearPendingEntry();
     this.windowForeground = false;
     this.releaseWindowResources();
     AutoSignInService.getInstance().setForeground(false);
@@ -295,8 +339,8 @@ export default class EntryAbility extends UIAbility {
     const hadWindowStage: boolean = this.windowStage !== undefined;
     this.windowStage = undefined;
     this.mainWindow = undefined;
-    this.openingAchievementPaste = false;
-    if (hadWindowStage) { this.pendingAchievementPaste = false; }
+    this.openingPage = '';
+    if (hadWindowStage) { this.clearPendingEntry(); }
     this.windowLayoutReady = false;
     if (mainWindow !== undefined) {
       EntryAbility.appearanceWindows.delete(mainWindow);
@@ -508,7 +552,7 @@ export default class EntryAbility extends UIAbility {
       ability.configureImmersive(windowStage);
       ability.mountRiskVerifyOverlay();
       EntryAbility.startDeferredServices();
-      ability.openAchievementPaste();
+      ability.openPendingEntry();
     } catch (e) {
       if (ability.windowStage !== windowStage) { return; }
       hilog.error(DOMAIN, TAG, 'startup fail: %{public}s', e instanceof Error ? e.message : JSON.stringify(e));
@@ -592,7 +636,7 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     this.windowForeground = true;
     AppStorage.setOrCreate('appForeground', true);
-    this.openAchievementPaste();
+    this.openPendingEntry();
     hilog.info(DOMAIN, TAG, 'Ability onForeground');
     if (!EntryAbility.deferredServicesStarted) { return; }
     AutoSignInService.getInstance().setForeground(true);
@@ -604,7 +648,7 @@ export default class EntryAbility extends UIAbility {
 
   onBackground(): void {
     this.windowForeground = false;
-    this.pendingAchievementPaste = false;
+    this.clearPendingEntry();
     AppStorage.setOrCreate('appForeground', false);
     AutoSignInService.getInstance().setForeground(false);
     DailyNoteService.getInstance().setForeground(false);

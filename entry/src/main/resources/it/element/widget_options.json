@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Contenuto" },
+    { "name": "widget_options_background", "value": "Sfondo" },
+    { "name": "widget_options_scope", "value": "Le impostazioni valgono per tutti i widget delle note in tempo reale su questo dispositivo. Resina originale e incarichi giornalieri restano visibili." },
+    { "name": "widget_options_first", "value": "Primo extra · 2×2 e 2×4" },
+    { "name": "widget_options_second", "value": "Secondo extra · Solo 2×4 con un personaggio" },
+    { "name": "widget_options_weekly", "value": "Sconti boss settimanali rimasti" },
+    { "name": "widget_options_swap", "value": "I widget compatti e quelli larghi con più personaggi mostrano solo il primo extra. Scegli quello dell’altro spazio per scambiarli." },
+    { "name": "widget_options_nickname", "value": "Mostra soprannomi" },
+    { "name": "widget_options_numbered", "value": "Se disattivato, gli altri personaggi vengono numerati." },
+    { "name": "widget_options_others", "value": "Mostra gli altri personaggi seguiti sul widget largo" },
+    { "name": "widget_options_defaults", "value": "Valori predefiniti" },
+    { "name": "widget_options_unsaved", "value": "Modifiche non salvate" },
+    { "name": "widget_options_saving", "value": "Aggiornamento dei widget…" },
+    { "name": "widget_options_saved", "value": "Widget aggiornati" },
+    { "name": "widget_options_pending", "value": "Salvato. Alcuni widget cambieranno al prossimo aggiornamento." },
+    { "name": "widget_options_failed", "value": "Salvataggio non riuscito. Riprova." },
+    { "name": "widget_options_add", "value": "Aggiungi alla schermata Home" },
+    { "name": "widget_options_compact", "value": "Compatto" },
+    { "name": "widget_options_wide", "value": "Largo" },
+    { "name": "widget_options_unavailable", "value": "Gestione widget non disponibile. Aggiungi le note in tempo reale dalla schermata Home." },
+    { "name": "widget_options_namecard", "value": "Sfondo del biglietto da visita" },
+    { "name": "widget_options_background_note", "value": "Si applica subito a tutti i widget. Non è necessario possedere il personaggio." },
+    { "name": "widget_options_search", "value": "Nome, nome in codice inglese o ID" },
+    { "name": "widget_options_no_background", "value": "Nessuno sfondo" },
+    { "name": "widget_options_no_match", "value": "Nessun personaggio trovato" },
+    { "name": "widget_options_load_failed", "value": "Impossibile caricare i biglietti da visita inclusi" },
+    { "name": "widget_options_cleared", "value": "Sfondo rimosso" },
+    { "name": "widget_options_hidden", "value": "Nascondi" }
+  ]
+}

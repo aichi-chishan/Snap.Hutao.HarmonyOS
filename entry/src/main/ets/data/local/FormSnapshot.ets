@@ -7,8 +7,34 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { AppContextProvider } from '../../common/AppContext';
+import { DateUtil } from '../../common/DateUtil';
+import { ServerTime } from '../../common/ServerTime';
+import { DailyNoteCardFields } from '../../model/DailyNote';
 
 const FILE_NAME: string = 'form_snapshot.json';
+const DAY_MS: number = 86400000;
+
+function unsignedField(raw: Object | undefined): number {
+  if (typeof raw !== 'number' && (typeof raw !== 'string' || !/^\d+$/.test(raw))) { return -1; }
+  const value: number = Number(raw);
+  return Number.isSafeInteger(value) && value >= 0 ? value : -1;
+}
+
+function snapshotText(raw: Object | undefined, fallback: string): string {
+  return typeof raw === 'string' ? raw : fallback;
+}
+
+function transformerLabel(raw: Object | undefined): string {
+  if (typeof raw !== 'string') { return ''; }
+  if (raw === 'ready' || raw === 'locked') { return raw; }
+  if (!/^(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d$/.test(raw)) {
+    return '';
+  }
+  // The display format omits the year. A leap year accepts February 29 without accepting February 30.
+  const month: number = Number(raw.substring(0, 2));
+  const day: number = Number(raw.substring(3, 5));
+  return new Date(Date.UTC(2000, month - 1, day)).getUTCMonth() === month - 1 ? raw : '';
+}
 
 export class FormSnapshotOwner {
   userId: number = 0;
@@ -23,6 +49,9 @@ export class FormSnapshotEntry {
   maxResin: string = '--';
   expeditionText: string = '暂无数据';
   dailyText: string = '刷新后展示';
+  taskState: string = 'unknown';
+  weeklyText: string = '';
+  transformerText: string = '';
   homeCoinText: string = '--';
   refreshText: string = '--';
   /** Local write identity. Never exposed to a form. */
@@ -35,13 +64,48 @@ export class FormSnapshotEntry {
   uid: string = '';
   epoch: number = -1;
 
-  toRecord(): Record<string, string> {
+  /** Older snapshots distinguish a claimed reward only by their check mark. */
+  readProgress(daily: Object | undefined, task: Object | undefined, weekly: Object | undefined): void {
+    this.dailyText = '每日 --';
+    this.taskState = 'unknown';
+    this.weeklyText = '';
+    const counts: RegExpExecArray | null = /^(?:每日\s+)?(\d+)\/(\d+)(?:\s*([✔✓]))?$/.exec(snapshotText(daily, '').trim());
+    if (counts !== null) {
+      const completed: number = unsignedField(counts[1]);
+      const total: number = unsignedField(counts[2]);
+      if (completed >= 0 && total > 0 && completed <= total) {
+        const claimed: boolean = !!counts[3];
+        this.dailyText = '每日 ' + completed + '/' + total + (claimed ? ' ✔' : '');
+        this.taskState = claimed ? 'claimed' : completed < total ? 'progress' :
+          task === 'claimable' ? 'claimable' : 'complete';
+      }
+    }
+    const discount: RegExpExecArray | null = /^(\d+)\/(\d+)$/.exec(snapshotText(weekly, ''));
+    if (discount !== null) {
+      const remaining: number = unsignedField(discount[1]);
+      const limit: number = unsignedField(discount[2]);
+      if (remaining >= 0 && limit > 0 && remaining <= limit) { this.weeklyText = String(remaining) + '/' + limit; }
+    }
+  }
+
+  toRecord(now: number = Date.now()): Record<string, string> {
     const record: Record<string, string> = {};
+    const timed: boolean = Number.isSafeInteger(this.refreshMs) && this.refreshMs > 0 &&
+      Number.isSafeInteger(now) && this.refreshMs <= now;
+    // The CN server day starts at 04:00. Day zero is a Thursday, so Monday starts week floor((day + 3) / 7).
+    const shift: number = (ServerTime.offsetHours('cn_gf01') - 4) * 3600000;
+    const captured: number = Math.floor((this.refreshMs + shift) / DAY_MS);
+    const today: number = Math.floor((now + shift) / DAY_MS);
+    const reset: boolean = timed && today > captured && this.taskState !== 'unknown';
     record['nickname'] = this.nickname;
     record['resin'] = this.resin;
     record['maxResin'] = this.maxResin;
     record['expeditionText'] = this.expeditionText;
-    record['dailyText'] = this.dailyText;
+    record['dailyText'] = reset ? this.dailyText.replace(' ✔', '') : this.dailyText;
+    record['taskState'] = reset ? 'reset' : this.taskState;
+    record['freshness'] = timed ? (DateUtil.isNoteStale(this.refreshMs, now) ? 'stale' : 'fresh') : 'unknown';
+    record['weeklyText'] = timed && Math.floor((today + 3) / 7) === Math.floor((captured + 3) / 7) ? this.weeklyText : '';
+    record['transformerText'] = this.transformerText;
     record['homeCoinText'] = this.homeCoinText;
     record['refreshText'] = this.refreshText;
     record['resinRecoveryText'] = this.resinRecoveryText;
@@ -58,13 +122,14 @@ export class FormSnapshot {
   static save(resin: string, maxResin: string, expeditionText: string,
     dailyText: string, homeCoinText: string, nickname: string, refreshMs: number,
     resinRecoveryText: string, userId: number = 0, uid: string = '', epoch: number = -1,
-    nameCardPic: string = '', primaryUserId: number = 0, primaryUid: string = ''): void {
+    nameCardPic: string = '', primaryUserId: number = 0, primaryUid: string = '', fields?: DailyNoteCardFields): void {
     const entry: FormSnapshotEntry = new FormSnapshotEntry();
     entry.nickname = nickname;
     entry.resin = resin;
     entry.maxResin = maxResin;
     entry.expeditionText = expeditionText;
-    entry.dailyText = dailyText;
+    entry.readProgress(dailyText, fields?.taskState, fields?.weeklyText);
+    entry.transformerText = transformerLabel(fields?.transformerText);
     entry.homeCoinText = homeCoinText;
     entry.refreshText = FormSnapshot.formatTime(refreshMs);
     entry.refreshMs = refreshMs;
@@ -92,67 +157,60 @@ export class FormSnapshot {
 
   /** 旧单条目顶层字段（_ownerId/_uid）兼容读出 */
   private static legacyEntry(data: Record<string, Object>): FormSnapshotEntry | undefined {
-    const ownerId: number = Number(data['_ownerId'] ?? 0);
-    const uid: string = String(data['_uid'] ?? '');
-    const epoch: number = Number(data['_epoch'] ?? -1);
-    if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || uid.length === 0 ||
-      !Number.isSafeInteger(epoch) || epoch < 0) {
+    const ownerId: number = unsignedField(data['_ownerId']);
+    const role: Object = data['_uid'];
+    const uid: string = typeof role === 'number' && Number.isSafeInteger(role) ? String(role) : snapshotText(role, '');
+    const epoch: number = unsignedField(data['_epoch']);
+    if (ownerId <= 0 || !/^\d{9,10}$/.test(uid) || epoch < 0) {
       return undefined;
     }
     const entry: FormSnapshotEntry = new FormSnapshotEntry();
-    entry.nickname = String(data['nickname'] ?? '--');
-    entry.resin = String(data['resin'] ?? '--');
-    entry.maxResin = String(data['maxResin'] ?? '--');
-    entry.expeditionText = String(data['expeditionText'] ?? '暂无数据');
-    entry.dailyText = String(data['dailyText'] ?? '刷新后展示');
-    entry.homeCoinText = String(data['homeCoinText'] ?? '--');
-    entry.refreshText = String(data['refreshText'] ?? '--');
-    entry.refreshMs = Number(data['_refreshMs'] ?? 0);
-    entry.resinRecoveryText = String(data['resinRecoveryText'] ?? '--');
-    entry.tipText = String(data['tipText'] ?? '');
-    entry.nameCardPic = String(data['nameCardPic'] ?? '');
+    entry.nickname = snapshotText(data['nickname'], '--');
+    const resin: number = unsignedField(data['resin']);
+    const limit: number = unsignedField(data['maxResin']);
+    entry.resin = resin >= 0 ? String(resin) : '--';
+    entry.maxResin = limit > 0 ? String(limit) : '--';
+    entry.expeditionText = snapshotText(data['expeditionText'], '暂无数据');
+    entry.readProgress(data['dailyText'], data['taskState'], data['weeklyText']);
+    entry.transformerText = transformerLabel(data['transformerText']);
+    entry.homeCoinText = snapshotText(data['homeCoinText'], '--');
+    entry.refreshText = snapshotText(data['refreshText'], '--');
+    entry.refreshMs = Math.max(0, unsignedField(data['_refreshMs']));
+    entry.resinRecoveryText = resin >= 0 && limit > 0 ? snapshotText(data['resinRecoveryText'], '--') : '--';
+    entry.tipText = snapshotText(data['tipText'], '');
+    entry.nameCardPic = snapshotText(data['nameCardPic'], '');
     entry.userId = ownerId;
     entry.uid = uid;
     entry.epoch = epoch;
     return entry;
   }
 
+  /** Persist facts, not a previous render's freshness or daily reset status. */
+  private static stored(entry: FormSnapshotEntry): Record<string, Object> {
+    const row: Record<string, Object> = {};
+    row['nickname'] = entry.nickname;
+    row['resin'] = entry.resin;
+    row['maxResin'] = entry.maxResin;
+    row['expeditionText'] = entry.expeditionText;
+    row['dailyText'] = entry.dailyText;
+    row['taskState'] = entry.taskState;
+    row['weeklyText'] = entry.weeklyText;
+    row['transformerText'] = entry.transformerText;
+    row['homeCoinText'] = entry.homeCoinText;
+    row['refreshText'] = entry.refreshText;
+    row['_refreshMs'] = entry.refreshMs;
+    row['resinRecoveryText'] = entry.resinRecoveryText;
+    row['tipText'] = entry.tipText;
+    row['nameCardPic'] = entry.nameCardPic;
+    row['_ownerId'] = String(entry.userId);
+    row['_uid'] = entry.uid;
+    row['_epoch'] = String(entry.epoch);
+    return row;
+  }
+
   private static persistRecord(entries: FormSnapshotEntry[], primary: FormSnapshotEntry): Record<string, Object> {
-    const list: Object[] = [];
-    for (const e of entries) {
-      const row: Record<string, Object> = {};
-      row['nickname'] = e.nickname;
-      row['resin'] = e.resin;
-      row['maxResin'] = e.maxResin;
-      row['expeditionText'] = e.expeditionText;
-      row['dailyText'] = e.dailyText;
-      row['homeCoinText'] = e.homeCoinText;
-      row['refreshText'] = e.refreshText;
-      row['_refreshMs'] = e.refreshMs;
-      row['resinRecoveryText'] = e.resinRecoveryText;
-      row['tipText'] = e.tipText;
-      row['nameCardPic'] = e.nameCardPic;
-      row['_ownerId'] = String(e.userId);
-      row['_uid'] = e.uid;
-      row['_epoch'] = String(e.epoch);
-      list.push(row);
-    }
-    const root: Record<string, Object> = {};
-    root['_entries'] = list;
-    // 顶层镜像首条（旧读者兼容：owner()/load() 仍可读当前账号条目）
-    root['nickname'] = primary.nickname;
-    root['resin'] = primary.resin;
-    root['maxResin'] = primary.maxResin;
-    root['expeditionText'] = primary.expeditionText;
-    root['dailyText'] = primary.dailyText;
-    root['homeCoinText'] = primary.homeCoinText;
-    root['refreshText'] = primary.refreshText;
-    root['resinRecoveryText'] = primary.resinRecoveryText;
-    root['tipText'] = primary.tipText;
-    root['nameCardPic'] = primary.nameCardPic;
-    root['_ownerId'] = String(primary.userId);
-    root['_uid'] = primary.uid;
-    root['_epoch'] = String(primary.epoch);
+    const root: Record<string, Object> = FormSnapshot.stored(primary);
+    root['_entries'] = entries.map((entry: FormSnapshotEntry): Record<string, Object> => FormSnapshot.stored(entry));
     return root;
   }
 
@@ -160,11 +218,13 @@ export class FormSnapshot {
     const defaults: Record<string, string> = {
       'nickname': '--', 'resin': '--', 'maxResin': '--', 'expeditionText': '暂无数据',
       'dailyText': '刷新后展示', 'homeCoinText': '--', 'refreshText': '--', 'resinRecoveryText': '--', 'tipText': tip,
-      'nameCardPic': '', 'entryCount': '0', 'extraPage': '0',
+      'nameCardPic': '', 'entryCount': '0', 'extraPage': '0', 'formDimension': '2',
+      'taskState': 'unknown', 'freshness': 'unknown', 'weeklyText': '', 'transformerText': '',
+      'primaryDetail': 'expedition', 'secondaryDetail': 'coin', 'showNickname': '1', 'showExtras': '1',
     };
     // The launcher may merge form updates. Explicitly erase every field from previously visible slots.
     const fields: string[] = ['nickname', 'resin', 'maxResin', 'expeditionText', 'dailyText',
-      'homeCoinText', 'refreshText', 'resinRecoveryText'];
+      'homeCoinText', 'refreshText', 'resinRecoveryText', 'taskState', 'freshness', 'weeklyText', 'transformerText'];
     for (let slot: number = 1; slot < FormSnapshot.MAX_ENTRIES; slot++) {
       for (const field of fields) { defaults[`entry${slot}_${field}`] = ''; }
     }
@@ -188,6 +248,7 @@ export class FormSnapshot {
       }
       return out;
     }
+    if (raw !== undefined) { return []; }
     const legacy: FormSnapshotEntry | undefined = FormSnapshot.legacyEntry(data);
     return legacy === undefined ? [] : [legacy];
   }
@@ -235,33 +296,36 @@ export class FormSnapshot {
       const root: string = AppContextProvider.getFilesDir();
       if (!root) { return {}; }
       const path: string = `${root}/${FILE_NAME}`;
-      return JSON.parse(fileIo.readTextSync(path)) as Record<string, Object>;
+      const data: Object = JSON.parse(fileIo.readTextSync(path)) as Object;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) { return {}; }
+      return data as Record<string, Object>;
     } catch (e) { return {}; }
   }
 
   static owner(): FormSnapshotOwner {
-    const data: Record<string, Object> = FormSnapshot.read();
+    const entry: FormSnapshotEntry | undefined = FormSnapshot.entries()[0];
     const owner: FormSnapshotOwner = new FormSnapshotOwner();
-    owner.userId = Number(data['_ownerId'] ?? 0);
-    owner.uid = String(data['_uid'] ?? '');
-    owner.epoch = Number(data['_epoch'] ?? -1);
-    if (!Number.isSafeInteger(owner.userId) || !Number.isSafeInteger(owner.epoch)) { return new FormSnapshotOwner(); }
+    if (entry !== undefined) {
+      owner.userId = entry.userId;
+      owner.uid = entry.uid;
+      owner.epoch = entry.epoch;
+    }
     return owner;
   }
 
-  /** Callers must validate owner/UID/epoch asynchronously before publishing this display-only payload. */
+  /** Only the validated primary row supplies legacy display values. Never forward raw prefixed keys. */
   static load(): Record<string, string> {
-    const defaults: Record<string, string> = FormSnapshot.empty();
-    const data: Record<string, Object> = FormSnapshot.read();
-    const result: Record<string, string> = {};
-    for (const key of Object.keys(defaults)) {
-      result[key] = data[key] === undefined ? defaults[key] : String(data[key]);
+    const result: Record<string, string> = FormSnapshot.empty();
+    const entry: FormSnapshotEntry | undefined = FormSnapshot.entries()[0];
+    if (entry !== undefined) {
+      const record: Record<string, string> = entry.toRecord();
+      for (const key of Object.keys(record)) { result[key] = record[key]; }
     }
     return result;
   }
 
   private static formatTime(ms: number): string {
-    if (ms <= 0) { return '--'; }
+    if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 8640000000000000) { return '--'; }
     const date: Date = new Date(ms);
     const pad = (n: number): string => n < 10 ? `0${n}` : `${n}`;
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;

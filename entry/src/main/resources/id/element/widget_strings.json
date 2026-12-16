@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Diperbarui %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Karakter %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Siap"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Diambil"
+    },
+    {
+      "name": "widget_progress",
+      "value": "Proses"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Periksa"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Perbarui"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Kosong"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Koin"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Sisa bos"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Transformator"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Ekspedisi"
+    },
+    {
+      "name": "widget_ready",
+      "value": "Siap"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Terkunci"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Waktu tidak ada"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Data lama · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Memperbarui…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Masuk di aplikasi"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Waktu habis"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Memperbarui…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Buka catatan"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Pembaruan gagal"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Belum ada catatan"
     }
   ]
 }

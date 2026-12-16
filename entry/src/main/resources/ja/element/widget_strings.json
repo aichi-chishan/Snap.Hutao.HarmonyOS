@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "更新 %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "キャラ %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "受取可"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "受取済"
+    },
+    {
+      "name": "widget_progress",
+      "value": "進行中"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "要確認"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "要更新"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "不明"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "宝銭"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "週ボス残り"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "変化器"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "探索"
+    },
+    {
+      "name": "widget_ready",
+      "value": "使用可"
+    },
+    {
+      "name": "widget_locked",
+      "value": "未開放"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "時刻不明"
+    },
+    {
+      "name": "widget_stale",
+      "value": "古い情報 %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "更新中…"
+    },
+    {
+      "name": "widget_login",
+      "value": "アプリでログイン"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "時間切れ"
+    },
+    {
+      "name": "widget_busy",
+      "value": "更新中…"
+    },
+    {
+      "name": "widget_open",
+      "value": "ノートを開く"
+    },
+    {
+      "name": "widget_failed",
+      "value": "更新失敗"
+    },
+    {
+      "name": "widget_empty",
+      "value": "データなし"
     }
   ]
 }

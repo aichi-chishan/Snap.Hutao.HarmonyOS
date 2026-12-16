@@ -20,12 +20,13 @@ import { DailyNoteWebhookClient } from '../data/network/DailyNoteWebhookClient';
 import { DailyNoteRepo, DailyNoteRecord, DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
 import { NotificationHelper } from '../data/local/NotificationHelper';
 import { FormSnapshot, FormSnapshotEntry } from '../data/local/FormSnapshot';
-import { DailyNote, NotifyFlags } from '../model/DailyNote';
+import { DailyNote, DailyNoteCardFields, NotifyFlags } from '../model/DailyNote';
 import { RiskVerifier } from '../data/network/RiskVerifier';
 import { RegionUtil, RetCodes } from '../common/Constants';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { Logger } from '../common/Logger';
 import { DailyCardBackgroundService } from './DailyCardBackgroundService';
+import { DailyCardOptions, DailyCardOptionsService } from './DailyCardOptionsService';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult } from '../model/BackgroundTask';
 
 export { DailyNoteTrackedEntry } from '../data/repo/DailyNoteRepo';
@@ -99,8 +100,16 @@ class DailyNoteCardTarget {
   }
 }
 
+class CardDelivery {
+  users: number = 0;
+  revision: number = 0;
+  latest: Record<string, string> = {};
+}
+
 export class DailyNoteService {
   private static instance: DailyNoteService = new DailyNoteService();
+  private publication: number = 0;
+  private readonly deliveries: Map<string, CardDelivery> = new Map<string, CardDelivery>();
   private timer: number = -1;
   private timerRunning: boolean = false;
   /** 当前定时器间隔（分钟）：同间隔重复 start 不重启计时 */
@@ -370,21 +379,13 @@ export class DailyNoteService {
   private async updateCardSnapshot(note: DailyNote, nickname: string, userId: number, uid: string,
     guard: BackgroundTaskGuard, strict: boolean = false): Promise<void> {
     try {
-      let expText: string = '派遣 --';
-      if (note.maxExpeditionNum > 0) {
-        const done: number = note.finishedExpeditionCount();
-        expText = `派遣 ${done}/${note.maxExpeditionNum}`;
-      }
-      const daily: string = note.totalTaskNum > 0
-        ? `每日 ${note.finishedTaskNum}/${note.totalTaskNum}${note.isExtraTaskRewardReceived ? ' ✔' : ''}`
-        : '每日 --';
-      const homeCoin: string = note.maxHomeCoin > 0 ? `洞天宝钱 ${note.currentHomeCoin}/${note.maxHomeCoin}` : '';
-      const resinRecovery: string = note.resinRecoveryText();
+      const fields: DailyNoteCardFields = note.cardFields();
       await BackgroundTaskRepo.init(AppContextProvider.getAppContext());
       const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
       if (!await guard.isActive()) { return; }
-      FormSnapshot.save(`${note.currentResin}`, `${note.maxResin}`, expText, daily, homeCoin, nickname,
-        note.refreshTime, resinRecovery, userId, uid, epoch, '', PreferencesStore.getCurrentUserId(), PreferencesStore.getCurrentUid());
+      FormSnapshot.save(fields.resin, fields.maxResin, fields.expeditionText, fields.dailyText, fields.homeCoinText, nickname,
+        note.refreshTime, fields.resinRecoveryText, userId, uid, epoch, '', PreferencesStore.getCurrentUserId(),
+        PreferencesStore.getCurrentUid(), fields);
       if (!await guard.isActive()) {
         FormSnapshot.remove(userId, uid, epoch, note.refreshTime);
         return;
@@ -443,6 +444,7 @@ export class DailyNoteService {
       const tracked: Map<number, string[]> = new Map<number, string[]>();
       let slot: number = 1;
       let primary: boolean = false;
+      const now: number = Date.now();
       for (const entry of FormSnapshot.entries()) {
         if (entry.epoch !== epoch || !RegionUtil.isCnUid(entry.uid)) { continue; }
         const role: UserGameRole | undefined = roles.find((r: UserGameRole): boolean =>
@@ -454,7 +456,7 @@ export class DailyNoteService {
           if (!tracked.has(entry.userId)) { tracked.set(entry.userId, PreferencesStore.getTrackedUids(entry.userId)); }
           if (!tracked.get(entry.userId)?.includes(entry.uid)) { continue; }
         }
-        const record: Record<string, string> = entry.toRecord();
+        const record: Record<string, string> = entry.toRecord(now);
         if (role.nickname) { record['nickname'] = role.nickname; }
         for (const key of Object.keys(record)) {
           if (key === 'nameCardPic' || key === 'tipText') { continue; }
@@ -470,49 +472,115 @@ export class DailyNoteService {
     } catch (_) { return FormSnapshot.empty(); }
   }
 
-  /** Recheck after platform await so an in-flight old update is corrected after logout/reset.
-   *  formDimension 为该卡片实例的尺寸枚举（'2'=2*2 / '3'=2*4）：有值才注入键（旧调用/宿主桩不带维度时不加键）。 */
+  /** A launcher can recreate the extension without passing its saved dimension. Only verified wide forms get other roles. */
   async publishCard(formId: string, tip: string = '', guard?: BackgroundTaskGuard, formDimension: number = 0,
     live?: () => boolean): Promise<void> {
-    if (formId.length === 0) { return; }
-    await this.publishBatch([new DailyNoteCardTarget(formId, formDimension)], tip, guard, live);
+    if (!formId || formId.length > 256 || (live !== undefined && !live())) { return; }
+    let dimension: number = formDimension;
+    if (dimension !== 2 && dimension !== 3) {
+      try {
+        const forms: formInfo.RunningFormInfo[] = await formProvider.getPublishedRunningFormInfos();
+        const match: formInfo.RunningFormInfo | undefined = forms.find((form: formInfo.RunningFormInfo): boolean =>
+          form.formId === formId);
+        dimension = match?.dimension === 3 ? 3 : 2;
+      } catch (_) { dimension = 2; }
+    }
+    await this.publishBatch([new DailyNoteCardTarget(formId, dimension)], tip, guard, live);
   }
 
-  private async updateTargets(targets: DailyNoteCardTarget[], data: Record<string, string>): Promise<boolean> {
+  private async cardProjection(tip: string): Promise<Record<string, string>> {
+    const data: Record<string, string> = await this.cardDataForCurrentOwner();
+    const options: DailyCardOptions = DailyCardOptionsService.current();
+    data['tipText'] = tip;
+    data['primaryDetail'] = options.primary;
+    data['secondaryDetail'] = options.secondary;
+    data['showNickname'] = options.showNickname ? '1' : '0';
+    data['showExtras'] = options.showExtras ? '1' : '0';
+    if (!options.showNickname) {
+      data['nickname'] = '';
+      for (let n: number = 1; n < FormSnapshot.MAX_ENTRIES; n++) { data[`entry${n}_nickname`] = ''; }
+    }
+    return data;
+  }
+
+  private formPayload(data: Record<string, string>, dimension: number): Record<string, string> {
+    const payload: Record<string, string> = {};
+    const extras: boolean = dimension === 3 && data['showExtras'] === '1';
+    for (const key of Object.keys(data)) {
+      // The host can merge updates. Erase previously visible slots rather than just hiding their UI.
+      payload[key] = !extras && key.startsWith('entry') && key !== 'entryCount' ? '' : data[key];
+    }
+    if (!extras) { payload['entryCount'] = data['entryCount'] === '0' ? '0' : '1'; }
+    payload['formDimension'] = dimension === 3 ? '3' : '2';
+    payload['extraPage'] = '0';
+    return payload;
+  }
+
+  private async updateTargets(targets: DailyNoteCardTarget[], data: Record<string, string>, revision: number): Promise<boolean> {
     const writes: Promise<boolean>[] = targets.map(async (target: DailyNoteCardTarget): Promise<boolean> => {
-      try {
-        const payload: Record<string, string> = {};
-        for (const key of Object.keys(data)) {
-          // Compact cards display only the selected role. Do not send hidden secondary values.
-          payload[key] = target.dimension === 2 && key.startsWith('entry') && key !== 'entryCount' ? '' : data[key];
+      const state: CardDelivery | undefined = this.deliveries.get(target.formId);
+      if (state === undefined || revision < state.revision) { return true; }
+      state.revision = revision;
+      state.latest = this.formPayload(data, target.dimension);
+      // A slow OS write (including the correction below) can finish after a later clear, resize or privacy change.
+      // Repair with the newest redacted payload for this ID. Other instances never wait for this one.
+      let sent: Record<string, string>;
+      do {
+        sent = state.latest;
+        try {
+          await formProvider.updateForm(target.formId, formBindingData.createFormBindingData(sent));
+        } catch (_) {
+          if (sent === state.latest) { return false; }
         }
-        if (target.dimension === 2 && data['entryCount'] !== '0') { payload['entryCount'] = '1'; }
-        if (target.dimension > 0) { payload['formDimension'] = String(target.dimension); }
-        await formProvider.updateForm(target.formId, formBindingData.createFormBindingData(payload));
-        return true;
-      } catch (_) { return false; }
+      } while (sent !== state.latest);
+      return true;
     });
     return (await Promise.all(writes)).every((ok: boolean): boolean => ok);
   }
 
-  /** One validated projection per batch, with one fresh projection after all platform writes settle. */
+  /** Keep the last packet only while overlapping publications for a form are settling. */
   private async publishBatch(targets: DailyNoteCardTarget[], tip: string, guard?: BackgroundTaskGuard,
     live?: () => boolean): Promise<void> {
     if (targets.length === 0 || (live !== undefined && !live())) { return; }
-    if (guard !== undefined && !await guard.isActive()) { return; }
-    const data: Record<string, string> = await this.cardDataForCurrentOwner();
-    if (guard !== undefined && !await guard.isActive()) { return; }
-    if (live !== undefined && !live()) { return; }
-    data['tipText'] = tip;
-    let ok: boolean = await this.updateTargets(targets, data);
-    if (live !== undefined && !live()) { return; }
-    const latest: Record<string, string> = await this.cardDataForCurrentOwner();
-    latest['tipText'] = guard !== undefined && !await guard.isActive() ? '' : tip;
-    if (live !== undefined && !live()) { return; }
-    if (JSON.stringify(latest) !== JSON.stringify(data)) {
-      ok = await this.updateTargets(targets, latest) && ok;
+    const revision: number = ++this.publication;
+    for (const target of targets) {
+      let state: CardDelivery | undefined = this.deliveries.get(target.formId);
+      if (state === undefined) {
+        state = new CardDelivery();
+        this.deliveries.set(target.formId, state);
+      }
+      state.users++;
     }
-    if (!ok) { throw new Error('部分桌面卡片未更新'); }
+    try {
+      if (guard !== undefined && !await guard.isActive()) { return; }
+      const data: Record<string, string> = await this.cardProjection(tip);
+      if (guard !== undefined && !await guard.isActive()) { return; }
+      if (live !== undefined && !live()) { return; }
+      let ok: boolean = await this.updateTargets(targets, data, revision);
+      if (live !== undefined && !live()) { return; }
+      const latest: Record<string, string> = await this.cardProjection(tip);
+      if (guard !== undefined && !await guard.isActive()) { latest['tipText'] = ''; }
+      if (live !== undefined && !live()) { return; }
+      if (JSON.stringify(latest) !== JSON.stringify(data)) {
+        latest['tipText'] = '';
+        ok = await this.updateTargets(targets, latest, revision) && ok;
+      }
+      if (!ok) { throw new Error('部分桌面卡片未更新'); }
+    } finally {
+      for (const target of targets) {
+        const state: CardDelivery | undefined = this.deliveries.get(target.formId);
+        if (state !== undefined && --state.users === 0) { this.deliveries.delete(target.formId); }
+      }
+    }
+  }
+
+  /** Display preferences never fetch an account. The next launcher update retries an incomplete publication. */
+  async setCardOptions(options: DailyCardOptions): Promise<boolean> {
+    await DailyCardOptionsService.save(options);
+    try {
+      await this.pushAllCards(undefined, true);
+      return true;
+    } catch (_) { return false; }
   }
 
   /** 背景独立于便笺快照，设置后只重发本地数据，不刷新账号或触发网络。 */

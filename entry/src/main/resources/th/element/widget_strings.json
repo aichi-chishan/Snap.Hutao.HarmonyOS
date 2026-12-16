@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "อัปเดต %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "ตัวละคร %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "รับได้"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "รับแล้ว"
+    },
+    {
+      "name": "widget_progress",
+      "value": "กำลังทำ"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "ตรวจสอบ"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "รีเฟรช"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "ไม่มีข้อมูล"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "เหรียญ"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "บอสที่เหลือ"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "เครื่องแปรรูป"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "สำรวจ"
+    },
+    {
+      "name": "widget_ready",
+      "value": "พร้อม"
+    },
+    {
+      "name": "widget_locked",
+      "value": "ล็อก"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "ไม่ทราบเวลา"
+    },
+    {
+      "name": "widget_stale",
+      "value": "ข้อมูลเก่า %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "กำลังอัปเดต…"
+    },
+    {
+      "name": "widget_login",
+      "value": "เข้าสู่ระบบในแอป"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "หมดเวลา"
+    },
+    {
+      "name": "widget_busy",
+      "value": "กำลังอัปเดต…"
+    },
+    {
+      "name": "widget_open",
+      "value": "เปิดบันทึก"
+    },
+    {
+      "name": "widget_failed",
+      "value": "อัปเดตไม่สำเร็จ"
+    },
+    {
+      "name": "widget_empty",
+      "value": "ยังไม่มีบันทึก"
     }
   ]
 }

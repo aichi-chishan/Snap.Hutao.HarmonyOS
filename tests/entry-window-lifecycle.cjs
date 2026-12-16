@@ -24,6 +24,7 @@ function fixture() {
     },
   };
   const globals = {
+    $r: key => key,
     AppStorage: { get: key => storage.get(key), setOrCreate: (key, value) => storage.set(key, value) },
     wrapBuilder: builder => builder,
     setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
@@ -46,6 +47,7 @@ function fixture() {
   const activation=load('common/AchievementImportLink',()=>{throw Error('unexpected dependency');});
   const { default: EntryAbility } = load('entryability/EntryAbility', id => {
     if (id.endsWith('/AchievementImportLink')) return activation;
+    if (id.endsWith('/UiSurface')) return { UiSurface: { dialogMaterial() {} } };
     if (id.startsWith('@kit.')) return kit;
     if (id.endsWith('/Logger')) return { Logger: { ...kit.hilog, flush: async () => {} } };
     if (id.endsWith('/PreferencesStore')) return { PreferencesStore: {
@@ -442,4 +444,113 @@ test('unknown actions, extra data and other paths do not open an import or forwa
   ability.onNewWant({action,uri},{});await flush();assert.equal(opened,1);
   ability.onForeground();assert.equal(opened,1);
   ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
+});
+
+const cardWant = { parameters: { params: '{"targetPage":"dailyNote"}', 'ohos.extra.param.key.form_identity': 'test-form' } };
+const noteRoute = { url: 'pages/DailyNotePage', recoverable: false };
+
+function routedWindow() {
+  const win=windowStage(),ui=win.window.getUIContext();
+  const nav={ top:'Index', opened:[], notices:[], gate:undefined };
+  ui.getRouter=()=>({
+    getState:()=>({name:nav.top}),
+    pushUrl:async options=>{
+      nav.opened.push(JSON.parse(JSON.stringify(options)));
+      if(nav.gate)await nav.gate.promise;
+      nav.top=options.url.split('/').at(-1);
+    },
+  });
+  ui.getPromptAction=()=>({showToast:options=>nav.notices.push(options.message)});
+  win.window.getUIContext=()=>ui;
+  return {...win,nav};
+}
+
+test('a desktop note waits for the foreground and the loaded window, coalescing pending and top-page taps',async()=>{
+  for(const foregroundFirst of [false,true]){
+    const {ability}=fixture(),win=routedWindow(),{nav}=win;
+    nav.gate=deferred();
+    ability.onCreate(cardWant,{});
+    if(foregroundFirst)ability.onForeground();
+    ability.onWindowStageCreate(win.stage);await flush();
+    assert.equal(nav.opened.length,0);
+    win.stage.loaded({code:0});await flush();
+    if(!foregroundFirst){assert.equal(nav.opened.length,0);ability.onForeground();}
+    assert.deepEqual(nav.opened,[noteRoute]);
+    ability.onNewWant(cardWant,{});ability.onForeground();assert.equal(nav.opened.length,1);
+    nav.gate.resolve();await flush();
+    for(const top of ['DailyNotePage','pages/DailyNotePage']){
+      nav.top=top;ability.onNewWant(cardWant,{});await flush();
+    }
+    assert.equal(nav.opened.length,1);
+    nav.top='CharacterPage';
+    ability.onBackground();ability.onNewWant(cardWant,{});ability.onNewWant(cardWant,{});
+    assert.equal(nav.opened.length,1);
+    ability.onForeground();await flush();assert.deepEqual(nav.opened,[noteRoute,noteRoute]);
+    nav.top='SettingPage';
+    ability.onNewWant({parameters:{params:'  { "targetPage" : "dailyNote" }\n'}},{});await flush();
+    assert.deepEqual(nav.opened,[noteRoute,noteRoute,noteRoute]);
+    ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
+    assert.equal(ability.pendingDailyNote,false);
+  }
+});
+
+test('a widget cannot select an arbitrary route, carry a business parameter or combine navigation with a URI',async()=>{
+  const {ability}=fixture(),win=routedWindow(),{nav}=win;
+  ability.onCreate(cardWant,{});
+  ability.onNewWant({parameters:{params:'{}'}},{});
+  ability.onWindowStageCreate(win.stage);await flush();win.stage.loaded({code:0});await flush();ability.onForeground();
+  const invalid=[undefined,null,{},['dailyNote'],{targetPage:'dailyNote'},42,'','{','null','[]',
+    '{"targetPage":"DailyNote"}','{"targetPage":"pages/DailyNotePage"}','{"targetPage":"pages/LoginPage"}',
+    '{"targetPage":"dailyNote","uid":"100000001"}','{"targetPage":"dailyNote","params":{}}',
+    '{"targetPage":"ignored","targetPage":"dailyNote"}','{"targetPage":"dailyNote","offerUiafPaste":true}',
+    '{"targetPage":"dailyNote"}suffix',' '.repeat(256)+cardWant.parameters.params];
+  for(const params of invalid)ability.onNewWant({parameters:{params}},{});
+  for(const want of [{}, {parameters:{targetPage:'dailyNote'}}, {parameters:{...cardWant.parameters,uid:'100000001'}},
+    {parameters:{...cardWant.parameters,url:'pages/LoginPage'}},{...cardWant,uri:'hutao://unknown'},
+    {...cardWant,uri:'hutao://achievement/import'},{...cardWant,action:'ohos.want.action.viewData'},
+    {...cardWant,action:'ohos.want.action.home'},{...cardWant,type:'text/plain'}])ability.onNewWant(want,{});
+  await flush();assert.deepEqual(nav.opened,[]);
+  ability.onBackground();ability.onNewWant(cardWant,{});ability.onBackground();ability.onForeground();
+  assert.equal(nav.opened.length,0,'a superseded or backgrounded intent is not replayed');
+  ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
+});
+
+test('the fixed achievement and note destinations use the latest waiting intent and serialize pushes',async()=>{
+  const {ability}=fixture(),win=routedWindow(),{nav}=win;
+  const paste={...cardWant,action:'ohos.want.action.viewData',uri:'hutao://achievement/import'};
+  const offer={url:'pages/AchievementPage',params:{offerUiafPaste:true},recoverable:false};
+  ability.onCreate(cardWant,{});ability.onNewWant(paste,{});
+  nav.gate=deferred();
+  ability.onWindowStageCreate(win.stage);await flush();win.stage.loaded({code:0});await flush();ability.onForeground();
+  assert.deepEqual(nav.opened,[offer],'the existing URI decision is independent of unrelated parameters');
+  ability.onNewWant(cardWant,{});ability.onNewWant(cardWant,{});
+  assert.equal(nav.opened.length,1);
+  nav.gate.resolve();await flush();assert.deepEqual(nav.opened,[offer,noteRoute]);
+  nav.top='Index';nav.gate=deferred();
+  ability.onNewWant(cardWant,{});ability.onNewWant(paste,{});
+  assert.equal(nav.opened.length,3);
+  nav.gate.resolve();await flush();assert.deepEqual(nav.opened,[offer,noteRoute,noteRoute,offer]);
+  ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
+});
+
+test('a replaced stage cannot drain pending work, unlock a new window or report a stale route error',async()=>{
+  const {ability}=fixture(),old=routedWindow(),fresh=routedWindow();
+  old.nav.gate=deferred();
+  ability.onCreate(cardWant,{});ability.onForeground();ability.onWindowStageCreate(old.stage);await flush();
+  old.stage.loaded({code:0});await flush();assert.equal(old.nav.opened.length,1);
+  ability.onNewWant({action:'ohos.want.action.viewData',uri:'hutao://achievement/import'},{});
+  ability.onWindowStageWillDestroy(old.stage);old.destroy();ability.onWindowStageDestroy();
+  ability.onWindowStageCreate(fresh.stage);await flush();fresh.stage.loaded({code:0});await flush();
+  assert.equal(fresh.nav.opened.length,0);
+  fresh.nav.gate=deferred();ability.onNewWant(cardWant,{});
+  old.nav.gate.reject(Error('old window'));await flush();
+  assert.deepEqual(old.nav.notices,[]);assert.deepEqual(fresh.nav.notices,[]);
+  ability.onNewWant(cardWant,{});assert.equal(fresh.nav.opened.length,1);
+  fresh.nav.gate.resolve();await flush();
+  fresh.nav.top='Index';fresh.nav.gate=deferred();
+  ability.onNewWant(cardWant,{});fresh.nav.gate.reject(Error('unavailable'));await flush();
+  assert.deepEqual(fresh.nav.notices,['app.string.ui_open_failed']);
+  fresh.nav.gate=undefined;ability.onNewWant(cardWant,{});await flush();
+  assert.deepEqual(fresh.nav.opened,[noteRoute,noteRoute,noteRoute]);
+  ability.onWindowStageWillDestroy(fresh.stage);ability.onDestroy();
 });

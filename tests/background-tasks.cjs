@@ -75,7 +75,8 @@ const mocks = new Map([
   ['common/AppContext', { AppContextProvider: { init() {}, getAppContext: () => ({}), getFilesDir: () => '/fixture/private' } }],
   ['common/Logger', { Logger: { info() {}, warn() {}, error() {} } }],
   ['data/db/RelationalStoreHelper', { RelationalStoreHelper: { init: async () => {} } }],
-  ['data/prefs/PreferencesStore', { PreferencesStore: { init: async () => {}, getCurrentUid: () => selectedUid, getCurrentUserId: () => selected,
+  ['data/prefs/PreferencesStore', { PreferencesStore: { KEY_DAILY_CARD_OPTIONS:'widget.options.v1',
+    init: async () => {}, getCurrentUid: () => selectedUid, getCurrentUserId: () => selected,
     getAutoSignInEnabled: () => autoSign, getBackupJournal: () => journal, getRefreshIntervalMinutes: () => interval,
     getTrackedUids: id => trackedByUser.get(id) ?? [], getString: (key, fallback) => key === 'dailynote.webhook_url' ? webhookUrl : fallback } }],
   ['data/repo/UserRepo', repos], ['service/UserService', { UserService: { getInstance: () => userService } }],
@@ -471,6 +472,9 @@ async function setup(kind = K.SIGN_IN) {
   assert.equal((await Service.refreshWidget()).status, 'success');
   assert.equal((await DailyNoteService.getInstance().cardDataForCurrentOwner()).resin, '80');
   assert.equal(published.at(-1)._uid, undefined, 'local ownership metadata is never sent in form display data');
+  assert.equal(published.at(-1).formDimension,'2','unknown dimensions default to a compact card');
+  assert.deepEqual(['primaryDetail','secondaryDetail','showNickname','showExtras'].map(k=>published.at(-1)[k]),
+    ['expedition','coin','1','1']);
   const prefs = mocks.get('data/prefs/PreferencesStore').PreferencesStore;
   const oldGetString = prefs.getString;
   const picture = 'UI_NameCardPic_Hutao_P';
@@ -500,6 +504,190 @@ async function setup(kind = K.SIGN_IN) {
   kit.formProvider.getPublishedRunningFormInfos = running;
   kit.formProvider.updateForm = publish;
   const owner = Snapshot.owner(); assert.equal(owner.userId, 1); assert.equal(owner.uid, selectedUid);
+  {
+    const {DailyNote}=load('model/DailyNote');
+    const base={finished_task_num:4,total_task_num:4};
+    const fields=input=>DailyNote.fromJson(input).cardFields();
+    for(const [value,expected] of [[true,'claimed'],['true','claimed'],[1,'claimed'],['1','claimed'],
+      [false,'claimable'],['false','claimable'],[0,'claimable'],['0','claimable'],[null,'complete'],
+      [undefined,'complete'],['','complete'],['invalid','complete'],[{},'complete']]){
+      const display=fields({...base,is_extra_task_reward_received:value});
+      assert.equal(display.taskState,expected,String(value));
+      assert.equal(display.dailyText,expected==='claimed'?'每日 4/4 ✔':'每日 4/4');
+    }
+    const nested={finished_num:'4',total_num:'4',is_extra_task_reward_received:true};
+    assert.equal(fields({daily_task:nested}).taskState,'claimed');
+    assert.equal(fields({daily_task:nested,is_extra_task_reward_received:false}).taskState,'claimable');
+    assert.equal(fields({daily_task:nested,is_extra_task_reward_received:'broken'}).taskState,'complete');
+    const mixed=fields({finished_task_num:0,is_extra_task_reward_received:false,daily_task:nested});
+    assert.deepEqual([mixed.dailyText,mixed.taskState],['每日 0/4','progress']);
+    const old=DailyNote.fromStoredJson(JSON.stringify({daily_task:{finished_task_num:'4',total_task_num:4}}));
+    assert.equal(old.cardFields().taskState,'complete');
+    for(const bad of [undefined,null,false,'',' ',[],{},-1,'0x0',1.2,5,Number.MAX_SAFE_INTEGER+1]){
+      const value=fields({total_task_num:4,finished_task_num:bad,is_extra_task_reward_received:true});
+      assert.deepEqual([value.taskState,value.dailyText],['unknown','每日 --']);
+    }
+    for(const bad of [undefined,null,false,'',{},-1,0,1.2]){
+      assert.equal(fields({total_task_num:bad,finished_task_num:0}).taskState,'unknown');
+      assert.equal(fields({remain_resin_discount_num:0,resin_discount_num_limit:bad}).weeklyText,'');
+    }
+    for(const bad of [undefined,null,false,'',{},-1,1.2,4]){
+      assert.equal(fields({remain_resin_discount_num:bad,resin_discount_num_limit:3}).weeklyText,'');
+    }
+    assert.equal(fields({remain_resin_discount_num:'0',resin_discount_num_limit:'3'}).weeklyText,'0/3');
+    assert.equal(fields({max_home_coin:2400}).homeCoinText,'');
+    assert.equal(fields({max_home_coin:2400,current_home_coin:0}).homeCoinText,'洞天宝钱 0/2400');
+    assert.equal(fields({max_expedition_num:5}).expeditionText,'派遣 --');
+    assert.equal(fields({max_expedition_num:5,current_expedition_num:0}).expeditionText,'派遣 0/5');
+    assert.equal(fields({max_expedition_num:5,current_expedition_num:2,expeditions:[{status:'Finished'}]}).expeditionText,'派遣 --');
+    const incomplete=DailyNote.fromJson({max_resin:200,resin_recovery_time:60});
+    incomplete.refreshTime=now;
+    assert.deepEqual([incomplete.cardFields().resin,incomplete.cardFields().resinRecoveryText],['--','--']);
+    const noCap=DailyNote.fromJson({current_resin:170,resin_recovery_time:60});
+    assert.deepEqual([noCap.currentResin,noCap.maxResin],[170,160],'existing in-app defaults are unchanged');
+    assert.deepEqual([noCap.cardFields().resin,noCap.cardFields().maxResin,noCap.cardFields().resinRecoveryText],['170','--','--']);
+    assert.equal(fields({current_resin:200,max_resin:200}).resinRecoveryText,'树脂已满');
+    assert.equal(fields({current_resin:0,max_resin:200,resin_recovery_time:60}).resinRecoveryText,'--','no invented capture time');
+    const captured=Math.floor(now/1000)*1000,target=captured+600000;
+    for(const duration of [600,'600',String(target/1000),target,new Date(target).toISOString()]){
+      const sample=DailyNote.fromStoredJson(JSON.stringify({current_resin:198,max_resin:200,resin_recovery_time:duration}));
+      sample.refreshTime=captured;
+      assert.equal(sample.cardFields().resinRecoveryText,'回满 '+DailyNote.targetClockText(target));
+    }
+    for(const bad of [true,false,{},null,' ',[],1.2,-1]){
+      assert.equal(fields({current_resin:bad,max_resin:200}).resin,'--');
+    }
+    assert.equal(fields({transformer:{obtained:false,recovery_time:{reached:true}}}).transformerText,'locked');
+    assert.equal(fields({transformer:{obtained:true,recovery_time:{reached:true}}}).transformerText,'ready');
+    assert.equal(fields({transformer:{recovery_time:{reached:true}}}).transformerText,'ready');
+    for(const transformer of [undefined,null,{}, {obtained:true}, {obtained:'broken'}, {obtained:true,recovery_time:{}},
+      {obtained:true,recovery_time:{Day:8}}, {obtained:true,recovery_time:{Hour:2,Minute:'bad'}},
+      {obtained:true,recovery_time:{Day:1,reached:'maybe'}}]){
+      const candidate=DailyNote.fromJson({transformer});candidate.refreshTime=now;
+      assert.equal(candidate.cardFields().transformerText,'');
+    }
+  }
+  {
+    const {DailyNote}=load('model/DailyNote');
+    const savedText=snapshotText,clock=now,service=DailyNoteService.getInstance();
+    const sunday=Date.parse('2026-10-04T03:59:59+08:00');
+    const monday=Date.parse('2026-10-05T04:00:00+08:00');
+    const raw={current_resin:0,max_resin:200,resin_recovery_time:'96000',
+      finished_task_num:4,total_task_num:4,is_extra_task_reward_received:true,
+      remain_resin_discount_num:2,resin_discount_num_limit:3,current_home_coin:0,max_home_coin:2400,
+      expeditions:[{status:'Finished'},{status:'Ongoing'}],current_expedition_num:2,max_expedition_num:5,
+      transformer:{obtained:true,recovery_time:{Day:1,Hour:1,Minute:1,Second:2}},unrelated:'not-for-the-form'};
+    now=sunday;
+    const note=DailyNote.fromJson(raw);note.refreshTime=now;
+    await service.updateCardSnapshot(note,'fixture',1,selectedUid,{isActive:async()=>true},true);
+    const stamp=JSON.parse(snapshotText),display=published.at(-1);
+    assert.equal(stamp._refreshMs,now);assert.equal(stamp._entries[0]._refreshMs,now);
+    assert.equal(stamp._entries[0].taskState,'claimed');assert.equal(stamp.dailyText,'每日 4/4 ✔');
+    assert.ok(!snapshotText.includes('not-for-the-form'));
+    assert.deepEqual([display.resin,display.maxResin,display.resinRecoveryText],['0','200','回满 '+DailyNote.targetClockText(now+96000000)]);
+    assert.deepEqual([display.taskState,display.freshness,display.weeklyText,display.transformerText],
+      ['claimed','fresh','2/3',DailyNote.targetClockText(now+90062000)]);
+    assert.deepEqual([display.expeditionText,display.homeCoinText],['派遣 1/5','洞天宝钱 0/2400']);
+    assert.ok(!Object.keys(display).some(key=>key.startsWith('_')||['userId','uid','epoch','refreshMs','rawJson'].includes(key)));
+    const persisted=snapshotText;
+    for(const [time,age,task,weekly] of [[sunday+999,'fresh','claimed','2/3'],[sunday+1000,'fresh','reset','2/3'],
+      [sunday+7200000,'fresh','reset','2/3'],[sunday+7200001,'stale','reset','2/3'],
+      [monday-1,'stale','reset','2/3'],[monday,'stale','reset',''],[monday+86400000,'stale','reset','']]){
+      now=time;
+      const row=await service.cardDataForCurrentOwner();
+      assert.deepEqual([row.freshness,row.taskState,row.weeklyText],[age,task,weekly]);
+      assert.equal(row.dailyText,task==='reset'?'每日 4/4':'每日 4/4 ✔');
+      assert.deepEqual([row.resin,row.resinRecoveryText,row.transformerText],['0',display.resinRecoveryText,display.transformerText]);
+      assert.equal(snapshotText,persisted);
+    }
+    assert.equal(note.rawJson,JSON.stringify(raw));
+    now=clock;snapshotText=savedText;
+  }
+  {
+    const previous=snapshotText,service=DailyNoteService.getInstance();
+    const legacy={_ownerId:'1',_uid:selectedUid,_epoch:String(owner.epoch),nickname:'legacy',resin:'0',
+      maxResin:'200',dailyText:'每日 4/4',entry1_nickname:'unverified',entry1_taskState:'claimed'};
+    snapshotText=JSON.stringify({...legacy,_uid:Number(selectedUid)});
+    assert.equal(Snapshot.owner().uid,selectedUid);assert.equal(Snapshot.load().taskState,'complete');
+    for(const [text,state] of [['每日 4/4','complete'],['每日 4/4 ✔','claimed'],['4/4 ✓','claimed'],
+      ['每日 0/4','progress'],['每日 4/0 ✔','unknown'],['每日 8/4','unknown'],['','unknown']]){
+      snapshotText=JSON.stringify({...legacy,dailyText:text});
+      const row=await service.cardDataForCurrentOwner();
+      assert.deepEqual([row.resin,row.taskState,row.freshness,row.weeklyText,row.transformerText],['0',state,'unknown','','']);
+      assert.equal(row.entry1_nickname,'');assert.equal(Snapshot.load().entry1_taskState,'');
+    }
+    snapshotText=JSON.stringify({...legacy,taskState:'claimable',_refreshMs:now,weeklyText:'0/3',transformerText:'locked'});
+    Snapshot.save('3','200','派遣 --','每日 1/4','','other',now,'--',2,'100000002',owner.epoch,'',1,selectedUid);
+    const copy=JSON.parse(snapshotText);
+    for(const prop of ['taskState','weeklyText','transformerText','_refreshMs','dailyText']){
+      assert.equal(copy[prop],copy._entries[0][prop],prop);
+    }
+    assert.equal(copy._entries.length,2);assert.equal(copy._entries[0].nickname,'legacy');
+    assert.deepEqual([Snapshot.load().taskState,Snapshot.load().weeklyText,Snapshot.load().transformerText],['claimable','0/3','locked']);
+    for(const overrides of [{_refreshMs:'bad'},{_refreshMs:true},{_refreshMs:now+1},{_refreshMs:0}]){
+      snapshotText=JSON.stringify({...legacy,...overrides,weeklyText:'2/3',freshness:'fresh'});
+      const fields=await service.cardDataForCurrentOwner();
+      assert.equal(fields.freshness,'unknown');assert.equal(fields.weeklyText,'');
+    }
+    for(const [weekly,transformer] of [['9/3','02.30 12:00'],['0/0','13.01 12:00'],['1/a','01.01 24:00'],
+      [false,{}],[{id:1},'ready now'],['-1/4','11.30 23:60']]){
+      snapshotText=JSON.stringify({...legacy,_refreshMs:now,taskState:'bogus',weeklyText:weekly,transformerText:transformer,
+        resin:false,maxResin:[],resinRecoveryText:'树脂已满',unknown:'must-not-appear'});
+      const row=await service.cardDataForCurrentOwner();
+      assert.deepEqual([row.resin,row.maxResin,row.resinRecoveryText,row.taskState,row.weeklyText,row.transformerText],
+        ['--','--','--','complete','','']);
+      assert.ok(!JSON.stringify(row).includes('must-not-appear'));
+    }
+    for(const invalid of ['null','[]','{malformed',JSON.stringify({...legacy,_ownerId:true}),
+      JSON.stringify({...legacy,_uid:[selectedUid]}),JSON.stringify({...legacy,_epoch:[owner.epoch]}),
+      JSON.stringify({...legacy,_entries:'broken'}),JSON.stringify({...legacy,_entries:[null,{}]})]){
+      snapshotText=invalid;assert.equal(Snapshot.entries().length,0);
+      assert.equal((await service.cardDataForCurrentOwner()).entryCount,'0');
+    }
+    snapshotText=JSON.stringify({...legacy,_epoch:String(owner.epoch+1)});
+    assert.equal((await service.cardDataForCurrentOwner()).entryCount,'0');
+    snapshotText=previous;
+  }
+  const slotFields=['nickname','resin','maxResin','expeditionText','dailyText','homeCoinText','refreshText',
+    'resinRecoveryText','taskState','freshness','weeklyText','transformerText'];
+  const expectedSlots=Array.from({length:5},(_,i)=>slotFields.map(field=>'entry'+(i+1)+'_'+field)).flat();
+  {
+    const previous=snapshotText,service=DailyNoteService.getInstance(),roles=users.get(1).roles;
+    const roleCount=roles.length,priorTracking=trackedByUser.get(1),beforeJournal=journal,beforeSwitch=transitionPending;
+    const extra=Array.from({length:5},(_,i)=>String(100000041+i));
+    const {DailyNote}=load('model/DailyNote');
+    try{
+      trackedByUser.set(1,extra);
+      for(const [i,uid] of extra.entries()){
+        roles.push(UserGameRole.of(uid,'cn_gf01','role '+i,1));
+        const note=DailyNote.fromJson({current_resin:i,max_resin:200,finished_task_num:4,total_task_num:4,
+          is_extra_task_reward_received:i%2===0,remain_resin_discount_num:i%4,resin_discount_num_limit:3,
+          transformer:{obtained:true,recovery_time:{reached:true}}});
+        note.refreshTime=now;
+        const f=note.cardFields();
+        Snapshot.save(f.resin,f.maxResin,f.expeditionText,f.dailyText,f.homeCoinText,'fixture',now,
+          f.resinRecoveryText,1,uid,owner.epoch,'',1,selectedUid,f);
+      }
+      const full=await service.cardDataForCurrentOwner();
+      assert.equal(full.entryCount,'6');
+      assert.deepEqual(Object.keys(full).filter(k=>/^entry\d+_/.test(k)).sort(),expectedSlots.slice().sort());
+      for(let slot=1;slot<=5;slot++){
+        const prefix='entry'+slot+'_',i=5-slot;
+        assert.deepEqual(['taskState','freshness','weeklyText','transformerText'].map(k=>full[prefix+k]),
+          [i%2===0?'claimed':'claimable','fresh',String(i%4)+'/3','ready']);
+        assert.equal(full[prefix+'resin'],String(i));assert.equal(full[prefix+'nickname'],'role '+i);
+      }
+      for(const block of ['transition','restore']){
+        journal=block==='restore'?'pending':'';transitionPending=block==='transition';
+        const empty=await service.cardDataForCurrentOwner();
+        assert.equal(empty.entryCount,'0');assert.equal(empty.taskState,'unknown');assert.equal(empty.freshness,'unknown');
+        for(const key of expectedSlots)assert.equal(empty[key],'',block+' '+key);
+      }
+    }finally{
+      snapshotText=previous;roles.splice(roleCount);journal=beforeJournal;transitionPending=beforeSwitch;
+      if(priorTracking===undefined)trackedByUser.delete(1);else trackedByUser.set(1,priorTracking);
+    }
+  }
   for(const fault of ['short','sync','rename']){
     writeFault=fault;const previous=snapshotText;
     assert.throws(()=>Snapshot.save('90','200','派遣','每日','洞天','测试昵称',1,'恢复',1,selectedUid,owner.epoch));
@@ -509,8 +697,9 @@ async function setup(kind = K.SIGN_IN) {
   {
     const daily=DailyNoteService.getInstance(),oldText=snapshotText;
     const secondary='100000009';
-    const write=(id,uid,nickname,resin,stamp=1000)=>Snapshot.save(String(resin),'200','exp','daily','coin',
-      nickname,stamp,'time',id,uid,owner.epoch,'',1,selectedUid);
+    const write=(id,uid,nickname,resin,stamp=1000)=>Snapshot.save(String(resin),'200','exp','每日 4/4','coin',
+      nickname,stamp,'time',id,uid,owner.epoch,'',1,selectedUid,
+      {taskState:'claimable',weeklyText:'2/3',transformerText:id===1?'locked':'ready'});
     for(let i=0;i<10;i++)write(2,String(100000010+i),'extra',i);
     assert.equal(Snapshot.entries().length,6);
     assert.equal(Snapshot.owner().uid,selectedUid,'the selected role is not evicted by later secondary refreshes');
@@ -519,7 +708,8 @@ async function setup(kind = K.SIGN_IN) {
     Snapshot.remove(1,secondary,owner.epoch,1000);
     assert.equal(Snapshot.entries().find(row=>row.uid===secondary).resin,'65','an expired write cannot erase newer data');
     users.get(1).roles.push(UserGameRole.of(secondary,'cn_gf01','secondary role',1));
-    write(2,'100000002','other account',30);
+    write(1,secondary,'other',65,now);
+    write(2,'100000002','other account',30,now);
     trackedByUser.set(1,[secondary]);trackedByUser.set(2,['100000002']);
     const sent=new Map(),project=repos.UserRepo.getCardRoles,readUser=repos.UserRepo.getUserById;
     let queries=0,credentialReads=0;
@@ -535,10 +725,16 @@ async function setup(kind = K.SIGN_IN) {
     assert.equal(sent.get('wide').entryCount,'3');assert.equal(sent.get('wide').resin,'80');
     assert.equal(sent.get('wide').entry1_resin,'30');assert.equal(sent.get('wide').entry2_resin,'65');
     assert.equal(sent.get('wide').entry2_nickname,'secondary role');
+    for(const key of expectedSlots)assert.equal(sent.get('small')[key],'',key);
+    assert.deepEqual([sent.get('wide').entry1_transformerText,sent.get('wide').entry2_transformerText],['ready','locked']);
+    assert.deepEqual([sent.get('wide').entry2_taskState,sent.get('wide').entry2_freshness,sent.get('wide').entry2_weeklyText],
+      ['claimable','fresh','2/3']);
     assert.equal(Object.keys(sent.get('wide')).some(key=>key.startsWith('_') || key.endsWith('_tipText')),false);
     trackedByUser.set(2,[]);assert.equal(await daily.removeCardEntry(2,'100000002'),true);
     assert.equal(sent.get('wide').entryCount,'2');assert.equal(sent.get('wide').entry1_resin,'65');
     assert.equal(sent.get('wide').entry2_nickname,'');assert.equal(sent.get('wide').entry2_resin,'');
+    assert.equal(sent.get('wide').entry1_transformerText,'locked');
+    for(const field of slotFields)assert.equal(sent.get('wide')['entry2_'+field],'',field);
     Snapshot.remove(1,selectedUid);await daily.pushAllCards(undefined,true);
     assert.equal(sent.get('small').resin,'--','unrelated tracked data cannot become the compact card');
     assert.equal(sent.get('wide').entry1_resin,'65');
@@ -546,7 +742,10 @@ async function setup(kind = K.SIGN_IN) {
     assert.equal(sent.get('wide').entryCount,'0');
     const widget=fs.readFileSync(path.join(root,'widgets/pages/DailyNoteCard.ets'),'utf8');
     const slots=Array.from(widget.matchAll(/@Local (entry[1-5]_\w+):/g),m=>m[1]);
-    assert.equal(slots.length,40);for(const key of slots)assert.equal(sent.get('wide')[key],'',key);
+    assert.equal(slots.length,60);assert.deepEqual(slots.sort(),expectedSlots.slice().sort());
+    for(const key of slots)assert.equal(sent.get('wide')[key],'',key);
+    assert.deepEqual(['taskState','freshness','weeklyText','transformerText'].map(k=>sent.get('wide')[k]),
+      ['unknown','unknown','','']);
     repos.UserRepo.getCardRoles=project;repos.UserRepo.getUserById=readUser;
     users.get(1).roles.pop();trackedByUser.delete(1);trackedByUser.delete(2);
     kit.formProvider.getPublishedRunningFormInfos=running;kit.formProvider.updateForm=publish;

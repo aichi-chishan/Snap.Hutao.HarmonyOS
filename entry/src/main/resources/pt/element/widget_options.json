@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Conteúdo" },
+    { "name": "widget_options_background", "value": "Fundo" },
+    { "name": "widget_options_scope", "value": "Todos os widgets de notas em tempo real neste dispositivo usam estas configurações. Resina Original e Missões Diárias ficam sempre visíveis." },
+    { "name": "widget_options_first", "value": "Primeiro extra · 2×2 e 2×4" },
+    { "name": "widget_options_second", "value": "Segundo extra · Só no 2×4 com um personagem" },
+    { "name": "widget_options_weekly", "value": "Descontos de chefes semanais restantes" },
+    { "name": "widget_options_swap", "value": "Widgets compactos e largos com vários personagens mostram apenas o primeiro extra. Selecione o item do outro campo para trocar as posições." },
+    { "name": "widget_options_nickname", "value": "Mostrar apelidos" },
+    { "name": "widget_options_numbered", "value": "Se desativado, os outros personagens serão numerados." },
+    { "name": "widget_options_others", "value": "Mostrar outros personagens acompanhados no widget largo" },
+    { "name": "widget_options_defaults", "value": "Restaurar padrão" },
+    { "name": "widget_options_unsaved", "value": "Alterações não salvas" },
+    { "name": "widget_options_saving", "value": "Atualizando widgets…" },
+    { "name": "widget_options_saved", "value": "Widgets atualizados" },
+    { "name": "widget_options_pending", "value": "Salvo. Alguns widgets mudarão na próxima atualização." },
+    { "name": "widget_options_failed", "value": "Não foi possível salvar. Tente de novo." },
+    { "name": "widget_options_add", "value": "Adicionar à tela inicial" },
+    { "name": "widget_options_compact", "value": "Compacto" },
+    { "name": "widget_options_wide", "value": "Largo" },
+    { "name": "widget_options_unavailable", "value": "Gerenciador indisponível. Adicione as notas em tempo real pela tela inicial." },
+    { "name": "widget_options_namecard", "value": "Fundo de cartão de visita" },
+    { "name": "widget_options_background_note", "value": "A seleção vale imediatamente para todos os widgets. Não é preciso ter o personagem." },
+    { "name": "widget_options_search", "value": "Nome, codinome em inglês ou ID" },
+    { "name": "widget_options_no_background", "value": "Sem fundo" },
+    { "name": "widget_options_no_match", "value": "Nenhum personagem encontrado" },
+    { "name": "widget_options_load_failed", "value": "Não foi possível carregar os cartões incluídos" },
+    { "name": "widget_options_cleared", "value": "Fundo removido" },
+    { "name": "widget_options_hidden", "value": "Ocultar" }
+  ]
+}

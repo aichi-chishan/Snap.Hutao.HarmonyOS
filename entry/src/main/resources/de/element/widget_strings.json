@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Stand %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Figur %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Bereit"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Erhalten"
+    },
+    {
+      "name": "widget_progress",
+      "value": "Läuft"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Prüfen"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Neu laden"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Unklar"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Münzen"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Bosse übrig"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Umwandler"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Exp."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Bereit"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Gesperrt"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Zeit unbekannt"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Veraltet · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Aktualisiere…"
+    },
+    {
+      "name": "widget_login",
+      "value": "In der App anmelden"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Zeit abgelaufen"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Aktualisiere…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Notizen öffnen"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Fehler beim Aktualisieren"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Keine Notizen"
     }
   ]
 }

@@ -10,7 +10,7 @@
     },
     {
       "name": "widget_daily",
-      "value": "每日 %s"
+      "value": "委託 %s"
     },
     {
       "name": "widget_expedition",
@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "更新 %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "角色 %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "可領取"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "已領取"
+    },
+    {
+      "name": "widget_progress",
+      "value": "進行中"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "待核對"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "待更新"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "暫無"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "寶錢"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "週本剩餘"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "質變儀"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "派遣"
+    },
+    {
+      "name": "widget_ready",
+      "value": "可使用"
+    },
+    {
+      "name": "widget_locked",
+      "value": "未解鎖"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "時間未知"
+    },
+    {
+      "name": "widget_stale",
+      "value": "舊資料 %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "更新中…"
+    },
+    {
+      "name": "widget_login",
+      "value": "請開啟應用程式登入"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "更新逾時"
+    },
+    {
+      "name": "widget_busy",
+      "value": "正在更新"
+    },
+    {
+      "name": "widget_open",
+      "value": "開啟即時便箋"
+    },
+    {
+      "name": "widget_failed",
+      "value": "更新失敗，請重試"
+    },
+    {
+      "name": "widget_empty",
+      "value": "暫無便箋"
     }
   ]
 }

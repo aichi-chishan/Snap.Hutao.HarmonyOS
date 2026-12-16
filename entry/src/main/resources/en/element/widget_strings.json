@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Updated %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Role %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Ready"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Claimed"
+    },
+    {
+      "name": "widget_progress",
+      "value": "Ongoing"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Check"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "No data"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Coins"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Bosses left"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Transformer"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Exp."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Ready"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Locked"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Time unknown"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Old data · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Refreshing…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Open app to sign in"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Timed out"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Refreshing…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Open notes"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Refresh failed"
+    },
+    {
+      "name": "widget_empty",
+      "value": "No notes yet"
     }
   ]
 }

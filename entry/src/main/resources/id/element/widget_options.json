@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Konten" },
+    { "name": "widget_options_background", "value": "Latar" },
+    { "name": "widget_options_scope", "value": "Semua widget Catatan Real-Time di perangkat ini memakai pengaturan yang sama. Original Resin dan Komisi Harian selalu ditampilkan." },
+    { "name": "widget_options_first", "value": "Tambahan pertama · 2×2 dan 2×4" },
+    { "name": "widget_options_second", "value": "Tambahan kedua · Hanya 2×4 dengan satu karakter" },
+    { "name": "widget_options_weekly", "value": "Sisa diskon bos mingguan" },
+    { "name": "widget_options_swap", "value": "Widget ringkas dan widget lebar dengan beberapa karakter hanya menampilkan tambahan pertama. Pilih isi kolom lain untuk menukar keduanya." },
+    { "name": "widget_options_nickname", "value": "Tampilkan nama panggilan" },
+    { "name": "widget_options_numbered", "value": "Jika dimatikan, karakter lain ditampilkan dengan nomor." },
+    { "name": "widget_options_others", "value": "Tampilkan karakter lain yang dilacak di widget lebar" },
+    { "name": "widget_options_defaults", "value": "Atur ulang" },
+    { "name": "widget_options_unsaved", "value": "Perubahan belum disimpan" },
+    { "name": "widget_options_saving", "value": "Memperbarui widget…" },
+    { "name": "widget_options_saved", "value": "Widget diperbarui" },
+    { "name": "widget_options_pending", "value": "Tersimpan. Beberapa widget akan berubah saat diperbarui lagi." },
+    { "name": "widget_options_failed", "value": "Gagal menyimpan. Coba lagi." },
+    { "name": "widget_options_add", "value": "Tambahkan ke layar utama" },
+    { "name": "widget_options_compact", "value": "Ringkas" },
+    { "name": "widget_options_wide", "value": "Lebar" },
+    { "name": "widget_options_unavailable", "value": "Pengelola widget tidak tersedia. Tambahkan Catatan Real-Time dari layar utama." },
+    { "name": "widget_options_namecard", "value": "Latar kartu nama" },
+    { "name": "widget_options_background_note", "value": "Ketuk untuk langsung menerapkan ke semua widget. Kamu tidak perlu memiliki karakternya." },
+    { "name": "widget_options_search", "value": "Nama, nama kode Inggris atau ID" },
+    { "name": "widget_options_no_background", "value": "Tanpa latar" },
+    { "name": "widget_options_no_match", "value": "Tidak ada karakter yang cocok" },
+    { "name": "widget_options_load_failed", "value": "Gagal memuat kartu nama bawaan" },
+    { "name": "widget_options_cleared", "value": "Latar dihapus" },
+    { "name": "widget_options_hidden", "value": "Sembunyikan" }
+  ]
+}

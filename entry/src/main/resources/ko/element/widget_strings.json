@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "갱신 %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "캐릭터 %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "수령 가능"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "수령 완료"
+    },
+    {
+      "name": "widget_progress",
+      "value": "진행 중"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "확인 필요"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "새로고침"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "없음"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "은화"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "남은 주간 보스"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "변환기"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "탐사"
+    },
+    {
+      "name": "widget_ready",
+      "value": "사용 가능"
+    },
+    {
+      "name": "widget_locked",
+      "value": "잠김"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "시간 정보 없음"
+    },
+    {
+      "name": "widget_stale",
+      "value": "이전 정보 %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "갱신 중…"
+    },
+    {
+      "name": "widget_login",
+      "value": "앱에서 로그인"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "시간 초과"
+    },
+    {
+      "name": "widget_busy",
+      "value": "갱신 중…"
+    },
+    {
+      "name": "widget_open",
+      "value": "메모 열기"
+    },
+    {
+      "name": "widget_failed",
+      "value": "갱신 실패"
+    },
+    {
+      "name": "widget_empty",
+      "value": "메모 없음"
     }
   ]
 }

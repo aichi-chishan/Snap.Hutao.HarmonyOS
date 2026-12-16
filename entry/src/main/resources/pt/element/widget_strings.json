@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Atualizado %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Personagem %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Pronta"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Coletada"
+    },
+    {
+      "name": "widget_progress",
+      "value": "Em curso"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Verificar"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Atualizar"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Sem dados"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Moedas"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Chefes restantes"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Transformador"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Exp."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Pronto"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Bloqueado"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Hora desconhecida"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Anterior · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Atualizando…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Entre pelo aplicativo"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Tempo esgotado"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Atualizando…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Abrir notas"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Erro ao atualizar"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Sem notas"
     }
   ]
 }

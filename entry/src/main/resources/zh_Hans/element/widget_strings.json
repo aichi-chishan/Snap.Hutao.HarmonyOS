@@ -10,7 +10,7 @@
     },
     {
       "name": "widget_daily",
-      "value": "每日 %s"
+      "value": "委托 %s"
     },
     {
       "name": "widget_expedition",
@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "更新 %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "角色 %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "可领取"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "已领取"
+    },
+    {
+      "name": "widget_progress",
+      "value": "进行中"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "待核对"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "待刷新"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "暂无"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "宝钱"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "周本剩余"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "质变仪"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "派遣"
+    },
+    {
+      "name": "widget_ready",
+      "value": "可使用"
+    },
+    {
+      "name": "widget_locked",
+      "value": "未解锁"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "时间未知"
+    },
+    {
+      "name": "widget_stale",
+      "value": "旧数据 %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "刷新中…"
+    },
+    {
+      "name": "widget_login",
+      "value": "请打开应用登录"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "刷新超时"
+    },
+    {
+      "name": "widget_busy",
+      "value": "正在刷新"
+    },
+    {
+      "name": "widget_open",
+      "value": "打开实时便笺"
+    },
+    {
+      "name": "widget_failed",
+      "value": "刷新失败，请重试"
+    },
+    {
+      "name": "widget_empty",
+      "value": "暂无便笺"
     }
   ]
 }

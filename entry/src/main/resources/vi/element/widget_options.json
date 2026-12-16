@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "Nội dung" },
+    { "name": "widget_options_background", "value": "Hình nền" },
+    { "name": "widget_options_scope", "value": "Mọi tiện ích Ghi Chú Thời Gian Thực trên thiết bị dùng chung cài đặt này. Nhựa Nguyên Chất và ủy thác hằng ngày luôn hiển thị." },
+    { "name": "widget_options_first", "value": "Mục đầu · 2×2 và 2×4" },
+    { "name": "widget_options_second", "value": "Mục thứ hai · Chỉ trên 2×4 có một nhân vật" },
+    { "name": "widget_options_weekly", "value": "Số lần giảm nhựa boss tuần còn lại" },
+    { "name": "widget_options_swap", "value": "Tiện ích nhỏ và tiện ích rộng có nhiều nhân vật chỉ hiện mục đầu. Chọn nội dung ở ô kia để đổi chỗ." },
+    { "name": "widget_options_nickname", "value": "Hiện biệt danh" },
+    { "name": "widget_options_numbered", "value": "Khi tắt, các nhân vật khác được đánh số." },
+    { "name": "widget_options_others", "value": "Hiện nhân vật khác đang theo dõi trên tiện ích rộng" },
+    { "name": "widget_options_defaults", "value": "Đặt lại mặc định" },
+    { "name": "widget_options_unsaved", "value": "Có thay đổi chưa lưu" },
+    { "name": "widget_options_saving", "value": "Đang cập nhật tiện ích…" },
+    { "name": "widget_options_saved", "value": "Đã cập nhật tiện ích" },
+    { "name": "widget_options_pending", "value": "Đã lưu. Một số tiện ích sẽ cập nhật ở lần làm mới sau." },
+    { "name": "widget_options_failed", "value": "Không thể lưu. Hãy thử lại." },
+    { "name": "widget_options_add", "value": "Thêm vào màn hình chính" },
+    { "name": "widget_options_compact", "value": "Nhỏ gọn" },
+    { "name": "widget_options_wide", "value": "Rộng" },
+    { "name": "widget_options_unavailable", "value": "Không mở được trình quản lý tiện ích. Hãy thêm Ghi Chú Thời Gian Thực từ màn hình chính." },
+    { "name": "widget_options_namecard", "value": "Hình nền danh thiếp" },
+    { "name": "widget_options_background_note", "value": "Chạm để áp dụng ngay cho mọi tiện ích. Không cần sở hữu nhân vật tương ứng." },
+    { "name": "widget_options_search", "value": "Tên, mã tiếng Anh hoặc ID" },
+    { "name": "widget_options_no_background", "value": "Không có hình nền" },
+    { "name": "widget_options_no_match", "value": "Không có nhân vật phù hợp" },
+    { "name": "widget_options_load_failed", "value": "Không thể tải danh thiếp đi kèm" },
+    { "name": "widget_options_cleared", "value": "Đã xóa hình nền" },
+    { "name": "widget_options_hidden", "value": "Ẩn" }
+  ]
+}

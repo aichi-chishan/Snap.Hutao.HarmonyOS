@@ -11,6 +11,8 @@ const TAG: string = 'Prefs';
 
 export class PreferencesStore {
   static readonly KEY_DAILY_CARD_BACKGROUND: string = 'dailynote.card_background_pic';
+  /** Display and privacy choices belong to this device, outside the portable dailynote.* namespace. */
+  static readonly KEY_DAILY_CARD_OPTIONS: string = 'widget.options.v1';
   static readonly PREFS_NAME: string = 'snap_hutao_prefs';
 
   // ---- keys ----
@@ -263,6 +265,12 @@ export class PreferencesStore {
       await store.flush().catch((): void => { Logger.warn(TAG, 'user order rollback failed'); });
       throw new Error('账号顺序保存失败，请稍后重试');
     }
+  }
+
+  static async saveDailyCardOptions(text: string): Promise<void> {
+    const values: Record<string, string> = {};
+    values[PreferencesStore.KEY_DAILY_CARD_OPTIONS] = text;
+    await PreferencesStore.saveStrings(values, '桌面卡片设置保存失败，请重试');
   }
 
   static async saveDailyCardBackground(picture: string): Promise<void> {

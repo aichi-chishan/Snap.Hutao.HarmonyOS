@@ -22,6 +22,8 @@ import { DailyNoteLabels } from '../components/DailyNoteLabels';
 import { DailyNoteAttendanceSheet } from '../components/DailyNoteAttendanceSheet';
 import { DailyCardBackgroundPicker } from '../components/DailyCardBackgroundPicker';
 import { PageBackdrop } from '../components/PageBackdrop';
+import { PageHeader } from '../components/PageHeader';
+import { NoteLaunchParams } from './LaunchGamePage';
 import { PageToolbar } from '../components/PageToolbar';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 
@@ -96,7 +98,7 @@ export struct DailyNotePage {
   private static readonly BAR_VERIFY: number = 1;
   private static readonly BAR_ADD: number = 2;
   private static readonly BAR_NOTIFY: number = 3;
-  private static readonly BAR_BACKGROUND: number = 4;
+  private static readonly BAR_WIDGETS: number = 4;
   /** 派遣网格：对齐 Windows UniformPanel MinItemWidth=140 / Spacing=6 */
   private static readonly EXP_MIN_ITEM: number = 140;
   private static readonly EXP_GAP: number = 6;
@@ -312,7 +314,7 @@ export struct DailyNotePage {
   // ==================== 顶部 CommandBar 操作卡 ====================
 
   private barLabel(slot: number): Resource {
-    if (slot === DailyNotePage.BAR_BACKGROUND) { return $r('app.string.note_widgets'); }
+    if (slot === DailyNotePage.BAR_WIDGETS) { return $r('app.string.note_widgets'); }
     if (slot === DailyNotePage.BAR_REFRESH) {
       return this.vm.isRefreshing || this.vm.trackedBusy ? $r('app.string.note_refreshing') : $r('app.string.ui_daily_note_refresh');
     }
@@ -348,7 +350,7 @@ export struct DailyNotePage {
 
   private onBarAction(slot: number): void {
     const viewer: number = this.viewer;
-    if (slot === DailyNotePage.BAR_BACKGROUND) { this.showCardBackground = true; return; }
+    if (slot === DailyNotePage.BAR_WIDGETS) { this.showCardBackground = true; return; }
     if (slot === DailyNotePage.BAR_REFRESH) {
       this.vm.refreshTracked().then((summary: DailyNoteRefreshSummary): void => {
         if (!this.ownsViewer(viewer)) { return; }
@@ -391,7 +393,7 @@ export struct DailyNotePage {
           Text('⟳').fontSize(20).fontColor($r('app.color.text_secondary'))
         } else if (slot === DailyNotePage.BAR_ADD) {
           Text('+').fontSize(22).fontColor($r('app.color.text_secondary'))
-        } else if (slot === DailyNotePage.BAR_BACKGROUND) {
+        } else if (slot === DailyNotePage.BAR_WIDGETS) {
           SymbolGlyph($r('sys.symbol.square_grid_2x2')).fontSize(16).fontColor([$r('app.color.text_secondary')])
         } else {
           NavIcon({ name: this.barGlyph(slot), iconSize: 15, symbolColor: $r('app.color.text_secondary') })
@@ -427,7 +429,7 @@ export struct DailyNotePage {
       this.barButton(DailyNotePage.BAR_REFRESH)
       this.barButton(DailyNotePage.BAR_VERIFY)
       this.barButton(DailyNotePage.BAR_ADD)
-      this.barButton(DailyNotePage.BAR_BACKGROUND)
+      this.barButton(DailyNotePage.BAR_WIDGETS)
       this.barButton(DailyNotePage.BAR_NOTIFY)
     }
   }
@@ -848,7 +850,7 @@ export struct DailyNotePage {
   }
 
   @Builder
-  cardBackgroundSheet() {
+  desktopCardSheet() {
     DailyCardBackgroundPicker()
   }
 
@@ -1117,7 +1119,7 @@ export struct DailyNotePage {
           }
           .width('100%')
           .padding({ left: 16, right: 16, top: 8 })
-          .bindSheet($$this.showCardBackground, this.cardBackgroundSheet(), {
+          .bindSheet($$this.showCardBackground, this.desktopCardSheet(), {
             preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
             width: this.isWide ? 660 : undefined,
             title: { title: $r('app.string.note_widgets') }, showClose: true, dragBar: true, height: '85%',
@@ -1195,5 +1197,47 @@ export struct DailyNotePage {
       blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
       backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
     })
+  }
+}
+
+/** Desktop card entry. The embedded content retains its own visibility and refresh policy. */
+@Entry
+@Component
+struct DailyNotePageRoute {
+  @StorageProp('topAvoidVp') topAvoidVp: number = 0;
+  @State private pageVisible: boolean = true;
+  private openingLaunch: boolean = false;
+
+  onPageShow(): void { this.pageVisible = true; }
+  onPageHide(): void { this.pageVisible = false; }
+
+  /** Only a deliberate action on a displayed note provides a launcher hint. */
+  private async openLaunch(uid: string): Promise<void> {
+    if (!this.pageVisible || this.openingLaunch || !uid) { return; }
+    this.openingLaunch = true;
+    try {
+      const params: NoteLaunchParams = new NoteLaunchParams(uid);
+      await this.getUIContext().getRouter().pushUrl({ url: 'pages/LaunchGamePage', params: params });
+    } catch (_) {
+      if (!this.pageVisible) { return; }
+      try {
+        this.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.ui_open_failed'), systemMaterial: UiSurface.dialogMaterial()
+        });
+      } catch (_) { /* The window has closed. */ }
+    } finally {
+      this.openingLaunch = false;
+    }
+  }
+
+  build() {
+    Stack() {
+      PageBackdrop()
+      Column() {
+        PageHeader({ title: $r('app.string.page_title_note'), topAvoidVp: this.topAvoidVp })
+        DailyNotePage({ pageVisible: this.pageVisible, onOpenLaunch: (uid: string): void => { this.openLaunch(uid); } })
+          .width('100%').layoutWeight(1)
+      }.width('100%').height('100%')
+    }.width('100%').height('100%')
   }
 }

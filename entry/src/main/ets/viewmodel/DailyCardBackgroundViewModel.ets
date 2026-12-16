@@ -1,6 +1,8 @@
 import { DailyCardBackground, DailyCardBackgroundService } from '../service/DailyCardBackgroundService';
 import { DailyNoteService } from '../service/DailyNoteService';
 
+export enum DailyCardBackgroundResult { Idle, LoadFailed, Applied, Cleared, RefreshNeeded, Failed }
+
 @Observed
 export class DailyCardBackgroundViewModel {
   selected: string = '';
@@ -8,15 +10,24 @@ export class DailyCardBackgroundViewModel {
   loading: boolean = false;
   loadFailed: boolean = false;
   saving: boolean = false;
-  message: string = '';
+  result: DailyCardBackgroundResult = DailyCardBackgroundResult.Idle;
   private rows: DailyCardBackground[] = [];
   private active: boolean = false;
   private revision: number = 0;
+  private generation: number = 0;
 
-  activate(): void { this.active = true; }
+  activate(): void {
+    this.generation++;
+    this.active = true;
+    this.saving = false;
+    this.loading = false;
+    this.query = '';
+    this.result = DailyCardBackgroundResult.Idle;
+  }
 
   dispose(): void {
     this.active = false;
+    this.generation++;
     this.revision++;
   }
 
@@ -25,9 +36,10 @@ export class DailyCardBackgroundViewModel {
     const revision: number = ++this.revision;
     this.loading = true;
     this.loadFailed = false;
-    this.message = '';
+    this.result = DailyCardBackgroundResult.Idle;
     try {
       const rows: DailyCardBackground[] = await DailyCardBackgroundService.choices();
+      if (!this.active || revision !== this.revision) { return false; }
       const selected: string = await DailyCardBackgroundService.current();
       if (!this.active || revision !== this.revision) { return false; }
       this.rows = rows;
@@ -36,7 +48,7 @@ export class DailyCardBackgroundViewModel {
       if (!this.active || revision !== this.revision) { return false; }
       this.rows = [];
       this.loadFailed = true;
-      this.message = '无法读取随包名片，请重试';
+      this.result = DailyCardBackgroundResult.LoadFailed;
     } finally {
       if (this.active && revision === this.revision) { this.loading = false; }
     }
@@ -51,17 +63,18 @@ export class DailyCardBackgroundViewModel {
   async select(picture: string): Promise<void> {
     if (!this.active || this.loading || this.saving) { return; }
     if (picture.length > 0 && !this.rows.some((row: DailyCardBackground): boolean => row.picture === picture)) { return; }
+    const generation: number = this.generation;
     this.saving = true;
     try {
       const published: boolean = await DailyNoteService.getInstance().setCardBackground(picture);
-      if (!this.active) { return; }
+      if (!this.active || generation !== this.generation) { return; }
       this.selected = picture;
-      this.message = !published ? '已保存，部分桌面卡片将在下次刷新时更新' :
-        (picture.length === 0 ? '已清除卡片背景' : '已设置卡片背景');
+      this.result = !published ? DailyCardBackgroundResult.RefreshNeeded :
+        (picture.length === 0 ? DailyCardBackgroundResult.Cleared : DailyCardBackgroundResult.Applied);
     } catch (_) {
-      if (this.active) { this.message = '背景保存失败，请重试'; }
+      if (this.active && generation === this.generation) { this.result = DailyCardBackgroundResult.Failed; }
     } finally {
-      if (this.active) { this.saving = false; }
+      if (this.active && generation === this.generation) { this.saving = false; }
     }
   }
 }

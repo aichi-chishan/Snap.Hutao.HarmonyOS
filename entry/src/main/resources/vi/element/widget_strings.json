@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Cập nhật %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Nhân vật %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Có thể nhận"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Đã nhận"
+    },
+    {
+      "name": "widget_progress",
+      "value": "Đang làm"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Kiểm tra"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Làm mới"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Không có"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Xu"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Boss còn lại"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Máy biến đổi"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Thám hiểm"
+    },
+    {
+      "name": "widget_ready",
+      "value": "Sẵn sàng"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Đã khóa"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Chưa rõ giờ"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Dữ liệu cũ %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Đang làm mới…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Đăng nhập trong ứng dụng"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Hết thời gian"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Đang làm mới…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Mở ghi chú"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Làm mới thất bại"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Chưa có ghi chú"
     }
   ]
 }

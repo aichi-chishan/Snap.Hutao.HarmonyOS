@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "İçerik" },
+    { "name": "widget_options_background", "value": "Arka plan" },
+    { "name": "widget_options_scope", "value": "Bu ayarlar cihazdaki tüm gerçek zamanlı not araçları için geçerlidir. Orijinal Reçine ve günlük görevler daima görünür." },
+    { "name": "widget_options_first", "value": "İlk ek bilgi · 2×2 ve 2×4" },
+    { "name": "widget_options_second", "value": "İkinci ek bilgi · Yalnızca tek karakterli 2×4" },
+    { "name": "widget_options_weekly", "value": "Kalan haftalık baş düşman indirimi" },
+    { "name": "widget_options_swap", "value": "Küçük araçlar ve birden çok karakter gösteren geniş araçlar yalnızca ilk ek bilgiyi gösterir. Diğer alandaki öğeyi seçerek yerlerini değiştirebilirsin." },
+    { "name": "widget_options_nickname", "value": "Takma adları göster" },
+    { "name": "widget_options_numbered", "value": "Kapalıyken diğer karakterler numarayla gösterilir." },
+    { "name": "widget_options_others", "value": "Geniş araçta takip edilen diğer karakterleri göster" },
+    { "name": "widget_options_defaults", "value": "Varsayılana dön" },
+    { "name": "widget_options_unsaved", "value": "Kaydedilmemiş değişiklikler" },
+    { "name": "widget_options_saving", "value": "Araçlar güncelleniyor…" },
+    { "name": "widget_options_saved", "value": "Araçlar güncellendi" },
+    { "name": "widget_options_pending", "value": "Kaydedildi. Bazı araçlar sonraki yenilemede güncellenecek." },
+    { "name": "widget_options_failed", "value": "Kaydedilemedi. Tekrar dene." },
+    { "name": "widget_options_add", "value": "Ana ekrana ekle" },
+    { "name": "widget_options_compact", "value": "Küçük" },
+    { "name": "widget_options_wide", "value": "Geniş" },
+    { "name": "widget_options_unavailable", "value": "Araç yöneticisi açılamadı. Gerçek zamanlı notları ana ekrandan ekle." },
+    { "name": "widget_options_namecard", "value": "İsim kartı arka planı" },
+    { "name": "widget_options_background_note", "value": "Seçim hemen tüm araçlara uygulanır. Karaktere sahip olman gerekmez." },
+    { "name": "widget_options_search", "value": "Ad, İngilizce kod adı veya kimlik" },
+    { "name": "widget_options_no_background", "value": "Arka plan yok" },
+    { "name": "widget_options_no_match", "value": "Eşleşen karakter yok" },
+    { "name": "widget_options_load_failed", "value": "Dahili isim kartları yüklenemedi" },
+    { "name": "widget_options_cleared", "value": "Arka plan kaldırıldı" },
+    { "name": "widget_options_hidden", "value": "Gizle" }
+  ]
+}

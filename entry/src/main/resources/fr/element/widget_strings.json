@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Màj %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Perso %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "À retirer"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Reçue"
+    },
+    {
+      "name": "widget_progress",
+      "value": "En cours"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Vérifier"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Actualiser"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Inconnu"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Pièces"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Boss restants"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Transformateur"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Exp."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Prêt"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Bloqué"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Heure inconnue"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Ancien · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Mise à jour…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Connectez-vous"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Délai dépassé"
+    },
+    {
+      "name": "widget_busy",
+      "value": "En cours…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Ouvrir les notes"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Échec de la mise à jour"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Aucune note"
     }
   ]
 }

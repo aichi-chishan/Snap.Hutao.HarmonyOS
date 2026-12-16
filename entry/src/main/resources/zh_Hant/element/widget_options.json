@@ -1,0 +1,32 @@
+{
+  "string": [
+    { "name": "widget_options_content", "value": "內容" },
+    { "name": "widget_options_background", "value": "背景" },
+    { "name": "widget_options_scope", "value": "本機所有即時便箋卡片共用設定。原粹樹脂與每日委託一律顯示。" },
+    { "name": "widget_options_first", "value": "首項 · 2×2 和 2×4" },
+    { "name": "widget_options_second", "value": "第二項 · 僅 2×4 單一角色寬卡" },
+    { "name": "widget_options_weekly", "value": "週本折扣剩餘次數" },
+    { "name": "widget_options_swap", "value": "精簡卡和多角色寬卡只顯示第一項。選取另一欄的內容會交換兩項。" },
+    { "name": "widget_options_nickname", "value": "顯示角色暱稱" },
+    { "name": "widget_options_numbered", "value": "關閉後，其他角色以序號顯示。" },
+    { "name": "widget_options_others", "value": "在寬卡顯示其他追蹤角色" },
+    { "name": "widget_options_defaults", "value": "還原預設值" },
+    { "name": "widget_options_unsaved", "value": "變更尚未儲存" },
+    { "name": "widget_options_saving", "value": "正在更新卡片…" },
+    { "name": "widget_options_saved", "value": "桌面卡片已更新" },
+    { "name": "widget_options_pending", "value": "已儲存，部分卡片將於下次重新整理時更新。" },
+    { "name": "widget_options_failed", "value": "無法儲存設定，請重試。" },
+    { "name": "widget_options_add", "value": "加入桌面" },
+    { "name": "widget_options_compact", "value": "精簡卡片" },
+    { "name": "widget_options_wide", "value": "寬卡片" },
+    { "name": "widget_options_unavailable", "value": "無法開啟系統卡片管理。可從桌面加入「即時便箋」。" },
+    { "name": "widget_options_namecard", "value": "名片背景" },
+    { "name": "widget_options_background_note", "value": "選取後立即套用至所有卡片，無須擁有對應角色。" },
+    { "name": "widget_options_search", "value": "依角色名稱、英文代號或 ID 搜尋" },
+    { "name": "widget_options_no_background", "value": "無背景" },
+    { "name": "widget_options_no_match", "value": "找不到相符的角色" },
+    { "name": "widget_options_load_failed", "value": "無法讀取內建名片" },
+    { "name": "widget_options_cleared", "value": "已移除卡片背景" },
+    { "name": "widget_options_hidden", "value": "隱藏" }
+  ]
+}

@@ -353,6 +353,19 @@ export class NotifyFlags {
   static readonly ALL: number = 31;
 }
 
+/** Derived card fields contain neither the API payload nor any owner information. */
+export class DailyNoteCardFields {
+  resin: string = '--';
+  maxResin: string = '--';
+  resinRecoveryText: string = '--';
+  expeditionText: string = '派遣 --';
+  dailyText: string = '每日 --';
+  homeCoinText: string = '';
+  taskState: string = 'unknown';
+  weeklyText: string = '';
+  transformerText: string = '';
+}
+
 export class DailyNote {
   /** 完整 API data，持久化以免新字段及子对象在缓存过程中丢失。 */
   rawJson: string = '';
@@ -388,6 +401,18 @@ export class DailyNote {
   /** 刷新时间戳（本地） */
   refreshTime: number = 0;
 
+  // Numeric defaults in older note views are not evidence of an observed zero.
+  private cardResin: boolean = false;
+  private cardResinLimit: boolean = false;
+  private cardResinDuration: boolean = false;
+  private cardTasks: boolean = false;
+  private cardReward: boolean | undefined = undefined;
+  private cardWeekly: boolean = false;
+  private cardCoin: boolean = false;
+  private cardExpeditions: boolean = false;
+  private cardTransformerLocked: boolean = false;
+  private cardTransformerRecovery: boolean = false;
+
   /** 从 dailyNote API data 解析 */
   static fromJson(data: Object): DailyNote {
     return DailyNote.decode(data, JSON.stringify(data));
@@ -408,17 +433,22 @@ export class DailyNote {
     note.rawJson = raw;
     note.currentResin = number(obj['current_resin'], 0);
     note.maxResin = number(obj['max_resin'], 160);
+    note.cardResin = validCardCount(obj['current_resin']);
+    note.cardResinLimit = validCardCount(obj['max_resin']) && note.maxResin > 0;
     // 注意：resin_recovery_time 是「距树脂回满的秒数」（对齐 Windows DailyNote.ResinRecoveryTime:int），
     // 不是 Unix 时间戳；home_coin_recovery_time 同理。锚点为本次拉取时间 refreshTime。
     note.resinRecoveryTime = str(obj['resin_recovery_time']);
     note.resinRecoverySecond = number(obj['resin_recovery_time'], 0);
-    note.finishedTaskNum = number(obj['finished_task_num'], 0);
-    note.totalTaskNum = number(obj['total_task_num'], 0);
-    note.isExtraTaskRewardReceived = bool(obj['is_extra_task_reward_received']);
+    note.cardResinDuration = validCardCount(obj['resin_recovery_time']) ||
+      (typeof obj['resin_recovery_time'] === 'string' && /^\d{4}-\d{2}-\d{2}[ T]/.test(note.resinRecoveryTime));
     note.remainResinDiscountNum = number(obj['remain_resin_discount_num'], 0);
     note.resinDiscountNumLimit = number(obj['resin_discount_num_limit'], 0);
+    note.cardWeekly = validCardCount(obj['remain_resin_discount_num']) && validCardCount(obj['resin_discount_num_limit']) &&
+      note.resinDiscountNumLimit > 0 && note.remainResinDiscountNum <= note.resinDiscountNumLimit;
     note.currentHomeCoin = number(obj['current_home_coin'], 0);
     note.maxHomeCoin = number(obj['max_home_coin'], 0);
+    note.cardCoin = validCardCount(obj['current_home_coin']) && validCardCount(obj['max_home_coin']) &&
+      note.maxHomeCoin > 0 && note.currentHomeCoin <= note.maxHomeCoin;
     note.homeCoinRecoveryTime = str(obj['home_coin_recovery_time']);
     note.currentExpeditionNum = number(obj['current_expedition_num'], 0);
     note.maxExpeditionNum = number(obj['max_expedition_num'], 0);
@@ -436,10 +466,17 @@ export class DailyNote {
         note.expeditions.push(exp);
       }
     }
+    const expeditionCount: Object = obj['current_expedition_num'];
+    const listed: number = note.expeditions.length;
+    note.cardExpeditions = validCardCount(obj['max_expedition_num']) && note.maxExpeditionNum > 0 &&
+      listed <= note.maxExpeditionNum && (Array.isArray(exps) || (exps === undefined && validCardCount(expeditionCount))) &&
+      (expeditionCount === undefined || (validCardCount(expeditionCount) && note.currentExpeditionNum === listed)) &&
+      note.expeditions.every((entry: Expedition): boolean => entry.status === 'Finished' || entry.status === 'Ongoing');
     // transformer
     const tr = obj['transformer'] as Record<string, Object>;
     if (tr !== undefined && tr !== null) {
       note.transformer.obtained = bool(tr['obtained']);
+      note.cardTransformerLocked = cardFlag(tr['obtained']) === false;
       const rec = tr['recovery_time'] as Record<string, Object>;
       if (rec !== undefined && rec !== null && (tr['obtained'] === undefined || note.transformer.obtained)) {
         note.transformer.day = durationPart(rec['Day'] ?? rec['day']);
@@ -447,20 +484,21 @@ export class DailyNote {
         note.transformer.minute = durationPart(rec['Minute'] ?? rec['minute']);
         note.transformer.second = durationPart(rec['Second'] ?? rec['second']);
         note.transformer.reached = bool(rec['reached']);
+        note.cardTransformerRecovery = rec['reached'] === undefined || cardFlag(rec['reached']) !== undefined;
       }
     }
     // Windows 以顶层字段显示委托。部分历史快照只有 daily_task，逐字段补齐后同步两个视图。
     const dt = obj['daily_task'] as Record<string, Object>;
+    const finished: Object = obj['finished_task_num'] ?? dt?.['finished_num'] ?? dt?.['finished_task_num'];
+    const total: Object = obj['total_task_num'] ?? dt?.['total_num'] ?? dt?.['total_task_num'];
+    const reward: Object = obj['is_extra_task_reward_received'] ?? dt?.['is_extra_task_reward_received'];
+    note.finishedTaskNum = number(finished, 0);
+    note.totalTaskNum = number(total, 0);
+    note.isExtraTaskRewardReceived = bool(reward);
+    note.cardTasks = validCardCount(finished) && validCardCount(total) &&
+      note.totalTaskNum > 0 && note.finishedTaskNum <= note.totalTaskNum;
+    note.cardReward = cardFlag(reward);
     if (dt !== undefined && dt !== null) {
-      if (obj['finished_task_num'] === undefined || obj['finished_task_num'] === null) {
-        note.finishedTaskNum = number(dt['finished_num'] ?? dt['finished_task_num'], 0);
-      }
-      if (obj['total_task_num'] === undefined || obj['total_task_num'] === null) {
-        note.totalTaskNum = number(dt['total_num'] ?? dt['total_task_num'], 0);
-      }
-      if (obj['is_extra_task_reward_received'] === undefined || obj['is_extra_task_reward_received'] === null) {
-        note.isExtraTaskRewardReceived = bool(dt['is_extra_task_reward_received']);
-      }
       note.dailyTask.status = number(dt['status'], 0);
       note.dailyTask.readAttendance(dt);
     }
@@ -490,6 +528,42 @@ export class DailyNote {
       }
     }
     return note;
+  }
+
+  /** Anchor both recovery times to capture. The launcher can retain the same strings for hours. */
+  cardFields(): DailyNoteCardFields {
+    const fields: DailyNoteCardFields = new DailyNoteCardFields();
+    const anchored: boolean = Number.isSafeInteger(this.refreshTime) && this.refreshTime > 0;
+    if (this.cardResin) { fields.resin = String(this.currentResin); }
+    if (this.cardResinLimit) { fields.maxResin = String(this.maxResin); }
+    if (this.cardResin && this.cardResinLimit) {
+      if (this.currentResin >= this.maxResin) { fields.resinRecoveryText = '树脂已满'; }
+      else if (anchored && this.cardResinDuration) {
+        const at: number = this.resinRecoveryAt();
+        if (at > this.refreshTime && at <= 8640000000000000) {
+          fields.resinRecoveryText = '回满 ' + DailyNote.targetClockText(at);
+        }
+      }
+    }
+    if (this.cardTasks) {
+      const claimed: boolean = this.cardReward === true;
+      fields.dailyText = '每日 ' + this.formattedTask() + (claimed ? ' ✔' : '');
+      fields.taskState = claimed ? 'claimed' : this.finishedTaskNum < this.totalTaskNum ? 'progress' :
+        this.cardReward === false ? 'claimable' : 'complete';
+    }
+    if (this.cardWeekly) { fields.weeklyText = String(this.remainResinDiscountNum) + '/' + this.resinDiscountNumLimit; }
+    if (this.cardCoin) { fields.homeCoinText = '洞天宝钱 ' + this.currentHomeCoin + '/' + this.maxHomeCoin; }
+    if (this.cardExpeditions) { fields.expeditionText = '派遣 ' + this.finishedExpeditionCount() + '/' + this.maxExpeditionNum; }
+    if (this.cardTransformerLocked) { fields.transformerText = 'locked'; }
+    else if (this.cardTransformerRecovery) {
+      const seconds: number = this.transformer.secondsAtRefresh();
+      const target: number = this.refreshTime + seconds * 1000;
+      if (this.transformer.isReady()) { fields.transformerText = 'ready'; }
+      else if (anchored && seconds > 0 && target <= 8640000000000000) {
+        fields.transformerText = DailyNote.targetClockText(target);
+      }
+    }
+    return fields;
   }
 
   /** 从 archon_json / 旧版 prefs 还原章节，缺 ID 的旧记录不按标题猜测身份。 */
@@ -732,6 +806,17 @@ export class DailyNote {
       default: return false;
     }
   }
+}
+
+function validCardCount(value: Object | undefined): boolean {
+  if (typeof value === 'number') { return Number.isSafeInteger(value) && value >= 0; }
+  return typeof value === 'string' && /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value));
+}
+
+function cardFlag(value: Object | undefined): boolean | undefined {
+  if (value === true || value === 'true' || value === 1 || value === '1') { return true; }
+  if (value === false || value === 'false' || value === 0 || value === '0') { return false; }
+  return undefined;
 }
 
 function durationPart(v: Object): number {

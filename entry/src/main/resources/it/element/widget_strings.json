@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Agg. %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Personaggio %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Pronta"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Ritirata"
+    },
+    {
+      "name": "widget_progress",
+      "value": "In corso"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Verifica"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Aggiorna"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Nessuno"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Monete"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Boss rimasti"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Trasformatore"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Sped."
+    },
+    {
+      "name": "widget_ready",
+      "value": "Pronto"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Bloccato"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Ora sconosciuta"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Dati vecchi · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Aggiornamento…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Accedi nell’app"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Tempo scaduto"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Aggiornamento…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Apri note"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Aggiornamento fallito"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Nessuna nota"
     }
   ]
 }

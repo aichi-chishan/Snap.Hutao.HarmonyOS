@@ -35,6 +35,94 @@
     {
       "name": "widget_updated",
       "value": "Son %s"
+    },
+    {
+      "name": "widget_role",
+      "value": "Karakter %d"
+    },
+    {
+      "name": "widget_claimable",
+      "value": "Hazır"
+    },
+    {
+      "name": "widget_claimed",
+      "value": "Alındı"
+    },
+    {
+      "name": "widget_progress",
+      "value": "Sürüyor"
+    },
+    {
+      "name": "widget_unverified",
+      "value": "Kontrol"
+    },
+    {
+      "name": "widget_refresh",
+      "value": "Yenile"
+    },
+    {
+      "name": "widget_unknown",
+      "value": "Veri yok"
+    },
+    {
+      "name": "widget_coin_short",
+      "value": "Para"
+    },
+    {
+      "name": "widget_weekly",
+      "value": "Kalan boss"
+    },
+    {
+      "name": "widget_transformer",
+      "value": "Dönüştürücü"
+    },
+    {
+      "name": "widget_dispatch",
+      "value": "Sefer"
+    },
+    {
+      "name": "widget_ready",
+      "value": "Hazır"
+    },
+    {
+      "name": "widget_locked",
+      "value": "Kilitli"
+    },
+    {
+      "name": "widget_no_time",
+      "value": "Saat bilinmiyor"
+    },
+    {
+      "name": "widget_stale",
+      "value": "Eski · %s"
+    },
+    {
+      "name": "widget_loading",
+      "value": "Yenileniyor…"
+    },
+    {
+      "name": "widget_login",
+      "value": "Uygulamada oturum aç"
+    },
+    {
+      "name": "widget_timeout",
+      "value": "Süre doldu"
+    },
+    {
+      "name": "widget_busy",
+      "value": "Yenileniyor…"
+    },
+    {
+      "name": "widget_open",
+      "value": "Notları aç"
+    },
+    {
+      "name": "widget_failed",
+      "value": "Yenilenemedi"
+    },
+    {
+      "name": "widget_empty",
+      "value": "Not yok"
     }
   ]
 }
