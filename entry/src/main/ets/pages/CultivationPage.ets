@@ -1005,7 +1005,8 @@ export struct CultivationPage {
   }
 
   private beginInventoryEdit(row: InventoryMaterialView, sheet: number, revision: number): void {
-    if (!this.canEditInventory(sheet, revision) || !this.inventorySource.getItems().includes(row)) { return; }
+    if (!this.canEditInventory(sheet, revision) || !this.inventorySource.getItems().includes(row) ||
+      !this.vm.inventoryRows.includes(row)) { return; }
     this.editRevision = revision;
     this.inventoryEditId = row.itemId;
     this.inventoryEditTitle = row.editTitle;
@@ -1023,6 +1024,35 @@ export struct CultivationPage {
     if (this.ownsInventoryEdit(token)) { this.inventoryCountText = value; }
   }
 
+  /** Inventory editing filters by name or ID and orders by ID, so changing quantities cannot move a row. */
+  private updateVisibleStock(previous: number): boolean {
+    const changes: Map<number, InventoryMaterialView> | undefined = this.vm.changedStock;
+    if (!this.editInventory || this.editingProject !== this.vm.currentProjectId ||
+      this.vm.inventoryRevision !== previous + 1 || changes === undefined) { return false; }
+    this.clearInventoryEdit();
+    const visible: InventoryMaterialView[] = this.inventorySource.getItems();
+    for (let i: number = 0; i < visible.length; i++) {
+      const next: InventoryMaterialView | undefined = changes.get(visible[i].itemId);
+      if (next !== undefined && next !== visible[i]) { this.inventorySource.replaceAt(i, next); }
+    }
+    return true;
+  }
+
+  private inventorySaveText(title: string, saved: number, latest: number | undefined): string {
+    const written: string = `✓ ${title} × ${saved}`;
+    if (latest === saved) { return written; }
+    const fallback: string = `${written} → ${latest ?? '?'}`;
+    try {
+      const context: common.Context | undefined = this.getUIContext().getHostContext();
+      if (context === undefined) { return fallback; }
+      if (latest === undefined) {
+        return context.resourceManager.getStringSync($r('app.string.inventory_save_cleared').id, title, String(saved));
+      }
+      return context.resourceManager.getStringSync($r('app.string.inventory_save_changed').id,
+        title, String(saved), String(latest));
+    } catch (_) { return fallback; }
+  }
+
   private async saveInventoryCount(token: number): Promise<void> {
     if (!this.ownsInventoryEdit(token)) { return; }
     const quantity: string = this.inventoryCountText.trim();
@@ -1032,10 +1062,16 @@ export struct CultivationPage {
       return;
     }
     const sheet: number = this.inventorySheetId;
-    const message: string = await this.vm.setInventoryCount(this.editingProject, this.inventoryEditId, Number(quantity));
+    const previous: number = this.editRevision;
+    const title: string = this.inventoryEditTitle;
+    const count: number = Number(quantity);
+    const message: string = await this.vm.setInventoryCount(this.editingProject, this.inventoryEditId, count,
+      (current: number | undefined): string => this.inventorySaveText(title, count, current));
+    if (!this.attached || !message) { return; }
     if (this.showInventory && this.inventorySheetId === sheet && this.inventoryEditToken === token) {
-      this.finishPlanAction(message);
-    } else if (message) { this.planReady(); }
+      if (this.updateVisibleStock(previous)) { this.toast(message); }
+      else { this.finishPlanAction(message); }
+    } else { this.planReady(); }
   }
 
   private repairMessage(updated: number): string {
@@ -1154,7 +1190,7 @@ export struct CultivationPage {
   }
 
   @Builder
-  inventoryMaterialRow(row: InventoryMaterialView, sheet: number, revision: number) {
+  inventoryMaterialRow(row: InventoryMaterialView, sheet: number) {
     Row({ space: 10 }) {
       MetaIcon({ category: 'ItemIcon', name: row.icon, iconSize: 36, passive: true, previewOnly: true })
         .border({ width: 1, color: this.materialBorder(row.quality), radius: 6 })
@@ -1201,7 +1237,7 @@ export struct CultivationPage {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .accessibilityGroup(true).focusable(this.editInventory)
     .hoverEffect(this.editInventory ? HoverEffect.Highlight : HoverEffect.None)
-    .onClick((): void => this.beginInventoryEdit(row, sheet, revision))
+    .onClick((): void => this.beginInventoryEdit(row, sheet, this.vm.inventoryRevision))
   }
 
   @Builder
@@ -1287,10 +1323,10 @@ export struct CultivationPage {
       } else {
         List({ space: 6 }) {
           LazyForEach(this.inventorySource, (row: InventoryMaterialView) => {
-            ListItem() { this.inventoryMaterialRow(row, this.inventorySheetId, this.vm.inventoryRevision) }
+            ListItem() { this.inventoryMaterialRow(row, this.inventorySheetId) }
           }, (row: InventoryMaterialView): string =>
             `${row.itemId}:${row.planned}:${row.required}:${row.shortfall}:${row.known}:${row.current}:${row.availableToday}:` +
-            `${row.name}:${row.icon}:${row.quality}:${this.editInventory}:${this.inventorySheetId}:${this.vm.inventoryRevision}`)
+            `${row.name}:${row.icon}:${row.quality}:${this.editInventory}:${this.inventorySheetId}:${row.catalogRevision}`)
         }
         .width('100%')
         .layoutWeight(1)

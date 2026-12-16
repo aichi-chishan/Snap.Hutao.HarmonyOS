@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "%1$s × %2$s enregistré. La quantité a été modifiée dans une autre fenêtre et vaut désormais %3$s."
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "%1$s × %2$s enregistré. La quantité a été effacée dans une autre fenêtre et est désormais inconnue."
+    }
+  ]
+}

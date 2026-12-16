@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "%1$s × %2$s 저장 완료. 다른 창에서 수량을 %3$s개로 변경했습니다."
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "%1$s × %2$s 저장 완료. 다른 창에서 기록을 삭제해 현재 수량을 알 수 없습니다."
+    }
+  ]
+}

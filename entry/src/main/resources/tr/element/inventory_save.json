@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "%1$s × %2$s kaydedildi. Başka bir pencerede miktar %3$s olarak değiştirildi."
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "%1$s × %2$s kaydedildi. Başka bir pencerede kayıt silindi. Mevcut miktar bilinmiyor."
+    }
+  ]
+}

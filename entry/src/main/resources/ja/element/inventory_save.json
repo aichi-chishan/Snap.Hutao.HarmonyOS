@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "%1$s × %2$s を保存しました。別のウィンドウで数量が %3$s に変更されました。"
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "%1$s × %2$s を保存しました。別のウィンドウで記録が削除され、現在の数量は不明です。"
+    }
+  ]
+}

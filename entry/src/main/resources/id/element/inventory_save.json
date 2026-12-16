@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "%1$s × %2$s disimpan. Jumlah diubah menjadi %3$s di jendela lain."
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "%1$s × %2$s disimpan. Catatan dihapus di jendela lain. Jumlah saat ini tidak diketahui."
+    }
+  ]
+}

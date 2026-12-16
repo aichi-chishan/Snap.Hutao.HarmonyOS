@@ -17,6 +17,18 @@ export class InventoryReview {
 export class InventoryService {
   static clear(projectId: number, expected?: InventorySnapshot): Promise<void> { return InventoryRepo.clear(projectId, expected); }
 
+  /** A merge verifies only the edited key. Read the other counts too, including concurrent backpack edits. */
+  static async saveCount(expected: InventorySnapshot, itemId: number, count: number): Promise<InventorySnapshot | undefined> {
+    await InventoryRepo.setCount(expected.id, itemId, count, expected);
+    try {
+      const counts: Map<number, number> = await InventoryRepo.getInventory(expected.id, expected.restoreVersion);
+      return new InventorySnapshot(expected.id, expected.name, expected.createdAt, expected.offset, counts, expected.restoreVersion);
+    } catch (_) {
+      // The transaction already committed. A failed read needs the normal refresh path, never a replay.
+      return undefined;
+    }
+  }
+
   static parseInventory(text: string): Map<number, number> {
     return InventoryFileCodec.counts(InventoryFileCodec.read(text));
   }

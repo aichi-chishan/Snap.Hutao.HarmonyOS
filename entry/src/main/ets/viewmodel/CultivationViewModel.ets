@@ -90,6 +90,8 @@ class CultivationSelection {
 }
 
 export class InventoryMaterialView {
+  /** A full catalog replacement invalidates old cell callbacks even if the values match. */
+  catalogRevision: number = 0;
   itemId: number = 0;
   name: string = '';
   icon: string = '';
@@ -112,6 +114,7 @@ export class InventoryMaterialView {
 
   withDemand(required: number, shortfall: number): InventoryMaterialView {
     const row: InventoryMaterialView = new InventoryMaterialView();
+    row.catalogRevision = this.catalogRevision;
     row.itemId = this.itemId; row.name = this.name; row.icon = this.icon; row.quality = this.quality;
     row.known = this.known; row.current = this.current; row.availableToday = this.availableToday;
     row.planned = this.planned; row.required = required; row.shortfall = shortfall;
@@ -221,6 +224,7 @@ export class CultivationViewModel {
   inventoryRows: InventoryMaterialView[] = [];
   private inventorySnapshot: InventorySnapshot | undefined = undefined;
   inventoryRevision: number = 0;
+  changedStock: Map<number, InventoryMaterialView> | undefined = undefined;
   planRestoreVersion: number = DatabaseRestoreState.version();
   private entryRequest: number = 0;
   private projectListRequest: number = 0;
@@ -591,6 +595,7 @@ export class CultivationViewModel {
       this.rotationWeekday = -1;
       this.inventoryRows = [];
       this.inventorySnapshot = undefined;
+      this.changedStock = undefined;
       this.inventoryRevision++;
       this.materialNames = new Map<number, string>();
       this.materialRequirements = new Map<number, number>();
@@ -745,6 +750,7 @@ export class CultivationViewModel {
       this.materialRequirements = required;
       const names: Map<number, string> = new Map<number, string>();
       for (const row of materialRows) {
+        row.catalogRevision = request;
         if (!row.name) { row.name = `#${row.itemId}`; }
         row.known = counts.has(row.itemId);
         row.current = counts.get(row.itemId) ?? 0;
@@ -774,6 +780,7 @@ export class CultivationViewModel {
       const project: CultivateProject | undefined = this.projects.find((value: CultivateProject): boolean => value.id === projectId);
       this.inventorySnapshot = project === undefined ? undefined :
         new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts, restoreVersion);
+      this.changedStock = undefined;
       this.inventoryRevision++;
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
@@ -946,11 +953,56 @@ export class CultivationViewModel {
     return snapshot;
   }
 
-  async setInventoryCount(projectId: number, itemId: number, count: number): Promise<string> {
+  /** Low-tier stock may close several higher-tier gaps. Keep every unaffected row and all goal objects. */
+  private applyStock(snapshot: InventorySnapshot): boolean {
+    const counts: Map<number, number> = snapshot.counts;
+    const stats: ResinStatisticsResult = this.materialStats(this.materialRequirements, counts);
+    const rows: InventoryMaterialView[] = this.inventoryRows.slice();
+    const changed: Map<number, InventoryMaterialView> = new Map<number, InventoryMaterialView>();
+    let seen: number = 0;
+    for (let i: number = 0; i < rows.length; i++) {
+      const row: InventoryMaterialView = rows[i];
+      const known: boolean = counts.has(row.itemId);
+      if (known) { seen++; }
+      // A custom material can enter or leave the catalog through another window's replacement.
+      if (row.known && !known && row.planned === 0 && !InventoryMaterialReference.includes(row.itemId)) { return false; }
+      const current: number = counts.get(row.itemId) ?? 0;
+      const shortfall: number = stats.materialShortfalls.get(row.itemId) ?? 0;
+      if (row.known === known && row.current === current && row.shortfall === shortfall) { continue; }
+      const next: InventoryMaterialView = row.withDemand(row.required, shortfall);
+      next.known = known;
+      next.current = current;
+      rows[i] = next;
+      changed.set(next.itemId, next);
+    }
+    if (seen !== counts.size) { return false; }
+    this.inventorySnapshot = snapshot;
+    this.inventoryRows = rows;
+    this.resinStats = stats;
+    this.changedStock = changed;
+    this.inventoryRevision++;
+    return true;
+  }
+
+  async setInventoryCount(projectId: number, itemId: number, count: number,
+    describe?: (confirmed: number | undefined) => string): Promise<string> {
+    const owner: number = this.revision;
+    const request: number = this.entryRequest;
+    const version: number = this.planDataVersion;
+    let applied: boolean = false;
     return this.writePlan(projectId, async (): Promise<string> => {
-      await InventoryRepo.setCount(projectId, itemId, count, this.reviewedInventory(projectId));
-      return '已更新库存';
-    });
+      if (version !== (AppStorage.get<number>('cultivationDataVersion') ?? 0)) { throw new CultivationConflict(); }
+      const expected: InventorySnapshot = this.reviewedInventory(projectId);
+      const next: InventorySnapshot | undefined = await InventoryService.saveCount(expected, itemId, count);
+      if (owner !== this.revision || projectId !== this.currentProjectId) { return ''; }
+      CultivationRepo.requireCurrent(expected.restoreVersion);
+      if (next !== undefined && request === this.entryRequest && this.inventorySnapshot === expected &&
+        version === (AppStorage.get<number>('cultivationDataVersion') ?? 0) &&
+        this.materialLabelVersion === (AppStorage.get<number>('helpLocaleVersion') ?? 0)) {
+        applied = this.applyStock(next);
+      }
+      return next === undefined ? '已更新库存' : describe?.(next.counts.get(itemId)) ?? '已更新库存';
+    }, (): boolean => !applied);
   }
 
   getBackpackArchives(): Promise<BackpackArchive[]> { return BackpackService.getArchives(); }
@@ -1165,6 +1217,7 @@ export class CultivationViewModel {
     this.displayEntries = ordered;
     this.inventoryRows = rows;
     this.materialRequirements = requirements;
+    this.changedStock = undefined;
     this.inventoryRevision++;
     this.resinStats = stats;
     this.planDataVersion = version;

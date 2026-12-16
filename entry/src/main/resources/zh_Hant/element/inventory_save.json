@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "已儲存 %1$s × %2$s。另一個視窗已將數量改為 %3$s。"
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "已儲存 %1$s × %2$s。另一個視窗已清除紀錄，目前數量未知。"
+    }
+  ]
+}

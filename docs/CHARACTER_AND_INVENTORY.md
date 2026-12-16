@@ -13,3 +13,17 @@
 [CharacterExportService](../entry/src/main/ets/service/CharacterExportService.ets) 在一次导出中复用武器目录和属性名称，按角色应用评分方案。切换资料、语言、评分或离开页面后，仍在准备的旧请求不会写入剪贴板。离线快照独立于在线账号会话。
 
 相关回归见 [武器与文本](../tests/character-accuracy.cjs)、[角色资料归属](../tests/character-loading.cjs) 和 [导出菜单](../tests/character-page-actions.cjs)。设备验收时可分别用简体中文和英文打开同一快照，检查推算标记、筛选结果顺序、复制失败提示，以及连续切换资料后的剪贴板内容。
+
+## 养成计划的手动库存
+
+在「养成计划」中打开库存，按名称或编号查找材料。保存数量后，搜索条件和材料顺序保持不变。输入 0 表示明确没有该材料，未填写过的材料仍显示库存未知。
+
+[InventoryService](../entry/src/main/ets/service/InventoryService.ets) 通过原有事务核对项目身份与被编辑材料的旧数量。提交后重读一次当前项目的库存，以便同时取得其他窗口修改的材料。通常共需三次查询，分别核对项目、核对原数量、读取更新后的库存。
+
+如果另一窗口在提交后又修改了同一材料，提示会同时显示本次保存的数量和后来的数量，列表采用复读时的最新值。若另一窗口清除了这项记录，提示会说明当前数量未知。
+
+[CultivationViewModel](../entry/src/main/ets/viewmodel/CultivationViewModel.ets) 复用目标和材料需求，重新计算各阶合成、材料缺口和树脂。例如需要一本中阶天赋书和一本高阶天赋书时，同系列的 12 本低阶书可以合成所需的两本书。这个估算不会自动扣库存或修改手动备齐标记。
+
+[库存列表](../entry/src/main/ets/pages/CultivationPage.ets) 只更新受影响的材料行。项目、语言、材料目录或还原状态变化时，页面会重新核对资料。若保存完成后读取失败，后续刷新只重新读取，不重复提交。
+
+[养成回归](../tests/cultivation-planning.cjs) 覆盖 1,024 个目标下的连续编辑、搜索保留、零值、跨阶合成、并发库存变化、还原和延迟回调。设备验收时还需验证列表滚动位置、连续点击不同材料、切换项目和关闭弹窗。

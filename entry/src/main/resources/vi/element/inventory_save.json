@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "inventory_save_changed",
+      "value": "Đã lưu %1$s × %2$s. Số lượng đã đổi thành %3$s ở cửa sổ khác."
+    },
+    {
+      "name": "inventory_save_cleared",
+      "value": "Đã lưu %1$s × %2$s. Bản ghi đã bị xóa ở cửa sổ khác. Không rõ số lượng hiện tại."
+    }
+  ]
+}

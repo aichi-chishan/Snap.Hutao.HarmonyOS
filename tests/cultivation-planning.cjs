@@ -994,6 +994,149 @@ async function stockEditor() {
   return {h,source,page,model,materials,messages,edit,row,counts};
 }
 
+test('a single stock edit keeps 1,024 goals and patches only changed material rows and crafting gaps',async()=>{
+  const {h,page,model,edit,row,source}=await stockEditor();
+  h.db.exec("WITH RECURSIVE ids(id) AS (VALUES (1) UNION ALL SELECT id+1 FROM ids WHERE id<1024) "+
+    "INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) SELECT id,1,10000000+id,'A',id FROM ids; "+
+    "INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) SELECT id,202,'Mora','',1,1 FROM cultivate_entries WHERE id<1024; "+
+    "INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(1024,104302,'middle','',1,0),(1024,104303,'high','',1,0)");
+  await model.loadPlan();page.refreshMaterials();page.changeMaterialQuery(page.inventorySheetId,'10430');
+  const initialRows=model.planEntries, planRevision=model.planRevision,old=row(104301),unchanged=row(104304);
+  const initial=h.snapshot(), reads=h.state.open, changes=[];
+  let metadata=0,filters=0,goals=0,reloads=0;
+  const filtered=model.filteredMaterials.bind(model), getEntries=h.repo.getEntries;
+  model.filteredMaterials=(...args)=>{filters++;return filtered(...args);};
+  h.repo.getEntries=(...args)=>{goals++;return getEntries(...args);};
+  for(const key of ['getAvatars','getWeapons','getMaterials','getGachaEvents']){
+    const read=h.wiki[key];h.wiki[key]=(...args)=>{metadata++;return read(...args);};
+  }
+  page.inventorySource.registerDataChangeListener({
+    onDataChange(index){changes.push(page.inventorySource.getData(index).itemId);},
+    onDataReloaded(){reloads++;},
+  });
+  const save=async amount=>{
+    const token=edit(104301);page.changeInventoryCount(token,String(amount));await page.saveInventoryCount(token);
+    assert.equal(page.inventoryEditId,0);assert.equal(page.materialQuery,'10430');
+    assert.equal(model.planEntries,initialRows);assert.equal(model.planRevision,planRevision);
+    assert.equal(row(104304),unchanged);
+  };
+  assert.equal(initialRows.length,1024);assert.equal(old.known,false);
+  assert.equal(model.resinStats.totalResin,40);
+  await save(12);
+  assert.deepEqual(changes.splice(0),[104301,104302,104303]);
+  assert.deepEqual([row(104301).current,row(104302).crafted,row(104303).crafted],[12,1,1]);
+  assert.equal(row(104303).shortfall,0);assert.equal(model.resinStats.totalResin,0);
+  page.beginInventoryEdit(old,page.inventorySheetId,model.inventoryRevision);
+  assert.equal(page.inventoryEditId,0,'a superseded row cannot start an edit, even with the current revision');
+  await save(0);
+  assert.deepEqual(changes.splice(0),[104301,104302,104303]);
+  assert.equal(row(104301).known,true);assert.equal(row(104301).current,0);
+  assert.equal(row(104303).shortfall,1);assert.equal(model.resinStats.totalResin,40);
+  await save(0);
+  assert.deepEqual(changes,[],'saving the same value does not repaint the rows');
+  assert.deepEqual([metadata,goals,filters,reloads],[0,0,0,0]);
+  assert.equal(h.state.open-reads,9);assert.equal(h.state.commits,3);assert.equal(h.snapshot(),initial);
+  const stable=edit(104304);assert.ok(stable>0,'an untouched row still opens after three edits');
+  assert.match(source,/this\.beginInventoryEdit\(row, sheet, this\.vm\.inventoryRevision\)/);
+  assert.match(source,/row\.catalogRevision/);
+  console.log('HOST_STOCK_EDIT',JSON.stringify({goals:initialRows.length,saves:3,queries:h.state.open-reads,
+    goalReads:goals,metadataReads:metadata,filters,reloads}));
+  h.close();
+});
+
+test('stock edits merge concurrent changes to other materials and only reload when the catalog changes',async()=>{
+  const {h,page,model,edit,row,counts}=await stockEditor();
+  const save=async (id,n)=>{
+    const token=edit(id);page.changeInventoryCount(token,String(n));await page.saveInventoryCount(token);
+  };
+  const before=model.planEntries;
+  h.db.exec('UPDATE cultivate_inventory SET count=17 WHERE project_id=1 AND item_id=104003; '+
+    'DELETE FROM cultivate_inventory WHERE project_id=1 AND item_id=202; '+
+    'INSERT INTO cultivate_inventory VALUES (1,104001,0)');
+  await save(104002,0);
+  assert.equal(model.planEntries,before);
+  assert.equal(row(202).known,false);assert.equal(row(104003).current,17);
+  assert.equal(row(104001).known,true);assert.equal(row(104002).known,true);
+  assert.deepEqual(counts(),[[1,104001,0],[1,104002,0],[1,104003,17],[2,202,33]]);
+  await save(104003,19);assert.equal(row(104003).current,19,'the next optimistic check uses the confirmed stock');
+  h.db.exec('INSERT INTO cultivate_inventory VALUES (1,987654,44)');
+  await save(104002,2);
+  assert.notEqual(model.planEntries,before);assert.equal(model.changedStock,undefined);
+  assert.equal(row(987654).current,44);
+  h.db.exec('DELETE FROM cultivate_inventory WHERE project_id=1 AND item_id=987654');
+  await save(104002,3);
+  assert.equal(row(987654),undefined);assert.equal(row(104002).current,3);
+  h.close();
+});
+
+test('a second window changing or clearing the same item after commit updates the list and feedback',async()=>{
+  const locales=fs.readdirSync(path.resolve(root,'../resources')).filter(dir=>
+    fs.existsSync(path.resolve(root,'../resources',dir,'element/inventory_labels.json')));
+  const terms=new Map();
+  for(const locale of locales){
+    const labels=JSON.parse(fs.readFileSync(path.resolve(root,'../resources',locale,'element/inventory_save.json'),'utf8'));
+    const entries=Object.fromEntries(labels.string.map(row=>[row.name,row.value]));
+    assert.deepEqual(entries.inventory_save_changed.match(/%\d\$s/g),['%1$s','%2$s','%3$s'],locale);
+    assert.deepEqual(entries.inventory_save_cleared.match(/%\d\$s/g),['%1$s','%2$s'],locale);
+    terms.set(locale,entries);
+  }
+  for(const [locale,cleared] of [['en',false],['zh_Hans',true]]){
+    const {h,page,model,edit,row,messages}=await stockEditor();
+    const {InventoryRepo}=h.load('data/repo/InventoryRepo');
+    const entered=defer(),resume=defer(),read=InventoryRepo.getInventory;
+    const getStringSync=(id,...args)=>terms.get(locale)[id.slice('app.string.'.length)]
+      .replace(/%(\d)\$s/g,(_,n)=>args[Number(n)-1]);
+    page.getUIContext=()=>({getHostContext:()=>({resourceManager:{getStringSync}})});
+    InventoryRepo.getInventory=async(...args)=>{entered.resolve();await resume.promise;return read(...args);};
+    const token=edit(202);page.changeInventoryCount(token,'17');
+    const pending=page.saveInventoryCount(token);await entered.promise;
+    h.db.exec(cleared?'DELETE FROM cultivate_inventory WHERE project_id=1 AND item_id=202':
+      'UPDATE cultivate_inventory SET count=23 WHERE project_id=1 AND item_id=202');
+    resume.resolve();await pending;
+    assert.equal(row(202).known,!cleared);assert.equal(row(202).current,cleared?0:23);
+    assert.equal(messages.at(-1),cleared?'已保存 Mora · #202 × 17。另一窗口已清除记录，当前数量未知。':
+      'Saved Mora · #202 × 17. Another window changed the quantity to 23.');
+    assert.equal(h.state.commits,1);
+    assert.match(await model.setInventoryCount(1,202,31),/已更新库存/);
+    h.close();
+  }
+});
+
+test('stock refresh after commit cannot replay the write or publish to a restored project',async()=>{
+  for(const cause of ['read','restore','locale','goal','leave']){
+    const {h,model}=await stockEditor();
+    const {InventoryRepo}=h.load('data/repo/InventoryRepo');
+    const {DatabaseRestoreState:restore}=h.load('data/db/DatabaseRestoreState');
+    const previous=model.inventoryRows;
+    const entered=defer(),resume=defer(),read=InventoryRepo.getInventory;
+    InventoryRepo.getInventory=async(...args)=>{
+      InventoryRepo.getInventory=read;
+      const counts=await read(...args);entered.resolve();await resume.promise;
+      if(cause==='read')throw Error('temporary read error');
+      return counts;
+    };
+    const saving=model.setInventoryCount(1,202,73);await entered.promise;
+    assert.equal(h.state.commits,1);assert.equal(model.inventoryRows,previous);
+    if(cause==='restore'){
+      restore.begin();h.db.exec('UPDATE cultivate_inventory SET count=49 WHERE project_id=1 AND item_id=202');restore.finish(true);
+    }
+    if(cause==='goal')h.storage.set('cultivationDataVersion',2);
+    if(cause==='locale')h.storage.set('helpLocaleVersion',2);
+    if(cause==='leave')model.invalidate();
+    resume.resolve();const message=await saving;
+    assert.equal(h.state.commits,1);assert.equal(model.changedStock,undefined);
+    if(cause==='leave'){assert.equal(message,'');assert.equal(model.inventoryRows,previous);}
+    else{
+      assert.equal(model.inventoryRows.find(entry=>entry.itemId===202).current,cause==='restore'?49:73);
+      if(cause==='restore')assert.match(message,/备份已还原/);
+      else assert.match(message,/已更新库存/);
+      if(cause==='goal')assert.equal(model.planDataVersion,2);
+      if(cause==='locale')assert.equal(model.materialLabelVersion,2);
+    }
+    h.close();
+  }
+});
+
 test('stock editing shows the localized name and ID, and a hidden or superseded field cannot write',async()=>{
   const {h,source,page,model,edit,row,counts,messages}=await stockEditor();
   const initial=counts(), sheet=page.inventorySheetId, revision=model.inventoryRevision, book=row(104003);
@@ -1023,6 +1166,7 @@ test('stock editing shows the localized name and ID, and a hidden or superseded 
   page.changeInventoryCount(current,'0');
   await Promise.all([page.saveInventoryCount(current),page.saveInventoryCount(current)]);
   assert.equal(h.state.commits,1);assert.equal(page.inventoryEditId,0);
+  assert.equal(messages.at(-1),"✓ Hero's Wit · #104003 × 0");
   assert.deepEqual(counts(),[[1,202,10],[1,104003,0],[2,202,33]]);
   assert.equal(row(104003).known,true);
   const editor=source.slice(source.indexOf('  inventoryEditor('),source.indexOf('  inventorySearch('));
@@ -1165,6 +1309,10 @@ test('the displayed inventory fences manual writes, replacement projects and cle
   const h=harness();const {CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
   const model=new CultivationViewModel();await model.loadPlan();
   const current=()=>h.db.prepare('SELECT count FROM cultivate_inventory WHERE project_id=1 AND item_id=104003').get()?.count;
+  h.storage.set('cultivationDataVersion',1);
+  assert.match(await model.setInventoryCount(1,104003,99),/变更/);
+  assert.equal(current(),undefined);assert.equal(h.state.begins,0);
+  assert.equal(model.planDataVersion,1);
   await model.setInventoryCount(1,104003,12);await model.setInventoryCount(1,104003,0);
   assert.equal(current(),0);
   h.db.exec('UPDATE cultivate_inventory SET count=30 WHERE project_id=1 AND item_id=104003');
