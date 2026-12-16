@@ -441,6 +441,22 @@
       "value": "Hero’s Wit +%1$d · Mora +%2$d"
     },
     {
+      "name": "cultivate_first_title",
+      "value": "建立第一個養成專案"
+    },
+    {
+      "name": "cultivate_first_hint",
+      "value": "將角色與武器放進同一專案，一起統計所需材料與庫存。"
+    },
+    {
+      "name": "cultivate_filter_suggestions",
+      "value": "篩選建議"
+    },
+    {
+      "name": "cultivate_filter_add",
+      "value": "將搜尋文字替換為此篩選條件"
+    },
+    {
       "name": "cultivate_plan_count",
       "value": "Goals · %d"
     },

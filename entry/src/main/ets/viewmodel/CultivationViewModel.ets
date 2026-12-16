@@ -34,6 +34,11 @@ const TAG: string = 'CultivationViewModel';
 const KEY_RESIN_WORLD_LEVEL: string = 'cultivation_resin_world_level';
 const KEY_CURRENT_PROJECT: string = 'cultivation.current_project_id';
 
+/** Distinguish an uninitialized or failed read from a successful empty result. */
+export enum CultivationPlanState {
+  Loading, Failed, NoProjects, NoGoals, Ready,
+}
+
 /** 养成候选角色 */
 export class CultivateTarget {
   avatarId: number = 0;
@@ -205,6 +210,7 @@ export class CultivationViewModel {
   /** 计划写操作进行中（防连点） */
   planBusy: boolean = false;
   planLoading: boolean = false;
+  planState: CultivationPlanState = CultivationPlanState.Loading;
   planMessage: string = '';
   materialLabelVersion: number = 0;
   inventoryRows: InventoryMaterialView[] = [];
@@ -517,6 +523,7 @@ export class CultivationViewModel {
 
   /** The page has invalidated previous requests. Do not persist an intermediate empty selection. */
   restorePlanPreferences(): void {
+    this.planState = CultivationPlanState.Loading;
     this.projects = [];
     this.setActiveProject(0, false);
     this.planDataVersion = -1;
@@ -525,14 +532,18 @@ export class CultivationViewModel {
 
   async loadPlan(): Promise<void> {
     if (this.planBusy) { return; }
-    await this.readPlan(false);
+    await this.readPlan();
   }
 
-  private async readPlan(recovering: boolean): Promise<void> {
+  private async readPlan(): Promise<void> {
     const request: number = ++this.projectListRequest;
+    this.entryRequest++;
+    if (this.planState === CultivationPlanState.Failed) { this.planMessage = ''; }
+    this.planState = CultivationPlanState.Loading;
+    this.planLoading = true;
     try {
       const projects: CultivateProject[] = await CultivationRepo.getProjects();
-      if (request !== this.projectListRequest || (this.planBusy && !recovering)) { return; }
+      if (request !== this.projectListRequest) { return; }
       this.projects = projects;
       const preferred: number = this.currentProjectId || PreferencesStore.getNumber(KEY_CURRENT_PROJECT, 0);
       const current: number = projects.some((project: CultivateProject): boolean => project.id === preferred)
@@ -540,7 +551,11 @@ export class CultivationViewModel {
       this.setActiveProject(current);
       await this.reloadEntries();
     } catch (e) {
-      if (request === this.projectListRequest) { this.planMessage = `读取计划失败：${(e as Error).message}`; }
+      if (request === this.projectListRequest) {
+        this.planLoading = false;
+        this.planState = CultivationPlanState.Failed;
+        this.planMessage = `读取计划失败：${(e as Error).message}`;
+      }
     }
   }
 
@@ -649,7 +664,12 @@ export class CultivationViewModel {
     const projectId: number = this.currentProjectId;
     const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
     this.planLoading = projectId > 0;
-    if (projectId <= 0) { this.planDataVersion = version; return; }
+    if (projectId <= 0) {
+      this.planState = CultivationPlanState.NoProjects;
+      this.planDataVersion = version;
+      return;
+    }
+    this.planState = CultivationPlanState.Loading;
     try {
       const entries: CultivateEntry[] = await CultivationRepo.getEntries(projectId);
       if (request !== this.entryRequest) { return; }
@@ -737,8 +757,12 @@ export class CultivationViewModel {
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
       this.applyMaterialRotation(this.materialWeekday(Date.now()), materialRows);
       this.planDataVersion = version;
+      this.planState = entries.length > 0 ? CultivationPlanState.Ready : CultivationPlanState.NoGoals;
     } catch (e) {
-      if (request === this.entryRequest) { throw new Error((e as Error).message); }
+      if (request === this.entryRequest) {
+        this.planState = CultivationPlanState.Failed;
+        throw new Error((e as Error).message);
+      }
     } finally { if (request === this.entryRequest) { this.planLoading = false; } }
   }
 
@@ -825,7 +849,7 @@ export class CultivationViewModel {
         this.planMessage = (e as Error).message;
         if (e instanceof CultivationConflict) {
           // The previous checkbox is stale. Never replay it against the refreshed project.
-          await this.readPlan(true);
+          await this.readPlan();
           if (owner === this.revision && !this.planMessage) { this.planMessage = e.message; }
         }
       }
@@ -1005,6 +1029,7 @@ export class CultivationViewModel {
   async selectProject(id: number): Promise<void> {
     if (this.planBusy || id === this.currentProjectId) { return; }
     try {
+      this.projectListRequest++;
       this.setActiveProject(id);
       await this.reloadEntries();
     } catch (e) { this.planMessage = `读取计划失败：${(e as Error).message}`; }

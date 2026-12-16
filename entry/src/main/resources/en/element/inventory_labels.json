@@ -441,6 +441,22 @@
       "value": "Hero’s Wit +%1$d · Mora +%2$d"
     },
     {
+      "name": "cultivate_first_title",
+      "value": "Create your first project"
+    },
+    {
+      "name": "cultivate_first_hint",
+      "value": "Group characters and weapons to track their material needs and inventory together."
+    },
+    {
+      "name": "cultivate_filter_suggestions",
+      "value": "Suggested filters"
+    },
+    {
+      "name": "cultivate_filter_add",
+      "value": "Use this filter in place of the search text"
+    },
+    {
       "name": "cultivate_plan_count",
       "value": "Goals · %d"
     },

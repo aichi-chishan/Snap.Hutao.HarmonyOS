@@ -129,6 +129,59 @@ test('material reads are bounded by batches and preserve per-entry order, empty 
   h.close();
 });
 
+test('the first project guide waits for a successful read and stays distinct from empty goals and filter misses', async () => {
+  const h = harness();
+  const { CultivationViewModel, CultivationPlanState: State } = h.load('viewmodel/CultivationViewModel');
+  const { CultivationFilterToken: Token, CultivationFilterKind: Kind } = h.load('model/CultivationFilterToken');
+  const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const start = source.indexOf('  private openProjectEditor(');
+  const opening = source.slice(start, source.indexOf('\n  }', start) + 4);
+  const compiled = ts.transpileModule('export class Page {\n' + opening + '\n}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
+  });
+  assert.equal(compiled.diagnostics.length, 0);
+  const exports = {}; vm.runInNewContext(compiled.outputText, { exports });
+  h.db.exec('DELETE FROM cultivate_projects');
+  const model = new CultivationViewModel(), page = Object.assign(new exports.Page(), {
+    vm: model, attached: true, foreground: true, routeVisible: true, showCreateProject: false,
+    projectName: 'old draft', projectOffsetIndex: 2,
+  });
+  const projects = h.repo.getProjects, gate = defer();
+  h.repo.getProjects = () => gate.promise;
+  const loading = model.loadPlan();
+  assert.equal(model.planState, State.Loading); assert.equal(model.planLoading, true);
+  page.openProjectEditor(); assert.equal(page.showCreateProject, false);
+  gate.resolve([]); await loading;
+  assert.equal(model.planState, State.NoProjects); assert.equal(model.currentProjectId, 0);
+  h.repo.getProjects = async () => { throw Error('fixture read error'); };
+  await model.loadPlan();
+  assert.equal(model.planState, State.Failed); assert.match(model.planMessage, /fixture read error/);
+  assert.equal(model.planLoading, false);
+  h.repo.getProjects = projects; await model.loadPlan();
+  assert.equal(model.planMessage, ''); assert.equal(model.planState, State.NoProjects);
+  page.openProjectEditor();
+  assert.equal(page.showCreateProject, true); assert.equal(page.projectName, ''); assert.equal(page.projectOffsetIndex, 0);
+  assert.equal(h.rows('cultivate_projects').length, 0, 'opening a guide does not create a default project');
+  assert.equal(await model.createProject('First', 8), true);
+  assert.equal(model.planState, State.NoGoals); assert.ok(model.currentProjectId > 0);
+  const read = h.repo.getEntries;
+  h.repo.getEntries = async () => { throw Error('entry read failed'); };
+  await model.loadPlan(); assert.equal(model.planState, State.Failed);
+  h.repo.getEntries = read;
+  await h.service.save(model.currentProjectId, await h.service.calculate([await h.service.offlineAvatar(10000002)]), false);
+  await model.loadPlan();
+  assert.equal(model.planState, State.Ready); assert.equal(model.planMessage, '');
+  assert.equal(model.filteredEntries([new Token(Kind.Name, 'definitely absent')]).length, 0);
+  assert.equal(model.planState, State.Ready, 'a search miss is not an empty project');
+  await model.deleteCurrentProject(model.currentProjectId);
+  assert.equal(model.planState, State.NoProjects);
+  assert.match(source, /CultivationPlanState\.NoProjects[\s\S]*?cultivate_first_title[\s\S]*?this\.openProjectEditor\(\)/);
+  assert.match(source, /CultivationPlanState\.Failed[\s\S]*?common_retry[\s\S]*?this\.loadSavedPlan\(\)/);
+  assert.match(source, /CultivationPlanState\.NoGoals[\s\S]*?this\.targetLink\(0\)[\s\S]*?this\.targetLink\(2\)/);
+  assert.match(source, /this\.matchingGoals === 0[\s\S]*?cultivate_plan_no_matches/);
+  h.close();
+});
+
 test('a late project failure never replaces the newly selected plan or starts obsolete inventory work', async () => {
   const h = harness();
   const { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
@@ -1889,6 +1942,92 @@ test('saved-plan filters match applicable Windows groups with same-kind OR and c
   equalIds([[Kind.Element, '未知元素'], [Kind.Weapon, '1']], [10000002, 10000089, 11501, 11401]);
   assert.equal(h.snapshot(), snapshot, 'filtering never changes the plan or its stored selection');
   assert.equal(model.currentProjectId, 1);
+  h.close();
+});
+
+test('the cultivation suggestion vocabulary is bounded, localized, typed and independent of the project list', () => {
+  const h = harness();
+  const { CultivationFilterKind: Kind, CultivationFilterToken: Token } = h.load('model/CultivationFilterToken');
+  const { CultivationFilterIndex: Index } = h.load('service/CultivationFilterIndex');
+  let lookups = 0;
+  const index = new Index(token => { lookups++; return token.value === '火' ? '炎' : ''; });
+  const size = [Kind.Target, Kind.Element, Kind.Quality, Kind.Weapon]
+    .reduce((count, kind) => count + Token.options(kind).length, 0);
+  assert.equal(lookups, size);
+  const selected = [new Token(Kind.Element, '冰'), new Token(Kind.Name, '火')];
+  for (const [query, group, code] of [
+    ['火', Kind.Element, '火'], ['炎', Kind.Element, '火'], [' PYro ', Kind.Element, '火'],
+    ['武器', Kind.Target, '2'], ['character', Kind.Target, '1'], ['角色', Kind.Target, '1'],
+    ['单手剑', Kind.Weapon, '1'], ['sword', Kind.Weapon, '1'], ['claymore', Kind.Weapon, '11'],
+    ['长柄武器', Kind.Weapon, '13'], ['弓', Kind.Weapon, '12'], ['催化', undefined, undefined],
+    ['五星', Kind.Quality, '5'], ['5-star', Kind.Quality, '5'], ['限定五星', Kind.Quality, '105'],
+  ]) {
+    const hits = index.suggest(query, selected);
+    assert.deepEqual([hits[0]?.kind, hits[0]?.value], [group, code], query);
+    assert.equal(new Set(hits.map(token => token.key())).size, hits.length);
+  }
+  assert.equal(index.suggest('Cryo', selected).length, 0);
+  assert.equal(index.suggest('  ', selected).length, 0);
+  assert.equal(index.suggest('火', Array(5).fill(selected[0])).length, 0);
+  for (let i = 0; i < 1024; i++) assert.ok(index.suggest('e', selected).length <= 8);
+  assert.equal(lookups, size, 'all localized terms are resolved once per vocabulary');
+  assert.equal(h.state.open, 0); h.close();
+});
+
+test('suggestion taps replace the draft slot, ordinary submit keeps a name, and stale or composing input is ignored', () => {
+  const h = harness();
+  const { CultivationFilterKind, CultivationFilterToken } = h.load('model/CultivationFilterToken');
+  const { CultivationFilterIndex } = h.load('service/CultivationFilterIndex');
+  const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const methods = ['refreshPlanVocabulary', 'changeSearch', 'onPlanFilterChanged', 'chooseSuggestion', 'hasPlanToken',
+    'effectivePlanTokens', 'commitPlanSearch'].map(name => {
+    const start = source.indexOf('  private ' + name + '('); assert.ok(start > 0, name);
+    return source.slice(start, source.indexOf('\n  }', start) + 4);
+  });
+  const compiled = ts.transpileModule('export class Page {\n' + methods.join('\n') + '\n}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
+  });
+  assert.equal(compiled.diagnostics.length, 0);
+  const exports = {};
+  vm.runInNewContext(compiled.outputText, { exports, CultivationFilterKind, CultivationFilterToken, CultivationFilterIndex });
+  let search = '', tokens = [], renders = 0, translated = '炎';
+  const page = Object.assign(new exports.Page(), {
+    attached: true, foreground: true, routeVisible: true,
+    replacePlanRows() { renders++; },
+    planTokenLabel(token) { return { id: token.value }; },
+    getUIContext: () => ({ getHostContext: () => ({ resourceManager: { getStringSync: id => id === '火' ? translated : '' } }) }),
+  });
+  Object.defineProperties(page, {
+    planTokens: { get: () => tokens, set: next => { tokens = next; page.onPlanFilterChanged(); } },
+    planSearch: { get: () => search, set: next => { search = next; page.onPlanFilterChanged(); } },
+  });
+  page.refreshPlanVocabulary();
+  page.changeSearch(true, '火', { value: 'huo' });
+  page.commitPlanSearch('火'); assert.equal(tokens.length, 0); assert.equal(renders, 0);
+  page.changeSearch(true, '火');
+  const stale = page.planSuggestions[0];
+  assert.equal(page.effectivePlanTokens()[0].kind, CultivationFilterKind.Name);
+  page.commitPlanSearch('火');
+  assert.equal(tokens[0].kind, CultivationFilterKind.Name);
+  page.changeSearch(true, '炎'); assert.equal(page.planSuggestions.length, 1);
+  translated = 'Feuer'; page.refreshPlanVocabulary();
+  assert.equal(page.planSuggestions.length, 0);
+  page.changeSearch(true, 'Feuer'); page.chooseSuggestion(stale);
+  assert.equal(tokens.length, 1, 'old locale callbacks do not use a new candidate list');
+  page.chooseSuggestion(page.planSuggestions[0]);
+  assert.equal(tokens[1].kind, CultivationFilterKind.Element); assert.equal(tokens[1].value, '火');
+  page.refreshPlanVocabulary(); assert.equal(tokens[1].value, '火');
+  page.commitPlanSearch('Ayaka'); page.commitPlanSearch('Hu Tao');
+  page.changeSearch(true, '单手剑');
+  assert.equal(page.effectivePlanTokens().length, 5);
+  const before = renders, pick = page.planSuggestions[0];
+  page.chooseSuggestion(pick); page.chooseSuggestion(pick);
+  assert.equal(renders, before + 1, 'replace the draft with one pass through the actual goals');
+  assert.equal(tokens.length, 5); assert.equal(tokens[4].kind, CultivationFilterKind.Weapon);
+  assert.equal(tokens[4].value, '1'); assert.equal(search, '');
+  assert.equal(page.planSuggestions.length, 0);
+  assert.match(source, /ForEach\(this\.planSuggestions/);
+  assert.match(source, /private localeChanged\(\)[\s\S]*?this\.refreshPlanVocabulary\(\)/);
   h.close();
 });
 

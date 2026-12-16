@@ -9,6 +9,7 @@ import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
 import { CultivationService } from '../service/CultivationService';
 import { CultivationDraft } from '../model/CultivationDraft';
 import { CultivationFilterKind, CultivationFilterToken } from '../model/CultivationFilterToken';
+import { CultivationFilterIndex } from '../service/CultivationFilterIndex';
 import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { JsonDocument } from '../data/local/JsonDocument';
@@ -16,7 +17,8 @@ import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { InventoryReview } from '../service/InventoryService';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
 import { CultivationRepairPanel } from '../components/CultivationRepairPanel';
-import { CultivationViewModel, CultivateTarget, InventoryMaterialView, CultivationRepairReview } from '../viewmodel/CultivationViewModel';
+import { CultivationViewModel, CultivateTarget, InventoryMaterialView, CultivationRepairReview,
+  CultivationPlanState } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
 import { CultivateEntry, CultivateEntryItem, CultivateProject } from '../data/repo/CultivationRepo';
 import { CultivationResinPanel } from '../components/CultivationResinPanel';
@@ -31,6 +33,7 @@ import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurfa
 import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { SimpleDataSource } from '../components/SimpleDataSource';
+import { WikiLabel } from '../components/WikiDisplay';
 
 @Component
 export struct CultivationPage {
@@ -41,7 +44,7 @@ export struct CultivationPage {
   @Prop @Watch('requestFind') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
   private planFieldFocused: boolean = false;
-  private composingSearch: boolean = false;
+  @State private composingSearch: boolean = false;
   @Prop @Watch('syncMaterialClock') routeVisible: boolean = true;
   @StorageProp('appForeground') @Watch('syncMaterialClock') foreground: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
@@ -84,6 +87,9 @@ export struct CultivationPage {
   @State @Watch('onPlanFilterChanged') planSearch: string = '';
   @State showPlanFilters: boolean = false;
   @State @Watch('onPlanFilterChanged') planTokens: CultivationFilterToken[] = [];
+  @State private planSuggestions: CultivationFilterToken[] = [];
+  private planFilterIndex: CultivationFilterIndex | undefined = undefined;
+  private applyingSuggestion: boolean = false;
   @State private matchingGoals: number = 0;
   @State private showGoalMaterials: boolean = true;
   private readonly planSource: SimpleDataSource<CultivateEntry> = new SimpleDataSource<CultivateEntry>([]);
@@ -226,6 +232,7 @@ export struct CultivationPage {
 
   aboutToAppear(): void {
     this.attached = true;
+    this.refreshPlanVocabulary();
     this.syncPlanRows();
     this.loadData();
   }
@@ -258,6 +265,7 @@ export struct CultivationPage {
 
   private localeChanged(): void {
     if (!this.attached) { return; }
+    this.refreshPlanVocabulary();
     this.vm.refreshDisplay().then((): void => {
       this.refreshTargetRows();
       this.planReady();
@@ -330,7 +338,9 @@ export struct CultivationPage {
   }
 
   private onPlanFilterChanged(): void {
-    if (this.attached) { this.replacePlanRows(true); }
+    if (!this.attached || this.applyingSuggestion) { return; }
+    this.planSuggestions = this.planFilterIndex?.suggest(this.planSearch, this.planTokens) ?? [];
+    this.replacePlanRows(true);
   }
 
   private replacePlanRows(reset: boolean): void {
@@ -380,12 +390,42 @@ export struct CultivationPage {
       case CultivationFilterKind.Quality:
         return this.planQualityLabels()[CultivationFilterToken.options(token.kind).indexOf(token.value)] ?? token.value;
       case CultivationFilterKind.Weapon:
-        return WikiMetaService.weaponTypeName(Number(token.value));
+        return WikiLabel.display(WikiMetaService.weaponTypeName(Number(token.value)));
       case CultivationFilterKind.Element:
         return this.planVisionLabels()[CultivationFilterToken.options(token.kind).indexOf(token.value)] ?? token.value;
       default:
         return token.value;
     }
+  }
+
+  private refreshPlanVocabulary(): void {
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    this.planFilterIndex = new CultivationFilterIndex((token: CultivationFilterToken): string => {
+      const label: ResourceStr = this.planTokenLabel(token);
+      if (typeof label === 'string') { return label; }
+      try { return context?.resourceManager.getStringSync(label.id) ?? ''; }
+      catch (_) { return ''; }
+    });
+    this.planSuggestions = this.planFilterIndex.suggest(this.planSearch, this.planTokens);
+  }
+
+  private suggestionGroup(kind: CultivationFilterKind): Resource {
+    if (kind === CultivationFilterKind.Target) { return $r('app.string.cultivate_plan_type'); }
+    if (kind === CultivationFilterKind.Quality) { return $r('app.string.ui_backpack_sort_quality'); }
+    if (kind === CultivationFilterKind.Element) { return $r('app.string.cultivate_plan_element'); }
+    return $r('app.string.cultivate_plan_weapon_type');
+  }
+
+  private chooseSuggestion(token: CultivationFilterToken): void {
+    if (!this.attached || !this.routeVisible || !this.foreground || this.composingSearch ||
+      this.planTokens.length >= CultivationFilterToken.LIMIT || this.hasPlanToken(token) ||
+      !this.planSuggestions.some((item: CultivationFilterToken): boolean => item === token)) { return; }
+    // The draft already consumes a slot. Replace it without filtering the entire project twice.
+    this.applyingSuggestion = true;
+    this.planSearch = '';
+    this.planTokens = this.planTokens.concat([token]);
+    this.applyingSuggestion = false;
+    this.onPlanFilterChanged();
   }
 
   private async createProject(): Promise<void> {
@@ -528,9 +568,16 @@ export struct CultivationPage {
     }
   }
 
-  /** 项目切换条（chips + 新建/删除） */
+  private openProjectEditor(): void {
+    if (!this.attached || !this.routeVisible || !this.foreground || this.showCreateProject ||
+      this.vm.planLoading || this.vm.planBusy) { return; }
+    this.projectName = '';
+    this.projectOffsetIndex = 0;
+    this.showCreateProject = true;
+  }
+
   @Builder
-  projectBar() {
+  projectChoices() {
     Row({ space: 6 }) {
       Scroll() {
         Row({ space: 6 }) {
@@ -572,11 +619,7 @@ export struct CultivationPage {
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.cultivate_plan_new'))
         .accessibilityLevel('yes')
-        .onClick(() => {
-          this.projectName = '';
-          this.projectOffsetIndex = 0;
-          this.showCreateProject = true;
-        })
+        .onClick((): void => this.openProjectEditor())
       if (this.vm.currentProjectId > 0) {
         NavIcon({ name: 'Delete', iconSize: 16, symbolColor: $r('app.color.danger') })
           .width(44).focusable(true)
@@ -590,6 +633,30 @@ export struct CultivationPage {
           .onClick(() => {
             this.confirmDeleteProject();
           })
+      }
+    }
+    .width('100%')
+  }
+
+  /** The create sheet stays attached to the same host when the first project is saved. */
+  @Builder
+  projectBar() {
+    Column() {
+      if (this.vm.projects.length > 0) {
+        this.projectChoices()
+      } else if (this.vm.planState === CultivationPlanState.NoProjects) {
+        Column({ space: 10 }) {
+          Text($r('app.string.cultivate_first_title'))
+            .fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.cultivate_first_hint'))
+            .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+          Button($r('app.string.cultivate_plan_new'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+            .width('100%').constraintSize({ minHeight: 44 }).labelStyle({ maxLines: 2, minFontSize: 12, maxFontSize: 15 })
+            .enabled(!this.vm.planBusy && !this.vm.planLoading).hoverEffect(HoverEffect.Highlight)
+            .onClick((): void => this.openProjectEditor())
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
+          .attributeModifier(new InsetSurfaceModifier())
       }
     }
     .width('100%')
@@ -1227,6 +1294,7 @@ export struct CultivationPage {
   }
 
   private commitPlanSearch(value: string): void {
+    if (this.composingSearch) { return; }
     const token: CultivationFilterToken = new CultivationFilterToken(CultivationFilterKind.Name, value);
     if (token.value.length === 0) { return; }
     if (!this.hasPlanToken(token)) {
@@ -1264,10 +1332,35 @@ export struct CultivationPage {
   }
 
   @Builder
+  suggestedFilters() {
+    Row({ space: 8 }) {
+      Text($r('app.string.cultivate_filter_suggestions')).fontSize(12).fontColor($r('app.color.text_secondary'))
+        .constraintSize({ maxWidth: '32%' }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+      Scroll() {
+        Row({ space: 6 }) {
+          ForEach(this.planSuggestions, (token: CultivationFilterToken) => {
+            Button({ type: ButtonType.Normal }) {
+              Row({ space: 6 }) {
+                Text(this.suggestionGroup(token.kind)).fontSize(11).fontColor($r('app.color.text_secondary'))
+                Text(this.planTokenLabel(token)).fontSize(13).fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.app_primary_text'))
+              }
+            }.height(44).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .accessibilityGroup(true).accessibilityDescription($r('app.string.cultivate_filter_add'))
+              .hoverEffect(HoverEffect.Highlight).onClick((): void => this.chooseSuggestion(token))
+          }, (token: CultivationFilterToken): string => `${this.localeVersion}_${token.key()}`)
+        }
+      }.scrollable(ScrollDirection.Horizontal).layoutWeight(1).height(44).align(Alignment.Start)
+        .scrollBar(BarState.Off).fadingEdge(true, UiSurface.scrollEdge(true, this.surfaceMode, this.surfaceLevel))
+    }.width('100%')
+  }
+
+  @Builder
   planFilters() {
     Row({ space: 8 }) {
       Search({ value: this.planSearch, placeholder: $r('app.string.cultivate_plan_search') })
         .id('cultivation-plan')
+        .accessibilityText($r('app.string.cultivate_plan_search')).hoverEffect(HoverEffect.Highlight)
         .onFocus((): void => { this.planFieldFocused = true; })
         .onBlur((): void => { this.planFieldFocused = false; this.composingSearch = false; })
         .onKeyPreIme((event: KeyEvent): boolean => this.escapeSearch(true, event))
@@ -1286,6 +1379,7 @@ export struct CultivationPage {
         .fontSize(12).height(44)
         .hoverEffect(HoverEffect.Highlight).onClick(() => this.showPlanFilters = !this.showPlanFilters)
     }.width('100%')
+    if (!this.composingSearch && this.planSuggestions.length > 0) { this.suggestedFilters() }
     if (this.effectivePlanTokens().length > 0) {
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.planTokens, (token: CultivationFilterToken) => {
@@ -1300,7 +1394,7 @@ export struct CultivationPage {
           .height(44).constraintSize({ maxWidth: 240 }).margin({ right: 6, bottom: 6 })
           .accessibilityGroup(true).accessibilityDescription($r('app.string.cultivate_plan_filter_remove')).hoverEffect(HoverEffect.Highlight)
           .onClick(() => this.setPlanToken(token, false))
-        }, (token: CultivationFilterToken): string => token.key())
+        }, (token: CultivationFilterToken): string => `${this.localeVersion}_${token.key()}`)
         Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .height(44).fontSize(12).fontColor($r('app.color.app_primary_text')).backgroundColor(Color.Transparent)
           .hoverEffect(HoverEffect.Highlight).onClick(() => this.clearPlanFilters())
@@ -1380,9 +1474,11 @@ export struct CultivationPage {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
-        Text($r('app.string.cultivate_plan_count', this.vm.planEntries.length))
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+        if (this.vm.currentProjectId > 0) {
+          Text($r('app.string.cultivate_plan_count', this.vm.planEntries.length))
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+        }
       }
       .width('100%')
       this.projectBar()
@@ -1397,14 +1493,19 @@ export struct CultivationPage {
       if (this.vm.planMessage.length > 0) {
         Text(this.vm.planMessage).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       }
-      if (this.vm.planLoading || this.vm.planBusy) {
+      if (this.vm.planLoading || this.vm.planBusy || this.vm.planState === CultivationPlanState.Loading) {
         Row({ space: 8 }) {
           LoadingProgress().width(18).height(18).color($r('app.color.app_primary'))
           Text(this.checkingExperience ? $r('app.string.cultivate_repair_checking') : $r('app.string.cultivate_plan_busy'))
             .fontSize(13).fontColor($r('app.color.text_secondary'))
         }.width('100%').accessibilityGroup(true)
       }
-      if (this.vm.planEntries.length === 0 && !this.vm.planLoading) {
+      if (this.vm.planState === CultivationPlanState.Failed && !this.vm.planBusy) {
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => this.loadSavedPlan())
+      }
+      if (this.vm.planState === CultivationPlanState.NoGoals && !this.vm.planBusy) {
         Text($r('app.string.cultivate_plan_empty'))
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))

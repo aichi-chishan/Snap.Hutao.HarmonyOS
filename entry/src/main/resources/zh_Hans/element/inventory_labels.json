@@ -441,6 +441,22 @@
       "value": "大英雄的经验 +%1$d · 摩拉 +%2$d"
     },
     {
+      "name": "cultivate_first_title",
+      "value": "创建第一个养成项目"
+    },
+    {
+      "name": "cultivate_first_hint",
+      "value": "把角色和武器放进同一项目，一起统计所需材料和库存。"
+    },
+    {
+      "name": "cultivate_filter_suggestions",
+      "value": "筛选建议"
+    },
+    {
+      "name": "cultivate_filter_add",
+      "value": "将搜索文字替换为此筛选条件"
+    },
+    {
       "name": "cultivate_plan_count",
       "value": "%d 个目标"
     },
