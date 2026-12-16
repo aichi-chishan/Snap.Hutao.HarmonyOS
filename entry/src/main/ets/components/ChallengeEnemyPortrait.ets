@@ -1,5 +1,5 @@
 import { ChallengeEnemyService, ChallengeEnemyVisual } from '../service/ChallengeEnemyService';
-import { MetaIcon } from './MetaIcon';
+import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
 import { NavIcon } from './NavIcon';
 
 /** Shared by theater rounds and boss headers. Only visible enemies need the local catalog. */
@@ -10,11 +10,13 @@ export struct ChallengeEnemyPortrait {
   @Prop @Watch('resetEnemy') recordedIcon: string = '';
   @Prop fallbackName: string = '';
   @Prop monsterLevel: number = 0;
-  @Prop boss: boolean = false;
+  @Prop @Watch('resetEnemy') boss: boolean = false;
   @Prop @Watch('syncEnemy') routeVisible: boolean = true;
   @StorageProp('appForeground') @Watch('syncEnemy') foreground: boolean = true;
   @StorageProp('helpLocaleVersion') @Watch('resetEnemy') localeVersion: number = 0;
   @State private visual: ChallengeEnemyVisual | undefined = undefined;
+  @State private frames: MetaIconFrame[] = [];
+  private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; }, true);
   private attached: boolean = false;
   private visible: boolean = false;
   private request: number = 0;
@@ -26,6 +28,7 @@ export struct ChallengeEnemyPortrait {
   private detach(): void {
     this.attached = false;
     this.visible = false;
+    this.source.detach();
     this.request++;
   }
 
@@ -41,7 +44,12 @@ export struct ChallengeEnemyPortrait {
     this.resetEnemy();
   }
 
-  private resetEnemy(): void { this.visual = undefined; this.syncEnemy(); }
+  private resetEnemy(): void {
+    this.source.detach();
+    if (this.frames.length) { this.frames = []; }
+    this.visual = undefined;
+    this.syncEnemy();
+  }
 
   private setVisible(shown: boolean): void {
     if (!this.attached || this.visible === shown) { return; }
@@ -59,6 +67,7 @@ export struct ChallengeEnemyPortrait {
       if (this.attached && this.visible && this.foreground && this.routeVisible && token === this.request &&
         name === this.recordedName && icon === this.recordedIcon && version === this.localeVersion) {
         this.visual = visual;
+        if (visual.icon) { this.source.attach('MonsterIcon', visual.icon, this.boss ? 64 : 32, false, false); }
       }
     }).catch((): void => { /* Keep the full recorded name. A later appearance may retry. */ });
   }
@@ -70,11 +79,11 @@ export struct ChallengeEnemyPortrait {
   build() {
     Row({ space: 8 }) {
       if (this.visual?.icon) {
-        MetaIcon({ category: 'MonsterIcon', name: this.visual.icon, iconSize: this.boss ? 64 : 32, previewOnly: true, passive: true })
-          .accessibilityLevel('no')
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.boss ? 64 : 32, passive: true })
       } else {
-        NavIcon({ name: this.boss ? 'HardChallenge' : 'WikiMonster', iconSize: this.boss ? 44 : 28 })
-          .accessibilityLevel('no')
+        Image(NavIcon.resolve(this.boss ? 'HardChallenge' : 'WikiMonster'))
+          .width(this.boss ? 44 : 28).height(this.boss ? 44 : 28).objectFit(ImageFit.Contain)
+          .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
       Column({ space: 3 }) {
         Text(this.displayName()).fontSize(this.boss ? 14 : 12).fontWeight(FontWeight.Medium)

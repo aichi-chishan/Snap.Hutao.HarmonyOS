@@ -62,23 +62,24 @@ export class ChallengeEnemyService {
   private static version: number = -1;
   private static index: Promise<ChallengeEnemyIndex> | undefined = undefined;
 
-  static async resolve(recordedName: string, recordedIcon: string, localeVersion: number): Promise<ChallengeEnemyVisual> {
+  static resolve(recordedName: string, recordedIcon: string, localeVersion: number): Promise<ChallengeEnemyVisual> {
     const name: string = recordedName.trim();
     const icon: string = ChallengeEnemyIndex.identifier(recordedIcon);
-    if ((!name && !icon) || localeVersion < ChallengeEnemyService.version) { return new ChallengeEnemyVisual(name); }
+    if ((!name && !icon) || localeVersion < ChallengeEnemyService.version) {
+      return Promise.resolve(new ChallengeEnemyVisual(name));
+    }
     if (ChallengeEnemyService.index === undefined || ChallengeEnemyService.version !== localeVersion) {
       ChallengeEnemyService.version = localeVersion;
       ChallengeEnemyService.index = ChallengeEnemyService.load();
     }
     const task: Promise<ChallengeEnemyIndex> = ChallengeEnemyService.index;
-    try {
-      const index: ChallengeEnemyIndex = await task;
+    return task.then((index: ChallengeEnemyIndex): ChallengeEnemyVisual => {
       if (task !== ChallengeEnemyService.index) { return new ChallengeEnemyVisual(name); }
       return index.resolve(name, icon);
-    } catch (error) {
+    }).catch((error: Error): ChallengeEnemyVisual => {
       if (task === ChallengeEnemyService.index) { ChallengeEnemyService.index = undefined; }
-      throw error as Error;
-    }
+      throw error;
+    });
   }
 
   private static async load(): Promise<ChallengeEnemyIndex> {

@@ -125,6 +125,12 @@ export struct HardChallengePage {
     if (Number.isFinite(width) && width > 0) { this.challengeColumns = Math.min(3, Math.max(1, Math.floor((width + 10) / 270))); }
   }
 
+  private monsterHint(challenge: HardChallengeChallenge): string {
+    if (!challenge.monster.desc.trim()) { return ''; }
+    try { return this.getUIContext().getHostContext()?.resourceManager.getStringSync($r('app.string.challenge_enemy_details').id) ?? ''; }
+    catch (_) { return ''; }
+  }
+
   private showMonsterDetails(challenge: HardChallengeChallenge): void {
     const description: string = WikiMetaService.cleanText(challenge.monster.desc);
     if (description.length === 0) { return; }
@@ -328,8 +334,8 @@ export struct HardChallengePage {
       }
       .width('100%')
       .constraintSize({ minHeight: 66 })
-      .focusable(challenge.monster.desc.length > 0).hoverEffect(HoverEffect.Highlight)
-      .accessibilityDescription(challenge.monster.desc.length > 0 ? $r('app.string.challenge_enemy_details') : '')
+      .focusable(challenge.monster.desc.trim().length > 0).hoverEffect(HoverEffect.Highlight)
+      .accessibilityDescription(this.monsterHint(challenge))
       .onClick(() => this.showMonsterDetails(challenge))
 
       Row() {

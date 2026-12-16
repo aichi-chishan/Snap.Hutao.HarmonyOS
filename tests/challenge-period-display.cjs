@@ -105,7 +105,18 @@ function enemyComponent(h){
   assert.equal(out.diagnostics.length,0);
   const exports={};
   vm.runInNewContext(out.outputText,{exports,Prop(){},State(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:id=>id,
-    require:id=>{assert.equal(id,'../service/ChallengeEnemyService');return h.load('service/ChallengeEnemyService');}});
+    require:id=>{
+      if(id==='./MetaIcon')return {MetaIconSource:class{
+        constructor(publish,preview){this.publish=publish;assert.equal(preview,true);}
+        attach(category,name,size,circular,remote){
+          assert.equal(category,'MonsterIcon');assert.match(name,/^UI_MonsterIcon_[A-Za-z0-9_]+$/);
+          assert.ok(size===32||size===64);assert.equal(circular,false);assert.equal(remote,false);
+          this.publish([{name,size}]);this.current=name;
+        }
+        detach(){this.current=undefined;}
+      }};
+      assert.equal(id,'../service/ChallengeEnemyService');return h.load('service/ChallengeEnemyService');
+    }});
   return exports.ChallengeEnemyPortrait;
 }
 
@@ -134,6 +145,7 @@ function enemyComponent(h){
     for(const [index,id] of [401,51346,61701,63021].entries()){
       const icon=catalog.find(item=>item.describeId===id).icon;
       assert.equal(views[index].visual.icon,icon);
+      assert.equal(views[index].frames[0].name,icon);
       assert.ok(fs.existsSync(path.resolve(metadata,'../icons/MonsterIcon',icon+'.png')));
       views[index].setVisible(false);views[index].setVisible(true);
     }
@@ -168,9 +180,11 @@ function enemyComponent(h){
     h.state.monsterGate=undefined;h.state.monsterRows=[english];
     row.routeVisible=true;row.syncEnemy();await turn();
     assert.equal(row.displayName(),'Emperor of Fire and Iron');assert.equal(row.visual.icon,base.icon);
+    assert.equal(row.frames[0].size,64);
     old.resolve([base]);await turn();
     assert.equal(row.displayName(),translated.name);assert.equal(h.state.monsterReads,2);
     const late=deferred();h.state.monsterGate=late;row.localeVersion++;row.resetEnemy();
+    assert.equal(row.frames.length,0);assert.equal(row.source.current,undefined);
     row.aboutToDisappear();late.resolve([base]);await turn();assert.equal(row.visual,undefined);
     row.aboutToReuse({recordedName:base.name});assert.equal(row.boss,false);assert.equal(row.monsterLevel,0);
     h.state.monsterGate=undefined;h.state.monsterRows=[];row.localeVersion++;row.resetEnemy();
@@ -625,8 +639,10 @@ function enemyComponent(h){
     assert.match(hard,/ChallengeEnemyPortrait\(\{ recordedName: challenge\.monster\.name/);
     assert.doesNotMatch(hard,/Image\(challenge\.monster\.icon\)/);
     assert.doesNotMatch(role,/iconOfMonsterName|enemy\.name\.substring/);
-    assert.match(portrait,/MetaIcon\(\{ category: 'MonsterIcon'.*previewOnly: true, passive: true/);
-    assert.doesNotMatch(portrait,/\bImage\(|\.maxLines\(/);
+    assert.match(portrait,/InlineMetaIcon\(\{ frames: this\.frames, source: this\.source, .*passive: true/);
+    assert.match(portrait,/this\.source\.attach\('MonsterIcon', visual\.icon, [^\n]+false, false\)/);
+    assert.match(portrait,/Image\(NavIcon\.resolve\(this\.boss \? 'HardChallenge' : 'WikiMonster'\)\)/);
+    assert.doesNotMatch(portrait,/\bImage\((?!NavIcon\.resolve\()|\.maxLines\(/);
     assert.match(role,/item\.stat\.heraldry !== undefined[\s\S]*item\.stat\.heraldry === 0[\s\S]*theaterMode\(item\.stat\.heraldry\)/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});
