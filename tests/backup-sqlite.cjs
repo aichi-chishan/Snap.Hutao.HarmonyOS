@@ -271,8 +271,8 @@ function strictModelTypes() {
 }
 
 (async()=>{
-  await test('fresh production migration creates v11 tables and indexes and a real foreign key without orphans',async()=>{
-    const h=harness(); await h.init(); assert.equal(h.store.version,11);
+  await test('fresh production migration creates v12 tables and indexes and a real foreign key without orphans',async()=>{
+    const h=harness(); await h.init(); assert.equal(h.store.version,12);
     const input=h.db.prepare('PRAGMA table_info(cultivate_entries)').all().find(column=>column.name==='input_json');
     assert.equal(input.type,'TEXT'); assert.equal(input.notnull,1); assert.equal(input.dflt_value,"''");
     const offset=h.db.prepare('PRAGMA table_info(cultivate_projects)').all().find(column=>column.name==='server_timezone_offset');
@@ -294,7 +294,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('backpack_archives','backpack_items')").get().n,0);
       assert.equal(h.rows('challenge_records')[0].raw_json,'keep history');
       h.state.failSql=''; h.state.failVersion=0; h.state.failCommit=false;
-      await h.init(); assert.equal(h.store.version,11); assert.equal(h.helper.isReady(),true); h.close();
+      await h.init(); assert.equal(h.store.version,12); assert.equal(h.helper.isReady(),true); h.close();
     }
   });
   await test('v8 ALTER, version-stamp and commit failures roll back the new column and retry from v7',async()=>{
@@ -312,7 +312,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare('PRAGMA table_info(cultivate_entries)').all().some(column=>column.name==='input_json'),false);
       assert.deepEqual(h.all(),before,mode);
       h.state.failSql=''; h.state.failVersion=0; h.state.failCommit=false;
-      await h.init(); assert.equal(h.store.version,11); assert.equal(h.helper.isReady(),true);
+      await h.init(); assert.equal(h.store.version,12); assert.equal(h.helper.isReady(),true);
       const after=h.all(); assert.equal(after.cultivate_entries[0].input_json,'');
       delete after.cultivate_entries[0].input_json; assert.deepEqual(after,before,mode); h.close();
     }
@@ -320,7 +320,85 @@ function strictModelTypes() {
   await test('v8 retry tolerates an already existing input column without changing draft bytes',async()=>{
     const h=harness(); await h.init(); h.seed(); const before=h.all();
     h.db.exec('PRAGMA user_version=7'); h.helper.rdbStore=undefined;
-    await h.init(); assert.equal(h.store.version,11); assert.deepEqual(h.all(),before); h.close();
+    await h.init(); assert.equal(h.store.version,12); assert.deepEqual(h.all(),before); h.close();
+  });
+  await test('v12 migration rolls back both cultivation indexes on failure and leaves existing project data intact',async()=>{
+    for(const mode of ['index','version','commit','present']){
+      const h=harness();try{
+        await h.init();h.seed();const before=h.all();
+        const indexes=()=>h.db.prepare("SELECT name FROM sqlite_master WHERE name IN ('idx_cultivate_entries_project','idx_cultivate_items_entry')").all();
+        assert.equal(indexes().length,2);
+        if(mode!=='present')h.db.exec('DROP INDEX idx_cultivate_entries_project;DROP INDEX idx_cultivate_items_entry');
+        h.db.exec('PRAGMA user_version=11');h.helper.rdbStore=undefined;
+        if(mode==='index')h.state.failSql='idx_cultivate_items_entry';
+        if(mode==='version')h.state.failVersion=12;
+        if(mode==='commit')h.state.failCommit=true;
+        if(mode!=='present'){
+          const rollbacks=h.state.rollbacks;
+          await assert.rejects(h.helper.init({}),/数据库升级 v11 失败/);
+          assert.equal(h.store.version,11);assert.equal(h.helper.isReady(),false);
+          assert.equal(h.state.rollbacks,rollbacks+1);assert.deepEqual(indexes(),[]);assert.deepEqual(h.all(),before);
+        }
+        h.state.failSql='';h.state.failVersion=0;h.state.failCommit=false;
+        await h.init();
+        assert.equal(h.store.version,12);assert.equal(indexes().length,2);assert.deepEqual(h.all(),before);
+      }finally{h.close();}
+    }
+  });
+  await test('the week reads only one project and its rotating IDs via covering indexes, with no per-goal queries',async()=>{
+    const h=harness();try{
+      await h.init();
+      const repo=h.load('data/repo/CultivationRepo').CultivationRepo;
+      const {GameCalendarRules:rules,ROTATIONAL_SERIES:series}=h.load('service/GameCalendarRules');
+      assert.equal(await repo.calendarProject(99),undefined);
+      h.db.exec(`INSERT INTO cultivate_projects (id,name,created_at,server_timezone_offset) VALUES(1,'A',10,8),(3,'B',20,-5);
+        WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<2048)
+        INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at,input_json)
+          SELECT n,CASE WHEN n<=1024 THEN 1 ELSE 3 END,10000000+n,'target',42,'unused' FROM ids;
+        INSERT INTO cultivate_items (entry_id,item_id,name,count,finished)
+          SELECT id,104365,'book',1,1 FROM cultivate_entries;
+        INSERT INTO cultivate_items (entry_id,item_id,name,count,finished)
+          SELECT id,104367,'book',7,0 FROM cultivate_entries;
+        INSERT INTO cultivate_items (entry_id,item_id,name,count,finished)
+          SELECT id,202,'mora',20,0 FROM cultivate_entries;`);
+      const other=await repo.calendarProject(3);
+      assert.deepEqual([other.name,other.serverTimeZoneOffset],['B',-5]);
+      const queries=[],sql=h.store.querySql;
+      let returned=0;
+      h.store.querySql=async(statement,args)=>{
+        queries.push({statement,args});
+        const result=await sql(statement,args),next=result.goToNextRow;
+        result.goToNextRow=()=>{const has=next();if(has)returned++;return has;};
+        return result;
+      };
+      const current=await repo.calendarProject(99);
+      assert.equal(current.id,1);
+      const ids=rules.rotationIds();
+      assert.equal(ids.length,series.reduce((n,row)=>n+(row.isTalent()?3:4),0));
+      assert.equal(new Set(ids).size,ids.length);
+      for(const id of ids)assert.equal(rules.materialSeries(id),series.find(item=>item.includes(id)));
+      const matched=new Map();
+      await repo.visitCalendarTargets(current.id,ids,()=>true,(id,materials)=>matched.set(id,[...materials].sort((a,b)=>a-b)));
+      assert.equal(queries.length,2);
+      assert.equal(returned,2049);
+      assert.equal(matched.size,1024);
+      for(let i=1;i<=1024;i++)assert.deepEqual(matched.get(10000000+i),[104365,104367]);
+      assert.doesNotMatch(queries[1].statement,/input_json|SELECT \*|i\.name|e\.name|\.icon|\.count|\.finished/);
+      const plan=h.db.prepare('EXPLAIN QUERY PLAN '+queries[1].statement).all(...queries[1].args).map(r=>r.detail);
+      assert.ok(plan.some(line=>line.includes('COVERING INDEX idx_cultivate_entries_project')),plan);
+      assert.ok(plan.some(line=>line.includes('COVERING INDEX idx_cultivate_items_entry')),plan);
+      assert.ok(plan.every(line=>!line.includes('TEMP B-TREE')&&!line.includes('SCAN ')),plan);
+      console.log('HOST_WEEK_TARGETS',JSON.stringify({projects:2,goals:2048,allMaterials:6144,matched:matched.size,
+        rows:returned,queries:queries.length,plan}));
+      const before=returned;
+      await repo.visitCalendarTargets(1,ids,()=>false,()=>assert.fail('inactive'));
+      assert.equal(queries.length,2);
+      let seen=0;
+      await repo.visitCalendarTargets(1,ids,()=>seen<1,()=>seen++);
+      assert.equal(seen,1);assert.equal(returned-before,3);
+      await assert.rejects(repo.visitCalendarTargets(1,ids,()=>true,()=>{throw Error('reject');}),/reject/);
+      assert.equal(h.state.resultSets,h.state.closedSets);
+    }finally{h.close();}
   });
   await test('v11 builds a non-unique lookup index transactionally without renumbering historical duplicates',async()=>{
     for(const mode of ['create','version','commit','present']){
@@ -346,7 +424,7 @@ function strictModelTypes() {
         }
         h.state.failSql='';h.state.failVersion=0;h.state.failCommit=false;
         await h.init();
-        assert.equal(h.store.version,11);assert.equal(find().unique,0);
+        assert.equal(h.store.version,12);assert.equal(find().unique,0);
         assert.deepEqual(h.db.prepare('PRAGMA index_info(idx_achievement_entries_lookup)').all().map(c=>c.name),
           ['archive_id','ach_id']);
         assert.deepEqual(h.rows('achievement_entries'),original);
@@ -367,7 +445,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('character_archives','character_archive_items')").get().n,0);
       assert.deepEqual(h.backpack(),before);
       h.state.failSql='';h.state.failVersion=0;h.state.failCommit=false;
-      await h.init();assert.equal(h.store.version,11);assert.deepEqual(h.backpack(),before);
+      await h.init();assert.equal(h.store.version,12);assert.deepEqual(h.backpack(),before);
       assert.equal(h.db.prepare('PRAGMA foreign_key_list(character_archive_items)').all()[0].table,'character_archives');
       assert.throws(()=>h.db.exec("INSERT INTO character_archive_items VALUES(30,10000003,'{}')"),/FOREIGN KEY/);
       h.close();
@@ -413,7 +491,7 @@ function strictModelTypes() {
     await assert.rejects(h.helper.init({}),/数据库升级 v8 失败/);
     assert.equal(h.store.version,8); assert.deepEqual(h.all(),before);
     h.state.failCommit=false;
-    await h.init(); assert.equal(h.store.version,11);
+    await h.init(); assert.equal(h.store.version,12);
     const after=h.all(); assert.equal(after.cultivate_projects[0].server_timezone_offset,8);
     delete after.cultivate_projects[0].server_timezone_offset; assert.deepEqual(after,before); h.close();
   });

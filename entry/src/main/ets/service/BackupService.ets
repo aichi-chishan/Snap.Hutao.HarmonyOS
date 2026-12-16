@@ -100,9 +100,9 @@ export class BackupService {
   private async capture(): Promise<BackupSnapshot> {
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     const snapshot: BackupSnapshot = new BackupSnapshot();
-    // Database v11 only adds an index. Export the unchanged v10 record layout for existing readers.
+    // Database v11 and v12 only add indexes. Keep the v10 record layout for existing readers.
     const storageVersion: number = store.version;
-    snapshot.schemaVersion = storageVersion === 11 ? 10 : storageVersion;
+    snapshot.schemaVersion = storageVersion === 11 || storageVersion === 12 ? 10 : storageVersion;
     snapshot.exportedAt = Math.floor(Date.now() / 1000);
     snapshot.preferences = PreferencesStore.exportPortable();
     const transaction: relationalStore.Transaction = await store.createTransaction();

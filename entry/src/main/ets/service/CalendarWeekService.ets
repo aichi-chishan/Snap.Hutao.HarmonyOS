@@ -11,7 +11,7 @@ import { AppLocaleService } from './AppLocaleService';
 import { WikiMetaService, GachaEventMeta, MetaMaterial, WikiAvatarMeta, WikiWeaponMeta } from './WikiMetaService';
 import { GameCalendarRules, RotationalMaterialSeries, ROTATIONAL_SERIES } from './GameCalendarRules';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
-import { CultivationRepo, CultivateProject, CultivateEntry } from '../data/repo/CultivationRepo';
+import { CultivationRepo, CultivateProject } from '../data/repo/CultivationRepo';
 
 const GLOBAL_OFFSET_KEY: string = 'app.calendar_server_time_zone_offset';
 const FIRST_DAY_OF_WEEK_KEY: string = 'calendar.first_day_of_week';
@@ -137,29 +137,23 @@ export class CalendarWeekService {
 
   private static async currentProject(): Promise<CultivateProject | undefined> {
     // Only a successful empty query authorizes the fallback to the global server date.
-    const projects: CultivateProject[] = await CultivationRepo.getProjects();
     const selectedId: number = PreferencesStore.getNumber('cultivation.current_project_id', 0);
-    return projects.find((project: CultivateProject): boolean => project.id === selectedId) ?? projects[0];
+    return CultivationRepo.calendarProject(selectedId);
   }
 
-  /** 逐条匹配同系列的轮换材料，标记该系列及条目所对应的角色或武器。 */
-  private static async loadHighlight(project: CultivateProject | undefined): Promise<Map<number, Set<number>>> {
+  /** A goal containing more than one rotation family cannot unambiguously highlight either. */
+  private static async loadHighlight(project: CultivateProject | undefined,
+    current: () => boolean): Promise<Map<number, Set<number>>> {
     const highlighted: Map<number, Set<number>> = new Map<number, Set<number>>();
     if (project === undefined) { return highlighted; }
-    const entries: CultivateEntry[] = await CultivationRepo.getEntries(project.id);
-    for (const entry of entries) {
-      const families: Set<RotationalMaterialSeries> = new Set<RotationalMaterialSeries>();
-      for (const item of entry.items) {
-        const match: RotationalMaterialSeries | undefined = GameCalendarRules.materialSeries(item.itemId);
-        if (match !== undefined) { families.add(match); }
-      }
-      if (families.size !== 1) { continue; }
-      for (const family of families) {
+    await CultivationRepo.visitCalendarTargets(project.id, GameCalendarRules.rotationIds(), current,
+      (targetId: number, itemIds: number[]): void => {
+        const family: RotationalMaterialSeries | undefined = GameCalendarRules.materialSeries(itemIds[0]);
+        if (family === undefined || !itemIds.every((id: number): boolean => family.includes(id))) { return; }
         const ids: Set<number> = highlighted.get(family.highestId) ?? new Set<number>();
-        ids.add(entry.avatarId);
+        ids.add(targetId);
         highlighted.set(family.highestId, ids);
-      }
-    }
+      });
     return highlighted;
   }
 
@@ -242,7 +236,7 @@ export class CalendarWeekService {
       data.projectName = project.name;
       data.offsetHours = GameCalendarRules.normalizeOffset(project.serverTimeZoneOffset);
     }
-    const highlighted: Map<number, Set<number>> = await CalendarWeekService.loadHighlight(project);
+    const highlighted: Map<number, Set<number>> = await CalendarWeekService.loadHighlight(project, isCurrent);
     if (!isCurrent()) { return undefined; }
     const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
     if (!isCurrent()) { return undefined; }

@@ -55,8 +55,24 @@ export class GameCalendarRules {
     return ServerTime.offsetHours(region);
   }
 
+  private static byMaterial: Map<number, RotationalMaterialSeries> = new Map<number, RotationalMaterialSeries>();
+
+  private static seriesIndex(): Map<number, RotationalMaterialSeries> {
+    const index: Map<number, RotationalMaterialSeries> = GameCalendarRules.byMaterial;
+    if (index.size === 0) {
+      for (const family of ROTATIONAL_SERIES) {
+        for (let id: number = family.highestId; family.includes(id); id--) {
+          if (!index.has(id)) { index.set(id, family); }
+        }
+      }
+    }
+    return index;
+  }
+
+  static rotationIds(): number[] { return Array.from(GameCalendarRules.seriesIndex().keys()); }
+
   static materialSeries(itemId: number): RotationalMaterialSeries | undefined {
-    return ROTATIONAL_SERIES.find((series: RotationalMaterialSeries): boolean => series.includes(itemId));
+    return GameCalendarRules.seriesIndex().get(itemId);
   }
 
   static materialDayPair(itemId: number): number {

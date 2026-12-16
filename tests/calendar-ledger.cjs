@@ -56,14 +56,20 @@ function createFixture() {
       },
     } },
     CultivationRepo: { CultivationRepo: {
-      getProjects: async () => {
+      calendarProject: async selected => {
         fixture.projectReads++;
-        return fixture.readProjects ? fixture.readProjects() : fixture.projects;
+        const projects=fixture.readProjects ? await fixture.readProjects() : fixture.projects;
+        return projects.find(project=>project.id===selected) ?? projects[0];
       },
-      getEntries: async projectId => {
+      visitCalendarTargets: async (projectId,ids,current,visit) => {
         fixture.requestedProjects.push(projectId);
-        if (fixture.readEntries) return fixture.readEntries(projectId);
-        return fixture.entries.get(projectId) ?? [];
+        const entries=fixture.readEntries ? await fixture.readEntries(projectId) : fixture.entries.get(projectId) ?? [];
+        const active=new Set(ids);
+        for(const entry of entries){
+          if(!current())return;
+          const materials=entry.items.map(item=>item.itemId).filter(id=>active.has(id));
+          if(materials.length)visit(entry.avatarId,materials);
+        }
       },
     } },
     WikiMetaService: { WikiMetaService: {
@@ -341,7 +347,8 @@ test('calendar persists a manual fallback and inherits the selected project time
 test('calendar rotates all present families, lists birthdays and highlights only matching project consumers', async () => {
   const { fixture, service, rules } = createFixture();
   fixture.projects.push({ id: 7, name: '培养', serverTimeZoneOffset: 8 }, { id: 9, name: '备用', serverTimeZoneOffset: 8 });
-  fixture.entries.set(7, [planned(1, 104365, 104367, 202), planned(3, 114085, 114088)]);
+  fixture.entries.set(7, [planned(1, 104365, 104367, 202), planned(3, 114085, 114088),
+    planned(2, 104366, 114088), planned(2, 202)]);
   fixture.entries.set(9, [planned(2, 104366)]);
   fixture.prefs.set('cultivation.current_project_id', 7);
   const now = Date.parse('2026-11-09T04:00:00Z');
@@ -352,7 +359,7 @@ test('calendar rotates all present families, lists birthdays and highlights only
   const talent = today(week).talentMats.find(item => item.id === 104367);
   assert.equal(talent.highlighted, true);
   assert.equal(talent.consumers[0].id, 2, 'higher quality first');
-  assert.equal(talent.consumers[0].highlighted, false);
+  assert.equal(talent.consumers[0].highlighted, false, 'unrelated items and ambiguous families do not signal a target');
   assert.equal(talent.consumers[1].highlighted, true);
   assert.equal(today(week).weaponMats[0].name, raw[114088].n);
   assert.equal(today(week).weaponMats[0].consumers[0].highlighted, true);

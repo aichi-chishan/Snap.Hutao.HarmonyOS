@@ -260,7 +260,7 @@ export class RelationalStoreHelper {
   }
 
   /** 当前数据库结构版本（每次结构变更 +1，并在 MIGRATIONS 末尾追加对应迁移） */
-  private static readonly DB_VERSION: number = 11;
+  private static readonly DB_VERSION: number = 12;
 
   /**
    * 有序迁移列表：MIGRATIONS[i] 把版本 i+1 升到 i+2。
@@ -398,6 +398,11 @@ export class RelationalStoreHelper {
     [
       // v10 → v11. Keep the archive-only index for ORDER BY archive_id, id. Rowid breaks ties for the latest entry.
       `CREATE INDEX IF NOT EXISTS idx_achievement_entries_lookup ON achievement_entries (archive_id, ach_id)`,
+    ],
+    [
+      // v11 → v12. The week view can read just the two indexes. Entry edits also use the parent keys.
+      `CREATE INDEX IF NOT EXISTS idx_cultivate_entries_project ON cultivate_entries (project_id, created_at DESC, id, avatar_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_cultivate_items_entry ON cultivate_items (entry_id, id, item_id)`,
     ],
   ];
 

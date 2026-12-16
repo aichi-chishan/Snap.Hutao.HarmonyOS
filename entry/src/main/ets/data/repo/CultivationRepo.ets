@@ -152,6 +152,57 @@ export class CultivationRepo {
     return list;
   }
 
+  /** Select the same fallback as the project picker without materializing the complete project list. */
+  static async calendarProject(selectedId: number): Promise<CultivateProject | undefined> {
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    const preferred: number = Number.isSafeInteger(selectedId) && selectedId > 0 ? selectedId : 0;
+    const rs: relationalStore.ResultSet = await store.querySql(
+      'SELECT id, name, created_at, server_timezone_offset FROM cultivate_projects WHERE id = ' +
+      'COALESCE((SELECT id FROM cultivate_projects WHERE id = ?), (SELECT MIN(id) FROM cultivate_projects))',
+      [preferred]);
+    try {
+      if (!rs.goToNextRow()) { return undefined; }
+      const project: CultivateProject = new CultivateProject();
+      project.id = rs.getLong(rs.getColumnIndex('id'));
+      project.name = rs.getString(rs.getColumnIndex('name'));
+      project.createdAt = rs.getLong(rs.getColumnIndex('created_at'));
+      project.serverTimeZoneOffset = rs.getLong(rs.getColumnIndex('server_timezone_offset'));
+      return project;
+    } finally { rs.close(); }
+  }
+
+  /** Stream only rotation IDs for one entry at a time. Completed materials still identify the entry's family. */
+  static async visitCalendarTargets(projectId: number, materialIds: number[], current: () => boolean,
+    visit: (targetId: number, itemIds: number[]) => void): Promise<void> {
+    if (!current() || !materialIds.length) { return; }
+    const markers: string = materialIds.map((): string => '?').join(',');
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    const rs: relationalStore.ResultSet = await store.querySql(
+      'SELECT e.id, e.avatar_id, i.item_id FROM cultivate_entries e JOIN cultivate_items i ON i.entry_id = e.id ' +
+      'WHERE e.project_id = ? AND i.item_id IN (' + markers + ') ORDER BY e.created_at DESC, e.id ASC',
+      [projectId, ...materialIds]);
+    try {
+      const entryColumn: number = rs.getColumnIndex('id');
+      const targetColumn: number = rs.getColumnIndex('avatar_id');
+      const itemColumn: number = rs.getColumnIndex('item_id');
+      let entry: number = -1;
+      let target: number = 0;
+      let ids: number[] = [];
+      while (current() && rs.goToNextRow()) {
+        const next: number = rs.getLong(entryColumn);
+        if (next !== entry) {
+          if (ids.length > 0) { visit(target, ids); }
+          if (!current()) { return; }
+          entry = next;
+          target = rs.getLong(targetColumn);
+          ids = [];
+        }
+        ids.push(rs.getLong(itemColumn));
+      }
+      if (ids.length > 0 && current()) { visit(target, ids); }
+    } finally { rs.close(); }
+  }
+
   static async createProject(name: string, serverTimeZoneOffset: number = 8): Promise<CultivateProject> {
     const projectName: string = name.trim();
     if (projectName.length === 0) { throw new Error('请输入项目名称'); }
@@ -284,7 +335,7 @@ export class CultivationRepo {
       const batch: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
       for (const entry of entries.slice(start, start + 500)) { batch.set(entry.id, entry); }
       const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
-      pred.in('entry_id', Array.from(batch.keys())).orderByAsc('id');
+      pred.in('entry_id', Array.from(batch.keys())).orderByAsc('entry_id').orderByAsc('id');
       CultivationRepo.readItems(store.querySync(pred), batch);
     }
   }
@@ -311,7 +362,7 @@ export class CultivationRepo {
       for (const entry of entries.slice(start, start + batchSize)) { batch.set(entry.id, entry); }
       const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
       pred.in('entry_id', Array.from(batch.keys()));
-      pred.orderByAsc('id');
+      pred.orderByAsc('entry_id').orderByAsc('id');
       const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
       CultivationRepo.readItems(rs, batch);
     }
