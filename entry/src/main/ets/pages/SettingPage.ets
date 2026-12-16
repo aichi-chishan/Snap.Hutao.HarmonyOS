@@ -125,11 +125,13 @@ export struct SettingPage {
   @State dataHasUpdate: ResourceStr = '';
   @State manualDataFiles: number = 0;
   @State dataUrl: string = '';
-  /** 数据源 URL 编辑弹窗 */
-  @State showUrlEdit: boolean = false;
+  /** The sheet owns a draft. Only the explicit save button transfers it to an existing handler. */
+  @State private showAddressEditor: boolean = false;
+  @State private editingVerification: boolean = false;
+  @State private addressDraft: string = '';
+  @State private addressRevision: number = 0;
   @State urlInput: string = '';
   /** 极验自定义组合接口编辑弹窗（对齐 Windows 无感验证 GeetestCustomUrlDialog） */
-  @State showGeetestEdit: boolean = false;
   @State geetestInput: string = '';
   /** AI 分析（账号洞察）：通道与自定义 API 配置（对齐 Windows 2.0 AI 设置，双通道） */
   /** 应用版本与更新检查（GitHub Releases） */
@@ -388,7 +390,7 @@ export struct SettingPage {
   applyGeetestUrl(): void {
     const template: string = this.geetestInput.trim();
     PreferencesStore.setString(PreferencesStore.KEY_GEETEST_CUSTOM_URL, template);
-    this.showGeetestEdit = false;
+    this.showAddressEditor = false;
     this.toast(template.length > 0 ? '已保存，触发人机验证时优先尝试自动过验' : '已清除，恢复弹窗验证');
   }
 
@@ -778,9 +780,12 @@ export struct SettingPage {
   }
 
   onPageHide(): void { this.backgroundControlsActive = false; this.mediaCacheRead++; this.mediaCacheVisit++;
+    this.showAddressEditor = false; this.addressDraft = '';
     this.dataReview++; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
 
   aboutToDisappear(): void {
+    this.showAddressEditor = false;
+    this.addressDraft = '';
     this.gachaReview++;
     this.gachaRead++;
     this.gachaReading = false;
@@ -1008,7 +1013,7 @@ export struct SettingPage {
       GameDataUpdater.setManifestUrl(url);
       this.dataUrl = GameDataUpdater.manifestUrl();
       this.manualDataFiles = 0;
-      this.showUrlEdit = false;
+      this.showAddressEditor = false;
       this.dataHasUpdate = '';
       this.toast('受信任数据源已保存，下次更新使用');
     } catch (e) { this.toast(`数据源未更改：${(e as Error).message}`); }
@@ -1355,26 +1360,20 @@ export struct SettingPage {
       .width('100%')
       .padding(14)
       .attributeModifier(new InsetSurfaceModifier())
-      Row() {
+      Row({ space: 8 }) {
+        Column({ space: 4 }) {
           Text($r('app.string.ui_settings_data_source'))
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-        Blank()
-        Text(this.dataVersion.length > 0 ? $r('app.string.ui_update_installed', this.dataVersion) : $r('app.string.pack_bundled'))
-          .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .constraintSize({ maxWidth: '55%' })
+            .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+          Text(this.dataVersion.length > 0 ? $r('app.string.ui_update_installed', this.dataVersion) : $r('app.string.pack_bundled'))
+            .fontSize(12).fontColor($r('app.color.text_primary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Button($r('app.string.ui_action_edit'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
           .enabled(!this.dataBusy && !this.dataChecking)
           .constraintSize({ minHeight: 44 })
-          .fontSize(12)
-          .onClick(() => {
-            this.urlInput = this.dataUrl;
-            this.showUrlEdit = true;
-          })
+          .fontSize(12).hoverEffect(HoverEffect.Highlight)
+          .accessibilityDescription($r('app.string.ui_settings_data_source'))
+          .onClick((): void => this.openAddressEditor(false))
       }
       .width('100%')
       .padding({ left: 14, right: 14, top: 2, bottom: 4 })
@@ -1637,11 +1636,9 @@ export struct SettingPage {
       .width('100%')
       .padding(14)
       .attributeModifier(new InsetSurfaceModifier())
+      .constraintSize({ minHeight: 44 }).focusable(true).accessibilityGroup(true)
       .hoverEffect(HoverEffect.Highlight)
-      .onClick(() => {
-        this.geetestInput = RiskVerifyService.getCustomCompositeUrl();
-        this.showGeetestEdit = true;
-      })
+      .onClick((): void => this.openAddressEditor(true))
     }
     .width('100%').padding(this.showGroupIndex ? 14 : 12)
     .alignItems(HorizontalAlign.Start)
@@ -1944,192 +1941,198 @@ export struct SettingPage {
     .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('other', Number(area.position.y)); })
   }
 
+  private openAddressEditor(verification: boolean): void {
+    if (!this.dataViewActive || !this.backgroundControlsActive || !this.routeVisible || this.showAddressEditor ||
+      (!verification && (this.dataBusy || this.dataChecking))) { return; }
+    if (verification) { this.geetestInput = RiskVerifyService.getCustomCompositeUrl(); }
+    this.editingVerification = verification;
+    this.addressDraft = verification ? this.geetestInput : this.dataUrl;
+    this.addressRevision++;
+    this.showAddressEditor = true;
+  }
+
+  private ownsAddressEditor(ticket: number): boolean {
+    return this.dataViewActive && this.backgroundControlsActive && this.routeVisible &&
+      this.showAddressEditor && ticket === this.addressRevision;
+  }
+
+  private changeAddressDraft(ticket: number, text: string): void {
+    if (this.ownsAddressEditor(ticket)) { this.addressDraft = text; }
+  }
+
+  private cancelAddressEditor(ticket: number): void {
+    if (!this.ownsAddressEditor(ticket)) { return; }
+    this.showAddressEditor = false;
+    this.addressDraft = '';
+  }
+
+  private addressDismissal(ticket: number): (action: DismissSheetAction) => void {
+    return (action: DismissSheetAction): void => {
+      this.cancelAddressEditor(ticket);
+      action.dismiss();
+    };
+  }
+
+  private saveAddressEditor(ticket: number): void {
+    if (!this.ownsAddressEditor(ticket)) { return; }
+    if (this.editingVerification) {
+      this.geetestInput = this.addressDraft;
+      this.applyGeetestUrl();
+    } else {
+      if (this.dataBusy || this.dataChecking) { return; }
+      this.urlInput = this.addressDraft;
+      this.applyDataUrl();
+    }
+    // A rejected address leaves the editor open with the original draft for correction.
+    if (!this.showAddressEditor) { this.addressDraft = ''; }
+  }
+
+  private addressTitle(): Resource {
+    return this.editingVerification ? $r('app.string.ui_setting_geetest_custom_url_header') :
+      $r('app.string.ui_settings_data_source');
+  }
+
+  @Builder
+  private verificationHelp() {
+    Text($r('app.string.ui_settings_geetest_help'))
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+    Text($r('app.string.ui_setting_geetest_return_data_header'))
+      .fontSize(14)
+      .fontColor($r('app.color.text_primary'))
+      .width('100%')
+    Text('{\n  "code": 0,\n  "data": {\n    "gt": "same gt below",\n    "challenge": "same challenge below",\n    "validate": "validation result"\n  }\n}')
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%').wordBreak(WordBreak.BREAK_ALL)
+      .padding(8)
+      .borderRadius(8)
+      .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum, false))
+    Text($r('app.string.ui_setting_geetest_return_data_desc1'))
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+    Text($r('app.string.ui_setting_geetest_return_data_desc2'))
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+    Text($r('app.string.ui_setting_geetest_sample_header'))
+      .fontSize(14)
+      .fontColor($r('app.color.text_primary'))
+      .width('100%')
+    Text('https://my.api.com/geetest?gt={0}&challenge={1}')
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%').wordBreak(WordBreak.BREAK_ALL)
+      .padding(8)
+      .borderRadius(8)
+      .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum, false))
+    Text($r('app.string.ui_setting_geetest_sample_desc1'))
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+    Text($r('app.string.ui_setting_geetest_sample_desc2'))
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+    Text($r('app.string.ui_setting_geetest_sample_desc3'))
+      .fontSize(13)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+  }
+
+  @Builder
+  private addressForm(ticket: number) {
+    TextInput({ placeholder: this.editingVerification ? 'https://your.api/geetest?gt={0}&challenge={1}' :
+      'https://raw.githubusercontent.com/aichi-chishan/snap-hutao-data/main/manifest-hutao.json', text: this.addressDraft })
+      .attributeModifier(new FieldSurfaceModifier(this.materialModeNum, this.materialLevelNum))
+      .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
+      .fontSize(14).width('100%').constraintSize({ minHeight: 44 })
+      .accessibilityText(this.addressTitle()).enterKeyType(EnterKeyType.Done)
+      .onChange((text: string): void => this.changeAddressDraft(ticket, text))
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End,
+      space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
+      Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+        .fontSize(14).constraintSize({ minHeight: 44, minWidth: 88, maxWidth: '100%' })
+        .hoverEffect(HoverEffect.Highlight).onClick((): void => this.cancelAddressEditor(ticket))
+      Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum, true))
+        .fontSize(14).constraintSize({ minHeight: 44, minWidth: 88, maxWidth: '100%' })
+        .enabled(this.editingVerification || (!this.dataBusy && !this.dataChecking))
+        .hoverEffect(HoverEffect.Highlight).onClick((): void => this.saveAddressEditor(ticket))
+    }.width('100%')
+    if (this.editingVerification) {
+      this.verificationHelp()
+    } else {
+      Text($r('app.string.ui_settings_manifest_help')).fontSize(13)
+        .fontColor($r('app.color.text_secondary')).width('100%')
+    }
+  }
+
+  @Builder
+  private addressSheet() {
+    // All actions scroll with the field, including when the keyboard leaves less than one row of height.
+    Scroll() {
+      Column({ space: 12 }) {
+        ForEach([this.addressRevision], (ticket: number) => {
+          this.addressForm(ticket)
+        }, (ticket: number): string => String(ticket))
+      }.width('100%').alignItems(HorizontalAlign.Start)
+        .padding({ left: 18, right: 18, top: 10, bottom: 24 })
+    }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
+  }
+
   build() {
     Stack() {
-      // 壁纸衬底：router 独立页透出壁纸，embed 内嵌时由壳层统一铺（组件内渲染为空）
       PageBackdrop({ embedMode: this.embedMode })
       Column() {
-      this.header()
-      Row() { this.userCard() }
-        .width('100%').padding({ left: 16, right: 16, bottom: 6 })
-      Row() {
-      Scroll(this.settingsScroller) {
-        Column({ space: 10 }) {
-          this.appearanceSettingsGroup()
-          this.storageSettingsGroup()
-          this.verificationSettingsGroup()
-          this.aiSettingsGroup()
-          this.accountSettingsGroup()
-          this.homeSettingsGroup()
-          this.otherSettingsGroup()
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 10, bottom: 20 })
-        .alignItems(HorizontalAlign.Center)
+        this.header()
+        Row() { this.userCard() }
+          .width('100%').padding({ left: 16, right: 16, bottom: 6 })
+        Row() {
+          Scroll(this.settingsScroller) {
+            Column({ space: 10 }) {
+              this.appearanceSettingsGroup()
+              this.storageSettingsGroup()
+              this.verificationSettingsGroup()
+              this.aiSettingsGroup()
+              this.accountSettingsGroup()
+              this.homeSettingsGroup()
+              this.otherSettingsGroup()
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 10, bottom: 20 })
+            .alignItems(HorizontalAlign.Center)
+          }
+          .layoutWeight(1)
+          .height('100%')
+          .align(Alignment.Top)
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
+          .onScrollStop((): void => this.updateGroup())
+          if (this.showGroupIndex) { this.groupIndex() }
+        }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
       }
-      .layoutWeight(1)
+      .width('100%')
       .height('100%')
-      .align(Alignment.Top)
-      .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
-      .onScrollStop((): void => this.updateGroup())
-      if (this.showGroupIndex) { this.groupIndex() }
-      }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
-
-      if (this.showUrlEdit) {
-        Column() {
-          Column({ space: 12 }) {
-            Text($r('app.string.ui_settings_data_source'))
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
-            Text($r('app.string.ui_settings_manifest_help'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            TextInput({ placeholder: 'https://raw.githubusercontent.com/aichi-chishan/snap-hutao-data/main/manifest-hutao.json', text: this.urlInput })
-              .attributeModifier(new FieldSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-              .fontSize(12)
-              .constraintSize({ minHeight: 44 })
-              .width('100%')
-              .onChange((v: string) => {
-                this.urlInput = v;
-              })
-            Row({ space: 10 }) {
-              Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-                .fontSize(13)
-                .constraintSize({ minHeight: 44 })
-                .layoutWeight(1)
-                .onClick(() => {
-                  this.showUrlEdit = false;
-                })
-              Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum, true))
-                .fontSize(13)
-                .constraintSize({ minHeight: 44 })
-                .layoutWeight(1)
-                .onClick(() => {
-                  this.applyDataUrl();
-                })
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .padding(16)
-          .borderRadius(16)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-        }
-        .width('100%')
-        .padding({ left: 20, right: 20 })
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor($r('app.color.overlay_scrim'))
-      }
-      if (this.showGeetestEdit) {
-        Column() {
-          Column({ space: 12 }) {
-            Text($r('app.string.ui_setting_geetest_custom_url_header'))
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
-            Text($r('app.string.ui_settings_geetest_help'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Text($r('app.string.ui_setting_geetest_return_data_header'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
-            Text('{\n  "code": 0,\n  "data": {\n    "gt": "same gt below",\n    "challenge": "same challenge below",\n    "validate": "validation result"\n  }\n}')
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-              .padding(8)
-              .borderRadius(8)
-              .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum, false))
-            Text($r('app.string.ui_setting_geetest_return_data_desc1'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Text($r('app.string.ui_setting_geetest_return_data_desc2'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Text($r('app.string.ui_setting_geetest_sample_header'))
-              .fontSize(12)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
-            Text('https://my.api.com/geetest?gt={0}&challenge={1}')
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-              .padding(8)
-              .borderRadius(8)
-              .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum, false))
-            Text($r('app.string.ui_setting_geetest_sample_desc1'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Text($r('app.string.ui_setting_geetest_sample_desc2'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Text($r('app.string.ui_setting_geetest_sample_desc3'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            TextInput({ placeholder: 'https://your.api/geetest?gt={0}&challenge={1}', text: this.geetestInput })
-              .attributeModifier(new FieldSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-              .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-              .fontSize(12)
-              .height(40)
-              .width('100%')
-              .onChange((v: string) => {
-                this.geetestInput = v;
-              })
-            Row({ space: 10 }) {
-              Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-                .fontSize(13)
-                .height(44)
-                .layoutWeight(1)
-                .onClick(() => {
-                  this.showGeetestEdit = false;
-                })
-              Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
-                .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum, true))
-                .fontSize(13)
-                .height(44)
-                .layoutWeight(1)
-                .onClick(() => {
-                  this.applyGeetestUrl();
-                })
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .padding(16)
-          .borderRadius(16)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-        }
-        .width('100%')
-        .padding({ left: 20, right: 20 })
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor($r('app.color.overlay_scrim'))
-        .onClick(() => {
-          this.showGeetestEdit = false;
-        })
-      }
+      .backgroundColor(Color.Transparent)
+      .onAreaChange((_old: Area, area: Area) => { this.setContentWidth(Number(area.width)); })
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(Color.Transparent)
-    .onAreaChange((_old: Area, area: Area) => { this.setContentWidth(Number(area.width)); })
-    }
-    .width('100%')
-    .height('100%')
+    .bindSheet($$this.showAddressEditor, this.addressSheet(), {
+      title: { title: this.addressTitle() }, height: '90%', showClose: true, dragBar: true,
+      width: this.showGroupIndex ? 560 : undefined,
+      preferType: this.showGroupIndex ? SheetType.CENTER : SheetType.BOTTOM,
+      keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
+      enableOutsideInteractive: false,
+      onWillDismiss: this.addressDismissal(this.addressRevision),
+      systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+      blurStyle: UiSurface.overlayBlur(this.materialModeNum, this.materialLevelNum),
+      backgroundColor: UiSurface.overlayTint(this.materialModeNum, this.materialLevelNum)
+    })
   }
 }
 

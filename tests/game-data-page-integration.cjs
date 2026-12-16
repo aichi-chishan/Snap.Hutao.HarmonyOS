@@ -25,7 +25,9 @@ function method(name) {
   throw Error(name);
 }
 const names = ['attachDataUpdates', 'applyDataUpdateStatus', 'dataActionBlocked', 'refreshDataState', 'checkDataUpdate',
-  'updateGameData', 'cancelGameData', 'applyDataUrl', 'changeSavedData', 'aboutToDisappear','onPageHide'];
+  'updateGameData', 'cancelGameData', 'applyDataUrl', 'changeSavedData', 'aboutToDisappear','onPageHide',
+  'setContentWidth', 'openAddressEditor', 'ownsAddressEditor', 'changeAddressDraft', 'cancelAddressEditor',
+  'addressDismissal', 'saveAddressEditor', 'addressTitle'];
 const code = ts.transpileModule('export class Page {\n' + names.map(method).join('\n') + '\n}', {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
 }); assert.equal(code.diagnostics.length, 0);
@@ -46,13 +48,14 @@ function harness() {
       emit({ state: 'cancelling', canCancel: false }); return cancel.promise; },
     clearRemote: () => { state.resets++; state.pending = 'bundled'; }, rollbackRemote: () => { state.rollbacks++; return rollback.promise; } };
   const U = { setManifestUrl: url => { if (url !== 'trusted-new') throw Error('untrusted source'); state.source = url; }, manifestUrl: () => state.source };
-  const m = { exports: {} }; vm.runInNewContext(`(function(exports){${code.outputText}\n})`, { GameDataService: G, GameDataUpdater: U, UiSurface: { dialogMaterial: () => undefined }, $r: resource })(m.exports);
+  const m = { exports: {} }; vm.runInNewContext(`(function(exports){${code.outputText}\n})`, { GameDataService: G, GameDataUpdater: U,
+    RiskVerifyService: { getCustomCompositeUrl: () => 'stored-label' }, UiSurface: { dialogMaterial: () => undefined }, $r: resource })(m.exports);
   const toasts = [], writes = [];
   const page = new m.exports.Page();
   Object.assign(page, { gachaSource: { notifyDataReload() {} }, dataViewActive: false, dataGeneration: 0, dataReview: 0, dataOperationId: 0, dataCheckPending: false, dataUpdatePending: false,
     dataConfirmationPending: false, dataCancelPending: false, dataBusy: false, dataChecking: false, dataVersion: 'v1', dataPending: '',
     dataHasUpdate: '', dataDone: 0, dataTotal: 0, dataUrl: 'trusted', dataCanCancel: false, dataCancelling: false, dataPhase: '',
-    urlInput: '', showUrlEdit: true, toast: t => toasts.push(t),
+    urlInput: '', showAddressEditor: false, addressRevision: 0, addressDraft: '', toast: t => toasts.push(t),
     getUIContext: () => ({ getPromptAction: () => ({ showDialog: () => { state.dialogs++; return dialog.promise; } }) }) });
   // Detect @State writes after disappearance, including late Promise/finally callbacks.
   const stateNames = [...source.matchAll(/@State\s+(\w+):/g)].map(match => match[1]);
@@ -65,6 +68,15 @@ function harness() {
       emit({ state: kind, settled: true, canCancel: false, activeFiles: 0 });
       if (kind === 'completed') update.resolve('v2'); else update.reject(Error(kind));
       cancel.resolve({ ...state.status }); } };
+}
+function editorHarness() {
+  const h = harness();
+  h.confirmed = [];
+  Object.assign(h.page, {
+    routeVisible: true, backgroundControlsActive: true, geetestInput: 'stored-label',
+    applyGeetestUrl() { h.confirmed.push(this.geetestInput); this.showAddressEditor = false; },
+  });
+  return h;
 }
 let count = 0;
 async function test(name, run) { await run(); console.log(`PASS ${++count}: ${name}`); }
@@ -177,6 +189,78 @@ async function test(name, run) { await run(); console.log(`PASS ${++count}: ${na
   await test('a check finishing after detach neither publishes text nor writes State', async () => {
     const h = harness(), pending = h.page.checkDataUpdate(); await h.page.checkDataUpdate(); assert.equal(h.state.checks, 1);
     h.page.aboutToDisappear(); h.check.resolve(true); await pending; assert.equal(h.page.dataHasUpdate, ''); assert.deepEqual(h.writes, []);
+  });
+  await test('one root sheet keeps the input and wrapping actions reachable above the long help', () => {
+    const layout = method('build'), sheet = method('addressSheet'), form = method('addressForm');
+    assert.equal((layout.match(/\.bindSheet\(\$\$this\.showAddressEditor/g) || []).length,1);
+    assert.doesNotMatch(layout,/if \(this\.show(?:Url|Geetest|Address)Edit/);
+    assert.match(layout,/\.onAreaChange\([\s\S]*\.bindSheet\(\$\$this\.showAddressEditor/);
+    assert.match(layout,/preferType: this\.showGroupIndex \? SheetType\.CENTER : SheetType\.BOTTOM/);
+    assert.match(layout,/keyboardAvoidMode: SheetKeyboardAvoidMode\.TRANSLATE_AND_RESIZE/);
+    assert.match(layout,/onWillDismiss: this\.addressDismissal\(this\.addressRevision\)/);
+    assert.match(layout,/enableOutsideInteractive: false/);
+    for(const token of ['dialogMaterial','overlayBlur','overlayTint']) assert.ok(layout.includes('UiSurface.'+token+'('));
+    assert.match(sheet,/Scroll\(\)[\s\S]*ForEach\(\[this\.addressRevision\][\s\S]*this\.addressForm\(ticket\)/);
+    assert.match(sheet,/\.height\('100%'\).*\.scrollBar\(BarState\.Auto\)/);
+    assert.match(form,/TextInput\([\s\S]*FlexWrap\.Wrap[\s\S]*cancelAddressEditor\(ticket\)[\s\S]*saveAddressEditor\(ticket\)[\s\S]*this\.verificationHelp\(\)/);
+    assert.equal((form.match(/minHeight: 44/g)||[]).length,3);
+    assert.doesNotMatch(form,/\.onSubmit\(|\.height\(\d+\)/);
+    assert.equal((method('verificationHelp').match(/\.wordBreak\(WordBreak\.BREAK_ALL\)/g)||[]).length,2);
+    for(const [group,type] of [['storage',false],['verification',true]]){
+      assert.ok(method(group+'SettingsGroup').includes('this.openAddressEditor('+type+')'));
+    }
+  });
+  await test('resizing preserves each draft, while back, closing, cancellation and old events never save', () => {
+    const h=editorHarness(),p=h.page;
+    let dismissals=0;
+    for (const verification of [false,true]) {
+      p.openAddressEditor(verification);
+      const ticket=p.addressRevision, initial=verification?'stored-label':'trusted';
+      assert.equal(p.addressDraft,initial);
+      const title=p.addressTitle(), close=p.addressDismissal(ticket);
+      p.changeAddressDraft(ticket,'draft');
+      for(const width of [320,719,720,839,840,1024,384]){
+        p.setContentWidth(width);
+        assert.equal(p.showGroupIndex,width>=840);assert.equal(p.addressDraft,'draft');
+        assert.equal(p.addressRevision,ticket);assert.equal(p.addressTitle(),title);
+      }
+      p.openAddressEditor(!verification);
+      assert.equal(p.editingVerification,verification);
+      close({dismiss(){dismissals++;}});
+      assert.equal(p.showAddressEditor,false);assert.equal(p.addressDraft,'');
+      assert.equal(p.geetestInput,'stored-label');assert.equal(h.state.source,'trusted');
+      p.openAddressEditor(verification);assert.equal(p.addressDraft,initial);
+      p.changeAddressDraft(ticket,'late');p.saveAddressEditor(ticket);p.cancelAddressEditor(ticket);
+      close({dismiss(){dismissals++;}});
+      assert.equal(p.showAddressEditor,true);assert.equal(p.addressDraft,initial);
+      p.cancelAddressEditor(p.addressRevision);assert.equal(p.showAddressEditor,false);
+    }
+    assert.equal(dismissals,4);assert.deepEqual(h.confirmed,[]);assert.deepEqual(h.toasts,[]);
+  });
+  await test('the save button delegates once to the selected existing handler and keeps rejected changes editable', () => {
+    const h=editorHarness(),p=h.page;
+    p.openAddressEditor(false);const ticket=p.addressRevision;
+    p.changeAddressDraft(ticket,'invalid');p.saveAddressEditor(ticket);
+    assert.equal(p.showAddressEditor,true);assert.equal(p.addressDraft,'invalid');assert.equal(h.state.source,'trusted');
+    p.changeAddressDraft(ticket,'trusted-new');
+    h.emit({id:1,state:'preparing',settled:false});p.saveAddressEditor(ticket);
+    assert.equal(h.state.source,'trusted');assert.equal(p.showAddressEditor,true);
+    h.emit({...idle(),id:1});p.saveAddressEditor(ticket);p.saveAddressEditor(ticket);
+    assert.equal(h.state.source,'trusted-new');assert.equal(p.showAddressEditor,false);assert.equal(h.toasts.length,2);
+    assert.deepEqual(h.confirmed,[]);
+    p.openAddressEditor(true);const next=p.addressRevision;
+    p.changeAddressDraft(next,'edited-label');assert.equal(p.geetestInput,'stored-label');
+    p.saveAddressEditor(next);p.saveAddressEditor(next);
+    assert.deepEqual(h.confirmed,['edited-label']);assert.equal(p.showAddressEditor,false);
+    assert.equal(h.state.source,'trusted-new');
+    for(const hide of ['onPageHide','aboutToDisappear']){
+      const old=editorHarness(),page=old.page;
+      page.openAddressEditor(true);const stale=page.addressRevision;
+      page.changeAddressDraft(stale,'late');page[hide]();
+      page.saveAddressEditor(stale);assert.equal(page.showAddressEditor,false);
+      assert.equal(page.addressDraft,'');assert.deepEqual(old.confirmed,[]);
+      assert.equal(page.geetestInput,'stored-label');
+    }
   });
   await test('source validation errors stay visible and an active external updater blocks edits', async () => {
     const h = harness(); h.page.urlInput = 'http://bad'; h.page.applyDataUrl(); assert.equal(h.state.source, 'trusted'); assert.match(h.toasts[0], /未更改/);
