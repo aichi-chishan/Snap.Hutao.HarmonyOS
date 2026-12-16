@@ -335,6 +335,86 @@
     {
       "name": "cultivate_unknown",
       "value": "Check value"
+    },
+    {
+      "name": "cultivate_repair_open",
+      "value": "Check level costs"
+    },
+    {
+      "name": "cultivate_repair_checking",
+      "value": "Checking level costs…"
+    },
+    {
+      "name": "cultivate_repair_title",
+      "value": "Add missing costs up to Lv. 90"
+    },
+    {
+      "name": "cultivate_repair_why",
+      "value": "Some older goals above Lv. 90 missed the cost of reaching Lv. 90. These additions cover the whole project. Your inventory stays unchanged."
+    },
+    {
+      "name": "cultivate_repair_totals",
+      "value": "To update %1$d · Unchanged %2$d"
+    },
+    {
+      "name": "cultivate_repair_books",
+      "value": "Hero’s Wit"
+    },
+    {
+      "name": "cultivate_repair_mora",
+      "value": "Mora"
+    },
+    {
+      "name": "cultivate_repair_reset",
+      "value": "The Mora requirement increased for %d goals marked ready. Check their Mora again after the update."
+    },
+    {
+      "name": "cultivate_repair_recheck",
+      "value": "Recheck Mora"
+    },
+    {
+      "name": "cultivate_repair_confirm",
+      "value": "Update %d"
+    },
+    {
+      "name": "cultivate_repair_added",
+      "value": "Updated %d goals"
+    },
+    {
+      "name": "cultivate_repair_none",
+      "value": "No missing costs up to Lv. 90 could be confirmed."
+    },
+    {
+      "name": "cultivate_repair_delta",
+      "value": "Hero’s Wit +%1$d · Mora +%2$d"
+    },
+    {
+      "name": "cultivate_plan_count",
+      "value": "Goals · %d"
+    },
+    {
+      "name": "cultivate_plan_new",
+      "value": "New project"
+    },
+    {
+      "name": "cultivate_plan_remove",
+      "value": "Delete current project"
+    },
+    {
+      "name": "cultivate_manage_stock",
+      "value": "Manage inventory"
+    },
+    {
+      "name": "cultivate_plan_busy",
+      "value": "Updating project…"
+    },
+    {
+      "name": "cultivate_plan_empty",
+      "value": "Select a character to set and save your first goal."
+    },
+    {
+      "name": "cultivate_plan_no_matches",
+      "value": "No matching goals"
     }
   ]
 }

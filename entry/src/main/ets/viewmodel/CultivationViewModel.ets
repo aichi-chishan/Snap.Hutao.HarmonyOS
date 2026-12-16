@@ -2,7 +2,7 @@ import { CultivationDraft, CultivationSkillDraft } from '../model/CultivationDra
 import { AvatarSkillReference } from '../model/AvatarSkillReference';
 import { SkillLevelService } from '../service/SkillLevelService';
 import { CultivationProgressUpdate, CultivationService } from '../service/CultivationService';
-import { CultivationPreparedEntry, CultivationSaveReport } from '../data/repo/CultivationRepo';
+import { CultivationExperienceRepair, CultivationPreparedEntry, CultivationSaveReport } from '../data/repo/CultivationRepo';
 import { UserService } from '../service/UserService';
 /**
  * CultivationViewModel.ets
@@ -95,6 +95,30 @@ export class InventoryMaterialView {
   availableToday: boolean = false;
 }
 
+/** The dialog receives quantities only, never the writable draft or database snapshot. */
+export class CultivationRepairRow {
+  entryId: number = 0;
+  icon: string = '';
+  avatarId: number = 0;
+  name: string = '';
+  level: number = 0;
+  targetLevel: number = 0;
+  books: number = 0;
+  mora: number = 0;
+  resetMora: boolean = false;
+}
+
+export class CultivationRepairReview {
+  projectName: string = '';
+  bookIcon: string = '';
+  moraIcon: string = '';
+  rows: CultivationRepairRow[] = [];
+  skipped: number = 0;
+  books: number = 0;
+  mora: number = 0;
+  resetCount: number = 0;
+}
+
 /** Read a saved goal once, without assuming that the three skills were stored in A/E/Q order. */
 export class CultivationEntryProgress {
   levels: string = '';
@@ -157,6 +181,7 @@ export class CultivationViewModel {
   projects: CultivateProject[] = [];
   currentProjectId: number = 0;
   planEntries: CultivateEntry[] = [];
+  canCheckExperience: boolean = false;
   /** 计划写操作进行中（防连点） */
   planBusy: boolean = false;
   planLoading: boolean = false;
@@ -489,6 +514,7 @@ export class CultivationViewModel {
     if (this.currentProjectId !== id) {
       this.currentProjectId = id;
       this.planEntries = [];
+      this.canCheckExperience = false;
       this.displayEntries = [];
       this.progressByEntry.clear();
       this.todayEntries.clear();
@@ -646,6 +672,10 @@ export class CultivationViewModel {
       }
       this.progressByEntry = progress;
       this.planEntries = entries;
+      // A cheap hint keeps the recovery action out of unaffected projects. Only the full review authorizes changes.
+      this.canCheckExperience = entries.some((entry: CultivateEntry): boolean =>
+        entry.avatarId >= 10000000 && entry.level < 90 && entry.targetLevel > 90 && entry.inputJson.length > 0 &&
+        !entry.items.some((item: CultivateEntryItem): boolean => item.itemId === 104003));
       const project: CultivateProject | undefined = this.projects.find((value: CultivateProject): boolean => value.id === projectId);
       this.inventorySnapshot = project === undefined ? undefined :
         new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts);
@@ -722,7 +752,7 @@ export class CultivationViewModel {
     });
   }
 
-  private async writePlan(projectId: number, action: () => Promise<string>): Promise<string> {
+  private async writePlan(projectId: number, action: () => Promise<string>, reload?: () => boolean): Promise<string> {
     if (projectId <= 0 || projectId !== this.currentProjectId) { return '养成项目已切换，请重新操作'; }
     if (this.planBusy || this.planLoading) { return '养成项目正在更新，请稍候'; }
     const owner: number = this.revision;
@@ -731,11 +761,65 @@ export class CultivationViewModel {
       const message: string = await action();
       if (owner !== this.revision || message.length === 0) { return ''; }
       this.planMessage = message;
+      if (reload !== undefined && !reload()) { return message; }
       try { await this.reloadEntries(); }
       catch (e) { if (owner === this.revision) { this.planMessage += `，列表刷新失败：${(e as Error).message}`; } }
     } catch (e) { if (owner === this.revision) { this.planMessage = (e as Error).message; } }
     finally { if (owner === this.revision) { this.planBusy = false; } }
     return owner === this.revision ? this.planMessage : '';
+  }
+
+  private repairReview(project: CultivateProject, total: number, repairs: CultivationExperienceRepair[]): CultivationRepairReview {
+    const review: CultivationRepairReview = new CultivationRepairReview();
+    review.projectName = project.name;
+    review.skipped = total - repairs.length;
+    const first: CultivationExperienceRepair | undefined = repairs[0];
+    review.bookIcon = first?.books.icon ?? '';
+    review.moraIcon = first?.mora.icon ?? '';
+    for (const repair of repairs) {
+      const entry: CultivateEntry = repair.entry;
+      const avatar: WikiAvatarMeta | undefined = this.avatarMetadata.get(entry.avatarId);
+      const row: CultivationRepairRow = new CultivationRepairRow();
+      row.entryId = entry.id;
+      row.avatarId = entry.avatarId;
+      row.name = avatar?.name || avatar?.canonicalName || entry.name;
+      const icon: string = avatar?.icon || entry.icon;
+      if (/^UI_AvatarIcon_[A-Za-z0-9_-]+$/.test(icon)) { row.icon = icon; }
+      row.level = entry.level;
+      row.targetLevel = entry.targetLevel;
+      row.books = repair.books.num;
+      row.mora = repair.mora.num - (repair.previousMora?.count ?? 0);
+      row.resetMora = repair.previousMora?.finished ?? false;
+      review.books += row.books;
+      review.mora += row.mora;
+      if (row.resetMora) { review.resetCount++; }
+      review.rows.push(row);
+    }
+    return review;
+  }
+
+  async repairLegacyExperience(projectId: number, confirm: (review: CultivationRepairReview) => Promise<boolean>,
+    current: () => boolean, describe: (updated: number) => string): Promise<string> {
+    const owner: number = this.revision;
+    const request: number = this.entryRequest;
+    const restored: number = AppStorage.get<number>('restoredPreferencesVersion') ?? 0;
+    const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
+    const displayed: CultivateEntry[] = this.planEntries;
+    const owns = (): boolean => owner === this.revision && request === this.entryRequest &&
+      this.currentProjectId === projectId && this.planEntries === displayed &&
+      restored === (AppStorage.get<number>('restoredPreferencesVersion') ?? 0) &&
+      version === (AppStorage.get<number>('cultivationDataVersion') ?? 0) && current();
+    let updated: number = -1;
+    return this.writePlan(projectId, async (): Promise<string> => {
+      const snapshot: InventorySnapshot = this.reviewedInventory(projectId);
+      const project: CultivateProject = new CultivateProject();
+      project.id = snapshot.id; project.name = snapshot.name;
+      project.createdAt = snapshot.createdAt; project.serverTimeZoneOffset = snapshot.offset;
+      updated = await CultivationService.repairLegacyExperience(project, displayed,
+        (repairs: CultivationExperienceRepair[]): Promise<boolean> =>
+          confirm(this.repairReview(project, displayed.length, repairs)), owns);
+      return updated < 0 ? '' : describe(updated);
+    }, (): boolean => updated > 0);
   }
 
   private reviewedInventory(projectId: number): InventorySnapshot {

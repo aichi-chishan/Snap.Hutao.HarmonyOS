@@ -361,6 +361,205 @@ test('level 95 plans keep the last ascension and talent costs independent when p
   assert.equal(rows[2].draft.target, 95);
   h.close();
 });
+// Two copies of the same role. Only the first had other costs, including a checked Mora row.
+async function legacyExperienceEntries(h) {
+  const role = await h.service.offlineAvatar(10000002);
+  Object.assign(role, { current: 80, promote: 5, target: 95, sourceUid: h.state.uid, sourceAt: 12345 });
+  for (const skill of role.skills) skill.target = 1;
+  const second = h.Draft.copy(role);
+  Object.assign(second, { current: 89, promote: 6, target: 100, sourceUid: '', sourceAt: 0 });
+  Object.assign(role.skills[0], { current: 9, target: 10 });
+  role.skills.reverse();
+  const legacy = await h.service.calculate([role, second]);
+  for (const [index, row] of legacy.entries()) {
+    const books = index === 0 ? 172 : 28;
+    assert.equal(row.items.find(item => item.id === 104003).num, books);
+    row.items.find(item => item.id === 202).num -= books * 4000;
+    row.items = row.items.filter(item => item.id !== 104003 && item.num > 0);
+  }
+  return legacy;
+}
+
+test('reviewed cross-90 repairs preserve duplicate goals, completed rows, equipment and inventory and publish once', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const legacy = await legacyExperienceEntries(h);
+  const weapon = await h.service.offlineWeapon(11501);
+  Object.assign(weapon, { avatarId: 10000002, sourceUid: h.state.uid });
+  const correct = await h.service.calculate([legacy[0].draft, weapon]);
+  await h.service.save(1, [...legacy, ...correct], false, true);
+  await h.service.save(2, legacy, false, true);
+  h.state.uid = '';
+  let online = 0;
+  h.state.fetchList = h.state.fetchDetail = h.calculator.requestCalculator = async () => { online++; return []; };
+  h.db.exec(`UPDATE cultivate_items SET finished=1;
+    INSERT INTO cultivate_inventory VALUES(1,104003,17),(1,202,10),(2,104003,7)`);
+  const avatars = await h.wiki.getAvatars();
+  h.wiki.getAvatars = async () => avatars.map(avatar => avatar.id === 10000002 ?
+    { ...avatar, name: 'Kamisato Ayaka', canonicalName: avatar.name } : avatar);
+  h.wiki.getMaterials = async () => new Map([[104003, { n: "Hero's Wit", i: 'book' }], [202, { n: 'Mora', i: 'coin' }]]);
+  const inventory = () => plain(h.db.prepare('SELECT * FROM cultivate_inventory ORDER BY project_id, item_id').all());
+  const original = h.snapshot(), items = h.rows('cultivate_items'), goals = h.rows('cultivate_entries'), counts = inventory();
+  const begins = h.state.begins, version = h.storage.get('cultivationDataVersion');
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  assert.equal(model.canCheckExperience,true);
+  model.filteredEntries = () => []; // A search hiding both entries must not narrow the review.
+  const revision = model.inventoryRevision;
+  const review = confirm => model.repairLegacyExperience(1, confirm, () => true, n => 'updated ' + n);
+  let preview;
+  assert.equal(await review(async summary => { preview = plain(summary); return false; }), '');
+  assert.equal(h.snapshot(), original);
+  assert.equal(h.state.begins, begins);
+  assert.equal(h.storage.get('cultivationDataVersion'), version);
+  assert.equal(model.inventoryRevision, revision);
+  assert.deepEqual([preview.projectName, preview.skipped, preview.books, preview.mora, preview.resetCount],
+    ['One', 2, 200, 800000, 1]);
+  assert.deepEqual(preview.rows.sort((a, b) => a.entryId - b.entryId).map(row =>
+    [row.entryId, row.avatarId, row.name, row.level, row.targetLevel, row.books, row.mora, row.resetMora]), [
+    [1, 10000002, 'Kamisato Ayaka', 80, 95, 172, 688000, true],
+    [2, 10000002, 'Kamisato Ayaka', 89, 100, 28, 112000, false],
+  ]);
+  assert.equal(await review(async summary => {
+    summary.rows[0].books = 1; // The dialog does not own the transaction inputs.
+    return true;
+  }), 'updated 2');
+  assert.equal(h.state.begins, begins + 1);
+  assert.equal(h.storage.get('cultivationDataVersion'), version + 1);
+  assert.deepEqual(h.rows('cultivate_entries'), goals);
+  assert.deepEqual(inventory(), counts);
+  const after = h.rows('cultivate_items');
+  assert.deepEqual(after.slice(0, items.length), items.map(row => row.entry_id === 1 && row.item_id === 202 ?
+    { ...row, count: 1508000, finished: 0 } : row));
+  assert.deepEqual(after.slice(items.length).map(row => [row.entry_id, row.item_id, row.count, row.finished, row.icon]).sort(), [
+    [1, 104003, 172, 0, 'book'], [2, 104003, 28, 0, 'book'], [2, 202, 112000, 0, 'coin'],
+  ]);
+  assert.equal(model.inventoryRevision, revision + 1);
+  assert.equal(model.inventoryRows.find(row => row.itemId === 104003).required, 200);
+  assert.equal(model.inventoryRows.find(row => row.itemId === 202).required, 1620000);
+  assert.equal(model.canCheckExperience,false);
+  const repaired = h.snapshot();
+  assert.equal(await review(async () => assert.fail('already repaired')), 'updated 0');
+  assert.equal(h.snapshot(), repaired);
+  assert.equal(model.inventoryRevision, revision + 1);
+  assert.equal(h.state.begins, begins + 1);
+  assert.equal(h.storage.get('cultivationDataVersion'), version + 1);
+  assert.equal(online, 0);
+  h.close();
+});
+
+test('cross-90 repair skips unknown, inconsistent or incomplete inputs and every unrelated material discrepancy', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  const [template] = await legacyExperienceEntries(h);
+  const mutations = [
+    draft => { draft.version++; },
+    draft => { draft.kind = 'weapon'; draft.skills = []; },
+    draft => { draft.avatarId++; },
+    draft => { draft.itemId++; },
+    draft => { draft.target = 96; },
+    draft => { draft.current = 79; },
+    draft => { draft.promote = 4; },
+    draft => { draft.skills[0].groupId = draft.skills[1].groupId; },
+    draft => { draft.skills[0].id += 100000; },
+    draft => { draft.skills[0].current = 0; },
+    draft => { draft.skills.pop(); },
+    draft => { draft.skills[2].target = 9; },
+  ];
+  await h.service.save(1, Array(mutations.length + 10).fill(template), false, true);
+  const input = h.db.prepare('UPDATE cultivate_entries SET input_json=? WHERE id=?');
+  for (const [index, mutate] of mutations.entries()) {
+    const draft = plain(template.draft); mutate(draft);
+    input.run(JSON.stringify(draft), 11 + index);
+  }
+  h.db.exec(`UPDATE cultivate_entries SET input_json='' WHERE id=1;
+    UPDATE cultivate_entries SET input_json='{' WHERE id=2;
+    UPDATE cultivate_entries SET level=90 WHERE id=3;
+    UPDATE cultivate_entries SET target_level=90 WHERE id=4;
+    UPDATE cultivate_items SET count=count+1 WHERE entry_id=5 AND item_id=202;
+    UPDATE cultivate_items SET count=count+1 WHERE entry_id=6 AND item_id=104300;
+    DELETE FROM cultivate_items WHERE entry_id=7 AND item_id=104319;
+    INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished)
+      VALUES(8,104300,'duplicate','',1,0),(9,104003,'partial','',1,0),(10,123,'extra','',1,0)`);
+  const model = new CultivationViewModel();
+  await model.loadPlan();
+  const before = h.snapshot(), begins = h.state.begins;
+  assert.equal(await model.repairLegacyExperience(1, async () => assert.fail('no exact matches'), () => true, String), '0');
+  assert.equal(h.snapshot(), before);
+  assert.equal(h.state.begins, begins);
+  h.close();
+});
+
+test('a stale project, changed inputs or completion state, and partial SQLite writes roll back the whole repair', async () => {
+  for (const mutation of ['project', 'source', 'count', 'finished', 'added', 'removed', 'update', 'insert', 'disk']) {
+    const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+    await h.service.save(1, await legacyExperienceEntries(h), false, true);
+    const model = new CultivationViewModel(); await model.loadPlan();
+    const version = h.storage.get('cultivationDataVersion'), rollbacks = h.state.rollbacks;
+    let before;
+    const message = await model.repairLegacyExperience(1, async () => {
+      if (mutation === 'project') h.db.exec('UPDATE cultivate_projects SET created_at=7 WHERE id=1');
+      if (mutation === 'source') h.db.exec("UPDATE cultivate_entries SET input_json=input_json || ' ' WHERE id=1");
+      if (mutation === 'count') h.db.exec('UPDATE cultivate_items SET count=count+1 WHERE entry_id=1 AND item_id=202');
+      if (mutation === 'finished') h.db.exec('UPDATE cultivate_items SET finished=1 WHERE entry_id=2 AND item_id=104300');
+      if (mutation === 'added') h.db.exec('INSERT INTO cultivate_entries(project_id,avatar_id) VALUES(1,10000002)');
+      if (mutation === 'removed') h.db.exec('DELETE FROM cultivate_items WHERE entry_id=1 AND item_id=104319');
+      if (mutation === 'update') h.db.exec('CREATE TRIGGER reject_mora BEFORE UPDATE ON cultivate_items BEGIN SELECT RAISE(IGNORE); END');
+      if (mutation === 'insert') h.state.shortTable = 'cultivate_items';
+      if (mutation === 'disk') h.state.failAfter = h.state.inserts + 3;
+      before = h.snapshot();
+      return true;
+    }, () => true, String);
+    assert.ok(before && message && message !== '2', mutation);
+    assert.equal(h.snapshot(), before, mutation);
+    assert.equal(h.state.rollbacks, rollbacks + 1, mutation);
+    assert.equal(h.storage.get('cultivationDataVersion'), version, mutation);
+    assert.equal(model.planBusy, false, mutation);
+    h.close();
+  }
+});
+
+test('repair requires the same live project, page and restore generation through confirmation', async () => {
+  const h = harness(), { CultivationViewModel } = h.load('viewmodel/CultivationViewModel');
+  await h.service.save(1, await legacyExperienceEntries(h), false, true);
+  const before = h.snapshot(), begins = h.state.begins;
+  for (const cause of ['cancel', 'page', 'project', 'reload', 'restore', 'invalidate', 'version']) {
+    const model = new CultivationViewModel(); await model.loadPlan();
+    let active = true, dialogs = 0;
+    const message = await model.repairLegacyExperience(1, async () => {
+      dialogs++;
+      if (cause === 'page') active = false;
+      if (cause === 'project') model.currentProjectId = 2;
+      if (cause === 'reload') await model.reloadEntries();
+      if (cause === 'restore') h.storage.set('restoredPreferencesVersion', 1);
+      if (cause === 'invalidate') model.invalidate();
+      if (cause === 'version') h.storage.set('cultivationDataVersion', 77);
+      return cause !== 'cancel';
+    }, () => active, String);
+    assert.equal(dialogs, 1, cause);
+    assert.equal(message, '', cause);
+    assert.equal(model.planBusy, false, cause);
+  }
+  const model = new CultivationViewModel(); await model.loadPlan();
+  const gate = defer(), read = h.repo.getEntries;
+  h.repo.getEntries = async id => { await gate.promise; return read(id); };
+  const check = () => model.repairLegacyExperience(1, async () => assert.fail('stale review'), () => true, String);
+  const pending = check(), repeated = check();
+  assert.equal(model.planBusy, true);
+  model.invalidate();
+  gate.resolve();
+  assert.match(await repeated, /正在更新/);
+  assert.equal(await pending, '');
+  h.repo.getEntries = read;
+  await model.loadPlan();
+  h.db.exec('UPDATE cultivate_items SET finished=1 WHERE entry_id=1 AND item_id=202');
+  const changed = h.snapshot();
+  assert.match(await check(), /材料状态已变化/);
+  assert.equal(h.snapshot(), changed);
+  h.db.exec('UPDATE cultivate_items SET finished=0 WHERE entry_id=1 AND item_id=202');
+  assert.equal(h.snapshot(), before);
+  assert.equal(h.state.begins, begins);
+  h.close();
+});
+
 test('project-wide GameRecord sync matches exact skill IDs, retains targets and skips other UID plans',async()=>{
   const h=harness();
   const active=await h.service.offlineAvatar(10000002), foreign=await h.service.offlineAvatar(10000003);

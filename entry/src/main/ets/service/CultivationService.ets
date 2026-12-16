@@ -7,7 +7,7 @@ import { CharacterService } from './CharacterService';
 import { OfflineCultivationService } from './OfflineCultivationService';
 import { ResolvedAvatarSkill, SkillLevelService } from './SkillLevelService';
 import { WikiMetaService, WikiAvatarMeta, WikiWeaponMeta, MetaMaterial } from './WikiMetaService';
-import { CultivateEntry, CultivateEntryItem, CultivateProject, CultivationPreparedEntry,
+import { CultivateEntry, CultivateEntryItem, CultivateProject, CultivationExperienceRepair, CultivationPreparedEntry,
   CultivationRepo, CultivationSaveReport, CultivationSaveReview } from '../data/repo/CultivationRepo';
 import { BackpackService } from './BackpackService';
 
@@ -482,6 +482,20 @@ export class CultivationService {
     return deltas;
   }
 
+  private static avatarItems(draft: CultivationDraft, meta: WikiAvatarMeta): CalItem[] {
+    const delta: CalAvatarDelta = new CalAvatarDelta();
+    delta.avatarId = draft.itemId; delta.levelCurrent = draft.current;
+    delta.levelTarget = Math.max(draft.current, draft.target); delta.elementAttrId = draft.elementAttrId;
+    delta.avatarPromoteLevel = draft.promote;
+    delta.avatarTargetPromoteLevel = Math.max(draft.promote, draft.targetPromote);
+    for (const input of draft.skills) {
+      const skill: CalSkillDelta = new CalSkillDelta();
+      skill.id = input.id; skill.levelCurrent = input.current; skill.levelTarget = Math.max(input.current, input.target);
+      delta.skills.push(skill);
+    }
+    return OfflineCultivationService.avatarItems(delta, meta);
+  }
+
   static async calculate(drafts: CultivationDraft[]): Promise<CultivationPreparedEntry[]> {
     if (drafts.length === 0) { return []; }
     // Freeze the reviewed inputs before the first asynchronous metadata read.
@@ -498,8 +512,6 @@ export class CultivationService {
       for (const weapon of await WikiMetaService.getWeapons()) { weapons.set(weapon.id, weapon); }
     }
     const results: CultivationPreparedEntry[] = [];
-    const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
-    let inventory: Map<number, MetaMaterial> | undefined = undefined;
     for (const draft of rows) {
       const entry: CultivationPreparedEntry = new CultivationPreparedEntry();
       entry.draft = draft;
@@ -515,19 +527,19 @@ export class CultivationService {
       } else {
         const meta: WikiAvatarMeta | undefined = avatars.get(draft.itemId);
         if (meta === undefined) { throw new Error('角色养成材料结果不完整'); }
-        const delta: CalAvatarDelta = new CalAvatarDelta();
-        delta.avatarId = draft.itemId; delta.levelCurrent = draft.current;
-        delta.levelTarget = Math.max(draft.current, draft.target); delta.elementAttrId = draft.elementAttrId;
-        delta.avatarPromoteLevel = draft.promote;
-        delta.avatarTargetPromoteLevel = Math.max(draft.promote, draft.targetPromote);
-        for (const input of draft.skills) {
-          const skill: CalSkillDelta = new CalSkillDelta();
-          skill.id = input.id; skill.levelCurrent = input.current; skill.levelTarget = Math.max(input.current, input.target);
-          delta.skills.push(skill);
-        }
-        entry.items = OfflineCultivationService.avatarItems(delta, meta);
+        entry.items = CultivationService.avatarItems(draft, meta);
       }
-      for (const item of entry.items) {
+      results.push(entry);
+    }
+    await CultivationService.decorateMaterials(results.map((entry: CultivationPreparedEntry): CalItem[] => entry.items));
+    return results;
+  }
+
+  private static async decorateMaterials(groups: CalItem[][]): Promise<void> {
+    const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
+    let inventory: Map<number, MetaMaterial> | undefined = undefined;
+    for (const group of groups) {
+      for (const item of group) {
         if (!materials.has(item.id) && inventory === undefined) {
           inventory = await BackpackService.cultivationMaterialMetadata()
             .catch((): Map<number, MetaMaterial> => new Map<number, MetaMaterial>());
@@ -536,9 +548,70 @@ export class CultivationService {
         item.name = meta?.n ?? `材料 ${item.id}`;
         item.icon = meta?.i ?? '';
       }
-      results.push(entry);
     }
-    return results;
+  }
+
+  /** Accept only the historical omission, never a general difference against newer metadata. */
+  private static missingExperience(entry: CultivateEntry, avatar: WikiAvatarMeta): CultivationExperienceRepair | undefined {
+    if (!Number.isSafeInteger(entry.id) || entry.id <= 0 || entry.avatarId < 10000000 ||
+      entry.level >= 90 || entry.targetLevel <= 90 || !entry.inputJson) { return undefined; }
+    const draft: CultivationDraft = CultivationDraft.decode(entry.inputJson);
+    if (draft.kind !== 'avatar' || draft.itemId !== entry.avatarId || draft.avatarId !== entry.avatarId ||
+      draft.current !== entry.level || draft.target !== entry.targetLevel || draft.entryId !== 0 || draft.expectedInput !== '' ||
+      draft.name !== entry.name || draft.icon !== entry.icon || !Number.isSafeInteger(draft.elementAttrId) ||
+      draft.elementAttrId < 0 || (draft.sourceUid.length > 0 && !/^\d{9,10}$/.test(draft.sourceUid))) { return undefined; }
+    const skills: AvatarSkillReference[] = SkillLevelService.referenceSkills(draft.avatarId);
+    if (skills.length !== 3 || !skills.every((skill: AvatarSkillReference): boolean =>
+      draft.skills.some((input: CultivationSkillDraft): boolean =>
+        input.id === skill.groupId && input.groupId === skill.groupId))) { return undefined; }
+    const saved: Map<number, number> = new Map<number, number>();
+    for (const item of entry.items) {
+      if (!Number.isSafeInteger(item.id) || item.id <= 0 || item.itemId === 104003 || saved.has(item.itemId) ||
+        !Number.isSafeInteger(item.count) || item.count <= 0) {
+        return undefined;
+      }
+      saved.set(item.itemId, item.count);
+    }
+    const items: CalItem[] = CultivationService.avatarItems(draft, avatar);
+    const books: CalItem | undefined = items.find((item: CalItem): boolean => item.id === 104003);
+    const mora: CalItem | undefined = items.find((item: CalItem): boolean => item.id === 202);
+    if (books === undefined || mora === undefined || mora.num - (saved.get(202) ?? 0) !== books.num * 4000) {
+      return undefined;
+    }
+    saved.delete(202);
+    for (const item of items) {
+      if (item.id === 104003 || item.id === 202) { continue; }
+      if (saved.get(item.id) !== item.num) { return undefined; }
+      saved.delete(item.id);
+    }
+    return saved.size === 0 ? new CultivationExperienceRepair(entry, books, mora) : undefined;
+  }
+
+  /** One local review owns the snapshot through confirmation. Cancellation never starts a transaction. */
+  static async repairLegacyExperience(project: CultivateProject, displayed: CultivateEntry[],
+    confirm: (repairs: CultivationExperienceRepair[]) => Promise<boolean>, current: () => boolean): Promise<number> {
+    if (!current()) { return -1; }
+    const expected: CultivateEntry[] = await CultivationRepo.reviewEntries(project.id, displayed);
+    if (!current()) { return -1; }
+    const avatars: Map<number, WikiAvatarMeta> = new Map<number, WikiAvatarMeta>();
+    for (const avatar of await WikiMetaService.getAvatars(false)) { avatars.set(avatar.id, avatar); }
+    const repairs: CultivationExperienceRepair[] = [];
+    for (const entry of expected) {
+      const meta: WikiAvatarMeta | undefined = avatars.get(entry.avatarId);
+      if (meta === undefined) { continue; }
+      try {
+        const repair: CultivationExperienceRepair | undefined = CultivationService.missingExperience(entry, meta);
+        if (repair !== undefined) { repairs.push(repair); }
+      } catch (_) { /* Unsupported snapshots or incomplete local material tables are never reconstructed. */ }
+    }
+    if (!current()) { return -1; }
+    if (repairs.length === 0) { return 0; }
+    await CultivationService.decorateMaterials(repairs.map((repair: CultivationExperienceRepair): CalItem[] =>
+      [repair.books, repair.mora]));
+    if (!current() || (await confirm(repairs)) !== true || !current()) { return -1; }
+    await CultivationRepo.repairExperience(project, expected, repairs);
+    CultivationService.notifyEntriesChanged();
+    return repairs.length;
   }
 
   /** Windows resolves replacement by item ID. One copy survives only if the final goal still needs materials. */

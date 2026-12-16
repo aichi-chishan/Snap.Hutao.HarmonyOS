@@ -74,6 +74,21 @@ export class CultivationPreparedEntry {
   items: CalItem[] = [];
 }
 
+/** Only the two corrected totals can be written. Other rows remain part of the read-only snapshot. */
+export class CultivationExperienceRepair {
+  readonly entry: CultivateEntry;
+  readonly books: CalItem;
+  readonly mora: CalItem;
+  readonly previousMora: CultivateEntryItem | undefined;
+
+  constructor(entry: CultivateEntry, books: CalItem, mora: CalItem) {
+    this.entry = entry;
+    this.books = books;
+    this.mora = mora;
+    this.previousMora = entry.items.find((item: CultivateEntryItem): boolean => item.itemId === 202);
+  }
+}
+
 /** Only the matching project rows from a user-reviewed replacement are compared on commit. */
 export class CultivationSaveReview {
   project: CultivateProject | undefined = undefined;
@@ -179,6 +194,13 @@ export class CultivationRepo {
     return entries;
   }
 
+  /** Keep the reviewed rows independent of the page, including its filters and mutable view state. */
+  static async reviewEntries(projectId: number, displayed: CultivateEntry[]): Promise<CultivateEntry[]> {
+    const entries: CultivateEntry[] = await CultivationRepo.getEntries(projectId);
+    CultivationRepo.verifyContents(entries, displayed);
+    return entries;
+  }
+
   private static readEntries(rs: relationalStore.ResultSet): CultivateEntry[] {
     const entries: CultivateEntry[] = [];
     try {
@@ -227,7 +249,15 @@ export class CultivationRepo {
       const batch: CultivateEntry[] = CultivationRepo.readEntries(store.querySync(pred));
       for (const entry of batch) { entries.push(entry); }
     }
-    if (entries.length !== expected.length) { throw new Error('同编号的培养目标已变化，请重新确认'); }
+    CultivationRepo.attachReviewedItems(store, entries, expected);
+    // The order determines which existing copy survives an overwrite.
+    for (let index: number = 0; index < entries.length; index++) {
+      if (!entries[index].sameContent(expected[index])) { throw new Error('目标或材料状态已变化，请重新确认'); }
+    }
+  }
+
+  private static attachReviewedItems(store: relationalStore.RdbStore, entries: CultivateEntry[], expected: CultivateEntry[]): void {
+    if (entries.length !== expected.length) { throw new Error('培养目标已变化，请重新确认'); }
     for (let start: number = 0; start < entries.length; start += 500) {
       const batch: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
       for (const entry of entries.slice(start, start + 500)) { batch.set(entry.id, entry); }
@@ -235,9 +265,20 @@ export class CultivationRepo {
       pred.in('entry_id', Array.from(batch.keys())).orderByAsc('id');
       CultivationRepo.readItems(store.querySync(pred), batch);
     }
-    for (let index: number = 0; index < entries.length; index++) {
-      if (!entries[index].sameContent(expected[index])) { throw new Error('目标或材料状态已变化，请重新确认'); }
+  }
+
+  /** Today-first ordering and equal creation times are irrelevant to a repair. Match by entry ID. */
+  private static verifyContents(entries: CultivateEntry[], expected: CultivateEntry[]): Map<number, CultivateEntry> {
+    const byId: Map<number, CultivateEntry> = new Map<number, CultivateEntry>();
+    for (const entry of expected) { byId.set(entry.id, entry); }
+    if (entries.length !== expected.length || byId.size !== expected.length) {
+      throw new Error('培养目标已变化，请刷新后重新确认');
     }
+    for (const entry of entries) {
+      const previous: CultivateEntry | undefined = byId.get(entry.id);
+      if (previous === undefined || !entry.sameContent(previous)) { throw new Error('目标或材料状态已变化，请重新确认'); }
+    }
+    return byId;
   }
 
   /** 仅查询当前项目的条目，分批限制绑定参数数量。每个条目的材料仍按 id 升序。 */
@@ -338,6 +379,66 @@ export class CultivationRepo {
     }
   }
 
+  private static requireProject(store: relationalStore.RdbStore, projectId: number, expected?: CultivateProject): void {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');
+    pred.equalTo('id', projectId);
+    if (expected !== undefined) {
+      if (expected.id !== projectId) { throw new Error('养成项目已切换，请重新确认'); }
+      pred.equalTo('name', expected.name).equalTo('created_at', expected.createdAt)
+        .equalTo('server_timezone_offset', expected.serverTimeZoneOffset);
+    }
+    const rows: relationalStore.ResultSet = store.querySync(pred, ['id']);
+    try {
+      if (!rows.goToFirstRow()) { throw new Error('计划已被删除或变更，请重新选择项目'); }
+    } finally { rows.close(); }
+  }
+
+  /** Recheck the entire reviewed project, then patch only missing books and their Mora cost by entry ID. */
+  static async repairExperience(project: CultivateProject, expected: CultivateEntry[],
+    repairs: CultivationExperienceRepair[]): Promise<void> {
+    if (repairs.length === 0) { return; }
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    try {
+      CultivationRepo.requireProject(store, project.id, project);
+      const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_entries');
+      pred.equalTo('project_id', project.id);
+      const entries: CultivateEntry[] = CultivationRepo.readEntries(store.querySync(pred));
+      CultivationRepo.attachReviewedItems(store, entries, expected);
+      const remaining: Map<number, CultivateEntry> = CultivationRepo.verifyContents(entries, expected);
+      for (const repair of repairs) {
+        const entry: CultivateEntry = repair.entry;
+        const previous: CultivateEntryItem | undefined = repair.previousMora;
+        if (entry.projectId !== project.id || remaining.get(entry.id) !== entry || repair.books.id !== 104003 ||
+          repair.mora.id !== 202 || !Number.isSafeInteger(repair.books.num) || repair.books.num <= 0 ||
+          !Number.isSafeInteger(repair.mora.num) || repair.mora.num - (previous?.count ?? 0) !== repair.books.num * 4000 ||
+          entry.items.some((item: CultivateEntryItem): boolean => item.itemId === 104003)) {
+          throw new Error('补算清单已变化，请重新确认');
+        }
+        remaining.delete(entry.id);
+        if (previous !== undefined) {
+          const mora: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_items');
+          mora.equalTo('id', previous.id).equalTo('entry_id', entry.id).equalTo('item_id', 202)
+            .equalTo('count', previous.count).equalTo('finished', previous.finished ? 1 : 0);
+          if (store.updateSync({ 'count': repair.mora.num, 'finished': 0 }, mora) !== 1) {
+            throw new Error('摩拉更新未完成，已撤销本次补算');
+          }
+        }
+        const additions: CalItem[] = previous === undefined ? [repair.books, repair.mora] : [repair.books];
+        for (const item of additions) {
+          const values: relationalStore.ValuesBucket = {
+            'entry_id': entry.id, 'item_id': item.id, 'name': item.name, 'icon': item.icon, 'count': item.num, 'finished': 0
+          };
+          if (store.insertSync('cultivate_items', values) <= 0) { throw new Error('材料写入未完成，已撤销本次补算'); }
+        }
+      }
+      store.commit();
+    } catch (e) {
+      store.rollBack();
+      throw new Error(e instanceof Error ? e.message : '补算失败，原计划保持不变');
+    }
+  }
+
   /** All input/result pairs commit together, including independent copies of the same equipment. */
   static async saveDrafts(projectId: number, prepared: CultivationPreparedEntry[],
     overwrite: boolean, createNew: boolean = false, review?: CultivationSaveReview): Promise<CultivationSaveReport> {
@@ -366,18 +467,7 @@ export class CultivationRepo {
         targetProject = store.insertSync('cultivate_projects', { 'name': '默认养成计划', 'created_at': Date.now() });
         if (targetProject <= 0) { throw new Error('项目写入未完成，已撤销本次保存'); }
       }
-      const projectPred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');
-      projectPred.equalTo('id', targetProject);
-      const expected: CultivateProject | undefined = review?.project;
-      if (expected !== undefined) {
-        if (expected.id !== targetProject) { throw new Error('养成项目已切换，请重新确认'); }
-        projectPred.equalTo('name', expected.name).equalTo('created_at', expected.createdAt)
-          .equalTo('server_timezone_offset', expected.serverTimeZoneOffset);
-      }
-      const projectRows: relationalStore.ResultSet = store.querySync(projectPred);
-      let exists: boolean = false;
-      try { exists = projectRows.goToFirstRow(); } finally { projectRows.close(); }
-      if (!exists) { throw new Error('计划已被删除或变更，请重新选择项目'); }
+      CultivationRepo.requireProject(store, targetProject, review?.project);
       // Reuse the rows just checked under the transaction, without two more SELECTs per goal.
       const reviewedByItem: Map<number, CultivateEntry[]> = new Map<number, CultivateEntry[]>();
       const reviewedCounts: Map<number, number> = new Map<number, number>();

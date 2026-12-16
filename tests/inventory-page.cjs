@@ -80,3 +80,70 @@ test('a review of inventory quantities is single-use and cannot survive a change
     assert.equal(state.commits.length,Number(mode==='repeat'));
   }
 });
+
+function repairPage() {
+  const handlers=['private repairMessage','private confirmRepair','private chooseRepair','private finishRepair',
+    'private async checkExperience','private syncMaterialClock','private refreshSavedPlan','aboutToDisappear','accountChanged'];
+  const body=handlers.map(signature=>{
+    const start=source.indexOf('  '+signature+'(');assert.ok(start!==-1,signature);
+    return source.slice(start,source.indexOf('\n  }',start)+4);
+  }).join('\n');
+  const compiled=ts.transpileModule('class ReviewPage {\n'+body+'\n}\nresult=ReviewPage;',
+    {compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const env={result:undefined,$r:id=>({id}),setTimeout(){return 7;},clearTimeout(){}};
+  vm.runInNewContext(compiled.outputText,env);
+  const state={previews:[],messages:[],writes:0,loads:0,attempts:0};
+  const model={currentProjectId:4,canCheckExperience:true,planEntries:[{id:3}],invalidate(){},clearCandidates(){},
+    async loadPlan(){if(!this.planBusy)state.loads++;},
+    async repairLegacyExperience(id,confirm,current,describe){
+      assert.equal(id,4);state.attempts++;this.planBusy=true;
+      try{
+        if(state.noMatch)return describe(0);
+        const preview={projectName:'Current',rows:[{entryId:3}],resetCount:1};
+        state.previews.push(preview);
+        if(await confirm(preview)&&current()){state.writes++;return describe(1);}
+        return '';
+      }finally{this.planBusy=false;}
+    }};
+  const page=Object.assign(new env.result(),{vm:model,attached:true,routeVisible:true,foreground:true,review:0,
+    cultivationDataVersion:1,accountReload:-1,findFocus:{cancel(){}},draftVm:{cancel(){}},materialClock:{cancel(){}},
+    finishPlanAction(message){state.messages.push(message);},planReady(){},refreshTargetRows(){},
+    toast(message){assert.fail(message);},
+    getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:(id,n)=>[id,n].join('/')}})})});
+  return {page,state,model};
+}
+test('cross-level review stays offline, one explicit confirmation after dismissal writes only once',async()=>{
+  const {page,state}=repairPage();const pending=page.checkExperience();
+  await page.checkExperience();assert.equal(state.attempts,1);assert.equal(page.showRepair,true);
+  assert.equal(page.repairSummary,state.previews[0]);assert.equal(state.writes,0);
+  page.chooseRepair(state.previews[0],true);page.chooseRepair(state.previews[0],false);
+  assert.equal(state.writes,0,'wait for the native sheet to finish closing');
+  page.finishRepair();page.finishRepair();await pending;
+  assert.equal(state.writes,1);assert.equal(page.checkingExperience,false);
+  assert.deepEqual(state.messages,['app.string.cultivate_repair_added/1']);
+  const retry=page.checkExperience();page.chooseRepair(state.previews[0],true);
+  assert.equal(page.showRepair,true,'previous body cannot accept another session');
+  page.chooseRepair(state.previews[1],false);page.finishRepair();await retry;assert.equal(state.writes,1);
+  state.noMatch=true;await page.checkExperience();assert.equal(page.showRepair,false);
+  assert.equal(state.messages[1],'app.string.cultivate_repair_none/');
+});
+test('dismissing or replacing a project invalidates the panel and an external change refreshes after the lock releases',async()=>{
+  for(const reason of ['swipe','route','background','restore','detach','replacement','project']){
+    const {page,state,model}=repairPage();const pending=page.checkExperience();
+    if(reason!=='swipe')page.chooseRepair(state.previews[0],true);
+    if(reason==='route'){page.routeVisible=false;page.syncMaterialClock();}
+    if(reason==='background'){page.foreground=false;page.syncMaterialClock();}
+    if(reason==='restore')page.accountChanged();
+    if(reason==='detach')page.aboutToDisappear();
+    if(reason==='replacement'){page.cultivationDataVersion++;page.refreshSavedPlan();}
+    if(reason==='project')model.currentProjectId=9;
+    page.finishRepair();await pending;assert.equal(state.writes,0,reason);
+    assert.equal(state.messages.length,0);assert.equal(page.showRepair,false);assert.equal(page.resolveRepair,undefined);
+    if(reason==='replacement')assert.equal(state.loads,1);
+  }
+  assert.match(source,/\.bindSheet\(\$\$this\.showRepair,[\s\S]*?SheetType\.CENTER : SheetType\.BOTTOM/);
+  const panel=fs.readFileSync('entry/src/main/ets/components/CultivationRepairPanel.ets','utf8');
+  assert.match(panel,/LazyForEach\(this\.rows/);assert.match(panel,/UiSurface\.scrollEdge/);
+  assert.match(panel,/this\.decide\(this\.summary, true\)/);assert.match(panel,/this\.decide\(this\.summary, false\)/);
+});

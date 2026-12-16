@@ -335,6 +335,86 @@
     {
       "name": "cultivate_unknown",
       "value": "待确认"
+    },
+    {
+      "name": "cultivate_repair_open",
+      "value": "补算升级材料"
+    },
+    {
+      "name": "cultivate_repair_checking",
+      "value": "正在核对升级材料…"
+    },
+    {
+      "name": "cultivate_repair_title",
+      "value": "补算升至 90 级的材料"
+    },
+    {
+      "name": "cultivate_repair_why",
+      "value": "旧版部分目标跨过 90 级时，漏算了升至 90 级的材料。以下是整个项目需要补上的数量，库存保持不变。"
+    },
+    {
+      "name": "cultivate_repair_totals",
+      "value": "可补算 %1$d 项 · 其余 %2$d 项保持原样"
+    },
+    {
+      "name": "cultivate_repair_books",
+      "value": "大英雄的经验"
+    },
+    {
+      "name": "cultivate_repair_mora",
+      "value": "摩拉"
+    },
+    {
+      "name": "cultivate_repair_reset",
+      "value": "其中 %d 项的摩拉需求增加，需重新勾选「已备齐」。"
+    },
+    {
+      "name": "cultivate_repair_recheck",
+      "value": "需重新确认摩拉"
+    },
+    {
+      "name": "cultivate_repair_confirm",
+      "value": "补算 %d 项"
+    },
+    {
+      "name": "cultivate_repair_added",
+      "value": "已补算 %d 项培养目标"
+    },
+    {
+      "name": "cultivate_repair_none",
+      "value": "未发现可确认的跨 90 级漏算记录。"
+    },
+    {
+      "name": "cultivate_repair_delta",
+      "value": "大英雄的经验 +%1$d · 摩拉 +%2$d"
+    },
+    {
+      "name": "cultivate_plan_count",
+      "value": "%d 个目标"
+    },
+    {
+      "name": "cultivate_plan_new",
+      "value": "新建养成计划"
+    },
+    {
+      "name": "cultivate_plan_remove",
+      "value": "删除当前养成计划"
+    },
+    {
+      "name": "cultivate_manage_stock",
+      "value": "管理库存"
+    },
+    {
+      "name": "cultivate_plan_busy",
+      "value": "正在更新项目…"
+    },
+    {
+      "name": "cultivate_plan_empty",
+      "value": "暂无培养目标。选择角色，编辑并保存目标。"
+    },
+    {
+      "name": "cultivate_plan_no_matches",
+      "value": "没有匹配的培养目标"
     }
   ]
 }

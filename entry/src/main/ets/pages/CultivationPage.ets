@@ -15,7 +15,8 @@ import { JsonDocument } from '../data/local/JsonDocument';
 import { InventoryReviewDialog } from '../components/InventoryReviewDialog';
 import { InventoryReview } from '../service/InventoryService';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
-import { CultivationViewModel, CultivateTarget, InventoryMaterialView } from '../viewmodel/CultivationViewModel';
+import { CultivationRepairPanel } from '../components/CultivationRepairPanel';
+import { CultivationViewModel, CultivateTarget, InventoryMaterialView, CultivationRepairReview } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
 import { CultivateEntry, CultivateEntryItem, CultivateProject } from '../data/repo/CultivationRepo';
 import { ResinStatisticsService, ResinCategoryRow, ResinStatisticsResult } from '../service/ResinStatisticsService';
@@ -62,6 +63,11 @@ export struct CultivationPage {
   private readonly targetSource: SimpleDataSource<CultivateTarget> = new SimpleDataSource<CultivateTarget>([]);
   private accountReload: number = -1;
   @State showInventory: boolean = false;
+  @State private showRepair: boolean = false;
+  @State private checkingExperience: boolean = false;
+  private repairSummary: CultivationRepairReview | undefined = undefined;
+  private applyRepair: boolean = false;
+  private resolveRepair: ((accepted: boolean) => void) | undefined = undefined;
   @State private inventoryReading: boolean = false;
   @State editInventory: boolean = false;
   @State materialQuery: string = '';
@@ -86,7 +92,7 @@ export struct CultivationPage {
 
   private canFind(): boolean {
     return this.attached && this.foreground && this.routeVisible && !this.composingSearch &&
-      !this.showInventory && !this.showCreateProject && !this.showDraft && !this.vm.loading;
+      !this.showInventory && !this.showCreateProject && !this.showDraft && !this.checkingExperience && !this.vm.loading;
   }
 
   private requestFind(): void {
@@ -126,6 +132,8 @@ export struct CultivationPage {
   }
 
   accountChanged(): void {
+    if (this.resolveRepair) { this.finishRepair(true); }
+    this.checkingExperience = false;
     this.findFocus.cancel();
     this.composingSearch = false;
     this.review++;
@@ -149,6 +157,8 @@ export struct CultivationPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    if (this.resolveRepair) { this.finishRepair(true); }
+    this.checkingExperience = false;
     this.findFocus.cancel();
     if (this.accountReload >= 0) { clearTimeout(this.accountReload); this.accountReload = -1; }
     this.materialClock.cancel();
@@ -202,6 +212,7 @@ export struct CultivationPage {
   }
 
   private refreshSavedPlan(): void {
+    if (this.resolveRepair) { this.finishRepair(true); }
     if (this.attached) { this.vm.loadPlan().then((): void => this.planReady()); }
   }
 
@@ -220,6 +231,11 @@ export struct CultivationPage {
   }
 
   private syncMaterialClock(): void {
+    if (this.checkingExperience && (!this.routeVisible || !this.foreground)) {
+      this.review++;
+      this.checkingExperience = false;
+      this.finishRepair(true);
+    }
     if (!this.attached || !this.foreground || !this.routeVisible || this.vm.planEntries.length === 0) {
       this.materialClock.cancel();
       return;
@@ -481,7 +497,7 @@ export struct CultivationPage {
         .backgroundColor($r('app.color.app_primary_bg'))
         .enabled(!this.vm.planBusy && !this.vm.planLoading)
         .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText('新建养成计划')
+        .accessibilityText($r('app.string.cultivate_plan_new'))
         .accessibilityLevel('yes')
         .onClick(() => {
           this.projectName = '';
@@ -496,7 +512,7 @@ export struct CultivationPage {
           .backgroundColor($r('app.color.card_inner_tint'))
           .enabled(!this.vm.planBusy && !this.vm.planLoading)
           .hoverEffect(HoverEffect.Highlight)
-          .accessibilityText('删除当前养成计划')
+          .accessibilityText($r('app.string.cultivate_plan_remove'))
           .accessibilityLevel('yes')
           .onClick(() => {
             this.confirmDeleteProject();
@@ -514,7 +530,7 @@ export struct CultivationPage {
   createProjectSheet() {
     Scroll() {
       Column({ space: 14 }) {
-        Text('新建养成计划').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+        Text($r('app.string.cultivate_plan_new')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
         TextInput({ text: this.projectName, placeholder: '项目名称' })
           .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
           .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).maxLength(80)
@@ -925,6 +941,76 @@ export struct CultivationPage {
     this.finishPlanAction(message);
   }
 
+  private repairMessage(updated: number): string {
+    const context: common.Context | undefined = this.getUIContext().getHostContext();
+    if (context === undefined) { return ''; }
+    return updated > 0 ? context.resourceManager.getStringSync($r('app.string.cultivate_repair_added').id, updated) :
+      context.resourceManager.getStringSync($r('app.string.cultivate_repair_none').id);
+  }
+
+  private confirmRepair(summary: CultivationRepairReview): Promise<boolean> {
+    if (!this.attached || !this.routeVisible || !this.foreground || this.resolveRepair || summary.rows.length === 0) {
+      return Promise.resolve(false);
+    }
+    this.repairSummary = summary;
+    this.applyRepair = false;
+    return new Promise<boolean>((resolve: (accepted: boolean) => void): void => {
+      this.resolveRepair = resolve;
+      this.showRepair = true;
+    });
+  }
+
+  private chooseRepair(summary: CultivationRepairReview, accepted: boolean): void {
+    if (!this.showRepair || !this.resolveRepair || summary !== this.repairSummary) { return; }
+    this.applyRepair = accepted;
+    this.showRepair = false;
+  }
+
+  /** Only an explicit tap followed by dismissal of the current sheet may authorize the transaction. */
+  private finishRepair(cancelled: boolean = false): void {
+    const resolve: ((accepted: boolean) => void) | undefined = this.resolveRepair;
+    const accepted: boolean = !cancelled && this.applyRepair && this.attached && this.routeVisible && this.foreground;
+    this.resolveRepair = undefined;
+    this.repairSummary = undefined;
+    this.showRepair = false;
+    this.applyRepair = false;
+    resolve?.(accepted);
+  }
+
+  private async checkExperience(): Promise<void> {
+    const id: number = this.vm.currentProjectId;
+    if (!this.attached || !this.routeVisible || !this.foreground || id <= 0 || this.showDraft || this.showInventory ||
+      this.showCreateProject || this.checkingExperience || !this.vm.canCheckExperience || this.vm.planBusy || this.vm.planLoading) {
+      return;
+    }
+    this.findFocus.cancel();
+    const review: number = ++this.review;
+    const version: number = this.cultivationDataVersion;
+    const current = (): boolean => this.attached && this.routeVisible && this.foreground &&
+      this.review === review && this.vm.currentProjectId === id;
+    this.checkingExperience = true;
+    try {
+      const message: string = await this.vm.repairLegacyExperience(id,
+        (summary: CultivationRepairReview): Promise<boolean> =>
+          current() ? this.confirmRepair(summary) : Promise.resolve(false), current,
+        (updated: number): string => this.repairMessage(updated));
+      if (current() && message) { this.finishPlanAction(message); }
+      else if (current() && version !== this.cultivationDataVersion) { this.refreshSavedPlan(); }
+    } catch (error) {
+      if (current()) { this.toast((error as Error).message); }
+    } finally {
+      if (this.review === review) { this.checkingExperience = false; }
+    }
+  }
+
+  @Builder
+  repairSheet() {
+    if (this.repairSummary !== undefined) {
+      CultivationRepairPanel({ summary: this.repairSummary,
+        decide: (summary: CultivationRepairReview, accepted: boolean): void => this.chooseRepair(summary, accepted) })
+    }
+  }
+
   @Builder
   inventorySection() {
     Flex({ wrap: FlexWrap.Wrap }) {
@@ -932,18 +1018,26 @@ export struct CultivationPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
         .enabled(this.vm.currentProjectId > 0 && !this.vm.planLoading && !this.vm.planBusy)
-        .onClick(() => this.openMaterialSheet(false))
-      Button('管理库存', { type: ButtonType.Normal })
+        .hoverEffect(HoverEffect.Highlight).onClick(() => this.openMaterialSheet(false))
+      Button($r('app.string.cultivate_manage_stock'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
         .enabled(this.vm.currentProjectId > 0 && !this.vm.planLoading && !this.vm.planBusy)
-        .onClick(() => this.openMaterialSheet(true))
+        .hoverEffect(HoverEffect.Highlight).onClick(() => this.openMaterialSheet(true))
+      if (this.vm.canCheckExperience) {
+        Button($r('app.string.cultivate_repair_open'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).labelStyle({ maxLines: 2, minFontSize: 11, maxFontSize: 13 })
+          .margin({ right: 6, bottom: 4 })
+          .enabled(!this.checkingExperience && !this.vm.planBusy && !this.vm.planLoading)
+          .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.checkExperience(); })
+      }
       if (this.isLoggedIn && this.vm.planEntries.length > 0) {
         Button($r('app.string.ui_character_sync'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .fontSize(12).height(44).margin({ bottom: 4 })
           .enabled(this.currentUid.length > 0 && !this.vm.planLoading && !this.vm.planBusy)
-          .onClick(() => this.vm.syncProjectProgress().then((message: string) => this.finishPlanAction(message)))
+          .hoverEffect(HoverEffect.Highlight).onClick(() => this.vm.syncProjectProgress().then((message: string) => this.finishPlanAction(message)))
       }
     }
     .width('100%')
@@ -1243,7 +1337,7 @@ export struct CultivationPage {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
-        Text(`${this.vm.planEntries.length} 个目标`)
+        Text($r('app.string.cultivate_plan_count', this.vm.planEntries.length))
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
       }
@@ -1262,10 +1356,14 @@ export struct CultivationPage {
         Text(this.vm.planMessage).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
       }
       if (this.vm.planLoading || this.vm.planBusy) {
-        Text('正在更新项目…').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Row({ space: 8 }) {
+          LoadingProgress().width(18).height(18).color($r('app.color.app_primary'))
+          Text(this.checkingExperience ? $r('app.string.cultivate_repair_checking') : $r('app.string.cultivate_plan_busy'))
+            .fontSize(13).fontColor($r('app.color.text_secondary'))
+        }.width('100%').accessibilityGroup(true)
       }
       if (this.vm.planEntries.length === 0 && !this.vm.planLoading) {
-        Text('暂无培养目标，可选择角色后编辑并保存目标。')
+        Text($r('app.string.cultivate_plan_empty'))
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')
@@ -1274,7 +1372,7 @@ export struct CultivationPage {
       } else if (this.vm.planEntries.length > 0) {
         this.planFilters()
         if (this.filteredPlanEntries().length === 0) {
-          Text('没有匹配的培养目标').fontSize(12).fontColor($r('app.color.text_secondary')).padding(8)
+          Text($r('app.string.cultivate_plan_no_matches')).fontSize(12).fontColor($r('app.color.text_secondary')).padding(8)
         }
         ForEach(this.filteredPlanEntries(), (entry: CultivateEntry) => {
           this.planEntryCard(entry)
@@ -1477,6 +1575,18 @@ export struct CultivationPage {
     }
     .width('100%')
     .height('100%')
+    .bindSheet($$this.showRepair, this.repairSheet(), {
+      preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+      width: this.isWide ? 580 : undefined, height: '82%', showClose: true, dragBar: true,
+      title: { title: $r('app.string.cultivate_repair_title') },
+      onWillDismiss: (action: DismissSheetAction): void => {
+        if (this.showRepair) { this.applyRepair = false; this.showRepair = false; }
+        action.dismiss();
+      },
+      onDisappear: (): void => { if (!this.showRepair) { this.finishRepair(); } },
+      backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
+      blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 }
 
