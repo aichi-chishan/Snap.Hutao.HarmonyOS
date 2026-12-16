@@ -1,4 +1,4 @@
-import { DownloadArea, DownloadWorkspace } from '../data/local/DownloadWorkspace';
+import { DownloadArea, DownloadDirectory, DownloadWorkspace } from '../data/local/DownloadWorkspace';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { JsonDocument } from '../data/local/JsonDocument';
 import { DownloadLibraryService } from './DownloadLibraryService';
@@ -12,6 +12,7 @@ export class ExchangeDestination {
   private static pending: boolean | undefined = undefined;
   private static revision: number = 0;
   private static latest: string = '';
+  private static latestLocation: number = 0;
 
   static enabled(): boolean {
     // Preferences.putSync updates the memory view before flush settles. Never publish there in the meantime.
@@ -22,13 +23,17 @@ export class ExchangeDestination {
 
   static subscribe(observer: ExportObserver): () => void {
     ExchangeDestination.observers.add(observer);
+    const detach: () => void = DownloadWorkspace.onLocationChange((): void => ExchangeDestination.notify(observer));
     ExchangeDestination.notify(observer);
-    return (): void => { ExchangeDestination.observers.delete(observer); };
+    return (): void => { detach(); ExchangeDestination.observers.delete(observer); };
   }
 
   private static notify(observer: ExportObserver): void {
+    if (!ExchangeDestination.observers.has(observer)) { return; }
     const next: boolean | undefined = ExchangeDestination.pending;
-    try { observer(next ?? ExchangeDestination.enabled(), next !== undefined, ExchangeDestination.latest); }
+    const location: number = DownloadWorkspace.exportLocation();
+    const receipt: string = location !== 0 && location === ExchangeDestination.latestLocation ? ExchangeDestination.latest : '';
+    try { observer(next ?? ExchangeDestination.enabled(), next !== undefined, receipt); }
     catch (_) { /* An unmounted panel must not interfere with other observers or a completed file. */ }
   }
 
@@ -46,7 +51,7 @@ export class ExchangeDestination {
     catch (_) { saved = false; }
     ExchangeDestination.pending = undefined;
     const effective: boolean = ExchangeDestination.enabled();
-    if (!effective) { ExchangeDestination.latest = ''; }
+    if (!effective) { ExchangeDestination.latest = ''; ExchangeDestination.latestLocation = 0; }
     ExchangeDestination.publish();
     return saved && effective === enabled;
   }
@@ -64,10 +69,10 @@ export class ExchangeDestination {
     if (!ExchangeDestination.enabled()) { return ''; }
     const revision: number = ExchangeDestination.revision;
     try {
-      const directory = await DownloadWorkspace.open();
-      if (!ExchangeDestination.active(revision)) { return ''; }
+      const directory: DownloadDirectory = await DownloadWorkspace.open();
+      if (!ExchangeDestination.active(revision) || !DownloadWorkspace.isCurrent(directory)) { return ''; }
       const uri: string = await directory.exportFolderUri();
-      return ExchangeDestination.active(revision) ? uri : '';
+      return ExchangeDestination.active(revision) && DownloadWorkspace.isCurrent(directory) ? uri : '';
     } catch (_) { return ''; }
   }
 
@@ -76,13 +81,16 @@ export class ExchangeDestination {
     if (!ExchangeDestination.enabled() || !current()) { return ''; }
     if (format !== 'UIAF' && format !== 'UIGF' && format !== 'UIIF') { throw new Error('Unsupported format'); }
     const revision: number = ExchangeDestination.revision;
+    let directory: DownloadDirectory;
     let receipt: string = '';
     try {
+      directory = await DownloadWorkspace.open();
       receipt = await DownloadLibraryService.exportFile(format, document,
-        (): boolean => current() && ExchangeDestination.active(revision));
+        (): boolean => current() && ExchangeDestination.active(revision), directory);
     } catch (_) { return ''; }
-    if (ExchangeDestination.active(revision)) {
+    if (ExchangeDestination.active(revision) && DownloadWorkspace.isCurrent(directory)) {
       ExchangeDestination.latest = receipt;
+      ExchangeDestination.latestLocation = DownloadWorkspace.exportLocation();
       ExchangeDestination.publish();
     }
     return receipt.slice(receipt.lastIndexOf('/') + 1);

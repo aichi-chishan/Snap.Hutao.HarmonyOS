@@ -12,6 +12,7 @@ export enum DownloadArea {
 /** No user-supplied paths. The system, not a saved preference, chooses the application's download folder. */
 export class DownloadDirectory {
   private readonly root: string;
+  private exportInode: string = '';
   readonly shared: boolean;
   readonly displayPath: string;
 
@@ -31,20 +32,30 @@ export class DownloadDirectory {
     catch (_) { return false; }
   }
 
-  private async directory(path: string, create: boolean): Promise<void> {
+  private async directory(path: string, create: boolean): Promise<fileIo.Stat> {
     if (create && !await DownloadDirectory.exists(path)) {
       try { await fileIo.mkdir(path); }
       catch (error) { if (!await DownloadDirectory.exists(path)) { throw error as Error; } }
     }
     const info: fileIo.Stat = await fileIo.lstat(path);
     if (!info.isDirectory() || info.isSymbolicLink()) { throw new Error('Invalid storage directory'); }
+    return info;
   }
 
   async prepare(): Promise<void> {
     await this.directory(this.root, !this.shared);
     await this.directory(this.root + '/' + DownloadArea.DATA, true);
     await this.directory(this.root + '/' + DownloadArea.CACHE, true);
-    if (this.shared) { await this.directory(this.root + '/' + DownloadArea.EXPORT, true); }
+    if (this.shared) {
+      const folder: fileIo.Stat = await this.directory(this.root + '/' + DownloadArea.EXPORT, true);
+      this.exportInode = String(folder.ino);
+    }
+  }
+
+  /** Display names can coincide on two volumes. Never send the full path to the UI. */
+  sameExportFolder(previous: DownloadDirectory | undefined): boolean {
+    return this.shared && previous !== undefined && previous.shared && previous.root === this.root &&
+      this.exportInode.length > 0 && this.exportInode === previous.exportInode;
   }
 
   private async folder(area: DownloadArea, category: string, create: boolean): Promise<string> {
@@ -228,14 +239,42 @@ export class DownloadDirectory {
 
 export class DownloadWorkspace {
   private static pending: Promise<DownloadDirectory> | undefined = undefined;
+  private static active: DownloadDirectory | undefined = undefined;
+  private static exportId: number = 0;
+  private static readonly listeners: Set<() => void> = new Set<() => void>();
+
+  /** Pending work belongs to one opening. Completed receipts may survive a refresh of the same folder. */
+  static isCurrent(directory: DownloadDirectory): boolean { return DownloadWorkspace.active === directory; }
+  static exportLocation(): number { return DownloadWorkspace.active?.shared ? DownloadWorkspace.exportId : 0; }
+
+  static onLocationChange(listener: () => void): () => void {
+    DownloadWorkspace.listeners.add(listener);
+    return (): void => { DownloadWorkspace.listeners.delete(listener); };
+  }
+
+  private static notify(): void {
+    for (const listener of Array.from(DownloadWorkspace.listeners)) {
+      try { listener(); } catch (_) { /* A closing panel cannot invalidate the system directory. */ }
+    }
+  }
 
   static open(retry: boolean = false): Promise<DownloadDirectory> {
     if (!retry && DownloadWorkspace.pending !== undefined) { return DownloadWorkspace.pending; }
-    const task: Promise<DownloadDirectory> = DownloadWorkspace.prepare().catch((error: Error): DownloadDirectory => {
+    const previous: DownloadDirectory | undefined = DownloadWorkspace.active;
+    DownloadWorkspace.active = undefined;
+    const task: Promise<DownloadDirectory> = DownloadWorkspace.prepare().then((directory: DownloadDirectory): DownloadDirectory => {
+      if (DownloadWorkspace.pending === task) {
+        if (!directory.sameExportFolder(previous)) { DownloadWorkspace.exportId++; }
+        DownloadWorkspace.active = directory;
+        DownloadWorkspace.notify();
+      }
+      return directory;
+    }).catch((error: Error): DownloadDirectory => {
       if (DownloadWorkspace.pending === task) { DownloadWorkspace.pending = undefined; }
       throw error;
     });
     DownloadWorkspace.pending = task;
+    if (previous !== undefined) { DownloadWorkspace.notify(); }
     return task;
   }
 

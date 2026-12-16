@@ -75,7 +75,7 @@ async function harness(t, count = 1) {
           async save(opts) {
             assert.deepEqual(Object.keys(opts), ['pickerMode']); assert.equal(opts.pickerMode, 1);
             state.saves++; if (state.fail) throw Error('blocked');
-            return [state.location];
+            return [state.pickLocation ? await state.pickLocation() : state.location];
           }
         } },
       fileUri: { FileUri: class { constructor(uri) { this.path = uri.substring('file://'.length); } },
@@ -676,6 +676,152 @@ test('changing the export location off and on invalidates both the old picker hi
   const paths=await Promise.all([dest.save('UIIF',doc,()=>true),dest.save('UIIF',doc,()=>true)]);
   assert.equal(new Set(paths).size,2);assert.ok(paths.every(name=>name.startsWith('UIIF_')));
   assert.deepEqual((await fsp.readdir(path.join(h.base,h.Area.EXPORT))).sort(),paths.sort());
+});
+
+async function secondVolume(h) {
+  // Different physical roots intentionally share the entire display path, including the app folder.
+  const folder = path.join(path.dirname(h.privateBase), 'volume-b', 'Download', 'hutao');
+  await fsp.mkdir(folder, { recursive: true });
+  return folder;
+}
+
+test('an older system picker finishing last cannot reclaim the export location', async t => {
+  const h = await harness(t), dest = h.ExchangeDestination;
+  const entered = gate(), release = gate(), other = await secondVolume(h);
+  await dest.select(true);
+  const doc = await h.JsonDocument.prepare('{"list":[]}', 512);
+  h.state.pickLocation = () => {
+    h.state.pickLocation = undefined;
+    entered.resolve();
+    return release.promise;
+  };
+  const hint = dest.initialFolder(), saving = dest.save('UIGF', doc, () => true);
+  await entered.promise;
+  h.state.location = 'file://' + other;
+  await h.library.start(true);
+  const current = await h.Workspace.open();
+  const committed = await dest.save('UIIF', doc, () => true);
+  assert.ok(committed);
+  release.resolve('file://' + h.base);
+  assert.equal(await hint, '');
+  assert.equal(await saving, '');
+  assert.ok(h.Workspace.isCurrent(current));
+  assert.equal(await dest.initialFolder(), 'file://' + path.join(other, h.Area.EXPORT));
+  assert.deepEqual(await fsp.readdir(path.join(other, h.Area.EXPORT)), [committed]);
+  assert.deepEqual(await fsp.readdir(path.join(h.base, h.Area.EXPORT)), []);
+});
+
+for (const mode of ['same display name', 'private fallback']) {
+  test(`refresh to a ${mode} cancels an old picker hint and staged export without changing opt-in`, async t => {
+    const h = await harness(t), dest = h.ExchangeDestination;
+    await h.library.start();
+    assert.equal(await dest.select(true), true);
+    const old = await h.Workspace.open(), other = await secondVolume(h);
+    const entered = gate(), staged = gate(), release = gate();
+    old.exportFolderUri = async () => { entered.resolve(); await release.promise; return 'file://old-volume'; };
+    const hint = dest.initialFolder();
+    await entered.promise;
+    const doc = await h.JsonDocument.prepare('{"list":[]}', 512);
+    const saving = dest.save('UIAF', { async write(file, current) {
+      await doc.write(file, current);
+      staged.resolve();
+      await release.promise;
+    } }, () => true);
+    await staged.promise;
+    h.state.location = 'file://' + other;
+    h.state.fail = mode === 'private fallback';
+    const refreshing = h.library.start(true);
+    assert.equal(h.Workspace.isCurrent(old), false, 'invalidate immediately, before reloading the index');
+    await refreshing;
+    assert.equal(dest.enabled(), true);
+    release.resolve();
+    assert.equal(await hint, '');
+    assert.equal(await saving, '');
+    assert.deepEqual(await fsp.readdir(path.join(h.base, h.Area.EXPORT)), []);
+    if (h.state.fail) {
+      assert.equal(await dest.initialFolder(), '');
+      assert.equal(await dest.save('UIAF', doc, () => true), '');
+      assert.equal(fs.existsSync(path.join(h.privateBase, 'Hutao', h.Area.EXPORT)), false);
+    } else {
+      assert.equal(await dest.initialFolder(), 'file://' + path.join(other, h.Area.EXPORT));
+      assert.deepEqual(await fsp.readdir(path.join(other, h.Area.EXPORT)), []);
+    }
+    assert.equal(h.state.files.size, 0);
+  });
+}
+
+test('a receipt survives an ordinary refresh but never follows a same-named folder or a replacement', async t => {
+  const h = await harness(t), dest = h.ExchangeDestination;
+  const View = h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel;
+  const view = new View(), seen = [];
+  await h.library.start();
+  view.attach(false);
+  assert.equal(await view.chooseExport(true), true);
+  const unsubscribe = dest.subscribe((enabled, saving, receipt) => seen.push([enabled, saving, receipt]));
+  const doc = await h.JsonDocument.prepare('{"list":[]}', 512);
+  const first = await dest.save('UIGF', doc, () => true);
+  const folder = 'Download/hutao/导出';
+  assert.ok(first);
+  assert.equal(view.latestExport(), folder + '/' + first);
+  const refresh = h.library.start(true);
+  assert.equal(view.latestExport(), '');
+  await refresh;
+  assert.equal(view.latestExport(), folder + '/' + first);
+  assert.deepEqual(seen.at(-1), [true, false, view.latestExport()]);
+
+  const other = await secondVolume(h);
+  h.state.location = 'file://' + other;
+  await h.library.start(true);
+  assert.equal(view.exportFolder(), folder);
+  assert.equal(view.latestExport(), '');
+  assert.deepEqual(seen.at(-1), [true, false, '']);
+  view.detach();
+  view.attach(false);
+  assert.equal(view.latestExport(), '');
+  const second = await dest.save('UIIF', doc, () => true);
+  assert.ok(second);
+  assert.equal(view.latestExport(), folder + '/' + second);
+  await fsp.rename(path.join(other, h.Area.EXPORT), path.join(other, 'previous-export'));
+  await h.library.start(true);
+  assert.equal(view.latestExport(), '');
+  assert.ok(fs.existsSync(path.join(other, 'previous-export', second)));
+  assert.ok(fs.existsSync(path.join(h.base, h.Area.EXPORT, first)));
+  assert.ok(seen.every(([, , receipt]) => !receipt || /^Download\/hutao\/导出\/[A-Z]+_\d+\.json$/.test(receipt)));
+  unsubscribe();
+  const count = seen.length;
+  await h.library.start(true);
+  assert.equal(seen.length, count);
+  view.detach();
+});
+
+test('a move accepted by the system returns a name once without replacing the new folder receipt', async t => {
+  const h = await harness(t), dest = h.ExchangeDestination;
+  const View = h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel;
+  const view = new View(), entered = gate(), release = gate();
+  await h.library.start();
+  view.attach(false);
+  assert.equal(await view.chooseExport(true), true);
+  const other = await secondVolume(h);
+  const doc = await h.JsonDocument.prepare('{"list":[]}', 512);
+  h.state.beforeMove = async () => {
+    h.state.beforeMove = undefined;
+    entered.resolve();
+    await release.promise;
+  };
+  const first = dest.save('UIGF', doc, () => true);
+  await entered.promise;
+  h.state.location = 'file://' + other;
+  await h.library.start(true);
+  const second = await dest.save('UIAF', doc, () => true);
+  assert.ok(second);
+  release.resolve();
+  const committed = await first;
+  assert.match(committed, /^UIGF_\d+\.json$/, 'an empty result would incorrectly start a second save picker');
+  assert.deepEqual(await fsp.readdir(path.join(h.base, h.Area.EXPORT)), [committed]);
+  assert.deepEqual(await fsp.readdir(path.join(other, h.Area.EXPORT)), [second]);
+  assert.equal(view.latestExport(), 'Download/hutao/导出/' + second);
+  assert.equal(h.state.files.size, 0);
+  view.detach();
 });
 
 test('cache cleanup notices a same-size replacement after digest verification',async t=>{

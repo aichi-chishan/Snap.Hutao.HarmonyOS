@@ -167,9 +167,13 @@ export class DownloadLibraryService {
     this.fallback = undefined;
     const knownConflicts: Set<string> = this.blocked;
     this.blocked = new Set<string>();
+    // A refresh invalidates the old export target immediately, even while the catalog is loading.
+    const opening: Promise<DownloadDirectory | undefined> = DownloadWorkspace.open(retry)
+      .catch((): undefined => undefined);
     // Retain the trusted identity list even if a user folder becomes unavailable during the scan.
     try { this.catalog = await LibraryImageSource.catalog(); } catch (_) { this.catalog = undefined; }
-    const directory: DownloadDirectory = await DownloadWorkspace.open(retry);
+    const directory: DownloadDirectory | undefined = await opening;
+    if (!directory || !DownloadWorkspace.isCurrent(directory)) { throw new Error('Download directory unavailable'); }
     this.state.shared = directory.shared;
     this.state.path = directory.displayPath;
     if (directory.shared) { this.fallback = await DownloadWorkspace.existingFallback(); }
@@ -687,12 +691,15 @@ export class DownloadLibraryService {
 
   private static exportStamp: number = 0;
 
-  static async exportFile(format: string, document: JsonDocument, current: () => boolean): Promise<string> {
-    const directory: DownloadDirectory = await DownloadWorkspace.open();
-    if (!current() || !directory.shared) { throw new Error('Download directory unavailable'); }
+  static async exportFile(format: string, document: JsonDocument, current: () => boolean,
+    target?: DownloadDirectory): Promise<string> {
+    const directory: DownloadDirectory = target ?? await DownloadWorkspace.open();
+    const owned = (): boolean => current() && DownloadWorkspace.isCurrent(directory);
+    if (!directory.shared || !owned()) { throw new Error('Download directory unavailable'); }
     DownloadLibraryService.exportStamp = Math.max(Date.now(), DownloadLibraryService.exportStamp + 1);
     const name: string = format + '_' + DownloadLibraryService.exportStamp + '.json';
-    await directory.exportDocument(name, document, current);
+    await directory.exportDocument(name, document, owned);
+    // The system may have accepted the move just before a refresh. Report the committed file once.
     return directory.displayPath + '/' + DownloadArea.EXPORT + '/' + name;
   }
 }
