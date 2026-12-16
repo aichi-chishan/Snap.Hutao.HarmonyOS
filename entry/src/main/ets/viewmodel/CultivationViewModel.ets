@@ -182,6 +182,8 @@ export class CultivationViewModel {
   currentProjectId: number = 0;
   planEntries: CultivateEntry[] = [];
   canCheckExperience: boolean = false;
+  /** Includes display-only changes at the daily material reset. */
+  planRevision: number = 0;
   /** 计划写操作进行中（防连点） */
   planBusy: boolean = false;
   planLoading: boolean = false;
@@ -229,7 +231,7 @@ export class CultivationViewModel {
   private static loadResinWorldLevel(): number {
     try {
       const lv: number = PreferencesStore.getNumber(KEY_RESIN_WORLD_LEVEL, 9);
-      return lv >= 5 && lv <= 9 ? lv : 9;
+      return Number.isInteger(lv) && lv >= 5 && lv <= 9 ? lv : 9;
     } catch (e) {
       return 9;
     }
@@ -516,6 +518,7 @@ export class CultivationViewModel {
       this.planEntries = [];
       this.canCheckExperience = false;
       this.displayEntries = [];
+      this.planRevision++;
       this.progressByEntry.clear();
       this.todayEntries.clear();
       this.todayMaterials.clear();
@@ -585,6 +588,7 @@ export class CultivationViewModel {
     this.todayEntries = ids;
     this.inventoryRows = rows;
     this.displayEntries = today.concat(other);
+    this.planRevision++;
   }
 
   isTodayItem(itemId: number): boolean {
@@ -680,9 +684,9 @@ export class CultivationViewModel {
       this.inventorySnapshot = project === undefined ? undefined :
         new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts);
       this.inventoryRevision++;
-      this.applyMaterialRotation(this.materialWeekday(Date.now()), Array.from(rows.values()));
       this.resinStats = stats;
       this.materialLabelVersion = AppStorage.get<number>('helpLocaleVersion') ?? 0;
+      this.applyMaterialRotation(this.materialWeekday(Date.now()), Array.from(rows.values()));
     } catch (e) {
       if (request === this.entryRequest) { throw new Error((e as Error).message); }
     } finally { if (request === this.entryRequest) { this.planLoading = false; } }
@@ -746,9 +750,11 @@ export class CultivationViewModel {
       if (checkElement && !elements.includes(avatar?.vision ?? '')) { return false; }
       if (names.length === 0) { return true; }
       const savedName: string = entry.name.toLocaleLowerCase();
+      const canonical: string = (avatar?.canonicalName || weapon?.canonicalName || '').toLocaleLowerCase();
       const displayName: string = this.entryName(entry).toLocaleLowerCase();
       const id: string = String(entry.avatarId);
-      return names.some((name: string): boolean => savedName.includes(name) || displayName.includes(name) || id.includes(name));
+      return names.some((name: string): boolean => savedName.includes(name) || displayName.includes(name) ||
+        canonical.includes(name) || id.includes(name));
     });
   }
 
@@ -926,11 +932,14 @@ export class CultivationViewModel {
   }
 
   async setResinWorldLevel(worldLevel: number): Promise<void> {
-    if (worldLevel === this.resinWorldLevel || this.planBusy) { return; }
-    this.resinWorldLevel = worldLevel;
+    const stats: ResinStatisticsResult | undefined = this.resinStats;
+    if (stats === undefined || this.currentProjectId <= 0 || !Number.isInteger(worldLevel) ||
+      worldLevel < 5 || worldLevel > 9 || worldLevel === this.resinWorldLevel || this.planBusy || this.planLoading) { return; }
     try {
+      const next: ResinStatisticsResult = ResinStatisticsService.forWorldLevel(stats, worldLevel);
       PreferencesStore.setNumber(KEY_RESIN_WORLD_LEVEL, worldLevel);
-      await this.reloadEntries();
+      this.resinWorldLevel = worldLevel;
+      this.resinStats = next;
     } catch (e) { this.planMessage = `刷新树脂统计失败：${(e as Error).message}`; }
   }
 

@@ -107,7 +107,7 @@ function repairPage() {
       }finally{this.planBusy=false;}
     }};
   const page=Object.assign(new env.result(),{vm:model,attached:true,routeVisible:true,foreground:true,review:0,
-    cultivationDataVersion:1,accountReload:-1,findFocus:{cancel(){}},draftVm:{cancel(){}},materialClock:{cancel(){}},
+    cultivationDataVersion:1,accountReload:-1,planSource:{notifyDataReload(){}},findFocus:{cancel(){}},draftVm:{cancel(){}},materialClock:{cancel(){}},
     finishPlanAction(message){state.messages.push(message);},planReady(){},refreshTargetRows(){},
     toast(message){assert.fail(message);},
     getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:(id,n)=>[id,n].join('/')}})})});

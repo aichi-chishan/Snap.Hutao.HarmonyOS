@@ -415,6 +415,158 @@
     {
       "name": "cultivate_plan_no_matches",
       "value": "没有匹配的培养目标"
+    },
+    {
+      "name": "cultivate_plan_name",
+      "value": "项目名称"
+    },
+    {
+      "name": "cultivate_plan_search",
+      "value": "搜索培养目标"
+    },
+    {
+      "name": "cultivate_plan_filter_remove",
+      "value": "移除此筛选条件"
+    },
+    {
+      "name": "cultivate_plan_type",
+      "value": "目标类型"
+    },
+    {
+      "name": "cultivate_plan_weapon_type",
+      "value": "武器类型"
+    },
+    {
+      "name": "cultivate_plan_element",
+      "value": "元素"
+    },
+    {
+      "name": "cultivate_plan_delete",
+      "value": "删除计划"
+    },
+    {
+      "name": "cultivate_plan_delete_note",
+      "value": "此项目的培养目标、备齐记录和库存将一并删除。"
+    },
+    {
+      "name": "cultivate_plan_delete_entry",
+      "value": "移除培养目标"
+    },
+    {
+      "name": "cultivate_plan_delete_prompt",
+      "value": "从当前项目移除「%s」？"
+    },
+    {
+      "name": "cultivate_plan_from_avatar",
+      "value": "选择角色，规划等级、突破和天赋"
+    },
+    {
+      "name": "cultivate_plan_from_weapon",
+      "value": "选择武器，规划等级和突破"
+    },
+    {
+      "name": "cultivate_plan_from_role",
+      "value": "从我的角色或已导入的角色档案添加"
+    },
+    {
+      "name": "cultivate_plan_show_all",
+      "value": "展开材料"
+    },
+    {
+      "name": "cultivate_plan_hide_all",
+      "value": "收起材料"
+    },
+    {
+      "name": "cultivate_plan_visible",
+      "value": "显示 %1$d / %2$d 项"
+    },
+    {
+      "name": "cultivate_plan_ready_item",
+      "value": "%1$s，数量 %2$d，已备齐"
+    },
+    {
+      "name": "cultivate_plan_missing_item",
+      "value": "%1$s，数量 %2$d，未备齐"
+    },
+    {
+      "name": "cultivate_plan_tap_item",
+      "value": "切换备齐状态"
+    },
+    {
+      "name": "cultivate_resin_title",
+      "value": "树脂估算"
+    },
+    {
+      "name": "cultivate_resin_short",
+      "value": "预计 %d 树脂"
+    },
+    {
+      "name": "cultivate_resin_value",
+      "value": "原粹树脂"
+    },
+    {
+      "name": "cultivate_resin_equivalent",
+      "value": "约合 %1$d 个脆弱树脂，或自然恢复 %2$d 天"
+    },
+    {
+      "name": "cultivate_resin_runs",
+      "value": "%1$d 场 × %2$d 树脂"
+    },
+    {
+      "name": "cultivate_resin_cost",
+      "value": "脆弱树脂 ×%1$d · %2$d 天"
+    },
+    {
+      "name": "cultivate_resin_none",
+      "value": "当前计划无需额外树脂"
+    },
+    {
+      "name": "cultivate_resin_hint",
+      "value": "已扣除库存和备齐的材料。不同系列的天赋和武器素材分别估算场次，首领材料按类别估算。"
+    },
+    {
+      "name": "cultivate_resin_wealth",
+      "value": "藏金之花"
+    },
+    {
+      "name": "cultivate_resin_revelation",
+      "value": "启示之花"
+    },
+    {
+      "name": "cultivate_resin_talent",
+      "value": "角色天赋素材"
+    },
+    {
+      "name": "cultivate_resin_weapon",
+      "value": "武器突破素材"
+    },
+    {
+      "name": "cultivate_resin_world",
+      "value": "世界首领"
+    },
+    {
+      "name": "cultivate_resin_weekly",
+      "value": "周常首领"
+    },
+    {
+      "name": "cultivate_resin_exp",
+      "value": "%s 点角色经验"
+    },
+    {
+      "name": "cultivate_resin_mora",
+      "value": "%s 摩拉"
+    },
+    {
+      "name": "cultivate_resin_green",
+      "value": "折合 %s 份绿色素材"
+    },
+    {
+      "name": "cultivate_resin_drops",
+      "value": "%s 份首领素材"
+    },
+    {
+      "name": "cultivate_resin_level",
+      "value": "世界等级 %d"
     }
   ]
 }

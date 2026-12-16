@@ -19,7 +19,7 @@ import { CultivationRepairPanel } from '../components/CultivationRepairPanel';
 import { CultivationViewModel, CultivateTarget, InventoryMaterialView, CultivationRepairReview } from '../viewmodel/CultivationViewModel';
 import { CalItem } from '../model/Calculate';
 import { CultivateEntry, CultivateEntryItem, CultivateProject } from '../data/repo/CultivationRepo';
-import { ResinStatisticsService, ResinCategoryRow, ResinStatisticsResult } from '../service/ResinStatisticsService';
+import { CultivationResinPanel } from '../components/CultivationResinPanel';
 import { AppBackButton } from '../components/AppBackButton';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -51,7 +51,7 @@ export struct CultivationPage {
   @StorageProp('cultivationDataVersion') @Watch('refreshSavedPlan') cultivationDataVersion: number = 0;
   @StorageProp('restoredPreferencesVersion') @Watch('accountChanged') restoredVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
-  @State vm: CultivationViewModel = new CultivationViewModel();
+  @State @Watch('syncPlanRows') vm: CultivationViewModel = new CultivationViewModel();
   /** 目标等级输入（临时） */
   @State showDraft: boolean = false;
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
@@ -64,6 +64,7 @@ export struct CultivationPage {
   private accountReload: number = -1;
   @State showInventory: boolean = false;
   @State private showRepair: boolean = false;
+  @State private showResin: boolean = false;
   @State private checkingExperience: boolean = false;
   private repairSummary: CultivationRepairReview | undefined = undefined;
   private applyRepair: boolean = false;
@@ -79,9 +80,16 @@ export struct CultivationPage {
   @State showCreateProject: boolean = false;
   @State projectName: string = '';
   @State projectOffsetIndex: number = 0;
-  @State planSearch: string = '';
+  @State @Watch('onPlanFilterChanged') planSearch: string = '';
   @State showPlanFilters: boolean = false;
-  @State planTokens: CultivationFilterToken[] = [];
+  @State @Watch('onPlanFilterChanged') planTokens: CultivationFilterToken[] = [];
+  @State private matchingGoals: number = 0;
+  @State private showGoalMaterials: boolean = true;
+  private readonly planSource: SimpleDataSource<CultivateEntry> = new SimpleDataSource<CultivateEntry>([]);
+  private readonly planScroller: Scroller = new Scroller();
+  private planRowsRevision: number = -1;
+  private visibleProject: number = 0;
+  private goalListMounted: boolean = false;
   private inventorySource: SimpleDataSource<InventoryMaterialView> = new SimpleDataSource<InventoryMaterialView>([]);
   private readonly materialClock: AnnouncementClock = new AnnouncementClock((): void => this.syncMaterialClock());
   private attached: boolean = false;
@@ -92,7 +100,7 @@ export struct CultivationPage {
 
   private canFind(): boolean {
     return this.attached && this.foreground && this.routeVisible && !this.composingSearch &&
-      !this.showInventory && !this.showCreateProject && !this.showDraft && !this.checkingExperience && !this.vm.loading;
+      !this.showInventory && !this.showResin && !this.showCreateProject && !this.showDraft && !this.checkingExperience && !this.vm.loading;
   }
 
   private requestFind(): void {
@@ -140,9 +148,15 @@ export struct CultivationPage {
     this.editingProject = 0;
     this.showDraft = false;
     this.showInventory = false;
+    this.showResin = false;
+    this.planRowsRevision = this.vm.planRevision;
+    this.visibleProject = 0;
+    this.planSource.notifyDataReload([]);
+    this.matchingGoals = 0;
     this.draftVm.cancel();
     this.vm.invalidate();
     this.vm.clearCandidates();
+    this.showGoalMaterials = true;
     this.targetQuery = ''; this.selectedOnly = false; this.includeWeapons = false;
     this.refreshTargetRows();
     if (this.accountReload >= 0) { clearTimeout(this.accountReload); }
@@ -202,6 +216,7 @@ export struct CultivationPage {
 
   aboutToAppear(): void {
     this.attached = true;
+    this.syncPlanRows();
     this.loadData();
   }
 
@@ -227,6 +242,7 @@ export struct CultivationPage {
   private planReady(): void {
     if (!this.attached) { return; }
     this.syncMaterialClock();
+    this.syncPlanRows();
     this.refreshMaterials();
   }
 
@@ -270,6 +286,46 @@ export struct CultivationPage {
     return labels.map((label: ResourceStr): SelectOption => ({ value: label }));
   }
 
+  private syncPlanRows(): void {
+    if (!this.attached || this.planRowsRevision === this.vm.planRevision) { return; }
+    const project: number = this.vm.currentProjectId;
+    const reset: boolean = this.visibleProject !== project;
+    this.visibleProject = project;
+    this.planRowsRevision = this.vm.planRevision;
+    this.replacePlanRows(reset);
+  }
+
+  private onPlanFilterChanged(): void {
+    if (this.attached) { this.replacePlanRows(true); }
+  }
+
+  private replacePlanRows(reset: boolean): void {
+    const rows: CultivateEntry[] = this.filteredPlanEntries();
+    this.matchingGoals = rows.length;
+    this.planSource.notifyDataReload(rows);
+    if (reset && rows.length > 0 && this.goalListMounted) {
+      this.planScroller.scrollToIndex(0, false, ScrollAlign.START);
+    }
+  }
+
+  private visibleEntry(entry: CultivateEntry): CultivateEntry | undefined {
+    if (!this.attached || !this.routeVisible || !this.foreground || this.vm.planBusy || this.vm.planLoading ||
+      entry.projectId !== this.vm.currentProjectId || this.planRowsRevision !== this.vm.planRevision) { return undefined; }
+    return this.planSource.getItems().find((row: CultivateEntry): boolean => row.id === entry.id &&
+      row.presentationRevision === entry.presentationRevision && entry.sameContent(row));
+  }
+
+  private actOnEntry(entry: CultivateEntry, edit: boolean): void {
+    const current: CultivateEntry | undefined = this.visibleEntry(entry);
+    if (current === undefined) { return; }
+    if (edit) { this.editEntry(current); } else { this.confirmRemoveEntry(current); }
+  }
+
+  private toggleMaterial(entry: CultivateEntry, itemId: number): void {
+    const current: CultivateEntry | undefined = this.visibleEntry(entry);
+    if (current !== undefined) { this.vm.togglePlanItem(current, itemId).then((): void => this.syncPlanRows()); }
+  }
+
   private planQualityLabels(): ResourceStr[] {
     return [$r('app.string.ui_model_intrinsic_item_quality_white'), $r('app.string.ui_model_intrinsic_item_quality_green'),
       $r('app.string.ui_model_intrinsic_item_quality_blue'), $r('app.string.ui_model_intrinsic_item_quality_purple'),
@@ -307,29 +363,9 @@ export struct CultivationPage {
     this.toast(this.vm.planMessage);
   }
 
-  /** 树脂统计行（Builder 内经方法读取，规避属性窄化与 @Builder 多参刷新问题） */
-  resinRows(): ResinCategoryRow[] {
-    const stats: ResinStatisticsResult | undefined = this.vm.resinStats;
-    return stats !== undefined ? stats.rows : [];
-  }
-
-  hasResinRows(): boolean {
-    return this.resinRows().length > 0;
-  }
-
-  resinTotalResin(): number {
-    const stats: ResinStatisticsResult | undefined = this.vm.resinStats;
-    return stats !== undefined ? stats.totalResin : 0;
-  }
-
-  resinTotalFragile(): number {
-    const stats: ResinStatisticsResult | undefined = this.vm.resinStats;
-    return stats !== undefined ? stats.totalFragile : 0;
-  }
-
-  resinTotalDays(): number {
-    const stats: ResinStatisticsResult | undefined = this.vm.resinStats;
-    return stats !== undefined ? stats.totalDays : 0;
+  @Builder
+  resinSheet() {
+    CultivationResinPanel({ vm: this.vm })
   }
 
   @Builder
@@ -338,12 +374,12 @@ export struct CultivationPage {
       Row({ space: 6 }) {
         Button($r('app.string.cultivate_add_target'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-          .fontSize(13).height(44)
-          .bindMenu(this.targetSources(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+          .fontSize(13).height(44).enabled(!this.vm.planBusy)
+          .hoverEffect(HoverEffect.Highlight).bindMenu(this.targetSources(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
         Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .fontSize(13).height(44)
-          .onClick(() => this.loadData())
+          .enabled(!this.vm.planBusy && !this.vm.loading).hoverEffect(HoverEffect.Highlight).onClick(() => this.loadData())
       }
     }
   }
@@ -451,6 +487,7 @@ export struct CultivationPage {
         .borderRadius(10)
         .onClick(() => {
           this.vm.saveResultToPlan().then((ok: boolean) => {
+            if (ok) { this.syncPlanRows(); }
             this.toast(ok ? this.vm.message : (this.vm.message.length > 0 ? this.vm.message : '保存失败'));
           });
         })
@@ -473,7 +510,9 @@ export struct CultivationPage {
                 ? $r('app.color.app_primary') : $r('app.color.card_inner_tint'))
               .border({ width: 1, color: this.vm.currentProjectId === p.id
                 ? $r('app.color.app_primary') : $r('app.color.divider') })
-              .constraintSize({ minWidth: 48 })
+              .constraintSize({ minWidth: 48, minHeight: 44, maxWidth: 215 })
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
+              .accessibilitySelected(this.vm.currentProjectId === p.id).focusable(true)
               .enabled(!this.vm.planBusy)
               .hoverEffect(HoverEffect.Highlight)
               .onClick(() => {
@@ -485,12 +524,12 @@ export struct CultivationPage {
       }
       .scrollable(ScrollDirection.Horizontal)
       .scrollBar(BarState.Off)
-      .fadingEdge(true, UiSurface.scrollEdge(true))
+      .fadingEdge(true, UiSurface.scrollEdge(true, this.surfaceMode, this.surfaceLevel))
       .layoutWeight(1)
       Text('＋')
-        .fontSize(16)
+        .fontSize(19)
         .fontColor($r('app.color.app_primary_text'))
-        .width(30)
+        .width(44).focusable(true)
         .height(44)
         .textAlign(TextAlign.Center)
         .borderRadius(15)
@@ -506,7 +545,7 @@ export struct CultivationPage {
         })
       if (this.vm.currentProjectId > 0) {
         NavIcon({ name: 'Delete', iconSize: 16, symbolColor: $r('app.color.danger') })
-          .width(30)
+          .width(44).focusable(true)
           .height(44)
           .borderRadius(15)
           .backgroundColor($r('app.color.card_inner_tint'))
@@ -531,7 +570,7 @@ export struct CultivationPage {
     Scroll() {
       Column({ space: 14 }) {
         Text($r('app.string.cultivate_plan_new')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-        TextInput({ text: this.projectName, placeholder: '项目名称' })
+        TextInput({ text: this.projectName, placeholder: $r('app.string.cultivate_plan_name') })
           .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
           .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).maxLength(80)
           .onChange((value: string) => this.projectName = value)
@@ -553,7 +592,7 @@ export struct CultivationPage {
     const projectId: number = this.vm.currentProjectId;
     const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: '删除计划', message: '此项目的培养目标、备齐记录和库存将一并删除。',
+      title: $r('app.string.cultivate_plan_delete'), message: $r('app.string.cultivate_plan_delete_note'),
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_account_insights_delete'), action: (): void => {
         if (!this.acceptReview(review, projectId)) { return; }
@@ -565,7 +604,8 @@ export struct CultivationPage {
   private confirmRemoveEntry(entry: CultivateEntry): void {
     const review: number = ++this.review;
     this.getUIContext().showAlertDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: '删除培养目标', message: `从当前项目移除「${this.vm.entryName(entry)}」？`,
+      title: $r('app.string.cultivate_plan_delete_entry'),
+      message: $r('app.string.cultivate_plan_delete_prompt', this.vm.entryName(entry)),
       primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
       secondaryButton: { value: $r('app.string.ui_account_insights_delete'), action: (): void => {
         if (!this.acceptReview(review, entry.projectId)) { return; }
@@ -583,13 +623,13 @@ export struct CultivationPage {
         .fontWeight(FontWeight.Bold)
         .fontColor(item.finished ? $r('app.color.success_text') : $r('app.color.text_secondary'))
         .width(24)
-      MetaIcon({ category: 'ItemIcon', name: item.icon, iconSize: 30, passive: true })
+      MetaIcon({ category: 'ItemIcon', name: item.icon, iconSize: 30, passive: true, previewOnly: true })
       Text(this.vm.materialName(item))
-        .fontSize(12)
+        .fontSize(13)
         .fontColor(item.finished ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
         .decoration({ type: item.finished ? TextDecorationType.LineThrough : TextDecorationType.None })
         .layoutWeight(1)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.isTodayItem(item.itemId)) {
         Text($r('app.string.ui_travelers_diary_today'))
@@ -602,16 +642,18 @@ export struct CultivationPage {
       Text(`× ${item.count}`)
         .fontSize(12)
         .fontWeight(FontWeight.Bold)
-        .fontColor(item.finished ? $r('app.color.text_secondary') : $r('app.color.app_primary'))
+        .fontColor(item.finished ? $r('app.color.text_secondary') : $r('app.color.app_primary_text'))
     }
-    .width('100%')
+    .width('100%').constraintSize({ minHeight: 44 })
     .padding({ top: 5, bottom: 5 })
     .enabled(!this.vm.planBusy && !this.vm.planLoading)
     .hoverEffect(HoverEffect.Highlight)
-    .onClick(() => {
-      this.vm.togglePlanItem(entry, item.id).then(() => {
-      });
-    })
+    .focusable(true).accessibilityGroup(true)
+    .accessibilityText(item.finished ?
+      $r('app.string.cultivate_plan_ready_item', this.vm.materialName(item), item.count) :
+      $r('app.string.cultivate_plan_missing_item', this.vm.materialName(item), item.count))
+    .accessibilityDescription($r('app.string.cultivate_plan_tap_item'))
+    .onClick((): void => this.toggleMaterial(entry, item.id))
   }
 
   @Builder
@@ -695,26 +737,27 @@ export struct CultivationPage {
         Button($r('app.string.ui_action_edit'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).fontSize(12)
+          .constraintSize({ maxWidth: '26%' }).labelStyle({ minFontSize: 11, maxFontSize: 13, maxLines: 2 })
           .enabled(!this.vm.planBusy && !this.vm.planLoading)
-          .onClick(() => this.editEntry(entry))
-        Text($r('app.string.ui_account_insights_delete'))
-          .fontSize(12)
-          .fontColor($r('app.color.danger_text'))
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .borderRadius(9)
-          .backgroundColor($r('app.color.card_inner_tint'))
+          .hoverEffect(HoverEffect.Highlight).onClick((): void => this.actOnEntry(entry, true))
+        Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).fontSize(12).fontColor($r('app.color.danger_text'))
+          .constraintSize({ maxWidth: '28%' }).labelStyle({ minFontSize: 11, maxFontSize: 13, maxLines: 2 })
           .enabled(!this.vm.planBusy && !this.vm.planLoading)
           .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => this.confirmRemoveEntry(entry))
+          .onClick((): void => this.actOnEntry(entry, false))
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
       this.planProgress(entry)
-      Divider()
-        .color($r('app.color.divider'))
-      ForEach(entry.items, (item: CultivateEntryItem) => {
-        this.planItemRow(entry, item)
-      }, (item: CultivateEntryItem) => `pe_${item.id}_${item.itemId}_${item.count}_${item.finished}_t${this.isTodayItem(item.itemId) ? 1 : 0}_${this.vm.materialName(item)}`)
+      if (this.showGoalMaterials && entry.items.length > 0) {
+        Divider().color($r('app.color.divider'))
+        ForEach(entry.items, (item: CultivateEntryItem) => {
+          this.planItemRow(entry, item)
+        }, (item: CultivateEntryItem): string =>
+          `pe_${item.id}_${item.itemId}_${item.count}_${item.finished}_${this.isTodayItem(item.itemId)}_${this.vm.materialName(item)}`)
+      }
     }
     .width('100%')
     .padding(12)
@@ -723,141 +766,24 @@ export struct CultivationPage {
     .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
-  /** 树脂统计表头（树脂图标已内置 rawfile；脆弱树脂无图标用文字） */
   @Builder
-  resinHeaderRow() {
-    Row({ space: 6 }) {
-      Text('类别')
-        .fontSize(10)
-        .fontColor($r('app.color.text_secondary'))
-        .layoutWeight(1)
-        .textAlign(TextAlign.Start)
-      Row({ space: 2 }) {
-        MetaIcon({ category: 'ItemIcon', name: 'UI_ItemIcon_106', iconSize: 12 })
-        Text('树脂')
-          .fontSize(10)
-          .fontColor($r('app.color.text_secondary'))
-      }
-      .width(58)
-      Text('脆弱')
-        .fontSize(10)
-        .fontColor($r('app.color.text_secondary'))
-        .width(44)
-        .textAlign(TextAlign.Center)
-      Text('天数')
-        .fontSize(10)
-        .fontColor($r('app.color.text_secondary'))
-        .width(48)
-        .textAlign(TextAlign.End)
-    }
-    .width('100%')
-  }
-
-  /** 树脂统计单行（单参数 @Builder，按引用传递可动态渲染） */
-  @Builder
-  resinRow(row: ResinCategoryRow) {
-    Row({ space: 6 }) {
-      Column({ space: 1 }) {
-        Text(row.title)
-          .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(row.demandText)
-          .fontSize(9)
-          .fontColor($r('app.color.text_tertiary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      Text(`${row.totalResin}`)
-        .fontSize(13)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.app_primary_text'))
-        .width(58)
-        .textAlign(TextAlign.Center)
-      Text(row.fragileResin > 0 ? `${row.fragileResin}` : '—')
-        .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
-        .width(44)
-        .textAlign(TextAlign.Center)
-      Text(`${row.days}天`)
-        .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
-        .width(48)
-        .textAlign(TextAlign.End)
-    }
-    .width('100%')
-    .padding({ top: 4, bottom: 4 })
-  }
-
-  /** 树脂换算统计卡（对齐 Windows 统计区：分类 × 总树脂 × 脆弱树脂 × 自然恢复天数） */
-  @Builder
-  resinSection() {
-    Column({ space: 8 }) {
-      Row({ space: 6 }) {
-        Text('树脂统计')
-          .fontSize(13)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-        Blank()
-        Text($r('app.string.ui_cultivation_material_list_world_level_title'))
-          .fontSize(10)
-          .fontColor($r('app.color.text_secondary'))
-        ForEach([5, 6, 7, 8, 9], (lv: number) => {
-          Text(`${lv}`)
-            .fontSize(10)
-            .fontColor(this.vm.resinWorldLevel === lv ? $r('app.color.on_accent') : $r('app.color.text_secondary'))
-            .width(24)
-            .height(20)
-            .textAlign(TextAlign.Center)
-            .borderRadius(10)
-            .backgroundColor(this.vm.resinWorldLevel === lv
-              ? $r('app.color.app_primary') : $r('app.color.card_inner_tint'))
-            .border({ width: 1, color: this.vm.resinWorldLevel === lv
-              ? $r('app.color.app_primary') : $r('app.color.divider') })
-            .hoverEffect(HoverEffect.Highlight)
-            .onClick(() => {
-              this.vm.setResinWorldLevel(lv).then(() => {
-              });
-            })
-        }, (lv: number) => `resin_wl_${lv}_${this.vm.resinWorldLevel === lv ? 1 : 0}`)
-      }
-      .width('100%')
-      if (this.hasResinRows()) {
-        Row({ space: 8 }) {
-          Text(`共需树脂 ${this.resinTotalResin()}`)
-            .fontSize(12)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.app_primary_text'))
-          Text(`脆弱 ×${this.resinTotalFragile()}`)
-            .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
-          Text(`自然恢复约 ${this.resinTotalDays()} 天`)
-            .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
-          Blank()
-        }
-        .width('100%')
-        this.resinHeaderRow()
-        ForEach(this.resinRows(), (row: ResinCategoryRow) => {
-          this.resinRow(row)
-        }, (row: ResinCategoryRow) => `resin_row_${row.kind}_${row.totalResin}_${row.runs}`)
-      } else {
-        Text('当前计划无需额外树脂')
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-          .width('100%')
-          .textAlign(TextAlign.Center)
-          .padding({ top: 4, bottom: 4 })
-      }
-    }
-    .width('100%')
-    .padding(10)
-    .borderRadius(10)
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-    .border({ width: 1, color: $r('app.color.card_stroke') })
+  resinButton() {
+    Button((this.vm.resinStats?.totalResin ?? 0) > 0 ?
+      $r('app.string.cultivate_resin_short', this.vm.resinStats?.totalResin ?? 0) :
+      $r('app.string.cultivate_resin_title'), { type: ButtonType.Normal })
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+      .height(44).margin({ right: 6, bottom: 4 })
+      .labelStyle({ minFontSize: 11, maxFontSize: 13, maxLines: 2 })
+      .accessibilityDescription($r('app.string.cultivate_resin_title'))
+      .enabled(!this.vm.planBusy && !this.vm.planLoading && this.vm.resinStats !== undefined)
+      .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.showResin = true; })
+      .bindSheet($$this.showResin, this.resinSheet(), {
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? 560 : undefined, height: '84%', showClose: true, dragBar: true,
+        title: { title: $r('app.string.cultivate_resin_title') },
+        backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),
+        blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+        systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
   private ownsInventoryRead(review: number, projectId: number): boolean {
@@ -980,7 +906,7 @@ export struct CultivationPage {
   private async checkExperience(): Promise<void> {
     const id: number = this.vm.currentProjectId;
     if (!this.attached || !this.routeVisible || !this.foreground || id <= 0 || this.showDraft || this.showInventory ||
-      this.showCreateProject || this.checkingExperience || !this.vm.canCheckExperience || this.vm.planBusy || this.vm.planLoading) {
+      this.showCreateProject || this.showResin || this.checkingExperience || !this.vm.canCheckExperience || this.vm.planBusy || this.vm.planLoading) {
       return;
     }
     this.findFocus.cancel();
@@ -1024,6 +950,7 @@ export struct CultivationPage {
         .fontSize(12).height(44).margin({ right: 6, bottom: 4 })
         .enabled(this.vm.currentProjectId > 0 && !this.vm.planLoading && !this.vm.planBusy)
         .hoverEffect(HoverEffect.Highlight).onClick(() => this.openMaterialSheet(true))
+      if (this.vm.planEntries.length > 0) { this.resinButton() }
       if (this.vm.canCheckExperience) {
         Button($r('app.string.cultivate_repair_open'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -1268,13 +1195,13 @@ export struct CultivationPage {
     Button(label, { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
       .height(44).margin({ right: 6, bottom: 6 })
-      .bindMenu(() => { this.planTokenMenu(kind) }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+      .hoverEffect(HoverEffect.Highlight).bindMenu(() => { this.planTokenMenu(kind) }, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
   @Builder
   planFilters() {
     Row({ space: 8 }) {
-      Search({ value: this.planSearch, placeholder: '搜索培养目标' })
+      Search({ value: this.planSearch, placeholder: $r('app.string.cultivate_plan_search') })
         .id('cultivation-plan')
         .onFocus((): void => { this.planFieldFocused = true; })
         .onBlur((): void => { this.planFieldFocused = false; this.composingSearch = false; })
@@ -1292,7 +1219,7 @@ export struct CultivationPage {
           : $r('app.string.ui_filter')), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .fontSize(12).height(44)
-        .onClick(() => this.showPlanFilters = !this.showPlanFilters)
+        .hoverEffect(HoverEffect.Highlight).onClick(() => this.showPlanFilters = !this.showPlanFilters)
     }.width('100%')
     if (this.effectivePlanTokens().length > 0) {
       Flex({ wrap: FlexWrap.Wrap }) {
@@ -1306,7 +1233,7 @@ export struct CultivationPage {
           }
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .height(44).constraintSize({ maxWidth: 240 }).margin({ right: 6, bottom: 6 })
-          .accessibilityGroup(true).accessibilityDescription('移除此筛选条件')
+          .accessibilityGroup(true).accessibilityDescription($r('app.string.cultivate_plan_filter_remove')).hoverEffect(HoverEffect.Highlight)
           .onClick(() => this.setPlanToken(token, false))
         }, (token: CultivationFilterToken): string => token.key())
         Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
@@ -1316,13 +1243,64 @@ export struct CultivationPage {
     }
     if (this.showPlanFilters) {
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.planFilterMenuButton(CultivationFilterKind.Target, '目标类型')
+        this.planFilterMenuButton(CultivationFilterKind.Target, $r('app.string.cultivate_plan_type'))
         this.planFilterMenuButton(CultivationFilterKind.Quality, $r('app.string.ui_backpack_sort_quality'))
-        this.planFilterMenuButton(CultivationFilterKind.Weapon, '武器类型')
-        this.planFilterMenuButton(CultivationFilterKind.Element, '元素')
+        this.planFilterMenuButton(CultivationFilterKind.Weapon, $r('app.string.cultivate_plan_weapon_type'))
+        this.planFilterMenuButton(CultivationFilterKind.Element, $r('app.string.cultivate_plan_element'))
         Text(`${this.effectivePlanTokens().length}/${CultivationFilterToken.LIMIT}`)
           .height(44).fontSize(12).fontColor($r('app.color.text_secondary'))
       }.width('100%')
+    }
+  }
+
+  @Builder
+  targetLink(slot: number) {
+    Row({ space: 12 }) {
+      NavIcon({ name: slot === 0 ? 'WikiAvatar' : slot === 1 ? 'WikiWeapon' : 'AvatarProperty', iconSize: 28 })
+      Column({ space: 3 }) {
+        Text(slot === 0 ? $r('app.string.ui_nav_wiki_avatar') : slot === 1 ?
+          $r('app.string.ui_nav_wiki_weapon') : $r('app.string.ui_nav_character'))
+          .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(slot === 0 ? $r('app.string.cultivate_plan_from_avatar') : slot === 1 ?
+          $r('app.string.cultivate_plan_from_weapon') : $r('app.string.cultivate_plan_from_role'))
+          .fontSize(12).fontColor($r('app.color.text_secondary'))
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      Text('›').fontSize(20).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+    }.width('100%').constraintSize({ minHeight: 62 }).padding({ left: 12, right: 12, top: 10, bottom: 10 })
+      .attributeModifier(new InsetSurfaceModifier()).accessibilityGroup(true)
+      .focusable(true).hoverEffect(HoverEffect.Highlight).enabled(!this.vm.planBusy && !this.vm.planLoading)
+      .onClick((): void => {
+        this.openTargetSource(slot === 0 ? 'pages/WikiAvatarPage' :
+          slot === 1 ? 'pages/WikiWeaponPage' : 'pages/CharacterPage');
+      })
+  }
+
+  @Builder
+  savedGoals() {
+    if (this.matchingGoals === 0) {
+      Text($r('app.string.cultivate_plan_no_matches')).fontSize(13).fontColor($r('app.color.text_secondary')).padding(8)
+    } else {
+      Row({ space: 8 }) {
+        Text($r('app.string.cultivate_plan_visible', this.matchingGoals, this.vm.planEntries.length))
+          .fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        Button(this.showGoalMaterials ? $r('app.string.cultivate_plan_hide_all') :
+          $r('app.string.cultivate_plan_show_all'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .labelStyle({ maxLines: 2, maxFontSize: 13, minFontSize: 11 }).height(44)
+          .constraintSize({ maxWidth: '62%' }).hoverEffect(HoverEffect.Highlight)
+          .onClick((): void => { this.showGoalMaterials = !this.showGoalMaterials; })
+      }.width('100%')
+      List({ space: 10, scroller: this.planScroller }) {
+        LazyForEach(this.planSource, (entry: CultivateEntry) => {
+          ListItem() { this.planEntryCard(entry) }
+        }, (entry: CultivateEntry): string => `plan_${entry.projectId}_${entry.id}_${entry.presentationRevision}_` +
+          `${this.vm.materialLabelVersion}_${this.vm.entryName(entry)}_t${this.vm.entryRotation(entry)}`)
+      }.width('100%').constraintSize({ maxHeight: this.targetViewport })
+        .cachedCount(1).scrollBar(BarState.Auto)
+        .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+        .onAppear((): void => { this.goalListMounted = true; })
+        .onDisAppear((): void => { this.goalListMounted = false; })
     }
   }
 
@@ -1347,7 +1325,6 @@ export struct CultivationPage {
         Text(GameCalendarRules.offsetLabel(this.vm.currentProjectOffset()))
           .fontSize(11).fontColor($r('app.color.text_secondary'))
         this.inventorySection()
-        this.resinSection()
       }
       if (this.vm.message.length > 0) {
         Text(this.vm.message).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
@@ -1369,15 +1346,12 @@ export struct CultivationPage {
           .width('100%')
           .padding({ top: 10, bottom: 10 })
           .textAlign(TextAlign.Center)
+        this.targetLink(0)
+        this.targetLink(1)
+        this.targetLink(2)
       } else if (this.vm.planEntries.length > 0) {
         this.planFilters()
-        if (this.filteredPlanEntries().length === 0) {
-          Text($r('app.string.cultivate_plan_no_matches')).fontSize(12).fontColor($r('app.color.text_secondary')).padding(8)
-        }
-        ForEach(this.filteredPlanEntries(), (entry: CultivateEntry) => {
-          this.planEntryCard(entry)
-        }, (entry: CultivateEntry) =>
-          `plan_${entry.projectId}_${entry.id}_${entry.presentationRevision}_${this.vm.materialLabelVersion}_${this.vm.entryName(entry)}_t${this.vm.entryRotation(entry)}`)
+        this.savedGoals()
       }
     }
     .width('100%')
@@ -1470,7 +1444,8 @@ export struct CultivationPage {
       Button($r('app.string.cultivate_review', this.vm.selectedCount), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
         .constraintSize({ minHeight: 44 }).width('100%')
-        .enabled(this.vm.selectedCount > 0 && !this.vm.loading && !this.vm.planLoading && !this.draftVm.busy)
+        .enabled(this.vm.selectedCount > 0 && !this.vm.loading && !this.vm.planBusy && !this.vm.planLoading && !this.draftVm.busy)
+        .hoverEffect(HoverEffect.Highlight)
         .onClick(() => this.editSelected())
       if (this.vm.selectionSaveFailed) {
         Text($r('app.string.cultivate_save_error')).fontSize(12).fontColor($r('app.color.danger_text'))
@@ -1485,7 +1460,7 @@ export struct CultivationPage {
           .fontSize(13).fontColor($r('app.color.text_secondary'))
         Button($r('app.string.cultivate_reset'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .height(44).onClick((): void => {
+          .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => {
             this.targetQuery = ''; this.selectedOnly = false; this.refreshTargetRows();
           })
       }
@@ -1524,35 +1499,26 @@ export struct CultivationPage {
         .width('100%')
         .padding({ top: 80, bottom: 80 })
       } else {
-        Scroll() {
-          if (this.isWide) {
-            // 宽屏双栏：左计划 / 右计算（内容区宽 >=840，对齐页面断点规范）
-            Row({ space: 10 }) {
-              Column() {
-                this.planColumn()
-              }
-              .layoutWeight(1)
-
-              Column() {
-                this.computeColumn()
-              }
-              .layoutWeight(1)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Top)
-          } else {
+        if (this.isWide) {
+          Row({ space: 12 }) {
+            Scroll() { this.planColumn() }
+              .layoutWeight(1).height('100%').align(Alignment.Top)
+              .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+            Scroll() { this.computeColumn() }
+              .layoutWeight(1).height('100%').align(Alignment.Top)
+              .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+          }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
+            .padding({ left: 16, right: 16, bottom: 16 })
+        } else {
+          Scroll() {
             Column({ space: 10 }) {
               this.planColumn()
               this.computeColumn()
-            }
-            .width('100%')
-          }
+            }.width('100%')
+          }.width('100%').layoutWeight(1).align(Alignment.Top)
+            .padding({ left: 16, right: 16, bottom: 16 })
+            .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         }
-        .width('100%')
-        .layoutWeight(1)
-        .align(Alignment.Top)
-        .padding({ left: 16, right: 16, bottom: 16 })
-        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')

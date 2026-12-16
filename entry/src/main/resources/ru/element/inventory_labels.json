@@ -415,6 +415,158 @@
     {
       "name": "cultivate_plan_no_matches",
       "value": "No matching goals"
+    },
+    {
+      "name": "cultivate_plan_name",
+      "value": "Project name"
+    },
+    {
+      "name": "cultivate_plan_search",
+      "value": "Search goals"
+    },
+    {
+      "name": "cultivate_plan_filter_remove",
+      "value": "Remove this filter"
+    },
+    {
+      "name": "cultivate_plan_type",
+      "value": "Goal type"
+    },
+    {
+      "name": "cultivate_plan_weapon_type",
+      "value": "Weapon type"
+    },
+    {
+      "name": "cultivate_plan_element",
+      "value": "Element"
+    },
+    {
+      "name": "cultivate_plan_delete",
+      "value": "Delete project"
+    },
+    {
+      "name": "cultivate_plan_delete_note",
+      "value": "This also deletes the project’s goals, readiness marks and inventory."
+    },
+    {
+      "name": "cultivate_plan_delete_entry",
+      "value": "Remove goal"
+    },
+    {
+      "name": "cultivate_plan_delete_prompt",
+      "value": "Remove “%s” from this project?"
+    },
+    {
+      "name": "cultivate_plan_from_avatar",
+      "value": "Plan a character’s level, ascension and talents"
+    },
+    {
+      "name": "cultivate_plan_from_weapon",
+      "value": "Plan a weapon’s level and ascension"
+    },
+    {
+      "name": "cultivate_plan_from_role",
+      "value": "Use your roster or an imported character archive"
+    },
+    {
+      "name": "cultivate_plan_show_all",
+      "value": "Show materials"
+    },
+    {
+      "name": "cultivate_plan_hide_all",
+      "value": "Hide materials"
+    },
+    {
+      "name": "cultivate_plan_visible",
+      "value": "Showing %1$d of %2$d"
+    },
+    {
+      "name": "cultivate_plan_ready_item",
+      "value": "%1$s, quantity %2$d, ready"
+    },
+    {
+      "name": "cultivate_plan_missing_item",
+      "value": "%1$s, quantity %2$d, still needed"
+    },
+    {
+      "name": "cultivate_plan_tap_item",
+      "value": "Toggle readiness"
+    },
+    {
+      "name": "cultivate_resin_title",
+      "value": "Resin estimate"
+    },
+    {
+      "name": "cultivate_resin_short",
+      "value": "Resin · %d"
+    },
+    {
+      "name": "cultivate_resin_value",
+      "value": "Original Resin"
+    },
+    {
+      "name": "cultivate_resin_equivalent",
+      "value": "About %1$d Fragile Resin or %2$d days of regeneration"
+    },
+    {
+      "name": "cultivate_resin_runs",
+      "value": "%1$d runs × %2$d Resin"
+    },
+    {
+      "name": "cultivate_resin_cost",
+      "value": "Fragile Resin ×%1$d · %2$d days"
+    },
+    {
+      "name": "cultivate_resin_none",
+      "value": "No additional Resin needed"
+    },
+    {
+      "name": "cultivate_resin_hint",
+      "value": "Excludes inventory and materials marked ready. Runs are estimated per talent and weapon material series. Boss drops are grouped by category."
+    },
+    {
+      "name": "cultivate_resin_wealth",
+      "value": "Blossom of Wealth"
+    },
+    {
+      "name": "cultivate_resin_revelation",
+      "value": "Blossom of Revelation"
+    },
+    {
+      "name": "cultivate_resin_talent",
+      "value": "Talent materials"
+    },
+    {
+      "name": "cultivate_resin_weapon",
+      "value": "Weapon ascension materials"
+    },
+    {
+      "name": "cultivate_resin_world",
+      "value": "World bosses"
+    },
+    {
+      "name": "cultivate_resin_weekly",
+      "value": "Weekly bosses"
+    },
+    {
+      "name": "cultivate_resin_exp",
+      "value": "%s Character EXP"
+    },
+    {
+      "name": "cultivate_resin_mora",
+      "value": "%s Mora"
+    },
+    {
+      "name": "cultivate_resin_green",
+      "value": "%s green-tier equivalents"
+    },
+    {
+      "name": "cultivate_resin_drops",
+      "value": "%s boss materials"
+    },
+    {
+      "name": "cultivate_resin_level",
+      "value": "World Level %d"
     }
   ]
 }

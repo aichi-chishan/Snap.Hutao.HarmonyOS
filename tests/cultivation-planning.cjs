@@ -842,6 +842,90 @@ test('calculator inventory sends catalog deltas with explicit UID and region; no
   assert.deepEqual(JSON.parse(CalculateService.buildBody(deltas,'')),{items:request.items});
   h.close();
 });
+test('World Level 5–9 reprojects the same deficits and runs without reopening the project, metadata or inventory',async()=>{
+  const h=harness(),{CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  const {ResinStatisticsService:resin}=h.load('service/ResinStatisticsService');
+  h.db.exec(`INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES (11,1,10000002,'target',5);
+    INSERT INTO cultivate_items(entry_id,item_id,count,finished) VALUES
+    (11,202,1400000,0),(11,104003,80,0),(11,104301,12,0),(11,104304,21,0),
+    (11,114001,9,0),(11,113001,28,0),(11,113002,10,0),(11,113003,99,1);
+    INSERT INTO cultivate_inventory VALUES(1,104003,11),(1,104301,3),(1,202,101);`);
+  const materials=new Map([[113001,{r:4}],[113002,{r:5}]]);
+  let metadataReads=0;h.wiki.getMaterials=async()=>{metadataReads++;return materials;};
+  const model=new CultivationViewModel();await model.loadPlan();
+  const expected=new Map(),snapshot=h.snapshot(),before=model.resinStats;
+  const project=result=>plain([result.worldLevel,result.totalResin,result.totalDays,result.totalFragile,
+    result.rows.map(row=>[row.kind,row.demand,row.runs,row.totalResin,row.days,row.fragileResin]),[...result.materialShortfalls]]);
+  const inventory=new Map([[104003,11],[104301,3],[202,101]]);
+  for(const level of [5,6,7,8,9]){
+    expected.set(level,project(await resin.compute(model.planEntries,resin.distributionOf(level),inventory)));
+  }
+  assert.notDeepEqual(expected.get(5),expected.get(9));assert.equal(before.rows.length,6);
+  const reads=h.state.open,revision=model.inventoryRevision,rows=model.planEntries,catalog=metadataReads;
+  const previous=model.planRevision;
+  for(const level of [5,7,6,8,5,9]){
+    await model.setResinWorldLevel(level);
+    assert.equal(model.resinWorldLevel,level);assert.deepEqual(project(model.resinStats),expected.get(level));
+    assert.equal(model.inventoryRevision,revision);assert.equal(model.planRevision,previous);
+    assert.equal(model.planEntries,rows);assert.equal(h.state.open,reads);assert.equal(metadataReads,catalog);
+    assert.deepEqual(project(before),expected.get(9));
+  }
+  model.planBusy=true;await model.setResinWorldLevel(5);model.planBusy=false;
+  model.planLoading=true;await model.setResinWorldLevel(7);model.planLoading=false;
+  for(const level of [4,10,NaN,5.5])await model.setResinWorldLevel(level);
+  assert.equal(model.resinWorldLevel,9);assert.deepEqual(project(model.resinStats),expected.get(9));
+  assert.equal(h.snapshot(),snapshot);
+  console.log('HOST_RESIN_LEVELS',JSON.stringify({levels:expected.size,queries:h.state.open-reads,reads:metadataReads-catalog}));
+  h.close();
+});
+
+test('a large saved plan reuses one filtered list, rejects stale material taps and refreshes the current row',async()=>{
+  const h=harness(),{CultivationViewModel}=h.load('viewmodel/CultivationViewModel');
+  const {CultivationFilterToken,CultivationFilterKind}=h.load('model/CultivationFilterToken');
+  const {SimpleDataSource}=h.load('components/SimpleDataSource');
+  const source=fs.readFileSync(path.join(root,'pages/CultivationPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods=['syncPlanRows','onPlanFilterChanged','replacePlanRows','visibleEntry','actOnEntry','toggleMaterial',
+    'filteredPlanEntries','hasPlanToken','effectivePlanTokens'].map(name=>{
+    const from=source.indexOf('  private '+name+'(');assert.ok(from>=0,name);
+    return source.slice(from,source.indexOf('\n  }',from)+4);
+  });
+  const compiled=ts.transpileModule('export class PlanPage {\n'+methods.join('\n')+'\n}',{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const exports={};vm.runInNewContext(compiled.outputText,{exports,CultivationFilterToken,CultivationFilterKind,ScrollAlign:{START:0}});
+  const entry=h.db.prepare('INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES(?,?,?,?,?)');
+  const item=h.db.prepare("INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(?,202,'Mora','',?,0)");
+  for(let i=1;i<=1024;i++){entry.run(i,1,20000000+i,'goal-'+i,i);item.run(i,i);}
+  const model=new CultivationViewModel();await model.loadPlan();
+  const planSource=new SimpleDataSource([]),edits=[],taps=[],scrolls=[];let reloads=0;
+  planSource.registerDataChangeListener({onDataReloaded(){reloads++;}});
+  const page=Object.assign(new exports.PlanPage(),{vm:model,attached:true,foreground:true,routeVisible:true,
+    planSource,planScroller:{scrollToIndex:i=>scrolls.push(i)},goalListMounted:false,planRowsRevision:-1,
+    visibleProject:0,planTokens:[],planSearch:'',editEntry:entry=>edits.push(entry.id),
+    confirmRemoveEntry:entry=>edits.push(-entry.id)});
+  page.syncPlanRows();page.goalListMounted=true;const old=planSource.getData(0);
+  assert.equal(planSource.totalCount(),1024);assert.equal(page.matchingGoals,1024);
+  for(let i=0;i<200;i++)page.syncPlanRows();
+  assert.equal(reloads,1,'unrelated view-model changes do not re-filter the rows');
+  page.planSearch='goal-1023';page.onPlanFilterChanged();assert.equal(page.matchingGoals,1);
+  assert.deepEqual(scrolls,[0]);const visible=planSource.getData(0);assert.equal(visible.id,1023);
+  model.togglePlanItem=async(entry,id)=>{taps.push([entry.id,id]);return '';};
+  page.actOnEntry(old,true);page.toggleMaterial(old,old.items[0].id);assert.deepEqual(taps,[]);assert.deepEqual(edits,[]);
+  page.actOnEntry(visible,true);page.actOnEntry(visible,false);page.toggleMaterial(visible,visible.items[0].id);
+  assert.deepEqual(edits,[1023,-1023]);assert.deepEqual(taps,[[1023,visible.items[0].id]]);
+  h.db.prepare('UPDATE cultivate_items SET finished=1 WHERE entry_id=1023').run();
+  await model.reloadEntries();page.syncPlanRows();page.toggleMaterial(visible,visible.items[0].id);
+  assert.equal(taps.length,1);assert.equal(planSource.getData(0).items[0].finished,true);
+  assert.equal(scrolls.length,1,'a material update retains the current viewport');
+  page.planSearch='';page.onPlanFilterChanged();assert.equal(page.matchingGoals,1024);
+  await model.selectProject(2);page.syncPlanRows();page.actOnEntry(old,false);
+  assert.equal(page.matchingGoals,0);assert.deepEqual(edits,[1023,-1023]);
+  assert.match(source,/LazyForEach\(this\.planSource/);assert.doesNotMatch(source,/ForEach\(this\.filteredPlanEntries/);
+  assert.match(source,/@Watch\('syncPlanRows'\) vm/);assert.match(source,/@Watch\('onPlanFilterChanged'\) planSearch/);
+  console.log('HOST_SAVED_GOALS',JSON.stringify({goals:1024,unrelatedUpdates:200,unrelatedReloads:0}));
+  h.close();
+});
+
 test('summary deficits and resin use one synthesis result, including the latest talent series',async()=>{
   const h=harness();
   const {ResinStatisticsService,ResinCategoryKind}=h.load('service/ResinStatisticsService');

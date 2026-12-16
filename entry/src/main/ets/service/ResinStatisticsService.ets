@@ -94,10 +94,22 @@ export class ResinCategoryRow {
   days: number = 0;
   /** 需求量描述（摩拉/经验/绿书等效/材料个数） */
   demandText: string = '';
+  demand: string = '';
+}
+
+/** Inventory, material tiers and boss rarity are independent of the chosen World Level. */
+class ResinDemand {
+  wealth: number = 0;
+  experience: number = 0;
+  talents: number[] = [];
+  weapons: number[] = [];
+  bosses: number = 0;
+  weekly: number = 0;
 }
 
 /** 树脂统计结果（当前项目聚合） */
 export class ResinStatisticsResult {
+  basis: ResinDemand = new ResinDemand();
   worldLevel: number = 9;
   /** 有数据的分类行（顺序对齐 Windows ItemsSource：花→本→BOSS） */
   rows: ResinCategoryRow[] = [];
@@ -275,20 +287,41 @@ export class ResinStatisticsService {
       }
     });
 
-    const result: ResinStatisticsResult = new ResinStatisticsResult();
+    const basis: ResinDemand = new ResinDemand();
+    basis.wealth = rawWealth;
+    basis.experience = expRaw;
+    basis.talents = talentDemands;
+    basis.weapons = weaponDemands;
+    basis.bosses = normalBossCount;
+    basis.weekly = weeklyBossCount;
+    const result: ResinStatisticsResult = ResinStatisticsService.estimate(basis, dist);
     aggs.forEach((agg: MaterialAgg, id: number) => result.materialShortfalls.set(id, agg.count));
+    return result;
+  }
+
+  /** Change only the projected drop rates. A previous snapshot may still be displayed until publication. */
+  static forWorldLevel(snapshot: ResinStatisticsResult, worldLevel: number): ResinStatisticsResult {
+    const result: ResinStatisticsResult =
+      ResinStatisticsService.estimate(snapshot.basis, ResinStatisticsService.distributionOf(worldLevel));
+    result.materialShortfalls = new Map<number, number>(snapshot.materialShortfalls);
+    return result;
+  }
+
+  private static estimate(basis: ResinDemand, dist: ResinDropDistribution): ResinStatisticsResult {
+    const result: ResinStatisticsResult = new ResinStatisticsResult();
+    result.basis = basis;
     result.worldLevel = dist.worldLevel;
 
     const revelationRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.REVELATION, '启示之花', 20, [expRaw], dist.blossomOfRevelation);
+      ResinStatisticsService.buildRow(ResinCategoryKind.REVELATION, '启示之花', 20, [basis.experience], dist.blossomOfRevelation);
     const talentRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.TALENT, '角色天赋素材', 20, talentDemands, dist.talentBooks);
+      ResinStatisticsService.buildRow(ResinCategoryKind.TALENT, '角色天赋素材', 20, basis.talents, dist.talentBooks);
     const weaponRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.WEAPON, '武器突破素材', 20, weaponDemands, dist.weaponAscension);
+      ResinStatisticsService.buildRow(ResinCategoryKind.WEAPON, '武器突破素材', 20, basis.weapons, dist.weaponAscension);
     const normalRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.NORMAL_BOSS, '世界 BOSS', 40, [normalBossCount], dist.normalBoss);
+      ResinStatisticsService.buildRow(ResinCategoryKind.NORMAL_BOSS, '世界 BOSS', 40, [basis.bosses], dist.normalBoss);
     const weeklyRow: ResinCategoryRow | null =
-      ResinStatisticsService.buildRow(ResinCategoryKind.WEEKLY_BOSS, '周常 BOSS', 60, [weeklyBossCount], dist.weeklyBoss);
+      ResinStatisticsService.buildRow(ResinCategoryKind.WEEKLY_BOSS, '周常 BOSS', 60, [basis.weekly], dist.weeklyBoss);
 
     // 其他分类的附产摩拉从藏金之花需求中扣减（ResinStatistics.RefreshBlossomOfWealth）
     const miscMora: number = ResinStatisticsService.moraOf(revelationRow, 0)
@@ -296,7 +329,7 @@ export class ResinStatisticsService {
       + ResinStatisticsService.moraOf(weaponRow, dist.weaponAscensionMora)
       + ResinStatisticsService.moraOf(normalRow, dist.normalBossMora)
       + ResinStatisticsService.moraOf(weeklyRow, dist.weeklyBossMora);
-    const wealthDemand: number = Math.max(0, rawWealth - miscMora);
+    const wealthDemand: number = Math.max(0, basis.wealth - miscMora);
     const wealthRow: ResinCategoryRow | null =
       ResinStatisticsService.buildRow(ResinCategoryKind.WEALTH, '藏金之花', 20, [wealthDemand], dist.blossomOfWealth);
 
@@ -332,6 +365,7 @@ export class ResinStatisticsService {
     row.fragileResin = Math.ceil(row.totalResin / 60);
     row.days = Math.ceil(row.totalResin / ResinStatisticsService.RESIN_PER_DAY);
     const amount: string = ResinStatisticsService.formatNumber(totalDemand);
+    row.demand = amount;
     if (kind === ResinCategoryKind.TALENT) { row.demandText = `${amount} 本（绿书等效）`; }
     else if (kind === ResinCategoryKind.WEAPON) { row.demandText = `${amount} 个（绿材等效）`; }
     else if (kind === ResinCategoryKind.NORMAL_BOSS || kind === ResinCategoryKind.WEEKLY_BOSS) {
