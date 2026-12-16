@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Grafikler yerel kayıtları kullanır. Eğilimler en son kayıt bulunan en fazla 12 ay veya sezonu gösterir. Eksik dönemler atlanır." },
+    { "name": "insights_incomplete", "value": "Aşağıdaki kaynaklardan okunamayan bazı kayıtlar atlandı." },
+    { "name": "insights_stars", "value": "Sezon başına yıldız" },
+    { "name": "insights_medals", "value": "Sezon başına madalya" },
+    { "name": "insights_seconds", "value": "En hızlı tek oyunculu tamamlama (saniye) · Zorluk %s" },
+    { "name": "insights_monthly", "value": "Aylık çekiliş sayısı" },
+    { "name": "insights_pools", "value": "Sancak türüne göre çekiliş · Tüm kayıtlar" },
+    { "name": "insights_featured", "value": "En çok edinilen 15 öne çıkan 5 yıldızlı karakter" },
+    { "name": "insights_season", "value": "Sezon %d" },
+    { "name": "insights_latest", "value": "Son değer %s" },
+    { "name": "insights_change", "value": "Önceki kayda göre değişim %s" },
+    { "name": "insights_sample", "value": "Kayıt sayısı %d · Ortalama %s" },
+    { "name": "insights_collapse", "value": "Dönem değerlerini gizle" },
+    { "name": "insights_expand", "value": "Dönem değerlerini göster" },
+    { "name": "insights_lower", "value": "Daha kısa süre daha iyi" },
+    { "name": "insights_higher", "value": "Daha yüksek değer daha iyi" },
+    { "name": "insights_total", "value": "Gösterilen kategori sayısı %d · Toplam %s" }
+  ]
+}

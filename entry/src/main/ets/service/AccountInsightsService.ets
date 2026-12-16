@@ -14,7 +14,7 @@ import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { GachaPoolRules } from '../model/GachaPoolRules';
 import { FiveStarDetail, PoolStatistics } from '../model/GachaStatistics';
-import { RoleCombatRoot } from '../model/RoleCombat';
+import { RoleCombatDataItem, RoleCombatRoot } from '../model/RoleCombat';
 import { HardChallengeRoot } from '../model/HardChallenge';
 import { RegionUtil } from '../common/Constants';
 import { WishHistoryService } from './WishHistoryService';
@@ -22,9 +22,10 @@ import { GachaStatisticsService } from './GachaStatisticsService';
 import { GachaEventIndex } from './GachaEventIndex';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
 import { GachaHistoryService, HistoryWishView } from './GachaHistoryService';
-import { GachaEventMeta, WikiMetaService } from './WikiMetaService';
+import { GachaEventMeta, WikiAvatarMeta, WikiMetaService } from './WikiMetaService';
 import { UigfService } from './UigfService';
 import { InsightBanner, InsightBannerObtain, InsightBundle, InsightDirection, InsightPoint, InsightSeries,
+  InsightSeriesSummary, InsightSource,
   InsightWishObtain, InsightWishPool, InsightWishStatistics } from '../model/AccountInsights';
 import { Logger } from '../common/Logger';
 
@@ -69,23 +70,19 @@ export class AccountInsightsService {
           normal.push(item);
         }
       }
-      const monthlyNormal = this.monthlyPoints(normal);
-      const monthlyBeyond = this.monthlyPoints(beyond);
-      if (monthlyNormal.length > 0 || this.poolPoints(normal).length > 0) {
-        bundle.series.push(new InsightSeries('祈愿', '按月', '抽', monthlyNormal, InsightDirection.Neutral));
-        bundle.series.push(new InsightSeries('祈愿', '按池', '抽', this.poolPoints(normal),
-          InsightDirection.Neutral, false));
-      }
-      if (monthlyBeyond.length > 0 || this.poolPoints(beyond).length > 0) {
-        bundle.series.push(new InsightSeries('颂愿', '按月', '抽', monthlyBeyond, InsightDirection.Neutral));
-        bundle.series.push(new InsightSeries('颂愿', '按池', '抽', this.poolPoints(beyond),
-          InsightDirection.Neutral, false));
-      }
+      this.addWishCharts(normal, InsightSource.Wish, bundle);
+      this.addWishCharts(beyond, InsightSource.Ode, bundle);
       if (items.length > 0) { await this.appendWishStatistics(items, uid, bundle); }
     } catch (e) {
       Logger.warn(TAG, `wish series fail: ${(e as Error).message}`);
-      bundle.failedSources.push('祈愿');
+      bundle.failedSources.push(InsightSource.Wish);
     }
+  }
+
+  private addWishCharts(items: GachaItem[], source: InsightSource, bundle: InsightBundle): void {
+    if (items.length === 0) { return; }
+    bundle.series.push(new InsightSeries(source, '按月', '抽', this.monthlyPoints(items), InsightDirection.Neutral));
+    bundle.series.push(new InsightSeries(source, '按池', '抽', this.poolPoints(items), InsightDirection.Neutral, false));
   }
 
   private async appendWishStatistics(items: GachaItem[], uid: string, bundle: InsightBundle): Promise<void> {
@@ -105,7 +102,7 @@ export class AccountInsightsService {
     for (let index: number = 0; index < types.length; index++) {
       const pool: PoolStatistics = GachaStatisticsService.buildIndexedPool(groups.get(types[index]) ?? [], types[index], schedule);
       computed.pools.push(AccountInsightsService.insightPool(pool, names[index]));
-      if (types[index] === GachaType.AVATAR_EVENT) { bundle.featuredChart = AccountInsightsService.featuredChart(pool); }
+      if (types[index] === GachaType.AVATAR_EVENT) { bundle.featuredChart = await AccountInsightsService.featuredChart(pool); }
     }
     bundle.wishStatistics = computed;
     if (events.length === 0) { return; }
@@ -158,15 +155,41 @@ export class AccountInsightsService {
     return result;
   }
 
-  private static featuredChart(pool: PoolStatistics): InsightSeries | undefined {
-    const counts: Map<string, number> = new Map<string, number>();
+  /** 同一角色在不同语言的存档中可能有多个名字。只合并已确认的 UP，以编号为准。 */
+  private static async featuredChart(pool: PoolStatistics): Promise<InsightSeries | undefined> {
+    const counts: Map<string, InsightPoint> = new Map<string, InsightPoint>();
     for (const item of pool.fiveDetails) {
-      if (item.isUp && item.name.length > 0) { counts.set(item.name, (counts.get(item.name) ?? 0) + 1); }
+      if (!item.isUp || !item.upKnown) { continue; }
+      const id: number = Number.isSafeInteger(item.itemId) && item.itemId > 0 ? item.itemId : 0;
+      const name: string = item.name.trim();
+      if (id === 0 && !name) { continue; }
+      const key: string = id > 0 ? `id:${id}` : `name:${name}`;
+      let point: InsightPoint | undefined = counts.get(key);
+      if (point === undefined) {
+        point = new InsightPoint(name, 0);
+        if (id > 0) { point.avatarId = id; }
+        counts.set(key, point);
+      }
+      if (!point.period && name) { point.period = name; }
+      point.value++;
     }
     if (counts.size === 0) { return undefined; }
-    const points: InsightPoint[] = Array.from(counts.keys()).map((name: string): InsightPoint => new InsightPoint(name, counts.get(name) ?? 0));
-    points.sort((a: InsightPoint, b: InsightPoint): number => b.value - a.value || a.period.localeCompare(b.period));
-    return new InsightSeries('祈愿', '已获得的 UP 五星角色', '抽', points.slice(0, 15), InsightDirection.Neutral, false);
+    try {
+      const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
+      for (const avatar of avatars) {
+        const match: InsightPoint | undefined = counts.get(`id:${avatar.id}`);
+        if (match && avatar.name.trim()) { match.period = avatar.name; }
+      }
+    } catch (_) {
+      Logger.warn(TAG, 'featured avatar labels unavailable');
+    }
+    const points: InsightPoint[] = Array.from(counts.values());
+    for (const point of points) {
+      if (!point.period) { point.period = `#${point.avatarId}`; }
+    }
+    points.sort((a: InsightPoint, b: InsightPoint): number => b.value - a.value ||
+      a.period.localeCompare(b.period) || (a.avatarId ?? 0) - (b.avatarId ?? 0));
+    return new InsightSeries(InsightSource.Wish, '已获得的 UP 五星角色', '抽', points.slice(0, 15), InsightDirection.Neutral, false);
   }
 
   /** 按月计数（period=yyyy-MM，字典序即时间序，取最近 12 个月） */
@@ -188,16 +211,17 @@ export class AccountInsightsService {
     return out;
   }
 
-  /** 按池计数（period=池名，按池类型号升序） */
+  /** 对齐 Windows QueryType，双角色池与活动颂愿子池分别合并。期次匹配仍使用原始池号。 */
   private poolPoints(items: GachaItem[]): InsightPoint[] {
     const counts: Map<number, number> = new Map<number, number>();
     for (const item of items) {
-      counts.set(item.gachaType, (counts.get(item.gachaType) ?? 0) + 1);
+      const type: number = GachaType.queryTypeOf(item.gachaType);
+      counts.set(type, (counts.get(type) ?? 0) + 1);
     }
     const types: number[] = Array.from(counts.keys()).sort((a: number, b: number): number => a - b);
     const out: InsightPoint[] = [];
     for (const type of types) {
-      out.push(new InsightPoint(GachaType.nameOf(type), counts.get(type) ?? 0));
+      out.push(new InsightPoint(GachaType.nameOf(type), counts.get(type) ?? 0, type));
     }
     return out;
   }
@@ -208,38 +232,39 @@ export class AccountInsightsService {
       const entries = await SpiralAbyssRepo.listHistory(uid, region, 12, false);
       const points: InsightPoint[] = [];
       for (const entry of entries) {
-        const period: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : `第 ${entry.scheduleId} 期`;
-        points.push(new InsightPoint(period, entry.totalStar));
+        const period: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : '';
+        points.push(InsightPoint.season(period, entry.scheduleId, entry.totalStar));
       }
       if (points.length > 0) {
-        bundle.series.push(new InsightSeries('深境螺旋', '每期星数', '星', points.reverse(), InsightDirection.HigherIsBetter));
+        bundle.series.push(new InsightSeries(InsightSource.Abyss, '每期星数', '星', points.reverse(), InsightDirection.HigherIsBetter));
       }
     } catch (_) {
       Logger.warn(TAG, 'abyss history unavailable');
-      bundle.failedSources.push('深境螺旋');
+      bundle.failedSources.push(InsightSource.Abyss);
     }
   }
 
-  /** 与期次选择器共用按新到旧的历史快照，一条损坏的存档不影响其他期。 */
+  /** 只统计有明确勋章数的最近 12 期，缺报与已确认的零枚分开处理。 */
   private async appendTheaterSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
     let incomplete: boolean = false;
     try {
-      const entries = await RoleCombatRepo.listHistory(uid, region, 12);
       const points: InsightPoint[] = [];
-      for (const entry of entries) {
+      await RoleCombatRepo.visitHistory(uid, region, (scheduleId: number, startTime: number, rawJson: string): boolean => {
         try {
-          const item = RoleCombatRoot.historySummary(JSON.parse(entry.rawJson));
-          if (item.schedule.scheduleId !== entry.scheduleId) { incomplete = true; continue; }
-          if (!item.hasData) { continue; }
-          const period: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : `第 ${entry.scheduleId} 期`;
-          points.push(new InsightPoint(period, item.stat.medalNumber));
+          const item: RoleCombatDataItem = RoleCombatRoot.historySummary(JSON.parse(rawJson));
+          if (scheduleId <= 0 || item.schedule.scheduleId !== scheduleId) { incomplete = true; return true; }
+          if (!item.hasData) { return true; }
+          if (!item.stat.hasMedalNumber) { incomplete = true; return true; }
+          const period: string = startTime > 0 ? WishHistoryService.dateText(startTime) : '';
+          points.push(InsightPoint.season(period, scheduleId, item.stat.medalNumber));
         } catch (_) { incomplete = true; }
-      }
+        return points.length < 12;
+      });
       if (points.length > 0) {
-        bundle.series.push(new InsightSeries('幻想真境剧诗', '每期勋章', '枚', points.reverse(), InsightDirection.HigherIsBetter));
+        bundle.series.push(new InsightSeries(InsightSource.Theater, '每期勋章', '枚', points.reverse(), InsightDirection.HigherIsBetter));
       }
     } catch (_) { incomplete = true; }
-    if (incomplete) { bundle.failedSources.push('幻想真境剧诗'); }
+    if (incomplete) { bundle.failedSources.push(InsightSource.Theater); }
   }
 
   /** 各难度分别保留最近 12 期。按时间倒序读取，避免重复查库和为每个难度重新扫描全部历史。 */
@@ -256,19 +281,19 @@ export class AccountInsightsService {
           const difficulty: number = data.single.best.difficulty;
           const points: InsightPoint[] = groups.get(difficulty) ?? [];
           if (points.length >= 12) { continue; }
-          const date: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : `第 ${entry.scheduleId} 期`;
-          points.push(new InsightPoint(date, data.single.best.second));
+          const date: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : '';
+          points.push(InsightPoint.season(date, entry.scheduleId, data.single.best.second));
           groups.set(difficulty, points);
         } catch (_) { incomplete = true; }
       }
       const difficulties: number[] = Array.from(groups.keys()).sort((a: number, b: number): number => a - b);
       for (const difficulty of difficulties) {
         const points: InsightPoint[] = groups.get(difficulty) ?? [];
-        bundle.series.push(new InsightSeries('幽境危战', `最快通关（难度 ${difficulty}）`, '秒',
+        bundle.series.push(new InsightSeries(InsightSource.Challenge, `最快通关（难度 ${difficulty}）`, '秒',
           points.reverse(), InsightDirection.LowerIsBetter, true, difficulty));
       }
     } catch (_) { incomplete = true; }
-    if (incomplete) { bundle.failedSources.push('幽境危战'); }
+    if (incomplete) { bundle.failedSources.push(InsightSource.Challenge); }
   }
 
   /**
@@ -279,30 +304,15 @@ export class AccountInsightsService {
     const parts: string[] = [];
     for (const series of bundle.series) {
       const pointParts: string[] = [];
-      let sum: number = 0;
-      let min: number | null = null;
-      let max: number | null = null;
-      let hasTimeLatest: boolean = false;
-      let timeLatest: number = 0;
-      let timePrev: number | null = null;
-      for (const point of series.points) {
-        if (includePoints) { pointParts.push(`{"period":${JSON.stringify(point.period)},"value":${point.value}}`); }
-        sum += point.value;
-        if (min === null || point.value < min) { min = point.value; }
-        if (max === null || point.value > max) { max = point.value; }
-        if (series.isTimeSeries) {
-          timePrev = hasTimeLatest ? timeLatest : null;
-          timeLatest = point.value;
-          hasTimeLatest = true;
+      if (includePoints) {
+        for (const point of series.points) {
+          pointParts.push(`{"period":${JSON.stringify(point.period)},"value":${point.value}}`);
         }
       }
-      const count: number = series.points.length;
-      const summary: string = `"summary":{"recorded_period_count":${count},` +
-        `"latest":${hasTimeLatest ? timeLatest : 'null'},` +
-        `"minimum":${min !== null ? min : 'null'},` +
-        `"maximum":${max !== null ? max : 'null'},` +
-        `"average":${count > 0 ? Math.round((sum / count) * 100) / 100 : 'null'},` +
-        `"latest_change_from_previous":${hasTimeLatest && timePrev !== null ? timeLatest - timePrev : 'null'}}`;
+      const values: InsightSeriesSummary = series.summary;
+      const summary: string = `"summary":{"recorded_period_count":${values.recordedPeriodCount},` +
+        `"latest":${values.latest},"minimum":${values.minimum},"maximum":${values.maximum},` +
+        `"average":${values.average},"latest_change_from_previous":${values.latestChangeFromPrevious}}`;
       const direction: string = series.direction === InsightDirection.HigherIsBetter
         ? 'higher_is_better' : series.direction === InsightDirection.LowerIsBetter
           ? 'lower_is_better' : 'neutral';

@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Графики строятся по локальным записям. Динамика охватывает до 12 последних месяцев или сезонов с данными. Пропуски не учитываются." },
+    { "name": "insights_incomplete", "value": "Некоторые записи из следующих источников не удалось прочитать. Они пропущены." },
+    { "name": "insights_stars", "value": "Звёзды за сезон" },
+    { "name": "insights_medals", "value": "Медали за сезон" },
+    { "name": "insights_seconds", "value": "Лучшее время в одиночку (с) · Сложность %s" },
+    { "name": "insights_monthly", "value": "Попытки по месяцам" },
+    { "name": "insights_pools", "value": "Попытки по типам баннеров · Все записи" },
+    { "name": "insights_featured", "value": "Топ-15 полученных акционных персонажей 5★" },
+    { "name": "insights_season", "value": "Сезон %d" },
+    { "name": "insights_latest", "value": "Последнее значение %s" },
+    { "name": "insights_change", "value": "Изменение с предыдущей записи %s" },
+    { "name": "insights_sample", "value": "Записей %d · Среднее %s" },
+    { "name": "insights_collapse", "value": "Скрыть значения по периодам" },
+    { "name": "insights_expand", "value": "Показать значения по периодам" },
+    { "name": "insights_lower", "value": "Чем меньше время, тем лучше" },
+    { "name": "insights_higher", "value": "Чем выше, тем лучше" },
+    { "name": "insights_total", "value": "Показано категорий %d · Всего %s" }
+  ]
+}

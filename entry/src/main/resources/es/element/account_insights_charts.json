@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Las gráficas usan datos locales. Las tendencias abarcan hasta 12 meses o temporadas con registros. Se omiten los periodos sin datos." },
+    { "name": "insights_incomplete", "value": "Se omitieron algunos registros que no se pudieron leer de las siguientes fuentes." },
+    { "name": "insights_stars", "value": "Estrellas por temporada" },
+    { "name": "insights_medals", "value": "Insignias por temporada" },
+    { "name": "insights_seconds", "value": "Mejor tiempo en solitario (segundos) · Dificultad %s" },
+    { "name": "insights_monthly", "value": "Tiradas por mes" },
+    { "name": "insights_pools", "value": "Tiradas por tipo de banner · Todo el historial" },
+    { "name": "insights_featured", "value": "Los 15 personajes promocionales de 5 estrellas más obtenidos" },
+    { "name": "insights_season", "value": "Temporada %d" },
+    { "name": "insights_latest", "value": "Último valor %s" },
+    { "name": "insights_change", "value": "Cambio respecto al registro anterior %s" },
+    { "name": "insights_sample", "value": "Registros %d · Media %s" },
+    { "name": "insights_collapse", "value": "Ocultar valores por periodo" },
+    { "name": "insights_expand", "value": "Ver valores por periodo" },
+    { "name": "insights_lower", "value": "Menos tiempo es mejor" },
+    { "name": "insights_higher", "value": "Cuanto más alto, mejor" },
+    { "name": "insights_total", "value": "Categorías visibles %d · Total %s" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Charts use local records. Trends cover up to 12 recorded months or seasons. Missing records are skipped." },
+    { "name": "insights_incomplete", "value": "Some records from the following sources could not be read and were skipped." },
+    { "name": "insights_stars", "value": "Stars per season" },
+    { "name": "insights_medals", "value": "Stella per season" },
+    { "name": "insights_seconds", "value": "Fastest solo clear (seconds) · Difficulty %s" },
+    { "name": "insights_monthly", "value": "Pulls per month" },
+    { "name": "insights_pools", "value": "Pulls by banner type · All records" },
+    { "name": "insights_featured", "value": "Top 15 featured 5-star characters obtained" },
+    { "name": "insights_season", "value": "Season %d" },
+    { "name": "insights_latest", "value": "Latest %s" },
+    { "name": "insights_change", "value": "Change since previous record %s" },
+    { "name": "insights_sample", "value": "Records %d · Average %s" },
+    { "name": "insights_collapse", "value": "Hide period values" },
+    { "name": "insights_expand", "value": "View period values" },
+    { "name": "insights_lower", "value": "Shorter is better" },
+    { "name": "insights_higher", "value": "Higher is better" },
+    { "name": "insights_total", "value": "Categories shown %d · Total %s" }
+  ]
+}

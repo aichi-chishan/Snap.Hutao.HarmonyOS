@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Grafik menggunakan data lokal. Tren menampilkan hingga 12 bulan atau musim yang tercatat. Periode tanpa data dilewati." },
+    { "name": "insights_incomplete", "value": "Beberapa catatan dari sumber berikut tidak dapat dibaca dan dilewati." },
+    { "name": "insights_stars", "value": "Bintang per musim" },
+    { "name": "insights_medals", "value": "Medali per musim" },
+    { "name": "insights_seconds", "value": "Waktu solo tercepat (detik) · Kesulitan %s" },
+    { "name": "insights_monthly", "value": "Tarikan per bulan" },
+    { "name": "insights_pools", "value": "Tarikan per jenis banner · Semua catatan" },
+    { "name": "insights_featured", "value": "15 karakter unggulan bintang 5 yang paling sering diperoleh" },
+    { "name": "insights_season", "value": "Musim %d" },
+    { "name": "insights_latest", "value": "Terbaru %s" },
+    { "name": "insights_change", "value": "Perubahan sejak catatan sebelumnya %s" },
+    { "name": "insights_sample", "value": "Catatan %d · Rata-rata %s" },
+    { "name": "insights_collapse", "value": "Sembunyikan nilai per periode" },
+    { "name": "insights_expand", "value": "Lihat nilai per periode" },
+    { "name": "insights_lower", "value": "Makin cepat makin baik" },
+    { "name": "insights_higher", "value": "Makin tinggi makin baik" },
+    { "name": "insights_total", "value": "Kategori yang ditampilkan %d · Total %s" }
+  ]
+}

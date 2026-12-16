@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "端末内の記録を使用します。推移には記録のある直近最大 12 か月または 12 期を表示し、記録のない期間は除きます。" },
+    { "name": "insights_incomplete", "value": "次のデータのうち、読み取れなかった記録を除外しました。" },
+    { "name": "insights_stars", "value": "各期の星の数" },
+    { "name": "insights_medals", "value": "各期の星章の数" },
+    { "name": "insights_seconds", "value": "ソロ最速クリアタイム（秒） · 難易度 %s" },
+    { "name": "insights_monthly", "value": "月別の祈願回数" },
+    { "name": "insights_pools", "value": "祈願の種類別の回数 · 全記録" },
+    { "name": "insights_featured", "value": "獲得したピックアップ星5キャラクター 上位15名" },
+    { "name": "insights_season", "value": "第%d期" },
+    { "name": "insights_latest", "value": "最新 %s" },
+    { "name": "insights_change", "value": "前回の記録との差 %s" },
+    { "name": "insights_sample", "value": "記録 %d 件 · 平均 %s" },
+    { "name": "insights_collapse", "value": "各期間の数値を閉じる" },
+    { "name": "insights_expand", "value": "各期間の数値を見る" },
+    { "name": "insights_lower", "value": "短いほど良好" },
+    { "name": "insights_higher", "value": "高いほど良好" },
+    { "name": "insights_total", "value": "表示中の分類 %d 件 · 合計 %s" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "圖表取自本機紀錄。趨勢圖顯示最近 12 個有資料的月份或期別，缺少的紀錄不計為零。" },
+    { "name": "insights_incomplete", "value": "已略過下列來源中無法讀取的紀錄。" },
+    { "name": "insights_stars", "value": "每期星數" },
+    { "name": "insights_medals", "value": "每期挑戰星章數" },
+    { "name": "insights_seconds", "value": "單人最快通關時間（秒） · 難度 %s" },
+    { "name": "insights_monthly", "value": "每月抽數" },
+    { "name": "insights_pools", "value": "各卡池抽數 · 全部紀錄" },
+    { "name": "insights_featured", "value": "獲得的 UP 五星角色 · 前 15 名" },
+    { "name": "insights_season", "value": "第 %d 期" },
+    { "name": "insights_latest", "value": "最新 %s" },
+    { "name": "insights_change", "value": "較上次紀錄 %s" },
+    { "name": "insights_sample", "value": "共 %d 筆紀錄 · 平均 %s" },
+    { "name": "insights_collapse", "value": "收合各期數值" },
+    { "name": "insights_expand", "value": "查看各期數值" },
+    { "name": "insights_lower", "value": "耗時越短越好" },
+    { "name": "insights_higher", "value": "數值越高越好" },
+    { "name": "insights_total", "value": "顯示 %d 類 · 合計 %s" }
+  ]
+}

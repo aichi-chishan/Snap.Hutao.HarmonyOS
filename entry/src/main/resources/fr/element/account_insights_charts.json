@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Les graphiques utilisent les données locales. Les tendances couvrent les 12 derniers mois ou saisons enregistrés au maximum. Les périodes sans données sont ignorées." },
+    { "name": "insights_incomplete", "value": "Certains enregistrements des sources suivantes étaient illisibles et ont été ignorés." },
+    { "name": "insights_stars", "value": "Étoiles par saison" },
+    { "name": "insights_medals", "value": "Insignes par saison" },
+    { "name": "insights_seconds", "value": "Meilleur temps en solo (secondes) · Difficulté %s" },
+    { "name": "insights_monthly", "value": "Tirages par mois" },
+    { "name": "insights_pools", "value": "Tirages par type de bannière · Tout l’historique" },
+    { "name": "insights_featured", "value": "Les 15 personnages 5 étoiles vedettes les plus obtenus" },
+    { "name": "insights_season", "value": "Saison %d" },
+    { "name": "insights_latest", "value": "Dernière valeur %s" },
+    { "name": "insights_change", "value": "Écart par rapport à la valeur précédente %s" },
+    { "name": "insights_sample", "value": "Valeurs %d · Moyenne %s" },
+    { "name": "insights_collapse", "value": "Masquer les valeurs par période" },
+    { "name": "insights_expand", "value": "Afficher les valeurs par période" },
+    { "name": "insights_lower", "value": "Un temps plus court est préférable" },
+    { "name": "insights_higher", "value": "Une valeur plus élevée est préférable" },
+    { "name": "insights_total", "value": "Catégories affichées %d · Total %s" }
+  ]
+}

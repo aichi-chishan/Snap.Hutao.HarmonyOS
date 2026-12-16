@@ -746,7 +746,7 @@ test('anonymous snapshot reuses observed pull intervals and metadata-backed feat
   Object.assign(h.mocks, {
     'data/repo/GachaRepo': { GachaRepo: { getAllArchives: async () => [{ id: 1, uid: A }], getItemsByArchive: async () => items } },
     'data/repo/SpiralAbyssRepo': { SpiralAbyssRepo: { listHistory: async () => [] } },
-    'data/repo/RoleCombatRepo': { RoleCombatRepo: { listHistory: async () => [] } },
+    'data/repo/RoleCombatRepo': { RoleCombatRepo: { visitHistory: async () => {} } },
     'data/repo/HardChallengeRepo': { HardChallengeRepo: { listHistory: async () => [] } },
     'model/RoleCombat': {}, 'model/HardChallenge': {},
     'common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01' } },
@@ -780,6 +780,6 @@ test('anonymous snapshot reuses observed pull intervals and metadata-backed feat
   assert.equal(stats.pools.find(pool => pool.pool === 'beyond_event').total_wishes, 1);
   assert.ok(stats.recent_banner_featured_characters_and_weapons.some(banner =>
     banner.featured_five_stars.some(wish => wish.name === '活动角色' && wish.recorded_obtain_count === 1)));
-  assert.deepEqual(plain(bundle.featuredChart.points), [{ period: '活动角色', value: 1 }]);
+  assert.deepEqual(plain(bundle.featuredChart.points), [{ period: '活动角色', value: 1, avatarId: 10000002 }]);
   assert.equal(JSON.parse(AccountInsightsService.anonymousJson(bundle, false)).hu_tao_computed_gacha_statistics, undefined);
 });

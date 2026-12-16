@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Biểu đồ dùng dữ liệu trên thiết bị. Xu hướng hiển thị tối đa 12 tháng hoặc mùa gần nhất có bản ghi và bỏ qua các kỳ thiếu dữ liệu." },
+    { "name": "insights_incomplete", "value": "Đã bỏ qua một số bản ghi không đọc được từ các nguồn sau." },
+    { "name": "insights_stars", "value": "Số sao mỗi mùa" },
+    { "name": "insights_medals", "value": "Số huy chương mỗi mùa" },
+    { "name": "insights_seconds", "value": "Thời gian hoàn thành đơn nhanh nhất (giây) · Độ khó %s" },
+    { "name": "insights_monthly", "value": "Số lượt theo tháng" },
+    { "name": "insights_pools", "value": "Số lượt theo loại banner · Tất cả bản ghi" },
+    { "name": "insights_featured", "value": "15 nhân vật 5 sao tăng tỷ lệ nhận được nhiều nhất" },
+    { "name": "insights_season", "value": "Mùa %d" },
+    { "name": "insights_latest", "value": "Gần nhất %s" },
+    { "name": "insights_change", "value": "Thay đổi so với lần trước %s" },
+    { "name": "insights_sample", "value": "Số bản ghi %d · Trung bình %s" },
+    { "name": "insights_collapse", "value": "Ẩn giá trị từng kỳ" },
+    { "name": "insights_expand", "value": "Xem giá trị từng kỳ" },
+    { "name": "insights_lower", "value": "Thời gian càng ngắn càng tốt" },
+    { "name": "insights_higher", "value": "Giá trị càng cao càng tốt" },
+    { "name": "insights_total", "value": "Đang hiển thị %d nhóm · Tổng %s" }
+  ]
+}

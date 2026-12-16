@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "กราฟใช้ข้อมูลในเครื่องและแสดงแนวโน้มไม่เกิน 12 เดือนหรือฤดูกาลล่าสุดที่มีบันทึก โดยข้ามช่วงที่ไม่มีข้อมูล" },
+    { "name": "insights_incomplete", "value": "ข้ามบางบันทึกจากแหล่งต่อไปนี้เนื่องจากอ่านไม่ได้" },
+    { "name": "insights_stars", "value": "ดาวต่อฤดูกาล" },
+    { "name": "insights_medals", "value": "เหรียญต่อฤดูกาล" },
+    { "name": "insights_seconds", "value": "เวลาผ่านด่านคนเดียวที่เร็วที่สุด (วินาที) · ระดับความยาก %s" },
+    { "name": "insights_monthly", "value": "จำนวนครั้งที่สุ่มต่อเดือน" },
+    { "name": "insights_pools", "value": "จำนวนครั้งแยกตามประเภทตู้ · บันทึกทั้งหมด" },
+    { "name": "insights_featured", "value": "ตัวละคร 5 ดาวเรตอัปที่ได้รับมากที่สุด 15 อันดับแรก" },
+    { "name": "insights_season", "value": "ฤดูกาลที่ %d" },
+    { "name": "insights_latest", "value": "ล่าสุด %s" },
+    { "name": "insights_change", "value": "เปลี่ยนจากบันทึกก่อนหน้า %s" },
+    { "name": "insights_sample", "value": "จำนวนบันทึก %d · ค่าเฉลี่ย %s" },
+    { "name": "insights_collapse", "value": "ซ่อนค่ารายช่วง" },
+    { "name": "insights_expand", "value": "ดูค่ารายช่วง" },
+    { "name": "insights_lower", "value": "เวลาน้อยกว่าดีกว่า" },
+    { "name": "insights_higher", "value": "ค่าสูงกว่าดีกว่า" },
+    { "name": "insights_total", "value": "แสดง %d หมวด · รวม %s" }
+  ]
+}

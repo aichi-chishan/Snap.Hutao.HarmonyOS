@@ -492,14 +492,51 @@ function enemyComponent(h){
     assert.deepEqual(Array.from(bundle.failedSources),['幻想真境剧诗','幽境危战']);
     assert.equal(h.state.reads.length,3);
     assert.doesNotMatch(h.state.reads[0],/raw_json|SELECT \*/);assert.match(h.state.reads[0],/LIMIT 12/);
-    assert.match(h.state.reads[1],/LIMIT 12/);assert.equal(h.state.openSets,h.state.closedSets);
+    assert.match(h.state.reads[1],/^SELECT schedule_id,start_time,raw_json FROM .* ORDER BY schedule_id DESC$/);
+    assert.equal(h.state.openSets,h.state.closedSets);
     assert.equal(bundle.series.length,4);
     const values=i=>Array.from(bundle.series[i].points,p=>p.value);
     assert.deepEqual(values(0),Array.from({length:12},(_,i)=>19+i));
-    assert.deepEqual(values(1),Array.from({length:10},(_,i)=>21+i));
+    assert.deepEqual(values(1),Array.from({length:12},(_,i)=>19+i));
     assert.deepEqual(values(2),Array.from({length:12},(_,i)=>17+i*2));
     assert.deepEqual(values(3),Array.from({length:12},(_,i)=>18+i*2));
     assert.equal(bundle.series[2].difficulty,3);assert.equal(bundle.series[3].difficulty,5);
+  });
+  await test('theater insights stop after 12 valid periods, retaining real zeroes and excluding missing medals',async()=>{
+    const h=harness();
+    const put=h.db.prepare('INSERT INTO challenge_records(kind,uid,region,schedule_id,start_time,end_time,raw_json,record_time) VALUES(?,?,?,?,?,?,?,?)');
+    const add=(id,stat,hasData=true,owner=uid,server=region)=>{
+      const data={has_data:hasData,schedule:{schedule_id:id},stat};
+      put.run('role_combat',owner,server,id,id,0,JSON.stringify(data),0);
+    };
+    for(let i=1;i<=14;i++)add(i,{medal_num:i});
+    add(15,{medal_num:'0'});add(16,{medal_num:0});add(17,{});add(18,{medal_num:'invalid'});
+    add(19,{medal_num:1},false);add(20,{medal_num:-1});add(21,undefined);
+    add(22,{medal_num:99},true,'100000003');add(23,{medal_num:99},true,uid,'cn_qd01');
+    const before=h.snapshot(),seen=[];
+    const parse=h.Role.RoleCombatRoot.historySummary;
+    h.Role.RoleCombatRoot.historySummary=data=>{seen.push(data.schedule.schedule_id);return parse(data);};
+    const insights=h.load('service/AccountInsightsService').AccountInsightsService;
+    const bundle=await insights.getInstance().build(uid);
+    assert.deepEqual(seen,Array.from({length:17},(_,i)=>21-i));
+    assert.deepEqual(plain(bundle.failedSources),['幻想真境剧诗']);
+    assert.deepEqual(plain(bundle.series[0].points.map(p=>p.value)),[5,6,7,8,9,10,11,12,13,14,0,0]);
+    const summary=JSON.parse(insights.anonymousJson(bundle)).series[0].summary;
+    assert.equal(summary.latest,0);assert.equal(summary.latest_change_from_previous,0);
+    assert.equal(h.state.reads.length,3);assert.equal(h.state.openSets,h.state.closedSets);
+    assert.deepEqual(h.snapshot(),before);
+    await assert.rejects(h.roleRepo.visitHistory(uid,region,()=>{throw Error('stop');}),/stop/);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('theater insights keep empty history distinct from unreadable or missing medal counts',async()=>{
+    const h=harness(),service=h.load('service/AccountInsightsService').AccountInsightsService.getInstance();
+    await h.roleRepo.saveHistory(uid,region,1,0,0,JSON.stringify({has_data:false,schedule:{schedule_id:1}}));
+    const empty=await service.build(uid);
+    assert.equal(empty.series.length,0);assert.equal(empty.failedSources.length,0);
+    await h.roleRepo.saveHistory(uid,region,2,0,0,JSON.stringify({has_data:true,schedule:{schedule_id:2},stat:{medal_num:null}}));
+    const missing=await service.build(uid);
+    assert.equal(missing.series.length,0);assert.deepEqual(plain(missing.failedSources),['幻想真境剧诗']);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
   });
   await test('stored API windows for period 13/12 display the actual published metadata range without rewriting SQLite',async()=>{
     const h=harness();const apiPeriods=[hardPeriod(13),hardPeriod(12,'2026-11-03T03:59:59+08:00')];

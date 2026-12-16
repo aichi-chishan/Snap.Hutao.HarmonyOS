@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "기기에 저장된 기록을 사용합니다. 추세에는 기록이 있는 최근 최대 12개월 또는 12개 시즌만 표시하며 누락된 기간은 제외합니다." },
+    { "name": "insights_incomplete", "value": "다음 출처에서 읽을 수 없는 일부 기록을 건너뛰었습니다." },
+    { "name": "insights_stars", "value": "시즌별 별 개수" },
+    { "name": "insights_medals", "value": "시즌별 훈장 개수" },
+    { "name": "insights_seconds", "value": "최단 솔로 클리어 시간(초) · 난이도 %s" },
+    { "name": "insights_monthly", "value": "월별 뽑기 횟수" },
+    { "name": "insights_pools", "value": "기원 유형별 뽑기 횟수 · 전체 기록" },
+    { "name": "insights_featured", "value": "가장 많이 획득한 픽업 5성 캐릭터 상위 15명" },
+    { "name": "insights_season", "value": "시즌 %d" },
+    { "name": "insights_latest", "value": "최근 %s" },
+    { "name": "insights_change", "value": "이전 기록 대비 %s" },
+    { "name": "insights_sample", "value": "기록 %d개 · 평균 %s" },
+    { "name": "insights_collapse", "value": "기간별 수치 접기" },
+    { "name": "insights_expand", "value": "기간별 수치 보기" },
+    { "name": "insights_lower", "value": "짧을수록 좋음" },
+    { "name": "insights_higher", "value": "높을수록 좋음" },
+    { "name": "insights_total", "value": "표시된 분류 %d개 · 합계 %s" }
+  ]
+}

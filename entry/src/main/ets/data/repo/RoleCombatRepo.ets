@@ -88,6 +88,26 @@ export class RoleCombatRepo {
     return out;
   }
 
+  /** 按期号从新到旧逐行读取，回调返回 false 时立即关闭游标。只保留本行的原始战绩。 */
+  static async visitHistory(uid: string, region: string,
+    visit: (scheduleId: number, startTime: number, rawJson: string) => boolean): Promise<void> {
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
+    pred.equalTo('kind', 'role_combat');
+    pred.equalTo('uid', uid);
+    pred.equalTo('region', region);
+    pred.orderByDesc('schedule_id');
+    const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().query(pred,
+      ['schedule_id', 'start_time', 'raw_json']);
+    try {
+      while (rs.goToNextRow()) {
+        if (!visit(rs.getLong(rs.getColumnIndex('schedule_id')), rs.getLong(rs.getColumnIndex('start_time')),
+          rs.getString(rs.getColumnIndex('raw_json')))) { break; }
+      }
+    } finally {
+      rs.close();
+    }
+  }
+
   /** 取某期原始 JSON（无则返回空串） */
   static async getRawJson(uid: string, region: string, scheduleId: number, importedOnly: boolean = false): Promise<string> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');

@@ -6,11 +6,12 @@
  */
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AccountInsightsService } from '../service/AccountInsightsService';
-import { InsightBundle, InsightDirection, InsightPoint, InsightSeries } from '../model/AccountInsights';
+import { InsightBundle, InsightSeries, InsightSource } from '../model/AccountInsights';
+import { AccountInsightsChart, insightSourceName } from '../components/AccountInsightsChart';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { AiWorkspace } from '../components/AiWorkspace';
-import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, UiSurface } from '../common/UiSurface';
 import { AiWorkspaceViewModel } from '../viewmodel/AiWorkspaceViewModel';
 
 @Component
@@ -121,83 +122,16 @@ export struct AccountInsightsPage {
     }
   }
 
-  /** 序列方向提示（↑ 越高越好 / ↓ 越低越好） */
-  private static directionText(series: InsightSeries): string {
-    if (series.direction === InsightDirection.HigherIsBetter) {
-      return '↑ 越高越好';
-    }
-    if (series.direction === InsightDirection.LowerIsBetter) {
-      return '↓ 越低越好';
-    }
-    return '';
-  }
-
-  /** 序列最大值（条形长度归一化；0 防除零） */
-  private static maxValue(series: InsightSeries): number {
-    let max: number = 0;
-    for (const point of series.points) {
-      if (point.value > max) {
-        max = point.value;
-      }
-    }
-    return max <= 0 ? 1 : max;
-  }
-
-  /** 数值格式（秒序列保留 1 位小数，其余整数） */
-  private static valueText(series: InsightSeries, value: number): string {
-    return series.unit === '秒' ? value.toFixed(1) : `${value}`;
-  }
-
   @Builder
-  seriesCard(series: InsightSeries) {
-    Column({ space: 8 }) {
-      Row({ space: 6 }) {
-        Text(series.title)
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-        Text(`${series.metric}（${series.unit}）`)
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-        Blank()
-        Text(AccountInsightsPage.directionText(series))
-          .fontSize(10)
-          .fontColor($r('app.color.text_secondary'))
-      }
-      .width('100%')
-
-      ForEach(series.points, (point: InsightPoint) => {
-        Row({ space: 8 }) {
-          Text(point.period)
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .width(84)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Row() {
-            Column()
-              .width(`${Math.max(2, Math.round((point.value / AccountInsightsPage.maxValue(series)) * 100))}%`)
-              .height(10)
-              .borderRadius(5)
-              .backgroundColor($r('app.color.app_primary'))
-          }
-          .layoutWeight(1)
-          .width('100%')
-          Text(AccountInsightsPage.valueText(series, point.value))
-            .fontSize(10)
-            .fontColor($r('app.color.text_primary'))
-            .width(48)
-            .textAlign(TextAlign.End)
-        }
-        .width('100%')
-        .constraintSize({ minHeight: 20 })
-      }, (point: InsightPoint): string => `${series.title}_${series.metric}_${series.difficulty ?? 0}_${point.period}_${point.value}`)
+  sourceWarnings() {
+    if (this.bundle !== undefined && this.bundle.failedSources.length > 0) {
+      Column({ space: 4 }) {
+        Text($r('app.string.insights_incomplete')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+        ForEach(this.bundle!.failedSources, (source: InsightSource) => {
+          Text(insightSourceName(source)).fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+        }, (source: InsightSource): string => source)
+      }.width('100%').accessibilityGroup(true)
     }
-    .width('100%')
-    .padding(14)
-    .borderRadius($r('app.float.card_radius'))
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-    .border({ width: 1, color: $r('app.color.card_stroke') })
   }
 
   @Builder
@@ -207,26 +141,24 @@ export struct AccountInsightsPage {
         LoadingProgress().width(40).height(40).color($r('app.color.app_primary'))
         Text($r('app.string.ui_account_insights_loading')).fontColor($r('app.color.text_secondary'))
       }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
-    } else if (this.bundle === undefined || this.bundle.series.length === 0) {
-      Column() {
-        Text($r('app.string.ui_account_insights_no_records')).fontColor($r('app.color.text_secondary'))
-      }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
     } else {
-      Button($r('app.string.ui_account_insights_copy_json'), { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .height(44).enabled(this.snapshot.length > 0)
-        .onClick(() => { this.copySnapshot(); })
       Scroll() {
         Column({ space: 10 }) {
-          if (this.bundle!.failedSources.length > 0) {
-            Text(`部分数据源读取失败：${this.bundle!.failedSources.join('、')}`)
-              .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-          }
-          ForEach(this.bundle!.series, (series: InsightSeries) => {
-            this.seriesCard(series)
-          }, (series: InsightSeries): string => `${series.title}_${series.metric}_${series.difficulty ?? 0}_${series.points.length}`)
-          if (this.bundle!.featuredChart !== undefined) {
-            this.seriesCard(this.bundle!.featuredChart!)
+          this.sourceWarnings()
+          if (this.bundle === undefined || this.bundle.series.length === 0) {
+            Text($r('app.string.ui_account_insights_no_records')).fontColor($r('app.color.text_secondary')).width('100%')
+          } else {
+            Text($r('app.string.insights_scope')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+            Button({ type: ButtonType.Normal }) {
+              Text($r('app.string.ui_account_insights_copy_json')).fontSize(13)
+                .fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
+            }
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .constraintSize({ minHeight: 44 }).width('100%').enabled(this.snapshot.length > 0).hoverEffect(HoverEffect.Highlight)
+              .onClick((): void => { this.copySnapshot(); })
+            ForEach(this.bundle!.charts(), (series: InsightSeries) => {
+              AccountInsightsChart({ series: series })
+            }, (series: InsightSeries): string => `${series.title}:${series.metric}:${series.difficulty}:${JSON.stringify(series.points)}`)
           }
         }.width('100%')
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
@@ -239,15 +171,9 @@ export struct AccountInsightsPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 10 }) {
         PageHeader({ title: $r('app.string.ui_ai_insights'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
-          if (!this.isWide && this.insightUid.length > 0) {
-            Button(this.showAi ? $r('app.string.ui_history_charts') : $r('app.string.ui_ai_workspace'), { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .height(44)
-              .onClick(() => { this.showAi = !this.showAi; })
-          }
           Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).enabled(!this.loading && this.insightUid.length > 0)
+            .height(44).enabled(!this.loading && this.insightUid.length > 0).hoverEffect(HoverEffect.Highlight)
             .onClick(() => { this.reload(); })
         }
         if (this.insightUid.length === 0) {
@@ -255,7 +181,7 @@ export struct AccountInsightsPage {
             Text($r('app.string.ui_account_insights_no_account')).fontColor($r('app.color.text_secondary'))
             Button($r('app.string.ui_spiral_abyss_upload_record_homa_not_login_primary_button_text'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .height(44)
+              .height(44).hoverEffect(HoverEffect.Highlight)
               .onClick(() => {
                 this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }).catch(() => {
                 });
@@ -265,8 +191,18 @@ export struct AccountInsightsPage {
           .layoutWeight(1)
           .justifyContent(FlexAlign.Center)
         } else {
-          Text(`UID ${this.insightUid}`).fontSize(12).fontColor($r('app.color.text_secondary'))
-            .width('100%').padding({ left: 16, right: 16 })
+          Row({ space: 8 }) {
+            Text(`UID ${this.insightUid}`).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            if (!this.isWide) {
+              Button({ type: ButtonType.Normal }) {
+                Text(this.showAi ? $r('app.string.ui_history_charts') : $r('app.string.ui_ai_workspace'))
+                  .fontSize(13).fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
+              }
+                .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+                .constraintSize({ minHeight: 44, maxWidth: '58%' }).hoverEffect(HoverEffect.Highlight)
+                .onClick((): void => { this.showAi = !this.showAi; })
+            }
+          }.width('100%').padding({ left: 16, right: 16 })
           Row({ space: 12 }) {
             Column({ space: 10 }) {
               this.charts()

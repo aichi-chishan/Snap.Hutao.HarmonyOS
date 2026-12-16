@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "图表取自本地记录。趋势图显示最近 12 个有数据的月份或期次，缺失的记录不计为零。" },
+    { "name": "insights_incomplete", "value": "以下来源有部分记录无法读取，已跳过。" },
+    { "name": "insights_stars", "value": "每期星数" },
+    { "name": "insights_medals", "value": "每期挑战星章数" },
+    { "name": "insights_seconds", "value": "单人最快通关时间（秒） · 难度 %s" },
+    { "name": "insights_monthly", "value": "每月抽数" },
+    { "name": "insights_pools", "value": "各卡池抽数 · 全部记录" },
+    { "name": "insights_featured", "value": "获得的 UP 五星角色 · 前 15 名" },
+    { "name": "insights_season", "value": "第 %d 期" },
+    { "name": "insights_latest", "value": "最新 %s" },
+    { "name": "insights_change", "value": "较上次记录 %s" },
+    { "name": "insights_sample", "value": "共 %d 条记录 · 平均 %s" },
+    { "name": "insights_collapse", "value": "收起逐期数值" },
+    { "name": "insights_expand", "value": "查看逐期数值" },
+    { "name": "insights_lower", "value": "耗时越短越好" },
+    { "name": "insights_higher", "value": "数值越高越好" },
+    { "name": "insights_total", "value": "显示 %d 类 · 合计 %s" }
+  ]
+}

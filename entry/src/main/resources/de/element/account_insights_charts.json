@@ -1,0 +1,21 @@
+{
+  "string": [
+    { "name": "insights_scope", "value": "Die Diagramme nutzen lokale Daten. Trends zeigen bis zu 12 erfasste Monate oder Saisons. Fehlende Einträge werden übersprungen." },
+    { "name": "insights_incomplete", "value": "Einige Einträge aus diesen Quellen konnten nicht gelesen werden und wurden übersprungen." },
+    { "name": "insights_stars", "value": "Sterne pro Saison" },
+    { "name": "insights_medals", "value": "Sternabzeichen pro Saison" },
+    { "name": "insights_seconds", "value": "Schnellster Solo-Abschluss (Sekunden) · Schwierigkeit %s" },
+    { "name": "insights_monthly", "value": "Gebete pro Monat" },
+    { "name": "insights_pools", "value": "Gebete nach Bannertyp · Alle Einträge" },
+    { "name": "insights_featured", "value": "Die 15 häufigsten erhaltenen 5-Sterne-Aktionsfiguren" },
+    { "name": "insights_season", "value": "Saison %d" },
+    { "name": "insights_latest", "value": "Letzter Wert %s" },
+    { "name": "insights_change", "value": "Änderung zum vorherigen Eintrag %s" },
+    { "name": "insights_sample", "value": "Einträge %d · Durchschnitt %s" },
+    { "name": "insights_collapse", "value": "Einzelwerte ausblenden" },
+    { "name": "insights_expand", "value": "Einzelwerte anzeigen" },
+    { "name": "insights_lower", "value": "Kürzer ist besser" },
+    { "name": "insights_higher", "value": "Höher ist besser" },
+    { "name": "insights_total", "value": "Angezeigte Kategorien %d · Summe %s" }
+  ]
+}
