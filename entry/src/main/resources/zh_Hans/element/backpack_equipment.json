@@ -30,7 +30,7 @@
     },
     {
       "name": "bag_equipment_search",
-      "value": "名称、穿戴角色或编号"
+      "value": "名称、属性、穿戴角色或编号"
     },
     {
       "name": "bag_owner_loadout",

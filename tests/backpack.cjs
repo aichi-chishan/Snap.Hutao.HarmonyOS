@@ -389,7 +389,8 @@ test('a full backpack needs one sort for repeated category searches, including a
 test('backpack search honors preedit and panel ownership, keeps terms on Escape, and resets replacement mode',()=>{
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
   const methods=['current','available','selectCategory','applyFilters','canFind','requestFind','searchKey','search','submitSearch',
-    'cancelSearchTimer','openSheet','contentWidthChanged','rowSelected'].map(name=>{
+    'cancelSearchTimer','openSheet','contentWidthChanged','rowSelected','hasTermRoom','previewTerm','termLabel',
+    'allFilterChoices','numberedFilterChoices','filterLabel','searchTerms','updateSuggestions','commitTerm'].map(name=>{
     const start=page.indexOf('  private '+name+'(');assert.ok(start>=0,name);
     const block=page.slice(start),end=block.indexOf('\n');
     return block.slice(0,block.slice(0,end).endsWith('}')?end:block.indexOf('\n  }')+4);
@@ -401,13 +402,16 @@ test('backpack search honors preedit and panel ownership, keeps terms on Escape,
   const exports={},timers=new Map(),focus=[];let serial=0,calls=0,stops=0;
   const key=(keyCode,ctrl=false)=>({type:0,keyCode,metaKey:0,getModifierKeyState:parts=>ctrl&&parts[0]==='Ctrl',stopPropagation(){stops++;}});
   const tick=()=>{const batch=[...timers.values()];timers.clear();for(const action of batch)action();};
-  vm.runInNewContext(output.outputText,{exports,BackpackFilter,KeyType:{Down:0},require:id=>{
+  vm.runInNewContext(output.outputText,{exports,BackpackFilter,BackpackFilterChoice,BackpackCategory:Category,
+    BackpackCatalog:Catalog,BackpackFilterKind:FilterKind,BackpackLabels:{choice:row=>row.label},
+    BackpackFilterIndex:load('model/BackpackFilterIndex').BackpackFilterIndex,
+    WikiMetaService:{weaponTypeName:t=>'type-'+t},KeyType:{Down:0},require:id=>{
     assert.equal(id,'@kit.InputKit');return {KeyCode:{KEYCODE_F:2022,KEYCODE_ESCAPE:2070}};
   },setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);}});
   const target=Object.assign(new exports.Page(),{attachment:1,attached:true,embedMode:false,searchTimer:-1,composing:false,busy:false,
-    showSheet:false,categoryIndex:0,categories:[-1,0,1,2],filterChoices:[],sortRules:[],searchNames:[],keyword:'',
+    showSheet:false,categoryIndex:0,categories:[-1,0,1,2],filterChoices:[],sortRules:[],searchNames:[],keyword:'',suggestions:[],termRevision:0,
     findFocus:new exports.SearchFocus(),getUIContext:()=>({getFocusController:()=>({requestFocus:id=>focus.push(id)})}),
-    vm:{currentId:1,items:[],projects:[{id:3}],filter:new BackpackFilter(),applyFilter(){calls++;}},
+    vm:{currentId:1,items:[],projects:[{id:3}],filter:new BackpackFilter(),ownerChoices:()=>[],applyFilter(){calls++;}},
     source:{notifyDataReload(){}},listScroll:{scrollToIndex(){}}});
   assert.equal(target.searchKey(key(2022,true)),true);tick();assert.deepEqual(focus,['backpack-search']);
   target.search('ti',{value:'ti'});target.submitSearch('ti');assert.equal(calls,0);assert.equal(timers.size,0);
@@ -1499,6 +1503,8 @@ async function mountBackpack() {
     Watch:method=>(_,field)=>{watch.set(field,method);},
     ...load('model/BackpackData'),...load('model/BackpackScore'),...load('components/SimpleDataSource'),
     BackpackViewModel:ViewModel,BackpackCatalog:Catalog,UiSurface:{dialogMaterial(){}},$r:id=>({id}),
+    BackpackFilterIndex:load('model/BackpackFilterIndex').BackpackFilterIndex,
+    BackpackLabels:{choice:row=>row.label},WikiMetaService:{weaponTypeName:t=>t===1?'单手剑':'weapon-'+t},
     SearchFocus:class {cancel(){}},Scroller:class {scrollToIndex(){}},
     setTimeout(fn){timers.set(++timer,fn);return timer;},clearTimeout(id){timers.delete(id);}
   });
@@ -1784,4 +1790,64 @@ test('category sorting restores priority and direction, with no order inherited 
     await mounted.notify('restoredPreferencesVersion');go(Category.Reliquary+1);assert.deepEqual(current(),[]);
     page.aboutToDisappear();
   } finally { if(other)await Repo.deleteArchive(other);await Repo.deleteArchive(id); }
+});
+
+test('bilingual category terms preserve free text, explicit instances and ambiguous labels without scanning the inventory',()=>{
+  const {BackpackFilterIndex:Index}=load('model/BackpackFilterIndex');
+  const chosen=(kind,code,label)=>new BackpackFilterChoice(kind,code,label);
+  const choices=[
+    chosen(FilterKind.Lock,1,'已锁定'),chosen(FilterKind.Lock,0,'未锁定'),chosen(FilterKind.Rarity,5,'五星'),
+    chosen(FilterKind.WeaponType,1,'单手剑'),chosen(FilterKind.Set,3,'Test Set'),chosen(FilterKind.Set,4,'Test Set'),
+    chosen(FilterKind.Owner,12,'18446744073709551615'),chosen(FilterKind.Owner,15,'manual:1'),
+  ];
+  let reads=0;const index=new Index(Category.Weapon,choices,c=>{reads++;return c.label;});
+  assert.equal(index.match(' locked '),choices[0]);assert.equal(index.match('已锁定'),choices[0]);
+  assert.equal(index.match('5-star'),choices[2]);assert.equal(index.match('5 Stars'),choices[2]);
+  assert.equal(index.match('单手剑'),choices[3]);assert.equal(index.match('Sword'),choices[3]);
+  for(const name of ['Test Set','185','18446744073709551615','manual:1','Skyward Blade']){
+    assert.equal(index.match(name),undefined,name);
+  }
+  for(let i=0;i<100;i++)assert.equal(index.suggest('Lock',[]).length,2);
+  assert.deepEqual(Array.from(index.suggest('locked',[choices[0]]),c=>c.code),[0]);
+  assert.equal(index.suggest('18446744073709551615',[]).length,0);
+  assert.equal(reads,choices.length);
+  assert.equal(Index.kinds(Category.Reliquary).includes(FilterKind.Set),true);
+  assert.equal(Index.kinds(Category.Food).includes(FilterKind.Lock),false);
+});
+test('real backpack search previews exact filters, combines properties, rejects stale suggestions and preserves the current order',async()=>{
+  const id=await Service.createArchive('searchable equipment','100000001');
+  try{
+    const tagged=(lock,holder)=>weapon.replace('"equip":','"isLocked":'+lock+',"equippedAvatarId":'+holder+',"equip":');
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([tagged(true,10000046),tagged(false,0),weapon,material])));
+    const {page,timers,notify}=await mountBackpack(),view=page.vm;
+    const tick=()=>{const pending=[...timers.values()];timers.clear();for(const callback of pending)callback();};
+    const keys=()=>Array.from(view.items,item=>item.instanceId).sort();
+    page.selectCategory(Category.Weapon+1);const before=writes;
+    page.search('已锁定',{value:'已锁定'});page.submitSearch('已锁定');assert.equal(timers.size,0);
+    assert.equal(page.suggestions.length,0);assert.deepEqual(keys(),['local:1','local:2','local:3']);
+    page.search('已锁定',{value:''});assert.equal(page.suggestions[0].kind,FilterKind.Lock);
+    const binding=page.termAction(page.suggestions[0],page.termRevision,true);tick();
+    assert.deepEqual(keys(),['local:1']);assert.equal(view.filter.choices.length,0,'preview is not committed');
+    assert.equal(view.filter.draftChoice.code,1);
+    binding();assert.equal(page.filterChoices.length,1);assert.equal(page.keyword,'');
+    assert.equal(view.filter.draftChoice,undefined);assert.equal(page.searchNames.length,0);
+    page.submitSearch('  LOCKED  ');assert.equal(page.filterChoices.length,1,'same facet in another language is not duplicated');
+    page.submitSearch('Unlocked');assert.deepEqual(keys(),['local:1','local:2'],'same property is OR, unknown is distinct');
+    page.submitSearch('Equipped');assert.deepEqual(keys(),['local:1'],'a different property is AND');
+    const remove=page.termAction(page.filterChoices.at(-1),page.termRevision,false);
+    remove();assert.deepEqual(keys(),['local:1','local:2']);
+    page.search('swo');const suggestion=page.suggestions.find(c=>c.kind===FilterKind.WeaponType);
+    assert.ok(suggestion);const previous=page.termAction(suggestion,page.termRevision,true);
+    page.selectCategory(Category.Food+1);previous();assert.equal(page.filterChoices.length,0);
+    page.search('');page.submitSearch('Locked');assert.deepEqual(Array.from(page.searchNames),['Locked'],'not a food attribute');
+    page.removeSearchName('Locked');page.selectCategory(Category.Weapon+1);
+    page.submitSearch('manual:1');assert.deepEqual(Array.from(page.searchNames),['manual:1']);
+    page.removeSearchName('manual:1');
+    for(const query of ['Locked','5 stars','Sword','Equipped','local:1','should not fit'])page.submitSearch(query);
+    assert.equal(page.filterChoices.length,4);assert.deepEqual(Array.from(page.searchNames),['local:1']);
+    assert.deepEqual(keys(),['local:1']);assert.equal(page.canFind(),false);
+    assert.equal(writes,before);await notify('restoredPreferencesVersion');
+    previous();remove();assert.equal(page.filterChoices.length,0);assert.equal(page.suggestions.length,0);
+    page.aboutToDisappear();
+  }finally{await Repo.deleteArchive(id);}
 });

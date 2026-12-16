@@ -30,7 +30,7 @@
     },
     {
       "name": "bag_equipment_search",
-      "value": "Name, character or ID"
+      "value": "Name, filter, wearer or ID"
     },
     {
       "name": "bag_owner_loadout",

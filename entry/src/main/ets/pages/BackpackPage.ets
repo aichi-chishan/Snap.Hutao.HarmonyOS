@@ -10,6 +10,7 @@ import { BackpackArchive, BackpackCategory, BackpackFilter, BackpackFilterChoice
 import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
 import { BackpackLoadoutRow } from '../components/BackpackLoadoutRow';
 import { BackpackLabels } from '../components/BackpackLabels';
+import { BackpackFilterIndex } from '../model/BackpackFilterIndex';
 import { BackpackCatalog } from '../model/BackpackCatalog';
 import { BackpackViewModel } from '../viewmodel/BackpackViewModel';
 import { UIIFService } from '../service/UIIFService';
@@ -65,6 +66,9 @@ export struct BackpackPage {
   @State private itemColumns: number = 1;
   @State keyword: string = '';
   @State searchNames: string[] = [];
+  @State private suggestions: BackpackFilterChoice[] = [];
+  @State private termRevision: number = 0;
+  private termIndex: BackpackFilterIndex | undefined = undefined;
   @State categoryIndex: number = 0;
   @State filterChoices: BackpackFilterChoice[] = [];
   @State sortRules: BackpackSortRule[] = [];
@@ -176,6 +180,8 @@ export struct BackpackPage {
     }
     this.filterVersion++;
     this.filterChoices = this.vm.filter.choices;
+    this.termIndex = undefined;
+    this.updateSuggestions();
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
   }
@@ -210,6 +216,9 @@ export struct BackpackPage {
 
   private resetArchiveView(): void {
     this.filterOwner = 0;
+    this.termIndex = undefined;
+    this.termRevision++;
+    this.suggestions = [];
     this.filterVersion++;
     this.findFocus.cancel();
     this.cancelSearchTimer();
@@ -254,6 +263,8 @@ export struct BackpackPage {
 
   private refreshScoreRows(): void {
     this.filterChoices = this.vm.filter.choices;
+    this.termIndex = undefined;
+    this.updateSuggestions();
     this.source.notifyDataReload(this.vm.items);
     if (this.selected !== undefined) {
       this.loadoutEpoch++;
@@ -275,6 +286,12 @@ export struct BackpackPage {
       if (this.selected === undefined && this.sheetMode === 'details') { this.showSheet = false; }
     }
     this.filterChoices = this.vm.filter.choices;
+    this.termIndex = undefined;
+    this.updateSuggestions();
+    if (this.keyword) {
+      this.vm.filter.draftChoice = this.previewTerm(this.keyword);
+      this.vm.applyFilter();
+    }
     this.source.notifyDataReload(this.vm.items);
   }
   private localeChanged(): void { this.refreshLocalizedItems(); }
@@ -427,7 +444,7 @@ export struct BackpackPage {
   }
 
   private chooseFilter(kind: BackpackFilterKind, index: number, version: number): void {
-    if (!this.currentFilters(version)) { return; }
+    if (!this.currentFilters(version) || !this.canAddFilter()) { return; }
     const choice: BackpackFilterChoice | undefined = this.availableFilterChoices(kind)[index - 1];
     if (choice === undefined) { return; }
     this.filterChoices = this.filterChoices.concat([choice]);
@@ -466,10 +483,84 @@ export struct BackpackPage {
     this.applyFilters();
   }
 
-  private applyFilters(): void {
+  private canAddFilter(): boolean {
+    const pending: number = this.keyword.trim().length > 0 ? 1 : 0;
+    return this.searchNames.length + this.filterChoices.length + pending < BackpackFilter.MAX_NAMES;
+  }
+
+  private hasTermRoom(): boolean {
+    return this.searchNames.length + this.filterChoices.length < BackpackFilter.MAX_NAMES;
+  }
+
+  private termLabel(choice: BackpackFilterChoice): string {
+    const label: ResourceStr = this.filterLabel(choice);
+    if (typeof label === 'string') { return label; }
+    try { return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? choice.label; }
+    catch (_) { return choice.label; }
+  }
+
+  private searchTerms(): BackpackFilterIndex {
+    const category: number = this.categoryIndex - 1;
+    if (this.termIndex !== undefined && this.termIndex.category === category) { return this.termIndex; }
+    const choices: BackpackFilterChoice[] = [];
+    for (const kind of BackpackFilterIndex.kinds(category)) {
+      for (const choice of this.allFilterChoices(kind)) { choices.push(choice); }
+    }
+    const index: BackpackFilterIndex = new BackpackFilterIndex(category, choices,
+      (choice: BackpackFilterChoice): string => this.termLabel(choice));
+    this.termIndex = index;
+    return index;
+  }
+
+  private previewTerm(value: string): BackpackFilterChoice | undefined {
+    if (!this.hasTermRoom() || !BackpackFilterIndex.key(value)) { return undefined; }
+    return this.searchTerms().match(value);
+  }
+
+  private updateSuggestions(): void {
+    this.termRevision++;
+    if (this.composing || !this.hasTermRoom() || !BackpackFilterIndex.key(this.keyword)) {
+      if (this.suggestions.length > 0) { this.suggestions = []; }
+      return;
+    }
+    this.suggestions = this.searchTerms().suggest(this.keyword, this.filterChoices);
+  }
+
+  private chooseTerm(choice: BackpackFilterChoice, revision: number): void {
+    if (!this.canFind() || revision !== this.termRevision ||
+      !this.suggestions.some((candidate: BackpackFilterChoice): boolean =>
+        candidate.kind === choice.kind && candidate.code === choice.code)) { return; }
+    this.commitTerm(choice);
+  }
+
+  private commitTerm(choice: BackpackFilterChoice): void {
+    if (this.hasTermRoom() && !this.filterChoices.some((item: BackpackFilterChoice): boolean =>
+      item.kind === choice.kind && item.code === choice.code)) {
+      this.filterChoices = this.filterChoices.concat([choice]);
+    }
+    this.keyword = '';
+    this.applyFilters();
+  }
+
+  private dropTerm(choice: BackpackFilterChoice, revision: number): void {
+    if (!this.available() || this.showSheet || this.composing || revision !== this.termRevision) { return; }
+    this.filterChoices = this.filterChoices.filter((item: BackpackFilterChoice): boolean =>
+      item.kind !== choice.kind || item.code !== choice.code);
+    this.applyFilters();
+  }
+
+  private termAction(choice: BackpackFilterChoice, version: number, add: boolean): () => void {
+    return (): void => {
+      if (add) { this.chooseTerm(choice, version); } else { this.dropTerm(choice, version); }
+    };
+  }
+
+  private applyFilters(typing: boolean = false): void {
     this.cancelSearchTimer();
+    if (!typing) { this.updateSuggestions(); }
     this.filterVersion++;
-    this.vm.filter.keyword = this.keyword;
+    this.vm.filter.draftChoice = this.previewTerm(this.keyword);
+    this.vm.filter.keyword = this.hasTermRoom() ? this.keyword : '';
     this.vm.filter.names = this.searchNames;
     this.vm.filter.category = this.categoryIndex - 1;
     this.vm.filter.choices = this.filterChoices;
@@ -490,7 +581,7 @@ export struct BackpackPage {
   }
   private canFind(): boolean {
     return this.available() && !this.showSheet && !this.composing &&
-      this.vm.currentId > 0 && this.searchNames.length < BackpackFilter.MAX_NAMES;
+      this.vm.currentId > 0 && this.hasTermRoom();
   }
 
   private requestFind(): void {
@@ -518,21 +609,24 @@ export struct BackpackPage {
     if (!this.available() || this.showSheet || this.vm.currentId <= 0) { return; }
     const wasComposing: boolean = this.composing;
     this.composing = (preview?.value.length ?? 0) > 0;
-    if (this.composing) { this.cancelSearchTimer(); return; }
+    if (this.composing) { this.cancelSearchTimer(); this.updateSuggestions(); return; }
     if (!wasComposing && value === this.keyword) { return; }
     this.keyword = value;
     this.cancelSearchTimer();
     if (value === '') { this.applyFilters(); return; }
+    this.updateSuggestions();
     const epoch: number = this.attachment;
     this.searchTimer = setTimeout((): void => {
       if (this.current(epoch) && this.keyword === value && !this.composing && !this.vm.loading && this.vm.currentId > 0) {
         this.searchTimer = -1;
-        this.applyFilters();
+        this.applyFilters(true);
       }
     }, 180);
   }
   private submitSearch(value: string): void {
     if (!this.canFind()) { return; }
+    const choice: BackpackFilterChoice | undefined = this.previewTerm(value);
+    if (choice !== undefined) { this.commitTerm(choice); return; }
     this.searchNames = BackpackFilter.withName(this.searchNames, value);
     this.keyword = '';
     this.applyFilters();
@@ -814,7 +908,7 @@ export struct BackpackPage {
       }.enabled(this.available()).padding({ left: 2, right: 2 })
     }.width('100%').height(52).align(Alignment.Start)
       .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge(true))
+      .fadingEdge(true, UiSurface.scrollEdge(true, this.surfaceMode, this.surfaceLevel))
   }
 
   @Builder
@@ -858,7 +952,7 @@ export struct BackpackPage {
       Search({ value: this.keyword, placeholder: $r('app.string.bag_equipment_search') })
         .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-        .id('backpack-search').enabled(this.available() && this.searchNames.length < BackpackFilter.MAX_NAMES)
+        .id('backpack-search').enabled(this.available() && this.hasTermRoom())
         .onFocus((): void => { this.searchFocused = true; })
         .onBlur((): void => { this.searchFocused = false; this.composing = false; })
         .onKeyPreIme((event: KeyEvent): boolean => this.searchKey(event))
@@ -866,9 +960,33 @@ export struct BackpackPage {
           { fontSize: 13, fontColor: $r('app.color.app_primary_text') })
         .onChange((value: string, preview?: PreviewText): void => this.search(value, preview))
         .onSubmit((value: string): void => this.submitSearch(value))
-      if (this.searchNames.length > 0) {
+      if (this.searchNames.length + this.filterChoices.length + this.suggestions.length > 0) {
         Scroll() {
           Row({ space: 6 }) {
+            ForEach(this.suggestions, (choice: BackpackFilterChoice) => {
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 6 }) {
+                  Text('＋').fontSize(14).fontColor($r('app.color.app_primary_text')).accessibilityLevel('no')
+                  Text(this.filterLabel(choice)).fontSize(13).fontColor($r('app.color.app_primary_text'))
+                    .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+                }
+              }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).constraintSize({ maxWidth: 224 }).enabled(this.available())
+              .accessibilityGroup(true).accessibilityDescription($r('app.string.ui_settings_page_label_add_profile'))
+              .hoverEffect(HoverEffect.Highlight).onClick(this.termAction(choice, this.termRevision, true))
+            }, (choice: BackpackFilterChoice): string => `option_${this.termRevision}_${choice.kind}_${choice.code}`)
+            ForEach(this.filterChoices, (choice: BackpackFilterChoice) => {
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 6 }) {
+                  Text(this.filterLabel(choice)).fontSize(12).fontColor($r('app.color.text_primary'))
+                    .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+                  Text('×').fontSize(14).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+                }
+              }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).constraintSize({ maxWidth: 224 }).enabled(this.available())
+              .accessibilityGroup(true).accessibilityDescription($r('app.string.ui_action_remove'))
+              .hoverEffect(HoverEffect.Highlight).onClick(this.termAction(choice, this.termRevision, false))
+            }, (choice: BackpackFilterChoice): string => `active_${this.termRevision}_${choice.kind}_${choice.code}`)
             ForEach(this.searchNames, (name: string) => {
               Button({ type: ButtonType.Normal }) {
                 Row({ space: 6 }) {
@@ -884,7 +1002,7 @@ export struct BackpackPage {
             }, (name: string): string => name)
           }
         }.width('100%').height(48).align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
-          .fadingEdge(true, UiSurface.scrollEdge(true))
+          .fadingEdge(true, UiSurface.scrollEdge(true, this.surfaceMode, this.surfaceLevel))
       }
       Row({ space: 8 }) {
         if (this.isWide) {
@@ -894,7 +1012,7 @@ export struct BackpackPage {
                 (category: number): string => 'bag-category-' + category)
             }
           }.layoutWeight(1).height(44).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
-            .fadingEdge(true, UiSurface.scrollEdge(true))
+            .fadingEdge(true, UiSurface.scrollEdge(true, this.surfaceMode, this.surfaceLevel))
             .align(Alignment.Start)
         } else {
           Select(this.options(this.categoryLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
@@ -915,7 +1033,7 @@ export struct BackpackPage {
       Row() {
         Text($r('app.string.bag_count', this.vm.items.length, this.vm.categoryCounts[this.categoryIndex] ?? 0))
           .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        if (this.isWide && this.searchNames.length < BackpackFilter.MAX_NAMES) {
+        if (this.isWide && this.hasTermRoom()) {
           Text('Ctrl+F').fontSize(11).fontColor($r('app.color.text_secondary'))
         }
       }.width('100%')
@@ -924,7 +1042,7 @@ export struct BackpackPage {
 
   @Builder
   filterControl(kind: BackpackFilterKind, title: ResourceStr, version: number) {
-    if (this.availableFilterChoices(kind).length > 0) {
+    if (this.canAddFilter() && this.availableFilterChoices(kind).length > 0) {
       BackpackFilterSelect({ labels: this.filterLabels(kind, title),
         onChoose: (index: number) => this.chooseFilter(kind, index, version) })
     }

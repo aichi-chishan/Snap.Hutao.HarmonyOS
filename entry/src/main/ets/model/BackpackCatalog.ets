@@ -1,4 +1,4 @@
-import { BackpackCategory, BackpackFilter, BackpackFilterKind, BackpackItem, BackpackSortRule } from './BackpackData';
+import { BackpackCategory, BackpackFilter, BackpackFilterChoice, BackpackFilterKind, BackpackItem, BackpackSortRule } from './BackpackData';
 
 /** Pinned Windows category rules; unmatched IDs remain explicitly unclassified. */
 export class BackpackCatalog {
@@ -61,7 +61,8 @@ export class BackpackCatalog {
     const names: string[] = [];
     const instances: Set<string> = new Set<string>();
     const guids: Set<string> = new Set<string>();
-    for (const name of BackpackFilter.withName(filter.names, filter.keyword)) {
+    const draft: BackpackFilterChoice | undefined = filter.draftChoice;
+    for (const name of BackpackFilter.withName(filter.names, draft ? '' : filter.keyword)) {
       const term: string = name.toLowerCase();
       // Never coerce uint64 IDs through Number or let a complete local:1 select local:10.
       if (/^(local|manual|guid):[0-9]+$/.test(term)) { instances.add(term); }
@@ -70,7 +71,7 @@ export class BackpackCatalog {
     }
     const unrestricted: boolean = names.length === 0 && instances.size === 0 && guids.size === 0;
     const choices: Map<BackpackFilterKind, Set<number>> = new Map<BackpackFilterKind, Set<number>>();
-    for (const choice of filter.choices) {
+    for (const choice of draft ? filter.choices.concat([draft]) : filter.choices) {
       const values: Set<number> = choices.get(choice.kind) ?? new Set<number>();
       values.add(choice.code);
       choices.set(choice.kind, values);

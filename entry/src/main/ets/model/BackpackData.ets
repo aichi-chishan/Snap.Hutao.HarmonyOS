@@ -141,6 +141,7 @@ export class BackpackFilter {
   lockedOnly: boolean = false;
   sort: string = 'default';
   choices: BackpackFilterChoice[] = [];
+  draftChoice: BackpackFilterChoice | undefined = undefined;
   sortRules: BackpackSortRule[] = [];
   private readonly savedOrders: Map<number, BackpackSortRule[]> = new Map<number, BackpackSortRule[]>();
 
