@@ -5,15 +5,17 @@ import { SimpleDataSource } from './SimpleDataSource';
 export class ChallengePeriodRows extends SimpleDataSource<ChallengePeriod> {
   private readonly positions: Map<number, number> = new Map<number, number>();
   private readonly ranges: WeakMap<ChallengePeriod, string> = new WeakMap<ChallengePeriod, string>();
+  private sourceRevision: number = 0;
   private selected: number = 0;
   private named: boolean = false;
 
   constructor() { super([]); }
 
-  publish(periods: ChallengePeriod[], named: boolean): void {
+  publish(periods: ChallengePeriod[], named: boolean, sourceRevision: number = 0): void {
     const rows: ChallengePeriod[] = this.getItems();
-    if (this.named !== named || rows.length !== periods.length ||
+    if (this.sourceRevision !== sourceRevision || this.named !== named || rows.length !== periods.length ||
       rows.some((row: ChallengePeriod, i: number): boolean => row.scheduleId !== periods[i].scheduleId)) {
+      this.sourceRevision = sourceRevision;
       this.named = named;
       this.positions.clear();
       for (let i: number = 0; i < periods.length; i++) { this.positions.set(periods[i].scheduleId, i); }
@@ -44,6 +46,12 @@ export class ChallengePeriodRows extends SimpleDataSource<ChallengePeriod> {
 
   has(id: number): boolean { return this.positions.has(id); }
 
+  /** A queued tap can refer to a row with the same schedule number in another archive. */
+  owns(period: ChallengePeriod): boolean {
+    const index: number | undefined = this.positions.get(period.scheduleId);
+    return index !== undefined && this.getData(index) === period;
+  }
+
   firstVisible(): number {
     return Math.max(0, (this.positions.get(this.selected) ?? 0) - 2);
   }
@@ -54,7 +62,7 @@ export class ChallengePeriodRows extends SimpleDataSource<ChallengePeriod> {
   }
 
   key(period: ChallengePeriod): string {
-    return `${period.scheduleId}:${period.startTime}:${period.endTime}:${period.recordTime}:${period.hasRecord}:` +
+    return `${this.sourceRevision}:${period.scheduleId}:${period.startTime}:${period.endTime}:${period.recordTime}:${period.hasRecord}:` +
       `${period.totalStar}:${this.named}:${period.scheduleId === this.selected}:${period.name.length}:${period.name}:${period.summary}`;
   }
 

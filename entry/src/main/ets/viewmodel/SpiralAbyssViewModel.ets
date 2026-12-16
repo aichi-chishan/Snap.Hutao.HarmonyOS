@@ -3,7 +3,7 @@
  * 深渊页状态容器：当期/上期数据、加载状态（含 1034 风控极验重放）。
  */
 import { SpiralAbyssData, SpiralAbyssFloor } from '../model/SpiralAbyss';
-import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengePeriod, ChallengePeriodChoice } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { SpiralAbyssService } from '../service/SpiralAbyssService';
@@ -53,11 +53,7 @@ export class SpiralAbyssViewModel {
     this.loading = true;
     try {
       await TowerMetadataService.preload();
-      const history: ChallengePeriod[] = await this.timeline(session, version);
-      if (!this.current(version, session)) { return; }
-      this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
-      const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
-      if (latest !== undefined) { await this.readHistory(session, version, latest.scheduleId); }
+      await this.publishTimeline(session, version);
     } catch (e) {
       if (this.current(version, session)) { this.message = '无法读取本地深境螺旋战绩'; }
     } finally {
@@ -79,6 +75,8 @@ export class SpiralAbyssViewModel {
     this.needRiskVerify = false;
     this.message = '';
     const failures: string[] = [];
+    const fresh: Map<number, SpiralAbyssData> = new Map<number, SpiralAbyssData>();
+    let requestedLast: SpiralAbyssData | undefined = undefined;
     try {
       const challenge: string = RiskUiHelper.consumePendingChallenge();
       await TowerMetadataService.preload();
@@ -88,11 +86,13 @@ export class SpiralAbyssViewModel {
           const abyss: SpiralAbyssData = await SpiralAbyssService.getInstance().fetch(uid, type,
             type === selected && challenge.length > 0 ? challenge : undefined);
           if (!this.current(version, session)) { return; }
+          if (!Number.isSafeInteger(abyss.scheduleId) || abyss.scheduleId <= 0 || !abyss.rawJson) {
+            throw new Error('深境螺旋期次无效');
+          }
           await SpiralAbyssRepo.saveHistory(uid, session.region, abyss.scheduleId, abyss.startTime,
             abyss.endTime, abyss.totalStar, abyss.rawJson);
-          if (type === selected && this.current(version, session)) {
-            this.applyAbyss(abyss, false, false);
-          }
+          fresh.set(abyss.scheduleId, abyss);
+          if (type === 2 && selected === 2) { requestedLast = abyss; }
         } catch (e) {
           if (!this.current(version, session)) { return; }
           if (e instanceof RiskControlError) {
@@ -107,11 +107,9 @@ export class SpiralAbyssViewModel {
           if (e instanceof ChallengeVerificationCancelled) { break; }
         }
       }
-      const history: ChallengePeriod[] = await this.timeline(session, version);
-      if (!this.current(version, session)) { return; }
-      this.history = history;
-      const latest: ChallengePeriod | undefined = history.find((item: ChallengePeriod): boolean => item.hasRecord);
-      if (this.abyss === undefined && latest !== undefined) { await this.readHistory(session, version, latest.scheduleId); }
+      if (this.current(version, session) && (fresh.size > 0 || this.abyss === undefined)) {
+        await this.publishTimeline(session, version, fresh, requestedLast);
+      }
       if (this.current(version, session)) { this.message = failures.join('，'); }
     } catch (e) {
       if (this.current(version, session)) { this.message = (e as Error).message; }
@@ -126,7 +124,7 @@ export class SpiralAbyssViewModel {
   /** 切换当期/上期 */
   async switchSchedule(uid: string, type: number): Promise<void> {
     if (this.archive !== undefined) { return; }
-    if (this.scheduleType === type && !this.fromHistory) {
+    if (this.scheduleType === type && this.abyss !== undefined && !this.fromHistory) {
       return;
     }
     this.scheduleType = type;
@@ -158,28 +156,58 @@ export class SpiralAbyssViewModel {
     return ChallengePeriod.merge(periods, TowerMetadataService.publishedPeriods());
   }
 
-  private async readHistory(session: ChallengeHistoryOwner, version: number, scheduleId: number): Promise<void> {
-    const period: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.scheduleId === scheduleId);
-    if (period !== undefined && !period.hasRecord) {
-      this.applyAbyss(TowerMetadataService.preview(period), true, true);
-    } else {
-      const raw: string = await SpiralAbyssRepo.getRawJson(session.uid, session.region, scheduleId, this.archive !== undefined);
-      if (!this.current(version, session)) { return; }
-      if (raw.length === 0) { throw new Error('暂无该期存档'); }
-      const abyss: SpiralAbyssData = SpiralAbyssData.fromJson(JSON.parse(raw));
-      if (abyss.scheduleId !== scheduleId) { throw new Error('深渊期次不匹配'); }
-      this.applyAbyss(abyss, true, false);
+  private async publishTimeline(session: ChallengeHistoryOwner, version: number,
+    fresh?: Map<number, SpiralAbyssData>, requestedLast?: SpiralAbyssData): Promise<void> {
+    const history: ChallengePeriod[] = await this.timeline(session, version);
+    const valid = (): boolean => this.current(version, session);
+    if (!valid()) { return; }
+    // An explicit request for the previous period takes precedence over the default newest-record policy.
+    if (requestedLast !== undefined && history.some((row: ChallengePeriod): boolean =>
+      row.hasRecord && row.scheduleId === requestedLast.scheduleId)) {
+      this.history = history;
+      this.applyAbyss(requestedLast, false, false);
+      return;
     }
-    this.message = '';
+    const choice: ChallengePeriodChoice<SpiralAbyssData> | undefined = await ChallengePeriod.choose<SpiralAbyssData>(
+      history, this.archive !== undefined, valid, async (id: number): Promise<SpiralAbyssData | undefined> =>
+        fresh?.get(id) ?? await this.storedItem(session, version, id));
+    if (choice === undefined || !valid()) { return; }
+    this.history = choice.history;
+    const live: boolean = choice.detail !== undefined && fresh?.get(choice.detail.scheduleId) === choice.detail;
+    const preview: boolean = choice.period !== undefined && choice.detail === undefined;
+    const data: SpiralAbyssData | undefined = choice.period !== undefined && preview ?
+      TowerMetadataService.preview(choice.period) : choice.detail;
+    this.applyAbyss(data, !live && data !== undefined, preview);
   }
 
-  private applyAbyss(abyss: SpiralAbyssData, fromHistory: boolean, publishedOnly: boolean): void {
+  private async storedItem(session: ChallengeHistoryOwner, version: number, id: number): Promise<SpiralAbyssData | undefined> {
+    const raw: string = await SpiralAbyssRepo.getRawJson(session.uid, session.region, id, this.archive !== undefined);
+    if (!this.current(version, session) || !raw) { return undefined; }
+    try {
+      const data: SpiralAbyssData = SpiralAbyssData.fromJson(JSON.parse(raw));
+      return data.scheduleId === id ? data : undefined;
+    } catch (_) { return undefined; }
+  }
+
+  private async readHistory(session: ChallengeHistoryOwner, version: number, scheduleId: number): Promise<void> {
+    const period: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.scheduleId === scheduleId);
+    if (period === undefined) { throw new Error('暂无该期存档'); }
+    const data: SpiralAbyssData | undefined = period.hasRecord ? await this.storedItem(session, version, scheduleId) :
+      TowerMetadataService.preview(period);
+    if (!this.current(version, session)) { return; }
+    if (data === undefined) { throw new Error('暂无该期战绩'); }
+    this.applyAbyss(data, true, !period.hasRecord);
+  }
+
+  private applyAbyss(abyss: SpiralAbyssData | undefined, fromHistory: boolean, publishedOnly: boolean): void {
     this.abyss = abyss;
-    this.floors = publishedOnly ? abyss.floors : TowerMetadataService.periodFloors(abyss.scheduleId, abyss.floors);
+    this.floors = abyss === undefined ? [] :
+      (publishedOnly ? abyss.floors : TowerMetadataService.periodFloors(abyss.scheduleId, abyss.floors));
     this.selectedFloorIndex = this.floors[0]?.index ?? 0;
     this.fromHistory = fromHistory;
     this.publishedOnly = publishedOnly;
     this.recordVersion++;
+    this.message = '';
   }
 
   selectFloor(index: number): void {

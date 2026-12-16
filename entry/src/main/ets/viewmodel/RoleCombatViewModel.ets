@@ -3,7 +3,7 @@
  * 幻象真境剧诗页状态容器（含 1034 风控极验重放）。
  */
 import { RoleCombatRoot, RoleCombatDataItem, RoleCombatRoundData, RoleCombatAvatar } from '../model/RoleCombat';
-import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengePeriod, ChallengePeriodChoice } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { RoleCombatService } from '../service/RoleCombatService';
@@ -53,11 +53,7 @@ export class RoleCombatViewModel {
     const version: number = ++this.requestVersion;
     this.loading = true;
     try {
-      const history: ChallengePeriod[] = await this.timeline(session, version);
-      if (!this.valid(version, session)) { return; }
-      this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
-      const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
-      if (latest !== undefined) { await this.readHistory(session, version, latest.scheduleId); }
+      await this.publishTimeline(session, version);
     } catch (e) {
       if (this.valid(version, session)) { this.message = '无法读取本地幻想真境剧诗战绩'; }
     } finally {
@@ -82,28 +78,20 @@ export class RoleCombatViewModel {
       const root: RoleCombatRoot = await RoleCombatService.getInstance().fetch(uid,
         challenge.length > 0 ? challenge : undefined);
       if (!this.valid(version, session)) { return; }
-      const items: RoleCombatDataItem[] = root.data.filter((d: RoleCombatDataItem) => d.hasData)
-        .sort((a: RoleCombatDataItem, b: RoleCombatDataItem): number => b.schedule.scheduleId - a.schedule.scheduleId);
-      for (const item of items) { RoleCombatViewModel.sortBackupAvatars(item); }
-      if (items.length > 0 || !this.fromHistory) {
-        this.isUnlock = root.isUnlock;
-        this.dataItems = items;
-        this.fromHistory = false;
-        this.recordVersion++;
-      }
+      const fresh: Map<number, RoleCombatDataItem> = new Map<number, RoleCombatDataItem>();
       // 期数历史入库（每期一条，按 schedule_id UPSERT，对齐 Windows RoleCombatEntry）
       for (let i = 0; i < root.data.length; i++) {
         if (!this.valid(version, session)) { return; }
         const item: RoleCombatDataItem = root.data[i];
-        if (!item.hasData || item.schedule.scheduleId <= 0) {
-          continue;
-        }
-        const raw: string = i < root.itemRawJson.length ? root.itemRawJson[i] : '';
-        await RoleCombatRepo.saveHistory(uid, session.region, item.schedule.scheduleId, item.schedule.startTime * 1000,
+        const id: number = item.schedule.scheduleId;
+        if (!item.hasData || !Number.isSafeInteger(id) || id <= 0) { continue; }
+        const raw: string = root.itemRawJson[i] ?? '';
+        if (!raw) { continue; }
+        await RoleCombatRepo.saveHistory(uid, session.region, id, item.schedule.startTime * 1000,
           item.schedule.endTime * 1000, raw);
+        fresh.set(id, item);
       }
-      const history: ChallengePeriod[] = await this.timeline(session, version);
-      if (this.valid(version, session)) { this.history = history; }
+      if (this.valid(version, session)) { await this.publishTimeline(session, version, fresh, root.isUnlock); }
     } catch (e) {
       if (!this.valid(version, session)) { return; }
       if (e instanceof RiskControlError) {
@@ -156,25 +144,50 @@ export class RoleCombatViewModel {
       metadata.map((entry: RoleCombatScheduleMeta): ChallengePeriod => new ChallengePeriod(entry.id, entry.begin, entry.end)));
   }
 
+  private async publishTimeline(session: ChallengeHistoryOwner, version: number,
+    fresh?: Map<number, RoleCombatDataItem>, unlocked: boolean = false): Promise<void> {
+    const history: ChallengePeriod[] = await this.timeline(session, version);
+    const valid = (): boolean => this.valid(version, session);
+    const choice: ChallengePeriodChoice<RoleCombatDataItem> | undefined = await ChallengePeriod.choose<RoleCombatDataItem>(
+      history, this.archive !== undefined, valid, async (id: number): Promise<RoleCombatDataItem | undefined> =>
+        fresh?.get(id) ?? await this.storedItem(session, version, id));
+    if (choice === undefined || !valid()) { return; }
+    this.history = choice.history;
+    const live: boolean = choice.detail !== undefined && fresh?.get(choice.detail.schedule.scheduleId) === choice.detail;
+    this.applyItem(choice.period, choice.detail, live ? unlocked : choice.period !== undefined, !live);
+  }
+
+  private async storedItem(session: ChallengeHistoryOwner, version: number, id: number): Promise<RoleCombatDataItem | undefined> {
+    const raw: string = await RoleCombatRepo.getRawJson(session.uid, session.region, id, this.archive !== undefined);
+    if (!this.valid(version, session) || !raw) { return undefined; }
+    try {
+      const item: RoleCombatDataItem = RoleCombatRoot.dataItemFromJson(JSON.parse(raw));
+      return item.hasData && item.schedule.scheduleId === id ? item : undefined;
+    } catch (_) { return undefined; }
+  }
+
   private async readHistory(session: ChallengeHistoryOwner, version: number, scheduleId: number): Promise<void> {
     const period: ChallengePeriod | undefined = this.history.find((entry: ChallengePeriod): boolean => entry.scheduleId === scheduleId);
-    let item: RoleCombatDataItem;
-    if (period !== undefined && !period.hasRecord) {
+    if (period === undefined) { throw new Error('暂无该期存档'); }
+    const detail: RoleCombatDataItem | undefined = period.hasRecord ? await this.storedItem(session, version, scheduleId) : undefined;
+    if (!this.valid(version, session)) { return; }
+    if (period.hasRecord && detail === undefined) { throw new Error('暂无该期战绩'); }
+    this.applyItem(period, detail, true, true);
+  }
+
+  private applyItem(period: ChallengePeriod | undefined, detail: RoleCombatDataItem | undefined, unlocked: boolean,
+    fromHistory: boolean): void {
+    let item: RoleCombatDataItem | undefined = detail;
+    if (item === undefined && period !== undefined) {
       item = new RoleCombatDataItem();
       item.schedule.scheduleId = period.scheduleId;
       item.schedule.startTime = period.startTime / 1000;
       item.schedule.endTime = period.endTime / 1000;
-    } else {
-      const raw: string = await RoleCombatRepo.getRawJson(session.uid, session.region, scheduleId, this.archive !== undefined);
-      if (!this.valid(version, session)) { return; }
-      if (raw.length === 0) { throw new Error('暂无该期存档'); }
-      item = RoleCombatRoot.dataItemFromJson(JSON.parse(raw));
-      if (!item.hasData || item.schedule.scheduleId !== scheduleId) { throw new Error('暂无该期战绩'); }
     }
-    RoleCombatViewModel.sortBackupAvatars(item);
-    this.dataItems = [item];
-    this.isUnlock = true;
-    this.fromHistory = true;
+    if (item !== undefined) { RoleCombatViewModel.sortBackupAvatars(item); }
+    this.dataItems = item === undefined ? [] : [item];
+    this.isUnlock = unlocked;
+    this.fromHistory = fromHistory && item !== undefined;
     this.recordVersion++;
     this.message = '';
   }

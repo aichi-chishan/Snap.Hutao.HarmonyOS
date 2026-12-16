@@ -15,6 +15,7 @@ function method(source,name){
 function harness(){
   const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE challenge_records(kind TEXT,uid TEXT,region TEXT,schedule_id INTEGER,start_time INTEGER,end_time INTEGER,raw_json TEXT,record_time INTEGER,total_star INTEGER DEFAULT 0,UNIQUE(kind,uid,region,schedule_id))');
   const state={reads:[],captures:0,selectedUid:uid,revision:0,openSets:0,closedSets:0,hardFetches:0,theaterFetches:0,popularityRequests:[],metadataReady:true,dialogs:[]};
+  class Clock extends Date { static now(){return state.now??Date.now();} }
   class Predicates{constructor(table){this.table=table;this.where=[];this.values=[];this.order='';}equalTo(column,value){this.where.push(column+'=?');this.values.push(value);return this;}limitAs(n){this.limit=' LIMIT '+n;return this;}orderByDesc(column){this.order=' ORDER BY '+column+' DESC';return this;}}
   class Result{constructor(rows){this.rows=rows;this.index=-1;this.columns=Object.keys(rows[0]??{});state.openSets++;}goToFirstRow(){this.index=0;return this.rows.length>0;}goToNextRow(){return ++this.index<this.rows.length;}getColumnIndex(name){return this.columns.indexOf(name);}getLong(index){return Number(this.rows[this.index][this.columns[index]]??0);}getString(index){return String(this.rows[this.index][this.columns[index]]??'');}close(){state.closedSets++;}}
   const where=pred=>pred.where.length?' WHERE '+pred.where.join(' AND '):'';
@@ -50,14 +51,17 @@ function harness(){
     'data/network/RiskVerifier':{RiskControlError:class extends Error{}},'common/RiskUiHelper':{RiskUiHelper:{consumePendingChallenge:()=>''}},
     'service/UserService':{},'service/GameDataService':{GameDataService:{readMetadataFile:async name=>fs.readFileSync(path.join(metadata,name),'utf8')}},
     'service/WikiMetaService':{WikiMetaService:wiki},
-    'service/ChallengeSession':{ChallengeSession:{capture(id){state.captures++;if(id!==state.selectedUid)return undefined;const revision=state.revision;return {uid:id,region,isCurrent:()=>state.selectedUid===id&&state.revision===revision};}}},
+    'service/ChallengeSession':{ChallengeVerificationCancelled:class extends Error{},ChallengeSession:{capture(id){state.captures++;if(id!==state.selectedUid)return undefined;const revision=state.revision;return {uid:id,region,isCurrent:()=>state.selectedUid===id&&state.revision===revision};}}},
     'service/RoleCombatService':{RoleCombatService:{getInstance:()=>({fetch:async()=>{state.theaterFetches++;return state.theaterReply;}})}},
-    'service/SpiralAbyssService':{SpiralAbyssService:{getInstance(){throw Error('unexpected abyss network request');}}},
+    'service/SpiralAbyssService':{SpiralAbyssService:{getInstance(){
+      if(!state.onAbyss)throw Error('unexpected abyss network request');
+      return {fetch:state.onAbyss};
+    }}},
   };
   function load(name){
     if(mocks[name])return mocks[name];if(modules.has(name))return modules.get(name);
     const source=fs.readFileSync(path.join(root,name+'.ets'),'utf8');const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});assert.equal(output.diagnostics.length,0,name);
-    const module={exports:{}};modules.set(name,module.exports);vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{Error,Date,setTimeout,Observed:type=>type})(id=>mocks[id]??load(path.posix.normalize(path.posix.join(path.posix.dirname(name),id))),module,module.exports);return module.exports;
+    const module={exports:{}};modules.set(name,module.exports);vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{Error,Date:Clock,setTimeout,Observed:type=>type})(id=>mocks[id]??load(path.posix.normalize(path.posix.join(path.posix.dirname(name),id))),module,module.exports);return module.exports;
   }
   const Hard=load('model/HardChallenge'),Role=load('model/RoleCombat'),Period=load('model/ChallengePeriod').ChallengePeriod;
   const hardService=load('service/HardChallengeService').HardChallengeService.getInstance();
@@ -74,7 +78,7 @@ function harness(){
     instance.getUIContext=()=>({getPromptAction:()=>({showDialog:async options=>{state.dialogs.push(options);return {index:0};}}),
       getHostContext:()=>({resourceManager:{getStringSync:()=> '攻击地脉镇石'}})});return instance;
   }
-  const hardPage=page('HardChallengePage',['loadIcons','onChallengeAreaChange','showMonsterDetails','damageIcon','formatSeconds','hasRankedAvatar','avatarPortrait','shownPeriodId','selectPeriod','selectTab'],hardVm);
+  const hardPage=page('HardChallengePage',['loadIcons','onChallengeAreaChange','showMonsterDetails','damageIcon','formatSeconds','hasRankedAvatar','avatarPortrait','shownPeriodId','selectPeriod','selectTab','modeAction','difficultyTitle'],hardVm);
   const rolePage=page('RoleCombatPage',['loadIcons','syncScheduleMeta','statSlots','statLabel','statValue','statIcon','statIconOf','iconNameOf','medalIcon','theaterMode','formatMinutes','moonCols','shownPeriodId','selectPeriod'],roleVm);
   const abyssPage=page('SpiralAbyssPage',['showEnemy','showMechanism','hasRanks','rankListOf','shownPeriodId','selectPeriod','loadIcons','avatarPortrait'],{});
   const snapshot=()=>plain(db.prepare('SELECT * FROM challenge_records ORDER BY kind,schedule_id').all());
@@ -294,7 +298,7 @@ function enemyComponent(h){
       requests[0].gate.resolve();requests[1].gate.resolve();await turn();
       assert.equal(page.pendingPeriodId,31);assert.equal(synced.length,0);
       requests[2].gate.resolve();await turn();assert.equal(page.pendingPeriodId,0);
-      assert.equal(synced.length,page===h.abyssPage?0:1);
+      assert.deepEqual(synced,page===h.rolePage?['theater']:[],'only Theater needs a separate schedule lookup');
     }
     h.db.close();
   });
@@ -709,9 +713,163 @@ function enemyComponent(h){
     page.periods=[entries[2],entries[1]];page.onPeriodsChanged();
     assert.equal(rows.has(entries[1024].scheduleId),false);assert.equal(rows.getData(0),entries[2]);
     assert.match(source,/LazyForEach\(this\.rows,/);assert.doesNotMatch(source,/\bForEach\(this\.periods,/);
-    assert.match(source,/this\.rows\.key\(period\)/);assert.match(source,/this\.rows\.has\(period\.scheduleId\)/);
+    assert.match(source,/this\.rows\.key\(period\)/);assert.match(source,/this\.rows\.owns\(period\)/);
     console.log('HOST_CHALLENGE_RAIL',JSON.stringify({periods:entries.length,visible:6,formats,selectionNotifications:2}));
     h.db.close();
+  });
+  await test('without saved results only an open schedule is selected automatically, and a future season remains browsable',async()=>{
+    const h=harness(),Abyss=h.load('viewmodel/SpiralAbyssViewModel').SpiralAbyssViewModel;
+    const tower=new Abyss(),theater=h.roleVm,hard=h.hardVm;
+    const open=async()=>{await tower.initialize(uid);await theater.initialize(uid);await hard.initialize(uid);};
+    h.state.now=Date.parse('2026-11-23T12:00:00+08:00');
+    await open();
+    assert.equal(tower.abyss.scheduleId,125);assert.equal(tower.publishedOnly,true);
+    assert.equal(theater.current().schedule.scheduleId,31);assert.equal(theater.current().hasData,false);
+    assert.equal(hard.scheduleId,5269013);assert.equal(hard.currentEntry().hasData,false);
+    assert.equal(h.state.reads.length,3,'a published preview does not read any detail');
+    await tower.loadFromHistory(uid,126);await theater.loadFromHistory(uid,32);
+    assert.equal(tower.abyss.scheduleId,126);assert.equal(theater.current().schedule.scheduleId,32);
+    assert.equal(h.state.reads.length,3);
+    h.state.now=Date.parse('2026-12-16T04:00:00+08:00');await open();
+    assert.equal(tower.abyss,undefined,'the shipped schedules have a gap before season 126');
+    assert.equal(tower.floors.length,0);assert.equal(tower.selectedFloorIndex,0);assert.equal(tower.publishedOnly,false);
+    assert.equal(theater.current().schedule.scheduleId,32);
+    h.state.now=Date.parse('2028-01-01T00:00:00+08:00');await open();
+    assert.equal(tower.abyss,undefined);assert.equal(theater.current(),undefined);assert.equal(hard.scheduleId,0);
+    assert.ok(tower.history.length&&theater.history.length&&hard.history.length);
+    assert.deepEqual(h.snapshot(),[]);assert.equal(h.state.theaterFetches+h.state.hardFetches,0);
+    const period=new h.Period(1,1000,3000);
+    const damaged=h.Period.recorded(2,1500,2500,10);damaged.hasRecord=false;
+    for(const [now,expected] of [[999,0],[1000,1],[2000,1],[3000,1],[3001,0]]){
+      const selected=await h.Period.choose([damaged,period],false,()=>true,async()=>assert.fail('no details'),now);
+      assert.equal(selected.period?.scheduleId??0,expected);
+    }
+    const archive=await h.Period.choose([damaged,period],true,()=>true,async()=>assert.fail('no details'),2000);
+    assert.equal(archive.period,undefined);assert.equal(archive.history.length,0);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('unreadable newest details fall back to an older saved record without changing SQLite or opening another account',async()=>{
+    const h=harness(),ArchiveService=h.load('service/ChallengeArchiveService').ChallengeArchiveService;
+    const put=h.db.prepare('INSERT INTO challenge_records(kind,uid,region,schedule_id,start_time,end_time,raw_json,record_time,total_star) VALUES (?,?,?,?,?,?,?,0,30)');
+    const types=[
+      ['abyss','SpiralAbyss',125,(id,bad)=>({schedule_id:id,max_floor:'11-3',total_star:30,is_unlock:true,floors:bad?[null]:[]}),m=>m.abyss?.scheduleId],
+      ['role_combat','RoleCombat',31,(id,bad)=>{const item=theaterPeriod(id);if(bad)item.detail.rounds_data=[null];return item;},
+        m=>m.current()?.schedule.scheduleId],
+      ['hard_challenge','HardChallenge',5269012,(id,bad)=>{const item=hardPeriod(id-5269000);
+        if(bad)item.single.challenge=[null];return {is_unlock:true,data:[item]};},m=>m.scheduleId],
+    ];
+    for(const [kind,,id,fixture] of types){
+      for(const n of [id,id+1])put.run(kind,uid,region,n,100000,200000,JSON.stringify(fixture(n,n!==id)));
+    }
+    const before=h.snapshot();
+    for(const [kind,name,id,,selected] of types){
+      const View=h.load('viewmodel/'+name+'ViewModel')[name+'ViewModel'];
+      const model=new View();await model.initialize(uid);
+      assert.equal(selected(model),id,name);
+      const rejected=model.history.find(period=>period.scheduleId===id+1);
+      assert.equal(rejected.hasRecord,false);assert.equal(rejected.summary,'');
+      const [source]=await ArchiveService.list(kind);
+      const imported=new View(source);await imported.initialize('');
+      assert.deepEqual(Array.from(imported.history,row=>row.scheduleId),[id]);assert.equal(selected(imported),id);
+      // A row that has become an online record can no longer be read from an archive.
+      const repo=h.load('data/repo/'+name+'Repo')[name+'Repo'],read=repo.getRawJson;
+      repo.getRawJson=async()=>'';await imported.initialize('');repo.getRawJson=read;
+      assert.equal(imported.history.length,0);assert.equal(selected(imported)??0,0);
+    }
+    assert.deepEqual(h.snapshot(),before);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('the newest valid period wins over incomplete refreshes and freshly saved details need no second query',async()=>{
+    const h=harness(),Abyss=h.load('viewmodel/SpiralAbyssViewModel').SpiralAbyssViewModel;
+    const tower=new Abyss(),theater=h.roleVm,hard=h.hardVm;
+    const abyssRepo=h.load('data/repo/SpiralAbyssRepo').SpiralAbyssRepo;
+    const details=[];
+    for(const repo of [abyssRepo,h.roleRepo,h.hardRepo]){
+      const read=repo.getRawJson;
+      repo.getRawJson=async(...args)=>{details.push(args[2]);return read(...args);};
+    }
+    const abyssData=id=>{
+      const item={schedule_id:id,max_floor:'11-3',total_star:30,is_unlock:true,floors:[]};
+      return Object.assign(h.load('model/SpiralAbyss').SpiralAbyssData.fromJson(item),{rawJson:JSON.stringify(item)});
+    };
+    h.state.onAbyss=async(_,type)=>abyssData(type===1?125:124);
+    const refresh=async(theaterIds,hardIds)=>{
+      const items=theaterIds.map(id=>theaterPeriod(id));
+      h.state.theaterReply=h.Role.RoleCombatRoot.fromJson({is_unlock:true,data:items});
+      h.state.theaterReply.itemRawJson=items.map(item=>JSON.stringify(item));
+      h.state.hardReply=h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:hardIds.map(id=>hardPeriod(id))});
+      await theater.load(uid);await hard.load(uid);
+    };
+    await refresh([30,31],[12,13]);await tower.load(uid);
+    assert.deepEqual(details,[]);assert.equal(tower.abyss.scheduleId,125);
+    assert.equal(theater.current().schedule.scheduleId,31);assert.equal(hard.scheduleId,5269013);
+    await tower.switchSchedule(uid,2);assert.equal(tower.abyss.scheduleId,124);assert.deepEqual(details,[]);
+    await tower.switchSchedule(uid,1);assert.equal(tower.abyss.scheduleId,125);assert.deepEqual(details,[]);
+    await theater.loadFromHistory(uid,30);await hard.loadFromHistory(uid,5269012);
+    assert.deepEqual(details.splice(0),[30,5269012]);
+    await refresh([30],[12]);assert.deepEqual(details.splice(0),[31,5269013]);
+    assert.equal(theater.current().schedule.scheduleId,31);assert.equal(hard.scheduleId,5269013);
+    assert.equal(theater.fromHistory,true);assert.equal(hard.fromHistory,true);
+    await refresh([],[]);assert.equal(theater.current().schedule.scheduleId,31);assert.equal(hard.scheduleId,5269013);
+    h.state.onAbyss=async(_,type)=>{if(type===1)throw Error('offline');return abyssData(124);};
+    await tower.load(uid);assert.equal(tower.abyss.scheduleId,125);assert.match(tower.message,/offline/);
+    // A deliberate selection made after the refresh started always supersedes that request.
+    const gate=deferred();h.state.fetchGate=gate;
+    const pending=hard.load(uid);await hard.loadFromHistory(uid,5269012);gate.resolve();await pending;
+    assert.equal(hard.scheduleId,5269012);assert.equal(hard.loading,false);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('Stygian mode buttons follow a single committed record and cannot cross an archive or same-period replacement',async()=>{
+    const h=harness(),page=h.hardPage,model=h.hardVm;
+    Object.assign(page,{routeVisible:true,pendingPeriodId:0,sourceRevision:1});
+    function both(number,second){
+      const item=hardPeriod(number);
+      item.mp=plain(item.single);item.mp.best={difficulty:5,second};
+      item.blings=[{avatar_id:number+10000000,is_plus:true}];
+      return item;
+    }
+    const reply=item=>h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:[item]});
+    h.state.hardReply=reply(both(12,76));await model.load(uid);
+    assert.equal(model.modeIndex,0);assert.equal(model.currentBest().second,58);
+    const firstSolo=page.modeAction(0),firstMulti=page.modeAction(1);
+    page.routeVisible=false;firstMulti();assert.equal(model.modeIndex,0);
+    page.routeVisible=true;page.pendingPeriodId=5269013;firstMulti();assert.equal(model.modeIndex,0);
+    page.pendingPeriodId=0;firstMulti();assert.equal(model.currentEntry(),model.mp);
+    assert.equal(model.currentBest().second,76);assert.equal(page.difficultyTitle(),'无畏');
+    const saved=h.hardRepo.saveHistory,entered=deferred(),resume=deferred();
+    h.hardRepo.saveHistory=async(...args)=>{await saved(...args);entered.resolve();await resume.promise;};
+    const newer=both(13,89);newer.single={has_data:false};
+    h.state.hardReply=reply(newer);
+    const pending=model.load(uid);await entered.promise;
+    assert.equal(model.loading,true);firstSolo();
+    assert.deepEqual([model.scheduleId,model.modeIndex,model.currentBest().second,model.blings[0].avatarId],
+      [5269012,1,76,10000012],'saving the next record must not mix its header with the previous team');
+    resume.resolve();await pending;h.hardRepo.saveHistory=saved;
+    firstSolo();model.selectMode(0);model.selectMode(2);
+    assert.deepEqual([model.scheduleId,model.modeIndex,model.currentBest().second,model.blings[0].avatarId],
+      [5269013,1,89,10000013]);
+    h.state.hardReply=reply(both(13,93));await model.load(uid);
+    assert.equal(model.modeIndex,1,'keep the selected mode on a same-period refresh when still available');
+    const oldSingle=page.modeAction(0);
+    h.state.hardReply=reply(both(13,101));await model.load(uid);
+    oldSingle();assert.equal(model.modeIndex,1);assert.equal(model.currentBest().second,101);
+    page.modeAction(0)();assert.equal(model.currentBest().second,58);
+    const oldMulti=page.modeAction(1);
+    await model.loadFromHistory(uid,5269012);oldMulti();assert.equal(model.modeIndex,0);
+    assert.equal(page.difficultyTitle(),'险恶');
+    const outgoing=page.modeAction(1);
+    const replacement=new (h.load('viewmodel/HardChallengeViewModel').HardChallengeViewModel)();
+    await replacement.initialize(uid);await replacement.loadFromHistory(uid,5269012);
+    replacement.recordVersion=model.recordVersion;
+    page.vm=replacement;outgoing();assert.equal(model.modeIndex,0);assert.equal(replacement.modeIndex,0);
+    const retired=page.modeAction(1);page.sourceRevision++;retired();assert.equal(replacement.modeIndex,0);
+    page.modeAction(1)();assert.equal(replacement.modeIndex,1);
+    const ui=fs.readFileSync(path.join(root,'pages/HardChallengePage.ets'),'utf8');
+    assert.doesNotMatch(ui,/@State (?:private )?(?:modeIndex|currentEntry):|this\.syncEntry\(\)/);
+    assert.match(ui,/this\.vm\.single\.hasData \|\| this\.vm\.mp\.hasData/);
+    assert.match(ui,/this\.vm\.currentEntry\(\)\.challenges/);
+    assert.match(ui,/\.onClick\(this\.modeAction\(index\)\)/);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
   });
   await test('stored API windows for period 13/12 display the actual published metadata range without rewriting SQLite',async()=>{
     const h=harness();const apiPeriods=[hardPeriod(13),hardPeriod(12,'2026-11-03T03:59:59+08:00')];

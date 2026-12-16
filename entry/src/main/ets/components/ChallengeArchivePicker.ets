@@ -6,21 +6,39 @@ import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewMode
 @Component
 export struct ChallengeArchivePicker {
   @ObjectLink options: ChallengeArchiveViewModel;
-  @Prop selectedUid: string = '';
+  @Prop @Watch('invalidateActions') selectedUid: string = '';
+  @Prop @Watch('invalidateActions') routeVisible: boolean = true;
+  @Prop @Watch('invalidateActions') sourceRevision: number = 0;
+  @State private actionVersion: number = 0;
+  private attached: boolean = false;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   onSelect: (archive?: ChallengeArchive) => void = (): void => {};
   onRetry: () => void = (): void => {};
+
+  aboutToAppear(): void { this.attached = true; this.invalidateActions(); }
+  aboutToDisappear(): void { this.attached = false; }
+  private invalidateActions(): void { this.actionVersion++; }
+
+  private action(handler: () => void): () => void {
+    const version: number = this.actionVersion;
+    const revision: number = this.options.revision;
+    return (): void => {
+      if (this.attached && this.routeVisible && this.actionVersion === version && this.options.revision === revision) {
+        handler();
+      }
+    };
+  }
 
   private menu(): MenuElement[] {
     const revision: number = this.options.revision;
     return this.options.rows.map((row: ChallengeArchive): MenuElement => {
       const item: MenuElement = {
         value: $r('app.string.challenge_archive_item', row.uid, row.count),
-        action: (): void => {
+        action: this.action((): void => {
           const selected: ChallengeArchive | undefined = this.options.select(row, revision);
           if (selected !== undefined && selected.uid !== this.selectedUid) { this.onSelect(selected); }
-        }
+        })
       };
       return item;
     });
@@ -33,7 +51,7 @@ export struct ChallengeArchivePicker {
           .fontColor($r('app.color.text_secondary')).layoutWeight(1)
         Button($r('app.string.common_retry'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight).onClick((): void => this.onRetry())
+          .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight).onClick(this.action(this.onRetry))
       } else {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
@@ -52,7 +70,7 @@ export struct ChallengeArchivePicker {
         Button($r('app.string.challenge_archive_exit'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .constraintSize({ minHeight: 44, maxWidth: '36%' }).hoverEffect(HoverEffect.Highlight)
-          .onClick((): void => this.onSelect())
+          .onClick(this.action((): void => this.onSelect()))
       }
     }.width('100%')
   }

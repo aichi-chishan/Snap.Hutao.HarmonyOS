@@ -37,6 +37,7 @@ export struct SpiralAbyssPage {
   @State private archives: ChallengeArchiveViewModel = new ChallengeArchiveViewModel();
   @State vm: SpiralAbyssViewModel = new SpiralAbyssViewModel();
   @State isWide: boolean = false;
+  @State private sourceRevision: number = 0;
   @State detailOpen: boolean = false;
   @State showStatistics: boolean = false;
   @State showPeriodStats: boolean = false;
@@ -57,6 +58,7 @@ export struct SpiralAbyssPage {
   private changeSource(archive?: ChallengeArchive): void {
     if (!this.attached) { return; }
     this.selectionVersion++;
+    this.sourceRevision++;
     this.vm.invalidate();
     this.vm = new SpiralAbyssViewModel(archive);
     this.showPeriods();
@@ -179,9 +181,10 @@ export struct SpiralAbyssPage {
     } else if (!this.isWide && this.detailOpen && this.vm.history.length > 0) {
       Button($r('app.string.challenge_archive_seasons'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(44).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
-        .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText('返回期次列表')
+        .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText($r('app.string.challenge_back_to_seasons'))
         .onClick(() => this.showPeriods())
       Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
+        .layoutWeight(1)
         .fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     } else {
       ChallengePeriodTabs({ statistics: this.showStatistics,
@@ -193,6 +196,8 @@ export struct SpiralAbyssPage {
   toolbarActions() {
     if (this.isLoggedIn || this.vm.archive !== undefined) {
       ChallengePeriodActions({ split: this.isWide, imported: this.vm.archive !== undefined,
+        routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
+        recordVersion: this.vm.recordVersion, selectedId: this.shownPeriodId(),
         refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
@@ -493,7 +498,7 @@ export struct SpiralAbyssPage {
                 .fontColor($r('app.color.text_secondary'))
             }.margin({ right: 6, bottom: 3 })
           }, (r: SpiralAbyssRank, ri: number): string =>
-            `rank_${this.vm.recordVersion}_${slot}_${r.avatarId}_${ri}_${r.value}_${this.iconRevision}`)
+            `rank_${this.vm.recordVersion}_${slot}_${r.avatarId}_${ri}_${r.value}_${this.iconRevision}_${this.sourceRevision}`)
         }.layoutWeight(1)
       }
       .width('100%')
@@ -590,6 +595,7 @@ export struct SpiralAbyssPage {
     Row() {
       if (this.vm.history.length > 0 && (this.isWide || !this.detailOpen)) {
         ChallengePeriodRail({ periods: this.vm.history, selectedId: this.shownPeriodId(), split: this.isWide,
+          routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
           onSelect: (scheduleId: number): void => { this.selectPeriod(scheduleId); } })
       }
       if (this.isWide || this.detailOpen || this.vm.history.length === 0) {
@@ -623,6 +629,7 @@ export struct SpiralAbyssPage {
         PageToolbar({ embedMode: this.embedMode, leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
         if (this.archives.rows.length > 0 || this.archives.failed || this.vm.archive !== undefined) {
           ChallengeArchivePicker({
+            routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
             options: this.archives, selectedUid: this.vm.archive?.uid ?? '',
             onSelect: (archive?: ChallengeArchive): void => {
               if (this.routeVisible) { this.changeSource(archive); }
@@ -679,7 +686,7 @@ export struct SpiralAbyssPage {
         this.floorSelector()
         ForEach(this.vm.selectedFloors(), (floor: SpiralAbyssFloor) => {
           this.floorSection(floor)
-        }, (floor: SpiralAbyssFloor): string => `${this.vm.recordVersion}_${floor.index}`)
+        }, (floor: SpiralAbyssFloor): string => `${this.vm.recordVersion}_${floor.index}_${this.sourceRevision}`)
       }
     }
   }
@@ -743,6 +750,18 @@ export struct SpiralAbyssPage {
     }
   }
 
+  private floorAction(index: number): () => void {
+    const owner: SpiralAbyssViewModel = this.vm;
+    const version: number = owner.recordVersion;
+    const source: number = this.sourceRevision;
+    return (): void => {
+      if (this.attached && this.routeVisible && this.vm === owner && this.sourceRevision === source &&
+        !owner.loading && owner.recordVersion === version && this.pendingPeriodId === 0) {
+        owner.selectFloor(index);
+      }
+    };
+  }
+
   @Builder
   floorTabs() {
     Row({ space: 2 }) {
@@ -754,8 +773,8 @@ export struct SpiralAbyssPage {
           .backgroundColor(this.vm.selectedFloorIndex === floor.index ? $r('app.color.app_primary_bg') : Color.Transparent)
           .accessibilitySelected(this.vm.selectedFloorIndex === floor.index)
           .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => this.vm.selectFloor(floor.index))
-      }, (floor: SpiralAbyssFloor): string => floor.index.toString())
+          .onClick(this.floorAction(floor.index))
+      }, (floor: SpiralAbyssFloor): string => `floor_${this.sourceRevision}_${this.vm.recordVersion}_${floor.index}`)
     }
     .width('100%')
     .padding(2)

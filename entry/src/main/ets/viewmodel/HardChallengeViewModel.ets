@@ -6,7 +6,7 @@
  */
 import { HardChallengeRoot, HardChallengeData, HardChallengeDataEntry, HardChallengeChallenge, HardChallengeBest,
   HardChallengeSimpleAvatar, HardChallengeScheduleItem } from '../model/HardChallenge';
-import { ChallengePeriod } from '../model/ChallengePeriod';
+import { ChallengePeriod, ChallengePeriodChoice } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { HardChallengeService } from '../service/HardChallengeService';
@@ -56,6 +56,7 @@ export class HardChallengeViewModel {
 
   invalidate(): void {
     this.requestVersion++;
+    this.recordVersion++;
     this.resetPopularity();
   }
 
@@ -78,11 +79,7 @@ export class HardChallengeViewModel {
     const version: number = ++this.requestVersion;
     this.loading = true;
     try {
-      const history: ChallengePeriod[] = await this.timeline(session, version);
-      if (!this.valid(version, session)) { return; }
-      this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
-      const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
-      if (latest !== undefined) { await this.readHistory(session, version, latest.scheduleId); }
+      await this.publishTimeline(session, version);
     } catch (e) {
       if (this.valid(version, session)) { this.message = '无法读取本地幽境危战战绩'; }
     } finally {
@@ -107,12 +104,7 @@ export class HardChallengeViewModel {
       const root: HardChallengeRoot = await HardChallengeService.getInstance().fetch(uid,
         challenge.length > 0 ? challenge : undefined);
       if (!this.valid(version, session)) { return; }
-      const newest: HardChallengeData | undefined = root.periods
-        .filter((period: HardChallengeData): boolean => period.schedule.length > 0 && (period.single.hasData || period.mp.hasData))
-        .sort((a: HardChallengeData, b: HardChallengeData): number => b.schedule[0].scheduleId - a.schedule[0].scheduleId)[0];
-      if (newest !== undefined || !this.fromHistory) {
-        this.applyPeriod(newest ?? root.data, root.isUnlock, false);
-      }
+      const fresh: Map<number, HardChallengeData> = new Map<number, HardChallengeData>();
       // 官方一次返回多期；逐期保存，不能将整个响应归到首期。
       for (let i: number = 0; i < root.periods.length; i++) {
         if (!this.valid(version, session)) { return; }
@@ -121,11 +113,13 @@ export class HardChallengeViewModel {
           continue;
         }
         const schedule: HardChallengeScheduleItem = period.schedule[0];
+        const raw: string = root.itemRawJson[i] ?? '';
+        if (!Number.isSafeInteger(schedule.scheduleId) || schedule.scheduleId <= 0 || !raw) { continue; }
         await HardChallengeRepo.saveHistory(uid, session.region, schedule.scheduleId,
-          schedule.startTime * 1000, schedule.endTime * 1000, root.itemRawJson[i]);
+          schedule.startTime * 1000, schedule.endTime * 1000, raw);
+        fresh.set(schedule.scheduleId, period);
       }
-      const history: ChallengePeriod[] = await this.timeline(session, version);
-      if (this.valid(version, session)) { this.history = history; }
+      if (this.valid(version, session)) { await this.publishTimeline(session, version, fresh, root.isUnlock); }
     } catch (e) {
       if (!this.valid(version, session)) { return; }
       if (e instanceof RiskControlError) {
@@ -172,11 +166,6 @@ export class HardChallengeViewModel {
     }
   }
 
-  /** 按档位取 DataEntry（页面 @State modeIndex 驱动） */
-  entryOf(mode: number): HardChallengeDataEntry {
-    return mode === 0 ? this.single : this.mp;
-  }
-
   /** 回看历史期数（本地存档重建，不发网络请求） */
   async loadFromHistory(uid: string, scheduleId: number): Promise<void> {
     if (this.archive !== undefined && !this.history.some((period: ChallengePeriod): boolean =>
@@ -212,43 +201,67 @@ export class HardChallengeViewModel {
     return ChallengePeriod.merge(periods, metadata);
   }
 
-  private async readHistory(session: ChallengeHistoryOwner, version: number, scheduleId: number): Promise<void> {
-    const period: ChallengePeriod | undefined = this.history.find((entry: ChallengePeriod): boolean => entry.scheduleId === scheduleId);
-    if (period !== undefined && !period.hasRecord) {
-      const data: HardChallengeData = new HardChallengeData();
-      const schedule: HardChallengeScheduleItem = new HardChallengeScheduleItem();
-      schedule.scheduleId = period.scheduleId;
-      schedule.name = period.name;
-      data.schedule = [schedule];
-      this.applyPeriod(data, false, true);
-    } else {
-      const raw: string = await HardChallengeRepo.getRawJson(session.uid, session.region, scheduleId, this.archive !== undefined);
-      if (!this.valid(version, session)) { return; }
-      if (raw.length === 0) { throw new Error('暂无该期存档'); }
-      const root: HardChallengeRoot = HardChallengeRoot.fromJson(JSON.parse(raw));
-      if (root.data.schedule[0]?.scheduleId !== scheduleId) { throw new Error('幽境危战期次不匹配'); }
-      this.applyPeriod(root.data, root.isUnlock, true);
-    }
-    this.message = '';
+  private async publishTimeline(session: ChallengeHistoryOwner, version: number,
+    fresh?: Map<number, HardChallengeData>, unlocked: boolean = false): Promise<void> {
+    const history: ChallengePeriod[] = await this.timeline(session, version);
+    const valid = (): boolean => this.valid(version, session);
+    let storedUnlock: boolean = false;
+    const choice: ChallengePeriodChoice<HardChallengeData> | undefined = await ChallengePeriod.choose<HardChallengeData>(
+      history, this.archive !== undefined, valid, async (id: number): Promise<HardChallengeData | undefined> => {
+        const live: HardChallengeData | undefined = fresh?.get(id);
+        if (live !== undefined) { return live; }
+        const stored: HardChallengeRoot | undefined = await this.storedItem(session, version, id);
+        storedUnlock = stored?.isUnlock ?? false;
+        return stored?.data;
+      });
+    if (choice === undefined || !valid()) { return; }
+    this.history = choice.history;
+    const live: boolean = choice.detail !== undefined && choice.period !== undefined &&
+      fresh?.get(choice.period.scheduleId) === choice.detail;
+    this.applyPeriod(choice.period, choice.detail, live ? unlocked : storedUnlock, !live);
   }
 
-  private applyPeriod(period: HardChallengeData, isUnlock: boolean, fromHistory: boolean): void {
+  private async storedItem(session: ChallengeHistoryOwner, version: number, id: number): Promise<HardChallengeRoot | undefined> {
+    const raw: string = await HardChallengeRepo.getRawJson(session.uid, session.region, id, this.archive !== undefined);
+    if (!this.valid(version, session) || !raw) { return undefined; }
+    try {
+      const root: HardChallengeRoot = HardChallengeRoot.fromJson(JSON.parse(raw));
+      const data: HardChallengeData = root.data;
+      return data.schedule[0]?.scheduleId === id && (data.single.hasData || data.mp.hasData) ? root : undefined;
+    } catch (_) { return undefined; }
+  }
+
+  private async readHistory(session: ChallengeHistoryOwner, version: number, scheduleId: number): Promise<void> {
+    const period: ChallengePeriod | undefined = this.history.find((entry: ChallengePeriod): boolean => entry.scheduleId === scheduleId);
+    if (period === undefined) { throw new Error('暂无该期存档'); }
+    const root: HardChallengeRoot | undefined = period.hasRecord ? await this.storedItem(session, version, scheduleId) : undefined;
+    if (!this.valid(version, session)) { return; }
+    if (period.hasRecord && root === undefined) { throw new Error('暂无该期战绩'); }
+    this.applyPeriod(period, root?.data, root?.isUnlock ?? false, true);
+  }
+
+  private applyPeriod(selected: ChallengePeriod | undefined, detail: HardChallengeData | undefined,
+    isUnlock: boolean, fromHistory: boolean): void {
+    const period: HardChallengeData = detail ?? new HardChallengeData();
+    const keepMulti: boolean = selected?.scheduleId === this.scheduleId && this.modeIndex === 1 && period.mp.hasData;
     this.isUnlock = isUnlock;
     this.single = period.single;
     this.mp = period.mp;
     this.blings = period.blings;
-    this.scheduleId = period.schedule[0]?.scheduleId ?? 0;
-    this.scheduleName = period.schedule[0]?.name ?? '';
-    this.modeIndex = !period.single.hasData && period.mp.hasData ? 1 : 0;
-    this.fromHistory = fromHistory;
+    this.scheduleId = selected?.scheduleId ?? 0;
+    this.scheduleName = period.schedule[0]?.name || selected?.name || '';
+    this.modeIndex = keepMulti || (!period.single.hasData && period.mp.hasData) ? 1 : 0;
+    this.fromHistory = fromHistory && selected !== undefined;
     this.recordVersion++;
+    this.message = '';
   }
 
   backToLive(uid: string): Promise<void> { return this.load(uid); }
 
-  /** 兼容旧调用：页面切档 */
-  selectMode(index: number): void {
-    this.modeIndex = index;
+  /** Only the available entries in the displayed record may become the active mode. */
+  selectMode(index: number, version?: number): void {
+    if (this.loading || (version !== undefined && version !== this.recordVersion) || this.scheduleId <= 0) { return; }
+    if ((index === 0 && this.single.hasData) || (index === 1 && this.mp.hasData)) { this.modeIndex = index; }
   }
 
   currentEntry(): HardChallengeDataEntry {

@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "전적 관리"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "시즌 목록으로 돌아가기"
     }
   ]
 }

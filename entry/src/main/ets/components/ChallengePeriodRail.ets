@@ -7,6 +7,8 @@ import { ChallengePeriodRows } from './ChallengePeriodRows';
 export struct ChallengePeriodRail {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
+  @Prop routeVisible: boolean = true;
+  @Prop @Watch('onSourceChanged') sourceRevision: number = 0;
   @Prop @Watch('onPeriodsChanged') periods: ChallengePeriod[] = [];
   @Prop @Watch('onSelectedChanged') selectedId: number = 0;
   @Prop split: boolean = false;
@@ -18,12 +20,17 @@ export struct ChallengePeriodRail {
 
   aboutToAppear(): void {
     this.rows.select(this.selectedId);
-    this.rows.publish(this.periods, this.showNames);
+    this.rows.publish(this.periods, this.showNames, this.sourceRevision);
     this.awaitingInitialSelection = !this.rows.has(this.selectedId);
   }
 
+  onSourceChanged(): void {
+    this.awaitingInitialSelection = true;
+    this.onPeriodsChanged();
+  }
+
   onPeriodsChanged(): void {
-    this.rows.publish(this.periods, this.showNames);
+    this.rows.publish(this.periods, this.showNames, this.sourceRevision);
     this.onSelectedChanged();
   }
 
@@ -35,6 +42,15 @@ export struct ChallengePeriodRail {
     }
   }
 
+  private choosePeriod(period: ChallengePeriod): () => void {
+    const revision: number = this.sourceRevision;
+    return (): void => {
+      if (this.routeVisible && revision === this.sourceRevision && this.rows.owns(period)) {
+        this.onSelect(period.scheduleId);
+      }
+    };
+  }
+
   build() {
     List({ space: 2, initialIndex: this.rows.firstVisible(), scroller: this.scroller }) {
       LazyForEach(this.rows, (period: ChallengePeriod) => {
@@ -42,7 +58,7 @@ export struct ChallengePeriodRail {
           ChallengePeriodCell({
             period: period, picked: this.selectedId === period.scheduleId, showNames: this.showNames,
             formatRange: (): string => this.rows.range(period),
-            onChoose: (): void => { if (this.rows.has(period.scheduleId)) { this.onSelect(period.scheduleId); } }
+            onChoose: this.choosePeriod(period)
           }).reuseId(this.rows.reuseGroup(period))
         }
       }, (period: ChallengePeriod): string => this.rows.key(period))
@@ -116,29 +132,30 @@ struct ChallengePeriodCell {
           Row({ space: 6 }) {
             Text() {
               Span(this.periodTitle(this.period))
-              if (this.showNames && this.period.name.length > 0) { Span(' · ' + this.period.name) }
+              Span(this.showNames && this.period.name.length > 0 ? ' · ' + this.period.name : '')
             }
               .layoutWeight(1)
               .fontSize(14)
               .fontWeight(this.picked ? FontWeight.Medium : FontWeight.Normal)
               .fontColor($r('app.color.text_primary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (this.period.summary.length > 0) {
-              Text(this.period.summary)
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-                .maxLines(1)
-            }
-          }.width('100%')
-          if (this.dateRange.length > 0) {
-            Text(this.dateRange)
-              .width('100%')
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
               .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
+            Text(this.period.summary)
+              .visibility(this.period.summary.length > 0 ? Visibility.Visible : Visibility.None)
+              .constraintSize({ maxWidth: '46%' })
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .maxLines(2)
+              .textAlign(TextAlign.End)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }.width('100%')
+          Text(this.dateRange)
+            .visibility(this.dateRange.length > 0 ? Visibility.Visible : Visibility.None)
+            .width('100%')
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }
       .width('100%')
@@ -164,19 +181,21 @@ export struct ChallengePeriodTabs {
   @Builder
   tab(statistics: boolean) {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      Column({ space: 6 }) {
+      Column({ space: 5 }) {
         Text(statistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
           .fontSize(14)
           .fontWeight(this.statistics === statistics ? FontWeight.Medium : FontWeight.Normal)
           .fontColor(this.statistics === statistics ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-          .maxLines(1)
+          .maxLines(2)
+          .textAlign(TextAlign.Center)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Divider().width(32).strokeWidth(2)
           .color(this.statistics === statistics ? $r('app.color.app_primary') : Color.Transparent)
       }.justifyContent(FlexAlign.Center)
     }
-    .height(44)
-    .padding({ left: 8, right: 8 })
+    .constraintSize({ minHeight: 44 })
+    .layoutWeight(1)
+    .padding({ left: 4, right: 4, top: 4, bottom: 4 })
     .borderRadius(6)
     .backgroundColor(Color.Transparent)
     .accessibilitySelected(this.statistics === statistics)
@@ -189,37 +208,54 @@ export struct ChallengePeriodTabs {
     Row({ space: 2 }) {
       this.tab(false)
       this.tab(true)
-    }
+    }.width('100%').constraintSize({ maxWidth: 320 })
   }
 }
 
 @Component
 export struct ChallengePeriodActions {
-  @Prop split: boolean = false;
-  @Prop refreshEnabled: boolean = false;
-  @Prop imported: boolean = false;
-  @Prop detailOpen: boolean = false;
-  @Prop statistics: boolean = false;
+  @Prop @Watch('invalidateActions') split: boolean = false;
+  @Prop @Watch('invalidateActions') refreshEnabled: boolean = false;
+  @Prop @Watch('invalidateActions') imported: boolean = false;
+  @Prop @Watch('invalidateActions') detailOpen: boolean = false;
+  @Prop @Watch('invalidateActions') statistics: boolean = false;
+  @Prop @Watch('invalidateActions') routeVisible: boolean = true;
+  @Prop @Watch('invalidateActions') sourceRevision: number = 0;
+  @Prop @Watch('invalidateActions') recordVersion: number = 0;
+  @Prop @Watch('invalidateActions') selectedId: number = 0;
+  @State private actionVersion: number = 0;
+  private attached: boolean = false;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   onInsights: () => void = () => {};
   onRefresh: () => void = () => {};
   onSwitchTab: () => void = () => {};
 
+  aboutToAppear(): void { this.attached = true; this.invalidateActions(); }
+  aboutToDisappear(): void { this.attached = false; }
+
+  private invalidateActions(): void { this.actionVersion++; }
+
+  /** A system menu may outlive the narrow toolbar that opened it. */
+  private action(handler: () => void): () => void {
+    const version: number = this.actionVersion;
+    return (): void => {
+      if (this.attached && this.routeVisible && this.actionVersion === version) { handler(); }
+    };
+  }
+
   private actions(): MenuElement[] {
     const items: MenuElement[] = [];
     if (!this.imported) {
-      items.push({ value: $r('app.string.ui_account_insights_open'), action: (): void => {
-        if (!this.imported) { this.onInsights(); }
-      } });
+      items.push({ value: $r('app.string.ui_account_insights_open'), action: this.action(this.onInsights) });
     }
     if (!this.imported && this.refreshEnabled) {
-      items.push({ value: $r('app.string.common_refresh'), action: (): void => { this.onRefresh(); } });
+      items.push({ value: $r('app.string.common_refresh'), action: this.action(this.onRefresh) });
     }
     if (this.detailOpen) {
       items.push({
         value: this.statistics ? $r('app.string.challenge_archive_period') : $r('app.string.ui_spiral_abyss_hutao_statistics'),
-        action: (): void => { this.onSwitchTab(); },
+        action: this.action(this.onSwitchTab),
       });
     }
     return items;
@@ -231,16 +267,16 @@ export struct ChallengePeriodActions {
         Button($r('app.string.ui_account_insights_open'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .height(44).fontSize(13).fontColor($r('app.color.text_primary')).borderRadius(6)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
-          .onClick(() => this.onInsights())
+          .onClick(this.action(this.onInsights))
         Button($r('app.string.common_refresh'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .height(44).fontSize(13).fontColor($r('app.color.text_primary')).borderRadius(6)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
-          .enabled(this.refreshEnabled).onClick(() => this.onRefresh())
+          .enabled(this.refreshEnabled).onClick(this.action(this.onRefresh))
       } else if (!this.split && (!this.imported || this.detailOpen)) {
         Button('⋯', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
           .width(44).height(44).fontSize(20).fontColor($r('app.color.text_primary')).borderRadius(6)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
-          .accessibilityText('战绩操作')
+          .accessibilityText($r('app.string.challenge_actions'))
           .bindMenu(this.actions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
       }
     }

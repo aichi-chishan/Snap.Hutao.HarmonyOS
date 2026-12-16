@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "戰績操作"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "返回期次列表"
     }
   ]
 }

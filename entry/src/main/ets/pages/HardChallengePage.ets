@@ -6,7 +6,7 @@
 import { EmbeddedBack } from '../common/DesktopNavigation';
 import { LengthMetrics } from '@kit.ArkUI';
 import { HardChallengeViewModel } from '../viewmodel/HardChallengeViewModel';
-import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeDataEntry, HardChallengeTeam } from '../model/HardChallenge';
+import { HardChallengeChallenge, HardChallengeSimpleAvatar, HardChallengeBestAvatar, HardChallengeMonsterTag, HardChallengeTeam } from '../model/HardChallenge';
 import { ChallengePeriod } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewModel';
@@ -43,15 +43,12 @@ export struct HardChallengePage {
   @State isWide: boolean = false;
   @State challengeColumns: number = 1;
   @State iconRevision: number = 0;
+  @State private sourceRevision: number = 0;
   @State detailOpen: boolean = false;
   @State showStatistics: boolean = false;
   @State pendingPeriodId: number = 0;
   private selectionVersion: number = 0;
   private readonly detailScroller: Scroller = new Scroller();
-  /** 档位：0=单挑 1=联机（页面 @State 驱动刷新） */
-  @State modeIndex: number = 0;
-  /** 当前档位 DataEntry 快照（页面 @State：档位切换/加载完成后显式同步，避免 @Observed 深层不刷新） */
-  @State currentEntry: HardChallengeDataEntry = new HardChallengeDataEntry();
   private attached: boolean = false;
   private ownerTimer: number = -1;
   private iconSequence: number = 0;
@@ -65,11 +62,11 @@ export struct HardChallengePage {
   private changeSource(archive?: ChallengeArchive): void {
     if (!this.attached) { return; }
     this.selectionVersion++;
+    this.sourceRevision++;
     this.vm.invalidate();
     this.vm = new HardChallengeViewModel(archive);
     this.showPeriods();
     this.pendingPeriodId = 0;
-    this.syncEntry();
     clearTimeout(this.ownerTimer);
     this.ownerTimer = setTimeout((): void => { this.loadData(); }, 0);
   }
@@ -107,9 +104,7 @@ export struct HardChallengePage {
     this.loadIcons();
     const vm: HardChallengeViewModel = this.vm;
     if (this.showStatistics && vm.archive === undefined) { vm.loadPopularity(this.currentUid, false); }
-    vm.initialize(this.currentUid).then((): void => {
-      if (this.attached && this.vm === vm) { this.syncEntry(); }
-    });
+    vm.initialize(this.currentUid);
   }
 
   private loadIcons(): void {
@@ -148,43 +143,44 @@ export struct HardChallengePage {
   private refreshData(announce: boolean): void {
     if (this.vm.archive !== undefined) { return; }
     const vm: HardChallengeViewModel = this.vm;
+    const selection: number = this.selectionVersion;
     vm.load(this.currentUid).then((): void => {
-      if (!this.attached || this.vm !== vm) { return; }
-      this.syncEntry();
+      if (!this.attached || !this.routeVisible || this.vm !== vm || this.selectionVersion !== selection) { return; }
       if (announce) { this.toast(vm.message.length > 0 ? vm.message : '已刷新'); }
     });
   }
 
-  /** 同步当前档位快照（VM 加载/档位切换后调用） */
-  syncEntry(): void {
-    this.modeIndex = this.vm.modeIndex;
-    this.currentEntry = this.vm.entryOf(this.modeIndex);
-    Logger.info('HC', `syncEntry mode=${this.modeIndex} hasData=${this.currentEntry.hasData} challenges=${this.currentEntry.challenges.length}`);
-  }
-
-  /** 档位切换：更新页面快照（VM 层同步切换） */
-  switchMode(index: number): void {
-    this.vm.selectMode(index);
-    this.syncEntry();
+  /** Bind each tap to the displayed archive and record, including same-period replacements. */
+  private modeAction(index: number): () => void {
+    const owner: HardChallengeViewModel = this.vm;
+    const version: number = owner.recordVersion;
+    const source: number = this.sourceRevision;
+    return (): void => {
+      if (this.attached && this.routeVisible && this.sourceRevision === source &&
+        this.vm === owner && this.pendingPeriodId === 0) {
+        owner.selectMode(index, version);
+      }
+    };
   }
 
   @Builder
-  modeChip(label: string, index: number) {
-    Button(label, { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
+  modeChip(index: number) {
+    Button(index === 0 ? '单人挑战' : '联机挑战', { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
       .layoutWeight(1).height(44).fontSize(13).borderRadius(6)
-      .fontColor(this.modeIndex === index ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
-      .backgroundColor(this.modeIndex === index && this.vm.single.hasData && this.vm.mp.hasData
+      .fontColor(this.vm.modeIndex === index ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
+      .backgroundColor(this.vm.modeIndex === index && this.vm.single.hasData && this.vm.mp.hasData
         ? $r('app.color.app_primary_bg') : Color.Transparent)
-      .accessibilitySelected(this.modeIndex === index)
+      .accessibilitySelected(this.vm.modeIndex === index)
+      .enabled(!this.vm.loading && this.pendingPeriodId === 0)
       .hoverEffect(HoverEffect.Highlight)
-      .onClick(() => this.switchMode(index))
+      .onClick(this.modeAction(index))
   }
 
   @Builder
   modeSelector() {
     Row({ space: 2 }) {
-      if (this.vm.single.hasData) { this.modeChip('单人挑战', 0) }
-      if (this.vm.mp.hasData) { this.modeChip('联机挑战', 1) }
+      if (this.vm.single.hasData) { this.modeChip(0) }
+      if (this.vm.mp.hasData) { this.modeChip(1) }
     }
     .width('100%')
     .padding(2)
@@ -215,7 +211,6 @@ export struct HardChallengePage {
     vm.loadFromHistory(this.currentUid, scheduleId).then((): void => {
       if (!this.attached || this.vm !== vm || this.selectionVersion !== selection || this.pendingPeriodId !== scheduleId) { return; }
       this.pendingPeriodId = 0;
-      this.syncEntry();
     });
   }
 
@@ -253,9 +248,10 @@ export struct HardChallengePage {
     } else if (!this.isWide && this.detailOpen && this.vm.history.length > 0) {
       Button($r('app.string.challenge_archive_seasons'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(44).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
-        .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText('返回期次列表')
+        .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText($r('app.string.challenge_back_to_seasons'))
         .onClick(() => this.showPeriods())
       Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
+        .layoutWeight(1)
         .fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     } else {
       ChallengePeriodTabs({ statistics: this.showStatistics,
@@ -267,6 +263,8 @@ export struct HardChallengePage {
   toolbarActions() {
     if (this.isLoggedIn || this.vm.archive !== undefined) {
       ChallengePeriodActions({ split: this.isWide, imported: this.vm.archive !== undefined,
+        routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
+        recordVersion: this.vm.recordVersion, selectedId: this.shownPeriodId(),
         refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
@@ -419,7 +417,7 @@ export struct HardChallengePage {
   }
 
   private difficultyIcon(): string {
-    const parts: string[] = this.currentEntry.best.icon.split(',');
+    const parts: string[] = this.vm.currentEntry().best.icon.split(',');
     return parts[parts.length - 1].trim();
   }
 
@@ -433,8 +431,8 @@ export struct HardChallengePage {
       }
       Column({ space: 3 }) {
         Text(this.difficultyTitle()).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-        if (this.currentEntry.best.second > 0) {
-          Text(HardChallengePage.formatSeconds(this.currentEntry.best.second))
+        if (this.vm.currentEntry().best.second > 0) {
+          Text(HardChallengePage.formatSeconds(this.vm.currentEntry().best.second))
             .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -464,7 +462,7 @@ export struct HardChallengePage {
           ForEach(this.vm.blings, (avatar: HardChallengeSimpleAvatar) => {
             this.avatarCircle(avatar, true)
           }, (avatar: HardChallengeSimpleAvatar, index: number): string =>
-            `hc_bling_${this.vm.recordVersion}_${index}_${avatar.avatarId}_${avatar.isPlus}_${this.iconRevision}`)
+            `hc_bling_${this.vm.recordVersion}_${index}_${avatar.avatarId}_${avatar.isPlus}_${this.iconRevision}_${this.sourceRevision}`)
         }.width('100%')
       }
       .width('100%')
@@ -503,7 +501,7 @@ export struct HardChallengePage {
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
         ForEach(this.vm.popularity, (avatar: HardChallengeSimpleAvatar) => {
           this.avatarCircle(avatar, false)
-        }, (avatar: HardChallengeSimpleAvatar) => `hc_pop_${avatar.avatarId}_${avatar.name}_${avatar.image}_${this.iconRevision}`)
+        }, (avatar: HardChallengeSimpleAvatar) => `hc_pop_${avatar.avatarId}_${avatar.name}_${avatar.image}_${this.iconRevision}_${this.sourceRevision}`)
       }.width('100%')
     }
     .width('100%')
@@ -518,6 +516,7 @@ export struct HardChallengePage {
     Row() {
       if (this.vm.history.length > 0 && (this.isWide || !this.detailOpen)) {
         ChallengePeriodRail({ periods: this.vm.history, selectedId: this.shownPeriodId(), split: this.isWide, showNames: true,
+          routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
           onSelect: (scheduleId: number): void => { this.selectPeriod(scheduleId); } })
       }
       if (this.isWide || this.detailOpen || this.vm.history.length === 0) {
@@ -551,6 +550,7 @@ export struct HardChallengePage {
         PageToolbar({ embedMode: this.embedMode, leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
         if (this.archives.rows.length > 0 || this.archives.failed || this.vm.archive !== undefined) {
           ChallengeArchivePicker({
+            routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
             options: this.archives, selectedUid: this.vm.archive?.uid ?? '',
             onSelect: (archive?: ChallengeArchive): void => {
               if (this.routeVisible) { this.changeSource(archive); }
@@ -599,14 +599,17 @@ export struct HardChallengePage {
         Text(this.vm.message).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       }
       if (!this.showStatistics) { this.blingSection() }
-      if (this.currentEntry.hasData) {
-        this.modeSelector()
+      if (this.vm.single.hasData || this.vm.mp.hasData) {
+        ForEach([this.vm.recordVersion], (version: number) => {
+          this.modeSelector()
+        }, (version: number): string => `hc_modes_${this.sourceRevision}_${version}`)
         this.difficultyView()
         if (!this.showStatistics) {
           GridRow({ columns: this.challengeColumns, gutter: 10 }) {
-            ForEach(this.currentEntry.challenges, (challenge: HardChallengeChallenge) => {
+            ForEach(this.vm.currentEntry().challenges, (challenge: HardChallengeChallenge) => {
               GridCol() { this.challengeCard(challenge) }
-            }, (challenge: HardChallengeChallenge, index: number): string => `hc_${this.vm.recordVersion}_${this.modeIndex}_${index}_${this.iconRevision}`)
+            }, (challenge: HardChallengeChallenge, index: number): string =>
+              `hc_${this.vm.recordVersion}_${this.vm.modeIndex}_${index}_${this.iconRevision}_${this.sourceRevision}`)
           }.width('100%').constraintSize({ maxWidth: 960 })
             .onAreaChange((_old: Area, area: Area): void => { this.onChallengeAreaChange(Number(area.width)); })
         }
@@ -622,8 +625,8 @@ export struct HardChallengePage {
   }
 
   private difficultyTitle(): string {
-    const difficulty: string = this.currentEntry.best.difficultyLabel();
-    return difficulty || (this.modeIndex === 0 ? '单人挑战' : '联机挑战');
+    const difficulty: string = this.vm.currentEntry().best.difficultyLabel();
+    return difficulty || (this.vm.modeIndex === 0 ? '单人挑战' : '联机挑战');
   }
 
   private static formatSeconds(sec: number): string {

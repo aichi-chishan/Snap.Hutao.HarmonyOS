@@ -1,5 +1,12 @@
 import { ServerTime } from '../common/ServerTime';
 
+/** Timeline and detail are published together after the owning request is checked. */
+export class ChallengePeriodChoice<T> {
+  history: ChallengePeriod[] = [];
+  period: ChallengePeriod | undefined = undefined;
+  detail: T | undefined = undefined;
+}
+
 /** One game period with published metadata and, when present, the selected role's local record. */
 export class ChallengePeriod {
   scheduleId: number;
@@ -7,6 +14,7 @@ export class ChallengePeriod {
   endTime: number;
   name: string;
   hasRecord: boolean = false;
+  published: boolean = true;
   recordTime: number = 0;
   totalStar: number = 0;
   summary: string = '';
@@ -21,6 +29,7 @@ export class ChallengePeriod {
   static recorded(id: number, start: number, end: number, savedAt: number, stars: number = 0): ChallengePeriod {
     const period: ChallengePeriod = new ChallengePeriod(id, start, end);
     period.hasRecord = true;
+    period.published = false;
     period.recordTime = savedAt;
     period.totalStar = stars;
     return period;
@@ -62,6 +71,34 @@ export class ChallengePeriod {
   }
 
   static hardChallengeNumber(id: number): number { return id > 5269000 ? id - 5269000 : id; }
+
+  /** Newest played period first, as in Windows. Only a currently open published period can be an automatic preview. */
+  static async choose<T>(periods: ChallengePeriod[], imported: boolean, current: () => boolean,
+    detailOf: (id: number) => Promise<T | undefined>, now: number = Date.now()): Promise<ChallengePeriodChoice<T> | undefined> {
+    if (!current()) { return undefined; }
+    const choice: ChallengePeriodChoice<T> = new ChallengePeriodChoice<T>();
+    // The summaries are already sorted by merge(). A missing or malformed detail must not hide older records.
+    for (const period of periods) {
+      if (!period.hasRecord) { continue; }
+      const detail: T | undefined = await detailOf(period.scheduleId);
+      if (!current()) { return undefined; }
+      if (detail !== undefined) {
+        choice.period = period;
+        choice.detail = detail;
+        break;
+      }
+      // This is a fresh display projection, never the stored row. Do not retain scores from a failed detail.
+      period.hasRecord = false;
+      period.summary = '';
+      period.totalStar = 0;
+    }
+    choice.history = imported ? periods.filter((row: ChallengePeriod): boolean => row.hasRecord) : periods;
+    if (!imported && choice.period === undefined) {
+      choice.period = choice.history.find((row: ChallengePeriod): boolean => row.published &&
+        ChallengePeriod.complete(row) && row.startTime <= now && now <= row.endTime);
+    }
+    return choice;
+  }
 
   static serverDate(ms: number): Date { return new Date(ms + ServerTime.offsetHours('cn_gf01') * 3600000); }
 

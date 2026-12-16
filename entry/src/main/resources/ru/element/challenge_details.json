@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "Действия с результатами"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "Назад к списку сезонов"
     }
   ]
 }

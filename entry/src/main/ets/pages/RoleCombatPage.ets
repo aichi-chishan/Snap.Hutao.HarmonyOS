@@ -41,6 +41,7 @@ export struct RoleCombatPage {
   @State private archives: ChallengeArchiveViewModel = new ChallengeArchiveViewModel();
   @State vm: RoleCombatViewModel = new RoleCombatViewModel();
   @State isWide: boolean = false;
+  @State private sourceRevision: number = 0;
   @State detailOpen: boolean = false;
   @State showStatistics: boolean = false;
   @State pendingPeriodId: number = 0;
@@ -64,6 +65,7 @@ export struct RoleCombatPage {
   private changeSource(archive?: ChallengeArchive): void {
     if (!this.attached) { return; }
     this.selectionVersion++;
+    this.sourceRevision++;
     this.vm.invalidate();
     this.vm = new RoleCombatViewModel(archive);
     this.scheduleMeta = undefined;
@@ -216,9 +218,10 @@ export struct RoleCombatPage {
     } else if (!this.isWide && this.detailOpen && this.vm.history.length > 0) {
       Button($r('app.string.challenge_archive_seasons'), { type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL })
         .height(44).fontSize(13).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
-        .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText('返回期次列表')
+        .padding({ left: 6, right: 6 }).hoverEffect(HoverEffect.Highlight).accessibilityText($r('app.string.challenge_back_to_seasons'))
         .onClick(() => this.showPeriods())
       Text(this.showStatistics ? $r('app.string.ui_spiral_abyss_hutao_statistics') : $r('app.string.challenge_archive_period'))
+        .layoutWeight(1)
         .fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     } else {
       ChallengePeriodTabs({ statistics: this.showStatistics,
@@ -230,6 +233,8 @@ export struct RoleCombatPage {
   toolbarActions() {
     if (this.isLoggedIn || this.vm.archive !== undefined) {
       ChallengePeriodActions({ split: this.isWide, imported: this.vm.archive !== undefined,
+        routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
+        recordVersion: this.vm.recordVersion, selectedId: this.shownPeriodId(),
         refreshEnabled: this.vm.archive === undefined && this.currentUid.length > 0 && !this.vm.loading,
         detailOpen: this.detailOpen && this.vm.history.length > 0, statistics: this.showStatistics,
         onInsights: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }).catch(() => {}); },
@@ -573,6 +578,7 @@ export struct RoleCombatPage {
     Row() {
       if (this.vm.history.length > 0 && (this.isWide || !this.detailOpen)) {
         ChallengePeriodRail({ periods: this.vm.history, selectedId: this.shownPeriodId(), split: this.isWide,
+          routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
           onSelect: (scheduleId: number): void => { this.selectPeriod(scheduleId); } })
       }
       if (this.isWide || this.detailOpen || this.vm.history.length === 0) {
@@ -606,6 +612,7 @@ export struct RoleCombatPage {
         PageToolbar({ embedMode: this.embedMode, leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
         if (this.archives.rows.length > 0 || this.archives.failed || this.vm.archive !== undefined) {
           ChallengeArchivePicker({
+            routeVisible: this.routeVisible, sourceRevision: this.sourceRevision,
             options: this.archives, selectedUid: this.vm.archive?.uid ?? '',
             onSelect: (archive?: ChallengeArchive): void => {
               if (this.routeVisible) { this.changeSource(archive); }
@@ -643,7 +650,7 @@ export struct RoleCombatPage {
         // 期号相同的刷新也可能更新待命等级、星章和回合明细。按本次记录重建整组按值传参的 Builder。
         ForEach(this.vm.dataItems.slice(0, 1), (cur: RoleCombatDataItem) => {
           this.currentDataSection(cur)
-        }, (cur: RoleCombatDataItem): string => `rc_period_${cur.schedule.scheduleId}_${this.vm.recordVersion}`)
+        }, (cur: RoleCombatDataItem): string => `rc_period_${cur.schedule.scheduleId}_${this.vm.recordVersion}_${this.sourceRevision}`)
       } else {
         Text(this.vm.archive === undefined ? '暂无本地战绩，点击刷新获取' : $r('app.string.challenge_archive_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
           .width('100%').padding({ top: 16 })

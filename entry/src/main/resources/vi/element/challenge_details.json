@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "Thao tác với thành tích"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "Trở về danh sách mùa"
     }
   ]
 }

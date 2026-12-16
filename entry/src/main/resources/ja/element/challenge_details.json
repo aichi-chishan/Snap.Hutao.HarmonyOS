@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "戦績の操作"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "シーズン一覧に戻る"
     }
   ]
 }

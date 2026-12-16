@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "Acciones del registro"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "Volver a las temporadas"
     }
   ]
 }

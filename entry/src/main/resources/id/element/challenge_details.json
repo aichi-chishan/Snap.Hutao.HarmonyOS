@@ -47,6 +47,14 @@
     {
       "name": "challenge_archive_seasons",
       "value": "‹ Seasons"
+    },
+    {
+      "name": "challenge_actions",
+      "value": "Tindakan riwayat"
+    },
+    {
+      "name": "challenge_back_to_seasons",
+      "value": "Kembali ke daftar musim"
     }
   ]
 }
