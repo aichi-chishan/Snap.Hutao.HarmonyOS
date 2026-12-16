@@ -1,48 +1,48 @@
 import { ChallengePeriod } from '../model/ChallengePeriod';
 import { UiSurface } from '../common/UiSurface';
+import { ChallengePeriodRows } from './ChallengePeriodRows';
 
 /** 深渊、剧诗和幽战共用的期次列表。 */
 @Component
 export struct ChallengePeriodRail {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
-  @Prop periods: ChallengePeriod[] = [];
+  @Prop @Watch('onPeriodsChanged') periods: ChallengePeriod[] = [];
   @Prop @Watch('onSelectedChanged') selectedId: number = 0;
   @Prop split: boolean = false;
-  @Prop showNames: boolean = false;
+  @Prop @Watch('onPeriodsChanged') showNames: boolean = false;
   onSelect: (scheduleId: number) => void = (_scheduleId: number): void => {};
   private readonly scroller: Scroller = new Scroller();
+  private readonly rows: ChallengePeriodRows = new ChallengePeriodRows();
   private awaitingInitialSelection: boolean = false;
 
   aboutToAppear(): void {
-    this.awaitingInitialSelection = this.selectedId === 0;
+    this.rows.select(this.selectedId);
+    this.rows.publish(this.periods, this.showNames);
+    this.awaitingInitialSelection = !this.rows.has(this.selectedId);
+  }
+
+  onPeriodsChanged(): void {
+    this.rows.publish(this.periods, this.showNames);
+    this.onSelectedChanged();
   }
 
   onSelectedChanged(): void {
-    if (this.awaitingInitialSelection && this.selectedId > 0) {
+    this.rows.select(this.selectedId);
+    if (this.awaitingInitialSelection && this.rows.has(this.selectedId)) {
       this.awaitingInitialSelection = false;
-      this.scroller.scrollToIndex(this.firstVisible(), false, ScrollAlign.START);
+      this.scroller.scrollToIndex(this.rows.firstVisible(), false, ScrollAlign.START);
     }
   }
 
-  private periodTitle(period: ChallengePeriod): string {
-    const number: number = this.showNames ? ChallengePeriod.hardChallengeNumber(period.scheduleId) : period.scheduleId;
-    const name: string = this.showNames && period.name.length > 0 ? `：${period.name}` : '';
-    return `第 ${number} 期${name}`;
-  }
-
-  private dateRange(period: ChallengePeriod): string {
-    return ChallengePeriod.detailedRange(period.startTime, period.endTime);
-  }
-
-  private firstVisible(): number {
-    const selected: number = this.periods.findIndex((period: ChallengePeriod): boolean => period.scheduleId === this.selectedId);
-    return Math.max(0, selected - 2);
+  private periodTitle(period: ChallengePeriod): Resource {
+    const id: number = this.showNames ? ChallengePeriod.hardChallengeNumber(period.scheduleId) : period.scheduleId;
+    return $r('app.string.insights_season', id);
   }
 
   build() {
-    List({ space: 2, initialIndex: this.firstVisible(), scroller: this.scroller }) {
-      ForEach(this.periods, (period: ChallengePeriod) => {
+    List({ space: 2, initialIndex: this.rows.firstVisible(), scroller: this.scroller }) {
+      LazyForEach(this.rows, (period: ChallengePeriod) => {
         ListItem() {
           Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
             Row({ space: 8 }) {
@@ -53,7 +53,10 @@ export struct ChallengePeriodRail {
                 .backgroundColor(this.selectedId === period.scheduleId ? $r('app.color.app_primary') : Color.Transparent)
               Column({ space: 4 }) {
                 Row({ space: 6 }) {
-                  Text(this.periodTitle(period))
+                  Text() {
+                    Span(this.periodTitle(period))
+                    if (this.showNames && period.name.length > 0) { Span(' · ' + period.name) }
+                  }
                     .layoutWeight(1)
                     .fontSize(14)
                     .fontWeight(this.selectedId === period.scheduleId ? FontWeight.Medium : FontWeight.Normal)
@@ -67,12 +70,12 @@ export struct ChallengePeriodRail {
                       .maxLines(1)
                   }
                 }.width('100%')
-                if (this.dateRange(period).length > 0) {
-                  Text(this.dateRange(period))
+                if (this.rows.range(period).length > 0) {
+                  Text(this.rows.range(period))
                     .width('100%')
                     .fontSize(11)
                     .fontColor($r('app.color.text_secondary'))
-                    .maxLines(1)
+                    .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -88,12 +91,13 @@ export struct ChallengePeriodRail {
           .accessibilitySelected(this.selectedId === period.scheduleId)
           .accessibilityGroup(true)
           .hoverEffect(HoverEffect.Highlight)
-          .onClick(() => this.onSelect(period.scheduleId))
+          .onClick((): void => { if (this.rows.has(period.scheduleId)) { this.onSelect(period.scheduleId); } })
         }
-      }, (period: ChallengePeriod): string => `${period.scheduleId}:${period.recordTime}:${period.summary}`)
+      }, (period: ChallengePeriod): string => this.rows.key(period))
     }
     .width(this.split ? 230 : '100%')
     .height('100%')
+    .cachedCount(4)
     .padding(4)
     .scrollBar(BarState.Auto)
     .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))

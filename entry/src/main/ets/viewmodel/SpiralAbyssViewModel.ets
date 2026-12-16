@@ -7,7 +7,7 @@ import { ChallengePeriod } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { SpiralAbyssService } from '../service/SpiralAbyssService';
-import { SpiralAbyssRepo, AbyssHistoryEntry } from '../data/repo/SpiralAbyssRepo';
+import { SpiralAbyssRepo } from '../data/repo/SpiralAbyssRepo';
 import { TowerMetadataService } from '../service/TowerMetadataService';
 import { RiskControlError } from '../data/network/RiskVerifier';
 import { RiskUiHelper } from '../common/RiskUiHelper';
@@ -53,7 +53,7 @@ export class SpiralAbyssViewModel {
     this.loading = true;
     try {
       await TowerMetadataService.preload();
-      const history: ChallengePeriod[] = await this.timeline(session);
+      const history: ChallengePeriod[] = await this.timeline(session, version);
       if (!this.current(version, session)) { return; }
       this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
       const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
@@ -107,7 +107,7 @@ export class SpiralAbyssViewModel {
           if (e instanceof ChallengeVerificationCancelled) { break; }
         }
       }
-      const history: ChallengePeriod[] = await this.timeline(session);
+      const history: ChallengePeriod[] = await this.timeline(session, version);
       if (!this.current(version, session)) { return; }
       this.history = history;
       const latest: ChallengePeriod | undefined = history.find((item: ChallengePeriod): boolean => item.hasRecord);
@@ -148,16 +148,13 @@ export class SpiralAbyssViewModel {
     }
   }
 
-  private async timeline(session: ChallengeHistoryOwner): Promise<ChallengePeriod[]> {
-    const records: AbyssHistoryEntry[] = await SpiralAbyssRepo.listHistory(session.uid, session.region, 0, true, this.archive !== undefined);
-    const periods: ChallengePeriod[] = records.map((entry: AbyssHistoryEntry): ChallengePeriod => {
-      const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime,
-        entry.recordTime, entry.totalStar);
-      try {
-        period.summary = SpiralAbyssData.historyFloor(JSON.parse(entry.rawJson), entry.scheduleId);
-      } catch (_) { period.hasRecord = false; }
-      return period;
-    });
+  private async timeline(session: ChallengeHistoryOwner, version: number): Promise<ChallengePeriod[]> {
+    const current = (): boolean => this.current(version, session);
+    const periods: ChallengePeriod[] = await ChallengeArchiveService.periods('abyss', session, current,
+      (period: ChallengePeriod, payload: Object): void => {
+        period.summary = SpiralAbyssData.historyFloor(payload, period.scheduleId);
+      });
+    if (!current()) { return []; }
     return ChallengePeriod.merge(periods, TowerMetadataService.publishedPeriods());
   }
 

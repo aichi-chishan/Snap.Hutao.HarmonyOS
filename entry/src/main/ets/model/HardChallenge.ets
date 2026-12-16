@@ -28,8 +28,8 @@ export class HardChallengeSimpleAvatar {
   element: string = '';
   image: string = '';
   rarity: number = 0;
-  /** 命座数（对齐 Windows HardChallengeAvatar.Rank） */
-  rank: number = 0;
+  /** 队伍中的 Rank 为命座。未知值必须和明确记录的零命区分。 */
+  rank: number = -1;
   level: number = 0;
   /** 只有分期 blings 的 is_plus 才表示最终上榜，旧记录可能未提供。 */
   isPlus: boolean | undefined = undefined;
@@ -285,7 +285,7 @@ export class HardChallengeRoot {
     a.element = HardChallengeRoot.str(o['element']);
     a.image = HardChallengeRoot.str(o['image']);
     a.rarity = HardChallengeRoot.number(o['rarity'], 0);
-    a.rank = HardChallengeRoot.number(o['rank'], 0);
+    a.rank = HardChallengeRoot.constellation(o['rank']);
     a.level = HardChallengeRoot.number(o['level'], 0);
     if (o['is_plus'] !== undefined && o['is_plus'] !== null) {
       a.isPlus = HardChallengeRoot.bool(o['is_plus']);
@@ -294,6 +294,13 @@ export class HardChallengeRoot {
       a.image = HardChallengeRoot.str(o['side_icon']);
     }
     return a;
+  }
+
+  private static constellation(raw: Object | undefined): number {
+    if (typeof raw === 'number') { return Number.isInteger(raw) && raw >= 0 && raw <= 6 ? raw : -1; }
+    if (typeof raw !== 'string') { return -1; }
+    const digit: string = raw.trim();
+    return digit.length === 1 && digit >= '0' && digit <= '6' ? Number(digit) : -1;
   }
 
   private static number(v: Object, def: number): number {

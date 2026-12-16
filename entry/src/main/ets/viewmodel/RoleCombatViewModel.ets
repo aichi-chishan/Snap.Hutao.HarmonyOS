@@ -8,7 +8,7 @@ import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { RoleCombatService } from '../service/RoleCombatService';
 import { WikiMetaService, RoleCombatScheduleMeta } from '../service/WikiMetaService';
-import { RoleCombatRepo, RoleCombatHistoryEntry } from '../data/repo/RoleCombatRepo';
+import { RoleCombatRepo } from '../data/repo/RoleCombatRepo';
 import { RiskControlError } from '../data/network/RiskVerifier';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { ChallengeSession } from '../service/ChallengeSession';
@@ -53,7 +53,7 @@ export class RoleCombatViewModel {
     const version: number = ++this.requestVersion;
     this.loading = true;
     try {
-      const history: ChallengePeriod[] = await this.timeline(session);
+      const history: ChallengePeriod[] = await this.timeline(session, version);
       if (!this.valid(version, session)) { return; }
       this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
       const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
@@ -102,7 +102,7 @@ export class RoleCombatViewModel {
         await RoleCombatRepo.saveHistory(uid, session.region, item.schedule.scheduleId, item.schedule.startTime * 1000,
           item.schedule.endTime * 1000, raw);
       }
-      const history: ChallengePeriod[] = await this.timeline(session);
+      const history: ChallengePeriod[] = await this.timeline(session, version);
       if (this.valid(version, session)) { this.history = history; }
     } catch (e) {
       if (!this.valid(version, session)) { return; }
@@ -138,21 +138,20 @@ export class RoleCombatViewModel {
     }
   }
 
-  private async timeline(session: ChallengeHistoryOwner): Promise<ChallengePeriod[]> {
-    const records: RoleCombatHistoryEntry[] = await RoleCombatRepo.listHistory(session.uid, session.region, 0, this.archive !== undefined);
-    const metadata: RoleCombatScheduleMeta[] = await WikiMetaService.getRoleCombatSchedules();
-    const periods: ChallengePeriod[] = records.map((entry: RoleCombatHistoryEntry): ChallengePeriod => {
-      const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, entry.startTime, entry.endTime, entry.recordTime);
-      try {
-        const item: RoleCombatDataItem = RoleCombatRoot.historySummary(JSON.parse(entry.rawJson));
-        period.hasRecord = item.hasData && item.schedule.scheduleId === entry.scheduleId;
+  private async timeline(session: ChallengeHistoryOwner, version: number): Promise<ChallengePeriod[]> {
+    const current = (): boolean => this.valid(version, session);
+    const periods: ChallengePeriod[] = await ChallengeArchiveService.periods('role_combat', session, current,
+      (period: ChallengePeriod, payload: Object): void => {
+        const item: RoleCombatDataItem = RoleCombatRoot.historySummary(payload);
+        period.hasRecord = item.hasData && item.schedule.scheduleId === period.scheduleId;
         if (period.hasRecord && item.stat.maxRoundId > 0) {
           const tarot: string = item.stat.tarotFinishedCount > 0 ? ` 圣牌 ${item.stat.tarotFinishedCount}` : '';
           period.summary = `第 ${item.stat.maxRoundId} 幕${tarot}`;
         }
-      } catch (_) { period.hasRecord = false; }
-      return period;
-    });
+      });
+    if (!current()) { return []; }
+    const metadata: RoleCombatScheduleMeta[] = await WikiMetaService.getRoleCombatSchedules();
+    if (!current()) { return []; }
     return ChallengePeriod.merge(periods,
       metadata.map((entry: RoleCombatScheduleMeta): ChallengePeriod => new ChallengePeriod(entry.id, entry.begin, entry.end)));
   }

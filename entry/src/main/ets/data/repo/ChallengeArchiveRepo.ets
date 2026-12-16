@@ -1,10 +1,56 @@
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { ChallengeArchive } from '../../model/ChallengeArchive';
+import { ChallengePeriod } from '../../model/ChallengePeriod';
 
 /** WindowsChallengeRepo writes 0 for the missing local sync timestamp.
  * Online refresh replaces that value. Never include refreshed rows, even for the same UID. */
 export class ChallengeArchiveRepo {
+  /** Summarize one payload at a time. Only the compact timeline survives a yield, never an array of JSON. */
+  static async visitPeriods(kind: string, uid: string, region: string, importedOnly: boolean,
+    current: () => boolean, visit: (period: ChallengePeriod, raw: string) => void): Promise<boolean> {
+    if (!uid || !region || !current()) { return false; }
+    const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
+    pred.equalTo('kind', kind);
+    pred.equalTo('uid', uid);
+    pred.equalTo('region', region);
+    if (importedOnly) { pred.equalTo('record_time', 0); }
+    pred.orderByDesc('schedule_id');
+    const fields: string[] = ['schedule_id', 'start_time', 'end_time', 'record_time', 'raw_json'];
+    if (kind === 'abyss') { fields.push('total_star'); }
+    const rows: relationalStore.ResultSet = await RelationalStoreHelper.query(pred, fields);
+    try {
+      if (!current()) { return false; }
+      if (!rows.goToNextRow()) { return true; }
+      const id: number = rows.getColumnIndex('schedule_id');
+      const start: number = rows.getColumnIndex('start_time');
+      const end: number = rows.getColumnIndex('end_time');
+      const saved: number = rows.getColumnIndex('record_time');
+      const json: number = rows.getColumnIndex('raw_json');
+      const stars: number = kind === 'abyss' ? rows.getColumnIndex('total_star') : -1;
+      let count: number = 0;
+      let units: number = 0;
+      let began: number = Date.now();
+      do {
+        if (count >= 24 || units >= 131072 || (count > 0 && Date.now() - began >= 8)) {
+          await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+          if (!current()) { return false; }
+          count = 0;
+          units = 0;
+          began = Date.now();
+        }
+        const schedule: number = rows.getLong(id);
+        count++;
+        if (!Number.isSafeInteger(schedule) || schedule <= 0) { continue; }
+        const raw: string = rows.getString(json);
+        units += raw.length;
+        visit(ChallengePeriod.recorded(schedule, rows.getLong(start), rows.getLong(end), rows.getLong(saved),
+          kind === 'abyss' ? rows.getLong(stars) : 0), raw);
+      } while (rows.goToNextRow());
+      return current();
+    } finally { rows.close(); }
+  }
+
   static async groups(kind: string): Promise<ChallengeArchive[]> {
     const rows: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(
       `SELECT uid, region, COUNT(*) FROM challenge_records

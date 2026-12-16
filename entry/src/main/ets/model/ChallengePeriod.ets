@@ -26,17 +26,37 @@ export class ChallengePeriod {
     return period;
   }
 
+  private static validTime(ms: number): boolean {
+    return Number.isSafeInteger(ms) && ms > 0 && ms <= 253402300799999;
+  }
+
+  private static complete(period: ChallengePeriod): boolean {
+    return ChallengePeriod.validTime(period.startTime) && ChallengePeriod.validTime(period.endTime) &&
+      period.startTime < period.endTime;
+  }
+
+  /** Keep the published pair together. A disjoint record may belong to a newer schedule table. */
   static merge(records: ChallengePeriod[], published: ChallengePeriod[]): ChallengePeriod[] {
-    const byId: Map<number, ChallengePeriod> = new Map();
-    for (const item of published) { if (item.scheduleId > 0) { byId.set(item.scheduleId, item); } }
-    for (const item of records) {
-      const known: ChallengePeriod | undefined = byId.get(item.scheduleId);
-      if (known !== undefined) {
-        if (known.name.length > 0) { item.name = known.name; }
-        if (item.startTime <= 0) { item.startTime = known.startTime; }
-        if (item.endTime <= 0) { item.endTime = known.endTime; }
+    const byId: Map<number, ChallengePeriod> = new Map<number, ChallengePeriod>();
+    for (const record of records) { byId.set(record.scheduleId, record); }
+    for (const schedule of published) {
+      if (!Number.isSafeInteger(schedule.scheduleId) || schedule.scheduleId <= 0) { continue; }
+      const record: ChallengePeriod | undefined = byId.get(schedule.scheduleId);
+      if (record === undefined) {
+        byId.set(schedule.scheduleId, ChallengePeriod.complete(schedule) ? schedule :
+          new ChallengePeriod(schedule.scheduleId, 0, 0, schedule.name));
+        continue;
       }
-      byId.set(item.scheduleId, item);
+      if (!ChallengePeriod.complete(schedule) || (record.hasRecord && ChallengePeriod.complete(record) &&
+        (record.endTime < schedule.startTime || record.startTime > schedule.endTime))) { continue; }
+      // Only the display copy gets official dates. A malformed record must stay unavailable.
+      const row: ChallengePeriod = new ChallengePeriod(record.scheduleId, schedule.startTime, schedule.endTime,
+        schedule.name || record.name);
+      row.hasRecord = record.hasRecord;
+      row.recordTime = record.recordTime;
+      row.totalStar = record.totalStar;
+      row.summary = record.summary;
+      byId.set(row.scheduleId, row);
     }
     return Array.from(byId.values()).sort((a: ChallengePeriod, b: ChallengePeriod): number => b.scheduleId - a.scheduleId);
   }
@@ -46,7 +66,7 @@ export class ChallengePeriod {
   static serverDate(ms: number): Date { return new Date(ms + ServerTime.offsetHours('cn_gf01') * 3600000); }
 
   static monthDay(ms: number): string {
-    if (!Number.isFinite(ms) || ms <= 0) { return ''; }
+    if (!ChallengePeriod.validTime(ms)) { return ''; }
     const date: Date = ChallengePeriod.serverDate(ms);
     return `${date.getUTCMonth() + 1}/${date.getUTCDate()}`;
   }
@@ -58,7 +78,7 @@ export class ChallengePeriod {
   }
 
   static dateTime(ms: number): string {
-    if (!Number.isFinite(ms) || ms <= 0) { return ''; }
+    if (!ChallengePeriod.validTime(ms)) { return ''; }
     const date: Date = ChallengePeriod.serverDate(ms);
     return `${date.getUTCFullYear()}.${String(date.getUTCMonth() + 1).padStart(2, '0')}.${String(date.getUTCDate()).padStart(2, '0')} ` +
       `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;

@@ -219,6 +219,15 @@ export struct SpiralAbyssPage {
     .padding({ top: 80, bottom: 80 })
   }
 
+  private overviewRange(): string {
+    const abyss: SpiralAbyssData | undefined = this.vm.abyss;
+    if (abyss === undefined) { return ''; }
+    const period: ChallengePeriod | undefined = this.vm.history.find((row: ChallengePeriod): boolean =>
+      row.scheduleId === abyss.scheduleId);
+    return period === undefined ? ChallengePeriod.dateRange(abyss.startTime, abyss.endTime) :
+      ChallengePeriod.dateRange(period.startTime, period.endTime);
+  }
+
   @Builder
   overviewCard() {
     Column({ space: 10 }) {
@@ -228,8 +237,8 @@ export struct SpiralAbyssPage {
         this.overviewCell(2)
       }
       .width('100%')
-      if (this.vm.abyss !== undefined && this.vm.abyss.startTime > 0) {
-        Text(ChallengePeriod.dateRange(this.vm.abyss.startTime, this.vm.abyss.endTime))
+      if (this.vm.abyss !== undefined) {
+        Text(this.overviewRange())
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')

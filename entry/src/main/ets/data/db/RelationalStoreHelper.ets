@@ -479,7 +479,8 @@ export class RelationalStoreHelper {
   }
 
   /** 查询，返回结果集（调用方负责 close） */
-  static async query(predicates: relationalStore.RdbPredicates): Promise<relationalStore.ResultSet> {
-    return RelationalStoreHelper.getStore().query(predicates);
+  static async query(predicates: relationalStore.RdbPredicates, columns?: string[]): Promise<relationalStore.ResultSet> {
+    return columns === undefined ? RelationalStoreHelper.getStore().query(predicates) :
+      RelationalStoreHelper.getStore().query(predicates, columns);
   }
 }

@@ -10,7 +10,7 @@ import { ChallengePeriod } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveService, ChallengeHistoryOwner } from '../service/ChallengeArchiveService';
 import { HardChallengeService } from '../service/HardChallengeService';
-import { HardChallengeRepo, HardChallengeHistoryEntry } from '../data/repo/HardChallengeRepo';
+import { HardChallengeRepo } from '../data/repo/HardChallengeRepo';
 import { RiskControlError } from '../data/network/RiskVerifier';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { ChallengeSession } from '../service/ChallengeSession';
@@ -78,7 +78,7 @@ export class HardChallengeViewModel {
     const version: number = ++this.requestVersion;
     this.loading = true;
     try {
-      const history: ChallengePeriod[] = await this.timeline(session);
+      const history: ChallengePeriod[] = await this.timeline(session, version);
       if (!this.valid(version, session)) { return; }
       this.history = this.archive === undefined ? history : history.filter((item: ChallengePeriod): boolean => item.hasRecord);
       const latest: ChallengePeriod | undefined = this.history.find((item: ChallengePeriod): boolean => item.hasRecord) ?? this.history[0];
@@ -124,7 +124,7 @@ export class HardChallengeViewModel {
         await HardChallengeRepo.saveHistory(uid, session.region, schedule.scheduleId,
           schedule.startTime * 1000, schedule.endTime * 1000, root.itemRawJson[i]);
       }
-      const history: ChallengePeriod[] = await this.timeline(session);
+      const history: ChallengePeriod[] = await this.timeline(session, version);
       if (this.valid(version, session)) { this.history = history; }
     } catch (e) {
       if (!this.valid(version, session)) { return; }
@@ -192,35 +192,23 @@ export class HardChallengeViewModel {
     }
   }
 
-  private async timeline(session: ChallengeHistoryOwner): Promise<ChallengePeriod[]> {
-    const records: HardChallengeHistoryEntry[] = await HardChallengeRepo.listHistory(session.uid, session.region, this.archive !== undefined);
-    const metadata: ChallengePeriod[] = await HardChallengeService.publishedPeriods();
-    const periods: ChallengePeriod[] = records.map((entry: HardChallengeHistoryEntry): ChallengePeriod => {
-      // Windows HardChallengeView.FormattedTime 始终使用发布期次 Begin/End，
-      // 不把战绩响应中的时间窗口当作完整展示期；原始 API 与存档时间保持不变。
-      const published: ChallengePeriod | undefined = metadata.find(
-        (item: ChallengePeriod): boolean => item.scheduleId === entry.scheduleId);
-      let start: number = entry.startTime;
-      let end: number = entry.endTime;
-      if (published !== undefined && Number.isFinite(published.startTime) && Number.isFinite(published.endTime) &&
-        published.startTime > 0 && published.endTime >= published.startTime) {
-        start = published.startTime;
-        end = published.endTime;
-      }
-      const period: ChallengePeriod = ChallengePeriod.recorded(entry.scheduleId, start, end, entry.recordTime);
-      try {
-        const data: HardChallengeData = HardChallengeRoot.historySummary(JSON.parse(entry.rawJson));
-        period.hasRecord = data.schedule[0]?.scheduleId === entry.scheduleId && (data.single.hasData || data.mp.hasData);
-        if (!period.hasRecord) { return period; }
+  private async timeline(session: ChallengeHistoryOwner, version: number): Promise<ChallengePeriod[]> {
+    const current = (): boolean => this.valid(version, session);
+    const periods: ChallengePeriod[] = await ChallengeArchiveService.periods('hard_challenge', session, current,
+      (period: ChallengePeriod, payload: Object): void => {
+        const data: HardChallengeData = HardChallengeRoot.historySummary(payload);
+        period.hasRecord = data.schedule[0]?.scheduleId === period.scheduleId && (data.single.hasData || data.mp.hasData);
+        if (!period.hasRecord) { return; }
         period.name = data.schedule[0]?.name ?? '';
         const single: HardChallengeBest | undefined = data.single.hasData ? data.single.best : undefined;
         const multi: HardChallengeBest | undefined = data.mp.hasData ? data.mp.best : undefined;
         const best: HardChallengeBest | undefined =
           (multi?.difficulty ?? 0) > (single?.difficulty ?? 0) ? multi : single ?? multi;
         period.summary = best?.difficultyLabel() ?? '';
-      } catch (_) { period.hasRecord = false; }
-      return period;
-    });
+      });
+    if (!current()) { return []; }
+    const metadata: ChallengePeriod[] = await HardChallengeService.publishedPeriods();
+    if (!current()) { return []; }
     return ChallengePeriod.merge(periods, metadata);
   }
 

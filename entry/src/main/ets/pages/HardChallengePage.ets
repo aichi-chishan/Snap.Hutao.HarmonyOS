@@ -389,7 +389,7 @@ export struct HardChallengePage {
           NavIcon({ name: 'AvatarProperty', iconSize: 28 })
         }
         if (avatar.rank >= 0) {
-          Text(`${Math.min(6, avatar.rank)}`).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.image_foreground')).padding({ left: 3, right: 3 })
+          Text(String(avatar.rank)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.image_foreground')).padding({ left: 3, right: 3 })
             .borderRadius(4).backgroundColor($r('app.color.image_scrim'))
         }
       }.width(48).height(48).borderRadius(5).clip(true)

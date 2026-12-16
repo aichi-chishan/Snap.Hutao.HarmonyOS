@@ -56,7 +56,7 @@ function harness(){
   function load(name){
     if(mocks[name])return mocks[name];if(modules.has(name))return modules.get(name);
     const source=fs.readFileSync(path.join(root,name+'.ets'),'utf8');const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});assert.equal(output.diagnostics.length,0,name);
-    const module={exports:{}};modules.set(name,module.exports);vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{Error,Date,Observed:type=>type})(id=>mocks[id]??load(path.posix.normalize(path.posix.join(path.posix.dirname(name),id))),module,module.exports);return module.exports;
+    const module={exports:{}};modules.set(name,module.exports);vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{Error,Date,setTimeout,Observed:type=>type})(id=>mocks[id]??load(path.posix.normalize(path.posix.join(path.posix.dirname(name),id))),module,module.exports);return module.exports;
   }
   const Hard=load('model/HardChallenge'),Role=load('model/RoleCombat'),Period=load('model/ChallengePeriod').ChallengePeriod;
   const hardService=load('service/HardChallengeService').HardChallengeService.getInstance();
@@ -537,6 +537,145 @@ function enemyComponent(h){
     const missing=await service.build(uid);
     assert.equal(missing.series.length,0);assert.deepEqual(plain(missing.failedSources),['幻想真境剧诗']);
     assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('merge uses one complete, matching schedule window and never splices individual endpoints',()=>{
+    const h=harness(),Period=h.Period;
+    const from=Date.parse('2026-11-01T04:00:00+08:00'),until=Date.parse('2026-12-01T03:59:59+08:00');
+    const input=Object.assign(Period.recorded(31,from+86400000,until-86400000,0,33),{name:'record',summary:'result'});
+    const schedule=new Period(31,from,until,'published');
+    const saved=plain([input,schedule]);
+    const row=Period.merge([input],[schedule])[0];
+    assert.deepEqual([row.startTime,row.endTime,row.name,row.hasRecord,row.recordTime,row.totalStar,row.summary],
+      [from,until,'published',true,0,33,'result']);
+    assert.deepEqual(plain([input,schedule]),saved);
+    for(const pair of [[0,until],[from,0],[from,from],[until,from],[NaN,until],[from,Infinity],
+      [from,Number.MAX_SAFE_INTEGER],[until+86400000,until+172800000]]){
+      const display=Period.merge([input],[new Period(31,...pair)])[0];
+      assert.deepEqual([display.startTime,display.endTime],[input.startTime,input.endTime]);
+    }
+    for(const pair of [[0,until-60000],[from+60000,0],[0,0]]){
+      const partial=Period.merge([Period.recorded(31,...pair,12)],[schedule])[0];
+      assert.deepEqual([partial.startTime,partial.endTime],[from,until]);
+    }
+    const unrelated=Period.merge([input],[new Period(32,from,until)]);
+    assert.deepEqual(Array.from(unrelated,r=>[r.scheduleId,r.hasRecord,r.startTime,r.endTime]),
+      [[32,false,from,until],[31,true,input.startTime,input.endTime]]);
+    const invalid=Period.merge([],[new Period(30,until,from)])[0];
+    assert.equal(Period.detailedRange(invalid.startTime,invalid.endTime),'');
+    assert.equal(Period.dateTime(Number.MAX_SAFE_INTEGER),'');
+    assert.equal(Period.merge([new Period(31,0,0)],[schedule])[0].hasRecord,false);
+    h.db.close();
+  });
+  await test('Abyss and Theater use the published calendar for imported periods while retaining the raw windows',async()=>{
+    const h=harness(),Archive=h.load('service/ChallengeArchiveService').ChallengeArchiveService;
+    const insert=h.db.prepare('INSERT INTO challenge_records(kind,uid,region,schedule_id,start_time,end_time,raw_json,record_time,total_star) VALUES(?,?,?,?,?,?,?,0,?)');
+    const from=Date.parse('2026-11-18T04:00:00+08:00'),end=Date.parse('2026-11-29T03:59:59+08:00');
+    const abyss={schedule_id:125,start_time:from/1000,end_time:end/1000,max_floor:'11-3',total_star:33,is_unlock:true,floors:[]};
+    const theater=theaterPeriod(31);theater.schedule.start_time=from/1000;theater.schedule.end_time=end/1000;
+    insert.run('abyss',uid,region,125,from,end,JSON.stringify(abyss),33);
+    insert.run('role_combat',uid,region,31,from,end,JSON.stringify(theater),0);
+    const before=h.snapshot();h.state.selectedUid='';
+    const Abyss=h.load('viewmodel/SpiralAbyssViewModel').SpiralAbyssViewModel;
+    const Theater=h.load('viewmodel/RoleCombatViewModel').RoleCombatViewModel;
+    const tower=new Abyss((await Archive.list('abyss'))[0]);
+    const stage=new Theater((await Archive.list('role_combat'))[0]);
+    await tower.initialize('');await stage.initialize('');
+    const range=list=>{assert.equal(list.length,1);return h.Period.detailedRange(list[0].startTime,list[0].endTime);};
+    assert.equal(range(tower.history),'2026.11.16 04:00 – 2026.12.16 03:59');
+    assert.equal(range(stage.history),'2026.11.01 04:00 – 2026.12.01 03:59');
+    assert.equal(tower.history[0].summary,'11-3');assert.equal(tower.history[0].totalStar,33);
+    assert.deepEqual([tower.abyss.startTime,tower.abyss.endTime],[from,end]);
+    assert.deepEqual([stage.current().schedule.startTime,stage.current().schedule.endTime],[from/1000,end/1000]);
+    const source=fs.readFileSync(path.join(root,'pages/SpiralAbyssPage.ets'),'utf8').replaceAll('\r\n','\n');
+    const src='class Page {\n'+method(source,'overviewRange')+'\n}\nexports.Page=Page;';
+    const js=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+    assert.equal(js.diagnostics.length,0);const exports={};
+    vm.runInNewContext(js.outputText,{exports,ChallengePeriod:h.Period});
+    const page=Object.assign(new exports.Page(),{vm:tower});
+    assert.equal(page.overviewRange(),'11/16–12/16');
+    page.vm={abyss:tower.abyss,history:stage.history};
+    assert.equal(page.overviewRange(),'11/18–11/29','a different schedule cannot supply the overview dates');
+    assert.deepEqual(h.snapshot(),before);assert.equal(h.state.theaterFetches,0);assert.equal(h.state.captures,0);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('Stygian team ranks preserve explicit C0 through C6 and keep unknowns out of both team layouts',async()=>{
+    const h=harness(),period=hardPeriod(13);
+    const values=[undefined,null,'',' ',false,true,-1,7,2.5,'1.0','2e0','0x6','oops',{},[],0,'0',' 3 ',6,'6'];
+    const players=values.map((rank,index)=>({avatar_id:10000002+index,level:90,rank}));
+    period.single.challenge=[{teams:players}];
+    period.mp={has_data:true,challenge:[{teams:[{avatars:players}]}]};
+    const raw=JSON.stringify({is_unlock:true,data:[period]});
+    const schedule=period.schedule;
+    await h.hardRepo.saveHistory(uid,region,schedule.schedule_id,Number(schedule.start_time)*1000,Number(schedule.end_time)*1000,raw);
+    const before=h.snapshot();await h.hardVm.initialize(uid);
+    for(const entry of [h.hardVm.single,h.hardVm.mp]){
+      const players=entry.challenges[0].teams[0].avatars;
+      assert.deepEqual(Array.from(players,a=>a.rank),[...Array(15).fill(-1),0,0,3,6,6]);
+      assert.deepEqual(Array.from(players.filter(a=>a.rank>=0),a=>a.rank),[0,0,3,6,6]);
+    }
+    const page=fs.readFileSync(path.join(root,'pages/HardChallengePage.ets'),'utf8');
+    assert.match(page,/if \(avatar\.rank >= 0\)[\s\S]*Text\(String\(avatar\.rank\)\)/);
+    assert.doesNotMatch(page,/Math\.min\(6,\s*avatar\.rank/);
+    assert.equal(h.state.hardFetches,0);assert.deepEqual(h.snapshot(),before);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('the 2,048-period rail formats visible dates only and updates just the selected or edited cells',()=>{
+    const h=harness(),Period=h.Period;
+    const {ChallengePeriodRows}=h.load('components/ChallengePeriodRows');
+    const file=fs.readFileSync(path.join(root,'components/ChallengePeriodRail.ets'),'utf8').replaceAll('\r\n','\n');
+    const source=file.slice(0,file.indexOf('export struct ChallengePeriodTabs'));
+    const methods=['aboutToAppear','onSelectedChanged','onPeriodsChanged','periodTitle'].map(name=>method(source,name));
+    const src='class Rail {\n'+methods.join('\n')+'\n}\nexports.Rail=Rail;';
+    const js=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+    assert.equal(js.diagnostics.length,0);const exports={};
+    vm.runInNewContext(js.outputText,{exports,ChallengePeriod:Period,ScrollAlign:{START:1},$r:(id,n)=>[id,n]});
+    const scrolls=[],changes=[],rows=new ChallengePeriodRows();
+    const page=Object.assign(new exports.Rail(),{periods:[],selectedId:0,showNames:true,rows,
+      scroller:{scrollToIndex:index=>scrolls.push(index)}});
+    const start=Date.parse('2026-11-11T10:00:00+08:00'),end=Date.parse('2026-12-23T09:59:59+08:00');
+    const entries=Array.from({length:2048},(_,i)=>new Period(5269000+2048-i,start,end,'name'));
+    let reloads=0,formats=0;
+    const range=Period.detailedRange;
+    Period.detailedRange=(...args)=>{formats++;return range(...args);};
+    page.aboutToAppear();
+    rows.registerDataChangeListener({onDataReloaded(){reloads++;},onDataChange(index){changes.push(index);}});
+    page.selectedId=entries[1024].scheduleId;page.onSelectedChanged();
+    assert.deepEqual(scrolls,[],'selection may arrive before the records');
+    page.periods=entries;page.onPeriodsChanged();
+    assert.equal(rows.totalCount(),2048);assert.deepEqual(scrolls,[1022]);
+    assert.equal(reloads,1);assert.equal(formats,0);
+    const keys=entries.map(period=>rows.key(period));
+    assert.equal(new Set(keys).size,2048);assert.equal(formats,0);
+    assert.equal(page.periodTitle(rows.getData(1024))[1],1024);
+    for(let i=1022;i<1028;i++){
+      const item=rows.getData(i);
+      for(let repeat=0;repeat<4;repeat++)assert.equal(rows.range(item),'2026.11.11 10:00 – 2026.12.23 09:59');
+    }
+    assert.equal(formats,6);
+    page.selectedId=entries[1025].scheduleId;page.onSelectedChanged();page.onSelectedChanged();
+    assert.deepEqual(changes.splice(0),[1024,1025]);assert.deepEqual(scrolls,[1022]);
+    assert.notEqual(rows.key(entries[1024]),keys[1024]);assert.notEqual(rows.key(entries[1025]),keys[1025]);
+    assert.equal(rows.key(entries[1023]),keys[1023]);
+    page.periods=entries.map(row=>new Period(row.scheduleId,start,end,row.name));page.onPeriodsChanged();
+    assert.deepEqual(changes,[]);assert.equal(rows.getData(1024),entries[1024]);
+    rows.range(rows.getData(1024));assert.equal(formats,6);
+    for(const update of [{name:'new name'},{summary:'score'},{startTime:start+60000},{endTime:end-60000}]){
+      const old=rows.getData(1023),key=rows.key(old),replacement=Object.assign(new Period(old.scheduleId,0,0),old,update);
+      page.periods=page.periods.slice();page.periods[1023]=replacement;page.onPeriodsChanged();
+      assert.deepEqual(changes.splice(0),[1023]);assert.notEqual(rows.key(replacement),key);
+      assert.equal(rows.getData(1023),replacement);assert.equal(entries[1023].name,'name');
+    }
+    assert.equal(reloads,1);assert.equal(formats,6);
+    assert.equal(rows.range(rows.getData(1023)),'2026.11.11 10:01 – 2026.12.23 09:58');
+    assert.equal(formats,7);
+    page.showNames=false;page.onPeriodsChanged();
+    assert.equal(page.periodTitle(entries[1024])[1],entries[1024].scheduleId);
+    page.periods=[entries[2],entries[1]];page.onPeriodsChanged();
+    assert.equal(rows.has(entries[1024].scheduleId),false);assert.equal(rows.getData(0),entries[2]);
+    assert.match(source,/LazyForEach\(this\.rows,/);assert.doesNotMatch(source,/\bForEach\(this\.periods,/);
+    assert.match(source,/this\.rows\.key\(period\)/);assert.match(source,/this\.rows\.has\(period\.scheduleId\)/);
+    console.log('HOST_CHALLENGE_RAIL',JSON.stringify({periods:entries.length,visible:6,formats,selectionNotifications:2}));
+    h.db.close();
   });
   await test('stored API windows for period 13/12 display the actual published metadata range without rewriting SQLite',async()=>{
     const h=harness();const apiPeriods=[hardPeriod(13),hardPeriod(12,'2026-11-03T03:59:59+08:00')];
