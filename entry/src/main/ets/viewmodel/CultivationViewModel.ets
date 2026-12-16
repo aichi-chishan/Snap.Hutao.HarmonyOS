@@ -698,6 +698,7 @@ export class CultivationViewModel {
       CultivationRepo.requireCurrent(restoreVersion);
       const entries: CultivateEntry[] = await CultivationRepo.getEntries(projectId);
       if (request !== this.entryRequest) { return; }
+      const stockVersion: number = InventoryService.stockVersion(projectId);
       const counts: Map<number, number> = await InventoryRepo.getInventory(projectId, restoreVersion);
       if (request !== this.entryRequest) { return; }
       CultivationRepo.requireCurrent(restoreVersion);
@@ -779,7 +780,7 @@ export class CultivationViewModel {
         !entry.items.some((item: CultivateEntryItem): boolean => item.itemId === 104003));
       const project: CultivateProject | undefined = this.projects.find((value: CultivateProject): boolean => value.id === projectId);
       this.inventorySnapshot = project === undefined ? undefined :
-        new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts, restoreVersion);
+        new InventorySnapshot(project.id, project.name, project.createdAt, project.serverTimeZoneOffset, counts, restoreVersion, stockVersion);
       this.changedStock = undefined;
       this.inventoryRevision++;
       this.resinStats = stats;
@@ -982,6 +983,37 @@ export class CultivationViewModel {
     this.changedStock = changed;
     this.inventoryRevision++;
     return true;
+  }
+
+  hasNewStock(): boolean {
+    const snapshot: InventorySnapshot | undefined = this.inventorySnapshot;
+    return snapshot !== undefined && snapshot.id === this.currentProjectId &&
+      DatabaseRestoreState.current(snapshot.restoreVersion) &&
+      InventoryService.stockVersion(snapshot.id) !== snapshot.stockVersion;
+  }
+
+  /** Apply only a stock change. An in-flight owner, language or plan change supersedes this read. */
+  async refreshStock(current: () => boolean): Promise<boolean> {
+    const snapshot: InventorySnapshot | undefined = this.inventorySnapshot;
+    if (!snapshot || !this.hasNewStock() || this.planState === CultivationPlanState.Failed) { return false; }
+    const request: number = this.entryRequest;
+    const revision: number = this.revision;
+    const owns: () => boolean = (): boolean => current() && !this.planBusy && !this.planLoading &&
+      revision === this.revision && request === this.entryRequest && this.inventorySnapshot === snapshot &&
+      this.currentProjectId === snapshot.id && DatabaseRestoreState.current(snapshot.restoreVersion) &&
+      this.planDataVersion === (AppStorage.get<number>('cultivationDataVersion') ?? 0) &&
+      this.materialLabelVersion === (AppStorage.get<number>('helpLocaleVersion') ?? 0);
+    if (!owns()) { return false; }
+    try {
+      const next: InventorySnapshot = await InventoryService.readStock(snapshot);
+      if (!owns() || next.stockVersion !== InventoryService.stockVersion(snapshot.id)) { return false; }
+      if (this.applyStock(next)) { return true; }
+    } catch (_) {
+      if (!owns()) { return false; }
+    }
+    // A new custom material changes the catalog. Use the normal read path, never replay a committed write.
+    await this.loadPlan();
+    return current() && this.currentProjectId === snapshot.id && this.inventorySnapshot !== snapshot;
   }
 
   async setInventoryCount(projectId: number, itemId: number, count: number,

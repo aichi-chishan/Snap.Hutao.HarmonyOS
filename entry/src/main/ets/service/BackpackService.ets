@@ -16,7 +16,6 @@ import { InventoryMaterialReference } from '../model/InventoryMaterialReference'
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import { BaseValueService } from './BaseValueService';
 import { BackpackDetailService } from './BackpackDetailService';
-import { Logger } from '../common/Logger';
 
 /** Reuse the verified catalog and only index the small weapon list for a migration. */
 export class BackpackKindLookup {
@@ -254,12 +253,9 @@ export class BackpackService {
 
   static async syncMaterials(id: number, projectId: number, replace: boolean,
     expectedArchive?: BackpackArchive, expectedProject?: CultivateProject, reviewed?: InventorySnapshot): Promise<number> {
+    const epoch: number = DatabaseRestoreState.version();
     const count: number = await BackpackRepo.syncMaterials(id, projectId, replace, expectedArchive, expectedProject, reviewed);
-    // Both entry points share this commit. A notification error cannot roll back an already saved inventory.
-    try {
-      const version: number = AppStorage.get<number>('cultivationDataVersion') ?? 0;
-      AppStorage.setOrCreate<number>('cultivationDataVersion', version + 1);
-    } catch (_) { Logger.warn('BackpackService', 'inventory refresh notification failed'); }
+    InventoryService.committed(projectId, epoch);
     return count;
   }
   static async displayChange(item: BackpackItem): Promise<void> {

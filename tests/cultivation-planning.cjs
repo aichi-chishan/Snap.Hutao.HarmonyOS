@@ -965,7 +965,8 @@ async function stockEditor() {
   const source=fs.readFileSync(path.join(root,'pages/CultivationPage.ets'),'utf8').replaceAll('\r\n','\n');
   const start=source.indexOf('  private openMaterialSheet('),end=source.indexOf('  private repairMessage(');
   assert.ok(start>=0 && end>start);
-  const compiled=ts.transpileModule('export class StockPage {\n'+source.slice(start,end)+'\n}',{
+  const signals=source.slice(source.indexOf('  private stockChanged('),source.indexOf('  private localeChanged('));
+  const compiled=ts.transpileModule('export class StockPage {\n'+signals+source.slice(start,end)+'\n}',{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);
   const exports={};
@@ -977,6 +978,7 @@ async function stockEditor() {
   const messages=[];
   const page=Object.assign(new exports.StockPage(),{
     attached:true,foreground:true,routeVisible:true,vm:model,review:0,inventoryEditToken:0,
+    accountReload:-1,pendingPlanRefresh:false,pendingStockRefresh:false,stockReading:false,
     cultivationDataVersion:0,localeVersion:0,inventorySource:new SimpleDataSource([]),
     planReady(){this.refreshMaterials();},toast(text){messages.push(text);},
     getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:id=>id}})}),
@@ -1015,39 +1017,136 @@ test('creating and deleting a project announce committed headers once, never rej
   assert.equal(model.planDataVersion,2);h.close();
 });
 
-test('backpack receipts refresh a hidden plan once, recalculate crafting and resin, and skip a redundant self-reload',async()=>{
+function observeStock(h,page) {
+  const {InventoryService:service} = h.load('service/InventoryService');
+  const {DatabaseRestoreState:restore} = h.load('data/db/DatabaseRestoreState');
+  const put=h.storage.set.bind(h.storage);
+  let signals=0;
+  h.storage.set=(key,value)=>{
+    put(key,value);
+    if(key==='inventoryDataVersion'){signals++;page.stockChanged();}
+  };
+  const receipt=(item,count,id=1)=>{
+    h.db.prepare('INSERT OR REPLACE INTO cultivate_inventory VALUES(?,?,?)').run(id,item,count);
+    service.committed(id,restore.version());
+  };
+  return {service,restore,receipt,signals:()=>signals,settle:()=>new Promise(resolve=>setImmediate(resolve))};
+}
+
+test('a hidden plan coalesces stock changes by project without reloading the calendar, goals or metadata',async()=>{
   const {h,source,page,model,row}=await stockEditor();
   h.db.exec("INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES(1,1,10000002,'target',1); "+
     "INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(1,104302,'middle','',1,0),(1,104303,'high','',1,0)");
   await model.loadPlan();page.refreshMaterials();
-  const start=source.indexOf('  private loadSavedPlan('),end=source.indexOf('  private localeChanged(',start);
-  assert.ok(start>=0&&end>start);
-  const output=ts.transpileModule('export class PlanPage {\n'+source.slice(start,end)+'\n}',{
-    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
-  assert.equal(output.diagnostics.length,0);
-  const exports={};vm.runInNewContext(output.outputText,{exports});
-  const owner=Object.assign(new exports.PlanPage(),{vm:model,attached:true,foreground:true,routeVisible:false,
-    accountReload:-1,cultivationDataVersion:0,planReady(){page.refreshMaterials();}});
-  const read=model.loadPlan.bind(model);let loads=0,pending;
-  model.loadPlan=()=>{loads++;return pending=read();};
-  const receipt=count=>{
-    h.db.prepare('INSERT OR REPLACE INTO cultivate_inventory VALUES(1,104301,?)').run(count);
-    h.storage.set('cultivationDataVersion',++owner.cultivationDataVersion);owner.refreshSavedPlan();
-  };
+  assert.match(source,/@StorageProp\('inventoryDataVersion'\) @Watch\('stockChanged'\)/);
+  for(const fn of ['syncMaterialClock','syncPlanRows']){
+    assert.ok(source.split('private '+fn+'(')[1].split('\n  }')[0].includes('this.flushStockRefresh()'));
+  }
+  const {receipt,signals,settle}=observeStock(h,page);
+  const goals=model.planEntries,materials=model.materialMetadata,opens=h.state.open;
+  const projectVersion=h.storage.get('cultivationDataVersion');
   assert.equal(model.resinStats.totalResin,40);
-  receipt(3);receipt(12);assert.equal(loads,0);assert.equal(row(104301).known,false);
-  owner.routeVisible=true;owner.flushPlanRefresh();await pending;
-  assert.equal(loads,1);assert.equal(row(104301).current,12);assert.equal(row(104303).shortfall,0);
-  assert.equal(model.resinStats.totalResin,0);assert.equal(model.planDataVersion,2);
+  page.routeVisible=false;
+  receipt(104301,3);receipt(104301,12);receipt(202,9,2);
+  assert.equal(h.state.open,opens);assert.equal(row(104301).known,false);
+  page.routeVisible=true;await page.flushStockRefresh();await settle();
+  assert.equal(h.state.open-opens,1);assert.equal(row(104301).current,12);assert.equal(row(104303).shortfall,0);
+  assert.equal(model.resinStats.totalResin,0);
+  receipt(202,0,2);await settle();
+  assert.equal(h.state.open-opens,1,'editing another project does not even read this one');
+  assert.equal(model.planEntries,goals);assert.equal(model.materialMetadata,materials);
+  assert.equal(h.storage.get('cultivationDataVersion'),projectVersion);
+  assert.equal(signals(),4);
+  console.log('HOST_STOCK_WINDOWS',JSON.stringify({signals:signals(),stockReads:h.state.open-opens,goalReloads:0}));
   h.backpack.syncReviewed=async(_archive,project,replace,confirm,current)=>{
     assert.equal(project.id,1);assert.equal(replace,true);assert.ok(await confirm({}));assert.ok(current());
-    receipt(0);assert.equal(loads,1);return 1;
+    receipt(104301,0);assert.equal(page.pendingStockRefresh,true);return 1;
   };
   assert.match(await model.syncBackpackInventory({id:9},1,async()=>true,()=>true),/同步 1/);
-  owner.flushPlanRefresh();page.refreshMaterials();
-  assert.equal(loads,1);assert.equal(model.planDataVersion,3);assert.equal(row(104301).current,0);
-  assert.equal(row(104303).shortfall,1);assert.equal(model.resinStats.totalResin,40);
-  assert.equal(owner.pendingPlanRefresh,false);h.close();
+  const after=h.state.open;
+  await page.flushStockRefresh();page.refreshMaterials();
+  assert.equal(h.state.open,after,'the normal write path covered this signal already');
+  assert.equal(row(104301).current,0);assert.equal(row(104303).shortfall,1);
+  assert.equal(model.resinStats.totalResin,40);assert.equal(page.pendingStockRefresh,false);h.close();
+});
+
+test('external stock never repurposes a draft and only changes the affected project and editable rows',async()=>{
+  const {h,page,model,row,edit}=await stockEditor();
+  const {receipt,settle}=observeStock(h,page);
+  const token=edit(202),unchanged=row(202);
+  page.changeInventoryCount(token,'51');
+  receipt(104003,9);await settle();
+  assert.equal(row(104003).current,9);assert.equal(row(202),unchanged);
+  assert.equal(page.ownsInventoryEdit(token),true);assert.equal(page.inventoryCountText,'51');
+  receipt(202,99);await settle();await page.saveInventoryCount(token);
+  assert.equal(page.ownsInventoryEdit(token),false);assert.equal(row(202).current,99);
+  assert.equal(h.state.commits,0,'a draft for an outdated count cannot write');
+  const unseen=edit(104001);page.changeInventoryCount(unseen,'4');
+  receipt(104001,0);await settle();
+  assert.equal(row(104001).known,true);assert.equal(row(104001).current,0);
+  assert.equal(page.ownsInventoryEdit(unseen),false,'unknown and explicit zero are different');
+  const before=model.planEntries;
+  receipt(987654,40);await settle();
+  assert.notEqual(model.planEntries,before,'a new custom material needs a catalog rebuild');
+  assert.equal(row(987654).current,40);
+  page.editInventory=false;
+  let refreshes=0;const refresh=page.refreshMaterials.bind(page);
+  page.refreshMaterials=()=>{refreshes++;refresh();};
+  receipt(202,3);await settle();assert.equal(refreshes,1,'the deficit list can reorder');h.close();
+});
+
+test('a later commit between reading a cursor and returning its values cannot be marked as consumed',async()=>{
+  for(const writing of [false,true]){
+    const {h,page,model,row,edit,messages}=await stockEditor();
+    const {receipt,settle}=observeStock(h,page);
+    const {InventoryRepo}=h.load('data/repo/InventoryRepo');
+    const entered=defer(),resume=defer(),read=InventoryRepo.getInventory;
+    let reads=0;
+    InventoryRepo.getInventory=async(...args)=>{
+      const result=await read(...args);
+      if(++reads===1){entered.resolve();await resume.promise;}
+      return result;
+    };
+    let saving;
+    if(writing){const token=edit(202);page.changeInventoryCount(token,'19');saving=page.saveInventoryCount(token);}
+    else {receipt(202,19);}
+    await entered.promise;
+    receipt(202,25);resume.resolve();await saving;await settle();
+    assert.equal(row(202).current,25);assert.equal(model.hasNewStock(),false);
+    assert.equal(reads,2);assert.equal(h.state.commits,writing?1:0);
+    assert.equal(messages.length,writing?1:0);assert.equal(page.pendingStockRefresh,false);
+    h.close();
+  }
+});
+
+test('a paused stock read cannot update a replaced project, hidden page, or a restored copy with the same ID',async()=>{
+  for(const reason of ['hidden','project','restore']){
+    const {h,page,model,row}=await stockEditor();
+    const {restore,receipt,settle}=observeStock(h,page);
+    const {InventoryRepo}=h.load('data/repo/InventoryRepo');
+    const entered=defer(),resume=defer(),read=InventoryRepo.getInventory;
+    InventoryRepo.getInventory=async(...args)=>{
+      const result=await read(...args);
+      InventoryRepo.getInventory=read;entered.resolve();await resume.promise;
+      return result;
+    };
+    receipt(202,45);await entered.promise;
+    if(reason==='hidden')page.foreground=false;
+    if(reason==='project')await model.selectProject(2);
+    if(reason==='restore'){restore.begin();restore.finish(true);}
+    resume.resolve();await settle();
+    assert.equal(row(202).current,10);
+    if(reason==='hidden'){
+      page.foreground=true;await page.flushStockRefresh();
+      assert.equal(row(202).current,45);
+    }
+    if(reason==='project'){
+      assert.equal(model.currentProjectId,2);
+      assert.equal(model.inventoryRows.find(item=>item.itemId===202).current,33);
+    }
+    if(reason==='restore')assert.equal(model.hasNewStock(),false);
+    h.close();
+  }
 });
 
 test('a single stock edit keeps 1,024 goals and patches only changed material rows and crafting gaps',async()=>{

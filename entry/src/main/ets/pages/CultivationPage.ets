@@ -51,6 +51,7 @@ export struct CultivationPage {
   @StorageProp('currentUserId') @Watch('accountChanged') currentUserId: number = 0;
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
   @StorageLink('isLoggedIn') @Watch('accountChanged') isLoggedIn: boolean = false;
+  @StorageProp('inventoryDataVersion') @Watch('stockChanged') stockSignal: number = 0;
   @StorageProp('cultivationDataVersion') @Watch('refreshSavedPlan') cultivationDataVersion: number = 0;
   @StorageProp('restoredPreferencesVersion') @Watch('preferencesRestored') restoredVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
@@ -66,6 +67,8 @@ export struct CultivationPage {
   private readonly targetSource: SimpleDataSource<CultivateTarget> = new SimpleDataSource<CultivateTarget>([]);
   private accountReload: number = -1;
   private pendingPlanRefresh: boolean = false;
+  private pendingStockRefresh: boolean = false;
+  private stockReading: boolean = false;
   @State showInventory: boolean = false;
   @State private showRepair: boolean = false;
   @State private showResin: boolean = false;
@@ -160,6 +163,7 @@ export struct CultivationPage {
 
   accountChanged(): void {
     this.pendingPlanRefresh = false;
+    this.pendingStockRefresh = false;
     if (this.resolveRepair) { this.finishRepair(true); }
     this.checkingExperience = false;
     this.findFocus.cancel();
@@ -192,6 +196,7 @@ export struct CultivationPage {
   aboutToDisappear(): void {
     this.attached = false;
     this.pendingPlanRefresh = false;
+    this.pendingStockRefresh = false;
     if (this.resolveRepair) { this.finishRepair(true); }
     this.checkingExperience = false;
     this.findFocus.cancel();
@@ -268,6 +273,35 @@ export struct CultivationPage {
     if (this.vm.planDataVersion !== this.cultivationDataVersion) { this.loadSavedPlan(); }
   }
 
+  private stockChanged(): void {
+    if (!this.attached) { return; }
+    this.pendingStockRefresh = true;
+    this.flushStockRefresh();
+  }
+
+  private async flushStockRefresh(): Promise<void> {
+    if (!this.pendingStockRefresh || this.stockReading || !this.attached || !this.routeVisible || !this.foreground ||
+      this.accountReload >= 0 || this.pendingPlanRefresh || this.vm.planBusy || this.vm.planLoading) { return; }
+    this.pendingStockRefresh = false;
+    if (!this.vm.hasNewStock()) { return; }
+    const previous: number = this.vm.inventoryRevision;
+    const view: CultivationViewModel = this.vm;
+    const current: () => boolean = (): boolean => this.attached && this.vm === view && this.routeVisible &&
+      this.foreground && !this.pendingPlanRefresh && this.accountReload < 0;
+    this.stockReading = true;
+    try {
+      const changed: boolean = await view.refreshStock(current);
+      if (current() && changed && this.showInventory && !this.updateVisibleStock(previous, true)) {
+        // A deficit list can change order. An editable list only needs changed rows.
+        this.refreshMaterials();
+      }
+    } finally {
+      this.stockReading = false;
+      if (this.attached && (!current() || view.planBusy || view.planLoading)) { this.pendingStockRefresh = true; }
+      if (this.pendingStockRefresh) { this.flushStockRefresh(); }
+    }
+  }
+
   private localeChanged(): void {
     if (!this.attached) { return; }
     this.refreshPlanVocabulary();
@@ -291,6 +325,7 @@ export struct CultivationPage {
       this.finishRepair(true);
     }
     if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
+    if (this.pendingStockRefresh) { this.flushStockRefresh(); }
     if (!this.attached || !this.foreground || !this.routeVisible || this.vm.planEntries.length === 0) {
       this.materialClock.cancel();
       return;
@@ -327,6 +362,7 @@ export struct CultivationPage {
 
   private syncPlanRows(): void {
     if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
+    if (this.pendingStockRefresh) { this.flushStockRefresh(); }
     if (!this.attached || this.planRowsRevision === this.vm.planRevision) { return; }
     const project: number = this.vm.currentProjectId;
     const reset: boolean = this.visibleProject !== project;
@@ -1025,12 +1061,19 @@ export struct CultivationPage {
   }
 
   /** Inventory editing filters by name or ID and orders by ID, so changing quantities cannot move a row. */
-  private updateVisibleStock(previous: number): boolean {
+  private updateVisibleStock(previous: number, external: boolean = false): boolean {
     const changes: Map<number, InventoryMaterialView> | undefined = this.vm.changedStock;
     if (!this.editInventory || this.editingProject !== this.vm.currentProjectId ||
       this.vm.inventoryRevision !== previous + 1 || changes === undefined) { return false; }
-    this.clearInventoryEdit();
     const visible: InventoryMaterialView[] = this.inventorySource.getItems();
+    if (external && this.inventoryEditId > 0 && this.editRevision === previous) {
+      const before: InventoryMaterialView | undefined =
+        visible.find((row: InventoryMaterialView): boolean => row.itemId === this.inventoryEditId);
+      const after: InventoryMaterialView | undefined = changes.get(this.inventoryEditId);
+      if (before && (!after || (before.known === after.known && before.current === after.current))) {
+        this.editRevision = this.vm.inventoryRevision;
+      } else { this.clearInventoryEdit(); }
+    } else if (!external || this.inventoryEditId > 0) { this.clearInventoryEdit(); }
     for (let i: number = 0; i < visible.length; i++) {
       const next: InventoryMaterialView | undefined = changes.get(visible[i].itemId);
       if (next !== undefined && next !== visible[i]) { this.inventorySource.replaceAt(i, next); }
@@ -1067,6 +1110,7 @@ export struct CultivationPage {
     const count: number = Number(quantity);
     const message: string = await this.vm.setInventoryCount(this.editingProject, this.inventoryEditId, count,
       (current: number | undefined): string => this.inventorySaveText(title, count, current));
+    if (this.pendingStockRefresh) { this.flushStockRefresh(); }
     if (!this.attached || !message) { return; }
     if (this.showInventory && this.inventorySheetId === sheet && this.inventoryEditToken === token) {
       if (this.updateVisibleStock(previous)) { this.toast(message); }

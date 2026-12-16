@@ -12,15 +12,15 @@ const rawRoot = path.resolve(root, '../resources/rawfile');
 const db = new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 let failTable = '', writes = 0, opened = 0, closed = 0;
-let inventoryCommits = 0, onPlanPublished;
-const uiStorage = new Map(), planSignals = [];
+let inventoryCommits = 0, onStockPublished;
+const uiStorage = new Map(), stockSignals = [];
 const appStorage = {
   get: key => uiStorage.get(key),
   setOrCreate(key,value) {
     uiStorage.set(key,value);
-    if (key === 'cultivationDataVersion') {
-      planSignals.push([value,inventoryCommits]);
-      onPlanPublished?.(value);
+    if (key === 'inventoryDataVersion') {
+      stockSignals.push([value,inventoryCommits]);
+      onStockPublished?.(value);
     }
   },
 };
@@ -1822,22 +1822,24 @@ test('inventory merge and replacement signal exactly once after commit, never fo
     const archive=await Repo.getArchive(id),project=(await Service.getProjects()).find(p=>p.id===9101);
     const read=()=>clone(db.prepare('SELECT item_id,count FROM cultivate_inventory WHERE project_id=9101 ORDER BY item_id').all());
     const sync=(replace,confirm)=>Service.syncReviewed(archive,project,replace,confirm,()=>true);
-    const start=planSignals.length,version=uiStorage.get('cultivationDataVersion')??0;
+    const start=stockSignals.length,version=uiStorage.get('inventoryDataVersion')??0;
+    const headers=uiStorage.get('cultivationDataVersion');
     assert.equal(await sync(false,async()=>false),undefined);
     await assert.rejects(sync(false,async()=>{
       db.exec('UPDATE cultivate_inventory SET count=2 WHERE project_id=9101 AND item_id=104002');return true;
     }),/库存已更改/);
     failTable='cultivate_inventory';
     await assert.rejects(sync(true,async()=>true),/storage failure/);failTable='';
-    assert.equal(planSignals.length,start);
+    assert.equal(stockSignals.length,start);
     const records=[],committed=inventoryCommits;
-    onPlanPublished=()=>records.push(read());
+    onStockPublished=()=>records.push(read());
     assert.equal(await sync(false,async()=>true),1);
     assert.equal(await sync(true,async()=>true),1);
-    assert.deepEqual(planSignals.slice(start),[[version+1,committed+1],[version+2,committed+2]]);
+    assert.equal(uiStorage.get('cultivationDataVersion'), headers, 'a stock commit does not invalidate the weekly calendar');
+    assert.deepEqual(stockSignals.slice(start),[[version+1,committed+1],[version+2,committed+2]]);
     assert.deepEqual(records,[[{item_id:99,count:3},{item_id:104002,count:12}],[{item_id:104002,count:12}]]);
   }finally{
-    failTable='';onPlanPublished=undefined;
+    failTable='';onStockPublished=undefined;
     db.exec('DELETE FROM cultivate_inventory WHERE project_id=9101; DELETE FROM cultivate_projects WHERE id=9101');
     await Repo.deleteArchive(id);await Repo.selectArchive(first);
   }
@@ -1934,22 +1936,22 @@ test('an external project change invalidates a pending preview, a self-notificat
     const receipts=[];prompt.showToast=opts=>receipts.push(opts.message);
     prompt.review=()=>new Promise(resolve=>{release=resolve;});
     Service.getProjects=async()=>{headers++;return read();};
-    const before=planSignals.length,attempt=page.syncMaterials();await nextTask();assert.ok(release);
+    const before=stockSignals.length,attempt=page.syncMaterials();await nextTask();assert.ok(release);
     db.exec("UPDATE cultivate_projects SET name='new target' WHERE id=9105");
     await mounted.notify('cultivationDataVersion');assert.equal(headers,0);assert.equal(page.busy,true);
     release(true);await attempt;await nextTask();
     assert.equal(page.projectIndex,0);assert.equal(page.replaceMaterials,false);assert.equal(page.showSheet,true);
-    assert.equal(planSignals.length,before);assert.equal(headers,1);assert.equal(receipts.length,0);
+    assert.equal(stockSignals.length,before);assert.equal(headers,1);assert.equal(receipts.length,0);
     select();prompt.review=async()=>true;
-    onPlanPublished=value=>{page.cultivationVersion=value;page.projectsChanged();};
+    onStockPublished=()=>assert.equal(page.busy,true);
     await page.syncMaterials();await nextTask();await nextTask();
-    assert.equal(planSignals.length,before+1);assert.equal(headers,2);
+    assert.equal(stockSignals.length,before+1);assert.equal(headers,1,'inventory changes do not request project headers');
     assert.equal(page.busy,false);assert.equal(page.showSheet,false);assert.equal(page.projectsPending,false);
     assert.equal(receipts.length,1);assert.match(receipts[0],/new target/);
     assert.equal(db.prepare('SELECT count FROM cultivate_inventory WHERE project_id=9105 AND item_id=104002').get().count,12);
     page.aboutToDisappear();
   }finally{
-    Service.getProjects=read;onPlanPublished=undefined;
+    Service.getProjects=read;onStockPublished=undefined;
     db.exec('DELETE FROM cultivate_inventory WHERE project_id=9105; DELETE FROM cultivate_projects WHERE id=9105');
     await Repo.deleteArchive(id);await Repo.selectArchive(first);
   }

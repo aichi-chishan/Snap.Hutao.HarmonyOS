@@ -63,7 +63,10 @@ const fileUrl=await ets('model/InventoryFile.ets',{'./UIIFCodec':uiifUrl,'./Back
 const {InventoryFileCodec}=await import(fileUrl);
 const {InventoryRepo,InventorySnapshot}=await import(repoUrl);
 const {CalBatchResult}=await import(modelUrl);
+const signals = new Map();
+globalThis.AppStorage = {get:key=>signals.get(key), setOrCreate:(key,value)=>signals.set(key,value)};
 const {InventoryService}=await import(await ets('service/InventoryService.ets',{
+  '../common/Logger':url('export const Logger={warn(){}};'), '../data/db/DatabaseRestoreState':restoreUrl,
   '../data/repo/InventoryRepo':repoUrl,'../model/Calculate':modelUrl,'../model/InventoryFile':fileUrl,
 }));
 const lightweight=materials=>JSON.stringify({materials});
@@ -82,6 +85,10 @@ await test('malformed, duplicate and fractional inventory files are rejected bef
 await test('project inventories stay isolated and import merges by default',async()=>{
   await InventoryRepo.setCount(1,10,100);await InventoryRepo.setCount(2,10,200);
   await InventoryService.importInventory(1,lightweight([{itemId:20,count:0}]));
+  assert.equal(InventoryService.stockVersion(1),1);
+  assert.equal(InventoryService.stockVersion(2),0);
+  assert.equal(signals.get('inventoryDataVersion'),1);
+  assert.equal(signals.has('cultivationDataVersion'),false);
   assert.deepEqual([...await InventoryRepo.getInventory(1)],[[10,100],[20,0]]);
   assert.deepEqual([...await InventoryRepo.getInventory(2)],[[10,200]]);
 });
@@ -89,6 +96,7 @@ await test('valid calculator surplus uses signed lack_num and keeps absent mater
   const result=batch([{id:'10',num:'50',lack_num:'-20'},{id:30,num:10,lack_num:10}]);
   assert.equal(result.overallConsume[0].hasInventoryData,true);
   assert.equal(await InventoryService.syncFromCalculator(1,result),2);
+  assert.equal(InventoryService.stockVersion(1),2);
   const saved=await InventoryRepo.getInventory(1);
   assert.equal(saved.get(10),70);assert.equal(saved.get(20),0);assert.equal(saved.get(30),0);
 });
@@ -98,6 +106,7 @@ await test('missing or invalid calculator fields and unauthenticated results nev
     batch([{id:10,num:50,lack_num:''}]),batch([{id:10,num:50,lack_num:false}]),
     batch([{id:10,num:50,lack_num:51}]),batch([{id:10,num:50,lack_num:0}],false),batch([])];
   for(const result of invalid)await assert.rejects(InventoryService.syncFromCalculator(1,result));
+  assert.equal(signals.get('inventoryDataVersion'),2);
   assert.equal(writes,beforeWrites);assert.deepEqual([...await InventoryRepo.getInventory(1)],before);
 });
 await test('replacement validates before deletion and database failures roll back',async()=>{
@@ -106,9 +115,13 @@ await test('replacement validates before deletion and database failures roll bac
   assert.deepEqual([...await InventoryRepo.getInventory(1)],before);
   failInsert=true;
   await assert.rejects(InventoryRepo.replaceInventory(1,new Map([[100,10]])),/storage failure/);
+  await assert.rejects(InventoryService.importInventory(1,lightweight([{itemId:100,count:10}]),true),/storage failure/);
+  assert.equal(InventoryService.stockVersion(1),2,'a rolled back replacement cannot publish an update');
   failInsert=false;
   assert.deepEqual([...await InventoryRepo.getInventory(1)],before);
-  await InventoryRepo.clear(1);
+  await InventoryService.clear(1);
+  assert.equal(InventoryService.stockVersion(1),3);
+  assert.equal(signals.get('inventoryDataVersion'),3);
   assert.equal((await InventoryRepo.getInventory(1)).size,0);
   assert.equal((await InventoryRepo.getInventory(2)).get(10),200);
 });

@@ -921,7 +921,7 @@ export struct BackpackPage {
         (summary: InventoryReview): Promise<boolean> => InventoryReviewDialog.show(this.getUIContext(), summary, true, replace),
         (): boolean => this.current(epoch) && this.routeVisible && this.foreground && this.showSheet &&
           this.sheetMode === 'sync' && revision === this.projectRevision && this.vm.projects[this.projectIndex] === project);
-      // Our own successful commit also changes the project revision. Never discard its receipt or replay the write.
+      // The inventory transaction has already committed. A later project update cannot revoke its receipt.
       if (!this.current(epoch) || count === undefined) { return; }
       this.showSheet = false; this.toast(`已向「${project.name}」同步 ${count} 种材料`);
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }

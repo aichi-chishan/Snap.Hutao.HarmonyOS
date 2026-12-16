@@ -11,15 +11,18 @@ export class InventorySnapshot {
   readonly offset: number;
   readonly counts: Map<number, number>;
   readonly restoreVersion: number;
+  /** Last stock commit observed before this quantity query started. Process-local, never serialized. */
+  readonly stockVersion: number;
 
   constructor(id: number, name: string, createdAt: number, offset: number, counts: Map<number, number>,
-    restoreVersion: number = DatabaseRestoreState.version()) {
+    restoreVersion: number = DatabaseRestoreState.version(), stockVersion: number = 0) {
     this.id = id;
     this.name = name;
     this.createdAt = createdAt;
     this.offset = offset;
     this.counts = counts;
     this.restoreVersion = restoreVersion;
+    this.stockVersion = stockVersion;
   }
 }
 
