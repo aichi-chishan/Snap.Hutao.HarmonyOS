@@ -9,6 +9,8 @@ export interface WikiNameBarOptions {
   category: string;
   tokens: WikiNameToken[];
   suggestions: WikiNameToken[];
+  selectedKey: string;
+  tokenScroller: Scroller;
   facets?: WikiWeaponFacet[];
   facetSuggestions?: WikiWeaponFacet[];
   onFacet?: (key: string, add: boolean) => void;
@@ -21,24 +23,26 @@ export interface WikiNameBarOptions {
 export function wikiNameBar($$: WikiNameBarOptions) {
   Column({ space: 4 }) {
     if ($$.tokens.length > 0 || ($$.facets?.length ?? 0) > 0) {
-      Scroll() {
-        Row({ space: 6 }) {
-          ForEach($$.facets ?? [], (facet: WikiWeaponFacet) => {
+      List({ space: 6, scroller: $$.tokenScroller }) {
+        ForEach($$.facets ?? [], (facet: WikiWeaponFacet) => {
+          ListItem() {
             Button(`${facet.label} ×`, { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel, true))
-              .height(44).fontSize(12).accessibilityText(facet.label).accessibilitySelected(true)
+              .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel, $$.selectedKey === facet.key))
+              .height(44).fontSize(12).accessibilityText(facet.label).accessibilitySelected($$.selectedKey === facet.key)
               .accessibilityDescription($r('app.string.ui_action_remove'))
               .onClick((): void => { $$.onFacet?.(facet.key, false); })
-          }, (facet: WikiWeaponFacet): string => `${facet.key}_${facet.label}`)
-          ForEach($$.tokens, (token: WikiNameToken) => {
+          }
+        }, (facet: WikiWeaponFacet): string => `${facet.key}_${facet.label}_${$$.selectedKey === facet.key}`)
+        ForEach($$.tokens, (token: WikiNameToken) => {
+          ListItem() {
             Button(`${token.label}${token.id > 0 ? ' #' + token.id : ''} ×`, { type: ButtonType.Normal })
-              .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel))
-              .height(44).fontSize(12)
-              .accessibilityText(`移除筛选 ${token.label} ${token.hint}`)
+              .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel, $$.selectedKey === token.key))
+              .height(44).fontSize(12).accessibilitySelected($$.selectedKey === token.key)
+              .accessibilityText(`${token.label} ${token.hint}`).accessibilityDescription($r('app.string.ui_action_remove'))
               .onClick((): void => { $$.onRemove(token.key); })
-          }, (token: WikiNameToken): string => `${token.key}_${token.label}_${token.hint}`)
-        }
-      }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+          }
+        }, (token: WikiNameToken): string => `${token.key}_${token.label}_${token.hint}_${$$.selectedKey === token.key}`)
+      }.width('100%').height(44).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
         .fadingEdge(true, UiSurface.scrollEdge(true))
     }
     if ($$.suggestions.length > 0 || ($$.facetSuggestions?.length ?? 0) > 0) {

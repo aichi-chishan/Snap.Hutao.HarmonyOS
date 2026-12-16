@@ -22,6 +22,7 @@ import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDispla
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
+import { WikiFilterFocus } from '../components/WikiFilterFocus';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { GameDataService } from '../service/GameDataService';
@@ -103,6 +104,7 @@ export struct WikiWeaponPage {
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
+  @State private filterFocus: WikiFilterFocus = new WikiFilterFocus();
   private composing: boolean = false;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
@@ -166,6 +168,7 @@ export struct WikiWeaponPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.findFocus.cancel();
+    this.filterFocus.reset();
     this.composing = false;
     this.active = false;
     this.catalogPosition.detach();
@@ -203,7 +206,7 @@ export struct WikiWeaponPage {
 
   private ownsLoad(sequence: number): boolean { return this.active && sequence === this.loadSequence; }
 
-  private onLocaleChanged(): void { this.load(true); }
+  private onLocaleChanged(): void { this.filterFocus.reset(); this.load(true); }
 
   async load(preserveSelection: boolean = false): Promise<void> {
     if (!this.active) { return; }
@@ -395,6 +398,7 @@ export struct WikiWeaponPage {
   }
 
   private applyFilter(): void {
+    this.filterFocus.clear();
     const filtered: WikiWeaponMeta[] = this.filtered();
     this.visibleCount = filtered.length;
     this.listSource.notifyDataReload(filtered);
@@ -419,12 +423,11 @@ export struct WikiWeaponPage {
   }
 
   private onFindRequested(): void {
-    if (!this.active || this.loading || this.showPlanSheet || this.showFilters ||
-      this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
+    if (!this.active || this.loading || this.showPlanSheet || this.showFilters) { return; }
+    this.filterFocus.clear();
     if (!this.isWide && this.showDetail) { this.onBackPress(); }
     this.findFocus.request((): void => {
-      if (!this.active || this.loading || this.showPlanSheet || this.showFilters || (!this.isWide && this.showDetail) ||
-        this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
+      if (!this.active || this.loading || this.showPlanSheet || this.showFilters || (!this.isWide && this.showDetail)) { return; }
       try {
         this.getUIContext().getFocusController().requestFocus('wiki-weapon-search');
       } catch (_) { /* The input can disappear during a window transition. */ }
@@ -432,15 +435,25 @@ export struct WikiWeaponPage {
   }
 
   private changeQuery(text: string, preview?: PreviewText): void {
+    this.filterFocus.clear();
     this.composing = (preview?.value.length ?? 0) > 0;
     if (!this.composing) { this.setKeyword(text); }
   }
 
   private beforeInputKey(event: KeyEvent): boolean {
-    if (this.composing || !this.active || this.loading || this.showPlanSheet || this.showFilters || !DesktopNavigation.isEscape(event)) {
-      return false;
+    if (this.composing || !this.active || this.loading || this.showPlanSheet || this.showFilters ||
+      (!this.isWide && this.showDetail)) { return false; }
+    if (!DesktopNavigation.isEscape(event)) {
+      // The keyboard order must match the rendered strip: facets, followed by exact names and free text.
+      return this.keyword.length === 0 && this.filterFocus.handle(event,
+        (): string[] => this.activeFacets.map((item: WikiWeaponFacet): string => item.key)
+          .concat(this.nameTokens.map((item: WikiNameToken): string => item.key)),
+        (key: string): void => {
+          if (this.activeFacets.some((item: WikiWeaponFacet): boolean => item.key === key)) { this.toggleFacet(key, false); }
+          else { this.removeName(key); }
+        });
     }
-    if (this.keyword.length === 0) { return false; }
+    if (this.keyword.length === 0 && !this.filterFocus.selected) { return false; }
     this.onWikiKey(event);
     return true;
   }
@@ -455,12 +468,13 @@ export struct WikiWeaponPage {
     }
     if (!DesktopNavigation.isEscape(event)) { return; }
     this.findFocus.cancel();
+    const wasSelected: boolean = this.filterFocus.clear();
     if (this.keyword.length > 0 && (this.isWide || !this.showDetail)) {
       event.stopPropagation();
       this.setKeyword('');
       return;
     }
-    if (this.onBackPress()) { event.stopPropagation(); }
+    if (wasSelected || this.onBackPress()) { event.stopPropagation(); }
   }
 
   onBackPress(): boolean {
@@ -478,7 +492,7 @@ export struct WikiWeaponPage {
   }
 
   private setKeyword(keyword: string): void {
-    if (keyword.trim().length > 0 && this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
+    if (keyword.length > 0 && this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
     this.keyword = keyword;
     this.applyFilter();
   }
@@ -646,6 +660,7 @@ export struct WikiWeaponPage {
         this.facetSuggestions.length > 0)) {
         wikiNameBar({ surfaceMode: this.surfaceMode, surfaceLevel: this.surfaceLevel,
           category: 'EquipIcon', tokens: this.nameTokens, suggestions: this.suggestions,
+          selectedKey: this.filterFocus.selected, tokenScroller: this.filterFocus.scroller,
           facets: this.activeFacets, facetSuggestions: this.facetSuggestions,
           onFacet: (key: string, add: boolean): void => { this.toggleFacet(key, add); },
           onRemove: (key: string): void => { this.removeName(key); },
@@ -671,9 +686,11 @@ export struct WikiWeaponPage {
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .id('wiki-weapon-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
-        .enabled(this.filterCount() < WikiWeaponFilter.LIMIT)
+        .enabled(!this.loading)
+        .maxLength(WikiFilterFocus.inputLength(this.filterCount() >= WikiWeaponFilter.LIMIT))
         .onKeyPreIme((event: KeyEvent): boolean => this.beforeInputKey(event))
-        .onBlur((): void => { this.composing = false; })
+        .onTextSelectionChange((start: number, end: number): void => this.filterFocus.textSelection(start, end))
+        .onBlur((): void => { this.composing = false; this.filterFocus.reset(); })
         .onChange((text: string, preview?: PreviewText): void => this.changeQuery(text, preview))
         .onSubmit(() => this.commitKeyword())
       Text(`${this.filterCount() + this.draftSlots}/${WikiWeaponFilter.LIMIT}`)

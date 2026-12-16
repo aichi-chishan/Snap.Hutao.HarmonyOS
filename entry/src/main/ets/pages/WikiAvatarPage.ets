@@ -29,6 +29,7 @@ import { WikiCatalogRow, WikiCatalogTile, WikiTextRow } from '../components/Wiki
 import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
+import { WikiFilterFocus } from '../components/WikiFilterFocus';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarToken } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
@@ -262,6 +263,7 @@ export struct WikiAvatarPage {
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   private readonly findFocus: SearchFocus = new SearchFocus();
+  @State private filterFocus: WikiFilterFocus = new WikiFilterFocus();
   private composing: boolean = false;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
@@ -370,6 +372,7 @@ export struct WikiAvatarPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.findFocus.cancel();
+    this.filterFocus.reset();
     this.composing = false;
     this.active = false;
     this.syncTextPanels(false);
@@ -409,7 +412,7 @@ export struct WikiAvatarPage {
 
   private ownsLoad(sequence: number): boolean { return this.active && sequence === this.loadSequence; }
 
-  private onLocaleChanged(): void { this.load(true); }
+  private onLocaleChanged(): void { this.filterFocus.reset(); this.load(true); }
 
   async load(preserveSelection: boolean = false): Promise<void> {
     if (!this.active) { return; }
@@ -801,6 +804,7 @@ export struct WikiAvatarPage {
   }
 
   private applyFilter(): void {
+    this.filterFocus.clear();
     const filtered: WikiAvatarMeta[] = this.filtered();
     this.visibleCount = filtered.length;
     this.listSource.notifyDataReload(filtered);
@@ -826,11 +830,11 @@ export struct WikiAvatarPage {
   }
 
   private onFindRequested(): void {
-    if (!this.active || this.loading || this.showPlanSheet || this.filterTokens.length >= WikiAvatarFilter.LIMIT) { return; }
+    if (!this.active || this.loading || this.showPlanSheet) { return; }
+    this.filterFocus.clear();
     if (!this.isWide && this.showDetail) { this.onBackPress(); }
     this.findFocus.request((): void => {
-      if (!this.active || this.loading || this.showPlanSheet || (!this.isWide && this.showDetail) ||
-        this.filterTokens.length >= WikiAvatarFilter.LIMIT) { return; }
+      if (!this.active || this.loading || this.showPlanSheet || (!this.isWide && this.showDetail)) { return; }
       try {
         this.getUIContext().getFocusController().requestFocus('wiki-avatar-search');
         this.showSuggestions();
@@ -839,15 +843,22 @@ export struct WikiAvatarPage {
   }
 
   private changeQuery(text: string, preview?: PreviewText): void {
+    this.filterFocus.clear();
     this.composing = (preview?.value.length ?? 0) > 0;
-    if (!this.composing) { this.editFilterText(text); }
+    if (!this.composing && this.filterTokens.length < WikiAvatarFilter.LIMIT) { this.editFilterText(text); }
   }
 
   private beforeInputKey(event: KeyEvent): boolean {
-    if (this.composing || !this.active || this.loading || this.showPlanSheet || !DesktopNavigation.isEscape(event)) {
-      return false;
+    if (this.composing || !this.active || this.loading || this.showPlanSheet || (!this.isWide && this.showDetail)) { return false; }
+    if (!DesktopNavigation.isEscape(event)) {
+      return this.keyword.length === 0 && this.filterFocus.handle(event,
+        (): string[] => this.filterTokens.map((token: WikiAvatarToken): string => token.key()),
+        (key: string): void => {
+          const token: WikiAvatarToken | undefined = this.filterTokens.find((item: WikiAvatarToken): boolean => item.key() === key);
+          if (token !== undefined) { this.removeFilter(token); }
+        });
     }
-    if (!this.showFilters && this.keyword.length === 0) { return false; }
+    if (!this.showFilters && this.keyword.length === 0 && !this.filterFocus.selected) { return false; }
     this.onWikiKey(event);
     return true;
   }
@@ -862,6 +873,7 @@ export struct WikiAvatarPage {
     }
     if (!DesktopNavigation.isEscape(event)) { return; }
     this.findFocus.cancel();
+    const wasSelected: boolean = this.filterFocus.clear();
     if (this.showFilters) {
       event.stopPropagation();
       this.showFilters = false;
@@ -872,7 +884,7 @@ export struct WikiAvatarPage {
       this.keyword = '';
       return;
     }
-    if (this.onBackPress()) { event.stopPropagation(); }
+    if (wasSelected || this.onBackPress()) { event.stopPropagation(); }
   }
 
   onBackPress(): boolean {
@@ -1168,10 +1180,12 @@ export struct WikiAvatarPage {
           .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
           .id('wiki-avatar-search')
           .fontSize(13).height(40).layoutWeight(1).enterKeyType(EnterKeyType.Search)
-          .enabled(!this.loading && this.filterTokens.length < WikiAvatarFilter.LIMIT)
+          .enabled(!this.loading)
+          .maxLength(WikiFilterFocus.inputLength(this.filterTokens.length >= WikiAvatarFilter.LIMIT))
           .onFocus((): void => { this.showSuggestions(); })
           .onKeyPreIme((event: KeyEvent): boolean => this.beforeInputKey(event))
-          .onBlur((): void => { this.composing = false; })
+          .onTextSelectionChange((start: number, end: number): void => this.filterFocus.textSelection(start, end))
+          .onBlur((): void => { this.composing = false; this.filterFocus.reset(); })
           .onChange((text: string, preview?: PreviewText): void => this.changeQuery(text, preview))
           .onSubmit((): void => { this.commitFilterText(); })
         Button({ type: ButtonType.Normal }) {
@@ -1204,21 +1218,25 @@ export struct WikiAvatarPage {
   @Builder
   selectedFilters() {
     Row({ space: 6 }) {
-      Scroll() {
-        Row({ space: 6 }) {
-          ForEach(this.filterTokens, (token: WikiAvatarToken) => {
+      List({ space: 6, scroller: this.filterFocus.scroller }) {
+        ForEach(this.filterTokens, (token: WikiAvatarToken) => {
+          ListItem() {
             Button({ type: ButtonType.Normal }) {
               Row({ space: 6 }) {
                 Text(token.label).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .fontColor($r('app.color.text_primary')).flexShrink(1)
-                Text('×').fontSize(14).fontColor($r('app.color.text_secondary')).accessibilityLevel('no')
+                  .fontColor(this.filterFocus.selected === token.key() ? $r('app.color.on_accent') :
+                    $r('app.color.text_primary')).flexShrink(1)
+                Text('×').fontSize(14).accessibilityLevel('no')
+                  .fontColor(this.filterFocus.selected === token.key() ? $r('app.color.on_accent') :
+                    $r('app.color.text_secondary'))
               }
-            }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.filterFocus.selected === token.key()))
               .height(44).constraintSize({ maxWidth: 220 }).accessibilityText(token.label)
+              .accessibilitySelected(this.filterFocus.selected === token.key())
               .accessibilityDescription($r('app.string.ui_action_clear')).onClick((): void => { this.removeFilter(token); })
-          }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}`)
-        }
-      }.layoutWeight(1).height(44).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
+          }
+        }, (token: WikiAvatarToken): string => `${token.key()}_${this.appliedLocaleVersion}_${this.filterFocus.selected === token.key()}`)
+      }.layoutWeight(1).height(44).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
         .fadingEdge(true, UiSurface.scrollEdge(true))
       Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))

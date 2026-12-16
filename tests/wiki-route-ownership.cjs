@@ -5,6 +5,17 @@ const ts=require(process.env.TYPESCRIPT_PATH||'../ci/node_modules/typescript');
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const flush=async()=>{for(let i=0;i<50;i++)await Promise.resolve();};
 const pureModules=new Map();
+const filterKeyCodes={KEYCODE_DEL:2055,KEYCODE_FORWARD_DEL:2071,KEYCODE_DPAD_LEFT:2014,KEYCODE_DPAD_RIGHT:2015};
+const filterFocusCode=ts.transpileModule(fs.readFileSync('entry/src/main/ets/components/WikiFilterFocus.ets','utf8'),{
+  reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+assert.equal(filterFocusCode.diagnostics.length,0);
+function filterKey(page,code,options={}) {
+  let stops=0;
+  const event={type:0,keyCode:code,metaKey:0,getModifierKeyState:()=>false,stopPropagation(){stops++;},...options};
+  const consumed=page.beforeInputKey(event);
+  assert.equal(stops,Number(consumed),'only a consumed pre-IME event may stop propagation');
+  return consumed;
+}
 const display = {};
 const labelSource = fs.readFileSync('entry/src/main/ets/components/WikiDisplay.ets','utf8').split('export interface WikiResultOptions')[0];
 vm.runInNewContext(ts.transpileModule(labelSource,{compilerOptions:{
@@ -62,6 +73,10 @@ function harness(kind) {
   class CatalogScroller {
     scrollToIndex(index,smooth,alignment){state.centers.push([this,index,smooth,alignment]);}
   }
+  const filterFocus={};
+  vm.runInNewContext(filterFocusCode.outputText,{exports:filterFocus,Observed:cls=>cls,KeyType:{Down:0},
+    Scroller:CatalogScroller,ScrollAlign:{CENTER:'center'},
+    require:id=>{assert.equal(id,'@kit.InputKit');return {KeyCode:filterKeyCodes};}});
   const positionOutput=ts.transpileModule(fs.readFileSync('entry/src/main/ets/components/WikiCatalogPosition.ets','utf8'),{
     reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
   assert.equal(positionOutput.diagnostics.length,0);
@@ -70,6 +85,7 @@ function harness(kind) {
     require:name=>{assert.equal(name,'@kit.ArkUI');return {FrameCallback:class{}};}});
   const mocks={
     '../components/WikiCatalogPosition':position,
+    '../components/WikiFilterFocus':filterFocus,
     '../common/DesktopNavigation':navigation,
     '../data/local/BundledIconCache':{BundledIconCache:{resolve:async(category,icon,owner)=>{
       state.preloads.push({category,icon,owner});return '';
@@ -466,6 +482,92 @@ function harness(kind) {
     page.aboutToDisappear();await page.openStrategy('mys');assert.equal(links.length,3);
   });
   for(const kind of ['Avatar','Weapon','Monster']) {
+    await test(kind+': five chips stay keyboard-editable and a deletion reloads the catalog exactly once',async()=>{
+      const {page,source,ids,state,timers}=harness(kind);
+      const {KEYCODE_DEL:back,KEYCODE_FORWARD_DEL:del,KEYCODE_DPAD_LEFT:left,KEYCODE_DPAD_RIGHT:right}=filterKeyCodes;
+      state.params={};page.isWide=true;
+      if (kind==='Monster') state.items=state.items.map(item=>({...item,id:0,name:'Twins',canonicalName:'同名'}));
+      page.aboutToAppear();await flush();
+      const keys=()=>kind==='Avatar'?Array.from(page.filterTokens,t=>t.key()):
+        [...(page.activeFacets??[]),...page.nameTokens].map(t=>t.key);
+      const add=value=>{
+        page.changeQuery(value,{value:''});
+        if(kind==='Avatar')page.commitFilterText();else page.commitKeyword();
+      };
+      if (kind==='Avatar') ['五星','四星','单手剑','火','水'].forEach(add);
+      else if (kind==='Weapon') ['五星','四星','单手剑','item_'+ids[0],'item_'+ids[1]].forEach(add);
+      else {
+        ['missing-a','missing-b','missing-c'].forEach(add);
+        for (const id of ids) { page.setKeyword('Twins');page.pickName(id); }
+        assert.deepEqual(keys().slice(-2),ids.map(id=>'id:'+id),'duplicate monster names use describeId');
+      }
+      const full=keys();assert.equal(full.length,5);assert.equal(page.keyword,'');
+      page.changeQuery('sixth',{value:''});assert.equal(page.keyword,'');assert.deepEqual(keys(),full);
+      const context=page.getUIContext(),focused=[];
+      page.getUIContext=()=>({...context,getFocusController:()=>({requestFocus:id=>focused.push(id)})});
+      page.onFindRequested();for(const run of timers.values())run();timers.clear();
+      assert.deepEqual(focused,['wiki-'+kind.toLowerCase()+'-search']);
+      assert.match(source,/\.maxLength\(WikiFilterFocus\.inputLength\(/);
+      assert.match(source,/\.onTextSelectionChange\(/);
+      const start=page.listSource.reloads;
+      for(const key of [left,right,del])assert.equal(filterKey(page,key),false,'no arrow navigation before selection');
+      assert.equal(filterKey(page,back),true);assert.equal(page.filterFocus.selected,full[4]);
+      assert.deepEqual(state.centers.at(-1),[page.filterFocus.scroller,4,false,'center']);
+      assert.equal(filterKey(page,left),true);assert.equal(page.filterFocus.selected,full[3]);
+      assert.equal(filterKey(page,right),true);assert.equal(page.filterFocus.selected,full[4]);
+      assert.equal(filterKey(page,right),true);assert.equal(page.filterFocus.selected,'','return to native input');
+      assert.equal(filterKey(page,back),true);assert.equal(filterKey(page,left),true);
+      assert.deepEqual(keys(),full);assert.equal(page.listSource.reloads,start);
+      assert.equal(filterKey(page,del),true);assert.equal(page.filterFocus.selected,'');
+      assert.deepEqual(keys(),full.filter((_,index)=>index!==3));
+      assert.equal(page.listSource.reloads,start+1);
+      if(kind==='Monster')assert.deepEqual(Array.from(page.listSource.items,m=>m.describeId),[ids[1]]);
+      assert.equal(filterKey(page,back),true);
+      for(let i=0;i<4;i++)assert.equal(filterKey(page,left),true);
+      assert.equal(page.filterFocus.selected,full[0],'stop at the first token');
+      assert.equal(filterKey(page,back),true);assert.equal(page.listSource.reloads,start+2);
+      assert.deepEqual(keys(),[full[1],full[2],full[4]]);
+      if(kind==='Weapon')assert.deepEqual(Array.from(page.qualities),['五星'],'remove the displayed facet, not a name');
+      assert.equal(state.itemsReads,1);
+    });
+    await test(kind+': input selections, IME, modifiers, plain text and blur retain native key behavior',async()=>{
+      const {page,state}=harness(kind);
+      const {KEYCODE_DEL:back,KEYCODE_FORWARD_DEL:del,KEYCODE_DPAD_LEFT:left,KEYCODE_DPAD_RIGHT:right}=filterKeyCodes;
+      state.params={};page.isWide=true;page.aboutToAppear();await flush();
+      page.changeQuery('item',{value:''});
+      if(kind==='Avatar')page.commitFilterText();else page.commitKeyword();
+      const size=()=>kind==='Avatar'?page.filterTokens.length:page.nameTokens.length;
+      assert.equal(size(),1);
+      const before=page.listSource.reloads;
+      for (const modifier of ['Ctrl','Shift','Alt']) {
+        assert.equal(filterKey(page,back,{getModifierKeyState:keys=>keys.includes(modifier)}),false);
+      }
+      assert.equal(filterKey(page,back,{type:1}),false);
+      assert.equal(filterKey(page,back,{metaKey:1}),false);
+      assert.equal(filterKey(page,back,{getModifierKeyState:undefined}),false);
+      assert.equal(filterKey(page,back,{getModifierKeyState(){throw Error('unavailable');}}),false);
+      assert.equal(page.filterFocus.selected,'');
+      page.filterFocus.textSelection(0,2);
+      assert.equal(filterKey(page,back),false,'selection change may precede the native change callback');
+      page.filterFocus.textSelection(0,0);
+      assert.equal(filterKey(page,back),true);assert.ok(page.filterFocus.selected);
+      assert.equal(filterKey(page,2020),false);
+      page.changeQuery('候选',{value:'候选'});assert.equal(page.filterFocus.selected,'');
+      for (const key of [back,del,left,right,2070])assert.equal(filterKey(page,key),false);
+      assert.equal(page.listSource.reloads,before);
+      page.changeQuery('abc',{value:''});page.filterFocus.textSelection(0,2);
+      for (const key of [back,del,left,right,2020])assert.equal(filterKey(page,key),false);
+      page.filterFocus.textSelection(1,1);
+      for (const key of [back,del,left,right])assert.equal(filterKey(page,key),false);
+      page.changeQuery('',{value:''});page.filterFocus.textSelection(0,0);
+      assert.equal(filterKey(page,back),true);
+      assert.equal(filterKey(page,2070),true);assert.equal(page.filterFocus.selected,'');assert.equal(size(),1);
+      assert.equal(filterKey(page,back),true);
+      page.filterFocus.reset();assert.equal(filterKey(page,del),false);
+      assert.equal(filterKey(page,back),true);page.clearFilters();
+      assert.equal(page.filterFocus.selected,'');assert.equal(filterKey(page,back),false);
+      page.aboutToDisappear();assert.equal(filterKey(page,back),false);
+    });
     await test(kind+': input intercepts Escape before the keyboard only for an active draft or visible suggestions',async()=>{
       const {page,source}=harness(kind);page.aboutToAppear();await flush();page.isWide=true;
       const escape=()=>({type:0,keyCode:2070,metaKey:0,getModifierKeyState:()=>false,stopPropagation(){this.stops=(this.stops??0)+1;}});
