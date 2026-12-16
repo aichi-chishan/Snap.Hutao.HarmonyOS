@@ -98,7 +98,7 @@ oh-package*.json5                 工程依赖与锁定文件
 | 离线背包 | `BackpackPage`、`BackpackViewModel`、`BackpackService`、`BackpackScoreService` | `BackpackRepo` 按物品实例保存原始记录。UIIF 后台任务负责导入校验和导出编码。`BackpackOrderIndex` 复用分类顺序。装备可按穿戴角色查看，背包和养成页共用库存差异预览及事务复核 |
 | 养成计划 | `CultivationPage`、`CultivationViewModel`、`CultivationDraftEditor`、`CultivationRepairPanel`、`CultivationResinPanel` | `CultivationRepo` 保存项目、目标及材料，`InventoryRepo` 保存库存。`OfflineCultivationService` 计算材料，`ResinStatisticsService` 按材料缺口和世界等级估算场次。按项目时区在零点与凌晨 4 点更新可刷提示，保留库存编辑 |
 | 深境螺旋、幻想真境剧诗、幽境危战：侧栏周期 | `SpiralAbyss/RoleCombat/HardChallengePage` 与同名 `ViewModel`、`Service`；`ChallengePeriodRail`、`TowerMetadataService` | 同名 `Repo` 按 UID、区服和期次保存原始 JSON。[导入战绩选择器](../entry/src/main/ets/components/ChallengeArchivePicker.ets)单独读取导入记录。切换来源时更换页面状态容器，在线操作仅使用 `ChallengeSession` |
-| 账号洞察与 AI：祈愿/三挑战工具栏、设置 | `AccountInsightsPage`、`AccountInsightsService`；`AiWorkspace/AiMarkdown`、`AiWorkspaceViewModel`、`AiWorkspaceService`、`AiAnalysisService` | 洞察从祈愿与挑战 Repo 聚合；AI 可用系统端侧模型或用户配置的 API。`AiWorkspaceStore` 按 UID 保存会话 JSON、提供商/模型设置，API Key 存 Asset Store |
+| 账号洞察与 AI：祈愿/三挑战工具栏、设置 | `AccountInsightsPage`、[图表](INSIGHTS_CHARTS.md)、`AccountInsightsService`，`AiWorkspace/AiMarkdown`、`AiWorkspaceViewModel`、`AiWorkspaceService`、`AiAnalysisService` | 洞察从祈愿与挑战 Repo 聚合；AI 可用系统端侧模型或用户配置的 API。`AiWorkspaceStore` 按 UID 保存会话 JSON、提供商/模型设置，API Key 存 Asset Store |
 | 角色/武器/怪物资料：侧栏数据组 | `WikiAvatar/Weapon/MonsterPage` 页面状态；`WikiMetaService`、`BaseValueService`、`AvatarSkillParameterService`、`WikiAvatarFilter/Guide` | 本地/已验证快照元数据及语言叠加；图标、突破图、立绘共用资源链。图鉴加入计划使用 `CultivationDraftViewModel`；怪物额外掉落使用独立可选表 |
 | 国服官方 Web：账号工具箱、便笺/签到入口 | `OfficialWebPage`、`OfficialWebViewModel`、`OfficialWebBridgeService`、`OfficialWebShareService` | 绑定打开时的账号上下文，仅注册指定官方来源/命令；分享图按持久偏好复制或另存，账号切换使旧桥失效 |
 | 兑换码：主页浮层、公告页 | `Index`、`AnnouncementPage`、`MiyoliveService` | 读取公开直播活动及兑换码，用户点击复制；列表与加载状态由页面持有 |
@@ -145,11 +145,21 @@ oh-package*.json5                 工程依赖与锁定文件
 
 生成链在 `scripts/`：`update-compact-metadata.py` 投影基础数据及怪物 DisplayItem 掉落，`generate-game-locales.py` 生成游戏语言叠加，技能、背包/评分和角色攻略参考各有对应生成脚本，`fetch-metadata-icons.py` 获取真实素材。生成输入是经核实的本地 Snap.Metadata 快照；`tools/help-locales/*.json` 与 `tools/render-help-locales.cjs` 维护离线帮助。资源来源/许可证随专用资源保留，例如 `rawfile/wiki/weapon` 和 `rawfile/wiki/monster`。
 
+### 材料周历
+
+[CalendarWeekService](../entry/src/main/ets/service/CalendarWeekService.ets) 以服务器日为单位取材料目录和当前计划，按最高阶材料 ID 排序，同系列中的角色或武器按品质降序排列。每个日期生成一次材料列表和按编号查找的索引。当前计划命中的使用者与完整列表共用对象。星期日与全开窗口继续显示全开提示。
+
+[首页卡片](../entry/src/main/ets/components/HomeCalendarCard.ets)和[日历详情](../entry/src/main/ets/pages/CalendarPage.ets)共享[材料使用者网格](../entry/src/main/ets/components/CalendarConsumerGrid.ets)和筛选逻辑。勾号标出当前计划中的角色或武器。仅部分使用者在计划内时显示「只看当前计划」，切换只改变可见范围，不重查计划。数量是使用者人数或武器种类，不能当成需要刷取的材料数量。换日、重开弹层或刷新周历会回到完整列表。
+
+[CalendarViewModel](../entry/src/main/ets/viewmodel/CalendarViewModel.ets) 在切日、换材料、切换筛选或重新加载后更新材料视图的版本，页面在跳转前核对可见性和入口是否仍属于当前材料。两天即使共享同一组轮换材料，旧弹层的回调也不能重复打开图鉴。
+
 ### 角色术语、装备与敌人图标
 
 [WikiTermService](../entry/src/main/ets/service/WikiTermService.ets)为当前角色投影技能、被动和命座，不复制各等级倍率表。[说明组件](../entry/src/main/ets/components/WikiTermDescription.ets)可见且出现专名或命座链接时，[状态模型](../entry/src/main/ets/viewmodel/WikiTermViewModel.ets)才请求相应的随包补充资料。每个说明块持有自己的浏览历史。切换语言、角色或说明后，迟到结果不能替换当前内容。未识别标记保留可读文字。
 
 [专名补充表](../entry/src/main/resources/rawfile/character/wiki_terms.json)来自与命座资料相同的 [Snap.Metadata 7.2](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata/tree/fb3e2692579495c6b181403da01fde1e5b8f9193/Genshin)。收录角色说明引用的 58 条简体中文和英文专名。更新时核对 CHS 和 EN 的 `HyperLinkName.json`、相关角色 `Proud.Parameters` 原始数组和版本号。只有当前角色具有对应技能组才会代入参数。特殊命座链接还要求本地化标题、原名、图标、编号及特殊说明均吻合。其他语言没有已核实的专名时保留原标签。
+
+[武器信息](../entry/src/main/ets/service/CharacterWeaponService.ets)和[圣遗物展示](../entry/src/main/ets/service/CharacterRelicDisplay.ets)供角色详情和[文本导出](CHARACTER_AND_INVENTORY.md)共用。图鉴装扮与强调片段的规则见[图鉴详情](WIKI_DETAILS.md)。
 
 [装备索引](../entry/src/main/ets/service/ItemReferenceService.ets)在背包和角色页之间共享。角色详情对照现有 ID 和已知字段补缺，展示层不回写历史快照或评分数据。[挑战敌人索引](../entry/src/main/ets/service/ChallengeEnemyService.ets)由可见敌人行按需加载，用合法本地标识或可确定的名称匹配。导入图片地址不会作为下载目标。
 

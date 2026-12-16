@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "未开启"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "天赋培养材料"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "材料详情"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "当前养成计划所需"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "只看当前计划 · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "暂时无法显示轮换材料"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "有活动结束"
     }
   ]
 }

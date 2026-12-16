@@ -3,7 +3,7 @@
  * 活动日历页状态容器。
  */
 import { CalendarService } from '../service/CalendarService';
-import { CalendarWeekData, CalendarWeekDay, CalendarWeekService } from '../service/CalendarWeekService';
+import { CalendarMaterialConsumer, CalendarWeekData, CalendarWeekDay, CalendarWeekMaterial, CalendarWeekService } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActCalendarEntry } from '../model/ActCalendarEntry';
 
@@ -18,6 +18,8 @@ export class CalendarViewModel {
   weekFailed: boolean = false;
   weekLoading: boolean = false;
   selectedDateMs: number = 0;
+  materialRevision: number = 0;
+  onlyPlanned: boolean = false;
   private activityGeneration: number = 0;
   private weekGeneration: number = 0;
   private weekDirty: boolean = true;
@@ -42,6 +44,41 @@ export class CalendarViewModel {
     return this.week?.days.find((day: CalendarWeekDay): boolean => day.dateMs === this.selectedDateMs);
   }
 
+  resetMaterial(): void {
+    this.onlyPlanned = false;
+    this.materialRevision++;
+  }
+
+  chooseDay(dateMs: number): boolean {
+    if (this.weekLoading || this.weekFailed || this.selectedDateMs === dateMs ||
+      !this.week?.days.some((day: CalendarWeekDay): boolean => day.dateMs === dateMs)) { return false; }
+    this.resetMaterial();
+    this.selectedDateMs = dateMs;
+    return true;
+  }
+
+  selectMaterial(id: number): CalendarWeekMaterial | undefined {
+    if (this.weekLoading || this.weekFailed) { return undefined; }
+    const material: CalendarWeekMaterial | undefined = this.selectedDay()?.material(id);
+    if (material !== undefined) { this.resetMaterial(); }
+    return material;
+  }
+
+  togglePlanned(id: number, revision: number): void {
+    if (revision !== this.materialRevision || this.weekLoading || this.weekFailed) { return; }
+    const material: CalendarWeekMaterial | undefined = this.selectedDay()?.material(id);
+    if (!material || !material.plannedConsumers.length || material.plannedConsumers.length === material.consumers.length) { return; }
+    this.onlyPlanned = !this.onlyPlanned;
+    this.materialRevision++;
+  }
+
+  acceptsConsumer(id: number, consumer: CalendarMaterialConsumer, revision: number): boolean {
+    if (revision !== this.materialRevision || this.weekLoading || this.weekFailed) { return false; }
+    const material: CalendarWeekMaterial | undefined = this.selectedDay()?.material(id);
+    return material !== undefined && material.visibleConsumers(this.onlyPlanned).some((entry: CalendarMaterialConsumer): boolean =>
+      entry.id === consumer.id && entry.category === consumer.category);
+  }
+
   /** Preserve a manual date across a retry, without retaining unverified materials or project labels. */
   private rememberSelection(): void {
     if (!this.week) { return; }
@@ -55,6 +92,7 @@ export class CalendarViewModel {
     this.weekGeneration++;
     this.weekLoading = false;
     this.weekDirty = true;
+    this.resetMaterial();
     this.rememberSelection();
     this.week = undefined;
     this.selectedDateMs = 0;
@@ -91,6 +129,7 @@ export class CalendarViewModel {
         this.pickedOffset === week.offsetHours;
       const day: CalendarWeekDay | undefined = keepSelection
         ? week.days.find((item: CalendarWeekDay): boolean => item.dateMs === this.pickedDate) : undefined;
+      this.resetMaterial();
       this.week = week;
       this.selectedDateMs = day?.dateMs ?? week.days.find((item: CalendarWeekDay): boolean => item.isToday)?.dateMs ?? 0;
     } catch (_) {

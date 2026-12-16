@@ -11,6 +11,10 @@
 | 管理下载目录、离线原图和构建体积 | [下载目录与资源验证](DOWNLOAD_LIBRARY.md) |
 | 理解本地档案、导入导出与资源更新 | [数据与文件交换](DATA_AND_INTERCHANGE.md)、[业务备份](BACKUP_FORMAT.md) |
 | 执行离线测试与构建 | [测试与验收](TESTING.md)、[CI 配置](../.github/workflows/ci.yml) |
+| 理解趋势、分池及最近有效期次 | [账号洞察图表](INSIGHTS_CHARTS.md) |
+| 排查角色装扮、武器精炼高亮与怪物引文 | [图鉴详情](WIKI_DETAILS.md) |
+| 核对角色导出属性和养成库存更新 | [角色导出与养成库存](CHARACTER_AND_INVENTORY.md) |
+| 手动录入武器和检查跨档草稿 | [武器精炼和 UIIF](DATA_AND_INTERCHANGE.md#手动录入武器精炼) |
 | 更新游戏元数据、语言文本和图标 | [本地化游戏数据](LOCALIZED_GAME_DATA_2026-11-11.md)、[界面语言资源](UI_LOCALE_COVERAGE_2026-11-11.md) |
 | 复核离线角色、养成补算、档案搜索和导出位置 | [12 月 16 日离线回归和设备清单](TESTING.md#2026-12-16-离线移植验证) |
 | 核对平板词条、立绘、圣遗物、强敌头像及整张武器列表 | [12 月 16 日 MatePad Pro 实测](DEVICE_VALIDATION_2026-12-16.md) |

@@ -18,7 +18,8 @@ import { PageHeader } from '../components/PageHeader';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { PageBackdrop } from '../components/PageBackdrop';
-import { calendarDateLabel, calendarWeekdayLabel } from '../components/CalendarWeekdayLabel';
+import { calendarDateLabel, calendarDayDescription, calendarWeekdayLabel } from '../components/CalendarWeekdayLabel';
+import { CalendarConsumerFilter, CalendarConsumerGrid } from '../components/CalendarConsumerGrid';
 import { openCalendarWiki } from '../components/CalendarWikiNavigation';
 import {AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface} from '../common/UiSurface';
 
@@ -45,6 +46,7 @@ export struct CalendarPage {
   /** 材料详情弹层（点击材料图标打开，展示消费者角色/武器） */
   @State selectedMat: CalendarWeekMaterial | undefined = undefined;
   @State showMatSheet: boolean = false;
+  @State private materialColumns: number = 3;
   private attached: boolean = false;
   private openingCultivation: boolean = false;
   @StorageProp('appForeground') @Watch('tick') foreground: boolean = true;
@@ -124,6 +126,7 @@ export struct CalendarPage {
     }
     const requestedAt: number = Date.now();
     const project: number | undefined = this.vm.week?.projectId;
+    const selected: number = this.vm.selectedDateMs;
     const offset: number | undefined = this.vm.week?.offsetHours;
     this.now = requestedAt;
     const accepted: boolean = await this.vm.loadWeek(requestedAt);
@@ -135,14 +138,20 @@ export struct CalendarPage {
     }
     if (!this.showMatSheet || this.selectedMat === undefined) { return; }
     const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(this.selectedMat.id);
-    if (material === undefined || project !== this.vm.week?.projectId || offset !== this.vm.week?.offsetHours) {
+    if (material === undefined || selected !== this.vm.selectedDateMs || project !== this.vm.week?.projectId ||
+      offset !== this.vm.week?.offsetHours) {
       this.closeMaterial();
     } else { this.selectedMat = material; }
   }
 
+  private selectDate(dateMs: number): void {
+    if (this.canNavigate() && this.vm.chooseDay(dateMs)) { this.closeMaterial(); }
+  }
+
   private openMaterial(id: number): void {
-    const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(id);
-    if (!this.attached || !this.visible || !this.foreground || material === undefined) { return; }
+    if (!this.canNavigate()) { return; }
+    const material: CalendarWeekMaterial | undefined = this.vm.selectMaterial(id);
+    if (material === undefined) { return; }
     this.selectedMat = material;
     this.showMatSheet = true;
   }
@@ -175,19 +184,35 @@ export struct CalendarPage {
     } finally { this.openingCultivation = false; }
   }
 
-  private async openBirthday(id: number): Promise<void> {
-    if (!this.attached || !this.vm.selectedDay()?.hasBirthday(id)) { return; }
-    await openCalendarWiki(this.getUIContext(), id, true, (): boolean => this.attached);
+  private canNavigate(): boolean {
+    return this.attached && this.visible && this.routeVisible && this.foreground && !this.vm.weekLoading && !this.vm.weekFailed;
   }
 
-  private async openConsumer(consumer: CalendarMaterialConsumer): Promise<void> {
-    if (!this.attached || !this.showMatSheet || this.selectedMat === undefined) { return; }
+  private async openBirthday(id: number): Promise<void> {
+    if (!this.canNavigate() || !this.vm.selectedDay()?.hasBirthday(id)) { return; }
+    await openCalendarWiki(this.getUIContext(), id, true, (): boolean => this.canNavigate());
+  }
+
+  private toggleAction(id: number): () => void {
+    const revision: number = this.vm.materialRevision;
+    return (): void => {
+      if (this.canNavigate() && this.showMatSheet && this.selectedMat?.id === id) {
+        this.vm.togglePlanned(id, revision);
+      }
+    };
+  }
+
+  private consumerAction(consumer: CalendarMaterialConsumer): () => void {
+    const revision: number = this.vm.materialRevision;
+    return (): void => { this.openConsumer(consumer, revision); };
+  }
+
+  private async openConsumer(consumer: CalendarMaterialConsumer, revision: number = this.vm.materialRevision): Promise<void> {
+    if (!this.canNavigate() || !this.showMatSheet || this.selectedMat === undefined) { return; }
     const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(this.selectedMat.id);
-    if (material === undefined ||
-      !material.consumers.some((item: CalendarMaterialConsumer): boolean =>
-        item.id === consumer.id && item.category === consumer.category)) { return; }
+    if (!material || !this.vm.acceptsConsumer(material.id, consumer, revision)) { return; }
     this.closeMaterial();
-    await openCalendarWiki(this.getUIContext(), consumer.id, material.isTalent, (): boolean => this.attached);
+    await openCalendarWiki(this.getUIContext(), consumer.id, material.isTalent, (): boolean => this.canNavigate());
   }
 
   loadData(): void {
@@ -366,10 +391,10 @@ export struct CalendarPage {
           })
           .focusable(true)
           .accessibilitySelected(this.vm.selectedDateMs === day.dateMs)
-          .accessibilityText(`${calendarDateLabel(this.getUIContext(), day)}${day.birthdays.length > 0 ? ' 有角色生日' : ''}`)
+          .accessibilityText(calendarDayDescription(this.getUIContext(), day))
           .hoverEffect(HoverEffect.Highlight)
           .onClick(() => {
-            this.vm.selectedDateMs = day.dateMs;
+            this.selectDate(day.dateMs);
           })
         }, (day: CalendarWeekDay) => `wd_${day.dateMs}_${day.isToday}_${day.birthdays.length}_${this.localeVersion}`)
       }
@@ -487,15 +512,10 @@ export struct CalendarPage {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
           Text(this.selectedMat !== undefined
-            ? (this.selectedMat.isTalent ? '角色天赋培养素材' : $r('app.string.ui_model_metadata_material_weapon_ascension_material'))
+            ? (this.selectedMat.isTalent ? $r('app.string.calendar_talent_materials') : $r('app.string.ui_model_metadata_material_weapon_ascension_material'))
             : '')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
-          if (this.selectedMat !== undefined && this.selectedMat.highlighted) {
-            Text('当前养成计划所需')
-              .fontSize(11)
-              .fontColor($r('app.color.app_primary_text'))
-          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -503,52 +523,30 @@ export struct CalendarPage {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      Text('需要该材料的角色 / 武器')
-        .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
-      if ((this.selectedMat?.consumers.length ?? 0) === 0) {
-        Text('暂无角色 / 武器需要该材料')
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-          .width('100%')
-          .padding({ top: 20 })
-      } else {
-      Scroll() {
-        Flex({
-          wrap: FlexWrap.Wrap,
-          justifyContent: FlexAlign.Start,
-          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-        }) {
-          ForEach(this.selectedMat !== undefined ? this.selectedMat.consumers : [],
-            (c: CalendarMaterialConsumer) => {
-              Column({ space: 3 }) {
-                MetaIcon({ category: c.category, name: c.icon, iconSize: 42, remoteFallback: true, passive: true })
-                  .padding(3)
-                  .border({ width: 1.5, color: CalendarPage.matColor(c.quality) })
-                  .borderRadius(9)
-                Text(c.name)
-                  .fontSize(10)
-                  .fontColor($r('app.color.text_primary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .width(56)
-                  .textAlign(TextAlign.Center)
-              }
-              .width(60)
-              .opacity(c.highlighted || !this.selectedMat?.highlighted ? 1 : 0.6)
-              .focusable(true)
-              .accessibilityText(c.name)
-              .hoverEffect(HoverEffect.Highlight)
-              .onClick(() => { this.openConsumer(c); })
-            }, (c: CalendarMaterialConsumer) => `cs_${c.category}_${c.id}_${c.name}_${c.icon}_${c.quality}_${c.highlighted}`)
+      if (this.selectedMat !== undefined) {
+        CalendarConsumerFilter({ material: this.selectedMat, planned: this.vm.onlyPlanned,
+          mode: this.surfaceMode, level: this.surfaceLevel, toggle: this.toggleAction(this.selectedMat.id) })
+        if (this.selectedMat.consumers.length === 0) {
+          Text($r('app.string.common_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
+            .width('100%').padding({ top: 12 })
+        } else {
+          Text(this.selectedMat.isTalent ? $r('app.string.ui_nav_wiki_avatar') : $r('app.string.ui_nav_wiki_weapon'))
+            .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+          Scroll() {
+            CalendarConsumerGrid({ rows: this.selectedMat.visibleConsumers(this.vm.onlyPlanned),
+              columns: this.materialColumns, revision: this.vm.materialRevision, mode: this.surfaceMode, level: this.surfaceLevel,
+              choose: (item: CalendarMaterialConsumer): () => void => this.consumerAction(item) })
+          }
+          .width('100%').layoutWeight(1).scrollBar(BarState.Auto).align(Alignment.Top)
+          .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+          .onAreaChange((_old: Area, area: Area): void => {
+            const width: number = Number(area.width);
+            if (Number.isFinite(width) && width > 0) {
+              const columns: number = Math.max(1, Math.min(6, Math.floor((width + 6) / 82)));
+              if (columns !== this.materialColumns) { this.materialColumns = columns; }
+            }
+          })
         }
-        .width('100%')
-      }
-      .width('100%')
-      .layoutWeight(1)
-      .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
       }
     }
     .width('100%')
@@ -595,13 +593,13 @@ export struct CalendarPage {
             .width('100%')
         } else if ((this.vm.selectedDay()?.talentMats.length ?? 0) === 0 &&
           (this.vm.selectedDay()?.weaponMats.length ?? 0) === 0) {
-          Text('暂无轮换材料数据')
+          Text($r('app.string.calendar_rotation_unavailable'))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
         } else {
           if ((this.vm.selectedDay()?.talentMats.length ?? 0) > 0) {
-            Text('天赋书').fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+            Text($r('app.string.calendar_talent_materials')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
             this.matGrid(true)
           }
           if ((this.vm.selectedDay()?.weaponMats.length ?? 0) > 0) {
@@ -745,7 +743,7 @@ export struct CalendarPage {
         if (Number.isFinite(width) && width > 0) { this.isWide = width >= 840; }
       })
       .bindSheet($$this.showMatSheet, this.matSheet(), {
-        title: { title: '材料详情' },
+        title: { title: $r('app.string.calendar_material_title') },
         showClose: true,
         dragBar: true,
         height: '70%',

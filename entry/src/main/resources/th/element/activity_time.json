@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "ยังไม่เริ่ม"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "วัสดุยกระดับพรสวรรค์"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "รายละเอียดวัสดุ"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "จำเป็นสำหรับแผนปัจจุบัน"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "เฉพาะแผนปัจจุบัน · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "ไม่พบตารางหมุนเวียนวัสดุ"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "มีกิจกรรมสิ้นสุด"
     }
   ]
 }

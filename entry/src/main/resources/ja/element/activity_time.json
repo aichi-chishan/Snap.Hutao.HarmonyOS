@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "開催予定"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "天賦育成素材"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "素材の詳細"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "現在の育成計画で必要"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "現在の計画のみ · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "ローテーション素材を表示できません"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "イベント終了日"
     }
   ]
 }

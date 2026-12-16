@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "시작 전"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "특성 육성 소재"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "소재 상세 정보"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "현재 육성 계획에 필요"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "현재 계획만 보기 · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "소재 일정을 표시할 수 없습니다"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "이벤트 종료일"
     }
   ]
 }

@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Henüz Başlamadı"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Yetenek seviye malzemeleri"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Malzeme bilgileri"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Mevcut plan için gerekli"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Yalnızca mevcut plan · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Malzeme takvimi kullanılamıyor"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "Bir etkinlik bitiyor"
     }
   ]
 }

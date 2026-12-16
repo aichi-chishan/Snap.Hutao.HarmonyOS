@@ -628,6 +628,85 @@ test('both week views show the current project, separate empty birthdays from Su
   }
 });
 
+test('weekly material previews keep the same rows and filter planned consumers without re-reading data',async()=>{
+  for(const pathName of ['components/HomeCalendarCard','pages/CalendarPage']){
+    const {fixture,load}=createFixture();
+    fixture.projects=[{id:7,serverTimeZoneOffset:8}];fixture.entries.set(7,[planned(1,104365)]);
+    const view=new (load(pathName)[path.basename(pathName)])(),routes=[];
+    view.getUIContext=()=>({getRouter:()=>({pushUrl:async route=>routes.push(route)})});
+    view.aboutToAppear();await new Promise(resolve=>setImmediate(resolve));
+    const model=view.vm??view.calendar;
+    const day=model.selectedDay(),material=day.material(104367);
+    assert.deepEqual(Array.from(day.materials,x=>x.id),[104367,114088]);
+    if(view.calendar)assert.equal(view.selectedMaterials(),day.materials);
+    assert.equal(material,day.talentMats[0]);
+    assert.deepEqual(Array.from(material.visibleConsumers(false),x=>x.id),[2,1]);
+    assert.deepEqual(Array.from(material.visibleConsumers(true),x=>x.id),[1]);
+    assert.equal(material.visibleConsumers(true)[0],material.consumers[1]);
+    const stamp=[fixture.projectReads,fixture.requestedProjects.length,fixture.metadataReads];
+    const choose=(item)=>view.vm?view.consumerAction(item):view.consumerAction(material.id,item);
+    view.openMaterial(material.id);
+    const before=choose(material.consumers[1]),toggle=view.toggleAction(material.id);
+    toggle();assert.equal(model.onlyPlanned,true);
+    toggle();assert.equal(model.onlyPlanned,true,'a callback from the old list cannot toggle twice');
+    before();choose(material.consumers[0])();
+    assert.equal(routes.length,0,'an old callback and a hidden consumer cannot navigate');
+    const action=choose(material.consumers[1]);
+    action();action();
+    assert.deepEqual(JSON.parse(JSON.stringify(routes)),[{url:'pages/WikiAvatarPage',params:{itemId:1}}]);
+    view.openMaterial(material.id);assert.equal(model.onlyPlanned,false);
+    const oldDay=choose(material.consumers[1]),previous=model.selectedDateMs;
+    view.selectDate(-1);assert.equal(model.selectedDateMs,previous);
+    view.selectDate(model.week.days.find(d=>d.weekday===4).dateMs);
+    assert.equal(view.selectedMat??view.popupMaterial,undefined);
+    view.openMaterial(material.id);oldDay();
+    assert.equal(routes.length,1,'Monday and Thursday share a family but not the previous action');
+    assert.deepEqual([fixture.projectReads,fixture.requestedProjects.length,fixture.metadataReads],stamp);
+    const oldProject=choose(material.consumers[0]);
+    fixture.entries.set(7,[planned(2,104366)]);
+    const reading=view.loadWeek();oldProject();
+    await reading;oldProject();
+    assert.equal(routes.length,1,'reject old actions during and after a project refresh');
+    const live=model.selectedDay().material(material.id);
+    assert.deepEqual(Array.from(live.visibleConsumers(true),x=>x.id),[2]);
+    const hidden=choose(live.consumers[0]);
+    if(view.vm)view.onPageHide();else{view.active=false;view.syncDay();}
+    hidden();view.openMaterial(material.id);await view.openBirthday(1);
+    assert.equal(routes.length,1);assert.equal(view.selectedMat??view.popupMaterial,undefined);
+    view.aboutToDisappear();
+  }
+});
+
+test('calendar annotations use localized, readable labels and both material surfaces share the grid',async()=>{
+  const {load,service,fixture}=createFixture();
+  const {calendarDayDescription}=load('components/CalendarWeekdayLabel');
+  const week=await service.loadWeek(fixture.now),day=today(week);
+  const context={getHostContext:()=>({resourceManager:{
+    getStringSync:(id,n)=>({'app.string.ui_weekday_monday':'Mon','app.string.ui_travelers_diary_today':'Today',
+      'app.string.calendar_birthday_count':'Birthdays '+n,'app.string.calendar_event_ends':'An event ends'}[id]??'')
+  }})};
+  assert.equal(calendarDayDescription(context,day,true),'Mon 11/9 · Today · Birthdays 1 · An event ends');
+  assert.equal(calendarDayDescription(context,day),'Mon 11/9 · Today · Birthdays 1');
+  const noPlan=day.material(104367);
+  assert.equal(noPlan.visibleConsumers(true),noPlan.consumers,'no empty filtered view when no target is highlighted');
+  for(const file of ['components/HomeCalendarCard','pages/CalendarPage']){
+    const source=fs.readFileSync(path.join(root,file+'.ets'),'utf8');
+    assert.match(source,/CalendarConsumerGrid\(\{ rows:/);
+    assert.match(source,/CalendarConsumerFilter\(\{ material:/);
+    assert.match(source,/app\.string\.calendar_talent_materials/);
+    assert.doesNotMatch(source,/有角色生日|有活动结束|暂无轮换材料数据|当前养成计划所需|角色天赋培养素材/);
+  }
+  const grid=fs.readFileSync(path.join(root,'components/CalendarConsumerGrid.ets'),'utf8');
+  assert.match(grid,/passive: true, previewOnly: true/);
+  assert.match(grid,/accessibilitySelected\(\$\$\.planned\)/);
+  for(const language of ['zh_Hans','en']){
+    const rows=JSON.parse(fs.readFileSync(path.join(root,'../resources',language,'element/activity_time.json'),'utf8')).string;
+    const keys=new Map(rows.map(item=>[item.name,item.value]));
+    assert.equal(keys.get('calendar_talent_materials'),language==='en'?'Talent level-up materials':'天赋培养材料');
+    assert.match(keys.get('calendar_plan_only'),/%1\$d.*%2\$d/);
+  }
+});
+
 test('birthday links use the selected day and stable avatar IDs in both calendar views', async () => {
   const { load } = createFixture();
   const page = new (load('pages/CalendarPage').CalendarPage)();

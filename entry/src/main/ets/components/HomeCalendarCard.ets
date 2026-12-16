@@ -8,7 +8,8 @@ import { CalendarViewModel } from '../viewmodel/CalendarViewModel';
 import { PressCard } from './PressCard';
 import { NavIcon } from './NavIcon';
 import { MetaIcon } from './MetaIcon';
-import { calendarDateLabel, calendarWeekdayLabel } from './CalendarWeekdayLabel';
+import { calendarDateLabel, calendarDayDescription, calendarWeekdayLabel } from './CalendarWeekdayLabel';
+import { CalendarConsumerFilter, CalendarConsumerGrid } from './CalendarConsumerGrid';
 import { CalendarWeekDay, CalendarWeekMaterial,
   CalendarBirthday, CalendarMaterialConsumer } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
@@ -110,13 +111,12 @@ export struct HomeCalendarCard {
 
   private selectedMaterials(): CalendarWeekMaterial[] {
     const day: CalendarWeekDay | undefined = this.selectedDay();
-    return day === undefined ? [] : day.talentMats.concat(day.weaponMats);
+    return day?.materials ?? [];
   }
 
   private selectDate(dateMs: number): void {
-    if (dateMs !== this.calendar.selectedDateMs) {
+    if (this.attached && this.active && this.foreground && this.calendar.chooseDay(dateMs)) {
       this.popupMaterial = undefined;
-      this.calendar.selectedDateMs = dateMs;
     }
   }
 
@@ -125,26 +125,41 @@ export struct HomeCalendarCard {
   }
 
   private openMaterial(id: number): void {
-    if (this.attached && this.active && this.foreground) { this.popupMaterial = this.materialOnDay(id); }
+    if (this.attached && this.active && this.foreground) { this.popupMaterial = this.calendar.selectMaterial(id); }
   }
 
   private dismissMaterial(id: number): void {
     if (this.popupMaterial?.id === id) { this.popupMaterial = undefined; }
   }
 
-  private async openConsumer(materialId: number, consumer: CalendarMaterialConsumer): Promise<void> {
+  private canNavigate(): boolean {
+    return this.attached && this.active && this.foreground && !this.calendar.weekLoading && !this.calendar.weekFailed;
+  }
+
+  private toggleAction(id: number): () => void {
+    const revision: number = this.calendar.materialRevision;
+    return (): void => {
+      if (this.canNavigate() && this.popupMaterial?.id === id) { this.calendar.togglePlanned(id, revision); }
+    };
+  }
+
+  private consumerAction(id: number, consumer: CalendarMaterialConsumer): () => void {
+    const revision: number = this.calendar.materialRevision;
+    return (): void => { this.openConsumer(id, consumer, revision); };
+  }
+
+  private async openConsumer(materialId: number, consumer: CalendarMaterialConsumer,
+    revision: number = this.calendar.materialRevision): Promise<void> {
     const material: CalendarWeekMaterial | undefined = this.popupMaterial;
-    if (!this.attached || material === undefined || material.id !== materialId) { return; }
-    const listed: boolean = material.consumers.some((item: CalendarMaterialConsumer): boolean =>
-      item.id === consumer.id && item.category === consumer.category);
-    if (!listed) { return; }
+    if (!this.canNavigate() || !material || material.id !== materialId ||
+      !this.calendar.acceptsConsumer(materialId, consumer, revision)) { return; }
     this.popupMaterial = undefined;
-    await openCalendarWiki(this.getUIContext(), consumer.id, material.isTalent, (): boolean => this.attached);
+    await openCalendarWiki(this.getUIContext(), consumer.id, material.isTalent, (): boolean => this.canNavigate());
   }
 
   private async openBirthday(id: number): Promise<void> {
-    if (!this.attached || !this.selectedDay()?.hasBirthday(id)) { return; }
-    await openCalendarWiki(this.getUIContext(), id, true, (): boolean => this.attached);
+    if (!this.canNavigate() || !this.selectedDay()?.hasBirthday(id)) { return; }
+    await openCalendarWiki(this.getUIContext(), id, true, (): boolean => this.canNavigate());
   }
 
   private qualityColor(rank: number): Resource {
@@ -225,7 +240,7 @@ export struct HomeCalendarCard {
             .backgroundColor(this.calendar.selectedDateMs === day.dateMs ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
             .hoverEffect(HoverEffect.Highlight)
             .accessibilitySelected(this.calendar.selectedDateMs === day.dateMs)
-            .accessibilityText(`${calendarDateLabel(this.getUIContext(), day)}${this.hasEvent(day) ? ' 有活动结束' : ''}`)
+            .accessibilityText(calendarDayDescription(this.getUIContext(), day, this.hasEvent(day)))
             .onClick(() => {
               this.selectDate(day.dateMs);
             })
@@ -337,7 +352,8 @@ export struct HomeCalendarCard {
       // The wide dashboard cell is 204 vp: two 44/48 vp controls, two 4 vp gaps and a 92 vp scroll area.
       .padding({ left: 12, right: 12, top: this.fillHeight ? 6 : 12, bottom: this.fillHeight ? 6 : 12 })
       .onAreaChange((_old: Area, area: Area): void => {
-        this.popupWidth = Math.min(320, Math.floor(Number(area.width)));
+        const width: number = Number(area.width);
+        if (Number.isFinite(width) && width > 0) { this.popupWidth = Math.min(320, Math.floor(width)); }
       })
     }
   }
@@ -354,7 +370,7 @@ export struct HomeCalendarCard {
     .height(44).padding({ left: 6, right: 6 })
     .backgroundColor(this.materialOnDay(id)?.highlighted ? $r('app.color.cultivate_highlight') : Color.Transparent)
     .accessibilityText(this.materialOnDay(id)?.name ?? '')
-    .onClick(() => { this.openMaterial(id); })
+    .hoverEffect(HoverEffect.Highlight).onClick(() => { this.openMaterial(id); })
     .bindPopup(this.popupMaterial?.id === id, {
       builder: (): void => { this.materialPopup(id); },
       width: this.popupWidth,
@@ -379,39 +395,25 @@ export struct HomeCalendarCard {
             .border({ width: 1, color: this.qualityColor(this.popupMaterial.rank), radius: 6 })
           Column({ space: 2 }) {
             Text(this.popupMaterial.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text(this.popupMaterial.isTalent ? $r('app.string.ui_wi_ki_avatar_ascension_materials_header') :
+            Text(this.popupMaterial.isTalent ? $r('app.string.calendar_talent_materials') :
               $r('app.string.ui_model_metadata_material_weapon_ascension_material'))
               .fontSize(12).fontColor($r('app.color.text_secondary'))
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
             NavIcon({ name: 'Close', iconSize: 16, symbolColor: $r('app.color.text_secondary') })
           }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).width(44).height(44).padding(0)
-            .accessibilityText($r('app.string.ui_action_close')).onClick(() => { this.popupMaterial = undefined; })
+            .hoverEffect(HoverEffect.Highlight).accessibilityText($r('app.string.ui_action_close')).onClick(() => { this.popupMaterial = undefined; })
         }.width('100%')
-        Text(this.popupMaterial.isTalent ? $r('app.string.ui_nav_wiki_avatar') : $r('app.string.ui_nav_wiki_weapon'))
-          .width('100%').fontSize(12).fontColor($r('app.color.text_secondary'))
+        CalendarConsumerFilter({ material: this.popupMaterial, planned: this.calendar.onlyPlanned,
+          mode: this.surfaceMode, level: this.surfaceLevel, toggle: this.toggleAction(materialId) })
         if (this.popupMaterial.consumers.length === 0) {
           Text($r('app.string.common_empty')).width('100%').fontSize(12).fontColor($r('app.color.text_secondary'))
         } else {
           Scroll() {
-            GridRow({ columns: this.popupWidth >= 280 ? 4 : 3, gutter: { x: 4, y: 6 } }) {
-              ForEach(this.popupMaterial.consumers, (consumer: CalendarMaterialConsumer) => {
-                GridCol() {
-                  Button({ type: ButtonType.Normal }) {
-                    Column({ space: 3 }) {
-                      MetaIcon({ category: consumer.category, name: consumer.icon, iconSize: 40, passive: true })
-                        .border({ width: 1, color: this.qualityColor(consumer.quality), radius: 6 })
-                      Text(consumer.name).fontSize(11).fontColor($r('app.color.text_primary')).maxLines(2)
-                        .textAlign(TextAlign.Center).textOverflow({ overflow: TextOverflow.Ellipsis })
-                    }.width('100%').padding(3)
-                  }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).padding(0).width('100%')
-                    .backgroundColor(consumer.highlighted ? $r('app.color.cultivate_highlight') : Color.Transparent)
-                    .accessibilityText(consumer.name)
-                    .onClick(() => { this.openConsumer(materialId, consumer); })
-                }
-              }, (consumer: CalendarMaterialConsumer): string =>
-                `${consumer.category}_${consumer.id}_${consumer.name}_${consumer.highlighted}`)
-            }.width('100%')
+            CalendarConsumerGrid({ rows: this.popupMaterial.visibleConsumers(this.calendar.onlyPlanned),
+              columns: this.popupWidth >= 304 ? 4 : 3, revision: this.calendar.materialRevision,
+              mode: this.surfaceMode, level: this.surfaceLevel,
+              choose: (item: CalendarMaterialConsumer): () => void => this.consumerAction(materialId, item) })
           }.width('100%').constraintSize({ maxHeight: 224 }).scrollBar(BarState.Auto)
             .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
         }

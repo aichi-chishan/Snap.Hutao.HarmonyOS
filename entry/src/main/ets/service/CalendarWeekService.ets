@@ -56,6 +56,12 @@ export class CalendarWeekMaterial {
   highlighted: boolean = false;
   /** 需要该材料的角色/武器（详情弹层展示） */
   consumers: CalendarMaterialConsumer[] = [];
+  /** Share the same rows in both views instead of filtering them again during every render. */
+  plannedConsumers: CalendarMaterialConsumer[] = [];
+
+  visibleConsumers(onlyPlanned: boolean): CalendarMaterialConsumer[] {
+    return onlyPlanned && this.plannedConsumers.length > 0 ? this.plannedConsumers : this.consumers;
+  }
 }
 
 /** 周历单日 */
@@ -76,10 +82,18 @@ export class CalendarWeekDay {
   /** 当日可刷武器材料 */
   weaponMats: CalendarWeekMaterial[] = [];
 
-  material(id: number): CalendarWeekMaterial | undefined {
-    return this.talentMats.find((item: CalendarWeekMaterial): boolean => item.id === id) ??
-      this.weaponMats.find((item: CalendarWeekMaterial): boolean => item.id === id);
+  materials: CalendarWeekMaterial[] = [];
+  private readonly materialIndex: Map<number, CalendarWeekMaterial> = new Map<number, CalendarWeekMaterial>();
+
+  addMaterial(material: CalendarWeekMaterial): void {
+    if (this.materialIndex.has(material.id)) { return; }
+    this.materialIndex.set(material.id, material);
+    this.materials.push(material);
+    if (material.isTalent) { this.talentMats.push(material); }
+    else { this.weaponMats.push(material); }
   }
+
+  material(id: number): CalendarWeekMaterial | undefined { return this.materialIndex.get(id); }
 
   hasBirthday(id: number): boolean {
     return id > 0 && this.birthdays.some((avatar: CalendarBirthday): boolean => avatar.id === id);
@@ -195,9 +209,13 @@ export class CalendarWeekService {
       CalendarWeekService.addConsumer(materials.get(weapon.cultivationItems[0]), weapon.id, weapon.name, weapon.icon,
         weapon.rankLevel, 'EquipIcon', highlighted);
     }
-    const list: CalendarWeekMaterial[] = Array.from(materials.values());
+    const list: CalendarWeekMaterial[] = Array.from(materials.values())
+      .sort((left: CalendarWeekMaterial, right: CalendarWeekMaterial): number => left.id - right.id);
     for (const material of list) {
       material.consumers.sort((a: CalendarMaterialConsumer, b: CalendarMaterialConsumer): number => b.quality - a.quality);
+      if (material.highlighted) {
+        material.plannedConsumers = material.consumers.filter((item: CalendarMaterialConsumer): boolean => item.highlighted);
+      }
     }
     return list;
   }
@@ -267,11 +285,7 @@ export class CalendarWeekService {
         const pair: number = weekday <= 3 ? weekday : weekday - 3;
         for (const mat of rotation) {
           if (mat.dayPair !== pair) { continue; }
-          if (mat.isTalent) {
-            day.talentMats.push(mat);
-          } else {
-            day.weaponMats.push(mat);
-          }
+          day.addMaterial(mat);
         }
       }
       day.birthdays = birthdays.get(day.monthDay) ?? [];

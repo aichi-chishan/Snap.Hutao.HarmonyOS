@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Chưa bắt đầu"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Nguyên liệu tăng thiên phú"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Chi tiết nguyên liệu"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Cần cho kế hoạch hiện tại"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Chỉ kế hoạch hiện tại · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Chưa có lịch nguyên liệu"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "Có sự kiện kết thúc"
     }
   ]
 }

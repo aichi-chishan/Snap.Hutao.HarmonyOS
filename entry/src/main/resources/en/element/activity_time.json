@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Upcoming"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Talent level-up materials"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Material details"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Needed for the current plan"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Current plan only · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Material rotation unavailable"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "An event ends"
     }
   ]
 }

@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "未開啟"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "天賦培養素材"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "素材詳情"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "目前培養計畫所需"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "只看目前計畫 · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "暫時無法顯示輪替素材"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "有活動結束"
     }
   ]
 }

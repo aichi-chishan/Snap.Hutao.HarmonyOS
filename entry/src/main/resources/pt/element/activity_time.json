@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Não iniciado"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Materiais de elevação de talento"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Detalhes do material"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Necessário para o plano atual"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Apenas o plano atual · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Rotação de materiais indisponível"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "Um evento termina"
     }
   ]
 }

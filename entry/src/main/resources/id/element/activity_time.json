@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Belum dimulai"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Material peningkatan talenta"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Detail material"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Diperlukan untuk rencana saat ini"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Hanya rencana ini · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Rotasi material tidak tersedia"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "Ada event berakhir"
     }
   ]
 }

@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Ожидается"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Материалы повышения талантов"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Сведения о материале"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Нужно по текущему плану"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Только по плану · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Расписание материалов недоступно"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "Завершение события"
     }
   ]
 }

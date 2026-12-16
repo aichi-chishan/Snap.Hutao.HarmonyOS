@@ -91,6 +91,30 @@
     {
       "name": "event_upcoming",
       "value": "Pas encore ouvert"
+    },
+    {
+      "name": "calendar_talent_materials",
+      "value": "Matériaux d’amélioration d’aptitude"
+    },
+    {
+      "name": "calendar_material_title",
+      "value": "Détails du matériau"
+    },
+    {
+      "name": "calendar_in_plan",
+      "value": "Requis pour le plan actuel"
+    },
+    {
+      "name": "calendar_plan_only",
+      "value": "Plan actuel uniquement · %1$d / %2$d"
+    },
+    {
+      "name": "calendar_rotation_unavailable",
+      "value": "Rotation des matériaux indisponible"
+    },
+    {
+      "name": "calendar_event_ends",
+      "value": "Fin d’un événement"
     }
   ]
 }

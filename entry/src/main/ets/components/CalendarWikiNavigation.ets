@@ -13,7 +13,7 @@ export async function openCalendarWiki(context: UIContext, id: number, avatar: b
   } catch (_) {
     if (!attached()) { return; }
     try {
-      context.getPromptAction().showToast({ message: '无法打开图鉴，请稍后重试', systemMaterial: UiSurface.dialogMaterial() });
+      context.getPromptAction().showToast({ message: $r('app.string.ui_open_failed'), systemMaterial: UiSurface.dialogMaterial() });
     } catch (_) {
       // 窗口退出时提示可能已不可用。
     }
