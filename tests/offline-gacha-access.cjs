@@ -98,6 +98,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const state={parseCalls:0,importCalls:0,archives:initial.map(row=>({...row})),rows:[],created:[],selected:[],deleted:[],refreshCalls:[],urlCalls:[],changes:[],cancelled:0,
     reads:0,detailReads:[],opens:0,closes:0,writes:[],writeLengths:[],allocations:[],statCalls:0,closeError:false,statSize:undefined,afterSize:undefined,shortRead:false,shortWrite:false,pickerCalls:0,text:'',nextArchives:undefined,nextArchiveItems:undefined,nextItems:undefined,nextSelect:undefined,nextRefresh:undefined,nextUrl:undefined,nextPicker:undefined,nextHistory:undefined};
   const sdk=require('./helpers/uigf-sdk-double.cjs')(state);
+  state.historyReads=[];
+  state.cancelledArchiveReads=0;
   const modules=new Map();
   const repo={
     async getAllArchives(){state.reads++;if(state.nextArchives){const gate=state.nextArchives;state.nextArchives=undefined;return gate.promise;}return state.archives.map(row=>({...row}));},
@@ -105,7 +107,13 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async getOrCreateArchive(uid){assert.match(uid,/^[1-9][0-9]{8,9}$/);state.created.push(uid);let row=state.archives.find(value=>value.uid===uid);if(!row){row={id:state.archives.length+1,uid,isSelected:false};state.archives.push(row);}return {...row};},
     async getItems(id,pool){state.detailReads.push(['history',id,pool]);if(state.nextItems){const gate=state.nextItems;state.nextItems=undefined;return gate.promise;}return state.rows.filter(row=>row.archiveId===id && row.gachaType===pool);},
     async getItemsByType(id,pool){state.detailReads.push(['pool',id,pool]);return state.rows.filter(row=>row.archiveId===id && row.gachaType===pool);},
-    async getItemsByArchive(id){state.detailReads.push(['archive',id]);if(state.nextArchiveItems){const gate=state.nextArchiveItems;state.nextArchiveItems=undefined;return gate.promise;}return state.rows.filter(row=>row.archiveId===id);},
+    async getItemsByArchive(id,check){
+      state.detailReads.push(['archive',id]);
+      const gate=state.nextArchiveItems;state.nextArchiveItems=undefined;
+      const rows=gate?await gate.promise:state.rows.filter(row=>row.archiveId===id);
+      try{check?.();}catch(error){state.cancelledArchiveReads++;throw error;}
+      return rows;
+    },
     async getAllGachaIds(id){return state.rows.filter(row=>row.archiveId===id).map(row=>row.gachaId);},
     async insertItems(items){state.rows.push(...items);return items.length;},
     async verifyExport(rows,check){
@@ -166,7 +174,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const {GachaStatisticsService}=load('service/GachaStatisticsService');
   const model=new Model();
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
-  names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
+  names.push('onRouteVisibility','displayVisible','onLocaleChanged','resumeLocale','loadDisplayMetadata','publishArchive',
+    'itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('closeUrlInput','editUrl','importFromClipboard');
   names.push('onRestored','onArchiveDataChanged','onDisplaySettingsChanged','onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('toggleBeyondMode','selectPool','syncHistorySource');
@@ -199,7 +208,17 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
       return {getPrimaryText:()=>state.clipboard};
     }})},
     LazyProjection,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
-    Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({buildHistory:async()=>state.nextHistory ? state.nextHistory.promise : []})},
+    Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({
+      buildHistory:async(id,empty,snapshot,current)=>{
+        state.historyReads.push([id,snapshot?.allItems?.length]);
+        if(state.realHistory){
+          const service=load('service/GachaHistoryService').GachaHistoryService.getInstance();
+          state.historyPromise=service.buildHistory(id,empty,snapshot,current);
+          return state.historyPromise;
+        }
+        return state.nextHistory ? state.nextHistory.promise : [];
+      }
+    })},
     picker:{DocumentSelectOptions:class{},DocumentSaveOptions:class{},DocumentViewPicker:class{
       async select(options){state.folderHint=options.defaultFilePathUri;state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/fixture.json'];}
       async save(){state.pickerCalls++;return state.nextPicker ? state.nextPicker.promise : ['/export.json'];}
@@ -215,6 +234,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     },state.allocations)
   })(pageModule,pageModule.exports);
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,dataVersion:0,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
+    routeVisible:true,foreground:true,initialReadPending:false,archiveLoading:false,localePending:false,metadataRunning:false,
+    allowHistoryBanner:true,loadFailed:false,historyError:'',
     vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,urlRead:0,readingUrl:false,
     historyWishes:[],poolCards:[],poolViewList:[],avatarRows:{update(){}},weaponRows:{update(){}},historySource:{notifyDataReload(){}},
     poolSelectionRequest:0,poolItemsLoading:false,poolItemsFailed:false,
@@ -234,6 +255,7 @@ function strictModelTypes() {
   const put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
   for(const name of ['viewmodel/GachaLogViewModel','service/GachaCollectionService','service/GachaStatisticsService','service/GachaEventIndex','model/GachaArchive','model/GachaItem','model/GachaType','model/GachaPoolRules','model/GachaStatistics','model/RefreshProgress','model/UigfImportPreparation','model/InterchangeJson','model/UigfError'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
   put('service/GachaItemIdentityService',`import {GachaItem} from '../model/GachaItem';export class GachaItemIdentityService{
+    static displayType(item:GachaItem):string{return item.itemType;}
     static async forDisplay(items:GachaItem[]):Promise<GachaItem[]>{return items;}}`);
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
   put('service/UigfService',`import {GachaArchive,GachaExportProgress,GachaImportImpact,GachaImportProgress} from '../model/GachaArchive';import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportResult{reviewChanged=false;ok=false;uid='';message='';inserted=0;archiveCount=0;}
@@ -252,7 +274,7 @@ function strictModelTypes() {
   put('data/repo/GachaRepo',`import {GachaArchive} from '../../model/GachaArchive';import {GachaItem} from '../../model/GachaItem';export class GachaRepo{
     static async getAllArchives():Promise<GachaArchive[]>{return [];}static async selectArchive(id:number,uid:string):Promise<void>{}
     static async getItems(id:number,pool:number,limit:number,offset:number):Promise<GachaItem[]>{return [];}
-    static async getItemsByType(id:number,pool:number):Promise<GachaItem[]>{return [];}static async getItemsByArchive(id:number):Promise<GachaItem[]>{return [];}static async deleteArchive(id:number,uid:string):Promise<void>{}}`);
+    static async getItemsByType(id:number,pool:number):Promise<GachaItem[]>{return [];}static async getItemsByArchive(id:number,check?:()=>void):Promise<GachaItem[]>{return [];}static async deleteArchive(id:number,uid:string):Promise<void>{}}`);
   put('globals',`declare function Observed(target:Function):void;declare namespace AppStorage{function setOrCreate<T>(key:string,value:T):void;}`);
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true,skipLibCheck:true};
   const host=ts.createCompilerHost(options),base={fileExists:host.fileExists,readFile:host.readFile,getSourceFile:host.getSourceFile,directoryExists:host.directoryExists};
@@ -646,6 +668,120 @@ function strictModelTypes() {
     assert.equal(model.currentArchiveId,2);assert.equal(model.gameAccountUid,A);
     assert.equal(target.pivotIndex,1);assert.equal(target.historyWishes[0].name,'Localized period');
     assert.equal(target.bannerPreloads,0);assert.deepEqual(state.refreshCalls,[]);assert.deepEqual(state.urlCalls,[]);
+  });
+  await test('a hidden mount waits for both foreground and route visibility, then uses only the latest language',async()=>{
+    const {state,model,page,metadata}=harness();const {target}=page();
+    const locales=[];metadata.ensureIconMaps=async()=>{locales.push(target.localeVersion);};
+    state.rows=pulls([5],301);
+    target.routeVisible=false;target.aboutToAppear();
+    for(const version of [1,2]){target.localeVersion=version;target.onLocaleChanged();await flush();}
+    target.foreground=false;target.routeVisible=true;target.onRouteVisibility();await flush();
+    assert.equal(state.reads,0);assert.deepEqual(state.detailReads,[]);assert.deepEqual(locales,[]);
+    target.foreground=true;target.onRouteVisibility();target.onRouteVisibility();await flush();
+    assert.equal(state.reads,1);assert.deepEqual(state.detailReads,[['archive',2]]);
+    assert.deepEqual(locales,[2]);assert.equal(model.stats.uid,B);assert.equal(target.appliedLocaleVersion,2);
+    target.pivotIndex=1;target.historySelection='picked';
+    const prior=state.nextHistory=deferred();const previous=target.loadHistoryWishes();
+    target.routeVisible=false;target.onRouteVisibility();
+    prior.resolve([{name:'stale'}]);await previous;
+    assert.equal(target.historyWishes.length,0);assert.equal(target.allowHistoryBanner,false);
+    for(const version of [3,4]){target.localeVersion=version;target.onLocaleChanged();await flush();}
+    assert.deepEqual(locales,[2]);assert.equal(state.historyReads.length,1);
+    metadata.getAvatars=async()=>[{id:10000022,name:'Localized',canonicalName:'Original',quality:5,icon:'',vision:''}];
+    state.nextHistory=deferred();state.nextHistory.resolve([{name:'Localized period'}]);
+    target.routeVisible=true;target.onRouteVisibility();target.onRouteVisibility();await flush();
+    assert.deepEqual(locales,[2,4]);assert.equal(target.appliedLocaleVersion,4);
+    assert.equal(model.stats.avatars[0].name,'Localized');
+    assert.deepEqual(state.detailReads,[['archive',2]],'the complete current snapshot does not need a second read');
+    assert.deepEqual(state.historyReads,[[2,1],[2,1]]);
+    assert.equal(target.historySelection,'picked');assert.equal(target.historyWishes[0].name,'Localized period');
+    assert.equal(target.allowHistoryBanner,false);
+    target.foreground=false;target.onRouteVisibility();target.foreground=true;target.onRouteVisibility();await flush();
+    assert.equal(state.historyReads.length,2);assert.deepEqual(locales,[2,4]);
+    assert.match(pageSource,/else if \(this\.routeVisible && this\.foreground\) \{\s*GachaPeriodBrowser\(/);
+    assert.equal(state.refreshCalls.length+state.urlCalls.length,0);
+    target.aboutToDisappear();
+  });
+  await test('a 100001-row locale refresh shares one read with visible periods without enlarging the pool cache',async()=>{
+    const {state,model,page,metadata}=harness();const {target}=page();
+    const sample={...pulls([3],200)[0],itemType:'Weapon',itemId:11301};
+    state.rows=Array.from({length:100000},(_,index)=>({...sample,gachaId:String(index+1)}));
+    state.rows.push({...pulls([5],301)[0],gachaId:'100001'});
+    metadata.getGachaEvents=async()=>[{type:301,name:'Period',from:Date.UTC(2026,9,4),to:Date.UTC(2026,9,6),
+      upOrange:[10000022],upPurple:[],banner:'',version:'v'}];
+    await model.load('');assert.equal(model.historySnapshot.allItems,undefined);
+    state.realHistory=true;state.detailReads=[];target.pivotIndex=1;
+    target.routeVisible=false;target.onRouteVisibility();
+    for(const version of [1,2,3]){target.localeVersion=version;target.onLocaleChanged();await flush();}
+    assert.deepEqual(state.detailReads,[]);assert.deepEqual(state.historyReads,[]);
+    target.routeVisible=true;target.onRouteVisibility();target.onRouteVisibility();await flush();
+    assert.ok(state.historyPromise);await state.historyPromise;await flush();
+    assert.deepEqual(state.detailReads,[['archive',2]]);assert.deepEqual(state.historyReads,[[2,100001]]);
+    assert.equal(target.historyWishes.length,1);assert.equal(target.historyWishes[0].orangeUps[0].count,1);
+    assert.equal(target.allowHistoryBanner,false);assert.equal(target.appliedLocaleVersion,3);
+    assert.equal(model.stats.totalPulls,100001);assert.equal(model.historySnapshot.allItems,undefined);
+    assert.equal(model.historySnapshot.itemsFor(301).length,1);assert.equal(model.historySnapshot.itemsFor(200),undefined);
+    await target.selectPool(200);assert.equal(model.items.length,100000);
+    assert.deepEqual(state.detailReads,[['archive',2],['history',2,200]]);
+    target.aboutToDisappear();
+  });
+  await test('backgrounding a language read cancels its checkpoint but preserves a pending manual pool selection',async()=>{
+    const {state,model,page}=harness();const {target}=page();
+    state.rows=[...pulls([5],301),...pulls([4],302)];
+    await model.load('');model.historySnapshot=undefined;
+    const detail=state.nextItems=deferred();const selected=target.selectPool(302);
+    const prior=state.nextArchiveItems=deferred();
+    target.localeVersion=1;target.onLocaleChanged();await flush();assert.equal(state.nextArchiveItems,undefined);
+    target.foreground=false;target.onRouteVisibility();
+    detail.resolve(pulls([4],302));await selected;
+    assert.equal(model.items[0].gachaType,302);assert.equal(target.poolItemsLoading,false);
+    prior.resolve([]);await flush();
+    assert.equal(state.cancelledArchiveReads,1);assert.equal(target.loadFailed,false);
+    assert.equal(model.stats.totalPulls,2);assert.equal(target.appliedLocaleVersion,0);
+    target.foreground=true;target.onRouteVisibility();await flush();
+    assert.equal(target.appliedLocaleVersion,1);assert.equal(model.items[0].gachaType,302);
+    assert.equal(model.currentPoolType,302);assert.equal(target.poolItemsFailed,false);
+    target.aboutToDisappear();
+  });
+  await test('a foreground archive read already in progress can finish hidden without publishing a period or starting a second read',async()=>{
+    const {state,model,page,metadata}=harness();const {target}=page();
+    const gate=state.nextArchiveItems=deferred();const locales=[];
+    metadata.ensureIconMaps=async()=>{locales.push(target.localeVersion);};
+    target.pivotIndex=1;target.aboutToAppear();await flush();
+    assert.equal(target.archiveLoading,true);assert.deepEqual(state.detailReads,[['archive',2]]);
+    target.routeVisible=false;target.onRouteVisibility();target.localeVersion=1;target.onLocaleChanged();
+    gate.resolve(pulls([5],301));await flush();
+    assert.equal(model.stats.totalPulls,1);assert.equal(target.initialized,true);
+    assert.equal(target.appliedLocaleVersion,0);assert.equal(target.localePending,true);
+    assert.deepEqual(state.historyReads,[]);assert.deepEqual(locales,[0]);
+    target.routeVisible=true;target.onRouteVisibility();await flush();
+    assert.equal(target.appliedLocaleVersion,1);assert.equal(target.localePending,false);
+    assert.deepEqual(locales,[0,1]);assert.deepEqual(state.detailReads,[['archive',2]]);
+    assert.deepEqual(state.historyReads,[[2,1]]);assert.equal(target.allowHistoryBanner,false);
+    target.aboutToDisappear();
+  });
+  await test('a locale change waits for the selected or imported archive, preserving the accepted operation',async()=>{
+    for(const importing of [false,true]){
+      const {state,model,page,metadata}=harness();const {target}=page();
+      state.rows=pulls([5],301);await model.load('');target.pivotIndex=1;
+      if(importing){state.text=uigfFile(C);await target.uigfImport();assert.equal(target.showImportPreview,true);}
+      const gate=deferred();
+      if(importing)state.nextArchiveItems=gate;else state.nextSelect=gate;
+      const seen=[];metadata.ensureIconMaps=async()=>{seen.push(model.currentUid);};
+      const pending=importing?target.confirmUigfImport():target.chooseLocalArchive(1);
+      await flush();assert.equal(model.isTransferring,true);
+      target.routeVisible=false;target.onRouteVisibility();target.localeVersion=3;target.onLocaleChanged();
+      target.routeVisible=true;target.onRouteVisibility();await flush();
+      assert.deepEqual(seen,[]);assert.equal(state.historyReads.length,0);
+      gate.resolve([]);await pending;await flush();
+      const expected=importing?C:A;
+      assert.deepEqual(seen,[expected]);assert.equal(model.stats.uid,expected);assert.equal(model.currentUid,expected);
+      assert.equal(target.appliedLocaleVersion,3);assert.equal(target.allowHistoryBanner,false);
+      assert.deepEqual(state.historyReads,[[model.currentArchiveId,importing?1:0]]);
+      assert.equal(state.importCalls,importing?1:0);assert.deepEqual(state.selected,importing?[]:[1]);
+      assert.equal(model.gameAccountUid,'');assert.equal(model.isTransferring,false);
+      target.aboutToDisappear();
+    }
   });
   await test('old prayer rows keep their original fields while translated display resolves IDs and name aliases',async()=>{
     const {state,metadata,model,page}=harness();const {target}=page();

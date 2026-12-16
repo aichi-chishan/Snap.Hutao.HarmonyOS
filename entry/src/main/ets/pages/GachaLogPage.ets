@@ -28,7 +28,7 @@ import { InterchangeSourceFields } from '../components/InterchangeSourceFields';
 import { WishExportProgress, WishImportProgress } from '../components/WishImportProgress';
 import { UigfArchiveList } from '../components/UigfArchiveList';
 import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
-import { FiveStarDetail, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
+import { FiveStarDetail, GachaHistorySnapshot, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
 import { GachaSummaryCell, GachaSummaryCellData } from '../components/GachaSummaryCell';
 import { LazyProjection, SimpleDataSource } from '../components/SimpleDataSource';
 import { UigfCodec } from '../service/UigfCodec';
@@ -112,6 +112,7 @@ export struct GachaLogPage {
   /** 设置页只挂载文件互通面板，不拉取账号数据或构建祈愿统计。 */
   @Prop transferOnly: boolean = false;
   @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
+  @StorageProp('appForeground') @Watch('onRouteVisibility') foreground: boolean = true;
   @Prop @Watch('onArchiveRequested') requestedArchiveUid: string = '';
   onArchiveOpened: (uid: string) => void = () => {};
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
@@ -179,6 +180,10 @@ export struct GachaLogPage {
   @State refreshResult: RefreshProgress | undefined = undefined;
   @State private resultWasFull: boolean = false;
   @State appliedLocaleVersion: number = -1;
+  @State private localePending: boolean = false;
+  private initialReadPending: boolean = false;
+  private archiveLoading: boolean = false;
+  private metadataRunning: boolean = false;
   private metadataSequence: number = 0;
 
   aboutToAppear(): void {
@@ -188,8 +193,8 @@ export struct GachaLogPage {
     this.vm.onProgressChanged = () => {
       if (this.pageActive) { this.syncProgress(); }
     };
-    this.reloadData();
-    this.loadDisplayMetadata();
+    this.initialReadPending = true;
+    this.onRouteVisibility();
   }
 
   aboutToDisappear(): void {
@@ -197,6 +202,8 @@ export struct GachaLogPage {
     this.pageActive = false;
     this.closeUrlInput();
     this.metadataSequence++;
+    this.metadataRunning = false;
+    this.archiveLoading = false;
     this.pageEpoch++;
     this.historyGeneration++;
     this.showImportPreview = false;
@@ -205,8 +212,30 @@ export struct GachaLogPage {
     this.vm.onProgressChanged = () => {};
   }
 
+  private displayVisible(): boolean {
+    return this.pageActive && !this.transferOnly && this.routeVisible && this.foreground;
+  }
+
   private onRouteVisibility(): void {
     if (!this.routeVisible) { this.closeUrlInput(); }
+    if (!this.pageActive || this.transferOnly) { return; }
+    if (!this.displayVisible()) {
+      this.metadataSequence++;
+      this.metadataRunning = false;
+      this.historyGeneration++;
+      this.historyLoading = false;
+      this.allowHistoryBanner = false;
+      return;
+    }
+    if (this.initialReadPending) {
+      this.initialReadPending = false;
+      this.localePending = false;
+      this.reloadData();
+      this.loadDisplayMetadata();
+      return;
+    }
+    this.resumeLocale();
+    if (this.pivotIndex === 1 && !this.historyError && !this.loadFailed) { this.loadHistoryWishes(false); }
   }
 
   private onRestored(): void {
@@ -241,44 +270,65 @@ export struct GachaLogPage {
   }
 
   private onLocaleChanged(): void {
-    if (!this.transferOnly) { this.loadDisplayMetadata(true); }
+    if (!this.pageActive || this.transferOnly) { return; }
+    this.localePending = true;
+    this.metadataSequence++;
+    this.metadataRunning = false;
+    this.historyGeneration++;
+    this.historyLoadedFor = -1;
+    this.historyLoading = false;
+    this.historyError = '';
+    this.allowHistoryBanner = false;
+    this.resumeLocale();
+  }
+
+  /** Changes during a native picker, import or archive switch belong to the eventual selected archive. */
+  private resumeLocale(): void {
+    if (!this.displayVisible() || this.initialReadPending || this.archiveLoading || this.metadataRunning ||
+      this.loadFailed || this.vm.isTransferring || this.vm.isRefreshing) { return; }
+    if (this.localePending || this.appliedLocaleVersion !== this.localeVersion) {
+      this.loadDisplayMetadata(this.localePending);
+    }
   }
 
   private async loadDisplayMetadata(reloadStats: boolean = false): Promise<void> {
-    if (!this.pageActive) { return; }
+    if (!this.displayVisible()) { return; }
+    this.metadataRunning = true;
     const sequence: number = ++this.metadataSequence;
     const epoch: number = this.pageEpoch;
     const localeVersion: number = this.localeVersion;
+    const current: () => boolean = (): boolean => this.displayVisible() && sequence === this.metadataSequence &&
+      (!reloadStats || (epoch === this.pageEpoch && !this.archiveLoading && !this.vm.isTransferring && !this.vm.isRefreshing));
     try {
-      await WikiMetaService.ensureIconMaps();
-      if (!this.pageActive || sequence !== this.metadataSequence) { return; }
-      await WikiMetaService.ensureBeyondItemMaps();
-    } catch (_) {
-      Logger.warn(GACHA_TAG, 'optional display metadata unavailable');
-    }
-    if (!this.pageActive || sequence !== this.metadataSequence || this.loadFailed) { return; }
-    if (reloadStats && epoch === this.pageEpoch) {
-      const selection: number = this.poolSelectionRequest;
-      try { await this.vm.reloadStats(); }
-      catch (_) {
-        if (this.pageActive && sequence === this.metadataSequence && epoch === this.pageEpoch) {
-          this.initialized = false;
-          this.loadFailed = true;
-        }
-        return;
+      try {
+        await WikiMetaService.ensureIconMaps();
+        if (!current()) { return; }
+        await WikiMetaService.ensureBeyondItemMaps();
+      } catch (_) {
+        Logger.warn(GACHA_TAG, 'optional display metadata unavailable');
       }
-      // 语言变化重读了当前池明细，不能再等旧查询，也不能取消随后新选择的池。
-      if (this.pageActive && sequence === this.metadataSequence && epoch === this.pageEpoch &&
-        selection === this.poolSelectionRequest) { this.invalidatePoolSelection(); }
-    }
-    if (!this.pageActive || sequence !== this.metadataSequence) { return; }
-    this.appliedLocaleVersion = localeVersion;
-    this.syncAll();
-    if (reloadStats) {
-      this.historyGeneration++;
-      this.historyLoadedFor = -1;
-      this.historyLoading = false;
-      if (this.pivotIndex === 1) { this.loadHistoryWishes(false); }
+      if (!current() || this.loadFailed) { return; }
+      let periods: GachaHistorySnapshot | undefined = undefined;
+      if (reloadStats) {
+        const selection: number = this.poolSelectionRequest;
+        periods = await this.vm.reloadStats(current, this.pivotIndex === 1);
+        if (!current() || (!periods && this.vm.currentArchiveId > 0)) { return; }
+        if (selection === this.poolSelectionRequest) { this.invalidatePoolSelection(); }
+      }
+      this.appliedLocaleVersion = localeVersion;
+      this.localePending = false;
+      this.syncAll();
+      if (reloadStats && this.pivotIndex === 1) { this.loadHistoryWishes(false, periods); }
+    } catch (_) {
+      if (current()) {
+        this.initialized = false;
+        this.loadFailed = true;
+      }
+    } finally {
+      if (sequence === this.metadataSequence) {
+        this.metadataRunning = false;
+        if (this.localePending) { this.resumeLocale(); }
+      }
     }
   }
 
@@ -302,6 +352,10 @@ export struct GachaLogPage {
   }
 
   private resetLocalView(): void {
+    if (this.localePending) {
+      this.metadataSequence++;
+      this.metadataRunning = false;
+    }
     this.invalidatePoolSelection();
     this.historyGeneration++;
     this.historyLoading = false;
@@ -315,8 +369,17 @@ export struct GachaLogPage {
     this.historySource.notifyDataReload([]);
   }
 
+  private publishArchive(): void {
+    // The queued locale pass publishes these same records. Avoid mounting the old-language rows first.
+    if (this.localePending) { this.resumeLocale(); return; }
+    this.syncAll();
+    this.resumeLocale();
+    if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
+  }
+
   /** 无论是否登录都装载本地；退出登录不能把旧的存储 UID 当作刷新凭据。 */
   reloadData(): void {
+    if (this.initialReadPending && !this.displayVisible()) { return; }
     if (this.showExportOptions) {
       // A refreshed owner list must never leave the old checkboxes bound to different archive IDs.
       this.showExportOptions = false;
@@ -335,19 +398,21 @@ export struct GachaLogPage {
     }
     this.loadFailed = false;
     this.initialized = false;
+    this.archiveLoading = true;
     this.resetLocalView();
     this.vm.load(this.isLoggedIn ? this.currentUid : '', requested, !this.transferOnly).then(() => {
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+      this.archiveLoading = false;
       if (requested.length > 0) {
         this.onArchiveOpened(requested);
         if (this.vm.currentUid !== requested) { this.toast($r('app.string.wish_archive_gone')); }
       }
       this.initialized = true;
       if (this.transferOnly) { return; }
-      this.syncAll();
-      if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
+      this.publishArchive();
     }).catch((): void => {
       if (this.pageActive && epoch === this.pageEpoch) {
+        this.archiveLoading = false;
         // Preserve a requested home-card UID until a successful read consumes it.
         this.initialized = false;
         this.loadFailed = true;
@@ -371,7 +436,7 @@ export struct GachaLogPage {
   }
 
   private async chooseLocalArchive(id: number): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!this.pageActive || this.archiveLoading || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     const epoch: number = ++this.pageEpoch;
     this.closeUrlInput();
     this.showImportPreview = false;
@@ -380,11 +445,11 @@ export struct GachaLogPage {
     try {
       await this.vm.selectArchive(id);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      this.syncAll();
-      if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
+      this.publishArchive();
     } catch (e) {
       if (this.pageActive && epoch === this.pageEpoch) {
         this.syncAll();
+        this.resumeLocale();
         this.toast((e as Error).message);
       }
     }
@@ -394,7 +459,8 @@ export struct GachaLogPage {
     const archiveId: number = this.vm.currentArchiveId;
     const uid: string = this.vm.currentUid;
     let epoch: number = this.pageEpoch;
-    if (!this.pageActive || archiveId <= 0 || !uid || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!this.pageActive || this.archiveLoading || archiveId <= 0 || !uid ||
+      this.vm.isRefreshing || this.vm.isTransferring) { return; }
     try {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
@@ -415,10 +481,12 @@ export struct GachaLogPage {
       this.showImportPreview = false;
       this.refreshResult = undefined;
       this.resetLocalView();
-      this.syncAll();
-      if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
+      this.publishArchive();
     } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch) { this.toast($r('app.string.wish_delete_error', (e as Error).message)); }
+      if (this.pageActive && epoch === this.pageEpoch) {
+        this.resumeLocale();
+        this.toast($r('app.string.wish_delete_error', (e as Error).message));
+      }
     }
   }
 
@@ -458,9 +526,8 @@ export struct GachaLogPage {
     this.resultWasFull = full;
     this.refreshResult = this.vm.progress;
     this.resetLocalView();
-    this.syncAll();
+    this.publishArchive();
     this.toast(this.vm.message);
-    if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
   }
 
   /** 失败池单项重试（UX07：部分成功时可只重试未完成的池） */
@@ -477,9 +544,8 @@ export struct GachaLogPage {
     this.resultWasFull = full;
     this.refreshResult = this.vm.progress;
     this.resetLocalView();
-    this.syncAll();
+    this.publishArchive();
     this.toast(this.vm.message);
-    if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
   }
 
   /** 刷新结果摘要卡可见性：非刷新中且已完成一次含池级明细的刷新（UX07 闭环呈现） */
@@ -504,10 +570,9 @@ export struct GachaLogPage {
     const ok: boolean = await this.vm.importByUrl(this.urlInput, this.beyondMode ? GachaType.BEYOND_ORDER : GachaType.QUERY_ORDER);
     if (!this.pageActive || epoch !== this.pageEpoch) { return; }
     this.resetLocalView();
-    this.syncAll();
+    this.publishArchive();
     this.toast(ok ? $r('app.string.wish_import_done', this.vm.message) : $r('app.string.wish_import_error', this.vm.message));
     if (ok) { this.closeUrlInput(); }
-    if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
   }
 
   /** 同步历史列表数据源 */
@@ -1755,7 +1820,10 @@ export struct GachaLogPage {
         this.showImportPreview = false;
         this.toast($r('app.string.wish_import_error', (e as Error).message));
       }
-    } finally { this.vm.isTransferring = false; }
+    } finally {
+      this.vm.isTransferring = false;
+      this.resumeLocale();
+    }
   }
 
   /** 用户选择目标版本和 UID 后导出；不能表示的数据会明确拒绝。 */
@@ -1802,6 +1870,7 @@ export struct GachaLogPage {
         this.toast($r('app.string.uigf_local_change'));
         this.reloadData();
       } else if (attached() && stopped) { this.toast($r('app.string.uigf_export_stopped')); }
+      if (this.localePending || this.appliedLocaleVersion !== this.localeVersion) { this.resumeLocale(); }
     }
   }
 
@@ -1817,12 +1886,11 @@ export struct GachaLogPage {
         this.showImportPreview = false;
         if (this.transferOnly) { return; }
         this.resetLocalView();
-        this.syncAll();
-        if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
+        this.publishArchive();
       }
     } catch (e) {
       if (this.pageActive && epoch === this.pageEpoch) { this.toast($r('app.string.wish_import_error', (e as Error).message)); }
-    }
+    } finally { this.resumeLocale(); }
   }
 
   private prepareUigfExport(): void {
@@ -2320,8 +2388,8 @@ export struct GachaLogPage {
   }
 
   /** 期次汇总（对齐 Windows PivotHistory：版本+池名+UP 五星/四星获取数+时间跨度） */
-  async loadHistoryWishes(preloadBanners: boolean = true): Promise<void> {
-    if (!this.pageActive || this.vm.currentArchiveId <= 0 || this.historyLoading) {
+  async loadHistoryWishes(preloadBanners: boolean = true, periods?: GachaHistorySnapshot): Promise<void> {
+    if (!this.displayVisible() || this.localePending || this.archiveLoading || this.vm.currentArchiveId <= 0 || this.historyLoading) {
       return;
     }
     if (this.historyLoadedFor === this.vm.currentArchiveId) {
@@ -2335,15 +2403,15 @@ export struct GachaLogPage {
     try {
       const views: HistoryWishView[] = await GachaHistoryService.getInstance()
         .buildHistory(archiveId,
-        PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false), this.vm.historySnapshot,
-        (): boolean => this.pageActive && epoch === this.pageEpoch && generation === this.historyGeneration &&
+        PreferencesStore.getBool(PreferencesStore.KEY_GACHA_EMPTY_HISTORY, false), periods ?? this.vm.historySnapshot,
+        (): boolean => this.displayVisible() && epoch === this.pageEpoch && generation === this.historyGeneration &&
           archiveId === this.vm.currentArchiveId);
-      if (!this.pageActive || epoch !== this.pageEpoch || generation !== this.historyGeneration || archiveId !== this.vm.currentArchiveId) { return; }
+      if (!this.displayVisible() || epoch !== this.pageEpoch || generation !== this.historyGeneration || archiveId !== this.vm.currentArchiveId) { return; }
       this.allowHistoryBanner = preloadBanners;
       this.historyWishes = views;
       this.historyLoadedFor = archiveId;
     } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch && generation === this.historyGeneration && archiveId === this.vm.currentArchiveId) {
+      if (this.displayVisible() && epoch === this.pageEpoch && generation === this.historyGeneration && archiveId === this.vm.currentArchiveId) {
         this.historyError = 'unavailable';
       }
     } finally {
@@ -2369,7 +2437,7 @@ export struct GachaLogPage {
       }
       .width('100%')
 
-      if (this.historyLoading) {
+      if (this.historyLoading || this.localePending) {
         Loading()
       } else if (this.historyError.length > 0) {
         Button($r('app.string.gacha_period_retry'), { type: ButtonType.Normal })
@@ -2384,7 +2452,7 @@ export struct GachaLogPage {
           .width('100%')
           .padding({ top: 6, bottom: 6 })
           .textAlign(TextAlign.Center)
-      } else {
+      } else if (this.routeVisible && this.foreground) {
         GachaPeriodBrowser({ periods: this.historyWishes, selectedKey: this.historySelection,
           wide: this.isWide, loadBanner: this.allowHistoryBanner })
       }

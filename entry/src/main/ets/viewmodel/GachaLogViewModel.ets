@@ -12,7 +12,7 @@ import { GachaStatisticsService } from '../service/GachaStatisticsService';
 import { GachaEventIndex } from '../service/GachaEventIndex';
 import { GachaItemIdentityService } from '../service/GachaItemIdentityService';
 import { RefreshProgress } from '../model/RefreshProgress';
-import { WikiMetaService, GachaEventMeta } from '../service/WikiMetaService';
+import { WikiMetaService, GachaEventMeta, WikiAvatarMeta, WikiWeaponMeta } from '../service/WikiMetaService';
 import { UigfImportJob } from '../service/UigfImportJob';
 import { UigfService, UigfImportResult } from '../service/UigfService';
 import { UigfImpactTotals, UigfImportPreparation, UigfImportPreview } from '../model/UigfImportPreparation';
@@ -380,11 +380,13 @@ export class GachaLogViewModel {
     await this.reloadItems();
   }
 
-  /** 统计、收藏和当前池历史使用同一次归档读取。 */
-  async reloadStats(): Promise<void> {
-    this.historySnapshot = undefined;
+  /** Only a language refresh may reuse the current logical records. Writes and archive changes always read again. */
+  async reloadStats(localeCurrent?: () => boolean, includePeriods: boolean = false): Promise<GachaHistorySnapshot | undefined> {
+    const cached: GachaHistorySnapshot | undefined = localeCurrent ? this.historySnapshot : undefined;
+    if (!localeCurrent) { this.historySnapshot = undefined; }
     const generation: number = ++this.statsGeneration;
-    const itemsGeneration: number = ++this.itemsGeneration;
+    // A cancelled language refresh must not invalidate the user's pending pool selection.
+    const itemsGeneration: number = localeCurrent ? this.itemsGeneration : ++this.itemsGeneration;
     const archiveId: number = this.currentArchiveId;
     const selectedPool: number = this.currentPoolType;
     const stats: GachaStatistics = new GachaStatistics();
@@ -394,18 +396,34 @@ export class GachaLogViewModel {
     if (archiveId <= 0) {
       this.stats = stats;
       this.items = [];
-      return;
+      return undefined;
     }
-    const stored: GachaItem[] = await GachaRepo.getItemsByArchive(archiveId);
-    if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
-    const allItems: GachaItem[] = await GachaItemIdentityService.forDisplay(stored);
-    if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
+    const current: () => boolean = (): boolean => generation === this.statsGeneration &&
+      archiveId === this.currentArchiveId && stats.uid === this.currentUid && (!localeCurrent || localeCurrent());
+    let allItems: GachaItem[] | undefined = cached?.archiveId === archiveId && cached.uid === stats.uid ?
+      cached.allItems : undefined;
+    if (!allItems) {
+      let stored: GachaItem[];
+      try {
+        stored = await GachaRepo.getItemsByArchive(archiveId, (): void => {
+          if (!current()) { throw new Error('Obsolete wish statistics read'); }
+        });
+      } catch (error) {
+        if (!current()) { return undefined; }
+        throw error as Error;
+      }
+      if (!current()) { return undefined; }
+      allItems = await GachaItemIdentityService.forDisplay(stored);
+    }
+    if (!current()) { return undefined; }
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
-    if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
-    const collection: GachaCollection = GachaCollectionService.count(allItems,
-      await WikiMetaService.getAvatars(false), await WikiMetaService.getWeapons(), events,
+    if (!current()) { return undefined; }
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
+    if (!current()) { return undefined; }
+    const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
+    if (!current()) { return undefined; }
+    const collection: GachaCollection = GachaCollectionService.count(allItems, avatars, weapons, events,
       PreferencesStore.getBool(PreferencesStore.KEY_GACHA_UNOBTAINED, false));
-    if (generation !== this.statsGeneration || archiveId !== this.currentArchiveId) { return; }
 
     const grouped: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
     for (const item of allItems) {
@@ -441,8 +459,12 @@ export class GachaLogViewModel {
     this.historySnapshot = snapshot;
     this.stats = stats;
     if (this.ownsHistoryRead(itemsGeneration, archiveId, stats.uid, selectedPool)) {
+      if (localeCurrent) { this.itemsGeneration++; }
       this.items = snapshot.itemsFor(selectedPool) ?? [];
     }
+    // Only the caller building the visible period list gets the full array. Keep the shared cache bounded.
+    return includePeriods && !snapshot.allItems
+      ? new GachaHistorySnapshot(archiveId, stats.uid, allItems, allItems.length) : snapshot;
   }
 
   adjustedRanks(beyond: boolean): number {
