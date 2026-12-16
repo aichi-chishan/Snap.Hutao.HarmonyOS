@@ -215,3 +215,32 @@ test('enhanced references require the matching id, icon, localized title and enh
     assert.equal(text(card.root),wiki.cleanText(six));
   }
 });
+
+test('native Back pops a nested explanation before dismissing and other dismiss actions exit immediately',async()=>{
+  const src=read('components/WikiTermDescription');
+  const logic=src.slice(src.indexOf('export struct'),src.indexOf('  @Builder'))
+    .replace('export struct','export class')+'}';
+  const result=ts.transpileModule(logic,{reportDiagnostics:true,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+  assert.equal(result.diagnostics.length,0);
+  const {source,create}=setup(),exports={},owner=source(10000112),model=create();
+  let dismissals=0,scrolls=0;
+  vm.runInNewContext(result.outputText,{exports,State(){},Prop(){},Watch:()=>()=>{},StorageProp:()=>()=>{},
+    Scroller:class{scrollEdge(edge){assert.equal(edge,1);scrolls++;}},Edge:{Top:1},DismissReason:{PRESS_BACK:0},
+    WikiTermSource:models.WikiTermSource,WikiTermViewModel:class{constructor(){return model;}}});
+  const card=new exports.WikiTermDescription();
+  card.source=owner;card.raw=owner.talents[0].description;card.aboutToAppear();
+  card.open(model.root.revision,'S11122');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(card.shown,true);
+  card.open(model.detail.revision,'N11120002');assert.equal(model.detail.target.key,'N11120002');
+  const act=reason=>card.requestDismiss({reason,dismiss(){dismissals++;}});
+  act(0);assert.equal(model.detail.target.key,'S11122');assert.equal(dismissals,0);assert.equal(scrolls,2);
+  act(0);assert.equal(dismissals,1);
+  card.open(model.detail.revision,'N11120002');
+  for(const reason of [1,2,3])act(reason);
+  assert.equal(dismissals,4);assert.equal(model.detail.target.key,'N11120002');
+  card.shown=false;card.sheetChanged();assert.equal(model.detail,undefined);
+  assert.match(src,/onWillDismiss: \(action: DismissSheetAction\): void => this\.requestDismiss\(action\)/);
+  assert.match(src,/\.constraintSize\(\{ minHeight: 44 \}\)\.padding\(\{ right: 48 \}\)\s+Scroll\(this.detailScroll\)/);
+  assert.match(src,/\.lineSpacing\(LengthMetrics\.fp\(sheet \? 4 : 2\)\)/);
+});

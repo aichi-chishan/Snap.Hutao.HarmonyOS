@@ -1,3 +1,4 @@
+import { LengthMetrics } from '@kit.ArkUI';
 import { AppButtonModifier, UiSurface } from '../common/UiSurface';
 import { WikiTermSource } from '../model/WikiTerm';
 import { WikiMetaService } from '../service/WikiMetaService';
@@ -61,6 +62,15 @@ export struct WikiTermDescription {
     this.vm.enrich();
   }
 
+  /** Hardware Back / Escape should follow the same history as the header's Back button. */
+  private requestDismiss(action: DismissSheetAction): void {
+    if (action.reason === DismissReason.PRESS_BACK && this.active && this.shown && this.vm.hasBack()) {
+      this.back();
+      return;
+    }
+    action.dismiss();
+  }
+
   @Builder
   private article(doc: WikiTermDocument, sheet: boolean) {
     Text() {
@@ -73,7 +83,7 @@ export struct WikiTermDescription {
           Span(part.text)
         }
       }, (_part: WikiTermPart, index: number): string => doc.revision + '_' + index)
-    }.fontSize(sheet ? 15 : this.textSize)
+    }.fontSize(sheet ? 15 : this.textSize).lineSpacing(LengthMetrics.fp(sheet ? 4 : 2))
       .fontColor(!sheet && this.secondary ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
       .width('100%').copyOption(CopyOptions.LocalDevice)
     if (doc.links.length > 0) {
@@ -111,7 +121,7 @@ export struct WikiTermDescription {
         }
         Text(WikiMetaService.cleanText(this.vm.detail?.target.name ?? '')).layoutWeight(1)
           .fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-      }.width('100%').padding({ right: 40 })
+      }.width('100%').constraintSize({ minHeight: 44 }).padding({ right: 48 })
       Scroll(this.detailScroll) {
         Column({ space: 12 }) {
           if (this.vm.detail !== undefined) {
@@ -136,6 +146,7 @@ export struct WikiTermDescription {
       .bindSheet($$this.shown, this.explanation(), {
         preferType: this.wide ? SheetType.CENTER : SheetType.BOTTOM, width: this.wide ? 520 : undefined,
         height: '68%', showClose: true, dragBar: true,
+        onWillDismiss: (action: DismissSheetAction): void => this.requestDismiss(action),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel)
