@@ -136,25 +136,17 @@ export class CalendarWeekService {
   }
 
   private static async currentProject(): Promise<CultivateProject | undefined> {
-    try {
-      const projects: CultivateProject[] = await CultivationRepo.getProjects();
-      const selectedId: number = PreferencesStore.getNumber('cultivation.current_project_id', 0);
-      return projects.find((project: CultivateProject): boolean => project.id === selectedId) ?? projects[0];
-    } catch (e) {
-      return undefined;
-    }
+    // Only a successful empty query authorizes the fallback to the global server date.
+    const projects: CultivateProject[] = await CultivationRepo.getProjects();
+    const selectedId: number = PreferencesStore.getNumber('cultivation.current_project_id', 0);
+    return projects.find((project: CultivateProject): boolean => project.id === selectedId) ?? projects[0];
   }
 
   /** 逐条匹配同系列的轮换材料，标记该系列及条目所对应的角色或武器。 */
   private static async loadHighlight(project: CultivateProject | undefined): Promise<Map<number, Set<number>>> {
     const highlighted: Map<number, Set<number>> = new Map<number, Set<number>>();
     if (project === undefined) { return highlighted; }
-    let entries: CultivateEntry[];
-    try {
-      entries = await CultivationRepo.getEntries(project.id);
-    } catch (e) {
-      return highlighted;
-    }
+    const entries: CultivateEntry[] = await CultivationRepo.getEntries(project.id);
     for (const entry of entries) {
       const families: Set<RotationalMaterialSeries> = new Set<RotationalMaterialSeries>();
       for (const item of entry.items) {
@@ -238,21 +230,28 @@ export class CalendarWeekService {
   }
 
   /** 构建包含服务器今日的周视图，材料、生日及养成高亮可离线读取。 */
-  static async loadWeek(nowMs: number = Date.now()): Promise<CalendarWeekData> {
+  static async loadWeek(nowMs: number = Date.now(), isCurrent: () => boolean = (): boolean => true,
+    globalOffsetHours: number = CalendarWeekService.getGlobalOffset()): Promise<CalendarWeekData | undefined> {
     const project: CultivateProject | undefined = await CalendarWeekService.currentProject();
+    if (!isCurrent()) { return undefined; }
     const data: CalendarWeekData = new CalendarWeekData();
-    data.globalOffsetHours = CalendarWeekService.getGlobalOffset();
+    data.globalOffsetHours = globalOffsetHours;
     data.offsetHours = data.globalOffsetHours;
     if (project !== undefined) {
       data.projectId = project.id;
       data.projectName = project.name;
       data.offsetHours = GameCalendarRules.normalizeOffset(project.serverTimeZoneOffset);
     }
-    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
-    const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
-    const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
-    const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
     const highlighted: Map<number, Set<number>> = await CalendarWeekService.loadHighlight(project);
+    if (!isCurrent()) { return undefined; }
+    const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
+    if (!isCurrent()) { return undefined; }
+    const weapons: WikiWeaponMeta[] = await WikiMetaService.getWeapons();
+    if (!isCurrent()) { return undefined; }
+    const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
+    if (!isCurrent()) { return undefined; }
+    const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
+    if (!isCurrent()) { return undefined; }
     const rotation: CalendarWeekMaterial[] = CalendarWeekService.buildMaterials(materials, avatars, weapons, highlighted);
     const birthdays: Map<string, CalendarBirthday[]> = CalendarWeekService.buildBirthdays(avatars);
     const first: number = CalendarWeekService.firstDayOfWeek();

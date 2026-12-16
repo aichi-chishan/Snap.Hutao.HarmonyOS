@@ -4,11 +4,12 @@
  * 七日周历及活动结束标记，支持在首页查看所选日的轮换材料和角色生日。
  */
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
+import { CalendarViewModel } from '../viewmodel/CalendarViewModel';
 import { PressCard } from './PressCard';
 import { NavIcon } from './NavIcon';
 import { MetaIcon } from './MetaIcon';
 import { calendarDateLabel, calendarWeekdayLabel } from './CalendarWeekdayLabel';
-import { CalendarWeekService, CalendarWeekData, CalendarWeekDay, CalendarWeekMaterial,
+import { CalendarWeekDay, CalendarWeekMaterial,
   CalendarBirthday, CalendarMaterialConsumer } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { AppButtonModifier, UiSurface } from '../common/UiSurface';
@@ -23,8 +24,8 @@ export struct HomeCalendarCard {
   onTap: () => void = () => {
   };
   onOpenCultivation: () => void = (): void => {};
-  @State week: CalendarWeekData | undefined = undefined;
-  @State selectedDateMs: number = 0;
+  /** This instance owns only the local week. The dashboard supplies its activity data separately. */
+  @State private calendar: CalendarViewModel = new CalendarViewModel();
   @State private popupMaterial: CalendarWeekMaterial | undefined = undefined;
   @State private popupWidth: number = 320;
   @StorageProp('materialMode') surfaceMode: number = 0;
@@ -32,7 +33,6 @@ export struct HomeCalendarCard {
   @StorageProp('calendarSettingsVersion') @Watch('loadWeek') calendarVersion: number = 0;
   @StorageProp('cultivationDataVersion') @Watch('loadWeek') cultivationVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('loadWeek') localeVersion: number = 0;
-  private sequence: number = 0;
   private attached: boolean = false;
   @StorageProp('appForeground') @Watch('syncDay') foreground: boolean = true;
   @Prop @Watch('syncDay') active: boolean = true;
@@ -44,63 +44,62 @@ export struct HomeCalendarCard {
   }
 
   private syncDay(): void {
-    if (!this.attached || !this.active || !this.foreground) { this.dayAlarm.cancel(); return; }
-    const offset: number = this.week?.offsetHours ?? GameCalendarRules.DEFAULT_OFFSET_HOURS;
-    const today: CalendarWeekDay | undefined = this.week?.days.find((day: CalendarWeekDay): boolean => day.isToday);
-    if (!today || GameCalendarRules.serverDay(Date.now(), offset) !== GameCalendarRules.serverDay(today.dateMs, offset)) {
-      this.loadWeek();
-    } else { this.scheduleDay(); }
+    if (!this.attached || !this.active || !this.foreground) {
+      this.dayAlarm.cancel();
+      this.calendar.suspendWeek();
+      this.popupMaterial = undefined;
+      return;
+    }
+    if (this.calendar.needsWeek(Date.now())) { this.loadWeek(); }
+    else { this.scheduleDay(); }
   }
 
   private scheduleDay(): void {
-    if (!this.attached || !this.active || !this.foreground || !this.week) { this.dayAlarm.cancel(); return; }
-    const offset: number = this.week.offsetHours;
+    if (!this.attached || !this.active || !this.foreground || this.calendar.weekLoading || !this.calendar.week) {
+      this.dayAlarm.cancel();
+      return;
+    }
+    const offset: number = this.calendar.week.offsetHours;
     const now: number = Date.now();
     const day: number = GameCalendarRules.serverDay(now, offset);
-    const shown: CalendarWeekDay | undefined = this.week.days.find((item: CalendarWeekDay): boolean => item.isToday);
+    const shown: CalendarWeekDay | undefined = this.calendar.week.days.find((item: CalendarWeekDay): boolean => item.isToday);
     this.dayAlarm.schedule(shown && GameCalendarRules.serverDay(shown.dateMs, offset) !== day
       ? now + 1 : GameCalendarRules.startOfServerDay(day + 1, offset));
   }
 
   aboutToDisappear(): void {
     this.attached = false;
-    this.sequence++;
+    this.calendar.dispose();
     this.popupMaterial = undefined;
     this.dayAlarm.cancel();
   }
 
   async loadWeek(): Promise<void> {
     if (!this.attached) { return; }
-    const sequence: number = ++this.sequence;
-    try {
-      const week: CalendarWeekData = await CalendarWeekService.loadWeek();
-      if (sequence !== this.sequence) { return; }
-      const selected: CalendarWeekDay | undefined = this.selectedDay();
-      this.week = week;
-      this.scheduleDay();
-      if (selected === undefined || selected.isToday ||
-        !week.days.some((day: CalendarWeekDay): boolean => day.dateMs === this.selectedDateMs)) {
-        this.selectDate(week.days.find((day: CalendarWeekDay): boolean => day.isToday)?.dateMs ?? 0);
-      }
-      if (this.popupMaterial !== undefined) {
-        this.popupMaterial = this.materialOnDay(this.popupMaterial.id);
-      }
-    } catch (e) {
-      if (sequence === this.sequence) {
-        this.week = undefined;
-        this.dayAlarm.cancel();
-        this.popupMaterial = undefined;
-      }
+    if (!this.active || !this.foreground) {
+      this.calendar.invalidateWeek();
+      this.popupMaterial = undefined;
+      return;
+    }
+    const project: number | undefined = this.calendar.week?.projectId;
+    const offset: number | undefined = this.calendar.week?.offsetHours;
+    const selected: number = this.calendar.selectedDateMs;
+    const accepted: boolean = await this.calendar.loadWeek(Date.now());
+    if (!accepted || !this.attached || !this.active || !this.foreground || this.calendar.weekLoading) { return; }
+    this.scheduleDay();
+    if (this.popupMaterial !== undefined) {
+      this.popupMaterial = project === this.calendar.week?.projectId && offset === this.calendar.week?.offsetHours &&
+        selected === this.calendar.selectedDateMs ? this.materialOnDay(this.popupMaterial.id) : undefined;
     }
   }
 
   private selectedDay(): CalendarWeekDay | undefined {
-    return this.week?.days.find((day: CalendarWeekDay): boolean => day.dateMs === this.selectedDateMs);
+    return this.calendar.selectedDay();
   }
 
   private projectLabel(): Resource {
-    const name: string = this.week?.projectName?.trim() ?? '';
-    return (this.week?.projectId ?? 0) > 0 && name.length > 0 ?
+    const name: string = this.calendar.week?.projectName?.trim() ?? '';
+    return (this.calendar.week?.projectId ?? 0) > 0 && name.length > 0 ?
       $r('app.string.calendar_plan', name) : $r('app.string.ui_nav_cultivation');
   }
 
@@ -115,9 +114,9 @@ export struct HomeCalendarCard {
   }
 
   private selectDate(dateMs: number): void {
-    if (dateMs !== this.selectedDateMs) {
+    if (dateMs !== this.calendar.selectedDateMs) {
       this.popupMaterial = undefined;
-      this.selectedDateMs = dateMs;
+      this.calendar.selectedDateMs = dateMs;
     }
   }
 
@@ -126,7 +125,7 @@ export struct HomeCalendarCard {
   }
 
   private openMaterial(id: number): void {
-    if (this.attached) { this.popupMaterial = this.materialOnDay(id); }
+    if (this.attached && this.active && this.foreground) { this.popupMaterial = this.materialOnDay(id); }
   }
 
   private dismissMaterial(id: number): void {
@@ -156,7 +155,7 @@ export struct HomeCalendarCard {
   }
 
   private hasEvent(day: CalendarWeekDay): boolean {
-    const offset: number = this.week?.offsetHours ?? GameCalendarRules.DEFAULT_OFFSET_HOURS;
+    const offset: number = this.calendar.week?.offsetHours ?? GameCalendarRules.DEFAULT_OFFSET_HOURS;
     const ordinal: number = GameCalendarRules.serverDay(day.dateMs, offset);
     return this.eventDays.some((endMs: number): boolean => GameCalendarRules.serverDay(endMs, offset) === ordinal);
   }
@@ -197,27 +196,35 @@ export struct HomeCalendarCard {
 
         // 子日期按钮优先响应点击，卡片其他区域继续打开活动日历页。
         Row({ space: 4 }) {
-          ForEach(this.week?.days ?? [], (day: CalendarWeekDay) => {
+          if (this.calendar.weekFailed) {
+            Button($r('app.string.common_error'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).width('100%').hoverEffect(HoverEffect.Highlight)
+              .onClick((): void => { this.loadWeek(); })
+          } else if (!this.calendar.week) {
+            LoadingProgress().height(24).width(24)
+          }
+          ForEach(this.calendar.week?.days ?? [], (day: CalendarWeekDay) => {
             Button({ type: ButtonType.Normal }) {
               Column({ space: 2 }) {
                 Text(calendarWeekdayLabel(day.weekday))
                   .fontSize(10)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .fontColor(this.selectedDateMs === day.dateMs ? $r('app.color.app_primary_text') : $r('app.color.text_secondary'))
+                  .fontColor(this.calendar.selectedDateMs === day.dateMs ? $r('app.color.app_primary_text') : $r('app.color.text_secondary'))
                 Text(`${day.dayInMonth}${this.hasEvent(day) ? '·' : ''}`)
                   .fontSize(14)
                   .fontWeight(day.isToday ? FontWeight.Bold : FontWeight.Medium)
-                  .fontColor(this.selectedDateMs === day.dateMs ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
+                  .fontColor(this.calendar.selectedDateMs === day.dateMs ? $r('app.color.app_primary_text') : $r('app.color.text_primary'))
               }
             }
             .layoutWeight(1)
             .height(44)
             .padding(0)
             .borderRadius(8)
-            .backgroundColor(this.selectedDateMs === day.dateMs ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
+            .backgroundColor(this.calendar.selectedDateMs === day.dateMs ? $r('app.color.app_primary_bg') : $r('app.color.card_inner_tint'))
             .hoverEffect(HoverEffect.Highlight)
-            .accessibilitySelected(this.selectedDateMs === day.dateMs)
+            .accessibilitySelected(this.calendar.selectedDateMs === day.dateMs)
             .accessibilityText(`${calendarDateLabel(this.getUIContext(), day)}${this.hasEvent(day) ? ' 有活动结束' : ''}`)
             .onClick(() => {
               this.selectDate(day.dateMs);
@@ -226,6 +233,7 @@ export struct HomeCalendarCard {
         }
         .width('100%')
         .height(48)
+        .justifyContent(FlexAlign.Center)
         .padding(2)
         .borderRadius(10)
         .backgroundColor($r('app.color.card_inner_tint'))
@@ -248,7 +256,7 @@ export struct HomeCalendarCard {
                   Row({ space: 10 }) {
                     ForEach(this.selectedMaterials(), (m: CalendarWeekMaterial) => {
                       this.materialButton(m.id)
-                    }, (m: CalendarWeekMaterial) => `dm_${this.selectedDateMs}_${m.id}`)
+                    }, (m: CalendarWeekMaterial) => `dm_${this.calendar.selectedDateMs}_${m.id}`)
                   }
                 }
                 .scrollable(ScrollDirection.Horizontal)

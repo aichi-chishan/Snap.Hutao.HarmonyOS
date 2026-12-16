@@ -14,6 +14,8 @@ function createFixture() {
     storage: new Map(),
     nativeLanguage: 'default',
     projects: [],
+    projectReads: 0,
+    metadataReads: 0,
     entries: new Map(),
     events: [],
     requestedProjects: [],
@@ -54,14 +56,21 @@ function createFixture() {
       },
     } },
     CultivationRepo: { CultivationRepo: {
-      getProjects: async () => fixture.projects,
+      getProjects: async () => {
+        fixture.projectReads++;
+        return fixture.readProjects ? fixture.readProjects() : fixture.projects;
+      },
       getEntries: async projectId => {
         fixture.requestedProjects.push(projectId);
+        if (fixture.readEntries) return fixture.readEntries(projectId);
         return fixture.entries.get(projectId) ?? [];
       },
     } },
     WikiMetaService: { WikiMetaService: {
-      getAvatars: async () => fixture.locale === 'en' ? avatars.map(avatar => ({ ...avatar, name: `${avatar.name} English` })) : avatars,
+      getAvatars: async () => {
+        fixture.metadataReads++;
+        return fixture.locale === 'en' ? avatars.map(avatar => ({ ...avatar, name: `${avatar.name} English` })) : avatars;
+      },
       getWeapons: async () => weapons,
       getMaterials: async () => fixture.locale === 'en'
         ? new Map(Array.from(materials, ([id, material]) => [id, { ...material, n: `Material ${id}` }])) : materials,
@@ -131,6 +140,166 @@ function createFixture() {
 
 const today = week => week.days.find(day => day.isToday);
 const planned = (avatarId, ...ids) => ({ avatarId, items: ids.map(itemId => ({ itemId })) });
+
+const settleWeek = () => new Promise(resolve => setImmediate(resolve));
+function weekOwner(name) {
+  const {fixture, load, service} = createFixture();
+  fixture.now = Date.parse('2026-11-08T16:30:00Z');
+  service.setGlobalOffset(-5);
+  fixture.projects = [
+    {id: 7, name: 'East', serverTimeZoneOffset: 8},
+    {id: 8, name: 'Second', serverTimeZoneOffset: 8}
+  ];
+  fixture.entries.set(7, [planned(1, 104365)]);
+  const file = name === 'CalendarPage' ? 'pages/CalendarPage' : 'components/HomeCalendarCard';
+  const view = new (load(file)[name])();
+  const model = view.vm ?? view.calendar;
+  const source = fs.readFileSync(path.resolve(root, file + '.ets'), 'utf8');
+  const invalidate = () => {
+    for (const key of ['helpLocaleVersion', 'cultivationDataVersion', 'calendarSettingsVersion']) {
+      const watch = source.split("@StorageProp('" + key + "')")[1]?.match(/^\s*@Watch\('([^']+)'\)/)?.[1];
+      assert.ok(watch, key);
+      view[watch]();
+    }
+  };
+  const visible = show => {
+    if (view.vm) { view.routeVisible = show; view.onRouteVisibility(); }
+    else { view.active = show; view.syncDay(); }
+  };
+  const foreground = active => {
+    view.foreground = active;
+    if (view.vm) view.tick();
+    else view.syncDay();
+  };
+  return {view, model, fixture, service, source, invalidate, visible, foreground};
+}
+
+for (const name of ['CalendarPage', 'HomeCalendarCard']) {
+  test(name + ' distinguishes failed reads from empty plans at UTC+8 Monday and UTC−5 Sunday', async () => {
+    const {view, model, fixture, service, source} = weekOwner(name);
+    fixture.readProjects = async () => { throw Error('fixture failure'); };
+    view.aboutToAppear(); await settleWeek();
+    assert.equal(model.weekFailed, true);
+    assert.equal(model.week, undefined, 'a failed project read cannot authorize the global Sunday');
+    assert.equal(model.globalOffsetHours, -5, 'the independently confirmed global setting remains available');
+    assert.equal(model.selectedDateMs, 0);
+    assert.equal(fixture.metadataReads, 0);
+    assert.deepEqual(fixture.requestedProjects, []);
+    assert.equal(fixture.timers.size, 0);
+    assert.match(source, /weekFailed\)\s*\{\s*(?:Button|ErrorHint)\([\s\S]*?common_error[\s\S]*?this\.loadWeek\(\)/);
+    await assert.rejects(service.activeOffset(), /fixture failure/);
+    fixture.readProjects = undefined;
+    await view.loadWeek();
+    assert.equal(model.weekFailed, false);
+    assert.equal(model.week.offsetHours, 8);
+    assert.equal(model.week.globalOffsetHours, -5);
+    assert.equal(model.selectedDay().weekday, 1);
+    assert.equal(model.selectedDay().material(104367).highlighted, true);
+    model.selectedDateMs = model.week.days.find(day => day.weekday === 4).dateMs;
+    view.openMaterial(104367);
+    assert.equal((view.selectedMat ?? view.popupMaterial).highlighted, true);
+
+    fixture.readEntries = async () => { throw Error(''); };
+    await view.loadWeek();
+    assert.equal(model.weekFailed, true, 'an empty exception message still offers retry');
+    assert.equal(model.week, undefined);
+    assert.equal(view.selectedMat ?? view.popupMaterial, undefined);
+    assert.equal(fixture.metadataReads, 1);
+    assert.equal(fixture.timers.size, 0);
+    fixture.readEntries = undefined;
+    await view.loadWeek();
+    assert.equal(model.selectedDay().weekday, 4, 'retry preserves a manual choice for the same project and zone');
+    assert.equal(model.selectedDay().material(104367).highlighted, true);
+
+    fixture.prefs.set('cultivation.current_project_id', 8);
+    fixture.readEntries = async () => { throw Error('new project unavailable'); };
+    await view.loadWeek();
+    assert.equal(model.week, undefined, 'no highlights or project labels carry over');
+    assert.equal(model.weekFailed, true);
+    fixture.readEntries = undefined;
+    await view.loadWeek();
+    assert.equal(model.week.projectId, 8);
+    assert.equal(model.selectedDay().weekday, 1);
+    assert.equal(model.selectedDay().material(104367).highlighted, false, 'a valid empty project has no highlights');
+    assert.equal(model.weekFailed, false);
+    model.selectedDateMs = model.week.days.find(day => day.weekday === 4).dateMs;
+    fixture.projects[1].serverTimeZoneOffset = -5;
+    await view.loadWeek();
+    assert.equal(model.selectedDay().weekday, 0, 'a zone change also resets the picked date');
+    const reads = fixture.requestedProjects.length;
+    fixture.projects = [];
+    await view.loadWeek();
+    assert.equal(model.week.projectId, 0);
+    assert.equal(model.week.offsetHours, -5);
+    assert.equal(model.selectedDay().allMaterialsOpen, true);
+    assert.equal(model.weekFailed, false);
+    assert.equal(fixture.requestedProjects.length, reads, 'no project skips entry lookup');
+    view.aboutToDisappear();
+    assert.equal(fixture.timers.size, 0);
+  });
+
+  test(name + ' combines hidden changes once on the same server day and ignores obsolete work', async () => {
+    const {view, model, fixture, invalidate, visible, foreground} = weekOwner(name);
+    view.aboutToAppear(); await settleWeek();
+    assert.equal(fixture.projectReads, 1);
+    const selected = model.week.days.find(day => day.weekday === 2).dateMs;
+    model.selectedDateMs = selected;
+    visible(false); foreground(false);
+    fixture.locale = 'en';
+    invalidate(); invalidate(); await settleWeek();
+    assert.equal(fixture.projectReads, 1);
+    assert.equal(fixture.timers.size, 0);
+    visible(true); await settleWeek();
+    assert.equal(fixture.projectReads, 1, 'a visible route still waits for foreground');
+    foreground(true); foreground(true); visible(true); await settleWeek();
+    assert.equal(fixture.projectReads, 2);
+    assert.equal(model.selectedDateMs, selected);
+    assert.equal(model.selectedDay().birthdays[0].name, 'B English');
+    assert.equal(fixture.metadataReads, 2);
+    assert.equal(fixture.timers.size, 1);
+    foreground(false); foreground(true); await settleWeek();
+    assert.equal(fixture.projectReads, 2, 'a clean same-day resume only rearms the clock');
+
+    let resolveEntries;
+    fixture.readEntries = () => new Promise(resolve => { resolveEntries = resolve; });
+    const stale = view.loadWeek(); await settleWeek();
+    visible(false); invalidate();
+    fixture.readEntries = undefined;
+    fixture.prefs.set('cultivation.current_project_id', 8);
+    visible(true); await settleWeek();
+    assert.equal(fixture.projectReads, 4);
+    assert.equal(model.week.projectId, 8);
+    assert.equal(model.selectedDay().material(104367).highlighted, false);
+    const current = model.week;
+    resolveEntries([planned(1, 104365)]); await stale;
+    assert.equal(model.week, current);
+    assert.equal(fixture.metadataReads, 3, 'stale entries do not start the expensive metadata pass');
+    assert.equal(fixture.timers.size, 1);
+
+    let rejectProjects;
+    fixture.readProjects = () => new Promise((_, reject) => { rejectProjects = reject; });
+    const failing = view.loadWeek(); await settleWeek();
+    fixture.readProjects = undefined;
+    await view.loadWeek(); view.openMaterial(104367);
+    const detail = view.selectedMat ?? view.popupMaterial;
+    assert.ok(detail);
+    rejectProjects(Error('late')); await failing;
+    assert.equal(model.weekFailed, false);
+    assert.equal(view.selectedMat ?? view.popupMaterial, detail);
+    assert.equal(fixture.timers.size, 1);
+
+    let resolveProjects;
+    fixture.readProjects = () => new Promise(resolve => { resolveProjects = resolve; });
+    const detached = view.loadWeek(); await settleWeek();
+    const entriesBeforeDetach = fixture.requestedProjects.length;
+    view.aboutToDisappear(); invalidate();
+    resolveProjects(fixture.projects); await detached;
+    assert.equal(fixture.requestedProjects.length, entriesBeforeDetach);
+    assert.equal(fixture.timers.size, 0);
+    assert.equal(model.weekLoading, false);
+    assert.equal(model.week, undefined);
+  });
+}
 
 test('calendar persists a manual fallback and inherits the selected project timezone for local server dates', async () => {
   const { fixture, service, rules } = createFixture();
@@ -277,7 +446,7 @@ test('home calendar follows the server-day rollover, preserves selected dates an
   await flush();
   assert.equal(card.selectedDay().monthDay, '11/10');
   assert.equal(card.selectedMaterials()[0].id, 104370);
-  card.selectedDateMs = card.week.days[0].dateMs;
+  card.selectDate(card.calendar.week.days[0].dateMs);
   await card.loadWeek();
   assert.equal(card.selectedDay().monthDay, '11/9');
   assert.equal(card.selectedDay().birthdays[0].name, 'A');
@@ -301,8 +470,8 @@ test('visible calendars reload localized names on a language change and keep the
   page.aboutToAppear();
   card.aboutToAppear();
   await flush();
-  const selectedDate = card.week.days[1].dateMs;
-  card.selectedDateMs = selectedDate;
+  const selectedDate = card.calendar.week.days[1].dateMs;
+  card.selectDate(selectedDate);
   page.vm.selectedDateMs = selectedDate;
   assert.equal(card.selectedDay().birthdays[0].name, 'B');
   assert.equal(page.vm.selectedDay().talentMats[0].name, raw[104370].n);
@@ -311,7 +480,7 @@ test('visible calendars reload localized names on a language change and keep the
   notifyLocaleChange(pagePath, page);
   await notifyLocaleChange(cardPath, card);
   await flush();
-  for (const view of [page.vm, card]) {
+  for (const view of [page.vm, card.calendar]) {
     assert.equal(view.selectedDateMs, selectedDate);
     assert.equal(view.selectedDay().birthdays[0].name, 'B English');
     assert.equal(view.selectedDay().talentMats[0].name, 'Material 104370');
@@ -325,7 +494,7 @@ test('visible calendars reload localized names on a language change and keep the
   await flush();
   assert.equal(page.vm.selectedDay().birthdays[0].name, 'B English');
   assert.equal(card.selectedDay().birthdays[0].name, 'B English');
-  assert.equal(card.week.days[0].weekday, 0);
+  assert.equal(card.calendar.week.days[0].weekday, 0);
 });
 
 test('home material popup uses the picked day and opens exact character and weapon Wiki routes', async () => {
@@ -339,7 +508,7 @@ test('home material popup uses the picked day and opens exact character and weap
   const routes = [];
   card.getUIContext = () => ({ getRouter: () => ({ pushUrl: async route => routes.push(route) }) });
   card.aboutToAppear(); await new Promise(resolve => setImmediate(resolve));
-  const thursday = card.week.days.find(day => day.weekday === 4);
+  const thursday = card.calendar.week.days.find(day => day.weekday === 4);
   card.selectDate(thursday.dateMs);
   const talent = thursday.talentMats.find(material => material.id === 104367);
   const weapon = thursday.weaponMats.find(material => material.id === 114088);
@@ -359,7 +528,7 @@ test('home material popup uses the picked day and opens exact character and weap
     { url: 'pages/WikiAvatarPage', params: { itemId: 2 } },
     { url: 'pages/WikiWeaponPage', params: { itemId: 3 } },
   ]);
-  assert.equal(card.selectedDateMs, thursday.dateMs);
+  assert.equal(card.calendar.selectedDateMs, thursday.dateMs);
   assert.equal(weeksRead, 1, 'opening and navigating reuse the already loaded week');
   card.aboutToDisappear();
 });
@@ -394,7 +563,7 @@ test('the dashboard calendar routes plans through the wide shell or phone stack,
   card.openMaterial(day.talentMats[0].id);
   card.openCalendar(false); card.openCalendar(true);
   assert.equal(visits.length, 2, 'a material popup owns the input');
-  card.selectDate(card.week.days.find(item => item.weekday === 0).dateMs);
+  card.selectDate(card.calendar.week.days.find(item => item.weekday === 0).dateMs);
   assert.equal(card.popupMaterial, undefined); assert.equal(card.selectedDay().allMaterialsOpen, true);
   shell.isWide = true; card.openCalendar(false); card.openCalendar(true); card.openCalendar(false);
   assert.deepEqual(visits.slice(2), ['pages/CalendarPage', 5]);
@@ -425,7 +594,7 @@ test('both week views show the current project, separate empty birthdays from Su
   for (const view of [card, page]) {
     assert.equal(view.projectLabel().id, 'app.string.calendar_plan');
     assert.deepEqual(Array.from(view.projectLabel().args), ['Current']);
-    const model = view.vm ?? view;
+    const model = view.vm ?? view.calendar;
     assert.deepEqual(Array.from(model.selectedDay().birthdays, avatar => avatar.id), [1, 2]);
     const sunday = model.week.days.find(day => day.weekday === 0);
     model.selectedDateMs = sunday.dateMs;
@@ -441,7 +610,7 @@ test('both week views show the current project, separate empty birthdays from Su
   assert.equal(fixture.prefs.get('cultivation.current_project_id'), 8);
   page.showMatSheet = true; await page.openCultivation(); page.showMatSheet = false;
   page.foreground = false; await page.openCultivation(); page.foreground = true;
-  page.vm.weekMessage = 'unavailable'; await page.openCultivation(); page.vm.weekMessage = '';
+  page.vm.weekFailed = true; await page.openCultivation(); page.vm.weekFailed = false;
   page.aboutToDisappear(); card.aboutToDisappear(); await page.openCultivation();
   assert.equal(routes.length, 2);
   for (const file of ['components/HomeCalendarCard', 'pages/CalendarPage']) {
@@ -461,7 +630,7 @@ test('birthday links use the selected day and stable avatar IDs in both calendar
     view.getUIContext = () => ({ getRouter: () => ({ pushUrl: async route => routes.push(route) }) });
     view.aboutToAppear();
     await new Promise(resolve => setImmediate(resolve));
-    const model = view.vm ?? view;
+    const model = view.vm ?? view.calendar;
     const birthday = model.selectedDay().birthdays[0];
     assert.equal(birthday.quality, 4);
     await view.openBirthday(birthday.id);
@@ -533,11 +702,11 @@ test('home material selection follows refreshed data and clears when its day or 
   await card.loadWeek();
   assert.equal(card.popupMaterial.name, 'Material 104367');
   assert.equal(card.popupMaterial.consumers[0].name, 'B English');
-  card.selectDate(card.week.days.find(day => day.weekday === 0).dateMs);
+  card.selectDate(card.calendar.week.days.find(day => day.weekday === 0).dateMs);
   assert.equal(card.popupMaterial, undefined);
   card.openMaterial(material.id);
   assert.equal(card.popupMaterial, undefined, 'Sunday has no rotation button');
-  card.selectDate(card.week.days.find(day => day.weekday === 1).dateMs);
+  card.selectDate(card.calendar.week.days.find(day => day.weekday === 1).dateMs);
   card.openMaterial(material.id);
   card.aboutToDisappear();
   await card.openConsumer(material.id, material.consumers[0]);
@@ -572,7 +741,8 @@ test('a calendar initially hidden by its route wakes on the current project date
   page.aboutToAppear();
   page.onPageShow();
   await settle();
-  assert.equal(page.vm.selectedDay().monthDay, '12/31');
+  assert.equal(page.vm.week, undefined);
+  assert.equal(fixture.projectReads, 0, 'a newly mounted hidden page also defers its first local read');
   assert.equal(fixture.timers.size, 0);
   fixture.now += 1000;
   page.routeVisible = true;
@@ -580,6 +750,7 @@ test('a calendar initially hidden by its route wakes on the current project date
   await settle();
   assert.equal(page.vm.selectedDay().monthDay, '1/1');
   assert.equal(page.vm.selectedDay().dateMs, fixture.now);
+  assert.equal(fixture.projectReads, 1);
   assert.equal(fixture.timers.size, 1);
   assert.equal(fixture.delay, 86400000);
   page.aboutToDisappear();

@@ -64,24 +64,33 @@ export struct CalendarPage {
   }
 
   onPageShow(): void { if (this.routeVisible && !this.visible) { this.visible = true; this.tick(); } }
-  onPageHide(): void { this.visible = false; this.clock.cancel(); }
+  onPageHide(): void {
+    this.visible = false;
+    this.clock.cancel();
+    this.vm.suspendWeek();
+    this.closeMaterial();
+  }
 
   private planNextTick(): void {
     if (!this.attached || !this.visible || !this.foreground) { this.clock.cancel(); return; }
     const now: number = Date.now();
     this.now = now;
-    const offset: number = this.displayOffset();
-    const tomorrow: number = GameCalendarRules.startOfServerDay(GameCalendarRules.serverDay(now, offset) + 1, offset);
     const next: number = ActCalendarEntry.nextChange(this.vm.entries, now);
+    if (!this.vm.week) { this.clock.schedule(next); return; }
+    const offset: number = this.vm.week.offsetHours;
+    const tomorrow: number = GameCalendarRules.startOfServerDay(GameCalendarRules.serverDay(now, offset) + 1, offset);
     this.clock.schedule(next > 0 ? Math.min(tomorrow, next) : tomorrow);
   }
 
   private tick(): void {
     this.planNextTick();
-    if (!this.attached || !this.visible || !this.foreground) { return; }
-    const today: CalendarWeekDay | undefined = this.vm.week?.days.find((day: CalendarWeekDay): boolean => day.isToday);
-    if (!today || GameCalendarRules.serverDay(this.now, this.displayOffset()) !==
-      GameCalendarRules.serverDay(today.dateMs, this.displayOffset())) { this.loadWeek(); }
+    if (!this.attached) { return; }
+    if (!this.visible || !this.foreground) {
+      this.vm.suspendWeek();
+      this.closeMaterial();
+      return;
+    }
+    if (this.vm.needsWeek(this.now)) { this.loadWeek(); }
   }
 
   aboutToDisappear(): void {
@@ -107,23 +116,33 @@ export struct CalendarPage {
   }
 
   async loadWeek(): Promise<void> {
+    if (!this.attached) { return; }
+    if (!this.visible || !this.foreground) {
+      this.vm.invalidateWeek();
+      this.closeMaterial();
+      return;
+    }
     const requestedAt: number = Date.now();
+    const project: number | undefined = this.vm.week?.projectId;
+    const offset: number | undefined = this.vm.week?.offsetHours;
     this.now = requestedAt;
-    await this.vm.loadWeek(requestedAt);
+    const accepted: boolean = await this.vm.loadWeek(requestedAt);
+    if (!accepted || !this.attached || !this.visible || !this.foreground || this.vm.weekLoading) { return; }
     this.planNextTick();
-    if (this.attached && this.visible && this.foreground && !this.vm.weekMessage &&
+    if (!this.vm.weekFailed &&
       GameCalendarRules.serverDay(this.now, this.displayOffset()) !== GameCalendarRules.serverDay(requestedAt, this.displayOffset())) {
       this.clock.schedule(this.now + 1);
     }
-    if (!this.attached || !this.showMatSheet || this.selectedMat === undefined) { return; }
+    if (!this.showMatSheet || this.selectedMat === undefined) { return; }
     const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(this.selectedMat.id);
-    if (material === undefined || this.vm.weekMessage.length > 0) { this.closeMaterial(); }
-    else { this.selectedMat = material; }
+    if (material === undefined || project !== this.vm.week?.projectId || offset !== this.vm.week?.offsetHours) {
+      this.closeMaterial();
+    } else { this.selectedMat = material; }
   }
 
   private openMaterial(id: number): void {
     const material: CalendarWeekMaterial | undefined = this.vm.selectedDay()?.material(id);
-    if (!this.attached || material === undefined) { return; }
+    if (!this.attached || !this.visible || !this.foreground || material === undefined) { return; }
     this.selectedMat = material;
     this.showMatSheet = true;
   }
@@ -142,7 +161,7 @@ export struct CalendarPage {
   /** Push from the calendar so Back returns to the selected server date, including on wide windows. */
   private async openCultivation(): Promise<void> {
     if (!this.attached || !this.visible || !this.routeVisible || !this.foreground || this.showMatSheet ||
-      this.openingCultivation || this.vm.week === undefined || this.vm.weekMessage.length > 0) { return; }
+      this.openingCultivation || this.vm.week === undefined || this.vm.weekFailed) { return; }
     this.openingCultivation = true;
     try {
       await this.getUIContext().getRouter().pushUrl({ url: 'pages/CultivationPage' });
@@ -185,7 +204,7 @@ export struct CalendarPage {
 
   private changeGlobalOffset(index: number): void {
     const hours: number | undefined = GameCalendarRules.OFFSET_HOURS[index];
-    if (hours === undefined || hours === this.vm.week?.globalOffsetHours) { return; }
+    if (hours === undefined || hours === this.vm.globalOffsetHours) { return; }
     CalendarWeekService.setGlobalOffset(hours);
     const version: number = AppStorage.get<number>('calendarSettingsVersion') ?? 0;
     AppStorage.setOrCreate<number>('calendarSettingsVersion', version + 1);
@@ -563,7 +582,7 @@ export struct CalendarPage {
             }, (b: CalendarBirthday) => `bd_${b.id}_${b.name}_${b.icon}_${b.quality}`)
           }
           .width('100%')
-        } else if (this.vm.weekMessage.length === 0) {
+        } else if (!this.vm.weekFailed) {
           Text($r('app.string.calendar_no_birthdays'))
             .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
         }
@@ -608,14 +627,14 @@ export struct CalendarPage {
           .fontColor($r('app.color.text_secondary'))
           .layoutWeight(1)
         Select(OFFSET_OPTIONS)
-          .selected(GameCalendarRules.OFFSET_HOURS.indexOf(this.vm.week?.globalOffsetHours ?? this.displayOffset()))
-          .value(GameCalendarRules.offsetLabel(this.vm.week?.globalOffsetHours ?? this.displayOffset()))
+          .selected(GameCalendarRules.OFFSET_HOURS.indexOf(this.vm.globalOffsetHours))
+          .value(GameCalendarRules.offsetLabel(this.vm.globalOffsetHours))
           .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .hoverEffect(HoverEffect.Highlight)
           .onSelect((index: number) => this.changeGlobalOffset(index))
       }
       .width('100%')
-      if (this.vm.week !== undefined && this.vm.weekMessage.length === 0) {
+      if (this.vm.week !== undefined && !this.vm.weekFailed) {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
             NavIcon({ name: 'Cultivation', iconSize: 20 })
@@ -633,13 +652,13 @@ export struct CalendarPage {
           .accessibilityDescription(GameCalendarRules.offsetLabel(this.displayOffset()))
           .onClick((): void => { this.openCultivation(); })
       }
-      if (this.vm.weekMessage.length > 0) {
-        ErrorHint({ text: this.vm.weekMessage, onRetry: () => this.loadWeek() })
+      if (this.vm.weekFailed) {
+        ErrorHint({ text: $r('app.string.common_error'), onRetry: () => this.loadWeek() })
       }
       if (this.vm.week !== undefined) {
         this.weekStrip()
         this.weekDetail()
-      } else if (this.vm.weekMessage.length === 0) {
+      } else if (!this.vm.weekFailed) {
         Loading()
       }
     }
