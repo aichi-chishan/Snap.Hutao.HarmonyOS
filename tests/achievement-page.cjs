@@ -984,13 +984,15 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     const paste=()=>page.pageActions().find(action=>action.value.id==='app.string.ach_import_clipboard').action();
     await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,0);
     paste();assert.equal(state.clipboardReads,0);assert.equal(page.pasteArchiveId,11);
-    await page.importUiafFromClipboard(1);assert.equal(state.clipboardReads,0);
+    const previous=page.pasteSelection();
+    previous({},1);await turn();assert.equal(state.clipboardReads,0);
     await page.switchArchive(22);await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,0);
-    paste();await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,1);
-    await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,1);
+    paste();previous({},0);await turn();assert.equal(state.clipboardReads,0,'old approval cannot transfer to another archive');
+    const current=page.pasteSelection();
+    current({},0);await turn();assert.equal(state.clipboardReads,1);
+    current({},0);await turn();assert.equal(state.clipboardReads,1,'one authorization permits a single read');
     assert.equal(state.reviews.length,0);assert.equal(page.busy,false);
     assert.match(source,/PasteButton\(\)[\s\S]*?\.onClick\(this\.pasteSelection\(\)\)/);
-    assert.match(source,/if \(current\(\)\) \{ this\.importUiafFromClipboard\(result\); \}/);
   });
   await test('file and clipboard imports keep all three UIAF strategies and close the input before overwrite confirmation',async()=>{
     for(const strategy of [0,1,2]){
