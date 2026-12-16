@@ -33,6 +33,7 @@ import { CharacterExportService } from '../service/CharacterExportService';
 import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewModel';
 import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
 import { ReliquaryScoreEditor } from '../components/ReliquaryScoreEditor';
+import { ReliquaryScaleMark } from '../components/ReliquaryScaleMark';
 import { PromoteState } from '../model/PromoteState';
 import { SkillLevelService, ResolvedAvatarSkill } from '../service/SkillLevelService';
 import { Logger } from '../common/Logger';
@@ -1008,6 +1009,15 @@ export struct CharacterPage {
   }
 
   @Builder
+  private relicScoreLabel(score: number) {
+    Row({ space: 5 }) {
+      ReliquaryScaleMark({ amount: score })
+      Text(score.toFixed(1) + ' 分').fontSize(16).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.five_star_text'))
+    }.accessibilityGroup(true)
+  }
+
+  @Builder
   relicCard(relic: Reliquary) {
     Column({ space: 10 }) {
       Row({ space: 10 }) {
@@ -1022,8 +1032,7 @@ export struct CharacterPage {
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
         Text('+' + relic.level + ' · ' + '★'.repeat(Math.max(0, Math.min(5, relic.rarity))))
           .fontSize(12).fontColor($r('app.color.text_secondary'))
-        Text(this.relicScoreOf(relic).toFixed(1) + ' 分').fontSize(16).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.five_star_text'))
+        this.relicScoreLabel(this.relicScoreOf(relic))
       }.width('100%')
       Divider().color($r('app.color.card_stroke'))
       Row({ space: 8 }) {
@@ -1038,10 +1047,13 @@ export struct CharacterPage {
               .layoutWeight(1).maxLines(2)
             Text(property.value).fontSize(13).fontColor($r('app.color.text_primary'))
             if (property.rollCount > 0) {
-              Text(String(property.rollCount)).fontSize(11).fontColor($r('app.color.four_star_text'))
-                .width(18).height(18).textAlign(TextAlign.Center).borderRadius(9)
-                .border({ width: 1, color: $r('app.color.four_star') })
-                .accessibilityText('包含初始词条，共 ' + property.rollCount + ' 次')
+              Row({ space: 4 }) {
+                ReliquaryScaleMark({ amount: property.rollCount, rolls: true })
+                Text(String(property.rollCount)).fontSize(11).fontColor($r('app.color.four_star_text'))
+                  .width(18).height(18).textAlign(TextAlign.Center).borderRadius(9)
+                  .border({ width: 1, color: $r('app.color.four_star') })
+                  .accessibilityText('包含初始词条，共 ' + property.rollCount + ' 次')
+              }
             }
           }.width('100%').constraintSize({ minHeight: 28 })
         }, (property: RelicProperty): string => property.propertyType + '_' + property.value + '_' + property.times)
@@ -1106,7 +1118,10 @@ export struct CharacterPage {
     card.name = this.avatarName(detail.id, detail.name);
     card.icon = WikiMetaService.iconOfAvatar(detail.id) || detail.icon;
     card.level = detail.level; card.rarity = detail.rarity; card.fetter = detail.fetter;
-    card.scoreText = detail.reliquaries.length > 0 ? this.totalRelicScore().toFixed(1) + ' 分' : '';
+    if (detail.reliquaries.length > 0) {
+      card.scoreValue = this.totalRelicScore();
+      card.scoreText = card.scoreValue.toFixed(1) + ' 分';
+    }
     card.nameCardPic = this.currentNameCardPic();
     card.weaponId = detail.weapon.id;
     card.equipmentState = detail.weapon.equipmentState;

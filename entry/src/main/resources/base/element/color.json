@@ -259,6 +259,22 @@
     {
       "name": "three_star_text",
       "value": "#144B7A"
+    },
+    {
+      "name": "reliquary_score_low",
+      "value": "#FF9E9E9E"
+    },
+    {
+      "name": "reliquary_score_high",
+      "value": "#FFFF8F00"
+    },
+    {
+      "name": "reliquary_roll_low",
+      "value": "#FF4B00D9"
+    },
+    {
+      "name": "reliquary_roll_high",
+      "value": "#FFFD0093"
     }
   ]
 }

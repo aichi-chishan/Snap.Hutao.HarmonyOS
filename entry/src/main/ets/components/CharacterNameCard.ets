@@ -1,6 +1,7 @@
 import { CardSurfaceModifier } from '../common/UiSurface';
 import { NameCardImage } from './NameCardImage';
 import { MetaIcon } from './MetaIcon';
+import { ReliquaryScaleMark } from './ReliquaryScaleMark';
 import { AppNameCardService } from '../service/AppNameCardService';
 import { CharacterNameCardConstellation } from '../viewmodel/CharacterConstellationViewModel';
 import { constellationStatusLabel } from './CharacterConstellationDetails';
@@ -35,6 +36,7 @@ export class CharacterNameCardData {
   rarity: number = 0;
   fetter: number = 0;
   scoreText: string = '';
+  scoreValue: number = -1;
   nameCardPic: string = '';
   weaponId: number = 0;
   equipmentState: string = 'unknown';
@@ -168,6 +170,7 @@ export struct CharacterNameCard {
         if (this.data.scoreText.length > 0) {
           Row({ space: 6 }) {
             Text('角色总分').fontSize(12).fontColor($r('app.color.image_foreground'))
+            ReliquaryScaleMark({ amount: this.data.scoreValue, total: true })
             Text(this.data.scoreText).fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.five_star'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               .padding({ left: 4, right: 4 })

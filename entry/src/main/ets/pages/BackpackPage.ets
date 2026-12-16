@@ -21,6 +21,7 @@ import { EmptyState } from '../components/EmptyState';
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
+import { ReliquaryScaleMark } from '../components/ReliquaryScaleMark';
 import { ReliquaryScoreEditor } from '../components/ReliquaryScoreEditor';
 import { BackpackScoreEdit, BackpackScoreProfile, BackpackScoring, BackpackStatState, BackpackSubStat } from '../model/BackpackScore';
 import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
@@ -1157,7 +1158,7 @@ export struct BackpackPage {
   }
 
   @Builder
-  private relicStat(stat: BackpackSubStat) {
+  private relicStat(stat: BackpackSubStat, complete: boolean) {
     Row({ space: 8 }) {
       Text(BackpackLabels.subStat(stat.property))
         .fontSize(12).fontColor(this.subStatColor(stat)).layoutWeight(1)
@@ -1167,8 +1168,11 @@ export struct BackpackPage {
       } else {
         Text(BackpackScoring.statAmount(stat))
           .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.subStatColor(stat))
-        Text($r('app.string.bag_relic_upgrades', stat.rolls - 1))
-          .fontSize(11).fontColor(this.subStatColor(stat)).textAlign(TextAlign.End).constraintSize({ maxWidth: '38%' })
+        if (stat.rolls > 0) {
+          if (complete) { ReliquaryScaleMark({ amount: stat.rolls - 1, rolls: true }) }
+          Text($r('app.string.bag_relic_upgrades', stat.rolls - 1))
+            .fontSize(11).fontColor(this.subStatColor(stat)).textAlign(TextAlign.End).constraintSize({ maxWidth: '38%' })
+        }
       }
     }.width('100%')
   }
@@ -1177,10 +1181,10 @@ export struct BackpackPage {
   private relicStats(item: BackpackItem) {
     Column({ space: 5 }) {
       ForEach(item.score.stats, (stat: BackpackSubStat) => {
-        this.relicStat(stat)
-      }, (stat: BackpackSubStat): string => `${stat.property}:${stat.rawValue}:${stat.rolls}:${stat.state}`)
+        this.relicStat(stat, item.score.available)
+      }, (stat: BackpackSubStat): string => `${item.score.available}:${stat.property}:${stat.rawValue}:${stat.rolls}:${stat.state}`)
       ForEach(item.score.inactive, (stat: BackpackSubStat) => {
-        this.relicStat(stat)
+        this.relicStat(stat, false)
       }, (stat: BackpackSubStat): string => `pending_${stat.property}:${stat.rawValue}`)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1263,6 +1267,7 @@ export struct BackpackPage {
         Row({ space: 8 }) {
           Text(item.mainStat || $r('app.string.bag_relic_main_id', item.mainPropId))
             .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          if (item.score.available) { ReliquaryScaleMark({ amount: item.score.value }) }
           Text() {
             Span($r('app.string.bag_score'))
             Span(item.score.available ? ' ' + item.score.value.toFixed(1) : ' —')
@@ -1385,7 +1390,11 @@ export struct BackpackPage {
             .fontSize(13).fontColor($r('app.color.text_secondary'))
           ForEach([this.selected], (item: BackpackItem) => {
             Column({ space: 8 }) {
-              Text(BackpackScoring.label(item.score)).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
+              Row({ space: 6 }) {
+                if (item.score.available) { ReliquaryScaleMark({ amount: item.score.value }) }
+                Text(BackpackScoring.label(item.score)).fontSize(15).fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.app_primary_text')).layoutWeight(1)
+              }.width('100%')
               this.relicStats(item)
               if (item.score.inactiveUnknownIds.length > 0) {
                 Text($r('app.string.bag_pending_stat', '#' + item.score.inactiveUnknownIds.join(', #')))

@@ -507,6 +507,15 @@ test('name card joins combat slots by identity once and keeps untranslated IDs s
   assert.equal(q.description, 'storm');
   page.currentDetail.id = 10000005;
   assert.ok(page.nameCardData().skills.every(s => s.id === 0 && s.groupId === 0 && s.displayLevel === -1));
+  assert.equal(data.scoreValue,-1);assert.equal(data.scoreText,'');
+  let totals=0;
+  page.currentDetail.reliquaries=[{}];
+  page.totalRelicScore=()=>{totals++;return 51.49;};
+  const scored=page.nameCardData();
+  assert.equal(totals,1);assert.equal(scored.scoreValue,51.49);assert.equal(scored.scoreText,'51.5 分');
+  page.totalRelicScore=()=>0;
+  const zero=page.nameCardData();
+  assert.equal(zero.scoreValue,0);assert.equal(zero.scoreText,'0.0 分');
 });
 
 test('the weapon action belongs to the visible name card, including same-ID replacements and locale changes', async () => {
