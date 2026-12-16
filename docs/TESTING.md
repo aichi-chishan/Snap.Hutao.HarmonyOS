@@ -35,6 +35,20 @@ GitHub CI 的 `logic` 在 Node.js 24 下按 [锁文件](../ci/package-lock.json)
 
 [原生用例](../entry/src/test)和[设备用例](../entry/src/ohosTest)单独记录执行情况。仅凭构建成功不能标为真机通过。后续设备复测按场景记录包的提交号、机型、语言、窗口和操作结果。
 
+### 档案恢复与离线体验
+
+[开发提交 `c31044f`](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49825722139)覆盖[第 93–109 项](PORT_TODO.md#已通过-ci-的源码对照)。GitHub CI 的 121 套主机回归、仓库约束与隐私检查、原生 Lint 和 API 26 未签名 HAP 构建均通过。Lint 有 15 条性能建议，未发现错误。未签名 HAP 与构建证明取自同一次运行，文档更新也会生成新的构建提交号。
+
+| 场景 | 回归覆盖 |
+| --- | --- |
+| 成就 | [页面操作](../tests/achievement-page.cjs)核对读取失败、只读保留、分类最后一项、键盘缩高和系统粘贴授权。[UIAF](../tests/uiaf.test.mjs)用 2,049 条合成记录覆盖三种策略、跨批重复项、提交前取消和回滚 |
+| 养成 | [角色名单](../tests/character-cache.test.mjs)区分空名单、损坏记录和角色归属。[养成草稿](../tests/cultivation-planning.cjs)核对离线角色和装备，比较三、四、五本蓝书的经验缺口。[库存页](../tests/inventory-page.cjs)覆盖隐藏时切号、前台合并读取和切换项目 |
+| 图鉴 | [目录与详情](../tests/wiki-route-ownership.cjs)覆盖 839 和 840 vp、同一帧多次选择、迟到回调和返回目录。[技能文本](../tests/wiki-term-descriptions.cjs)检查中英分节、七种元素色、术语链接、异常回退与深浅主题计算对比度 |
+| 祈愿 | [档案读取](../tests/gacha-logical-records.cjs)在内存 SQLite 中重用编号并切换还原版本。[菜单和写入后重试](../tests/offline-gacha-access.cjs)覆盖删档、导入和刷新。[UP 历史](../tests/wish-history.cjs)覆盖期次重叠、开池失败、时钟回拨与窄屏返回 |
+| 便笺 | [批量刷新](../tests/daily-note-auto-refresh.cjs)模拟六位角色中五位成功、三张卡片各收到一次更新。[离线页面](../tests/daily-note-offline.cjs)检查通知到达先后顺序。[桌面发布](../tests/desktop-card-publication.cjs)和[卡片布局](../tests/desktop-card-layout.cjs)检查隐藏昵称和恢复旧快照 |
+
+这些检查使用合成数据和系统接口替身。实际键盘避让、触控与读屏、图鉴滚动时的帧耗时、后台调度以及桌面跨进程恢复需在 API 26 设备上复测，见[第 11–14 组](PORT_TODO.md#api-26-真机复测)。
+
 ### 2026-12-16 离线移植验证
 
 [GitHub CI 运行 49723328807](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49723328807)验证了提交 `6786346`，104 套主机回归、仓库约束、原生检查与未签名 HAP 构建均通过。原生检查有 16 条性能建议，未发现错误。查询、回调和数据行数用于发现重复工作。设备上的帧率、耗时和触控体验仍需单独测量。

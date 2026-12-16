@@ -49,14 +49,11 @@ python3 scripts/generate-game-locales.py --source '<Snap.Metadata 导出>/Genshi
 
 ## 已验证与后续复测
 
-- [当前设备复测](PORT_TODO.md#当前待办与设备复测)覆盖本轮 `dev` 改动。同步稳定版之前，应核对要发布的提交号和实际复测范围。
-- 离线角色、养成、祈愿和存储的[回归与设备复测清单](TESTING.md#2026-12-16-离线移植验证)区分主机行为数据和设备上的实际体验。
+- [本轮代码验收](TESTING.md#档案恢复与离线体验)列出 `dev` 的验证提交、构建与回归范围。后续源码差距和[设备复测](PORT_TODO.md#当前待办与设备复测)统一记在同一张清单。
+- 设备复验优先选取第 11–14 组。用同一提交的构建报告确认包来源，先测手动取消、失败重试和切号，再测[桌面卡片](DESKTOP_WIDGETS.md)、[祈愿拉取](WISH_REFRESH.md)和[应用动效](MOTION.md)。
+- 历史记录包括[12 月 16 日离线验证](TESTING.md#2026-12-16-离线移植验证)和[11 月验证记录](TESTING.md#2026-11-16-验证记录)。下面的平板测量来自此前版本。
 
-- 发布时的主机测试、原生构建和 Linux CodeLinter 已知问题记录在[11 月历史验证记录](TESTING.md#2026-11-16-验证记录)。
-
-- 实用便笺和四款装饰卡的 [Form 验收](DESKTOP_WIDGETS.md)、[祈愿拉取与恢复](WISH_REFRESH.md)和[应用动效](MOTION.md)分别记录使用步骤与合成场景。复测当前 `dev` 时要重新核对构建提交号，下面的设备数据属于此前版本。
 - 在 MatePad Pro API 26 上复验了国服祈愿增量刷新、导出保存及重新读取。测试档案由 2,559 行归并为 1,616 条逻辑记录，其中常规祈愿 1,601 条、颂愿 15 条。读取视图保留了存档里的原始行。
 - 性能对照各采集 10 次冷启动和 10 次预热后的祈愿页切换。系统冷启首帧中位数由 274 ms 变为 267.5 ms，祈愿卡数据发布中位数由 637.899 ms 变为 495.707 ms。测量所用包与原始口径见[性能复测记录](PERFORMANCE_RETEST.md)。
-- 首次进入祈愿、角色和设置的懒加载，以及最近调整的图鉴、账号弹层、周期统计和小窗布局，是下一轮交互复测的重点。[测试说明](TESTING.md) 有对应步骤。
 - 当前怪物图标回退涉及 `UI_ActivityIcon_GamblingChess_Hachi`、`UI_MonsterIcon_LavaTitan_01`、`UI_MonsterIcon_Samurai_Kairagi_05`。更新素材时随上游检查这些文件。武器背景和怪物掉落的 DisplayItem 映射已在仓内。
 - [Linux 构建记录](BUILD_ENVIRONMENT.md) 保存 API 24 时期的环境；现行兼容版本以 [CI 工程模板](../ci/build-profile.ci.json5) 和打包清单为准。

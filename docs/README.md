@@ -4,7 +4,7 @@
 
 | 维护任务 | 从这里开始 |
 | --- | --- |
-| 查找下一项移植任务、两端源码与验收条件 | [Windows 源码差距与移植 TODO](PORT_TODO.md) |
+| 查看近期开发进度、下一轮任务和设备复测 | [验收记录](TESTING.md#档案恢复与离线体验) · [移植清单](PORT_TODO.md#当前待办与设备复测) |
 | 对照 Windows 命令、查看已接通入口与待补功能 | [移植核对表](PORT_PARITY.md) |
 | 找到某项功能的页面、状态、服务和持久化实现 | [工程架构与模块地图](ARCHITECTURE.md) |
 | 接手项目、配置环境、复测性能 | [维护者交接](HANDOFF.md) |
@@ -13,14 +13,14 @@
 | 理解本地档案、导入导出与资源更新 | [数据与文件交换](DATA_AND_INTERCHANGE.md)、[业务备份](BACKUP_FORMAT.md) |
 | 执行离线测试与构建 | [测试与验收](TESTING.md)、[CI 配置](../.github/workflows/ci.yml) |
 | 核对窄屏、跨窗口与首次导入 | [设备复测](PORT_TODO.md#当前待办与设备复测)、[窗口切换与数据迁移](DATA_AND_INTERCHANGE.md#从-windows-迁移) |
-| 成就搜索、分类返回、导入链接和档案保护 | [成就浏览](ACHIEVEMENT_BROWSING.md) |
+| 核对成就筛选、读取失败恢复和 UIAF 回滚 | [成就浏览](ACHIEVEMENT_BROWSING.md) |
 | 查看祈愿拉取窗口、分页、取消和断网重试 | [祈愿刷新](WISH_REFRESH.md) |
 | 调整切页、按钮回弹和减少动态效果 | [应用动效](MOTION.md) |
-| 核对祈愿获得物、读屏提示、元素徽标和双池口径 | [祈愿历史](WISH_HISTORY_OFFLINE_2026-10-05.md) |
+| 查询 UP 历史、倒计时、详情返回和双池口径 | [祈愿历史](WISH_HISTORY_OFFLINE_2026-10-05.md) |
 | 核对挑战日程、命座与大档案读取 | [周期战绩](CHALLENGE_PERIODS.md) |
 | 理解趋势、分池及最近有效期次 | [账号洞察图表](INSIGHTS_CHARTS.md) |
-| 排查角色装扮、武器精炼高亮与怪物引文 | [图鉴详情](WIKI_DETAILS.md) |
-| 核对角色导出属性和养成库存更新 | [角色导出与养成库存](CHARACTER_AND_INVENTORY.md) |
+| 检查图鉴按需加载、术语、元素色与武器精炼 | [图鉴详情](WIKI_DETAILS.md) |
+| 核对角色导出、离线养成、库存与经验折抵 | [角色导出与养成库存](CHARACTER_AND_INVENTORY.md) |
 | 手动录入武器和检查跨档草稿 | [武器精炼和 UIIF](DATA_AND_INTERCHANGE.md#手动录入武器精炼) |
 | 更新游戏元数据、语言文本和图标 | [本地化游戏数据](LOCALIZED_GAME_DATA_2026-11-11.md)、[界面语言资源](UI_LOCALE_COVERAGE_2026-11-11.md) |
 | 复核离线角色、养成补算、档案搜索和导出位置 | [12 月 16 日离线回归和设备清单](TESTING.md#2026-12-16-离线移植验证) |

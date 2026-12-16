@@ -90,10 +90,10 @@ oh-package*.json5                 工程依赖与锁定文件
 | 首页：侧栏首页/手机首页 | `pages/Index`、`components/Home*Card`、`viewmodel/HomeViewModel` | 先读取祈愿和全部追踪便笺缓存，再独立加载签到、活动、公告；卡片显隐/顺序来自 `PreferencesStore`。公告保留完整分类，活动与复合卡池来自 `CalendarService` |
 | 本地账号与登录：侧栏头像/完整账号页 | `UserPage`、`LoginPage`；`UserViewModel`、`LoginViewModel`；`UserService`、`PassportClient`、`RoleProfilePictureService` | `UserRepo` 保存账号/角色资料，`TokenVault` 用 Asset Store 保存 Cookie；当前账号、默认 UID、顺序等存在偏好中。角色头像走本地缓存和独立的公开资料客户端 |
 | 风控：需要验证的手动操作 | `RiskVerifyModal`、`RiskVerifyService`；兜底 `GeetestVerifyPage` | `EntryAbility` 挂窗口级浮层，服务等待 Promise；`RiskVerifier`、`RiskUiHelper` 按请求类型重放。验证结果不作为长期用户数据保存 |
-| 祈愿/颂愿：侧栏祈愿记录/手机祈愿 | `GachaLogPage`、`GachaLogViewModel`、`GachaPeriodBrowser`、`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录，URL/账号凭据刷新经 `GachaAuthApi`。总览和历史共用 `GachaEventIndex` 的匹配规则。[WishRankService](../entry/src/main/ets/service/WishRankService.ets)按物品 ID 生成星级显示副本，交换与存储仍使用原行。当前归档通过 `GachaHistorySnapshot` 复用记录，缓存绑定 UID 与归档编号。超过上限的常规池历史按需重读，颂愿总览跳过隐藏的明细。首页由 `GachaHomeStatService` 合并多归档读取。 |
+| 祈愿记录与颂愿 | `GachaLogPage`、`GachaLogViewModel`、`GachaPeriodBrowser`、`GachaLogService`、`GachaHistoryService`、`GachaStatisticsService`、`GachaCollectionService` | `GachaRepo` 保存 UID 归档与记录，URL/账号凭据刷新经 `GachaAuthApi`。总览和历史共用 `GachaEventIndex` 的匹配规则。[WishRankService](../entry/src/main/ets/service/WishRankService.ets)按物品 ID 生成星级显示副本，交换与存储仍使用原行。使用 `GachaHistorySnapshot` 时同时核对 UID、归档编号与数据库还原版本。写入成功后如果读取失败，`reloadCommitted` 保留提交结果并允许单独重读。超过上限的常规池历史按需重读，颂愿总览跳过隐藏的明细。首页由 `GachaHomeStatService` 合并多归档读取。 |
 | 祈愿文件互通：祈愿工具菜单和设置 | `GachaLogPage`、`GachaLogViewModel`、`UigfService`、`UigfCodec`、`UigfExportCodec`、`UigfImportJob/Transfer`、`WishItemCatalog` | 两个入口共用版本、文件、来源预览和归档选择。缺失的星级与 Windows 导入共用按版本缓存的本机图鉴。设置使用 `transferOnly` 模式跳过统计。用户确认后写 `GachaRepo`，大文件由 `UigfImportWorker` 处理。 |
-| 历史 UP：祈愿菜单 | `WishHistoryPage`、`WishHistoryViewModel`、`WishHistoryService` | 读取 `GachaEvent`、角色/武器本地元数据，查询轮次与历史间隔；与个人祈愿归档分开 |
-| 成就：侧栏成就管理/首页卡片 | `AchievementPage`、`AchievementListViewModel`、`AchievementImportViewModel`、`AchievementService` | `AchievementRepo` 在事务内核对档案身份、切换和删除档案、合并 UIAF。首页先查档案，再按档案与行号扫描一次进度，每档只选最近两项。可导入 Windows 成就档案副本 |
+| 祈愿记录 → UP 历史 | `WishHistoryPage`、`WishHistoryViewModel`、`WishHistoryService`、[FeaturedWishLabel](../entry/src/main/ets/common/FeaturedWishLabel.ets) | 公开期次与个人抽取记录分开。读取失败保留仍有效的列表和详情。有效的新资料没有匹配项时清空旧结果，系统时间早于快照时重新读取 |
+| 成就管理与首页卡片 | `AchievementPage`、`AchievementListViewModel`、`AchievementImportViewModel`、`AchievementService` | `AchievementRepo` 在事务内核对档案身份、切换和删除档案、分批写入 UIAF。读失败保留同一档案可核实的只读内容，见[成就浏览](ACHIEVEMENT_BROWSING.md)。首页先查档案，再按档案与行号扫描一次进度，每档只选最近两项。可导入 Windows 成就档案副本 |
 | 实时便笺：侧栏/手机便笺/首页卡片 | `DailyNotePage`、`HomeDailyNoteCard`；`DailyNoteViewModel`、`DailyNoteService`、`DailyNoteReminderService` | `DailyNoteRepo` 按本地账号 ID + UID 保存；偏好保存各账号追踪 UID、刷新间隔、逐 UID 阈值及通知/Webhook 选项；首页与完整页共享追踪记录 |
 | 每日签到：首页签到卡/入口 | `SignInPage`、`SignInViewModel`、`SignInService`、`AutoSignInService` | 手动链路捕获账号上下文并支持验证；前台开关、每日运行标记在偏好中，系统任务结果/租约在后台库；官方签到页作为手动兜底 |
 | 活动与周历：首页活动/卡池/日历卡 | `CalendarPage`、`CalendarViewModel`、`CalendarService`、`CalendarWeekService`、`GameCalendarRules` | 开启首页活动日历后，`HomeViewModel` 为当前国服角色按响应和预告设置划分卡池与活动。停用时撤下活动，保留离线周历。首页和日历通过 `AnnouncementClock` 共享计时，按项目时区、活动起止和紊乱爆发期结束时刻更新。周历按项目时区和周起始日展示轮换材料与生日，点击生日角色或材料使用者可按 ID 打开图鉴。目标变更提交后，首页与日历页通过 `cultivationDataVersion` 同步养成高亮 |
@@ -101,10 +101,10 @@ oh-package*.json5                 工程依赖与锁定文件
 | 旅行札记：首页札记卡 | `LedgerPage`、`LedgerViewModel`、`LedgerService` | 国服米游社月度接口。页面持有选中月份，首页与详情共享当前会话已读取的月报 |
 | 我的角色 | `CharacterPage`、`CharacterViewModel`、`CharacterArchivePanel`、`CharacterArchiveViewModel` | 米游社列表和分批详情按 UID 缓存。未登录时 [离线入口](../entry/src/main/ets/components/CharacterOfflineGuide.ets)可以导入或打开角色快照。仅打开所选快照时读取明细，支持筛选、评分、养成和文本导出 |
 | 离线背包 | `BackpackPage`、`BackpackViewModel`、`BackpackService`、`BackpackScoreService` | `BackpackRepo` 按物品实例保存原始记录。UIIF 后台任务负责导入校验和导出编码。`BackpackOrderIndex` 复用分类顺序。装备可按穿戴角色查看，背包和养成页共用库存差异预览及事务复核 |
-| 养成计划 | `CultivationPage`、`CultivationViewModel`、`CultivationDraftEditor`、`CultivationRepairPanel`、`CultivationResinPanel` | `CultivationRepo` 保存项目、目标及材料，`InventoryRepo` 保存库存。`OfflineCultivationService` 计算材料，`ResinStatisticsService` 按材料缺口和世界等级估算场次。按项目时区在零点与凌晨 4 点更新可刷提示，保留库存编辑 |
+| 养成计划 | `CultivationPage`、`CultivationViewModel`、`CultivationDraftEditor`、`CultivationRepairPanel`、`CultivationResinPanel` | `CultivationRepo` 保存项目、目标及材料，`InventoryRepo` 保存库存。`CultivationService.cachedSelection` 核对本机角色和装备，`OfflineCultivationService` 计算材料。材料列表与树脂估算共享 `ResinStatisticsService` 给出的经验折抵结果。按项目时区在零点与凌晨 4 点更新可刷提示，保留库存编辑 |
 | 深境螺旋、幻想真境剧诗、幽境危战：侧栏周期 | `SpiralAbyss/RoleCombat/HardChallengePage` 与同名 `ViewModel`、`Service`；`ChallengePeriodRail`、`TowerMetadataService` | 同名 `Repo` 按 UID、区服和期次保存原始 JSON。[导入战绩选择器](../entry/src/main/ets/components/ChallengeArchivePicker.ets)单独读取导入记录。切换来源时更换页面状态容器，在线操作仅使用 `ChallengeSession` |
 | 账号洞察与 AI：祈愿/三挑战工具栏、设置 | `AccountInsightsPage`、[图表](INSIGHTS_CHARTS.md)、`AccountInsightsService`，`AiWorkspace/AiMarkdown`、`AiWorkspaceViewModel`、`AiWorkspaceService`、`AiAnalysisService` | 洞察从祈愿与挑战 Repo 聚合；AI 可用系统端侧模型或用户配置的 API。`AiWorkspaceStore` 按 UID 保存会话 JSON、提供商/模型设置，API Key 存 Asset Store |
-| 角色/武器/怪物资料：侧栏数据组 | `WikiAvatar/Weapon/MonsterPage` 页面状态；`WikiMetaService`、`BaseValueService`、`AvatarSkillParameterService`、`WikiAvatarFilter/Guide` | 本地/已验证快照元数据及语言叠加；图标、突破图、立绘共用资源链。图鉴加入计划使用 `CultivationDraftViewModel`；怪物额外掉落使用独立可选表 |
+| 角色、武器、怪物资料 | `WikiAvatarPage`、`WikiWeaponPage`、`WikiMonsterPage`、`WikiMetaService`、`BaseValueService`、`AvatarSkillParameterService`、`WikiAvatarFilter/Guide` | [WikiDetailLoad](../entry/src/main/ets/components/WikiDetailLoad.ets) 合并同一帧的选择，只在详情可见时启动读取。`WikiTermViewModel` 先核实术语，再匹配样式。图标、突破图、立绘共用资源链。图鉴加入计划使用 `CultivationDraftViewModel` |
 | 国服官方 Web：账号工具箱、便笺/签到入口 | `OfficialWebPage`、`OfficialWebViewModel`、`OfficialWebBridgeService`、`OfficialWebShareService` | 绑定打开时的账号上下文，仅注册指定官方来源/命令；分享图按持久偏好复制或另存，账号切换使旧桥失效 |
 | 兑换码：主页浮层、公告页 | `Index`、`AnnouncementPage`、`MiyoliveService` | 读取公开直播活动及兑换码，用户点击复制；列表与加载状态由页面持有 |
 | 公开游戏入口：首页/侧栏启动游戏 | `LaunchGamePage`、`HomeLaunchCard`、`GameLauncherService` | 用户配置公开链接或 Bundle/Ability，调用系统启动能力；配置存偏好 |
@@ -127,6 +127,8 @@ oh-package*.json5                 工程依赖与锁定文件
 **便笺快照。** `DailyNoteRepo.listTracked` 通过本地账号和角色 UID 查找各自最新的快照，同一时间取行号较大者。查询列索引只定位一次，优先直接解析 `raw_json`，无有效原始快照时再读旧版的独立字段。未缓存角色仍保留在列表中。读取路径和 [SQLite 回归](../tests/backup-sqlite.cjs) 都不需要读取账号登录字段。
 
 **公告卡片与详情**　[公告卡片](../entry/src/main/ets/components/AnnouncementTile.ets)在首页和完整列表中共用。每次复用都重新绑定点击、悬停和可见范围事件。旧回调不能打开新卡片、放大新横幅或终止新卡片的倒计时。首次导入和兑换码面板覆盖首页时，底下的卡片暂停计时。公告页打开详情前核对分类、区服、语言和当前列表项，同一窗口只执行一次尚未结束的跳转。可用[公告回归](../tests/announcement-countdown.cjs)复查同编号替换、隐藏后返回、迟到的计时和打开失败。
+
+**多角色便笺。** [DailyNoteUpdateBatch](../entry/src/main/ets/service/DailyNoteService.ets) 在前台和系统多账号任务中保留本批写入的角色、时间和任务代次。提醒仍按角色处理。成功批次只发一次变更通知，首页和便笺页用同一个版本合并按钮完成与订阅回调。推送时从当前角色目录读取昵称，旧快照里的名称不进入卡片。详见[卡片更新](DESKTOP_WIDGETS.md#多角色刷新)。
 
 **便笺展示时钟。** `DailyNote.nextDisplayChange` 以抓取时间为锚点，计算树脂、洞天宝钱、派遣、参变仪与过期提示下一次需要变化的时刻。首页只调度当前可见角色，便笺页只扫描瀑布流可见范围。两者与活动和公告复用 `AnnouncementClock`，页面被遮挡、退到后台或销毁时取消。估算只更新展示，不能修改服务器返回的完成状态、红点、快照或提醒计划。
 

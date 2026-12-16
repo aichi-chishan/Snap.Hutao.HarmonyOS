@@ -1,59 +1,19 @@
 # Windows 源码差距与移植 TODO
 
-## 成就档案与导入
-
-本轮从 [鸿蒙 d522626](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/d5226269bc88830723890928addff3b197d409a7) 对照 Windows `ae39e13cf`。先解决会阻断操作或写错数据的问题，再改善长列表和进度反馈。以下各项以合成档案在 GitHub CI 回归，设备操作单独复测。
-
-| 状态 | 源码差距 | 验收条件 |
-| --- | --- | --- |
-| [ ] 93 · P0 成就读取失败 | Windows [区分初始化和空档案](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L249-L253)，[核对档案后发布列表](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementViewModel.cs#L294-L335)。鸿蒙 `AchievementPage` 先更换档案再取记录，读取失败可能误显示新建入口或无结果，工具栏也不能用 | 分别模拟档案列表、记录和分类读取失败，可在原页重试。只允许同档同代的可信快照只读展示，切档、还原和迟到结果不能串档 |
-| [ ] 94 · P1 成就分类定位 | Windows [选中分类随列表定位](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L435-L445)。鸿蒙同时用关键词和未完成筛选时，勾完末项会让仍在生效的分类从列表消失 | 保留详情选中项和零命中状态，回宫格后只显示真实匹配。排序、切换每日委托与窄宽窗保留明确的选择，无关勾选不抢滚动 |
-| [ ] 95 · P1 UIAF 写入 | Windows [单独显示导入进度](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementImporter.cs#L108-L119)并[切到后台合并](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Achievement/AchievementService.cs#L116-L149)。鸿蒙的预览已分批，确认后仍在同一个同步事务读写整档 | 改成单事务异步分批写入。进度可见，提交前取消、写入失败或目标失效不留半档。至少 2,049 条记录覆盖三种策略、重复行、冲突和一次提交 |
-
-## 离线养成、图鉴和祈愿档案
-
-| 状态 | 源码差距 | 验收条件 |
-| --- | --- | --- |
-| [ ] 96 · P1 养成候选 | Windows [默认从本地读取角色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/AvatarInfoService.cs#L25-L40)。鸿蒙 `CultivationViewModel.load` 有 UID 时只走网络，新开页面断网后候选为空 | 先读与当前账号、UID 匹配的名单，保留合法空名单。刷新失败可以继续选择，切号和迟到结果不串数据 |
-| [ ] 97 · P1 养成草稿 | Windows [用已选择的角色批量生成草稿](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/AvatarProperty/AvatarPropertyViewModel.cs#L610-L647)。鸿蒙勾选后重新请求名单和详情 | 已有完整本地资料时，角色和装备均可离线生成可核对的草稿。换装备、缺详情或突破未知时不虚构进度，切换计划不能写错目标 |
-| [ ] 98 · P1 图鉴详情按需加载 | Windows [武器详情跟随选择](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiWeaponPage.xaml#L278-L305)，[未挂载的图片取消请求](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/Image/CachedImage.cs#L106-L151)。鸿蒙窄屏筛选会给隐藏的详情计算曲线并加载大图 | 手机目录筛选不读隐藏的技能、名片、曲线和原图。打开角色、武器或怪物时再加载，跨 840 vp 切换不丢选中项，同一资料不重复请求，迟到图像不覆盖新条目 |
-| [x] 99 · P0 祈愿选档与菜单 | Windows [选项绑定档案对象](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml#L388-L394)。鸿蒙原生下拉回调按最新数组解释旧下标，菜单还会对后来选中的档案执行操作 | 列表重排、删档、窗口还原同编号档案后，旧选项及菜单失效。当前选项仍可用，不能出现对另一档的删除确认或导出 |
-| [ ] 100 · P0 祈愿档案一致性 | Windows [按档案标识查询](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogRepository.cs#L22-L34)并[成功后发布统计](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/GachaLog/GachaLogViewModel.cs#L421-L450)。鸿蒙读取统计和明细只传自增编号，切档失败可能显示空结果，删档成功后重读失败可能保留旧数据 | 切档、删除和还原中核对 UID 与数据库代次。读错档或加载失败显示可重试状态，不把错误记成零抽。新提交不可因页面刷新失败而重复执行 |
-
-第 99 项已通过 [dev 的 c78edad](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49815244979)。
-
-## 阅读体验与短窗口
-
-| 状态 | 源码差距 | 验收条件 |
-| --- | --- | --- |
-| [ ] 101 · P1 角色技能说明 | Windows [技能段落](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L63-L90)通过[富文本控件保留强调和元素色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/TextBlock/DescriptionTextBlock.cs#L129-L185)。鸿蒙 `WikiTermViewModel` 清掉术语链接外的格式 | 普通攻击、重击等分节容易分辨，元素标注在深浅色均可读。术语仍能打开，嵌套、缺标签及未知颜色保持可读，英文单词间隔不丢失 |
-| [ ] 102 · P1 祈愿 UP 历史 | Windows [物品卡片突出倒计时和期次](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/CountdownCard.xaml#L63-L104)。鸿蒙头部常驻元数据计数和无效项，英文模式下搜索、倒计时与详情仍出现硬编码中文 | 去掉诊断栏，列表优先显示物品、间隔和最近期次。简中英文覆盖搜索、读屏、日期、期次、重试和空状态。多池同一期仅计一次，进行中与结束不足一天可分辨 |
-| [ ] 103 · P1 UP 历史保留 | Windows [离线生成已开始期次](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogWishCountdownService.cs#L24-L48)。鸿蒙 `WishHistoryViewModel.load` 读失败会清掉仍有用的内容 | 暂时失败保留当前有效资料、筛选和详情，不伪造新期次。未加载成功时清楚提示可重试。跨开池时间、切语言、切后台不空转，成功空结果不沿用旧内容 |
-| [ ] 104 · P1 UP 详情返回 | Windows [在卡片中打开历史](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/CountdownCard.xaml#L107-L151)仍能看到原列表。鸿蒙窄屏详情按系统返回会离开整页，旧图鉴跳转可能重复触发 | 从祈愿页签或独立入口进入，窄屏返回只收详情并保留搜索和列表位置。宽屏不吞外层返回，重复打开图鉴只跳一次，隐藏页和旧条目不触发跳转 |
-| [ ] 105 · P1 成就短窗口 | Windows [命令栏收纳筛选和档案操作](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L295-L415)。鸿蒙窄窗展开筛选、新建或粘贴时会挤掉列表 | 640×300 vp 与键盘缩高后可访问操作和结果，跨 840 vp 不清空输入，粘贴保持系统按钮，Escape 与返回逐层收起 |
-
-## 养成材料折算
-
-| 状态 | 源码差距 | 验收条件 |
-| --- | --- | --- |
-| [ ] 106 · P1 经验书缺口 | Windows [加入低阶书库存](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationService.cs#L304-L315)并[按实际经验折抵](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationResinStatisticsService.cs#L43-L60)。鸿蒙树脂会折算经验，材料列表只扣同种书。需要一本紫书且有四本蓝书时，两边提示相反 | 实物库存保持不变，列表、缺口排序、只看缺少和启示之花使用同一份折算。覆盖三、四、五本蓝书，绿蓝混用、直接消耗、手动备齐和跨窗口变更。经验折抵不标成合成 |
-
-## 多角色便笺刷新
-
-| 状态 | 源码差距 | 验收条件 |
-| --- | --- | --- |
-| [ ] 107 · P1 桌面更新次数 | Windows [逐角色处理后只刷新一次磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteService.cs#L163-L204)。鸿蒙 `DailyNoteService` 每完成一人就更新所有卡片，并触发各页重读整份名单 | 五位成功、一位失败、三个实例时，每位成功角色保留独立快照和通知，每张卡片只推一次，首页和便笺页各至多重读一次。没有成功结果不重复推送，切号、任务中止或取消跟踪后不泄露旧角色。单人刷新仍及时生效 |
-| [ ] 108 · P0 卡片昵称 | Windows [只取游戏角色昵称](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L253-L257)，缺失时回退 UID。鸿蒙在昵称缺失时可能显示旧快照中的账号名称 | 鸿蒙只显示已核实的当前游戏昵称。缺名、数字标识、停用昵称时使用标题或角色序号。覆盖旧数据、换名、同设备多账号和开关切换，禁止把账号名传给桌面 |
-
-## 养成页面可见性
-
-| 状态 | 源码差距 | 验收条件 |
-| --- | --- | --- |
-| [ ] 109 · P1 隐藏页换账号 | Windows [按需取角色数据](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/AvatarInfoService.cs#L25-L40)。鸿蒙库存和计划已有可见性检查，`CultivationPage.accountChanged` 却能在页面隐藏时启动角色和计划读取 | 隐藏时立即清掉上个账号的列表与草稿，连续通知只合并成一次待处理操作。返回前台只读最新账号，不重复读取计划或材料，退出页面不留回调 |
-
 ## 当前待办与设备复测
 
-第 41–92 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选只覆盖列出的行为和回归用例，完整移植仍需继续对照源码和设备表现。待接入 API 26 真机后复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
+第 93–109 项已在 `dev` 通过[代码回归与构建](TESTING.md#档案恢复与离线体验)。第 110–111 项留给下一轮。勾选只表示列出的代码行为已检查，真机结果单独记录。
+
+### 下一轮源码复核
+
+| 状态 | 已确认的差距 | 完成标准 |
+| --- | --- | --- |
+| [ ] 110 · 剧诗辉彩祝福 | Windows [独立显示等级和说明](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/RoleCombatPage.xaml#L147-L168)。鸿蒙[缺图或导入档案](../entry/src/main/ets/pages/RoleCombatPage.ets)会漏掉等级，[解析](../entry/src/main/ets/model/RoleCombat.ets)在没有等级效果时还可能覆盖原说明 | 无图、离线导入和正常图标都能看到相同等级。等级效果保留分段，空效果使用已有说明，离线导入不请求原链接 |
+| [ ] 111 · 评分跨窗口同步 | Windows [按当前配置重算评分](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Backpack/BackpackViewModel.cs#L312-L324)，[角色有各自的选择](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/AvatarProperty/AvatarPropertyViewModel.cs#L309-L346)。鸿蒙背包和角色页已监听评分变化，[本地保存](../entry/src/main/ets/service/BackpackScoreService.ets)却没有通知另一窗口 | 修改、删除或切换评分方案后，另一窗口显示和导出的分数一致。取消与失败不触发重算。核对切角色后打开的旧菜单不会误选新方案 |
+
+### API 26 真机复测
+
+用独立测试档案和同一提交的包。记录提交号、设备、语言、窗口尺寸和观察结果。优先复测新增的第 11–14 组，再按受影响的模块选择前十组。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
@@ -67,11 +27,16 @@
 | [ ] 设备 8 | 正常网络下检查祈愿换页、弹窗居中和图标加载，再用测试档案中断后重试 | 正常页最多 20 项，颂愿最多 5 项。内容滚动不挤掉取消按钮。中断未完成的池不产生遗漏，双窗取消互不影响 |
 | [ ] 设备 9 | 先正常查看各模块，再断网切换便笺、角色、战绩、祈愿、公告、札记和日历，随后退出账号 | 已有内容保持可读，空结果能重试。登录信息不可用时不串数据。进程重启后不要求只存在内存中的内容仍可读 |
 | [ ] 设备 10 | 横竖切换、滑动手机页签、拖动卡片、快速重复选择侧栏及打开刷新窗口 | 当前页和高亮一致，滚动时卡片及时恢复，窗口不重复入栈。检查开启减少动态效果后的交互 |
+| [ ] 设备 11 | 640×300 vp 窗口展开成就筛选并唤起键盘。导入较大的合成 UIAF，分别在写入中取消和等待完成 | 工具区与结果均可操作。取消后旧档案完整，最终保存期间不重复提交，读取失败可在原页重试 |
+| [ ] 设备 12 | 两个窗口分别选档、切换账号和还原测试备份。在祈愿页签与独立入口搜索 UP 历史，切换简中和英文，连续点开图鉴 | 旧菜单不能改动新档案。窄屏返回保留搜索和列表位置，双栏不拦截外层返回。打开图鉴只跳一次 |
+| [ ] 设备 13 | 同步角色与装备后断网重进养成，增减经验书库存，切换「只看缺少」。在 839 与 840 vp 间切换图鉴、快速换角色 | 资料完整才带入进度。四本蓝书可抵一本紫书，三本时仍缺 5,000 经验。图鉴无串图，深浅主题的技能文字和术语可读 |
+| [ ] 设备 14 | 从旧版覆盖升级，摆放多张便笺卡，测试角色缺少昵称、关闭昵称、停止追踪和多角色部分刷新失败 | 旧账号名不会被当作游戏昵称。缺名显示标题或序号，各实例只显示允许的角色。核对系统后台调度和桌面刷新时机 |
 
 ## 已通过 CI 的源码对照
 
 | 批次 | 对照重点 |
 | --- | --- |
+| 93–109 | [成就](#成就档案与导入)、[离线养成和档案](#离线养成图鉴和祈愿档案)、[阅读与窗口](#阅读体验与短窗口)、[材料折算](#养成材料折算)、[多角色便笺](#多角色便笺刷新)、[隐藏页](#养成页面可见性) |
 | 74–92 | [桌面卡片与离线体验](#桌面卡片与离线体验)、[祈愿拉取](WISH_REFRESH.md)、[动效](MOTION.md) |
 | 72–73 | [公告和祈愿卡片](#公告与祈愿卡片) |
 | 66–71 | [跨窗口库存、窄屏编辑与导入](#跨窗口与窄屏复查) |
@@ -80,6 +45,57 @@
 | 50–57 | [成就搜索、祈愿历史和周期挑战](#成就祈愿与挑战) |
 | 41–49 | [洞察图表、图鉴、养成与周历](#洞察图鉴与养成) |
 | 1–40 | [以往差距与复测记录](#已完成批次) |
+
+## 成就档案与导入
+
+对照 [鸿蒙 d522626](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/d5226269bc88830723890928addff3b197d409a7) 与 Windows `ae39e13cf`。表中差距描述改动前的行为，验收对应[本轮合成用例](TESTING.md#档案恢复与离线体验)。
+
+| 状态 | 改动前的差距 | 验收条件 |
+| --- | --- | --- |
+| [x] 93 · P0 成就读取失败 | Windows [区分初始化和空档案](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L249-L253)，[核对档案后发布列表](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementViewModel.cs#L294-L335)。鸿蒙 `AchievementPage` 先更换档案再取记录，读取失败可能误显示新建入口或无结果，工具栏也不能用 | 分别模拟档案列表、记录和分类读取失败，可在原页重试。只允许本次还原后同一档案的有效快照只读展示，切档、还原和迟到结果不能串档 |
+| [x] 94 · P1 成就分类定位 | Windows [选中分类随列表定位](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L435-L445)。鸿蒙同时用关键词和未完成筛选时，勾完末项会让仍在生效的分类从列表消失 | 保留详情选中项和零命中状态，回宫格后只显示真实匹配。排序、切换每日委托与窄宽窗保留明确的选择，无关勾选不抢滚动 |
+| [x] 95 · P1 UIAF 写入 | Windows [单独显示导入进度](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementImporter.cs#L108-L119)并[切到后台合并](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Achievement/AchievementService.cs#L116-L149)。鸿蒙的预览已分批，确认后仍在同一个同步事务读写整档 | 改成单事务异步分批写入。进度可见，提交前取消、写入失败或目标失效不留半档。至少 2,049 条记录覆盖三种策略、重复行、冲突和一次提交 |
+
+## 离线养成、图鉴和祈愿档案
+
+| 状态 | 改动前的差距 | 验收条件 |
+| --- | --- | --- |
+| [x] 96 · P1 养成候选 | Windows [默认从本地读取角色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/AvatarInfoService.cs#L25-L40)。鸿蒙 `CultivationViewModel.load` 有 UID 时只走网络，新开页面断网后候选为空 | 先读与当前账号、UID 匹配的名单，保留合法空名单。刷新失败可以继续选择，切号和迟到结果不串数据 |
+| [x] 97 · P1 养成草稿 | Windows [用已选择的角色批量生成草稿](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/AvatarProperty/AvatarPropertyViewModel.cs#L610-L647)。鸿蒙勾选后重新请求名单和详情 | 已有完整本地资料时，角色和装备均可离线生成可核对的草稿。换装备、缺详情或突破未知时不虚构进度，切换计划不能写错目标 |
+| [x] 98 · P1 图鉴详情按需加载 | Windows [武器详情跟随选择](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiWeaponPage.xaml#L278-L305)，[未挂载的图片取消请求](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/Image/CachedImage.cs#L106-L151)。鸿蒙窄屏筛选会给隐藏的详情计算曲线并加载大图 | 手机目录筛选不读隐藏的技能、名片、曲线和原图。打开角色、武器或怪物时再加载，跨 840 vp 切换不丢选中项，同帧选择只启动最后一次详情读取，迟到图像不覆盖新条目 |
+| [x] 99 · P0 祈愿选档与菜单 | Windows [选项绑定档案对象](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml#L388-L394)。鸿蒙原生下拉回调按最新数组解释旧下标，菜单还会对后来选中的档案执行操作 | 列表重排、删档、窗口还原同编号档案后，旧选项及菜单失效。当前选项仍可用，不能出现对另一档的删除确认或导出 |
+| [x] 100 · P0 祈愿档案一致性 | Windows [按档案标识查询](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogRepository.cs#L22-L34)并[成功后发布统计](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/GachaLog/GachaLogViewModel.cs#L421-L450)。鸿蒙读取统计和明细只传自增编号，切档失败可能显示空结果，删档成功后重读失败可能保留旧数据 | 切档、删除和还原中核对 UID 与数据库代次。读错档或加载失败显示可重试状态，不把错误记成零抽。新提交不可因页面刷新失败而重复执行 |
+
+第 99 项已通过 [dev 的 c78edad](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49815244979)。
+
+## 阅读体验与短窗口
+
+| 状态 | 改动前的差距 | 验收条件 |
+| --- | --- | --- |
+| [x] 101 · P1 角色技能说明 | Windows [技能段落](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L63-L90)通过[富文本控件保留强调和元素色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/TextBlock/DescriptionTextBlock.cs#L129-L185)。鸿蒙 `WikiTermViewModel` 清掉术语链接外的格式 | 普通攻击、重击等分节容易分辨，元素标注在深浅色均可读。术语仍能打开，嵌套、缺标签及未知颜色保持可读，英文单词间隔不丢失 |
+| [x] 102 · P1 祈愿 UP 历史 | Windows [物品卡片突出倒计时和期次](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/CountdownCard.xaml#L63-L104)。鸿蒙头部常驻元数据计数和无效项，英文模式下搜索、倒计时与详情仍出现硬编码中文 | 去掉诊断栏，列表优先显示物品、间隔和最近期次。简中英文覆盖搜索、读屏、日期、期次、重试和空状态。多池同一期仅计一次，进行中与结束不足一天可分辨 |
+| [x] 103 · P1 UP 历史保留 | Windows [离线生成已开始期次](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogWishCountdownService.cs#L24-L48)。鸿蒙 `WishHistoryViewModel.load` 读失败会清掉仍有用的内容 | 暂时失败保留当前有效资料、筛选和详情，不伪造新期次。未加载成功时清楚提示可重试。跨开池时间、切语言、切后台不空转，成功空结果不沿用旧内容 |
+| [x] 104 · P1 UP 详情返回 | Windows [在卡片中打开历史](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/CountdownCard.xaml#L107-L151)仍能看到原列表。鸿蒙窄屏详情按系统返回会离开整页，旧图鉴跳转可能重复触发 | 从祈愿页签或独立入口进入，窄屏返回只收详情并保留搜索和列表位置。宽屏不吞外层返回，重复打开图鉴只跳一次，隐藏页和旧条目不触发跳转 |
+| [x] 105 · P1 成就短窗口 | Windows [命令栏收纳筛选和档案操作](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L295-L415)。鸿蒙窄窗展开筛选、新建或粘贴时会挤掉列表 | 640×300 vp 与键盘缩高后可访问操作和结果，跨 840 vp 不清空输入，粘贴保持系统按钮，Escape 与返回逐层收起 |
+
+## 养成材料折算
+
+| 状态 | 改动前的差距 | 验收条件 |
+| --- | --- | --- |
+| [x] 106 · P1 经验书缺口 | Windows [加入低阶书库存](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationService.cs#L304-L315)并[按实际经验折抵](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationResinStatisticsService.cs#L43-L60)。鸿蒙树脂会折算经验，材料列表只扣同种书。需要一本紫书且有四本蓝书时，两边提示相反 | 实物库存保持不变，列表、缺口排序、只看缺少和启示之花使用同一份折算。覆盖三、四、五本蓝书，绿蓝混用、直接消耗、手动备齐和跨窗口变更。经验折抵不标成合成 |
+
+## 多角色便笺刷新
+
+| 状态 | 改动前的差距 | 验收条件 |
+| --- | --- | --- |
+| [x] 107 · P1 桌面更新次数 | Windows [逐角色处理后只刷新一次磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteService.cs#L163-L204)。鸿蒙 `DailyNoteService` 每完成一人就更新所有卡片，并触发各页重读整份名单 | 五位成功、一位失败、三个实例时，每位成功角色保留独立快照和通知，每张卡片只推一次，首页和便笺页各至多重读一次。没有成功结果不重复推送，切号、任务中止或取消跟踪后不泄露旧角色。单人刷新仍及时生效 |
+| [x] 108 · P0 卡片昵称 | Windows [只取游戏角色昵称](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L253-L257)，缺失时回退 UID。鸿蒙在昵称缺失时可能显示旧快照中的账号名称 | 鸿蒙只显示已核实的当前游戏昵称。缺名、数字标识、停用昵称时使用标题或角色序号。覆盖旧数据、换名、同设备多账号和开关切换，禁止把账号名传给桌面 |
+
+## 养成页面可见性
+
+| 状态 | 改动前的差距 | 验收条件 |
+| --- | --- | --- |
+| [x] 109 · P1 隐藏页换账号 | Windows [按需取角色数据](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/AvatarInfoService.cs#L25-L40)。鸿蒙库存和计划已有可见性检查，`CultivationPage.accountChanged` 却能在页面隐藏时启动角色和计划读取 | 隐藏时立即清掉上个账号的列表与草稿，连续通知只合并成一次待处理操作。返回前台只读最新账号，不重复读取计划或材料，退出页面不留回调 |
 
 ## 桌面卡片与离线体验
 

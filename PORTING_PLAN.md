@@ -1,7 +1,8 @@
-# Windows 版对齐移植方案（源码分析结论）
+# Windows 版对齐移植方案与早期决策
 
-> 依据：Windows 版 Snap.Hutao（DGP-Studio/Snap.Hutao）源码分析 + 鸿蒙项目现状排查。
-> 排除项不变：胡桃云功能服务（通行证/云备份/云统计/云攻略/云壁纸 API）与注入类功能不移植。
+> 本文记录 2026 年 8–10 月对照 Snap.Hutao 与 Remastered 时的设计依据。下文的「现状」、体积和实施顺序均指当时的版本。当前范围见 [README](README.md)，模块位置见[工程地图](docs/ARCHITECTURE.md)，开发顺序以[移植清单](docs/PORT_TODO.md)为准。
+>
+> 维护导航、首页、壁纸或图标时，可参考原来的信息层级。当前版本支持离线背包和公开的游戏启动入口。胡桃云服务、注入和进程控制仍在范围外。图片随包与按需下载的分工见[下载目录](docs/DOWNLOAD_LIBRARY.md)。
 
 ---
 
@@ -158,4 +159,4 @@ Windows 结构：CommandBar(列表/网格切换+多条件搜索+加入养成计�
 - 数据仓已迁入工作区 `snap-hutao-data/`（git 独立、.gitignore 忽略）。
 - 差距清单与实施批次（7A 祈愿期次历史+1.20.2/3 遗漏项、7B Wiki 皮肤立绘/G9、7C 账号洞察+AI 分析双通道+液态玻璃映射+评分算法）见 **[docs/GAP_2026-10-24.md](docs/GAP_2026-10-24.md)**。
 - compatibleSdkVersion 已升 26.0.0；API 26 运行时门控保留为防御性回退。
-- 本文第一至九节的历史结论在 v1.20.3 基线下仍有效，后续以 GAP 文档为准。
+- 第一至九节保留早期基线的判断。后续逐项核对见 [Windows 源码核对表](docs/PORT_PARITY.md)。

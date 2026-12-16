@@ -99,7 +99,9 @@ UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成�
 
 [解析任务](../entry/src/main/ets/data/taskpool/UiafImportWorker.ets)只处理文件文本，返回精简的来源信息、记录数和每行四个数值字段。档案 ID 来自本机。[导入预览](../entry/src/main/ets/components/UiafImportPanel.ets)对照 Windows 的 [AchievementImportDialog](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Dialog/AchievementImportDialog.xaml)，展示来源应用及版本、导出时间、UIAF 版本、目标档案和记录数。鸿蒙版默认选「仅新增」。切换策略时共用一次差异计算，显示增删改数量、已完成退回未完成的数量和导入后页面完成数。图鉴未收录的 ID 单独计数，照常参与合并与导出。
 
-文件和剪贴板都先显示预览。取消、滑动关闭和返回均放弃写入。积极合并会更新已有进度或选择覆盖档案时再确认一次。确认后，事务复核档案身份和相关记录。覆盖时复核整个档案，两种合并只核对文件涉及的 ID。惰性合并只追加本机没有的 ID，重复导入不重写已有记录。页面离开后旧解析和旧确认结果均失效。 详情、预览和导出用一条关联查询核对档案编号、名称、创建时间。空档案可正常导出。恢复或替换档案时，仍在等待文件选择器或确认面板的操作会失效。
+文件和剪贴板导入都先显示预览，关闭预览不会写入。积极合并涉及更新已有进度，或选择覆盖档案时，页面会再次确认。详情、预览和导出用关联查询核对档案编号、名称、创建时间，空档案也能导出。还原、替换或离开档案后，原来的选择器和确认操作失效。
+
+确认后，[AchievementRepo](../entry/src/main/ets/data/repo/AchievementRepo.ets) 在独立的 `IMMEDIATE` 事务中核对档案及预览结果。覆盖时核对整个档案，合并时只核对文件涉及的 ID。每批最多处理 500 条输入，所有批次共用一次提交。积极合并只更新同一编号的最后一条本地记录。进入最终提交前可取消，回滚完成后窗口才关闭。详见[成就导入](ACHIEVEMENT_BROWSING.md#uiaf-导入进度)。
 
 UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。 导出按顺序读取原始 JSON 片段，后台校验和编码，完成前复核档案版本。背包界面可按完整实例编号或穿戴角色筛选，并能从装备详情查看同一角色的其他装备。
 
@@ -113,7 +115,7 @@ UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSO
 
 ### 养成选择和保存
 
-[养成页面](../entry/src/main/ets/pages/CultivationPage.ets)可按角色、武器的当前名称、中文原名或编号查找。筛选与「只看已选」仅影响候选列表。编辑时带入全部勾选项，包含筛选隐藏的角色。在线列表显示当前等级、命座、好感和装备，未知值留空。离线从 1 级起步。偏好按 UID 或离线范围保存勾选，旧版完整候选行仍可读取，下次选择只写必要字段。
+[养成页面](../entry/src/main/ets/pages/CultivationPage.ets)可按角色、武器的当前名称、中文原名或编号查找。筛选与「只看已选」仅影响候选列表。编辑时带入全部勾选项，包含筛选隐藏的角色。候选列表优先读当前账号和 UID 的本机资料，更新失败仍可选择。已核实的空名单会清空旧角色。通过[本机角色](CHARACTER_AND_INVENTORY.md#用已有角色资料规划)生成草稿时会重新核对整批进度，未绑定 UID 时从图鉴按 1 级开始规划。偏好按 UID 或离线范围保存勾选，旧版完整候选行仍可读取，下次选择只写必要字段。
 
 「同时规划已装备的武器」默认关闭。开启后会复核角色和武器的对应关系。若明确选中的一组资料不完整，整批保持未保存。角色页的批量入口仍可跳过不完整的组合，预览会显示跳过数量。编辑器按角色分组，已装备的武器和所属角色在同一组，每次预览和保存处理整批。仅查看历史快照时不主动刷新。图鉴里独立选择、没有持有者的武器不能同步在线装备进度。
 
@@ -130,7 +132,7 @@ UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSO
 
 跨过 90 级时，先计算抵达 90 级的经验书和摩拉，再计算更高等级的命星。旧项目只有存在疑似遗漏的角色目标时才显示「补算升级材料」。[补算预览](../entry/src/main/ets/components/CultivationRepairPanel.ets)覆盖当前项目全部目标，不受搜索范围影响。输入、天赋或其他材料对不上时跳过。仅在确认后补入缺少的经验书，并按每本 4,000 摩拉补足费用。增加了需求的摩拉行需重新勾选。原输入、库存、装备关联和其他材料不变。旧目标不会在启动时自动改写。
 
-[树脂面板](../entry/src/main/ets/components/CultivationResinPanel.ets)按材料缺口估算。不同系列的天赋、武器素材分别取整计算场次，再计入副产摩拉。世界首领和周常首领按类别估计，模型无法判断不同材料能否同一场掉落。图鉴未提供可靠品质时，列表与统计共用背包参考资料。仍无法分类的材料保留编号及缺口，并标明树脂估算不完整。切换世界等级 5–9 仅按当前缺口更新预计场次、树脂、脆弱树脂和自然恢复天数。
+[树脂面板](../entry/src/main/ets/components/CultivationResinPanel.ets)按材料缺口估算。[经验书](CHARACTER_AND_INVENTORY.md#经验书缺口)先抵扣同种需求，再将多出的经验分配给剩余需求，材料页与启示之花使用同一结果。不同系列的天赋、武器素材分别取整计算场次，再计入副产摩拉。世界首领和周常首领按类别估计，模型无法判断不同材料能否同一场掉落。图鉴未提供可靠品质时，列表与统计共用背包参考资料。仍无法分类的材料保留编号及缺口，并标明树脂估算不完整。切换世界等级 5–9 仅按当前缺口更新预计场次、树脂、脆弱树脂和自然恢复天数。
 
 ### 养成库存的材料导入
 
