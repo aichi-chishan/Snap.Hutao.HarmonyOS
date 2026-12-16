@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "wiki_back_to_top",
+      "value": "Наверх"
+    },
+    {
       "name": "wiki_back_to_list",
       "value": "Назад к списку"
     },

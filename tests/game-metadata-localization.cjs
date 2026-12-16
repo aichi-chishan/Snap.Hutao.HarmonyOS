@@ -167,6 +167,19 @@ const specialPlaceholders = {
       const materials = await h.wiki.getMaterials();
       assert.equal(materials.get(202).n, pack.files['material_meta.json'].find(row => row.id === 202).n);
       const cards = await h.wiki.getNameCards();
+      for (const suffix of ['Shinobu','Furina']) {
+        const icon = 'UI_NameCardIcon_' + suffix;
+        const owner = roster.find(item => item.nameCardIcon === icon);
+        assert.equal(owner.nameCardPic, 'UI_NameCardPic_' + suffix + '_P');
+        const expectedCard = pack.files['NameCard.json'].find(row => row.Icon === icon);
+        assert.ok(expectedCard, locale + ' ' + suffix);
+        const card = await h.wiki.getNameCardByPic(owner.nameCardPic, icon);
+        assert.equal(card.picture, 'UI_NameCardPic_' + suffix + '_Alpha');
+        assert.equal(card.name, expectedCard.Name);
+        assert.equal(card.description, h.wiki.cleanText(expectedCard.Description));
+        assert.equal(await h.wiki.getNameCardByPic(card.picture, icon), card);
+        assert.equal(await h.wiki.getNameCardByPic(owner.nameCardPic, 'UI_NameCardIcon_Other'), undefined);
+      }
       for (const suffix of ['Mitya', 'Valeriy', 'Vodyanitsa', 'Vesna']) {
         const expectedCard = pack.files['NameCard.json'].find(row => row.Icon === `UI_NameCardIcon_${suffix}`);
         assert.ok(expectedCard, `${locale} ${suffix} namecard translation`);

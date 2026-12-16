@@ -32,20 +32,21 @@ export class WikiItemQuality {
   }
 }
 
-@Component
-export struct WikiMaterialLabel {
-  @Prop label: string = '';
-  @Prop quality: number = 0;
+export interface WikiMaterialLabelOptions {
+  label: string;
+  quality: number;
+  context: UIContext;
+}
 
-  build() {
-    Column({ space: 3 }) {
-      Text(this.label).fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
-        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (WikiItemQuality.known(this.quality)) {
-        Text(WikiItemQuality.label(this.quality)).fontSize(12).fontWeight(FontWeight.Medium)
-          .fontColor(WikiItemQuality.ink(this.quality)).width('100%')
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start).accessibilityGroup(true)
-      .accessibilityText(this.label).accessibilityDescription(WikiItemQuality.spoken(this.quality, this.getUIContext()))
-  }
+@Builder
+export function wikiMaterialLabel($$: WikiMaterialLabelOptions) {
+  Column({ space: 3 }) {
+    Text($$.label).fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
+      .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+    if (WikiItemQuality.known($$.quality)) {
+      Text(WikiItemQuality.label($$.quality)).fontSize(12).fontWeight(FontWeight.Medium)
+        .fontColor(WikiItemQuality.ink($$.quality)).width('100%')
+    }
+  }.layoutWeight(1).alignItems(HorizontalAlign.Start).accessibilityGroup(true)
+    .accessibilityText($$.label).accessibilityDescription(WikiItemQuality.spoken($$.quality, $$.context))
 }

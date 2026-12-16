@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "wiki_back_to_top",
+      "value": "Başa dön"
+    },
+    {
       "name": "wiki_back_to_list",
       "value": "Listeye dön"
     },

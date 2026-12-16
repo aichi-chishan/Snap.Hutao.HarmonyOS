@@ -28,7 +28,7 @@ import { WikiTermService } from '../service/WikiTermService';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
-import { WikiMaterialLabel } from '../components/WikiItemQuality';
+import { wikiMaterialLabel } from '../components/WikiItemQuality';
 import { WikiCatalogRow, WikiCatalogTile, WikiTextRow } from '../components/WikiCatalogCells';
 import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
@@ -298,6 +298,9 @@ export struct WikiAvatarPage {
   @State showDetail: boolean = false;
   @State isWide: boolean = false;
   private detailScroller: Scroller = new Scroller();
+  private detailViewport: number = 0;
+  private topBinding: number = 0;
+  @State private showDetailTop: boolean = false;
   @State baseExpanded: boolean = true;
   @State private voicesOpen: boolean = false;
   @State private storiesOpen: boolean = false;
@@ -380,6 +383,8 @@ export struct WikiAvatarPage {
     this.filterFocus.reset();
     this.composing = false;
     this.active = false;
+    this.detailViewport = 0;
+    this.setDetailTop(false);
     this.syncTextPanels(false);
     this.catalogPosition.detach();
     this.loadSequence++;
@@ -427,6 +432,7 @@ export struct WikiAvatarPage {
     const itemId: number = this.routeItemId;
     this.calcSeq++;
     if (!restoreSelection) {
+      this.setDetailTop(false);
       this.loading = true;
       this.routeMessage = '';
     }
@@ -494,6 +500,7 @@ export struct WikiAvatarPage {
     } finally {
       if (this.ownsLoad(sequence)) {
         this.loading = false;
+        if (restoreSelection) { this.syncDetailTop(); }
         this.catalogPosition.reveal(this.getUIContext());
       }
     }
@@ -514,7 +521,8 @@ export struct WikiAvatarPage {
   }
 
   private setCurrent(avatar: WikiAvatarMeta | undefined): void {
-    if (this.current?.id === avatar?.id) { return; }
+    if (this.current?.id === avatar?.id) { this.syncDetailTop(); return; }
+    this.setDetailTop(false);
     if (this.current !== undefined && avatar !== undefined) {
       this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     }
@@ -647,8 +655,43 @@ export struct WikiAvatarPage {
 
   private resizeTextPanels(viewport: number): void {
     if (!Number.isFinite(viewport) || viewport <= 0) { return; }
+    this.detailViewport = viewport;
+    this.syncDetailTop();
     const height: number = Math.max(120, Math.min(400, Math.round(viewport * 0.65)));
     if (height !== this.textPanelHeight) { this.textPanelHeight = height; }
+  }
+
+  // Only a threshold crossing is observable. Neither the offset nor a nested text list drives page state.
+  private setDetailTop(visible: boolean): void {
+    if (this.showDetailTop === visible) { return; }
+    this.topBinding++;
+    this.showDetailTop = visible;
+  }
+
+  private syncDetailTop(): void {
+    if (!this.active || this.loading || !this.current || (!this.isWide && !this.showDetail) || this.detailViewport <= 0) {
+      this.setDetailTop(false);
+      return;
+    }
+    try {
+      const offset: number = this.detailScroller.currentOffset().yOffset;
+      this.setDetailTop(Number.isFinite(offset) && offset > this.detailViewport);
+    } catch (_) { this.setDetailTop(false); }
+  }
+
+  private detailTopAction(binding: number): () => void {
+    return (): void => {
+      if (binding !== this.topBinding || !this.showDetailTop || !this.active || this.loading || !this.current ||
+        this.showFilters || this.showPlanSheet || (!this.isWide && !this.showDetail)) { return; }
+      try {
+        if (this.reduceMotion) {
+          this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+          this.setDetailTop(false);
+        } else {
+          this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: { duration: 240, curve: Motion.springSoft() } });
+        }
+      } catch (_) { this.setDetailTop(false); }
+    };
   }
 
   /** 重置滑条并重算基础属性（切换角色时） */
@@ -689,6 +732,7 @@ export struct WikiAvatarPage {
         ? previousLevel : selected?.defaultLevel ?? 0;
     } catch (_) {
       if (this.active && sequence === this.skillSequence && this.current?.id === avatarId) {
+        this.termSource = WikiTermService.create(avatarId, this.contentLocale, [], this.current?.talents ?? []);
         this.skillLoadFailed = true;
       }
     } finally {
@@ -754,16 +798,17 @@ export struct WikiAvatarPage {
     }
     const current = (): boolean => this.ownsLoad(sequence) && request === this.nameCardRequest &&
       this.current?.id === avatar.id && this.current?.nameCardPic === avatar.nameCardPic;
-    const details: Promise<NameCardMeta | undefined> = WikiMetaService.getNameCardByPic(avatar.nameCardPic)
-      .catch((): undefined => undefined);
-    const picture: string = await AppNameCardService.resolve(avatar.nameCardPic);
-    if (!current()) { return; }
-    this.ncPicture = picture;
-    const info: NameCardMeta | undefined = await details;
-    if (current() && info !== undefined) {
-      this.ncName = info.name;
-      this.ncDesc = info.description;
-    }
+    // The local description and artwork can become available in either order.
+    const details: Promise<void> = WikiMetaService.getNameCardByPic(avatar.nameCardPic, avatar.nameCardIcon)
+      .then((info: NameCardMeta | undefined): void => {
+        if (!current() || info === undefined) { return; }
+        this.ncName = info.name;
+        this.ncDesc = info.description;
+      }).catch((): void => { /* The character's name remains the fallback. */ });
+    const picture: Promise<void> = AppNameCardService.resolve(avatar.nameCardPic)
+      .then((name: string): void => { if (current()) { this.ncPicture = name; } })
+      .catch((): void => { /* Text remains readable without artwork. */ });
+    await Promise.all([details, picture]);
   }
 
   /** 图鉴元素中文 → API 英文元素名（addAvatarToPlan → elementAttrIdOf 需要 Pyro/Hydro/… 口径） */
@@ -832,6 +877,7 @@ export struct WikiAvatarPage {
     const wide: boolean = width >= 840;
     if (wide === this.isWide) { return; }
     this.isWide = wide;
+    this.syncDetailTop();
     this.catalogPosition.reveal(this.getUIContext());
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
   }
@@ -898,6 +944,7 @@ export struct WikiAvatarPage {
     if (this.showFilters) { this.showFilters = false; return true; }
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
+    this.setDetailTop(false);
     this.splashRevision++;
     return true;
   }
@@ -911,7 +958,8 @@ export struct WikiAvatarPage {
     const maxRows: number = Math.min(4, this.suggestionCount);
     if (maxRows === 0 || this.suggestionTop < 0 || this.contentBottom <= 0) { return maxRows * 44; }
     const bottom: number = this.keyboardTopVp > 0 ? Math.min(this.contentBottom, this.keyboardTopVp) : this.contentBottom;
-    const resultHeight: number = this.gridMode ? 98 : 56;
+    // The 56 vp avatar tile reserves another 82 vp for its name and quality label.
+    const resultHeight: number = this.gridMode ? 138 : 56;
     const room: number = bottom - this.suggestionTop - resultHeight - 44;
     return Math.min(maxRows, Math.max(1, Math.floor(room / 44))) * 44;
   }
@@ -1337,7 +1385,7 @@ export struct WikiAvatarPage {
   materialItem(id: number) {
     Row({ space: 8 }) {
       MetaIcon({ category: 'ItemIcon', name: this.matIcon(id), iconSize: 34 }).accessibilityLevel('no')
-      WikiMaterialLabel({ label: this.matName(id), quality: this.materials.get(id)?.r ?? 0 }).layoutWeight(1)
+      wikiMaterialLabel({ label: this.matName(id), quality: this.materials.get(id)?.r ?? 0, context: this.getUIContext() })
     }
     .width('100%').constraintSize({ minHeight: 44 }).padding({ left: 4, right: 8, top: 4, bottom: 4 })
     .borderRadius(6).backgroundColor($r('app.color.card_inner_tint'))
@@ -1347,32 +1395,41 @@ export struct WikiAvatarPage {
   @Builder
   detailPanel() {
     if (this.current !== undefined) {
-      Scroll(this.detailScroller) {
-        Column({ space: 12 }) {
-          this.profileCard()
-          this.strategyBlock()
-          this.baseValueCard()
-          this.skillsCard()
-          this.talentsCard()
-          if (this.current!.cook !== null) {
-            this.cookCard()
-          }
-          this.traceEffectCard()
-          this.splashCard()
-          this.textsCard(false)
-          this.textsCard(true)
-          this.nameCardBlock()
-          WikiSourceNote()
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        Scroll(this.detailScroller) {
+          Column({ space: 12 }) {
+            this.profileCard()
+            this.strategyBlock()
+            this.baseValueCard()
+            this.skillsCard()
+            this.talentsCard()
+            if (this.current!.cook !== null) {
+              this.cookCard()
+            }
+            this.traceEffectCard()
+            this.splashCard()
+            this.textsCard(false)
+            this.textsCard(true)
+            this.nameCardBlock()
+            WikiSourceNote()
+          }.width('100%').padding({ bottom: 64 })
         }
-        .width('100%')
-        .padding({ bottom: 4 })
-      }
-      .width('100%')
-      .layoutWeight(1)
-      .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
-      .onAreaChange((_old: Area, area: Area): void => this.resizeTextPanels(Number(area.height)))
-      .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
+        .width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+        .onAreaChange((_old: Area, area: Area): void => this.resizeTextPanels(Number(area.height)))
+        .onDidScroll((): void => this.syncDetailTop())
+        if (this.showDetailTop && !this.showFilters && !this.showPlanSheet) {
+          Button({ type: ButtonType.Capsule }) {
+            SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(20).fontColor([$r('app.color.on_accent')])
+              .accessibilityLevel('no')
+          }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true, true))
+            .width(44).height(44).padding(0).margin({ right: 12, bottom: 12 })
+            .hoverEffect(HoverEffect.Highlight).focusable(true).accessibilityText($r('app.string.wiki_back_to_top'))
+            .bindTips($r('app.string.wiki_back_to_top'), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+            .transition(Motion.riseIn(6)).onClick(this.detailTopAction(this.topBinding))
+        }
+      }.layoutWeight(1).height('100%')
+        .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }
 
@@ -1917,41 +1974,21 @@ export struct WikiAvatarPage {
           .borderRadius(45)
           .clip(true)
           .backgroundColor($r('app.color.page_background'))
+          NameCardImage({ picture: this.ncPicture }).borderRadius(12).clip(true)
         }
-        // 大图卡：全幅名片 + 左下角图标/名称/描述浮层（对齐 Windows AcrylicSecondaryGridCardStyle）
-        Stack({ alignContent: Alignment.BottomStart }) {
-          if (this.ncPicture.length > 0) {
-            NameCardImage({ picture: this.ncPicture }).borderRadius(12).clip(true)
-          }
-          Row({ space: 12 }) {
+        Row({ space: 12 }) {
+          if (this.current.nameCardIcon.length > 0) {
             MetaIcon({ category: 'NameCardIcon', name: this.current.nameCardIcon, iconSize: 52, previewOnly: true })
-            Column({ space: 4 }) {
-              Text(this.ncName.length > 0 ? this.ncName : $r('app.string.wiki_card_for', this.current.name))
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.ncPicture ? $r('app.color.image_foreground') : $r('app.color.text_primary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              if (this.ncDesc.length > 0) {
-                Text(this.ncDesc)
-                  .fontSize(10)
-                  .fontColor(this.ncPicture ? $r('app.color.image_foreground') : $r('app.color.text_secondary'))
-                  .opacity(0.85)
-                  .maxLines(3)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
+              .accessibilityLevel('no')
           }
-          .alignItems(VerticalAlign.Bottom)
-          .padding(12)
-          .backgroundColor(this.ncPicture ? $r('app.color.image_scrim') : Color.Transparent)
+          Text(this.ncName.length > 0 ? this.ncName : $r('app.string.wiki_card_for', this.current.name))
+            .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            .layoutWeight(1).wordBreak(WordBreak.BREAK_WORD).copyOption(CopyOptions.InApp)
+        }.width('100%')
+        if (this.ncDesc.length > 0) {
+          Text(this.ncDesc).fontSize(14).fontColor($r('app.color.text_secondary'))
+            .width('100%').wordBreak(WordBreak.BREAK_WORD).copyOption(CopyOptions.InApp)
         }
-        .width('100%')
-        .borderRadius(12)
-        .clip(true)
-        .backgroundColor($r('app.color.page_background'))
       }
       .width('100%')
       .padding(14)

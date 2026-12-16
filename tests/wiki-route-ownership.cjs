@@ -87,6 +87,7 @@ function harness(kind) {
     '../components/WikiCatalogPosition':position,
     '../components/WikiFilterFocus':filterFocus,
     '../common/DesktopNavigation':navigation,
+    '../common/Motion':{Motion:{springSoft:()=>{state.springs=(state.springs??0)+1;return 'soft';}}},
     '../data/local/BundledIconCache':{BundledIconCache:{resolve:async(category,icon,owner)=>{
       state.preloads.push({category,icon,owner});return '';
     }}},
@@ -100,7 +101,7 @@ function harness(kind) {
     '../model/WikiTerm':loadPure('entry/src/main/ets/model/WikiTerm.ets'),
     '../service/WikiTermService':{WikiTermService:{create:(avatarId,locale,skills,talents)=>({avatarId,locale,skills,talents})}},
     '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
-    '../service/AppNameCardService':{AppNameCardService:{resolve:async pic=>state.noPicture?'':pic}},
+    '../service/AppNameCardService':{AppNameCardService:{resolve:async pic=>state.pictureGate?.promise??(state.noPicture?'':pic)}},
     '../service/AppLocaleService':{AppLocaleService:{current:()=>state.locale}},
     '../service/WikiAvatarFilter':loadPure('entry/src/main/ets/service/WikiAvatarFilter.ets'),
     '../service/WikiAvatarGuide':loadPure('entry/src/main/ets/service/WikiAvatarGuide.ets'),
@@ -190,6 +191,7 @@ function harness(kind) {
     const locales=['base','zh_Hans','zh_Hant','en','de','es','fr','id','it','ja','ko','pt','ru','th','tr','vi'];
     for(const lang of locales){
       const list=JSON.parse(fs.readFileSync('entry/src/main/resources/'+lang+'/element/wiki_catalog_labels.json','utf8')).string;
+      assert.equal(list.filter(label=>label.name==='wiki_back_to_top').length,1,lang);
       for(const {name,value} of list){
         assert.ok(value.trim(),lang+' '+name);
         if(!['base','zh_Hans','zh_Hant','ja','ko'].includes(lang)){
@@ -204,7 +206,7 @@ function harness(kind) {
     const at=meta.indexOf('  static qualityName(');
     assert.ok(at>=0);
     const code='class WikiMetaService {\n'+meta.slice(at,meta.indexOf('\n  }',at)+4)+'\n}\n'+
-      source.slice(source.indexOf('export class WikiItemQuality'),source.indexOf('@Component'));
+      source.slice(source.indexOf('export class WikiItemQuality'),source.indexOf('@Builder'));
     const out=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{
       module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
     assert.equal(out.diagnostics.length,0);
@@ -248,15 +250,19 @@ function harness(kind) {
       }
     }
     const tile=read('ets/components/WikiCatalogCells.ets');
-    for(const component of [source,tile]){
-      assert.match(component,/if \(WikiItemQuality\.known\(this\.quality\)\)/);
-      assert.match(component,/Text\(WikiItemQuality\.label\(this\.quality\)\)/);
-      assert.match(component,/accessibilityDescription\(WikiItemQuality\.spoken\(this\.quality, this\.getUIContext\(\)\)\)/);
+    assert.ok(source.includes('if (WikiItemQuality.known($$.quality))'));
+    assert.doesNotMatch(tile,/if \(WikiItemQuality\.known\(this\.quality\)/);
+    assert.ok(tile.includes('.visibility(WikiItemQuality.known(this.quality) ? Visibility.Visible : Visibility.None)'));
+    for(const [component,owner,context] of [[source,'$$','$$.context'],[tile,'this','this.getUIContext()']]){
+      assert.ok(component.includes('Text(WikiItemQuality.label('+owner+'.quality))'));
+      assert.ok(component.includes('accessibilityDescription(WikiItemQuality.spoken('+owner+'.quality, '+context+'))'));
     }
+    assert.match(source,/export function wikiMaterialLabel\(\$\$: WikiMaterialLabelOptions\)/);
+    assert.doesNotMatch(source.slice(source.indexOf('@Builder')),/this\.|@Component|@State/);
     for(const [kind,rank] of [['Avatar','a.quality'],['Weapon','w.rankLevel']]){
       const page=read('ets/pages/Wiki'+kind+'Page.ets');
       assert.ok(page.includes('quality: '+rank));
-      assert.match(page,/WikiMaterialLabel\(\{ label: this\.matName\(id\), quality: this\.materials\.get\(id\)\?\.r \?\? 0/);
+      assert.match(page,/wikiMaterialLabel\(\{ label: this\.matName\(id\), quality: this\.materials\.get\(id\)\?\.r \?\? 0, context: this\.getUIContext\(\) \}\)/);
     }
   });
   await test('shared catalog tiles and rows release old image requests and invoke the rebound selection only',()=>{
@@ -368,6 +374,92 @@ function harness(kind) {
     assert.equal(page.ncPicture,state.items[1].nameCardPic);assert.equal(page.ncName,'');
     assert.doesNotMatch(source,/icons\/NameCardPic\/\$\{this\.current/);
     assert.match(source,/Image\(frame\.source\)[\s\S]*?\.copyOption\(CopyOptions\.LocalDevice\)/);
+  });
+  await test('Avatar: long bundled card descriptions stay complete before artwork resolves, including on a narrow page',async()=>{
+    const {page,state,source}=harness('Avatar');
+    page.aboutToAppear();await flush();
+    const read=name=>JSON.parse(fs.readFileSync('entry/src/main/resources/rawfile/metadata/'+name,'utf8'));
+    const cards=read('NameCard.json'),english=read('locale_en.json').files['NameCard.json'];
+    for(const [id,suffix,width] of [[10000065,'Shinobu',320],[10000089,'Furina',840]]){
+      page.updateWidth(width);assert.equal(page.isWide,width>=840);
+      const icon='UI_NameCardIcon_'+suffix;
+      const base=cards.find(row=>row.Icon===icon);
+      page.current={...page.current,id,nameCardIcon:icon,nameCardPic:base.Picture.replace(/_Alpha$/,'_P')};
+      page.selectedId=id;
+      for(const entry of [base,english.find(row=>row.Icon===icon)]){
+        assert.ok(entry.Description.length>60);
+        const picture=state.pictureGate=deferred();
+        const reading=page.loadNameCardInfo();
+        state.nameGates.at(-1).resolve({name:entry.Name,description:entry.Description});
+        await flush();
+        assert.equal(page.ncPicture,'');assert.equal(page.ncName,entry.Name);
+        assert.equal(page.ncDesc,entry.Description,'the text is independent of the picture promise');
+        picture.reject(Error('art missing'));await reading;
+        assert.equal(page.ncDesc,entry.Description);assert.equal(page.ncPicture,'');
+      }
+    }
+    const delayed=state.pictureGate=deferred();
+    const old=page.loadNameCardInfo();
+    const oldText=state.nameGates.at(-1);
+    state.pictureGate=undefined;
+    const newest=page.loadNameCardInfo();
+    state.nameGates.at(-1).resolve({name:'最新',description:'complete'});
+    await newest;
+    delayed.resolve('previous picture');oldText.resolve({name:'previous',description:'old'});await old;
+    assert.equal(page.ncPicture,page.current.nameCardPic);assert.equal(page.ncDesc,'complete');
+    const card=source.slice(source.indexOf('  nameCardBlock()'),source.indexOf('  strategyBlock()'));
+    const copy=card.slice(card.indexOf('Text(this.ncName.length'));
+    assert.match(copy,/Text\(this\.ncDesc\)\.fontSize\(14\)/);
+    assert.equal((copy.match(/\.wordBreak\(WordBreak\.BREAK_WORD\)/g)||[]).length,2);
+    assert.doesNotMatch(copy,/\.maxLines\(|TextOverflow|\.height\(|\.opacity\(|image_foreground/);
+    assert.match(copy,/CardSurfaceModifier/);
+  });
+
+  await test('Avatar: back to top follows only the outer viewport and preserves details, filters and nested text lists',async()=>{
+    const {page,state,source}=harness('Avatar');
+    state.items=state.items.map(item=>({...item,fetters:[{t:'Voice',c:'line'}],stories:[{t:'Story',c:'text'}]}));
+    page.aboutToAppear();await flush();page.toggleTexts(true);page.toggleTexts(false);
+    const current=page.current,stories=page.storySource.getItems(),voices=page.voiceSource.getItems();
+    const tokens=page.filterTokens,reads=state.itemsReads;
+    let y=0,visible=false,changes=0;
+    page.detailScroller.currentOffset=()=>({yOffset:y});
+    Object.defineProperty(page,'showDetailTop',{get:()=>visible,set:next=>{visible=next;changes++;}});
+    const move=offset=>{y=offset;page.syncDetailTop();};
+    page.resizeTextPanels(400);
+    for(const offset of [-20,NaN,0,399,400])move(offset);
+    assert.equal(changes,0);
+    for(let offset=401;offset<1000;offset++)move(offset);
+    assert.equal(visible,true);assert.equal(changes,1,'only the threshold crossing changes observable state');
+    const go=page.detailTopAction(page.topBinding);
+    page.showFilters=true;go();page.showFilters=false;
+    page.showPlanSheet=true;go();page.showPlanSheet=false;
+    assert.equal(state.scrolls.length,0);
+    go();assert.equal(state.scrolls[0].animation.curve,'soft');assert.equal(state.scrolls[0].yOffset,0);
+    move(400);assert.equal(visible,false);move(405);go();
+    assert.equal(state.scrolls.length,1,'an older button cannot act again after remount');
+    page.resizeTextPanels(0);page.resizeTextPanels(NaN);assert.equal(visible,true);
+    page.resizeTextPanels(500);assert.equal(visible,false);
+    page.resizeTextPanels(300);assert.equal(visible,true);
+    page.reduceMotion=true;page.detailTopAction(page.topBinding)();
+    assert.equal(state.scrolls[1].animation,false);assert.equal(state.springs,1);assert.equal(visible,false);
+    assert.equal(page.current,current);assert.equal(page.filterTokens,tokens);
+    assert.equal(page.storySource.getItems(),stories);assert.equal(page.voiceSource.getItems(),voices);
+    assert.ok(page.storiesOpen&&page.voicesOpen&&page.showDetail);assert.equal(state.itemsReads,reads);
+    move(900);const beforeBack=page.detailTopAction(page.topBinding);
+    assert.equal(page.onBackPress(),true);assert.equal(visible,false);beforeBack();
+    assert.equal(state.scrolls.length,2);page.select(current);assert.equal(visible,true);
+    const previous=page.detailTopAction(page.topBinding);
+    page.select(state.items[0]);assert.equal(visible,false);assert.equal(state.scrolls.length,3);
+    move(901);previous();assert.equal(state.scrolls.length,3);
+    page.updateWidth(840);assert.equal(page.onBackPress(),false);
+    page.showDetail=false;page.updateWidth(839);assert.equal(visible,false);
+    page.updateWidth(840);assert.equal(visible,true);
+    const stale=page.detailTopAction(page.topBinding);page.aboutToDisappear();stale();
+    assert.equal(visible,false);assert.equal(state.scrolls.length,3);
+    const pane=source.slice(source.indexOf('  detailPanel()'),source.indexOf('  private costumeFrontIconOf('));
+    assert.match(pane,/Scroll\(this\.detailScroller\)[\s\S]+onDidScroll\(\(\): void => this\.syncDetailTop\(\)\)/);
+    assert.match(pane,/wiki_back_to_top[\s\S]*\.onClick\(this\.detailTopAction\(this\.topBinding\)\)/);
+    assert.match(pane,/UiSurface\.scrollEdge\(false, this\.surfaceMode, this\.surfaceLevel\)/);
   });
   for(const kind of ['Avatar','Weapon']) {
     await test(`${kind}: known route selects the exact item on narrow and wide pages`,async()=>{
@@ -691,8 +783,9 @@ function harness(kind) {
     page.contentBottom=1600/2.25;page.suggestionTop=321/2.25;
     assert.equal(page.suggestionHeight(),176);
     page.keyboardTopVp=844/2.25;
-    assert.equal(page.suggestionHeight(),88);
-    page.contentBottom=844/2.25;assert.equal(page.suggestionHeight(),88);
+    assert.equal(page.suggestionHeight(),44);
+    assert.ok(page.suggestionHeight()+138+44<=page.keyboardTopVp-page.suggestionTop);
+    page.contentBottom=844/2.25;assert.equal(page.suggestionHeight(),44);
     page.gridMode=false;assert.equal(page.suggestionHeight(),132);
     page.suggestionTop+=100;assert.equal(page.suggestionHeight(),44);
     page.keyboardTopVp=0;page.contentBottom=800;assert.equal(page.suggestionHeight(),176);
@@ -784,15 +877,20 @@ function harness(kind) {
   await test('Avatar: a failed skill table offers a scoped retry without replacing unrelated character details',async()=>{
     const {page,state}=harness('Avatar');page.aboutToAppear();await flush();
     const owner=page.current;
+    owner.talents=[{n:'Current constellation',d:'Current effect'}];
+    page.contentLocale='en';
     const gate=deferred();state.skillGates.push(gate);const read=page.loadSkills();
     gate.reject(Error('transient'));await read;
     assert.equal(page.skillLoadFailed,true);assert.equal(page.skillsLoading,false);
     assert.equal(page.current,owner);
+    assert.equal(page.termSource.avatarId,owner.id);assert.equal(page.termSource.locale,'en');
+    assert.deepEqual(Array.from(page.termSource.skills),[]);assert.equal(page.termSource.talents,owner.talents);
     state.skills=[{id:101,levels:[1,10],defaultLevel:10}];await page.loadSkills(true);
     assert.equal(page.skillLoadFailed,false);assert.equal(page.selectedSkillId,101);
     const stale=deferred();state.skillGates.push(stale);const previous=page.loadSkills();
     await page.loadSkills();stale.reject(Error('late'));await previous;
     assert.equal(page.selectedSkillId,101);assert.equal(page.skillLoadFailed,false);
+    assert.equal(page.termSource.skills[0].id,101);assert.equal(page.termSource.talents,owner.talents);
   });
   await test('Avatar: late skill reads cannot overwrite another character or a detached page', async()=>{
     const {page,state}=harness('Avatar');page.aboutToAppear();await flush();

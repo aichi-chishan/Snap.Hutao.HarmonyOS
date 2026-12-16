@@ -168,7 +168,7 @@ export class MetaMaterial {
   e: string = '';
 }
 
-/** 名片条目（对齐 Snap.Metadata Namecard；Picture 与 avatar_meta.nameCardPic 同名） */
+/** NameCard.Picture can refer to the banner (_Alpha) while an avatar refers to the full image (_P). */
 export class NameCardMeta {
   name: string = '';
   canonicalName: string = '';
@@ -865,12 +865,19 @@ export class WikiMetaService {
   }
 
   /** 名片大图名 → 名片条目（名称/描述/图标；未命中返回 undefined） */
-  static async getNameCardByPic(pic: string): Promise<NameCardMeta | undefined> {
+  static async getNameCardByPic(pic: string, icon: string = ''): Promise<NameCardMeta | undefined> {
     const cache: WikiMetadataCache = WikiMetaService.cache();
     if (cache.nameCards === undefined) {
       await WikiMetaService.getNameCards();
     }
-    return cache === WikiMetaService.cache() ? cache.nameCardByPic.get(pic) : WikiMetaService.getNameCardByPic(pic);
+    if (cache !== WikiMetaService.cache()) { return WikiMetaService.getNameCardByPic(pic, icon); }
+    const exact: NameCardMeta | undefined = cache.nameCardByPic.get(pic);
+    if (exact !== undefined) { return !icon || exact.icon === icon ? exact : undefined; }
+    if (!/^UI_NameCardPic_[A-Za-z0-9_-]+_P$/.test(pic)) { return undefined; }
+    const stem: string = pic.substring(0, pic.length - 2);
+    const banner: NameCardMeta | undefined = cache.nameCardByPic.get(stem + '_Alpha');
+    const expected: string = icon || stem.replace('UI_NameCardPic_', 'UI_NameCardIcon_');
+    return banner?.icon === expected ? banner : undefined;
   }
 
   /** 祈愿卡池期次列表（懒加载 metadata/GachaEvent.json，按开始时间升序） */

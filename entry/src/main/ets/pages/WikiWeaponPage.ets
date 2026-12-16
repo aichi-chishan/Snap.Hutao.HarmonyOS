@@ -19,7 +19,7 @@ import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
-import { WikiMaterialLabel } from '../components/WikiItemQuality';
+import { wikiMaterialLabel } from '../components/WikiItemQuality';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
@@ -881,7 +881,7 @@ export struct WikiWeaponPage {
           GridCol() {
             Row({ space: 8 }) {
               MetaIcon({ category: 'ItemIcon', name: this.matIcon(id), iconSize: 40 }).accessibilityLevel('no')
-              WikiMaterialLabel({ label: this.matName(id), quality: this.materials.get(id)?.r ?? 0 }).layoutWeight(1)
+              wikiMaterialLabel({ label: this.matName(id), quality: this.materials.get(id)?.r ?? 0, context: this.getUIContext() })
             }
             .width('100%').constraintSize({ minHeight: 44 })
             .padding({ left: 4, right: 8, top: 4, bottom: 4 })

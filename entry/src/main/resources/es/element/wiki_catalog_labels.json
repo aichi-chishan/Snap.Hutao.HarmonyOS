@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "wiki_back_to_top",
+      "value": "Volver arriba"
+    },
+    {
       "name": "wiki_back_to_list",
       "value": "Volver a la lista"
     },

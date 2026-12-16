@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "wiki_back_to_top",
+      "value": "先頭に戻る"
+    },
+    {
       "name": "wiki_back_to_list",
       "value": "一覧に戻る"
     },

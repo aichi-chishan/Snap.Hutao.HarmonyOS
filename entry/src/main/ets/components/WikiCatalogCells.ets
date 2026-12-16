@@ -72,11 +72,10 @@ export struct WikiCatalogTile {
         Text(this.label).fontSize(13).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%').textAlign(TextAlign.Center).minFontSize(11).maxFontSize(13)
           .fontColor($r('app.color.text_primary'))
-        if (WikiItemQuality.known(this.quality)) {
-          Text(WikiItemQuality.label(this.quality)).fontWeight(FontWeight.Medium)
-            .fontColor(WikiItemQuality.ink(this.quality)).width('100%').textAlign(TextAlign.Center)
-            .maxLines(2).minFontSize(11).maxFontSize(12).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
+        Text(WikiItemQuality.label(this.quality)).fontWeight(FontWeight.Medium)
+          .fontColor(WikiItemQuality.ink(this.quality)).width('100%').textAlign(TextAlign.Center)
+          .maxLines(2).minFontSize(11).maxFontSize(12).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .visibility(WikiItemQuality.known(this.quality) ? Visibility.Visible : Visibility.None)
       }.width('100%')
     }
     .attributeModifier(new AppButtonModifier(this.mode, this.level))
