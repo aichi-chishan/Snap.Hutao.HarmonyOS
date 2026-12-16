@@ -327,9 +327,23 @@ test('commission notifications apply device permission and daily suppression aft
   await notify(claimed, done);
   assert.equal(calls.notices.length, 1);
   assert.match(calls.notices[0].title, /每日委托奖励未领取/);
-  await notify(pending, item({ finished_task_num: 4, total_task_num: 4 }, 86400000));
+  const unknown=item({finished_task_num:4,total_task_num:4});
+  await notify(unknown,claimed);
+  assert.equal(unknown.matchesNotification(4,4),false);
+  assert.equal(calls.notices.length,1,'no unclaimed notification without an explicit flag');
+  await notify(pending, item({ finished_task_num: 4, total_task_num: 4, is_extra_task_reward_received:false }, 86400000));
   assert.equal(calls.notices.length, 2);
   assert.equal(calls.notices[0].id, calls.notices[1].id);
+  const yesterday=item({finished_task_num:4,total_task_num:4,is_extra_task_reward_received:false});
+  const next=item({finished_task_num:4,total_task_num:4,is_extra_task_reward_received:false});
+  yesterday.refreshTime=Date.UTC(2026,11,13,15,59,59);
+  next.refreshTime=Date.UTC(2026,11,13,16,0,1);
+  await notify(next,yesterday);
+  assert.equal(calls.notices.length,2,'server midnight is not the commission reset');
+  yesterday.refreshTime=Date.UTC(2026,11,13,19,59,59);
+  next.refreshTime=Date.UTC(2026,11,13,20);
+  await notify(next,yesterday);
+  assert.equal(calls.notices.length,3,'a newly fetched commission day starts at 04:00 China time');
   assert.equal(calls.requests.length, 0);
 });
 

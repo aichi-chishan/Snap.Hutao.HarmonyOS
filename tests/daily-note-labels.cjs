@@ -10,7 +10,7 @@ test('the same snapshot renders localized notes and expiry states with valid nat
     const text=resources(locale);
     const note=DailyNote.fromJson({current_resin:190,max_resin:200,resin_recovery_time:'600',
       current_home_coin:1200,max_home_coin:2400,home_coin_recovery_time:7200,
-      daily_task:{finished_num:4,total_num:4},archon_quest_progress:{list:[{status:'StatusNotOpen'}]},
+      daily_task:{finished_num:4,total_num:4,is_extra_task_reward_received:false},archon_quest_progress:{list:[{status:'StatusNotOpen'}]},
       expeditions:[{status:'Ongoing',remained_time:3662}],
       transformer:{obtained:true,recovery_time:{Day:1,Hour:1,Minute:1,Second:1}}});
     note.refreshTime=captured;
@@ -18,6 +18,10 @@ test('the same snapshot renders localized notes and expiry states with valid nat
     const key=name=>text('app.string.note_'+name);
     for(let slot=0;slot<5;slot++)assert.ok(L.block(slot).length);
     assert.equal(L.quest(note),key('quest_locked'));assert.equal(L.commission(note),key('task_unclaimed'));
+    const prior=DailyNote.fromJson({finished_task_num:4,total_task_num:4});
+    prior.refreshTime=captured;
+    assert.equal(L.commission(prior,captured),text('app.string.widget_unverified'));
+    assert.equal(L.commission(note,captured+86400000),text('app.string.widget_refresh'));
     assert.equal(L.refreshed(0,captured,true),key('not_refreshed'));
     for(const detail of [false,true]){
       assert.match(L.refreshed(captured,captured,detail),/12\.14 14:20:30/);

@@ -546,10 +546,8 @@ export class DailyNote {
       }
     }
     if (this.cardTasks) {
-      const claimed: boolean = this.cardReward === true;
-      fields.dailyText = '每日 ' + this.formattedTask() + (claimed ? ' ✔' : '');
-      fields.taskState = claimed ? 'claimed' : this.finishedTaskNum < this.totalTaskNum ? 'progress' :
-        this.cardReward === false ? 'claimable' : 'complete';
+      fields.taskState = this.commissionState(this.refreshTime);
+      fields.dailyText = '每日 ' + this.formattedTask() + (fields.taskState === 'claimed' ? ' ✔' : '');
     }
     if (this.cardWeekly) { fields.weeklyText = String(this.remainResinDiscountNum) + '/' + this.resinDiscountNumLimit; }
     if (this.cardCoin) { fields.homeCoinText = '洞天宝钱 ' + this.currentHomeCoin + '/' + this.maxHomeCoin; }
@@ -665,12 +663,31 @@ export class DailyNote {
     return `${this.finishedTaskNum}/${this.totalTaskNum}`;
   }
 
-  /** 每日委托奖励副文本三态（对齐 Windows ExtraTaskRewardDescription） */
+  /** Count completion and reward collection are independent facts in older snapshots. */
+  commissionState(now: number): string {
+    if (!this.cardTasks) { return 'unknown'; }
+    if (this.refreshTime > 0 && now >= DateUtil.nextNoteReset(this.refreshTime)) { return 'reset'; }
+    if (this.cardReward === true) { return 'claimed'; }
+    if (this.finishedTaskNum < this.totalTaskNum) { return 'progress'; }
+    return this.cardReward === false ? 'claimable' : 'complete';
+  }
+
+  displayedTasks(now: number): string {
+    const state: string = this.commissionState(now);
+    return state === 'reset' || state === 'unknown' ? '—' : this.formattedTask();
+  }
+
+  weeklyAvailable(now: number): boolean {
+    return this.cardWeekly && !(this.refreshTime > 0 && now >= DateUtil.nextNoteReset(this.refreshTime, true));
+  }
+
+  /** 每日委托奖励副文本（对齐 Windows ExtraTaskRewardDescription） */
   extraTaskRewardDescription(): string {
     if (this.isExtraTaskRewardReceived) {
       return '「每日委托」奖励已领取';
     }
-    if (this.totalTaskNum <= 0) { return '暂无委托进度'; }
+    if (!this.cardTasks) { return '暂无委托进度'; }
+    if (this.commissionState(this.refreshTime) === 'complete') { return '请核对领取状态'; }
     return this.finishedTaskNum >= this.totalTaskNum
       ? '「每日委托」奖励未领取' : '今日完成委托数量不足';
   }
@@ -723,6 +740,8 @@ export class DailyNote {
     const ms: number = this.refreshTime;
     if (!Number.isFinite(ms) || ms <= 0 || !Number.isFinite(now)) { return 0; }
     let next: number = firstChange(now, 0, ms + DateUtil.NOTE_STALE_MS + 1);
+    if (this.cardTasks) { next = firstChange(now, next, DateUtil.nextNoteReset(ms)); }
+    if (this.cardWeekly) { next = firstChange(now, next, DateUtil.nextNoteReset(ms, true)); }
     if (this.currentResin < this.maxResin) { next = firstChange(now, next, this.resinRecoveryAt()); }
     if (this.currentHomeCoin < this.maxHomeCoin) { next = firstChange(now, next, this.homeCoinRecoveryAt()); }
     next = firstChange(now, next, countdownChange(ms, this.transformer.secondsAtRefresh(), now, true));
@@ -800,7 +819,7 @@ export class DailyNote {
     switch (flag) {
       case NotifyFlags.RESIN: return this.resinReached(threshold);
       case NotifyFlags.EXPEDITION: return this.allExpeditionsFinished();
-      case NotifyFlags.DAILY_TASK: return this.totalTaskNum > 0 && !this.isExtraTaskRewardReceived;
+      case NotifyFlags.DAILY_TASK: return this.cardTasks && this.cardReward === false;
       case NotifyFlags.TRANSFORMER: return this.transformer.isReady();
       case NotifyFlags.HOME_COIN: return this.maxHomeCoin > 0 && this.homeCoinReached(threshold);
       default: return false;

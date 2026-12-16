@@ -125,6 +125,18 @@ export class DateUtil {
     return `${Math.floor(diff / 86400000)}天前`;
   }
 
+  /** A commission day starts at local server 04:00, independent of the device time zone. */
+  static noteDay(ms: number, offset: number = 8): number {
+    return Math.floor((ms + (offset - 4) * 3600000) / 86400000);
+  }
+
+  /** Day zero is a Thursday. Discount weeks begin at the Monday reset. */
+  static nextNoteReset(ms: number, weekly: boolean = false, offset: number = 8): number {
+    const day: number = DateUtil.noteDay(ms, offset);
+    const next: number = weekly ? (Math.floor((day + 3) / 7) + 1) * 7 - 3 : day + 1;
+    return next * 86400000 - (offset - 4) * 3600000;
+  }
+
   /** 便笺快照过期阈值（2 小时；超过即标注"已过期"，对齐 UX11 状态可区分） */
   static readonly NOTE_STALE_MS: number = 2 * 60 * 60 * 1000;
 

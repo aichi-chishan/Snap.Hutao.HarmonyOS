@@ -11,6 +11,7 @@ import { BackgroundTaskRepo } from '../data/repo/BackgroundTaskRepo';
 import { AppContextProvider } from '../common/AppContext';
 import { HoyolabEndpoints } from '../common/HoyolabEndpoints';
 import { ServerTime } from '../common/ServerTime';
+import { DateUtil } from '../common/DateUtil';
 import { DailyNoteReminderPlan } from '../model/DailyNoteReminderPlan';
 import { DailyNoteReminderService } from './DailyNoteReminderService';
 import { UserService } from './UserService';
@@ -635,9 +636,9 @@ export class DailyNoteService {
       if (prevNote === undefined || !prevNote.matchesNotification(flag, flags, threshold)) { return true; }
       // 委托奖励持续未领时，服务器新日重新提醒。
       if (flag !== NotifyFlags.DAILY_TASK) { return false; }
-      const region: string = RegionUtil.regionOfUid(uid);
+      const offset: number = ServerTime.offsetHours(RegionUtil.regionOfUid(uid));
       return prevNote.refreshTime <= 0 ||
-        ServerTime.date(region, prevNote.refreshTime) !== ServerTime.date(region, note.refreshTime);
+        DateUtil.noteDay(prevNote.refreshTime, offset) !== DateUtil.noteDay(note.refreshTime, offset);
     };
     if (newlyMet(NotifyFlags.RESIN, resinTh)) {
       await publish(`UID ${uid} · 树脂已达标`,

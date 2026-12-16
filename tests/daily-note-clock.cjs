@@ -203,6 +203,40 @@ test('preloaded phone tabs may fill only their own empty tracked role once when 
   assert.match(read('pages/Index'),/pageVisible: this\.homeRouteVisible/);
 });
 
+test('CN 04:00 retires the old commission count and only Monday also retires weekly discounts',()=>{
+  const {page,row,Card,io}=setup();
+  const text=resources();
+  for(const day of [12,13]){
+    // December 13 at 20:00 UTC is Monday, December 14 at 04:00 in China.
+    const reset=Date.UTC(2026,11,day,20);
+    const current=row(1,{finished_task_num:4,total_task_num:4,is_extra_task_reward_received:false,
+      resin_discount_num_limit:3,remain_resin_discount_num:2});
+    const note=current.note;
+    note.refreshTime=reset-1000;
+    const original=note.rawJson;
+    page.displayNow=reset-1;
+    assert.equal(note.nextDisplayChange(reset-1,true),reset);
+    assert.equal(note.nextDisplayChange(reset-1,false),reset);
+    assert.equal(Card.value(current,2,reset-1),'4/4');assert.equal(Card.hasDot(current,2,reset-1),true);
+    assert.equal(page.cardRows(current)[3].sub,text('app.string.note_task_unclaimed'));
+    page.displayNow=reset;
+    const rows=page.cardRows(current);
+    assert.equal(rows[3].main,'—');assert.equal(rows[3].sub,text('app.string.widget_refresh'));
+    assert.equal(rows[3].showProgress,false);assert.equal(Card.hasDot(current,2,reset),false);
+    assert.equal(Card.value(current,2,reset),'—');
+    assert.equal(rows[4].main,day===13?'—':'1/3');assert.equal(rows[4].showProgress,day!==13);
+    assert.equal(Card.value(current,3,reset),rows[4].main);
+    assert.equal(note.rawJson,original);assert.equal(note.formattedTask(),'4/4');
+    assert.equal(note.cardFields().taskState,'claimable','persisted facts are not changed by the clock');
+    const claimed=row(1,{daily_task:{finished_num:4,total_num:4,is_extra_task_reward_received:true}});
+    claimed.note.refreshTime=reset-1;
+    assert.equal(claimed.note.commissionState(reset-1),'claimed');
+    assert.equal(claimed.note.commissionState(reset),'reset');
+    assert.equal(page.cardRows(claimed)[3].showProgress,false);
+  }
+  assert.equal(io.reads+io.refreshes+io.reloads,0);
+});
+
 test('encounter points follow the tapped owner across refresh and close when hidden, removed or detached',()=>{
   const {page,row,io}=setup();
   function entry(id,amount,visible=true){

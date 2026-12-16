@@ -29,14 +29,15 @@
 | [x] 87 · 界面动效 | [导航和按压](MOTION.md)区分手机页签与宽屏编号。核对连续切页、拖动取消按压、隐藏页面不响应和减少动态效果 |
 | [x] 88 · 战绩回看 | [周期挑战](CHALLENGE_PERIODS.md)在线更新失败后仍能打开有归属的本地记录。新选期不接受旧错误消息 |
 | [x] 89 · 公告缓存 | [公告阅读](REGIONAL_LEDGER_ANNOUNCEMENTS_2026-10-05.md)在刷新失败时返回匹配当前列表的旧内容，区分过期与已撤下 |
-| [ ] 90 · 札记和活动 | 会话内离线切换已读月份或重新进入活动，核对换号、跨年、跨日与空列表 |
-| [ ] 91 · 祈愿读取性能 | 对照 Windows 的[增量边界](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogFetchContext.cs#L51-L66)，[刷新](WISH_REFRESH.md)中合并一次多池读取，不排序且能中止。核对旧重复项与 64 位编号 |
+| [x] 90 · 札记和活动 | 会话内离线切换已读月份或重新进入活动，核对换号、跨年、跨日与空列表 |
+| [x] 91 · 祈愿读取性能 | 对照 Windows 的[增量边界](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogFetchContext.cs#L51-L66)，[刷新](WISH_REFRESH.md)中合并一次多池读取，不排序且能中止。核对旧重复项与 64 位编号 |
+| [ ] 92 · 便笺日期与提醒 | [页面和桌面](DESKTOP_WIDGETS.md#跨日时的变化)共用国服 04:00 边界。缺失领奖标记时不催领。仅周一重置折扣，不发额外请求 |
 
 [桌面卡片](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49803064621)已通过 118 套回归。[断网和导航](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49805478463)已通过 119 套回归。[居中祈愿窗口与公告](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49807764667)已通过 120 套回归。三次均完成仓库检查、原生 Lint 和 HAP 构建。
 
 ### 设备复测
 
-第 41–89 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选记录的是具体行为与回归结果，不能据此推断已完全移植 Windows 版。下一步用 API 26 真机复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
+第 41–91 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选记录的是具体行为与回归结果，不能据此推断已完全移植 Windows 版。下一步用 API 26 真机复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |

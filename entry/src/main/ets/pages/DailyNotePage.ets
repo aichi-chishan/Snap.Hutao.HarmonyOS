@@ -546,18 +546,23 @@ export struct DailyNotePage {
     rows.push(this.makeRow('ItemIcon', 'UI_ItemIcon_204',
       DailyNoteLabels.coin(n), DailyNoteLabels.coinRecovery(n, this.displayNow), n.currentHomeCoin, n.maxHomeCoin));
     // 4 每日委托
+    const task: string = n.commissionState(this.displayNow);
     const daily: NoteRowData = this.makeRow('Mark',
-      n.isExtraTaskRewardReceived ? 'UI_MarkQuest_Events_Proce' : 'UI_MarkQuest_Events_Start',
-      n.formattedTask(), DailyNoteLabels.commission(n), n.finishedTaskNum, n.totalTaskNum);
-    daily.showProgress = n.totalTaskNum > 0;
+      task === 'claimed' ? 'UI_MarkQuest_Events_Proce' : 'UI_MarkQuest_Events_Start',
+      n.displayedTasks(this.displayNow), DailyNoteLabels.commission(n, this.displayNow), n.finishedTaskNum, n.totalTaskNum);
+    daily.showProgress = task !== 'reset' && task !== 'unknown';
     if (n.dailyTask.attendanceVisible && entry.tracked && !this.vm.readOnly) {
       daily.attendanceOwner = entry.userId;
       daily.attendanceUid = entry.uid;
     }
     rows.push(daily);
     // 5 周本折扣（方向对齐 Windows：已消耗/上限）
-    rows.push(this.makeRow('Mark', 'UI_MarkTower',
-      n.formattedResinDiscount(), $r('app.string.note_discount_used'), n.resinDiscountUsedNum(), n.resinDiscountNumLimit));
+    const weeklyAvailable: boolean = n.weeklyAvailable(this.displayNow);
+    const weekly: NoteRowData = this.makeRow('Mark', 'UI_MarkTower',
+      weeklyAvailable ? n.formattedResinDiscount() : '—', weeklyAvailable ? $r('app.string.note_discount_used') :
+        $r('app.string.widget_refresh'), n.resinDiscountUsedNum(), n.resinDiscountNumLimit);
+    weekly.showProgress = weeklyAvailable;
+    rows.push(weekly);
     // 6 参量质变仪
     const transformer: NoteRowData = this.makeRow('ItemIcon', 'UI_ItemIcon_220021',
       DailyNoteLabels.transformer(n, this.displayNow), DailyNoteLabels.cooldown(n, this.displayNow),

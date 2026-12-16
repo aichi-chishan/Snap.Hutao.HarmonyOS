@@ -102,19 +102,19 @@ export struct HomeDailyNoteCard {
     switch (slot) {
       case 0: return `${note.currentResin}/${note.maxResin}`;
       case 1: return DailyNoteLabels.coin(note);
-      case 2: return note.formattedTask();
-      case 3: return note.formattedResinDiscount();
+      case 2: return note.displayedTasks(now);
+      case 3: return note.weeklyAvailable(now) ? note.formattedResinDiscount() : '—';
       default: return DailyNoteLabels.transformer(note, now);
     }
   }
 
-  private static hasDot(entry: HomeNoteEntry, slot: number): boolean {
+  private static hasDot(entry: HomeNoteEntry, slot: number, now: number = Date.now()): boolean {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return false; }
     switch (slot) {
       case 0: return note.matchesNotification(NotifyFlags.RESIN, entry.notifyFlags, entry.resinThreshold);
       case 1: return note.matchesNotification(NotifyFlags.HOME_COIN, entry.notifyFlags, entry.homeCoinThreshold);
-      case 2: return note.matchesNotification(NotifyFlags.DAILY_TASK, entry.notifyFlags);
+      case 2: return note.commissionState(now) !== 'reset' && note.matchesNotification(NotifyFlags.DAILY_TASK, entry.notifyFlags);
       case 4: return note.matchesNotification(NotifyFlags.TRANSFORMER, entry.notifyFlags);
       default: return false;
     }
@@ -129,7 +129,7 @@ export struct HomeDailyNoteCard {
     const note: DailyNote | undefined = entry.note;
     if (note === undefined) { return HomeDailyNoteCard.ownerKey(entry); }
     const blocks: string[] = HomeDailyNoteCard.ICONS.map((_icon: string, slot: number): string =>
-      `${DailyNoteLabels.key(HomeDailyNoteCard.value(entry, slot, note.refreshTime))}:${HomeDailyNoteCard.hasDot(entry, slot)}:` +
+      `${DailyNoteLabels.key(HomeDailyNoteCard.value(entry, slot, note.refreshTime))}:${HomeDailyNoteCard.hasDot(entry, slot, note.refreshTime)}:` +
       DailyNoteLabels.key(HomeDailyNoteCard.blockDescription(entry, slot, note.refreshTime)));
     return `${HomeDailyNoteCard.ownerKey(entry)}_${note.refreshTime}_${blocks.join('|')}_` +
       DailyNoteLabels.key(HomeDailyNoteCard.expeditionSummary(note));
@@ -165,8 +165,8 @@ export struct HomeDailyNoteCard {
     if (!entry.note) { return $r('app.string.note_not_refreshed'); }
     if (slot === 0) { return DailyNoteLabels.resin(entry.note, now); }
     if (slot === 1) { return DailyNoteLabels.coinRecovery(entry.note, now); }
-    if (slot === 2) { return DailyNoteLabels.commission(entry.note); }
-    if (slot === 3) { return $r('app.string.note_discount_used'); }
+    if (slot === 2) { return DailyNoteLabels.commission(entry.note, now); }
+    if (slot === 3) { return entry.note.weeklyAvailable(now) ? $r('app.string.note_discount_used') : $r('app.string.widget_refresh'); }
     return DailyNoteLabels.cooldown(entry.note, now);
   }
 
@@ -182,7 +182,7 @@ export struct HomeDailyNoteCard {
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
           .width('100%')
       }.width('100%').height('100%').justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
-      if (HomeDailyNoteCard.hasDot(entry, slot)) {
+      if (HomeDailyNoteCard.hasDot(entry, slot, this.displayNow)) {
         Row().width(6).height(6).borderRadius(3).backgroundColor($r('app.color.app_primary')).margin(5)
       }
     }

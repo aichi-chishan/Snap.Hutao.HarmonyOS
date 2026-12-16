@@ -12,7 +12,6 @@ import { ServerTime } from '../../common/ServerTime';
 import { DailyNoteCardFields } from '../../model/DailyNote';
 
 const FILE_NAME: string = 'form_snapshot.json';
-const DAY_MS: number = 86400000;
 
 function unsignedField(raw: Object | undefined): number {
   if (typeof raw !== 'number' && (typeof raw !== 'string' || !/^\d+$/.test(raw))) { return -1; }
@@ -92,11 +91,9 @@ export class FormSnapshotEntry {
     const record: Record<string, string> = {};
     const timed: boolean = Number.isSafeInteger(this.refreshMs) && this.refreshMs > 0 &&
       Number.isSafeInteger(now) && this.refreshMs <= now;
-    // The CN server day starts at 04:00. Day zero is a Thursday, so Monday starts week floor((day + 3) / 7).
-    const shift: number = (ServerTime.offsetHours('cn_gf01') - 4) * 3600000;
-    const captured: number = Math.floor((this.refreshMs + shift) / DAY_MS);
-    const today: number = Math.floor((now + shift) / DAY_MS);
-    const reset: boolean = timed && today > captured && this.taskState !== 'unknown';
+    const offset: number = ServerTime.offsetHours('cn_gf01');
+    const reset: boolean = timed && this.taskState !== 'unknown' &&
+      now >= DateUtil.nextNoteReset(this.refreshMs, false, offset);
     record['nickname'] = this.nickname;
     record['resin'] = this.resin;
     record['maxResin'] = this.maxResin;
@@ -104,7 +101,7 @@ export class FormSnapshotEntry {
     record['dailyText'] = reset ? this.dailyText.replace(' ✔', '') : this.dailyText;
     record['taskState'] = reset ? 'reset' : this.taskState;
     record['freshness'] = timed ? (DateUtil.isNoteStale(this.refreshMs, now) ? 'stale' : 'fresh') : 'unknown';
-    record['weeklyText'] = timed && Math.floor((today + 3) / 7) === Math.floor((captured + 3) / 7) ? this.weeklyText : '';
+    record['weeklyText'] = timed && now < DateUtil.nextNoteReset(this.refreshMs, true, offset) ? this.weeklyText : '';
     record['transformerText'] = this.transformerText;
     record['homeCoinText'] = this.homeCoinText;
     record['refreshText'] = this.refreshText;

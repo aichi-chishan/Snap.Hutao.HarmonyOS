@@ -34,11 +34,15 @@ export class DailyNoteLabels {
       ? $r('app.string.note_quest_locked') : $r('app.string.event_active');
   }
 
-  static commission(note: DailyNote): Resource {
-    if (note.isExtraTaskRewardReceived) { return $r('app.string.note_task_claimed'); }
-    if (note.totalTaskNum <= 0) { return $r('app.string.note_no_commissions'); }
-    return note.finishedTaskNum >= note.totalTaskNum
-      ? $r('app.string.note_task_unclaimed') : $r('app.string.note_task_pending');
+  static commission(note: DailyNote, now: number = note.refreshTime): Resource {
+    switch (note.commissionState(now)) {
+      case 'claimed': return $r('app.string.note_task_claimed');
+      case 'claimable': return $r('app.string.note_task_unclaimed');
+      case 'complete': return $r('app.string.widget_unverified');
+      case 'progress': return $r('app.string.note_task_pending');
+      case 'reset': return $r('app.string.widget_refresh');
+      default: return $r('app.string.note_no_commissions');
+    }
   }
 
   static resin(note: DailyNote, now: number): Resource {

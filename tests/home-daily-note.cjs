@@ -147,7 +147,7 @@ test('note card preserves threshold dots and uses compact transformer and locked
   const entry = new HomeNoteEntry();
   entry.userId = 1; entry.uid = '100000001'; entry.resinThreshold = 120; entry.homeCoinThreshold = 1800;
   entry.note = DailyNote.fromJson({ current_resin: 119, max_resin: 200, current_home_coin: 1800, max_home_coin: 2400,
-    finished_task_num: 4, total_task_num: 4, resin_discount_num_limit: 3, remain_resin_discount_num: 2,
+    finished_task_num: 4, total_task_num: 4, is_extra_task_reward_received:false, resin_discount_num_limit: 3, remain_resin_discount_num: 2,
     transformer: { obtained: true, recovery_time: { day: 3, reached: false } } });
   assert.equal(Card.value(entry, 0), '119/200');
   assert.equal(Card.value(entry, 1), '1800/2400');
@@ -206,6 +206,8 @@ test('commission dots follow the unclaimed reward, independently of progress or 
   const entry = new HomeNoteEntry();
   entry.note = DailyNote.fromJson({});
   assert.equal(Card.hasDot(entry, 2), false, 'no commission data');
+  entry.note=DailyNote.fromJson({finished_task_num:4,total_task_num:4});
+  assert.equal(Card.hasDot(entry,2),false,'four completed commissions are not evidence of a missing reward');
   for (const finished of [0, 1, 4]) {
     entry.note = DailyNote.fromJson({ finished_task_num: finished, total_task_num: 4, is_extra_task_reward_received: false });
     assert.equal(Card.hasDot(entry, 2), true);
