@@ -40,6 +40,8 @@ function cachePut(key: string, path: string): void {
 export class BundledIconCache {
   private static bundleKey: Promise<string> | undefined = undefined;
   private static pendingBundleGeneration: number | undefined = undefined;
+  private static artFolders: Promise<Set<string>> | undefined = undefined;
+  private static artGeneration: number = -1;
 
   /** 只处理随包图标。每个调用者独立判断请求是否仍有效，共享任务只写一次。 */
   static async resolve(category: string, name: string, owner: () => boolean): Promise<string> {
@@ -83,6 +85,29 @@ export class BundledIconCache {
       const info: bundleManager.BundleInfo = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
       return `${info.versionCode}-${info.updateTime}`;
     } catch (_) { return `run-${Date.now()}`; }
+  }
+
+  /** CI can omit whole artwork categories. An inconclusive listing keeps the normal local lookup. */
+  private static async listFolders(): Promise<Set<string>> {
+    const names: Set<string> = new Set<string>();
+    try {
+      const entries: string[] = await AppContextProvider.getResourceManager().getRawFileList('icons');
+      for (const entry of entries) {
+        const name: string = entry.replace(/^icons\//, '').replace(/\/$/, '');
+        if (!/^[A-Za-z0-9_-]+$/.test(name)) { return new Set<string>(); }
+        names.add(name);
+      }
+    } catch (_) { return new Set<string>(); }
+    return names;
+  }
+
+  private static async hasArtworkFolder(category: string, generation: number): Promise<boolean> {
+    if (BundledIconCache.artFolders === undefined || BundledIconCache.artGeneration !== generation) {
+      BundledIconCache.artGeneration = generation;
+      BundledIconCache.artFolders = BundledIconCache.listFolders();
+    }
+    const folders: Set<string> = await BundledIconCache.artFolders;
+    return !folders.has('AvatarIcon') || !folders.has('ItemIcon') || folders.has(category);
   }
 
   private static async exists(path: string): Promise<boolean> {
@@ -139,6 +164,9 @@ export class BundledIconCache {
       return dest;
     }
     if (!wanted()) { return ''; }
+    if (category === 'GachaAvatarImg' || category === 'GachaAvatarIcon' || category === 'Costume') {
+      if (!await BundledIconCache.hasArtworkFolder(category, generation) || !wanted()) { return ''; }
+    }
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(`icons/${category}/${name}.png`);
     if (!wanted()) { return ''; }
     if (repair && (!await CachedImageProbe.content(bytes) || !wanted())) { return ''; }

@@ -58,7 +58,10 @@ function harness() {
     '@kit.CoreFileKit': { fileIo, fileUri: { getUriFromPath: value => { uriCalls.push(value); return uri(value); } } },
     '../common/AppContext': { AppContextProvider: {
       getCacheDir: () => state.cacheDir,
-      getResourceManager: () => ({ getRawFileContent: name => { const d = deferred(); local.push({ name, ...d }); return d.promise; } }),
+      getResourceManager: () => ({
+        getRawFileList: state.list,
+        getRawFileContent: name => { const d = deferred(); local.push({ name, ...d }); return d.promise; },
+      }),
     } },
     '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => { state.originalReads++;return state.original ?? ''; }, isListed: async () => state.indexGate?state.indexGate.promise:state.indexUnavailable ? undefined : !!state.listed }) } },
     '../data/remote/StandardIconService': { StandardIconService: {
@@ -89,6 +92,40 @@ function show(art) { art.aboutToAppear();art.setInView(true); }
 (async () => {
   assert.match(splash, /@Prop @Watch\('onIconChanged'\) icon/);
   assert.doesNotMatch(splash, /Logger\.info/, 'do not log individual image names for every recycled component');
+  // Release HAPs omit artwork folders. One shared directory read avoids repeated missing rawfile requests.
+  {
+    const h = harness(), list = deferred(), requests = [];
+    h.state.list = dir => { requests.push(dir); return list.promise; };
+    const jobs = ['GachaAvatarImg', 'Costume', 'GachaAvatarIcon'].map(c => h.cache.resolve(c, 'Missing', () => true));
+    await flush(); assert.deepEqual(requests, ['icons']); assert.equal(h.local.length, 0);
+    list.resolve(['AvatarIcon', 'icons/ItemIcon/', 'RelicIcon']);
+    assert.deepEqual(await Promise.all(jobs), ['', '', '']); assert.equal(h.local.length, 0);
+    h.art.icon = 'UI_AvatarIcon_A'; h.state.listed = true; h.state.original = 'file:///verified/portrait.png';
+    show(h.art); await flush(); assert.equal(h.remote.length, 1); assert.equal(h.remote[0].category, 'GachaAvatarImg');
+    h.remote[0].resolve(''); await flush();
+    assert.equal(sourceOf(h.art), h.state.original); assert.equal(h.state.originalReads, 1);
+    assert.equal(h.local.length, 0); assert.deepEqual(requests, ['icons']);
+  }
+  // Incomplete, unavailable or unfamiliar listings cannot suppress a real local image.
+  for (const listing of [[], ['ItemIcon'], ['AvatarIcon', 'ItemIcon', 'icons/GachaAvatarImg/'],
+    ['AvatarIcon', 'ItemIcon', 'icons/GachaAvatarImg/a.png'], null]) {
+    const h = harness();
+    h.state.list = async () => { if (!listing) throw Error('unavailable'); return listing; };
+    h.art.icon = 'UI_AvatarIcon_Fallback'; show(h.art); await flush();
+    assert.equal(h.local.length, 1); h.local[0].resolve(raw()); await flush();
+    assert.equal(sourceOf(h.art), uri(fullPath('Fallback'))); assert.equal(h.remote.length, 0);
+  }
+  {
+    const h = harness(), gate = deferred();
+    h.state.list = () => gate.promise;
+    h.art.icon = 'UI_AvatarIcon_Before'; show(h.art); await flush();
+    await h.state.media.beginClear(); h.state.media.endClear();
+    h.state.list = async () => ['AvatarIcon', 'ItemIcon', 'GachaAvatarImg'];
+    h.art.icon = 'UI_AvatarIcon_After'; h.art.onIconChanged(); await flush();
+    assert.equal(h.local.length, 1); assert.match(h.local[0].name, /After\.png$/);
+    gate.resolve(['AvatarIcon', 'ItemIcon']); await flush(); assert.equal(h.remote.length, 0);
+    h.local[0].resolve(raw()); await flush(); assert.equal(sourceOf(h.art), uri(fullPath('After')));
+  }
   // A short write never replaces a previously complete image and cleans its owned staging directory.
   {
     const h=harness();const dest=fullPath('Existing');h.files.set(dest,raw());h.state.shortWrite=true;
