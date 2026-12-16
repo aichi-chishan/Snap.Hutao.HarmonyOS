@@ -3,6 +3,7 @@
  * 成就系统：多档案管理 + 完成度统计 + 分类/状态/搜索筛选 + 手动勾选 + UIAF v1.1 导入导出。
  * 元数据优先使用 Snap.Metadata，缺失时使用社区数据集。
  */
+import { AchievementImportLink } from '../common/AchievementImportLink';
 import { ExchangeDestination } from '../service/ExchangeDestination';
 import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -43,6 +44,7 @@ export struct AchievementPage {
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让 */
   @Prop embedMode: boolean = false;
+  @Prop @Watch('onPasteRequest') pasteRequest: number = 0;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
@@ -115,7 +117,7 @@ export struct AchievementPage {
     this.busy = false;
     this.importing = false;
     this.pageEpoch++;
-    this.startReload();
+    this.startReload(!this.embedMode && this.pasteRequest > 0);
   }
 
   private onArchivesChanged(): void {
@@ -135,11 +137,23 @@ export struct AchievementPage {
     this.startReload();
   }
 
-  private startReload(): void {
+  private onPasteRequest(): void {
+    if (this.embedMode || this.pasteRequest <= 0 || this.showCreate || this.showUiafReview ||
+      this.currentArchiveId < 0 || this.loadedArchive !== this.currentArchiveId ||
+      this.appliedVersion !== this.dataVersion) { return; }
+    const current: () => boolean = this.archiveControlOwner();
+    if (current()) { this.offerClipboardImport(); }
+  }
+
+  private startReload(offerPaste: boolean = false): void {
     this.loadedArchive = -1;
     const epoch: number = this.pageEpoch;
     const sequence: number = this.archiveSequence + 1;
-    this.reload().catch((e: Error): void => {
+    const version: number = this.dataVersion;
+    this.reload().then((): void => {
+      if (offerPaste && this.attached && epoch === this.pageEpoch &&
+        sequence === this.archiveSequence && version === this.dataVersion) { this.onPasteRequest(); }
+    }).catch((e: Error): void => {
       if (this.attached && epoch === this.pageEpoch && sequence === this.archiveSequence) {
         this.failure($r('app.string.ui_read_failed'), e.message);
       }
@@ -1357,12 +1371,41 @@ export struct AchievementPage {
 @Component
 struct AchievementPageRoute {
   private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+  @State private pasteRequest: number = 0;
+  private eventOwner: common.UIAbilityContext | undefined = undefined;
+  private readonly receiveRequest: () => void = (): void => {
+    if (this.eventOwner) { this.pasteRequest++; }
+  };
+
+  aboutToAppear(): void {
+    try {
+      const params: AchievementImportLink | undefined = this.getUIContext().getRouter().getParams() as AchievementImportLink | undefined;
+      if (params?.offerUiafPaste === true) { this.pasteRequest = 1; }
+    } catch (_) { /* Normal in-app navigation has no link parameters. */ }
+  }
+
+  onPageShow(): void {
+    if (this.eventOwner) { return; }
+    const host: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (!host) { return; }
+    host.eventHub.on(AchievementImportLink.EVENT, this.receiveRequest);
+    this.eventOwner = host;
+  }
+
+  onPageHide(): void {
+    const host: common.UIAbilityContext | undefined = this.eventOwner;
+    this.eventOwner = undefined;
+    host?.eventHub.off(AchievementImportLink.EVENT, this.receiveRequest);
+    this.pasteRequest = 0;
+  }
+
+  aboutToDisappear(): void { this.onPageHide(); }
 
   onBackPress(): boolean { return this.backHandlers.consume(2); }
 
   build() {
     Stack() {
-      AchievementPage({ embeddedBack: this.backHandlers })
+      AchievementPage({ embeddedBack: this.backHandlers, pasteRequest: this.pasteRequest })
     }.width('100%').height('100%')
   }
 }

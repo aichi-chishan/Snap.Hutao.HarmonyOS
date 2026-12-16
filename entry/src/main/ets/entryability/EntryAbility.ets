@@ -13,6 +13,7 @@ import { NotificationHelper } from '../data/local/NotificationHelper';
 import { DailyNoteService } from '../service/DailyNoteService';
 import { AutoSignInService } from '../service/AutoSignInService';
 import { AppContextProvider } from '../common/AppContext';
+import { AchievementImportLink } from '../common/AchievementImportLink';
 import { Motion } from '../common/Motion';
 import { UiSurface } from '../common/UiSurface';
 import { GameDataService } from '../service/GameDataService';
@@ -39,14 +40,51 @@ export default class EntryAbility extends UIAbility {
   private overlayManager: OverlayManager | undefined = undefined;
   private riskVerifyContent: ComponentContent<Object> | undefined = undefined;
   private startupPending: boolean = false;
+  private windowForeground: boolean = false;
+  private pendingAchievementPaste: boolean = false;
+  private openingAchievementPaste: boolean = false;
   private startupErrorLoaded: boolean = false;
   private startupRetryListener: (() => void) | undefined = undefined;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'Ability onCreate');
+    this.pendingAchievementPaste = AchievementImportLink.accepts(want.action, want.uri);
+  }
+
+  onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    this.pendingAchievementPaste = !this.openingAchievementPaste && AchievementImportLink.accepts(want.action, want.uri);
+    this.openAchievementPaste();
+  }
+
+  /** A link can only reveal the system PasteButton. The window and foreground may arrive in either order. */
+  private async openAchievementPaste(): Promise<void> {
+    const owner: window.Window | undefined = this.mainWindow;
+    if (!this.pendingAchievementPaste || this.openingAchievementPaste || !this.windowForeground || !owner) { return; }
+    this.pendingAchievementPaste = false;
+    this.openingAchievementPaste = true;
+    try {
+      const context: UIContext = owner.getUIContext();
+      const page: string = context.getRouter().getState().name;
+      if (page === 'AchievementPage' || page === AchievementImportLink.PAGE) {
+        this.context.eventHub.emit(AchievementImportLink.EVENT);
+        return;
+      }
+      await context.getRouter().pushUrl({ url: AchievementImportLink.PAGE, params: new AchievementImportLink(), recoverable: false });
+    } catch (_) {
+      if (owner !== this.mainWindow || !this.windowForeground) { return; }
+      try {
+        owner.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.ui_open_failed'), systemMaterial: UiSurface.dialogMaterial()
+        });
+      } catch (_) { /* The target window was closed. */ }
+    } finally {
+      if (owner === this.mainWindow) { this.openingAchievementPaste = false; }
+    }
   }
 
   onDestroy(): void {
+    this.pendingAchievementPaste = false;
+    this.windowForeground = false;
     this.releaseWindowResources();
     AutoSignInService.getInstance().setForeground(false);
     DailyNoteService.getInstance().setForeground(false);
@@ -257,6 +295,8 @@ export default class EntryAbility extends UIAbility {
     const hadWindowStage: boolean = this.windowStage !== undefined;
     this.windowStage = undefined;
     this.mainWindow = undefined;
+    this.openingAchievementPaste = false;
+    if (hadWindowStage) { this.pendingAchievementPaste = false; }
     this.windowLayoutReady = false;
     if (mainWindow !== undefined) {
       EntryAbility.appearanceWindows.delete(mainWindow);
@@ -468,6 +508,7 @@ export default class EntryAbility extends UIAbility {
       ability.configureImmersive(windowStage);
       ability.mountRiskVerifyOverlay();
       EntryAbility.startDeferredServices();
+      ability.openAchievementPaste();
     } catch (e) {
       if (ability.windowStage !== windowStage) { return; }
       hilog.error(DOMAIN, TAG, 'startup fail: %{public}s', e instanceof Error ? e.message : JSON.stringify(e));
@@ -549,7 +590,9 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    this.windowForeground = true;
     AppStorage.setOrCreate('appForeground', true);
+    this.openAchievementPaste();
     hilog.info(DOMAIN, TAG, 'Ability onForeground');
     if (!EntryAbility.deferredServicesStarted) { return; }
     AutoSignInService.getInstance().setForeground(true);
@@ -560,6 +603,8 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    this.windowForeground = false;
+    this.pendingAchievementPaste = false;
     AppStorage.setOrCreate('appForeground', false);
     AutoSignInService.getInstance().setForeground(false);
     DailyNoteService.getInstance().setForeground(false);

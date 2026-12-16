@@ -53,6 +53,13 @@
             "actions": [
               "ohos.want.action.home"
             ]
+          },
+          {
+            "entities": ["entity.system.browsable"],
+            "actions": ["ohos.want.action.viewData"],
+            "uris": [
+              { "scheme": "hutao", "host": "achievement", "path": "import" }
+            ]
           }
         ]
       }

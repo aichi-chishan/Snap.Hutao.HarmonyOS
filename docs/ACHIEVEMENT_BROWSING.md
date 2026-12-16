@@ -13,3 +13,13 @@
 3. 用专用测试档案在另一窗口切档或还原同编号档案。旧菜单与选项应失效，不应弹出删除确认、文件选择或启动保存。重新打开后再检查正常切换。
 
 [成就页回归](../tests/achievement-page.cjs)覆盖数据和回调，[桌面导航](../tests/desktop-navigation.cjs)与[独立页面入口](../tests/page-entries.cjs)覆盖返回接线。原生菜单关闭时机、输入法与滚动位置需在 API 26 设备复测。
+
+## 从外部打开 UIAF 粘贴入口
+
+Windows 的 [AppActivation](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/LifeCycle/AppActivation.cs#L330-L359) 处理成就导入协议。鸿蒙版在现有入口 Ability 中为 `hutao://achievement/import` 单独声明浏览动作。URI 匹配字段见 [OpenHarmony 的模块配置](https://github.com/openharmony/docs/blob/master/zh-cn/application-dev/quick-start/module-configuration-file.md#skills标签)，网页唤起方式参见[鸿蒙开发指南](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/navigating-between-web-and-apps/)。
+
+1. 发起方以查看数据动作打开上述固定链接。地址中不用携带档案编号或导入内容。应用只响应完全匹配的地址，忽略附带查询参数、片段、端口或其他路径的请求。
+2. 等待当前窗口和档案就绪。未建档时先按页面提示创建档案，然后手动展开导入菜单。已有档案时可直接看到系统粘贴按钮。在同一个独立成就页再次唤起时复用此页。
+3. 核对目标档案，主动点击系统粘贴按钮。只有粘贴授权成功才读取剪贴板。仍需核对 UIAF 预览和策略后确认写入。关闭粘贴入口或切换档案会使旧按钮失效。
+
+[启动回归](../tests/entry-window-lifecycle.cjs)覆盖先显示窗口与先进入前台两种顺序、重复唤起和不支持的地址。[页面入口](../tests/page-entries.cjs)检查窗口间事件隔离及离开后的监听清理。设备复测时，从外部应用分别冷启动、热启动，检查不同系统的链接分发与粘贴授权弹窗。只用专门的空档案和合成 UIAF。

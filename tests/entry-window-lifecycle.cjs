@@ -43,7 +43,9 @@ function fixture() {
       buildAigisHeader: (sessionId, challenge, validate) => JSON.stringify({ sessionId, challenge, validate }) } };
     return {};
   });
+  const activation=load('common/AchievementImportLink',()=>{throw Error('unexpected dependency');});
   const { default: EntryAbility } = load('entryability/EntryAbility', id => {
+    if (id.endsWith('/AchievementImportLink')) return activation;
     if (id.startsWith('@kit.')) return kit;
     if (id.endsWith('/Logger')) return { Logger: { ...kit.hilog, flush: async () => {} } };
     if (id.endsWith('/PreferencesStore')) return { PreferencesStore: {
@@ -383,4 +385,61 @@ test('a late valid system read still corrects an early color before the next OS 
   EntryAbility.changeTheme({setColorMode(){},resourceManager:{getConfigurationSync:()=>({colorMode:color})}},'system');
   assert.equal(storage.get('isDarkMode'),false);
   color=0;[...timers.values()][0]();assert.equal(storage.get('isDarkMode'),true);
+});
+
+test('the achievement link only opens the local paste offer and waits for its own ready foreground window',async()=>{
+  const action='ohos.want.action.viewData', uri='hutao://achievement/import';
+  const config=fs.readFileSync(path.resolve(__dirname,'../entry/src/main/module.json5'),'utf8');
+  const manifest=JSON.parse(config.replace(/^\s*\/\/.*$/gm,'').replace(/,\s*([}\]])/g,'$1'));
+  const entry=manifest.module.abilities.find(a=>a.name==='EntryAbility');
+  const route=entry.skills.find(skill=>skill.actions.includes(action));
+  assert.deepEqual(route.uris,[{scheme:'hutao',host:'achievement',path:'import'}]);
+  assert.deepEqual(route.entities,['entity.system.browsable']);
+  assert.equal(entry.skills.filter(skill=>skill.actions.includes('ohos.want.action.home')).length,1);
+  const want={action,uri,parameters:{url:'pages/LoginPage',offerUiafPaste:false}};
+  for(const foregroundFirst of [true,false]){
+    const {ability}=fixture(),win=windowStage(),opened=[];
+    let top='Index',notices=0;
+    const gate=deferred();
+    const ui=win.window.getUIContext();
+    ui.getRouter=()=>({getState:()=>({name:top}),pushUrl:async options=>{opened.push(options);await gate.promise;}});
+    win.window.getUIContext=()=>ui;
+    ability.context.eventHub.on('hutao.achievement.offerPaste',()=>notices++);
+    ability.onCreate(want,{});
+    if(foregroundFirst)ability.onForeground();
+    ability.onWindowStageCreate(win.stage);await flush();assert.equal(opened.length,0);
+    win.stage.loaded({code:0});await flush();
+    if(!foregroundFirst){assert.equal(opened.length,0);ability.onForeground();}
+    assert.deepEqual(JSON.parse(JSON.stringify(opened)),[
+      {url:'pages/AchievementPage',params:{offerUiafPaste:true},recoverable:false}
+    ]);
+    ability.onNewWant(want,{});ability.onForeground();assert.equal(opened.length,1);
+    gate.resolve();await flush();top='AchievementPage';
+    ability.onNewWant(want,{});assert.equal(notices,1);assert.equal(opened.length,1);
+    ability.onBackground();
+    ability.onNewWant(want,{});assert.equal(notices,1);
+    ability.onForeground();assert.equal(notices,2);
+    ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
+    assert.equal(ability.pendingAchievementPaste,false);
+  }
+});
+
+test('unknown actions, extra data and other paths do not open an import or forward an external address',async()=>{
+  const {ability}=fixture(),win=windowStage();
+  const action='ohos.want.action.viewData',uri='hutao://achievement/import';
+  let opened=0;
+  const ui=win.window.getUIContext();
+  ui.getRouter=()=>({getState:()=>({name:'Index'}),pushUrl:async()=>{opened++;}});
+  win.window.getUIContext=()=>ui;
+  ability.onCreate({action:'ohos.want.action.home'},{});
+  ability.onWindowStageCreate(win.stage);await flush();win.stage.loaded({code:0});await flush();ability.onForeground();
+  for(const bad of [undefined,'',uri+'/',uri+'?id=1',uri+'#data','hutao://achievement/export',
+    'hutao://other/import','other://achievement/import','hutao://achievement:80/import','hutao://achievement/%69mport']){
+    ability.onNewWant({action,uri:bad},{});
+  }
+  ability.onNewWant({action:'ohos.want.action.home',uri},{});
+  await flush();assert.equal(opened,0);
+  ability.onNewWant({action,uri},{});await flush();assert.equal(opened,1);
+  ability.onForeground();assert.equal(opened,1);
+  ability.onWindowStageWillDestroy(win.stage);ability.onDestroy();
 });

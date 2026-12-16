@@ -27,7 +27,8 @@ function adapter(name) {
   const body=route.replace('@Entry\n@Component\nstruct','export class')
     .replace("    Stack() {\n",'').replace("\n    }.width('100%').height('100%')",'');
   let props;
-  const Root=compile(body,{EmbeddedBack,[name]:(options={})=>{props=options;}})[name+'Route'];
+  const {AchievementImportLink}=compile(source('common/AchievementImportLink'));
+  const Root=compile(body,{EmbeddedBack,AchievementImportLink,[name]:(options={})=>{props=options;}})[name+'Route'];
   const root=new Root();
   return {root,render:()=>{root.build();return props;}};
 }
@@ -79,4 +80,20 @@ test('visibility is propagated on hide and resume without affecting other routes
     if(embedded)assert.match(embedded,/routeVisible: this\.homeRouteVisible/);
   }
   assert.match(index,/routeVisible: this\.homeRouteVisible && \(this\.isWide \? this\.currentIndex === 1 : this\.phoneTab === 1\)/);
+});
+
+test('achievement paste offers stay with the visible window and unsubscribe on exit',()=>{
+  const a=adapter('AchievementPage'),b=adapter('AchievementPage'),listeners=new Set();
+  const hub={on(key,fn){assert.equal(key,'hutao.achievement.offerPaste');listeners.add(fn);},
+    off(key,fn){assert.equal(key,'hutao.achievement.offerPaste');listeners.delete(fn);}};
+  const context={eventHub:hub};
+  a.root.getUIContext=()=>({getRouter:()=>({getParams:()=>({offerUiafPaste:true})}),getHostContext:()=>context});
+  b.root.getUIContext=()=>({getRouter:()=>({getParams:()=>({offerUiafPaste:'true'})})});
+  a.root.aboutToAppear();b.root.aboutToAppear();
+  assert.equal(a.render().pasteRequest,1);assert.equal(b.render().pasteRequest,0);
+  a.root.onPageShow();a.root.onPageShow();assert.equal(listeners.size,1);
+  const notify=[...listeners][0];notify();assert.equal(a.render().pasteRequest,2);
+  a.root.onPageHide();assert.equal(listeners.size,0);notify();assert.equal(a.render().pasteRequest,0);
+  a.root.onPageShow();assert.equal(listeners.size,1);
+  a.root.aboutToDisappear();assert.equal(listeners.size,0);
 });

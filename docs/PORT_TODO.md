@@ -40,6 +40,10 @@
 - [ ] **58 · 离线洞察跟随归属**。Windows [CreateSeries](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AccountInsights/AccountInsightsHistoryService.cs#L39-L60) 按 UID 查询祈愿档案。鸿蒙按 UID 只读定位单个档案，并核对数据库还原版本。页面隐藏、切语言、换角色或档案被替换时，过期数据不得发布或复制。
 - [ ] **59 · 统一图表与期次读取**。剧诗和幽境图表只请求期号、开始时间和当行原文，分别按有效记录及难度保留最近 12 个点。检查分批让出、旧请求中断与游标关闭。复用期次行时同时更新日期、选中状态和点击回调。
 
+## 应用入口
+
+- [ ] **60 · 成就导入链接**。对照 [Windows 协议处理](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/LifeCycle/AppActivation.cs#L330-L359)。[固定链接](ACHIEVEMENT_BROWSING.md#从外部打开-uiaf-粘贴入口)只显示当前窗口的系统粘贴入口。检查前后台、重复请求、无档案、错路径与切档，不自动读剪贴板或写档。
+
 ## 已完成批次
 
 前 40 项已通过 CI。设备覆盖情况见 [12 月 16 日 MatePad Pro 记录](DEVICE_VALIDATION_2026-12-16.md)。另需在手机窄窗、英文及大字号下复验本轮新增界面。

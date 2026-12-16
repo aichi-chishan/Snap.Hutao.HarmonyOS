@@ -168,6 +168,30 @@ function harness(preferences=new Map()){
 }
 const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
 (async()=>{
+  await test('link activation reveals only the system paste control for a current ready archive',async()=>{
+    const {page,state}=harness();page.pasteRequest=1;
+    page.aboutToAppear();await turn();
+    assert.equal(page.pasteArchiveId,11);assert.equal(state.clipboardReads,0);
+    assert.equal(state.reviews.length+state.writes.length,0);
+    page.onBackPress();assert.equal(page.pasteArchiveId,-1);
+    page.busy=true;page.pasteRequest++;page.onPasteRequest();assert.equal(page.pasteArchiveId,-1);
+    page.busy=false;page.onPasteRequest();assert.equal(page.pasteArchiveId,11);
+    await page.switchArchive(22);assert.equal(page.pasteArchiveId,-1);
+    state.restoreVersion++;page.onPasteRequest();assert.equal(page.pasteArchiveId,-1);
+    page.aboutToDisappear();page.onPasteRequest();assert.equal(state.clipboardReads,0);
+    for(const scenario of ['empty','ordinary','embedded','replaced','hidden']){
+      const h=harness();
+      if(scenario==='empty')h.state.archives=[];
+      if(scenario==='embedded')h.page.embedMode=true;
+      if(scenario!=='ordinary')h.page.pasteRequest=1;
+      h.page.aboutToAppear();
+      if(scenario==='replaced')h.page.dataVersion++;
+      if(scenario==='hidden')h.page.pasteRequest=0;
+      await turn();assert.equal(h.page.pasteArchiveId,-1,scenario);
+      assert.equal(h.state.clipboardReads,0);assert.equal(h.state.writes.length,0);
+      h.page.aboutToDisappear();
+    }
+  });
   await test('the row and More menu share ID and guide actions, independent of completion and local text selection',async()=>{
     const h=harness(),{page,state}=h;
     state.groups[0].entries[1].name='Zoo Tycoon';

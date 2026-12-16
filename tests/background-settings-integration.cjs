@@ -48,6 +48,7 @@ function lifecycle(){
  deps.Logger={Logger:{flush:async()=>{}}};
  deps.RiskVerifyService={RiskVerifyService:{getInstance:()=>({cancel(){}})}};
  const storage=new Map();
+ deps.AchievementImportLink=load('common/AchievementImportLink',{});
  const Ability=load('entryability/EntryAbility',deps,{AppStorage:{get:key=>storage.get(key),setOrCreate:(key,value)=>storage.set(key,value)},setTimeout:(callback,delay)=>{state.deferredTimers.push({callback,delay});return state.deferredTimers.length;},clearTimeout:()=>{}}).default;
  state.deferredTimers=[];
  const Backup=load('entrybackupability/EntryBackupAbility',{'@kit.CoreFileKit':{BackupExtensionAbility:class{}},'@kit.PerformanceAnalysisKit':deps['@kit.PerformanceAnalysisKit'],BackgroundTaskService:{BackgroundTaskService:bg},DailyNoteService:deps.DailyNoteService}).default;
