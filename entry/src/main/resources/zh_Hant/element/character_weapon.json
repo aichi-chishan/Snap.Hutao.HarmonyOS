@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "武器詳情"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "主屬性"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "依本機成長曲線計算"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "突破階段未知"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "目前的精煉效果未知"
+    }
+  ]
+}

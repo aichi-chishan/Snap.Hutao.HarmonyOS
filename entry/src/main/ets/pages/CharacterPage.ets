@@ -11,7 +11,7 @@ import { CharacterOfflineGuide } from '../components/CharacterOfflineGuide';
 import { CharacterArchivePanel } from '../components/CharacterArchivePanel';
 import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
-import { CharacterListItem, CharacterDetail, Reliquary, RelicProperty, BaseProperty } from '../model/CharacterData';
+import { CharacterListItem, CharacterDetail, DetailedWeapon, Reliquary, RelicProperty, BaseProperty } from '../model/CharacterData';
 import { ReliquaryScore } from '../common/ReliquaryScore';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -20,6 +20,7 @@ import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { CharacterFilterBox } from '../components/CharacterFilterBox';
 import { CharacterSkillSheet } from '../components/CharacterSkillSheet';
+import { CharacterWeaponSheet } from '../components/CharacterWeaponSheet';
 import { CharacterNameCard, CharacterNameCardData, CharacterNameCardSkill } from '../components/CharacterNameCard';
 import { CharacterConstellationDetails } from '../components/CharacterConstellationDetails';
 import { CharacterConstellationViewModel, CharacterNameCardConstellation } from '../viewmodel/CharacterConstellationViewModel';
@@ -89,6 +90,7 @@ export struct CharacterPage {
   @State @Watch('closeSkillSheet') currentDetail: CharacterDetail | undefined = undefined;
   @State showSkillSheet: boolean = false;
   @State selectedSkill: CharacterNameCardSkill | undefined = undefined;
+  @State private selectedWeapon: DetailedWeapon | undefined = undefined;
   @State private constellationVm: CharacterConstellationViewModel = new CharacterConstellationViewModel();
   @State private selectedConstellation: CharacterNameCardConstellation | undefined = undefined;
   @State showScoreSheet: boolean = false;
@@ -473,6 +475,7 @@ export struct CharacterPage {
 
   private openSkillSheet(skill: CharacterNameCardSkill): void {
     if (!this.canOpenTalent(skill.avatarId, skill.detailRevision, skill.localeRevision)) { return; }
+    this.selectedWeapon = undefined;
     this.selectedConstellation = undefined;
     this.selectedSkill = skill;
     this.showSkillSheet = true;
@@ -480,14 +483,26 @@ export struct CharacterPage {
 
   private openConstellationSheet(entry: CharacterNameCardConstellation): void {
     if (!this.canOpenTalent(entry.avatarId, entry.detailRevision, entry.localeRevision)) { return; }
+    this.selectedWeapon = undefined;
     this.selectedSkill = undefined;
     this.selectedConstellation = entry;
+    this.showSkillSheet = true;
+  }
+
+  private openWeaponSheet(avatarId: number, weaponId: number, detailRevision: number, localeRevision: number): void {
+    if (!this.canOpenTalent(avatarId, detailRevision, localeRevision)) { return; }
+    const weapon: DetailedWeapon | undefined = this.currentDetail?.weapon;
+    if (weapon === undefined || weapon.equipmentState !== 'equipped' || weaponId <= 0 || weapon.id !== weaponId) { return; }
+    this.selectedSkill = undefined;
+    this.selectedConstellation = undefined;
+    this.selectedWeapon = weapon;
     this.showSkillSheet = true;
   }
 
   private closeSkillSheet(): void {
     this.showSkillSheet = false;
     this.selectedSkill = undefined;
+    this.selectedWeapon = undefined;
     this.selectedConstellation = undefined;
   }
 
@@ -1026,11 +1041,15 @@ export struct CharacterPage {
     const detail: CharacterDetail | undefined = this.currentDetail;
     if (detail === undefined) { return card; }
     card.avatarId = detail.id;
+    card.detailRevision = this.detailRevision;
+    card.localeRevision = this.localeVersion;
     card.name = this.avatarName(detail.id, detail.name);
     card.icon = WikiMetaService.iconOfAvatar(detail.id) || detail.icon;
     card.level = detail.level; card.rarity = detail.rarity; card.fetter = detail.fetter;
     card.scoreText = detail.reliquaries.length > 0 ? this.totalRelicScore().toFixed(1) + ' 分' : '';
     card.nameCardPic = this.currentNameCardPic();
+    card.weaponId = detail.weapon.id;
+    card.equipmentState = detail.weapon.equipmentState;
     card.weaponName = this.currentWeaponName();
     card.weaponIcon = WikiMetaService.iconOfWeapon(detail.weapon.id);
     card.weaponLevel = detail.weapon.level; card.weaponRarity = detail.weapon.rarity;
@@ -1069,6 +1088,8 @@ export struct CharacterPage {
   @Builder
   detailHeader() {
     CharacterNameCard({ data: this.nameCardData(), compact: !this.isWide, cardHeight: this.isWide ? Math.min(400, Math.max(320, (this.contentWidth - 244) * 0.46)) : 300,
+      onWeapon: (avatarId: number, weaponId: number, detail: number, locale: number): void =>
+        this.openWeaponSheet(avatarId, weaponId, detail, locale),
       onSkill: (skill: CharacterNameCardSkill): void => this.openSkillSheet(skill),
       onConstellation: (entry: CharacterNameCardConstellation): void => this.openConstellationSheet(entry) })
   }
@@ -1090,7 +1111,10 @@ export struct CharacterPage {
 
   @Builder
   skillSheet() {
-    if (this.selectedSkill !== undefined) {
+    if (this.selectedWeapon !== undefined) {
+      CharacterWeaponSheet({ weapon: this.selectedWeapon,
+        propertyLabel: (type: string): ResourceStr => CharacterPage.propLabel(type) })
+    } else if (this.selectedSkill !== undefined) {
       CharacterSkillSheet({ skill: this.selectedSkill })
     } else if (this.selectedConstellation !== undefined) {
       Scroll() {
@@ -1437,8 +1461,9 @@ export struct CharacterPage {
       .bindSheet($$this.showSkillSheet, this.skillSheet(), {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 560 : undefined, height: '82%', showClose: true, dragBar: true,
-        title: { title: this.selectedConstellation !== undefined
-          ? $r('app.string.ui_character_constellation') : $r('app.string.character_skill_title') },
+        title: { title: this.selectedWeapon !== undefined ? $r('app.string.character_weapon_details') :
+          this.selectedConstellation !== undefined ? $r('app.string.ui_character_constellation') :
+          $r('app.string.character_skill_title') },
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel),

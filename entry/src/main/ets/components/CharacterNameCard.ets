@@ -27,6 +27,8 @@ export class CharacterNameCardSkill {
 
 export class CharacterNameCardData {
   avatarId: number = 0;
+  detailRevision: number = 0;
+  localeRevision: number = 0;
   name: string = '';
   icon: string = '';
   level: number = 0;
@@ -34,6 +36,8 @@ export class CharacterNameCardData {
   fetter: number = 0;
   scoreText: string = '';
   nameCardPic: string = '';
+  weaponId: number = 0;
+  equipmentState: string = 'unknown';
   weaponName: string = '';
   weaponIcon: string = '';
   weaponLevel: number = 0;
@@ -54,6 +58,7 @@ export struct CharacterNameCard {
   @Prop cardHeight: number = 320;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
+  onWeapon?: (avatarId: number, weaponId: number, detailRevision: number, localeRevision: number) => void;
   onSkill: ((skill: CharacterNameCardSkill) => void) | undefined = undefined;
   onConstellation: ((constellation: CharacterNameCardConstellation) => void) | undefined = undefined;
   @State private measuredWidth: number = 0;
@@ -119,6 +124,14 @@ export struct CharacterNameCard {
       (entry.name.length > 0 || entry.description.length > 0);
   }
 
+  private weaponAction(avatarId: number, weaponId: number, detail: number, locale: number): () => void {
+    return (): void => {
+      if (!this.active || this.data.avatarId !== avatarId || this.data.weaponId !== weaponId ||
+        this.data.detailRevision !== detail || this.data.localeRevision !== locale) { return; }
+      this.onWeapon?.(avatarId, weaponId, detail, locale);
+    };
+  }
+
   @Builder
   private avatarSummary() {
     Row({ space: this.compact ? 10 : 14 }) {
@@ -172,35 +185,46 @@ export struct CharacterNameCard {
 
   @Builder
   private weaponSummary() {
-    if (this.data.weaponName.length > 0 || this.data.weaponIcon.length > 0) {
-      Row({ space: this.compact ? 10 : 14 }) {
-        Stack() {
-          MetaIcon({ category: 'EquipIcon', name: this.data.weaponIcon, iconSize: this.compact ? 48 : 64 })
-        }
-        .borderRadius(8)
-        .clip(true)
-        .backgroundColor($r('app.color.image_scrim_soft'))
-        .accessibilityLevel('no')
-        Column({ space: 2 }) {
-          Text(this.data.weaponName).fontSize(this.compact ? 16 : 19).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.image_foreground')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.data.weaponRarity > 0) {
-            Text(this.stars(this.data.weaponRarity)).fontSize(12).fontColor($r('app.color.image_foreground'))
-              .accessibilityText(`${this.data.weaponRarity} 星`)
+    if (this.data.equipmentState === 'equipped' && this.data.weaponId > 0) {
+      Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+        Row({ space: this.compact ? 10 : 14 }) {
+          Stack() {
+            MetaIcon({ category: 'EquipIcon', name: this.data.weaponIcon, iconSize: this.compact ? 48 : 64,
+              remoteFallback: false, previewOnly: true, passive: true })
           }
-          Row({ space: 9 }) {
-            if (this.data.weaponLevel > 0) {
-              Text(`Lv. ${this.data.weaponLevel}`).fontSize(13).fontColor($r('app.color.image_foreground'))
+          .borderRadius(8)
+          .clip(true)
+          .backgroundColor($r('app.color.image_scrim_soft'))
+          .accessibilityLevel('no')
+          Column({ space: 2 }) {
+            Text(this.data.weaponName || `#${this.data.weaponId}`).fontSize(this.compact ? 16 : 19).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.image_foreground')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            if (this.data.weaponRarity > 0) {
+              Text(this.stars(this.data.weaponRarity)).fontSize(12).fontColor($r('app.color.image_foreground'))
+                .accessibilityText(`${this.data.weaponRarity} 星`)
             }
-            if (this.data.refinement > 0) {
-              Text(`精炼 ${this.data.refinement}`).fontSize(12).fontColor($r('app.color.image_foreground'))
+            Row({ space: 9 }) {
+              if (this.data.weaponLevel > 0) {
+                Text(`Lv. ${this.data.weaponLevel}`).fontSize(13).fontColor($r('app.color.image_foreground'))
+              }
+              if (this.data.refinement > 0 && this.data.refinement <= 5) {
+                Text($r('app.string.wiki_refinement_rank', this.data.refinement))
+                  .fontSize(12).fontColor($r('app.color.image_foreground')).maxLines(1).flexShrink(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
             }
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('app.color.image_foreground')])
+            .accessibilityLevel('no')
+        }.width('100%')
       }
-      .width('100%')
+      .width('100%').constraintSize({ minHeight: this.compact ? 54 : 64 }).padding(0)
+      .borderRadius(8).hoverEffect(HoverEffect.Highlight).focusable(true)
+      .accessibilityGroup(true).accessibilityDescription($r('app.string.character_weapon_details'))
+      .onClick(this.weaponAction(this.data.avatarId, this.data.weaponId, this.data.detailRevision, this.data.localeRevision))
+    } else {
+      Text(this.data.equipmentState === 'unequipped' ? $r('app.string.bag_unequipped') : $r('app.string.bag_unknown_equipped'))
+        .fontSize(14).fontColor($r('app.color.image_foreground'))
     }
   }
 

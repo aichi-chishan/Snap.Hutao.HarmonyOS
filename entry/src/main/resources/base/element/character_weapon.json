@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "武器详情"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "主属性"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "按本地成长曲线计算"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "突破阶段未知"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "当前精炼效果未知"
+    }
+  ]
+}

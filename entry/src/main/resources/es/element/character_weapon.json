@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "Detalles del arma"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "Atributo principal"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "Calculado con datos locales de crecimiento"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "Fase de ascensión desconocida"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "Se desconoce el efecto del refinamiento actual"
+    }
+  ]
+}

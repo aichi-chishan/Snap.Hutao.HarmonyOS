@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "Waffendetails"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "Hauptattribut"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "Aus lokalen Wachstumsdaten berechnet"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "Aufstiegsstufe unbekannt"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "Aktueller Verfeinerungseffekt unbekannt"
+    }
+  ]
+}

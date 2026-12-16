@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "Chi tiết vũ khí"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "Chỉ số chính"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "Tính từ dữ liệu tăng trưởng trên thiết bị"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "Chưa rõ bậc đột phá"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "Chưa rõ hiệu ứng tinh luyện hiện tại"
+    }
+  ]
+}

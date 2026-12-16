@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "รายละเอียดอาวุธ"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "ค่าสถานะหลัก"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "คำนวณจากข้อมูลการเติบโตในเครื่อง"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "ไม่ทราบขั้นเลื่อนระดับ"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "ไม่ทราบเอฟเฟกต์การขัดเกลาปัจจุบัน"
+    }
+  ]
+}

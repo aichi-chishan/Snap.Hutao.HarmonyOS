@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "무기 상세 정보"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "주 옵션"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "기기의 성장 데이터로 계산"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "돌파 단계 알 수 없음"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "현재 재련 효과를 알 수 없습니다"
+    }
+  ]
+}

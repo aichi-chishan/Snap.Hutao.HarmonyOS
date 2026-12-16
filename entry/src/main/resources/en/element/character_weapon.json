@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "Weapon details"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "Main stat"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "Calculated from local growth data"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "Unknown ascension stage"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "Current refinement effect unknown"
+    }
+  ]
+}

@@ -236,6 +236,67 @@ test('weapon ascension parsing preserves absence, strict boundaries and low-rari
   assert.equal(parse({ base: { id: 1 } }).weapon.equipmentState, 'unknown');
   assert.equal(parse({ base: { id: 1 }, weapon: null }).weapon.equipmentState, 'unequipped');
 });
+test('equipped weapon details preserve recorded fields, use the exact local ascension and never guess a refinement', async () => {
+  const metadata = path.resolve(root, '../resources/rawfile/metadata');
+  const catalog = JSON.parse(fs.readFileSync(path.join(metadata, 'weapon_meta.json'), 'utf8'));
+  const weapon = (overrides = {}) => parse({ base: { id: 10000002 }, weapon: {
+    id: 11501, level: 80, rarity: 5, promote_level: 5, affix_level: 1, ...overrides,
+  } }).weapon;
+  const original = { getWeapons: wiki.getWeapons, weaponOf: wiki.weaponOf };
+  const reads = [];
+  mocks.GameDataService = { readMetadataFile: async file => {
+    reads.push(file); return fs.readFileSync(path.join(metadata, file), 'utf8');
+  } };
+  wiki.getWeapons = async () => catalog;
+  wiki.weaponOf = id => {
+    const entry = catalog.find(row => row.id === id);
+    return entry && { ...entry, secondaryProperty: entry.growCurves[1]?.t || 0 };
+  };
+  try {
+    const { CharacterWeaponViewModel } = load('viewmodel/CharacterWeaponViewModel');
+    const model = new CharacterWeaponViewModel();
+    const recorded = weapon({ main_property: { property_type: 4, value: '777' },
+      sub_property: { property_type: 'FIGHT_PROP_PHYSICAL_ADD_HURT', value: '0.0%' } });
+    const before = JSON.stringify(recorded);
+    await model.load(recorded);
+    assert.equal(model.display.mainValue, '777');assert.equal(model.display.subValue, '0.0%');
+    assert.equal(model.display.mainCalculated || model.display.subCalculated, false);
+    assert.equal(JSON.stringify(recorded), before);
+    const falcon = wiki.weaponOf(11501);
+    assert.equal(model.display.affixText, falcon.affixDesc[0]);
+    for (const overrides of [{promote_level:undefined}, {promote_level:4}, {level:91}, {rarity:4}]) {
+      await model.load(weapon(overrides));
+      assert.equal(model.display.mainValue, '');assert.equal(model.display.subValue, '');
+    }
+    assert.deepEqual(reads, [], 'complete or unverifiable snapshots do not request either curve table');
+    for (const [stage, expected] of [[5,'590'], [6,'621']]) {
+      await model.load(weapon({ promote_level:stage, affix_level:5 }));
+      assert.equal(model.display.ascension,stage);assert.equal(model.display.mainValue,expected);
+      assert.equal(model.display.subType,'30');assert.equal(model.display.subValue,'+37.7%');
+      assert.ok(model.display.mainCalculated && model.display.subCalculated);
+      assert.equal(model.display.affixText,falcon.affixDesc[4]);
+    }
+    await model.load(weapon({affix_level:0, main_property:{property_type:4,value:'001'}}));
+    assert.equal(model.display.mainValue,'001');assert.equal(model.display.mainCalculated,false);
+    assert.equal(model.display.subValue,'+37.7%');assert.equal(model.display.affixText,'');
+    await model.load(weapon({id:11101,rarity:1,level:70,promote_level:4,affix_level:0}));
+    assert.ok(Number(model.display.mainValue)>0);assert.equal(model.display.subValue,'');
+    assert.equal(model.display.affixText,'');assert.equal(model.display.refinement,0);
+    assert.deepEqual(reads,['WeaponCurve.json','WeaponPromote.json']);
+    const gate=Promise.withResolvers();
+    wiki.getWeapons=()=>gate.promise;
+    const stale=model.load(weapon());
+    wiki.getWeapons=async()=>catalog;
+    await model.load(weapon({id:99999,name:'snapshot only',main_property:{value:'123'}}));
+    gate.resolve(catalog);await stale;
+    assert.equal(model.display.name,'snapshot only');assert.equal(model.display.mainValue,'123');
+    assert.equal(model.display.affixText,'');assert.equal(model.loading,false);
+    const leaving=model.load(weapon());model.invalidate();await leaving;
+    assert.equal(model.display.id,0);assert.equal(model.loading,false);
+    wiki.getWeapons=async()=>{throw Error('metadata unavailable');};
+    await model.load(recorded);assert.equal(model.display.mainValue,'777');assert.equal(model.display.subValue,'0.0%');
+  } finally { Object.assign(wiki, original);delete mocks.GameDataService; }
+});
 test('text export labels base plus bonus, exact promotion and unknown equipment without inventing stats', () => {
   const detail = character(10000002, 3, [6, 9, 11]);
   let text = CharacterExportService.buildExportText(detail, type => type);

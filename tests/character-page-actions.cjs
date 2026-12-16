@@ -474,6 +474,61 @@ test('name card joins combat slots by identity once and keeps untranslated IDs s
   assert.ok(page.nameCardData().skills.every(s => s.id === 0 && s.groupId === 0 && s.displayLevel === -1));
 });
 
+test('the weapon action belongs to the visible name card, including same-ID replacements and locale changes', async () => {
+  const text = fs.readFileSync('entry/src/main/ets/components/CharacterNameCard.ets','utf8').replaceAll('\r\n','\n');
+  const start = text.indexOf('  private weaponAction(');
+  const method = text.slice(start,text.indexOf('\n  }',start)+4);
+  const compiled = ts.transpileModule('export class Card {\n'+method+'\n}',{reportDiagnostics:true,
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.ok(start>0);assert.equal(compiled.diagnostics.length,0);
+  const exports={};vm.runInNewContext(compiled.outputText,{exports});
+  const {page}=harness(),avatarId=page.vm.items[0].id,weaponId=11501;
+  const weapon={id:weaponId,equipmentState:'equipped',level:80};
+  page.vm.items[0].weapon=weapon;page.vm.selectedId=avatarId;
+  page.syncDetail();page.showMobileDetail=true;
+  const args=()=>[avatarId,weaponId,page.detailRevision,page.localeVersion];
+  const card=Object.assign(new exports.Card(),{active:true,onWeapon:(...fields)=>page.openWeaponSheet(...fields),
+    data:{avatarId,weaponId,detailRevision:page.detailRevision,localeRevision:page.localeVersion}});
+  const tap=card.weaponAction(...args());
+  for (const field of ['showScoreSheet','showPlanSheet','showArchives']) {
+    page[field]=true;tap();assert.equal(page.showSkillSheet,false);page[field]=false;
+  }
+  card.data.weaponId++;tap();assert.equal(page.selectedWeapon,undefined);card.data.weaponId=weaponId;
+  tap();assert.equal(page.selectedWeapon,weapon);assert.equal(page.showSkillSheet,true);
+  assert.equal(page.onBackPress(),true);assert.equal(page.showMobileDetail,true);assert.equal(page.selectedWeapon,undefined);
+  tap();page.vm.items[0]={...page.vm.items[0],weapon:{...weapon,level:90}};page.syncDetail();
+  tap();assert.equal(page.showSkillSheet,false);assert.equal(page.selectedWeapon,undefined);
+  card.data.detailRevision=page.detailRevision;
+  const fresh=card.weaponAction(...args());
+  tap();assert.equal(page.showSkillSheet,false);fresh();assert.equal(page.selectedWeapon.level,90);
+  page.localeVersion++;page.onLocaleChanged();fresh();assert.equal(page.selectedWeapon,undefined);
+  page.currentDetail.weapon.equipmentState='unknown';page.openWeaponSheet(...args());
+  assert.equal(page.showSkillSheet,false);page.currentDetail.weapon.equipmentState='equipped';
+  page.routeVisible=false;page.onRouteVisibility();page.openWeaponSheet(...args());
+  assert.equal(page.selectedWeapon,undefined);
+  page.routeVisible=true;page.openWeaponSheet(...args());page.aboutToDisappear();
+  assert.equal(page.selectedWeapon,undefined);await flush();
+  assert.match(text,/\.onClick\(this\.weaponAction\(this\.data\.avatarId, this\.data\.weaponId,/);
+  assert.match(source,/CharacterWeaponSheet\(\{ weapon: this\.selectedWeapon/);
+});
+
+test('weapon detail labels cover every bundled locale and the sheet only uses local previews',()=>{
+  const ui=fs.readFileSync('entry/src/main/ets/components/CharacterWeaponSheet.ets','utf8');
+  const card=fs.readFileSync('entry/src/main/ets/components/CharacterNameCard.ets','utf8');
+  const labels=[...new Set(Array.from((ui+card+source).matchAll(/app\.string\.(character_weapon_[a-z_]+)/g),m=>m[1]))].sort();
+  assert.equal(labels.length,5);
+  const root='entry/src/main/resources/';
+  const locales=fs.readdirSync(root).filter(dir=>fs.existsSync(root+dir+'/element/character_details.json'));
+  assert.ok(locales.length>=16);
+  for(const dir of locales){
+    const rows=JSON.parse(fs.readFileSync(root+dir+'/element/character_weapon.json','utf8')).string;
+    assert.deepEqual(rows.map(row=>row.name).sort(),labels,dir);
+    assert.ok(rows.every(row=>row.value.trim()),dir);
+  }
+  assert.match(ui,/remoteFallback: false, previewOnly: true, passive: true/);
+  assert.match(ui,/UiSurface\.scrollEdge\(false, this\.mode, this\.level\)/);
+});
+
 test('talent sheet owns back before phone detail and releases the previous snapshot, page and locale', async () => {
   const { page } = harness();
   const skill = { avatarId: 10000021, detailRevision: 4, localeRevision: 2 };

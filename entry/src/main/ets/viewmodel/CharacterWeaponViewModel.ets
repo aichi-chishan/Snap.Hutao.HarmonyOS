@@ -1,0 +1,107 @@
+import { DetailedWeapon } from '../model/CharacterData';
+import { PromoteState } from '../model/PromoteState';
+import { BaseValueService, WeaponBaseValues } from '../service/BaseValueService';
+import { WikiMetaService, WikiWeaponMeta } from '../service/WikiMetaService';
+
+/** A display copy. A value supplied by the roster always takes precedence over a curve. */
+export class CharacterWeaponDisplay {
+  id: number = 0;
+  name: string = '';
+  icon: string = '';
+  level: number = 0;
+  rarity: number = 0;
+  ascension: number = -1;
+  refinement: number = 0;
+  mainType: string = '';
+  mainValue: string = '';
+  mainCalculated: boolean = false;
+  subType: string = '';
+  subValue: string = '';
+  subCalculated: boolean = false;
+  affixName: string = '';
+  affixText: string = '';
+
+  constructor(weapon?: DetailedWeapon) {
+    if (weapon === undefined || weapon.equipmentState !== 'equipped' || weapon.id <= 0) { return; }
+    this.id = weapon.id;
+    this.name = weapon.name;
+    this.level = weapon.level;
+    this.rarity = weapon.rarity;
+    if (PromoteState.validWeapon(weapon.level, weapon.promoteLevel, weapon.rarity)) {
+      this.ascension = weapon.promoteLevel;
+    }
+    if (Number.isInteger(weapon.affixLevel) && weapon.affixLevel >= 1 && weapon.affixLevel <= 5) {
+      this.refinement = weapon.affixLevel;
+    }
+    this.mainType = weapon.mainProperty.propertyType;
+    this.mainValue = weapon.mainProperty.value;
+    this.subType = weapon.subProperty.propertyType;
+    this.subValue = weapon.subProperty.value;
+  }
+}
+
+@Observed
+export class CharacterWeaponViewModel {
+  display: CharacterWeaponDisplay = new CharacterWeaponDisplay();
+  loading: boolean = false;
+  private request: number = 0;
+
+  invalidate(): void {
+    this.request++;
+    this.loading = false;
+    this.display = new CharacterWeaponDisplay();
+  }
+
+  async load(weapon: DetailedWeapon): Promise<void> {
+    const request: number = ++this.request;
+    this.display = new CharacterWeaponDisplay(weapon);
+    this.loading = this.display.id > 0;
+    if (!this.loading) { return; }
+    const next: CharacterWeaponDisplay = new CharacterWeaponDisplay(weapon);
+    try {
+      await WikiMetaService.getWeapons();
+      if (request !== this.request) { return; }
+      const meta: WikiWeaponMeta | undefined = WikiMetaService.weaponOf(next.id);
+      if (meta === undefined || meta.id !== next.id) { return; }
+      next.name = meta.name || next.name;
+      next.icon = meta.icon;
+      next.affixName = meta.affixName;
+      if (next.refinement > 0) { next.affixText = meta.affixDesc[next.refinement - 1] ?? ''; }
+      await this.fillMissingStats(next, meta);
+    } catch (_) {
+      // Optional metadata must never hide recorded stats or substitute a different refinement.
+    } finally {
+      if (request === this.request) { this.display = next; this.loading = false; }
+    }
+  }
+
+  private async fillMissingStats(row: CharacterWeaponDisplay, meta: WikiWeaponMeta): Promise<void> {
+    const main: boolean = !row.mainValue && (!row.mainType || row.mainType === '4' || row.mainType === 'FIGHT_PROP_BASE_ATTACK');
+    const secondary: number = meta.secondaryProperty;
+    const sub: boolean = !row.subValue && secondary > 0 && (!row.subType || row.subType === String(secondary));
+    if ((!main && !sub) || !meta.growCurves.length || meta.rankLevel <= 0 ||
+      (row.rarity > 0 && row.rarity !== meta.rankLevel) ||
+      !PromoteState.validWeapon(row.level, row.ascension, meta.rankLevel)) { return; }
+    const cap: number = BaseValueService.weaponMaxLevel(meta.rankLevel);
+    // At 20/40/50/60/70/80, the same level is legal on both sides of ascension.
+    const promoted: boolean = BaseValueService.promoteLevel(row.level, cap, false) !== row.ascension;
+    if (BaseValueService.promoteLevel(row.level, cap, promoted) !== row.ascension) { return; }
+    const values: WeaponBaseValues = await BaseValueService.weaponBaseValues(meta.growCurves, meta.promoteId,
+      cap, row.level, promoted);
+    if (main && Number.isFinite(values.attack) && values.attack > 0) {
+      row.mainType = '4';
+      row.mainValue = String(values.attack);
+      row.mainCalculated = true;
+    }
+    // BaseValueService returns a formatted secondary line. The sheet localizes the property separately.
+    const prefix: string = BaseValueService.fightPropName(secondary) + ' ';
+    if (sub && values.secondary.startsWith(prefix)) {
+      const amount: string = values.secondary.substring(prefix.length);
+      if (Number.parseFloat(amount) > 0) {
+        row.subType = String(secondary);
+        row.subValue = amount;
+        row.subCalculated = true;
+      }
+    }
+  }
+}

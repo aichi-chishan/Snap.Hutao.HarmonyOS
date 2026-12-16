@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "character_weapon_details",
+      "value": "Silah ayrıntıları"
+    },
+    {
+      "name": "character_weapon_main",
+      "value": "Ana istatistik"
+    },
+    {
+      "name": "character_weapon_curve",
+      "value": "Yerel gelişim verilerinden hesaplandı"
+    },
+    {
+      "name": "character_weapon_unknown_ascension",
+      "value": "Yükseltme aşaması bilinmiyor"
+    },
+    {
+      "name": "character_weapon_missing_effect",
+      "value": "Mevcut geliştirme etkisi bilinmiyor"
+    }
+  ]
+}
