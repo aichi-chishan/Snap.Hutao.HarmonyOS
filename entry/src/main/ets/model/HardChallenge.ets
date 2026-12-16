@@ -11,6 +11,8 @@ export class HardChallengeMonsterTag {
 }
 
 export class HardChallengeMonster {
+  /** Game record monster_id, distinct from the bestiary's describeId. */
+  monsterId: number = 0;
   name: string = '';
   icon: string = '';
   level: number = 0;
@@ -240,6 +242,8 @@ export class HardChallengeRoot {
     }
     const monster = o['monster'] as Record<string, Object>;
     if (monster !== undefined && monster !== null) {
+      const id: string = HardChallengeRoot.str(monster['monster_id']);
+      if (/^[1-9][0-9]{0,9}$/.test(id) && Number(id) <= 4294967295) { c.monster.monsterId = Number(id); }
       c.monster.name = HardChallengeRoot.str(monster['name']);
       c.monster.icon = HardChallengeRoot.str(monster['icon']);
       c.monster.level = HardChallengeRoot.number(monster['level'], 0);

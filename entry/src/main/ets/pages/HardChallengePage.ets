@@ -329,7 +329,8 @@ export struct HardChallengePage {
     Column({ space: 9 }) {
       Row() {
         ChallengeEnemyPortrait({ recordedName: challenge.monster.name, recordedIcon: challenge.monster.icon,
-          monsterLevel: challenge.monster.level, fallbackName: challenge.name, boss: true,
+          monsterId: challenge.monster.monsterId, monsterLevel: challenge.monster.level,
+          fallbackName: challenge.name, boss: true,
           routeVisible: this.routeVisible }).reuseId('HardChallengeEnemy')
       }
       .width('100%')

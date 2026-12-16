@@ -153,6 +153,48 @@ function enemyComponent(h){
     h.db.close();
   });
 
+  await test('hard challenge variants preserve the entire title and use only local catalog portraits',async()=>{
+    const h=harness(),service=h.load('service/ChallengeEnemyService').ChallengeEnemyService;
+    const catalog=read('monster_meta.json'),Enemy=enemyComponent(h);
+    const encounters=[['浪涛锚定者·狂飙突噬',25134601],['铁甲熔火帝皇·敕命远征',26170101],['蕴光月守宫·根牙磐错',26302101]];
+    const input=hardPeriod(13);
+    input.single.challenge.forEach((item,i)=>{
+      item.monster.name=encounters[i][0];item.monster.monster_id=i===1?String(encounters[i][1]):encounters[i][1];
+      item.monster.icon='https://example.invalid/remote.png';
+    });
+    const parsed=h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:[input]}).data.single.challenges;
+    const displays=[];
+    for(const [i,[name,id]] of encounters.entries()){
+      const monster=parsed[i].monster, expected=catalog.find(entry=>entry.id===id);
+      assert.equal(monster.monsterId,id);assert.equal(monster.name,name);
+      const row=new Enemy();row.boss=true;row.recordedName=name;row.recordedIcon=monster.icon;row.monsterId=monster.monsterId;
+      row.aboutToAppear();row.setVisible(true);await turn();
+      assert.equal(row.frames[0].size,64);assert.equal(row.frames[0].name,expected.icon);assert.equal(row.displayName(),name);
+      displays.push(row.frames[0].name);
+      row.aboutToRecycle();row.aboutToReuse({recordedName:name,boss:true});row.setVisible(true);await turn();
+      assert.equal(row.monsterId,0);assert.equal(row.frames[0].name,expected.icon,'old archives can use the unique base name');
+      assert.equal((await service.resolve(name,'',0)).icon,'','regular theater rows cannot assume a boss title');
+      assert.equal((await service.resolve('',monster.icon,0,id,true)).icon,expected.icon);
+      assert.equal((await service.resolve(name,'',0,expected.describeId,true)).name,name);
+      row.aboutToDisappear();
+    }
+    assert.equal(new Set(displays).size,3);assert.equal(h.state.monsterReads,1);
+    for(const other of ['草史莱姆·狂飙突噬','浪涛锚定者·','浪涛锚定者·abc.png','浪涛锚定·狂飙突噬']){
+      assert.equal((await service.resolve(other,'',0,0,true)).icon,'');
+    }
+    assert.equal((await service.resolve(encounters[0][0],'',0,encounters[1][1],true)).icon,'');
+    assert.equal((await service.resolve('',displays[2],0,encounters[1][1],true)).icon,'');
+    const base=catalog.find(entry=>entry.id===encounters[0][1]);
+    h.state.monsterRows=[base,{...base,icon:displays[1]}];
+    assert.equal((await service.resolve(encounters[0][0],'',1,base.id,true)).icon,'');
+    for (const value of [0,-1,4294967296,1.5,'not a number',undefined]){
+      input.single.challenge[0].monster.monster_id=value;
+      const m=h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:[input]}).data.single.challenges[0].monster;
+      assert.equal(m.monsterId,0);
+    }
+    h.db.close();
+  });
+
   await test('ambiguous enemy names never guess a portrait and untrusted image paths never enter the result',async()=>{
     const h=harness(),service=h.load('service/ChallengeEnemyService').ChallengeEnemyService;
     const ambiguous='无相之水·召唤物',icon='UI_MonsterIcon_Slime_Rock_02';
@@ -638,6 +680,7 @@ function enemyComponent(h){
     assert.match(role,/ChallengeEnemyPortrait\(\{ recordedName: enemy\.name, recordedIcon: enemy\.icon/);
     assert.match(hard,/ChallengeEnemyPortrait\(\{ recordedName: challenge\.monster\.name/);
     assert.doesNotMatch(hard,/Image\(challenge\.monster\.icon\)/);
+    assert.match(hard,/monsterId: challenge\.monster\.monsterId/);
     assert.doesNotMatch(role,/iconOfMonsterName|enemy\.name\.substring/);
     assert.match(portrait,/InlineMetaIcon\(\{ frames: this\.frames, source: this\.source, .*passive: true/);
     assert.match(portrait,/this\.source\.attach\('MonsterIcon', visual\.icon, [^\n]+false, false\)/);

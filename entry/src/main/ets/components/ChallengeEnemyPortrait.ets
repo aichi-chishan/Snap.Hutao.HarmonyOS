@@ -9,6 +9,7 @@ export struct ChallengeEnemyPortrait {
   @Prop @Watch('resetEnemy') recordedName: string = '';
   @Prop @Watch('resetEnemy') recordedIcon: string = '';
   @Prop fallbackName: string = '';
+  @Prop @Watch('resetEnemy') monsterId: number = 0;
   @Prop monsterLevel: number = 0;
   @Prop @Watch('resetEnemy') boss: boolean = false;
   @Prop @Watch('syncEnemy') routeVisible: boolean = true;
@@ -37,6 +38,7 @@ export struct ChallengeEnemyPortrait {
     this.recordedName = (params['recordedName'] as string) ?? '';
     this.recordedIcon = (params['recordedIcon'] as string) ?? '';
     this.fallbackName = (params['fallbackName'] as string) ?? '';
+    this.monsterId = (params['monsterId'] as number) ?? 0;
     this.monsterLevel = (params['monsterLevel'] as number) ?? 0;
     this.boss = params['boss'] === true;
     this.routeVisible = params['routeVisible'] !== false;
@@ -63,9 +65,12 @@ export struct ChallengeEnemyPortrait {
     const name: string = this.recordedName;
     const icon: string = this.recordedIcon;
     const version: number = this.localeVersion;
-    ChallengeEnemyService.resolve(name, icon, version).then((visual: ChallengeEnemyVisual): void => {
+    const id: number = this.monsterId;
+    const boss: boolean = this.boss;
+    ChallengeEnemyService.resolve(name, icon, version, id, boss).then((visual: ChallengeEnemyVisual): void => {
       if (this.attached && this.visible && this.foreground && this.routeVisible && token === this.request &&
-        name === this.recordedName && icon === this.recordedIcon && version === this.localeVersion) {
+        name === this.recordedName && icon === this.recordedIcon && version === this.localeVersion &&
+        id === this.monsterId && boss === this.boss) {
         this.visual = visual;
         if (visual.icon) { this.source.attach('MonsterIcon', visual.icon, this.boss ? 64 : 32, false, false); }
       }

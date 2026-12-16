@@ -12,6 +12,8 @@ export class ChallengeEnemyVisual {
 }
 
 class ChallengeEnemyIndex {
+  private readonly ids: Map<number, ChallengeEnemyVisual | undefined> = new Map<number, ChallengeEnemyVisual | undefined>();
+  private readonly bossIcons: Set<string> = new Set<string>();
   private readonly names: Map<string, ChallengeEnemyVisual> = new Map<string, ChallengeEnemyVisual>();
   private readonly icons: Map<string, ChallengeEnemyVisual> = new Map<string, ChallengeEnemyVisual>();
 
@@ -20,6 +22,12 @@ class ChallengeEnemyIndex {
       const icon: string = ChallengeEnemyIndex.identifier(monster.icon);
       if (!icon) { continue; }
       const item: ChallengeEnemyVisual = new ChallengeEnemyVisual(monster.name || monster.canonicalName, icon);
+      if (Number.isSafeInteger(monster.id) && monster.id > 0) {
+        const prior: ChallengeEnemyVisual | undefined = this.ids.get(monster.id);
+        if (!this.ids.has(monster.id)) { this.ids.set(monster.id, item); }
+        else if (prior?.icon !== icon) { this.ids.set(monster.id, undefined); }
+      }
+      if (monster.type === 2) { this.bossIcons.add(icon); }
       this.addName(monster.name, item);
       this.addName(monster.canonicalName, item);
       const other: ChallengeEnemyVisual | undefined = this.icons.get(icon);
@@ -41,14 +49,28 @@ class ChallengeEnemyIndex {
     this.names.set(key, other !== undefined && other.icon !== item.icon ? new ChallengeEnemyVisual('') : item);
   }
 
-  resolve(name: string, icon: string): ChallengeEnemyVisual {
-    const specified: ChallengeEnemyVisual | undefined = this.icons.get(icon);
+  resolve(name: string, icon: string, id: number, boss: boolean): ChallengeEnemyVisual {
+    const indexed: ChallengeEnemyVisual | undefined = this.ids.get(id);
+    const explicit: ChallengeEnemyVisual | undefined = this.icons.get(icon);
+    if (indexed && explicit && indexed.icon !== explicit.icon) { return new ChallengeEnemyVisual(name); }
+    const specified: ChallengeEnemyVisual | undefined = indexed ?? explicit;
     let match: ChallengeEnemyVisual | undefined = this.names.get(name.toLowerCase());
     let suffix: string = '';
-    if (match === undefined && name.endsWith('·常形')) {
-      suffix = '·常形';
-      match = this.names.get(name.slice(0, -suffix.length).trim().toLowerCase());
+    if (match === undefined) {
+      // Hard Challenge appends a title. Only a complete, unambiguous local boss name
+      // can establish an icon after removing the final Chinese title. Retain it for display.
+      const dot: number = name.lastIndexOf('·');
+      const ending: string = dot > 0 ? name.slice(dot) : '';
+      const ordinary: boolean = ending === '·常形';
+      if (ordinary || (boss && /^·[\u3400-\u9fff]{2,12}$/.test(ending))) {
+        const base: ChallengeEnemyVisual | undefined = this.names.get(name.slice(0, dot).trim().toLowerCase());
+        if (base?.icon && (ordinary || this.bossIcons.has(base.icon))) {
+          suffix = ending;
+          match = base;
+        }
+      }
     }
+    if (indexed && match?.icon && indexed.icon !== match.icon) { return new ChallengeEnemyVisual(name); }
     if (match?.icon && (!specified || specified.icon === match.icon)) {
       return new ChallengeEnemyVisual(match.name + suffix, match.icon);
     }
@@ -62,10 +84,12 @@ export class ChallengeEnemyService {
   private static version: number = -1;
   private static index: Promise<ChallengeEnemyIndex> | undefined = undefined;
 
-  static resolve(recordedName: string, recordedIcon: string, localeVersion: number): Promise<ChallengeEnemyVisual> {
+  static resolve(recordedName: string, recordedIcon: string, localeVersion: number,
+    monsterId: number = 0, boss: boolean = false): Promise<ChallengeEnemyVisual> {
     const name: string = recordedName.trim();
     const icon: string = ChallengeEnemyIndex.identifier(recordedIcon);
-    if ((!name && !icon) || localeVersion < ChallengeEnemyService.version) {
+    const id: number = Number.isSafeInteger(monsterId) && monsterId > 0 && monsterId <= 4294967295 ? monsterId : 0;
+    if ((!name && !icon && !id) || localeVersion < ChallengeEnemyService.version) {
       return Promise.resolve(new ChallengeEnemyVisual(name));
     }
     if (ChallengeEnemyService.index === undefined || ChallengeEnemyService.version !== localeVersion) {
@@ -75,7 +99,7 @@ export class ChallengeEnemyService {
     const task: Promise<ChallengeEnemyIndex> = ChallengeEnemyService.index;
     return task.then((index: ChallengeEnemyIndex): ChallengeEnemyVisual => {
       if (task !== ChallengeEnemyService.index) { return new ChallengeEnemyVisual(name); }
-      return index.resolve(name, icon);
+      return index.resolve(name, icon, id, boss);
     }).catch((error: Error): ChallengeEnemyVisual => {
       if (task === ChallengeEnemyService.index) { ChallengeEnemyService.index = undefined; }
       throw error;
