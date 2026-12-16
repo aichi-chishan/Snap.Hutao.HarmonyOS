@@ -7,7 +7,7 @@
 - `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。每套独立运行，出错后继续其余套件。子进程超时、异常退出或非零退出均使整个任务失败。按套件限制日志大小，避免将包含内嵌模块的超长堆栈写入报告。`Repo invariants` 检查配置、仓库边界和隐私项。
 - `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
 - `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。按用途拆分 `metadata/locale_*.json`，分离角色基础表与语言表中的语音和故事。技能参数和背包材料按语言压缩。每个压缩块均有长度约束。[预览图生成](../ci/managed_assets.py)在独立暂存目录进行，不修改原始文件。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
-- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号、45 份语言文件与一份基础角色表的解压内容。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
+- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号、45 份语言文件与一份基础角色表的解压内容。另按[参考表清单](../ci/bundled_text.py)核对 27 份独立 JSON 资源，要求每张表只出现一次且与仓库原文逐字节相同。统计见 `packedText.references`。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
 
 在 API 26 设备复测压缩包时，先在简中、英文下离线冷启动，查看角色技能、特色料理、游迹和背包套装，再展开语音与故事。测试读取过程中切角色、切换语言和离开页面。大文件边界可用泰文表补测。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
 
@@ -47,6 +47,19 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 | Windows 迁移 | [数据库副本](../tests/windows-archive.cjs)和[角色档案](../tests/character-archives.cjs)用合成数据测试。取消后本地表无部分行，重试不重新打开文件，提交阶段不再接收旧取消事件 |
 | 存储 | [文件目录回归](../tests/download-library.cjs)检查偏好写盘失败回滚、两个面板同步、旧目录提示失效、同名目录切换与并发导出不覆盖。[清理回归](../tests/download-library-panel.cjs)核对分组、数量和大小变化后旧确认失效 |
 
+#### Windows 源码对照复测
+
+完整的[逐项清单](PORT_TODO.md)保留各轮源码位置、异常条件和验收记录。[第二轮验证](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49731803198)通过 107 套回归。以下数字来自实际方法、模拟数据和 SQLite，不能换算成平板上的帧率或启动耗时。
+
+| 目标 | GitHub CI 证据 | 设备复测重点 |
+| --- | --- | --- |
+| 成就勾选 | [2,000 条样本](../tests/achievement-page.cjs)连续切换 3 次，未重读整档，只创建 3 个新行对象。2 次单行通知、1 次结构变化。[查询计划](../tests/uiaf.test.mjs)使用档案和成就两列查找目标 | 仅未完成、未完成优先和委托筛选中勾选，确认排序、奖励、进度及撤销同步。打开右键菜单后切档，旧操作应失效 |
+| 祈愿收藏 | [4,096 个条目](../tests/gacha-collection.cjs)分组时逐项读取一次星级。按 4 列请求前 3 行只访问 12 项。改变列数无需再查星级 | 对比未获得、获得一次和多次的徽标及读屏。对比有、无完整期次的 UP 间隔。选择另一份同总数档案，检查数量和语言刷新 |
+| 期次统计 | 同一[期次测试](../tests/gacha-collection.cjs)中，32,768 条重复祈愿调用期次查找 32,768 次，只形成一个计数条目 | 双角色池和集录切换，核对五星和四星分组、同次数顺序、溢出数和返回位置 |
+| 图鉴术语 | [爱可菲、伊法、杜林与阿贝多](../tests/wiki-term-descriptions.cjs)覆盖技能、被动、命座、特殊效果与带参数专名。包括并发读取、失败重试、跨语言回填和循环引用 | 关闭网络后从爱可菲第一命打开「低温烹饪」，继续查看「即兴烹饪模式」。逐层返回时保持角色、技能与等级。窄窗检查长描述、按钮和滚动边缘 |
+| 养成局部更新 | [1,024 个目标](../tests/cultivation-planning.cjs)两次备齐切换用了 6 次查询，只更新 2 行 | 结合材料库存、合成抵扣、同级突破和部分元数据失败，检查树脂总数及缺失说明。搜索隐藏材料后不应提交旧编辑 |
+| 评分、突破与图标 | [角色资料](../tests/character-relic-display.cjs)核对圣遗物 75544 的完整图标名、未知与已知零阶。[色标](../tests/reliquary-scale.cjs)核对四舍六入五成双和深浅色 | 切换评分方案、明亮壁纸和大字号。观察单件、总分及未激活词条，核对角色页的出现次数与背包强化数相差一次。原生叠色的中间色舍入待实机比对 |
+
 #### 深浅色适配报告
 
 - **适配结论**　应用保留跟随系统、浅色和深色。新面板沿用 [UiSurface](../entry/src/main/ets/common/UiSurface.ets) 的卡片、按钮、输入框和弹层材质，滚动边缘由原生控件处理。
@@ -63,6 +76,10 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 3. 背包档案名使用长中英文文本，在窄窗横滚工具栏。清空筛选后确认排序未变。预览库存同步期间尝试改项目和替换开关。
 4. 导出前取消一次，再导出 UIGF、UIAF、UIIF。核对提示中的文件名、文件管理器内容和设置页长按复制的路径。关闭开关并重启，确认下次使用系统选择器。
 5. 在图鉴横竖屏切换、滚动离开、解码失败和设置清理后查看图片。确认后台迟到的请求不能切换角色或重新写入已清理的媒体缓存。
+
+6. 在图鉴选中条目后长按或右键另一条目，确认创建草稿对应按下的目标。输入五个条件后用退格选中筛选词，左右键和 Delete 操作不应打断中文输入法。输入「草史莱姆」，与「大型草史莱姆」区分。切换名片并滚过一屏，核对标题、全文、回顶及减少动态效果。
+7. 未先打开图鉴，直接读取剧诗与幽境历史，检查本地图标、无法消歧的怪物名和独立徽章等级。等级未知不应显示为零。
+8. 使用测试档案核对设备首次升级后仍能读取全部成就，保留同 ID 的历史行。只有最后一条记录参与勾选，导出备份保持数据结构 10。检查存储页移出视口、刷新时迟到的大小和重新进入时的失败重试。
 
 ### 近期专项复测
 

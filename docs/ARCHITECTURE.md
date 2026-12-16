@@ -145,6 +145,14 @@ oh-package*.json5                 工程依赖与锁定文件
 
 生成链在 `scripts/`：`update-compact-metadata.py` 投影基础数据及怪物 DisplayItem 掉落，`generate-game-locales.py` 生成游戏语言叠加，技能、背包/评分和角色攻略参考各有对应生成脚本，`fetch-metadata-icons.py` 获取真实素材。生成输入是经核实的本地 Snap.Metadata 快照；`tools/help-locales/*.json` 与 `tools/render-help-locales.cjs` 维护离线帮助。资源来源/许可证随专用资源保留，例如 `rawfile/wiki/weapon` 和 `rawfile/wiki/monster`。
 
+### 角色术语、装备与敌人图标
+
+[WikiTermService](../entry/src/main/ets/service/WikiTermService.ets)为当前角色投影技能、被动和命座，不复制各等级倍率表。[说明组件](../entry/src/main/ets/components/WikiTermDescription.ets)可见且出现专名或命座链接时，[状态模型](../entry/src/main/ets/viewmodel/WikiTermViewModel.ets)才请求相应的随包补充资料。每个说明块持有自己的浏览历史。切换语言、角色或说明后，迟到结果不能替换当前内容。未识别标记保留可读文字。
+
+[专名补充表](../entry/src/main/resources/rawfile/character/wiki_terms.json)来自与命座资料相同的 [Snap.Metadata 7.2](https://github.com/SnapHutaoRemasteringProject/Snap.Metadata/tree/fb3e2692579495c6b181403da01fde1e5b8f9193/Genshin)。收录角色说明引用的 58 条简体中文和英文专名。更新时核对 CHS 和 EN 的 `HyperLinkName.json`、相关角色 `Proud.Parameters` 原始数组和版本号。只有当前角色具有对应技能组才会代入参数。特殊命座链接还要求本地化标题、原名、图标、编号及特殊说明均吻合。其他语言没有已核实的专名时保留原标签。
+
+[装备索引](../entry/src/main/ets/service/ItemReferenceService.ets)在背包和角色页之间共享。角色详情对照现有 ID 和已知字段补缺，展示层不回写历史快照或评分数据。[挑战敌人索引](../entry/src/main/ets/service/ChallengeEnemyService.ets)由可见敌人行按需加载，用合法本地标识或可确定的名称匹配。导入图片地址不会作为下载目标。
+
 ## 响应式布局与共用 UI
 
 - `Index` 按窗口宽度 **720vp** 切换侧栏壳与手机页签；内嵌页面按自身内容宽度 **840vp** 切换列表/详情双栏或单栏返回；首页在 **1200vp** 扩展列数。壳层根容器和各内容区用自己的 `onAreaChange` 发布尺寸。

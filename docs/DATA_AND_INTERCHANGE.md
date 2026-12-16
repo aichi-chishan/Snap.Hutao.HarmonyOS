@@ -43,6 +43,8 @@ Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/
 
 出金间隔按精确记录 ID 计算。日期区间单独取档案中最早和最晚的有效日期，不改变记录顺序。只有对应期次的 UP 名单和身份信息可靠时才标记非 UP。集录祈愿缺少定轨信息时不推断失利。
 
+[祈愿统计](../entry/src/main/ets/service/GachaStatisticsService.ets)在原始池号和时间范围内查找期次。活动颂愿只有在六位物品编号和当期名单都可确认时才判断 UP。未分类的五星可能已结束一个 UP 区间。保留其普通五星间隔，在下一个已确认 UP 处重新计数。包含未知结果的区间不进入 UP 均值，合并模式不绘制虚假的进度，账号分析中也不将其表示为零抽。常驻颂愿以四星作为主统计等级。
+
 ## 文件入口与格式边界
 
 | 格式 | 实际页面与服务入口 | 版本与范围 |
@@ -86,6 +88,8 @@ Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/
 
 ### UIAF 与 UIIF
 
+手动勾选前后都在同一事务中按档案和成就编号读取最新记录，保留已有进度和更早的重复行。提交后，列表按实际记录更新可见行、分类和奖励。选择变化、版本冲突或失败时重新读档，不自动重放点击。
+
 UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成就 ID、`current`、`status` 和秒级时间，包括未知成就 ID、未完成记录及未知时间哨兵。`status` 为 2/3 才算完成，汇总只统计当前元数据中的成就。Lazy 保留已有 ID，Aggressive 更新同 ID 并保留其他记录，Overwrite 替换选中档案且页面二次确认。文件和剪贴板均按 UTF-8 字节数限制为 32 MiB。重复的结构字段、重复成就 ID、非整数字面量和未知版本在确认前拒绝。
 
 [解析任务](../entry/src/main/ets/data/taskpool/UiafImportWorker.ets)只处理文件文本，返回精简的来源信息、记录数和每行四个数值字段。档案 ID 来自本机。[导入预览](../entry/src/main/ets/components/UiafImportPanel.ets)对照 Windows 的 [AchievementImportDialog](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Dialog/AchievementImportDialog.xaml)，展示来源应用及版本、导出时间、UIAF 版本、目标档案和记录数。鸿蒙版默认选「仅新增」。切换策略时共用一次差异计算，显示增删改数量、已完成退回未完成的数量和导入后页面完成数。图鉴未收录的 ID 单独计数，照常参与合并与导出。
@@ -113,7 +117,7 @@ UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSO
 
 跨过 90 级时，先计算抵达 90 级的经验书和摩拉，再计算更高等级的命星。旧项目只有存在疑似遗漏的角色目标时才显示「补算升级材料」。[补算预览](../entry/src/main/ets/components/CultivationRepairPanel.ets)覆盖当前项目全部目标，不受搜索范围影响。输入、天赋或其他材料对不上时跳过。仅在确认后补入缺少的经验书，并按每本 4,000 摩拉补足费用。增加了需求的摩拉行需重新勾选。原输入、库存、装备关联和其他材料不变。旧目标不会在启动时自动改写。
 
-[树脂面板](../entry/src/main/ets/components/CultivationResinPanel.ets)按材料缺口估算。不同系列的天赋、武器素材分别取整计算场次，再计入副产摩拉。世界首领和周常首领按类别估计，模型无法判断不同材料能否同一场掉落。切换世界等级 5–9 仅按当前缺口更新预计场次、树脂、脆弱树脂和自然恢复天数。
+[树脂面板](../entry/src/main/ets/components/CultivationResinPanel.ets)按材料缺口估算。不同系列的天赋、武器素材分别取整计算场次，再计入副产摩拉。世界首领和周常首领按类别估计，模型无法判断不同材料能否同一场掉落。图鉴未提供可靠品质时，列表与统计共用背包参考资料。仍无法分类的材料保留编号及缺口，并标明树脂估算不完整。切换世界等级 5–9 仅按当前缺口更新预计场次、树脂、脆弱树脂和自然恢复天数。
 
 ### 养成库存的材料导入
 
