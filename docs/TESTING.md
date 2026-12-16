@@ -1,5 +1,17 @@
 # 测试与验收
 
+## 提交前检查
+
+把设备截图、布局转储、个人导出和带签名的安装包留在项目根目录的 `.local/` 或 `.debug/`。按文件名暂存本次改动，然后在仓库根目录运行以下命令。Windows 可用 Git Bash。
+
+```bash
+git diff --cached --stat
+git diff --cached --check
+bash ci/check-privacy.sh
+```
+
+[隐私检查](../ci/check-privacy.sh)读取完整 Git 索引，覆盖强制暂存的忽略文件、常见个人路径、邮箱、凭据、私钥和用户导出格式。报告只显示问题类别。若检查失败，在本机用 `git diff --cached` 复核变更，移出私有内容后重新检查。提交前仍需人工查看图片、二进制附件、个人标识和自定义格式。推送后的 CI 复查无法撤回已经上传的内容。
+
 ## GitHub CI 构建验收
 
 独立开发分支推送后使用 `gh workflow run ci.yml --ref <分支名>`。核对运行的提交 SHA 与待测分支一致。验收时检查四个任务的实际结果，跳过原生任务的运行无法验证 ArkTS、资源和 HAP。
