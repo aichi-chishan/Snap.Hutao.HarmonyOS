@@ -158,7 +158,7 @@
     },
     {
       "name": "cultivate_live_hint",
-      "value": "These are your current stats. Select characters to set level, ascension and talent goals."
+      "value": "Select characters to set level, ascension and talent goals."
     },
     {
       "name": "cultivate_include_weapon",
@@ -647,6 +647,18 @@
     {
       "name": "cultivate_resin_level",
       "value": "World Level %d"
+    },
+    {
+      "name": "cultivate_cached_candidates",
+      "value": "You can plan with saved characters. Check their progress first."
+    },
+    {
+      "name": "cultivate_cached_draft",
+      "value": "Check the levels and equipment filled in from your saved progress."
+    },
+    {
+      "name": "cultivate_candidate_unavailable",
+      "value": "Character details are incomplete or your selection has changed. Refresh and select again."
     }
   ]
 }

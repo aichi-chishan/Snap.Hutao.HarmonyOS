@@ -143,6 +143,7 @@ await test('the current role can read detail-only data without rewriting it or m
       if(bad===undefined)prefs.delete(listKey);else prefs.set(listKey,bad);
       state.reads=[];
       const recovered=service.getCachedRoster(selected);
+      assert.equal(recovered.confirmedEmpty,false);
       assert.deepEqual(recovered.items.map(row=>[row.id,row.level]),[[10000046,90],[10000049,50]]);
       assert.deepEqual([...recovered.details.keys()],[10000046,10000049]);
       const current=recovered.items[0];
@@ -154,13 +155,22 @@ await test('the current role can read detail-only data without rewriting it or m
     }
     prefs.set(listKey,JSON.stringify([first.base,null,{id:0}]));
     const partial=service.getCachedRoster(selected);
+    assert.equal(partial.confirmedEmpty,false);
     assert.deepEqual(partial.items.map(row=>row.id),[10000046]);
     assert.deepEqual([...partial.details.keys()],[10000046],'an older detail cannot expand a known roster');
     prefs.set(listKey,JSON.stringify([{...first.base,uid}]));
-    assert.deepEqual(service.getCachedRoster(selected).items,[]);
+    const foreign=service.getCachedRoster(selected);
+    assert.deepEqual(foreign.items,[]);assert.equal(foreign.confirmedEmpty,false);
     prefs.set(listKey,'[]');state.reads=[];
     const empty=service.getCachedRoster(selected);
     assert.equal(empty.items.length,0);assert.equal(empty.details.size,0);assert.deepEqual(state.reads,[listKey]);
+    assert.equal(empty.confirmedEmpty,true);
+    prefs.delete(detailsKey);
+    for(const bad of [undefined,'{','{}','[null]']){
+      if(bad===undefined)prefs.delete(listKey);else prefs.set(listKey,bad);
+      const missing=service.getCachedRoster(selected);
+      assert.equal(missing.items.length,0);assert.equal(missing.confirmedEmpty,false);
+    }
     assert.deepEqual(state.writes,[]);assert.deepEqual(state.requests,[]);
   }finally{prefs.delete(listKey);prefs.delete(detailsKey);resetTransport();}
 });

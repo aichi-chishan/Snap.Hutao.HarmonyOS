@@ -71,7 +71,9 @@ function harness() {
     Constants:{RegionUtil:{regionOfUid:()=> 'cn_gf01'},AppConstants:{}},
     UserService:{getInstance:()=>({getCurrentUser:()=>({id:state.user}),sessionRevision:()=>state.session,
       isSessionTransitionPending:()=>state.switching})},
-    CharacterService:{getInstance:()=>({fetchList:(...args)=>state.fetchList(...args),fetchDetail:(...args)=>state.fetchDetail(...args)})},
+    CharacterService:{getInstance:()=>({
+      getCachedRoster:uid=>state.readRoster ? state.readRoster(uid) : {items:[],details:new Map()},
+      fetchList:(...args)=>state.fetchList(...args),fetchDetail:(...args)=>state.fetchDetail(...args)})},
     BackpackService:{cultivationMaterialMetadata:async()=>new Map()},
     PreferencesStore:{getNumber:(key,fallback)=>settings.get(key)??fallback,setNumber:(key,value)=>settings.set(key,value),
       getString:(key,fallback)=>settings.get(key)??fallback,setString:(key,value)=>settings.set(key,value)},
@@ -298,7 +300,7 @@ test('project time zone and seven banner dates change the active cards at midnig
   const page = Object.assign(new exports.Page(), {
     vm: model, attached: true, routeVisible: true, foreground: true, editInventory: false, review: 0,
     findFocus: { cancel() {} }, materialClock: { schedule(at) { alarm = at; }, cancel() { alarm = 0; } },
-    refreshMaterials() { refreshes++; }, draftVm: { cancel() {} },
+    refreshMaterials() { refreshes++; }, draftVm: { cancel() {} }, targetSource: { notifyDataReload() {} },
   });
   page.syncMaterialClock();
   assert.equal(alarm, midnight);
@@ -2075,6 +2077,171 @@ test('offline roster tolerates malformed preferences, deduplicates IDs and never
     assert.equal(reopened.selectedCount, 122);
   }
   assert.equal(reads, 0); h.close();
+});
+
+test('the local roster can be selected before a refresh, retaining choices by ID without persisting role details', async () => {
+  const h = harness(), uid = h.state.uid, gate = defer();
+  const model = new (h.load('viewmodel/CultivationViewModel').CultivationViewModel)();
+  const a = equippedCharacter(h, 10000002, 11501), b = equippedCharacter(h, 10000003, 11502);
+  let reads = 0, network = 0, publications = 0;
+  const key = 'cultivation.selection.' + uid;
+  h.settings.set(key, JSON.stringify([{ avatarId: b.character.id, selected: true, targetLevel: 80 }]));
+  h.state.readRoster = role => {
+    assert.equal(role, uid); reads++;
+    return { items: [{...a.character,level:0}, a.character, b.character], details: new Map() };
+  };
+  h.state.fetchList = () => { network++; return gate.promise; };
+  const pending = model.load(uid, () => { publications++; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1); assert.equal(publications, 1); assert.equal(network, 1);
+  assert.equal(model.loading, true); assert.equal(model.showingCachedCandidates, true);
+  assert.equal(model.targets[1].targetLevel, 80); assert.equal(model.selectedCount, 1);
+  const row = model.targets[0];
+  assert.equal(model.toggleCandidate(row.avatarId, row.roster), true);
+  assert.deepEqual(JSON.parse(h.settings.get(key)), [
+    {avatarId:10000002,selected:true}, {avatarId:10000003,selected:true,targetLevel:80}
+  ]);
+  gate.resolve([b.character, a.character]); await pending;
+  assert.equal(model.showingCachedCandidates, false); assert.equal(model.selectedCount, 2);
+  assert.equal(model.targets[0].targetLevel, 80);
+  assert.equal(model.toggleCandidate(row.avatarId, row.roster), false);
+  assert.equal(model.selectionMatches([a.character.id, b.character.id], new Map([[10000002,11501],[10000003,11502]])), true);
+  assert.equal(model.selectionMatches([a.character.id, b.character.id], new Map([[10000002,11502],[10000003,11502]])), false);
+  assert.equal(reads, 1); assert.equal(h.state.begins, 0); h.close();
+});
+
+test('roster failures stay quiet with usable data; successful empty lists and invalid accounts expose no previous role', async () => {
+  const h = harness(), uid = h.state.uid, a = equippedCharacter(h, 10000002, 11501);
+  const Model = h.load('viewmodel/CultivationViewModel').CultivationViewModel;
+  const model = new Model(), cached = { items:[a.character], details:new Map([[a.detail.id, a.detail]]) };
+  let network = 0;
+  h.state.readRoster = () => cached;
+  h.state.fetchList = async () => { network++; throw Error('internal/offline-500'); };
+  await model.load(uid);
+  assert.equal(model.targets.length, 1); assert.equal(model.showingCachedCandidates, true);
+  assert.equal(model.candidateFailed, false); assert.equal(model.message, '');
+  assert.equal(model.toggleCandidate(a.character.id, model.targets[0].roster), true);
+  h.state.fetchList = async () => { network++; return []; };
+  await model.load(uid);
+  assert.equal(model.targets.length, 0); assert.equal(model.selectedCount, 0); assert.equal(model.candidateFailed, false);
+  cached.items = []; cached.confirmedEmpty = true;
+  h.state.fetchList = async () => { network++; throw Error('internal/offline-500'); };
+  await model.load(uid); assert.equal(model.targets.length, 0, 'old detail cannot repopulate an empty membership list');
+  assert.equal(model.message, ''); assert.equal(model.candidateFailed, false);
+  cached.confirmedEmpty = false;
+  await model.load(uid); assert.equal(model.candidateFailed, true);
+  h.state.readRoster = () => undefined;
+  await model.load(uid); assert.equal(model.targets.length, 0); assert.equal(network, 4);
+  h.state.switching = true; await model.load(uid);
+  h.state.switching = false; h.state.user = 0; await model.load(uid);
+  assert.equal(network, 4); assert.equal(model.canChoose(uid), false); h.close();
+});
+
+test('a late roster cannot restore data after an account change, same-ID session replacement or database restore', async () => {
+  const h = harness(), uid = h.state.uid;
+  const Model = h.load('viewmodel/CultivationViewModel').CultivationViewModel;
+  const restore = h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const a = equippedCharacter(h, 10000002, 11501);
+  h.state.readRoster = () => ({items:[a.character], details:new Map()});
+  for (const change of [() => h.state.user++, () => h.state.session += 2,
+    () => { restore.begin(); restore.finish(true); }, () => { h.state.uid = '200000002'; }]) {
+    const model = new Model(), gate = defer();
+    h.state.fetchList = async () => gate.promise;
+    const pending = model.load(uid);
+    await new Promise(resolve => setImmediate(resolve));
+    const before = model.targets[0]; assert.ok(before);
+    change();
+    assert.equal(model.toggleCandidate(before.avatarId, before.roster), false);
+    gate.resolve([a.character]); await pending;
+    assert.equal(model.targets.length, 0); assert.equal(model.selectedCount, 0); assert.equal(model.loading, false);
+    h.state.uid = uid;
+  }
+  assert.equal(h.state.begins, 0); h.close();
+});
+
+test('local role and equipment planning verifies the entire ordered batch once, opens the exact project and waits for save', async () => {
+  const h = harness(), editor = new h.Editor(), uid = h.state.uid;
+  const a = equippedCharacter(h, 10000002, 11501), b = equippedCharacter(h, 10000003, 11502);
+  const rows = { items:[b.character, a.character], details:new Map([[a.detail.id,a.detail], [b.detail.id,b.detail]]) };
+  const avatars = h.wiki.getAvatars, weapons = h.wiki.getWeapons;
+  let local = 0, online = 0, avatarReads = 0, weaponReads = 0;
+  h.state.readRoster = selected => { assert.equal(selected, uid); local++; return rows; };
+  h.wiki.getAvatars = async () => { avatarReads++; return avatars(); };
+  h.wiki.getWeapons = async () => { weaponReads++; return weapons(); };
+  h.state.fetchList = h.state.fetchDetail = h.calculator.fillSyncedDetails = h.calculator.fetchPromoteLevels = async () => {
+    online++; throw Error('unexpected request');
+  };
+  await editor.selectedTargets(uid, [10000002], 2);
+  assert.equal(editor.usingCachedProgress, true); assert.equal(editor.canResync(uid), true);
+  assert.equal(editor.drafts.length, 1); assert.equal(editor.drafts[0].promote, 2);
+  assert.deepEqual(Array.from(editor.drafts[0].skills, item => item.current), [2,4,6]);
+  assert.deepEqual([local, online, avatarReads, weaponReads], [1,0,1,0]);
+  const expected = new Map([[10000002,11501], [10000003,11502]]);
+  await editor.selectedTargets(uid, [10000002,10000003], 2, expected, true);
+  assert.deepEqual([local, online, avatarReads, weaponReads], [2,0,2,1]);
+  assert.equal(editor.projectId, 2); assert.equal(editor.batchSkipped, 0); assert.ok(editor.batchTargets);
+  assert.deepEqual(Array.from(editor.drafts, row => row.itemId), [10000002,11501,10000003,11502]);
+  assert.ok(editor.drafts.every(row => row.sourceUid === uid && row.sourceAt === 0));
+  assert.equal(editor.preview.length, 0); assert.equal(h.state.begins, 0);
+  await editor.calculate(); assert.equal(editor.preview.length, 4); assert.equal(h.state.begins, 0);
+  assert.equal(await editor.save(), true); assert.equal(h.state.commits, 1);
+  assert.ok(h.rows('cultivate_entries').every(row => row.project_id === 2));
+  assert.equal(online, 0); assert.equal(local, 2); h.close();
+});
+
+test('an explicit offline selection never drops a missing role, guesses ascension, changes weapons or writes to a fallback project', async () => {
+  const h = harness(), editor = new h.Editor(), uid = h.state.uid;
+  const a = equippedCharacter(h, 10000002, 11501), b = equippedCharacter(h, 10000003, 11502);
+  const expected = new Map([[10000002,11501],[10000003,11502]]);
+  const rows = { items:[a.character, b.character], details:new Map([[a.detail.id,a.detail], [b.detail.id,b.detail]]) };
+  let local = 0, online = 0;
+  h.state.readRoster = () => { local++; return rows; };
+  h.state.fetchList = h.state.fetchDetail = async () => { online++; return []; };
+  const open = (project = 2, current = () => true) =>
+    editor.selectedTargets(uid, [10000002,10000003], project, expected, true, current);
+  const invalid = [undefined, {...b.detail, level:60}, {...b.detail,promoteLevel:-1}, {...b.detail, skills:[]},
+    ...[{id:11501},{level:60},{equipmentState:'unknown'},{promoteLevel:-1}].map(patch =>
+      ({...b.detail,weapon:{...b.detail.weapon,...patch}}))];
+  for (const detail of invalid) {
+    rows.details.set(b.detail.id, detail);
+    await open(); assert.equal(editor.selectionUnavailable, true);
+    assert.equal(editor.drafts.length, 0); assert.equal(await editor.save(), false);
+  }
+  assert.equal(local, invalid.length);
+  rows.details.set(b.detail.id,b.detail);
+  await open(999); assert.equal(editor.drafts.length, 0); assert.equal(editor.projectId, 0);
+  assert.equal(editor.selectionUnavailable, true);
+  let current = true;
+  await open(2, () => current); await editor.calculate(); assert.equal(editor.preview.length, 4);
+  current = false; assert.equal(await editor.save(), false); assert.equal(editor.selectionUnavailable, true);
+  assert.equal(editor.preview.length, 0); assert.equal(online, 0); assert.equal(h.state.begins, 0);
+  h.close();
+});
+
+test('a local draft opened during owner, project or database changes never publishes or falls through to network', async () => {
+  const h = harness(), editor = new h.Editor(), uid = h.state.uid;
+  const a = equippedCharacter(h, 10000002, 11501), restore = h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const avatars = await h.wiki.getAvatars();
+  let online = 0;
+  h.state.fetchList = h.state.fetchDetail = async () => { online++; return []; };
+  h.state.readRoster = () => ({ items:[a.character], details:new Map([[a.detail.id,a.detail]]) });
+  for (const cause of ['session', 'project', 'restore', 'cancel']) {
+    const gate = defer(); let current = true;
+    h.wiki.getAvatars = () => gate.promise;
+    const pending = editor.selectedTargets(uid, [a.character.id], 2, undefined, false, () => current);
+    assert.equal(editor.busy, true);
+    if (cause === 'session') h.state.session += 2;
+    if (cause === 'project') current = false;
+    if (cause === 'restore') { restore.begin(); restore.finish(true); }
+    if (cause === 'cancel') editor.cancel();
+    gate.resolve(avatars); await pending;
+    assert.equal(editor.drafts.length, 0); assert.equal(editor.preview.length, 0);
+    assert.equal(editor.busy, false);
+  }
+  h.state.readRoster = () => ({ items:[], details:new Map(), confirmedEmpty:true });
+  await editor.selectedTargets(uid, [a.character.id], 2);
+  assert.equal(editor.selectionUnavailable, true);
+  assert.equal(online, 0); assert.equal(h.state.begins, 0); h.close();
 });
 
 test('candidate controls edit the whole selection while ignoring stale filtered callbacks', async () => {

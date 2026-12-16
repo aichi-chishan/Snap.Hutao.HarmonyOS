@@ -55,6 +55,8 @@ class CharacterDetailWrite {
 export class CharacterCachedRoster {
   items: CharacterListItem[] = [];
   details: Map<number, CharacterDetail> = new Map<number, CharacterDetail>();
+  /** Only an owned, well-formed empty list is authoritative. Missing or rejected rows cannot imply deletion. */
+  confirmedEmpty: boolean = false;
 }
 
 export class CharacterService {
@@ -158,7 +160,10 @@ export class CharacterService {
     if (!CharacterService.ownsRoster(uid)) { return undefined; }
     const result: CharacterCachedRoster = new CharacterCachedRoster();
     const rows: Object[] | undefined = this.cacheArray(uid, false);
-    if (rows !== undefined && rows.length === 0) { return result; }
+    if (rows !== undefined && rows.length === 0) {
+      result.confirmedEmpty = true;
+      return result;
+    }
     result.items = this.cachedList(uid, rows ?? []);
     if (!result.items.length) {
       // An explicitly foreign list is an ownership conflict, not a missing roster.

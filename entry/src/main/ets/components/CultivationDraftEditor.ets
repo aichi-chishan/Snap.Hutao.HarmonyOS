@@ -155,6 +155,18 @@ export struct CultivationDraftEditor {
     Column({ space: 10 }) {
       Text($r('app.string.cultivate_batch_avatars', this.vm.groupCount))
         .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+      if (this.vm.usingCachedProgress) {
+        ForEach(this.vm.visibleSlots(), (slot: number) => {
+          Text() {
+            Span(`${this.vm.drafts[slot].name} · Lv.${this.vm.drafts[slot].current} · `)
+            Span($r('app.string.cultivate_current_p', this.vm.drafts[slot].maxLevel === 70 ? 4 : 6))
+            Span(` ${this.vm.drafts[slot].promote}`)
+            if (this.vm.drafts[slot].skills.length === 3) {
+              Span(` · A ${this.vm.drafts[slot].skills[0].current} · E ${this.vm.drafts[slot].skills[1].current} · Q ${this.vm.drafts[slot].skills[2].current}`)
+            }
+          }.fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        }, (slot: number): string => `cached_${this.vm.fieldVersion}_${slot}`)
+      }
       if (this.vm.batchSkipped > 0) {
         Text($r('app.string.cultivate_omitted', this.vm.batchSkipped))
           .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
@@ -191,10 +203,12 @@ export struct CultivationDraftEditor {
         Span(`${draft.name} · `)
         Span(draft.kind === 'weapon' ? $r('app.string.cultivate_weapon_title') : $r('app.string.cultivate_role_title'))
       }.fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-      Text() {
-        if (draft.sourceUid.length > 0) { Span(`UID ${draft.sourceUid} · `) }
-        Span(this.sourceLabel(index))
-      }.fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+      if (!this.vm.usingCachedProgress) {
+        Text() {
+          if (draft.sourceUid.length > 0) { Span(`UID ${draft.sourceUid} · `) }
+          Span(this.sourceLabel(index))
+        }.fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+      }
       Row({ space: 8 }) {
         this.levelField(index, version, 'current', $r('app.string.cultivate_current_lv'))
         this.levelField(index, version, 'target', $r('app.string.cultivate_goal_lv', draft.maxLevel))
@@ -235,10 +249,16 @@ export struct CultivationDraftEditor {
       if (!this.vm.saved) { this.groupPicker() }
       Scroll() {
         Column({ space: 12 }) {
-          if (this.vm.message.length > 0) {
+          if (this.vm.selectionUnavailable) {
+            Text($r('app.string.cultivate_candidate_unavailable')).fontSize(12)
+              .fontColor($r('app.color.text_secondary')).width('100%')
+          } else if (this.vm.message.length > 0) {
             Text(this.vm.message).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+          } else if (this.vm.usingCachedProgress && !this.vm.saved && !this.vm.busy) {
+            Text($r('app.string.cultivate_cached_draft')).fontSize(12)
+              .fontColor($r('app.color.text_secondary')).width('100%')
           }
-          if (!this.vm.saved) {
+          if (!this.vm.saved && !this.vm.selectionUnavailable) {
             Text($r('app.string.cultivate_save_to')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
             if (this.vm.projects.length === 0) {
               Text($r('app.string.cultivate_no_project')).fontSize(13).fontColor($r('app.color.text_primary'))
@@ -306,7 +326,7 @@ export struct CultivationDraftEditor {
         }.width('100%')
       }.layoutWeight(1).width('100%')
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
-      if (!this.vm.saved) {
+      if (!this.vm.saved && !this.vm.selectionUnavailable) {
         if (this.vm.canResync(this.uid)) {
           Button($r('app.string.cultivate_resync'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))

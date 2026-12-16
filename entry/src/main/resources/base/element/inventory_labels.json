@@ -158,7 +158,7 @@
     },
     {
       "name": "cultivate_live_hint",
-      "value": "下方显示当前战绩。选好角色后，再设置等级、突破与天赋目标。"
+      "value": "选好角色后，再设置等级、突破与天赋目标。"
     },
     {
       "name": "cultivate_include_weapon",
@@ -647,6 +647,18 @@
     {
       "name": "cultivate_resin_level",
       "value": "世界等级 %d"
+    },
+    {
+      "name": "cultivate_cached_candidates",
+      "value": "可用已保存的角色资料规划，请先核对进度。"
+    },
+    {
+      "name": "cultivate_cached_draft",
+      "value": "已填入本机保存的进度，请核对等级与装备。"
+    },
+    {
+      "name": "cultivate_candidate_unavailable",
+      "value": "角色资料不完整或选择已变化，请刷新后重新选择。"
     }
   ]
 }

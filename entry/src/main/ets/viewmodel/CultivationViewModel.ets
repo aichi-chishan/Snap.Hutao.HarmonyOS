@@ -12,7 +12,7 @@ import { UserService } from '../service/UserService';
 import { CharacterListItem } from '../model/CharacterData';
 import { OfflineCultivationService } from '../service/OfflineCultivationService';
 import { GachaEventMeta, MetaMaterial, WikiMetaService, WikiAvatarMeta, WikiWeaponMeta } from '../service/WikiMetaService';
-import { CharacterService } from '../service/CharacterService';
+import { CharacterCachedRoster, CharacterService } from '../service/CharacterService';
 import { CalculateService, CalculateInventoryCatalog, CalAvatarDelta } from '../service/CalculateService';
 import { CalBatchResult } from '../model/Calculate';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
@@ -244,6 +244,17 @@ export class CultivationViewModel {
   private inventoryJob: InventoryImportJob | undefined = undefined;
   private loadedUid: string = '';
   private loadedAccount: number = -1;
+  private rosterSession: number = -1;
+  private rosterDatabase: number = -1;
+  private rosterVersion: number = 0;
+  showingCachedCandidates: boolean = false;
+  candidateFailed: boolean = false;
+
+  watchRoster(changed: () => void): () => void {
+    return UserService.getInstance().addSessionRevisionListener(changed);
+  }
+
+  switchingOwner(): boolean { return UserService.getInstance().isSessionTransitionPending(); }
 
   invalidate(): void {
     this.revision++;
@@ -277,33 +288,55 @@ export class CultivationViewModel {
     this.targets = [];
     this.selectedCount = 0;
     this.selectionSaveFailed = false;
+    this.showingCachedCandidates = false;
+    this.candidateFailed = false;
   }
 
   private ownsRoster(): boolean {
     const users: UserService = UserService.getInstance();
-    return this.loadedAccount === (users.getCurrentUser()?.id ?? 0) &&
-      (this.loadedUid.length === 0 || this.loadedUid === (AppStorage.get<string>('currentUid') ?? ''));
+    return !users.isSessionTransitionPending() && this.rosterSession === users.sessionRevision() &&
+      DatabaseRestoreState.current(this.rosterDatabase) && this.loadedAccount === (users.getCurrentUser()?.id ?? 0) &&
+      (this.loadedUid.length === 0 || (this.loadedAccount > 0 && this.loadedUid === (AppStorage.get<string>('currentUid') ?? '')));
   }
 
   canChoose(uid: string): boolean {
-    return !this.loading && uid === this.loadedUid && this.ownsRoster() &&
-      !UserService.getInstance().isSessionTransitionPending();
+    return this.targets.length > 0 && (!this.loading || this.showingCachedCandidates) &&
+      uid === this.loadedUid && this.ownsRoster();
   }
 
-  async load(uid: string): Promise<void> {
-    const account: number = UserService.getInstance().getCurrentUser()?.id ?? 0;
-    if (this.loadedUid !== uid || this.loadedAccount !== account) { this.clearCandidates(); }
+  selectionMatches(ids: number[], weapons: Map<number, number>): boolean {
+    if (ids.length !== this.selectedCount) { return false; }
+    const selected: Set<number> = new Set<number>(ids);
+    for (const row of this.targets) {
+      if (!row.selected) { continue; }
+      if (!selected.delete(row.avatarId) || (weapons.size > 0 && weapons.get(row.avatarId) !== row.weaponId)) {
+        return false;
+      }
+    }
+    return selected.size === 0;
+  }
+
+  async load(uid: string, onCached?: () => void): Promise<void> {
+    const users: UserService = UserService.getInstance();
+    const account: number = users.getCurrentUser()?.id ?? 0;
+    if (this.loadedUid !== uid || this.loadedAccount !== account || !this.ownsRoster()) { this.clearCandidates(); }
     this.invalidate();
     this.loadedUid = uid;
     this.loadedAccount = account;
+    this.rosterSession = users.sessionRevision();
+    this.rosterDatabase = DatabaseRestoreState.version();
     const revision: number = this.revision;
     const current = (): boolean => revision === this.revision && this.ownsRoster();
-    this.loading = true; this.message = '';
+    if (!current()) { this.clearCandidates(); return; }
+    this.loading = true; this.message = ''; this.candidateFailed = false;
+    let confirmedEmpty: boolean = false;
     try {
-      const list: CultivateTarget[] = [];
-      const seen: Set<number> = new Set<number>();
+      const saved: Map<number, CultivationSelection> = this.savedSelection();
       if (uid.length === 0) {
         const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
+        if (!current()) { return; }
+        const list: CultivateTarget[] = [];
+        const seen: Set<number> = new Set<number>();
         for (const avatar of avatars) {
           if (avatar.cultivationItems.length < 6 || seen.has(avatar.id)) { continue; }
           seen.add(avatar.id);
@@ -313,45 +346,88 @@ export class CultivationViewModel {
           target.level = 1; target.offline = true; target.rarity = avatar.quality;
           list.push(target);
         }
-      } else {
-        const details: CharacterListItem[] = await CharacterService.getInstance().fetchList(uid, undefined, current);
+        this.publishCandidates(list, saved, false);
+        return;
+      }
+      const service: CharacterService = CharacterService.getInstance();
+      const cached: CharacterCachedRoster | undefined = service.getCachedRoster(uid);
+      if (!current()) { return; }
+      if (cached === undefined) { this.clearCandidates(); return; }
+      confirmedEmpty = cached.confirmedEmpty;
+      if (confirmedEmpty) {
+        this.clearCandidates();
+        onCached?.();
+      } else if (cached.items.length > 0 && this.targets.length === 0) {
+        const local: CultivateTarget[] = await this.candidateRows(cached.items, true);
         if (!current()) { return; }
-        for (const detail of details) {
-          if (!Number.isSafeInteger(detail.id) || detail.id <= 0 || seen.has(detail.id) ||
-            !Number.isInteger(detail.level) || detail.level < 1 || detail.level > 100) {
-            throw new Error('角色数据不完整，已保留上次列表');
-          }
-          seen.add(detail.id);
-          const target: CultivateTarget = new CultivateTarget();
-          target.avatarId = detail.id; target.name = detail.name; target.canonicalName = detail.name;
-          if (detail.icon?.startsWith('UI_AvatarIcon')) { target.icon = detail.icon; }
-          target.level = detail.level; target.element = detail.element; target.rarity = detail.rarity;
-          target.constellation = detail.activedConstellationNum;
-          target.friendship = detail.fetter;
-          target.weaponId = detail.weapon.id; target.weaponLevel = detail.weapon.level;
-          target.refinement = detail.weapon.affixLevel;
-          list.push(target);
+        if (local.length > 0) {
+          this.publishCandidates(local, saved, true);
+          onCached?.();
         }
-        await this.applyTargetNames(list);
       }
       if (!current()) { return; }
-      const saved: Map<number, CultivationSelection> = this.savedSelection();
-      for (const previous of this.targets) { saved.set(previous.avatarId, new CultivationSelection(previous)); }
-      for (const target of list) {
-        target.roster = revision;
-        const old: CultivationSelection | undefined = saved.get(target.avatarId);
-        if (old === undefined) { continue; }
-        target.selected = old.selected === true;
-        const level: number = old.targetLevel ?? 90;
-        const skill: number = old.targetSkillLevel ?? 10;
-        const weapon: number = old.targetWeaponLevel ?? 90;
-        if (Number.isInteger(level) && level >= 1 && level <= 100) { target.targetLevel = level; }
-        if (Number.isInteger(skill) && skill >= 1 && skill <= 10) { target.targetSkillLevel = skill; }
-        if (Number.isInteger(weapon) && weapon >= 1 && weapon <= 90) { target.targetWeaponLevel = weapon; }
+      const details: CharacterListItem[] = await service.fetchList(uid, undefined, current);
+      if (!current()) { return; }
+      const list: CultivateTarget[] = await this.candidateRows(details, false);
+      if (current()) { this.publishCandidates(list, saved, false); }
+    } catch (_) {
+      if (current()) {
+        this.showingCachedCandidates = this.targets.length > 0 && uid.length > 0;
+        this.candidateFailed = !confirmedEmpty && this.targets.length === 0;
       }
-      this.targets = list; this.updateSelected();
-    } catch (e) { if (current()) { this.message = (e as Error).message; } }
-    finally { if (revision === this.revision) { this.loading = false; this.loaded = true; } }
+    } finally {
+      if (revision === this.revision) {
+        if (!current()) { this.clearCandidates(); }
+        this.loading = false; this.loaded = true;
+      }
+    }
+  }
+
+  private async candidateRows(details: CharacterListItem[], cached: boolean): Promise<CultivateTarget[]> {
+    const list: CultivateTarget[] = [];
+    const seen: Set<number> = new Set<number>();
+    for (const detail of details) {
+      if (!Number.isSafeInteger(detail.id) || detail.id <= 0 || seen.has(detail.id) ||
+        !Number.isInteger(detail.level) || detail.level < 1 || detail.level > 100) {
+        if (cached) { continue; }
+        throw new Error('角色数据不完整，已保留上次列表');
+      }
+      seen.add(detail.id);
+      const target: CultivateTarget = new CultivateTarget();
+      target.avatarId = detail.id; target.name = detail.name; target.canonicalName = detail.name;
+      if (/^UI_AvatarIcon(?:Circle)?_[A-Za-z0-9_]+$/.test(detail.icon ?? '')) { target.icon = detail.icon; }
+      target.level = detail.level; target.element = detail.element; target.rarity = detail.rarity;
+      target.constellation = detail.activedConstellationNum;
+      target.friendship = detail.fetter;
+      target.weaponId = detail.weapon.id; target.weaponLevel = detail.weapon.level;
+      target.refinement = detail.weapon.affixLevel;
+      list.push(target);
+    }
+    if (list.length > 0) {
+      try { await this.applyTargetNames(list); } catch (_) { /* Keep the role names if optional labels are missing. */ }
+    }
+    return list;
+  }
+
+  private publishCandidates(list: CultivateTarget[], saved: Map<number, CultivationSelection>, cached: boolean): void {
+    // A user may change the local selection while the fresh roster is still on its way.
+    for (const previous of this.targets) { saved.set(previous.avatarId, new CultivationSelection(previous)); }
+    const roster: number = ++this.rosterVersion;
+    for (const target of list) {
+      target.roster = roster;
+      const old: CultivationSelection | undefined = saved.get(target.avatarId);
+      if (old === undefined) { continue; }
+      target.selected = old.selected === true;
+      const level: number = old.targetLevel ?? 90;
+      const skill: number = old.targetSkillLevel ?? 10;
+      const weapon: number = old.targetWeaponLevel ?? 90;
+      if (Number.isInteger(level) && level >= 1 && level <= 100) { target.targetLevel = level; }
+      if (Number.isInteger(skill) && skill >= 1 && skill <= 10) { target.targetSkillLevel = skill; }
+      if (Number.isInteger(weapon) && weapon >= 1 && weapon <= 90) { target.targetWeaponLevel = weapon; }
+    }
+    this.targets = list;
+    this.showingCachedCandidates = cached;
+    this.updateSelected();
   }
 
   private savedSelection(): Map<number, CultivationSelection> {

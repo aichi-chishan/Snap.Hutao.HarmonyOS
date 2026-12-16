@@ -66,6 +66,7 @@ export struct CultivationPage {
   @State private targetViewport: number = 400;
   private readonly targetSource: SimpleDataSource<CultivateTarget> = new SimpleDataSource<CultivateTarget>([]);
   private accountReload: number = -1;
+  private stopWatchingRoster: (() => void) | undefined = undefined;
   private pendingPlanRefresh: boolean = false;
   private pendingStockRefresh: boolean = false;
   private stockReading: boolean = false;
@@ -185,7 +186,7 @@ export struct CultivationPage {
     this.targetQuery = ''; this.selectedOnly = false; this.includeWeapons = false;
     this.refreshTargetRows();
     if (this.accountReload >= 0) { clearTimeout(this.accountReload); }
-    if (this.attached) {
+    if (this.attached && !this.vm.switchingOwner()) {
       // One account switch publishes login state, owner and UID separately.
       this.accountReload = setTimeout((): void => {
         this.accountReload = -1;
@@ -196,6 +197,8 @@ export struct CultivationPage {
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.stopWatchingRoster?.();
+    this.stopWatchingRoster = undefined;
     this.pendingPlanRefresh = false;
     this.pendingStockRefresh = false;
     if (this.resolveRepair) { this.finishRepair(true); }
@@ -207,6 +210,9 @@ export struct CultivationPage {
     this.editingProject = 0;
     this.draftVm.cancel();
     this.vm.invalidate();
+    this.vm.clearCandidates();
+    this.targetSource.notifyDataReload([]);
+    this.targetCount = 0;
   }
 
   private acceptReview(review: number, projectId: number): boolean {
@@ -226,6 +232,7 @@ export struct CultivationPage {
     if (!this.attached || this.showDraft || this.draftVm.busy || this.vm.planLoading || !this.vm.canChoose(uid)) { return; }
     const ids: number[] = [];
     const equipment: Map<number, number> = new Map<number, number>();
+    const project: number = this.vm.currentProjectId;
     const includeWeapons: boolean = this.includeWeapons && uid.length > 0;
     for (const target of this.vm.targets) {
       if (!target.selected) { continue; }
@@ -234,7 +241,10 @@ export struct CultivationPage {
     }
     if (ids.length === 0) { return; }
     this.showDraft = true;
-    await this.draftVm.selectedTargets(uid, ids, this.vm.currentProjectId, equipment.size > 0 ? equipment : undefined);
+    const current = (): boolean => this.attached && this.showDraft && this.vm.currentProjectId === project &&
+      this.vm.canChoose(uid) && this.vm.selectionMatches(ids, equipment);
+    await this.draftVm.selectedTargets(uid, ids, project, includeWeapons ? equipment : undefined,
+      this.vm.showingCachedCandidates, current);
   }
 
   private editEntry(entry: CultivateEntry): void {
@@ -243,13 +253,16 @@ export struct CultivationPage {
 
   aboutToAppear(): void {
     this.attached = true;
+    this.stopWatchingRoster?.();
+    this.stopWatchingRoster = this.vm.watchRoster((): void => { if (this.attached) { this.accountChanged(); } });
     this.refreshPlanVocabulary();
     this.syncPlanRows();
     this.loadData();
   }
 
   loadData(): void {
-    this.vm.load(this.isLoggedIn ? this.currentUid : '').then((): void => this.refreshTargetRows());
+    this.vm.load(this.isLoggedIn ? this.currentUid : '', (): void => this.refreshTargetRows())
+      .then((): void => this.refreshTargetRows());
     this.refreshTargetRows();
     this.loadSavedPlan();
   }
@@ -1748,8 +1761,9 @@ export struct CultivationPage {
         Text(`${this.targetCount} / ${this.vm.targets.length}`)
           .fontSize(12).fontColor($r('app.color.text_secondary'))
       }.width('100%')
-      Text(this.isLoggedIn && this.currentUid.length > 0 ?
-        $r('app.string.cultivate_live_hint') : $r('app.string.cultivate_offline_hint'))
+      Text(this.vm.showingCachedCandidates ? $r('app.string.cultivate_cached_candidates') :
+        (this.isLoggedIn && this.currentUid.length > 0 ?
+          $r('app.string.cultivate_live_hint') : $r('app.string.cultivate_offline_hint')))
         .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
       Search({ value: this.targetQuery, placeholder: this.isLoggedIn && this.currentUid.length > 0 ?
         $r('app.string.cultivate_search') : $r('app.string.cultivate_search_offline') })
@@ -1783,14 +1797,19 @@ export struct CultivationPage {
       Button($r('app.string.cultivate_review', this.vm.selectedCount), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
         .constraintSize({ minHeight: 44 }).width('100%')
-        .enabled(this.vm.selectedCount > 0 && !this.vm.loading && !this.vm.planBusy && !this.vm.planLoading && !this.draftVm.busy)
+        .enabled(this.vm.selectedCount > 0 && (!this.vm.loading || this.vm.showingCachedCandidates) &&
+          !this.vm.planBusy && !this.vm.planLoading && !this.draftVm.busy)
         .hoverEffect(HoverEffect.Highlight)
         .onClick(() => this.editSelected())
       if (this.vm.selectionSaveFailed) {
         Text($r('app.string.cultivate_save_error')).fontSize(12).fontColor($r('app.color.danger_text'))
       }
-      if (this.vm.loading) {
+      if (this.vm.loading && this.vm.targets.length === 0) {
         Text($r('app.string.cultivate_refreshing')).fontSize(12).fontColor($r('app.color.text_secondary'))
+      } else if (this.vm.candidateFailed) {
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => this.loadData())
       } else if (this.vm.targets.length === 0) {
         Text($r('app.string.cultivate_empty')).fontSize(12).fontColor($r('app.color.text_secondary'))
       } else if (this.targetCount === 0) {
@@ -1811,7 +1830,7 @@ export struct CultivationPage {
             `${target.roster}:${target.avatarId}:${target.selected}:${target.name}:${target.icon}:${target.weaponName}:${target.weaponIcon}`)
         }
         .width('100%').constraintSize({ maxHeight: this.targetViewport })
-        .enabled(!this.vm.loading).cachedCount(2)
+        .enabled(!this.vm.loading || this.vm.showingCachedCandidates).cachedCount(2)
         .scrollBar(BarState.Auto)
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
         .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))

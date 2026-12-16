@@ -3,7 +3,7 @@ import { CultivationBatchField, CultivationBatchTargets, CultivationDraft, Culti
 import { CalAvatarDelta, CalSkillDelta, CalWeaponDelta, CalculateInventoryCatalog, CalculateService } from './CalculateService';
 import { CharacterDetail, CharacterListItem } from '../model/CharacterData';
 import { CalItem } from '../model/Calculate';
-import { CharacterService } from './CharacterService';
+import { CharacterCachedRoster, CharacterService } from './CharacterService';
 import { OfflineCultivationService } from './OfflineCultivationService';
 import { ResolvedAvatarSkill, SkillLevelService } from './SkillLevelService';
 import { WikiMetaService, WikiAvatarMeta, WikiWeaponMeta, MetaMaterial } from './WikiMetaService';
@@ -151,6 +151,48 @@ export class CultivationService {
       }
     }
     return result;
+  }
+
+  /** Read one authorized roster for the entire selection. Never mix partial local pairs with a live batch. */
+  static async cachedSelection(uid: string, ids: number[], equipment: Map<number, number> | undefined,
+    current: () => boolean): Promise<CultivationDraft[] | undefined> {
+    if (!current()) { return undefined; }
+    const roster: CharacterCachedRoster | undefined = CharacterService.getInstance().getCachedRoster(uid);
+    if (!roster || roster.confirmedEmpty) { throw new Error('角色归属或名单已变化'); }
+    if (!roster.items.length || !roster.details.size) { return undefined; }
+    const wanted: Set<number> = new Set<number>(ids);
+    const byId: Map<number, CharacterListItem> = new Map<number, CharacterListItem>();
+    for (const role of roster.items) {
+      if (!wanted.has(role.id)) { continue; }
+      if (byId.has(role.id)) { return undefined; }
+      byId.set(role.id, role);
+    }
+    const selected: CharacterListItem[] = [];
+    for (const id of ids) {
+      const role: CharacterListItem | undefined = byId.get(id);
+      const detail: CharacterDetail | undefined = roster.details.get(id);
+      if (!role || !detail || detail.id !== id || detail.level !== role.level ||
+        (role.element && detail.element && role.element !== detail.element) ||
+        (role.activedConstellationNum >= 0 && detail.activedConstellationNum >= 0 &&
+          role.activedConstellationNum !== detail.activedConstellationNum)) { return undefined; }
+      if (equipment !== undefined) {
+        const expected: number = equipment.get(id) ?? 0;
+        if (expected <= 0 || expected !== role.weapon.id || expected !== detail.weapon.id ||
+          detail.weapon.equipmentState !== 'equipped' ||
+          (role.weapon.level > 0 && role.weapon.level !== detail.weapon.level) ||
+          (role.weapon.affixLevel > 0 && detail.weapon.affixLevel > 0 &&
+            role.weapon.affixLevel !== detail.weapon.affixLevel)) { return undefined; }
+      }
+      selected.push(role);
+    }
+    // Strict batch validation also applies to a single explicit selection. Missing ascension and
+    // uncertain bonus levels never become inferred input. Manual archives retain their own editor.
+    const result: CultivationEquipmentDrafts = await CultivationService.fromArchive(uid, selected, roster.details,
+      equipment === undefined ? 'avatar' : 'both', true);
+    if (!current() || result.skippedNames.length || result.drafts.length !== ids.length * (equipment ? 2 : 1)) {
+      return undefined;
+    }
+    return result.drafts;
   }
 
   /** Historical levels are never refreshed here. Keep the source UID for later explicit sync ownership checks. */
