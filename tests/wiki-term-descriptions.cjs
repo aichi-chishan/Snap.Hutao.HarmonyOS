@@ -242,5 +242,6 @@ test('native Back pops a nested explanation before dismissing and other dismiss 
   card.shown=false;card.sheetChanged();assert.equal(model.detail,undefined);
   assert.match(src,/onWillDismiss: \(action: DismissSheetAction\): void => this\.requestDismiss\(action\)/);
   assert.match(src,/\.constraintSize\(\{ minHeight: 44 \}\)\.padding\(\{ right: 48 \}\)\s+Scroll\(this.detailScroll\)/);
+  assert.ok(src.includes("height: this.wide ? '78%' : '76%'"));
   assert.match(src,/\.lineSpacing\(LengthMetrics\.fp\(sheet \? 4 : 2\)\)/);
 });

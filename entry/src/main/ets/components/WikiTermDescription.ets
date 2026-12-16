@@ -145,7 +145,7 @@ export struct WikiTermDescription {
     }.width('100%').onVisibleAreaChange([0], (visible: boolean): void => this.reveal(visible))
       .bindSheet($$this.shown, this.explanation(), {
         preferType: this.wide ? SheetType.CENTER : SheetType.BOTTOM, width: this.wide ? 520 : undefined,
-        height: '68%', showClose: true, dragBar: true,
+        height: this.wide ? '78%' : '76%', showClose: true, dragBar: true,
         onWillDismiss: (action: DismissSheetAction): void => this.requestDismiss(action),
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
