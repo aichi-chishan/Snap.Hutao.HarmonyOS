@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "以前の記録は保持されています。後ほど再試行してください。"
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "変更は保存されました。祈願記録を読み込めません。"
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "インポート完了。%d 件の祈願を追加しました"
     }
   ]
 }

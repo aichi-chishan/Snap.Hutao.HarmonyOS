@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "原有紀錄已保留，請稍後重試。"
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "變更已儲存，目前無法讀取祈願檔案。"
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "匯入完成，新增紀錄 %d 筆"
     }
   ]
 }

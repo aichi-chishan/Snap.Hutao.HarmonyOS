@@ -182,7 +182,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const {GachaStatisticsService}=load('service/GachaStatisticsService');
   const model=new Model();
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
-  names.push('onRouteVisibility','displayVisible','onLocaleChanged','resumeLocale','loadDisplayMetadata','publishArchive',
+  names.push('onRouteVisibility','failArchiveRead','displayVisible','onLocaleChanged','resumeLocale','loadDisplayMetadata','publishArchive',
     'itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('retireRefresh','onRefreshOwnerChanged','runRefresh','finishRefresh','refreshAction','dismissRefresh','syncProgress',
     'showRefreshResult','dismissRefreshResult');
@@ -804,6 +804,77 @@ function strictModelTypes() {
     const section=method('gachaContent');
     assert.match(section,/if \(this\.loadFailed\)[\s\S]*?common_error[\s\S]*?this\.reloadData\(\)/);
     assert.match(section,/\.enabled\(this\.initialized && !this\.loadFailed\)/);
+  });
+  await test('a failed switch cannot display old cards, and retry reads the desired archive without selecting twice',async()=>{
+    for (const failure of ['headers','records','pool']){
+      const {state,model,page,repo,GachaStatisticsService:stats}=harness(),{target,toasts}=page();
+      state.rows=[...pulls([3,5],301),...pulls([4],301).map(row=>({...row,archiveId:1}))];
+      target.reloadData();await flush();assert.equal(model.stats.totalPulls,2);
+      const host=failure==='pool'?stats:repo;
+      const methodName={headers:'getAllArchives',records:'getItemsByArchive',pool:'buildIndexedPool'}[failure];
+      const original=host[methodName];
+      host[methodName]=()=>{host[methodName]=original;throw Error('private storage state');};
+      const selection=target.chooseLocalArchive(1);
+      assert.equal(target.archiveLoading,true);assert.equal(target.initialized,false);
+      await selection;
+      assert.equal(target.loadFailed,true,failure);assert.equal(target.archiveLoading,false);
+      assert.equal(model.loaded,false);assert.equal(model.currentArchiveId,0);assert.equal(model.stats.archiveId,0);
+      assert.equal(model.items.length,0);assert.equal(model.archives.length,0);assert.equal(target.poolCards.length,0);
+      assert.equal(target.initialized,false);assert.equal(model.savedPendingRead,false);
+      assert.equal(toasts.length,0);
+      state.archives.forEach(row=>row.isSelected=row.uid===B);
+      target.reloadData();await flush();assert.equal(model.currentUid,A);
+      assert.equal(model.stats.totalPulls,1);assert.equal(model.loaded,true);
+      assert.equal(target.initialized,true);assert.equal(target.loadFailed,false);
+      assert.deepEqual(state.selected,[1]);assert.equal(state.changes.length,0);
+    }
+  });
+  await test('a committed deletion with a failed reload clears the deleted archive and retries the local read only',async()=>{
+    const {state,repo,model,page}=harness(),{target,toasts}=page();
+    state.rows=pulls([5],301);target.reloadData();await flush();
+    const read=repo.getAllArchives;
+    repo.getAllArchives=async()=>{repo.getAllArchives=read;throw Error('cannot read');};
+    target.getUIContext=()=>({getPromptAction:()=>({showDialog:async()=>({index:1})})});
+    await target.removeLocalArchive();
+    assert.deepEqual(state.deleted,[2]);assert.equal(model.savedPendingRead,true);
+    assert.equal(target.loadFailed,true);assert.equal(target.initialized,false);
+    assert.equal(toasts.length,0);assert.equal(model.items.length,0);assert.equal(model.stats.archiveId,0);
+    target.reloadData();await flush();
+    assert.equal(model.currentUid,A);assert.equal(model.savedPendingRead,false);
+    assert.equal(target.initialized,true);assert.deepEqual(state.deleted,[2]);assert.deepEqual(state.created,[]);
+  });
+  await test('both UIGF entry points retire a committed review before offering a local read retry',async()=>{
+    for(const settings of [true,false]){
+      const {state,model,page,repo}=harness(),{target,toasts}=page();target.transferOnly=settings;
+      state.text=uigfFile(C);target.reloadData();await flush();
+      await target.uigfImport();assert.equal(target.showImportPreview,true);
+      const read=repo.getAllArchives;
+      repo.getAllArchives=async()=>{repo.getAllArchives=read;throw Error('read failed');};
+      await target.confirmUigfImport();assert.equal(state.importCalls,1);assert.equal(state.rows.length,1);
+      assert.equal(target.showImportPreview,false);assert.equal(target.loadFailed,true);
+      assert.equal(model.savedPendingRead,true);assert.equal(model.importPreview.archiveCount,0);
+      assert.deepEqual(toasts,[]);await target.confirmUigfImport();
+      target.reloadData();await flush();
+      assert.equal(model.currentUid,C);assert.equal(model.savedPendingRead,false);assert.equal(state.importCalls,1);
+      assert.equal(model.stats.totalPulls,settings?0:1);assert.equal(state.pickerCalls,1);
+    }
+    for(const block of ['gachaContent','transferLanding']){
+      assert.match(method(block),/wish_saved_reload[\s\S]*?common_retry[\s\S]*?this\.reloadData\(\)/);
+    }
+  });
+  await test('saved wishes followed by a failed view reload are not reported as a failed fetch',async()=>{
+    const {state,model,page,repo}=harness(),{target}=page();target.isLoggedIn=true;
+    target.reloadData();await flush();
+    const read=repo.getItemsByArchive;
+    repo.getItemsByArchive=async()=>{repo.getItemsByArchive=read;throw Error('read failed');};
+    await target.refreshAccount();
+    assert.equal(target.progressFrame.stage,'success');assert.equal(model.savedPendingRead,true);
+    assert.equal(target.loadFailed,true);
+    target.refreshAction('retry',target.progressFrame.ticket);await target.refreshAccount();
+    target.reloadData();await flush();
+    assert.equal(target.initialized,true);assert.equal(model.savedPendingRead,false);
+    assert.equal(state.refreshCalls.length,1);assert.equal(state.urlCalls.length,0);
+    assert.equal(model.currentUid,B);assert.equal(model.gameAccountUid,A);
   });
   await test('one schedule indexes all pools for a read but another archive gets a fresh schedule',async()=>{
     const {state,model,GachaStatisticsService:stats}=harness();
@@ -1519,7 +1590,7 @@ function strictModelTypes() {
     assert.match(picker,/\.value\(this\.vm\.currentUid\)/);
     assert.match(picker,/\.accessibilityDescription\(this\.vm\.currentUid\)/);
     assert.match(method('uigfImport'),/await this\.vm\.prepareImportFile\(uris\[0\]\)/);
-    assert.match(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/this\.load\(this\.gameAccountUid, result\.uid, includeStats\)/);
+    assert.match(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/this\.reloadCommitted\(result\.uid, includeStats\)/);
     assert.doesNotMatch(fs.readFileSync(path.join(root,'viewmodel/GachaLogViewModel.ets'),'utf8'),/getOrCreateArchive/);
   });
   await test('a system paste only fills the current wish draft and never submits it',async()=>{

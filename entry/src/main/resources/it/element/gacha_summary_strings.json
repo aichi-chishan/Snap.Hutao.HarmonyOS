@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "I dati precedenti sono disponibili. Riprova più tardi."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Modifiche salvate. Impossibile caricare l’archivio dei desideri."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Importazione completata. Desideri aggiunti · %d"
     }
   ]
 }

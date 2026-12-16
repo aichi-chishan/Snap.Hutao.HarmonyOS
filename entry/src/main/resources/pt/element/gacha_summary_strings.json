@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Seus registros foram mantidos. Tente mais tarde."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Alterações salvas. Não foi possível carregar o arquivo de orações."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Importação concluída. Orações adicionadas · %d"
     }
   ]
 }

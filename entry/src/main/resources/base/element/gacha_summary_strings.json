@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "已保留原有记录，请稍后重试。"
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "更改已保存，暂时无法读取祈愿档案。"
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "导入完成，新增记录 %d 条"
     }
   ]
 }

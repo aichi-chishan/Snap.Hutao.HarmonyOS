@@ -362,7 +362,7 @@ function strictGraphTypes(){
     assert.equal((await pending).ok,true);assert.deepEqual(plain(model.importUids),[B]);assert.equal(model.importPreview.archiveCount,1);assert.equal(state.changes.length,1);
   });
   await test('post-commit view reload failure keeps the successful import result truthful',async()=>{
-    const {Model,snapshot}=harness();const model=new Model();await model.prepareImport(file());model.load=async()=>{throw Error('view failed');};const result=await model.confirmImport();assert.equal(result.ok,true);assert.equal(result.inserted,1);assert.match(result.message,/重新打开页面/);assert.equal(snapshot().items.length,1);
+    const {Model,snapshot}=harness();const model=new Model();await model.prepareImport(file());model.load=async()=>{throw Error('view failed');};const result=await model.confirmImport();assert.equal(result.ok,true);assert.equal(result.inserted,1);assert.equal(model.savedPendingRead,true);assert.doesNotMatch(result.message,/失败|重新打开页面/);assert.equal(snapshot().items.length,1);
   });
   await test('malformed scalar containers never masquerade as valid UID, version, dates or numbers',()=>{
     const {service,state}=harness();

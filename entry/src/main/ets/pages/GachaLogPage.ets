@@ -376,7 +376,15 @@ export struct GachaLogPage {
     this.historySource.notifyDataReload([]);
   }
 
+  private failArchiveRead(): void {
+    this.archiveLoading = false;
+    this.initialized = false;
+    this.loadFailed = true;
+    this.resetLocalView();
+  }
+
   private publishArchive(): void {
+    if (this.vm.savedPendingRead) { this.failArchiveRead(); return; }
     // The queued locale pass publishes these same records. Avoid mounting the old-language rows first.
     if (this.localePending) { this.resumeLocale(); return; }
     this.syncAll();
@@ -419,10 +427,8 @@ export struct GachaLogPage {
       this.publishArchive();
     }).catch((): void => {
       if (this.pageActive && epoch === this.pageEpoch) {
-        this.archiveLoading = false;
         // Preserve a requested home-card UID until a successful read consumes it.
-        this.initialized = false;
-        this.loadFailed = true;
+        this.failArchiveRead();
         Logger.warn(GACHA_TAG, 'local archive load failed');
       }
     });
@@ -475,17 +481,18 @@ export struct GachaLogPage {
     this.closeUrlInput();
     this.showImportPreview = false;
     this.showExportOptions = false;
+    this.archiveLoading = true;
+    this.initialized = false;
     this.resetLocalView();
     try {
       await this.vm.selectArchive(id);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+      this.archiveLoading = false;
+      this.initialized = true;
+      this.loadFailed = false;
       this.publishArchive();
-    } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch) {
-        this.syncAll();
-        this.resumeLocale();
-        this.toast((e as Error).message);
-      }
+    } catch (_) {
+      if (this.pageActive && epoch === this.pageEpoch) { this.failArchiveRead(); }
     }
   }
 
@@ -586,7 +593,7 @@ export struct GachaLogPage {
   private async submitUrlImport(): Promise<void> { await this.runRefresh(true, 0); }
 
   private async runRefresh(manual: boolean, pool: number): Promise<void> {
-    if (!this.displayVisible() || this.archiveLoading || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!this.displayVisible() || this.archiveLoading || this.loadFailed || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     if (!manual && (!this.isLoggedIn || !this.vm.gameAccountUid)) {
       this.toast($r('app.string.wish_default_role'));
       return;
@@ -612,7 +619,7 @@ export struct GachaLogPage {
     // Never offer a logged-in retry for records imported through a different role's link.
     if (!manual) { this.refreshResult = this.vm.progress; }
     this.finishRefresh(ok, ticket);
-    if (ok || this.vm.progress.fetchedCount > 0) {
+    if (ok || this.vm.progress.fetchedCount > 0 || this.vm.savedPendingRead) {
       this.resetLocalView();
       this.publishArchive();
     } else { this.resumeLocale(); }
@@ -1914,18 +1921,21 @@ export struct GachaLogPage {
   }
 
   private async confirmUigfImport(fillGaps: boolean = false): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!this.pageActive || this.loadFailed || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     const epoch: number = this.pageEpoch;
     try {
       const result = await this.vm.confirmImport(fillGaps, !this.transferOnly);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-      this.toast(result.cancelled ? $r('app.string.uigf_stopped') :
-        result.reviewChanged ? $r('app.string.uigf_review_changed') : result.message);
       if (result.ok) {
         this.showImportPreview = false;
+        if (this.vm.savedPendingRead) { this.failArchiveRead(); return; }
+        this.toast($r('app.string.wish_rows_imported', result.inserted));
         if (this.transferOnly) { return; }
         this.resetLocalView();
         this.publishArchive();
+      } else {
+        this.toast(result.cancelled ? $r('app.string.uigf_stopped') :
+          result.reviewChanged ? $r('app.string.uigf_review_changed') : result.message);
       }
     } catch (e) {
       if (this.pageActive && epoch === this.pageEpoch) { this.toast($r('app.string.wish_import_error', (e as Error).message)); }
@@ -2257,8 +2267,12 @@ export struct GachaLogPage {
         Text($r('app.string.uigf_help'))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
         if (this.loadFailed) {
-          Button($r('app.string.common_error'), { type: ButtonType.Normal })
+          if (this.vm.savedPendingRead) {
+            Text($r('app.string.wish_saved_reload')).fontSize(14).fontColor($r('app.color.text_secondary'))
+          }
+          Button(this.vm.savedPendingRead ? $r('app.string.common_retry') : $r('app.string.common_error'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+            .hoverEffect(HoverEffect.Highlight)
             .onClick((): void => { this.reloadData(); })
         } else if (!this.initialized) {
           Loading()
@@ -2332,10 +2346,15 @@ export struct GachaLogPage {
           }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
         }
         if (this.loadFailed) {
-          Column() {
-            Button($r('app.string.common_error'), { type: ButtonType.Normal })
+          Column({ space: 12 }) {
+            if (this.vm.savedPendingRead) {
+              Text($r('app.string.wish_saved_reload')).fontSize(14).fontColor($r('app.color.text_secondary'))
+                .textAlign(TextAlign.Center)
+            }
+            Button(this.vm.savedPendingRead ? $r('app.string.common_retry') : $r('app.string.common_error'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .constraintSize({ minHeight: 44 }).onClick((): void => { this.reloadData(); })
+              .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+              .onClick((): void => { this.reloadData(); })
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding(16)
         } else if (!this.initialized) {
           Column() { Loading() }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)

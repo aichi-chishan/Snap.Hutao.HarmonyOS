@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Se conservan los registros anteriores. Inténtalo más tarde."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Cambios guardados. No se pudo cargar el archivo de deseos."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Importación completada. Deseos añadidos · %d"
     }
   ]
 }

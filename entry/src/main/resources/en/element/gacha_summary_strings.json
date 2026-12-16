@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Your records are still available. Try again later."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Changes saved. Couldn’t load the wish archive."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Import complete · %d added"
     }
   ]
 }

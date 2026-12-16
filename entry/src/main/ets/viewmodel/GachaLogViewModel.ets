@@ -138,6 +138,8 @@ export class GachaLogViewModel {
   }
   message: string = '';
   loaded: boolean = false;
+  savedPendingRead: boolean = false;
+  private retryArchiveUid: string = '';
   /** 进度更新回调（页面注入，用于强制刷新 UI） */
   onProgressChanged: (() => void) = () => {
   };
@@ -145,6 +147,8 @@ export class GachaLogViewModel {
   /** 使旧页面/账号读取失效；网络任务仍占用忙碌锁，直到底层调用结束。 */
   invalidateRequests(): void {
     this.historySnapshot = undefined;
+    this.savedPendingRead = false;
+    this.retryArchiveUid = '';
     this.cancelExport();
     this.clearImport();
     this.exportUids = [];
@@ -169,13 +173,37 @@ export class GachaLogViewModel {
     const generation: number = ++this.loadGeneration;
     this.statsGeneration++;
     this.itemsGeneration++;
+    const requested: string = preferredArchiveUid || this.retryArchiveUid;
+    this.loaded = false;
+    try {
+      await this.readArchive(generation, accountUid, requested, includeStats);
+      if (generation !== this.loadGeneration) { return; }
+      this.retryArchiveUid = '';
+      this.savedPendingRead = false;
+      this.loaded = true;
+    } catch (error) {
+      if (generation !== this.loadGeneration) { return; }
+      // Retain only the desired identity for a read-only retry. No previous rows may survive a failed switch.
+      this.retryArchiveUid = requested || this.currentUid;
+      this.archives = [];
+      this.currentArchiveId = 0;
+      this.currentUid = '';
+      this.historySnapshot = undefined;
+      this.items = [];
+      this.stats = new GachaStatistics();
+      if (error instanceof Error) { throw error; }
+      throw new Error('无法读取祈愿归档');
+    }
+  }
+
+  private async readArchive(generation: number, accountUid: string, requested: string, includeStats: boolean): Promise<void> {
     const archives: GachaArchive[] = await GachaRepo.getAllArchives();
     if (generation !== this.loadGeneration) { return; }
     // 不展示历史版本留下的空 UID 归档，也不在只读装载时创建任何归档。
     this.archives = archives.filter((archive: GachaArchive): boolean =>
       archive.id > 0 && /^[1-9][0-9]{8,9}$/.test(archive.uid));
     let selected: GachaArchive | undefined = this.archives.find((archive: GachaArchive): boolean =>
-      preferredArchiveUid.length > 0 && archive.uid === preferredArchiveUid);
+      requested.length > 0 && archive.uid === requested);
     if (selected === undefined && this.currentUid.length > 0) {
       // 恢复备份后同一自增行号可能属于另一个 UID。本地档案的唯一标识是 UID。
       selected = this.archives.find((archive: GachaArchive): boolean => archive.uid === this.currentUid);
@@ -194,7 +222,17 @@ export class GachaLogViewModel {
     this.currentArchiveId = selected?.id ?? 0;
     this.currentUid = selected?.uid ?? '';
     if (includeStats) { await this.reloadStats(); }
-    if (generation === this.loadGeneration) { this.loaded = true; }
+  }
+
+  /** Once a transaction has committed, failure to redisplay it must never offer to run it again. */
+  private async reloadCommitted(requested: string = '', includeStats: boolean = true): Promise<void> {
+    const operation: number = this.operationGeneration;
+    try { await this.load(this.gameAccountUid, requested, includeStats); }
+    catch (_) {
+      if (operation !== this.operationGeneration) { return; }
+      this.savedPendingRead = true;
+      Logger.warn(TAG, 'saved wish archive awaiting display reload');
+    }
   }
 
   /** 显式选档才更新本地选中标记；不改变网络账号，不创建归档。 */
@@ -357,11 +395,7 @@ export class GachaLogViewModel {
         AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
         if (generation !== this.importGeneration || operation !== this.operationGeneration) { return result; }
         this.clearImport();
-        try { await this.load(this.gameAccountUid, result.uid, includeStats); }
-        catch (e) {
-          Logger.warn(TAG, `import committed; view reload failed: ${(e as Error).message}`);
-          result.message += '；请重新打开页面刷新本地视图';
-        }
+        await this.reloadCommitted(result.uid, includeStats);
       }
       return result;
     } finally {
@@ -541,7 +575,7 @@ export class GachaLogViewModel {
       if (result.ok || result.fetchedCount > 0) { AppStorage.setOrCreate<number>('gachaDataVersion', Date.now()); }
       if (operation !== this.operationGeneration) { return false; }
       this.message = result.message;
-      if (result.ok || result.fetchedCount > 0) { await this.load(this.gameAccountUid); }
+      if (result.ok || result.fetchedCount > 0) { await this.reloadCommitted(); }
       return operation === this.operationGeneration && result.ok;
     } catch (e) {
       if (operation === this.operationGeneration) {
@@ -569,7 +603,7 @@ export class GachaLogViewModel {
       if (result.ok || result.fetchedCount > 0) { AppStorage.setOrCreate<number>('gachaDataVersion', Date.now()); }
       if (operation !== this.operationGeneration) { return false; }
       this.message = result.message;
-      if (result.ok || result.fetchedCount > 0) { await this.load(this.gameAccountUid, result.uid); }
+      if (result.ok || result.fetchedCount > 0) { await this.reloadCommitted(result.uid); }
       return operation === this.operationGeneration && result.ok;
     } catch (e) {
       if (operation === this.operationGeneration) { this.message = (e as Error).message; }
@@ -592,7 +626,7 @@ export class GachaLogViewModel {
       await GachaRepo.deleteArchive(archiveId, target.uid, target.restoreVersion);
       AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
       if (operation !== this.operationGeneration) { return; }
-      await this.load(this.gameAccountUid);
+      await this.reloadCommitted();
     } finally { this.isTransferring = false; }
   }
 }

@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Lịch sử cũ vẫn được giữ. Vui lòng thử lại sau."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Đã lưu thay đổi. Không thể tải lịch sử cầu nguyện."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Đã nhập xong. Số lượt cầu nguyện mới · %d"
     }
   ]
 }

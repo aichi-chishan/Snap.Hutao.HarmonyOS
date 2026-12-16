@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Vos données sont conservées. Réessayez plus tard."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Modifications enregistrées. Impossible de charger les archives des vœux."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Importation terminée. Vœux ajoutés · %d"
     }
   ]
 }

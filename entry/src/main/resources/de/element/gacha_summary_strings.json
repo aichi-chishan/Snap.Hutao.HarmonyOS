@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Deine Einträge bleiben erhalten. Versuche es später erneut."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Änderungen gespeichert. Das Gebetsarchiv konnte nicht geladen werden."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Import abgeschlossen. Neue Gebete · %d"
     }
   ]
 }

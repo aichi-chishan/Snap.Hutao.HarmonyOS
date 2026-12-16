@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Riwayat sebelumnya tetap tersedia. Coba lagi nanti."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Perubahan disimpan. Arsip permohonan tidak dapat dimuat."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "Impor selesai. Permohonan baru · %d"
     }
   ]
 }

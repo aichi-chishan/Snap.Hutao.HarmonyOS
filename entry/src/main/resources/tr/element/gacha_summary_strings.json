@@ -327,6 +327,14 @@
     {
       "name": "pull_kept",
       "value": "Mevcut kayıtların korundu. Daha sonra tekrar dene."
+    },
+    {
+      "name": "wish_saved_reload",
+      "value": "Değişiklikler kaydedildi. Dilek arşivi yüklenemedi."
+    },
+    {
+      "name": "wish_rows_imported",
+      "value": "İçe aktarma tamamlandı. Eklenen dilek sayısı · %d"
     }
   ]
 }
