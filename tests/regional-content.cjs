@@ -340,7 +340,10 @@ test('home calendar keeps the complete Windows source order and mixed pools rend
 
   const { HomeGachaBannerCard } = h.load('components/HomeGachaBannerCard');
   const banner = new HomeGachaBannerCard();
+  banner.summary={gachaType:400,typeName:'raw name'};
+  assert.equal(banner.title(),'app.string.ui_gacha_pool_avatar_event');
   banner.pool = home[7];
+  assert.equal(banner.title(),home[7].name);
   assert.deepEqual(plain(banner.upCells().map(cell => [cell.name, cell.url])),
     [['UI_AvatarIcon_Mitya', avatarIcon], ['UI_EquipIcon_Sword_Regalis', weaponIcon]]);
   const bannerSource = fs.readFileSync(path.join(root, 'components/HomeGachaBannerCard.ets'), 'utf8');
@@ -350,6 +353,12 @@ test('home calendar keeps the complete Windows source order and mixed pools rend
   announcement.entry = home[3];
   assert.equal(announcement.hasDates(), false);
   assert.equal(announcement.remainText(), 'app.string.ui_calendar_time_pending');
+  announcement.entry = home[2];
+  assert.equal(announcement.hasDates(),true);
+  announcement.hasOffset=false;
+  assert.equal(announcement.hasDates(),false);
+  assert.ok(announcement.remainText());
+  assert.match(bannerSource,/if \(this\.hasOffset && this\.pool\.startTime > 0 && this\.pool\.endTime > 0\)/);
 });
 
 test('CN action ticket keeps the default scope and includes an available fingerprint',async()=>{

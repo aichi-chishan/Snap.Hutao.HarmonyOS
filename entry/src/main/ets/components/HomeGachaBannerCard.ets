@@ -6,6 +6,7 @@
  *  - 本地祈愿统计（HomePoolSummary）：池名 + 总抽数 + 五星/四星统计（离线可用）
  * 整卡可点击 → 祈愿页。
  */
+import { gachaPoolLabel } from '../common/GachaPoolLabel';
 import { UiSurface } from '../common/UiSurface';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActivityLabels } from './ActivityLabels';
@@ -26,6 +27,7 @@ export struct HomeGachaBannerCard {
   @Prop pool: ActCalendarEntry = new ActCalendarEntry();
   @Prop nowMs: number = Date.now();
   @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
+  @Prop hasOffset: boolean = true;
   /** 本地祈愿统计（pool 为空时兜底） */
   @Prop summary: HomePoolSummary | undefined = undefined;
   /** plain：无独立卡片壳（嵌入合框时用，由外层容器统一画卡面） */
@@ -35,12 +37,12 @@ export struct HomeGachaBannerCard {
   onTap: () => void = () => {
   };
 
-  private title(): string {
+  private title(): ResourceStr {
     if (this.pool.name.length > 0) {
       return this.pool.name;
     }
     if (this.summary !== undefined) {
-      return this.summary.typeName;
+      return gachaPoolLabel(this.summary.gachaType);
     }
     return '';
   }
@@ -158,7 +160,7 @@ export struct HomeGachaBannerCard {
                 .fontSize(14)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
-              Text('总抽')
+              Text($r('app.string.home_wish_total'))
                 .fontSize(10)
                 .fontColor($r('app.color.text_secondary'))
             }
@@ -169,7 +171,7 @@ export struct HomeGachaBannerCard {
         }
 
         // 日期区间（网络卡池）
-        if (this.pool.startTime > 0 || this.pool.endTime > 0) {
+        if (this.hasOffset && this.pool.startTime > 0 && this.pool.endTime > 0) {
           Text(`${GameCalendarRules.formatDate(this.pool.startTime, this.offsetHours)} – ` +
             GameCalendarRules.formatDate(this.pool.endTime, this.offsetHours))
             .fontSize(12)

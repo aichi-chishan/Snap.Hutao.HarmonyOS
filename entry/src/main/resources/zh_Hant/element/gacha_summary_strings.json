@@ -271,6 +271,22 @@
     {
       "name": "wish_distribution_scope",
       "value": "This edition does not include Hutao Cloud statistics. No distribution is calculated or requested."
+    },
+    {
+      "name": "home_wish_total",
+      "value": "Total wishes"
+    },
+    {
+      "name": "home_wish_no_banners",
+      "value": "No wish banners"
+    },
+    {
+      "name": "home_wish_hint",
+      "value": "Import an archive in Wishes or sign in and sync."
+    },
+    {
+      "name": "home_activity_hint",
+      "value": "Open Calendar for events and weekly materials."
     }
   ]
 }

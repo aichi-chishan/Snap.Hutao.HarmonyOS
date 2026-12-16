@@ -272,7 +272,7 @@ export struct CalendarPage {
             .fontSize(11)
             .fontColor($r('app.color.app_primary_text'))
         }
-        if (entry.hasDates()) {
+        if (entry.hasDates() && this.vm.week !== undefined && !this.vm.weekFailed && !this.vm.weekLoading) {
           Text(`${GameCalendarRules.formatMonthDay(entry.startTime, this.displayOffset())} ~ ` +
             GameCalendarRules.formatMonthDay(entry.endTime, this.displayOffset()))
             .fontSize(12)
@@ -674,7 +674,7 @@ export struct CalendarPage {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
-        if (this.isLoggedIn && this.currentUid.length > 0) {
+        if (this.isLoggedIn && this.currentUid.length > 0 && this.vm.week !== undefined && !this.vm.weekFailed && !this.vm.weekLoading) {
           Text(GameCalendarRules.offsetLabel(this.displayOffset()))
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))

@@ -88,6 +88,8 @@ class DashCardSpec {
     @State private activityOffset: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
     private activityOwner: boolean = false;
     private offsetRequest: number = 0;
+    @State private activityOffsetKnown: boolean = false;
+    private offsetUpdateNeeded: boolean = false;
     private readonly activityClock: AnnouncementClock = new AnnouncementClock((): void => this.syncActivityClock());
     @State private wikiFindRequests: number[] = [0, 0, 0];
     @State private achievementFindRequest: number = 0;
@@ -210,8 +212,13 @@ class DashCardSpec {
     private syncActivityClock(): void {
       if (!this.activityVisible()) {
         this.activityClock.cancel();
+        if (this.activityOwner && !this.activityOffsetKnown) {
+          this.offsetRequest++;
+          this.offsetUpdateNeeded = true;
+        }
         return;
       }
+      if (this.offsetUpdateNeeded) { this.refreshActivityOffset(); }
       if (this.homeVm.activityLoadQueued) {
         this.homeVm.resumeActivities((): boolean => this.activityVisible() &&
           this.homeVm.currentUid === (AppStorage.get<string>('currentUid') ?? ''));
@@ -225,12 +232,16 @@ class DashCardSpec {
     private refreshActivityOffset(): void {
       if (!this.activityOwner) { return; }
       const request: number = ++this.offsetRequest;
+      this.activityOffsetKnown = false;
+      this.offsetUpdateNeeded = !this.activityVisible();
+      if (this.offsetUpdateNeeded) { return; }
       CalendarWeekService.activeOffset().then((offset: number): void => {
-        if (this.activityOwner && request === this.offsetRequest) { this.activityOffset = offset; }
+        if (!this.activityVisible() || request !== this.offsetRequest) { return; }
+        this.activityOffset = offset;
+        this.activityOffsetKnown = true;
       }).catch((): void => {
-        if (this.activityOwner && request === this.offsetRequest) {
-          this.activityOffset = GameCalendarRules.DEFAULT_OFFSET_HOURS;
-        }
+        // Relative countdowns remain valid. Retry the zone on the next visit or project change.
+        if (this.activityOwner && request === this.offsetRequest) { this.activityOffsetKnown = false; }
       });
     }
 
@@ -1218,6 +1229,7 @@ class DashCardSpec {
                   GridItem() {
                     HomeActCard({
                       entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
+                      hasOffset: this.activityOffsetKnown,
                       onTap: () => {
                         this.openPage('pages/CalendarPage');
                       },
@@ -1375,6 +1387,7 @@ class DashCardSpec {
                     Column() {
                       HomeGachaBannerCard({
                         pool: pool, nowMs: this.activityNow, offsetHours: this.activityOffset,
+                        hasOffset: this.activityOffsetKnown,
                         plain: true,
                         rowHeight: Index.ACT_POOL_ROW_H,
                         onTap: () => {
@@ -1413,7 +1426,7 @@ class DashCardSpec {
                   }, (p: HomePoolSummary, idx: number) =>
                     `lpool_${this.homeVm.gachaUid}_${this.gachaDataVersion}_${p.gachaType}_${p.totalCount}_${p.fiveStarCount}_${p.fourStarCount}`)
                 } else {
-                  this.emptyWideCard('暂无祈愿卡池', '登录并同步后显示', 120)
+                  this.emptyWideCard($r('app.string.home_wish_no_banners'), $r('app.string.home_wish_hint'), 120)
                 }
               }
               .width('100%')
@@ -1434,6 +1447,7 @@ class DashCardSpec {
                     Column() {
                       HomeActBannerCard({
                         entry: act, nowMs: this.activityNow, offsetHours: this.activityOffset,
+                        hasOffset: this.activityOffsetKnown,
                         plain: true,
                         rowHeight: Index.ACT_ENTRY_ROW_H,
                         onTap: () => {
@@ -1449,7 +1463,7 @@ class DashCardSpec {
                     .width('100%')
                   }, (act: ActCalendarEntry, idx: number) => `ab_${this.homeVm.activityRevision}_${idx}_${act.type}_${act.id}`)
                 } else {
-                  this.emptyWideCard('暂无活动与挑战', '登录并同步后显示', 120)
+                  this.emptyWideCard($r('app.string.ui_home_no_events'), $r('app.string.home_activity_hint'), 120)
                 }
               }
               .width('100%')
@@ -1605,7 +1619,7 @@ class DashCardSpec {
 
   /** 宽屏空态占位卡（Row2 无数据时替代黑块） */
   @Builder
-  emptyWideCard(title: string, desc: string, height: number = 88) {
+  emptyWideCard(title: Resource, desc: Resource, height: number = 88) {
     Column({ space: 6 }) {
       Text('◆')
         .fontSize(12)
@@ -1615,13 +1629,11 @@ class DashCardSpec {
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
       Text(desc)
-        .fontSize(10)
+        .fontSize(12).textAlign(TextAlign.Center)
         .fontColor($r('app.color.text_secondary'))
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%')
-    .height(height)
+    .constraintSize({ minHeight: height }).padding(12)
     .justifyContent(FlexAlign.Center)
     .borderRadius($r('app.float.card_radius'))
     .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))

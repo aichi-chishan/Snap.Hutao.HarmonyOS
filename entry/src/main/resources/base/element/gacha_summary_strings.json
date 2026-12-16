@@ -271,6 +271,22 @@
     {
       "name": "wish_distribution_scope",
       "value": "本版本未接入胡桃云统计，无法显示经验分布。此处不计算也不联网。"
+    },
+    {
+      "name": "home_wish_total",
+      "value": "总抽数"
+    },
+    {
+      "name": "home_wish_no_banners",
+      "value": "暂无祈愿卡池"
+    },
+    {
+      "name": "home_wish_hint",
+      "value": "在祈愿记录中导入本地档案，或登录后同步。"
+    },
+    {
+      "name": "home_activity_hint",
+      "value": "可在日历中查看活动和每周材料。"
     }
   ]
 }

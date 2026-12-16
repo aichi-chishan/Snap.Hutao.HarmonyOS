@@ -17,6 +17,7 @@ export struct HomeActBannerCard {
   @Prop entry: ActCalendarEntry = new ActCalendarEntry();
   @Prop nowMs: number = Date.now();
   @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
+  @Prop hasOffset: boolean = true;
   /** plain：无独立卡片壳（嵌入合框时用） */
   @Prop plain: boolean = false;
   /** plain 模式最小行高（0=按内容自适应），与左列池行等高 */
@@ -29,7 +30,7 @@ export struct HomeActBannerCard {
   }
 
   private hasDates(): boolean {
-    return this.entry.hasDates();
+    return this.hasOffset && this.entry.hasDates();
   }
 
   remainText(): Resource {

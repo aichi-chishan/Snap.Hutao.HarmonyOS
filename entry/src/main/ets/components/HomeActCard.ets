@@ -13,6 +13,7 @@ export struct HomeActCard {
   @Prop entry: ActCalendarEntry = new ActCalendarEntry();
   @Prop nowMs: number = Date.now();
   @Prop offsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
+  @Prop hasOffset: boolean = true;
   onTap: () => void = () => {};
 
   private isCardPool(): boolean {
@@ -55,7 +56,7 @@ export struct HomeActCard {
           Text(ActivityLabels.status(this.entry, this.nowMs))
             .fontSize(12).fontWeight(FontWeight.Medium).layoutWeight(1)
             .fontColor(this.entry.isOngoing(this.nowMs) ? $r('app.color.success_text') : $r('app.color.notice_text'))
-          if (this.entry.hasDates() && this.entry.endTime >= this.nowMs) {
+          if (this.hasOffset && this.entry.hasDates() && this.entry.endTime >= this.nowMs) {
             Text($r('app.string.event_last_day', GameCalendarRules.formatDate(this.entry.endTime, this.offsetHours, false)))
               .fontSize(12).fontColor($r('app.color.text_secondary'))
           }

@@ -939,15 +939,15 @@ test('home clock changes the live activity list at the boundary, releases hidden
   const tsResult=ts.transpileModule('class Index {\n'+methods.join('\n')+'\n} result=Index;',{
     compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(tsResult.diagnostics.length,0);
-  const offsets=[],env={result:undefined,ActCalendarEntry:Entry,GameCalendarRules:rules,
-    CalendarWeekService:{activeOffset:()=>new Promise(resolve=>offsets.push(resolve))},
+  const offsets=[],rejectOffsets=[],env={result:undefined,ActCalendarEntry:Entry,GameCalendarRules:rules,
+    CalendarWeekService:{activeOffset:()=>new Promise((resolve,reject)=>{offsets.push(resolve);rejectOffsets.push(reject);})},
     Date:class extends Date{static now(){return fixture.now;}}};
   vm.runInNewContext(tsResult.outputText,env);
   const entry=Object.assign(new Entry(),{name:'Example',startTime:fixture.now+2000,endTime:fixture.now+4000});
   const homeVm=new (load('viewmodel/HomeViewModel').HomeViewModel)();
   homeVm.publishActivities([entry]);
   const home=Object.assign(new env.result(),{activityOwner:true,activityForeground:true,homeRouteVisible:true,
-    isWide:true,currentIndex:0,phoneTab:0,showHomeCodes:false,homeActCalendarShown:true,homeVm,offsetRequest:0});
+    isWide:true,currentIndex:0,phoneTab:0,showHomeCodes:false,homeActCalendarShown:true,homeVm,offsetRequest:0,activityOffsetKnown:true,offsetUpdateNeeded:false});
   home.activityClock=new clock(()=>home.syncActivityClock());
   const tick=()=>{for(const callback of [...fixture.timers.values()])callback();};
   home.syncActivityClock();assert.equal(fixture.timers.size,1);assert.deepEqual([...homeVm.activityNames],[]);
@@ -966,10 +966,27 @@ test('home clock changes the live activity list at the boundary, releases hidden
   home.phoneTab=0;home.syncActivityClock();assert.equal(fixture.timers.size,1);
   home.refreshActivityOffset();home.refreshActivityOffset();offsets[1](-5);await Promise.resolve();
   offsets[0](8);await new Promise(resolve=>setImmediate(resolve));assert.equal(home.activityOffset,-5);
-  home.refreshActivityOffset();home.activityOwner=false;home.syncActivityClock();offsets[2](1);
-  await new Promise(resolve=>setImmediate(resolve));assert.equal(home.activityOffset,-5);
+  assert.equal(home.activityOffsetKnown,true);
+  home.homeRouteVisible=false;home.syncActivityClock();
+  for(let i=0;i<8;i++)home.refreshActivityOffset();
+  assert.equal(offsets.length,2,'no project lookup on a hidden route');
+  assert.equal(home.activityOffsetKnown,false);
+  home.homeRouteVisible=true;home.syncActivityClock();home.syncActivityClock();
+  assert.equal(offsets.length,3);
+  rejectOffsets[2](Error('failed project read'));await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(home.activityOffsetKnown,false,'no guessed zone after failure');
+  assert.equal(home.activityOffset,-5,'leave the old value dormant until the next verified zone');
+  home.syncActivityClock();assert.equal(offsets.length,3,'a timer does not poll storage on failure');
+  home.activityForeground=false;home.syncActivityClock();home.activityForeground=true;home.syncActivityClock();
+  assert.equal(offsets.length,4);offsets[3](1);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(home.activityOffsetKnown,true);assert.equal(home.activityOffset,1);
+  home.refreshActivityOffset();home.activityOwner=false;home.syncActivityClock();offsets[4](8);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(home.activityOffset,1);
   assert.equal(fixture.timers.size,0);
   assert.equal((source.match(/nowMs: this\.activityNow, offsetHours: this\.activityOffset/g)||[]).length,3);
+  assert.equal((source.match(/hasOffset: this\.activityOffsetKnown/g)||[]).length,3);
+  const details=fs.readFileSync(path.join(root,'pages/CalendarPage.ets'),'utf8');
+  assert.match(details,/if \(entry\.hasDates\(\) && this\.vm\.week !== undefined && !this\.vm\.weekFailed && !this\.vm\.weekLoading\)/);
 });
 
 test('Disorder Outbreak takes priority until its own deadline, then the main event takes over',()=>{
