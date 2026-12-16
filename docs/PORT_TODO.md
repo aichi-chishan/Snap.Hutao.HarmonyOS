@@ -2,7 +2,7 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 27 / 29 项，设备交互待实测。
+**当前进度**　已通过 CI 29 / 29 项，设备交互待实测。
 
 ## 执行顺序
 
@@ -155,12 +155,12 @@
   - 网格与材料行缺少可见品质。用已有星级、主题资源和可读文字，未知品质留空。
   - 风鹰剑的材料 114004、112016、112013 分别为 5、4、3 星。核对复用、窄屏、主题和无品质怪物。
 
-- [ ] **28 · P2 · 名片长说明完整阅读**
+- [x] **28 · P2 · 名片长说明完整阅读**
   - Windows 的[名片说明](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L921-L925)与鸿蒙的[WikiAvatarPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/WikiAvatarPage.ets#L1923-L1935)对照。
   - 名片标题和三行说明会被截断。保留完整标题、可换行说明以及清晰的文字背景，图片加载和失败均不影响阅读。
   - 用久岐忍与芙宁娜名片、英文长文本、窄屏和大字体核对，切换角色时旧请求不能覆盖新名片。
 
-- [ ] **29 · P2 · 图鉴详情回到顶部**
+- [x] **29 · P2 · 图鉴详情回到顶部**
   - Windows 的[回顶](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L1099-L1106)与鸿蒙的[WikiAvatarPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/WikiAvatarPage.ets#L1342-L1369)对照。
   - 长详情缺少回顶操作。滚动超过可见区再出现按钮，使用原生滚动和统一动效，避免每帧刷新整个页面。
   - 检查手机和宽屏，减少动态效果时直接定位。切换角色、返回目录及展开语音或故事时保持正确状态。
@@ -173,4 +173,5 @@
 - [第 12、15 项 · c59622a](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49727313948) 104 组回归通过。角色网格复用已有等级与天赋摘要，检查单行更新和失效。周历分别验证养成、活动和无生日状态。
 - [第 06、14、16、17 项 · 34a0ce4](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49728657762) 105 套回归通过。补查背包中英文条件、五项上限、水平滚动边缘材质、评分中点取偶、未激活属性和主题。三个图鉴检查键盘、输入法与过期选择，成就菜单检查跨档保护。色标用鸿蒙原生叠色，中间色舍入与实机观感待比对。
 - [第 09、18、19、20、21、22、23、24、25、26、27 项 · 21a5cdf](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49731171768) 107 套回归和 API 26 构建通过。术语使用同版元数据的 58 条中英文释义。核验圣遗物图标、突破阶段、敌人索引、徽章、评分命名和图鉴筛选。2,000 行成就点按 3 次，0 次整档重读、3 行重建、2 次局部通知、1 次结构通知。4,096 项祈愿收藏首次分组读取 4,096 次星级，按 4 列取 3 行仅访问 12 项，缩放时额外读取星级 0 次。
+- [第 28、29 项 · bf15b96](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49731803198) 107 套回归、API 26 HAP、原生检查与仓库检查通过。名片原图和横幅用相同标识核对，图片未返回时可先读文字。阿贝多特殊命座链接仅在本地化标题、标识和已验证的命座资料相符时打开。SQLite 计划在单条更新路径使用 idx_achievement_entries_lookup 的两列，未扫描全表或临时排序。结构版本 11 的建索引、写版本和提交故障均能回滚重试。
 - 下一次设备验证按[离线复测清单](TESTING.md#2026-12-16-离线移植验证)执行。真机未连接期间只记录源码和 CI 证据。
