@@ -99,6 +99,8 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 - [命座](../tests/avatar-skill-parameters.cjs)、[图鉴命座](../tests/wiki-avatar-constellations.cjs)、[掉落品质](../tests/wiki-monster-drops.cjs)对照随包资料。切换布局与迟到回调见[图鉴导航测试](../tests/wiki-route-ownership.cjs)。
 - [挑战](../tests/challenge-period-display.cjs)区分个人战绩和统计，检查切期、旧档和未公开的战斗明细。库存和背包见[养成计划](../tests/cultivation-planning.cjs)与[新增材料](../tests/backpack-materials.cjs)。
 
+[12 月 16 日真机调试](DEVICE_VALIDATION_2026-12-16.md)记录词条逐级返回、立绘横滑、套装效果编号、首领头像、253 把武器逐屏核对和同进程 PSS 采样。缺图回退及其边界另见[图标回归](../tests/meta-icon-lifecycle.cjs)和[静态图标缓存](../tests/standard-icon-cache.cjs)。
+
 [12 月 15 日平板与 CI 验收](DEVICE_VALIDATION_2026-12-15.md)记录覆盖安装、分组下载、图鉴按钮和周期战绩复测。[12 月 14 日平板验收](DEVICE_VALIDATION_2026-12-14.md)保留安装包瘦身、旧文件扫描和嵌套滚动的原始对照。
 
 ### 2026-12-13 平板验证

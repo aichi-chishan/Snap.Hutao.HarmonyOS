@@ -6,7 +6,7 @@
 
 ## 开发分支验证
 
-在 [GitHub CI](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择待测分支。核对提交及四个任务结果，按[测试说明](TESTING.md)下载和检查同次构建的未签名 HAP 与构建证明。分表、语音和故事的按需读取以及预览图片均由该工作流暂存，不会改写源文件。最近的实机与 CI 结果见[12 月 15 日验收记录](DEVICE_VALIDATION_2026-12-15.md)。
+在 [GitHub CI](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/workflows/ci.yml) 选择待测分支。核对提交及四个任务结果，按[测试说明](TESTING.md)下载和检查同次构建的未签名 HAP 与构建证明。分表、语音和故事的按需读取以及预览图片均由该工作流暂存，不会改写源文件。最近的实机与 CI 结果见[12 月 16 日平板调试](DEVICE_VALIDATION_2026-12-16.md)。分组下载等操作另见[12 月 15 日验收记录](DEVICE_VALIDATION_2026-12-15.md)。
 
 ## 新环境构建
 
