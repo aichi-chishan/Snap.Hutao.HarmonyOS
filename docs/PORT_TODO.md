@@ -2,7 +2,7 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 16 / 29 项，设备交互待实测。
+**当前进度**　已通过 CI 27 / 29 项，设备交互待实测。
 
 ## 执行顺序
 
@@ -54,7 +54,7 @@
   - 当前只能从详情加入。给角色和武器列表、网格添加右键或长按入口，按触发条目的 ID 打开离线草稿。
   - 验收时选中甲，长按乙，草稿只显示乙。取消后保留原选择和筛选，回收后的旧菜单不能操作新行。
 
-- [ ] **09 · P1 · 角色技能与命座的术语解释**
+- [x] **09 · P1 · 角色技能与命座的术语解释**
   - Windows 的[链接上下文](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Wiki/LinkMetadataContext.cs#L23-L54)、[说明文本](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/TextBlock/DescriptionTextBlock.cs#L259-L308)与鸿蒙的[WikiMetaService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/service/WikiMetaService.ets#L429-L477)、[WikiAvatarConstellations](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/WikiAvatarConstellations.ets#L68-L75)对照。
   - 原页面清洗富文本时移除了交互。优先解析当前角色技能链接，词条链接另核对本地数据覆盖。未识别项保留可读文本。
   - 验收时用爱可菲的 S11122、S11125 核对对应技能，检查未知标签、循环引用、切角色和切语言，不提前加载全部技能。
@@ -105,52 +105,52 @@
 
 第 18 至 29 项对照同一版本的 Windows 源码和[鸿蒙 34a0ce4](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a)。首轮 17 项继续单独保留，便于回查原来的差距。第二轮优先修复旧档案显示、冷启动和单条写入，再处理图鉴和祈愿收藏的交互。
 
-- [ ] **18 · P1 · 旧角色档案恢复圣遗物图标和基础信息**
+- [x] **18 · P1 · 旧角色档案恢复圣遗物图标和基础信息**
   - Windows 的[物品映射](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/SummaryReliquaryFactory.cs#L48-L64)、[图标名](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Converter/RelicIconConverter.cs#L11-L14)与鸿蒙的[CharacterPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/CharacterPage.ets#L1024-L1034)、[CharacterService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/service/CharacterService.ets#L540-L555)对照。
   - 旧页面截掉图标的部位后缀。保留完整名称，按 ID 从已有的只读索引补齐缺失的部位、套装和星级，冲突时不借用其他物品。
   - 核验 75544 对应的 15001 套装、五星与 _4 图标。检查名称本地化、未知物品、索引复用、切档和原始记录不变。
 
-- [ ] **19 · P1 · 角色自身突破阶段**
+- [x] **19 · P1 · 角色自身突破阶段**
   - Windows 的[突破标记](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/Factory/Builder/AvatarViewBuilderExtension.cs#L103-L112)、[名片](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AvatarPropertyPage.xaml#L907-L917)与鸿蒙的[CharacterNameCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/components/CharacterNameCard.ets#L154-L169)、[CharacterService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/service/CharacterService.ets#L602-L605)对照。
   - 已解析突破阶段，名片没有显示。用档案实值显示文字和六段标记，窄窗优先文字，缺字段不能按等级推断。
   - 同为 80 级时区分五阶和六阶。检查已知零阶、未知、同 ID 替换、深浅色和读屏。
 
-- [ ] **20 · P1 · 剧诗与幽境冷启动可见敌人资料**
+- [x] **20 · P1 · 剧诗与幽境冷启动可见敌人资料**
   - Windows 的[剧诗敌人](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/RoleCombat/EnemyView.cs#L13-L17)、[幽境怪物](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/HardChallenge/MonsterView.cs#L13-L19)与鸿蒙的[RoleCombatPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/RoleCombatPage.ets#L411-L444)、[HardChallengePage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/HardChallengePage.ets#L324-L330)、[WikiMetaService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/service/WikiMetaService.ets#L725-L729)对照。
   - 图标命中依赖是否先打开图鉴。改为敌人可见时共享按需加载的本地索引，保留全名与等级，名称有歧义时保留占位。
   - 冷启动模拟离线档，核对浪涛锚定者、铁甲熔火帝皇、蕴光月守宫。导入链接不发请求，切期和切档后丢弃过期结果。
 
-- [ ] **21 · P1 · 成就单条更新避免全档重读**
+- [x] **21 · P1 · 成就单条更新避免全档重读**
   - Windows 的[单行状态](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementView.cs#L32-L44)、[保存后汇总](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementViewModel.cs#L410-L422)与鸿蒙的[AchievementPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/AchievementPage.ets#L175-L217)、[AchievementPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/AchievementPage.ets#L387-L400)、[AchievementRepo](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/data/repo/AchievementRepo.ets#L225-L239)对照。
   - 数据库已能单条写入，页面仍重新读档和建行。用已提交的进度和时间更新列表、分类统计与奖励，保留冲突恢复。
   - 用约 2,000 条离线样本检查整档读取、行重建和通知次数。验证筛选、排序、委托、撤销、写失败、切档以及过期菜单。
 
-- [ ] **22 · P1 · 祈愿收藏按星级一次分组和逐行加载**
+- [x] **22 · P1 · 祈愿收藏按星级一次分组和逐行加载**
   - Windows 的[分组](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/Factory/GachaStatisticsFactory.cs#L191-L197)、[分区](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml#L582-L657)与鸿蒙的[GachaLogPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/GachaLogPage.ets#L2389-L2436)、[GachaCollectionService](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/service/GachaCollectionService.ets#L70-L83)对照。
   - 旧页面对同一数组反复筛选并一次创建全部图标。为每份收藏快照预先分组，按内容宽度计算列数，让原生列表按需创建行。
   - 各星级稳定按数量排序。检查切换未获得开关、切档、语言、窗口宽度。缩放不重新统计，首屏行数由视口决定。
 
-- [ ] **23 · P2 · 未获得条目与类别徽标**
+- [x] **23 · P2 · 未获得条目与类别徽标**
   - Windows 的[收藏模板](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml#L298-L315)、[元素](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Avatar/Avatar.cs#L146-L156)、[类别](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Metadata/Weapon/Weapon.cs#L106-L116)与鸿蒙的[GachaStatistics](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/model/GachaStatistics.ets#L123-L130)、[GachaLogPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/GachaLogPage.ets#L2431-L2471)对照。
   - 旧图标无法一眼区分是否获得，单次计数隐藏。复用既有资料中的元素与类型，未获得图标降低不透明度，保留清晰的数量和名称。
   - 同屏核对 0、1 与多次获得。检查长英文名、未知图标、无障碍名称、浅深色和不增加元数据读取。
 
-- [ ] **24 · P2 · 剧诗独立成绩徽章**
+- [x] **24 · P2 · 剧诗独立成绩徽章**
   - Windows 的[最佳记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/RoleCombatPage.xaml#L383-L390)、[难度](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/Intrinsic/RoleCombatDifficultyLevel.cs#L7-L24)与鸿蒙的[RoleCombat](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/model/RoleCombat.ets#L95-L115)、[RoleCombatPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/RoleCombatPage.ets#L274-L282)对照。
   - 此前解析了 heraldry 却未展示。徽章等级使用独立值和本地化文字，避免与挑战难度、最高幕数或圣牌数量混淆。
   - 覆盖徽章与难度不同、明确零值、旧档缺失、未知等级和中英文。
 
-- [ ] **25 · P2 · 评分编辑器保留命名并显示本地化名称**
+- [x] **25 · P2 · 评分编辑器保留命名并显示本地化名称**
   - Windows 的[预设与命名](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Dialog/BackpackReliquaryScoreConfigDialog.xaml#L19-L70)与鸿蒙的[ReliquaryScoreEditor](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/components/ReliquaryScoreEditor.ets#L27-L78)、[BackpackPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/BackpackPage.ets#L1373-L1397)对照。
   - 评分编辑器和背包详情尚有固定中文及不准确的保存提示。区分内置名称和用户数据，按当前语言显示标签，保护未保存的草稿。
   - 测试同名自定义方案、空白通用预设、确认和取消删除、切换方案后的迟到事件、未知属性，保持原评分及序列化。
 
-- [ ] **26 · P2 · 怪物图鉴回车识别唯一完整名称**
+- [x] **26 · P2 · 怪物图鉴回车识别唯一完整名称**
   - Windows 的[搜索词](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSuggestBox/SearchTokens.cs#L67-L72)、[名称过滤](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Wiki/MonsterFilter.cs#L31-L36)与鸿蒙的[WikiMonsterPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/WikiMonsterPage.ets#L312-L320)、[WikiNameSearch](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/model/WikiNameSearch.ets#L53-L62)对照。
   - 完整名称作为自由文本时会混入相似条目。仅在唯一完整匹配时转为明确 ID，保留重名候选和部分匹配。
   - 草史莱姆 101 与大型草史莱姆 102 分开，简中、英文、输入法、同名 ID 和混合筛选都要验证。
 
-- [ ] **27 · P2 · 角色与武器目录、突破材料品质提示**
+- [x] **27 · P2 · 角色与武器目录、突破材料品质提示**
   - Windows 的[角色网格](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L216-L230)、[材料](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiWeaponPage.xaml#L164-L182)与鸿蒙的[WikiCatalogCells](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/components/WikiCatalogCells.ets#L16-L80)、[WikiWeaponPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/34a0ce4ce9d397cf40fe9f6fb16a229ab1f7cd9a/entry/src/main/ets/pages/WikiWeaponPage.ets#L874-L889)对照。
   - 网格与材料行缺少可见品质。用已有星级、主题资源和可读文字，未知品质留空。
   - 风鹰剑的材料 114004、112016、112013 分别为 5、4、3 星。核对复用、窄屏、主题和无品质怪物。
@@ -172,4 +172,5 @@
 - [第 08、10、11、13 项 · ad7adbc](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49726607761) 104 套主机回归通过。验证了图鉴选中项与草稿目标独立，养成首次引导只在读取成功且无项目时出现，结构化建议与自由文本共用上限，背包排序在分类间往返保留。
 - [第 12、15 项 · c59622a](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49727313948) 104 组回归通过。角色网格复用已有等级与天赋摘要，检查单行更新和失效。周历分别验证养成、活动和无生日状态。
 - [第 06、14、16、17 项 · 34a0ce4](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49728657762) 105 套回归通过。补查背包中英文条件、五项上限、水平滚动边缘材质、评分中点取偶、未激活属性和主题。三个图鉴检查键盘、输入法与过期选择，成就菜单检查跨档保护。色标用鸿蒙原生叠色，中间色舍入与实机观感待比对。
+- [第 09、18、19、20、21、22、23、24、25、26、27 项 · 21a5cdf](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49731171768) 107 套回归和 API 26 构建通过。术语使用同版元数据的 58 条中英文释义。核验圣遗物图标、突破阶段、敌人索引、徽章、评分命名和图鉴筛选。2,000 行成就点按 3 次，0 次整档重读、3 行重建、2 次局部通知、1 次结构通知。4,096 项祈愿收藏首次分组读取 4,096 次星级，按 4 列取 3 行仅访问 12 项，缩放时额外读取星级 0 次。
 - 下一次设备验证按[离线复测清单](TESTING.md#2026-12-16-离线移植验证)执行。真机未连接期间只记录源码和 CI 证据。
