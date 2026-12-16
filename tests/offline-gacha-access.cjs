@@ -272,9 +272,9 @@ function strictModelTypes() {
       async refreshByStoken(uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[]):Promise<RefreshResult>{return new RefreshResult();}
       async importByUrl(url:string,uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[]):Promise<RefreshResult>{return new RefreshResult();}}`);
   put('data/repo/GachaRepo',`import {GachaArchive} from '../../model/GachaArchive';import {GachaItem} from '../../model/GachaItem';export class GachaRepo{
-    static async getAllArchives():Promise<GachaArchive[]>{return [];}static async selectArchive(id:number,uid:string):Promise<void>{}
+    static async getAllArchives():Promise<GachaArchive[]>{return [];}static async selectArchive(id:number,uid:string,version?:number):Promise<void>{}
     static async getItems(id:number,pool:number,limit:number,offset:number):Promise<GachaItem[]>{return [];}
-    static async getItemsByType(id:number,pool:number):Promise<GachaItem[]>{return [];}static async getItemsByArchive(id:number,check?:()=>void):Promise<GachaItem[]>{return [];}static async deleteArchive(id:number,uid:string):Promise<void>{}}`);
+    static async getItemsByType(id:number,pool:number):Promise<GachaItem[]>{return [];}static async getItemsByArchive(id:number,check?:()=>void):Promise<GachaItem[]>{return [];}static async deleteArchive(id:number,uid:string,version?:number):Promise<void>{}}`);
   put('globals',`declare function Observed(target:Function):void;declare namespace AppStorage{function setOrCreate<T>(key:string,value:T):void;}`);
   const options={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true,skipLibCheck:true};
   const host=ts.createCompilerHost(options),base={fileExists:host.fileExists,readFile:host.readFile,getSourceFile:host.getSourceFile,directoryExists:host.directoryExists};
@@ -518,6 +518,12 @@ function strictModelTypes() {
     const stale=target.removeLocalArchive();model.currentUid=C;
     replacement.resolve({index:1});await stale;assert.deepEqual(state.deleted,[]);
     model.currentUid=A;
+    const sameHeader=deferred();choice=sameHeader.promise;
+    model.archives.find(a=>a.id===1).restoreVersion=1;
+    const previous=target.removeLocalArchive();
+    model.archives=model.archives.map(a=>({...a,restoreVersion:2}));
+    sameHeader.resolve({index:1});await previous;
+    assert.deepEqual(state.deleted,[],'same UID and ID after restore still require a new review');
     choice=Promise.resolve({index:1});await target.removeLocalArchive();
     assert.deepEqual(state.deleted,[1]);assert.equal(model.currentUid,B);
   });

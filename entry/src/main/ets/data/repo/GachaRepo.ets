@@ -3,6 +3,7 @@
  * gacha_archives / gacha_items 表 CRUD：按 uid 归档、批量插入、去重查询、统计聚合查询。
  */
 import { relationalStore } from '@kit.ArkData';
+import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { GachaArchive, GachaArchiveRowInfo, GachaImportAction, GachaImportChanged, GachaImportImpact, GachaImportProgress } from '../../model/GachaArchive';
 import { GachaItem, GachaRecordConflict } from '../../model/GachaItem';
@@ -60,6 +61,13 @@ class GachaRecordColumns {
 }
 
 export class GachaRepo {
+  // Captured before a read, checked immediately before a write. Restored IDs and UIDs can be identical.
+  private static requireVersion(expected?: number): number {
+    const version: number = expected ?? DatabaseRestoreState.version();
+    if (!DatabaseRestoreState.current(version)) { throw new Error('祈愿归档已变更，请刷新后重试'); }
+    return version;
+  }
+
   // ================= 归档 =================
 
   /** 获取或创建归档（uid 唯一） */
@@ -67,19 +75,23 @@ export class GachaRepo {
     if (!/^[1-9][0-9]{8,9}$/.test(uid)) {
       throw new Error('无效的祈愿 UID');
     }
+    const version: number = GachaRepo.requireVersion();
     const found: GachaArchive | undefined = await GachaRepo.findArchive(uid);
+    GachaRepo.requireVersion(version);
     if (found !== undefined) { return found; }
     const values: relationalStore.ValuesBucket = { 'uid': uid, 'is_selected': 0 };
     try {
       const id: number = await RelationalStoreHelper.insert('gacha_archives', values);
       if (!Number.isSafeInteger(id) || id <= 0) { throw new Error('创建祈愿档案失败'); }
       const created: GachaArchive = new GachaArchive();
+      created.restoreVersion = GachaRepo.requireVersion(version);
       created.id = id;
       created.uid = uid;
       return created;
     } catch (error) {
       // Home, refresh and file import can all reach the same unique UID between the read and insert.
       const concurrent: GachaArchive | undefined = await GachaRepo.findArchive(uid);
+      GachaRepo.requireVersion(version);
       if (concurrent !== undefined) { return concurrent; }
       if (error instanceof Error) { throw error; }
       throw new Error('创建祈愿档案失败');
@@ -87,6 +99,7 @@ export class GachaRepo {
   }
 
   private static async findArchive(uid: string): Promise<GachaArchive | undefined> {
+    const version: number = GachaRepo.requireVersion();
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
     pred.equalTo('uid', uid);
     pred.limitAs(1);
@@ -94,6 +107,7 @@ export class GachaRepo {
     try {
       if (!rs.goToFirstRow()) { return undefined; }
       const archive: GachaArchive = new GachaArchive();
+      archive.restoreVersion = GachaRepo.requireVersion(version);
       archive.id = rs.getLong(rs.getColumnIndex('id'));
       archive.uid = rs.getString(rs.getColumnIndex('uid'));
       archive.isSelected = rs.getLong(rs.getColumnIndex('is_selected')) === 1;
@@ -102,13 +116,16 @@ export class GachaRepo {
   }
 
   static async getAllArchives(): Promise<GachaArchive[]> {
+    const version: number = GachaRepo.requireVersion();
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
     pred.orderByAsc('id');
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     const list: GachaArchive[] = [];
     try {
+      GachaRepo.requireVersion(version);
       while (rs.goToNextRow()) {
         const a: GachaArchive = new GachaArchive();
+        a.restoreVersion = version;
         a.id = rs.getLong(rs.getColumnIndex('id'));
         a.uid = rs.getString(rs.getColumnIndex('uid'));
         a.isSelected = rs.getLong(rs.getColumnIndex('is_selected')) === 1;
@@ -124,6 +141,7 @@ export class GachaRepo {
    * Identical historical copies cost one aggregate row. Heterogeneous groups still pass the
    * full merge rules, including partial legacy properties and localized item aliases. */
   static async archiveSummaries(): Promise<GachaArchiveRowInfo[]> {
+    const version: number = GachaRepo.requireVersion();
     const beyond: number[] = [];
     for (const type of GachaType.BEYOND_ORDER) {
       for (const alias of GachaType.storedTypes(type)) { beyond.push(alias); }
@@ -154,6 +172,7 @@ export class GachaRepo {
     try {
       while (rs.goToNextRow()) {
         const row: GachaArchiveRowInfo = new GachaArchiveRowInfo();
+        row.restoreVersion = version;
         row.id = rs.getLong(0);
         row.uid = rs.getString(1);
         row.isSelected = rs.getLong(2) === 1;
@@ -167,6 +186,7 @@ export class GachaRepo {
     for (const row of inspect) {
       if (await GachaRepo.countAll(row.id) !== row.count) { throw new Error('祈愿归档已变更，请刷新后重试'); }
     }
+    GachaRepo.requireVersion(version);
     return rows;
   }
 
@@ -203,6 +223,8 @@ export class GachaRepo {
   }
 
   static async verifyExport(targets: GachaArchiveRowInfo[], check: () => void): Promise<void> {
+    const version: number = GachaRepo.requireVersion();
+    for (const target of targets) { GachaRepo.requireVersion(target.restoreVersion); }
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     for (let start: number = 0; start < targets.length; start += 500) {
       check();
@@ -211,9 +233,11 @@ export class GachaRepo {
       GachaRepo.verifyDetails(await store.querySql(GachaRepo.detailSql(batch.length), ids), batch);
     }
     check();
+    GachaRepo.requireVersion(version);
   }
 
-  static async selectArchive(id: number, uid: string): Promise<void> {
+  static async selectArchive(id: number, uid: string, restoreVersion?: number): Promise<void> {
+    GachaRepo.requireVersion(restoreVersion);
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     store.beginTransaction();
     try {
@@ -230,10 +254,11 @@ export class GachaRepo {
     }
   }
 
-  static async deleteArchive(id: number, uid: string): Promise<void> {
+  static async deleteArchive(id: number, uid: string, restoreVersion?: number): Promise<void> {
     const target: GachaArchive = new GachaArchive();
     target.id = id;
     target.uid = uid;
+    target.restoreVersion = restoreVersion;
     GachaRepo.deleteArchives([target], false);
   }
 
@@ -242,6 +267,7 @@ export class GachaRepo {
     if (targets.length === 0) { throw new Error('未选择要删除的祈愿归档'); }
     const expected: Map<number, string> = new Map<number, string>();
     for (const target of targets) {
+      GachaRepo.requireVersion(target.restoreVersion);
       if (!Number.isSafeInteger(target.id) || target.id <= 0 || expected.has(target.id)) {
         throw new Error('祈愿归档无效，请刷新后重试');
       }
@@ -299,7 +325,8 @@ export class GachaRepo {
   }
 
   /** 增量写入在事务内再次核对逻辑身份，重试和别名池查询都不会重复插入。 */
-  static async insertItems(items: GachaItem[]): Promise<number> {
+  static async insertItems(items: GachaItem[], restoreVersion?: number): Promise<number> {
+    GachaRepo.requireVersion(restoreVersion);
     if (items.length === 0) { return 0; }
     const grouped: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
     for (const item of items) {
@@ -347,7 +374,12 @@ export class GachaRepo {
   }
 
   /** Incoming records are already unique in both the Windows and UIGF preparations. Never create an archive on preview. */
-  static async reviewImports(pending: Map<string, GachaItem[]>, check: () => void): Promise<Map<string, GachaImportImpact>> {
+  static async reviewImports(pending: Map<string, GachaItem[]>, active: () => void): Promise<Map<string, GachaImportImpact>> {
+    const version: number = DatabaseRestoreState.version();
+    const check = (): void => {
+      active();
+      if (!DatabaseRestoreState.current(version)) { throw new GachaImportChanged(); }
+    };
     check();
     const headers: Map<string, number> = new Map<string, number>();
     for (const archive of await GachaRepo.getAllArchives()) {
@@ -362,6 +394,7 @@ export class GachaRepo {
       const incoming: GachaItem[] = entry[1];
       const id: number = headers.get(uid) ?? 0;
       const impact: GachaImportImpact = new GachaImportImpact(uid, id, incoming.length);
+      impact.restoreVersion = version;
       results.set(uid, impact);
       if (id === 0) { impact.earlier = incoming.length; continue; }
       try {
@@ -482,7 +515,18 @@ export class GachaRepo {
     reviews?: Map<string, GachaImportImpact>, check?: () => void,
     progress?: (status: GachaImportProgress) => void): Promise<number> {
     if (pending.size === 0) { throw new Error('请至少选择一个 UID'); }
-    if (reviews !== undefined) { return GachaRepo.importReviewed(pending, fillGaps, reviews, check, progress); }
+    const version: number = DatabaseRestoreState.version();
+    if (!DatabaseRestoreState.current(version)) { throw new GachaImportChanged(); }
+    if (reviews !== undefined) {
+      for (const uid of pending.keys()) {
+        const review: GachaImportImpact | undefined = reviews.get(uid);
+        if (!review || review.restoreVersion !== version) { throw new GachaImportChanged(); }
+      }
+      return GachaRepo.importReviewed(pending, fillGaps, reviews, (): void => {
+        check?.();
+        if (!DatabaseRestoreState.current(version)) { throw new GachaImportChanged(); }
+      }, progress);
+    }
     const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
     let inserted: number = 0;
     store.beginTransaction();
@@ -554,7 +598,8 @@ export class GachaRepo {
   }
 
   /** 全量刷新仅替换服务器实际返回窗口，较早的本地历史保留。 */
-  static async replaceFetchedWindow(items: GachaItem[], queryType: number): Promise<number> {
+  static async replaceFetchedWindow(items: GachaItem[], queryType: number, restoreVersion?: number): Promise<number> {
+    GachaRepo.requireVersion(restoreVersion);
     if (items.length === 0) {
       return 0;
     }
@@ -643,10 +688,13 @@ export class GachaRepo {
 
   static async getItemsByArchive(archiveId: number, check?: () => void, stamp?: GachaArchiveRowInfo,
     expectedUid: string = ''): Promise<GachaItem[]> {
+    const version: number = GachaRepo.requireVersion(stamp?.restoreVersion);
+    if (stamp !== undefined) { stamp.restoreVersion = version; }
     const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archiveId, check, undefined, stamp);
     check?.();
     if (expectedUid && (await GachaRepo.findArchive(expectedUid))?.id !== archiveId) { throw new GachaImportChanged(); }
     check?.();
+    GachaRepo.requireVersion(version);
     return GachaRepo.sortByCursor(Array.from(records.values()), false);
   }
 

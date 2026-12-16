@@ -50,6 +50,56 @@ const failed=retcode=>({success:false,retcode,userFriendlyMessage:()=>`request f
     assert.equal(h.state.resultSets,h.state.closedSets);
     h.db.close();
   });
+  await test('restore replaces even identical archive headers; previous dialogs, reviews, exports and list actions lose ownership',async()=>{
+    const h=harness(), archive=await h.repo.getOrCreateArchive(A);
+    const restore=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+    const model=new h.Model(),manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
+    seedItems(h.db,[regular(h,archive,'10')]);
+    await model.load('');
+    const pending=new Map([[A,[regular(h,archive,'7')]]]);
+    const old=await manager.listRows(),review=await h.repo.reviewImports(pending,()=>{});
+    const initial=h.snapshot(),transactions=h.state.begins;
+    restore.begin();
+    await assert.rejects(model.deleteCurrentArchive(),/已变更/);
+    await assert.rejects(model.selectArchive(archive.id),/已变更/);
+    assert.throws(()=>manager.deleteReviewed(old,true),/已变更/);
+    await assert.rejects(h.repo.importArchives(pending,true,review),/已变化/);
+    await assert.rejects(h.repo.insertItems(pending.get(A),archive.restoreVersion),/已变更/);
+    await assert.rejects(h.repo.replaceFetchedWindow(pending.get(A),301,archive.restoreVersion),/已变更/);
+    assert.equal(h.state.begins,transactions);assert.deepEqual(h.snapshot(),initial);
+    // Post-commit cleanup still owns the session. Keep UID, archive ID and physical bounds unchanged.
+    h.db.prepare("UPDATE gacha_items SET name='restored',item_id=10000002 WHERE archive_id=?").run(archive.id);
+    const after=h.snapshot();
+    await assert.rejects(model.deleteCurrentArchive(),/已变更/);
+    restore.finish(true);
+    const fresh=await manager.listRows();
+    assert.deepEqual(fresh.map(r=>[r.id,r.uid,r.count,r.lastRowId]),old.map(r=>[r.id,r.uid,r.count,r.lastRowId]));
+    assert.notEqual(fresh[0].restoreVersion,old[0].restoreVersion);
+    await assert.rejects(model.deleteCurrentArchive(),/已变更/);
+    await assert.rejects(model.selectArchive(archive.id),/已变更/);
+    assert.throws(()=>manager.deleteReviewed(old,true),/已变更/);
+    await assert.rejects(h.repo.importArchives(pending,true,review),/已变化/);
+    await assert.rejects(h.service.buildExportJson([A],'v4.2',old),/已变更/);
+    assert.deepEqual(h.snapshot(),after);assert.equal(h.state.changes.length,0);
+    await model.load('');
+    const next=await h.repo.reviewImports(pending,()=>{});
+    const rolled=h.state.rollbacks;
+    await assert.rejects(h.repo.importArchives(pending,true,next,()=>{},progress=>{
+      if(progress.committing)restore.begin();
+    }),/已变化/);
+    assert.equal(h.state.rollbacks,rolled+1);
+    restore.finish(false);
+    assert.deepEqual(h.snapshot(),after);
+    assert.equal(await h.repo.importArchives(pending,true,next),1);
+    const exportText=await h.service.buildExportJson([A]);
+    assert.equal(JSON.parse(exportText).hk4e[0].list.length,2);
+    assert.ok(!exportText.includes('restoreVersion'));
+    await model.deleteCurrentArchive();assert.equal(h.snapshot().archives.length,0);
+    assert.equal(h.state.resultSets,h.state.closedSets);
+    console.log('HOST_WISH_RESTORE',JSON.stringify({oldArchive:archive.id,storedAfterRestore:after.items.length,
+      importRollbacks:1,reusedAfterRollback:true}));
+    h.db.close();
+  });
   await test('settings counts archive cursors in one read, separating ordinary wishes, Miliastra and empty archives',async()=>{
     const h=harness(), manager=h.load('service/GachaArchiveManageService').GachaArchiveManageService.getInstance();
     const first=await h.repo.getOrCreateArchive(A),second=await h.repo.getOrCreateArchive(B);

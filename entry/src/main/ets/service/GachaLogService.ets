@@ -256,7 +256,8 @@ export class GachaLogService {
           await this.delay();
         }
         // 全量失败/取消也只覆盖已验证返回的窗口，窗口外旧历史不受影响。
-        const inserted: number = full ? await GachaRepo.replaceFetchedWindow(fresh, gachaType) : await GachaRepo.insertItems(fresh);
+        const inserted: number = full ? await GachaRepo.replaceFetchedWindow(fresh, gachaType, archive?.restoreVersion) :
+          await GachaRepo.insertItems(fresh, archive?.restoreVersion);
         outcome.inserted = inserted;
         totalInserted += inserted;
         if (failure.length > 0) {
@@ -275,7 +276,7 @@ export class GachaLogService {
       }
     }
     if (archive !== undefined) {
-      await GachaRepo.selectArchive(archive.id, archive.uid);
+      await GachaRepo.selectArchive(archive.id, archive.uid, archive.restoreVersion);
     }
     let totalDuplicates: number = 0;
     for (const outcome of progress.pools) {

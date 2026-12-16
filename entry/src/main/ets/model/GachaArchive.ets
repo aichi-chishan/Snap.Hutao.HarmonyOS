@@ -6,6 +6,8 @@ export class GachaArchive {
   id: number = 0;
   uid: string = '';
   isSelected: boolean = false;
+  /** In-memory database generation at read time. Never exported to UIGF. */
+  restoreVersion?: number;
 }
 
 /** Settings shows logical pulls and retains the physical bounds only until confirmation. */
@@ -34,6 +36,7 @@ export class GachaImportImpact {
   gaps: number = 0;
   present: number = 0;
   conflict: boolean = false;
+  restoreVersion: number = -1;
 
   constructor(uid: string, archiveId: number, count: number) {
     this.uid = uid;

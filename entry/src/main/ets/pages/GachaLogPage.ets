@@ -458,8 +458,10 @@ export struct GachaLogPage {
   private async removeLocalArchive(): Promise<void> {
     const archiveId: number = this.vm.currentArchiveId;
     const uid: string = this.vm.currentUid;
+    const reviewed: GachaArchive | undefined = this.vm.archives.find((row: GachaArchive): boolean =>
+      row.id === archiveId && row.uid === uid);
     let epoch: number = this.pageEpoch;
-    if (!this.pageActive || this.archiveLoading || archiveId <= 0 || !uid ||
+    if (!this.pageActive || this.archiveLoading || !reviewed || archiveId <= 0 || !uid ||
       this.vm.isRefreshing || this.vm.isTransferring) { return; }
     try {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
@@ -475,7 +477,7 @@ export struct GachaLogPage {
         uid !== this.vm.currentUid || this.vm.isRefreshing || this.vm.isTransferring) { return; }
       epoch = ++this.pageEpoch;
       this.vm.clearImport();
-      await this.vm.deleteCurrentArchive();
+      await this.vm.deleteCurrentArchive(reviewed);
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       this.showExportOptions = false;
       this.showImportPreview = false;

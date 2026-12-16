@@ -48,19 +48,21 @@ export class UigfService {
       archives.map((entry: GachaArchive): string => entry.uid), requested));
     if (!version.startsWith('v4.') && selected.size !== 1) { throw new Error(`${version} 只能导出单个 UID，请修改选择`); }
     if (selected.size > UigfImportPreparation.MAX_ARCHIVES) { throw new Error('UIGF 最多导出 1024 个归档'); }
-    const targets: Map<string, number> = new Map<string, number>();
+    const targets: Map<string, GachaArchiveRowInfo> = new Map<string, GachaArchiveRowInfo>();
     for (const archive of archives) {
       if (!selected.has(archive.uid)) { continue; }
       if (targets.has(archive.uid) || !Number.isSafeInteger(archive.id) || archive.id < 1) {
         throw new Error('祈愿归档无效，请刷新后重试');
       }
-      targets.set(archive.uid, archive.id);
+      const target: GachaArchiveRowInfo = new GachaArchiveRowInfo();
+      target.id = archive.id;
+      target.uid = archive.uid;
+      target.restoreVersion = archive.restoreVersion;
+      targets.set(archive.uid, target);
     }
     const stamps: GachaArchiveRowInfo[] = [];
-    for (const uid of targets.keys()) {
-      const stamp: GachaArchiveRowInfo = new GachaArchiveRowInfo();
-      stamp.id = targets.get(uid) ?? 0;
-      stamp.uid = uid;
+    for (const stamp of targets.values()) {
+      const uid: string = stamp.uid;
       const index: number = stamps.length + 1;
       progress?.(new GachaExportProgress(GachaExportPhase.Reading, index, targets.size));
       check();

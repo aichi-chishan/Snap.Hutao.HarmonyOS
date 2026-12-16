@@ -206,7 +206,7 @@ export class GachaLogViewModel {
     this.statsGeneration++;
     this.itemsGeneration++;
     try {
-      await GachaRepo.selectArchive(id, archive.uid);
+      await GachaRepo.selectArchive(id, archive.uid, archive.restoreVersion);
       if (generation !== this.loadGeneration) { return; }
       await this.load(this.gameAccountUid, archive.uid);
     } finally { this.isTransferring = false; }
@@ -572,14 +572,18 @@ export class GachaLogViewModel {
   }
 
   /** 删除后的装载仍然只读；不因登录 UID 重新创建已删除归档。 */
-  async deleteCurrentArchive(): Promise<void> {
+  async deleteCurrentArchive(reviewed?: GachaArchive): Promise<void> {
     if (this.isRefreshing || this.isTransferring) { throw new Error('请等待当前操作完成'); }
     const archiveId: number = this.currentArchiveId;
     if (archiveId <= 0) { return; }
+    const target: GachaArchive | undefined = this.archives.find((row: GachaArchive): boolean =>
+      row.id === archiveId && row.uid === this.currentUid);
+    if (!target || (reviewed && (target.id !== reviewed.id || target.uid !== reviewed.uid ||
+      target.restoreVersion !== reviewed.restoreVersion))) { throw new Error('祈愿归档已变更，请刷新后重试'); }
     const operation: number = ++this.operationGeneration;
     this.isTransferring = true;
     try {
-      await GachaRepo.deleteArchive(archiveId, this.currentUid);
+      await GachaRepo.deleteArchive(archiveId, target.uid, target.restoreVersion);
       AppStorage.setOrCreate<number>('gachaDataVersion', Date.now());
       if (operation !== this.operationGeneration) { return; }
       await this.load(this.gameAccountUid);

@@ -439,7 +439,8 @@ export struct SettingPage {
     const rows: GachaArchiveRowInfo[] = this.gachaSource.getItems();
     const targets: GachaArchiveRowInfo[] = row === undefined ? rows.slice() :
       rows.filter((item: GachaArchiveRowInfo): boolean => item.id === row.id && item.uid === row.uid &&
-        item.physicalCount === row.physicalCount && item.lastRowId === row.lastRowId && item.count === row.count);
+        item.restoreVersion === row.restoreVersion && item.physicalCount === row.physicalCount &&
+        item.lastRowId === row.lastRowId && item.count === row.count);
     if (targets.length === 0) { return; }
     const review: number = ++this.gachaReview;
     const read: number = this.gachaRead;

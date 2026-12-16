@@ -34,7 +34,7 @@ function bindUid(panel, entry) {
 
 function strictGraphTypes(){
   const virtualRoot='/uigf-selection-types',files=new Map(),put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
-  for(const name of ['service/UigfService','service/UigfCodec','service/UigfExportCodec','service/WishItemCatalog','service/WishRankService','service/GachaItemIdentityService','model/LocalePolicy','model/UigfBounds','model/InterchangeJson','model/UigfError','data/repo/GachaRepo','model/GachaItem','model/GachaType','model/GachaArchive','model/UigfImportPreparation'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
+  for(const name of ['service/UigfService','service/UigfCodec','service/UigfExportCodec','service/WishItemCatalog','service/WishRankService','service/GachaItemIdentityService','model/LocalePolicy','model/UigfBounds','model/InterchangeJson','model/UigfError','data/repo/GachaRepo','data/db/DatabaseRestoreState','model/GachaItem','model/GachaType','model/GachaArchive','model/UigfImportPreparation'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
   put('common/Logger',`export class Logger{static info(tag:string,message:string):void{} static warn(tag:string,message:string):void{}}`);
   put('common/Constants',`export class AppConstants{static APP_VERSION:string='host';}`);
   put('service/GameDataService',`export class GameDataService{static getInstance():GameDataService{return new GameDataService();}remoteVersion():string{return '';}static async readMetadataFile(file:string,withAvatarTexts?:boolean):Promise<string>{return '[]';}static async readBundledWishRanks():Promise<Uint8Array>{return new Uint8Array(0);}}`);
