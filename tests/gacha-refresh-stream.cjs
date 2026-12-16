@@ -84,6 +84,51 @@ test('completed pools remain available when another pool fails, stops or returns
   }
 });
 
+test('modal updates animate once per replacement grid and cannot replay an earlier page, ticket or motion',()=>{
+  const ts=require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
+  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+  const read=file=>fs.readFileSync(path.join(__dirname,'../entry/src/main/ets',file+'.ets'),'utf8').replaceAll('\r\n','\n');
+  const dialog=read('components/WishRefreshDialog');
+  const body=dialog.slice(dialog.indexOf('export struct WishRefreshDialog'),dialog.indexOf('  @Builder'))
+    .replace('export struct','export class');
+  const code=ts.transpileModule(read('model/RefreshProgress')+'\n'+body+'\n}',{reportDiagnostics:true,
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,experimentalDecorators:true}});
+  assert.equal(code.diagnostics.length,0);
+  const exports={},moves=[],actions=[];
+  vm.runInNewContext(code.outputText,{exports,State(){},Prop(){},Watch:()=>()=>{},StorageProp:()=>()=>{},
+    Motion:{easeOut:duration=>({duration})},$r:(label,...args)=>[label,...args],gachaPoolLabel:id=>'pool'+id});
+  const view=new exports.WishRefreshDialog();
+  view.getUIContext=()=>({animateTo:(option,change)=>moves.push({option,change})});
+  view.onAction=(action,id)=>actions.push([action,id]);
+  const send=(number,name)=>{view.frame=Object.assign(new exports.WishRefreshFrame(),{
+    pool:301,ticket:number,items:name?[{key:name}]:[]});view.bindFrame();};
+  view.aboutToAppear();send(1,'A');
+  assert.equal(view.title(),'pool301');
+  const old=view.command('cancel',1);
+  send(1,'B');assert.equal(moves.length,2);
+  moves[1].change();moves[0].change();assert.equal(view.items[0].key,'B');
+  send(1,'B');assert.equal(moves.length,2,'the same grid needs no new animation');
+  send(1,'C');view.quiet=true;send(2,'D');moves[2].change();
+  assert.equal(view.items[0].key,'D');assert.equal(moves.length,3);
+  old();const current=view.command('cancel',2);current();
+  assert.deepEqual(actions,[['cancel',2]]);
+  for(const width of [216,252,274,298,315,334,720]){
+    view.resize(width);
+    assert.ok(view.cellSize<=60 && (view.cellSize+4)*5<=width);
+  }
+  view.frame.stage='failure';view.frame.saved=4;
+  assert.equal(view.failureHint()[0],'app.string.pull_partial');
+  view.frame.failure='metadata';assert.equal(view.failureHint()[0],'app.string.pull_needs_data');
+  view.frame.failure='owner';assert.equal(view.failureHint()[0],'app.string.pull_wrong_role');
+  view.frame.failure='link';assert.equal(view.failureHint()[0],'app.string.pull_link_error');
+  view.quiet=false;send(3,'E');const detached=view.command('cancel',3);
+  view.aboutToDisappear();moves.at(-1).change();detached();
+  assert.equal(view.items[0].key,'D');assert.equal(actions.length,1);
+  assert.match(dialog,/\.width\('20%'\)/);assert.match(dialog,/new OverlaySurfaceModifier/);
+  assert.match(dialog,/previewOnly: true, passive: true/);
+  assert.doesNotMatch(dialog,/\.uid\b|\.reportText\b|\.rawJson\b|\.errorText\b/);
+});
+
 test('failed full refresh never deletes an existing window, and overlap is distinct from repeated copies',async()=>{
   const h=setup();
   try{

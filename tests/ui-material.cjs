@@ -387,9 +387,10 @@ test('selected view glyphs use accent ink, and an empty backpack has one accessi
 
 test('image badges use their own foreground and calendar tags use the matching semantic color pair',()=>{
   const read=name=>fs.readFileSync(path.join(root,name+'.ets'),'utf8');
-  const expected={SpiralAbyssPage:1,HardChallengePage:1,RoleCombatPage:2,GachaLogPage:2};
+  const expected={'pages/SpiralAbyssPage':1,'pages/HardChallengePage':1,'pages/RoleCombatPage':2,
+    'pages/GachaLogPage':1,'components/WishRefreshDialog':1};
   for(const [page,count] of Object.entries(expected)){
-    const source=read('pages/'+page);
+    const source=read(page);
     const badges=source.match(/\.fontColor\(\$r\('app.color.image_foreground'\)\)[^;]{0,320}?\.backgroundColor\(\$r\('app.color.image_scrim'\)\)/g)??[];
     assert.equal(badges.length,count,page);
     assert.doesNotMatch(source,/fontColor\(Color\.White\)/);

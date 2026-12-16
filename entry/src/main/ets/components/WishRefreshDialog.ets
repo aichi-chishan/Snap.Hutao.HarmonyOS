@@ -15,16 +15,20 @@ export struct WishRefreshDialog {
   @State private items: WishPreviewItem[] = [];
   @State private cellSize: number = 54;
   private attached: boolean = false;
+  private updateNumber: number = 0;
 
   aboutToAppear(): void { this.attached = true; this.items = this.frame.items; }
-  aboutToDisappear(): void { this.attached = false; }
+  aboutToDisappear(): void { this.attached = false; this.updateNumber++; }
 
   private bindFrame(): void {
+    const update: number = ++this.updateNumber;
     const next: WishPreviewItem[] = this.frame.items;
     if (next.length === this.items.length &&
       next.every((item: WishPreviewItem, index: number): boolean => item.key === this.items[index].key)) { return; }
     if (!this.attached || this.quiet || !next.length) { this.items = next; return; }
-    this.getUIContext().animateTo(Motion.easeOut(150), (): void => { this.items = next; });
+    this.getUIContext().animateTo(Motion.easeOut(150), (): void => {
+      if (this.attached && update === this.updateNumber) { this.items = next; }
+    });
   }
 
   private resize(width: number): void {
@@ -103,7 +107,7 @@ export struct WishRefreshDialog {
   content() {
     Column({ space: 10 }) {
       Row({ space: 10 }) {
-        if (this.frame.stage === 'loading' || this.frame.stage === 'stopping') {
+        if (!this.quiet && (this.frame.stage === 'loading' || this.frame.stage === 'stopping')) {
           LoadingProgress().width(21).height(21).color($r('app.color.app_primary'))
         }
         Text(this.title()).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

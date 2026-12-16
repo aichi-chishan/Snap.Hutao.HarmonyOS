@@ -483,6 +483,12 @@ function strictModelTypes() {
     assert.equal(new Set(shown.items.map(item=>item.key)).size,3);
     assert.doesNotMatch(JSON.stringify(shown),/hidden-role|unfiltered/);
     target.syncProgress();assert.equal(target.progressFrame,shown);
+    const corrected=new model.progress.constructor();
+    Object.assign(corrected,model.progress,{recentItems:model.progress.recentItems.map((item,i)=>
+      i===1?{...item,rank:5,count:2}:item)});
+    state.refreshCalls[0].progress(corrected);
+    assert.notEqual(target.progressFrame.items[1].key,shown.items[1].key,'a count or rank correction redraws that tile');
+    assert.equal(target.progressFrame.items[0].key,shown.items[0].key);
     report(301,2,[11401,11401]);
     assert.equal(target.progressFrame.items.length,2);
     assert.notEqual(shown.items[1].key,target.progressFrame.items[1].key);
@@ -1348,7 +1354,11 @@ function strictModelTypes() {
     assert.match(viewport,/\.lanes\(card\.list \? 1 : this\.summaryColumns\(\)/);
     assert.match(viewport,/\.reuseId\(cell\.list \? cell\.rowLayout : cell\.tileLayout/);
     assert.doesNotMatch(viewport,/\bForEach\(/);
-    assert.match(pageSource,/\$\{it\.rank\}_\$\{it\.count\}/);
+    const grid=fs.readFileSync(path.join(root,'components/WishRefreshDialog.ets'),'utf8');
+    assert.match(pageSource,/\$\{item\.rank\}:\$\{item\.count\}/);
+    assert.match(grid,/\(item: WishPreviewItem\): string => item\.key/);
+    assert.match(pageSource,/\.bindContentCover\(this\.refreshVisible/);
+    assert.doesNotMatch(pageSource,/\.progressPanel\(\)|showProgressDetailDialog|recentItems\.slice\(-40\)/);
     assert.match(pageSource,/\$\{o\.failed\}_\$\{o\.errorText\}/);
     assert.match(card,/\.height\(this\.isWide \? LayoutPolicy\.matchParent : LayoutPolicy\.wrapContent\)/);
   });

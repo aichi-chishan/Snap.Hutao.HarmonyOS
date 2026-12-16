@@ -169,6 +169,7 @@ export struct GachaLogPage {
   private refreshTicket: number = 0;
   private refreshTimer: number = -1;
   private refreshLocale: number = -1;
+  private projectedProgress: RefreshProgress | undefined = undefined;
   /** 各池独立的统计/比例分段。 */
   @State ratioPools: number[] = [];
   /** Pivot 当前页 */
@@ -535,6 +536,7 @@ export struct GachaLogPage {
     this.refreshVisible = false;
     this.progressFrame = new WishRefreshFrame();
     this.refreshLocale = -1;
+    this.projectedProgress = undefined;
     this.showProgressDetail = false;
     this.refreshResult = undefined;
   }
@@ -602,14 +604,15 @@ export struct GachaLogPage {
       else if (message.includes('UID') || message.includes('归档不一致')) { frame.failure = 'owner'; }
       else if (frame.manual && (message.includes('authkey') || message.includes('URL'))) { frame.failure = 'link'; }
     }
+    this.projectedProgress = undefined;
     this.progressFrame = frame;
     if (!this.displayVisible()) { this.refreshVisible = false; return; }
     if (frame.stage !== 'failure') {
       this.refreshTimer = setTimeout((): void => {
         if (ticket !== this.refreshTicket) { return; }
         this.refreshTimer = -1;
+        // Retain the final grid for the native exit transition. The next operation replaces it.
         this.refreshVisible = false;
-        this.progressFrame = new WishRefreshFrame();
       }, 850);
     }
   }
@@ -631,7 +634,6 @@ export struct GachaLogPage {
       return;
     }
     this.refreshVisible = false;
-    this.progressFrame = new WishRefreshFrame();
     if (action !== 'retry' || frame.stage !== 'failure') { return; }
     if (frame.manual) { this.showUrlInput = true; }
     else if (frame.pool > 0) { this.retryPool(frame.pool); }
@@ -671,8 +673,7 @@ export struct GachaLogPage {
     const progress: RefreshProgress = this.vm.progress;
     if (!progress.running) { return; }
     const prior: WishRefreshFrame = this.progressFrame;
-    if (this.refreshLocale === this.appliedLocaleVersion && prior.pool === progress.currentPoolType &&
-      prior.page === progress.pageNumber) { return; }
+    if (this.projectedProgress === progress && this.refreshLocale === this.appliedLocaleVersion) { return; }
     const frame: WishRefreshFrame = new WishRefreshFrame();
     frame.ticket = this.refreshTicket;
     frame.pool = progress.currentPoolType;
@@ -697,9 +698,11 @@ export struct GachaLogPage {
       item.icon = icon?.name ?? '';
       item.rank = row.rank;
       item.count = row.count;
-      item.key = `${frame.ticket}:${frame.pool}:${frame.page}:${index}:${row.recordId}:${this.appliedLocaleVersion}`;
+      item.key = `${frame.ticket}:${frame.pool}:${frame.page}:${index}:${row.recordId}:${this.appliedLocaleVersion}:` +
+        `${item.rank}:${item.count}:${item.category}:${item.icon}:${item.title}`;
       frame.items.push(item);
     }
+    this.projectedProgress = progress;
     this.refreshLocale = this.appliedLocaleVersion;
     this.progressFrame = frame;
   }
