@@ -52,13 +52,14 @@ oh-package*.json5                 工程依赖与锁定文件
 
 本地 `build-profile.json5` 含签名配置，不入库；无签名的可复现基线是 [ci/build-profile.ci.json5](../ci/build-profile.ci.json5)。`.local/`、`.agents/`、参考截图和两个独立源码/数据仓用于开发，不是运行时依赖。
 
-[module.json5](../entry/src/main/module.json5) 注册四个运行入口：
+[module.json5](../entry/src/main/module.json5) 注册一个主应用入口和四个扩展。
 
 | 入口 | 实现 | 责任 |
 | --- | --- | --- |
 | 主应用 | `ets/entryability/EntryAbility.ets` | 初始化本地运行环境、加载 `pages/Index`、处理窗口/主题/前后台、挂载全局风控浮层 |
 | 系统调度 | `ets/background/HutaoWorkSchedulerExtensionAbility.ets` | 将系统回调交给 `BackgroundTaskService` 执行便笺/签到任务 |
-| 桌面卡片 | `ets/widgets/DailyNoteFormExtensionAbility.ets` | 发布已校验归属的缓存快照；处理用户点击刷新 |
+| 便笺卡片 | `ets/widgets/DailyNoteFormExtensionAbility.ets` | 匹配角色和实例尺寸，推送经过隐私过滤的记录，处理用户显式刷新 |
+| 装饰卡片 | `ets/widgets/DecorFormExtensionAbility.ets` | 仅使用本地素材和实例配置，提供名片、留影、时钟和生日四款卡面 |
 | 系统备份 | `ets/entrybackupability/EntryBackupAbility.ets` | 接入系统备份/恢复生命周期 |
 
 `EntryAbility.prepareRuntime()` 依次准备应用上下文、偏好、材质、主库与后台任务库，安装账号失效回调，恢复中断的本地还原，再恢复账号及固定游戏数据快照。`Index` 挂载后才启动 Cookie 维护、通知和前台签到/便笺调度。初始化失败进入 `StartupErrorPage`，重试复用同一初始化链。
@@ -75,6 +76,8 @@ oh-package*.json5                 工程依赖与锁定文件
 - `viewmodel` 聚合加载状态、选择、筛选、分页与操作结果。多数使用 `@Observed`，由页面 `@State` 持有。
 - `service` 组织网络、数据投影和计算；需要保存的领域调用 `data/repo`。`ApiClient` 管 HTTP，`HoyolabClient`、`DsSigner`、`RiskVerifier` 管米游社协议和重放。
 - `model` 同时包含 API/存档模型、`fromJson` 解析和纯规则，例如祈愿池、养成筛选、评分、语言与备份校验。
+
+[桌面卡片](DESKTOP_WIDGETS.md)的点击只允许进入独立便笺页或装饰卡片管理页。跳转时不传角色、档案或实例号。实例列表由管理页在当前设备查询。便笺扩展和装饰扩展分别使用 [form_config](../entry/src/main/resources/base/profile/form_config.json) 和 [decor_forms](../entry/src/main/resources/base/profile/decor_forms.json)。
 
 图鉴三页和设置页的部分选择与加载状态直接保存在页面中。成就页把列表排序与搜索交给 `AchievementListViewModel`，导入任务及确认快照交给 `AchievementImportViewModel`。修改这些页面应沿现有调用链定位，不能假定每页都有独立 ViewModel。桌面卡片使用 `@ComponentV2/@Local`，其余主体页面使用 V1 状态管理。
 
@@ -126,6 +129,8 @@ oh-package*.json5                 工程依赖与锁定文件
 **公告卡片与详情**　[公告卡片](../entry/src/main/ets/components/AnnouncementTile.ets)在首页和完整列表中共用。每次复用都重新绑定点击、悬停和可见范围事件。旧回调不能打开新卡片、放大新横幅或终止新卡片的倒计时。首次导入和兑换码面板覆盖首页时，底下的卡片暂停计时。公告页打开详情前核对分类、区服、语言和当前列表项，同一窗口只执行一次尚未结束的跳转。可用[公告回归](../tests/announcement-countdown.cjs)复查同编号替换、隐藏后返回、迟到的计时和打开失败。
 
 **便笺展示时钟。** `DailyNote.nextDisplayChange` 以抓取时间为锚点，计算树脂、洞天宝钱、派遣、参变仪与过期提示下一次需要变化的时刻。首页只调度当前可见角色，便笺页只扫描瀑布流可见范围。两者与活动和公告复用 `AnnouncementClock`，页面被遮挡、退到后台或销毁时取消。估算只更新展示，不能修改服务器返回的完成状态、红点、快照或提醒计划。
+
+**祈愿刷新**　[进度窗口](WISH_REFRESH.md)在当前窗口展示一个响应页，和档案列表的滚动位置无关。单次增量批次复用本地档案读取，写入时仍在事务中确认。页面注销只取消自己的请求，不干扰其他窗口。
 
 **系统代理提醒。** [DailyNoteReminderService](../entry/src/main/ets/service/DailyNoteReminderService.ets) 以本地账号 ID 和角色 UID 为单位替换定时提醒，在进程内串行访问系统接口。只为仍被追踪的角色读取最新快照和通知阈值。取消追踪、移除账号和关闭开关会立即废弃排队的旧请求，已提交的批次按系统返回的 ID 撤回。估算与确认通知使用不同编号。仅刷新桌面卡片不重建提醒。
 

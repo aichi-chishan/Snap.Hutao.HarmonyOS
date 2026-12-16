@@ -2,42 +2,7 @@
 
 ## 当前待办与设备复测
 
-### 桌面卡片
-
-原型参照 Windows [单角色磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L90-L119)与[多角色磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L219-L256)。沿用鸿蒙 Form 的两种现有尺寸。先核对数据，再验交互和视觉。
-
-| 进度 | 差距和验收 |
-| --- | --- |
-| [x] 74 · 委托与时效 | 区分是否完成、奖励是否明确领取、计数不全、跨日重置和过期快照。兼容旧数据，周一后不沿用上周次数 |
-| [x] 75 · 内容自选 | 在「实时便笺」的卡片设置选择两项辅助信息、隐藏昵称和附加角色。保留原背景、添加入口与保存失败重试 |
-| [x] 76 · 安全更新 | 未知尺寸优先核实，无法确认时只推小卡。清空或隐藏后合并式宿主不得残留其他角色数据。覆盖系统延迟返回 |
-| [x] 77 · 进入便笺 | 点卡片主体仅打开本窗口的便笺页，不传 UID。刷新和翻页独立，不触发跳转。核对冷启动、切回应用和重复点击 |
-| [x] 78 · 版面 | 树脂读数、回满提示与委托状态优先，多角色宽卡分页。长姓名、未知数值、无快照、明暗名片、读屏、更新失败均能辨认 |
-| [x] 79 · 隐私与边界 | 只在用户刷新时发出刷新请求。卡片不展示原始服务错误或账号标识。模拟重建、尺寸切换与手动刷新并发 |
-
-[实时便笺的首版改进](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49799927034)通过 115 套主机回归、仓库检查、原生 Lint 和 HAP 构建。用户进一步提出装饰卡片、滑动调节和精简状态展示，合并验收见[桌面卡片](DESKTOP_WIDGETS.md)。
-
-| 进度 | 后续验收 |
-| --- | --- |
-| [x] 80 · 装饰卡服务 | 每张卡独立选择角色，删除重加不能沿用旧编辑器。生日、闰日和每日轮换有固定样本，扩展不读取账号 |
-| [x] 81 · 卡片中心 | 在两种窗口布局预览、添加和编辑同款多张卡片。网络不可用时仍有随包图片，列表刷新失败时保留草稿 |
-| [x] 82 · 四种卡面 | 纯名片无文字或按钮。角色留影、时钟、生日都能独立切换，点击卡片只进入装饰设置 |
-| [x] 83 · 背景滑杆 | 便笺默认插画，自选背景显露程度、缩放与虚化。只模糊图像，确保两套主题可读，去掉常驻刷新时间 |
-| [x] 84 · 便笺离线 | 保留身份核对通过的本地便笺。断网时可看，明确退出或切号后不泄露旧内容 |
-| [x] 85 · 角色离线 | 当前角色的本地详情仍可用时补足受损列表，保留合法空名单与主动删除语义 |
-| [x] 86 · 祈愿抓取 | 对照 Windows 窗口和分页实现。居中展示当前角色或武器图标，核对重复、失败、重试、换档和离线历史 |
-| [x] 87 · 界面动效 | [导航和按压](MOTION.md)区分手机页签与宽屏编号。核对连续切页、拖动取消按压、隐藏页面不响应和减少动态效果 |
-| [x] 88 · 战绩回看 | [周期挑战](CHALLENGE_PERIODS.md)在线更新失败后仍能打开有归属的本地记录。新选期不接受旧错误消息 |
-| [x] 89 · 公告缓存 | [公告阅读](REGIONAL_LEDGER_ANNOUNCEMENTS_2026-10-05.md)在刷新失败时返回匹配当前列表的旧内容，区分过期与已撤下 |
-| [x] 90 · 札记和活动 | 会话内离线切换已读月份或重新进入活动，核对换号、跨年、跨日与空列表 |
-| [x] 91 · 祈愿读取性能 | 对照 Windows 的[增量边界](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogFetchContext.cs#L51-L66)，[刷新](WISH_REFRESH.md)中合并一次多池读取，不排序且能中止。核对旧重复项与 64 位编号 |
-| [ ] 92 · 便笺日期与提醒 | [页面和桌面](DESKTOP_WIDGETS.md#跨日时的变化)共用国服 04:00 边界。缺失领奖标记时不催领。仅周一重置折扣，不发额外请求 |
-
-[桌面卡片](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49803064621)已通过 118 套回归。[断网和导航](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49805478463)已通过 119 套回归。[居中祈愿窗口与公告](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49807764667)已通过 120 套回归。三次均完成仓库检查、原生 Lint 和 HAP 构建。
-
-### 设备复测
-
-第 41–91 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选记录的是具体行为与回归结果，不能据此推断已完全移植 Windows 版。下一步用 API 26 真机复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
+第 41–92 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选只覆盖列出的行为和回归用例，完整移植仍需继续对照源码和设备表现。下一步用 API 26 真机复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
@@ -56,6 +21,7 @@
 
 | 批次 | 对照重点 |
 | --- | --- |
+| 74–92 | [桌面卡片与离线体验](#桌面卡片与离线体验)、[祈愿拉取](WISH_REFRESH.md)、[动效](MOTION.md) |
 | 72–73 | [公告和祈愿卡片](#公告与祈愿卡片) |
 | 66–71 | [跨窗口库存、窄屏编辑与导入](#跨窗口与窄屏复查) |
 | 61–65 | [组合筛选、历史选期和跨档操作](#组合筛选与跨档操作) |
@@ -63,6 +29,41 @@
 | 50–57 | [成就搜索、祈愿历史和周期挑战](#成就祈愿与挑战) |
 | 41–49 | [洞察图表、图鉴、养成与周历](#洞察图鉴与养成) |
 | 1–40 | [以往差距与复测记录](#已完成批次) |
+
+## 桌面卡片与离线体验
+
+原型参照 Windows [单角色磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L90-L119)与[多角色磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L219-L256)。沿用鸿蒙 Form 的两种现有尺寸。先核对数据，再验交互和视觉。
+
+| 进度 | 差距和验收 |
+| --- | --- |
+| [x] 74 · 委托与时效 | 区分是否完成、奖励是否明确领取、计数不全、跨日重置和过期快照。兼容旧数据，周一后不沿用上周次数 |
+| [x] 75 · 内容自选 | 在「实时便笺」的卡片设置选择两项辅助信息、隐藏昵称和附加角色。保留原背景、添加入口与保存失败重试 |
+| [x] 76 · 安全更新 | 未知尺寸优先核实，无法确认时只推小卡。清空或隐藏后合并式宿主不得残留其他角色数据。覆盖系统延迟返回 |
+| [x] 77 · 进入便笺 | 点卡片主体仅打开本窗口的便笺页，不传 UID。刷新和翻页独立，不触发跳转。核对冷启动、切回应用和重复点击 |
+| [x] 78 · 版面 | 树脂读数、回满提示与委托状态优先，多角色宽卡分页。长姓名、未知数值、无快照、明暗名片、读屏、更新失败均能辨认 |
+| [x] 79 · 隐私与边界 | 只在用户刷新时发出刷新请求。卡片不展示原始服务错误或账号标识。模拟重建、尺寸切换与手动刷新并发 |
+
+[实时便笺的首版改进](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49799927034)通过 115 套主机回归、仓库检查、原生 Lint 和 HAP 构建。装饰卡片、背景调节和委托状态说明见[桌面卡片](DESKTOP_WIDGETS.md)。
+
+| 进度 | 后续验收 |
+| --- | --- |
+| [x] 80 · 装饰卡服务 | 每张卡独立选择角色，删除重加不能沿用旧编辑器。生日、闰日和每日轮换有固定样本，扩展不读取账号 |
+| [x] 81 · 卡片中心 | 在两种窗口布局预览、添加和编辑同款多张卡片。网络不可用时仍有随包图片，列表刷新失败时保留草稿 |
+| [x] 82 · 四种卡面 | 纯名片无文字或按钮。角色留影、时钟、生日都能独立切换，点击卡片只进入装饰设置 |
+| [x] 83 · 背景滑杆 | 便笺默认插画，自选背景显露程度、缩放与虚化。只模糊图像，确保两套主题可读，去掉常驻刷新时间 |
+| [x] 84 · 便笺离线 | 保留身份核对通过的本地便笺。断网时可看，明确退出或切号后不泄露旧内容 |
+| [x] 85 · 角色离线 | 当前角色的本地详情仍可用时补足受损列表，保留合法空名单与主动删除语义 |
+| [x] 86 · 祈愿抓取 | 对照 Windows 窗口和分页实现。居中展示当前角色或武器图标，核对重复、失败、重试、换档和离线历史 |
+| [x] 87 · 界面动效 | [导航和按压](MOTION.md)区分手机页签与宽屏编号。核对连续切页、拖动取消按压、隐藏页面不响应和减少动态效果 |
+| [x] 88 · 战绩回看 | [周期挑战](CHALLENGE_PERIODS.md)在线更新失败后仍能打开有归属的本地记录。新选期不接受旧错误消息 |
+| [x] 89 · 公告缓存 | [公告阅读](REGIONAL_LEDGER_ANNOUNCEMENTS_2026-10-05.md)在刷新失败时返回匹配当前列表的旧内容，区分过期与已撤下 |
+| [x] 90 · 札记和活动 | 会话内离线切换已读月份或重新进入活动，核对换号、跨年、跨日与空列表 |
+| [x] 91 · 祈愿读取性能 | 对照 Windows 的[增量边界](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogFetchContext.cs#L51-L66)，[刷新](WISH_REFRESH.md)中合并一次多池读取，不排序且能中止。核对旧重复项与 64 位编号 |
+| [x] 92 · 便笺日期与提醒 | [页面和桌面](DESKTOP_WIDGETS.md#跨日时的变化)共用国服 04:00 边界。缺失领奖标记时不催领。仅周一重置折扣，不发额外请求 |
+
+[桌面卡片](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49803064621)已通过 118 套回归。[断网和导航](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49805478463)已通过 119 套回归。[居中祈愿窗口与公告](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49807764667)已通过 120 套回归。三次均完成仓库检查、原生 Lint 和 HAP 构建。
+
+[札记和日历](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49808311136)与[祈愿查询优化](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49809198441)通过后，[dev 的 5731d80](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49810548142) 继续验证了便笺重置与提醒条件。完整结果见[测试说明](TESTING.md#桌面卡片离线查看与祈愿拉取)。
 
 ## 公告与祈愿卡片
 
