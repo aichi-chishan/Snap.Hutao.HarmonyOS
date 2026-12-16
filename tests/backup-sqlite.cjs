@@ -89,7 +89,7 @@ function harness() {
     } },
     BackgroundMediaService:{ changed(){ state.storage.set('backgroundMediaVersion',(state.storage.get('backgroundMediaVersion')??0)+1); } },
     DailyNoteService:{ getInstance:()=>({ isTimerRunning:()=>true, stopAutoRefresh(){}, startAutoRefresh(){} }) },
-    UserService:{ getInstance:()=>({ beginLocalSessionReplacement:async()=>1, cancelLocalSessionReplacement(){}, reloadLocalSession:async()=>{state.reloads++;} }) }
+    UserService:{ getInstance:()=>({ beginLocalSessionReplacement:async()=>1, cancelLocalSessionReplacement(){}, reloadLocalSession:async()=>{state.reloads++;if(state.onReload)await state.onReload();} }) }
   };
   const cache = new Map();
   function load(relative) {
@@ -520,6 +520,32 @@ function strictModelTypes() {
           assert.equal(h.state.storage.get(key),1,key);
         }
         assert.equal(h.state.journal,'');
+      }
+      h.close();
+    }
+  });
+  await test('local archive ownership changes only on commit, including a later session reload failure',async()=>{
+    for(const fail of ['commit','reload','none']){
+      const h=harness();await h.init();h.seed();
+      const revision=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+      const saved=revision.version(), snapshot=await h.service.buildBackupJson();
+      assert.equal(revision.current(saved),true);
+      let pending;
+      h.state.onReload=()=>{pending=revision.version();if(fail==='reload')throw Error('reload failed');};
+      h.state.failCommit=fail==='commit';
+      const result=await h.service.restoreFromText(snapshot,async()=>{
+        assert.equal(revision.current(saved),true,'the review itself must not block unrelated browsing');
+        return true;
+      });
+      assert.equal(result.ok,fail!=='commit');
+      assert.ok(revision.version()>=0);
+      if(fail==='commit'){
+        assert.equal(pending,undefined);assert.equal(revision.current(saved),true);assert.equal(h.state.storage.size,0);
+      }else{
+        assert.equal(pending,-1);assert.equal(revision.current(saved),false);
+        for(const key of ['restoredPreferencesVersion','achievementDataVersion','cultivationDataVersion']){
+          assert.equal(h.state.storage.get(key),1,key+' invalidates exactly once');
+        }
       }
       h.close();
     }

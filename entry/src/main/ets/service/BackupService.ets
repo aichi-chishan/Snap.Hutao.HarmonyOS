@@ -1,5 +1,6 @@
 /** Validate snapshots, stage credentials under new IDs, atomically restore database rows. */
 import { relationalStore } from '@kit.ArkData';
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../data/db/RelationalStoreHelper';
 import { BackupTableWriter } from '../data/repo/BackupTableWriter';
 import { TokenVault } from '../data/local/TokenVault';
@@ -56,8 +57,16 @@ export class BackupService {
     AppStorage.setOrCreate<boolean>('homeActCalendarShown', PreferencesStore.getHomeActCalendar());
     AppStorage.setOrCreate<boolean>('homeActPreview', PreferencesStore.getHomeActPreview());
     BackgroundMediaService.changed();
-    for (const key of ['homeCardsVersion', 'calendarSettingsVersion', 'cultivationDataVersion', 'restoredPreferencesVersion']) {
+    for (const key of ['homeCardsVersion', 'calendarSettingsVersion']) {
       AppStorage.setOrCreate<number>(key, (AppStorage.get<number>(key) ?? 0) + 1);
+    }
+  }
+
+  /** The database has already changed even when a post-commit cleanup requires a restart. */
+  private notifyRestoredData(): void {
+    for (const key of ['restoredPreferencesVersion', 'cultivationDataVersion', 'achievementDataVersion']) {
+      try { AppStorage.setOrCreate<number>(key, (AppStorage.get<number>(key) ?? 0) + 1); }
+      catch (_) { Logger.warn('BackupService', 'restored view could not be refreshed'); }
     }
   }
 
@@ -264,6 +273,7 @@ export class BackupService {
     await PreferencesStore.saveBackupJournal('');
     await UserService.getInstance().reloadLocalSession();
     this.publishRestoredPreferences();
+    this.notifyRestoredData();
   }
 
   async restoreFromText(text: string, confirm?: (summary: BackupReview) => Promise<boolean>,
@@ -282,6 +292,7 @@ export class BackupService {
     let prefsChanged: boolean = false;
     let journalSaved: boolean = false;
     let committed: boolean = false;
+    let replacing: boolean = false;
     let replacementRevision: number = -1;
     const daily: DailyNoteService = DailyNoteService.getInstance();
     let wasRunning: boolean = false;
@@ -303,6 +314,8 @@ export class BackupService {
       }
       // Invalid input never changes the session. Once validated, drain all old-owner work
       // before even capturing preferences or opening the account replacement transaction.
+      DatabaseRestoreState.begin();
+      replacing = true;
       wasRunning = daily.isTimerRunning();
       daily.stopAutoRefresh();
       replacementRevision = await UserService.getInstance().beginLocalSessionReplacement();
@@ -350,8 +363,6 @@ export class BackupService {
       await UserService.getInstance().reloadLocalSession();
       this.publishRestoredPreferences();
       AppStorage.setOrCreate<number>('dailyNoteVersion', Date.now());
-      const achievementVersion: number = AppStorage.get<number>('achievementDataVersion') ?? 0;
-      AppStorage.setOrCreate<number>('achievementDataVersion', achievementVersion + 1);
       result.ok = true;
       result.message = legacy ? '旧版备份已还原；已有养成、挑战历史和背包存档保留，请重启应用' :
         (snapshot.schemaVersion < 7 ? '备份已还原，已有背包和离线角色快照保留，请重启应用' :
@@ -381,6 +392,8 @@ export class BackupService {
       result.message = !recovered ? '还原恢复待完成，请重启应用后重试' : (committed ? '数据已还原，请重启应用刷新会话' : `未还原：${(e as Error).message}`);
       Logger.warn('BackupService', committed ? 'post-restore session refresh failed' : 'restore rejected or rolled back');
     } finally {
+      if (replacing) { DatabaseRestoreState.finish(committed); }
+      if (committed) { this.notifyRestoredData(); }
       this.busy = false;
       if (wasRunning && !committed && PreferencesStore.getBackupJournal().length === 0) {
         daily.startAutoRefresh(PreferencesStore.getRefreshIntervalMinutes());

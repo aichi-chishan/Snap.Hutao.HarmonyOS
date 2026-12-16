@@ -10,6 +10,7 @@ export struct CharacterOfflineGuide {
   @Prop @Watch('visibilityChanged') active: boolean = true;
   onBrowse: () => void = (): void => {};
   @State private wide: boolean = false;
+  @State private importWidth: number = 0;
   @State private showImport: boolean = false;
 
   private visibilityChanged(): void {
@@ -84,10 +85,13 @@ export struct CharacterOfflineGuide {
       .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
       .onAreaChange((_old: Area, area: Area): void => {
         const width: number = Number(area.width);
-        if (width > 0 && Number.isFinite(width)) { this.wide = width >= 840; }
+        if (width > 0 && Number.isFinite(width)) {
+          this.wide = width >= 840;
+          this.importWidth = Math.min(1040, Math.max(0, width - 32));
+        }
       })
       .bindSheet($$this.showImport, this.importSheet(), {
-        width: this.wide ? 800 : undefined, height: '90%', showClose: true, dragBar: true,
+        width: this.wide ? this.importWidth : undefined, height: '90%', showClose: true, dragBar: true,
         title: { title: $r('app.string.win_import') },
         preferType: this.wide ? SheetType.CENTER : SheetType.BOTTOM,
         systemMaterial: UiSurface.dialogMaterial(this.mode, this.level),

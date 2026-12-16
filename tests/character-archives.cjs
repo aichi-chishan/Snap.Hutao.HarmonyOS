@@ -157,3 +157,38 @@ test('late archive creation or deletion rolls back and an interrupted large read
   assert.equal((await repo.read(saved,()=>true)).length,40);assert.equal(h.w.requests,0);
   await repo.remove(saved,()=>true);assert.equal(count('character_archives'),0);h.close();
 });
+
+test('an identical replacement header cannot accept a deletion from before the restore', async()=>{
+  const h=make();seed(h);await h.choose();await h.model.prepare(h.model.archives[0].key());await h.model.confirm();
+  const revision=h.load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const panel=editor(h);await panel.activate();const entry=panel.list[0],consent=gate();
+  const old=panel.remove(entry.id,()=>consent.promise);
+  revision.begin();assert.equal(panel.ready(),false);
+  h.db.prepare('UPDATE character_archive_items SET raw_json=? WHERE archive_id=? AND avatar_id=?')
+    .run(JSON.stringify(actor(10000003,88)),entry.id,10000003);
+  revision.finish(true);consent.resolve(true);
+  assert.equal(await old,false);assert.equal(await panel.open(entry.id),undefined);
+  await panel.refresh();assert.equal(panel.ready(),true);assert.equal(panel.list[0].matches(entry),true);
+  assert.equal((await panel.open(entry.id)).details.get(10000003).level,88);
+  revision.begin();revision.finish(false);assert.equal(panel.ready(),true,'a rollback preserves the current catalog');
+  assert.equal(h.w.requests,0);h.close();
+});
+
+test('a failed catalog must be reloaded before saving another snapshot',async()=>{
+  const h=make();seed(h);await h.choose();await h.model.prepare(h.model.archives[0].key());await h.model.confirm();
+  h.w.liveCache.set('character.details.'+uid,JSON.stringify([actor()]));
+  const view=editor(h);h.w.onLocalQuery=async()=>{throw Error('temporary storage error');};await view.activate();
+  const before=h.state.begins;assert.equal(view.ready(),false);await view.save(uid,[10000003]);
+  assert.equal(h.state.begins,before);assert.equal(view.list.length,0);
+  h.w.onLocalQuery=undefined;await view.refresh();await view.save(uid,[10000003]);
+  assert.deepEqual(Array.from(view.list,entry=>entry.source),['local','windows']);h.close();
+});
+
+test('leaving the Windows confirmation before character insertion rolls back unpublished rows',async()=>{
+  const h=make();seed(h);await h.choose();await h.model.prepare(h.model.archives[0].key());
+  const operation=h.model.confirm();h.model.detach();await operation;
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM character_archives').get().n,0);
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM character_archive_items').get().n,0);
+  assert.equal(h.state.commits,0);assert.equal(h.state.rollbacks,1);assert.equal(h.w.observed.has('characterArchiveVersion'),false);
+  h.close();
+});

@@ -115,7 +115,10 @@ export class WindowsImportService {
         result.skipped = archive.count - result.inserted;
       } else if (archive.kind === WindowsArchiveKind.Characters && archive.title === archive.id &&
         preview.characters.length + preview.duplicates === archive.count) {
-        await CharacterArchiveRepo.create(archive.title, 'windows', preview.characters);
+        await CharacterArchiveRepo.create(archive.title, 'windows', preview.characters, (): boolean => {
+          check?.();
+          return true;
+        });
         result.inserted = preview.characters.length;
         result.skipped = preview.duplicates;
       } else if (archive.kind === WindowsArchiveKind.Scores && preview.scores !== undefined) {

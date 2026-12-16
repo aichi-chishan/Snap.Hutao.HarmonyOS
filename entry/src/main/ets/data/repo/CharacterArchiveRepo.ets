@@ -1,5 +1,6 @@
 import { relationalStore } from '@kit.ArkData';
 import { CharacterArchive, CharacterArchiveCodec, CharacterArchiveRow } from '../../model/CharacterArchive';
+import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 
 /** User-owned offline snapshots. The live per-UID network cache is never read or written here. */
@@ -55,6 +56,8 @@ export class CharacterArchiveRepo {
 
   static async create(uid: string, source: string, rows: CharacterArchiveRow[],
     current?: () => boolean): Promise<CharacterArchive> {
+    const version: number = DatabaseRestoreState.version();
+    if (version < 0) { throw new Error('正在还原数据'); }
     if (!CharacterArchiveCodec.cnUid(uid) || (source !== 'windows' && source !== 'local') ||
       rows.length < 1 || rows.length > CharacterArchiveCodec.MAX_ROWS) { throw new Error('角色快照信息无效'); }
     const archive: CharacterArchive = new CharacterArchive();
@@ -65,12 +68,12 @@ export class CharacterArchiveRepo {
     const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
     const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
     try {
-      if (current && !current()) { throw new Error('角色快照已取消'); }
+      if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已取消'); }
       archive.id = await tx.insert('character_archives', { 'uid': uid, 'source': source, 'created_at': archive.createdAt });
       if (archive.id < 1) { throw new Error('创建角色快照失败'); }
       let bytes: number = 0;
       for (let index: number = 0; index < rows.length; index += 8) {
-        if (current && !current()) { throw new Error('角色快照已取消'); }
+        if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已取消'); }
         const values: relationalStore.ValuesBucket[] = [];
         for (const row of rows.slice(index, index + 8)) {
           CharacterArchiveCodec.detail(row.json, uid, row.avatarId);
@@ -82,7 +85,7 @@ export class CharacterArchiveRepo {
           throw new Error('写入角色详情不完整');
         }
       }
-      if (current && !current()) { throw new Error('角色快照已取消'); }
+      if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已取消'); }
       await tx.commit();
       return archive;
     } catch (_) {
@@ -92,10 +95,12 @@ export class CharacterArchiveRepo {
   }
 
   static async remove(expected: CharacterArchive, current?: () => boolean): Promise<void> {
+    const version: number = DatabaseRestoreState.version();
+    if (version < 0) { throw new Error('正在还原数据'); }
     const options: relationalStore.TransactionOptions = { transactionType: relationalStore.TransactionType.IMMEDIATE };
     const tx: relationalStore.Transaction = await RelationalStoreHelper.getStore().createTransaction(options);
     try {
-      if (current && !current()) { throw new Error('角色快照已变更'); }
+      if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已变更'); }
       const items: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('character_archive_items');
       items.equalTo('archive_id', expected.id);
       const archive: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('character_archives');
@@ -104,7 +109,7 @@ export class CharacterArchiveRepo {
       if (await tx.delete(items) !== expected.count || await tx.delete(archive) !== 1) {
         throw new Error('角色快照已变更');
       }
-      if (current && !current()) { throw new Error('角色快照已变更'); }
+      if (!DatabaseRestoreState.current(version) || (current && !current())) { throw new Error('角色快照已变更'); }
       await tx.commit();
     } catch (_) {
       await tx.rollback();

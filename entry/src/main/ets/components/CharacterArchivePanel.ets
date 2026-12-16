@@ -190,7 +190,7 @@ export struct CharacterArchivePanel {
       if (this.liveUid) {
         Button($r('app.string.roster_save'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level, true))
-          .hoverEffect(HoverEffect.Highlight).enabled(this.canSave && !this.vm.busy).constraintSize({ minHeight: 44 })
+          .hoverEffect(HoverEffect.Highlight).enabled(this.canSave && this.vm.ready() && !this.vm.busy).constraintSize({ minHeight: 44 })
           .onClick((): void => { this.sync(this.vm.save(this.liveUid, this.currentIds())); })
       }
       if (this.vm.busy) {

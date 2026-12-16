@@ -81,6 +81,8 @@ test('offline guest actions preserve the open sheet across resizes and cannot na
   for (const [width,wide] of [[320,false],[720,false],[839.9,false],[840,true],[1200,true],[NaN,true],[0,true],[360,false]]) {
     resize({}, { width }); assert.equal(panel.wide,wide); assert.equal(panel.showImport,true);
   }
+  resize({}, {width:1200});assert.equal(panel.importWidth,1040,'a wide Windows importer can reach its 840 vp split');
+  resize({}, {width:840});assert.equal(panel.importWidth,808,'a narrow side-by-side shell keeps a margin');
   panel.active = false; panel.visibilityChanged(); assert.equal(panel.showImport,false);
   browse(); choose(); login(); assert.deepEqual(calls,['archives']);
   panel.active = true; login(); assert.deepEqual(calls,['archives','pages/LoginPage']);

@@ -1,3 +1,4 @@
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 import { CharacterArchiveRepo } from '../data/repo/CharacterArchiveRepo';
 import { CharacterArchive, CharacterArchiveCodec, CharacterArchiveRow } from '../model/CharacterArchive';
 import { CharacterListItem, CharacterDetail } from '../model/CharacterData';
@@ -12,6 +13,8 @@ export class CharacterArchiveView {
 }
 
 export class CharacterArchiveService {
+  static version(): number { return DatabaseRestoreState.version(); }
+
   static list(): Promise<CharacterArchive[]> { return CharacterArchiveRepo.list(); }
 
   static remove(expected: CharacterArchive, current?: () => boolean): Promise<void> {

@@ -10,6 +10,11 @@ export class CharacterArchiveViewModel {
   status: CharacterArchiveStatus = CharacterArchiveStatus.None;
   private attached: boolean = false;
   private sequence: number = 0;
+  private listedAt: number = -1;
+
+  ready(): boolean {
+    return this.attached && this.listedAt >= 0 && CharacterArchiveService.version() === this.listedAt;
+  }
 
   async activate(): Promise<void> {
     this.attached = true;
@@ -21,6 +26,7 @@ export class CharacterArchiveViewModel {
     this.attached = false;
     this.sequence++;
     this.busy = false;
+    this.listedAt = -1;
     this.list = [];
   }
 
@@ -49,20 +55,23 @@ export class CharacterArchiveViewModel {
     this.busy = true;
     this.status = CharacterArchiveStatus.None;
     try {
+      const version: number = CharacterArchiveService.version();
+      if (version < 0) { throw new Error('正在还原数据'); }
       const list: CharacterArchive[] = await CharacterArchiveService.list();
-      if (this.current(sequence)) { this.list = list; }
+      if (version !== CharacterArchiveService.version()) { throw new Error('角色快照已变化'); }
+      if (this.current(sequence)) { this.list = list; this.listedAt = version; }
     } catch (_) {
-      if (this.current(sequence)) { this.list = []; this.status = CharacterArchiveStatus.ReadFailed; }
+      if (this.current(sequence)) { this.list = []; this.listedAt = -1; this.status = CharacterArchiveStatus.ReadFailed; }
     } finally { if (this.current(sequence)) { this.busy = false; } }
   }
 
   async save(uid: string, ids: number[]): Promise<void> {
-    if (!this.attached || this.busy || !uid || !ids.length) { return; }
+    if (!this.ready() || this.busy || !uid || !ids.length) { return; }
     const sequence: number = ++this.sequence;
     this.busy = true;
     this.status = CharacterArchiveStatus.None;
     try {
-      const saved: CharacterArchive = await CharacterArchiveService.save(uid, ids, (): boolean => this.current(sequence));
+      const saved: CharacterArchive = await CharacterArchiveService.save(uid, ids, (): boolean => this.current(sequence) && this.ready());
       if (!this.current(sequence)) { return; }
       this.list = [saved].concat(this.list);
       this.status = CharacterArchiveStatus.Saved;
@@ -73,14 +82,14 @@ export class CharacterArchiveViewModel {
 
   async open(id: number): Promise<CharacterArchiveView | undefined> {
     const archive: CharacterArchive | undefined = this.item(id);
-    if (!this.attached || this.busy || archive === undefined) { return undefined; }
+    if (!this.ready() || this.busy || archive === undefined) { return undefined; }
     const sequence: number = ++this.sequence;
     this.busy = true;
     this.status = CharacterArchiveStatus.None;
     try {
       const view: CharacterArchiveView | undefined = await CharacterArchiveService.open(archive,
-        (): boolean => this.current(sequence));
-      return this.current(sequence) ? view : undefined;
+        (): boolean => this.current(sequence) && this.ready());
+      return this.current(sequence) && this.ready() ? view : undefined;
     } catch (_) {
       if (this.current(sequence)) { this.status = CharacterArchiveStatus.ReadFailed; }
       return undefined;
@@ -89,13 +98,13 @@ export class CharacterArchiveViewModel {
 
   async remove(id: number, confirm: (entry: CharacterArchive) => Promise<boolean>): Promise<boolean> {
     const archive: CharacterArchive | undefined = this.item(id);
-    if (!this.attached || this.busy || archive === undefined) { return false; }
+    if (!this.ready() || this.busy || archive === undefined) { return false; }
     const sequence: number = ++this.sequence;
     this.busy = true;
     this.status = CharacterArchiveStatus.None;
     try {
-      if (!await confirm(archive) || !this.current(sequence) || this.item(id) !== archive) { return false; }
-      await CharacterArchiveService.remove(archive, (): boolean => this.current(sequence));
+      if (!await confirm(archive) || !this.current(sequence) || !this.ready() || this.item(id) !== archive) { return false; }
+      await CharacterArchiveService.remove(archive, (): boolean => this.current(sequence) && this.ready());
       if (!this.current(sequence)) { return false; }
       this.list = this.list.filter((entry: CharacterArchive): boolean => entry.id !== id);
       this.status = CharacterArchiveStatus.Removed;

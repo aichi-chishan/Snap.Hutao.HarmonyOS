@@ -139,7 +139,13 @@ function reset(){
  reset();let releaseFence;fenceWait=new Promise(resolve=>{releaseFence=resolve});const waiting=service.restoreFromText(text);while(fenceCalls===0)await new Promise(resolve=>setImmediate(resolve));assert.equal(writes,0);assert.equal(vaultWrites,0);assert.deepEqual(events,['fence']);releaseFence();assert.equal((await waiting).ok,true);assert.ok(events.indexOf('drained')<events.indexOf('preferences'));assert.ok(events.indexOf('preferences')<events.indexOf('transaction'));assert.ok(events.indexOf('transaction')<events.indexOf('vault'));assert.equal(cancelCalls,0);assert.equal(events.at(-1),'reload');
  reset();failTable='user_game_roles';assert.equal((await service.restoreFromText(text)).ok,false);assert.equal(cancelCalls,1);assert.ok(events.indexOf('rollback')<events.indexOf('cancel'));
  reset();failTable='user_game_roles';rollbackError=true;assert.equal((await service.restoreFromText(text)).ok,false);assert.equal(cancelCalls,0);assert.notEqual(journal,'');
- reset();cleanupError=true;assert.equal((await service.restoreFromText(text)).ok,true);assert.equal(cancelCalls,0);assert.notEqual(journal,'');assert.equal(sessionReloads,0);cleanupError=false;await service.recoverInterruptedRestore();assert.equal(journal,'');assert.equal(sessionReloads,1);
+ reset();cleanupError=true;
+ const oldDataRevision=uiState.get('restoredPreferencesVersion')??0;
+ const oldAchievementRevision=uiState.get('achievementDataVersion')??0;
+ assert.equal((await service.restoreFromText(text)).ok,true);assert.equal(cancelCalls,0);assert.notEqual(journal,'');assert.equal(sessionReloads,0);
+ assert.equal(uiState.get('restoredPreferencesVersion'),oldDataRevision+1,'a committed replacement invalidates old local views even if cleanup fails');
+ assert.equal(uiState.get('achievementDataVersion'),oldAchievementRevision+1);
+ cleanupError=false;await service.recoverInterruptedRestore();assert.equal(journal,'');assert.equal(sessionReloads,1);
  reset();failVault=true;assert.equal((await service.restoreFromText(text)).ok,false);assert.equal(writes,0);assert.equal(vault[1],'fixture-old-cookie');
  reset();const old=clone(db);failTable='user_game_roles';assert.equal((await service.restoreFromText(text)).ok,false);assert.deepEqual(db,old);assert.deepEqual(vault,{1:'fixture-old-cookie'});
  reset();const oldPrefs=clone(prefs);prefsFail=true;assert.equal((await service.restoreFromText(text)).ok,false);assert.deepEqual(prefs,oldPrefs);assert.equal(db.user_accounts[0].id,1);assert.deepEqual(vault,{1:'fixture-old-cookie'});
