@@ -13,6 +13,14 @@
       "value": "Cache · On-demand images"
     },
     {
+      "name": "library_clear_all",
+      "value": "Clear on-demand cache for all groups"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Up to %d cached images (about %s) will be removed. Offline originals and exports will be kept."
+    },
+    {
       "name": "library_data",
       "value": "Data · Offline originals"
     },

@@ -1,4 +1,5 @@
 import { AppButtonModifier, ControlMaterialModifier, UiSurface } from '../common/UiSurface';
+import { LibraryStatus, LibraryTotals } from '../model/LibraryManifest';
 import { DownloadLibraryViewModel, LibraryAction, LibraryPack } from '../viewmodel/DownloadLibraryViewModel';
 
 /** Shared by first use and storage settings. Only explicit confirmation starts a transfer. */
@@ -6,7 +7,7 @@ import { DownloadLibraryViewModel, LibraryAction, LibraryPack } from '../viewmod
 export struct LibraryDownloadControls {
   @ObjectLink vm: DownloadLibraryViewModel;
   @Prop @Watch('invalidate') active: boolean = false;
-  @Prop allowClear: boolean = false;
+  @Prop @Watch('invalidate') allowClear: boolean = false;
   @StorageProp('materialMode') private mode: number = 0;
   @StorageProp('materialLevel') private level: number = -1;
   @State private reviewing: boolean = false;
@@ -83,33 +84,43 @@ export struct LibraryDownloadControls {
   private async run(action: LibraryAction): Promise<void> {
     const clear: boolean = action === LibraryAction.CLEAR_CACHE;
     if (!this.active || !this.mounted || this.reviewing || this.vm.status.locked() || !this.vm.status.total ||
-      (clear && !this.allowClear)) { return; }
+      (clear && (!this.allowClear || this.vm.status.cacheCount === 0))) { return; }
     const token: number = ++this.epoch;
-    const revision: number = this.vm.status.revision;
+    const snapshot: LibraryStatus = this.vm.status.copy();
     this.reviewing = true;
     try {
       if (action !== LibraryAction.VERIFY) {
         const resources = this.getUIContext().getHostContext()?.resourceManager;
         if (!resources) { return; }
-        const label: Resource = clear ? $r('app.string.ui_action_clear_cache') : this.downloadLabel();
-        const place: string = this.vm.status.shared ? this.vm.status.path + ' / ' + (clear ? '缓存' : '数据') :
+        const label: Resource = clear ? $r('app.string.library_clear_all') : this.downloadLabel();
+        const place: string = snapshot.shared ? snapshot.path + ' / ' + (clear ? '缓存' : '数据') :
           resources.getStringSync($r('app.string.library_private').id);
-        const summary: string = clear ? this.vm.size(this.vm.status.cacheBytes) :
-          resources.getStringSync(this.packLabel(this.vm.status.pack).id) + ' · ' +
-          resources.getStringSync($r('app.string.library_estimate').id, this.vm.selected().savedCount,
-            this.vm.selected().total, this.vm.size(this.vm.selected().networkBytes));
+        const selected: LibraryTotals = snapshot.totals(snapshot.pack);
+        const summary: string = clear ? resources.getStringSync($r('app.string.library_clear_scope').id,
+          snapshot.cacheCount, this.vm.size(snapshot.cacheBytes)) :
+          resources.getStringSync(this.packLabel(snapshot.pack).id) + ' · ' +
+          resources.getStringSync($r('app.string.library_estimate').id, selected.savedCount,
+            selected.total, this.vm.size(selected.networkBytes));
         const choice = await this.getUIContext().getPromptAction().showDialog({
-          title: label, message: place + '\n' + summary,
+          title: label, message: summary + '\n' + place,
           systemMaterial: UiSurface.dialogMaterial(this.mode, this.level),
           buttons: [
             { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
-            { text: label, color: clear ? $r('app.color.danger_text') : $r('app.color.app_primary_text') }
+            { text: clear ? $r('app.string.ui_action_clear_cache') : label,
+              color: clear ? $r('app.color.danger_text') : $r('app.color.app_primary_text') }
           ]
         });
         if (choice.index !== 1 || token !== this.epoch || !this.active || !this.mounted) { return; }
+        const latest: LibraryStatus = this.vm.status;
+        if (latest.locked() || latest.revision !== snapshot.revision || latest.shared !== snapshot.shared ||
+          latest.path !== snapshot.path || latest.pack !== snapshot.pack || (clear && (!this.allowClear ||
+          latest.cacheCount !== snapshot.cacheCount || latest.cacheBytes !== snapshot.cacheBytes))) {
+          this.toast($r('app.string.storage_busy'));
+          return;
+        }
       }
       this.reviewing = false;
-      const started: boolean = await this.vm.manage(action, revision);
+      const started: boolean = await this.vm.manage(action, snapshot.revision);
       if (!started && token === this.epoch && this.mounted && this.active) { this.toast($r('app.string.storage_busy')); }
     } catch (_) {
       if (token === this.epoch && this.mounted && this.active) { this.toast($r('app.string.library_partial')); }
@@ -132,14 +143,16 @@ export struct LibraryDownloadControls {
 
   @Builder
   private progressRow() {
-    Row({ space: 10 }) {
+    Column({ space: 4 }) {
       Progress({ value: this.vm.status.processed, total: this.vm.status.planned, type: ProgressType.Linear })
-        .color($r('app.color.app_primary')).layoutWeight(1)
-      Text(this.vm.status.processed + ' / ' + this.vm.status.planned)
-        .fontSize(12).fontColor($r('app.color.text_primary'))
-      Button($r('app.string.library_stop'), { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-        .enabled(this.active && !this.vm.status.stopped).onClick((): void => this.vm.stop())
+        .color($r('app.color.app_primary')).width('100%')
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+        Text(this.vm.status.processed + ' / ' + this.vm.status.planned)
+          .fontSize(12).fontColor($r('app.color.text_primary')).margin({ right: 10 })
+        Button($r('app.string.library_stop'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
+          .enabled(this.active && !this.vm.status.stopped).onClick((): void => this.vm.stop())
+      }.width('100%')
     }.width('100%')
   }
 
@@ -164,13 +177,27 @@ export struct LibraryDownloadControls {
           .fontColor($r('app.color.danger_text')).margin({ right: 8, bottom: 4 })
           .onClick((): void => { this.reviewFiles(false); })
       }
-      if (this.allowClear) {
-        Button($r('app.string.ui_action_clear_cache'), { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-          .margin({ bottom: 4 }).enabled(this.vm.status.cacheCount > 0)
-          .onClick((): void => { this.run(LibraryAction.CLEAR_CACHE); })
-      }
     }.width('100%').enabled(this.active && !this.reviewing && !this.vm.status.locked())
+  }
+
+  // 按需缓存覆盖所有分组，独立于下载、校验、迁移和移除离线原图的选择范围。
+  @Builder
+  private cacheAction() {
+    Column({ space: 8 }) {
+      Divider().color($r('app.color.inset_stroke'))
+      if (this.vm.status.cacheCount > 0) {
+        Text($r('app.string.library_clear_scope', this.vm.status.cacheCount, this.vm.size(this.vm.status.cacheBytes)))
+          .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+      }
+      Button({ type: ButtonType.Normal }) {
+        Text($r('app.string.library_clear_all')).fontSize(13).fontColor($r('app.color.text_primary'))
+          .textAlign(TextAlign.Center)
+      }
+      .attributeModifier(new AppButtonModifier(this.mode, this.level))
+      .constraintSize({ minHeight: 44, maxWidth: '100%' }).padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .enabled(this.active && !this.reviewing && !this.vm.status.locked() && this.vm.status.cacheCount > 0)
+      .onClick((): void => { this.run(LibraryAction.CLEAR_CACHE); })
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   build() {
@@ -219,6 +246,7 @@ export struct LibraryDownloadControls {
           this.progressRow()
         } else {
           this.actions()
+          if (this.allowClear) { this.cacheAction() }
         }
       }
       if (this.vm.status.blockedCount > 0) {

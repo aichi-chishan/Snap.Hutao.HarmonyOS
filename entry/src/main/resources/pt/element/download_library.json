@@ -13,6 +13,14 @@
       "value": "Cache · Imagens sob demanda"
     },
     {
+      "name": "library_clear_all",
+      "value": "Limpar o cache de imagens de todos os grupos"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Serão removidas até %d imagens em cache (cerca de %s). Os originais offline e os arquivos exportados serão mantidos."
+    },
+    {
       "name": "library_data",
       "value": "Dados · Originais offline"
     },

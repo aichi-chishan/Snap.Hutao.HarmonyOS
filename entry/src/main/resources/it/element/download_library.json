@@ -13,6 +13,14 @@
       "value": "Cache · Immagini su richiesta"
     },
     {
+      "name": "library_clear_all",
+      "value": "Svuota la cache delle immagini di tutti i gruppi"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Saranno rimosse fino a %d immagini nella cache (circa %s). Gli originali offline e i file esportati verranno conservati."
+    },
+    {
       "name": "library_data",
       "value": "Dati · Originali offline"
     },

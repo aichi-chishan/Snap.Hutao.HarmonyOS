@@ -13,6 +13,14 @@
       "value": "キャッシュ · 必要時に取得"
     },
     {
+      "name": "library_clear_all",
+      "value": "全グループの画像キャッシュを消去"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "キャッシュ画像を最大 %d 枚（約 %s）削除します。オフラインの原画とエクスポートしたファイルは残ります。"
+    },
+    {
       "name": "library_data",
       "value": "データ · オフライン原画"
     },

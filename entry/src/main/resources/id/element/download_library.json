@@ -13,6 +13,14 @@
       "value": "Cache · Gambar sesuai kebutuhan"
     },
     {
+      "name": "library_clear_all",
+      "value": "Hapus cache gambar semua grup"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Maksimal %d gambar dalam cache (sekitar %s) akan dihapus. Gambar asli luring dan berkas ekspor tetap disimpan."
+    },
+    {
       "name": "library_data",
       "value": "Data · Gambar asli luring"
     },

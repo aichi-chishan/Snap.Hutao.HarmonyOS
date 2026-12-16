@@ -13,6 +13,14 @@
       "value": "Cache · Images à la demande"
     },
     {
+      "name": "library_clear_all",
+      "value": "Vider le cache des images de tous les groupes"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Jusqu’à %d images en cache (environ %s) seront supprimées. Les originaux hors ligne et les fichiers exportés seront conservés."
+    },
+    {
       "name": "library_data",
       "value": "Données · Originaux hors ligne"
     },

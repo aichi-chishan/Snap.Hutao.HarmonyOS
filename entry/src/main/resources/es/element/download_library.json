@@ -13,6 +13,14 @@
       "value": "Caché · Imágenes bajo demanda"
     },
     {
+      "name": "library_clear_all",
+      "value": "Vaciar la caché de imágenes de todos los grupos"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Se eliminarán hasta %d imágenes en caché (unos %s). Se conservarán los originales sin conexión y los archivos exportados."
+    },
+    {
       "name": "library_data",
       "value": "Datos · Originales sin conexión"
     },

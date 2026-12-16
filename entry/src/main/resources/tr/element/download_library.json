@@ -13,6 +13,14 @@
       "value": "Önbellek · Gerektikçe indirilenler"
     },
     {
+      "name": "library_clear_all",
+      "value": "Tüm grupların görsel önbelleğini temizle"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Önbellekten en fazla %d görsel (yaklaşık %s) silinecek. Çevrimdışı orijinaller ve dışa aktarılan dosyalar korunacak."
+    },
+    {
       "name": "library_data",
       "value": "Veriler · Çevrimdışı görseller"
     },

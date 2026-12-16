@@ -13,6 +13,14 @@
       "value": "Cache · Bilder bei Bedarf"
     },
     {
+      "name": "library_clear_all",
+      "value": "Bildcache aller Gruppen leeren"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Bis zu %d zwischengespeicherte Bilder (ca. %s) werden entfernt. Offline-Originale und Exporte bleiben erhalten."
+    },
+    {
       "name": "library_data",
       "value": "Daten · Offline-Originale"
     },

@@ -13,6 +13,14 @@
       "value": "缓存 · 按需原图"
     },
     {
+      "name": "library_clear_all",
+      "value": "清理所有分组的按需缓存"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "最多移除 %d 张缓存图片（约 %s）。保留离线原图和导出文件。"
+    },
+    {
       "name": "library_data",
       "value": "数据 · 离线原图"
     },

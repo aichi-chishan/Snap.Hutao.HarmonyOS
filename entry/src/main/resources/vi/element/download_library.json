@@ -13,6 +13,14 @@
       "value": "Bộ nhớ đệm · Ảnh theo yêu cầu"
     },
     {
+      "name": "library_clear_all",
+      "value": "Xóa bộ nhớ đệm ảnh của tất cả các nhóm"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "Xóa tối đa %d ảnh trong bộ nhớ đệm (khoảng %s). Ảnh gốc ngoại tuyến và tệp đã xuất vẫn được giữ lại."
+    },
+    {
       "name": "library_data",
       "value": "Dữ liệu · Ảnh gốc ngoại tuyến"
     },

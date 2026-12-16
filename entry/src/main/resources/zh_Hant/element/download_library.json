@@ -13,6 +13,14 @@
       "value": "快取 · 隨選原圖"
     },
     {
+      "name": "library_clear_all",
+      "value": "清除所有群組的隨選快取"
+    },
+    {
+      "name": "library_clear_scope",
+      "value": "最多移除 %d 張快取圖片（約 %s）。保留離線原圖和匯出檔案。"
+    },
+    {
       "name": "library_data",
       "value": "資料 · 離線原圖"
     },

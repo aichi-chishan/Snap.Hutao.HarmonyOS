@@ -74,14 +74,12 @@ export struct DownloadLibraryPanel {
 
   @Builder
   private metric(saved: boolean) {
-    Row({ space: 12 }) {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
       Text(saved ? $r('app.string.library_data') : $r('app.string.library_cache'))
-        .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-      Text(saved ? `${this.vm.status.savedCount} / ${this.vm.status.total}` : String(this.vm.status.cacheCount))
-        .fontSize(12).fontColor($r('app.color.text_secondary'))
-      Text('≈ ' + this.vm.size(saved ? this.vm.status.savedBytes : this.vm.status.cacheBytes))
+        .fontSize(14).fontColor($r('app.color.text_primary')).margin({ right: 12 })
+      Text((saved ? `${this.vm.status.savedCount} / ${this.vm.status.total}` : String(this.vm.status.cacheCount)) +
+        '  ·  ≈ ' + this.vm.size(saved ? this.vm.status.savedBytes : this.vm.status.cacheBytes))
         .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        .textAlign(TextAlign.End).constraintSize({ minWidth: 72 })
     }.width('100%').constraintSize({ minHeight: 36 }).accessibilityGroup(true)
   }
 
@@ -94,18 +92,17 @@ export struct DownloadLibraryPanel {
         onChanged: (): void => { this.vm.measure(); this.onUsageChanged(); } })
       Divider().color($r('app.color.inset_stroke'))
       Row({ space: 12 }) {
-        Column({ space: 5 }) {
-          Text($r('app.string.library_title')).fontSize(15).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Text(this.vm.status.phase === 'opening' ? $r('app.string.common_loading') :
-            this.vm.status.shared ? this.vm.status.path : $r('app.string.library_private'))
-            .fontSize(13).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Text($r('app.string.library_title')).fontSize(15).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).layoutWeight(1)
         Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
           .enabled(!this.vm.status.locked() && this.active)
           .onClick((): void => this.vm.refresh())
       }.width('100%')
+      Text(this.vm.status.phase === 'opening' ? $r('app.string.common_loading') :
+        this.vm.status.shared ? this.vm.status.path : $r('app.string.library_private'))
+        .width('100%').fontSize(13).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
+        .copyOption(this.vm.status.shared && this.vm.status.phase !== 'opening' ? CopyOptions.LocalDevice : CopyOptions.None)
       Divider().color($r('app.color.inset_stroke'))
       if (this.vm.status.total > 0) {
         this.metric(true)
