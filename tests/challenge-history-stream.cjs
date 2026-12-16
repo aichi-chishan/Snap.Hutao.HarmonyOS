@@ -132,3 +132,22 @@ test('empty histories, invalid identifiers and visitor errors release the cursor
     assert.equal(state.opened,3);assert.equal(state.closed,3);
   }finally{db.close();}
 });
+
+test('chart readers stop at the twelfth valid point and never fetch battle columns',async()=>{
+  const {db,put,repo,state,current}=fixture();
+  try{
+    for(let i=1;i<=2048;i++)put('role_combat',i,'{}',i);
+    let seen=0,accepted=0;
+    const completed=await repo.visitMetrics('role_combat',uid,region,(id,start,raw)=>{
+      seen++;assert.equal(id,2049-seen);assert.equal(start,id*1000);assert.equal(raw,'{}');
+      if(id%3===0)accepted++;
+      return accepted<12;
+    },current);
+    assert.equal(completed,true);assert.equal(accepted,12);
+    assert.equal(seen,36);assert.equal(state.reads,36);assert.equal(state.columns,3);
+    assert.equal(state.queries,1);assert.equal(state.closed,1);assert.equal(state.turns,1);
+    state.stopAt=2;
+    assert.equal(await repo.visitMetrics('role_combat',uid,region,()=>true,current),false);
+    assert.equal(state.reads,60);assert.equal(state.columns,6);assert.equal(state.closed,2);
+  }finally{db.close();}
+});

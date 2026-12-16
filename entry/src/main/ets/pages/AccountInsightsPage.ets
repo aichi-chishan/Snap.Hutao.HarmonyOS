@@ -21,8 +21,17 @@ export struct AccountInsightsPage {
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让（由内容区统一处理） */
   @Prop embedMode: boolean = false;
   @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
+  @StorageProp('appForeground') @Watch('onRouteVisibility') foreground: boolean = true;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('currentUid') @Watch('onUidChanged') currentUid: string = '';
+  @StorageProp('currentUserId') @Watch('onSourcesChanged') ownerId: number = 0;
+  @StorageProp('isLoggedIn') @Watch('onSourcesChanged') loggedIn: boolean = false;
+  @StorageProp('currentUserName') @Watch('onSourcesChanged') profileName: string = '';
+  @StorageProp('currentUserAvatar') @Watch('onSourcesChanged') profileAvatar: string = '';
+  @StorageProp('helpLocaleVersion') @Watch('onSourcesChanged') localeVersion: number = 0;
+  @StorageProp('gachaDataVersion') @Watch('onSourcesChanged') wishVersion: number = 0;
+  @StorageProp('challengeDataVersion') @Watch('onSourcesChanged') challengeVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('onSourcesChanged') restoreVersion: number = 0;
   @State insightUid: string = '';
   @State workspace: AiWorkspaceViewModel = new AiWorkspaceViewModel();
   @State loading: boolean = false;
@@ -34,27 +43,37 @@ export struct AccountInsightsPage {
   private visible: boolean = false;
   private invalidated: boolean = false;
   private sequence: number = 0;
+  private refreshTimer: number = -1;
+  private routeClosing: boolean = false;
+  private workspaceStarted: boolean = false;
+  private snapshotOwner: (() => boolean) | undefined = undefined;
 
   aboutToAppear(): void {
+    if (this.active) { return; }
     this.active = true;
-    this.visible = this.routeVisible;
+    this.visible = false;
+    this.invalidated = false;
+    this.routeClosing = false;
     this.insightUid = this.currentUid;
-    this.workspace.load(this.insightUid, '');
-    this.reload();
+    this.onRouteVisibility();
   }
 
   aboutToDisappear(): void {
     this.active = false;
     this.visible = false;
-    this.sequence++;
-    this.workspace.leave();
+    this.cancelRead();
+    if (this.workspaceStarted) { this.workspace.leave(); }
+    this.workspaceStarted = false;
+    this.insightUid = '';
   }
 
   private onRouteVisibility(): void {
-    if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
+    if (!this.active) { return; }
+    if (this.routeVisible && this.foreground) { this.onPageShow(); } else { this.onPageHide(); }
   }
 
   onPageShow(): void {
+    if (!this.active || this.visible || !this.routeVisible || !this.foreground || this.routeClosing) { return; }
     this.visible = true;
     if (this.invalidated) {
       this.closeRoute();
@@ -63,53 +82,106 @@ export struct AccountInsightsPage {
     }
   }
 
-  onPageHide(): void { this.visible = false; }
+  onPageHide(): void {
+    if (!this.visible) { return; }
+    this.visible = false;
+    this.cancelRead();
+  }
+
+  /** Leave conversations and drafts mounted while chart inputs change or the window is hidden. */
+  private cancelRead(): void {
+    this.sequence++;
+    if (this.refreshTimer >= 0) { clearTimeout(this.refreshTimer); this.refreshTimer = -1; }
+    this.loading = false;
+    this.snapshotOwner = undefined;
+    this.bundle = undefined;
+    if (this.snapshot.length > 0) { this.workspace.setSnapshot('', ''); }
+    this.snapshot = '';
+  }
+
+  private onSourcesChanged(): void {
+    // The scheduled read has not captured any inputs yet and will see the entire batch of notifications.
+    this.scheduleRead(true);
+  }
 
   onUidChanged(): void {
     if (!this.active || this.invalidated || this.insightUid === this.currentUid) { return; }
     this.invalidated = true;
-    this.sequence++;
-    this.workspace.leave();
+    this.cancelRead();
+    if (this.workspaceStarted) { this.workspace.leave(); }
+    this.workspaceStarted = false;
     this.insightUid = '';
-    this.loading = false;
-    this.bundle = undefined;
-    this.snapshot = '';
     if (this.visible) { this.closeRoute(); }
   }
 
   private closeRoute(): void {
-    if (this.embedMode) { return; }
+    if (this.embedMode || this.routeClosing) { return; }
+    this.routeClosing = true;
     this.visible = false;
     this.getUIContext().getRouter().back();
   }
 
-  reload(): void {
-    if (!this.active || this.loading || this.insightUid.length === 0) {
-      return;
-    }
-    const sequence: number = ++this.sequence;
+  private canRead(): boolean {
+    return this.active && this.visible && this.routeVisible && this.foreground && !this.invalidated &&
+      this.insightUid.length > 0 && this.insightUid === this.currentUid;
+  }
+
+  reload(): void { this.scheduleRead(false); }
+
+  private scheduleRead(replace: boolean): void {
+    if (!this.canRead() || this.refreshTimer >= 0 || (this.loading && !replace)) { return; }
+    this.cancelRead();
+    const sequence: number = this.sequence;
     this.loading = true;
-    AccountInsightsService.getInstance().build(this.insightUid).then((bundle: InsightBundle): void => {
-      if (this.active && sequence === this.sequence) {
-        this.bundle = bundle;
-        if (bundle.series.length > 0) {
-          this.snapshot = AccountInsightsService.anonymousJson(bundle);
-          this.workspace.setSnapshot(this.snapshot, AccountInsightsService.anonymousJson(bundle, false));
-        } else {
-          this.snapshot = '';
-          this.workspace.setSnapshot('', '');
-        }
-        this.loading = false;
+    this.refreshTimer = setTimeout((): void => {
+      if (this.sequence !== sequence) { return; }
+      this.refreshTimer = -1;
+      if (!this.canRead()) { this.loading = false; return; }
+      this.readCharts(sequence);
+    }, 0);
+  }
+
+  private async readCharts(sequence: number): Promise<void> {
+    const uid: string = this.insightUid;
+    const ownerId: number = this.ownerId;
+    const loggedIn: boolean = this.loggedIn;
+    const name: string = this.profileName;
+    const avatar: string = this.profileAvatar;
+    const locale: number = this.localeVersion;
+    const wishes: number = this.wishVersion;
+    const challenges: number = this.challengeVersion;
+    const restored: number = this.restoreVersion;
+    try {
+      const source: () => boolean = AccountInsightsService.captureSource();
+      const current: () => boolean = (): boolean => sequence === this.sequence && this.canRead() &&
+        uid === this.insightUid && ownerId === this.ownerId && loggedIn === this.loggedIn &&
+        name === this.profileName && avatar === this.profileAvatar &&
+        locale === this.localeVersion && wishes === this.wishVersion && challenges === this.challengeVersion &&
+        restored === this.restoreVersion && source();
+      if (!current()) { return; }
+      if (!this.workspaceStarted) {
+        this.workspaceStarted = true;
+        this.workspace.load(uid, '');
       }
-    }).catch(() => {
-      if (this.active && sequence === this.sequence) {
-        this.loading = false;
-      }
-    });
+      const bundle: InsightBundle = await AccountInsightsService.getInstance().build(uid, current);
+      if (!current()) { return; }
+      const full: string = bundle.series.length > 0 ? AccountInsightsService.anonymousJson(bundle) : '';
+      const compact: string = full ? AccountInsightsService.anonymousJson(bundle, false) : '';
+      if (!current()) { return; }
+      this.bundle = bundle;
+      this.snapshot = full;
+      this.snapshotOwner = current;
+      this.workspace.setSnapshot(full, compact);
+    } catch (_) {
+      if (sequence === this.sequence) { this.cancelRead(); }
+    } finally {
+      if (sequence === this.sequence) { this.loading = false; }
+    }
   }
 
   private async copySnapshot(): Promise<void> {
-    if (this.snapshot.length === 0) { return; }
+    const current: (() => boolean) | undefined = this.snapshotOwner;
+    if (!current || !current() || this.snapshot.length === 0) { return; }
     let message: ResourceStr = $r('app.string.ui_account_insights_copied_json');
     try {
       const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.snapshot);
@@ -117,7 +189,7 @@ export struct AccountInsightsPage {
     } catch (_) {
       message = $r('app.string.ui_ai_copy_error');
     }
-    if (this.active && !this.invalidated) {
+    if (current()) {
       this.getUIContext().getPromptAction().showToast({ message, systemMaterial: UiSurface.dialogMaterial() });
     }
   }

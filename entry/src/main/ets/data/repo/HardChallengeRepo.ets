@@ -6,6 +6,7 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
+import { ChallengeArchiveRepo } from './ChallengeArchiveRepo';
 import { Logger } from '../../common/Logger';
 
 const TAG: string = 'HardChallengeRepo';
@@ -86,6 +87,13 @@ export class HardChallengeRepo {
       rs.close();
     }
     return out;
+  }
+
+  /** Metrics do not need the entire history or each raw JSON retained in memory. */
+  static visitHistory(uid: string, region: string,
+    visit: (scheduleId: number, startTime: number, rawJson: string) => boolean,
+    current: () => boolean = (): boolean => true): Promise<boolean> {
+    return ChallengeArchiveRepo.visitMetrics('hard_challenge', uid, region, visit, current);
   }
 
   /** 取某期原始 JSON（无则返回空串） */

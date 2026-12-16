@@ -35,63 +35,15 @@ export struct ChallengePeriodRail {
     }
   }
 
-  private periodTitle(period: ChallengePeriod): Resource {
-    const id: number = this.showNames ? ChallengePeriod.hardChallengeNumber(period.scheduleId) : period.scheduleId;
-    return $r('app.string.insights_season', id);
-  }
-
   build() {
     List({ space: 2, initialIndex: this.rows.firstVisible(), scroller: this.scroller }) {
       LazyForEach(this.rows, (period: ChallengePeriod) => {
         ListItem() {
-          Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-            Row({ space: 8 }) {
-              Column()
-                .width(3)
-                .height(16)
-                .borderRadius(2)
-                .backgroundColor(this.selectedId === period.scheduleId ? $r('app.color.app_primary') : Color.Transparent)
-              Column({ space: 4 }) {
-                Row({ space: 6 }) {
-                  Text() {
-                    Span(this.periodTitle(period))
-                    if (this.showNames && period.name.length > 0) { Span(' · ' + period.name) }
-                  }
-                    .layoutWeight(1)
-                    .fontSize(14)
-                    .fontWeight(this.selectedId === period.scheduleId ? FontWeight.Medium : FontWeight.Normal)
-                    .fontColor($r('app.color.text_primary'))
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  if (period.summary.length > 0) {
-                    Text(period.summary)
-                      .fontSize(12)
-                      .fontColor($r('app.color.text_secondary'))
-                      .maxLines(1)
-                  }
-                }.width('100%')
-                if (this.rows.range(period).length > 0) {
-                  Text(this.rows.range(period))
-                    .width('100%')
-                    .fontSize(11)
-                    .fontColor($r('app.color.text_secondary'))
-                    .maxLines(2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }
-              }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            }
-            .width('100%')
-            .padding({ left: 4, right: 8, top: 6, bottom: 6 })
-          }
-          .width('100%')
-          .constraintSize({ minHeight: 50 })
-          .padding(0)
-          .borderRadius(6)
-          .backgroundColor(this.selectedId === period.scheduleId ? $r('app.color.card_inner_tint') : Color.Transparent)
-          .accessibilitySelected(this.selectedId === period.scheduleId)
-          .accessibilityGroup(true)
-          .hoverEffect(HoverEffect.Highlight)
-          .onClick((): void => { if (this.rows.has(period.scheduleId)) { this.onSelect(period.scheduleId); } })
+          ChallengePeriodCell({
+            period: period, picked: this.selectedId === period.scheduleId, showNames: this.showNames,
+            formatRange: (): string => this.rows.range(period),
+            onChoose: (): void => { if (this.rows.has(period.scheduleId)) { this.onSelect(period.scheduleId); } }
+          }).reuseId('ChallengePeriodCell')
         }
       }, (period: ChallengePeriod): string => this.rows.key(period))
     }
@@ -102,6 +54,105 @@ export struct ChallengePeriodRail {
     .scrollBar(BarState.Auto)
     .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
     .backgroundColor($r('app.color.card_inner_tint'))
+  }
+}
+
+/** Recycled list rows own their binding only, never an archive or a database result set. */
+@Reusable
+@Component
+struct ChallengePeriodCell {
+  @Prop period: ChallengePeriod = new ChallengePeriod(0, 0, 0);
+  @Prop picked: boolean = false;
+  @Prop showNames: boolean = false;
+  @State private dateRange: string = '';
+  @State private binding: number = 0;
+  private mounted: boolean = false;
+  formatRange: () => string = (): string => '';
+  onChoose: () => void = (): void => {};
+
+  aboutToAppear(): void { this.bindRow(); }
+  aboutToDisappear(): void { this.mounted = false; }
+  aboutToRecycle(): void {
+    this.mounted = false;
+    this.onChoose = (): void => {};
+    this.formatRange = (): string => '';
+  }
+
+  aboutToReuse(params: Record<string, ESObject>): void {
+    this.period = params['period'] as ChallengePeriod;
+    this.picked = params['picked'] as boolean;
+    this.showNames = params['showNames'] as boolean;
+    this.formatRange = params['formatRange'] as () => string;
+    this.onChoose = params['onChoose'] as () => void;
+    this.bindRow();
+  }
+
+  private bindRow(): void {
+    this.binding++;
+    this.mounted = true;
+    this.dateRange = this.formatRange();
+  }
+
+  private chooseAction(binding: number): () => void {
+    return (): void => {
+      if (this.mounted && this.binding === binding) { this.onChoose(); }
+    };
+  }
+
+  private periodTitle(period: ChallengePeriod): Resource {
+    const id: number = this.showNames ? ChallengePeriod.hardChallengeNumber(period.scheduleId) : period.scheduleId;
+    return $r('app.string.insights_season', id);
+  }
+
+  build() {
+    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Row({ space: 8 }) {
+        Column()
+          .width(3)
+          .height(16)
+          .borderRadius(2)
+          .backgroundColor(this.picked ? $r('app.color.app_primary') : Color.Transparent)
+        Column({ space: 4 }) {
+          Row({ space: 6 }) {
+            Text() {
+              Span(this.periodTitle(this.period))
+              if (this.showNames && this.period.name.length > 0) { Span(' · ' + this.period.name) }
+            }
+              .layoutWeight(1)
+              .fontSize(14)
+              .fontWeight(this.picked ? FontWeight.Medium : FontWeight.Normal)
+              .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            if (this.period.summary.length > 0) {
+              Text(this.period.summary)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .maxLines(1)
+            }
+          }.width('100%')
+          if (this.dateRange.length > 0) {
+            Text(this.dateRange)
+              .width('100%')
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .padding({ left: 4, right: 8, top: 6, bottom: 6 })
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 50 })
+    .padding(0)
+    .borderRadius(6)
+    .backgroundColor(this.picked ? $r('app.color.card_inner_tint') : Color.Transparent)
+    .accessibilitySelected(this.picked)
+    .accessibilityGroup(true)
+    .hoverEffect(HoverEffect.Highlight)
+    .onClick(this.chooseAction(this.binding))
   }
 }
 

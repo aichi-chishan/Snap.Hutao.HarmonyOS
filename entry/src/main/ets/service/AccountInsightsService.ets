@@ -5,11 +5,12 @@
  * + 幽境危战（按难度分系列的最佳秒数）→ InsightSeries[]；时间序列取最近 12 期。
  * 只读本地库，不发网络请求；AI 分析用匿名 JSON 不含 UID。
  */
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { SpiralAbyssRepo } from '../data/repo/SpiralAbyssRepo';
 import { RoleCombatRepo } from '../data/repo/RoleCombatRepo';
 import { HardChallengeRepo } from '../data/repo/HardChallengeRepo';
-import { GachaArchive } from '../model/GachaArchive';
+import { GachaArchive, GachaArchiveRowInfo, GachaImportChanged } from '../model/GachaArchive';
 import { GachaItem } from '../model/GachaItem';
 import { GachaType } from '../model/GachaType';
 import { GachaPoolRules } from '../model/GachaPoolRules';
@@ -21,6 +22,7 @@ import { WishHistoryService } from './WishHistoryService';
 import { GachaStatisticsService } from './GachaStatisticsService';
 import { GachaEventIndex } from './GachaEventIndex';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
+import { LocalizedGameDataService } from './LocalizedGameDataService';
 import { GachaHistoryService, HistoryWishView } from './GachaHistoryService';
 import { GachaEventMeta, WikiAvatarMeta, WikiMetaService } from './WikiMetaService';
 import { UigfService } from './UigfService';
@@ -38,32 +40,54 @@ export class AccountInsightsService {
     return AccountInsightsService.instance;
   }
 
-  /** 聚合指定 UID 的全部洞察序列（失败的数据源记入 failedSources，不中断其余） */
-  async build(uid: string): Promise<InsightBundle> {
+  /** A restore can replace a database with identical UID and row IDs before page notifications arrive. */
+  static captureSource(): () => boolean {
+    const version: number = DatabaseRestoreState.version();
+    const locale: string = LocalizedGameDataService.current();
+    return (): boolean => DatabaseRestoreState.current(version) && LocalizedGameDataService.current() === locale;
+  }
+
+  /** A failed source is independent. Cancellation discards the whole result, including partially built series. */
+  async build(uid: string, owner: () => boolean = (): boolean => true): Promise<InsightBundle> {
     const bundle: InsightBundle = new InsightBundle();
-    if (uid.length === 0) {
-      return bundle;
-    }
+    if (uid.length === 0 || !owner()) { return bundle; }
+    const source: () => boolean = AccountInsightsService.captureSource();
+    const current: () => boolean = (): boolean => owner() && source();
+    if (!current()) { return bundle; }
     const region: string = RegionUtil.regionOfUid(uid);
-    await this.appendWishSeries(uid, bundle);
-    await this.appendAbyssSeries(uid, region, bundle);
-    await this.appendTheaterSeries(uid, region, bundle);
-    await this.appendChallengeSeries(uid, region, bundle);
-    return bundle;
+    await this.appendWishSeries(uid, bundle, current);
+    if (!current()) { return new InsightBundle(); }
+    await this.appendAbyssSeries(uid, region, bundle, current);
+    if (!current()) { return new InsightBundle(); }
+    await this.appendTheaterSeries(uid, region, bundle, current);
+    if (!current()) { return new InsightBundle(); }
+    await this.appendChallengeSeries(uid, region, bundle, current);
+    return current() ? bundle : new InsightBundle();
   }
 
   /** 祈愿 + 颂愿：按月（近 12 个月）与按池分布 */
-  private async appendWishSeries(uid: string, bundle: InsightBundle): Promise<void> {
+  private async appendWishSeries(uid: string, bundle: InsightBundle, current: () => boolean): Promise<void> {
     try {
-      const archives = await GachaRepo.getAllArchives();
-      const archive: GachaArchive | undefined = archives.find((a: GachaArchive): boolean => a.uid === uid);
-      if (archive === undefined) {
-        return;
+      const archive: GachaArchive | undefined = await GachaRepo.findArchive(uid);
+      if (!current() || archive === undefined) { return; }
+      if (archive.uid !== uid || !Number.isSafeInteger(archive.id) || archive.id <= 0 ||
+        archive.restoreVersion === undefined || !DatabaseRestoreState.current(archive.restoreVersion)) {
+        throw new GachaImportChanged();
       }
-      const items: GachaItem[] = await GachaItemIdentityService.forDisplay(await GachaRepo.getItemsByArchive(archive.id));
+      const stamp: GachaArchiveRowInfo = new GachaArchiveRowInfo();
+      stamp.id = archive.id;
+      stamp.uid = uid;
+      stamp.restoreVersion = archive.restoreVersion;
+      const rows: GachaItem[] = await GachaRepo.getItemsByArchive(archive.id, (): void => {
+        if (!current()) { throw new GachaImportChanged(); }
+      }, stamp, uid);
+      if (!current() || rows.length === 0) { return; }
+      const items: GachaItem[] = await GachaItemIdentityService.forDisplay(rows);
+      if (!current()) { return; }
       const normal: GachaItem[] = [];
       const beyond: GachaItem[] = [];
       for (const item of items) {
+        if (item.archiveId !== archive.id || (item.uid && item.uid !== uid)) { throw new GachaImportChanged(); }
         if (GachaType.isBeyond(item.gachaType)) {
           beyond.push(item);
         } else {
@@ -72,9 +96,10 @@ export class AccountInsightsService {
       }
       this.addWishCharts(normal, InsightSource.Wish, bundle);
       this.addWishCharts(beyond, InsightSource.Ode, bundle);
-      if (items.length > 0) { await this.appendWishStatistics(items, uid, bundle); }
-    } catch (e) {
-      Logger.warn(TAG, `wish series fail: ${(e as Error).message}`);
+      if (items.length > 0 && current()) { await this.appendWishStatistics(items, uid, bundle, current); }
+    } catch (_) {
+      if (!current()) { return; }
+      Logger.warn(TAG, 'wish history unavailable');
       bundle.failedSources.push(InsightSource.Wish);
     }
   }
@@ -85,8 +110,10 @@ export class AccountInsightsService {
     bundle.series.push(new InsightSeries(source, '按池', '抽', this.poolPoints(items), InsightDirection.Neutral, false));
   }
 
-  private async appendWishStatistics(items: GachaItem[], uid: string, bundle: InsightBundle): Promise<void> {
+  private async appendWishStatistics(items: GachaItem[], uid: string, bundle: InsightBundle,
+    current: () => boolean): Promise<void> {
     const events: GachaEventMeta[] = await WikiMetaService.getGachaEvents();
+    if (!current()) { return; }
     const timezone: number = UigfService.timezoneOfUid(uid);
     const groups: Map<number, GachaItem[]> = new Map<number, GachaItem[]>();
     for (const item of items) {
@@ -102,13 +129,18 @@ export class AccountInsightsService {
     for (let index: number = 0; index < types.length; index++) {
       const pool: PoolStatistics = GachaStatisticsService.buildIndexedPool(groups.get(types[index]) ?? [], types[index], schedule);
       computed.pools.push(AccountInsightsService.insightPool(pool, names[index]));
-      if (types[index] === GachaType.AVATAR_EVENT) { bundle.featuredChart = await AccountInsightsService.featuredChart(pool); }
+      if (types[index] === GachaType.AVATAR_EVENT) {
+        const featured: InsightSeries | undefined = await AccountInsightsService.featuredChart(pool, current);
+        if (!current()) { return; }
+        bundle.featuredChart = featured;
+      }
     }
     bundle.wishStatistics = computed;
     if (events.length === 0) { return; }
     try {
       const banners: HistoryWishView[] = await GachaHistoryService.getInstance().buildFromItems(items, events, timezone,
-        false, false, schedule);
+        false, false, schedule, current);
+      if (!current()) { return; }
       for (const entry of banners.slice(0, 24)) {
         const banner: InsightBanner = new InsightBanner();
         banner.from = WishHistoryService.dateText(entry.from);
@@ -121,8 +153,8 @@ export class AccountInsightsService {
         }
         computed.recent_banner_featured_characters_and_weapons.push(banner);
       }
-    } catch (e) {
-      Logger.warn(TAG, `wish banner insights fail: ${(e as Error).message}`);
+    } catch (_) {
+      if (current()) { Logger.warn(TAG, 'wish banner insights unavailable'); }
     }
   }
 
@@ -156,7 +188,7 @@ export class AccountInsightsService {
   }
 
   /** 同一角色在不同语言的存档中可能有多个名字。只合并已确认的 UP，以编号为准。 */
-  private static async featuredChart(pool: PoolStatistics): Promise<InsightSeries | undefined> {
+  private static async featuredChart(pool: PoolStatistics, current: () => boolean): Promise<InsightSeries | undefined> {
     const counts: Map<string, InsightPoint> = new Map<string, InsightPoint>();
     for (const item of pool.fiveDetails) {
       if (!item.isUp || !item.upKnown) { continue; }
@@ -176,11 +208,13 @@ export class AccountInsightsService {
     if (counts.size === 0) { return undefined; }
     try {
       const avatars: WikiAvatarMeta[] = await WikiMetaService.getAvatars(false);
+      if (!current()) { return undefined; }
       for (const avatar of avatars) {
         const match: InsightPoint | undefined = counts.get(`id:${avatar.id}`);
         if (match && avatar.name.trim()) { match.period = avatar.name; }
       }
     } catch (_) {
+      if (!current()) { return undefined; }
       Logger.warn(TAG, 'featured avatar labels unavailable');
     }
     const points: InsightPoint[] = Array.from(counts.values());
@@ -227,9 +261,10 @@ export class AccountInsightsService {
   }
 
   /** 深境螺旋只需最近 12 期的星数，数据库无需返回每层战斗 JSON。 */
-  private async appendAbyssSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
+  private async appendAbyssSeries(uid: string, region: string, bundle: InsightBundle, current: () => boolean): Promise<void> {
     try {
       const entries = await SpiralAbyssRepo.listHistory(uid, region, 12, false);
+      if (!current()) { return; }
       const points: InsightPoint[] = [];
       for (const entry of entries) {
         const period: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : '';
@@ -239,17 +274,19 @@ export class AccountInsightsService {
         bundle.series.push(new InsightSeries(InsightSource.Abyss, '每期星数', '星', points.reverse(), InsightDirection.HigherIsBetter));
       }
     } catch (_) {
+      if (!current()) { return; }
       Logger.warn(TAG, 'abyss history unavailable');
       bundle.failedSources.push(InsightSource.Abyss);
     }
   }
 
   /** 只统计有明确勋章数的最近 12 期，缺报与已确认的零枚分开处理。 */
-  private async appendTheaterSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
+  private async appendTheaterSeries(uid: string, region: string, bundle: InsightBundle, current: () => boolean): Promise<void> {
     let incomplete: boolean = false;
     try {
       const points: InsightPoint[] = [];
       await RoleCombatRepo.visitHistory(uid, region, (scheduleId: number, startTime: number, rawJson: string): boolean => {
+        if (!current()) { return false; }
         try {
           const item: RoleCombatDataItem = RoleCombatRoot.historySummary(JSON.parse(rawJson));
           if (scheduleId <= 0 || item.schedule.scheduleId !== scheduleId) { incomplete = true; return true; }
@@ -259,7 +296,8 @@ export class AccountInsightsService {
           points.push(InsightPoint.season(period, scheduleId, item.stat.medalNumber));
         } catch (_) { incomplete = true; }
         return points.length < 12;
-      });
+      }, current);
+      if (!current()) { return; }
       if (points.length > 0) {
         bundle.series.push(new InsightSeries(InsightSource.Theater, '每期勋章', '枚', points.reverse(), InsightDirection.HigherIsBetter));
       }
@@ -268,24 +306,26 @@ export class AccountInsightsService {
   }
 
   /** 各难度分别保留最近 12 期。按时间倒序读取，避免重复查库和为每个难度重新扫描全部历史。 */
-  private async appendChallengeSeries(uid: string, region: string, bundle: InsightBundle): Promise<void> {
+  private async appendChallengeSeries(uid: string, region: string, bundle: InsightBundle, current: () => boolean): Promise<void> {
     let incomplete: boolean = false;
     try {
-      const entries = await HardChallengeRepo.listHistory(uid, region);
       const groups: Map<number, InsightPoint[]> = new Map<number, InsightPoint[]>();
-      for (const entry of entries) {
+      await HardChallengeRepo.visitHistory(uid, region, (scheduleId: number, start: number, raw: string): boolean => {
         try {
-          const data = HardChallengeRoot.historySummary(JSON.parse(entry.rawJson));
-          if (data.schedule[0]?.scheduleId !== entry.scheduleId) { incomplete = true; continue; }
-          if (!data.single.hasData || data.single.best.second <= 0) { continue; }
+          const data = HardChallengeRoot.historySummary(JSON.parse(raw));
+          if (scheduleId <= 0 || data.schedule[0]?.scheduleId !== scheduleId) { incomplete = true; return true; }
+          if (!data.single.hasData || data.single.best.second <= 0) { return true; }
           const difficulty: number = data.single.best.difficulty;
           const points: InsightPoint[] = groups.get(difficulty) ?? [];
-          if (points.length >= 12) { continue; }
-          const date: string = entry.startTime > 0 ? WishHistoryService.dateText(entry.startTime) : '';
-          points.push(InsightPoint.season(date, entry.scheduleId, data.single.best.second));
+          if (points.length >= 12) { return true; }
+          const date: string = start > 0 ? WishHistoryService.dateText(start) : '';
+          points.push(InsightPoint.season(date, scheduleId, data.single.best.second));
           groups.set(difficulty, points);
         } catch (_) { incomplete = true; }
-      }
+        // Earlier seasons can introduce another difficulty. Keep reading without retaining the payloads.
+        return true;
+      }, current);
+      if (!current()) { return; }
       const difficulties: number[] = Array.from(groups.keys()).sort((a: number, b: number): number => a - b);
       for (const difficulty of difficulties) {
         const points: InsightPoint[] = groups.get(difficulty) ?? [];

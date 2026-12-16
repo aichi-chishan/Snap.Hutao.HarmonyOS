@@ -29,15 +29,16 @@ function harness(locale = 'en', records = [], avatars = [], banners = []) {
   const strings = resources(locale);
   const modules = {
     'data/repo/GachaRepo': { GachaRepo: {
-      getAllArchives: async () => [{ id: 7, uid }],
-      getItemsByArchive: async id => { assert.equal(id, 7); return records; }
+      findArchive: async id => id === uid ? { id: 7, uid, restoreVersion: 0 } : undefined,
+      getItemsByArchive: async id => { assert.equal(id, 7); return records.map(row => ({ ...row, archiveId: id })); }
     } },
     'data/repo/SpiralAbyssRepo': { SpiralAbyssRepo: { listHistory: async () => [] } },
     'data/repo/RoleCombatRepo': { RoleCombatRepo: { visitHistory: async () => {} } },
-    'data/repo/HardChallengeRepo': { HardChallengeRepo: { listHistory: async () => [] } },
+    'data/repo/HardChallengeRepo': { HardChallengeRepo: { visitHistory: async () => true } },
     'common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01' } },
     'common/Logger': { Logger: { warn(_tag, message) { throw new Error(message); } } },
     'service/GachaItemIdentityService': { GachaItemIdentityService: { forDisplay: async rows => rows } },
+    'service/LocalizedGameDataService': { LocalizedGameDataService: { current: () => locale } },
     'service/UigfService': { UigfService: { timezoneOfUid: () => 8, normalizeTime: time =>
       new Date(time.replace(' ', 'T') + '+08:00').toISOString().slice(0, 19).replace('T', ' ') } },
     'service/WikiMetaService': { WikiMetaService: { getGachaEvents: async () => banners, getAvatars: async () => avatars } },

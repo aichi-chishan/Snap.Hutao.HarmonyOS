@@ -6,9 +6,21 @@ import { ChallengePeriod } from '../../model/ChallengePeriod';
 /** WindowsChallengeRepo writes 0 for the missing local sync timestamp.
  * Online refresh replaces that value. Never include refreshed rows, even for the same UID. */
 export class ChallengeArchiveRepo {
+  /** Charts need only an ID, the server date and the current payload. Stop once the series is full. */
+  static visitMetrics(kind: string, uid: string, region: string,
+    visit: (id: number, start: number, raw: string) => boolean, current: () => boolean): Promise<boolean> {
+    return ChallengeArchiveRepo.scan(kind, uid, region, false, current, visit, undefined);
+  }
+
   /** Summarize one payload at a time. Only the compact timeline survives a yield, never an array of JSON. */
-  static async visitPeriods(kind: string, uid: string, region: string, importedOnly: boolean,
+  static visitPeriods(kind: string, uid: string, region: string, importedOnly: boolean,
     current: () => boolean, visit: (period: ChallengePeriod, raw: string) => void): Promise<boolean> {
+    return ChallengeArchiveRepo.scan(kind, uid, region, importedOnly, current, undefined, visit);
+  }
+
+  private static async scan(kind: string, uid: string, region: string, importedOnly: boolean, current: () => boolean,
+    metric: ((id: number, start: number, raw: string) => boolean) | undefined,
+    period: ((entry: ChallengePeriod, raw: string) => void) | undefined): Promise<boolean> {
     if (!uid || !region || !current()) { return false; }
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('challenge_records');
     pred.equalTo('kind', kind);
@@ -16,18 +28,21 @@ export class ChallengeArchiveRepo {
     pred.equalTo('region', region);
     if (importedOnly) { pred.equalTo('record_time', 0); }
     pred.orderByDesc('schedule_id');
-    const fields: string[] = ['schedule_id', 'start_time', 'end_time', 'record_time', 'raw_json'];
-    if (kind === 'abyss') { fields.push('total_star'); }
+    const fields: string[] = ['schedule_id', 'start_time', 'raw_json'];
+    if (period !== undefined) {
+      fields.push('end_time', 'record_time');
+      if (kind === 'abyss') { fields.push('total_star'); }
+    }
     const rows: relationalStore.ResultSet = await RelationalStoreHelper.query(pred, fields);
     try {
       if (!current()) { return false; }
       if (!rows.goToNextRow()) { return true; }
       const id: number = rows.getColumnIndex('schedule_id');
       const start: number = rows.getColumnIndex('start_time');
-      const end: number = rows.getColumnIndex('end_time');
-      const saved: number = rows.getColumnIndex('record_time');
+      const end: number = period !== undefined ? rows.getColumnIndex('end_time') : -1;
+      const saved: number = period !== undefined ? rows.getColumnIndex('record_time') : -1;
       const json: number = rows.getColumnIndex('raw_json');
-      const stars: number = kind === 'abyss' ? rows.getColumnIndex('total_star') : -1;
+      const stars: number = period !== undefined && kind === 'abyss' ? rows.getColumnIndex('total_star') : -1;
       let count: number = 0;
       let units: number = 0;
       let began: number = Date.now();
@@ -41,11 +56,15 @@ export class ChallengeArchiveRepo {
         }
         const schedule: number = rows.getLong(id);
         count++;
-        if (!Number.isSafeInteger(schedule) || schedule <= 0) { continue; }
+        if (period !== undefined && (!Number.isSafeInteger(schedule) || schedule <= 0)) { continue; }
         const raw: string = rows.getString(json);
         units += raw.length;
-        visit(ChallengePeriod.recorded(schedule, rows.getLong(start), rows.getLong(end), rows.getLong(saved),
-          kind === 'abyss' ? rows.getLong(stars) : 0), raw);
+        if (metric !== undefined) {
+          if (!metric(schedule, rows.getLong(start), raw)) { return current(); }
+        } else if (period !== undefined) {
+          period(ChallengePeriod.recorded(schedule, rows.getLong(start), rows.getLong(end), rows.getLong(saved),
+            kind === 'abyss' ? rows.getLong(stars) : 0), raw);
+        }
       } while (rows.goToNextRow());
       return current();
     } finally { rows.close(); }

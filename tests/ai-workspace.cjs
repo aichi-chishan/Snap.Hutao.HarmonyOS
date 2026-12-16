@@ -744,10 +744,11 @@ test('anonymous snapshot reuses observed pull intervals and metadata-backed feat
   const banner = type => ({ type, from: Date.parse('2026-10-05T00:00:00Z'), to: Date.parse('2026-10-06T00:00:00Z'),
     version: 'fixture', name: '活动', upOrange: [10000002], upPurple: [], banner: '' });
   Object.assign(h.mocks, {
-    'data/repo/GachaRepo': { GachaRepo: { getAllArchives: async () => [{ id: 1, uid: A }], getItemsByArchive: async () => items } },
+    'data/repo/GachaRepo': { GachaRepo: { findArchive: async uid => uid === A ? { id: 1, uid, restoreVersion: 0 } : undefined,
+      getItemsByArchive: async id => items.map(row => ({ ...row, archiveId: id })) } },
     'data/repo/SpiralAbyssRepo': { SpiralAbyssRepo: { listHistory: async () => [] } },
     'data/repo/RoleCombatRepo': { RoleCombatRepo: { visitHistory: async () => {} } },
-    'data/repo/HardChallengeRepo': { HardChallengeRepo: { listHistory: async () => [] } },
+    'data/repo/HardChallengeRepo': { HardChallengeRepo: { visitHistory: async () => true } },
     'model/RoleCombat': {}, 'model/HardChallenge': {},
     'common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01' } },
     'common/Logger': { Logger: { info() {}, warn(_tag, message) { warnings.push(message); } } },
@@ -757,7 +758,7 @@ test('anonymous snapshot reuses observed pull intervals and metadata-backed feat
     'service/WikiMetaService': { WikiMetaService: { getGachaEvents: async () => [banner(301), banner(400)],
       getAvatars: async () => [{ id: 10000002, name: '活动角色', icon: '' }], getWeapons: async () => [] } },
     'service/GameDataService': { GameDataService: { getInstance: () => ({ remoteVersion: () => '' }) } },
-    'service/LocalizedGameDataService': { LocalizedGameDataService: { names: async () => new Map() } },
+    'service/LocalizedGameDataService': { LocalizedGameDataService: { current: () => 'zh-Hans', names: async () => new Map() } },
   });
   const { AccountInsightsService } = h.load('service/AccountInsightsService');
   const bundle = await AccountInsightsService.getInstance().build(A);

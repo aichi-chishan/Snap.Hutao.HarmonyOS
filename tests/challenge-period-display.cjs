@@ -39,7 +39,8 @@ function harness(){
     iconOfAvatarName:()=>'',nameOfAvatarId:id=>actorMap.get(id)?.name??'',cleanText:text=>text.replace(/<[^>]*>/g,'')};
   const modules=new Map();
   const mocks={
-    'data/repo/GachaRepo':{GachaRepo:{getAllArchives:async()=>[]}},
+    'data/repo/GachaRepo':{GachaRepo:{findArchive:async()=>undefined}},
+    'service/LocalizedGameDataService':{LocalizedGameDataService:{current:()=>'zh_Hans'}},
     'service/WishHistoryService':{WishHistoryService:{dateText:t=>String(t)}},
     'service/GachaStatisticsService':{},'service/GachaEventIndex':{},'service/GachaItemIdentityService':{},
     'service/GachaHistoryService':{},'service/UigfService':{},
@@ -493,6 +494,7 @@ function enemyComponent(h){
     assert.equal(h.state.reads.length,3);
     assert.doesNotMatch(h.state.reads[0],/raw_json|SELECT \*/);assert.match(h.state.reads[0],/LIMIT 12/);
     assert.match(h.state.reads[1],/^SELECT schedule_id,start_time,raw_json FROM .* ORDER BY schedule_id DESC$/);
+    assert.match(h.state.reads[2],/^SELECT schedule_id,start_time,raw_json FROM .* ORDER BY schedule_id DESC$/);
     assert.equal(h.state.openSets,h.state.closedSets);
     assert.equal(bundle.series.length,4);
     const values=i=>Array.from(bundle.series[i].points,p=>p.value);
@@ -618,6 +620,35 @@ function enemyComponent(h){
     assert.doesNotMatch(page,/Math\.min\(6,\s*avatar\.rank/);
     assert.equal(h.state.hardFetches,0);assert.deepEqual(h.snapshot(),before);
     assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+  await test('recycled challenge rows refresh titles, ranges and actions even for the same period number',()=>{
+    const h=harness();
+    const source=fs.readFileSync(path.join(root,'components/ChallengePeriodRail.ets'),'utf8').replaceAll('\r\n','\n');
+    const start=source.indexOf('struct ChallengePeriodCell {');
+    const end=source.indexOf('  build() {',start);
+    assert.ok(start>0&&end>start);
+    assert.match(source,/@Reusable\s+@Component\s+struct ChallengePeriodCell/);
+    assert.match(source,/ChallengePeriodCell\(\{[\s\S]+?\.reuseId\('ChallengePeriodCell'\)/);
+    const src=source.slice(start,end).replace('struct ChallengePeriodCell','export class Cell')+'}';
+    const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+      experimentalDecorators:true},reportDiagnostics:true});
+    assert.equal(code.diagnostics.length,0);
+    const exports={},actions=[];
+    vm.runInNewContext(code.outputText,{exports,Prop(){},State(){},ChallengePeriod:h.Period,$r:(key,id)=>[key,id]});
+    const params=(id,date,picked,showNames)=>({period:new h.Period(id,0,0,date),picked,showNames,
+      formatRange:()=>date,onChoose:()=>actions.push(date)});
+    const row=Object.assign(new exports.Cell(),params(5269013,'first',true,true));
+    row.aboutToAppear();
+    const first=row.chooseAction(row.binding);
+    assert.equal(row.periodTitle(row.period)[1],13);assert.equal(row.dateRange,'first');first();
+    row.aboutToRecycle();first();
+    row.aboutToReuse(params(5269013,'restored',false,true));first();
+    assert.equal(row.picked,false);assert.equal(row.dateRange,'restored');
+    const restored=row.chooseAction(row.binding);restored();
+    row.aboutToRecycle();row.aboutToReuse(params(125,'abyss',true,false));restored();
+    assert.equal(row.periodTitle(row.period)[1],125);assert.equal(row.dateRange,'abyss');
+    const abyss=row.chooseAction(row.binding);abyss();row.aboutToDisappear();abyss();
+    assert.deepEqual(actions,['first','restored','abyss']);h.db.close();
   });
   await test('the 2,048-period rail formats visible dates only and updates just the selected or edited cells',()=>{
     const h=harness(),Period=h.Period;

@@ -98,16 +98,19 @@ export class GachaRepo {
     }
   }
 
-  private static async findArchive(uid: string): Promise<GachaArchive | undefined> {
+  /** Read only. An absent UID must never create or select an archive. */
+  static async findArchive(uid: string): Promise<GachaArchive | undefined> {
+    if (uid.length === 0) { return undefined; }
     const version: number = GachaRepo.requireVersion();
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('gacha_archives');
     pred.equalTo('uid', uid);
     pred.limitAs(1);
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.query(pred);
     try {
+      GachaRepo.requireVersion(version);
       if (!rs.goToFirstRow()) { return undefined; }
       const archive: GachaArchive = new GachaArchive();
-      archive.restoreVersion = GachaRepo.requireVersion(version);
+      archive.restoreVersion = version;
       archive.id = rs.getLong(rs.getColumnIndex('id'));
       archive.uid = rs.getString(rs.getColumnIndex('uid'));
       archive.isSelected = rs.getLong(rs.getColumnIndex('is_selected')) === 1;
