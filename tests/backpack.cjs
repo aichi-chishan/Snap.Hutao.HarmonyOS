@@ -1757,3 +1757,31 @@ test('the backpack toolbar keeps six keyboard targets on one scrolling row with 
   assert.match(page,/this\.resetFilters\(version, false\)/);
   assert.match(page,/this\.resetFilters\(version, true\)/);
 });
+
+test('category sorting restores priority and direction, with no order inherited by another archive or a restored one',async()=>{
+  const id=await Service.createArchive('categories','100000001');
+  let other;
+  try {
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material,weapon,relic])));
+    const mounted=await mountBackpack(),page=mounted.page,view=page.vm;
+    const add=key=>page.addSortRule(page.availableSortKeys().indexOf(key)+1,page.filterVersion);
+    const go=index=>{page.showSheet=false;page.selectCategory(index);page.openSheet('filters');};
+    const current=()=>Array.from(page.sortRules,r=>[r.key,r.descending]);
+    const original=writes;go(Category.Reliquary+1);add('score');add('level');add('set');
+    page.changeSortRule('level',false,page.filterVersion);
+    assert.deepEqual(current(),[['score',true],['level',false],['set',true]]);
+    go(Category.Weapon+1);assert.deepEqual(current(),[]);add('name');add('id');
+    assert.deepEqual(current(),[['name',true],['id',false]],'the Harmony-only item ID retains ascending order');
+    go(Category.Reliquary+1);assert.deepEqual(current(),[['score',true],['level',false],['set',true]]);
+    page.changeSortRule('set',true,page.filterVersion);go(Category.Weapon+1);
+    assert.deepEqual(current(),[['name',true],['id',false]]);go(Category.Reliquary+1);
+    assert.deepEqual(current(),[['score',true],['level',false]]);assert.equal(writes,original);
+    other=await Service.createArchive('independent','100000002');
+    page.showSheet=false;await mounted.notify('backpackDataVersion');
+    await page.selectArchive(view.archives.findIndex(a=>a.id===other));
+    assert.equal(view.currentId,other);go(Category.Weapon+1);assert.deepEqual(current(),[]);
+    go(Category.Reliquary+1);assert.deepEqual(current(),[]);add('score');
+    await mounted.notify('restoredPreferencesVersion');go(Category.Reliquary+1);assert.deepEqual(current(),[]);
+    page.aboutToDisappear();
+  } finally { if(other)await Repo.deleteArchive(other);await Repo.deleteArchive(id); }
+});

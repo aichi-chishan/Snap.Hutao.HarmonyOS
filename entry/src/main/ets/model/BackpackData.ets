@@ -142,6 +142,14 @@ export class BackpackFilter {
   sort: string = 'default';
   choices: BackpackFilterChoice[] = [];
   sortRules: BackpackSortRule[] = [];
+  private readonly savedOrders: Map<number, BackpackSortRule[]> = new Map<number, BackpackSortRule[]>();
+
+  /** Keep the priority and direction of every category for the lifetime of the current archive view. */
+  orderFor(nextCategory: number): BackpackSortRule[] {
+    if (this.category === nextCategory) { return this.sortRules; }
+    this.savedOrders.set(this.category, this.sortRules.slice());
+    return this.savedOrders.get(nextCategory)?.slice() ?? [];
+  }
 
   /** Keep multi-word names intact. The live search field previews the next alternative. */
   static withName(names: string[], draft: string): string[] {

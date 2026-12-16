@@ -97,6 +97,7 @@ export struct BackpackPage {
   };
   private readonly loadoutSource: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   private searchTimer: number = -1;
+  private filterOwner: number = 0;
   private attached: boolean = false;
   private attachment: number = 0;
 
@@ -165,6 +166,14 @@ export struct BackpackPage {
   }
   private refreshList(): void {
     if (this.vm.currentId <= 0) { this.resetArchiveView(); return; }
+    if (this.filterOwner !== this.vm.currentId) {
+      this.cancelSearchTimer();
+      this.filterOwner = this.vm.currentId;
+      this.categoryIndex = this.vm.filter.category + 1;
+      this.keyword = this.vm.filter.keyword;
+      this.searchNames = this.vm.filter.names;
+      this.sortRules = this.vm.filter.sortRules;
+    }
     this.filterVersion++;
     this.filterChoices = this.vm.filter.choices;
     this.source.notifyDataReload(this.vm.items);
@@ -200,6 +209,7 @@ export struct BackpackPage {
   }
 
   private resetArchiveView(): void {
+    this.filterOwner = 0;
     this.filterVersion++;
     this.findFocus.cancel();
     this.cancelSearchTimer();
@@ -435,7 +445,7 @@ export struct BackpackPage {
     if (!this.currentFilters(version)) { return; }
     const key: string | undefined = this.availableSortKeys()[index - 1];
     if (key === undefined) { return; }
-    this.sortRules = this.sortRules.concat([new BackpackSortRule(key, key !== 'id' && key !== 'name' && key !== 'set')]);
+    this.sortRules = this.sortRules.concat([new BackpackSortRule(key, key !== 'id')]);
     this.applyFilters();
   }
 
@@ -450,9 +460,9 @@ export struct BackpackPage {
   private selectCategory(index: number): void {
     if (!this.available() || this.showSheet || !Number.isInteger(index) || index < 0 || index >= this.categories.length ||
       index === this.categoryIndex) { return; }
+    this.sortRules = this.vm.filter.orderFor(index - 1);
     this.categoryIndex = index;
     this.filterChoices = [];
-    this.sortRules = [];
     this.applyFilters();
   }
 
@@ -538,6 +548,8 @@ export struct BackpackPage {
     this.keyword = '';
     this.searchNames = [];
     this.filterChoices = [];
+    // Clearing the filter keeps the active ordering. Preserve this category's copy for the next visit.
+    this.vm.filter.orderFor(-1);
     this.categoryIndex = 0;
     this.applyFilters();
   }

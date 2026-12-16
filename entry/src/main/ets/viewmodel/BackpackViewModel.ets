@@ -136,6 +136,7 @@ export class BackpackViewModel {
         await this.load(preferredId);
         return;
       }
+      if (this.currentId !== (selected?.id ?? 0)) { this.filter = new BackpackFilter(); }
       this.archives = archives;
       this.projects = projects;
       this.currentId = selected?.id ?? 0;
