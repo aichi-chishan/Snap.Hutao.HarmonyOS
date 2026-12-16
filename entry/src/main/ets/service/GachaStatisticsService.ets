@@ -29,6 +29,9 @@ export class GachaStatisticsService {
     let featuredCycle: number = 0;
     let featuredSpans: number = 0;
     let featuredCount: number = 0;
+    let cycleKnown: boolean = true;
+    const checksUp: boolean = queryType === GachaType.AVATAR_EVENT || queryType === GachaType.WEAPON_EVENT ||
+      queryType === GachaType.UGC_AVATAR_EVENT;
     for (const item of items) {
       // Imported IDs need not follow calendar order. Compare archive-local dates without reordering pulls.
       const day: number = GachaStatisticsService.dayKey(item.time);
@@ -47,6 +50,10 @@ export class GachaStatisticsService {
       }
       if (item.rankType === 4) {
         if (summarizePurple) { pool.summaryItems.push(new WishSummaryItem(item, pool.sinceLastFour)); }
+        if (queryType === GachaType.UGC_STANDARD) {
+          pool.maxPurplePull = Math.max(pool.maxPurplePull, pool.sinceLastFour);
+          pool.minPurplePull = pool.minPurplePull === 0 ? pool.sinceLastFour : Math.min(pool.minPurplePull, pool.sinceLastFour);
+        }
         pool.fourStarCount++;
         pool.sinceLastFour = 0;
       }
@@ -64,10 +71,19 @@ export class GachaStatisticsService {
       const detail: FiveStarDetail = new FiveStarDetail(item, span);
       detail.isUp = featured === true;
       detail.upKnown = featured !== undefined;
+      if (checksUp && featured === undefined) {
+        // An unclassified five-star could itself have ended a cycle. Start counting again at the next verified UP.
+        cycleKnown = false;
+        pool.hasUnverifiedUp = true;
+      }
       if (featured === true) {
-        detail.totalCyclePull = featuredCycle;
-        featuredSpans += featuredCycle;
-        featuredCount++;
+        pool.hasUpMark = true;
+        if (cycleKnown) {
+          detail.totalCyclePull = featuredCycle;
+          featuredSpans += featuredCycle;
+          featuredCount++;
+        }
+        cycleKnown = true;
         featuredCycle = 0;
         const previous: FiveStarDetail | undefined = pool.fiveDetails[pool.fiveDetails.length - 1];
         // 只有上一颗五星明确非 UP，才标记本次保底。
@@ -79,8 +95,7 @@ export class GachaStatisticsService {
     pool.startDate = GachaStatisticsService.dayLabel(firstDay);
     pool.endDate = GachaStatisticsService.dayLabel(lastDay);
     if (pool.fiveStarCount > 0) { pool.averageOrangePull = (items.length - pool.sinceLastFive) / pool.fiveStarCount; }
-    pool.hasUpMark = featuredCount > 0;
-    if (pool.hasUpMark) { pool.averageUpOrangePull = featuredSpans / featuredCount; }
+    if (featuredCount > 0) { pool.averageUpOrangePull = featuredSpans / featuredCount; }
     if (pool.fourStarCount > 0) { pool.averagePurplePull = (items.length - pool.sinceLastFour) / pool.fourStarCount; }
     pool.fiveDetails.reverse();
     pool.summaryItems.reverse();
@@ -112,6 +127,8 @@ export class GachaStatisticsService {
     const weapon: boolean = id >= 10000 && id <= 99999;
     if (type === GachaType.AVATAR_EVENT) { return avatar; }
     if (type === GachaType.WEAPON_EVENT) { return weapon; }
+    // Event lookup still uses the original banner number, including each Beyond variant.
+    if (type === GachaType.UGC_AVATAR_EVENT) { return id >= 100000 && id <= 999999; }
     return type === GachaType.CHRONICLE && (avatar || weapon);
   }
 

@@ -60,6 +60,9 @@ export class PoolStatistics {
   maxOrangePull: number = 0;
   /** 最欧（最小出金间隔抽数） */
   minOrangePull: number = 0;
+  /** Permanent Beyond uses four-star intervals as its highest tracked rarity. */
+  maxPurplePull: number = 0;
+  minPurplePull: number = 0;
   /** 四星平均抽数 */
   averagePurplePull: number = 0;
 
@@ -71,6 +74,7 @@ export class PoolStatistics {
   /** 仅角色活动池需要合并视图。与完整列表共享不可变记录。 */
   combinedItems: WishSummaryItem[] = [];
   hasUpMark: boolean = false;
+  hasUnverifiedUp: boolean = false;
 
   toString(): string {
     return `pool=${this.typeName} total=${this.totalCount} 5star=${this.fiveStarCount} ` +

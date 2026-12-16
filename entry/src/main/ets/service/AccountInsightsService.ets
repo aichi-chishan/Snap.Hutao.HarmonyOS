@@ -152,7 +152,7 @@ export class AccountInsightsService {
       obtain.is_featured = detail.upKnown ? detail.isUp : null;
       const previous: FiveStarDetail | undefined = pool.fiveDetails[index + 1];
       if (detail.upKnown && previous?.upKnown === true) { obtain.is_guaranteed = detail.isUp && !previous.isUp; }
-      if (detail.isUp) { obtain.pulls_since_previous_featured = detail.totalCyclePull; }
+      if (detail.isUp && detail.totalCyclePull > 0) { obtain.pulls_since_previous_featured = detail.totalCyclePull; }
       result.recorded_five_star_obtains.push(obtain);
     }
     return result;

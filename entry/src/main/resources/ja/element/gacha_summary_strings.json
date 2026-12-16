@@ -111,6 +111,166 @@
     {
       "name": "wish_collection_empty",
       "value": "No matching wishes in this archive. Switch archives or import records above."
+    },
+    {
+      "name": "wish_archive_busy",
+      "value": "Finish the current wish operation before switching archives."
+    },
+    {
+      "name": "wish_archive_gone",
+      "value": "This archive was removed. Another available archive is shown."
+    },
+    {
+      "name": "wish_delete_title",
+      "value": "Delete archive %s"
+    },
+    {
+      "name": "wish_delete_body",
+      "value": "Delete this archive and all of its local wish records?"
+    },
+    {
+      "name": "wish_delete_error",
+      "value": "Could not delete the archive · %s"
+    },
+    {
+      "name": "wish_online_login",
+      "value": "Sign in to refresh online"
+    },
+    {
+      "name": "wish_default_role",
+      "value": "Sign in and choose a default UID under Accounts & Data."
+    },
+    {
+      "name": "wish_import_done",
+      "value": "Import complete · %s"
+    },
+    {
+      "name": "wish_import_error",
+      "value": "Import failed · %s"
+    },
+    {
+      "name": "wish_archive_picker",
+      "value": "Select a local wish archive"
+    },
+    {
+      "name": "wish_archive_actions",
+      "value": "Wish archive actions"
+    },
+    {
+      "name": "wish_uigf_preparing",
+      "value": "Reading and checking the UIGF file…"
+    },
+    {
+      "name": "wish_archive_empty",
+      "value": "No wish records in this archive"
+    },
+    {
+      "name": "wish_start_archive",
+      "value": "Import a UIGF file or sign in and refresh to create an archive."
+    },
+    {
+      "name": "wish_count_compact",
+      "value": "Wishes · %d"
+    },
+    {
+      "name": "wish_card_expand",
+      "value": "Expand statistics"
+    },
+    {
+      "name": "wish_card_collapse",
+      "value": "Collapse statistics"
+    },
+    {
+      "name": "wish_combined",
+      "value": "Show the total wishes for each featured 5-star"
+    },
+    {
+      "name": "wish_stat_other",
+      "value": "Other"
+    },
+    {
+      "name": "wish_stat_max",
+      "value": "Max %d★ · %s"
+    },
+    {
+      "name": "wish_stat_min",
+      "value": "Min %d★ · %s"
+    },
+    {
+      "name": "wish_stat_progress",
+      "value": "%d of %d wishes, %d obtained"
+    },
+    {
+      "name": "wish_stat_incomplete",
+      "value": "Some 5-star wishes lack a verified event. Only complete intervals count toward the featured average."
+    },
+    {
+      "name": "wish_stat_na",
+      "value": "No verified complete intervals"
+    },
+    {
+      "name": "wish_stat_avg_five",
+      "value": "5★ average"
+    },
+    {
+      "name": "wish_stat_avg_four",
+      "value": "4★ average"
+    },
+    {
+      "name": "wish_stat_avg_up",
+      "value": "Featured 5★ avg."
+    },
+    {
+      "name": "wish_more",
+      "value": "Details"
+    },
+    {
+      "name": "wish_less",
+      "value": "Hide"
+    },
+    {
+      "name": "wish_fetched",
+      "value": "Records fetched · %d"
+    },
+    {
+      "name": "wish_recent",
+      "value": "Recent pulls"
+    },
+    {
+      "name": "wish_result",
+      "value": "Refresh results"
+    },
+    {
+      "name": "wish_result_full",
+      "value": "Account · Full"
+    },
+    {
+      "name": "wish_result_incremental",
+      "value": "Account · Incremental"
+    },
+    {
+      "name": "wish_result_uid",
+      "value": "UID %s · Records saved · %d"
+    },
+    {
+      "name": "wish_result_retry",
+      "value": "Refresh again"
+    },
+    {
+      "name": "wish_progress",
+      "value": "Refresh progress"
+    },
+    {
+      "name": "wish_progress_detail",
+      "value": "Banner · %s\nRecords fetched · %d\n%s"
+    },
+    {
+      "name": "wish_distribution",
+      "value": "5-star distribution"
+    },
+    {
+      "name": "wish_distribution_scope",
+      "value": "This edition does not include Hutao Cloud statistics. No distribution is calculated or requested."
     }
   ]
 }

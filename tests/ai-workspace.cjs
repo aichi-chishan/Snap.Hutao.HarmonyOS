@@ -770,6 +770,10 @@ test('anonymous snapshot reuses observed pull intervals and metadata-backed feat
   const avatar = stats.pools.find(pool => pool.pool === 'avatar_event');
   assert.equal(avatar.total_wishes, 6);
   assert.equal(avatar.average_wishes_per_five_star, 2.5);
+  const partial=AccountInsightsService.insightPool({totalCount:5,gachaType:301,fiveStarCount:1,
+    fiveDetails:[{name:'featured',time:'2026-10-05',upKnown:true,isUp:true,totalCyclePull:0,lastPull:5}]},'avatar_event');
+  assert.equal(partial.recorded_five_star_obtains[0].pulls_since_previous_featured,null);
+  assert.equal(partial.recorded_five_star_obtains[0].pulls_for_this_five_star,5);
   assert.equal(avatar.current_wishes_since_last_five_star, 1);
   assert.deepEqual(avatar.recorded_five_star_obtains.map(row => [row.name, row.is_featured, row.is_guaranteed]),
     [['活动角色', true, true], ['常驻角色', false, null]]);

@@ -52,7 +52,6 @@ const GACHA_TAG: string = 'GachaLogPage';
 const UIGF_MAX_BYTES: number = 32 * 1024 * 1024;
 const UIGF_EXPORT_OPTIONS: SelectOption[] = UigfCodec.VERSIONS.slice().reverse()
   .map((version: string): SelectOption => ({ value: version }));
-const COMBINED_MODE_LABEL: string = '合并显示限定金总抽数';
 
 
 /** 宽屏按 Windows HorizontalEqualPanel 展示，窄屏纵向排列。 */
@@ -87,8 +86,9 @@ class PoolCardData {
   avgOrange: number = 0;
   avgUpOrange: number = 0;
   avgPurple: number = 0;
-  maxOrange: number = 0;
-  minOrange: number = 0;
+  longest: number = 0;
+  shortest: number = 0;
+  hasUnverifiedUp: boolean = false;
   startDate: string = '';
   endDate: string = '';
   isCurrent: boolean = false;
@@ -178,6 +178,7 @@ export struct GachaLogPage {
   historySource: SimpleDataSource<GachaItem> = new SimpleDataSource<GachaItem>([]);
   /** 刷新结果快照（完成后取 vm.progress 终态；UX07 结果摘要卡） */
   @State refreshResult: RefreshProgress | undefined = undefined;
+  @State private resultWasFull: boolean = false;
   @State appliedLocaleVersion: number = -1;
   private metadataSequence: number = 0;
 
@@ -229,7 +230,7 @@ export struct GachaLogPage {
     if (!this.pageActive || this.transferOnly || this.requestedArchiveUid.length === 0) { return; }
     if (this.vm.isRefreshing || this.vm.isTransferring || this.showImportPreview || this.showExportOptions) {
       this.onArchiveOpened(this.requestedArchiveUid);
-      this.toast('请先完成当前祈愿操作，再切换档案');
+      this.toast($r('app.string.wish_archive_busy'));
       return;
     }
     this.reloadData();
@@ -340,7 +341,7 @@ export struct GachaLogPage {
       if (!this.pageActive || epoch !== this.pageEpoch) { return; }
       if (requested.length > 0) {
         this.onArchiveOpened(requested);
-        if (this.vm.currentUid !== requested) { this.toast('该档案已移除，已显示其他可用档案'); }
+        if (this.vm.currentUid !== requested) { this.toast($r('app.string.wish_archive_gone')); }
       }
       this.initialized = true;
       if (this.transferOnly) { return; }
@@ -397,8 +398,8 @@ export struct GachaLogPage {
     try {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
-        title: `删除归档 ${this.vm.currentUid}`,
-        message: '确定删除此归档及其中的全部本地祈愿记录？',
+        title: $r('app.string.wish_delete_title', this.vm.currentUid),
+        message: $r('app.string.wish_delete_body'),
         buttons: [
           { text: $r('app.string.common_cancel'), color: $r('app.color.text_secondary') },
           { text: $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
@@ -416,7 +417,7 @@ export struct GachaLogPage {
       this.syncAll();
       if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
     } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch) { this.toast(`删除失败：${(e as Error).message}`); }
+      if (this.pageActive && epoch === this.pageEpoch) { this.toast($r('app.string.wish_delete_error', (e as Error).message)); }
     }
   }
 
@@ -435,7 +436,7 @@ export struct GachaLogPage {
         action: () => { this.removeLocalArchive(); } },
     ];
     if (!this.isLoggedIn) {
-      actions.push({ value: '登录以在线刷新', action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }); } });
+      actions.push({ value: $r('app.string.wish_online_login'), action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }); } });
     }
     if (!this.beyondMode) {
       actions.push({ value: $r('app.string.ui_gacha_pivot_statistics'), action: () => { this.selectPivot(5); } });
@@ -446,12 +447,14 @@ export struct GachaLogPage {
   private async refreshAccount(): Promise<void> {
     if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     if (!this.isLoggedIn || this.vm.gameAccountUid.length === 0) {
-      this.toast('请先登录并在「账号与数据」选择默认 UID');
+      this.toast($r('app.string.wish_default_role'));
       return;
     }
     const epoch: number = this.pageEpoch;
+    const full: boolean = this.vm.fullRefresh;
     await this.vm.refresh(this.beyondMode ? GachaType.BEYOND_ORDER : GachaType.QUERY_ORDER);
     if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+    this.resultWasFull = full;
     this.refreshResult = this.vm.progress;
     this.resetLocalView();
     this.syncAll();
@@ -463,12 +466,14 @@ export struct GachaLogPage {
   private async retryPool(gachaType: number): Promise<void> {
     if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     if (!this.isLoggedIn || this.vm.gameAccountUid.length === 0) {
-      this.toast('请先登录并在「账号与数据」选择默认 UID');
+      this.toast($r('app.string.wish_default_role'));
       return;
     }
     const epoch: number = this.pageEpoch;
+    const full: boolean = this.vm.fullRefresh;
     await this.vm.refresh([gachaType]);
     if (!this.pageActive || epoch !== this.pageEpoch) { return; }
+    this.resultWasFull = full;
     this.refreshResult = this.vm.progress;
     this.resetLocalView();
     this.syncAll();
@@ -494,11 +499,12 @@ export struct GachaLogPage {
   private async submitUrlImport(): Promise<void> {
     if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     const epoch: number = this.pageEpoch;
+    this.refreshResult = undefined;
     const ok: boolean = await this.vm.importByUrl(this.urlInput, this.beyondMode ? GachaType.BEYOND_ORDER : GachaType.QUERY_ORDER);
     if (!this.pageActive || epoch !== this.pageEpoch) { return; }
     this.resetLocalView();
     this.syncAll();
-    this.toast(ok ? `导入完成：${this.vm.message}` : `导入失败：${this.vm.message}`);
+    this.toast(ok ? $r('app.string.wish_import_done', this.vm.message) : $r('app.string.wish_import_error', this.vm.message));
     if (ok) { this.closeUrlInput(); }
     if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
   }
@@ -556,8 +562,9 @@ export struct GachaLogPage {
       card.avgOrange = pool.averageOrangePull;
       card.avgUpOrange = pool.averageUpOrangePull;
       card.avgPurple = pool.averagePurplePull;
-      card.maxOrange = pool.maxOrangePull;
-      card.minOrange = pool.minOrangePull;
+      card.longest = type === GachaType.UGC_STANDARD ? pool.maxPurplePull : pool.maxOrangePull;
+      card.shortest = type === GachaType.UGC_STANDARD ? pool.minPurplePull : pool.minOrangePull;
+      card.hasUnverifiedUp = pool.hasUnverifiedUp;
       card.startDate = pool.startDate;
       card.endDate = pool.endDate;
       card.isCurrent = pool.gachaType === this.vm.currentPoolType;
@@ -574,7 +581,7 @@ export struct GachaLogPage {
       cards.push(card);
       Logger.info(GACHA_TAG, `card ${pool.typeName}: total=${card.totalCount} ` +
         `5star=${card.fiveCount} 4star=${card.fourCount} since=${card.sinceLastFive} ` +
-        `avg=${card.avgOrange} min=${card.minOrange} max=${card.maxOrange} current=${card.isCurrent}`);
+        `min=${card.shortest} max=${card.longest} current=${card.isCurrent}`);
     }
     this.poolCards = cards;
     Logger.info(GACHA_TAG, `syncPoolCards current=${this.vm.currentPoolType} cards=${cards.length}`);
@@ -773,7 +780,8 @@ export struct GachaLogPage {
     if (pull.rankType === 4) { return GachaPoolRules.fourStarThreshold(gachaType); }
     if (pull.rankType !== 5) { return 0; }
     const threshold: number = GachaPoolRules.fiveStarThreshold(gachaType);
-    return this.showsCombined(gachaType) && pull.isUp ? threshold * 2 : threshold;
+    if (!this.showsCombined(gachaType) || !pull.isUp) { return threshold; }
+    return pull instanceof FiveStarDetail && pull.totalCyclePull > 0 ? threshold * 2 : 0;
   }
 
   private summaryItemKey(gachaType: number, pull: WishSummaryItem): string {
@@ -920,12 +928,11 @@ export struct GachaLogPage {
     return $r('app.string.ui_gacha_card_to_three');
   }
 
-  private guaranteeDescOf(card: PoolCardData, slot: number): string {
+  private guaranteeDescOf(card: PoolCardData, slot: number): Resource {
     const guarantee: number = this.guaranteeOf(card, slot);
     const cur: number = this.sinceOf(card, slot);
-    if (slot === 0) { return `${cur}/${guarantee} · 累计五星 ${card.fiveCount} 个`; }
-    if (slot === 1) { return `${cur}/${guarantee} · 累计四星 ${card.fourCount} 个`; }
-    return `${cur}/${guarantee} · 累计三星 ${card.threeCount} 个`;
+    const count: number = slot === 0 ? card.fiveCount : slot === 1 ? card.fourCount : card.threeCount;
+    return $r('app.string.wish_stat_progress', cur, guarantee, count);
   }
 
   private guaranteeBarVisible(gachaType: number, slot: number): boolean {
@@ -955,9 +962,9 @@ export struct GachaLogPage {
     return $r('app.color.three_star_text');
   }
 
-  private guaranteeDescOfType(gachaType: number, slot: number): string {
+  private guaranteeDescOfType(gachaType: number, slot: number): Resource {
     const card: PoolCardData | undefined = this.cardOfType(gachaType);
-    return card === undefined ? '' : this.guaranteeDescOf(card, slot);
+    return card === undefined ? $r('app.string.wish_stat_na') : this.guaranteeDescOf(card, slot);
   }
 
   /**
@@ -972,13 +979,13 @@ export struct GachaLogPage {
         Text(this.statCaptionOfType(gachaType, slot))
           .fontSize(11)
           .fontColor(this.statCaptionColorOf(slot))
-          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
         Row({ space: 3 }) {
           Text(this.statValueOfType(gachaType, slot)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.statValueColorOf(slot))
             .maxFontSize(15).minFontSize(10).maxLines(1)
-          if (this.statShowUnitOf(slot)) {
+          if (this.statShowUnitOf(gachaType, slot)) {
             Text($r('app.string.ui_account_insights_unit_wish')).fontSize(10)
-              .fontColor($r('app.color.text_secondary')).maxLines(1)
+              .fontColor($r('app.color.text_secondary')).maxLines(1).flexShrink(1)
           }
         }.width('100%')
       }
@@ -995,20 +1002,21 @@ export struct GachaLogPage {
   private statCaptionOf(card: PoolCardData, slot: number): ResourceStr {
     if (slot === 0) {
       return card.gachaType === GachaType.UGC_STANDARD
-        ? $r('app.string.ui_gacha_card_four_average') : $r('app.string.ui_gacha_card_five_average');
+        ? $r('app.string.wish_stat_avg_four') : $r('app.string.wish_stat_avg_five');
     }
-    if (slot === 1) { return $r('app.string.ui_gacha_card_up_average'); }
+    if (slot === 1) { return $r('app.string.wish_stat_avg_up'); }
     if (slot === 5) { return $r('app.string.ui_model_intrinsic_item_quality_orange'); }
     if (slot === 4) { return $r('app.string.ui_model_intrinsic_item_quality_purple'); }
     if (slot === 3) { return $r('app.string.ui_model_intrinsic_item_quality_blue'); }
-    return '其他';
+    return $r('app.string.wish_stat_other');
   }
 
   private statValueOf(card: PoolCardData, slot: number): string {
     if (slot === 0) {
-      return GachaLogPage.averageText(card.gachaType === GachaType.UGC_STANDARD ? card.avgPurple : card.avgOrange);
+      const average: number = card.gachaType === GachaType.UGC_STANDARD ? card.avgPurple : card.avgOrange;
+      return average > 0 ? GachaLogPage.averageText(average) : '—';
     }
-    if (slot === 1) { return GachaLogPage.averageText(card.avgUpOrange); }
+    if (slot === 1) { return card.avgUpOrange > 0 ? GachaLogPage.averageText(card.avgUpOrange) : '—'; }
     if (slot === 5) { return GachaLogPage.countText(card.fiveCount, card.totalCount); }
     if (slot === 4) { return GachaLogPage.countText(card.fourCount, card.totalCount); }
     if (slot === 3) { return GachaLogPage.countText(card.threeCount, card.totalCount); }
@@ -1031,8 +1039,12 @@ export struct GachaLogPage {
     return $r('app.color.text_secondary');
   }
 
-  private statShowUnitOf(slot: number): boolean {
-    return slot === 0 || slot === 1;
+  private statShowUnitOf(gachaType: number, slot: number): boolean {
+    if (slot !== 0 && slot !== 1) { return false; }
+    const card: PoolCardData | undefined = this.cardOfType(gachaType);
+    if (card === undefined) { return false; }
+    if (slot === 1) { return card.avgUpOrange > 0; }
+    return (gachaType === GachaType.UGC_STANDARD ? card.avgPurple : card.avgOrange) > 0;
   }
 
   /** 上下叠放半高统计格（对齐 Windows Case 0 右列：最大/最小两行各占一半）；数字只缩不放
@@ -1055,8 +1067,11 @@ export struct GachaLogPage {
     }
   }
 
-  private statMiniTextOf(card: PoolCardData, slot: number): string {
-    return slot === 0 ? `最非 ${card.maxOrange}` : `最欧 ${card.minOrange}`;
+  private statMiniTextOf(card: PoolCardData, slot: number): Resource {
+    const rank: number = card.gachaType === GachaType.UGC_STANDARD ? 4 : 5;
+    const span: number = slot === 0 ? card.longest : card.shortest;
+    const label: string = span > 0 ? String(span) : '—';
+    return slot === 0 ? $r('app.string.wish_stat_max', rank, label) : $r('app.string.wish_stat_min', rank, label);
   }
 
   private statCaptionOfType(gachaType: number, slot: number): ResourceStr {
@@ -1069,7 +1084,7 @@ export struct GachaLogPage {
     return card === undefined ? '' : this.statValueOf(card, slot);
   }
 
-  private statMiniTextOfType(gachaType: number, slot: number): string {
+  private statMiniTextOfType(gachaType: number, slot: number): ResourceStr {
     const card: PoolCardData | undefined = this.cardOfType(gachaType);
     return card === undefined ? '' : this.statMiniTextOf(card, slot);
   }
@@ -1190,7 +1205,7 @@ export struct GachaLogPage {
       .width(44)
       .height(44)
       .padding(0)
-      .accessibilityText(isListMode ? '列表视图' : '网格视图')
+      .accessibilityText(isListMode ? $r('app.string.ui_list_view') : $r('app.string.ui_grid_view'))
       .borderRadius(6)
       .backgroundColor(this.isPoolListView(card) === isListMode
         ? $r('app.color.card_inner_tint')
@@ -1217,12 +1232,13 @@ export struct GachaLogPage {
           Text(gachaPoolLabel(card.gachaType))
             .fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
             .maxFontSize(16).minFontSize(12)
-            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.isPoolCollapsed(card)) {
-            Text(`${card.totalCount} 抽`).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+            Text($r('app.string.wish_count_compact', card.totalCount)).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
           }
         }
-        .layoutWeight(1).height(44).borderRadius(8).hoverEffect(HoverEffect.Highlight)
+        .layoutWeight(1).constraintSize({ minHeight: 44 }).borderRadius(8).hoverEffect(HoverEffect.Highlight)
+        .bindTips(gachaPoolLabel(card.gachaType), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
         .onClick(() => { this.togglePoolDetail(card); })
 
         if (card.gachaType === GachaType.AVATAR_EVENT) {
@@ -1234,8 +1250,8 @@ export struct GachaLogPage {
           .attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
           .selectedColor($r('app.color.nav_selected'))
           .borderRadius(6)
-          .accessibilityText(COMBINED_MODE_LABEL)
-          .bindTips(COMBINED_MODE_LABEL, { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+          .accessibilityText($r('app.string.wish_combined'))
+          .bindTips($r('app.string.wish_combined'), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
           .onChange((isOn: boolean) => {
             if (this.showCombinedAvatarPulls !== isOn) { this.showCombinedAvatarPulls = isOn; this.syncPoolCards(); }
           })
@@ -1251,7 +1267,7 @@ export struct GachaLogPage {
             .fontSize(16).fontColor([$r('app.color.text_primary')])
         }
           .width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText(this.isPoolCollapsed(card) ? '展开统计' : '折叠统计')
+          .accessibilityText(this.isPoolCollapsed(card) ? $r('app.string.wish_card_expand') : $r('app.string.wish_card_collapse'))
           .hoverEffect(HoverEffect.Highlight)
           .onClick(() => { this.togglePoolDetail(card); })
       }
@@ -1303,6 +1319,10 @@ export struct GachaLogPage {
                 this.statMiniBox(card.gachaType, 1)
               }.layoutWeight(1).height(64)
             }.width('100%')
+            if (card.hasUnverifiedUp) {
+              Text($r('app.string.wish_stat_incomplete')).fontSize(12).fontColor($r('app.color.text_secondary'))
+                .width('100%')
+            }
           } else {
             Row({ space: 4 }) {
               if (card.gachaType !== GachaType.UGC_STANDARD) {
@@ -1340,7 +1360,7 @@ export struct GachaLogPage {
   @Builder
   poolCardsArea() {
     if (this.poolCards.length === 0) {
-      Text(this.vm.currentArchiveId > 0 ? '此归档暂无祈愿记录' : '导入 UIGF 或登录后刷新以创建祈愿归档')
+      Text(this.vm.currentArchiveId > 0 ? $r('app.string.wish_archive_empty') : $r('app.string.wish_start_archive'))
         .fontSize(13)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
@@ -1495,15 +1515,16 @@ export struct GachaLogPage {
         Button($r('app.string.common_cancel')).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
           .constraintSize({ minHeight: 44 })
           .onClick(() => this.vm.cancelRefresh())
-        Text(this.showProgressDetail ? '收起 ‹' : '详情 ›')
-          .fontSize(11)
+        Button(this.showProgressDetail ? $r('app.string.wish_less') : $r('app.string.wish_more'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .constraintSize({ minHeight: 44 }).fontSize(12).hoverEffect(HoverEffect.Highlight)
           .fontColor($r('app.color.app_primary_text'))
           .onClick(() => {
             this.showProgressDetail = !this.showProgressDetail;
           })
       }
       .width('100%')
-      Text(`已拉取 ${this.progressCount} 条`)
+      Text($r('app.string.wish_fetched', this.progressCount))
         .fontSize(11)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
@@ -1516,7 +1537,7 @@ export struct GachaLogPage {
           }
           // 新拉取记录头像流（对齐 Windows：实时滚动物品/角色头像，星级描边 + 计数角标）
           if (this.recentItems.length > 0) {
-            Text('最新抽到')
+            Text($r('app.string.wish_recent'))
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.app_primary_text'))
@@ -1562,7 +1583,7 @@ export struct GachaLogPage {
             .width('100%')
             .height(58)
           } else {
-            Text('暂无新记录')
+            Text($r('app.string.gacha_no_new'))
               .fontSize(11)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
@@ -1585,19 +1606,20 @@ export struct GachaLogPage {
   resultPanel() {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
-        Text('刷新结果')
+        Text($r('app.string.wish_result'))
           .fontSize(13)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
-        Text(`${this.vm.fullRefresh ? '全量' : '增量'} · ${this.resultOrEmpty().sourceText}`)
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-        Text($r('app.string.ui_info_bar_panel_contract_content')).fontSize(11).fontColor($r('app.color.app_primary_text'))
+        Text(this.resultWasFull ? $r('app.string.wish_result_full') : $r('app.string.wish_result_incremental'))
+          .fontSize(12).fontColor($r('app.color.text_secondary')).constraintSize({ maxWidth: '35%' })
+        Button($r('app.string.wish_less'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .constraintSize({ minHeight: 44 }).fontSize(12).hoverEffect(HoverEffect.Highlight)
           .onClick(() => this.dismissRefreshResult())
       }
       .width('100%')
-      Text(`目标 UID：${this.resultOrEmpty().uid.length > 0 ? this.resultOrEmpty().uid : '--'} · 共写入 ${this.resultOrEmpty().fetchedCount} 条`)
+      Text($r('app.string.wish_result_uid', this.resultOrEmpty().uid || '--', this.resultOrEmpty().fetchedCount))
         .fontSize(11)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
@@ -1618,7 +1640,7 @@ export struct GachaLogPage {
               .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Button($r('app.string.gacha_retry_pool')).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .constraintSize({ minHeight: 44 })
+              .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
               .onClick(() => this.retryPool(o.gachaType))
           } else {
             Text(o.inserted > 0 ? $r('app.string.gacha_inserted', o.inserted) : $r('app.string.gacha_no_new'))
@@ -1638,8 +1660,8 @@ export struct GachaLogPage {
           .fontColor($r('app.color.danger_text'))
           .width('100%')
       }
-      Button('重新刷新').attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-        .constraintSize({ minHeight: 44 })
+      Button($r('app.string.wish_result_retry')).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+        .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
         .onClick(() => this.refreshAccount())
     }
     .width('100%')
@@ -1653,13 +1675,11 @@ export struct GachaLogPage {
   /** 弹窗展示拉取进度详情（保留：供外部入口调用时显示静态摘要） */
   showProgressDetailDialog(): void {
     this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: '拉取进度',
-      message:
-        `当前卡池：${this.vm.progress.currentPoolName.length > 0 ? this.vm.progress.currentPoolName : '--'}\n` +
-        `已拉取：${this.progressCount} 条\n` +
-        `${this.progressText}`,
+      title: $r('app.string.wish_progress'),
+      message: $r('app.string.wish_progress_detail', this.vm.progress.currentPoolName || '--', this.progressCount,
+        this.progressText),
       buttons: [
-        { text: '知道了', color: $r('app.color.app_primary') },
+        { text: $r('app.string.common_confirm'), color: $r('app.color.app_primary') },
       ],
     });
   }
@@ -1732,7 +1752,7 @@ export struct GachaLogPage {
       if (this.pageActive && epoch === this.pageEpoch) {
         this.vm.clearImport();
         this.showImportPreview = false;
-        this.toast(`导入失败：${(e as Error).message}`);
+        this.toast($r('app.string.wish_import_error', (e as Error).message));
       }
     } finally { this.vm.isTransferring = false; }
   }
@@ -1800,7 +1820,7 @@ export struct GachaLogPage {
         if (this.pivotIndex === 1) { this.loadHistoryWishes(); }
       }
     } catch (e) {
-      if (this.pageActive && epoch === this.pageEpoch) { this.toast(`导入失败：${(e as Error).message}`); }
+      if (this.pageActive && epoch === this.pageEpoch) { this.toast($r('app.string.wish_import_error', (e as Error).message)); }
     }
   }
 
@@ -1977,7 +1997,7 @@ export struct GachaLogPage {
         .font({ size: 13 }).borderRadius(6)
         .selected(this.currentArchiveIndex()).value(this.vm.currentUid)
         .width(this.isWide ? 144 : '100%').constraintSize({ minHeight: 44, maxWidth: 144 }).optionWidth(160)
-        .accessibilityText('选择本地祈愿归档').accessibilityDescription(this.vm.currentUid)
+        .accessibilityText($r('app.string.wish_archive_picker')).accessibilityDescription(this.vm.currentUid)
         .enabled(!this.vm.isRefreshing && !this.vm.isTransferring)
         .onSelect((index: number) => {
           if (index >= 0 && index < this.vm.archives.length) { this.chooseLocalArchive(this.vm.archives[index].id); }
@@ -2024,7 +2044,7 @@ export struct GachaLogPage {
     this.beyondToggleChip()
     Button('⋯').type(ButtonType.Normal).buttonStyle(ButtonStyleMode.NORMAL).backgroundColor(Color.Transparent).borderRadius(6)
       .fontSize(18).fontColor($r('app.color.text_primary')).width(44).height(44).padding(0)
-      .hoverEffect(HoverEffect.Highlight).accessibilityText('祈愿归档操作')
+      .hoverEffect(HoverEffect.Highlight).accessibilityText($r('app.string.wish_archive_actions'))
       .bindMenu(this.archiveActions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 
@@ -2050,7 +2070,7 @@ export struct GachaLogPage {
   @Builder
   importBusyNotice() {
     Row({ space: 8 }) {
-      Text('正在后台读取、校验 UIGF…').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Text($r('app.string.wish_uigf_preparing')).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
       Button($r('app.string.common_cancel')).constraintSize({ minHeight: 44 })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .onClick(() => { this.vm.clearImport(); this.showImportPreview = false; })
@@ -2323,7 +2343,7 @@ export struct GachaLogPage {
       this.historyLoadedFor = archiveId;
     } catch (e) {
       if (this.pageActive && epoch === this.pageEpoch && generation === this.historyGeneration && archiveId === this.vm.currentArchiveId) {
-        this.historyError = '祈愿历史加载失败，请重试';
+        this.historyError = 'unavailable';
       }
     } finally {
       if (generation === this.historyGeneration) { this.historyLoading = false; }
@@ -2485,8 +2505,8 @@ export struct GachaLogPage {
   @Builder
   distributionPanel() {
     Column({ space: 6 }) {
-      Text('五星经验分布').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('本移植版不提供胡桃云统计，经验分布数据源未接入；此处仅保留入口占位，不计算也不联网。')
+      Text($r('app.string.wish_distribution')).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.wish_distribution_scope'))
         .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
       .borderRadius($r('app.float.card_radius')).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))

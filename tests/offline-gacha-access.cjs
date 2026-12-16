@@ -120,7 +120,9 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async refreshByStoken(uid,progress,full,onlyTypes){state.refreshCalls.push({uid,progress,full,onlyTypes});if(state.nextRefresh){const gate=state.nextRefresh;state.nextRefresh=undefined;return gate.promise;}return {ok:true,uid,message:'refreshed',fetchedCount:0};},
     async importByUrl(url,uid,progress,full,onlyTypes){state.urlCalls.push({url,uid,progress,full,onlyTypes});if(state.nextUrl){const gate=state.nextUrl;state.nextUrl=undefined;return gate.promise;}return {ok:true,uid:C,message:'imported',fetchedCount:0};}
   };
-  const globals={...sdk.globals,Error,Date,$r:(resource,...args)=>resource==='app.string.uigf_export_failed'?'导出失败 · '+args[0]:resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
+  const globals={...sdk.globals,Error,Date,$r:(resource,...args)=>resource==='app.string.uigf_export_failed'?'导出失败 · '+args[0]:
+      resource==='app.string.wish_import_error'?'导入失败 · '+args[0]:
+      resource.startsWith('app.string.wish_stat_')?[resource,...args].join('|'):resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
   const metadata={ensureIconMaps:async()=>{},ensureBeyondItemMaps:async()=>{},getGachaEvents:async()=>[],getAvatars:async()=>[],getWeapons:async()=>[]};
   const preferences={KEY_GACHA_UNOBTAINED:'gacha.unobtained_visible',KEY_GACHA_EMPTY_HISTORY:'gacha.empty_history_visible',getBool:(_key,fallback)=>fallback};
   function load(name){
@@ -158,6 +160,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   names.push('closeUrlInput','editUrl','importFromClipboard');
   names.push('onRestored','onArchiveDataChanged','onDisplaySettingsChanged','onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('toggleBeyondMode','selectPool','syncHistorySource');
+  names.push('statShowUnitOf','statValueOf','statMiniTextOf','cardOfType','guaranteeDescOf','guaranteeOf','sinceOf');
   names.push('summaryColumns','summaryHeight','cellData','isPoolListView','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
     'onPoolAreaChange','widePoolCardWidth');
@@ -389,11 +392,15 @@ function strictModelTypes() {
     target.isLoggedIn=true;
     for(const beyond of [false,true]){
       target.beyondMode=beyond;
+      model.fullRefresh=beyond;
       await target.refreshAccount();
+      model.fullRefresh=!beyond;
+      assert.equal(target.resultWasFull,beyond);
       target.urlInput='https://fixture.invalid/?authkey=fixture';
       await target.submitUrlImport();
     }
     await target.retryPool(2000);
+    assert.equal(target.resultWasFull,false);
     assert.deepEqual(plain(state.refreshCalls.map(call=>call.onlyTypes)),[[100,200,301,302,500],[1000,2000],[2000]]);
     assert.deepEqual(plain(state.urlCalls.map(call=>call.onlyTypes)),[[100,200,301,302,500],[1000,2000]]);
   });
@@ -428,7 +435,7 @@ function strictModelTypes() {
     target.showImportPreview=true;target.requestedArchiveUid=A;
     target.onArchiveRequested();await flush();
     assert.equal(model.currentUid,B);assert.equal(target.showImportPreview,true);
-    assert.match(toasts.at(-1),/当前祈愿操作/);
+    assert.equal(toasts.at(-1),'app.string.wish_archive_busy');
   });
   await test('refresh reloads one fresh archive snapshot and a late pool read cannot overwrite it',async()=>{
     const {state,model}=harness();
@@ -654,6 +661,10 @@ function strictModelTypes() {
     metadata.getGachaEvents=async()=>[];await model.reloadStats();target.syncPoolCards();
     assert.equal(target.poolCards[0].avgUpOrange,0);
     assert.equal(target.constructor.averageText(target.poolCards[0].avgUpOrange),'0.00');
+    assert.equal(target.statValueOf(target.poolCards[0],1),'—','a zero sentinel is not a measured average');
+    assert.equal(target.statShowUnitOf(301,1),false);
+    assert.equal(target.poolCards[0].hasUnverifiedUp,true);
+    assert.equal(target.statShowUnitOf(301,0),true);
   });
   await test('a first known off-banner five-star is highlighted before any UP and remains so after a 400 guarantee',async()=>{
     const {state,metadata,model,page}=harness(),{target}=page();
@@ -700,6 +711,44 @@ function strictModelTypes() {
       assert.equal(pool.fiveDetails[1].upKnown,false);
       assert.equal(pool.fiveDetails[0].isGuarantee,false);
     }
+  });
+  await test('Beyond featured pulls require a matching original pool, complete six-digit list and exact time window',()=>{
+    const {GachaStatisticsService:stats}=harness();
+    const event=(type,ids)=>({type,upOrange:ids,from:Date.parse('2026-10-05T09:59:59+08:00'),
+      to:Date.parse('2026-10-05T10:00:00+08:00')});
+    for(const type of [2000,20011,20012,20021,20022]){
+      const records=pulls([5,4,5],type).map((it,i)=>({...it,itemId:[250001,250002,250446][i]}));
+      const result=stats.buildPool(records,2000,[event(type,[250446])],8);
+      assert.deepEqual(plain(result.fiveDetails.map(v=>[v.upKnown,v.isUp,v.isGuarantee])),[[true,true,true],[true,false,false]]);
+      assert.equal(result.averageUpOrangePull,3);
+      for(const other of [[],[event(type===2000?20011:2000,[250446])],[event(type,[250446,10000002])],
+        [event(type,[250446,0])],[event(type,[250446.5])],[event(type,[])]]){
+        const unknown=stats.buildPool(records,2000,other,8);
+        assert.ok(!unknown.hasUpMark&&unknown.hasUnverifiedUp);
+        assert.ok(unknown.fiveDetails.every(row=>!row.isUp&&!row.upKnown&&!row.isGuarantee));
+      }
+      const late=stats.buildPool(records.map(row=>({...row,time:'2026-10-05 10:00:01'})),2000,[event(type,[250446])],8);
+      assert.ok(late.hasUnverifiedUp&&!late.hasUpMark);
+    }
+  });
+  await test('an unknown five-star breaks the featured cycle, without discarding normal counts or the next known cycle',()=>{
+    const {GachaStatisticsService:stats,page}=harness(),{target}=page();
+    const records=pulls([3,5,3,3,5,4,5],301);
+    records[1].itemId=0;
+    const event={type:301,upOrange:[10000022],from:Date.parse('2026-10-05T00:00:00+08:00'),
+      to:Date.parse('2026-10-05T23:59:59+08:00')};
+    const pool=stats.buildPool(records,301,[event],8);
+    assert.equal(pool.fiveStarCount,3);assert.equal(pool.averageOrangePull,7/3);
+    assert.equal(pool.averageUpOrangePull,2);assert.ok(pool.hasUpMark&&pool.hasUnverifiedUp);
+    assert.deepEqual(plain(pool.fiveDetails.map(p=>p.totalCyclePull)),[2,0,0]);
+    const incomplete=pool.fiveDetails[1];assert.ok(incomplete.isUp&&!incomplete.isGuarantee);
+    target.showCombinedAvatarPulls=true;
+    assert.equal(target.summaryPullCount(301,incomplete),0);assert.equal(target.summaryThreshold(301,incomplete),0);
+    target.showCombinedAvatarPulls=false;
+    assert.equal(target.summaryPullCount(301,incomplete),3);assert.equal(target.summaryThreshold(301,incomplete),90);
+    const four=stats.buildPool(pulls([4,3,3,3,4,3,3],1000),1000,[],8);
+    assert.deepEqual([four.minPurplePull,four.maxPurplePull,four.averagePurplePull],[1,4,2.5]);
+    assert.equal(four.hasUnverifiedUp,false);
   });
   await test('overview date ranges use valid local calendar extrema without reordering or rescanning the archive',()=>{
     const {GachaStatisticsService:stats}=harness();
@@ -749,6 +798,10 @@ function strictModelTypes() {
     assert.deepEqual([pool.fiveStarCount,pool.fourStarCount,pool.threeStarCount,pool.otherStarCount],[0,2,3,4]);
     assert.deepEqual(plain(card.summaryItems.map(item=>[item.gachaId,item.rankType,item.lastPull])),[['8',4,4],['7',3,1],['6',3,4],['4',4,4],['2',3,2]]);
     assert.equal(card.avgPurple,4);assert.equal(card.threeCount,3);assert.equal(card.otherCount,4);
+    assert.equal(target.statValueOf(card,0),'4.00');assert.equal(target.statShowUnitOf(1000,0),true);
+    assert.equal(target.statMiniTextOf(card,0),'app.string.wish_stat_max|4|4');
+    assert.equal(target.statMiniTextOf(card,1),'app.string.wish_stat_min|4|4');
+    assert.equal(target.guaranteeDescOf(card,2),'app.string.wish_stat_progress|2|10|3');
     assert.equal(card.isCurrent,false);
     assert.equal(card.sinceLastFour,1);assert.equal(card.sinceLastThree,2);
     assert.equal(target.constructor.countText(card.threeCount,card.totalCount),'3 [33.33%]');
@@ -851,12 +904,12 @@ function strictModelTypes() {
       'app.color.success_text':0xff556677,'app.color.danger_text':0xff778899};
     cell.getUIContext=()=>({getHostContext:()=>({resourceManager:{getColorSync:id=>palette[id]}})});
     cell.aboutToReuse({item:{list:true,name:'甲',category:'AvatarIcon',iconName:'first',time:'2026-10-05',count:0,threshold:90}});
-    assert.equal(cell.tip(),'甲 · 2026-10-05');assert.equal(cell.progressColor(false),palette['app.color.success']);
+    assert.equal(cell.displayedCount(),'—');assert.equal(cell.tip(),'甲 · 2026-10-05');assert.equal(cell.progressColor(false),palette['app.color.success']);
     assert.equal(cell.progressColor(false,true),palette['app.color.success_text']);
     cell.aboutToRecycle();
     cell.aboutToReuse({item:{list:false,name:'乙',category:'EquipIcon',iconName:'second',time:'2026-11-05',count:190,threshold:180}});
     assert.deepEqual(icons,[['AvatarIcon','first',40,false,true],'released',['EquipIcon','second',40,false,true]]);
-    assert.equal(cell.item.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
+    assert.equal(cell.displayedCount(),'190');assert.equal(cell.item.list,false);assert.equal(cell.tip(),'乙 · 2026-11-05');
     assert.equal(cell.progressColor(true,true),palette['app.color.danger_text']);
     assert.equal(cell.progressColor(true),palette['app.color.danger']);palette['app.color.danger']=0xff123456;
     assert.equal(cell.progressColor(false),0xff123456);assert.match(source,/\.bindTips\(this\.tip\(\)/);

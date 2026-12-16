@@ -73,6 +73,10 @@ export struct GachaSummaryCell {
     } catch (_) { return text ? this.rankText() : this.tone(); }
   }
 
+  private displayedCount(): string {
+    return this.item.count > 0 ? String(this.item.count) : '—';
+  }
+
   private tip(): string {
     return this.item.time.length > 0 ? `${this.item.name} · ${this.item.time}` : this.item.name;
   }
@@ -107,7 +111,7 @@ export struct GachaSummaryCell {
             .maxLines(1).constraintSize({ maxWidth: '28%' }).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         if (this.item.up) { Text('UP').fontSize(11).fontColor($r('app.color.five_star_text')) }
-        Text(String(this.item.count)).fontSize(12).fontColor($r('app.color.text_primary'))
+        Text(this.displayedCount()).fontSize(12).fontColor($r('app.color.text_primary'))
           .constraintSize({ minWidth: 24 }).textAlign(TextAlign.Center)
       }.width('100%').height(40).padding({ left: 4, right: 8 }).alignItems(VerticalAlign.Center)
     }.width('100%').height(40).borderRadius(4).clip(true)
@@ -118,7 +122,7 @@ export struct GachaSummaryCell {
   tile() {
     Column({ space: 1 }) {
       this.icon()
-      Text(String(this.item.count)).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.progressColor(this.dark, true))
+      Text(this.displayedCount()).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.progressColor(this.dark, true))
         .maxLines(1).textAlign(TextAlign.Center).width('100%')
     }.width(44).height(64).padding({ top: 1, bottom: 3 }).borderRadius(4)
       .backgroundColor(this.item.lost ? $r('app.color.danger_bg') : $r('app.color.card_inner_tint'))
@@ -131,7 +135,7 @@ export struct GachaSummaryCell {
       else { this.tile() }
     }.width('100%').alignItems(HorizontalAlign.Center)
       .hoverEffect(HoverEffect.Highlight)
-      .accessibilityGroup(true).accessibilityText(`${this.tip()} · ${this.item.count}${this.item.up ? ' UP' : ''}`)
+      .accessibilityGroup(true).accessibilityText(`${this.tip()} · ${this.displayedCount()}${this.item.up ? ' UP' : ''}`)
       .bindTips(this.tip(), { systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) })
   }
 }

@@ -111,6 +111,166 @@
     {
       "name": "wish_collection_empty",
       "value": "当前档案没有匹配的祈愿记录。可在上方切换档案或导入记录。"
+    },
+    {
+      "name": "wish_archive_busy",
+      "value": "请先完成当前祈愿操作，再切换档案"
+    },
+    {
+      "name": "wish_archive_gone",
+      "value": "该档案已移除，已显示其他可用档案"
+    },
+    {
+      "name": "wish_delete_title",
+      "value": "删除归档 %s"
+    },
+    {
+      "name": "wish_delete_body",
+      "value": "确定删除此归档及其中的全部本地祈愿记录？"
+    },
+    {
+      "name": "wish_delete_error",
+      "value": "删除失败 · %s"
+    },
+    {
+      "name": "wish_online_login",
+      "value": "登录以在线刷新"
+    },
+    {
+      "name": "wish_default_role",
+      "value": "请先登录并在「账号与数据」选择默认 UID"
+    },
+    {
+      "name": "wish_import_done",
+      "value": "导入完成 · %s"
+    },
+    {
+      "name": "wish_import_error",
+      "value": "导入失败 · %s"
+    },
+    {
+      "name": "wish_archive_picker",
+      "value": "选择本地祈愿归档"
+    },
+    {
+      "name": "wish_archive_actions",
+      "value": "祈愿归档操作"
+    },
+    {
+      "name": "wish_uigf_preparing",
+      "value": "正在后台读取并校验 UIGF…"
+    },
+    {
+      "name": "wish_archive_empty",
+      "value": "此归档暂无祈愿记录"
+    },
+    {
+      "name": "wish_start_archive",
+      "value": "导入 UIGF 或登录后刷新以创建祈愿归档"
+    },
+    {
+      "name": "wish_count_compact",
+      "value": "%d 抽"
+    },
+    {
+      "name": "wish_card_expand",
+      "value": "展开统计"
+    },
+    {
+      "name": "wish_card_collapse",
+      "value": "折叠统计"
+    },
+    {
+      "name": "wish_combined",
+      "value": "合并显示限定五星的总抽数"
+    },
+    {
+      "name": "wish_stat_other",
+      "value": "其他"
+    },
+    {
+      "name": "wish_stat_max",
+      "value": "最长 %d★ · %s"
+    },
+    {
+      "name": "wish_stat_min",
+      "value": "最短 %d★ · %s"
+    },
+    {
+      "name": "wish_stat_progress",
+      "value": "%d / %d，已获得 %d 个"
+    },
+    {
+      "name": "wish_stat_incomplete",
+      "value": "部分五星缺少可核实的 UP 信息，平均值只计完整区间。"
+    },
+    {
+      "name": "wish_stat_na",
+      "value": "暂无可核实的完整区间"
+    },
+    {
+      "name": "wish_stat_avg_five",
+      "value": "平均五星"
+    },
+    {
+      "name": "wish_stat_avg_four",
+      "value": "平均四星"
+    },
+    {
+      "name": "wish_stat_avg_up",
+      "value": "限定五星平均"
+    },
+    {
+      "name": "wish_more",
+      "value": "详情"
+    },
+    {
+      "name": "wish_less",
+      "value": "收起"
+    },
+    {
+      "name": "wish_fetched",
+      "value": "已拉取 %d 条"
+    },
+    {
+      "name": "wish_recent",
+      "value": "最新抽到"
+    },
+    {
+      "name": "wish_result",
+      "value": "刷新结果"
+    },
+    {
+      "name": "wish_result_full",
+      "value": "账号 · 全量"
+    },
+    {
+      "name": "wish_result_incremental",
+      "value": "账号 · 增量"
+    },
+    {
+      "name": "wish_result_uid",
+      "value": "UID %s · 共写入 %d 条"
+    },
+    {
+      "name": "wish_result_retry",
+      "value": "重新刷新"
+    },
+    {
+      "name": "wish_progress",
+      "value": "拉取进度"
+    },
+    {
+      "name": "wish_progress_detail",
+      "value": "当前卡池 %s\n已拉取 %d 条\n%s"
+    },
+    {
+      "name": "wish_distribution",
+      "value": "五星经验分布"
+    },
+    {
+      "name": "wish_distribution_scope",
+      "value": "本版本未接入胡桃云统计，无法显示经验分布。此处不计算也不联网。"
     }
   ]
 }
