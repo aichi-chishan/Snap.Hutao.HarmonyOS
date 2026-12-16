@@ -43,7 +43,6 @@ export class FormSnapshotOwner {
 
 /** 单条展示数据（与推送键一一对应；归属字段不进推送数据） */
 export class FormSnapshotEntry {
-  nickname: string = '--';
   resin: string = '--';
   maxResin: string = '--';
   expeditionText: string = '暂无数据';
@@ -94,7 +93,6 @@ export class FormSnapshotEntry {
     const offset: number = ServerTime.offsetHours('cn_gf01');
     const reset: boolean = timed && this.taskState !== 'unknown' &&
       now >= DateUtil.nextNoteReset(this.refreshMs, false, offset);
-    record['nickname'] = this.nickname;
     record['resin'] = this.resin;
     record['maxResin'] = this.maxResin;
     record['expeditionText'] = this.expeditionText;
@@ -117,11 +115,10 @@ export class FormSnapshot {
   static readonly MAX_ENTRIES: number = 6;
 
   static save(resin: string, maxResin: string, expeditionText: string,
-    dailyText: string, homeCoinText: string, nickname: string, refreshMs: number,
+    dailyText: string, homeCoinText: string, refreshMs: number,
     resinRecoveryText: string, userId: number = 0, uid: string = '', epoch: number = -1,
     nameCardPic: string = '', primaryUserId: number = 0, primaryUid: string = '', fields?: DailyNoteCardFields): void {
     const entry: FormSnapshotEntry = new FormSnapshotEntry();
-    entry.nickname = nickname;
     entry.resin = resin;
     entry.maxResin = maxResin;
     entry.expeditionText = expeditionText;
@@ -162,7 +159,7 @@ export class FormSnapshot {
       return undefined;
     }
     const entry: FormSnapshotEntry = new FormSnapshotEntry();
-    entry.nickname = snapshotText(data['nickname'], '--');
+    // Old snapshots may contain an account label. Only the current role directory can supply a name.
     const resin: number = unsignedField(data['resin']);
     const limit: number = unsignedField(data['maxResin']);
     entry.resin = resin >= 0 ? String(resin) : '--';
@@ -185,7 +182,6 @@ export class FormSnapshot {
   /** Persist facts, not a previous render's freshness or daily reset status. */
   private static stored(entry: FormSnapshotEntry): Record<string, Object> {
     const row: Record<string, Object> = {};
-    row['nickname'] = entry.nickname;
     row['resin'] = entry.resin;
     row['maxResin'] = entry.maxResin;
     row['expeditionText'] = entry.expeditionText;
@@ -213,7 +209,7 @@ export class FormSnapshot {
 
   static empty(tip: string = ''): Record<string, string> {
     const defaults: Record<string, string> = {
-      'nickname': '--', 'resin': '--', 'maxResin': '--', 'expeditionText': '暂无数据',
+      'nickname': '', 'nicknameSource': '', 'resin': '--', 'maxResin': '--', 'expeditionText': '暂无数据',
       'dailyText': '刷新后展示', 'homeCoinText': '--', 'refreshText': '--', 'resinRecoveryText': '--', 'tipText': tip,
       'nameCardPic': '', 'entryCount': '0', 'extraPage': '0', 'formDimension': '2',
       'taskState': 'unknown', 'freshness': 'unknown', 'weeklyText': '', 'transformerText': '',

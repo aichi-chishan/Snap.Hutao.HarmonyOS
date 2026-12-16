@@ -250,7 +250,7 @@ export class DailyNoteService {
     const isSelectedEntry: boolean = await UserRepo.getSelectedUserId() === user.id &&
       (await UserRepo.getDefaultRole(user.id))?.gameUid === uid;
     if (isTrackedEntry || isSelectedEntry) {
-      await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard, true, batch);
+      await this.updateCardSnapshot(note, user.id, uid, guard, true, batch);
     }
     if (trackedEffects) {
       await this.evalAndNotify(user.id, uid, note, prev, guard);
@@ -420,7 +420,7 @@ export class DailyNoteService {
     }
 
     // Foreground work follows its presenting session. A tracked background role follows its own binding.
-    await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard, false, batch);
+    await this.updateCardSnapshot(note, user.id, uid, guard, false, batch);
 
     await this.evalAndNotify(user.id, uid, note, prev, guard);
     await this.assertTrackedActive(guard);
@@ -449,14 +449,14 @@ export class DailyNoteService {
   }
 
   /** 刷新成功后更新桌面卡片快照并主动推送 formProvider */
-  private async updateCardSnapshot(note: DailyNote, nickname: string, userId: number, uid: string,
+  private async updateCardSnapshot(note: DailyNote, userId: number, uid: string,
     guard: BackgroundTaskGuard, strict: boolean = false, batch?: DailyNoteUpdateBatch): Promise<void> {
     try {
       const fields: DailyNoteCardFields = note.cardFields();
       await BackgroundTaskRepo.init(AppContextProvider.getAppContext());
       const epoch: number = (await BackgroundTaskRepo.get(BackgroundTaskKind.DAILY_NOTE)).epoch;
       if (!await guard.isActive()) { return; }
-      FormSnapshot.save(fields.resin, fields.maxResin, fields.expeditionText, fields.dailyText, fields.homeCoinText, nickname,
+      FormSnapshot.save(fields.resin, fields.maxResin, fields.expeditionText, fields.dailyText, fields.homeCoinText,
         note.refreshTime, fields.resinRecoveryText, userId, uid, epoch, '', PreferencesStore.getCurrentUserId(),
         PreferencesStore.getCurrentUid(), fields);
       if (!await guard.isActive()) {
@@ -484,6 +484,17 @@ export class DailyNoteService {
       await this.pushAllCards(undefined, true);
       return true;
     } catch (_) { return false; }
+  }
+
+  /** Game role metadata can fall back to an identifier. Do not forward one to the launcher. */
+  private static cardNickname(raw: string): string {
+    if (typeof raw !== 'string') { return ''; }
+    const name: string = raw.trim();
+    if (!name || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(name)) { return ''; }
+    const compact: string = name.replace(/[\s\u200b-\u200f\u2060#＃:：=._()（）–—-]/g, '');
+    if (!compact || /^(?:uid|id|gameuid|账号|帐号|角色编号)?[0-9０-９]+$/i.test(compact) ||
+      /[0-9０-９]{9,}/.test(compact)) { return ''; }
+    return name;
   }
 
   /**
@@ -531,7 +542,7 @@ export class DailyNoteService {
           if (!tracked.get(entry.userId)?.includes(entry.uid)) { continue; }
         }
         const record: Record<string, string> = entry.toRecord(now);
-        if (role.nickname) { record['nickname'] = role.nickname; }
+        record['nickname'] = DailyNoteService.cardNickname(role.nickname);
         for (const key of Object.keys(record)) {
           if (key === 'nameCardPic' || key === 'tipText') { continue; }
           data[current ? key : `entry${slot}_${key}`] = record[key];
@@ -539,6 +550,7 @@ export class DailyNoteService {
         if (current) { primary = true; } else { slot++; }
       }
       if (primary || slot > 1) {
+        data['nicknameSource'] = 'role';
         data['entryCount'] = String(slot);
         data['nameCardPic'] = picture;
       }
@@ -574,7 +586,8 @@ export class DailyNoteService {
     data['secondaryDetail'] = options.secondary;
     data['showNickname'] = options.showNickname ? '1' : '0';
     data['showExtras'] = options.showExtras ? '1' : '0';
-    if (!options.showNickname) {
+    if (!options.showNickname || data['nicknameSource'] !== 'role') {
+      data['nicknameSource'] = '';
       data['nickname'] = '';
       for (let n: number = 1; n < FormSnapshot.MAX_ENTRIES; n++) { data[`entry${n}_nickname`] = ''; }
     }

@@ -181,15 +181,15 @@ function fixture() {
       owner: () => ({ ...snapshot }),
       load: () => ({ ...snapshotData }),
       entries: () => snapshotEntries.map(entry => ({ ...entry })),
-      save(resin, _max, _expedition, _daily, _coin, _nickname, _time, _recovery, userId, uid, epoch, nameCardPic = '') {
+      save(resin, _max, _expedition, _daily, _coin, _time, _recovery, userId, uid, epoch, nameCardPic = '') {
         if (hooks.failSnapshot?.(userId,uid)) throw Error('fixture write failed');
         snapshot = { userId, uid, epoch };
         snapshotData = { resin };
         snapshotEntries = snapshotEntries.filter(entry => !(entry.userId === userId && entry.uid === uid));
-        snapshotEntries.unshift({ userId, uid, epoch, nickname: _nickname, resin, maxResin: _max,
+        snapshotEntries.unshift({ userId, uid, epoch, resin, maxResin: _max,
           expeditionText: _expedition, dailyText: _daily, homeCoinText: _coin,
           refreshText: '', resinRecoveryText: _recovery, tipText: '', nameCardPic,
-          toRecord() { return { nickname: this.nickname, resin: this.resin, maxResin: this.maxResin,
+          toRecord() { return { resin: this.resin, maxResin: this.maxResin,
             expeditionText: this.expeditionText, dailyText: this.dailyText, homeCoinText: this.homeCoinText,
             refreshText: this.refreshText, resinRecoveryText: this.resinRecoveryText, tipText: this.tipText,
             nameCardPic: this.nameCardPic }; } });

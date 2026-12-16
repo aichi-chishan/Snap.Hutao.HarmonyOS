@@ -36,6 +36,19 @@ test('resin and commission states distinguish a claim, missing evidence, an outd
   card.resin='-1';card.maxResin='0';assert.equal(card.resinRatio(0),0);assert.equal(card.resinLimit(0),'--');
   for(const key of ['NaN','','0.2','??','Infinity']){card.resin=key;assert.equal(card.resinValue(0),'--');}
 });
+test('restored titles remain anonymous until the role directory supplies current verified names',()=>{
+  const {card}=mount('en');
+  Object.assign(card,{nickname:'Legacy account',entry1_nickname:'Legacy other',entry1_resin:'25',entryCount:'2',formDimension:'3'});
+  const title=card.roleLabel(0);assert.ok(!title.includes('Legacy'));assert.equal(card.roleLabel(1),'Role 2');
+  Object.assign(card,{nicknameSource:'role',nickname:'Current',entry1_nickname:'Other'});
+  assert.equal(card.roleLabel(0),'Current');assert.equal(card.roleLabel(1),'Other');
+  card.formDimension='2';assert.equal(card.roleLabel(1),'Role 2');
+  card.formDimension='3';card.showNickname='0';
+  assert.equal(card.roleLabel(0),title);assert.equal(card.roleLabel(1),'Role 2');
+  card.showNickname='1';card.nickname='１２３４';card.entry1_nickname='  ';
+  assert.equal(card.roleLabel(0),title);assert.equal(card.roleLabel(1),'Role 2');
+});
+
 test('choices, timeliness, no nickname and separate body, refresh and page actions',()=>{
   const {card,events}=mount('en');
   Object.assign(card,{nickname:'Example',showNickname:'0',formDimension:'3',entryCount:'6',

@@ -39,7 +39,8 @@ struct DailyNoteCard {
   @Local secondaryDetail: string = 'coin';
   @Local showNickname: string = '1';
   @Local showExtras: string = '1';
-  @Local nickname: string = '--';
+  @Local nickname: string = '';
+  @Local nicknameSource: string = '';
   @Local resin: string = '--';
   @Local maxResin: string = '--';
   @Local expeditionText: string = '';
@@ -268,8 +269,11 @@ struct DailyNoteCard {
   }
 
   private roleLabel(slot: number): ResourceStr {
-    const name: string = this.entryField(slot, 'nickname').trim();
-    if (this.showNickname === '1' && name && name !== '--' && !/^\d{9,10}$/.test(name)) { return name; }
+    // A restored legacy payload has no source marker and may carry an account name.
+    if (this.showNickname === '1' && this.nicknameSource === 'role' && (slot === 0 || this.multipleRoles())) {
+      const name: string = this.entryField(slot, 'nickname').trim();
+      if (name && name !== '--' && !/^[0-9０-９]+$/.test(name)) { return name; }
+    }
     return slot === 0 ? $r('app.string.daily_note_form_name') : $r('app.string.widget_role', slot + 1);
   }
 

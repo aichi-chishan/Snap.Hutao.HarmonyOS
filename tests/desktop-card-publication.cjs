@@ -17,7 +17,7 @@ function compile(text, mocks) {
   return exports;
 }
 function snapshot(empty=false) {
-  const data={nickname:empty?'--':'Primary',resin:empty?'--':'60',maxResin:empty?'--':'200',
+  const data={nickname:empty?'':'Primary',nicknameSource:empty?'':'role',resin:empty?'--':'60',maxResin:empty?'--':'200',
     entryCount:empty?'0':'6',extraPage:'2',taskState:empty?'unknown':'claimable',tipText:''};
   for(const key of slots)data[key]=empty?'':'secondary';
   return data;
@@ -96,6 +96,7 @@ test('display choices redact the wire payload, share both projections, and prese
   assert.equal(await service.setCardOptions({...settings,showNickname:false}),true);
   const wide=host.get('wide');
   assert.equal(wide.showNickname,'0');assert.equal(wide.nickname,'');
+  assert.equal(wide.nicknameSource,'');
   for(let i=1;i<=5;i++)assert.equal(wide['entry'+i+'_nickname'],'');
   assert.equal(wide.entry2_resin,'secondary','name redaction is separate from role visibility');
   assert.equal(host.get('small').nickname,'');
