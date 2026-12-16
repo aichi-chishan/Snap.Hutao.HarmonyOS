@@ -32,11 +32,43 @@ Linux 和 macOS 可执行 `TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" nod
 
 [CI](../.github/workflows/ci.yml) 在推送到 main 或提交 PR 时运行主机测试和仓库检查。独立分支可用 `gh workflow run ci.yml --ref <分支名>` 手动触发，核对运行的提交 SHA 与分支最新提交一致。配置了 `DEVECO_CLT_URL` 的仓库还会运行原生 lint 和无签名 HAP 构建。工具源及摘要固定在 [install-clt.sh](../ci/install-clt.sh) 与 [verify-clt.py](../ci/verify-clt.py)，lint 验收使用 [run-native-lint.cjs](../ci/run-native-lint.cjs) 的完整扫描报告。
 
+### 2026-12-16 离线移植验证
+
+[GitHub CI 运行 49723328807](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49723328807)验证了提交 `6786346`，104 套主机回归、仓库约束、原生检查与未签名 HAP 构建均通过。原生检查有 16 条性能建议，未发现错误。查询、回调和数据行数用于发现重复工作。设备上的帧率、耗时和触控体验仍需单独测量。
+
+| 场景 | CI 行为证据 |
+| --- | --- |
+| 养成计划 | [1,024 个目标](../tests/cultivation-planning.cjs)下，200 次无关更新没有重新筛选列表。世界等级 5–9 的结果逐个与完整重算比对，切换时数据库查询和元数据读取均为 0 |
+| 跨 90 级补算 | [确认面板](../tests/inventory-page.cjs)覆盖确认、取消、离开、切项目和恢复。SQLite 回归核对同一角色的独立目标、摩拉已备齐标记、库存保留和中途写入失败整批回滚 |
+| 离线角色 | [1,024 份快照](../tests/character-archives.cjs)按 UID、编号和来源筛选。只打开 1 份时执行 1 次明细查询。旧删除确认在同编号数据被还原后失效，列表读取失败后重试保留筛选 |
+| 首页祈愿 | [1,024 个档案](../tests/home-loading.cjs)首次只读 1 份明细，翻到另一页再返回累计读 2 份，只更新 1 个已加载槽位 |
+| 设置中的祈愿档案 | 1,024 个档案、200,000 行、100,000 条逻辑记录的样本，列表汇总执行 1 次查询，读取 0 份档案明细。另测异构重复和冲突 |
+| 祈愿文件 | [七个 UIGF 版本](../tests/uigf-background.cjs)分块输出与同步输出对比。分别验证取消导出、取消未提交的导入、筛选隐藏的冲突以及重新确认 |
+| Windows 迁移 | [数据库副本](../tests/windows-archive.cjs)和[角色档案](../tests/character-archives.cjs)用合成数据测试。取消后本地表无部分行，重试不重新打开文件，提交阶段不再接收旧取消事件 |
+| 存储 | [文件目录回归](../tests/download-library.cjs)检查偏好写盘失败回滚、两个面板同步、旧目录提示失效、同名目录切换与并发导出不覆盖。[清理回归](../tests/download-library-panel.cjs)核对分组、数量和大小变化后旧确认失效 |
+
+#### 深浅色适配报告
+
+- **适配结论**　应用保留跟随系统、浅色和深色。新面板沿用 [UiSurface](../entry/src/main/ets/common/UiSurface.ets) 的卡片、按钮、输入框和弹层材质，滚动边缘由原生控件处理。
+- **工程检查与改动**　[浅色](../entry/src/main/resources/base/element/color.json)和[深色](../entry/src/main/resources/dark/element/color.json)使用同名资源。离线角色、养成计划、祈愿与存储面板采用资源色。应用内图片优先使用生效的数据快照，桌面卡继续依赖随包图片。
+- **高性能切换说明**　[模块配置](../entry/src/main/module.json5)已启用 `configColorModeChangePerformanceInArkUI`。符合条件的颜色变化可通过资源和属性更新回调完成，减少整页重新执行。会改变内容的分支仍需要可观察状态。详见[主题验证方法](THEME_2026-12-14.md)。
+- **验证结果**　[材质回归](../tests/ui-material.cjs)检查色值、对比度样例和原生渐隐属性。[界面事件回归](../tests/offline-panel-actions.cjs)调用实际绑定的方法及资源，覆盖简中和英文。这些检查无法验证真实壁纸上的合成效果。
+
+#### 下次 API 26 设备复测
+
+在 320、360 vp 窄窗、720 vp 壳层切换、内容宽 839/840 vp 和 1,200 vp 上复测。每组先离线，以简中和英文分别冷启、修改字号、切换深浅色与普通或高级材质。
+
+1. 未登录打开「我的角色」，从现有数据副本导入一份快照。用 UID 和 `#编号` 查找，切换来源并退出。核对同一 UID 多份快照不会混用。中途取消一次导入，再从保留的预览重试。检查弹窗从单列到双列及返回时的滚动位置。
+2. 建立长养成计划，收起材料、搜索、滚动到头尾并切项目。复验 89→95 只补 28 本经验书和 112,000 摩拉的旧计划样例。用备份副本检查确认、取消和重复打开。真实项目中有其他差异时应跳过。
+3. 背包档案名使用长中英文文本，在窄窗横滚工具栏。清空筛选后确认排序未变。预览库存同步期间尝试改项目和替换开关。
+4. 导出前取消一次，再导出 UIGF、UIAF、UIIF。核对提示中的文件名、文件管理器内容和设置页长按复制的路径。关闭开关并重启，确认下次使用系统选择器。
+5. 在图鉴横竖屏切换、滚动离开、解码失败和设置清理后查看图片。确认后台迟到的请求不能切换角色或重新写入已清理的媒体缓存。
+
 ### 近期专项复测
 
 - [随包文本](../tests/bundled-text.cjs)与[生产读取](../tests/game-metadata-localization.cjs)在 GitHub CI 中串联实际打包脚本和 ArkTS 读取器，核对完整字节、分表、截断、混淆表名、并发共享、迟到结果和重试。日志里的 `Avatar expanded bytes` 是解压输出，不表示内存峰值或首帧时间。
 - [更新回归](../tests/game-data-cohort.cjs)的 `HOST_COHORT_REUSE` 统计模拟快照中的文件正文请求，不包含清单和分支解析。还覆盖空间不足、修改源、坏文件、批量回读失败、用户取消、回滚与下次启动。
-- [Windows 迁移](../tests/windows-archive.cjs)用合成 SQLite 库验证历史查询池零值、跨 UID 和普通祈愿、颂愿的同号记录。核对源文件不变、重复点击、预览列表复用和 UIGF 4.2 回读。导入完成后从[周期页](../tests/challenge-period-display.cjs)免登录回看，确认不出现账号刷新入口。
+- [Windows 迁移](../tests/windows-archive.cjs)用合成 SQLite 库验证历史查询池零值、跨 UID 和普通祈愿、颂愿的同号记录。核对源文件不变、重复点击、预览列表复用和 UIGF 4.2 回读。分批写入的档案需验证取消回滚和复用预览重试。最终提交开始后旧取消事件不再生效。导入完成后从[周期页](../tests/challenge-period-display.cjs)免登录回看，确认不出现账号刷新入口。
 - [材质回归](../tests/ui-material.cjs)检查纵向渐隐依赖和标题栏的剩余布局空间。设备上核对手动切换材质档位、列表滚到边缘时父窗口接手、系统大字体和小窗底部可达性。
 - [首次设置](../tests/first-use.cjs)与[原图管理](../tests/download-library.cjs)覆盖偏好提交失败、取消、重入、分组、并发取图、暂停释放、同名冲突、私有暂存恢复和临时目录。真机复测用户数据时只做校验和取消确认。
 - [祈愿星级](../tests/wish-ranks.cjs)、[祈愿明细](../tests/uigf-background.cjs)用真实 SQLite 验证展示值、档案值和导出值，覆盖混合卡池及超长 ID。

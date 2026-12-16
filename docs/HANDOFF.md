@@ -76,6 +76,8 @@ python3 scripts/generate-game-locales.py --source '<Snap.Metadata 导出>/Genshi
 
 ## 已验证与后续复测
 
+- 离线角色、养成、祈愿和存储的[回归与设备复测清单](TESTING.md#2026-12-16-离线移植验证)区分主机行为数据和设备上的实际体验。
+
 - 发布时的主机测试、原生构建和 Linux CodeLinter 已知问题记录在[本轮验证记录](TESTING.md#2026-11-16-验证记录)。
 
 - 在 MatePad Pro API 26 上复验了国服祈愿增量刷新、导出保存及重新读取。测试档案由 2,559 行归并为 1,616 条逻辑记录，其中常规祈愿 1,601 条、颂愿 15 条。读取视图保留了存档里的原始行。

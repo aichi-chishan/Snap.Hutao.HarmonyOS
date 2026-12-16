@@ -94,9 +94,9 @@ oh-package*.json5                 工程依赖与锁定文件
 | 活动与周历：首页活动/卡池/日历卡 | `CalendarPage`、`CalendarViewModel`、`CalendarService`、`CalendarWeekService`、`GameCalendarRules` | 开启首页活动日历后，`HomeViewModel` 为当前国服角色按响应和预告设置划分卡池与活动。停用时撤下活动，保留离线周历。首页和日历通过 `AnnouncementClock` 共享计时，按项目时区、活动起止和紊乱爆发期结束时刻更新。周历按项目时区和周起始日展示轮换材料与生日，点击生日角色或材料使用者可按 ID 打开图鉴。目标变更提交后，首页与日历页通过 `cultivationDataVersion` 同步养成高亮 |
 | 公告：首页三分类/公告入口 | `HomeAnnouncementCard`、`AnnouncementPage/DetailPage`、`AnnouncementViewModel`、`AnnouncementService` | 服务按区服/语言/等级缓存列表与正文；详情携带条目自身上下文，不依赖打开详情时的另一个账号 |
 | 旅行札记：首页札记卡 | `LedgerPage`、`LedgerViewModel`、`LedgerService` | 国服米游社月度接口；页面持有选中月份及结果 |
-| 我的角色：侧栏/首页工具入口 | `CharacterPage`、`CharacterViewModel`、`CharacterFilter`；`CharacterService`、`SkillLevelService`、`common/ReliquaryScore`、`CharacterExportService` | 米游社列表/分批详情，按 UID 缓存到 `PreferencesStore`；本地计算属性和评分，支持筛选、比较、UGC 卡片与数据导出 |
-| 离线背包：侧栏背包物品 | `BackpackPage`、`BackpackViewModel`；`BackpackService`、`BackpackScoreService`、`UIIFService` | `BackpackRepo` 按物品实例保存原始数据。`UiifImportJob` 在后台校验，确认后分批写入。`BackpackOrderIndex` 复用分类顺序，评分方案和选项使用偏好。背包和养成页共用库存差异预览及事务复核 |
-| 养成计划：侧栏/角色或图鉴加入计划 | `CultivationPage`、`CultivationViewModel`、`CultivationDraftViewModel/Editor`；`CultivationService`、`CalculateService`、`OfflineCultivationService`、`ResinStatisticsService` | `CultivationRepo` 保存项目、目标及材料，`InventoryRepo/Service` 保存养成库存；养成草稿保留角色 A/E/Q、武器等级和突破。按项目时区在零点与凌晨 4 点更新可刷提示，不重置库存编辑 |
+| 我的角色 | `CharacterPage`、`CharacterViewModel`、`CharacterArchivePanel`、`CharacterArchiveViewModel` | 米游社列表和分批详情按 UID 缓存。未登录时 [离线入口](../entry/src/main/ets/components/CharacterOfflineGuide.ets)可以导入或打开角色快照。仅打开所选快照时读取明细，支持筛选、评分、养成和文本导出 |
+| 离线背包 | `BackpackPage`、`BackpackViewModel`、`BackpackService`、`BackpackScoreService` | `BackpackRepo` 按物品实例保存原始记录。UIIF 后台任务负责导入校验和导出编码。`BackpackOrderIndex` 复用分类顺序。装备可按穿戴角色查看，背包和养成页共用库存差异预览及事务复核 |
+| 养成计划 | `CultivationPage`、`CultivationViewModel`、`CultivationDraftEditor`、`CultivationRepairPanel`、`CultivationResinPanel` | `CultivationRepo` 保存项目、目标及材料，`InventoryRepo` 保存库存。`OfflineCultivationService` 计算材料，`ResinStatisticsService` 按材料缺口和世界等级估算场次。按项目时区在零点与凌晨 4 点更新可刷提示，保留库存编辑 |
 | 深境螺旋、幻想真境剧诗、幽境危战：侧栏周期 | `SpiralAbyss/RoleCombat/HardChallengePage` 与同名 `ViewModel`、`Service`；`ChallengePeriodRail`、`TowerMetadataService` | 同名 `Repo` 按 UID、区服和期次保存原始 JSON。[导入战绩选择器](../entry/src/main/ets/components/ChallengeArchivePicker.ets)单独读取导入记录。切换来源时更换页面状态容器，在线操作仅使用 `ChallengeSession` |
 | 账号洞察与 AI：祈愿/三挑战工具栏、设置 | `AccountInsightsPage`、`AccountInsightsService`；`AiWorkspace/AiMarkdown`、`AiWorkspaceViewModel`、`AiWorkspaceService`、`AiAnalysisService` | 洞察从祈愿与挑战 Repo 聚合；AI 可用系统端侧模型或用户配置的 API。`AiWorkspaceStore` 按 UID 保存会话 JSON、提供商/模型设置，API Key 存 Asset Store |
 | 角色/武器/怪物资料：侧栏数据组 | `WikiAvatar/Weapon/MonsterPage` 页面状态；`WikiMetaService`、`BaseValueService`、`AvatarSkillParameterService`、`WikiAvatarFilter/Guide` | 本地/已验证快照元数据及语言叠加；图标、突破图、立绘共用资源链。图鉴加入计划使用 `CultivationDraftViewModel`；怪物额外掉落使用独立可选表 |
@@ -126,6 +126,8 @@ oh-package*.json5                 工程依赖与锁定文件
 **后台与桌面卡片。** `BackgroundTaskService` 为便笺和签到各维护一种系统调度任务，运行时枚举相应追踪记录/已存国服角色；前台定时器复用服务与按账号/UID 的操作租约。关闭开关、移除账号、还原或切换会话会使旧 guard 失效。`FormSnapshot` 只保存展示字段和所属账号/UID/epoch；`DailyNoteService` 验证后向 `widgets/pages/DailyNoteCard` 推送，卡片本身不持有登录凭据。详细策略见 [后台任务](NATIVE_BACKGROUND_TASKS_2026-10-05.md)。
 
 **文件互通与恢复。** 导入先解析/校验，再由用户选择目标或策略，提交时再校验当前状态；业务数据写入事务由对应 Repo 或 `BackupService` 管理。完整还原同时涉及主库、偏好和 Asset Store，使用恢复日志并在启动时处理未完成操作。参见 [备份格式](BACKUP_FORMAT.md)、[文件互通](FILE_INTEROP_2026-11-11.md)及[账号与数据移植](PORTING_ACCOUNT_DATA_2026-11-11.md)。
+
+[本地数据库恢复状态](../entry/src/main/ets/data/db/DatabaseRestoreState.ets)在整库替换时临时阻止旧角色快照操作，提交后更新版本。角色列表和 Windows 导入预览记录各自读到的版本，提交前再次核对。导出目录由 [DownloadWorkspace](../entry/src/main/ets/data/local/DownloadWorkspace.ets) 关联到本次系统返回的目录对象，偏好、位置提示和文件回执由 [ExchangeDestination](../entry/src/main/ets/service/ExchangeDestination.ets) 管理。
 
 ## 元数据、图片与本地化
 

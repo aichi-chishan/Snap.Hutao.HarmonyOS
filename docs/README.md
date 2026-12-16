@@ -9,6 +9,7 @@
 | 理解本地档案、导入导出与资源更新 | [数据与文件交换](DATA_AND_INTERCHANGE.md)、[业务备份](BACKUP_FORMAT.md) |
 | 执行离线测试与构建 | [测试与验收](TESTING.md)、[CI 配置](../.github/workflows/ci.yml) |
 | 更新游戏元数据、语言文本和图标 | [本地化游戏数据](LOCALIZED_GAME_DATA_2026-11-11.md)、[界面语言资源](UI_LOCALE_COVERAGE_2026-11-11.md) |
+| 复核离线角色、养成补算、档案搜索和导出位置 | [12 月 16 日离线回归和设备清单](TESTING.md#2026-12-16-离线移植验证) |
 | 复核近期移植、图标点击与下载分组 | [12 月 15 日平板与 CI 验收](DEVICE_VALIDATION_2026-12-15.md) |
 | 复核控件材质、平板交互与应用体积 | [深浅色与材质](THEME_2026-12-14.md)、[API 26 平板记录](DEVICE_VALIDATION_2026-12-14.md) |
 | 修改账号和后台刷新 | [账号状态归属](ACCOUNT_SESSION_OWNERSHIP_2026-10-05.md)、[后台与窗口修复](BACKGROUND_WINDOW_FIXES_2026-11-11.md) |

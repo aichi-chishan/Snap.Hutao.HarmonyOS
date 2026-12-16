@@ -28,6 +28,8 @@
 
 读取时按数据库原始顺序直接建立去重索引。整次非空查询只定位一次 11 个列号，计数无需排序，分池明细只排序选定池。仍检查整份归档的同号冲突。这个投影不删除或改写 SQLite 原始行。首页、总览、历史、收藏、UIGF 导出和导入预览按逻辑记录条数统计，物品 `count` 保留为数量字段，不乘成抽数。历史列表的 100000 条上限作用于投影后的精确游标倒序结果；完整统计和导出不因列表上限截断。
 
+设置中的档案管理按可见性读取。列表用数据库汇总逻辑条数，无需为每个档案创建明细对象。旧库存在异构重复记录时才读取对应档案核验。删除前再次核对所选档案与明细边界。首页有三个及以上档案时先读当前 UID，其他档案在翻到该页后计算，同一次浏览内返回已读页可以复用结果。成就卡翻页只改变浏览位置，点击仍进入保存的默认成就档案。
+
 在线入口在 [GachaLogService](../entry/src/main/ets/service/GachaLogService.ets)：SToken 鉴权或手工祈愿 URL，归档以响应 UID 校验。普通接口每页 20 条，颂愿每页 5 条；增量水位涵盖已存的 `400` 等原始子池。网络类失败每页最多 3 次请求，鉴权和风控错误不按网络错误重试。重复页、交叠记录和写入前均再次核对身份。
 
 默认增量保留已有历史；用户主动选择的全量刷新会先检查冲突，再事务替换已验证响应覆盖的窗口，较早历史保留。失败或取消可保存已经验证的窗口，但结果仍报告未完整完成。读取投影的“不改原行”不应被解释为取消全量刷新或删除档案的既有语义。
@@ -47,35 +49,37 @@ Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/
 | UIGF | 祈愿记录工具栏；`GachaLogViewModel.prepareImportFile/confirmImport`、`UigfService.buildExportJson` | 导入 v2.0–v2.4、v3.0、v4.0–v4.2；导出 v2.2–v2.4、v3.0、v4.0–v4.2，默认 v4.2。 |
 | UIAF | 成就管理的文件与剪贴板导入、文件导出，入口为 `AchievementImportViewModel.importText` 和 `AchievementService.exportUiaf` | v1.1，写入选定成就档案。 |
 | UIIF | 背包物品的导入预览、确认替换与导出；`BackpackViewModel` → `BackpackService` → `UIIFService` | v1.0，武器、圣遗物、材料、摆设。`UIIFService` 是纯 `UIIFCodec` 的导出别名。 |
-| Windows 数据库 | 设置 → 备份 → 从 Windows 胡桃导入，见 [WindowsImportPanel](../entry/src/main/ets/components/WindowsImportPanel.ets) | 单个完整的 Userdata.db，逐档只读预览和确认。 |
+| Windows 数据库 | 首次设置、未登录的「我的角色」和「设置 → 备份」共用 [WindowsImportPanel](../entry/src/main/ets/components/WindowsImportPanel.ets) | 选择单个完整的 Userdata.db 副本，逐档只读预览和确认。 |
 | 应用完整备份 | 设置的备份/还原，见 `BackupService.buildBackupJson/restoreFromText` | 应用自有 JSON v2，兼容本应用旧 v1。 |
 
 ### 从 Windows 迁移
 
 先完全退出 Windows 版胡桃，在受信任的本机保存数据库的完整副本。若仍有未合并的 WAL，单独复制主文件可能缺少最新记录。数据库可能含有登录凭据，请妥善保管，不要上传到公共文件服务或作为问题附件。
 
-- 从设置选择文件后，[只读入口](../entry/src/main/ets/data/db/WindowsDatabase.ets) 使用系统文件选择器的临时授权。按[华为的公共目录数据库方案](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/faqs-local-database-management-63/)打开文件，不拷贝整库、不申请持久授权。仅检查 SQLite 文件头、指定的业务表和迁移记录，不查询用户、凭据和设置表。只读检查无法恢复未提供的 WAL。
+- 从任一迁移入口选择数据库副本后，[只读入口](../entry/src/main/ets/data/db/WindowsDatabase.ets) 使用系统文件选择器的临时授权。按[华为的公共目录数据库方案](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/faqs-local-database-management-63/)打开文件，不拷贝整库、不申请持久授权。仅检查 SQLite 文件头、指定的业务表和迁移记录，不查询用户、凭据和设置表。只读检查无法恢复未提供的 WAL。
 - 支持 [Remastered ae39e13 迁移序列](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/Database/Schema/DatabaseMigrations.g.cs)的连续前 42 至 48 项，最后一项在 `20260710141127_RemoveUidInBeyondGachaItem` 和 `20261022144006_MakeBackpackEquippedAvatarIdNullable` 之间。不对原库做升级。上限为 512 MiB、1,024 个档案，每次预览最多读取 262,144 条记录。遇到不匹配的迁移历史，可在原应用导出对应交换文件。
-- 点击档案加载预览。读取前后核对文件标识、大小、时间和 SQLite 变更计数，检查档案归属和行数。源文件在确认前已关闭。确认只提交本次预览，取消或关闭面板则释放预览。每次确认对应独立事务，不撤回已确认的其他档案。
+- 点击档案加载预览。读取前后核对文件标识、大小、时间和 SQLite 变更计数，检查档案归属和行数。源文件在确认前已关闭。预览阶段取消会返回档案列表。祈愿会区分本地已有、可补齐和冲突记录。周期挑战按玩法、区服、UID 和期次检查重叠。确认时本机的相关记录变化会要求重新核对。
+- 祈愿、成就、养成项目、背包、角色快照和周期战绩各用独立事务。写入时显示本批进度。最终提交开始前可取消或关闭面板，已写入本次事务的行一起回滚。在写入阶段使用面板内取消按钮会保留预览，可以重新确认。退出面板则需要重新选择文件。此前已经提交的其他档案保持不变。评分方案只执行一次偏好保存。预览期间本机数据库发生还原时需要重新核对。
 - 祈愿和颂愿按国服 UID 补齐所有缺失记录，分别保留普通及颂愿编号空间、原始卡池、颂愿期次与服务器时间。Windows 的 64 位抽卡 ID 在 SQL 中转为文本，物品名称和星级从当前本地元数据按 ID 恢复。记录映射至本应用与 UIGF 4.2 共用的字段，Windows 内部主键和 `IsUp` 不作交换字段。遇到未知物品、物品类别重号或同编号内容冲突时停止该档案导入。对于历史迁移写入的 `QueryType = 0`，仅在记录表和原始卡池可以确认归属时兼容已知普通池和颂愿 1000、2000。原始池号不变，非零冲突仍拒绝。见[解码器](../entry/src/main/ets/service/WindowsArchiveDecoder.ets)及[合成库测试](../tests/windows-archive.cjs)。
 - 成就写入新档案，同名追加序号。保留未完成进度、状态、秒级时间和公元 1 年的未知时间。现有档案、当前角色和登录状态保持原样。
 - [养成项目](../entry/src/main/ets/data/repo/WindowsProjectRepo.ets)按项目单独复制，保留服务器时区、材料数量与备齐标记、库存和显式零值。支持角色与天赋、武器两种目标，按 Windows 的 `IsPromoting` 还原当前突破阶段。目标突破用鸿蒙编辑器的默认规则。输入不完整的旧条目保留基础等级与材料，预览标出数量，编辑时重新确认。项目仅有库存也可导入。每个项目最多 1,024 个目标，目标、材料和库存合计最多 262,144 行。库存写入失败时新项目及所有子行一起回滚。
 - 第 43 项迁移起可导入[离线背包](../entry/src/main/ets/model/WindowsBackpack.ets)。原档案没有 UID，需手动填写国服 UID，仅存于鸿蒙本地档案。每次建立独立副本，不改变当前档案选择。按物品 ID 区分武器、圣遗物、材料、摆设。保留 64 位 GUID、锁定和标记状态，第 45 项起保留定向及待生效词条，第 46 项起区分装备归属未知、未装备和具体角色。缺少精炼词条 ID 时仅记录原始精炼索引。`refinementRank`、`definiteAppendPropIdList` 等扩展会随 UIIF 原始字段导出，其他工具可能忽略它们。待生效词条不参与当前评分。沿用 UIIF 的 16 MiB 和 50,000 项上限。
 - [评分方案](../entry/src/main/ets/service/WindowsScoreService.ets)独立预览。第 44 项迁移开始支持背包评分的七项权重，第 47 项开始支持逐角色的推荐属性、内置预设与已保存方案选择。仅有未修改的预置默认方案时不显示入口。按方案 GUID 关联，同名方案可并存，已有本地选择优先。仅当本机尚无评分配置时沿用上游的启用方案。悬空关联和重复选择跳过，同标识但内容冲突时停止，暂不覆盖已有方案。保存仍受本应用 100 个方案上限约束。
-- [角色快照](../entry/src/main/ets/components/CharacterArchivePanel.ets)按 UID 导入 Windows `avatar_infos.Info2` 中的角色详情。未保存详情的旧行不参与导入，同一份快照内重复角色的内容必须一致。每份最多 512 个角色、16 MiB，单个详情不超过 512 KiB。进入角色页 → 快照，可另存当前已同步完整的角色缓存，也可在未登录状态独立查看、筛选、评分、导出或删除快照。显示时间为本机保存时间。浏览快照不请求在线角色数据，也不替换当前账号的缓存。从快照建立养成目标时保留来源 UID，历史数据的 `sourceAt` 设为 0。单项缺失的天赋等级和突破阶段需手动确认，批量缺项则跳过整对。预览只计算本地材料，明确保存后才写入项目。退出快照后恢复当前账号页面。
+- [角色快照](../entry/src/main/ets/components/CharacterArchivePanel.ets)按 UID 导入 Windows `avatar_infos.Info2` 中的角色详情。未保存详情的旧行不参与导入，同一份快照内重复角色的内容必须一致。每份最多 512 个角色、16 MiB，单个详情不超过 512 KiB。进入角色页 → 快照，可另存当前已同步完整的角色缓存，也可在未登录状态独立查看、筛选、评分、导出或删除快照。显示时间为本机保存时间。浏览快照不请求在线角色数据，也不替换当前账号的缓存。从快照建立养成目标时保留来源 UID，历史数据的 `sourceAt` 设为 0。单项缺失的天赋等级和突破阶段需手动确认，批量缺项则跳过整对。预览只计算本地材料，明确保存后才写入项目。退出快照后恢复当前账号页面。 快照列表支持 UID 子串、精确的 `#编号` 和来源筛选。筛选只用档案摘要。读取明细按批让出执行时间，关闭面板或重载会使旧读取、删除确认和未提交的本地保存失效。
 - [周期战绩](../entry/src/main/ets/data/repo/WindowsChallengeRepo.ets)按玩法和国服 UID 分组，分别支持深境螺旋、幻想真境剧诗、幽境危战。按 UID 推导区服，核对期号和日期，只写入本机缺少的期次。原有战绩优先保留。来源未提供本地保存时间，使用 0 表示未知。每组上限 2,048 期、16 MiB，单期上限 512 KiB。进入对应页面选择「查看已导入战绩」，即使未登录也可按国服 UID 回看。退出回看后返回当前账号或登录引导。选择菜单只列出本地导入标记 `record_time = 0`、区服与 UID 相符的记录。选择期次时会再次检查标记。若用户以后在线刷新了同一期，它转入普通账号历史，不再由这个菜单打开。导入回看只提供本地详情和统计，不请求战绩、人气或战绩内的外部图片。账号洞察入口在回看期间隐藏。未标明归属的旧表不参加筛选。见[读取范围](../entry/src/main/ets/service/ChallengeArchiveService.ets)和[多账号测试](../tests/challenge-period-display.cjs)。
 
 ### UIGF
 
-- 原生预览由 [UigfImportJob](../entry/src/main/ets/service/UigfImportJob.ets) 启动 TaskPool：文件读取、UTF-8 解码、所有 UID 的格式校验、时间规范化和重复检查在 worker 中完成。主线程分批恢复记录；确认只选择 UID 并提交保留的 preparation，不重新解析文件。所选 UID 在一次同步事务中导入，任一批次失败全部回滚。
+- [后台预检](../entry/src/main/ets/service/UigfImportJob.ets)在 TaskPool 完成读取、UTF-8 解码、所有 UID 的格式校验、时间规范化和重复检查。主线程按批接收预检结果，逐档对照本地数据。确认时复用这些结果，不重复解析文件。
+- [预览后的导入](../entry/src/main/ets/data/repo/GachaRepo.ets)使用一份独立的 IMMEDIATE 事务，复核本机记录后每批最多写入 500 行。在最终提交开始前取消，或任何一批失败，都会回滚本次选择的全部 UID。进度包括核对过的已有行。导入成功数量以提交结果为准。同步写入入口仍供不带交互预览的调用使用。
 - Windows 的[常规记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/InterChange/GachaLog/Hk4eItem.cs)和[颂愿记录](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Model/InterChange/GachaLog/Hk4eUGCItem.cs)可省略 `rank_type`。导入时先按 UID 和原始编号去重。仍缺星级的记录按分区和物品 ID 查询[本机图鉴](../entry/src/main/ets/service/WishItemCatalog.ets)。只补空缺的星级、名称和类别，保留原文件已有的显示文本。未知或有歧义的 ID、显式非法星级、查找时游戏数据版本变化都会阻止整个文件进入确认。已提供合法星级的文件不要求 ID 已在图鉴中收录。
-- 默认导入仅追加早于各查询池本地最旧 ID 的记录；“补齐缺失记录”可追加其他未见 ID，不覆盖同 ID 冲突。显式空选择或未知 UID 不会退回“全部导入”。
-- 导出先捕获所选档案的 UID 与本机编号，逐份处理，写出前重新读取归档列表核对两者。已排序的逻辑记录直接投影。非标准顺序或带前导零的游标仍走完整去重和冲突检查。导出摘要复用同一批计数，不复制所有游标集合。
+- 默认仅追加早于各查询池本地最旧 ID 的记录。「补齐缺失记录」也可以补中间缺口。选择器支持按 UID 搜索和只看冲突。只筛选显示时勾选保持不变。取消勾选全部冲突时也包含搜索隐藏的冲突项，其他选择保留。空选择、未知 UID 和已选的冲突档案都不能写入。
+- 导出只读取所选档案。完成编码后核对 UID、本机档案编号、原始行数和最大行号，防止在分批读取期间混入另一份档案。按块转换并定期检查取消。进入文件选择或目录保存前可停止，保留 UID 和版本选择。系统已接受的文件写入会继续完成。
 - v2/v3 只能导出单 UID；v4.0/v4.1 不支持颂愿，v4.2 分为 `hk4e` 与 `hk4e_ugc`。仅有颂愿的 UID 仍写 `hk4e` 空列表供 Windows 选择。不能表示的版本、字段或 Windows 数值范围会明确拒绝导出。
 - [UigfBounds](../entry/src/main/ets/model/UigfBounds.ets)：文件和直接文本均以 UTF-8 计算 32 MiB 上限、原始记录 262144 条、1024 个 UID、32 层嵌套、字段 4096 字符、后台传输 48 Mi 字符、等待 30 秒。原始行上限在去重前检查。解析前检查原神分区的重复键和整数字面量，避免 JSON 解析覆盖同名字段或把小数舍入成整数。
 - 时间按文件时区换算为 UID 对应服务器时间。预览会显示来源应用、版本、导出时间和 UIGF 版本。旧版仅有导出时间文本时按文件原有钟点显示。导入只保存已支持的原神记录字段，不保存源导出器元信息、其他游戏分区或任意扩展。v4.2 的非单位颂愿 `count` 作为扩展保留，其他消费者可能忽略它。
 
-- 选择器按可见范围加载 UID。现代格式可全选或取消全选，切换到仅支持单 UID 的旧格式时会清除多选。已有单选会保留。UIGF 和 UIAF 导出达到 4096 条时直接生成紧凑 JSON。较小文件保留缩进，如果缩进后超过字节上限，会用紧凑形式复核大小。
+- 切换到只支持单 UID 的旧格式时，原有多选会清空，单选保留。UIGF 在累计 4,096 行或文本量达到阈值时转为紧凑分块输出，继续检查卡池、顺序和字节上限。UIAF 达到 4,096 条也使用紧凑 JSON。
 
 实现定位：[UigfCodec](../entry/src/main/ets/service/UigfCodec.ets)、[UigfExportCodec](../entry/src/main/ets/service/UigfExportCodec.ets)、[UigfService](../entry/src/main/ets/service/UigfService.ets)。历史协议对照见 [Windows 文件交换](FILE_INTEROP_2026-11-11.md) 与 [后台预检设计](UIGF_BACKGROUND_AND_VERSIONS_2026-10-05.md)。
 
@@ -85,9 +89,9 @@ UIAF 的 [UiafCodec](../entry/src/main/ets/model/AchievementData.ets) 保留成�
 
 [解析任务](../entry/src/main/ets/data/taskpool/UiafImportWorker.ets)只处理文件文本，返回精简的来源信息、记录数和每行四个数值字段。档案 ID 来自本机。[导入预览](../entry/src/main/ets/components/UiafImportPanel.ets)对照 Windows 的 [AchievementImportDialog](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Dialog/AchievementImportDialog.xaml)，展示来源应用及版本、导出时间、UIAF 版本、目标档案和记录数。鸿蒙版默认选「仅新增」。切换策略时共用一次差异计算，显示增删改数量、已完成退回未完成的数量和导入后页面完成数。图鉴未收录的 ID 单独计数，照常参与合并与导出。
 
-文件和剪贴板都先显示预览。取消、滑动关闭和返回均放弃写入。积极合并会更新已有进度或选择覆盖档案时再确认一次。确认后，事务复核档案身份和相关记录。覆盖时复核整个档案，两种合并只核对文件涉及的 ID。惰性合并只追加本机没有的 ID，重复导入不重写已有记录。页面离开后旧解析和旧确认结果均失效。
+文件和剪贴板都先显示预览。取消、滑动关闭和返回均放弃写入。积极合并会更新已有进度或选择覆盖档案时再确认一次。确认后，事务复核档案身份和相关记录。覆盖时复核整个档案，两种合并只核对文件涉及的 ID。惰性合并只追加本机没有的 ID，重复导入不重写已有记录。页面离开后旧解析和旧确认结果均失效。 详情、预览和导出用一条关联查询核对档案编号、名称、创建时间。空档案可正常导出。恢复或替换档案时，仍在等待文件选择器或确认面板的操作会失效。
 
-UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。
+UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSON 切片保留未知字段和超出安全整数的扩展数字，不能改成整体 `JSON.parse` 后再 stringify。相同物品 ID 的装备保留为独立实例；无 GUID 的装备不做智能合并。文件存在 UID 扩展时必须匹配目标档案，缺少 GUID、锁定或标记时维持未知。导入是显式快照替换，单事务失败回滚；限制为 16 MiB、50000 项、64 层嵌套。应用侧实例 ID、分类及评分不冒充 UIIF 标准字段。详见 [离线背包档案](BACKPACK_OFFLINE_ARCHIVES_2026-10-05.md) 与 [圣遗物评分](BACKPACK_SCORING_2026-10-05.md)。 导出按顺序读取原始 JSON 片段，后台校验和编码，完成前复核档案版本。背包界面可按完整实例编号或穿戴角色筛选，并能从装备详情查看同一角色的其他装备。
 
 ### 养成选择和保存
 
@@ -103,6 +107,12 @@ UIIF 的 [UIIFCodec](../entry/src/main/ets/model/UIIFCodec.ets) 使用原始 JSO
 | 编辑已有目标或同步已有计划 | 按条目编号和原始输入核对，保留条目身份。数量不变的材料沿用备齐标记，其他同款目标不受影响。 |
 
 [保存事务](../entry/src/main/ets/data/repo/CultivationRepo.ets)复核项目名称、创建时间和时区。覆盖确认还检查目标条目、材料和勾选状态。任何一项在确认期间发生变化都需要重新核对。目标变更不改项目库存。全新项目的目标全部达成时不创建空项目。
+
+### 跨 90 级的旧目标与树脂估算
+
+跨过 90 级时，先计算抵达 90 级的经验书和摩拉，再计算更高等级的命星。旧项目只有存在疑似遗漏的角色目标时才显示「补算升级材料」。[补算预览](../entry/src/main/ets/components/CultivationRepairPanel.ets)覆盖当前项目全部目标，不受搜索范围影响。输入、天赋或其他材料对不上时跳过。仅在确认后补入缺少的经验书，并按每本 4,000 摩拉补足费用。增加了需求的摩拉行需重新勾选。原输入、库存、装备关联和其他材料不变。旧目标不会在启动时自动改写。
+
+[树脂面板](../entry/src/main/ets/components/CultivationResinPanel.ets)按材料缺口估算。不同系列的天赋、武器素材分别取整计算场次，再计入副产摩拉。世界首领和周常首领按类别估计，模型无法判断不同材料能否同一场掉落。切换世界等级 5–9 仅按当前缺口更新预计场次、树脂、脆弱树脂和自然恢复天数。
 
 ### 养成库存的材料导入
 
