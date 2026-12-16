@@ -612,7 +612,11 @@ class DashCardSpec {
       this.showHomeCodes = false;
       return true;
     }
-    if (!this.compactPage() || !this.homeRouteVisible) { return false; }
+    if (!this.homeRouteVisible) { return false; }
+    if (!this.compactPage()) {
+      // The phone wish tab and narrow panes in a wide shell can both present a nested banner history.
+      return (this.currentIndex === 1 || this.currentIndex === 18) && this.embeddedBack.consume(this.currentIndex);
+    }
     this.returnFromEmbeddedPage();
     return true;
   }
@@ -1128,7 +1132,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 18) {
         PageContainer() {
-          WishHistoryPage({ embedMode: true, routeVisible: this.homeRouteVisible })
+          WishHistoryPage({ embedMode: true, embeddedBack: this.embeddedBack, routeVisible: this.homeRouteVisible })
         }
       } else if (this.currentIndex === 17) {
         PageContainer() {
@@ -1808,7 +1812,7 @@ class DashCardSpec {
   @Builder
   gachaTab() {
     Column() {
-      GachaLogPage({ requestedArchiveUid: this.requestedArchiveUid,
+      GachaLogPage({ requestedArchiveUid: this.requestedArchiveUid, embeddedBack: this.embeddedBack,
         routeVisible: this.homeRouteVisible && (this.isWide ? this.currentIndex === 1 : this.phoneTab === 1),
         onArchiveOpened: (uid: string): void => {
           if (uid === this.requestedArchiveUid) { this.requestedArchiveUid = ''; }

@@ -41,7 +41,7 @@ function harness() {
       getAvatars:async()=>{state.reads.push('avatars');return state.avatars;},
       getWeapons:async()=>{state.reads.push('weapons');return state.weapons;}}
   };
-  const globals={Observed:v=>v,Entry:v=>v,Component:v=>v,Prop:()=>{},State:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},
+  const globals={Observed:v=>v,Entry:v=>v,Component:v=>v,Prop:()=>{},State:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},KeyType:{Down:0},
     $r:(name,...args)=>({name,args}),
     Date:class extends Date {static now(){return state.now;}},
     setTimeout:(callback,delay)=>{const id=++state.nextTimer;state.delays.push(delay);state.timers.set(id,callback);return id;},
@@ -52,8 +52,8 @@ function harness() {
     if(name==='service/CachedImageService')return {CachedImageService:{fetchToCache:async url=>{state.bannerRequests.push(url);return '';}}};
     if(name==='common/UiSurface')return {UiSurface:{dialogMaterial:()=>undefined},CardSurfaceModifier:class {},SelectMaterialModifier:class {}};
     if(name==='@kit.ArkUI')return {router:{pushUrl:async args=>{state.routes.push(args);}}};
-    if(name==='components/SimpleDataSource')return {SimpleDataSource:class {constructor(items){this.items=items;this.reloads=0;}notifyDataReload(items){this.items=items;this.reloads++;}}};
-    if(name.startsWith('components/'))return {};
+    if(name==='@kit.InputKit')return {KeyCode:{KEYCODE_ESCAPE:2070}};
+    if(name.startsWith('components/') && name!=='components/SimpleDataSource')return {};
     let text=fs.readFileSync(path.join(root,name+'.ets'),'utf8');
     if(name==='pages/WishHistoryPage')text=text.slice(0,text.indexOf('  @Builder'))+'}';
     text=text.replace('export struct WishHistoryPage','export class WishHistoryPage');
@@ -66,9 +66,18 @@ function harness() {
   const service=load('service/WishHistoryService').WishHistoryService;
   const Model=load('viewmodel/WishHistoryViewModel').WishHistoryViewModel;
   const label=load('common/FeaturedWishLabel').FeaturedWishLabel;
-  return {state,model,service,Model,label,page:()=>Object.assign(new (load('pages/WishHistoryPage').WishHistoryPage)(),{
-    getUIContext:()=>({getRouter:()=>load('@kit.ArkUI').router})
-  })};
+  const Back=load('common/DesktopNavigation').EmbeddedBack;
+  function page(){
+    const result=Object.assign(new (load('pages/WishHistoryPage').WishHistoryPage)(),{
+      getUIContext:()=>({getRouter:()=>load('@kit.ArkUI').router})
+    });
+    for(const source of [result.source,result.historySource]){
+      source.reloads=0;source.updated=[];
+      source.registerDataChangeListener({onDataReloaded(){source.reloads++;},onDataChange(index){source.updated.push(index);}});
+    }
+    return result;
+  }
+  return {state,model,service,Model,label,page,Back};
 }
 function event(extra={}) { return {name:'测试祈愿',version:'6.0',order:1,type:301,from:NOW-20*DAY,to:NOW-10*DAY,banner:'https://example.com/banner.png',upOrange:[10000022],upPurple:[],...extra}; }
 function meta(id,name='已知物品') { return {id,name,icon:`icon_${id}`}; }
@@ -352,6 +361,53 @@ function strictTypes() {
     target.foreground=true;target.onRouteVisibility();await flush();assert.equal(loads,1);assert.equal(state.timers.size,1);
     target.aboutToDisappear();target.onRouteVisibility();assert.equal(state.timers.size,0);
     assert.doesNotMatch(pageSource,/setInterval\(/);
+  });
+  await test('compact list and detail preserve search on Back, rebind only selection marks and respect window ownership',async()=>{
+    const {page,state,Back}=harness();
+    state.events=[event({upOrange:[10000022,10000029]})];
+    state.avatars=[meta(10000022,'Venti'),meta(10000029,'Vera')];
+    const host=new Back(),target=page();target.embeddedBack=host;target.backIndex=1;
+    target.aboutToAppear();await flush();target.filter(0,'Ve');
+    const original=target.source.getItems(),reloads=target.source.reloads;
+    target.select(original[0]);assert.equal(target.selected.id,10000022);
+    const details=target.historySource.reloads;
+    target.select(original[0]);assert.equal(target.historySource.reloads,details);
+    assert.equal(target.source.reloads,reloads);assert.deepEqual(target.source.updated,[0]);
+    target.isWide=true;assert.equal(host.consume(1),false,'a two-pane view does not consume Back');
+    target.select(original[1]);assert.deepEqual(target.source.updated,[0,0,1]);
+    target.isWide=false;assert.equal(host.consume(18),false);assert.equal(host.consume(1),true);
+    assert.equal(target.selected,undefined);assert.equal(host.consume(1),false);
+    assert.equal(target.vm.keyword,'Ve');assert.equal(target.source.getItems(),original);assert.equal(target.source.reloads,reloads);
+    assert.deepEqual(target.source.updated,[0,0,1,1]);
+    target.select(original[1]);let stops=0;
+    const escape={type:0,keyCode:2070,metaKey:0,getModifierKeyState:()=>false,stopPropagation(){stops++;}};
+    target.onDetailKey(escape);target.onDetailKey(escape);assert.equal(stops,1);
+    assert.equal(target.vm.keyword,'Ve');assert.equal(target.selected,undefined);
+    target.select(original[0]);target.foreground=false;target.onRouteVisibility();assert.equal(host.consume(1),false);
+    const newer=page();newer.embeddedBack=host;newer.backIndex=1;newer.aboutToAppear();await flush();
+    newer.select(newer.vm.items[0]);target.aboutToDisappear();assert.equal(host.consume(1),true);
+    newer.aboutToDisappear();assert.equal(host.consume(1),false);
+    assert.match(pageSource,/this\.itemList\(\)[\s\S]*?\.visibility\(this\.isWide \|\| this\.selected === undefined/);
+  });
+  await test('late and duplicate wiki taps cannot navigate to a new selection or invalidate another window',async()=>{
+    const {page,state}=harness(),target=page(),first=deferred(),second=deferred(),routes=[],toasts=[];
+    state.events=[event({upOrange:[10000022,10000029]})];
+    state.avatars=[meta(10000022,'Venti'),meta(10000029,'Vera')];
+    target.getUIContext=()=>({getRouter:()=>({pushUrl(options){
+      routes.push(options.params.itemId);return routes.length===1?first.promise:second.promise;
+    }}),getPromptAction:()=>({showToast:options=>toasts.push(options.message.name)})});
+    target.aboutToAppear();await flush();
+    const old=target.vm.items[0];target.select(old);const click=target.wikiAction();
+    click();click();assert.deepEqual(routes,[10000022]);
+    target.select(target.vm.items[1]);click();assert.deepEqual(routes,[10000022]);
+    const next=target.wikiAction();next();assert.deepEqual(routes,[10000022,10000029]);
+    first.reject(Error('obsolete'));await flush();assert.equal(target.openingWiki,true);assert.deepEqual(toasts,[]);
+    next();assert.equal(routes.length,2);
+    second.reject(Error('private'));await flush();assert.equal(target.openingWiki,false);
+    assert.deepEqual(toasts,['app.string.featured_wiki_error']);
+    await target.reload();next();target.select(old);assert.equal(target.selected.id,10000029);
+    assert.equal(routes.length,2);
+    target.aboutToDisappear();target.wikiAction()();assert.equal(routes.length,2);
   });
   await test('page Wiki navigation carries only verified known item identity',async()=>{
     const {service:S,state,page}=harness();const target=page();S.load=async()=>S.build([event({upOrange:[10000022,10000029,11509]})],[meta(10000022)],[meta(11509)],NOW);

@@ -321,6 +321,21 @@ test('programmatic tab selection commits its target once, even when the controll
   page.switchPhoneTab(0);
   assert.deepEqual(changes,[1,2,0]);assert.equal(reloads,1);
 });
+test('the visible wish tab hands Back to its own narrow banner history without leaving the tab',()=>{
+  for(const [index,isWide] of [[1,false],[1,true],[18,true]]){
+    const back=new EmbeddedBack();
+    const page=Object.assign(new Index(),{currentIndex:index,isWide,phoneTab:1,homeRouteVisible:true,embeddedBack:back});
+    let seen=0,other=0;
+    back.attach(index===1?18:1,()=>{other++;return true;});
+    back.attach(index,()=>++seen===1);
+    page.homeRouteVisible=false;assert.equal(page.onBackPress(),false);assert.equal(seen,0);
+    page.homeRouteVisible=true;assert.equal(page.onBackPress(),true);
+    assert.equal(page.currentIndex,index);assert.equal(page.phoneTab,1);assert.equal(page.onBackPress(),false);
+    assert.equal(seen,2);assert.equal(other,0);
+  }
+  assert.match(shell,/GachaLogPage\(\{ requestedArchiveUid: this\.requestedArchiveUid, embeddedBack: this\.embeddedBack/);
+  assert.match(shell,/WishHistoryPage\(\{ embedMode: true, embeddedBack: this\.embeddedBack, routeVisible: this\.homeRouteVisible/);
+});
 test('compact Back first closes a child detail and then goes home, with callback ownership across remounts',()=>{
   const back=new EmbeddedBack();let old=0,fresh=0,other=0,home=0;
   const page=Object.assign(new Index(),{currentIndex:9,isWide:false,phoneTab:2,homeRouteVisible:true,embeddedBack:back,

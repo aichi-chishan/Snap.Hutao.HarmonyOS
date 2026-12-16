@@ -4,6 +4,7 @@ import { WishHistoryViewModel } from '../viewmodel/WishHistoryViewModel';
 import { WishHistoryService } from '../service/WishHistoryService';
 import { FeaturedWishLabel } from '../common/FeaturedWishLabel';
 import { WishBannerImage } from '../components/WishBannerImage';
+import { DesktopNavigation, EmbeddedBack } from '../common/DesktopNavigation';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { MetaIcon } from '../components/MetaIcon';
@@ -21,6 +22,12 @@ export struct WishHistoryPage {
   @Prop @Watch('onRouteVisibility') routeVisible: boolean = true;
   @StorageProp('appForeground') @Watch('onRouteVisibility') foreground: boolean = true;
   @Prop showHeader: boolean = true;
+  embeddedBack?: EmbeddedBack = undefined;
+  backIndex: number = 18;
+  private releaseBack: (() => void) | undefined = undefined;
+  private openRequest: number = 0;
+  @State private openingWiki: boolean = false;
+  private detailRevision: number = -1;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State vm: WishHistoryViewModel = new WishHistoryViewModel();
   @State isWide: boolean = false;
@@ -38,8 +45,34 @@ export struct WishHistoryPage {
   private mounted: boolean = false;
   private readonly clock: AnnouncementClock = new AnnouncementClock((): void => this.tick(Date.now()));
 
-  aboutToAppear(): void { this.mounted = true; this.onRouteVisibility(); }
-  aboutToDisappear(): void { this.mounted = false; this.detach(); }
+  aboutToAppear(): void {
+    this.mounted = true;
+    this.releaseBack?.();
+    this.releaseBack = this.embeddedBack?.attach(this.backIndex, (): boolean => this.onBackPress());
+    this.onRouteVisibility();
+  }
+
+  aboutToDisappear(): void {
+    this.releaseBack?.();
+    this.releaseBack = undefined;
+    this.mounted = false;
+    this.detach();
+  }
+
+  onBackPress(): boolean {
+    if (!this.attached || this.isWide || this.selected === undefined) { return false; }
+    this.clearSelection();
+    return true;
+  }
+
+  private onDetailKey(event: KeyEvent): void {
+    if (DesktopNavigation.isEscape(event) && this.onBackPress()) { event.stopPropagation(); }
+  }
+
+  private goBack(): void {
+    if (this.attached && !this.onBackPress() && !this.embedMode) { this.getUIContext().getRouter().back(); }
+  }
+
   private onRouteVisibility(): void {
     if (!this.mounted) { return; }
     if (this.routeVisible && this.foreground) { this.onPageShow(); } else { this.onPageHide(); }
@@ -68,6 +101,7 @@ export struct WishHistoryPage {
 
   private detach(): void {
     this.attached = false;
+    this.cancelWiki();
     this.pageSequence++;
     this.vm.invalidate();
     this.clock.cancel();
@@ -94,9 +128,17 @@ export struct WishHistoryPage {
 
   private syncSources(allowDownloads: boolean = true): void {
     this.cacheOnly = !allowDownloads;
-    this.selected = this.vm.selected();
     this.source.notifyDataReload(this.vm.items);
-    this.historySource.notifyDataReload(this.selected?.histories ?? []);
+    this.syncDetail();
+  }
+
+  private syncDetail(): void {
+    const current: WishHistoryItem | undefined = this.vm.selected();
+    if (this.detailRevision === this.catalogRevision && this.selected?.id === current?.id) { return; }
+    this.cancelWiki();
+    this.detailRevision = this.catalogRevision;
+    this.selected = current;
+    this.historySource.notifyDataReload(current?.histories ?? []);
   }
 
   /** The live clock affects countdown labels but not a historical pool's artwork. */
@@ -112,20 +154,55 @@ export struct WishHistoryPage {
   }
 
   private select(item: WishHistoryItem): void {
-    this.vm.select(item.id);
-    this.syncSources();
+    if (!this.attached || this.vm.selectedId === item.id || !this.vm.items.includes(item)) { return; }
+    this.choose(item.id);
   }
 
-  private clearSelection(): void { this.vm.select(0); this.syncSources(); }
+  private clearSelection(): void { this.choose(0); }
 
-  private openWiki(): void {
+  /** Keep the catalog mounted when a compact detail is open. Update just the two selection marks. */
+  private choose(id: number): void {
+    if (!this.attached) { return; }
+    const before: number = this.vm.selectedId;
+    this.vm.select(id);
+    if (this.vm.selectedId === before) { return; }
+    this.cacheOnly = false;
+    this.syncDetail();
+    for (let index: number = 0; index < this.vm.items.length; index++) {
+      const row: WishHistoryItem = this.vm.items[index];
+      if (row.id === before || row.id === this.vm.selectedId) { this.source.replaceAt(index, row); }
+    }
+  }
+
+  private cancelWiki(): void {
+    this.openRequest++;
+    this.openingWiki = false;
+  }
+
+  private wikiAction(): () => void {
+    const selected: WishHistoryItem | undefined = this.selected;
+    return (): void => { if (selected !== undefined && selected === this.selected) { this.openWiki(); } };
+  }
+
+  private async openWiki(): Promise<void> {
     const item: WishHistoryItem | undefined = this.selected;
-    if (!this.attached || item === undefined || !item.known) { return; }
-    const params: WishHistoryWikiParams = { itemId: item.id };
-    this.getUIContext().getRouter().pushUrl({ url: item.iconCategory === 'AvatarIcon' ? 'pages/WikiAvatarPage' : 'pages/WikiWeaponPage',
-      params: params }).catch(() => {
-      if (this.attached) { this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: $r('app.string.featured_wiki_error') }); }
-    });
+    if (!this.attached || this.openingWiki || item === undefined || !item.known || item.id !== this.vm.selectedId) { return; }
+    const request: number = ++this.openRequest;
+    this.openingWiki = true;
+    try {
+      const params: WishHistoryWikiParams = { itemId: item.id };
+      await this.getUIContext().getRouter().pushUrl({
+        url: item.iconCategory === 'AvatarIcon' ? 'pages/WikiAvatarPage' : 'pages/WikiWeaponPage', params: params
+      });
+    } catch (_) {
+      if (this.attached && request === this.openRequest && this.selected === item) {
+        this.getUIContext().getPromptAction().showToast({
+          systemMaterial: UiSurface.dialogMaterial(), message: $r('app.string.featured_wiki_error')
+        });
+      }
+    } finally {
+      if (request === this.openRequest) { this.openingWiki = false; }
+    }
   }
 
   private endLabel(item: WishHistoryItem): Resource {
@@ -241,7 +318,7 @@ export struct WishHistoryPage {
   historyDetail() {
     Column({ space: 8 }) {
       if (this.selected !== undefined) {
-        if (!this.isWide) {
+        if (!this.isWide && this.embedMode) {
           Button($r('app.string.wiki_back_to_list'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
             .height(44).hoverEffect(HoverEffect.Highlight).onClick((): void => { this.clearSelection(); })
@@ -267,7 +344,7 @@ export struct WishHistoryPage {
                   $r('app.string.featured_weapon'), { type: ButtonType.Normal })
                   .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
                   .width('100%').constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
-                  .onClick((): void => { this.openWiki(); })
+                  .enabled(!this.openingWiki).onClick(this.wikiAction())
               } else {
                 Text($r('app.string.featured_unknown_item')).fontSize(13).fontColor($r('app.color.text_secondary'))
               }
@@ -290,7 +367,8 @@ export struct WishHistoryPage {
       PageBackdrop({ embedMode: this.embedMode })
       Column({ space: 10 }) {
         if (this.showHeader) {
-          PageHeader({ title: $r('app.string.ui_nav_banner_history'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
+          PageHeader({ title: $r('app.string.ui_nav_banner_history'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp,
+            onBack: (): void => { this.goBack(); } }) {
             Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
               .height(44).hoverEffect(HoverEffect.Highlight).enabled(!this.vm.loading)
@@ -316,18 +394,18 @@ export struct WishHistoryPage {
               .height(44).hoverEffect(HoverEffect.Highlight)
               .onClick((): void => { this.reload(); })
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding(24)
-        } else if (this.isWide) {
-          Row({ space: 16 }) {
-            Column() { this.itemList() }.width('42%').height('100%')
-            Column() { this.historyDetail() }.layoutWeight(1).height('100%')
-          }.width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 })
-        } else if (this.selected !== undefined) {
-          Column() { this.historyDetail() }.width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 })
         } else {
-          Column() { this.itemList() }.width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 })
+          Row({ space: this.isWide ? 16 : 0 }) {
+            Column() { this.itemList() }.width(this.isWide ? '42%' : '100%').height('100%')
+              .visibility(this.isWide || this.selected === undefined ? Visibility.Visible : Visibility.None)
+            if (this.isWide || this.selected !== undefined) {
+              Column() { this.historyDetail() }.layoutWeight(1).height('100%')
+            }
+          }.width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 })
         }
       }.width('100%').height('100%')
     }.width('100%').height('100%')
+      .onKeyEvent((event: KeyEvent): void => { this.onDetailKey(event); })
       .onAreaChange((_old: Area, area: Area) => { this.isWide = Number(area.width) >= 840; })
   }
 }
@@ -336,13 +414,16 @@ export struct WishHistoryPage {
 @Component
 struct WishHistoryPageRoute {
   @State private routeVisible: boolean = true;
+  private readonly embeddedBack: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.routeVisible && this.embeddedBack.consume(18); }
 
   onPageShow(): void { this.routeVisible = true; }
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
     Stack() {
-      WishHistoryPage({ routeVisible: this.routeVisible })
+      WishHistoryPage({ routeVisible: this.routeVisible, embeddedBack: this.embeddedBack })
     }.width('100%').height('100%')
   }
 }

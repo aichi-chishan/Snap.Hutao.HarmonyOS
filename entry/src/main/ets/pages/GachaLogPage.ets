@@ -49,6 +49,7 @@ import { Logger } from '../common/Logger';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, SelectMaterialModifier, UiSurface, FieldSurfaceModifier } from '../common/UiSurface';
 import { WishHistoryPage } from './WishHistoryPage';
+import { EmbeddedBack } from '../common/DesktopNavigation';
 
 const GACHA_TAG: string = 'GachaLogPage';
 const UIGF_MAX_BYTES: number = 32 * 1024 * 1024;
@@ -117,6 +118,7 @@ export struct GachaLogPage {
   @StorageProp('appForeground') @Watch('onRouteVisibility') foreground: boolean = true;
   @Prop @Watch('onArchiveRequested') requestedArchiveUid: string = '';
   onArchiveOpened: (uid: string) => void = () => {};
+  embeddedBack?: EmbeddedBack = undefined;
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
@@ -2381,7 +2383,8 @@ export struct GachaLogPage {
         } else if (!this.beyondMode && this.pivotIndex === 4 && !this.vm.isPreparingImport && !this.vm.isRefreshing &&
           !this.showUrlInput) {
           Column() {
-            WishHistoryPage({ embedMode: true, showHeader: false, routeVisible: this.routeVisible })
+            WishHistoryPage({ embedMode: true, showHeader: false, routeVisible: this.routeVisible,
+              embeddedBack: this.embeddedBack, backIndex: 1 })
           }.width('100%').layoutWeight(1)
         } else {
           Scroll() {
