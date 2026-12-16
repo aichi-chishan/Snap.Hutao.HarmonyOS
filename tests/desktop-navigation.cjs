@@ -17,7 +17,8 @@ function method(source, name) {
 }
 const source = read('common/DesktopNavigation') + '\nexport class Index {\n' +
   shell.match(/private static readonly WIDE_VP: number = \d+;/)[0] + '\n' +
-  ['phoneTabToIndex','indexToPhoneTab','compactPage','syncPhoneTabForCurrentPage','acceptPhoneTab','returnFromEmbeddedPage',
+  shell.match(/private phoneGeneration: number = \d+;/)[0] + '\n' +
+  ['phoneTabToIndex','indexToPhoneTab','compactPage','syncPhoneTabForCurrentPage','phoneSelection','acceptPhoneTab','switchPhoneTab','returnFromEmbeddedPage',
     'openPage','onBackPress','updateShellWidth','onPaneKey','onHomeKey'].map(name => method(shell, name)).join('\n') +
   '\n}\nexport class DailyNotePage {\n' + notes.match(/private static readonly BAR_REFRESH: number = \d+;/)[0] +
   '\n' + method(notes, 'onNoteKey') + '\n}';
@@ -272,6 +273,53 @@ test('mapped tabs supply their initial index before mount and stale events never
     assert.equal(page.phoneTab,3);page.acceptPhoneTab(2);assert.equal(page.currentIndex,3);
     page.updateShellWidth(900);page.acceptPhoneTab(1);assert.equal(page.currentIndex,3);
   }
+});
+test('phone selection reflects the new tab at transition start and ignores the old shell after resizing twice',()=>{
+  const page=Object.assign(new Index(),{currentIndex:0,isWide:false,phoneTab:0,shellWidth:410,homeRouteVisible:true});
+  const first=page.phoneSelection();
+  for(const [tab,canonical] of [[2,3],[3,3],[0,0],[3,0],[1,1],[2,3]]) {
+    first(tab);
+    assert.equal(page.phoneTab,tab);
+    assert.equal(page.currentIndex,canonical);
+  }
+  page.updateShellWidth(650);
+  first(1);assert.equal(page.phoneTab,1,'resizing inside one layout keeps its listener');
+  page.updateShellWidth(920);
+  first(2);assert.equal(page.currentIndex,1);
+  page.updateShellWidth(414);
+  const next=page.phoneSelection();
+  next(2);first(0);first(3);
+  assert.equal(page.currentIndex,3);assert.equal(page.phoneTab,2);
+  page.homeRouteVisible=false;
+  next(0);assert.equal(page.phoneTab,2);
+  page.homeRouteVisible=true;
+  next(3);assert.equal(page.phoneTab,3);assert.equal(page.currentIndex,3);
+  const phone=shell.slice(shell.indexOf('  phoneShell() {'),shell.indexOf('  wideShell() {'));
+  assert.match(phone,/\.onSelected\(this\.phoneSelection\(\)\)/);
+  assert.doesNotMatch(phone,/\.onChange\(|\.scrollable\(false\)/);
+  const tab=shell.slice(shell.indexOf('  bottomTab(index:'),shell.indexOf('  dashboardCard('));
+  for(const attr of ['backgroundColor','fontColor','fontWeight','accessibilitySelected']) {
+    assert.ok(tab.includes('.'+attr+'(this.phoneTab === index'),attr);
+  }
+  assert.doesNotMatch(tab,/this\.currentIndex/);
+});
+test('programmatic tab selection commits its target once, even when the controller echoes the change',()=>{
+  const page=Object.assign(new Index(),{currentIndex:0,isWide:false,phoneTab:0,homeRouteVisible:true});
+  const selected=page.phoneSelection();
+  const changes=[];
+  let reloads=0;
+  page.controller={changeIndex(tab){changes.push(tab);selected(tab);}};
+  page.reloadHome=()=>{reloads++;};
+  page.switchPhoneTab(1,'first');
+  assert.equal(page.requestedArchiveUid,'first');
+  page.switchPhoneTab(1,'second');
+  for (const invalid of [4,-1,.5,NaN]) page.switchPhoneTab(invalid);
+  assert.equal(page.requestedArchiveUid,'second');
+  assert.deepEqual(changes,[1]);
+  page.switchPhoneTab(2);
+  assert.equal(page.requestedArchiveUid,'');assert.equal(page.currentIndex,3);
+  page.switchPhoneTab(0);
+  assert.deepEqual(changes,[1,2,0]);assert.equal(reloads,1);
 });
 test('compact Back first closes a child detail and then goes home, with callback ownership across remounts',()=>{
   const back=new EmbeddedBack();let old=0,fresh=0,other=0,home=0;

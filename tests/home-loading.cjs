@@ -45,6 +45,7 @@ function harness() {
       addSessionRevisionListener(listener) { state.listeners.add(listener); return () => state.listeners.delete(listener); },
     }) } },
     DailyNoteService: { DailyNoteService: { getInstance: () => ({ trackedEntries: async () => [] }) } },
+    DailyNoteCacheService: { DailyNoteCacheService: { readSelected: async () => [] } },
     SignInService: { SignInService: { getInstance: () => ({ fetchInfo: () => remote('sign-in', { isSign: true, owner: state.owner }) }) } },
     CalendarService: { CalendarEntryOrder: { Home: 1 }, CalendarService: { getInstance: () => ({
       fetchCalendar: (uid, current, order) => state.fetchCalendar ? state.fetchCalendar(uid, current, order)

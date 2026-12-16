@@ -200,7 +200,16 @@ function load(name) {
     assert.equal(curve.type, 'spring'); assert.equal(curve.response, response); assert.equal(curve.damping, damping);
   }
   assert.equal(Motion.easeOut(250).duration, 250);
-  assert.equal(Motion.pageSwitch().type, 'asymmetric');
+  const transition = Motion.pageSwitch();
+  assert.equal(transition.type, 'asymmetric');
+  const [enter, exit] = transition.children;
+  assert.equal(enter.type, 'combine');
+  assert.equal(enter.children[0].type, 'translate');
+  assert.equal(enter.children[0].value.y, 6);
+  assert.equal(enter.children[1].type, 'opacity');
+  assert.equal(enter.options.duration, 180);
+  assert.equal(exit.type, 'opacity', 'outgoing text never changes scale');
+  assert.equal(exit.options.duration, 100);
   assert.equal(Motion.riseIn().type, 'asymmetric');
   assert.equal(Motion.staggerDelay(-1), 0); assert.equal(Motion.staggerDelay(3), 120);
   assert.equal(Motion.staggerDelay(20), 320);

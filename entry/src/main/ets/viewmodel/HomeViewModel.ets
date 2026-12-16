@@ -6,6 +6,7 @@
 import { GachaArchiveStatPage, GachaHomeStatService, HomePoolSummary } from '../service/GachaHomeStatService';
 import { DailyNote, NotifyFlags } from '../model/DailyNote';
 import { DailyNoteService, DailyNoteTrackedEntry, DailyNoteRefreshSummary } from '../service/DailyNoteService';
+import { DailyNoteCacheService } from '../service/DailyNoteCacheService';
 import { SignInInfo } from '../model/SignInInfo';
 import { SignInService } from '../service/SignInService';
 import { CalendarEntryOrder, CalendarService } from '../service/CalendarService';
@@ -98,7 +99,9 @@ export class HomeViewModel {
   noteEntries: HomeNoteEntry[] = [];
   noteLoaded: boolean = false;
   noteRefreshing: boolean = false;
+  noteCanRefresh: boolean = false;
   private noteLoadRevision: number = 0;
+  private noteRefreshRevision: number = 0;
 
   /** 签到 */
   signInfo: SignInInfo | undefined = undefined;
@@ -147,7 +150,20 @@ export class HomeViewModel {
     };
   }
 
-  invalidate(): void { this.loadGeneration++; this.gachaLoadRevision++; }
+  private clearNotes(): void {
+    this.noteLoadRevision++;
+    this.noteRefreshRevision++;
+    this.noteEntries = [];
+    this.noteCanRefresh = false;
+    this.noteLoaded = false;
+    this.noteRefreshing = false;
+  }
+
+  invalidate(): void {
+    this.loadGeneration++;
+    this.gachaLoadRevision++;
+    this.clearNotes();
+  }
 
   /**
    * 页面可见/登录态变化时调用：聚合加载全部数据源。
@@ -165,11 +181,10 @@ export class HomeViewModel {
       this.gachaPages = [];
       this.gachaUid = '';
       this.gachaTotal = 0;
-      this.noteEntries = [];
+      this.clearNotes();
       this.signInfo = undefined;
       this.publishActivities([]);
       this.gachaLoaded = false;
-      this.noteLoaded = false;
       this.signLoaded = false;
       this.actsLoaded = false;
       this.announcementGroups = [];
@@ -259,33 +274,44 @@ export class HomeViewModel {
 
   /** 对齐 Windows：首页刷新全部追踪角色，账号归属和交互验证由服务统一控制。 */
   async refreshNotes(): Promise<string> {
-    if (this.noteRefreshing || this.noteEntries.length === 0) { return ''; }
+    if (!this.noteCanRefresh || this.noteRefreshing || this.noteEntries.length === 0) { return ''; }
     const generation: number = this.loadGeneration;
     const users: UserService = UserService.getInstance();
+    if (users.isSessionTransitionPending() || users.getCurrentUser() === undefined) { return ''; }
     const revision: number = users.sessionRevision();
+    const refresh: number = ++this.noteRefreshRevision;
     this.noteRefreshing = true;
     try {
       const summary: DailyNoteRefreshSummary = await DailyNoteService.getInstance().refreshTrackedList();
       if (generation !== this.loadGeneration || users.sessionRevision() !== revision) { return ''; }
       await this.reloadNote(this.currentUid);
       if (generation !== this.loadGeneration || users.sessionRevision() !== revision) { return ''; }
+      if (summary.firstError && this.noteEntries.some((entry: HomeNoteEntry): boolean => entry.note !== undefined)) { return ''; }
       if (summary.total === 0) { return summary.firstError; }
       const message: string = `已刷新 ${summary.succeeded}/${summary.total} 个 UID 的便笺`;
       return summary.firstError.length > 0 ? `${message}：${summary.firstError}` : message;
     } catch (e) {
-      if (generation !== this.loadGeneration || users.sessionRevision() !== revision) { return ''; }
+      if (generation !== this.loadGeneration || users.sessionRevision() !== revision ||
+        this.noteEntries.some((entry: HomeNoteEntry): boolean => entry.note !== undefined)) { return ''; }
       if (e instanceof Error) { throw e; }
       throw new Error('便笺刷新失败，请稍后重试');
     } finally {
-      this.noteRefreshing = false;
+      if (refresh === this.noteRefreshRevision) { this.noteRefreshing = false; }
     }
   }
 
   private async loadNote(generation: number): Promise<void> {
     const revision: number = ++this.noteLoadRevision;
+    const users: UserService = UserService.getInstance();
+    const owner: User | undefined = users.getCurrentUser();
+    const interactive: boolean = owner !== undefined && !owner.isOversea && this.currentUid.length > 0 &&
+      !users.isSessionTransitionPending();
+    if (!interactive) { this.noteCanRefresh = false; this.noteEntries = []; }
     try {
-      const tracked: DailyNoteTrackedEntry[] = await DailyNoteService.getInstance().trackedEntries();
-      if (generation !== this.loadGeneration || revision !== this.noteLoadRevision) { return; }
+      const tracked: DailyNoteTrackedEntry[] = interactive ? await DailyNoteService.getInstance().trackedEntries() :
+        await DailyNoteCacheService.readSelected(this.currentUid, owner?.id ?? 0);
+      if (generation !== this.loadGeneration || revision !== this.noteLoadRevision ||
+        users.isSessionTransitionPending() || users.getCurrentUser() !== owner) { return; }
       const entries: HomeNoteEntry[] = [];
       for (const item of tracked) {
         const entry: HomeNoteEntry = new HomeNoteEntry();
@@ -298,6 +324,7 @@ export class HomeViewModel {
         entries.push(entry);
       }
       this.noteEntries = entries;
+      this.noteCanRefresh = interactive;
       this.noteLoaded = true;
     } catch (e) {
       if (generation !== this.loadGeneration || revision !== this.noteLoadRevision) { return; }

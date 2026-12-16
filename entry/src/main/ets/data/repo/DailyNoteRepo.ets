@@ -116,14 +116,19 @@ export class DailyNoteRepo {
   }
 
   /** Read only role display fields and optional note data. Do not hydrate accounts or their credentials. */
-  static async listTracked(include: (owner: number, uid: string, region: string) => boolean): Promise<DailyNoteTrackedEntry[]> {
+  static async listTracked(include: (owner: number, uid: string, region: string) => boolean,
+    selectedOnly: boolean = false): Promise<DailyNoteTrackedEntry[]> {
+    // The read-only fallback must see an actual selected row. A preference by itself cannot establish ownership.
+    const scope: string = selectedOnly ? 'AND u.is_selected=1 AND r.is_default=1 AND d.id IS NOT NULL ' +
+      'AND (SELECT COUNT(*) FROM user_accounts WHERE is_selected=1)=1 ' +
+      'AND (SELECT COUNT(*) FROM user_game_roles WHERE user_id=u.id AND is_default=1)=1 ' : '';
     const sql: string = "SELECT r.user_id AS owner_id, r.game_uid AS role_uid, r.region AS role_region, " +
       "COALESCE(r.nickname,'') AS role_name, COALESCE(r.level,0) AS role_level, " +
       'CASE WHEN d.id IS NULL THEN 0 ELSE 1 END AS has_note, d.* ' +
       'FROM user_accounts u JOIN user_game_roles r ON u.id=r.user_id ' +
       'LEFT JOIN daily_notes d ON d.id=(SELECT n.id FROM daily_notes n ' +
       'WHERE n.user_id=r.user_id AND n.uid=r.game_uid ORDER BY n.refresh_time DESC, n.id DESC LIMIT 1) ' +
-      'WHERE u.is_oversea=0 ORDER BY u.created_at DESC, u.id DESC, r.is_default DESC, r.id';
+      'WHERE u.is_oversea=0 ' + scope + 'ORDER BY u.created_at DESC, u.id DESC, r.is_default DESC, r.id';
     const rs: relationalStore.ResultSet = await RelationalStoreHelper.getStore().querySql(sql);
     const entries: DailyNoteTrackedEntry[] = [];
     const seen: Set<string> = new Set<string>();

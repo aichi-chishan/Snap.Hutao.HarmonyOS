@@ -11,10 +11,10 @@ const routes = [];
 const getRouter = () => ({back:()=>{backs++;},pushUrl:async route=>{routes.push(route.url);}});
 let backs = 0;
 const decoratorFactory = () => () => {};
-function component(name) {
+function controls(name) {
   let text = source(name).replace('@Component\n', '').replace(`export struct ${name}`, `export class ${name}`);
   // ArkUI's declarative build grammar is not TypeScript. Compile only handlers.
-  text = text.slice(0, text.indexOf('  build() {')) + '}';
+  if (name !== 'PressFeedback') text = text.slice(0, text.indexOf('  build() {')) + '}';
   const compiled = ts.transpileModule(text, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
       experimentalDecorators: true }, reportDiagnostics: true,
@@ -24,16 +24,23 @@ function component(name) {
   const environment = { Prop: () => {}, State: () => {}, StorageProp: decoratorFactory, $r: key => ({ key }),
     Watch: decoratorFactory, TouchType: { Down: 0, Up: 1, Cancel: 2, Move: 3 } };
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, environment)(id => {
+    if (id === './PressFeedback') return controls('PressFeedback');
     if (id.endsWith('/Motion')) return { Motion: {
       springFast: () => 'shared-spring', easeOut: duration => ({ duration, curve: 'shared-ease' }),
     } };
     throw Error(`Unexpected dependency: ${id}`);
   }, module, module.exports);
-  return module.exports[name];
+  return module.exports;
 }
+const component = name => controls(name)[name];
 
 const TapButton = component('QTapButton');
 const button = new TapButton();
+function sendTouch(type, x=10, y=12, id=2) {
+  const point={id,x,y,windowX:x+100,windowY:y+200};
+  button.handleTouch({type,changedTouches:[point],touches:type===0||type===3?[point]:[],
+    target:{area:{width:160,height:52}}});
+}
 button.icon = 'fixture-icon';
 assert.equal(button.accessibilityLabel(), 'fixture-icon', 'icon-only button keeps its accessible label');
 button.label = 'fixture-label';
@@ -45,7 +52,7 @@ const animations = [];
 let taps = 0;
 button.getUIContext = () => ({ animateTo(options, update) { animations.push(options); update(); } });
 button.onTap = () => { taps++; };
-button.handleTouch(0);
+sendTouch(0);
 assert.equal(button.pressScale, .98);
 assert.equal(button.pressed, true);
 assert.equal(animations[0].curve, 'shared-ease');
@@ -53,7 +60,7 @@ button.disabled = true;
 button.onEnabledChanged();
 assert.equal(button.pressScale, 1);
 assert.equal(button.pressed, false);
-for (const type of [0, 1, 2, 3]) button.handleTouch(type);
+for (const type of [0, 1, 2, 3]) sendTouch(type);
 button.handleClick();
 assert.equal(taps, 0, 'disabled controls never dispatch an action');
 assert.equal(animations.length, 1, 'disabled controls never animate');
@@ -61,57 +68,83 @@ assert.equal(animations.length, 1, 'disabled controls never animate');
 button.disabled = false;
 button.onEnabledChanged();
 for (const end of [1, 2]) {
-  button.handleTouch(0);
+  sendTouch(0);
   assert.equal(button.pressed, true);
-  button.handleTouch(end);
+  sendTouch(end);
   assert.equal(button.pressed, false);
   assert.equal(button.pressScale, 1);
   assert.equal(animations.at(-1).curve, 'shared-spring');
 }
 const beforeMove = animations.length;
-button.handleTouch(3);
+sendTouch(3);
 assert.equal(animations.length, beforeMove, 'moving does not repeatedly schedule animations');
 button.handleClick();
 assert.equal(taps, 1, 'native keyboard/accessibility activation uses the same enabled handler');
 
-button.handleTouch(0);
+sendTouch(0);
 button.reduceMotion = true;
 button.onMotionChanged();
 assert.equal(button.pressScale, 1);
 assert.equal(button.pressed, false);
 const beforeReduction = animations.length;
-for (const type of [0, 1, 2, 3]) button.handleTouch(type);
+for (const type of [0, 1, 2, 3]) sendTouch(type);
 assert.equal(animations.length, beforeReduction, 'explicit reduction disables press animation');
 button.handleClick();
 assert.equal(taps, 2, 'reduced motion preserves the action');
 button.reduceMotion = false;
 button.onMotionChanged();
-button.handleTouch(0);
+sendTouch(0);
 assert.equal(button.pressScale, .98, 'motion can be restored without recreating the control');
 button.aboutToAppear();
 assert.equal(button.pressScale, 1);
 assert.equal(button.pressed, false);
-button.handleTouch(0);
+sendTouch(0);
 button.resetPress();
 assert.equal(button.pressScale, 1, 'focus loss resets the same press state');
-button.handleTouch(0);
+sendTouch(0);
 button.appReduceMotion = true;
 button.onMotionChanged();
 assert.equal(button.pressScale, 1, 'an app preference change resets a held press');
 const beforeAppReduction = animations.length;
-button.handleTouch(0);
-button.handleTouch(1);
+sendTouch(0);
+sendTouch(1);
 assert.equal(animations.length, beforeAppReduction, 'app reduction applies without an explicit caller prop');
 button.reduceMotion = true;
 button.appReduceMotion = false;
 button.onMotionChanged();
-button.handleTouch(0);
+sendTouch(0);
 assert.equal(animations.length, beforeAppReduction, 'turning off the app setting preserves local reduction');
 button.reduceMotion = false;
 button.onMotionChanged();
-button.handleTouch(0);
+sendTouch(0);
 assert.equal(button.pressScale, .98, 'motion is restored when both reduction flags are false');
 button.resetPress();
+
+const beforeDrag = animations.length;
+sendTouch(0);
+sendTouch(3,12,13);
+assert.equal(button.pressed, true, 'minor jitter preserves the point light');
+sendTouch(3,16,18);
+assert.equal(button.pressScale,1);
+assert.equal(button.pressed,false);
+sendTouch(3,20,24);
+sendTouch(1);
+assert.equal(animations.length,beforeDrag+2,'a drag releases just once');
+sendTouch(0,1,12);
+sendTouch(3,-1,12);
+assert.equal(button.pressed,false,'leaving the control clears the light before the drag threshold');
+sendTouch(0);
+button.handleTouch({type:0,changedTouches:[{id:3}],touches:[{id:2},{id:3}]});
+assert.equal(button.pressed,false,'a second touch releases the first');
+const released = animations.length;
+button.handleTouch({type:0,changedTouches:[],touches:[]});
+sendTouch(1);
+assert.equal(animations.length,released,'an empty down event cannot acquire a press');
+sendTouch(0);
+button.resetPress();
+sendTouch(1);
+assert.equal(animations.length,released+1,'focus loss retires the pointer as well as the scale');
+assert.equal(taps,2,'the visual feedback path never acts as a click handler');
 
 const BackButton = component('AppBackButton');
 const backButton = new BackButton();

@@ -17,6 +17,7 @@ export struct HomeDailyNoteCard {
   @Prop @Watch('syncNoteClock') active: boolean = true;
   @Prop @Watch('syncNoteClock') loaded: boolean = false;
   @Prop refreshing: boolean = false;
+  @Prop canRefresh: boolean = false;
   @Prop fillHeight: boolean = false;
   onTap: () => void = () => {};
   onRefresh: () => void = () => {};
@@ -142,8 +143,10 @@ export struct HomeDailyNoteCard {
     return this.currentEntry()?.uid ?? $r('app.string.card_daily_note_title');
   }
 
-  private refreshTimeText(): Resource {
-    return DailyNoteLabels.refreshed(this.currentEntry()?.note?.refreshTime ?? 0, this.displayNow, false);
+  private refreshTimeText(): ResourceStr {
+    if (!this.currentEntry()?.note) { return $r('app.string.note_not_refreshed'); }
+    if (!this.stale()) { return ''; }
+    return this.canRefresh ? $r('app.string.note_refresh_check') : $r('app.string.cultivate_unknown');
   }
 
   private stale(): boolean {
@@ -172,7 +175,7 @@ export struct HomeDailyNoteCard {
     Stack({ alignContent: Alignment.TopEnd }) {
       Column({ space: slot === 0 ? 5 : 2 }) {
         MetaIcon({ category: slot === 2 || slot === 3 ? 'Mark' : 'ItemIcon', passive: true, previewOnly: true,
-          name: HomeDailyNoteCard.ICONS[slot], iconSize: slot === 0 ? 64 : 24, remoteFallback: true })
+          name: HomeDailyNoteCard.ICONS[slot], iconSize: slot === 0 ? 64 : 24, remoteFallback: this.canRefresh })
         Text(HomeDailyNoteCard.value(entry, slot, this.displayNow))
           .fontSize(slot === 0 ? 15 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .minFontSize(10).maxFontSize(slot === 0 ? 15 : 12)
@@ -227,30 +230,37 @@ export struct HomeDailyNoteCard {
         if (this.cardWidth >= 320) {
           Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.refreshTimeText()).fontSize(11).fontColor(this.stale() ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
+          if (this.stale()) {
+            Text(this.refreshTimeText()).fontSize(11).fontColor($r('app.color.text_secondary'))
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
+          }
         } else {
           Column({ space: 1 }) {
             Text(this.heading()).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.refreshTimeText()).fontSize(11).fontColor(this.stale() ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            if (this.stale()) {
+              Text(this.refreshTimeText()).fontSize(11).fontColor($r('app.color.text_secondary'))
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         }
       }
       .layoutWeight(1).height(44).padding({ left: 8, right: 2 })
       .focusable(true).hoverEffect(HoverEffect.Highlight).accessibilityGroup(true)
       .accessibilityDescription($r('app.string.note_open')).onClick(() => this.onTap())
-      Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-        if (this.refreshing) {
-          LoadingProgress().width(18).height(18).color($r('app.color.app_primary'))
-        } else {
-          SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(18).fontColor([$r('app.color.text_primary')])
+      if (this.canRefresh) {
+        Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          if (this.refreshing) {
+            LoadingProgress().width(18).height(18).color($r('app.color.app_primary'))
+          } else {
+            SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(18).fontColor([$r('app.color.text_primary')])
+          }
         }
+        .width(44).height(44).padding(0).borderRadius(6).backgroundColor(Color.Transparent)
+        .hoverEffect(HoverEffect.Highlight).enabled(this.entries.length > 0 && !this.refreshing)
+        .accessibilityText(this.refreshing ? $r('app.string.note_refreshing') : $r('app.string.note_refresh_all'))
+        .onClick(() => { if (this.canRefresh && this.active && this.attached) { this.onRefresh(); } })
       }
-      .width(44).height(44).padding(0).borderRadius(6).backgroundColor(Color.Transparent)
-      .hoverEffect(HoverEffect.Highlight).enabled(this.entries.length > 0 && !this.refreshing)
-      .accessibilityText(this.refreshing ? $r('app.string.note_refreshing') : $r('app.string.note_refresh_all')).onClick(() => this.onRefresh())
     }
     .width('100%').height(44).flexShrink(0)
     .backgroundColor($r('app.color.card_inner_tint'))

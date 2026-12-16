@@ -11,6 +11,7 @@ import { User } from '../model/User';
 import { BackgroundTaskPolicy } from '../model/BackgroundTask';
 import { RegionUtil } from '../common/Constants';
 import { DailyNoteReminderService } from '../service/DailyNoteReminderService';
+import { DailyNoteCacheService } from '../service/DailyNoteCacheService';
 import { UserService } from '../service/UserService';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { Logger } from '../common/Logger';
@@ -42,6 +43,7 @@ function archonKey(userId: number, uid: string): string {
 
 @Observed
 export class DailyNoteViewModel {
+  readOnly: boolean = false;
   currentUid: string = '';
   private currentUserId: number = 0;
   private loadVersion: number = 0;
@@ -84,6 +86,7 @@ export class DailyNoteViewModel {
     this.trackedVersion++;
     this.settingsVersion++;
     this.currentUserId = 0;
+    this.readOnly = false;
     this.currentUid = '';
     this.note = undefined;
     this.lastRefreshAt = 0;
@@ -94,6 +97,7 @@ export class DailyNoteViewModel {
     this.loaded = false;
     this.isRefreshing = false;
     this.trackedBusy = false;
+    this.isAutoRunning = false;
     this.settingsUserId = 0;
     this.settingsUid = '';
     this.trackedEntries = [];
@@ -101,11 +105,40 @@ export class DailyNoteViewModel {
     this.onCardsChanged?.(this.cards);
   }
 
+  watchSession(changed: () => void): () => void {
+    return UserService.getInstance().addSessionRevisionListener(changed);
+  }
+
+  sessionPending(): boolean { return UserService.getInstance().isSessionTransitionPending(); }
+
+  hasNotes(): boolean { return this.cards.some((row: NoteCardEntry): boolean => row.note !== undefined); }
+
+  /** A display-only visit owns no refresh, tracking, notification or account operation. */
+  private async loadReadOnly(uid: string, owner: number): Promise<void> {
+    this.invalidate();
+    this.readOnly = true;
+    const request: number = this.loadVersion;
+    const entries: DailyNoteTrackedEntry[] = await DailyNoteCacheService.readSelected(uid, owner);
+    if (request !== this.loadVersion || !this.readOnly) { return; }
+    const entry: DailyNoteTrackedEntry | undefined = entries[0];
+    if (entry?.record !== undefined) {
+      this.attachArchonFromPrefs(entry.userId, entry.uid, entry.record.note);
+      this.currentUserId = entry.userId;
+      this.currentUid = entry.uid;
+      this.trackedEntries = entries;
+      this.note = entry.record.note;
+      this.lastRefreshAt = this.note.refreshTime;
+      this.publishCards();
+    }
+    this.loaded = true;
+  }
+
   /** 从本地缓存装载 */
   async load(uid: string): Promise<void> {
     const user: User | undefined = UserService.getInstance().getCurrentUser();
     const userId: number = user?.id ?? 0;
-    if (this.currentUid !== uid || this.currentUserId !== userId) { this.invalidate(); }
+    if (!user || uid.length === 0 || user.isOversea) { await this.loadReadOnly(uid, userId); return; }
+    if (this.readOnly || this.currentUid !== uid || this.currentUserId !== userId) { this.invalidate(); }
     const version: number = ++this.loadVersion;
     this.trackedVersion++;
     this.currentUid = uid;
@@ -139,6 +172,7 @@ export class DailyNoteViewModel {
 
   /** 追踪列表快照（本地缓存，不联网；对齐 Windows 追踪列表展示） */
   async loadTracked(): Promise<void> {
+    if (this.readOnly) { await this.loadReadOnly(this.currentUid, this.currentUserId); return; }
     const version: number = ++this.trackedVersion;
     const locale: string = LocalizedGameDataService.current();
     const entries: DailyNoteTrackedEntry[] = await DailyNoteService.getInstance().trackedEntries();
@@ -187,6 +221,7 @@ export class DailyNoteViewModel {
 
   /** 追踪当前 UID（已存在则跳过） */
   async trackCurrent(): Promise<boolean> {
+    if (this.readOnly) { return false; }
     if (this.isRefreshing) { this.message = '便笺正在刷新，请稍后添加'; return false; }
     const user: User | undefined = UserService.getInstance().getCurrentUser();
     const uid: string = PreferencesStore.getCurrentUid();
@@ -219,6 +254,7 @@ export class DailyNoteViewModel {
 
   /** 移除追踪 */
   async untrack(userId: number, uid: string): Promise<boolean> {
+    if (this.readOnly) { return false; }
     const uids: string[] = PreferencesStore.getTrackedUids(userId);
     const next: string[] = uids.filter((v: string): boolean => v !== uid);
     PreferencesStore.setTrackedUids(userId, next);
@@ -233,6 +269,7 @@ export class DailyNoteViewModel {
 
   /** 刷新追踪列表（顺序联网拉取全部被追踪 UID） */
   async refreshTracked(): Promise<DailyNoteRefreshSummary> {
+    if (this.readOnly) { return new DailyNoteRefreshSummary(); }
     if (this.trackedBusy) {
       const result: DailyNoteRefreshSummary = new DailyNoteRefreshSummary();
       result.firstError = '正在刷新中，请稍候';
@@ -251,12 +288,14 @@ export class DailyNoteViewModel {
   }
 
   /** 服务层刷新成功（自动刷新定时器 / 桌面卡片手动刷新）后重读本地缓存，保持界面数值同步 */
-  async reloadFromCache(uid: string): Promise<void> {
+  async reloadFromCache(uid: string, readOnly: boolean = false, owner: number = 0): Promise<void> {
+    if (readOnly) { await this.loadReadOnly(uid, owner); return; }
     await this.load(uid);
   }
 
   /** A card can belong to another tracked account. Its UID is a local reminder, never a login target. */
   launchHint(entry: NoteCardEntry): string {
+    if (this.readOnly) { return ''; }
     if (this.currentUserId <= 0 || UserService.getInstance().getCurrentUser()?.id !== this.currentUserId ||
       this.currentUid !== PreferencesStore.getCurrentUid() || !entry.tracked || !RegionUtil.isCnUid(entry.uid)) {
       return '';
@@ -339,6 +378,7 @@ export class DailyNoteViewModel {
 
   /** 重开时先等已发出的写入完成，防止滑块读回旧阈值。 */
   async openUidSettings(userId: number, uid: string): Promise<boolean> {
+    if (this.readOnly) { return false; }
     const version: number = ++this.settingsVersion;
     this.settingsUserId = 0;
     this.settingsUid = '';
@@ -404,6 +444,7 @@ export class DailyNoteViewModel {
 
   /** 开启全局代理提醒时覆盖全部追踪角色。只读已保存的快照，不触发网络刷新或 Webhook。 */
   async enableTrackedReminders(): Promise<void> {
+    if (this.readOnly) { return; }
     await DailyNoteReminderService.setEnabled(true);
     const targets: DailyNoteTrackedEntry[] = await DailyNoteService.getInstance().trackedEntries();
     let firstError: string = '';
@@ -453,7 +494,7 @@ export class DailyNoteViewModel {
 
   /** The service owns all interactive verification and scoped retries. */
   async refresh(uid: string): Promise<boolean> {
-    if (this.isRefreshing || !uid || uid !== this.currentUid) { return false; }
+    if (this.readOnly || this.isRefreshing || !uid || uid !== this.currentUid) { return false; }
     const owner: number = this.ownerVersion;
     const user: User | undefined = UserService.getInstance().getCurrentUser();
     if (user === undefined || user.id !== this.currentUserId || PreferencesStore.getCurrentUid() !== uid) { return false; }
@@ -480,18 +521,21 @@ export class DailyNoteViewModel {
 
   /** 树脂阈值 */
   async setResinThreshold(th: number): Promise<void> {
+    if (this.readOnly) { return; }
     this.resinThreshold = th;
     await this.saveThresholds();
   }
 
   /** 洞天宝钱阈值 */
   async setHomeThreshold(th: number): Promise<void> {
+    if (this.readOnly) { return; }
     this.homeThreshold = th;
     await this.saveThresholds();
   }
 
   /** 开关位切换 */
   async toggleFlag(flag: number): Promise<void> {
+    if (this.readOnly) { return; }
     this.notifyFlags = this.notifyFlags ^ flag;
     await this.saveThresholds();
   }
@@ -507,6 +551,7 @@ export class DailyNoteViewModel {
 
   /** 根据偏好启动/停止自动刷新 */
   syncAutoRefresh(): void {
+    if (this.readOnly) { return; }
     const enabled: boolean = PreferencesStore.getAutoRefreshEnabled();
     if (enabled) {
       DailyNoteService.getInstance().startAutoRefresh(PreferencesStore.getRefreshIntervalMinutes());

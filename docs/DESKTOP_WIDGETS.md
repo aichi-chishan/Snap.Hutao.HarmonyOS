@@ -51,3 +51,9 @@
 [数据快照](../entry/src/main/ets/data/local/FormSnapshot.ets)区分来源、采集时间与显示状态。[发布服务](../entry/src/main/ets/service/DailyNoteService.ets)对同一批卡片共享一次读取和一次复核，按系统实例过滤字段。旧系统写入返回较晚时，会按最新显示设置纠正。每次写入只包含显示值，卡片点击参数不携带身份、令牌或档案。跳转遵循[鸿蒙卡片 router 事件](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/arkts-ui-widget-event-router/)。
 
 [后台回归](../tests/background-tasks.cjs)、[选项回归](../tests/desktop-card-options.cjs)、[乱序发布](../tests/desktop-card-publication.cjs)和[卡片显示](../tests/desktop-card-layout.cjs)使用合成数据。设备测试需覆盖冷启动、热启动、两种尺寸、多实例、跨日、重启桌面、网络失败和切换账号。用明暗名片验证字号、裁切与读屏，核对刷新和翻页不会打开应用。
+
+## 应用内便笺的离线查看
+
+首页和实时便笺页先显示本机已有的数据。断网刷新失败时保留原有数值，继续显示树脂恢复和派遣倒计时。数据过旧时只显示简短提示。若前台会话暂不可用，只有本机仍明确选中的国服账号、默认角色和追踪记录一致时才可只读查看该角色。主动退出、删除账号、停止追踪或还原期间不会显示原有便笺。只读查看不会触发刷新、通知、Webhook 或桌面推送。
+
+复测时先追踪角色并成功刷新，断网重启，切换首页与便笺页并手动刷新，核对原有数值仍在且不显示缓存时间。再切换账号或退出，确认旧内容立即消失。用[离线回归](../tests/daily-note-offline.cjs)核对同 UID 不同账号、旧字段、会话切换中的迟到读取和还原保护。

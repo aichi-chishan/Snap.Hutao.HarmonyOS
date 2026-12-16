@@ -27,6 +27,9 @@ function setup() {
   };
   class Notes {
     cards = [];
+    watchSession(){ return ()=>{}; }
+    sessionPending(){ return false; }
+    hasNotes(){ return this.cards.some(row=>row.note); }
     async reloadFromCache(){ io.reads++; this.onCardsChanged?.(this.cards); }
     async refresh(){ io.refreshes++; return true; }
     invalidate(){ this.cards=[]; this.onCardsChanged?.(this.cards); }
@@ -144,7 +147,8 @@ test('visible note cards share one wake-up and projected text never changes comp
   assert.equal(at(),anchor+7200001);
   tick(7200000);assert.equal(page.refreshTimeStale(primary),false);
   tick(7200001);assert.equal(page.refreshTimeStale(primary),true);
-  assert.match(card.refreshTimeText(),/已过期/);assert.equal(at(),0);
+  card.canRefresh=true;
+  assert.equal(card.refreshTimeText(),resources()('app.string.note_refresh_check'));assert.equal(at(),0);
   assert.deepEqual(io,{reads:1,refreshes:0,reloads:1});
   card.aboutToDisappear();page.aboutToDisappear();
 });

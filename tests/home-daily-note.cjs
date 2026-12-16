@@ -45,6 +45,7 @@ function harness() {
   };
   const mocks = {
     DailyNote: pool,
+    DailyNoteCacheService: { DailyNoteCacheService: { readSelected: async () => [] } },
     DailyNoteService: { DailyNoteService: { getInstance: () => dailyService } },
     UserService: { UserService: { getInstance: () => userService } },
     Logger: { Logger: { warn() {} } },
@@ -91,7 +92,10 @@ test('Home includes all tracked account-role pairs, keeps thresholds and include
   assert.equal(home.noteEntries[2].note, undefined); assert.equal(home.noteLoaded, true);
   assert.equal(state.selectedUserId, 1); assert.equal(state.selectedUid, '100000001');
   state.selectedUserId = 0; await home.load('');
-  assert.equal(home.noteEntries.length, 3, 'saved tracked roles remain visible without selecting their account');
+  assert.equal(home.noteEntries.length, 0, 'logout must hide saved roles even if the accounts remain');
+  assert.equal(home.noteCanRefresh, false); assert.equal(await home.refreshNotes(), '');
+  assert.equal(state.refreshes, 0);
+  state.selectedUserId = 1;
   state.tracked = []; await home.load('100000009');
   assert.equal(home.noteEntries.length, 0, 'an untracked current UID is not silently added');
 });
@@ -113,7 +117,7 @@ test('card selection and rendering keys distinguish equal UIDs owned by differen
   assert.equal(card.pageIndex, 0); assert.equal(card.displayedKey, '1:100000001');
 });
 
-test('note card title follows the displayed account-role and its own refresh timestamp', () => {
+test('the displayed role only shows a short warning once stale, without a cache timestamp', () => {
   const { HomeNoteEntry, card } = harness();
   assert.equal(card.heading(), '实时便笺');
   assert.equal(card.refreshTimeText(), '尚未刷新');
@@ -125,13 +129,17 @@ test('note card title follows the displayed account-role and its own refresh tim
   second.note.refreshTime = new Date(2026, 10, 16, 19, 20, 38).getTime();
   card.entries = [first, second]; card.aboutToAppear(); card.displayNow=second.note.refreshTime;
   assert.equal(card.heading(), first.uid);
-  assert.equal(card.refreshTimeText(), '刷新于 11.16 18:19:37');
+  assert.equal(card.refreshTimeText(), '');
+  card.displayNow = first.note.refreshTime + 7200001;
+  assert.equal(card.refreshTimeText(), resources()('app.string.cultivate_unknown'));
+  card.canRefresh = true;
+  assert.equal(card.refreshTimeText(), resources()('app.string.note_refresh_check'));
   card.selectPage(1);
   assert.equal(card.heading(), second.uid);
-  assert.equal(card.refreshTimeText(), '刷新于 11.16 19:20:38');
+  assert.equal(card.refreshTimeText(), '');
   card.entries = [second, first]; card.onEntriesChanged();
   assert.equal(card.heading(), second.uid);
-  assert.equal(card.refreshTimeText(), '刷新于 11.16 19:20:38');
+  assert.equal(card.refreshTimeText(), '');
 });
 
 test('note card preserves threshold dots and uses compact transformer and locked-home states', () => {
@@ -231,6 +239,25 @@ test('a later cache read wins over an older tracked-list snapshot', async () => 
   await home.reloadNote(state.selectedUid);
   oldGate.resolve(); await older;
   assert.equal(home.noteEntries[0].userId, 2); assert.equal(home.noteEntries[0].uid, '100000002');
+});
+
+test('an old refresh cannot hold the new account busy or release its current refresh', async () => {
+  const { state, home } = harness();
+  state.tracked = [{ userId: 1, uid: state.selectedUid }];
+  await home.load(state.selectedUid);
+  const old = deferred(); state.refreshGate = old;
+  const previous = home.refreshNotes();
+  state.selectedUserId = 2; state.revision++;
+  state.tracked = [{ userId: 2, uid: state.selectedUid }];
+  await home.load(state.selectedUid);
+  assert.equal(home.noteRefreshing, false);
+  state.refreshGate = deferred();
+  const next = home.refreshNotes();
+  assert.equal(home.noteRefreshing, true);
+  old.resolve(); assert.equal(await previous, '');
+  assert.equal(home.noteRefreshing, true);
+  state.refreshGate.resolve(); await next;
+  assert.equal(home.noteRefreshing, false); assert.equal(home.noteEntries[0].userId, 2);
 });
 
 test('account or Home replacement suppresses old refresh presentation without changing the selected account', async () => {

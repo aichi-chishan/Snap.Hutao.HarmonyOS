@@ -36,6 +36,7 @@ function compile(text, name) {
     if (id === '@kit.ArkUI') return { curves };
     if (id === '@kit.CoreFileKit') return { fileUri: { getUriFromPath: path => `file://${path}` } };
     if (id.endsWith('/Motion')) return { Motion };
+    if (id === './PressFeedback') return compile(source('components/PressFeedback'), 'shared press tracking');
     if (id === './GachaType') return compile(source('model/GachaType'), 'gacha types');
     if (id.endsWith('/Logger')) return { Logger: { info() {}, warn() {} } };
     if (id.endsWith('/HutaoDailyImageService')) return { HutaoDailyImageService: {
@@ -98,26 +99,47 @@ const animating = target => {
   const PressCard = component('PressCard');
   const card = new PressCard();
   const presses = animating(card);
+  const touch = (type, x=24, y=20, id=1) => {
+    const point={id,x,y,windowX:x+80,windowY:y+120};
+    card.handleTouch({type,changedTouches:[point],touches:type===0||type===3?[point]:[],
+      target:{area:{width:120,height:44}}});
+  };
   card.pressScaleTo = .95;
-  card.handleTouch(0); assert.equal(card.pressScale, .95); assert.equal(presses.at(-1).duration, 90);
+  touch(0); assert.equal(card.pressScale, .95); assert.equal(presses.at(-1).duration, 90);
   card.reduceMotion = true; card.onMotionChanged(); assert.equal(card.pressScale, 1);
   const prior = presses.length;
-  for (const event of [0, 1, 2, 3]) card.handleTouch(event);
+  for (const event of [0, 1, 2, 3]) touch(event);
   assert.equal(presses.length, prior, 'reduced press does not schedule animations');
   let clicked = 0; card.onTap = () => { clicked++; }; card.onTap(); assert.equal(clicked, 1);
   card.reduceMotion = false; card.onMotionChanged();
   for (const event of [1, 2]) {
-    card.handleTouch(0); card.handleTouch(event); assert.equal(card.pressScale, 1);
+    touch(0); touch(event); assert.equal(card.pressScale, 1);
     assert.equal(presses.at(-1).duration, 260); assert.equal(presses.at(-1).curve, 'fast');
   }
-  card.pressScale = .95; card.aboutToAppear(); assert.equal(card.pressScale, 1);
+  const initial=presses.length;
+  touch(1); touch(2); touch(3);
+  assert.equal(presses.length,initial,'a release needs an active press');
+  touch(0); touch(0); touch(3,28,24); touch(1,24,20,2);
+  assert.equal(presses.length,initial+1,'small movements and a different finger do not restart or finish a press');
+  assert.equal(card.pressScale,.95);
+  touch(3,32); touch(3,60); touch(3); touch(1);
+  assert.equal(presses.length,initial+2,'a horizontal swipe releases once, even after moving back');
+  assert.equal(card.pressScale,1);
+  touch(0); touch(3,24,28); assert.equal(card.pressScale,1,'vertical scroll releases the card');
+  touch(0,118); touch(3,120); assert.equal(card.pressScale,1,'leaving the card cancels a short press');
+  touch(0); card.handleTouch({type:2,changedTouches:[],touches:[]});
+  assert.equal(card.pressScale,1);
+  touch(0); card.aboutToAppear(); assert.equal(card.pressScale,1);
+  const mounted=presses.length;
+  touch(1); assert.equal(presses.length,mounted,'a remounted card does not own the previous touch');
+  assert.equal(clicked,1,'visual feedback never dispatches a second click');
   const pressSource = source('components/PressCard');
   assert.match(pressSource, /@StorageProp\('reduceMotion'\) @Watch\('onMotionChanged'\)/);
-  assert.match(pressSource, /\.onBlur\(\(\) => \{\s*this.pressScale = 1/);
+  assert.match(pressSource, /\.onBlur\(\(\) => \{\s*this.resetPress\(\)/);
   assert.doesNotMatch(pressSource, /aboutToDisappear\(/, 'press reset must not mutate state during teardown');
   assert.equal(evaluate(argumentsFor(pressSource, '.scale')[0], { reduceMotion: true, pressScale: .95 }).x, 1);
-  // easeOut 令牌内部按全局 reduceMotion 归零时长（prod 语义与 evaluate 桩一致），此处双态均断言令牌调用形态
-  assert.match(argumentsFor(pressSource, '.animation')[0], /Motion\.easeOut\(90\)/);
+  assert.match(pressSource, /\.animateTo\(Motion\.easeOut\(90\)/);
+  assert.doesNotMatch(pressSource, /\.animation\(/, 'a second implicit animation cannot override the release spring');
 
   const index = source('pages/Index');
   const { Shell } = compile(`export class Shell {
@@ -129,11 +151,17 @@ const animating = target => {
   for (const reduced of [false, true]) {
     shell.reduceMotion = reduced; const before = navigation.length;
     for (const selected of [2, 0, 0, 7]) { shell.switchTo(selected); assert.equal(shell.currentIndex, selected); }
-    assert.equal(navigation.length - before, reduced ? 0 : 4);
+    assert.equal(navigation.length - before, reduced ? 0 : 3, 'reselecting Home skips an empty animation');
     const folded = shell.sidebarFold; shell.toggleSidebar(); assert.equal(shell.sidebarFold, !folded);
-    assert.equal(navigation.length - before, reduced ? 0 : 5);
+    assert.equal(navigation.length - before, reduced ? 0 : 4);
   }
   assert.equal(refreshes, 4, 'returning home retains its existing refresh behavior in both modes');
+  shell.reduceMotion = false;
+  shell.switchTo(14, 'first');
+  const selectedCount = navigation.length;
+  shell.switchTo(14, 'second');
+  assert.equal(shell.launchNoteUid, 'second');
+  assert.equal(navigation.length, selectedCount, 'same destination still accepts the new context');
   // Home and the remaining destinations share one native navigation button.
   assert.match(index, /navItemHome\(index: number\) \{\s*this\.navItem\(index, 'Announcement',/);
   const indexTransitions = argumentsFor(index, '.transition'); assert.equal(indexTransitions.length, 2);
@@ -143,11 +171,16 @@ const animating = target => {
     assert.notEqual(evaluate(expression, { reduceMotion: false }).type, 'identity');
   }
   const indexAnimations = argumentsFor(index, '.animation').filter(expression => expression.includes('this.reduceMotion'));
-  assert.equal(indexAnimations.length, 2);
-  for (const expression of indexAnimations) {
+  assert.equal(indexAnimations.length, 3);
+  for (const [i,expression] of indexAnimations.entries()) {
     assert.equal(evaluate(expression, { reduceMotion: true }).duration, 0);
-    assert.equal(evaluate(expression, { reduceMotion: false }).curve, 'fast');
+    const normal=evaluate(expression, { reduceMotion: false });
+    if (i===0) assert.equal(normal.curve, 'fast');
+    else assert.equal(normal.duration,120);
   }
+  const tabDuration=argumentsFor(index, '.animationDuration')[0];
+  assert.equal(evaluate(tabDuration, {reduceMotion:true}),0);
+  assert.equal(evaluate(tabDuration, {reduceMotion:false}),220);
   for (const expression of argumentsFor(index, '.geometryTransition')) {
     assert.equal(evaluate(expression.replaceAll('index', '2'), { reduceMotion: true, currentIndex: 2 }), '');
   }

@@ -2,7 +2,7 @@
  * Motion.ets
  * 全局动效令牌与构建器（对齐鸿蒙官方动效规范：弹簧曲线驱动、非对称转场、错峰进场）：
  *   - springs：统一弹性曲线（响应快、回弹自然，达终点速度归零不"戛然而止"）
- *   - pageSwitch()：内嵌页面切换的非对称转场（进场 上浮+渐显+轻缩放 / 出场 渐隐+轻缩放）
+ *   - pageSwitch()：内嵌页面切换的非对称转场（进场轻微上浮并渐显，出场只渐隐）
  *   - staggerDelay()：列表/卡片错峰进场的逐项延迟
  *   - riseIn()：卡片进场转场（配合 transition 用）
  */
@@ -59,21 +59,17 @@ export class Motion {
   }
 
   /**
-   * 内嵌内容页切换转场：进场 = 上浮 12vp + 渐显 + 0.98→1 缩放（springSoft）；
-   * 出场 = 渐隐 + 轻缩放（快）。用于 wideContent if/else 分支的容器。
+   * 保持正文、表格和图标的原始比例。导航指示条的弹簧不延长内容转场。
    */
   static pageSwitch(reduceMotion: boolean = Motion.isReducedMotion()): TransitionEffect {
     if (reduceMotion || Motion.isReducedMotion()) {
       return TransitionEffect.IDENTITY.animation({ duration: 0 });
     }
     return TransitionEffect.asymmetric(
-      TransitionEffect.translate({ y: 14 })
-        .combine(TransitionEffect.scale({ x: 0.985, y: 0.985 }))
+      TransitionEffect.translate({ y: 6 })
         .combine(TransitionEffect.OPACITY)
-        .animation({ curve: Motion.springSoft() }),
-      TransitionEffect.OPACITY
-        .combine(TransitionEffect.scale({ x: 0.995, y: 0.995 }))
-        .animation({ duration: 140, curve: Curve.Sharp })
+        .animation(Motion.easeOut(180)),
+      TransitionEffect.OPACITY.animation({ duration: 100, curve: Curve.Sharp })
     );
   }
 

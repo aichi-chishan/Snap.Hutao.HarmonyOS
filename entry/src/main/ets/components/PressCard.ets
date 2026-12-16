@@ -5,6 +5,7 @@
  */
 import { Motion } from '../common/Motion';
 import { CardSurfaceModifier } from '../common/UiSurface';
+import { PressChange, PressFeedback } from './PressFeedback';
 
 @Component
 export struct PressCard {
@@ -27,28 +28,28 @@ export struct PressCard {
 
   /** 按压缩放（回弹） */
   @State pressScale: number = 1;
+  private readonly feedback: PressFeedback = new PressFeedback();
 
-  aboutToAppear(): void {
+  private resetPress(): void {
+    this.feedback.reset();
     this.pressScale = 1;
   }
 
+  aboutToAppear(): void { this.resetPress(); }
+
   onMotionChanged(): void {
-    if (this.reduceMotion) {
-      this.pressScale = 1;
-    }
+    if (this.reduceMotion) { this.resetPress(); }
   }
 
   /** 处理按压状态：缩放动画切换 */
-  private handleTouch(type: TouchType): void {
-    if (this.reduceMotion) {
-      this.pressScale = 1;
-      return;
-    }
-    if (type === TouchType.Down) {
+  private handleTouch(event: TouchEvent): void {
+    if (this.reduceMotion) { return; }
+    const change: PressChange = this.feedback.update(event);
+    if (change === PressChange.Down) {
       this.getUIContext().animateTo(Motion.easeOut(90), () => {
         this.pressScale = this.pressScaleTo;
       });
-    } else if (type === TouchType.Up || type === TouchType.Cancel) {
+    } else if (change === PressChange.Release) {
       this.getUIContext().animateTo({ duration: 260, curve: Motion.springFast() }, () => {
         this.pressScale = 1;
       });
@@ -68,12 +69,11 @@ export struct PressCard {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, this.shadowEnabled))
     .scale({ x: this.reduceMotion ? 1 : this.pressScale, y: this.reduceMotion ? 1 : this.pressScale })
     .hoverEffect(HoverEffect.Highlight)
-    .animation(Motion.easeOut(90))
     .onBlur(() => {
-      this.pressScale = 1;
+      this.resetPress();
     })
     .onTouch((event: TouchEvent) => {
-      this.handleTouch(event.type);
+      this.handleTouch(event);
     })
     .onClick(() => {
       this.onTap();

@@ -2,7 +2,7 @@
  * DailyNotePage.ets（Index 便笺 Tab 内嵌组件）
  * 工具栏提供刷新、验证、添加与通知设置。
  * 每个追踪角色一张状态卡；宽屏按 308vp 原生瀑布流排列，窄屏单列。
- * 卡片呈现任务、树脂、宝钱、派遣与刷新时间。
+ * 卡片呈现任务、树脂、宝钱、派遣和恢复进度。
  */
 import { common } from '@kit.AbilityKit';
 import { AnnouncementClock } from '../viewmodel/AnnouncementClock';
@@ -65,7 +65,8 @@ export struct DailyNotePage {
   onOpenLaunch: (uid: string) => void = () => {};
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
-  @StorageLink('isLoggedIn') @Watch('onVisibilityChanged') isLoggedIn: boolean = false;
+  @StorageLink('isLoggedIn') @Watch('onOwnerChanged') isLoggedIn: boolean = false;
+  @StorageProp('restoredPreferencesVersion') @Watch('onOwnerChanged') restoreVersion: number = 0;
   @StorageProp('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @State vm: DailyNoteViewModel = new DailyNoteViewModel();
@@ -83,7 +84,7 @@ export struct DailyNotePage {
   @State systemReminders: boolean = DailyNoteReminderService.isEnabled();
   @State changingReminders: boolean = false;
   @StorageLink('dailyNoteReminderError') reminderError: string = '';
-  @State webhookInput: string = DailyNoteService.webhookUrl();
+  @State webhookInput: string = '';
   @State noteInterval: number = PreferencesStore.getRefreshIntervalMinutes();
   /** 最近一次后台（自动）刷新失败原因：风控拦截/网络异常时给用户可见反馈 */
   @StorageLink('dailyNoteLastError') lastNoteError: string = '';
@@ -113,6 +114,7 @@ export struct DailyNotePage {
   private initialRefreshPending: boolean = false;
   private readonly displayClock: AnnouncementClock = new AnnouncementClock((): void => this.syncNoteClock());
   private ownerTimer: number = -1;
+  private releaseSession: (() => void) | undefined = undefined;
   private attached: boolean = false;
   private viewer: number = 0;
   private settingsRequest: number = 0;
@@ -121,8 +123,8 @@ export struct DailyNotePage {
   private ownsViewer(viewer: number): boolean { return this.attached && this.viewer === viewer; }
 
   private canDisplayNotes(): boolean {
-    return this.attached && this.active && this.pageVisible && this.foreground && this.isLoggedIn &&
-      this.currentUid.length > 0;
+    return this.attached && this.active && this.pageVisible && this.foreground &&
+      (this.vm.readOnly ? this.vm.cards.length > 0 : this.isLoggedIn && this.currentUid.length > 0);
   }
 
   private syncNoteClock(): void {
@@ -152,6 +154,10 @@ export struct DailyNotePage {
       this.showAttendance = false;
       this.showUidSettings = false;
     }
+    if (this.vm.readOnly && this.active && this.foreground && this.pageVisible) {
+      this.readCache(this.viewer, false);
+      return;
+    }
     this.syncNoteClock();
     if (this.initialRefreshPending && this.canDisplayNotes()) { this.refreshMissing(this.viewer); }
   }
@@ -167,8 +173,10 @@ export struct DailyNotePage {
     this.showCardBackground = false;
     this.showUidSettings = false;
     this.showNoteSettings = false;
+    this.webhookInput = '';
     this.vm.invalidate();
     clearTimeout(this.ownerTimer);
+    if (this.vm.sessionPending()) { return; }
     // The owner ID and UID are published separately. Wait for both notifications to settle.
     this.ownerTimer = setTimeout((): void => {
       if (this.ownsViewer(viewer)) { this.readCache(viewer, false); }
@@ -176,50 +184,60 @@ export struct DailyNotePage {
   }
 
   aboutToDisappear(): void {
+    this.releaseSession?.();
+    this.releaseSession = undefined;
     this.attached = false;
     this.showAttendance = false;
     this.attendanceEntry = undefined;
+    this.showCardBackground = false;
+    this.showUidSettings = false;
+    this.showNoteSettings = false;
+    this.webhookInput = '';
     this.initialRefreshPending = false;
     this.displayClock.cancel();
     this.viewer++;
     clearTimeout(this.ownerTimer);
     this.vm.onCardsChanged = undefined;
     this.vm.invalidate();
+    this.cardSource.notifyDataReload(this.vm.cards);
   }
 
   onLocaleChanged(): void {
     if (!this.attached) { return; }
     const viewer: number = this.viewer;
+    if (!this.isLoggedIn || !this.currentUid || this.vm.readOnly) { this.readCache(viewer, false); return; }
     this.vm.loadTracked().catch((error: Error): void => {
       if (this.ownsViewer(viewer)) { this.toast(error.message); }
     });
   }
 
   onNoteVersion(): void {
-    if (this.attached && this.isLoggedIn && this.currentUid.length > 0 && !this.vm.isRefreshing && !this.vm.trackedBusy) {
+    if (this.attached && !this.vm.isRefreshing && !this.vm.trackedBusy) {
       this.readCache(this.viewer, false);
     }
   }
 
   private async readCache(viewer: number, refreshMissing: boolean): Promise<void> {
+    if (!this.ownsViewer(viewer) || this.vm.sessionPending()) { return; }
     const uid: string = this.currentUid;
+    const readOnly: boolean = !this.isLoggedIn || this.ownerId <= 0 || uid.length === 0;
     try {
-      await this.vm.reloadFromCache(uid);
-      if (this.ownsViewer(viewer) && refreshMissing) {
+      await this.vm.reloadFromCache(uid, readOnly, this.ownerId);
+      if (this.ownsViewer(viewer) && refreshMissing && !readOnly && !this.vm.readOnly) {
         this.initialRefreshPending = true;
         await this.refreshMissing(viewer);
       }
     } catch (_) {
       if (this.ownsViewer(viewer)) {
         this.vm.loaded = true;
-        this.toast('无法读取便笺，请重试');
+        if (!readOnly && !this.vm.hasNotes()) { this.toast('无法读取便笺，请重试'); }
       }
     }
   }
 
   /** 手机页签可能提前挂载。首次可见时只补一次当前角色的空快照，计时回调不联网。 */
   private async refreshMissing(viewer: number): Promise<void> {
-    if (!this.ownsViewer(viewer) || !this.initialRefreshPending || !this.canDisplayNotes()) { return; }
+    if (!this.ownsViewer(viewer) || !this.initialRefreshPending || !this.canDisplayNotes() || this.vm.readOnly) { return; }
     this.initialRefreshPending = false;
     const uid: string = this.currentUid;
     if (this.vm.note !== undefined || this.vm.isRefreshing || this.vm.trackedBusy ||
@@ -233,9 +251,13 @@ export struct DailyNotePage {
     }
   }
 
+  private canEditSettings(perRole: boolean): boolean {
+    return this.canDisplayNotes() && !this.vm.readOnly && !this.vm.sessionPending() &&
+      (perRole ? this.showUidSettings : this.showNoteSettings);
+  }
+
   private async toggleSystemReminders(enabled: boolean): Promise<void> {
-    if (this.changingReminders || !this.canDisplayNotes() || !this.showNoteSettings ||
-      enabled === this.systemReminders) { return; }
+    if (!this.canEditSettings(false) || this.changingReminders || enabled === this.systemReminders) { return; }
     const viewer: number = this.viewer;
     this.changingReminders = true;
     this.systemReminders = enabled;
@@ -271,6 +293,8 @@ export struct DailyNotePage {
 
   aboutToAppear(): void {
     this.attached = true;
+    this.releaseSession?.();
+    this.releaseSession = this.vm.watchSession((): void => this.onOwnerChanged());
     const viewer: number = ++this.viewer;
     this.vm.onCardsChanged = (cards: NoteCardEntry[]): void => {
       if (this.attached) {
@@ -279,8 +303,10 @@ export struct DailyNotePage {
         this.cardSource.notifyDataReload(cards);
       }
     };
-    this.vm.syncAutoRefresh();
-    this.allowNotify = NotificationHelper.isEnabled();
+    if (this.isLoggedIn && this.ownerId > 0 && this.currentUid && !this.vm.sessionPending()) {
+      this.vm.syncAutoRefresh();
+      this.allowNotify = NotificationHelper.isEnabled();
+    }
     this.readCache(viewer, true);
   }
 
@@ -339,7 +365,7 @@ export struct DailyNotePage {
   }
 
   private onNoteKey(event: KeyEvent): void {
-    if (!this.active || !this.pageVisible || !this.foreground || !this.isLoggedIn || this.currentUid.length === 0 ||
+    if (!this.active || !this.pageVisible || !this.foreground || !this.isLoggedIn || this.vm.readOnly || this.currentUid.length === 0 ||
       this.showNoteSettings ||
       this.showCardBackground || this.showUidSettings || this.showAttendance || !DesktopNavigation.isRefresh(event)) { return; }
     event.stopPropagation();
@@ -349,18 +375,19 @@ export struct DailyNotePage {
   }
 
   private onBarAction(slot: number): void {
+    if (!this.canDisplayNotes() || this.vm.readOnly || this.vm.sessionPending()) { return; }
     const viewer: number = this.viewer;
     if (slot === DailyNotePage.BAR_WIDGETS) { this.showCardBackground = true; return; }
     if (slot === DailyNotePage.BAR_REFRESH) {
       this.vm.refreshTracked().then((summary: DailyNoteRefreshSummary): void => {
-        if (!this.ownsViewer(viewer)) { return; }
+        if (!this.ownsViewer(viewer) || (summary.firstError && this.vm.hasNotes())) { return; }
         if (summary.total === 0) {
           this.toast(summary.firstError || '暂无已追踪角色，请先添加实时便笺');
         } else {
           const progress: string = `已刷新 ${summary.succeeded}/${summary.total} 个角色`;
           this.toast(summary.firstError.length > 0 ? `${progress}，${summary.firstError}` : progress);
         }
-      }).catch((error: Error): void => { if (this.ownsViewer(viewer)) { this.toast(error.message); } });
+      }).catch((error: Error): void => { if (this.ownsViewer(viewer) && !this.vm.hasNotes()) { this.toast(error.message); } });
       return;
     }
     if (slot === DailyNotePage.BAR_VERIFY) {
@@ -523,7 +550,7 @@ export struct DailyNotePage {
       n.isExtraTaskRewardReceived ? 'UI_MarkQuest_Events_Proce' : 'UI_MarkQuest_Events_Start',
       n.formattedTask(), DailyNoteLabels.commission(n), n.finishedTaskNum, n.totalTaskNum);
     daily.showProgress = n.totalTaskNum > 0;
-    if (n.dailyTask.attendanceVisible && entry.tracked) {
+    if (n.dailyTask.attendanceVisible && entry.tracked && !this.vm.readOnly) {
       daily.attendanceOwner = entry.userId;
       daily.attendanceUid = entry.uid;
     }
@@ -554,7 +581,8 @@ export struct DailyNotePage {
           .opacity(0.2)
       }
       Row({ space: 8 }) {
-        MetaIcon({ category: row.category, name: row.icon, iconSize: 32, remoteFallback: true })
+        MetaIcon({ category: row.category, name: row.icon, iconSize: 32, remoteFallback: !this.vm.readOnly,
+          previewOnly: this.vm.readOnly, passive: this.vm.readOnly })
         Column({ space: 2 }) {
           Text(row.main)
             .fontSize(15)
@@ -619,8 +647,9 @@ export struct DailyNotePage {
         .opacity(0.2)
       Row({ space: 12 }) {
         if (item.avatar.length > 0) {
-          MetaIcon({ category: 'AvatarIcon', name: item.avatar, iconSize: 32, remoteFallback: true })
-        } else if (item.avatarUrl.length > 0) {
+          MetaIcon({ category: 'AvatarIcon', name: item.avatar, iconSize: 32, remoteFallback: !this.vm.readOnly,
+            previewOnly: this.vm.readOnly, passive: this.vm.readOnly })
+        } else if (!this.vm.readOnly && item.avatarUrl.length > 0) {
           // 接口返回哈希命名（本地/CDN 无此图标）：直接用接口 URL，加载失败落中性占位
           MetaIcon({ category: 'AvatarIcon', name: item.avatarUrl, iconSize: 32 })
         } else {
@@ -678,27 +707,37 @@ export struct DailyNotePage {
     return parts.join(' | ');
   }
 
-  /** 卡底刷新时间（Windows RefreshTimeFormatted 绝对时间 + UX11 估算/过期标注可区分） */
-  private refreshTimeText(entry: NoteCardEntry): Resource {
-    return DailyNoteLabels.refreshed(entry.note?.refreshTime ?? 0, this.displayNow, true);
+  /** Only warn when the state's estimates could affect a decision. Never print the stored timestamp. */
+  private refreshTimeText(entry: NoteCardEntry): ResourceStr {
+    if (!this.refreshTimeStale(entry)) { return ''; }
+    return this.vm.readOnly ? $r('app.string.cultivate_unknown') : $r('app.string.note_refresh_check');
   }
 
-  /** 卡底刷新时间颜色（过期醒目，其余次要文本） */
   private refreshTimeStale(entry: NoteCardEntry): boolean {
     return entry.note !== undefined && DateUtil.isNoteStale(entry.note.refreshTime, this.displayNow);
   }
 
+  private canEditCard(entry: NoteCardEntry): boolean {
+    return this.canDisplayNotes() && !this.vm.readOnly && !this.vm.sessionPending() &&
+      this.vm.cards.some((row: NoteCardEntry): boolean => row.userId === entry.userId &&
+        row.uid === entry.uid && row.renderVersion === entry.renderVersion);
+  }
+
   private onCardRemove(entry: NoteCardEntry): void {
+    if (!this.canEditCard(entry)) { return; }
+    const viewer: number = this.viewer;
     this.vm.untrack(entry.userId, entry.uid).then((published: boolean): void => {
+      if (!this.ownsViewer(viewer)) { return; }
       this.toast(published ? '已移除追踪' : '已移除追踪，请手动刷新桌面卡片');
-    }).catch((): void => { this.toast('移除追踪失败，请重试'); });
+    }).catch((): void => { if (this.ownsViewer(viewer)) { this.toast('移除追踪失败，请重试'); } });
   }
 
   private onCardNotify(entry: NoteCardEntry): void {
+    if (!this.canEditCard(entry)) { return; }
     const viewer: number = this.viewer;
     const request: number = ++this.settingsRequest;
     this.vm.openUidSettings(entry.userId, entry.uid).then((ready: boolean): void => {
-      if (!this.ownsViewer(viewer) || request !== this.settingsRequest || !this.canDisplayNotes()) { return; }
+      if (!this.ownsViewer(viewer) || request !== this.settingsRequest || !this.canEditCard(entry)) { return; }
       if (ready) { this.showUidSettings = true; }
       else { this.toast('请先刷新该角色的便笺'); }
     }).catch((): void => {
@@ -707,6 +746,7 @@ export struct DailyNotePage {
   }
 
   private onCardLaunch(entry: NoteCardEntry): void {
+    if (!this.canEditCard(entry)) { return; }
     const uid: string = this.vm.launchHint(entry);
     if (this.isLoggedIn && uid.length > 0) { this.onOpenLaunch(uid); }
   }
@@ -724,7 +764,7 @@ export struct DailyNotePage {
           .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (entry.tracked) {
+        if (entry.tracked && !this.vm.readOnly) {
           Stack({ alignContent: Alignment.Center }) {
             NavIcon({ name: 'LaunchGame', iconSize: 17, symbolColor: $r('app.color.text_secondary') })
           }
@@ -744,17 +784,17 @@ export struct DailyNotePage {
           .accessibilityLevel('yes')
           .onClick(() => { this.onCardRemove(entry); })
         }
-        Stack({ alignContent: Alignment.Center }) {
-          NavIcon({ name: 'Setting', iconSize: 17, symbolColor: $r('app.color.text_secondary') })
+        if (!this.vm.readOnly) {
+          Stack({ alignContent: Alignment.Center }) {
+            NavIcon({ name: 'Setting', iconSize: 17, symbolColor: $r('app.color.text_secondary') })
+          }
+          .width(40)
+          .height(40)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.note_notify_settings'))
+          .accessibilityLevel('yes')
+          .onClick(() => { this.onCardNotify(entry); })
         }
-        .width(40)
-        .height(40)
-        .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText($r('app.string.note_notify_settings'))
-        .accessibilityLevel('yes')
-        .onClick(() => {
-          this.onCardNotify(entry);
-        })
       }
       .width('100%')
       .height(40)
@@ -774,9 +814,9 @@ export struct DailyNotePage {
 
       this.expSection(entry)
 
-      Text(this.refreshTimeText(entry))
-        .fontSize(12)
-        .fontColor(this.refreshTimeStale(entry) ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
+      if (this.refreshTimeStale(entry)) {
+        Text(this.refreshTimeText(entry)).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }
     }
     .width('100%')
     .padding(DailyNotePage.CARD_PADDING)
@@ -819,7 +859,7 @@ export struct DailyNotePage {
   // ==================== 半窗设置 ====================
 
   private openAttendance(userId: number, uid: string): void {
-    if (!this.canDisplayNotes()) { return; }
+    if (!this.canDisplayNotes() || this.vm.readOnly) { return; }
     const current: NoteCardEntry | undefined = this.vm.attendanceCard(userId, uid);
     if (!current) { return; }
     this.attendanceEntry = current;
@@ -874,8 +914,11 @@ export struct DailyNotePage {
         .accessibilityText(this.flagLabel(flag))
         .hoverEffect(HoverEffect.Highlight)
         .onChange((enabled: boolean): void => {
-          if (((this.vm.settingsNotifyFlags & flag) !== 0) === enabled) { return; }
-          this.vm.toggleUidFlag(flag).catch((error: Error): void => { this.toast(error.message); });
+          if (!this.canEditSettings(true) || ((this.vm.settingsNotifyFlags & flag) !== 0) === enabled) { return; }
+          const viewer: number = this.viewer;
+          this.vm.toggleUidFlag(flag).catch((error: Error): void => {
+            if (this.ownsViewer(viewer)) { this.toast(error.message); }
+          });
         })
     }.width('100%').constraintSize({ minHeight: 44 })
   }
@@ -905,10 +948,12 @@ export struct DailyNotePage {
           .width('100%').showTips(true)
           .accessibilityText(resin ? $r('app.string.note_resin_threshold') : $r('app.string.note_coin_threshold'))
           .onChange((value: number, mode: SliderChangeMode) => {
+            if (!this.canEditSettings(true)) { return; }
             if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+              const viewer: number = this.viewer;
               const saved: Promise<void> = resin ? this.vm.setUidResinThreshold(Math.round(value))
                 : this.vm.setUidHomeThreshold(Math.round(value));
-              saved.catch((error: Error): void => { this.toast(error.message); });
+              saved.catch((error: Error): void => { if (this.ownsViewer(viewer)) { this.toast(error.message); } });
             }
           })
       }
@@ -942,11 +987,14 @@ export struct DailyNotePage {
               .fontSize(12)
               .height(44)
               .onClick(() => {
+                if (!this.canEditSettings(true)) { return; }
+                const viewer: number = this.viewer;
                 const host = this.getUIContext().getHostContext();
                 if (host === undefined) {
                   return;
                 }
                 NotificationHelper.requestPermission(host as common.UIAbilityContext).then((ok: boolean) => {
+                  if (!this.ownsViewer(viewer) || !this.showUidSettings) { return; }
                   this.allowNotify = ok;
                   this.toast(ok ? '通知已授权' : '授权失败，可到系统设置开启');
                 });
@@ -993,6 +1041,7 @@ export struct DailyNotePage {
           Blank()
           Toggle({ type: ToggleType.Switch, isOn: this.noteAutoRefresh }).attributeModifier(new ControlMaterialModifier(this.surfaceMode, this.surfaceLevel))
             .onChange((isOn: boolean) => {
+              if (!this.canEditSettings(false)) { return; }
               this.noteAutoRefresh = isOn;
               PreferencesStore.setAutoRefreshEnabled(isOn);
               if (isOn) {
@@ -1032,6 +1081,7 @@ export struct DailyNotePage {
             .opacity(this.noteAutoRefresh ? 1 : 0.45)
             .hoverEffect(HoverEffect.Highlight)
             .onClick(() => {
+              if (!this.canEditSettings(false)) { return; }
               this.noteInterval = min;
               PreferencesStore.setRefreshIntervalMinutes(min);
               if (this.noteAutoRefresh) {
@@ -1063,7 +1113,7 @@ export struct DailyNotePage {
         TextInput({ text: this.webhookInput, placeholder: 'https://example.com/daily-note' })
           .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
           .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
-          .onChange((value: string) => { this.webhookInput = value; })
+          .onChange((value: string) => { if (this.canEditSettings(false)) { this.webhookInput = value; } })
         Text('配置后，每次刷新会发送 UID 和便笺数据。留空关闭。')
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
@@ -1071,6 +1121,7 @@ export struct DailyNotePage {
         Button('保存 Webhook', { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
           .onClick(() => {
+            if (!this.canEditSettings(false)) { return; }
             try {
               DailyNoteService.setWebhookUrl(this.webhookInput);
               this.toast(this.webhookInput.trim().length > 0 ? 'Webhook 已保存' : 'Webhook 已关闭');
@@ -1095,7 +1146,13 @@ export struct DailyNotePage {
       // 壁纸衬底：本页恒为 Index 壳层内嵌（壳层已铺壁纸），PageBackdrop 渲染为空仅透传
       PageBackdrop({ embedMode: true })
       Column() {
-        if (!this.isLoggedIn) {
+        if (this.vm.readOnly && this.vm.cards.length > 0) {
+          this.noteWaterfall()
+        } else if (!this.isLoggedIn && !this.vm.loaded) {
+          Column() {
+            LoadingProgress().width(32).height(32).color($r('app.color.app_primary'))
+          }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        } else if (!this.isLoggedIn || (this.vm.readOnly && this.currentUid.length > 0)) {
           this.loginGuide()
         } else if (this.currentUid.length === 0) {
           Column({ space: 14 }) {
@@ -1130,7 +1187,7 @@ export struct DailyNotePage {
 
           // 内容区：错误横幅 + 加载态 + 追踪卡瀑布流（宽屏断点读内容区自身宽度 >=840）
           Column() {
-            if (this.lastNoteError.length > 0) {
+            if (this.lastNoteError.length > 0 && !this.vm.hasNotes()) {
               this.errorBanner()
             }
             if (!this.vm.loaded || (this.vm.isRefreshing && this.vm.cards.length === 0)) {
@@ -1149,12 +1206,6 @@ export struct DailyNotePage {
           }
           .width('100%')
           .layoutWeight(1)
-          .onAreaChange((oldValue: Area, newValue: Area) => {
-            const width: number = Number(newValue.width);
-            if (!Number.isFinite(width) || width <= 0) { return; }
-            this.isWide = width >= 840;
-            this.compactActions = width < 360;
-          })
           .bindSheet($$this.showAttendance, this.attendanceSheet(), {
             preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
             width: this.isWide ? 560 : undefined,
@@ -1171,6 +1222,12 @@ export struct DailyNotePage {
       .width('100%')
       .height('100%')
       .backgroundColor(Color.Transparent)
+      .onAreaChange((oldValue: Area, newValue: Area) => {
+        const width: number = Number(newValue.width);
+        if (!Number.isFinite(width) || width <= 0) { return; }
+        this.isWide = width >= 840;
+        this.compactActions = width < 360;
+      })
       .onKeyEvent((event: KeyEvent): void => this.onNoteKey(event))
       .bindSheet($$this.showNoteSettings, this.noteSettingsSheet(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,

@@ -169,6 +169,7 @@ class DashCardSpec {
     /** 是否正在通过自绘 TitleBar 拖拽窗口（避免重复触发 startMoving） */
     private windowDragging: boolean = false;
     private controller: HdsTabsController = new HdsTabsController();
+    private phoneGeneration: number = 0;
 
     aboutToAppear(): void {
       AppLocaleService.initialize();
@@ -196,6 +197,7 @@ class DashCardSpec {
     }
 
     aboutToDisappear(): void {
+      this.phoneGeneration++;
       this.activityOwner = false;
       this.showHomeCodes = false;
       this.showSetupImport = false;
@@ -578,8 +580,15 @@ class DashCardSpec {
     if (tab >= 0) { this.phoneTab = tab; }
   }
 
+  /** Old callbacks may arrive after the window has already narrowed again. */
+  private phoneSelection(): (index: number) => void {
+    const generation: number = this.phoneGeneration;
+    return (index: number): void => {
+      if (generation === this.phoneGeneration && this.homeRouteVisible) { this.acceptPhoneTab(index); }
+    };
+  }
+
   private acceptPhoneTab(index: number): void {
-    // An outgoing HdsTabs may deliver one final onChange after the desktop shell acquired ownership.
     if (this.isWide || this.compactPage() || !Number.isInteger(index) || index < 0 || index > 3) { return; }
     this.phoneTab = index;
     if (index !== 1) { this.requestedArchiveUid = ''; }
@@ -613,12 +622,14 @@ class DashCardSpec {
     this.launchNoteUid = index === 14 ? targetUid : '';
     this.requestedArchiveUid = index === 1 ? targetUid : '';
     if (index !== 0) { this.showHomeCodes = false; this.showSetupImport = false; }
-    if (this.reduceMotion) {
-      this.currentIndex = index;
-    } else {
-      this.getUIContext().animateTo({ curve: Motion.springSoft() }, () => {
+    if (index !== this.currentIndex) {
+      if (this.reduceMotion) {
         this.currentIndex = index;
-      });
+      } else {
+        this.getUIContext().animateTo({ curve: Motion.springSoft() }, () => {
+          this.currentIndex = index;
+        });
+      }
     }
     // 切回主页自动拉新数据（对齐 Windows；替代下拉刷新——模拟器 Refresh+Scroll 嵌套渲染异常）
     if (index === 0) {
@@ -631,6 +642,8 @@ class DashCardSpec {
    * 宽屏走 switchTo；此处是手机唯一入口，避免两套索引各自漂移。
    */
   private switchPhoneTab(tab: number, archiveUid: string = ''): void {
+    if (!Number.isInteger(tab) || tab < 0 || tab > 3) { return; }
+    const changed: boolean = tab !== this.phoneTab;
     if (tab !== 0) { this.showSetupImport = false; }
     this.requestedArchiveUid = tab === 1 ? archiveUid : '';
     this.phoneTab = tab;
@@ -638,7 +651,7 @@ class DashCardSpec {
     if (mapped >= 0) {
       this.currentIndex = mapped;
     }
-    this.controller.changeIndex(tab);
+    if (changed) { this.controller.changeIndex(tab); }
     if (mapped === 0) {
       this.reloadHome();
     }
@@ -655,6 +668,7 @@ class DashCardSpec {
     this.shellWidth = width;
     const wide: boolean = width >= Index.WIDE_VP;
     if (this.isWide !== wide) {
+      this.phoneGeneration++;
       this.isWide = wide;
       this.syncPhoneTabForCurrentPage();
     }
@@ -779,7 +793,8 @@ class DashCardSpec {
     .barOverlap(true)
     .vertical(false)
     .barPosition(BarPosition.End)
-    .onChange((index: number): void => this.acceptPhoneTab(index))
+    .animationDuration(this.reduceMotion ? 0 : 220)
+    .onSelected(this.phoneSelection())
     .barFloatingStyle({
       barBottomMargin: 20,
       gradientMask: { maskColor: $r('app.color.mask_scrim'), maskHeight: 96 },
@@ -1142,20 +1157,22 @@ class DashCardSpec {
   bottomTab(index: number, icon: string, label: ResourceStr) {
     Column({ space: 2 }) {
       Image(NavIcon.resolve(icon))
+        .backgroundColor(this.phoneTab === index ? $r('app.color.app_primary_bg') : Color.Transparent)
+        .animation(this.reduceMotion ? { duration: 0 } : Motion.easeOut(120))
         .width(52)
         .height(30)
         .objectFit(ImageFit.Contain)
-        .backgroundColor(this.currentIndex === index ? $r('app.color.app_primary_bg') : Color.Transparent)
       Text(label)
+        .fontColor(this.phoneTab === index ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
+        .animation(this.reduceMotion ? { duration: 0 } : Motion.easeOut(120))
         .fontSize(11)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
-        .fontColor(this.currentIndex === index ? $r('app.color.app_primary') : $r('app.color.text_secondary'))
+        .fontWeight(this.phoneTab === index ? FontWeight.Medium : FontWeight.Normal)
     }
     .width('100%')
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    .animation(this.reduceMotion ? { duration: 0 } : { curve: Motion.springFast() })
+    .accessibilityGroup(true).accessibilityText(label).accessibilitySelected(this.phoneTab === index)
   }
 
   /** All form factors consume the same ordered/visible dashboard card configuration. */
@@ -1192,6 +1209,7 @@ class DashCardSpec {
                   active: this.homeRouteVisible && !this.showHomeCodes && !this.showSetupImport && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   fillHeight: this.isWide,
                   entries: this.homeVm.noteEntries,
+                  canRefresh: this.homeVm.noteCanRefresh,
                   loaded: this.homeVm.noteLoaded,
                   refreshing: this.homeVm.noteRefreshing,
                   onRefresh: () => {

@@ -1,13 +1,14 @@
 /**
  * QTapButton.ets
  * Q弹感按钮组件：官方 hdsEffect pointLight 按压光效（手指跟随光源）+ 弹性缩放回弹。
- * 官方 API：@kit.UIDesignKit hdsEffect（API 20+，本工程最低 API 24）。
+ * 官方 API：@kit.UIDesignKit hdsEffect（API 20+，本工程最低 API 26）。
  * 用法：
  *   QTapButton({ label: '刷新', icon: '✨', capsule: true, onTap: () => { ... } })
  */
 import { hdsEffect } from '@kit.UIDesignKit';
 import { Motion } from '../common/Motion';
 import { AppButtonModifier } from '../common/UiSurface';
+import { PressChange, PressFeedback } from './PressFeedback';
 
 @Component
 export struct QTapButton {
@@ -34,8 +35,10 @@ export struct QTapButton {
   @State pressed: boolean = false;
   /** 按压缩放（0.98 → 1 回弹） */
   @State pressScale: number = 1;
+  private readonly feedback: PressFeedback = new PressFeedback();
 
   private resetPress(): void {
+    this.feedback.reset();
     this.pressed = false;
     this.pressScale = 1;
   }
@@ -63,17 +66,15 @@ export struct QTapButton {
   }
 
   /** 处理按压状态：光源与缩放在同一 animateTo 闭包内切换（避免动画间隙更新状态） */
-  private handleTouch(type: TouchType): void {
-    if (this.disabled || this.reduceMotion || this.appReduceMotion) {
-      this.resetPress();
-      return;
-    }
-    if (type === TouchType.Down) {
+  private handleTouch(event: TouchEvent): void {
+    if (this.disabled || this.reduceMotion || this.appReduceMotion) { return; }
+    const change: PressChange = this.feedback.update(event);
+    if (change === PressChange.Down) {
       this.getUIContext().animateTo(Motion.easeOut(90), () => {
         this.pressed = true;
         this.pressScale = 0.98;
       });
-    } else if (type === TouchType.Up || type === TouchType.Cancel) {
+    } else if (change === PressChange.Release) {
       this.getUIContext().animateTo({ curve: Motion.springFast() }, () => {
         this.resetPress();
       });
@@ -132,7 +133,7 @@ export struct QTapButton {
       this.resetPress();
     })
     .onTouch((event: TouchEvent) => {
-      this.handleTouch(event.type);
+      this.handleTouch(event);
     })
     .onClick(() => {
       this.handleClick();
