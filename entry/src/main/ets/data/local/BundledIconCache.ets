@@ -101,13 +101,12 @@ export class BundledIconCache {
     return names;
   }
 
-  private static async hasArtworkFolder(category: string, generation: number): Promise<boolean> {
+  private static artworkFolders(generation: number): Promise<Set<string>> {
     if (BundledIconCache.artFolders === undefined || BundledIconCache.artGeneration !== generation) {
       BundledIconCache.artGeneration = generation;
       BundledIconCache.artFolders = BundledIconCache.listFolders();
     }
-    const folders: Set<string> = await BundledIconCache.artFolders;
-    return !folders.has('AvatarIcon') || !folders.has('ItemIcon') || folders.has(category);
+    return BundledIconCache.artFolders;
   }
 
   private static async exists(path: string): Promise<boolean> {
@@ -165,7 +164,8 @@ export class BundledIconCache {
     }
     if (!wanted()) { return ''; }
     if (category === 'GachaAvatarImg' || category === 'GachaAvatarIcon' || category === 'Costume') {
-      if (!await BundledIconCache.hasArtworkFolder(category, generation) || !wanted()) { return ''; }
+      const folders: Set<string> = await BundledIconCache.artworkFolders(generation);
+      if (!wanted() || (folders.has('AvatarIcon') && folders.has('ItemIcon') && !folders.has(category))) { return ''; }
     }
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(`icons/${category}/${name}.png`);
     if (!wanted()) { return ''; }
