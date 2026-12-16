@@ -1020,7 +1020,7 @@ test('leaving and remounting a backpack page invalidates the old confirmation an
   assert.equal(output.diagnostics.length,0);
   const globals={exports:{},UiSurface:{dialogMaterial(){}},$r:id=>({id})};vm.runInNewContext(output.outputText,globals);
   const decisions=[],syncs=[];
-  const page=Object.assign(new globals.exports.Page(),{attached:true,attachment:1,busy:false,showSheet:true,projectIndex:0,replaceMaterials:false,
+  const page=Object.assign(new globals.exports.Page(),{attached:true,attachment:1,busy:false,showSheet:true,sheetMode:'sync',projectIndex:0,replaceMaterials:false,
     vm:{projects:[{id:1,name:'test'}],currentArchive:()=>({id:2,name:'reviewed',uid:'100000001'}),
       syncMaterials:async(...args)=>{
         const summary={origin:'test',project:'reviewed',added:1,changed:0,unchanged:0,zero:0,kept:2};
@@ -1479,4 +1479,200 @@ test('scrolling through equipment keeps the preview and only inspecting it reque
   assert.ok(header?.includes('previewOnly: true')&&header.includes('passive: true'));
   const selected=page.split('\n').find(line=>line.includes('MetaIcon({ category: this.selected.iconCategory'));
   assert.ok(selected?.includes('iconSize: 48')&&!selected.includes('previewOnly: true'));
+});
+
+// Execute the non-rendering methods and dispatch through the actual @StorageProp / @Watch bindings.
+// Only ArkUI lifecycle, focus, timers and dialogs are simulated. Data and mutations use the SQLite store above.
+async function mountBackpack() {
+  const source=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8').replaceAll('\r\n','\n');
+  const start=source.indexOf('export struct BackpackPage {'), end=source.indexOf('\n  @Builder',start);
+  const row=source.indexOf('  private rowSelected('), rowEnd=source.indexOf('\n  @Builder',row);
+  assert.ok(start>0&&end>start&&row>end&&rowEnd>row);
+  const code=source.slice(start,end).replace('export struct','export class')+'\n'+source.slice(row,rowEnd)+'\n}';
+  const result=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{
+    experimentalDecorators:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.equal(result.diagnostics.length,0);
+  const props=new Map(),watch=new Map(),timers=new Map(),exports={};
+  let timer=0;
+  vm.runInNewContext(result.outputText,{
+    exports,State(){},Prop(){},StorageProp:key=>(_,field)=>{props.set(key,field);},
+    Watch:method=>(_,field)=>{watch.set(field,method);},
+    ...load('model/BackpackData'),...load('model/BackpackScore'),...load('components/SimpleDataSource'),
+    BackpackViewModel:ViewModel,BackpackCatalog:Catalog,UiSurface:{dialogMaterial(){}},$r:id=>({id}),
+    SearchFocus:class {cancel(){}},Scroller:class {scrollToIndex(){}},
+    setTimeout(fn){timers.set(++timer,fn);return timer;},clearTimeout(id){timers.delete(id);}
+  });
+  const page=new exports.BackpackPage();
+  const prompt={showDialog:async()=>({index:1}),showToast(){}};
+  page.getUIContext=()=>({getPromptAction:()=>prompt,getHostContext:()=>({resourceManager:{getStringSync:id=>id}})});
+  let selected,reload,inspection;
+  Object.defineProperty(page,'selected',{get:()=>selected,set(next){
+    if(next!==selected){selected=next;page[watch.get('selected')]();}
+  }});
+  const read=page.reload.bind(page),inspect=page.vm.inspect.bind(page.vm);
+  page.reload=(...args)=>reload=read(...args);
+  page.vm.inspect=item=>inspection=inspect(item);
+  page.aboutToAppear();
+  await reload;
+  return {page,prompt,timers,get inspection(){return inspection;},async notify(key){
+    const property=props.get(key),method=watch.get(property);
+    assert.ok(method,key);page[property]++;
+    await page[method]();
+    await reload;
+  }};
+}
+
+test('a Windows copy updates only the picker, and imported scores refresh filtered details without reviving an editor',async()=>{
+  const id=await Service.createArchive('选中档案','100000001');
+  const scores=load('service/BackpackScoreService').BackpackScoreService;
+  const {BackpackScoreProfile}=load('model/BackpackScore');
+  let other;
+  try {
+    const worn=text=>text.replace('"equip":','"equippedAvatarId":10000046,"equip":');
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([worn(relic),worn(weapon),material])));
+    const mounted=await mountBackpack(),page=mounted.page,view=page.vm;
+    page.isWide=true;page.selectCategory(Category.Reliquary+1);
+    page.filterChoices=[view.setChoices[0],view.ownerChoices(Category.Reliquary)[0]];
+    page.sortRules=[new BackpackSortRule('score',true)];page.submitSearch('75544');
+    const owner=view.currentArchive(),rows=view.allItems,piece=view.items[0],key=view.itemKey(piece);
+    page.inspectRow(piece);page.toggleLoadout();await mounted.inspection;
+    assert.equal(page.loadoutSource.totalCount(),2);
+    page.openScore();
+    const edit=page.scoreEdit,late=page.scoreConfirmation(edit);
+    other=await Service.createArchive('Windows 副本','100000002');
+    await Service.importSnapshot(other,await Service.prepareImport(uiif([material])));
+    await Repo.selectArchive(id);
+    const before=writes;
+    await mounted.notify('backpackDataVersion');
+    assert.equal(view.currentArchive(),owner);assert.equal(view.allItems,rows);
+    assert.ok(view.archives.some(entry=>entry.id===other));
+    assert.equal(page.selected,piece);assert.equal(page.scoreEdit,edit);assert.equal(page.showSheet,true);
+    await mounted.notify('backpackScoreVersion'); // character-only preference, no profile revision
+    assert.equal(view.itemKey(piece),key);assert.equal(page.showSheet,true);
+    const profile=BackpackScoreProfile.create(1);profile.name='导入评分';
+    const imported=scores.save(profile,view.scoreSettings.revision);
+    await mounted.notify('backpackScoreVersion');await mounted.inspection;
+    assert.equal(page.showSheet,false);assert.equal(page.selected,piece);
+    assert.notEqual(view.itemKey(piece),key);assert.equal(piece.score.profileName,'导入评分');
+    assert.equal(page.loadoutSource.totalCount(),2);assert.equal(page.source.totalCount(),1);
+    assert.equal(page.source.getData(0),piece);assert.equal(view.details.type,'生之花');
+    assert.deepEqual(Array.from(view.filter.names),['75544']);assert.equal(view.filter.choices.length,2);
+    assert.equal(view.filter.sortRules[0].key,'score');assert.equal(writes,before);
+    page.openScore();late(BackpackScoreProfile.create(3),[]);
+    assert.equal(page.showSheet,true);assert.equal(scores.load().revision,imported.revision);
+    page.aboutToDisappear();
+  } finally {
+    scorePrefs.clear();if(other)await Repo.deleteArchive(other);await Repo.deleteArchive(id);
+  }
+});
+
+test('restoring the same IDs and JSON cancels outstanding decisions, details and search and rejects all old edits',async()=>{
+  const id=await Service.createArchive('原样恢复','100000001');
+  const describe=Service.describe;
+  const decision=Promise.withResolvers(),details=Promise.withResolvers();
+  try {
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material,relic])));
+    const mounted=await mountBackpack(),page=mounted.page,view=page.vm;
+    const owner=view.currentArchive(),item=view.allItems[0],project=view.projects[0],edit=view.beginScoreEdit();
+    const prepared=await view.prepare(uiif([weapon]));
+    page.selectCategory(item.category+1);page.sortRules=[new BackpackSortRule('count',false)];
+    page.submitSearch('104003');page.search('draft');
+    assert.equal(mounted.timers.size,1);
+    Service.describe=()=>details.promise;
+    page.inspectRow(item);page.editCount='99';page.manualId='104002';page.replaceMaterials=true;
+    const oldInspection=mounted.inspection;
+    Service.describe=describe;
+    mounted.prompt.showDialog=()=>decision.promise;
+    const removing=page.removeItem();assert.equal(page.busy,true);
+    const before=writes;
+    const restore=mounted.notify('restoredPreferencesVersion');
+    assert.equal(view.currentId,0);assert.equal(page.source.totalCount(),0);
+    assert.equal(page.showSheet,false);assert.equal(page.selected,undefined);
+    assert.equal(page.editCount,'');assert.equal(page.manualId,'');assert.equal(page.replaceMaterials,false);
+    assert.equal(page.categoryIndex,0);assert.equal(page.keyword,'');assert.equal(mounted.timers.size,0);
+    assert.equal(page.sortRules.length+page.filterChoices.length+page.searchNames.length,0);
+    await restore;
+    const replacement=view.allItems[0];
+    assert.equal(view.currentId,id);assert.deepEqual(clone(view.currentArchive()),clone(owner));
+    assert.equal(replacement.rawJson,item.rawJson);assert.equal(replacement.instanceId,item.instanceId);
+    assert.equal(view.filter.category,-1);assert.equal(page.source.totalCount(),2);
+    page.inspectRow(replacement);await mounted.inspection;
+    page.inspectRow(item);await view.inspect(item);page.isWide=true;
+    assert.equal(page.selected,replacement);assert.equal(page.rowSelected(item),false);
+    assert.equal(page.rowSelected(replacement),true);
+    page.busy=true;decision.resolve({index:1});await removing;
+    assert.equal(page.busy,true);page.busy=false;
+    details.resolve({description:'stale'});await oldInspection;
+    assert.equal(view.details.type,'角色经验素材');
+    await assert.rejects(view.updateCount(item,'99'),/已被删除或替换/);
+    await assert.rejects(view.categorize(item,Category.PreciousItem),/已被删除或替换/);
+    await assert.rejects(view.removeItem(item),/已被删除或替换/);
+    await assert.rejects(view.remove(owner),/档案已改变/);
+    await assert.rejects(view.syncMaterials(owner,project,true,async()=>true,()=>true),/档案已改变/);
+    await assert.rejects(view.importSnapshot(id,prepared),/目标档案已更改/);
+    assert.equal(await view.reviewFile(owner,uiif([]),async()=>true,()=>true),undefined);
+    assert.throws(()=>view.saveScore(edit,edit.profile),/档案或页面已改变/);
+    assert.equal(writes,before);assert.equal((await Repo.getItems(id)).length,2);
+    page.aboutToDisappear();
+  } finally {Service.describe=describe;await Repo.deleteArchive(id);}
+});
+
+test('an item moved out of a filtered list closes its sheet and deleting the archive leaves no stale index if fallback fails',async()=>{
+  const id=await Service.createArchive('删除后重试','100000001'),read=Service.getItems;
+  try {
+    const worn=text=>text.replace('"equip":','"equippedAvatarId":10000046,"equip":');
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material,worn(weapon),worn(relic)])));
+    const mounted=await mountBackpack(),page=mounted.page,view=page.vm;
+    const stack=view.allItems[0];
+    page.selectCategory(stack.category+1);page.inspectRow(stack);
+    assert.equal(page.showSheet,true);
+    await page.categorize(5); // PreciousItem
+    assert.equal(view.allItems[0].category,Category.PreciousItem);
+    assert.equal(page.selected,undefined);assert.equal(page.showSheet,false);assert.equal(page.source.totalCount(),0);
+    page.inspectRow(view.allItems[0]);assert.equal(page.selected,undefined);
+    page.isWide=true;page.selectCategory(Category.Reliquary+1);page.submitSearch('75544');
+    page.inspectRow(view.items[0]);page.toggleLoadout();await mounted.inspection;
+    assert.equal(page.loadoutSource.totalCount(),2);assert.ok(view.searchIndex.size>0);
+    Service.getItems=async()=>{throw Error('fallback unavailable');};
+    await page.deleteArchive();
+    assert.equal((await Repo.getArchives()).some(entry=>entry.id===id),false);
+    assert.equal(view.message,'fallback unavailable');assert.equal(view.loading,false);assert.equal(page.busy,false);
+    assert.equal(view.currentId,0);assert.equal(view.currentArchive(),undefined);
+    assert.equal(view.archives.length+view.projects.length+view.allItems.length+view.items.length,0);
+    assert.equal(view.ownerChoices(-1).length+view.setChoices.length+view.equipment(10000046).length,0);
+    assert.equal(view.searchIndex.size,0);assert.ok(view.categoryCounts.every(count=>count===0));
+    assert.equal(view.details.description,'');assert.equal(page.selected,undefined);
+    assert.equal(page.source.totalCount()+page.loadoutSource.totalCount(),0);
+    assert.equal(page.categoryIndex,0);assert.equal(page.searchNames.length,0);
+    view.applyFilter();assert.equal(view.items.length,0);
+    Service.getItems=read;await page.reload();
+    assert.equal(view.currentId,first);assert.equal(view.message,'');assert.ok(page.source.totalCount()>0);
+    assert.ok(view.items.every(item=>item.archiveId===first));
+    page.aboutToDisappear();
+  } finally {
+    Service.getItems=read;
+    if((await Repo.getArchives()).some(entry=>entry.id===id))await Repo.deleteArchive(id);
+  }
+});
+
+test('older picker reads cannot drop a newly imported copy and a notification during selection keeps the intended archive',async()=>{
+  const read=Service.getArchives,previous=await read(),view=new ViewModel();
+  const id=await Service.createArchive('选择期间导入','100000001');
+  try {
+    await view.load(first);
+    const delay=Promise.withResolvers();
+    Service.getArchives=()=>delay.promise;
+    const stale=view.refreshArchiveList();
+    Service.getArchives=read;
+    assert.equal(await view.refreshArchiveList(),true);
+    delay.resolve(previous);assert.equal(await stale,true);
+    assert.ok(view.archives.some(entry=>entry.id===id));
+    const snapshot=Promise.withResolvers();
+    Service.getArchives=()=>snapshot.promise;
+    const selection=view.load(id);
+    assert.equal(await view.refreshArchiveList(),true);
+    Service.getArchives=read;snapshot.resolve(previous);await selection;
+    assert.equal(view.currentId,id);assert.equal(view.loading,false);
+    assert.equal(view.message,'');assert.equal(view.items.length,0);
+  } finally {Service.getArchives=read;await Repo.deleteArchive(id);}
 });

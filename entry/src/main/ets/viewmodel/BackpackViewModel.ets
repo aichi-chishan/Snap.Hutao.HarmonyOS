@@ -31,10 +31,12 @@ export class BackpackViewModel {
   filter: BackpackFilter = new BackpackFilter();
   scoreSettings: BackpackScoreSettings = new BackpackScoreSettings();
   private generation: number = 0;
+  private archiveListRequest: number = 0;
   private displayRequest: number = 0;
   private displayPending: number = 0;
   private displayRevision: number = 0;
   private readonly searchIndex: Map<BackpackItem, string> = new Map<BackpackItem, string>();
+  private readonly preparedGenerations: WeakMap<BackpackImport, number> = new WeakMap<BackpackImport, number>();
   private active: boolean = true;
   private importJob: UiifImportJob | undefined = undefined;
   private exportJob: UiifExportJob | undefined = undefined;
@@ -49,6 +51,7 @@ export class BackpackViewModel {
     this.active = false;
     this.cancelFileJobs();
     this.generation++;
+    this.archiveListRequest++;
     this.loading = false;
     this.searchIndex.clear();
     this.orderIndex.reset([]);
@@ -62,14 +65,58 @@ export class BackpackViewModel {
     this.exportJob = undefined;
   }
 
-  async load(preferredId: number = 0): Promise<void> {
+  /** A removed or replaced archive must stay unavailable even if loading its successor fails. */
+  private clearArchiveData(): void {
+    this.currentId = 0;
+    this.archives = [];
+    this.projects = [];
+    this.allItems = [];
+    this.items = [];
+    this.searchIndex.clear();
+    this.categoryCounts = this.orderIndex.reset([]);
+    this.filter = new BackpackFilter();
+    this.refreshEquipmentChoices([]);
+    this.scoreSettings = new BackpackScoreSettings();
+    this.details = new BackpackItemDetails();
+    this.detailRequest++;
+  }
+
+  /** Windows imports add an independent archive. Keep the active rows and edits if their owner is unchanged. */
+  async refreshArchiveList(): Promise<boolean> {
+    const request: number = ++this.archiveListRequest;
+    // A load in progress checks the request number before publishing its selection.
+    if (!this.active || this.loading) { return true; }
+    const owner: BackpackArchive | undefined = this.currentArchive();
+    if (owner === undefined) { return false; }
+    try {
+      const archives: BackpackArchive[] = await BackpackService.getArchives();
+      if (!this.active || request !== this.archiveListRequest) { return true; }
+      // A local row edit may have committed while the list was being read.
+      if (this.currentArchive() !== owner) { return this.refreshArchiveList(); }
+      const index: number = archives.findIndex((archive: BackpackArchive): boolean => archive.id === owner.id);
+      const current: BackpackArchive | undefined = archives[index];
+      if (current === undefined || current.uid !== owner.uid || current.name !== owner.name ||
+        current.createdAt !== owner.createdAt || current.updatedAt !== owner.updatedAt ||
+        current.source !== owner.source || current.documentJson !== owner.documentJson) { return false; }
+      archives[index] = owner;
+      this.archives = archives;
+      return true;
+    } catch (_) {
+      return !this.active || request !== this.archiveListRequest;
+    }
+  }
+
+  async load(preferredId: number = 0, discardPrevious: boolean = false): Promise<void> {
     if (!this.active) { return; }
     this.cancelFileJobs();
     const generation: number = ++this.generation;
+    const listRequest: number = ++this.archiveListRequest;
     this.loading = true;
     this.message = '';
+    if (discardPrevious) { this.clearArchiveData(); }
     try {
       const archives: BackpackArchive[] = await BackpackService.getArchives();
+      if (generation !== this.generation) { return; }
       const projects: CultivateProject[] = await BackpackService.getProjects();
       const selected: BackpackArchive | undefined = archives.find((archive: BackpackArchive): boolean => archive.id === preferredId) ??
         archives.find((archive: BackpackArchive): boolean => archive.isSelected) ?? archives[0];
@@ -85,14 +132,33 @@ export class BackpackViewModel {
           if (!this.active || generation !== this.generation) { return; }
         } while (request !== this.displayRequest);
       }
+      if (listRequest !== this.archiveListRequest) {
+        await this.load(preferredId);
+        return;
+      }
       this.archives = archives;
       this.projects = projects;
       this.currentId = selected?.id ?? 0;
+      this.details = new BackpackItemDetails();
       this.scoreSettings = BackpackScoreService.load();
       this.recalculateScores(items);
     } catch (e) {
-      if (generation === this.generation) { this.message = (e as Error).message; }
+      if (generation === this.generation) {
+        this.clearArchiveData();
+        this.message = (e as Error).message || '读取背包档案失败，请重试';
+      }
     } finally { if (generation === this.generation) { this.loading = false; } }
+  }
+
+  /** The score notification can also cover character-only choices, which do not change backpack scores. */
+  refreshScores(): boolean {
+    if (!this.active || this.loading || this.currentId <= 0) { return false; }
+    const settings: BackpackScoreSettings = BackpackScoreService.load();
+    if (settings.revision === this.scoreSettings.revision && settings.activeId === this.scoreSettings.activeId &&
+      settings.warning === this.scoreSettings.warning) { return false; }
+    this.scoreSettings = settings;
+    this.recalculateScores(this.allItems.slice());
+    return true;
   }
 
   /** Reload labels and keep the current archive, filter and active editor generations. */
@@ -136,13 +202,15 @@ export class BackpackViewModel {
 
   private recalculateScores(items: BackpackItem[]): void {
     const profile: BackpackScoreProfile = BackpackScoreService.active(this.scoreSettings);
+    const revision: number = ++this.displayRevision;
     for (const item of items) {
+      // A restore can reuse the archive ID, instance ID and raw JSON of a previous row.
+      item.displayVersion = revision;
       if (item.kind === 'reliquary') {
         item.score = BackpackScoring.calculate(item.appendPropIds, profile, item.definiteAppendPropIds);
       }
     }
     this.refreshEquipmentChoices(items);
-    this.displayRevision++;
     this.searchIndex.clear();
     this.allItems = items;
     this.categoryCounts = this.orderIndex.reset(items);
@@ -225,10 +293,11 @@ export class BackpackViewModel {
 
   /** Replacement snapshots can reuse an instance ID while changing lock, affixes or other details. */
   itemKey(item: BackpackItem): string {
-    return `${this.displayRevision}:${item.archiveId}:${item.instanceId}:${item.displayVersion}`;
+    return `${item.archiveId}:${item.instanceId}:${item.displayVersion}`;
   }
 
   async inspect(item: BackpackItem | undefined): Promise<void> {
+    if (item !== undefined && !this.ownsItem(item)) { return; }
     const request: number = ++this.detailRequest;
     const generation: number = this.generation;
     const display: number = this.displayRevision;
@@ -291,14 +360,14 @@ export class BackpackViewModel {
   }
 
   async remove(archive: BackpackArchive): Promise<void> {
-    if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }
+    if (!this.active || this.loading || archive !== this.currentArchive()) { throw new Error('背包档案已改变，请重新确认'); }
     const generation: number = this.generation;
     await BackpackService.deleteArchive(archive.id, archive);
-    await this.reloadAfter(generation);
+    if (this.active && generation === this.generation) { await this.load(0, true); }
   }
   async reviewFile(archive: BackpackArchive, text: string, confirm: (summary: UiifReview) => Promise<boolean>,
     current: () => boolean): Promise<number | undefined> {
-    if (!this.active || this.loading || archive.id !== this.currentId || !current()) { return undefined; }
+    if (!this.active || this.loading || archive !== this.currentArchive() || !current()) { return undefined; }
     const generation: number = this.generation;
     const owner: BackpackArchive = new BackpackArchive();
     owner.id = archive.id;
@@ -332,7 +401,7 @@ export class BackpackViewModel {
   async prepare(text: string): Promise<BackpackImport> {
     const archive: BackpackArchive | undefined = this.currentArchive();
     const generation: number = this.generation;
-    if (archive === undefined || !this.active) { throw new Error('请先选择背包档案'); }
+    if (archive === undefined || !this.active || this.loading) { throw new Error('请先选择背包档案'); }
     const prepared: BackpackImport = await BackpackService.prepareImport(text);
     if (!this.active || generation !== this.generation || archive.id !== this.currentId) {
       throw new Error('档案选择已改变，请重新导入');
@@ -341,10 +410,13 @@ export class BackpackViewModel {
     prepared.targetUid = archive.uid;
     prepared.targetCreatedAt = archive.createdAt;
     prepared.targetUpdatedAt = archive.updatedAt;
+    this.preparedGenerations.set(prepared, generation);
     return prepared;
   }
   async importSnapshot(id: number, prepared: BackpackImport): Promise<void> {
-    if (!this.active || this.loading || id !== this.currentId) { throw new Error('目标档案已更改，请重新导入'); }
+    if (!this.active || this.loading || id !== this.currentId || this.preparedGenerations.get(prepared) !== this.generation) {
+      throw new Error('目标档案已更改，请重新导入');
+    }
     const generation: number = this.generation;
     await BackpackService.importSnapshot(id, prepared);
     await this.reloadAfter(generation, id);
@@ -379,17 +451,26 @@ export class BackpackViewModel {
   }
   async syncMaterials(archive: BackpackArchive, project: CultivateProject, replace: boolean,
     confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean): Promise<number | undefined> {
-    if (!this.active || this.loading || archive.id !== this.currentId) { throw new Error('背包档案已改变，请重新确认'); }
+    if (!this.active || this.loading || archive !== this.currentArchive()) { throw new Error('背包档案已改变，请重新确认'); }
+    if (!this.projects.includes(project)) { throw new Error('养成项目已改变，请重新确认'); }
     const generation: number = this.generation;
     const owns = (): boolean => this.active && !this.loading && generation === this.generation &&
       archive.id === this.currentId && current();
     return BackpackService.syncReviewed(archive, project, replace, confirm, owns);
   }
+  ownsItem(item: BackpackItem, visibleOnly: boolean = false): boolean {
+    const rows: BackpackItem[] = visibleOnly ? this.items : this.allItems;
+    return this.active && !this.loading && this.currentId > 0 && item.archiveId === this.currentId &&
+      rows.some((row: BackpackItem): boolean => row.instanceId === item.instanceId &&
+        row.displayVersion === item.displayVersion && row.rawJson === item.rawJson);
+  }
+
   private requireItemArchive(item: BackpackItem): BackpackArchive {
     const archive: BackpackArchive | undefined = this.currentArchive();
     if (!this.active || this.loading || archive === undefined || item.archiveId !== archive.id) {
       throw new Error('背包档案已改变，请重新选择物品');
     }
+    if (!this.ownsItem(item)) { throw new Error('此物品已被删除或替换，请重新选择'); }
     return archive;
   }
 
@@ -419,11 +500,12 @@ export class BackpackViewModel {
     }
     this.generation++;
     this.detailRequest++;
+    this.details = new BackpackItemDetails();
     if (index >= 0) { this.searchIndex.delete(rows[index]); }
     if (item === undefined) {
       rows.splice(index, 1);
     } else {
-      item.displayVersion = change.archive.updatedAt;
+      item.displayVersion = ++this.displayRevision;
       if (item.kind === 'reliquary') {
         item.score = BackpackScoring.calculate(item.appendPropIds, BackpackScoreService.active(this.scoreSettings),
           item.definiteAppendPropIds);

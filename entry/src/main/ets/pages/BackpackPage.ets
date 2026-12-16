@@ -54,6 +54,9 @@ export struct BackpackPage {
   private readonly categories: number[] = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
+  @StorageProp('backpackDataVersion') @Watch('archivesChanged') archiveVersion: number = 0;
+  @StorageProp('backpackScoreVersion') @Watch('scoresChanged') scoreVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('archivesReplaced') restoreVersion: number = 0;
   @State vm: BackpackViewModel = new BackpackViewModel();
   @State busy: boolean = false;
   @State isWide: boolean = false;
@@ -94,12 +97,19 @@ export struct BackpackPage {
   private attached: boolean = false;
   private attachment: number = 0;
 
-  aboutToAppear(): void { this.attachment++; this.busy = false; this.attached = true; this.vm.activate(); this.reload(); }
+  aboutToAppear(): void {
+    this.attached = true;
+    this.vm.activate();
+    this.archivesReplaced();
+  }
   private current(epoch: number): boolean { return this.attached && this.attachment === epoch; }
   aboutToDisappear(): void {
     this.attached = false;
     this.attachment++;
     this.vm.invalidate();
+    this.showSheet = false;
+    this.selected = undefined;
+    this.source.notifyDataReload([]);
     this.collapseLoadout();
     this.findFocus.cancel();
     this.composing = false;
@@ -144,14 +154,89 @@ export struct BackpackPage {
     this.editCount = String(item.count);
   }
   private refreshList(): void {
+    if (this.vm.currentId <= 0) { this.resetArchiveView(); return; }
     this.filterChoices = this.vm.filter.choices;
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
   }
-  private async reload(): Promise<void> {
+
+  private refreshEditedRow(item: BackpackItem): void {
+    this.refreshList();
+    this.selected = this.vm.items.find((entry: BackpackItem): boolean =>
+      entry.archiveId === item.archiveId && entry.instanceId === item.instanceId);
+    if (this.selected === undefined && this.sheetMode === 'details') { this.showSheet = false; }
+  }
+  private async reload(discardPrevious: boolean = false): Promise<void> {
     const epoch: number = this.attachment;
-    await this.vm.load();
+    await this.vm.load(0, discardPrevious);
     if (this.current(epoch)) { this.refreshList(); }
+  }
+
+  private async archivesChanged(): Promise<void> {
+    if (!this.attached) { return; }
+    const epoch: number = this.attachment;
+    const retained: boolean = await this.vm.refreshArchiveList();
+    if (!retained && this.current(epoch)) { this.archivesReplaced(); }
+  }
+
+  /** A restored snapshot can reuse every local identifier, including the old selected row. */
+  private archivesReplaced(): void {
+    if (!this.attached) { return; }
+    this.attachment++;
+    this.busy = false;
+    this.resetArchiveView();
+    this.reload(true);
+  }
+
+  private resetArchiveView(): void {
+    this.findFocus.cancel();
+    this.cancelSearchTimer();
+    this.composing = false;
+    this.searchFocused = false;
+    this.showSheet = false;
+    this.sheetMode = '';
+    this.scoreEdit = new BackpackScoreEdit();
+    this.projectIndex = 0;
+    this.replaceMaterials = false;
+    this.editCount = '';
+    this.newName = '';
+    this.newUid = '';
+    this.manualKind = 0;
+    this.manualId = '';
+    this.manualCount = '1';
+    this.manualLevel = '1';
+    this.manualPromote = '0';
+    this.manualAffix = '';
+    this.manualRank = '0';
+    this.manualMain = '';
+    this.manualAppend = '';
+    this.collapseLoadout();
+    this.selected = undefined;
+    this.source.notifyDataReload([]);
+    this.categoryIndex = 0;
+    this.keyword = '';
+    this.searchNames = [];
+    this.filterChoices = [];
+    this.sortRules = [];
+  }
+
+  private scoresChanged(): void {
+    if (!this.attached || !this.vm.refreshScores()) { return; }
+    if (this.sheetMode === 'score') {
+      this.showSheet = false;
+      this.sheetMode = '';
+      this.scoreEdit = new BackpackScoreEdit();
+    }
+    this.refreshScoreRows();
+  }
+
+  private refreshScoreRows(): void {
+    this.filterChoices = this.vm.filter.choices;
+    this.source.notifyDataReload(this.vm.items);
+    if (this.selected !== undefined) {
+      this.loadoutEpoch++;
+      this.onSelectionChanged();
+    }
   }
   private async refreshLocalizedItems(): Promise<void> {
     if (!this.attached) { return; }
@@ -226,7 +311,7 @@ export struct BackpackPage {
       selected.archiveId === this.vm.currentId && ((selected.equippedAvatarId ?? 0) > 0 ?
         this.vm.equipment(selected.equippedAvatarId ?? 0) : this.vm.items).some((item: BackpackItem): boolean =>
         item.archiveId === selected.archiveId && item.instanceId === selected.instanceId &&
-        item.rawJson === selected.rawJson)) {
+        item.displayVersion === selected.displayVersion && item.rawJson === selected.rawJson)) {
       // The compact sheet and wide details share the selected row and any unsaved quantity.
       this.openSheet('details');
     }
@@ -239,12 +324,17 @@ export struct BackpackPage {
       this.openSheet('score');
     } catch (e) { this.toast((e as Error).message); }
   }
+  private scoreConfirmation(edit: BackpackScoreEdit): (profile: BackpackScoreProfile, deletedIds: string[]) => void {
+    return (profile: BackpackScoreProfile, deletedIds: string[]): void => {
+      if (this.scoreEdit === edit) { this.saveScore(profile, deletedIds); }
+    };
+  }
   private saveScore(profile: BackpackScoreProfile, deletedIds: string[]): void {
-    if (!this.available()) { return; }
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'score') { return; }
     try {
       this.vm.saveScore(this.scoreEdit, profile, deletedIds);
       this.showSheet = false;
-      this.refreshList();
+      this.refreshScoreRows();
       this.toast('评分配置已应用');
     } catch (e) { this.toast((e as Error).message); }
   }
@@ -343,8 +433,9 @@ export struct BackpackPage {
     this.vm.filter.sortRules = this.sortRules;
     this.vm.applyFilter();
     const selected: BackpackItem | undefined = this.selected;
-    if (selected !== undefined && !this.vm.items.some((item: BackpackItem): boolean => item.instanceId === selected.instanceId)) {
+    if (selected !== undefined && !this.vm.ownsItem(selected, true)) {
       this.selected = undefined;
+      if (this.sheetMode === 'details') { this.showSheet = false; }
     }
     this.source.notifyDataReload(this.vm.items);
     if (this.vm.items.length > 0) {
@@ -381,7 +472,7 @@ export struct BackpackPage {
   }
 
   private search(value: string, preview?: PreviewText): void {
-    if (!this.attached || this.showSheet) { return; }
+    if (!this.available() || this.showSheet || this.vm.currentId <= 0) { return; }
     const wasComposing: boolean = this.composing;
     this.composing = (preview?.value.length ?? 0) > 0;
     if (this.composing) { this.cancelSearchTimer(); return; }
@@ -391,7 +482,7 @@ export struct BackpackPage {
     if (value === '') { this.applyFilters(); return; }
     const epoch: number = this.attachment;
     this.searchTimer = setTimeout((): void => {
-      if (this.current(epoch) && this.keyword === value && !this.composing) {
+      if (this.current(epoch) && this.keyword === value && !this.composing && !this.vm.loading && this.vm.currentId > 0) {
         this.searchTimer = -1;
         this.applyFilters();
       }
@@ -424,7 +515,7 @@ export struct BackpackPage {
     return result.index === 1 && this.current(epoch);
   }
   private async createArchive(): Promise<void> {
-    if (!this.available()) { return; }
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'create') { return; }
     const epoch: number = this.attachment;
     this.busy = true;
     try {
@@ -443,8 +534,11 @@ export struct BackpackPage {
       if (!context) { return; }
       const warning: string = context.resourceManager.getStringSync($r('app.string.bag_delete_warning').id);
       if (!await this.confirm($r('app.string.bag_delete'), `${archive.name} · UID ${archive.uid}\n${warning}`,
-        $r('app.string.bag_delete'))) { return; }
-      await this.vm.remove(archive); if (!this.current(epoch)) { return; } this.refreshList();
+        $r('app.string.bag_delete')) || !this.current(epoch)) { return; }
+      await this.vm.remove(archive);
+      if (!this.current(epoch)) { return; }
+      this.resetArchiveView();
+      if (this.vm.currentId > 0) { this.refreshList(); }
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -534,7 +628,7 @@ export struct BackpackPage {
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
   private async saveManual(): Promise<void> {
-    if (!this.available()) { return; }
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'manual') { return; }
     const input: BackpackManualInput = new BackpackManualInput();
     input.itemId = this.manualId; input.kind = ['material', 'weapon', 'reliquary', 'furniture'][this.manualKind];
     input.count = this.manualCount; input.level = this.manualLevel; input.promoteLevel = this.manualPromote;
@@ -548,14 +642,14 @@ export struct BackpackPage {
   private async syncMaterials(): Promise<void> {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     const project: CultivateProject | undefined = this.vm.projects[this.projectIndex];
-    if (!this.available() || archive === undefined || project === undefined) { return; }
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'sync' || archive === undefined || project === undefined) { return; }
     const epoch: number = this.attachment;
     this.busy = true;
     try {
       const replace: boolean = this.replaceMaterials;
       const count: number | undefined = await this.vm.syncMaterials(archive, project, replace,
         (summary: InventoryReview): Promise<boolean> => InventoryReviewDialog.show(this.getUIContext(), summary, true, replace),
-        (): boolean => this.current(epoch) && this.showSheet && this.vm.projects[this.projectIndex]?.id === project.id);
+        (): boolean => this.current(epoch) && this.showSheet && this.sheetMode === 'sync' && this.vm.projects[this.projectIndex] === project);
       if (!this.current(epoch) || count === undefined) { return; }
       this.showSheet = false; this.toast(`已向「${project.name}」同步 ${count} 种材料`);
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
@@ -569,7 +663,7 @@ export struct BackpackPage {
     this.busy = true;
     try {
       await this.vm.updateCount(item, this.editCount); if (!this.current(epoch)) { return; }
-      this.refreshList(); this.selected = this.vm.items.find((entry: BackpackItem): boolean => entry.instanceId === item.instanceId);
+      this.refreshEditedRow(item);
       this.toast('数量已保存');
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
@@ -581,7 +675,8 @@ export struct BackpackPage {
     const epoch: number = this.attachment;
     this.busy = true;
     try {
-      if (!await this.confirm('移除物品记录', `仅从「${this.title()}」移除 ${item.name}（${item.instanceId}）？此操作无法撤销。`, '移除此项')) { return; }
+      if (!await this.confirm('移除物品记录', `仅从「${this.title()}」移除 ${item.name}（${item.instanceId}）？此操作无法撤销。`,
+        '移除此项') || !this.current(epoch)) { return; }
       await this.vm.removeItem(item); if (!this.current(epoch)) { return; } this.refreshList(); this.showSheet = false;
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
@@ -594,7 +689,7 @@ export struct BackpackPage {
     this.busy = true;
     try {
       await this.vm.categorize(item, [2, 3, 4, 5, 6, 7, 9][index]); if (!this.current(epoch)) { return; }
-      this.refreshList(); this.selected = this.vm.allItems.find((entry: BackpackItem): boolean => entry.instanceId === item.instanceId);
+      this.refreshEditedRow(item);
     } catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -835,7 +930,14 @@ export struct BackpackPage {
   private rowSelected(item: BackpackItem): boolean {
     const selected: BackpackItem | undefined = this.selected;
     return this.isWide && selected !== undefined && selected.archiveId === item.archiveId &&
-      selected.instanceId === item.instanceId && selected.rawJson === item.rawJson;
+      selected.instanceId === item.instanceId && selected.displayVersion === item.displayVersion && selected.rawJson === item.rawJson;
+  }
+
+  private inspectRow(item: BackpackItem): void {
+    if (!this.available() || !this.vm.ownsItem(item, true)) { return; }
+    this.selected = item;
+    this.editCount = String(item.count);
+    if (!this.isWide) { this.openSheet('details'); }
   }
 
   @Builder
@@ -955,7 +1057,7 @@ export struct BackpackPage {
     }.width('100%').padding(12).borderRadius(12).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
       .border({ width: 1, color: this.rowSelected(item) ? $r('app.color.app_primary') : $r('app.color.card_stroke') })
       .hoverEffect(HoverEffect.Highlight)
-      .focusable(true).enabled(this.available()).onClick(() => { this.selected = item; this.editCount = String(item.count); if (!this.isWide) { this.openSheet('details'); } })
+      .focusable(true).enabled(this.available()).onClick((): void => this.inspectRow(item))
       .accessibilityGroup(true).accessibilitySelected(this.rowSelected(item)).accessibilityDescription($r('app.string.bag_equipment_details'))
   }
 
@@ -1117,7 +1219,7 @@ export struct BackpackPage {
             initialProfile: this.scoreEdit.profile,
             savedProfiles: this.vm.scoreSettings.profiles,
             warning: this.vm.scoreSettings.warning,
-            onConfirm: (profile: BackpackScoreProfile, deletedIds: string[]) => this.saveScore(profile, deletedIds),
+            onConfirm: this.scoreConfirmation(this.scoreEdit),
             onCancel: () => { this.showSheet = false; }
           })
         } else if (this.sheetMode === 'filters') {
@@ -1220,8 +1322,8 @@ export struct BackpackPage {
             Text($r('app.string.ui_common_loading')).fontSize(12).fontColor($r('app.color.text_secondary'))
           }.padding(8)
         }
-        if (this.vm.archives.length === 0 && !this.vm.loading) {
-          this.firstArchive()
+        if (this.vm.archives.length === 0) {
+          if (!this.vm.loading && !this.vm.message) { this.firstArchive() }
         } else {
           this.filters()
           Row({ space: 12 }) {
