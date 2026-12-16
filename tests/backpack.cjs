@@ -1676,3 +1676,84 @@ test('older picker reads cannot drop a newly imported copy and a notification du
     assert.equal(view.message,'');assert.equal(view.items.length,0);
   } finally {Service.getArchives=read;await Repo.deleteArchive(id);}
 });
+
+test('clearing a failed backpack search preserves the archive and sort order, ignoring obsolete picker callbacks',async()=>{
+  const name='长名称\n'+'测试'.repeat(36),id=await Service.createArchive(name,'100000001');
+  try {
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material,weapon,relic])));
+    const mounted=await mountBackpack(),page=mounted.page,view=page.vm;
+    const owner=view.currentArchive(),before=writes;
+    assert.equal(page.title(),'UID 100000001 · '+name.replace('\n',' '));
+    assert.equal(page.archiveOptions()[page.archiveIndex()].value,page.title());
+    page.selectCategory(Category.Weapon+1);page.submitSearch('missing name');page.search('missing draft');
+    assert.equal(mounted.timers.size,1);
+    page.openSheet('filters');
+    assert.equal(mounted.timers.size,0);assert.equal(view.filter.keyword,'missing draft');
+    const firstMenu=page.filterVersion;
+    page.chooseFilter(FilterKind.Rarity,1,firstMenu);
+    page.chooseFilter(FilterKind.Rarity,1,firstMenu); // position 1 now means a different rarity
+    assert.deepEqual(Array.from(page.filterChoices,choice=>choice.code),[1]);
+    const oldSort=page.filterVersion;
+    page.addSortRule(1,oldSort);page.addSortRule(1,oldSort);page.changeSortRule('rarity',true,oldSort);
+    assert.deepEqual(Array.from(view.filter.sortRules,rule=>rule.key),['rarity']);
+    const sort=page.sortRules,closed=page.filterVersion;
+    page.showSheet=false;page.resetFilters(closed,true);page.openSheet('filters');
+    page.removeFilter(page.filterChoices[0],closed);
+    page.changeSortRule('rarity',false,closed);page.selectCategory(0);
+    assert.equal(page.categoryIndex,Category.Weapon+1);assert.equal(page.filterChoices.length,1);
+    assert.equal(view.items.length,0);assert.equal(page.sortRules,sort);
+    page.resetFilters(page.filterVersion,true);
+    assert.equal(page.keyword,'');assert.equal(page.searchNames.length+page.filterChoices.length,0);
+    assert.equal(page.categoryIndex,0);assert.equal(view.filter.category,-1);
+    assert.equal(view.currentArchive(),owner);assert.equal(view.filter.sortRules,sort);
+    assert.equal(page.source.totalCount(),3);
+    page.showSheet=false;page.selectCategory(Category.Food+1);
+    page.sortRules=[new BackpackSortRule('id',true)];page.submitSearch('missing');
+    const empty=page.filterVersion;
+    assert.equal(page.source.totalCount(),0);
+    page.resetFilters(empty,false);
+    assert.deepEqual(Array.from(view.items,item=>item.itemId),[104003,75544,11501]);
+    page.submitSearch('11501');page.resetFilters(empty,false);
+    assert.equal(page.source.totalCount(),1);assert.equal(view.currentArchive(),owner);
+    assert.equal(writes,before);page.aboutToDisappear();
+  } finally {await Repo.deleteArchive(id);}
+});
+
+test('changing the inventory target clears replacement, preview locks both controls and new details start at the top',async()=>{
+  const id=await Service.createArchive('同步目标','100000001');
+  try {
+    const worn=text=>text.replace('"equip":','"equippedAvatarId":10000046,"equip":');
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([worn(weapon),worn(relic),material])));
+    const mounted=await mountBackpack(),page=mounted.page,view=page.vm;
+    assert.ok(view.projects.length>=2);
+    page.openSheet('sync');page.chooseReplacement(true);page.chooseProject(-1);
+    assert.equal(page.replaceMaterials,true);assert.equal(page.projectIndex,0);
+    page.chooseProject(1);assert.equal(page.replaceMaterials,false);assert.equal(page.projectIndex,1);
+    page.chooseReplacement(true);page.busy=true;page.chooseProject(0);page.chooseReplacement(false);
+    assert.equal(page.projectIndex,1);assert.equal(page.replaceMaterials,true);
+    page.busy=false;page.showSheet=false;page.chooseProject(0);page.chooseReplacement(false);
+    assert.equal(page.projectIndex,1);assert.equal(page.replaceMaterials,true);
+    page.openSheet('sync');assert.equal(page.replaceMaterials,false);
+    const positions=[];
+    page.detailScroll.scrollTo=opts=>positions.push(['wide',opts.yOffset]);
+    page.sheetScroll.scrollTo=opts=>positions.push(['compact',opts.yOffset]);
+    page.contentWidthChanged(840);page.inspectRow(view.allItems[0]);assert.equal(page.selected,undefined);
+    page.showSheet=false;page.inspectRow(view.allItems[0]);page.toggleLoadout();
+    page.contentWidthChanged(360);assert.equal(page.sheetMode,'details');assert.equal(page.showSheet,true);
+    page.inspectEquipment(view.allItems[1]);await mounted.inspection;
+    assert.equal(page.selected,view.allItems[1]);assert.deepEqual(positions,[['wide',0],['compact',0]]);
+    page.aboutToDisappear();
+  } finally {await Repo.deleteArchive(id);}
+});
+
+test('the backpack toolbar keeps six keyboard targets on one scrolling row with native edge fades',()=>{
+  const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
+  const tools=page.slice(page.indexOf('  private archiveActions()'),page.indexOf('  private firstArchive()'));
+  assert.match(tools,/\.scrollable\(ScrollDirection\.Horizontal\)\.scrollBar\(BarState\.Auto\)/);
+  assert.match(tools,/\.fadingEdge\(true, UiSurface\.scrollEdge\(true\)\)/);
+  assert.equal((tools.match(/\.height\(44\)\.focusable\(true\)\.hoverEffect\(HoverEffect\.Highlight\)/g)||[]).length,6);
+  assert.equal((tools.match(/new AppButtonModifier\(/g)||[]).length,6);
+  assert.doesNotMatch(tools,/FlexWrap|linearGradient/);
+  assert.match(page,/this\.resetFilters\(version, false\)/);
+  assert.match(page,/this\.resetFilters\(version, true\)/);
+});

@@ -35,7 +35,7 @@ struct BackpackFilterSelect {
   build() {
     Select(this.labels.map((label: ResourceStr): SelectOption => ({ value: label })))
       .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-      .selected(0).value(this.labels[0]).width('100%').hoverEffect(HoverEffect.Highlight)
+      .selected(0).value(this.labels[0]).width('100%').height(44).hoverEffect(HoverEffect.Highlight)
       .onSelect((index: number) => this.onChoose(index))
   }
 }
@@ -51,6 +51,8 @@ export struct BackpackPage {
   private composing: boolean = false;
   private readonly findFocus: SearchFocus = new SearchFocus();
   private readonly listScroll: Scroller = new Scroller();
+  private readonly detailScroll: Scroller = new Scroller();
+  private readonly sheetScroll: Scroller = new Scroller();
   private readonly categories: number[] = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('localeChanged') localeVersion: number = 0;
@@ -66,6 +68,7 @@ export struct BackpackPage {
   @State categoryIndex: number = 0;
   @State filterChoices: BackpackFilterChoice[] = [];
   @State sortRules: BackpackSortRule[] = [];
+  @State private filterVersion: number = 0;
   @State @Watch('onSelectionChanged') selected: BackpackItem | undefined = undefined;
   @State showSheet: boolean = false;
   @State sheetMode: string = '';
@@ -152,9 +155,17 @@ export struct BackpackPage {
       item.archiveId !== this.vm.currentId || !this.vm.equipment(this.loadoutOwner).includes(item)) { return; }
     this.selected = item;
     this.editCount = String(item.count);
+    this.revealItem();
+  }
+  private revealItem(): void {
+    if (!this.isWide && (!this.showSheet || this.sheetMode !== 'details')) { return; }
+    const scroller: Scroller = this.isWide ? this.detailScroll : this.sheetScroll;
+    try { scroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false }); }
+    catch (_) { /* A newly mounted details pane already starts at the top. */ }
   }
   private refreshList(): void {
     if (this.vm.currentId <= 0) { this.resetArchiveView(); return; }
+    this.filterVersion++;
     this.filterChoices = this.vm.filter.choices;
     this.source.notifyDataReload(this.vm.items);
     this.selected = undefined;
@@ -189,6 +200,7 @@ export struct BackpackPage {
   }
 
   private resetArchiveView(): void {
+    this.filterVersion++;
     this.findFocus.cancel();
     this.cancelSearchTimer();
     this.composing = false;
@@ -242,6 +254,7 @@ export struct BackpackPage {
     if (!this.attached) { return; }
     const refreshed: boolean = await this.vm.refreshDisplay();
     if (!refreshed || !this.attached) { return; }
+    this.filterVersion++;
     this.loadoutEpoch++;
     const selected: BackpackItem | undefined = this.selected;
     if (selected !== undefined) {
@@ -256,7 +269,8 @@ export struct BackpackPage {
   }
   private localeChanged(): void { this.refreshLocalizedItems(); }
   private async selectArchive(index: number): Promise<void> {
-    if (!this.available() || this.vm.archives[index] === undefined) { return; }
+    if (!this.available() || this.showSheet || this.vm.archives[index] === undefined ||
+      this.vm.archives[index].id === this.vm.currentId) { return; }
     const epoch: number = this.attachment;
     this.busy = true;
     try { await this.vm.select(this.vm.archives[index].id); if (!this.current(epoch)) { return; } this.refreshList(); }
@@ -278,18 +292,26 @@ export struct BackpackPage {
     return [this.categoryLabel(BackpackCategory.Material), this.categoryLabel(BackpackCategory.Weapon),
       this.categoryLabel(BackpackCategory.Reliquary), this.categoryLabel(BackpackCategory.Furniture)];
   }
+  private archiveLabel(archive: BackpackArchive): string {
+    const name: string = archive.name.replace(/[\r\n\t]+/g, ' ');
+    return `UID ${archive.uid} · ${name}`;
+  }
   private archiveOptions(): SelectOption[] {
-    return this.options(this.vm.archives.map((archive: BackpackArchive): string => `${archive.name} · ${archive.uid}`));
+    return this.options(this.vm.archives.map((archive: BackpackArchive): string => this.archiveLabel(archive)));
   }
   private archiveIndex(): number { return this.vm.archives.findIndex((archive: BackpackArchive): boolean => archive.id === this.vm.currentId); }
   private title(): string {
     const archive: BackpackArchive | undefined = this.vm.currentArchive();
     return archive === undefined ? this.getUIContext().getHostContext()?.resourceManager.getStringSync(
-      $r('app.string.bag_archive_select').id) ?? 'UID' : `${archive.name} · UID ${archive.uid}`;
+      $r('app.string.bag_archive_select').id) ?? 'UID' : this.archiveLabel(archive);
   }
   private openSheet(mode: string): void {
     if (!this.available()) { return; }
     this.findFocus.cancel();
+    if (mode === 'filters') {
+      if (this.searchTimer >= 0) { this.applyFilters(); }
+      this.filterVersion++;
+    }
     if (mode === 'sync') {
       this.replaceMaterials = false;
       if (this.projectIndex >= this.vm.projects.length) { this.projectIndex = 0; }
@@ -388,27 +410,37 @@ export struct BackpackPage {
     return labels;
   }
 
-  private chooseFilter(kind: BackpackFilterKind, index: number): void {
+  // Native menus return positions. A delayed selection must never reuse an index from an old menu.
+  private currentFilters(version: number): boolean {
+    return this.available() && this.vm.currentId > 0 && this.showSheet && this.sheetMode === 'filters' &&
+      this.filterVersion === version;
+  }
+
+  private chooseFilter(kind: BackpackFilterKind, index: number, version: number): void {
+    if (!this.currentFilters(version)) { return; }
     const choice: BackpackFilterChoice | undefined = this.availableFilterChoices(kind)[index - 1];
     if (choice === undefined) { return; }
     this.filterChoices = this.filterChoices.concat([choice]);
     this.applyFilters();
   }
 
-  private removeFilter(choice: BackpackFilterChoice): void {
+  private removeFilter(choice: BackpackFilterChoice, version: number): void {
+    if (!this.currentFilters(version)) { return; }
     this.filterChoices = this.filterChoices.filter((selected: BackpackFilterChoice): boolean =>
       selected.kind !== choice.kind || selected.code !== choice.code);
     this.applyFilters();
   }
 
-  private addSortRule(index: number): void {
+  private addSortRule(index: number, version: number): void {
+    if (!this.currentFilters(version)) { return; }
     const key: string | undefined = this.availableSortKeys()[index - 1];
     if (key === undefined) { return; }
     this.sortRules = this.sortRules.concat([new BackpackSortRule(key, key !== 'id' && key !== 'name' && key !== 'set')]);
     this.applyFilters();
   }
 
-  private changeSortRule(key: string, remove: boolean): void {
+  private changeSortRule(key: string, remove: boolean, version: number): void {
+    if (!this.currentFilters(version)) { return; }
     this.sortRules = remove ? this.sortRules.filter((rule: BackpackSortRule): boolean => rule.key !== key)
       : this.sortRules.map((rule: BackpackSortRule): BackpackSortRule =>
         rule.key === key ? new BackpackSortRule(key, !rule.descending) : rule);
@@ -416,7 +448,7 @@ export struct BackpackPage {
   }
 
   private selectCategory(index: number): void {
-    if (!this.available() || !Number.isInteger(index) || index < 0 || index >= this.categories.length ||
+    if (!this.available() || this.showSheet || !Number.isInteger(index) || index < 0 || index >= this.categories.length ||
       index === this.categoryIndex) { return; }
     this.categoryIndex = index;
     this.filterChoices = [];
@@ -426,6 +458,7 @@ export struct BackpackPage {
 
   private applyFilters(): void {
     this.cancelSearchTimer();
+    this.filterVersion++;
     this.vm.filter.keyword = this.keyword;
     this.vm.filter.names = this.searchNames;
     this.vm.filter.category = this.categoryIndex - 1;
@@ -495,15 +528,28 @@ export struct BackpackPage {
     this.applyFilters();
   }
   private removeSearchName(name: string): void {
+    if (!this.available() || this.showSheet || !this.searchNames.includes(name)) { return; }
     this.searchNames = this.searchNames.filter((value: string): boolean => value !== name);
     this.applyFilters();
   }
-  private resetFilters(): void {
+  private resetFilters(version: number, fromSheet: boolean): void {
+    if (!this.available() || this.vm.currentId <= 0 || this.filterVersion !== version) { return; }
+    if (fromSheet ? !this.currentFilters(version) : this.showSheet || this.vm.items.length > 0) { return; }
     this.keyword = '';
     this.searchNames = [];
     this.filterChoices = [];
-    this.sortRules = [];
+    this.categoryIndex = 0;
     this.applyFilters();
+  }
+  private chooseProject(index: number): void {
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'sync' || this.vm.projects[index] === undefined ||
+      index === this.projectIndex) { return; }
+    this.projectIndex = index;
+    this.replaceMaterials = false;
+  }
+  private chooseReplacement(replace: boolean): void {
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'sync' || !this.vm.projects[this.projectIndex]) { return; }
+    this.replaceMaterials = replace;
   }
   private async confirm(title: ResourceStr, message: string, action: ResourceStr): Promise<boolean> {
     if (!this.attached) { return false; }
@@ -696,7 +742,7 @@ export struct BackpackPage {
 
   @Builder
   header() {
-    Column({ space: 10 }) {
+    Column() {
       PageHeader({ title: $r('app.string.ui_nav_backpack'), embedMode: this.embedMode, topAvoidVp: this.topAvoidVp }) {
         if (this.vm.archives.length > 0) {
           Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
@@ -706,30 +752,56 @@ export struct BackpackPage {
         }
       }
       if (this.vm.archives.length > 0 && !(this.searchFocused && this.keyboardTopVp > 0)) {
-        Select(this.archiveOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.archiveIndex()).value(this.title()).width('100%')
-          .enabled(this.available()).hoverEffect(HoverEffect.Highlight).onSelect((index: number) => { this.selectArchive(index); })
-        Flex({ wrap: FlexWrap.Wrap }) {
-          Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.importFile())
-          Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.exportFile())
-          Button($r('app.string.bag_manual'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openSheet('manual'))
-          Button($r('app.string.bag_sync'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openSheet('sync'))
-          Button($r('app.string.ui_character_configure_score'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).margin({ right: 8, bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.openScore())
-          Button($r('app.string.bag_delete'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
-            .height(44).margin({ bottom: 6 }).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteArchive())
-        }.enabled(this.available())
+        if (this.isWide) {
+          Row({ space: 12 }) {
+            Column() { this.archivePicker() }.width('32%')
+            Column() { this.archiveActions() }.layoutWeight(1)
+          }.width('100%').padding({ left: 16, right: 16, bottom: 6 })
+        } else {
+          Column({ space: 4 }) {
+            this.archivePicker()
+            this.archiveActions()
+          }.width('100%').padding({ left: 16, right: 16, bottom: 6 })
+        }
       }
     }
+  }
+
+  @Builder
+  private archivePicker() {
+    Select(this.archiveOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+      .selected(this.archiveIndex()).value(this.title()).width('100%').height(44)
+      .accessibilityDescription($r('app.string.bag_archive_select'))
+      .enabled(this.available()).hoverEffect(HoverEffect.Highlight).onSelect((index: number) => { this.selectArchive(index); })
+  }
+
+  @Builder
+  private archiveActions() {
+    Scroll() {
+      Row({ space: 8 }) {
+        Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.importFile())
+        Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.exportFile())
+        Button($r('app.string.bag_manual'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.openSheet('manual'))
+        Button($r('app.string.bag_sync'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.openSheet('sync'))
+        Button($r('app.string.ui_character_configure_score'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.openScore())
+        Divider().vertical(true).height(24).color($r('app.color.divider')).accessibilityLevel('no')
+        Button($r('app.string.bag_delete'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
+          .height(44).focusable(true).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteArchive())
+      }.enabled(this.available()).padding({ left: 2, right: 2 })
+    }.width('100%').height(52).align(Alignment.Start)
+      .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
+      .fadingEdge(true, UiSurface.scrollEdge(true))
   }
 
   @Builder
@@ -793,12 +865,12 @@ export struct BackpackPage {
                 }
               }
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .height(44).constraintSize({ maxWidth: 224 }).hoverEffect(HoverEffect.Highlight)
+              .height(44).constraintSize({ maxWidth: 224 }).hoverEffect(HoverEffect.Highlight).enabled(this.available())
               .accessibilityGroup(true).accessibilityDescription($r('app.string.bag_remove_search'))
               .onClick(() => this.removeSearchName(name))
             }, (name: string): string => name)
           }
-        }.width('100%').height(44).align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        }.width('100%').height(48).align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Auto)
           .fadingEdge(true, UiSurface.scrollEdge(true))
       }
       Row({ space: 8 }) {
@@ -821,7 +893,8 @@ export struct BackpackPage {
           $r('app.string.ui_filter_count', this.filterChoices.length + this.sortRules.length) :
           $r('app.string.bag_filter_sort'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('filters'))
+          .height(44).constraintSize({ maxWidth: '48%' })
+          .hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('filters'))
       }.width('100%')
       if (this.vm.scoreSettings.warning.length > 0) {
         Text(this.vm.scoreSettings.warning).fontSize(12).fontColor($r('app.color.danger_text')).width('100%')
@@ -837,76 +910,88 @@ export struct BackpackPage {
   }
 
   @Builder
-  filterControl(kind: BackpackFilterKind, title: ResourceStr) {
+  filterControl(kind: BackpackFilterKind, title: ResourceStr, version: number) {
     if (this.availableFilterChoices(kind).length > 0) {
       BackpackFilterSelect({ labels: this.filterLabels(kind, title),
-        onChoose: (index: number) => this.chooseFilter(kind, index) })
+        onChoose: (index: number) => this.chooseFilter(kind, index, version) })
     }
   }
 
   @Builder
-  filterSheet() {
+  filterSheet(version: number) {
     Column({ space: 10 }) {
       Text($r('app.string.ui_filter')).fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.bag_count', this.vm.items.length, this.vm.categoryCounts[this.categoryIndex] ?? 0))
+        .fontSize(13).fontColor($r('app.color.text_secondary'))
       if (this.filterChoices.length > 0) {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.filterChoices, (choice: BackpackFilterChoice) => {
             Button({ type: ButtonType.Normal }) {
               Row({ space: 4 }) {
                 Text(this.filterLabel(choice)).fontSize(12).fontColor($r('app.color.text_primary'))
+                    .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
                 Text('×').fontSize(12).fontColor($r('app.color.text_primary')).accessibilityLevel('no')
               }
             }
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-              .height(44).margin({ right: 6, bottom: 6 })
+              .constraintSize({ minHeight: 44, maxWidth: '96%' }).margin({ right: 6, bottom: 6 })
               .accessibilityGroup(true).accessibilityDescription($r('app.string.ui_action_remove'))
               .hoverEffect(HoverEffect.Highlight)
-              .onClick(() => this.removeFilter(choice))
+              .onClick(() => this.removeFilter(choice, version))
           }, (choice: BackpackFilterChoice): string => `${choice.kind}:${choice.code}:${choice.label}`)
         }.width('100%')
       }
-      this.filterControl(BackpackFilterKind.Rarity, $r('app.string.ui_backpack_sort_quality'))
+      this.filterControl(BackpackFilterKind.Rarity, $r('app.string.ui_backpack_sort_quality'), version)
       if (this.categoryIndex === BackpackCategory.Weapon + 1) {
-        this.filterControl(BackpackFilterKind.WeaponType, $r('app.string.wiki_weapon_type'))
+        this.filterControl(BackpackFilterKind.WeaponType, $r('app.string.wiki_weapon_type'), version)
       }
       if (this.categoryIndex === BackpackCategory.Reliquary + 1) {
-        this.filterControl(BackpackFilterKind.EquipType, $r('app.string.bag_equip_type'))
-        this.filterControl(BackpackFilterKind.Set, $r('app.string.bag_set_name'))
-        this.filterControl(BackpackFilterKind.Mark, $r('app.string.bag_mark'))
-        this.filterControl(BackpackFilterKind.Purchased, $r('app.string.bag_purchased_title'))
+        this.filterControl(BackpackFilterKind.EquipType, $r('app.string.bag_equip_type'), version)
+        this.filterControl(BackpackFilterKind.Set, $r('app.string.bag_set_name'), version)
+        this.filterControl(BackpackFilterKind.Mark, $r('app.string.bag_mark'), version)
+        this.filterControl(BackpackFilterKind.Purchased, $r('app.string.bag_purchased_title'), version)
       }
       if (this.categoryIndex === BackpackCategory.Weapon + 1 || this.categoryIndex === BackpackCategory.Reliquary + 1) {
-        this.filterControl(BackpackFilterKind.Equipped, $r('app.string.bag_equipment_state'))
+        this.filterControl(BackpackFilterKind.Equipped, $r('app.string.bag_equipment_state'), version)
       }
       if (this.categoryIndex === 0 || this.categoryIndex === BackpackCategory.Weapon + 1 || this.categoryIndex === BackpackCategory.Reliquary + 1) {
-        this.filterControl(BackpackFilterKind.Owner, $r('app.string.bag_owner_filter'))
-        this.filterControl(BackpackFilterKind.Lock, $r('app.string.bag_lock'))
+        this.filterControl(BackpackFilterKind.Owner, $r('app.string.bag_owner_filter'), version)
+        this.filterControl(BackpackFilterKind.Lock, $r('app.string.bag_lock'), version)
       }
       if (this.categoryIndex === BackpackCategory.Food + 1) {
-        this.filterControl(BackpackFilterKind.FoodType, $r('app.string.bag_food_type'))
-        this.filterControl(BackpackFilterKind.FoodQuality, $r('app.string.bag_food_quality'))
+        this.filterControl(BackpackFilterKind.FoodType, $r('app.string.bag_food_type'), version)
+        this.filterControl(BackpackFilterKind.FoodQuality, $r('app.string.bag_food_quality'), version)
       }
       Text($r('app.string.bag_sort')).fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
       ForEach(this.sortRules, (rule: BackpackSortRule) => {
-        Row({ space: 8 }) {
-          Text(this.sortLabel(rule.key)).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          Button(rule.descending ? $r('app.string.bag_desc') : $r('app.string.bag_asc'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).fontSize(12).hoverEffect(HoverEffect.Highlight)
-            .onClick(() => this.changeSortRule(rule.key, false))
-          Button($r('app.string.ui_action_remove'), { type: ButtonType.Normal })
-            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .height(44).fontSize(12).hoverEffect(HoverEffect.Highlight)
-            .onClick(() => this.changeSortRule(rule.key, true))
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+          Text(this.sortLabel(rule.key)).fontSize(14).fontColor($r('app.color.text_primary'))
+            .width(this.isWide ? '40%' : '100%').padding({ top: 4, bottom: 4 })
+          Row({ space: 8 }) {
+            Button(rule.descending ? $r('app.string.bag_desc') : $r('app.string.bag_asc'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).layoutWeight(1).fontSize(12).hoverEffect(HoverEffect.Highlight)
+              .onClick(() => this.changeSortRule(rule.key, false, version))
+            Button($r('app.string.ui_action_remove'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+              .height(44).layoutWeight(1).fontSize(12).hoverEffect(HoverEffect.Highlight)
+              .onClick(() => this.changeSortRule(rule.key, true, version))
+          }.width(this.isWide ? '60%' : '100%')
         }.width('100%')
       }, (rule: BackpackSortRule): string => `${rule.key}:${rule.descending}`)
       if (this.availableSortKeys().length > 0) {
         BackpackFilterSelect({ labels: this.sortLabels(),
-          onChoose: (index: number) => this.addSortRule(index) })
+          onChoose: (index: number) => this.addSortRule(index, version) })
       }
-      Button($r('app.string.bag_reset'), { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .height(44).hoverEffect(HoverEffect.Highlight).onClick(() => this.resetFilters())
+      Row({ space: 8 }) {
+        Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .height(44).layoutWeight(1).hoverEffect(HoverEffect.Highlight).onClick(() => this.resetFilters(version, true))
+        Button($r('app.string.cultivate_done'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+          .height(44).layoutWeight(1).hoverEffect(HoverEffect.Highlight)
+          .onClick((): void => { if (this.currentFilters(version)) { this.showSheet = false; } })
+      }.width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -934,10 +1019,10 @@ export struct BackpackPage {
   }
 
   private inspectRow(item: BackpackItem): void {
-    if (!this.available() || !this.vm.ownsItem(item, true)) { return; }
+    if (!this.available() || this.showSheet || !this.vm.ownsItem(item, true)) { return; }
     this.selected = item;
     this.editCount = String(item.count);
-    if (!this.isWide) { this.openSheet('details'); }
+    if (this.isWide) { this.revealItem(); } else { this.openSheet('details'); }
   }
 
   @Builder
@@ -1104,11 +1189,12 @@ export struct BackpackPage {
           MetaIcon({ category: this.selected.iconCategory, name: this.selected.icon, iconSize: 48, remoteFallback: false })
           Column({ space: 4 }) {
             Text(this.selected.name).fontSize(21).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+              .width('100%').wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.InApp)
             if (this.vm.details.type.length > 0) {
               Text(this.vm.details.type).fontSize(13).fontColor($r('app.color.text_secondary'))
             }
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.width('100%')
+        }.width('100%').padding({ right: this.isWide ? 0 : 24 })
         Text(BackpackCatalog.detail(this.selected)).fontSize(14).fontColor($r('app.color.text_primary'))
         if (this.vm.details.description.length > 0) {
           Text(this.vm.details.description).fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -1180,39 +1266,43 @@ export struct BackpackPage {
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }
         if (this.selected.kind === 'material' || this.selected.kind === 'furniture') {
+          Text($r('app.string.ui_backpack_sort_count')).fontSize(13).fontColor($r('app.color.text_secondary'))
           Row({ space: 8 }) {
             TextInput({ text: this.editCount, placeholder: $r('app.string.ui_backpack_sort_count') })
               .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
               .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
-              .layoutWeight(1).onChange((value: string) => this.editCount = value)
+              .layoutWeight(1).height(44).enabled(this.available()).enterKeyType(EnterKeyType.Done)
+              .onChange((value: string) => this.editCount = value).onSubmit(() => this.saveCount())
             Button($r('app.string.ui_action_save'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .height(44).enabled(this.available()).onClick(() => this.saveCount())
-          }
+              .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.saveCount())
+          }.width('100%')
         }
         if (this.selected.kind === 'material') {
           Text('本地分类（随应用备份保留）').fontSize(12).fontColor($r('app.color.text_secondary'))
           Select(this.options([this.categoryLabel(2), this.categoryLabel(3), this.categoryLabel(4), this.categoryLabel(5),
             this.categoryLabel(6), this.categoryLabel(7), $r('app.string.bag_auto_category')]))
             .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).hoverEffect(HoverEffect.Highlight)
-            .value(this.categoryLabel(this.selected.category)).enabled(this.available())
+            .width('100%').height(44).value(this.categoryLabel(this.selected.category)).enabled(this.available())
             .onSelect((index: number) => this.categorize(index))
         }
-        Button('移除此项记录', { type: ButtonType.Normal })
+        Divider().color($r('app.color.divider'))
+        Button($r('app.string.ui_action_remove'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
-          .height(44).enabled(this.available()).onClick(() => this.removeItem())
+          .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.removeItem())
         Text('原始 UIIF 条目').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text(this.selected.rawJson.substring(0, 4000)).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
+        Text(this.selected.rawJson.substring(0, 4000)).fontSize(12).fontFamily('monospace')
+          .width('100%').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
         if (this.selected.rawJson.length > 4000) {
           Text('预览仅显示前 4000 字符，导出文件保留完整原始内容。').fontSize(12).fontColor($r('app.color.text_secondary'))
         }
-      }.alignItems(HorizontalAlign.Start).width('100%').padding(20)
+      }.alignItems(HorizontalAlign.Start).width('100%').padding(this.isWide ? 20 : 0)
     } else { EmptyState({ text: '选择物品查看装备详情与原始记录' }) }
   }
 
   @Builder
   sheetContent() {
-    Scroll() {
+    Scroll(this.sheetScroll) {
       Column({ space: 14 }) {
         if (this.sheetMode === 'score') {
           ReliquaryScoreEditor({
@@ -1223,7 +1313,9 @@ export struct BackpackPage {
             onCancel: () => { this.showSheet = false; }
           })
         } else if (this.sheetMode === 'filters') {
-          this.filterSheet()
+          ForEach([this.filterVersion], (version: number) => {
+            this.filterSheet(version)
+          }, (version: number): string => 'bag-filters-' + version)
         } else if (this.sheetMode === 'create') {
           Text($r('app.string.bag_create_title')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           Text($r('app.string.bag_file_id')).fontSize(13).fontColor($r('app.color.text_secondary'))
@@ -1239,8 +1331,9 @@ export struct BackpackPage {
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
             .height(44).width('100%').enabled(this.available()).onClick(() => this.createArchive())
         } else if (this.sheetMode === 'manual') {
-          Text('手动添加物品').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.bag_manual')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           Select(this.options(this.manualKindLabels())).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+            .width('100%').height(44).enabled(this.available()).hoverEffect(HoverEffect.Highlight)
             .selected(this.manualKind).value(this.manualKindLabels()[this.manualKind])
             .onSelect((index: number) => this.manualKind = index)
           TextInput({ text: this.manualId, placeholder: $r('app.string.bag_item_id') })
@@ -1285,24 +1378,56 @@ export struct BackpackPage {
             .height(44).width('100%').enabled(this.available()).onClick(() => this.saveManual())
         } else if (this.sheetMode === 'sync') {
           Text($r('app.string.bag_sync')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-          Text(this.title()).fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text(this.title()).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
           if (this.vm.projects.length === 0) {
             EmptyState({ text: '暂无养成项目，请先在养成计算中创建项目' })
           } else {
-            Select(this.options(this.vm.projects.map((project: CultivateProject): string => project.name))).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.projectIndex)
-              .value(this.vm.projects[this.projectIndex]?.name ?? '选择项目').onSelect((index: number) => this.projectIndex = index)
+            Select(this.options(this.vm.projects.map((project: CultivateProject): string => project.name)))
+              .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).selected(this.projectIndex)
+              .width('100%').height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available())
+              .value(this.vm.projects[this.projectIndex]?.name ?? '').onSelect((index: number) => this.chooseProject(index))
             Row({ space: 8 }) {
-              Checkbox({ name: 'replace' }).select(this.replaceMaterials).onChange((value: boolean) => this.replaceMaterials = value)
+              Checkbox({ name: 'replace' }).select(this.replaceMaterials)
+                .accessibilityText($r('app.string.stock_replace')).hoverEffect(HoverEffect.Highlight)
+                .onChange((checked: boolean) => this.chooseReplacement(checked))
               Text($r('app.string.stock_replace')).fontSize(14).fontColor($r('app.color.text_primary'))
-            }
-            Text(this.replaceMaterials ? $r('app.string.stock_replace_note') : $r('app.string.stock_bag_note')).fontSize(13).fontColor($r('app.color.text_secondary'))
+                .layoutWeight(1).accessibilityLevel('no')
+            }.width('100%').constraintSize({ minHeight: 44 }).enabled(this.available())
+            Text(this.replaceMaterials ? $r('app.string.stock_replace_note') : $r('app.string.stock_bag_note'))
+              .fontSize(13).fontColor(this.replaceMaterials ? $r('app.color.danger_text') : $r('app.color.text_secondary'))
             Button($r('app.string.bag_sync_preview'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-              .height(44).width('100%').enabled(this.available()).onClick(() => this.syncMaterials())
+              .height(44).width('100%').hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.syncMaterials())
           }
         } else { this.details() }
       }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+  }
+
+  @Builder
+  private emptyResults() {
+    Scroll() {
+      Column({ space: 12 }) {
+        if (this.vm.allItems.length === 0) {
+          EmptyState({ icon: 'Backpack', text: $r('app.string.bag_no_items') })
+          Button($r('app.string.ui_action_import'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+            .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.importFile())
+          Button($r('app.string.bag_manual'), { type: ButtonType.Normal })
+            .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('manual'))
+        } else {
+          EmptyState({ text: $r('app.string.bag_no_matches') })
+          ForEach([this.filterVersion], (version: number) => {
+            Button($r('app.string.ui_clear_filters'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
+              .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available())
+              .onClick(() => this.resetFilters(version, false))
+          }, (version: number): string => 'bag-clear-' + version)
+        }
+      }.width('100%').constraintSize({ maxWidth: 480 }).padding({ top: 12, bottom: 20 })
+    }.layoutWeight(1).height('100%').align(Alignment.Center)
+      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
   }
 
   build() {
@@ -1328,7 +1453,7 @@ export struct BackpackPage {
           this.filters()
           Row({ space: 12 }) {
             if (this.vm.items.length === 0 && !this.vm.loading) {
-              Column() { EmptyState({ text: this.vm.allItems.length === 0 ? $r('app.string.bag_no_items') : $r('app.string.bag_no_matches') }) }.layoutWeight(1)
+              this.emptyResults()
             } else {
               List({ space: 8, scroller: this.listScroll }) {
                 LazyForEach(this.source, (item: BackpackItem) => { ListItem() { this.itemRow(item) } },
@@ -1336,9 +1461,14 @@ export struct BackpackPage {
               }.lanes(this.itemColumns, 8).layoutWeight(1).height('100%').padding({ bottom: 24 }).cachedCount(5)
                 .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
             }
-            if (this.isWide) {
-              Scroll() { this.details() }.width(340).height('100%').attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(12)
-              .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+            if (this.isWide && this.vm.items.length > 0) {
+              Scroll(this.detailScroll) {
+                if (this.selected !== undefined) {
+                  Column() { this.details() }.width('100%')
+                    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                } else { this.details() }
+              }.width(340).height('100%').align(Alignment.Top)
+                .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
             }
           }.layoutWeight(1).padding({ left: 16, right: 16, bottom: 12 }).alignItems(VerticalAlign.Top)
         }
