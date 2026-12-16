@@ -31,7 +31,7 @@ import { SupportService } from '../service/SupportService';
 import { BackgroundMediaService } from '../service/BackgroundMediaService';
 import { WallpaperFolderService } from '../service/WallpaperFolderService';
 import { BackgroundTaskSettings } from '../components/BackgroundTaskSettings';
-import { MediaCacheService } from '../service/MediaCacheService';
+import { MediaCacheMeasurement, MediaCacheService } from '../service/MediaCacheService';
 import { BundledIconCleanup, IconCleanupResult } from '../service/BundledIconCleanup';
 import { AppLocaleService } from '../service/AppLocaleService';
 import { AppLanguageChoice, MaterialChoice } from '../components/AppearanceChoices';
@@ -209,8 +209,12 @@ export struct SettingPage {
   @State gachaEmptyOverview: boolean = false;
   @State gachaEmptyHistory: boolean = false;
   @State gachaUnobtained: boolean = false;
-  /** 媒体与图标缓存占用文本（进入设置页后台统计） */
+  /** 仅在存储区域可见时统计，原图下载和已确认的清理保持各自的生命周期。 */
+  @State private storageVisible: boolean = false;
+  @StorageProp('appForeground') @Watch('refreshMediaCacheSize') private storageForeground: boolean = true;
+  @StorageProp('storageUsageVersion') @Watch('onStorageUsageChanged') private storageUsageVersion: number = 0;
   @State mediaCacheSize: string = '';
+  @State private mediaCachePartial: boolean = false;
   /** 缓存清理进行中（防重复点击） */
   @State mediaCacheBusy: boolean = false;
   private mediaCachePending: boolean = false;
@@ -218,6 +222,7 @@ export struct SettingPage {
   @State private cancelIconCheck: boolean = false;
   @State private iconCleanupSummary: IconCleanupResult | undefined = undefined;
   private mediaCacheRead: number = 0;
+  private mediaCacheVisit: number = 0;
 
   aboutToAppear(): void {
     this.loadPreferences();
@@ -225,7 +230,7 @@ export struct SettingPage {
     this.backgroundControlsActive = true;
     this.attachDataUpdates();
     this.mediaCacheBusy = this.mediaCachePending;
-    this.refreshMediaCacheSize();
+    if (!this.mediaCachePending) { this.checkingIcons = false; this.cancelIconCheck = false; }
     this.loadAppVersion();
     this.gachaActionBusy = false;
     this.backupBusy = false;
@@ -764,9 +769,14 @@ export struct SettingPage {
     if (this.routeVisible) { this.onPageShow(); } else { this.onPageHide(); }
   }
 
-  onPageShow(): void { this.backgroundControlsActive = true; this.gachaVisibility(this.gachaVisible); }
+  onPageShow(): void {
+    this.backgroundControlsActive = true;
+    this.gachaVisibility(this.gachaVisible);
+    this.onStorageUsageChanged();
+  }
 
-  onPageHide(): void { this.backgroundControlsActive = false; this.dataReview++; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
+  onPageHide(): void { this.backgroundControlsActive = false; this.mediaCacheRead++; this.mediaCacheVisit++;
+    this.dataReview++; this.backupPrompt++; this.gachaReview++; this.gachaActionBusy = false; }
 
   aboutToDisappear(): void {
     this.gachaReview++;
@@ -774,6 +784,9 @@ export struct SettingPage {
     this.gachaReading = false;
     this.gachaVisible = false;
     this.gachaSource.notifyDataReload([]);
+    this.storageVisible = false;
+    this.mediaCacheRead++;
+    this.mediaCacheVisit++;
     this.backgroundControlsActive = false;
     this.dataViewActive = false; this.dataGeneration++;
     this.dataUnsubscribe?.(); this.dataUnsubscribe = undefined;
@@ -835,21 +848,47 @@ export struct SettingPage {
     this.dataCanRollback = GameDataService.getInstance().canRollback();
   }
 
+  private storageVisibility(visible: boolean): void {
+    if (!this.dataViewActive || visible === this.storageVisible) { return; }
+    this.storageVisible = visible;
+    this.refreshMediaCacheSize();
+  }
+
+  private storageMeasurementsVisible(): boolean {
+    return this.storageVisible && this.storageForeground && this.routeVisible && this.backgroundControlsActive;
+  }
+
+  private onStorageUsageChanged(): void {
+    if (!this.dataViewActive || !this.backgroundControlsActive || this.mediaCachePending) { return; }
+    this.mediaCacheBusy = false;
+    this.checkingIcons = false;
+    this.cancelIconCheck = false;
+    this.refreshMediaCacheSize();
+  }
+
   private refreshMediaCacheSize(): void {
     const generation: number = this.dataGeneration;
     const read: number = ++this.mediaCacheRead;
-    MediaCacheService.size().then((bytes: number) => {
-      if (!this.dataViewActive || generation !== this.dataGeneration || read !== this.mediaCacheRead) { return; }
-      this.mediaCacheSize = MediaCacheService.formatSize(bytes);
+    if (!this.dataViewActive || this.mediaCachePending || !this.storageMeasurementsVisible()) { return; }
+    // 可见性改变时都会使 read 失效，扫描每个文件时只检查普通字段。
+    const current = (): boolean => this.dataViewActive && generation === this.dataGeneration && read === this.mediaCacheRead;
+    this.mediaCachePartial = false;
+    this.mediaCacheSize = '';
+    MediaCacheService.measure(current).then((result: MediaCacheMeasurement) => {
+      if (!current() || result.cancelled) { return; }
+      this.mediaCacheSize = result.partial && !result.bytes ? '' : MediaCacheService.formatSize(result.bytes);
+      this.mediaCachePartial = result.partial;
     }).catch(() => {
-      if (!this.dataViewActive || generation !== this.dataGeneration || read !== this.mediaCacheRead) { return; }
-      this.mediaCacheSize = '';
+      if (current()) { this.mediaCachePartial = true; }
     });
   }
 
   private async clearMediaCache(duplicatesOnly: boolean = false): Promise<void> {
-    if (!this.dataViewActive || this.mediaCachePending) { return; }
+    if (!this.dataViewActive || !this.backgroundControlsActive || this.mediaCachePending) { return; }
     const generation: number = this.dataGeneration;
+    const visit: number = this.mediaCacheVisit;
+    const current = (): boolean => this.dataViewActive && generation === this.dataGeneration &&
+      visit === this.mediaCacheVisit && this.backgroundControlsActive;
     this.mediaCacheRead++;
     this.mediaCachePending = true;
     this.mediaCacheBusy = true;
@@ -859,26 +898,20 @@ export struct SettingPage {
     try {
       if (duplicatesOnly) {
         const result: IconCleanupResult = await BundledIconCleanup.removeDuplicates((): boolean =>
-          this.dataViewActive && this.backgroundControlsActive && generation === this.dataGeneration && !this.cancelIconCheck);
-        if (this.dataViewActive && generation === this.dataGeneration) {
-          this.iconCleanupSummary = result;
-        }
+          current() && !this.cancelIconCheck);
+        if (current()) { this.iconCleanupSummary = result; }
         return;
       }
       const ok: boolean = await MediaCacheService.clear();
-      if (this.dataViewActive && generation === this.dataGeneration) {
-        this.toast(ok ? '缓存已清理' : '部分缓存清理失败，可重试');
+      if (current()) {
+        this.toast(ok ? $r('app.string.storage_cache_cleared') : $r('app.string.storage_cache_clear_partial'));
       }
     } catch (e) {
-      if (this.dataViewActive && generation === this.dataGeneration) { this.toast('清理失败，请稍后重试'); }
+      if (current()) { this.toast($r('app.string.storage_cache_clear_failed')); }
     } finally {
       this.mediaCachePending = false;
-      this.checkingIcons = false;
-      this.cancelIconCheck = false;
-      if (this.dataViewActive) {
-        this.mediaCacheBusy = false;
-        this.refreshMediaCacheSize();
-      }
+      // 部分完成或取消也可能已经删除文件。仅发布用量失效，不触发其他页面的图片重载。
+      AppStorage.setOrCreate<number>('storageUsageVersion', (AppStorage.get<number>('storageUsageVersion') ?? 0) + 1);
     }
   }
 
@@ -1302,6 +1335,7 @@ export struct SettingPage {
     Column({ space: 8 }) {
       this.groupTitle('storage')
       DownloadLibraryPanel({ active: this.backgroundControlsActive,
+        usageVisible: this.storageMeasurementsVisible(),
         onUsageChanged: (): void => this.refreshMediaCacheSize() })
       this.sectionTitle($r('app.string.ui_settings_game_data'))
       Row() {
@@ -1504,10 +1538,18 @@ export struct SettingPage {
           Text($r('app.string.ui_action_clear_cache'))
             .fontSize(15)
             .fontColor($r('app.color.text_primary'))
-          Text(this.mediaCacheSize.length > 0 ? $r('app.string.ui_settings_cache_size', this.mediaCacheSize)
-            : $r('app.string.ui_common_loading'))
+          Text(this.mediaCachePartial ? (this.mediaCacheSize.length > 0 ?
+            $r('app.string.storage_cache_partial', this.mediaCacheSize) : $r('app.string.storage_cache_unavailable')) :
+            this.mediaCacheSize.length > 0 ? $r('app.string.ui_settings_cache_size', this.mediaCacheSize) :
+              $r('app.string.ui_common_loading'))
             .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(this.mediaCachePartial ? $r('app.color.notice_text') : $r('app.color.text_secondary'))
+          if (this.mediaCachePartial && !this.mediaCacheBusy) {
+            Button($r('app.string.storage_cache_retry'), { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
+              .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
+              .onClick((): void => this.refreshMediaCacheSize())
+          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -1515,7 +1557,7 @@ export struct SettingPage {
           .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
           .fontSize(12)
           .constraintSize({ minHeight: 44 })
-          .enabled(!this.mediaCacheBusy)
+          .enabled(!this.mediaCacheBusy).hoverEffect(HoverEffect.Highlight)
           .onClick(() => {
             this.clearMediaCache();
           })
@@ -1550,6 +1592,7 @@ export struct SettingPage {
           .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
           .constraintSize({ minHeight: 44 }).width('100%').padding(8)
           .enabled(this.checkingIcons ? !this.cancelIconCheck : !this.mediaCacheBusy)
+          .hoverEffect(HoverEffect.Highlight)
           .onClick((): void => {
             if (this.checkingIcons) { this.cancelIconCheck = true; }
             else { this.clearMediaCache(true); }
@@ -1562,6 +1605,7 @@ export struct SettingPage {
     .alignItems(HorizontalAlign.Start)
     .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
     .onAreaChange((_old: Area, area: Area) => { this.groupPositions.set('storage', Number(area.position.y)); })
+    .onVisibleAreaChange([0], (visible: boolean): void => this.storageVisibility(visible))
   }
 
   @Builder

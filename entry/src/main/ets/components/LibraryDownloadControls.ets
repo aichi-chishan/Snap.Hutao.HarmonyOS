@@ -258,8 +258,10 @@ export struct LibraryDownloadControls {
             .wordBreak(WordBreak.BREAK_ALL).fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
         }
       }
-      if (this.vm.status.phase === 'partial' || this.vm.status.phase === 'unavailable') {
-        Text(this.vm.status.phase === 'partial' && this.vm.status.action !== LibraryAction.DOWNLOAD ?
+      if (this.vm.status.phase === 'unavailable') {
+        Text($r('app.string.library_unavailable')).fontSize(13).fontColor($r('app.color.notice_text')).width('100%')
+      } else if (this.vm.status.phase === 'partial') {
+        Text(this.vm.status.action !== LibraryAction.DOWNLOAD ?
           $r('app.string.library_skipped', this.vm.status.failed) : $r('app.string.library_partial'))
           .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
       } else if (this.vm.status.phase === 'stopped') {

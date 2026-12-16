@@ -18,6 +18,12 @@ const TAG: string = 'MediaCacheService';
 /** 可再生缓存白名单（cacheDir 相对目录；与各服务的落盘路径一一对应） */
 const CACHE_ROOTS: string[] = ['wallpaper', 'remoteimg', 'remote', 'rawicons'];
 
+export class MediaCacheMeasurement {
+  bytes: number = 0;
+  partial: boolean = false;
+  cancelled: boolean = false;
+}
+
 export class MediaCacheService {
   private static clearTask: Promise<boolean> | undefined;
   private static downloads: Map<string, Promise<string>> = new Map<string, Promise<string>>();
@@ -153,40 +159,56 @@ export class MediaCacheService {
     return stat.isDirectory() && !stat.isSymbolicLink();
   }
 
-  /** 递归求目录字节数；符号链接与不可读项跳过（缓存文件皆可再生，统计近似即可） */
-  private static async sizeOf(path: string): Promise<number> {
-    let total: number = 0;
+  /** 只允许一个待完成的目录或文件读取。失效后不再提交下一个读取。 */
+  private static async sizeOf(path: string, result: MediaCacheMeasurement, active: () => boolean): Promise<void> {
     let names: string[] = [];
     try {
-      if (!await MediaCacheService.safeDirectory(path)) { return 0; }
+      if (!active() || !await MediaCacheService.safeDirectory(path) || !active()) { return; }
       names = await fileIo.listFile(path, { recursion: false, listNum: 0 });
-    } catch (_) {
-      return 0;
+    } catch (error) {
+      if ((error as BusinessError).code !== 13900002) { result.partial = true; }
+      return;
     }
     for (const name of names) {
+      if (!active()) { return; }
       const full: string = `${path}/${name}`;
       try {
         const stat: fileIo.Stat = await fileIo.lstat(full);
-        if (stat.isSymbolicLink()) {
-          continue;
-        }
+        if (!active()) { return; }
+        if (stat.isSymbolicLink()) { continue; }
         if (stat.isDirectory()) {
-          total += await MediaCacheService.sizeOf(full);
+          await MediaCacheService.sizeOf(full, result, active);
         } else if (stat.isFile()) {
-          total += stat.size;
+          result.bytes += stat.size;
         }
-      } catch (_) { /* Raced or unreadable entry contributes nothing. */ }
+      } catch (error) {
+        if ((error as BusinessError).code !== 13900002) { result.partial = true; }
+      }
     }
-    return total;
   }
 
-  /** 缓存总占用（字节；目录缺失按 0 计） */
-  static async size(): Promise<number> {
-    let total: number = 0;
-    for (const root of MediaCacheService.roots()) {
-      total += await MediaCacheService.sizeOf(root);
+  /** 设置页使用五秒统计预算。未创建的目录按空处理，其他读取错误保留已知字节数。 */
+  static async measure(current: () => boolean, budgetMs: number = 5000): Promise<MediaCacheMeasurement> {
+    const result: MediaCacheMeasurement = new MediaCacheMeasurement();
+    const generation: number = MediaCacheService.generation();
+    const deadline: number = Date.now() + budgetMs;
+    const active = (): boolean => {
+      if (!current() || !MediaCacheService.isCurrent(generation)) { result.cancelled = true; }
+      if (budgetMs > 0 && Date.now() >= deadline) { result.partial = true; return false; }
+      return !result.cancelled;
+    };
+    const roots: string[] = MediaCacheService.roots();
+    if (roots.length === 0) { result.partial = true; }
+    for (const root of roots) {
+      if (!active()) { break; }
+      await MediaCacheService.sizeOf(root, result, active);
+      if (!active()) { break; }
     }
-    return total;
+    return result;
+  }
+
+  static async size(): Promise<number> {
+    return (await MediaCacheService.measure((): boolean => true, 0)).bytes;
   }
 
   /** 字节数 → 可读文本（KB/MB，一位小数） */

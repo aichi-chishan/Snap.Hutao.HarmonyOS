@@ -7,6 +7,8 @@ import { DownloadLibraryViewModel } from '../viewmodel/DownloadLibraryViewModel'
 @Component
 export struct DownloadLibraryPanel {
   @Prop @Watch('onActiveChanged') active: boolean = false;
+  @Prop @Watch('onUsageVisibilityChanged') usageVisible: boolean = false;
+  @StorageProp('storageUsageVersion') @Watch('onUsageInvalidated') private usageVersion: number = 0;
   @StorageProp('materialMode') private mode: number = 0;
   @StorageProp('materialLevel') private level: number = -1;
   @State private vm: DownloadLibraryViewModel = new DownloadLibraryViewModel();
@@ -19,7 +21,15 @@ export struct DownloadLibraryPanel {
 
   private onActiveChanged(): void {
     this.visit++;
-    if (this.mounted && this.active) { this.vm.attach(); } else { this.vm.detach(); }
+    if (this.mounted && this.active) { this.vm.attach(this.usageVisible); } else { this.vm.detach(); }
+  }
+
+  private onUsageVisibilityChanged(): void {
+    if (this.mounted && this.active) { this.vm.setUsageVisible(this.usageVisible); }
+  }
+
+  private onUsageInvalidated(): void {
+    if (this.mounted && this.active && this.usageVisible) { this.vm.measure(); }
   }
 
   private async chooseExport(value: boolean): Promise<void> {
@@ -111,7 +121,8 @@ export struct DownloadLibraryPanel {
           .onClick((): void => this.vm.refresh())
       }.width('100%')
       Text(this.vm.status.phase === 'opening' ? $r('app.string.common_loading') :
-        this.vm.status.shared ? this.vm.status.path : $r('app.string.library_private'))
+        this.vm.status.shared ? this.vm.status.path : this.vm.status.phase === 'unavailable' ?
+          $r('app.string.library_location_unknown') : $r('app.string.library_private'))
         .width('100%').fontSize(13).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
         .copyOption(this.vm.status.shared && this.vm.status.phase !== 'opening' ? CopyOptions.LocalDevice : CopyOptions.None)
       Divider().color($r('app.color.inset_stroke'))

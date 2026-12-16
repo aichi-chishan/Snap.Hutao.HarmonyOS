@@ -279,6 +279,35 @@ test('directory errors cannot erase the bundled catalog or authorize unverified 
   assert.equal(await h.image(),'');assert.deepEqual(h.state.urls,[]);
 });
 
+test('first use retries a failed catalog in place without a transfer or a system usage read',async t=>{
+  const h=await harness(t);
+  const guide=fs.readFileSync(path.join(root,'components/FirstUseGuide.ets'),'utf8');
+  const step=guide.slice(guide.indexOf('struct SetupImages'),guide.indexOf('export struct FirstUseGuide'));
+  assert.match(step,/this\.library\.attach\(false\)/);
+  assert.match(step,/if \(this\.library\.status\.phase === 'unavailable'\)[\s\S]*common_retry[\s\S]*this\.library\.retryUnavailable\(\)/);
+  const model=new (h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel)();
+  let stats=0;
+  h.state.stats=()=>{stats++;return {appSize:10,dataSize:5,cacheSize:2};};
+  h.index.revision='0'.repeat(40);
+  model.attach(false);await h.library.start();
+  assert.equal(model.status.phase,'unavailable');
+  const before=model.status.revision,opens=h.state.saves;
+  model.detach();model.retryUnavailable();model.attach(false);await h.library.start();
+  assert.equal(model.status.revision,before);
+  assert.equal(h.state.saves,opens,'a stale callback or a remount must not force a new picker');
+  h.index.revision=sha;
+  model.retryUnavailable();model.retryUnavailable();await h.library.start();
+  assert.equal(model.status.phase,'ready');
+  assert.equal(model.status.total,1);
+  assert.equal(model.status.revision,before+1);
+  model.retryUnavailable();await h.library.start();
+  assert.equal(h.state.saves,opens+1);
+  assert.equal(stats,0);
+  assert.deepEqual(h.state.urls,[]);
+  console.log('first-use download retry', {reopens:h.state.saves-opens,usageReads:stats,downloads:h.state.urls.length});
+  model.detach();
+});
+
 test('a single original can serve detail and offline owners, even if either owner leaves',async t=>{
   for (const first of ['detail','batch']) {
     for (const leave of ['none','detail','batch','both']) {
@@ -837,6 +866,26 @@ test('cache cleanup notices a same-size replacement after digest verification',a
   assert.equal(replaced,false);
   assert.deepEqual(await fsp.readFile(target),Buffer.alloc(png.length));
   assert.deepEqual(await fsp.readFile(target+'.preserved'),png);
+});
+
+test('storage visibility controls system usage without detaching the download observer',async t=>{
+  const h=await harness(t);
+  const view=new (h.load('viewmodel/DownloadLibraryViewModel').DownloadLibraryViewModel)();
+  const first=gate();
+  let reads=0;
+  h.state.stats=()=>++reads===1?first.promise:{appSize:10,dataSize:12,cacheSize:3};
+  view.attach(false);await h.library.start();
+  await view.measure();assert.equal(reads,0);
+  view.setUsageVisible(true);view.setUsageVisible(false);
+  first.resolve({appSize:30,dataSize:10,cacheSize:8});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(view.usage,undefined);
+  view.refresh();await h.library.start();
+  assert.equal(view.status.phase,'ready');assert.equal(reads,1);
+  view.setUsageVisible(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,2);assert.equal(view.usage.total,22);
+  view.detach();await view.measure();assert.equal(reads,2);
 });
 
 test('system usage counts app plus data only; slow or unsupported stats do not corrupt a later screen',async t=>{

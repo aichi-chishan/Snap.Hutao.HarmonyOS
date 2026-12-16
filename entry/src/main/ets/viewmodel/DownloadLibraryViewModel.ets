@@ -14,6 +14,7 @@ export class DownloadLibraryViewModel {
   private unobserveExport: (() => void) | undefined = undefined;
   usage: ApplicationStorageUsage | undefined = undefined;
   private measurement: number = 0;
+  private usageVisible: boolean = false;
   private unsubscribe: (() => void) | undefined = undefined;
   private readonly library: DownloadLibraryService = DownloadLibraryService.getInstance();
 
@@ -26,17 +27,25 @@ export class DownloadLibraryViewModel {
     });
     this.unsubscribe = this.library.subscribe((status: LibraryStatus): void => { this.status = status; });
     this.library.start();
-    if (includeUsage) { this.measure(); }
+    this.setUsageVisible(includeUsage);
+  }
+
+  /** Scrolling away invalidates pending statistics only. Downloads retain their subscription. */
+  setUsageVisible(visible: boolean): void {
+    if (this.usageVisible === visible) { return; }
+    this.usageVisible = visible;
+    if (visible) { this.measure(); } else { this.measurement++; }
   }
 
   async measure(): Promise<void> {
-    if (!this.unsubscribe) { return; }
+    if (!this.unsubscribe || !this.usageVisible) { return; }
     const request: number = ++this.measurement;
     const usage: ApplicationStorageUsage | undefined = await ApplicationStorageUsage.read();
     if (request === this.measurement && this.unsubscribe !== undefined) { this.usage = usage; }
   }
 
   detach(): void {
+    this.usageVisible = false;
     this.measurement++;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
@@ -45,6 +54,9 @@ export class DownloadLibraryViewModel {
   }
   refresh(): void {
     if (this.unsubscribe && !this.status.locked()) { this.library.start(true); this.measure(); }
+  }
+  retryUnavailable(): void {
+    if (this.status.phase === 'unavailable') { this.refresh(); }
   }
   stop(): void { if (this.unsubscribe) { this.library.stop(); } }
   selected(): LibraryTotals { return this.status.totals(this.status.pack); }

@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "library_location_unknown",
+      "value": "Download folder unavailable"
+    },
+    {
+      "name": "library_unavailable",
+      "value": "Could not open the download folder or read the image index. Please try again."
+    },
+    {
+      "name": "storage_cache_partial",
+      "value": "Partial scan found %s"
+    },
+    {
+      "name": "storage_cache_unavailable",
+      "value": "Cache size unavailable"
+    },
+    {
+      "name": "storage_cache_retry",
+      "value": "Recalculate"
+    },
+    {
+      "name": "storage_cache_cleared",
+      "value": "Cache cleared"
+    },
+    {
+      "name": "storage_cache_clear_partial",
+      "value": "Some cache files could not be cleared. Please try again."
+    },
+    {
+      "name": "storage_cache_clear_failed",
+      "value": "Could not clear the cache. Please try again later."
+    }
+  ]
+}

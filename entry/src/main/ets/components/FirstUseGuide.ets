@@ -9,16 +9,26 @@ import lazy { WindowsImportPanel } from './WindowsImportPanel';
 @Component
 struct SetupImages {
   @State private library: DownloadLibraryViewModel = new DownloadLibraryViewModel();
+  @StorageProp('materialMode') private mode: number = 0;
+  @StorageProp('materialLevel') private level: number = -1;
 
   aboutToAppear(): void { this.library.attach(false); }
   aboutToDisappear(): void { this.library.detach(); }
 
   build() {
     Column({ space: 8 }) {
-      Text(this.library.status.phase === 'opening' ? $r('app.string.common_loading') :
-        this.library.status.shared ? this.library.status.path : $r('app.string.library_private'))
-        .fontSize(13).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL).width('100%')
+      if (this.library.status.phase !== 'unavailable' || this.library.status.shared) {
+        Text(this.library.status.phase === 'opening' ? $r('app.string.common_loading') :
+          this.library.status.shared ? this.library.status.path : $r('app.string.library_private'))
+          .fontSize(13).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL).width('100%')
+      }
       LibraryDownloadControls({ vm: this.library, active: true })
+      if (this.library.status.phase === 'unavailable') {
+        Button($r('app.string.common_retry'), { type: ButtonType.Normal })
+          .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
+          .enabled(!this.library.status.locked()).hoverEffect(HoverEffect.Highlight)
+          .onClick((): void => this.library.retryUnavailable())
+      }
     }.width('100%')
   }
 }

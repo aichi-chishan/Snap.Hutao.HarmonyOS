@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "library_location_unknown",
+      "value": "下載目錄暫時無法使用"
+    },
+    {
+      "name": "library_unavailable",
+      "value": "無法開啟下載目錄或讀取原圖索引，請再試一次。"
+    },
+    {
+      "name": "storage_cache_partial",
+      "value": "統計未完成，已計入 %s"
+    },
+    {
+      "name": "storage_cache_unavailable",
+      "value": "暫時無法統計快取用量"
+    },
+    {
+      "name": "storage_cache_retry",
+      "value": "重新統計"
+    },
+    {
+      "name": "storage_cache_cleared",
+      "value": "快取已清除"
+    },
+    {
+      "name": "storage_cache_clear_partial",
+      "value": "部分快取清除失敗，請再試一次"
+    },
+    {
+      "name": "storage_cache_clear_failed",
+      "value": "清除失敗，請稍後再試"
+    }
+  ]
+}

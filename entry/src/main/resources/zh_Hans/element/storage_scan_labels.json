@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "library_location_unknown",
+      "value": "下载目录暂不可用"
+    },
+    {
+      "name": "library_unavailable",
+      "value": "无法打开下载目录或读取原图索引，请重试。"
+    },
+    {
+      "name": "storage_cache_partial",
+      "value": "统计未完成，已计入 %s"
+    },
+    {
+      "name": "storage_cache_unavailable",
+      "value": "暂时无法统计缓存占用"
+    },
+    {
+      "name": "storage_cache_retry",
+      "value": "重新统计"
+    },
+    {
+      "name": "storage_cache_cleared",
+      "value": "缓存已清理"
+    },
+    {
+      "name": "storage_cache_clear_partial",
+      "value": "部分缓存清理失败，可重试"
+    },
+    {
+      "name": "storage_cache_clear_failed",
+      "value": "清理失败，请稍后重试"
+    }
+  ]
+}
