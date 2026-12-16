@@ -156,7 +156,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
   names.push('onLocaleChanged','loadDisplayMetadata','itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('closeUrlInput','editUrl','importFromClipboard');
-  names.push('onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
+  names.push('onRestored','onArchiveDataChanged','onDisplaySettingsChanged','onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('toggleBeyondMode','selectPool','syncHistorySource');
   names.push('summaryColumns','summaryHeight','cellData','isPoolListView','syncPoolCards','cardKey','averageText','countText','pullColor','poolHasUp');
   names.push('showsCombined','visibleSummaryItems','summaryPullCount','summaryThreshold','summaryItemKey','showsRatio','setRatio','archiveActions',
@@ -537,6 +537,18 @@ function strictModelTypes() {
       assert.equal(toasts[0],changed?'app.string.uigf_local_change':'app.string.uigf_export_saved');
       if(changed){assert.equal(state.opens,0);assert.equal(model.currentUid,C);assert.equal(model.exportUids.length,0);}
     }
+  });
+  await test('reloading archive headers closes old export controls and a restore disarms an import even with matching UIDs',async()=>{
+    const {state,model,page}=harness();await model.load('');const {target,toasts}=page();
+    for(const reset of ['onArchiveDataChanged','onDisplaySettingsChanged','onRestored']){
+      target.prepareUigfExport();assert.equal(model.exportUids.length,2);target[reset]();await flush();
+      assert.equal(target.showExportOptions,false);assert.equal(model.exportUids.length,0);
+      await target.uigfExport();assert.equal(state.pickerCalls,0);
+    }
+    state.text=uigfFile(A);await target.uigfImport();assert.equal(target.showImportPreview,true);
+    target.onRestored();await flush();assert.equal(target.showImportPreview,false);
+    assert.equal(model.importUids.length,0);await target.confirmUigfImport();assert.equal(state.importCalls,0);
+    assert.equal(toasts.filter(label=>label==='app.string.uigf_local_change').length,4);
   });
   await test('an export picker completing after unmount never opens or writes the destination',async()=>{
     const {state,model,page}=harness();await model.load('');const {target}=page();const gate=deferred();state.nextPicker=gate;

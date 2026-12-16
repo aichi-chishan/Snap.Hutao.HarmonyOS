@@ -11,14 +11,16 @@ export struct UigfArchiveRow {
   @Prop importing: boolean = true;
   @Prop checked: boolean = false;
   @Prop disabled: boolean = false;
-  selectUid: (uid: string, selected: boolean) => void = (): void => {};
+  @Prop requestKey: string = '';
+  selectUid: (uid: string, selected: boolean, key: string) => void = (): void => {};
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.archive = params['archive'] as UigfArchivePreview;
     this.importing = params['importing'] as boolean;
     this.checked = params['checked'] as boolean;
     this.disabled = params['disabled'] as boolean;
-    this.selectUid = params['selectUid'] as (uid: string, selected: boolean) => void;
+    this.requestKey = params['requestKey'] as string;
+    this.selectUid = params['selectUid'] as (uid: string, selected: boolean, key: string) => void;
   }
 
   private label(): Resource {
@@ -27,7 +29,15 @@ export struct UigfArchiveRow {
   }
 
   private select(checked: boolean): void {
-    if (!this.disabled && this.checked !== checked) { this.selectUid(this.archive.uid, checked); }
+    if (!this.disabled && this.checked !== checked) { this.selectUid(this.archive.uid, checked, this.requestKey); }
+  }
+
+  private checkboxFor(key: string): (checked: boolean) => void {
+    return (checked: boolean): void => { if (this.requestKey === key) { this.select(checked); } };
+  }
+
+  private toggleFor(key: string): () => void {
+    return (): void => { if (this.requestKey === key) { this.select(!this.checked); } };
   }
 
   build() {
@@ -35,7 +45,7 @@ export struct UigfArchiveRow {
       Checkbox({ name: (this.importing ? 'uigf_import_' : 'uigf_export_') + this.archive.uid })
         .select(this.checked).width(44).height(44).enabled(!this.disabled)
         .accessibilityText(this.label()).hoverEffect(HoverEffect.Highlight)
-        .onChange((checked: boolean): void => this.select(checked))
+        .onChange(this.checkboxFor(this.requestKey))
       Column({ space: 3 }) {
         Text(this.importing ? $r('app.string.uigf_import_counts', this.archive.uid, this.archive.totalCount,
           this.archive.beyondCount) : this.archive.uid)
@@ -53,7 +63,7 @@ export struct UigfArchiveRow {
       }.layoutWeight(1).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
         .padding({ top: 5, bottom: 5 }).constraintSize({ minHeight: 44 })
         .hoverEffect(HoverEffect.Highlight).enabled(!this.disabled)
-        .onClick((): void => this.select(!this.checked))
+        .onClick(this.toggleFor(this.requestKey))
     }.width('100%').constraintSize({ minHeight: 44 })
   }
 }
@@ -133,14 +143,11 @@ export struct UigfArchiveList {
   }
 
   /** Recycled rows may deliver a late callback after a filter, recheck or mode change. */
-  private bindSelection(archive: UigfArchivePreview): (uid: string, selected: boolean) => void {
-    const owner: number = this.generation;
-    const importing: boolean = this.importing;
-    return (uid: string, selected: boolean): void => {
-      if (owner !== this.generation || importing !== this.importing || uid !== archive.uid || !this.editable()) { return; }
-      this.selectUid(uid, selected, importing);
+  private readonly chooseRow: (uid: string, selected: boolean, key: string) => void =
+    (uid: string, selected: boolean, key: string): void => {
+      if (key !== `${this.generation}_${uid}` || !this.editable()) { return; }
+      this.selectUid(uid, selected, this.importing);
     };
-  }
 
   private bindDeselectConflicts(revision: number): () => void {
     return (): void => {
@@ -211,7 +218,8 @@ export struct UigfArchiveList {
                 archive: archive, importing: this.importing,
                 checked: this.importing ? this.vm.importSelection.checked[archive.uid] === true :
                   this.vm.exportSelection.checked[archive.uid] === true,
-                disabled: !this.editable(), selectUid: this.bindSelection(archive),
+                requestKey: `${this.generation}_${archive.uid}`,
+                disabled: this.vm.isTransferring || this.vm.isRefreshing || this.vm.isPreparingImport, selectUid: this.chooseRow,
               }).reuseId(this.importing ? (archive.conflict ? 'wish-conflict' : 'wish-import') : 'wish-export')
             }
           }, (archive: UigfArchivePreview): string => `${this.generation}_${archive.uid}`)

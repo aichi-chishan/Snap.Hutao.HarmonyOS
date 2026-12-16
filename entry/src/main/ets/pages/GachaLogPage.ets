@@ -116,7 +116,7 @@ export struct GachaLogPage {
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @StorageProp('gachaDisplayVersion') @Watch('onDisplaySettingsChanged') displaySettingsVersion: number = 0;
-  @StorageProp('restoredPreferencesVersion') @Watch('onDisplaySettingsChanged') restoreVersion: number = 0;
+  @StorageProp('restoredPreferencesVersion') @Watch('onRestored') restoreVersion: number = 0;
   @StorageProp('gachaDataVersion') @Watch('onArchiveDataChanged') dataVersion: number = 0;
   @StorageLink('isLoggedIn') @Watch('onLoginStateChanged') isLoggedIn: boolean = false;
   @StorageLink('currentUid') @Watch('onUidChanged') currentUid: string = '';
@@ -204,6 +204,17 @@ export struct GachaLogPage {
 
   private onRouteVisibility(): void {
     if (!this.routeVisible) { this.closeUrlInput(); }
+  }
+
+  private onRestored(): void {
+    if (!this.pageActive) { return; }
+    this.closeUrlInput();
+    if (this.showImportPreview || this.vm.isPreparingImport) {
+      this.showImportPreview = false;
+      this.vm.clearImport();
+      this.toast($r('app.string.uigf_local_change'));
+    }
+    this.reloadData();
   }
 
   onDisplaySettingsChanged(): void {
@@ -303,6 +314,13 @@ export struct GachaLogPage {
 
   /** 无论是否登录都装载本地；退出登录不能把旧的存储 UID 当作刷新凭据。 */
   reloadData(): void {
+    if (this.showExportOptions) {
+      // A refreshed owner list must never leave the old checkboxes bound to different archive IDs.
+      this.showExportOptions = false;
+      this.vm.cancelExport();
+      this.vm.exportUids = [];
+      this.toast($r('app.string.uigf_local_change'));
+    }
     const epoch: number = ++this.pageEpoch;
     const requested: string = this.transferOnly ? '' : this.requestedArchiveUid;
     if (requested.length > 0) {

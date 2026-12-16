@@ -26,6 +26,12 @@ function archivePanel(h, model, importing) {
   return panel;
 }
 
+function bindUid(panel, entry) {
+  const key = `${panel.generation}_${entry.uid}`;
+  const handler = panel.chooseRow;
+  return (uid,selected) => handler(uid,selected,key);
+}
+
 function strictGraphTypes(){
   const virtualRoot='/uigf-selection-types',files=new Map(),put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
   for(const name of ['service/UigfService','service/UigfCodec','service/UigfExportCodec','service/WishItemCatalog','service/WishRankService','service/GachaItemIdentityService','model/LocalePolicy','model/UigfBounds','model/InterchangeJson','model/UigfError','data/repo/GachaRepo','model/GachaItem','model/GachaType','model/GachaArchive','model/UigfImportPreparation'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
@@ -373,6 +379,8 @@ function strictGraphTypes(){
     assert.match(panels,/InterchangeSourceFields\(\{ source: this\.vm\.importPreview\.source/);
     assert.doesNotMatch(panels,/ForEach\(this\.vm\.(?:archives|importPreview)/);
     assert.match(list,/LazyForEach\(this\.rows/);
+    assert.match(list,/requestKey: `\$\{this.generation\}_\$\{archive.uid\}`/);
+    assert.match(list,/selectUid: this\.chooseRow/);
     assert.match(list,/ListItemGroup\(\{ header: this\.archiveFilters\(\)/);
     assert.match(list,/accessibilityText\(\$r\('app\.string\.uigf_uid_search'\)\)/);
     assert.match(list,/app\.string\.uigf_uid_matches', this\.matchCount/);
@@ -410,15 +418,17 @@ function strictGraphTypes(){
     const exports={};const changes=[];
     require('node:vm').runInNewContext(compiled.outputText,{exports,Prop(){},UigfArchivePreview:class{},$r:(id,...args)=>[id,...args]});
     const cell=new exports.UigfArchiveRow();
-    cell.aboutToReuse({archive:{uid:A,totalCount:32},importing:true,disabled:false,checked:false,
+    cell.aboutToReuse({requestKey:'11_'+A,archive:{uid:A,totalCount:32},importing:true,disabled:false,checked:false,
       selectUid:(uid,value)=>changes.push(['old',uid,value])});
     assert.deepEqual(Array.from(cell.label()),['app.string.uigf_import_uid',A,32]);
     cell.select(true);cell.select(false);
-    cell.aboutToReuse({archive:{uid:B,totalCount:0},importing:false,disabled:true,checked:true,
+    const lateToggle=cell.toggleFor('11_'+A),lateCheck=cell.checkboxFor('11_'+A);
+    cell.aboutToReuse({requestKey:'12_'+B,archive:{uid:B,totalCount:0},importing:false,disabled:true,checked:true,
       selectUid:(uid,value)=>changes.push(['new',uid,value])});
     cell.select(false);assert.equal(changes.length,1);
     assert.deepEqual(Array.from(cell.label()),['app.string.uigf_export_uid',B]);
-    cell.disabled=false;cell.select(false);cell.select(true);
+    cell.disabled=false;lateCheck(false);lateToggle();assert.equal(changes.length,1);
+    cell.toggleFor('12_'+B)();cell.checkboxFor('12_'+B)(true);
     assert.deepEqual(changes,[['old',A,true],['new',B,false]]);
   });
   await test('all 1024 UIDs can be selected, cleared or narrowed without authorizing a different UID',async()=>{
@@ -468,14 +478,14 @@ function strictGraphTypes(){
     const rows = () => Array.from(source.getItems(), item => item.uid);
     const rendered = [];
     source.registerDataChangeListener({ onDataReloaded: () => rendered.push(source.totalCount()) });
-    const stale = panel.bindSelection(source.getData(0));
+    const stale = bindUid(panel, source.getData(0));
     const original = model.exportSelection;
     panel.filterUids(' 1023 ', true);
     assert.equal(panel.conflictsOnly, false);
     assert.equal(panel.matchCount, 1);
     assert.deepEqual(rows(), [last]);
     assert.equal(model.exportSelection, original);
-    const pick = panel.bindSelection(source.getData(0));
+    const pick = bindUid(panel, source.getData(0));
     stale(first, false); pick(first, false);
     assert.equal(model.exportSelection, original, 'a stale or mismatched checkbox cannot edit a different UID');
     pick(last, false);
@@ -496,11 +506,11 @@ function strictGraphTypes(){
     for (const version of versions) {
       model.changeExportVersion(version);
       model.setAllUids(false, false);
-      panel.filterUids(first, false); panel.bindSelection(source.getData(0))(first, true);
-      panel.filterUids(last, false); panel.bindSelection(source.getData(0))(last, true);
+      panel.filterUids(first, false); bindUid(panel, source.getData(0))(first, true);
+      panel.filterUids(last, false); bindUid(panel, source.getData(0))(last, true);
       assert.deepEqual(Array.from(model.exportUids), version.startsWith('v4.') ? [first, last] : [last], version);
     }
-    const oldOwner = panel.bindSelection(source.getData(0));
+    const oldOwner = bindUid(panel, source.getData(0));
     panel.aboutToDisappear(); oldOwner(last, false);
     assert.deepEqual(Array.from(model.exportUids), [first, last]);
     assert.equal(h.state.begins, 0); h.db.close();
@@ -534,7 +544,7 @@ function strictGraphTypes(){
     const reduced = model.importSelection;
     clear(); assert.equal(model.importSelection, reduced); assert.deepEqual(rows(), [A]);
     assert.equal(h.state.begins, start); assert.equal(h.state.parseCalls, parsed);
-    const oldRow = panel.bindSelection(panel.rows.getData(0));
+    const oldRow = bindUid(panel, panel.rows.getData(0));
     // A newly created local UID forces a fresh comparison without reparsing the original file.
     await h.service.importFromText(file([section(B, [row('20', { item_id: 101 })])]));
     const reads = h.state.parseCalls;
@@ -561,14 +571,14 @@ function strictGraphTypes(){
     assert.equal(h.state.begins, writes);
     model.chooseUigfUid(kept, true, true);
     panel.filterUids(A, true);
-    const importPick = panel.bindSelection(panel.rows.getData(0));
+    const importPick = bindUid(panel, panel.rows.getData(0));
     model.archives = [{ uid: A }, { uid: B }];
     panel.importing = false; panel.applyMode();
     assert.deepEqual(rows(), [A, B]); assert.equal(panel.conflictCount, 0);
     assert.equal(panel.uidQuery, ''); assert.equal(panel.conflictsOnly, false);
     importPick(A, true);
     assert.deepEqual(Array.from(model.importUids), [kept]); assert.equal(model.exportUids.length, 0);
-    panel.bindSelection(panel.rows.getData(0))(A, true);
+    bindUid(panel, panel.rows.getData(0))(A, true);
     assert.deepEqual(Array.from(model.exportUids), [A]);
     panel.aboutToDisappear(); model.clearImport(); h.db.close();
   });
