@@ -203,7 +203,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   })(pageModule,pageModule.exports);
   function page(){const target=new pageModule.exports.Page(),toasts=[];Object.assign(target,{pageActive:true,pageEpoch:1,dataVersion:0,historyGeneration:0,historyLoading:false,historyLoadedFor:-1,
     vm:model,isLoggedIn:false,currentUid:A,requestedArchiveUid:'',onArchiveOpened(){},pivotIndex:0,initialized:false,showImportPreview:false,showExportOptions:false,urlInput:'',showUrlInput:false,urlRead:0,readingUrl:false,
-    historyWishes:[],poolCards:[],poolViewList:[],charCounts:[],weaponCounts:[],historySource:{notifyDataReload(){}},
+    historyWishes:[],poolCards:[],poolViewList:[],avatarRows:{update(){}},weaponRows:{update(){}},historySource:{notifyDataReload(){}},
     poolSelectionRequest:0,poolItemsLoading:false,poolItemsFailed:false,
     metadataSequence:0,localeVersion:0,appliedLocaleVersion:0,bannerPreloads:0,beyondMode:false,areaWidth:0,areaHeight:0,showCombinedAvatarPulls:false,ratioPools:[],
     toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},syncProgress(){},
@@ -229,7 +229,7 @@ function strictModelTypes() {
       prepareImport(text:string):UigfImportPreparation{return new UigfImportPreparation('v4.2',new Map());}async reviewImport(prepared:UigfImportPreparation,check:()=>void):Promise<Map<string,GachaImportImpact>>{return new Map();}async importPrepared(prepared:UigfImportPreparation,selected?:string[],checkCurrent?:()=>void,fillGaps?:boolean,reviews?:Map<string,GachaImportImpact>,progress?:(status:GachaImportProgress)=>void):Promise<UigfImportResult>{return new UigfImportResult();}}`);
   put('service/UigfImportJob',`import {UigfImportPreparation} from '../model/UigfImportPreparation';export class UigfImportJob{cancel():void{}async prepare(source:string,isFile:boolean,checkCurrent:()=>void):Promise<UigfImportPreparation>{throw Error();}}`);
   put('service/WikiMetaService',`export class GachaEventMeta{type=0;from=0;to=0;upOrange:number[]=[];upPurple:number[]=[];}
-    export class WikiAvatarMeta{id=0;name='';canonicalName='';icon='';quality=0;}export class WikiWeaponMeta{id=0;name='';canonicalName='';icon='';rankLevel=0;}
+    export class WikiAvatarMeta{id=0;name='';canonicalName='';icon='';quality=0;vision='';}export class WikiWeaponMeta{id=0;name='';canonicalName='';icon='';rankLevel=0;weaponType=0;}
     export class WikiMetaService{static async getGachaEvents():Promise<GachaEventMeta[]>{return [];}static async getAvatars(withTexts?:boolean):Promise<WikiAvatarMeta[]>{return [];}static async getWeapons():Promise<WikiWeaponMeta[]>{return [];}}`);
   put('data/prefs/PreferencesStore',`export class PreferencesStore{static KEY_GACHA_UNOBTAINED='gacha.unobtained_visible';static getBool(key:string,fallback:boolean):boolean{return fallback;}}`);
   put('service/GachaLogService',`import {RefreshProgress} from '../model/RefreshProgress';export class RefreshResult{ok=false;uid='';message='';fetchedCount=0;}

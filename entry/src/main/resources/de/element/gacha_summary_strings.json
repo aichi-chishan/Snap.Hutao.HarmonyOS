@@ -95,6 +95,22 @@
     {
       "name": "gacha_period_no_records",
       "value": "No wishes in this period"
+    },
+    {
+      "name": "wish_collection_count",
+      "value": "Items · %d"
+    },
+    {
+      "name": "wish_collection_obtained",
+      "value": "Obtained × %d"
+    },
+    {
+      "name": "wish_collection_missing",
+      "value": "Not obtained"
+    },
+    {
+      "name": "wish_collection_empty",
+      "value": "No matching wishes in this archive. Switch archives or import records above."
     }
   ]
 }

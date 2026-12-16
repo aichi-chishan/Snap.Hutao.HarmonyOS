@@ -126,5 +126,7 @@ export class GachaItemCount {
   icon: string = '';
   itemType: string = '';
   rankType: number = 0;
+  elementId: number = 0;
+  weaponType: number = 0;
   count: number = 0;
 }

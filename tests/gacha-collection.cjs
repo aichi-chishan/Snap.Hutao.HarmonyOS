@@ -306,3 +306,83 @@ test('large period history processes each pull once, yields to replacement and d
   const [ambiguous]=await h.history.buildFromItems([item(0,'same',5,301)], [banner],8,false,true,{find(){return banner;}});
   assert.equal(ambiguous.totalCount,1);assert.ok(ambiguous.orangeUps.every(v=>v.count===0));
 });
+
+test('collection rank boundaries are scanned once, lazy rows materialize just their own visible cells',()=>{
+  const {load}=harness();
+  const {GachaCollectionRows}=load('components/GachaCollectionRows');
+  const rows=new GachaCollectionRows('weapons');
+  let rankReads=0,cellReads=0,notices=0;
+  const source=Array.from({length:4096},(_,index)=>({
+    itemId:index+1,count:4096-index,get rankType(){rankReads++;return index<1401?5:index<3449?4:3;},
+  }));
+  const wrap=entries=>new Proxy(entries,{get(target,property,receiver){
+    if(typeof property==='string'&&/^\d+$/.test(property))cellReads++;
+    return Reflect.get(target,property,receiver);
+  }});
+  rows.registerDataChangeListener({onDataReloaded(){notices++;}});
+  const archive=wrap(source);rows.update(archive,0);assert.equal(rankReads,source.length);
+  assert.equal(cellReads,source.length);assert.equal(notices,1);
+  cellReads=0;
+  rows.update(archive,0);
+  rows.resize(320);rows.resize(332);rows.resize(0);rows.resize(Infinity);
+  assert.equal(notices,1);
+  const before=rows.getData(0);
+  assert.equal(before.count,1401);assert.equal(before.columns,4);
+  const requested=[0,1,2].flatMap(index=>rows.getData(index).visibleItems());
+  assert.equal(requested.length,12);assert.equal(cellReads,12);
+  const issued=cellReads;
+  rows.resize(840);rows.resize(841);rows.resize(1200);rows.resize(246);
+  assert.equal(notices,4);assert.equal(rows.getData(0).columns,3);
+  assert.equal(rankReads,4096);assert.equal(cellReads,issued);
+  assert.notEqual(before.key,rows.getData(0).key);
+  const first=rows.getItems().filter(row=>row.first);
+  assert.deepEqual(plain(first.map(row=>[row.rank,row.count])),[[5,1401],[4,2048],[3,647]]);
+  assert.equal(rows.getItems().filter(row=>row.last).length,3);
+  assert.equal(new Set(rows.getItems().map(row=>row.key)).size,rows.totalCount());
+  const all=rows.getItems().flatMap(row=>row.visibleItems());
+  assert.equal(all.length,source.length);assert.ok(all.every((value,index)=>source[index]===value));
+  const initialKey=rows.getData(0).key;
+  rows.update(archive,1);
+  assert.equal(rankReads,source.length);assert.notEqual(rows.getData(0).key,initialKey);
+  console.log('HOST_WISH_COLLECTION',JSON.stringify({items:source.length,rankReads,requestedRows:3,cellReads:issued,
+    resizeRankReads:rankReads-source.length}));
+  rows.update([],2);
+  assert.equal(rows.totalCount(),1);
+  assert.equal(rows.getData(0).count,0);assert.equal(rows.getData(0).visibleItems().length,0);
+  rows.update([{itemId:999,rankType:5}],3);
+  assert.equal(rows.getData(0).visibleItems()[0].itemId,999);
+  const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');
+  assert.doesNotMatch(page,/countsForRank\(|countsFor\(isChar|avatarSection\(/);
+  assert.match(page,/LazyForEach\(source, \(row: GachaCollectionRow\)/);
+  assert.match(page,/ForEach\(row\.visibleItems\(\)/);
+  assert.match(page,/\.cachedCount\(2\)[\s\S]{0,230}source\.resize\(Number\(area\.width\)\)/);
+});
+
+test('collection badges come from matched metadata only, including canonical names and unowned items',()=>{
+  const {counter}=harness();
+  const a={...avatar(10000002,'Ayaka',5),vision:'冰',canonicalName:'神里绫华'};
+  const b={...avatar(10000112,'Escoffier',5),vision:'冰'};
+  const w={...weapon(11501,'Aquila Favonia',5),weaponType:1};
+  const old={...item(0,'神里绫华',5,301),itemType:'角色'};
+  const result=counter.count([old,item(11501,'old',5,302),item(11501,'old',5,302),
+    item(11999,'Aquila Favonia',4,302)],[a,b],[w],[],true);
+  assert.deepEqual(plain(result.avatars.map(x=>[x.count,x.elementId,x.weaponType])),[[1,5,0],[0,5,0]]);
+  assert.deepEqual(plain(result.weapons.map(x=>[x.count,x.elementId,x.weaponType,x.icon])),
+    [[2,0,1,w.icon],[1,0,0,'']]);
+  const twins=counter.count([old],[a,{...b,canonicalName:a.canonicalName}],[],[],false);
+  assert.deepEqual(plain(twins.avatars.map(x=>[x.itemId,x.count,x.elementId,x.icon])),[[0,1,0,'']]);
+  const weapons=JSON.parse(fs.readFileSync(path.join(root,'../resources/rawfile/metadata/weapon_meta.json'),'utf8'));
+  const avatars=JSON.parse(fs.readFileSync(path.join(root,'../resources/rawfile/metadata/avatar_meta.json'),'utf8'));
+  const all=counter.count([],avatars,weapons,[],true);
+  assert.ok(all.avatars.length>80 && all.weapons.length>80);
+  assert.ok(all.avatars.every(x=>x.count===0&&[1,2,3,4,5,7,8].includes(x.elementId)));
+  assert.ok(all.weapons.every(x=>x.count===0&&[1,10,11,12,13].includes(x.weaponType)));
+  const page=fs.readFileSync(path.join(root,'pages/GachaLogPage.ets'),'utf8');
+  const cell=page.slice(page.indexOf('  private collectionTile('),page.indexOf('  private collectionRow('));
+  assert.match(cell,/\.opacity\(entry\.count === 0 \? 0\.4 : 1\)/);
+  assert.match(cell,/Text\('×' \+ entry.count\)/);
+  assert.match(cell,/app\.string\.wish_collection_missing/);
+  assert.match(cell,/WikiMetaService\.elementIconById\(entry\.elementId\)/);
+  assert.match(cell,/WikiMetaService\.weaponTypeName\(entry\.weaponType\)/);
+  assert.doesNotMatch(cell,/entry\.count !== 1|iconOfEntry|getAvatars|getWeapons/);
+});

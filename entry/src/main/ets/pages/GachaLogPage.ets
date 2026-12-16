@@ -14,7 +14,7 @@
  * 池卡片所有展示字段取自同一 PoolCardData 对象，杜绝“部分统计为 0/切池不刷新”。
  */
 import { ExchangeDestination } from '../service/ExchangeDestination';
-import { LengthMetrics, ShowDialogSuccessResponse } from '@kit.ArkUI';
+import { ShowDialogSuccessResponse } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { JsonDocument } from '../data/local/JsonDocument';
@@ -34,6 +34,9 @@ import { LazyProjection, SimpleDataSource } from '../components/SimpleDataSource
 import { UigfCodec } from '../service/UigfCodec';
 import { WikiMetaService } from '../service/WikiMetaService';
 import { GachaHistoryService, HistoryWishView } from '../service/GachaHistoryService';
+import { GachaCollectionRow, GachaCollectionRows } from '../components/GachaCollectionRows';
+import { WikiLabel } from '../components/WikiDisplay';
+import { WikiItemQuality } from '../components/WikiItemQuality';
 import { GachaPeriodBrowser } from '../components/GachaPeriodBrowser';
 import { Loading } from '../components/Loading';
 import { MetaIcon } from '../components/MetaIcon';
@@ -169,8 +172,8 @@ export struct GachaLogPage {
   /** 颂愿（千星奇域）模式：切换后页签/卡片/历史只显示颂愿池（对齐 Windows IsBeyondMode） */
   @State beyondMode: boolean = false;
   /** 角色/武器聚合快照 */
-  @State charCounts: ItemCountEntry[] = [];
-  @State weaponCounts: ItemCountEntry[] = [];
+  private readonly avatarRows: GachaCollectionRows = new GachaCollectionRows('avatars');
+  private readonly weaponRows: GachaCollectionRows = new GachaCollectionRows('weapons');
   /** 长列表数据源（LazyForEach） */
   historySource: SimpleDataSource<GachaItem> = new SimpleDataSource<GachaItem>([]);
   /** 刷新结果快照（完成后取 vm.progress 终态；UX07 结果摘要卡） */
@@ -307,8 +310,8 @@ export struct GachaLogPage {
     this.historySelection = '';
     this.historyError = '';
     this.poolCards = [];
-    this.charCounts = [];
-    this.weaponCounts = [];
+    this.avatarRows.update([], this.appliedLocaleVersion);
+    this.weaponRows.update([], this.appliedLocaleVersion);
     this.historySource.notifyDataReload([]);
   }
 
@@ -522,8 +525,8 @@ export struct GachaLogPage {
 
   /** 全归档统计已由 ViewModel 聚合，切换卡池不会重复计数或丢失三星。 */
   syncCounts(): void {
-    this.charCounts = this.vm.stats.avatars;
-    this.weaponCounts = this.vm.stats.weapons;
+    this.avatarRows.update(this.vm.stats.avatars, this.appliedLocaleVersion);
+    this.weaponRows.update(this.vm.stats.weapons, this.appliedLocaleVersion);
   }
 
   /** 按 vm.stats.pools 整体重建池卡片快照：每个字段同源，杜绝匹配不到/字段错配 */
@@ -671,10 +674,6 @@ export struct GachaLogPage {
 
   toast(msg: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1800 });
-  }
-
-  iconOfEntry(entry: ItemCountEntry): string {
-    return entry.icon || this.itemIcon(entry.itemId, entry.name, entry.itemType).name;
   }
 
   private static itemType(itemType: string): string {
@@ -2226,6 +2225,11 @@ export struct GachaLogPage {
             this.poolCardsArea()
           }.width('100%').layoutWeight(1)
             .padding({ left: POOL_VIEW_INSET, right: POOL_VIEW_INSET, bottom: 16 })
+        } else if (this.pivotIndex === 2 || this.pivotIndex === 3) {
+          Column() {
+            if (this.pivotIndex === 2) { this.collectionList(this.avatarRows) }
+            else { this.collectionList(this.weaponRows) }
+          }.width('100%').layoutWeight(1).padding({ left: 16, right: 16, bottom: 16 })
         } else if (!this.beyondMode && this.pivotIndex === 4 && !this.vm.isPreparingImport && !this.vm.isRefreshing &&
           !this.showUrlInput) {
           Column() {
@@ -2246,10 +2250,6 @@ export struct GachaLogPage {
                 this.historyWishSection()
                 if (this.vm.currentArchiveId > 0) { this.poolTabs() }
                 this.recentSection()
-              } else if (this.pivotIndex === 2) {
-                this.avatarSection(true)
-              } else if (this.pivotIndex === 3) {
-                this.avatarSection(false)
               } else if (this.pivotIndex === 5) {
                 this.distributionPanel()
               }
@@ -2370,114 +2370,89 @@ export struct GachaLogPage {
     }.width('100%')
   }
 
-  /**
-   * 角色/武器头像网格区（按星级分组）。
-   * 单参 @Builder：参数只放常量类别（是否角色），会变的条目列表在渲染期读组件状态——
-   * ArkUI 规则：参数里带会变字段时 @Builder 内部 UI 不随状态刷新（见 AGENTS.md）。
-   */
+  /** A row is immutable for its data-source key. Native List owns the whole available height. */
   @Builder
-  avatarSection(isChar: boolean) {
-    if (this.countsFor(isChar).length === 0) {
-      Text('暂无数据，点击右上角「刷新」拉取')
-        .fontSize(13)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
-        .padding({ top: 24, bottom: 24 })
-        .textAlign(TextAlign.Center)
+  private collectionTile(entry: ItemCountEntry, columns: number) {
+    Column({ space: 4 }) {
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Stack({ alignContent: Alignment.BottomStart }) {
+          Column() {
+            if (entry.icon) {
+              MetaIcon({ category: entry.itemType === '角色' ? 'AvatarIcon' : 'EquipIcon',
+                name: entry.icon, iconSize: 52, passive: true, previewOnly: true, remoteFallback: false })
+            } else {
+              Text(entry.name ? entry.name.substring(0, 1) : '★').width(52).height(52).textAlign(TextAlign.Center)
+                .fontSize(18).fontWeight(FontWeight.Bold).fontColor(WikiItemQuality.ink(entry.rankType))
+            }
+          }.width(52).height(52).borderRadius(14).clip(true).backgroundColor($r('app.color.card_inner_tint'))
+            .border({ width: 1.5, color: GachaLogPage.pullColor(entry.rankType) })
+            .opacity(entry.count === 0 ? 0.4 : 1).accessibilityLevel('no-hide-descendants')
+          if (entry.elementId > 0) {
+            Row() {
+              MetaIcon({ category: 'IconElement', name: WikiMetaService.elementIconById(entry.elementId),
+                iconSize: 16, passive: true, previewOnly: true, remoteFallback: false })
+            }.padding(2).borderRadius(10).backgroundColor($r('app.color.icon_dark_chip')).accessibilityLevel('no')
+          }
+        }.margin({ top: 6, right: 4 })
+        Text('×' + entry.count).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.image_foreground'))
+          .padding({ left: 5, right: 5, top: 1, bottom: 1 }).borderRadius(8)
+          .backgroundColor($r('app.color.image_scrim'))
+          .accessibilityText(entry.count === 0 ? $r('app.string.wish_collection_missing') :
+            $r('app.string.wish_collection_obtained', entry.count))
+      }
+      Text(GachaLogPage.cleanName(entry.name)).fontSize(12).fontColor($r('app.color.text_primary'))
+        .width('100%').textAlign(TextAlign.Center).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .accessibilityText(GachaLogPage.cleanName(entry.name))
+      if (entry.elementId > 0 || entry.weaponType > 0) {
+        Text(WikiLabel.display(entry.elementId > 0 ? WikiMetaService.elementNameById(entry.elementId) :
+          WikiMetaService.weaponTypeName(entry.weaponType)))
+          .fontSize(11).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+          .constraintSize({ maxWidth: '100%' }).padding({ left: 5, right: 5, top: 2, bottom: 2 })
+          .borderRadius(6).backgroundColor($r('app.color.card_inner_tint'))
+      }
+    }.width(100 / columns + '%').padding({ left: 2, right: 2 }).accessibilityGroup(true)
+  }
+
+  @Builder
+  private collectionRow(row: GachaCollectionRow) {
+    if (!row.count) {
+      Text($r('app.string.wish_collection_empty')).fontSize(14).fontColor($r('app.color.text_secondary'))
+        .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
     } else {
       Column({ space: 10 }) {
-        if (this.countsFor(isChar).filter((e: ItemCountEntry) => e.rankType === 5).length > 0) {
-          this.rankGroup(isChar, 5)
+        if (row.first) {
+          if (row.start > 0) { Divider().color($r('app.color.divider')) }
+          Row({ space: 8 }) {
+            Text(WikiItemQuality.label(row.rank)).fontColor(WikiItemQuality.ink(row.rank))
+              .fontSize(15).fontWeight(FontWeight.Medium).layoutWeight(1)
+            Text($r('app.string.wish_collection_count', row.count)).fontSize(12).fontColor($r('app.color.text_secondary'))
+          }.width('100%')
         }
-        if (this.countsFor(isChar).filter((e: ItemCountEntry) => e.rankType === 4).length > 0) {
-          this.rankGroup(isChar, 4)
-        }
-        if (!isChar && this.countsFor(isChar).filter((e: ItemCountEntry) => e.rankType === 3).length > 0) {
-          this.rankGroup(isChar, 3)
-        }
-      }
-      .width('100%')
+        Row() {
+          ForEach(row.visibleItems(), (entry: ItemCountEntry) => {
+            this.collectionTile(entry, row.columns)
+          }, (_entry: ItemCountEntry, index: number): string => row.key + '_' + index)
+        }.width('100%').alignItems(VerticalAlign.Top)
+      }.width('100%').padding({ bottom: row.last ? 14 : 4 })
     }
-  }
-
-  /** 头像网格条目（渲染期读取：角色/武器分列） */
-  private countsFor(isChar: boolean): ItemCountEntry[] {
-    return isChar ? this.charCounts : this.weaponCounts;
-  }
-
-  private countsForRank(isChar: boolean, rank: number): ItemCountEntry[] {
-    return this.countsFor(isChar).filter((entry: ItemCountEntry): boolean => entry.rankType === rank);
   }
 
   @Builder
-  rankGroup(isChar: boolean, rank: number) {
-    if (this.countsForRank(isChar, rank).length > 0) {
-      Column({ space: 8 }) {
-      Row({ space: 6 }) {
-        Text('◆')
-          .fontSize(10)
-          .fontColor(rank === 5 ? $r('app.color.five_star_text') : rank === 4 ? $r('app.color.four_star_text') : $r('app.color.text_secondary'))
-        Text(rank === 5 ? $r('app.string.ui_model_intrinsic_item_quality_orange') : rank === 4 ? $r('app.string.ui_model_intrinsic_item_quality_purple') : $r('app.string.ui_model_intrinsic_item_quality_blue'))
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-          .layoutWeight(1)
-        Text(`${this.countsForRank(isChar, rank).length} 个`)
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-      }
-      .width('100%')
-
-      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
-        ForEach(this.countsForRank(isChar, rank), (entry: ItemCountEntry) => {
-          Column({ space: 4 }) {
-            Stack({ alignContent: Alignment.BottomEnd }) {
-              if (this.iconOfEntry(entry).length > 0) {
-                MetaIcon({ category: entry.itemType === '角色' ? 'AvatarIcon' : 'EquipIcon', name: this.iconOfEntry(entry), iconSize: 44 })
-                  .borderRadius(22)
-                  .clip(true)
-              } else {
-                Text(entry.name.length > 0 ? entry.name.substring(0, 1) : '★')
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(entry.rankType === 5 ? $r('app.color.five_star_text') :
-                    entry.rankType === 4 ? $r('app.color.four_star_text') : $r('app.color.three_star_text'))
-                  .width(44)
-                  .height(44)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(22)
-                  .backgroundColor($r('app.color.card_inner_tint'))
-                  .border({ width: 1.5, radius: 22, color: GachaLogPage.pullColor(entry.rankType) })
-              }
-              if (entry.count !== 1) {
-                Text(`×${entry.count}`)
-                  .fontSize(11)
-                  .fontColor($r('app.color.image_foreground'))
-                  .padding({ left: 4, right: 4 })
-                  .borderRadius(6)
-                  .backgroundColor($r('app.color.image_scrim'))
-                  .margin({ right: 1, bottom: 1 })
-              }
-            }
-            Text(this.displayItemName(entry.itemId, entry.name, entry.itemType))
-              .fontSize(10)
-              .fontColor($r('app.color.text_primary'))
-              .width(44)
-              .textAlign(TextAlign.Center)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .accessibilityText(this.displayItemName(entry.itemId, entry.name, entry.itemType))
-          }
-        }, (entry: ItemCountEntry) => `cnt_${entry.itemId}_${entry.rankType}_${entry.name}_${entry.count}_${this.appliedLocaleVersion}`)
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding(14)
-    .borderRadius($r('app.float.card_radius'))
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-    .border({ width: 1, color: $r('app.color.card_stroke') })
-    }
+  private collectionList(source: GachaCollectionRows) {
+    Column() {
+      List({ space: 10 }) {
+        if (this.hasTransferPanels()) {
+          ListItem() { Column({ space: 10 }) { this.transferPanels() }.width('100%') }
+        }
+        LazyForEach(source, (row: GachaCollectionRow) => {
+          ListItem() { this.collectionRow(row) }
+        }, (row: GachaCollectionRow): string => row.key)
+      }.width('100%').height('100%').cachedCount(2).scrollBar(BarState.Auto)
+        .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+        .onAreaChange((_old: Area, area: Area): void => source.resize(Number(area.width)))
+    }.width('100%').layoutWeight(1).padding({ left: 12, right: 12, top: 12 })
+      .borderRadius($r('app.float.card_radius'))
+      .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
   }
 
   private invalidatePoolSelection(): void {

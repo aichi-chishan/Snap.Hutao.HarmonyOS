@@ -95,6 +95,22 @@
     {
       "name": "gacha_period_no_records",
       "value": "本期暂无祈愿记录"
+    },
+    {
+      "name": "wish_collection_count",
+      "value": "共 %d 种"
+    },
+    {
+      "name": "wish_collection_obtained",
+      "value": "获得 %d 次"
+    },
+    {
+      "name": "wish_collection_missing",
+      "value": "尚未获得"
+    },
+    {
+      "name": "wish_collection_empty",
+      "value": "当前档案没有匹配的祈愿记录。可在上方切换档案或导入记录。"
     }
   ]
 }
