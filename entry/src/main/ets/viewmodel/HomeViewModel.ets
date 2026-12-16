@@ -276,7 +276,8 @@ export class HomeViewModel {
     if (version <= 0) { await this.loadNote(this.loadGeneration); return; }
     // The storage listener and the button completion can arrive in either order.
     if (version <= this.noteChangeVersion) {
-      if (this.noteChangeRead !== undefined) { await this.noteChangeRead; }
+      const pending: Promise<void> | undefined = this.noteChangeRead;
+      if (pending !== undefined) { return pending; }
       return;
     }
     this.noteChangeVersion = version;
