@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "可在日历中查看活动和每周材料。"
+    },
+    {
+      "name": "pull_stopping",
+      "value": "正在停止…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "已停止刷新"
+    },
+    {
+      "name": "pull_updated",
+      "value": "已更新 %d 条"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "刷新未完成"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "请先更新游戏资料，再试一次。"
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "返回的角色与当前档案不符。请重新选择角色。"
+    },
+    {
+      "name": "pull_link_error",
+      "value": "请重新获取祈愿链接。"
+    },
+    {
+      "name": "pull_partial",
+      "value": "其他已完成的卡池已保存。"
+    },
+    {
+      "name": "pull_kept",
+      "value": "已保留原有记录，请稍后重试。"
     }
   ]
 }

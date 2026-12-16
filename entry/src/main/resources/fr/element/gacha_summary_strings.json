@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Arrêt en cours…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Actualisation arrêtée"
+    },
+    {
+      "name": "pull_updated",
+      "value": "%d vœux actualisés"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Actualisation incomplète"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Mettez à jour les données du jeu avant de réessayer."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Le personnage ne correspond pas à cette archive. Vérifiez votre choix."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Obtenez un nouveau lien vers l’historique des vœux."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Les bannières terminées ont été enregistrées."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Vos données sont conservées. Réessayez plus tard."
     }
   ]
 }

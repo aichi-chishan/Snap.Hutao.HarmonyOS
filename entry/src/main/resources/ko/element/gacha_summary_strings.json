@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "중지 중…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "새로고침 중지됨"
+    },
+    {
+      "name": "pull_updated",
+      "value": "기원 %d개 갱신"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "갱신 미완료"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "게임 데이터를 갱신한 후 다시 시도하세요."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "선택한 캐릭터와 기록이 일치하지 않습니다."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "기원 기록 링크를 다시 가져오세요."
+    },
+    {
+      "name": "pull_partial",
+      "value": "완료된 기원은 저장되었습니다."
+    },
+    {
+      "name": "pull_kept",
+      "value": "기존 기록은 유지됩니다. 나중에 다시 시도하세요."
     }
   ]
 }

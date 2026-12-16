@@ -188,7 +188,8 @@ function load(name) {
     assert.equal(Motion[method]().end, false, 'reduced curves jump at the start instead of delaying until the end');
   }
   assert.equal(Motion.easeOut(250).duration, 0);
-  for (const effect of [Motion.pageSwitch(), Motion.pageSwitch(false), Motion.riseIn(40)]) {
+  for (const effect of [Motion.pageSwitch(), Motion.pageSwitch(false), Motion.riseIn(40),
+    Motion.wishCover(false), Motion.batchItem(false)]) {
     assert.equal(effect.type, 'identity', 'reduced transitions contain no translation, scale or opacity');
     assert.equal(effect.options.duration, 0);
     assert.equal(effect.children.length, 0);
@@ -211,6 +212,12 @@ function load(name) {
   assert.equal(exit.type, 'opacity', 'outgoing text never changes scale');
   assert.equal(exit.options.duration, 100);
   assert.equal(Motion.riseIn().type, 'asymmetric');
+  for (const [create, duration] of [[Motion.wishCover,185],[Motion.batchItem,150]]) {
+    assert.equal(create(true).type,'identity');
+    const full=create(false);
+    assert.equal(full.type,'asymmetric');
+    assert.equal(full.children[0].options.duration,duration);
+  }
   assert.equal(Motion.staggerDelay(-1), 0); assert.equal(Motion.staggerDelay(3), 120);
   assert.equal(Motion.staggerDelay(20), 320);
   assert.equal(Motion.pageSwitch(true).type, 'identity', 'a caller can also request a reduced transition');

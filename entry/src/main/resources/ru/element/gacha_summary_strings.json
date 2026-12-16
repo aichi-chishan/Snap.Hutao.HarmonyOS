@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Остановка…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Обновление остановлено"
+    },
+    {
+      "name": "pull_updated",
+      "value": "Обновлено молитв — %d"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Обновление не завершено"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Обновите данные игры и повторите попытку."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Персонаж не соответствует архиву. Проверьте выбор."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Получите новую ссылку на историю молитв."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Загруженные баннеры сохранены."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Прежние данные доступны. Повторите попытку позже."
     }
   ]
 }

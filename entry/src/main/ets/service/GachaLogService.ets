@@ -6,11 +6,12 @@
 import { ApiClient } from '../data/network/ApiClient';
 import { ApiResponse } from '../model/ApiResponse';
 import { GachaAuthApi, GachaAuthInfo } from '../data/network/GachaAuthApi';
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 import { GachaRepo } from '../data/repo/GachaRepo';
 import { GachaType } from '../model/GachaType';
 import { GachaItem } from '../model/GachaItem';
 import { GachaArchive } from '../model/GachaArchive';
-import { RefreshProgress, PoolOutcome, RecentGachaItem } from '../model/RefreshProgress';
+import { RefreshControl, RefreshProgress, PoolOutcome, RecentGachaItem } from '../model/RefreshProgress';
 import { User } from '../model/User';
 import { UserService } from './UserService';
 import { GachaItemIdentityService } from './GachaItemIdentityService';
@@ -32,10 +33,9 @@ export class RefreshResult {
 
 export class GachaLogService {
   private static instance: GachaLogService = new GachaLogService();
-  private cancelRequested: boolean = false;
-
-  cancelRefresh(): void {
-    this.cancelRequested = true;
+  cancelRefresh(control: RefreshControl): void {
+    control.cancelled = true;
+    control.wake?.();
   }
 
   static getInstance(): GachaLogService {
@@ -47,8 +47,7 @@ export class GachaLogService {
    * @param uid 拉取 UID（默认当前 UID）
    */
   async refreshByStoken(uid: string, onProgress: (p: RefreshProgress) => void, full: boolean = false,
-    onlyTypes: number[] | undefined = undefined): Promise<RefreshResult> {
-    this.cancelRequested = false;
+    onlyTypes: number[] | undefined = undefined, control: RefreshControl = new RefreshControl()): Promise<RefreshResult> {
     const user: User | undefined = UserService.getInstance().getCurrentUser();
     if (user === undefined || user.stoken.length === 0) {
       const r: RefreshResult = new RefreshResult();
@@ -65,15 +64,15 @@ export class GachaLogService {
     const progress: RefreshProgress = new RefreshProgress();
     progress.running = true;
     progress.sourceText = 'SToken 自动鉴权';
-    onProgress(progress);
+    onProgress(progress.snapshot());
     progress.reportText = '正在生成 authkey...';
-    onProgress(progress);
+    onProgress(progress.snapshot());
 
     const authResp: ApiResponse = await GachaAuthApi.genAuthKey(uid, region, user.stokenCookie());
     if (!authResp.success || authResp.data === undefined) {
       progress.running = false;
       progress.error = authResp.userFriendlyMessage();
-      onProgress(progress);
+      onProgress(progress.snapshot());
       const r: RefreshResult = new RefreshResult();
       r.ok = false;
       r.message = progress.error;
@@ -83,21 +82,20 @@ export class GachaLogService {
     if (authInfo.authkey.length === 0) {
       progress.running = false;
       progress.error = '鉴权失败：未获取到 authkey';
-      onProgress(progress);
+      onProgress(progress.snapshot());
       const r: RefreshResult = new RefreshResult();
       r.ok = false;
       r.message = progress.error;
       return r;
     }
-    return this.fetchAll(uid, authInfo, onProgress, progress, full, onlyTypes);
+    return this.fetchAll(uid, authInfo, onProgress, progress, full, onlyTypes, control);
   }
 
   /**
    * 手动 URL 兜底导入。
    */
   async importByUrl(url: string, uid: string, onProgress: (p: RefreshProgress) => void, full: boolean = false,
-    onlyTypes: number[] | undefined = undefined): Promise<RefreshResult> {
-    this.cancelRequested = false;
+    onlyTypes: number[] | undefined = undefined, control: RefreshControl = new RefreshControl()): Promise<RefreshResult> {
     const authInfo: GachaAuthInfo | undefined = GachaAuthApi.parseAuthFromUrl(url);
     if (authInfo === undefined) {
       const r: RefreshResult = new RefreshResult();
@@ -108,14 +106,15 @@ export class GachaLogService {
     const progress: RefreshProgress = new RefreshProgress();
     progress.running = true;
     progress.sourceText = '祈愿链接';
-    onProgress(progress);
-    return this.fetchAll('', authInfo, onProgress, progress, full, onlyTypes);
+    onProgress(progress.snapshot());
+    return this.fetchAll('', authInfo, onProgress, progress, full, onlyTypes, control);
   }
 
   private async fetchAll(expectedUid: string, authInfo: GachaAuthInfo,
     onProgress: (p: RefreshProgress) => void, progress: RefreshProgress, full: boolean,
-    onlyTypes: number[] | undefined = undefined): Promise<RefreshResult> {
+    onlyTypes: number[] | undefined, control: RefreshControl): Promise<RefreshResult> {
     let archive: GachaArchive | undefined = undefined;
+    const restoreVersion: number = DatabaseRestoreState.version();
     let actualUid: string = '';
     let totalInserted: number = 0;
     let failure: string = '';
@@ -123,6 +122,8 @@ export class GachaLogService {
       ? onlyTypes.slice()
       : GachaType.QUERY_ORDER;
     for (const gachaType of allTypes) {
+      if (control.cancelled) { failure = '已取消刷新'; break; }
+      if (!DatabaseRestoreState.current(restoreVersion)) { failure = '祈愿档案已变更'; break; }
       const isBeyond: boolean = GachaType.isBeyond(gachaType);
       const poolName: string = GachaType.nameOf(gachaType);
       // UX07 池级明细：新增/跳过重复/失败原因逐池可辨
@@ -130,6 +131,13 @@ export class GachaLogService {
       outcome.gachaType = gachaType;
       outcome.name = poolName;
       progress.pools.push(outcome);
+      progress.currentPoolType = gachaType;
+      progress.currentPoolName = poolName;
+      progress.pageNumber = 0;
+      progress.recentItems = [];
+      progress.fetchedCount = totalInserted;
+      progress.reportText = `正在拉取：${poolName}`;
+      onProgress(progress.snapshot());
       try {
         const existingRecords: Map<string, GachaItem> = new Map<string, GachaItem>();
         let newestStoredId: string = archive !== undefined && !full
@@ -139,15 +147,16 @@ export class GachaLogService {
         let endId: string = '0';
         // 本池是否已成功取到至少一条记录（用于区分正常尾页空与首页即空）
         let poolFetchedAny: boolean = false;
-        progress.currentPoolName = poolName;
+        let complete: boolean = false;
+        const pageSize: number = isBeyond ? BEYOND_PAGE_SIZE : AppConstants.GACHA_PAGE_SIZE;
         for (let page: number = 0; page < 999; page++) {
-          if (this.cancelRequested) {
+          if (control.cancelled) {
             failure = '已取消刷新';
             break;
           }
-          progress.reportText = `正在拉取：${poolName}`;
-          onProgress(progress);
-          const resp: ApiResponse = await this.fetchPage(authInfo, gachaType, endId, isBeyond);
+          const resp: ApiResponse = await this.fetchPage(authInfo, gachaType, endId, isBeyond, control);
+          if (control.cancelled) { failure = '已取消刷新'; break; }
+          if (!DatabaseRestoreState.current(restoreVersion)) { failure = '祈愿档案已变更'; break; }
           if (!resp.success) {
             Logger.warn(TAG, `wish request failed pool=${gachaType} page=${page + 1} retcode=${resp.retcode}`);
             failure = `${poolName}：${GachaAuthApiError(resp)}`;
@@ -161,6 +170,7 @@ export class GachaLogService {
             break;
           }
           if (items.length === 0) {
+            complete = true;
             // 空页可能是合法空池（新号/从未抽过的池），不中断后续池；仅首页即空时告警，
             // 最终全程 0 拉取时在汇总文案中明确提示可能的鉴权问题（不再静默报“完成”）
             if (page === 0 && !poolFetchedAny) {
@@ -182,11 +192,13 @@ export class GachaLogService {
             failure = `${poolName}：接口记录不属于请求卡池，未保存本页`;
             break;
           }
-          if (archive === undefined) {
+          if (actualUid.length === 0) {
             actualUid = pageUid;
             progress.uid = pageUid;
-            archive = await GachaRepo.getOrCreateArchive(actualUid);
-            if (!full) { newestStoredId = await GachaLogService.readStoredWatermark(archive.id, gachaType, existingRecords); }
+            archive = await GachaRepo.findArchive(actualUid);
+            if (archive !== undefined && !full) {
+              newestStoredId = await GachaLogService.readStoredWatermark(archive.id, gachaType, existingRecords);
+            }
           }
           await GachaItemIdentityService.resolveMissing(items, authInfo.lang);
           // 元数据尚未收录新物品时明确报错（对齐 Windows f008b42f9），不静默落库 itemId=0
@@ -217,7 +229,6 @@ export class GachaLogService {
               outcome.duplicates++;
               continue;
             }
-            item.archiveId = archive.id;
             pageItems.push(item);
           }
           const invalid: GachaItem | undefined = pageItems.find(
@@ -226,56 +237,67 @@ export class GachaLogService {
             failure = `${poolName}：记录 ${invalid.gachaId} 的物品 ID（item_id=${invalid.itemId}）无法确定，未保存本页`;
             break;
           }
-          if (this.cancelRequested) {
+          if (control.cancelled) {
             failure = '已取消刷新';
             break;
           }
-          for (const item of pageItems) {
-            fresh.push(item);
-            if (progress.recentItems.length < 40) {
-              const recent: RecentGachaItem = new RecentGachaItem();
-              recent.itemId = item.itemId;
-              recent.name = item.name;
-              recent.itemType = item.itemType;
-              recent.rank = item.rankType;
-              recent.count = item.count;
-              progress.recentItems.push(recent);
-            }
-          }
-          progress.fetchedCount = totalInserted + fresh.length;
-          onProgress(progress);
+          if (!DatabaseRestoreState.current(restoreVersion)) { failure = '祈愿档案已变更'; break; }
           const next: string = items[items.length - 1].gachaId;
-          if (reachedWatermark || items.length < (isBeyond ? BEYOND_PAGE_SIZE : AppConstants.GACHA_PAGE_SIZE)) {
-            break;
-          }
-          if (endId !== '0' && GachaItem.compareIds(next, endId) >= 0) {
+          complete = reachedWatermark || items.length < pageSize;
+          if (!complete && endId !== '0' && GachaItem.compareIds(next, endId) >= 0) {
             failure = `${poolName}：分页游标没有前进，已停止`;
             break;
           }
+          const preview: RecentGachaItem[] = [];
+          for (const item of pageItems) {
+            fresh.push(item);
+            if (preview.length >= pageSize) { continue; }
+            const recent: RecentGachaItem = new RecentGachaItem();
+            recent.recordId = item.gachaId;
+            recent.itemId = item.itemId;
+            recent.name = item.name;
+            recent.itemType = item.itemType;
+            recent.rank = item.rankType;
+            recent.count = item.count;
+            preview.push(recent);
+          }
+          progress.pageNumber = page + 1;
+          progress.recentItems = preview;
+          progress.fetchedCount = totalInserted + fresh.length;
+          onProgress(progress.snapshot());
+          if (complete || control.cancelled) { break; }
           endId = next;
-          await this.delay();
+          await this.delay(control);
         }
-        // 全量失败/取消也只覆盖已验证返回的窗口，窗口外旧历史不受影响。
-        const inserted: number = full ? await GachaRepo.replaceFetchedWindow(fresh, gachaType, archive?.restoreVersion) :
-          await GachaRepo.insertItems(fresh, archive?.restoreVersion);
-        outcome.inserted = inserted;
-        totalInserted += inserted;
-        if (failure.length > 0) {
+        // A partial prefix must never advance the newest stored ID past a missing page.
+        if (control.cancelled) { failure = '已取消刷新'; }
+        if (!complete && !failure) { failure = `${poolName}：未能完整读取祈愿记录`; }
+        if (!DatabaseRestoreState.current(restoreVersion)) { failure = '祈愿档案已变更'; }
+        if (failure) {
           outcome.failed = true;
           outcome.errorText = failure;
-          Logger.warn(TAG, `wish refresh stopped pool=${gachaType} saved=${inserted}`);
           break;
         }
-        await this.delay();
+        if (fresh.length > 0) {
+          if (archive === undefined) { archive = await GachaRepo.getOrCreateArchive(actualUid); }
+          if (control.cancelled) { throw new Error('已取消刷新'); }
+          if (!DatabaseRestoreState.current(restoreVersion)) { throw new Error('祈愿档案已变更'); }
+          for (const item of fresh) { item.archiveId = archive.id; }
+          outcome.inserted = full ? await GachaRepo.replaceFetchedWindow(fresh, gachaType, archive.restoreVersion) :
+            await GachaRepo.insertItems(fresh, archive.restoreVersion);
+          totalInserted += outcome.inserted;
+        }
+        if (progress.pools.length < allTypes.length) { await this.delay(control); }
       } catch (error) {
         failure = `${poolName}：${(error as Error).message}`;
         outcome.failed = true;
         outcome.errorText = failure;
-        Logger.warn(TAG, `wish refresh stopped pool=${gachaType}: ${(error as Error).message}`);
+        Logger.warn(TAG, `wish refresh stopped pool=${gachaType}`);
         break;
       }
     }
-    if (archive !== undefined) {
+    if (archive !== undefined && !control.cancelled && (!failure || totalInserted > 0) &&
+      DatabaseRestoreState.current(restoreVersion)) {
       await GachaRepo.selectArchive(archive.id, archive.uid, archive.restoreVersion);
     }
     let totalDuplicates: number = 0;
@@ -299,10 +321,11 @@ export class GachaLogService {
     }
     progress.running = false;
     progress.done = result.ok;
+    progress.cancelled = control.cancelled && !result.ok;
     progress.error = failure;
     progress.fetchedCount = totalInserted;
     progress.reportText = result.message;
-    onProgress(progress);
+    onProgress(progress.snapshot());
     return result;
   }
 
@@ -317,7 +340,8 @@ export class GachaLogService {
     return newest;
   }
 
-  private async fetchPage(authInfo: GachaAuthInfo, gachaType: number, endId: string, isBeyond: boolean = false): Promise<ApiResponse> {
+  private async fetchPage(authInfo: GachaAuthInfo, gachaType: number, endId: string, isBeyond: boolean,
+    control: RefreshControl): Promise<ApiResponse> {
     const cnHost: string = isBeyond ? BEYOND_HOST : GACHA_HOST;
     const host: string = authInfo.isOversea
       ? cnHost.replace('public-operation-hk4e.mihoyo.com', 'public-operation-hk4e-sg.hoyoverse.com') : cnHost;
@@ -328,13 +352,14 @@ export class GachaLogService {
     const headers: Record<string, string> = { 'User-Agent': AppConstants.UA_MOBILE, 'Referer': 'https://webstatic.mihoyo.com/' };
     // 网络抖动/瞬时错误：单页最多重试 2 次（仅网络类错误重试；authkey 失效/风控不重试以免浪费时间）
     for (let attempt: number = 0; attempt < 3; attempt++) {
+      if (control.cancelled) { throw new Error('已取消刷新'); }
       const resp: ApiResponse = await ApiClient.getInstance().get(url, headers);
       if (resp.success) {
         return resp;
       }
       // retcode == -2 由 ApiClient 网络异常归一化产生；HTTP 5xx 映射为 -1/-2 也重试
       if ((resp.retcode === -2 || resp.retcode === -1) && attempt < 2) {
-        await this.delay();
+        await this.delay(control);
         continue;
       }
       return resp;
@@ -369,14 +394,14 @@ export class GachaLogService {
     return items;
   }
 
-  private async delay(): Promise<void> {
+  private async delay(control: RefreshControl): Promise<void> {
+    if (control.cancelled) { return; }
     const min: number = AppConstants.GACHA_DELAY_MIN;
     const max: number = AppConstants.GACHA_DELAY_MAX;
     const ms: number = min + Math.floor(Math.random() * (max - min));
     await new Promise<void>((resolve) => {
-      setTimeout(() => {
-        resolve();
-      }, ms);
+      const timer: number = setTimeout((): void => { control.wake = undefined; resolve(); }, ms);
+      control.wake = (): void => { clearTimeout(timer); control.wake = undefined; resolve(); };
     });
   }
 }

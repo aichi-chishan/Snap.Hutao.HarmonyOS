@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Menghentikan…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Pembaruan dihentikan"
+    },
+    {
+      "name": "pull_updated",
+      "value": "%d permohonan diperbarui"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Pembaruan belum selesai"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Perbarui data game lalu coba lagi."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Karakter tidak cocok dengan arsip. Periksa pilihanmu."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Dapatkan tautan riwayat permohonan yang baru."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Banner yang selesai telah disimpan."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Riwayat sebelumnya tetap tersedia. Coba lagi nanti."
     }
   ]
 }

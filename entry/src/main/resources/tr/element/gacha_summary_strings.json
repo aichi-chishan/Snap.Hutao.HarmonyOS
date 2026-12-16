@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Durduruluyor…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Yenileme durduruldu"
+    },
+    {
+      "name": "pull_updated",
+      "value": "%d dilek güncellendi"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Güncelleme tamamlanmadı"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Oyun verilerini güncelleyip yeniden dene."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Karakter arşivle eşleşmiyor. Seçimini kontrol et."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Yeni bir dilek geçmişi bağlantısı al."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Tamamlanan dilek türleri kaydedildi."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Mevcut kayıtların korundu. Daha sonra tekrar dene."
     }
   ]
 }

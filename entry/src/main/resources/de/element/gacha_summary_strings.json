@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Wird beendet…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Aktualisierung gestoppt"
+    },
+    {
+      "name": "pull_updated",
+      "value": "%d Gebete aktualisiert"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Aktualisierung unvollständig"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Aktualisiere die Spieldaten und versuche es erneut."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Die Figur passt nicht zum Archiv. Bitte prüfe die Auswahl."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Rufe einen neuen Link zum Gebetsverlauf ab."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Vollständige Banner wurden gespeichert."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Deine Einträge bleiben erhalten. Versuche es später erneut."
     }
   ]
 }

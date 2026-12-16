@@ -14,6 +14,8 @@
 | 执行离线测试与构建 | [测试与验收](TESTING.md)、[CI 配置](../.github/workflows/ci.yml) |
 | 核对窄屏、跨窗口与首次导入 | [设备复测](PORT_TODO.md#当前待办与设备复测)、[窗口切换与数据迁移](DATA_AND_INTERCHANGE.md#从-windows-迁移) |
 | 成就搜索、分类返回、导入链接和档案保护 | [成就浏览](ACHIEVEMENT_BROWSING.md) |
+| 查看祈愿拉取窗口、分页、取消和断网重试 | [祈愿刷新](WISH_REFRESH.md) |
+| 调整切页、按钮回弹和减少动态效果 | [应用动效](MOTION.md) |
 | 核对祈愿获得物、读屏提示、元素徽标和双池口径 | [祈愿历史](WISH_HISTORY_OFFLINE_2026-10-05.md) |
 | 核对挑战日程、命座与大档案读取 | [周期战绩](CHALLENGE_PERIODS.md) |
 | 理解趋势、分池及最近有效期次 | [账号洞察图表](INSIGHTS_CHARTS.md) |

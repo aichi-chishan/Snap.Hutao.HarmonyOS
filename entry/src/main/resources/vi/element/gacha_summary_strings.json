@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Đang dừng…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Đã dừng làm mới"
+    },
+    {
+      "name": "pull_updated",
+      "value": "Đã cập nhật %d lượt"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Chưa cập nhật xong"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Cập nhật dữ liệu trò chơi rồi thử lại."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Nhân vật không khớp với hồ sơ. Hãy kiểm tra lại."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Hãy lấy liên kết lịch sử cầu nguyện mới."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Đã lưu các loại cầu nguyện hoàn tất."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Lịch sử cũ vẫn được giữ. Vui lòng thử lại sau."
     }
   ]
 }

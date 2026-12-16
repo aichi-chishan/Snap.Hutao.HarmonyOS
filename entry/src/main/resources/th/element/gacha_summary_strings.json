@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "กำลังหยุด…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "หยุดการรีเฟรชแล้ว"
+    },
+    {
+      "name": "pull_updated",
+      "value": "อัปเดต %d รายการ"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "อัปเดตไม่สำเร็จ"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "อัปเดตข้อมูลเกมแล้วลองอีกครั้ง"
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "ตัวละครไม่ตรงกับข้อมูล โปรดตรวจสอบอีกครั้ง"
+    },
+    {
+      "name": "pull_link_error",
+      "value": "ขอลิงก์ประวัติอธิษฐานใหม่"
+    },
+    {
+      "name": "pull_partial",
+      "value": "บันทึกตู้ที่ดึงข้อมูลครบแล้ว"
+    },
+    {
+      "name": "pull_kept",
+      "value": "ข้อมูลเดิมยังอยู่ โปรดลองอีกครั้งภายหลัง"
     }
   ]
 }

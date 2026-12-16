@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Interruzione…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Aggiornamento interrotto"
+    },
+    {
+      "name": "pull_updated",
+      "value": "%d desideri aggiornati"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Aggiornamento incompleto"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Aggiorna i dati di gioco e riprova."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "Il personaggio non corrisponde all’archivio. Verifica la selezione."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Ottieni un nuovo link alla cronologia dei desideri."
+    },
+    {
+      "name": "pull_partial",
+      "value": "I banner completati sono stati salvati."
+    },
+    {
+      "name": "pull_kept",
+      "value": "I dati precedenti sono disponibili. Riprova più tardi."
     }
   ]
 }

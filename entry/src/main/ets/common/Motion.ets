@@ -89,6 +89,24 @@ export class Motion {
     );
   }
 
+  /** Animate the whole modal once. Incoming pages replace the icon grid independently. */
+  static wishCover(reduced: boolean): TransitionEffect {
+    if (reduced || Motion.isReducedMotion()) { return TransitionEffect.IDENTITY.animation({ duration: 0 }); }
+    return TransitionEffect.asymmetric(
+      TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.975, y: 0.975 }))
+        .animation(Motion.easeOut(185)),
+      TransitionEffect.OPACITY.animation(Motion.easeOut(115))
+    );
+  }
+
+  static batchItem(reduced: boolean): TransitionEffect {
+    if (reduced || Motion.isReducedMotion()) { return TransitionEffect.IDENTITY.animation({ duration: 0 }); }
+    return TransitionEffect.asymmetric(
+      TransitionEffect.translate({ y: 5 }).combine(TransitionEffect.OPACITY).animation(Motion.easeOut(150)),
+      TransitionEffect.OPACITY.animation(Motion.easeOut(75))
+    );
+  }
+
   /** 错峰进场延迟（ms）：index 从 0 起，步进 40ms，封顶 320ms */
   static staggerDelay(index: number, stepMs: number = 40, capMs: number = 320): number {
     if (Motion.isReducedMotion()) {

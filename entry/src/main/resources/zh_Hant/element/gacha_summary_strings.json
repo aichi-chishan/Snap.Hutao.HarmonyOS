@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "正在停止…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "已停止更新"
+    },
+    {
+      "name": "pull_updated",
+      "value": "已更新 %d 筆"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "更新未完成"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "請先更新遊戲資料，再試一次。"
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "角色與目前檔案不符，請重新選擇。"
+    },
+    {
+      "name": "pull_link_error",
+      "value": "請重新取得祈願連結。"
+    },
+    {
+      "name": "pull_partial",
+      "value": "其他已完成的卡池已儲存。"
+    },
+    {
+      "name": "pull_kept",
+      "value": "原有紀錄已保留，請稍後重試。"
     }
   ]
 }

@@ -291,6 +291,42 @@
     {
       "name": "home_activity_hint",
       "value": "Open Calendar for events and weekly materials."
+    },
+    {
+      "name": "pull_stopping",
+      "value": "Parando…"
+    },
+    {
+      "name": "pull_cancelled",
+      "value": "Atualização interrompida"
+    },
+    {
+      "name": "pull_updated",
+      "value": "%d orações atualizadas"
+    },
+    {
+      "name": "pull_incomplete",
+      "value": "Atualização incompleta"
+    },
+    {
+      "name": "pull_needs_data",
+      "value": "Atualize os dados do jogo e tente novamente."
+    },
+    {
+      "name": "pull_wrong_role",
+      "value": "O personagem não corresponde ao arquivo. Verifique a seleção."
+    },
+    {
+      "name": "pull_link_error",
+      "value": "Obtenha outro link do histórico de orações."
+    },
+    {
+      "name": "pull_partial",
+      "value": "Os banners concluídos foram salvos."
+    },
+    {
+      "name": "pull_kept",
+      "value": "Seus registros foram mantidos. Tente mais tarde."
     }
   ]
 }

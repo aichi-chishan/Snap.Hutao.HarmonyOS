@@ -27,7 +27,9 @@ import { GachaArchive } from '../model/GachaArchive';
 import { InterchangeSourceFields } from '../components/InterchangeSourceFields';
 import { WishExportProgress, WishImportProgress } from '../components/WishImportProgress';
 import { UigfArchiveList } from '../components/UigfArchiveList';
-import { PoolOutcome, RecentGachaItem, RefreshProgress } from '../model/RefreshProgress';
+import { PoolOutcome, RecentGachaItem, RefreshProgress, WishPreviewItem, WishRefreshFrame } from '../model/RefreshProgress';
+import { WishRefreshDialog } from '../components/WishRefreshDialog';
+import { Motion } from '../common/Motion';
 import { FiveStarDetail, GachaHistorySnapshot, PoolStatistics, WishSummaryItem, GachaItemCount as ItemCountEntry } from '../model/GachaStatistics';
 import { GachaSummaryCell, GachaSummaryCellData } from '../components/GachaSummaryCell';
 import { LazyProjection, SimpleDataSource } from '../components/SimpleDataSource';
@@ -123,7 +125,7 @@ export struct GachaLogPage {
   @StorageProp('gachaDataVersion') @Watch('onArchiveDataChanged') dataVersion: number = 0;
   @StorageLink('isLoggedIn') @Watch('onLoginStateChanged') isLoggedIn: boolean = false;
   @StorageLink('currentUid') @Watch('onUidChanged') currentUid: string = '';
-  @StorageProp('currentUserId') @Watch('closeUrlInput') urlUserId: number = 0;
+  @StorageProp('currentUserId') @Watch('onRefreshOwnerChanged') urlUserId: number = 0;
   private pageActive: boolean = false;
   private pageEpoch: number = 0;
   private historyGeneration: number = 0;
@@ -160,11 +162,13 @@ export struct GachaLogPage {
   @State private historyError: string = '';
   @State private historyLoading: boolean = false;
   private historyLoadedFor: number = -1;
-  /** 刷新进度快照 */
-  @State progressText: string = '';
-  @State progressCount: number = 0;
-  @State recentItems: RecentGachaItem[] = [];
-  @State showProgressDetail: boolean = false;
+  @StorageProp('reduceMotion') private reduceMotion: boolean = false;
+  @State private refreshVisible: boolean = false;
+  @State private progressFrame: WishRefreshFrame = new WishRefreshFrame();
+  @State private showProgressDetail: boolean = false;
+  private refreshTicket: number = 0;
+  private refreshTimer: number = -1;
+  private refreshLocale: number = -1;
   /** 各池独立的统计/比例分段。 */
   @State ratioPools: number[] = [];
   /** Pivot 当前页 */
@@ -200,6 +204,7 @@ export struct GachaLogPage {
   aboutToDisappear(): void {
     this.invalidatePoolSelection();
     this.pageActive = false;
+    this.retireRefresh();
     this.closeUrlInput();
     this.metadataSequence++;
     this.metadataRunning = false;
@@ -227,6 +232,7 @@ export struct GachaLogPage {
       this.allowHistoryBanner = false;
       return;
     }
+    if (this.refreshVisible && this.vm.isRefreshing) { this.syncProgress(); }
     if (this.initialReadPending) {
       this.initialReadPending = false;
       this.localePending = false;
@@ -240,7 +246,7 @@ export struct GachaLogPage {
 
   private onRestored(): void {
     if (!this.pageActive) { return; }
-    this.closeUrlInput();
+    this.onRefreshOwnerChanged();
     if (this.showImportPreview || this.vm.isPreparingImport) {
       this.showImportPreview = false;
       this.vm.clearImport();
@@ -250,7 +256,7 @@ export struct GachaLogPage {
   }
 
   onDisplaySettingsChanged(): void {
-    if (this.pageActive) { this.reloadData(); }
+    if (this.pageActive && !this.vm.isRefreshing) { this.reloadData(); }
   }
 
   /** 手机页签可能已挂载。来自首页的选档只影响当前浏览，不改写默认档案和登录账号。 */
@@ -334,7 +340,7 @@ export struct GachaLogPage {
 
   /** 登录只影响自动鉴权刷新，不关闭本地归档。 */
   onLoginStateChanged(): void {
-    this.closeUrlInput();
+    this.onRefreshOwnerChanged();
     this.showImportPreview = false;
     this.showExportOptions = false;
     this.vm.clearImport();
@@ -343,7 +349,7 @@ export struct GachaLogPage {
   }
 
   onUidChanged(): void {
-    this.closeUrlInput();
+    this.onRefreshOwnerChanged();
     this.showImportPreview = false;
     this.showExportOptions = false;
     this.vm.clearImport();
@@ -509,72 +515,148 @@ export struct GachaLogPage {
     if (!this.isLoggedIn) {
       actions.push({ value: $r('app.string.wish_online_login'), action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }); } });
     }
+    if (idle && this.refreshResult?.hasPoolResults()) {
+      const ticket: number = this.refreshTicket;
+      actions.push({ value: $r('app.string.wish_result'), action: (): void => {
+        if (this.displayVisible() && ticket === this.refreshTicket && !this.vm.isRefreshing) {
+          this.showProgressDetail = !this.showProgressDetail;
+        }
+      } });
+    }
     if (!this.beyondMode) {
       actions.push({ value: $r('app.string.ui_gacha_pivot_statistics'), action: () => { this.selectPivot(5); } });
     }
     return actions;
   }
 
-  private async refreshAccount(): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
-    if (!this.isLoggedIn || this.vm.gameAccountUid.length === 0) {
-      this.toast($r('app.string.wish_default_role'));
-      return;
-    }
-    const epoch: number = this.pageEpoch;
-    const full: boolean = this.vm.fullRefresh;
-    await this.vm.refresh(this.beyondMode ? GachaType.BEYOND_ORDER : GachaType.QUERY_ORDER);
-    if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-    this.resultWasFull = full;
-    this.refreshResult = this.vm.progress;
-    this.resetLocalView();
-    this.publishArchive();
-    this.toast(this.vm.message);
-  }
-
-  /** 失败池单项重试（UX07：部分成功时可只重试未完成的池） */
-  private async retryPool(gachaType: number): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
-    if (!this.isLoggedIn || this.vm.gameAccountUid.length === 0) {
-      this.toast($r('app.string.wish_default_role'));
-      return;
-    }
-    const epoch: number = this.pageEpoch;
-    const full: boolean = this.vm.fullRefresh;
-    await this.vm.refresh([gachaType]);
-    if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-    this.resultWasFull = full;
-    this.refreshResult = this.vm.progress;
-    this.resetLocalView();
-    this.publishArchive();
-    this.toast(this.vm.message);
-  }
-
-  /** 刷新结果摘要卡可见性：非刷新中且已完成一次含池级明细的刷新（UX07 闭环呈现） */
-  showRefreshResult(): boolean {
-    return !this.vm.isRefreshing && !this.vm.isTransferring
-      && this.refreshResult !== undefined && this.refreshResult.hasPoolResults();
-  }
-
-  dismissRefreshResult(): void {
+  private retireRefresh(): void {
+    this.refreshTicket++;
+    if (this.refreshTimer >= 0) { clearTimeout(this.refreshTimer); this.refreshTimer = -1; }
+    this.refreshVisible = false;
+    this.progressFrame = new WishRefreshFrame();
+    this.refreshLocale = -1;
+    this.showProgressDetail = false;
     this.refreshResult = undefined;
   }
 
-  /** 面板内取非空快照（未完成时为空对象，编译器无法跨渲染条件窄化） */
+  private onRefreshOwnerChanged(): void {
+    this.closeUrlInput();
+    if (this.vm.isRefreshing) { this.vm.invalidateRequests(); }
+    this.retireRefresh();
+  }
+
+  private async refreshAccount(): Promise<void> { await this.runRefresh(false, 0); }
+
+  private async retryPool(gachaType: number): Promise<void> { await this.runRefresh(false, gachaType); }
+
+  private async submitUrlImport(): Promise<void> { await this.runRefresh(true, 0); }
+
+  private async runRefresh(manual: boolean, pool: number): Promise<void> {
+    if (!this.displayVisible() || this.archiveLoading || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+    if (!manual && (!this.isLoggedIn || !this.vm.gameAccountUid)) {
+      this.toast($r('app.string.wish_default_role'));
+      return;
+    }
+    const epoch: number = this.pageEpoch;
+    const full: boolean = this.vm.fullRefresh;
+    const types: number[] = pool > 0 ? [pool] : (this.beyondMode ? GachaType.BEYOND_ORDER : GachaType.QUERY_ORDER);
+    this.retireRefresh();
+    const ticket: number = this.refreshTicket;
+    const initial: WishRefreshFrame = new WishRefreshFrame();
+    initial.ticket = ticket;
+    initial.manual = manual;
+    initial.full = full;
+    initial.pool = pool;
+    this.progressFrame = initial;
+    this.refreshVisible = true;
+    const link: string = manual ? this.urlInput : '';
+    this.closeUrlInput();
+    const ok: boolean = manual ? await this.vm.importByUrl(link, types) : await this.vm.refresh(types);
+    if (!this.pageActive || ticket !== this.refreshTicket) { return; }
+    if (epoch !== this.pageEpoch) { this.retireRefresh(); return; }
+    this.resultWasFull = full;
+    // Never offer a logged-in retry for records imported through a different role's link.
+    if (!manual) { this.refreshResult = this.vm.progress; }
+    this.finishRefresh(ok, ticket);
+    if (ok || this.vm.progress.fetchedCount > 0) {
+      this.resetLocalView();
+      this.publishArchive();
+    } else { this.resumeLocale(); }
+  }
+
+  private finishRefresh(ok: boolean, ticket: number): void {
+    const previous: WishRefreshFrame = this.progressFrame;
+    const progress: RefreshProgress = this.vm.progress;
+    const stopped: boolean = progress.cancelled || previous.stage === 'stopping';
+    const frame: WishRefreshFrame = new WishRefreshFrame();
+    frame.ticket = ticket;
+    frame.pool = progress.currentPoolType || previous.pool;
+    frame.saved = progress.fetchedCount;
+    frame.full = previous.full;
+    frame.manual = previous.manual;
+    frame.stage = ok ? 'success' : (stopped ? 'cancelled' : 'failure');
+    if (ok) { frame.items = previous.items; }
+    if (!ok && !stopped) {
+      const message: string = progress.error || this.vm.message;
+      if (message.includes('元数据') || message.includes('物品 ID')) { frame.failure = 'metadata'; }
+      else if (message.includes('UID') || message.includes('归档不一致')) { frame.failure = 'owner'; }
+      else if (frame.manual && (message.includes('authkey') || message.includes('URL'))) { frame.failure = 'link'; }
+    }
+    this.progressFrame = frame;
+    if (!this.displayVisible()) { this.refreshVisible = false; return; }
+    if (frame.stage !== 'failure') {
+      this.refreshTimer = setTimeout((): void => {
+        if (ticket !== this.refreshTicket) { return; }
+        this.refreshTimer = -1;
+        this.refreshVisible = false;
+        this.progressFrame = new WishRefreshFrame();
+      }, 850);
+    }
+  }
+
+  private refreshAction(action: string, ticket: number): void {
+    if (!this.displayVisible() || !this.refreshVisible || this.refreshTicket !== ticket) { return; }
+    const frame: WishRefreshFrame = this.progressFrame;
+    if (this.vm.isRefreshing) {
+      if (action === 'cancel' && frame.stage === 'loading') {
+        const stopping: WishRefreshFrame = new WishRefreshFrame();
+        stopping.ticket = ticket;
+        stopping.stage = 'stopping';
+        stopping.manual = frame.manual;
+        stopping.full = frame.full;
+        stopping.pool = frame.pool;
+        this.progressFrame = stopping;
+        this.vm.cancelRefresh();
+      }
+      return;
+    }
+    this.refreshVisible = false;
+    this.progressFrame = new WishRefreshFrame();
+    if (action !== 'retry' || frame.stage !== 'failure') { return; }
+    if (frame.manual) { this.showUrlInput = true; }
+    else if (frame.pool > 0) { this.retryPool(frame.pool); }
+    else { this.refreshAccount(); }
+  }
+
+  private dismissRefresh(ticket: number): (action: DismissContentCoverAction) => void {
+    return (action: DismissContentCoverAction): void => {
+      if (ticket !== this.refreshTicket || !this.refreshVisible) { return; }
+      if (this.vm.isRefreshing) { this.refreshAction('cancel', ticket); return; }
+      this.refreshAction('close', ticket);
+      action.dismiss();
+    };
+  }
+
+  /** Per-pool counts live behind the explicit results menu. They never obscure the current archive. */
+  showRefreshResult(): boolean {
+    return this.showProgressDetail && !this.vm.isRefreshing && !this.vm.isTransferring &&
+      this.refreshResult !== undefined && this.refreshResult.hasPoolResults();
+  }
+
+  dismissRefreshResult(): void { this.showProgressDetail = false; }
+
   private resultOrEmpty(): RefreshProgress {
     return this.refreshResult !== undefined ? this.refreshResult : new RefreshProgress();
-  }
-
-  private async submitUrlImport(): Promise<void> {
-    if (!this.pageActive || this.vm.isRefreshing || this.vm.isTransferring) { return; }
-    const epoch: number = this.pageEpoch;
-    this.refreshResult = undefined;
-    const ok: boolean = await this.vm.importByUrl(this.urlInput, this.beyondMode ? GachaType.BEYOND_ORDER : GachaType.QUERY_ORDER);
-    if (!this.pageActive || epoch !== this.pageEpoch) { return; }
-    this.resetLocalView();
-    this.publishArchive();
-    this.toast(ok ? $r('app.string.wish_import_done', this.vm.message) : $r('app.string.wish_import_error', this.vm.message));
-    if (ok) { this.closeUrlInput(); }
   }
 
   /** 同步历史列表数据源 */
@@ -582,11 +664,44 @@ export struct GachaLogPage {
     this.historySource.notifyDataReload(this.vm.items);
   }
 
-  /** 同步进度快照到页面状态 */
+  /** Project one accepted server page, looking up repeated items only once for that page. */
   syncProgress(): void {
-    this.progressText = this.vm.progress.reportText;
-    this.progressCount = this.vm.progress.fetchedCount;
-    this.recentItems = this.vm.progress.recentItems.slice(-40).reverse();
+    if (!this.refreshVisible || !this.vm.isRefreshing || !this.displayVisible() ||
+      this.progressFrame.stage !== 'loading') { return; }
+    const progress: RefreshProgress = this.vm.progress;
+    if (!progress.running) { return; }
+    const prior: WishRefreshFrame = this.progressFrame;
+    if (this.refreshLocale === this.appliedLocaleVersion && prior.pool === progress.currentPoolType &&
+      prior.page === progress.pageNumber) { return; }
+    const frame: WishRefreshFrame = new WishRefreshFrame();
+    frame.ticket = this.refreshTicket;
+    frame.pool = progress.currentPoolType;
+    frame.page = progress.pageNumber;
+    frame.full = prior.full;
+    frame.manual = prior.manual;
+    const art: Map<string, GachaItemIcon> = new Map<string, GachaItemIcon>();
+    const titles: Map<string, string> = new Map<string, string>();
+    for (let index: number = 0; index < progress.recentItems.length; index++) {
+      const row: RecentGachaItem = progress.recentItems[index];
+      const id: string = row.itemId > 0 ? String(row.itemId) : row.itemType + ':' + row.name;
+      if (!art.has(id)) {
+        art.set(id, this.itemIcon(row.itemId, row.name, row.itemType));
+        titles.set(id, this.displayItemName(row.itemId, row.name, row.itemType) || row.name);
+      }
+      const icon: GachaItemIcon | undefined = art.get(id);
+      const item: WishPreviewItem = new WishPreviewItem();
+      item.title = titles.get(id) ?? row.name;
+      const first: number = item.title.trim().codePointAt(0) ?? 0;
+      item.initial = first > 0 ? String.fromCodePoint(first) : '★';
+      item.category = icon?.category ?? '';
+      item.icon = icon?.name ?? '';
+      item.rank = row.rank;
+      item.count = row.count;
+      item.key = `${frame.ticket}:${frame.pool}:${frame.page}:${index}:${row.recordId}:${this.appliedLocaleVersion}`;
+      frame.items.push(item);
+    }
+    this.refreshLocale = this.appliedLocaleVersion;
+    this.progressFrame = frame;
   }
 
   /** 同步全部统计/历史快照到页面状态（@State 直接驱动） */
@@ -1569,104 +1684,9 @@ export struct GachaLogPage {
   }
 
   @Builder
-  progressPanel() {
-    Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        LoadingProgress()
-          .width(20)
-          .height(20)
-          .color($r('app.color.app_primary'))
-        Text(this.progressText)
-          .fontSize(13)
-          .fontColor($r('app.color.text_primary'))
-          .layoutWeight(1)
-        Button($r('app.string.common_cancel')).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .constraintSize({ minHeight: 44 })
-          .onClick(() => this.vm.cancelRefresh())
-        Button(this.showProgressDetail ? $r('app.string.wish_less') : $r('app.string.wish_more'), { type: ButtonType.Normal })
-          .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-          .constraintSize({ minHeight: 44 }).fontSize(12).hoverEffect(HoverEffect.Highlight)
-          .fontColor($r('app.color.app_primary_text'))
-          .onClick(() => {
-            this.showProgressDetail = !this.showProgressDetail;
-          })
-      }
-      .width('100%')
-      Text($r('app.string.wish_fetched', this.progressCount))
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
-      // 展开的实时详情区（动态更新，非静态弹窗）
-      if (this.showProgressDetail) {
-        Column({ space: 6 }) {
-          if (this.vm.progress.pools.length > 0) {
-            Text(gachaPoolLabel(this.vm.progress.pools[this.vm.progress.pools.length - 1].gachaType))
-              .fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
-          }
-          // 新拉取记录头像流（对齐 Windows：实时滚动物品/角色头像，星级描边 + 计数角标）
-          if (this.recentItems.length > 0) {
-            Text($r('app.string.wish_recent'))
-              .fontSize(11)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.app_primary_text'))
-              .width('100%')
-              .margin({ top: 2 })
-            Scroll() {
-              Row({ space: 8 }) {
-                ForEach(this.recentItems, (it: RecentGachaItem, idx: number) => {
-                  Column({ space: 2 }) {
-                    Stack({ alignContent: Alignment.BottomEnd }) {
-                      MetaIcon({
-                        category: this.itemIcon(it.itemId, it.name, it.itemType).category,
-                        name: this.itemIcon(it.itemId, it.name, it.itemType).name,
-                        iconSize: 40,
-                        remoteFallback: true,
-                      })
-                      if (it.count > 1) {
-                        Text(`×${it.count}`)
-                          .fontSize(11)
-                          .fontColor($r('app.color.image_foreground'))
-                          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
-                          .borderRadius(6)
-                          .backgroundColor($r('app.color.image_scrim'))
-                      }
-                    }
-                    .width(44)
-                    .height(44)
-                    .borderRadius(10)
-                    .accessibilityText(this.displayItemName(it.itemId, it.name, it.itemType))
-                    .border({
-                      width: it.rank >= 5 ? 2 : 1,
-                      color: it.rank >= 5 ? $r('app.color.five_star') :
-                        (it.rank === 4 ? $r('app.color.four_star') : $r('app.color.divider')),
-                    })
-                  }
-                }, (it: RecentGachaItem, idx: number) => `rn_${idx}_${it.itemId}_${it.name}_${it.itemType}_${it.rank}_${it.count}_${this.appliedLocaleVersion}`)
-              }
-            }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .fadingEdge(true, UiSurface.scrollEdge(true))
-            .edgeEffect(EdgeEffect.Spring)
-            .width('100%')
-            .height(58)
-          } else {
-            Text($r('app.string.gacha_no_new'))
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-          }
-        }
-        .width('100%')
-        .padding({ top: 6, left: 4, right: 4 })
-        .borderRadius(8)
-        .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-      }
-    }
-    .width('100%')
-    .padding(12)
-    .borderRadius(10)
-    .backgroundColor($r('app.color.app_primary_bg'))
+  private refreshDialog() {
+    WishRefreshDialog({ frame: this.progressFrame,
+      onAction: (action: string, ticket: number): void => this.refreshAction(action, ticket) })
   }
 
   /** 刷新结果摘要卡（UX07：来源/目标/增量全量/新增/重复/失败分列 + 失败池单项重试） */
@@ -1701,7 +1721,7 @@ export struct GachaLogPage {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (o.failed) {
-            Text(o.errorText)
+            Text($r('app.string.pull_incomplete'))
               .fontSize(11)
               .fontColor($r('app.color.danger_text'))
               .layoutWeight(2)
@@ -1722,12 +1742,6 @@ export struct GachaLogPage {
         .width('100%')
         .alignItems(VerticalAlign.Center)
       }, (o: PoolOutcome) => `po_${o.gachaType}_${o.inserted}_${o.duplicates}_${o.failed}_${o.errorText}`)
-      if (this.resultOrEmpty().error.length > 0) {
-        Text(this.resultOrEmpty().error)
-          .fontSize(11)
-          .fontColor($r('app.color.danger_text'))
-          .width('100%')
-      }
       Button($r('app.string.wish_result_retry')).attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
         .constraintSize({ minHeight: 44 }).hoverEffect(HoverEffect.Highlight)
         .onClick(() => this.refreshAccount())
@@ -1738,18 +1752,6 @@ export struct GachaLogPage {
     .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
     .border({ width: 1, color: $r('app.color.card_stroke') })
     .alignItems(HorizontalAlign.Start)
-  }
-
-  /** 弹窗展示拉取进度详情（保留：供外部入口调用时显示静态摘要） */
-  showProgressDetailDialog(): void {
-    this.getUIContext().getPromptAction().showDialog({ systemMaterial: UiSurface.dialogMaterial(),
-      title: $r('app.string.wish_progress'),
-      message: $r('app.string.wish_progress_detail', this.vm.progress.currentPoolName || '--', this.progressCount,
-        this.progressText),
-      buttons: [
-        { text: $r('app.string.common_confirm'), color: $r('app.color.app_primary') },
-      ],
-    });
   }
 
   private closeUrlInput(): void {
@@ -2194,15 +2196,13 @@ export struct GachaLogPage {
   }
 
   private hasTransferPanels(): boolean {
-    return this.vm.isPreparingImport || this.vm.isRefreshing || this.showRefreshResult() || this.showUrlInput;
+    return this.vm.isPreparingImport || this.showRefreshResult() || this.showUrlInput;
   }
 
   @Builder
   transferPanels() {
     if (this.vm.isPreparingImport) { this.importBusyNotice() }
-    if (this.vm.isRefreshing) {
-      this.progressPanel()
-    } else if (this.showRefreshResult()) {
+    if (this.showRefreshResult()) {
       this.resultPanel()
     }
     if (this.showUrlInput) { this.urlInputPanel() }
@@ -2259,6 +2259,11 @@ export struct GachaLogPage {
         this.gachaContent()
       }
     }.width('100%').height('100%')
+      .bindContentCover(this.refreshVisible && this.routeVisible && this.foreground, this.refreshDialog(), {
+        backgroundColor: Color.Transparent,
+        transition: Motion.wishCover(this.reduceMotion),
+        onWillDismiss: this.dismissRefresh(this.progressFrame.ticket)
+      })
       .bindSheet($$this.showUigfSheet, this.transferReview(), {
         preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
         width: this.isWide ? 680 : undefined, height: '88%', showClose: true, dragBar: true,
@@ -2374,9 +2379,10 @@ export struct GachaLogPage {
         .fontSize(14).fontWeight(this.pivotIndex === index ? FontWeight.Medium : FontWeight.Regular)
         .fontColor(this.pivotIndex === index ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
         .padding({ left: 10, right: 10 }).height(44).maxLines(1)
-      if (this.pivotIndex === index) {
-        Row().width(22).height(3).borderRadius(2).backgroundColor($r('app.color.app_primary')).margin({ bottom: 2 })
-      }
+      Row().width(22).height(3).borderRadius(2).backgroundColor($r('app.color.app_primary')).margin({ bottom: 2 })
+        .scale({ x: this.pivotIndex === index ? 1 : 0.35, y: 1 })
+        .opacity(this.pivotIndex === index ? 1 : 0)
+        .animation(this.reduceMotion ? { duration: 0 } : Motion.easeOut(155))
     }.height(44).constraintSize({ minWidth: 44 }).borderRadius(6)
       .accessibilityText(label)
       .accessibilityDescription(this.pivotIndex === index ? $r('app.string.ui_option_selected') : $r('app.string.ui_option_unselected'))

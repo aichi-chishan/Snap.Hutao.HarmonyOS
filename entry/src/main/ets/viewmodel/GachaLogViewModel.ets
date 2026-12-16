@@ -11,7 +11,7 @@ import { GachaHistorySnapshot, GachaStatistics, PoolStatistics } from '../model/
 import { GachaStatisticsService } from '../service/GachaStatisticsService';
 import { GachaEventIndex } from '../service/GachaEventIndex';
 import { GachaItemIdentityService } from '../service/GachaItemIdentityService';
-import { RefreshProgress } from '../model/RefreshProgress';
+import { RefreshControl, RefreshProgress } from '../model/RefreshProgress';
 import { WikiMetaService, GachaEventMeta, WikiAvatarMeta, WikiWeaponMeta } from '../service/WikiMetaService';
 import { UigfImportJob } from '../service/UigfImportJob';
 import { UigfService, UigfImportResult } from '../service/UigfService';
@@ -127,11 +127,14 @@ export class GachaLogViewModel {
   /** 当前池历史列表（倒序） */
   items: GachaItem[] = [];
   progress: RefreshProgress = new RefreshProgress();
+  private refreshControl: RefreshControl = new RefreshControl();
   isRefreshing: boolean = false;
   fullRefresh: boolean = false;
 
   cancelRefresh(): void {
-    GachaLogService.getInstance().cancelRefresh();
+    if (this.isRefreshing && !this.refreshControl.cancelled) {
+      GachaLogService.getInstance().cancelRefresh(this.refreshControl);
+    }
   }
   message: string = '';
   loaded: boolean = false;
@@ -525,23 +528,24 @@ export class GachaLogViewModel {
     const operation: number = ++this.operationGeneration;
     this.isRefreshing = true;
     this.progress = new RefreshProgress();
+    this.refreshControl = new RefreshControl();
     try {
       const result: RefreshResult = await GachaLogService.getInstance()
         .refreshByStoken(uid, (p: RefreshProgress) => {
           if (operation !== this.operationGeneration) { return; }
           this.progress = p;
           this.onProgressChanged();
-        }, this.fullRefresh, onlyTypes);
+        }, this.fullRefresh, onlyTypes, this.refreshControl);
       // 已发生的持久化变更仍需通知其它页面，但不能恢复过期的页面状态。
       if (result.ok || result.fetchedCount > 0) { AppStorage.setOrCreate<number>('gachaDataVersion', Date.now()); }
       if (operation !== this.operationGeneration) { return false; }
       this.message = result.message;
-      await this.load(this.gameAccountUid);
+      if (result.ok || result.fetchedCount > 0) { await this.load(this.gameAccountUid); }
       return operation === this.operationGeneration && result.ok;
     } catch (e) {
       if (operation === this.operationGeneration) {
         this.message = (e as Error).message;
-        Logger.warn(TAG, `refresh fail ${this.message}`);
+        Logger.warn(TAG, 'wish refresh did not finish');
       }
       return false;
     } finally { this.isRefreshing = false; }
@@ -553,17 +557,18 @@ export class GachaLogViewModel {
     const operation: number = ++this.operationGeneration;
     this.isRefreshing = true;
     this.progress = new RefreshProgress();
+    this.refreshControl = new RefreshControl();
     try {
       const result: RefreshResult = await GachaLogService.getInstance()
         .importByUrl(url, '', (p: RefreshProgress) => {
           if (operation !== this.operationGeneration) { return; }
           this.progress = p;
           this.onProgressChanged();
-        }, this.fullRefresh, onlyTypes);
+        }, this.fullRefresh, onlyTypes, this.refreshControl);
       if (result.ok || result.fetchedCount > 0) { AppStorage.setOrCreate<number>('gachaDataVersion', Date.now()); }
       if (operation !== this.operationGeneration) { return false; }
       this.message = result.message;
-      await this.load(this.gameAccountUid, result.uid);
+      if (result.ok || result.fetchedCount > 0) { await this.load(this.gameAccountUid, result.uid); }
       return operation === this.operationGeneration && result.ok;
     } catch (e) {
       if (operation === this.operationGeneration) { this.message = (e as Error).message; }

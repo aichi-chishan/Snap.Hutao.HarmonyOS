@@ -143,9 +143,9 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     async deleteArchive(id){state.deleted.push(id);state.archives=state.archives.filter(row=>row.id!==id);state.rows=state.rows.filter(row=>row.archiveId!==id);}
   };
   const network={
-    cancelRefresh(){state.cancelled++;},
-    async refreshByStoken(uid,progress,full,onlyTypes){state.refreshCalls.push({uid,progress,full,onlyTypes});if(state.nextRefresh){const gate=state.nextRefresh;state.nextRefresh=undefined;return gate.promise;}return {ok:true,uid,message:'refreshed',fetchedCount:0};},
-    async importByUrl(url,uid,progress,full,onlyTypes){state.urlCalls.push({url,uid,progress,full,onlyTypes});if(state.nextUrl){const gate=state.nextUrl;state.nextUrl=undefined;return gate.promise;}return {ok:true,uid:C,message:'imported',fetchedCount:0};}
+    cancelRefresh(control){control.cancelled=true;state.cancelled++;},
+    async refreshByStoken(uid,progress,full,onlyTypes,control){state.refreshCalls.push({uid,progress,full,onlyTypes,control});if(state.nextRefresh){const gate=state.nextRefresh;state.nextRefresh=undefined;return gate.promise;}return {ok:true,uid,message:'refreshed',fetchedCount:0};},
+    async importByUrl(url,uid,progress,full,onlyTypes,control){state.urlCalls.push({url,uid,progress,full,onlyTypes,control});if(state.nextUrl){const gate=state.nextUrl;state.nextUrl=undefined;return gate.promise;}return {ok:true,uid:C,message:'imported',fetchedCount:0};}
   };
   const globals={...sdk.globals,Error,Date,$r:(resource,...args)=>resource==='app.string.uigf_export_failed'?'导出失败 · '+args[0]:
       /^app\.string\.wish_(?:import_error|stat_|delete_)/.test(resource)?wishText(state.wishLocale??'zh_Hans',resource,args):resource,JSON:{parse:(...args)=>{state.parseCalls++;return JSON.parse(...args);},stringify:JSON.stringify},AppStorage:{setOrCreate:(key,value)=>state.changes.push([key,value])},Observed:value=>value};
@@ -184,6 +184,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
   const names=['aboutToAppear','aboutToDisappear','onLoginStateChanged','onUidChanged','resetLocalView','invalidatePoolSelection','reloadData','archiveOptions','currentArchiveIndex','chooseLocalArchive','removeLocalArchive','refreshAccount','retryPool','submitUrlImport','uigfImport','uigfExport','confirmUigfImport','prepareUigfExport','changeUigfSelection','loadHistoryWishes'];
   names.push('onRouteVisibility','displayVisible','onLocaleChanged','resumeLocale','loadDisplayMetadata','publishArchive',
     'itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
+  names.push('retireRefresh','onRefreshOwnerChanged','runRefresh','finishRefresh','refreshAction','dismissRefresh','syncProgress',
+    'showRefreshResult','dismissRefreshResult');
   names.push('closeUrlInput','editUrl','importFromClipboard');
   names.push('onRestored','onArchiveDataChanged','onDisplaySettingsChanged','onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('toggleBeyondMode','selectPool','syncHistorySource');
@@ -206,6 +208,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
   const exports={};vm.runInNewContext(cellCode,{exports});
   const {GachaSummaryCellData}=exports;
+  const {WishPreviewItem,WishRefreshFrame}=load('model/RefreshProgress');
+  state.dismissals=[];
   const UIGF_EXPORT_OPTIONS=load('service/UigfCodec').UigfCodec.VERSIONS.slice().reverse().map(value=>({value}));
   vm.runInNewContext(`(function(module,exports){${compiled.outputText}\n})`,{...globals,
     PasteButtonOnClickResult:{SUCCESS:0,TEMPORARY_AUTHORIZATION_FAILED:1},
@@ -215,6 +219,9 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
       if(state.clipError)throw Error('clipboard contains private information');
       return {getPrimaryText:()=>state.clipboard};
     }})},
+    WishPreviewItem,WishRefreshFrame,
+    setTimeout(fn,ms){if(ms===850){state.dismissals.push(fn);return 900000+state.dismissals.length;}return globals.setTimeout(fn,ms);},
+    clearTimeout(id){if(typeof id==='number' && id>=900000)return;globals.clearTimeout(id);},
     LazyProjection,GachaSummaryCellData,UigfService,UIGF_EXPORT_OPTIONS,GachaType,GachaPoolRules,FiveStarDetail,WikiMetaService:metadata,PreferencesStore:preferences,UiSurface:{dialogMaterial:()=>undefined},
     Logger:{warn(){},info(){}},GACHA_TAG:'host',UIGF_MAX_BYTES:32*1024*1024,ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},GachaHistoryService:{getInstance:()=>({
       buildHistory:async(id,empty,snapshot,current)=>{
@@ -248,7 +255,8 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     historyWishes:[],poolCards:[],poolViewList:[],avatarRows:{update(){}},weaponRows:{update(){}},historySource:{notifyDataReload(){}},
     poolSelectionRequest:0,poolItemsLoading:false,poolItemsFailed:false,
     metadataSequence:0,localeVersion:0,appliedLocaleVersion:0,bannerPreloads:0,beyondMode:false,areaWidth:0,areaHeight:0,showCombinedAvatarPulls:false,ratioPools:[],
-    toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},syncProgress(){},
+    refreshTicket:0,refreshTimer:-1,refreshLocale:-1,progressFrame:new WishRefreshFrame(),refreshVisible:false,
+    toast:message=>toasts.push(message),loadPoolViewModes(){},syncs:0,syncAll(){this.syncs++;},
     preloadHistoryBanners(){this.bannerPreloads++;}});return {target,toasts};}
   return {state,repo,metadata,model,Model,page,GachaPoolRules,GachaStatisticsService};
 }
@@ -275,10 +283,10 @@ function strictModelTypes() {
     export class WikiAvatarMeta{id=0;name='';canonicalName='';icon='';quality=0;vision='';}export class WikiWeaponMeta{id=0;name='';canonicalName='';icon='';rankLevel=0;weaponType=0;}
     export class WikiMetaService{static async getGachaEvents():Promise<GachaEventMeta[]>{return [];}static async getAvatars(withTexts?:boolean):Promise<WikiAvatarMeta[]>{return [];}static async getWeapons():Promise<WikiWeaponMeta[]>{return [];}}`);
   put('data/prefs/PreferencesStore',`export class PreferencesStore{static KEY_GACHA_UNOBTAINED='gacha.unobtained_visible';static getBool(key:string,fallback:boolean):boolean{return fallback;}}`);
-  put('service/GachaLogService',`import {RefreshProgress} from '../model/RefreshProgress';export class RefreshResult{ok=false;uid='';message='';fetchedCount=0;}
-    export class GachaLogService{static getInstance():GachaLogService{return new GachaLogService();}cancelRefresh():void{}
-      async refreshByStoken(uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[]):Promise<RefreshResult>{return new RefreshResult();}
-      async importByUrl(url:string,uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[]):Promise<RefreshResult>{return new RefreshResult();}}`);
+  put('service/GachaLogService',`import {RefreshControl, RefreshProgress} from '../model/RefreshProgress';export class RefreshResult{ok=false;uid='';message='';fetchedCount=0;}
+    export class GachaLogService{static getInstance():GachaLogService{return new GachaLogService();}cancelRefresh(control:RefreshControl):void{control.cancelled=true;}
+      async refreshByStoken(uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[],control?:RefreshControl):Promise<RefreshResult>{return new RefreshResult();}
+      async importByUrl(url:string,uid:string,progress:(value:RefreshProgress)=>void,full:boolean,onlyTypes?:number[],control?:RefreshControl):Promise<RefreshResult>{return new RefreshResult();}}`);
   put('data/repo/GachaRepo',`import {GachaArchive} from '../../model/GachaArchive';import {GachaItem} from '../../model/GachaItem';export class GachaRepo{
     static async getAllArchives():Promise<GachaArchive[]>{return [];}static async selectArchive(id:number,uid:string,version?:number):Promise<void>{}
     static async getItems(id:number,pool:number,limit:number,offset:number):Promise<GachaItem[]>{return [];}
@@ -443,6 +451,91 @@ function strictModelTypes() {
     assert.equal(target.resultWasFull,false);
     assert.deepEqual(plain(state.refreshCalls.map(call=>call.onlyTypes)),[[100,200,301,302,500],[1000,2000],[2000]]);
     assert.deepEqual(plain(state.urlCalls.map(call=>call.onlyTypes)),[[100,200,301,302,500],[1000,2000]]);
+  });
+  await test('modal progress replaces every page in order, projects repeated art once and never reveals a raw failure',async()=>{
+    const {state,model,metadata,page}=harness();await model.load(A);
+    const {target,toasts}=page();target.isLoggedIn=true;target.pivotIndex=3;
+    const prior=target.poolCards=[{gachaType:301}],reads=state.reads;
+    const fetched=deferred();state.nextRefresh=fetched;
+    let lookups=0;
+    Object.assign(metadata,{
+      iconOfBeyondId:id=>id===250013?'beyond':'',
+      iconOfAvatar:id=>{lookups++;return id===10000042?'avatar':'';},
+      iconOfWeapon:id=>id===11401?'sword':'',
+      displayNameOfItem:(_id,name)=>name
+    });
+    model.onProgressChanged=()=>target.syncProgress();
+    const request=target.refreshAccount();
+    assert.equal(target.refreshVisible,true);assert.equal(target.progressFrame.stage,'loading');
+    const ticket=target.refreshTicket;
+    const report=(pool,number,ids)=>{
+      const frame=new model.progress.constructor();
+      frame.running=true;frame.currentPoolType=pool;frame.pageNumber=number;
+      frame.uid='hidden-role';frame.reportText='unfiltered server text';
+      frame.recentItems=ids.map((itemId,index)=>({itemId,recordId:String(9007199254740993n+BigInt(index)),
+        name:itemId===10000042?'Keqing':'Sword',itemType:itemId===10000042?'角色':'武器',rank:4,count:1}));
+      state.refreshCalls[0].progress(frame);
+    };
+    report(301,1,[10000042,11401,11401]);
+    const shown=target.progressFrame;
+    assert.deepEqual(Array.from(shown.items,item=>item.icon),['avatar','sword','sword']);
+    assert.equal(lookups,2,'a repeated weapon uses the same icon lookup');
+    assert.equal(new Set(shown.items.map(item=>item.key)).size,3);
+    assert.doesNotMatch(JSON.stringify(shown),/hidden-role|unfiltered/);
+    target.syncProgress();assert.equal(target.progressFrame,shown);
+    report(301,2,[11401,11401]);
+    assert.equal(target.progressFrame.items.length,2);
+    assert.notEqual(shown.items[1].key,target.progressFrame.items[1].key);
+    report(302,0,[]);assert.equal(target.progressFrame.items.length,0);
+    report(2000,1,[250013]);assert.equal(target.progressFrame.items[0].category,'BeyondItemIcon');
+    report(302,1,[11401]);
+    model.progress.error='raw private upstream body';
+    model.progress.running=false;model.progress.fetchedCount=0;
+    fetched.resolve({ok:false,uid:A,message:model.progress.error,fetchedCount:0});await request;
+    assert.equal(state.reads,reads);assert.equal(target.poolCards,prior);
+    assert.equal(target.progressFrame.stage,'failure');assert.equal(target.progressFrame.items.length,0);
+    assert.equal(target.refreshVisible,true);
+    assert.equal(target.showRefreshResult(),false);
+    assert.doesNotMatch(JSON.stringify(target.progressFrame),/private|upstream|hidden-role/);
+    assert.equal(toasts.length,0);
+    state.nextRefresh=deferred();const next=state.nextRefresh;
+    target.refreshAction('retry',ticket);
+    assert.deepEqual(plain(state.refreshCalls[1].onlyTypes),[302]);
+    target.refreshAction('cancel',ticket);assert.equal(state.cancelled,0);
+    next.resolve({ok:true,uid:A,message:'done',fetchedCount:0});await flush();
+    assert.equal(target.progressFrame.stage,'success');
+    assert.equal(state.dismissals.length,1);
+    const close=state.dismissals[0];
+    state.nextRefresh=deferred();const latest=state.nextRefresh;
+    const later=target.refreshAccount();close();
+    assert.equal(target.progressFrame.stage,'loading');assert.equal(target.refreshVisible,true);
+    const back=target.dismissRefresh(target.refreshTicket);
+    back({dismiss(){throw Error('wait for cancellation');}});back({dismiss(){throw Error('duplicate');}});
+    assert.equal(state.cancelled,1);assert.equal(target.progressFrame.stage,'stopping');
+    assert.equal(state.refreshCalls[2].control.cancelled,true);
+    latest.resolve({ok:false,uid:A,message:'cancelled',fetchedCount:0});await later;
+    assert.equal(target.progressFrame.stage,'cancelled');
+    state.dismissals.at(-1)();assert.equal(target.refreshVisible,false);
+  });
+  await test('a manual link failure only reopens input, and a stale modal cannot follow a new owner',async()=>{
+    const {state,model,page}=harness();await model.load(A);
+    const {target}=page();target.isLoggedIn=true;model.onProgressChanged=()=>target.syncProgress();
+    target.showUrlInput=true;target.urlInput='fixture only';
+    const gate=state.nextUrl=deferred(),run=target.submitUrlImport(),ticket=target.refreshTicket;
+    assert.equal(target.urlInput,'');assert.equal(target.showUrlInput,false);
+    gate.resolve({ok:false,uid:'',message:'fixture only',fetchedCount:0});await run;
+    assert.equal(target.progressFrame.manual,true);
+    target.refreshAction('retry',ticket);
+    assert.equal(target.showUrlInput,true);assert.equal(target.urlInput,'');
+    assert.equal(state.refreshCalls.length,0);
+    const old=state.nextRefresh=deferred(),refresh=target.refreshAccount();
+    const close=target.dismissRefresh(target.refreshTicket);
+    target.onRefreshOwnerChanged();
+    assert.equal(target.refreshVisible,false);assert.equal(state.cancelled,1);
+    state.refreshCalls[0].progress({running:true,reportText:'retired'});
+    old.resolve({ok:false,uid:A,message:'late',fetchedCount:0});await refresh;
+    close({dismiss(){throw Error('unrelated overlay');}});
+    assert.equal(target.refreshVisible,false);assert.equal(target.progressFrame.items.length,0);
   });
   await test('manual URL import has independent auth/response UID and cannot become the automatic-refresh account',async()=>{
     const {state,model}=harness();await model.load('');state.archives.push({id:3,uid:C,isSelected:false});
