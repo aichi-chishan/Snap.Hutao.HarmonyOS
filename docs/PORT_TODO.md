@@ -2,7 +2,7 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 6 / 17 项，设备交互待实测。
+**当前进度**　已通过 CI 10 / 17 项，设备交互待实测。
 
 ## 执行顺序
 
@@ -49,7 +49,7 @@
   - 提交始终生成名称条件。让明确匹配的本地化属性与筛选菜单共享编号和五项上限，保留原名与 ID 搜索。
   - 验收时用“五星”“长柄武器”找到护摩之杖，切换英文后编号不变。同名物品不合并。
 
-- [ ] **08 · P1 · 从图鉴目录直接规划指定目标**
+- [x] **08 · P1 · 从图鉴目录直接规划指定目标**
   - Windows 的[角色菜单](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L190-L197)、[武器菜单](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiWeaponPage.xaml#L167-L174)与鸿蒙的[WikiCatalogCells](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/WikiCatalogCells.ets#L63-L133)、[CultivationDraftViewModel](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/viewmodel/CultivationDraftViewModel.ets#L239-L247)对照。
   - 当前只能从详情加入。给角色和武器列表、网格添加右键或长按入口，按触发条目的 ID 打开离线草稿。
   - 验收时选中甲，长按乙，草稿只显示乙。取消后保留原选择和筛选，回收后的旧菜单不能操作新行。
@@ -61,12 +61,12 @@
 
 ## P2 浏览、输入与视觉一致性
 
-- [ ] **10 · P2 · 首次新建与空项目分开引导**
+- [x] **10 · P2 · 首次新建与空项目分开引导**
   - Windows 的[两类空态](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/CultivationPage.xaml#L602-L742)与鸿蒙的[CultivationPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/CultivationPage.ets#L1335-L1377)对照。
   - 没有项目和已有空项目使用同一组提示。分别展示创建首个项目与从图鉴或角色添加目标的入口。
   - 验收时核对读取中、失败重试、没有项目、空项目、筛选无匹配五种状态。
 
-- [ ] **11 · P2 · 养成搜索增加结构化建议**
+- [x] **11 · P2 · 养成搜索增加结构化建议**
   - Windows 的[建议及筛选词](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/CultivationPage.xaml#L747-L764)、[结构化条件](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSuggestBox/SearchTokens.cs#L19-L32)与鸿蒙的[CultivationPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/CultivationPage.ets#L1166-L1276)对照。
   - 名称和分类菜单彼此分离。输入时提供元素、武器类型、品质和目标类别建议，主动点选后转换。
   - 验收时确认自由文本仍能提交，建议不逐条扫描项目，切换语言后保留条件，组合输入和五项上限有效。
@@ -76,7 +76,7 @@
   - 头像、名称和等级不足以比较培养进度。补好感、命座、武器和战斗天赋，按内容宽度取舍，从已加载的快照或分批详情生成。
   - 验收时验证同 ID 的迟到详情、旅行者、未知命座、同等级换武器与视图切换。切换布局不触发详情请求。
 
-- [ ] **13 · P2 · 背包按分类保留排序及初始方向**
+- [x] **13 · P2 · 背包按分类保留排序及初始方向**
   - Windows 的[排序令牌](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Backpack/BackpackViewModel.cs#L423-L428)、[初始方向](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSortBox/AutoSortToken.cs#L24-L31)与鸿蒙的[BackpackPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/BackpackPage.ets#L434-L456)对照。
   - 切分类会丢排序，名称与套装初始方向不同。按当前档案和分类保存顺序及方向，切档和还原时丢弃旧状态。
   - 验收时用评分降序加等级升序往返两种分类，清除筛选不改变排序，切档不继承。
@@ -105,4 +105,5 @@
 
 - [基线 CI 49723970850](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49723970850) 通过 104 套主机回归、API 26 构建和原生检查。未签名 HAP 为 96,818,010 字节，原生检查 0 错误、16 条性能警告。
 - [第 01、02、03、04、05、07 项 · d1fe90c](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49725839544) 104 套主机回归通过。32,768 条重复祈愿只查找 32,768 次，得到 1 项计数，期间检查有效性 18 次。1,024 个养成目标中两次勾选用了 6 次查询，只通知 2 行变化。角色面板核对了突破前后和精炼 1、5，武器搜索以中英文及随包数据核对。
+- [第 08、10、11、13 项 · ad7adbc](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49726607761) 104 套主机回归通过。验证了图鉴选中项与草稿目标独立，养成首次引导只在读取成功且无项目时出现，结构化建议与自由文本共用上限，背包排序在分类间往返保留。
 - 下一次设备验证按[离线复测清单](TESTING.md#2026-12-16-离线移植验证)执行。真机未连接期间只记录源码和 CI 证据。
