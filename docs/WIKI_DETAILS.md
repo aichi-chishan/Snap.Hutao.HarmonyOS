@@ -1,5 +1,13 @@
 # 图鉴装扮和说明文字
 
+## 目录和详情的加载时机
+
+手机上筛选角色、武器或怪物后，目录会保留选中项。点开条目时才开始读取详情。内容区宽度达到 840 vp 后，右栏直接显示选中的资料。从日历或祈愿记录打开指定角色、武器时，窄屏也直接进入详情。编号无效时不会改开第一项。
+
+[详情加载](../entry/src/main/ets/components/WikiDetailLoad.ets)在同一帧内只启动最后一次选择的曲线、角色技能和名片读取。返回目录或窗口暂时不可见时，已经发出的请求可以完成。重新显示同一条目时使用这次结果。换条目、替换语言资料或退出页面会丢弃旧结果。武器大图加载期间先显示普通图标的预览，只有大图缺失或解码失败才为占位图请求原图。
+
+复验时在窄屏连续筛选，停在目录并确认没有详情读取。展开到 840 vp，再缩回 839 vp，核对选中项。打开同一条目后快速切换两次，再回到最初的条目，检查等级数值、技能和名片是否对应当前选择。可对照[三页选择与读取次数](../tests/wiki-route-ownership.cjs)及[武器大图回退](../tests/wiki-weapon-art.cjs)。Windows 参考为 `ae39e13cf` 的 [WikiWeaponPage](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiWeaponPage.xaml#L278-L305) 和 [CachedImage](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/Image/CachedImage.cs#L106-L151)。
+
 ## 角色资料的组合筛选
 
 在英文界面的角色搜索框输入或粘贴 `Kamisato Ayaka Sword`，按搜索键后只应显示神里绫华。输入 `5 Stars Pyro` 可查看五星火元素角色。可连续输入多个完整名称，或混用中文原名和当前语言的筛选词。同类条件取并集，不同类条件取交集，最多选择五项。

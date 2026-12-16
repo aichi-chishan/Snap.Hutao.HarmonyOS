@@ -33,6 +33,7 @@ import { WikiCatalogRow, WikiCatalogTile, WikiTextRow } from '../components/Wiki
 import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
+import { WikiDetailLoad } from '../components/WikiDetailLoad';
 import { WikiFilterFocus } from '../components/WikiFilterFocus';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { WikiAvatarFilter, WikiAvatarFilterEdit, WikiAvatarFilterIndex, WikiAvatarToken } from '../service/WikiAvatarFilter';
@@ -298,6 +299,10 @@ export struct WikiAvatarPage {
   @State appliedLocaleVersion: number = 0;
   @State showDetail: boolean = false;
   @State isWide: boolean = false;
+  @StorageProp('appForeground') @Watch('syncDetail') foreground: boolean = true;
+  private readonly detailLoad: WikiDetailLoad = new WikiDetailLoad();
+  private pageVisible: boolean = true;
+  @State private detailReady: boolean = false;
   private detailScroller: Scroller = new Scroller();
   private detailViewport: number = 0;
   // The outer card moves when skill/constellation content reflows. Its pager also moves under the outfit strip.
@@ -389,6 +394,7 @@ export struct WikiAvatarPage {
     this.filterFocus.reset();
     this.composing = false;
     this.active = false;
+    this.detailLoad.detach();
     this.detailViewport = 0;
     this.pinnedSplashRevision = -1;
     this.splashCardTop = 0;
@@ -407,6 +413,7 @@ export struct WikiAvatarPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(9, (): boolean => this.onBackPress());
     this.active = true;
+    this.pageVisible = true;
     this.readRouteItem();
     this.gridMode = PreferencesStore.getBool('wiki.avatar.grid', false);
     this.load();
@@ -439,8 +446,12 @@ export struct WikiAvatarPage {
     const restoreSelection: boolean = preserveSelection && !this.loading;
     const requested: boolean = this.routeRequested;
     const itemId: number = this.routeItemId;
-    this.calcSeq++;
     if (!restoreSelection) {
+      this.detailLoad.detach();
+      this.calcSeq++;
+      this.skillSequence++;
+      this.nameCardRequest++;
+      this.detailReady = false;
       this.setDetailTop(false);
       this.loading = true;
       this.routeMessage = '';
@@ -480,21 +491,14 @@ export struct WikiAvatarPage {
       this.selectedId = this.current?.id ?? 0;
       this.visibleCount = filtered.length;
       this.appliedLocaleVersion = this.localeVersion;
+      this.replaceDetail(restoreSelection && this.selectedId === previousId);
       this.syncTextPanels(restoreSelection && this.selectedId === previousId);
       this.listSource.notifyDataReload(filtered);
       const selected: WikiAvatarMeta | undefined = this.current;
       // A search term can be language-specific; keep its selected artwork visible after a locale switch.
       this.setSplashItems(selected !== undefined && !filtered.some((item: WikiAvatarMeta): boolean =>
         item.id === selected.id) ? [selected] : filtered);
-      if (selected !== undefined) {
-        if (restoreSelection && selected.id === previousId) {
-          this.calcAvatarBase();
-          this.loadNameCardInfo();
-          this.loadSkills(true);
-        } else {
-          this.onAvatarSelected();
-        }
-      }
+      if (selected !== undefined && !restoreSelection) { this.onAvatarSelected(); }
     } catch (_) {
       if (!this.ownsLoad(sequence)) { return; }
       if (restoreSelection) { return; }
@@ -510,6 +514,7 @@ export struct WikiAvatarPage {
     } finally {
       if (this.ownsLoad(sequence)) {
         this.loading = false;
+        this.syncDetail();
         if (restoreSelection) { this.syncDetailTop(); }
         this.catalogPosition.reveal(this.getUIContext());
       }
@@ -532,16 +537,56 @@ export struct WikiAvatarPage {
 
   private setCurrent(avatar: WikiAvatarMeta | undefined, fromSwipe: boolean = false): void {
     if (!fromSwipe) { this.pinnedSplashRevision = -1; }
-    if (this.current?.id === avatar?.id) { this.syncDetailTop(); return; }
+    if (this.current?.id === avatar?.id) { this.syncDetail(); this.syncDetailTop(); return; }
     if (!fromSwipe) { this.setDetailTop(false); }
-    if (!fromSwipe && this.current !== undefined && avatar !== undefined) {
+    if (!fromSwipe && this.detailLoad.isVisible() && this.current !== undefined && avatar !== undefined) {
       this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     }
     this.current = avatar;
+    this.replaceDetail(false);
     this.syncTextPanels(false);
     this.selectedId = avatar?.id ?? 0;
     if (avatar === undefined) { this.showDetail = false; }
     else { this.onAvatarSelected(); }
+    this.syncDetail();
+  }
+
+  private replaceDetail(preserveSelection: boolean): void {
+    this.detailLoad.replace();
+    this.calcSeq++;
+    this.skillSequence++;
+    this.nameCardRequest++;
+    this.detailReady = false;
+    this.ncName = '';
+    this.ncDesc = '';
+    this.ncPicture = '';
+    this.skillItems = [];
+    this.termSource = new WikiTermSource();
+    this.skillLoadFailed = false;
+    this.skillsLoading = this.current !== undefined;
+    if (!preserveSelection) {
+      this.selectedSkillId = 0;
+      this.selectedSkillLevel = 0;
+    }
+  }
+
+  private setPageVisible(shown: boolean): void {
+    if (!this.active || shown === this.pageVisible) { return; }
+    this.pageVisible = shown;
+    this.syncDetail();
+  }
+
+  private syncDetail(): void {
+    if (!this.active) { return; }
+    const shown: boolean = this.pageVisible && this.foreground && !this.loading &&
+      this.current !== undefined && (this.isWide || this.showDetail);
+    this.detailLoad.sync(shown, this.getUIContext(), (): void => {
+      this.detailReady = true;
+      this.calcAvatarBase();
+      this.loadNameCardInfo();
+      this.loadSkills(true);
+      if (this.deferredTexts && !this.textReadFailed) { this.loadTextRows(); }
+    });
   }
 
   // Do not send a reload to the old Swiper. Its delayed indices describe its original list.
@@ -663,7 +708,7 @@ export struct WikiAvatarPage {
   }
 
   private async loadTextRows(): Promise<void> {
-    if (!this.active || !this.deferredTexts || this.readingTexts || this.current === undefined ||
+    if (!this.active || !this.detailLoad.isVisible() || !this.deferredTexts || this.readingTexts || this.current === undefined ||
       (!this.voicesOpen && !this.storiesOpen)) { return; }
     const ticket: number = ++this.textTicket;
     const avatarId: number = this.current.id;
@@ -676,13 +721,16 @@ export struct WikiAvatarPage {
       const roster: WikiAvatarMeta[] = await WikiMetaService.getAvatars();
       if (!owns()) { return; }
       const entry: WikiAvatarMeta | undefined = roster.find((item: WikiAvatarMeta): boolean => item.id === avatarId);
-      if (entry === undefined || entry.textsDeferred) { this.textReadFailed = true; return; }
-      this.textAvatar = entry;
-      this.deferredTexts = false;
-      this.setTextOpen(false, this.voicesOpen);
-      this.setTextOpen(true, this.storiesOpen);
+      this.detailLoad.publish((): void => {
+        if (!owns()) { return; }
+        if (entry === undefined || entry.textsDeferred) { this.textReadFailed = true; return; }
+        this.textAvatar = entry;
+        this.deferredTexts = false;
+        this.setTextOpen(false, this.voicesOpen);
+        this.setTextOpen(true, this.storiesOpen);
+      });
     } catch (_) {
-      if (owns()) { this.textReadFailed = true; }
+      if (owns()) { this.detailLoad.publish((): void => { if (owns()) { this.textReadFailed = true; } }); }
     } finally {
       if (ticket === this.textTicket) { this.readingTexts = false; }
     }
@@ -746,13 +794,12 @@ export struct WikiAvatarPage {
     this.curDef = 0;
     this.curBonusText = '';
     this.costumeIdx = 0;
-    this.calcAvatarBase();
-    this.loadNameCardInfo();
-    this.loadSkills();
+    this.baseLoadFailed = false;
+    this.baseDataMissing = false;
   }
 
   private async loadSkills(preserveSelection: boolean = false): Promise<void> {
-    if (!this.active) { return; }
+    if (!this.active || !this.detailLoad.isVisible()) { return; }
     this.skillLoadFailed = false;
     const avatarId: number = this.current?.id ?? 0;
     const sequence: number = ++this.skillSequence;
@@ -767,19 +814,25 @@ export struct WikiAvatarPage {
     try {
       const skills: AvatarWikiSkill[] = await AvatarSkillParameterService.forAvatar(avatarId);
       if (!this.active || sequence !== this.skillSequence || this.current?.id !== avatarId) { return; }
-      this.skillItems = skills;
-      this.termSource = WikiTermService.create(avatarId, this.contentLocale, skills, this.current?.talents ?? []);
-      const selected: AvatarWikiSkill | undefined = skills.find((skill: AvatarWikiSkill): boolean => skill.id === previousId) ?? skills[0];
-      this.selectedSkillId = selected?.id ?? 0;
-      this.selectedSkillLevel = selected !== undefined && selected.id === previousId && selected.levels.includes(previousLevel)
-        ? previousLevel : selected?.defaultLevel ?? 0;
+      this.detailLoad.publish((): void => {
+        this.skillItems = skills;
+        this.termSource = WikiTermService.create(avatarId, this.contentLocale, skills, this.current?.talents ?? []);
+        const selected: AvatarWikiSkill | undefined = skills.find((skill: AvatarWikiSkill): boolean => skill.id === previousId) ?? skills[0];
+        this.selectedSkillId = selected?.id ?? 0;
+        this.selectedSkillLevel = selected !== undefined && selected.id === previousId && selected.levels.includes(previousLevel)
+          ? previousLevel : selected?.defaultLevel ?? 0;
+      });
     } catch (_) {
       if (this.active && sequence === this.skillSequence && this.current?.id === avatarId) {
-        this.termSource = WikiTermService.create(avatarId, this.contentLocale, [], this.current?.talents ?? []);
-        this.skillLoadFailed = true;
+        this.detailLoad.publish((): void => {
+          this.termSource = WikiTermService.create(avatarId, this.contentLocale, [], this.current?.talents ?? []);
+          this.skillLoadFailed = true;
+        });
       }
     } finally {
-      if (this.active && sequence === this.skillSequence) { this.skillsLoading = false; }
+      if (this.active && sequence === this.skillSequence) {
+        this.detailLoad.publish((): void => { this.skillsLoading = false; });
+      }
     }
   }
 
@@ -829,8 +882,7 @@ export struct WikiAvatarPage {
 
   /** 名片描述懒加载（NameCard.json 按大图名匹配；与 current 异步对齐，避免切换串台） */
   async loadNameCardInfo(): Promise<void> {
-    if (!this.active) { return; }
-    const sequence: number = this.loadSequence;
+    if (!this.active || !this.detailLoad.isVisible()) { return; }
     const request: number = ++this.nameCardRequest;
     const avatar: WikiAvatarMeta | undefined = this.current;
     this.ncName = '';
@@ -839,17 +891,21 @@ export struct WikiAvatarPage {
     if (avatar === undefined || avatar.nameCardPic.length === 0) {
       return;
     }
-    const current = (): boolean => this.ownsLoad(sequence) && request === this.nameCardRequest &&
+    const current = (): boolean => this.active && request === this.nameCardRequest &&
       this.current?.id === avatar.id && this.current?.nameCardPic === avatar.nameCardPic;
     // The local description and artwork can become available in either order.
     const details: Promise<void> = WikiMetaService.getNameCardByPic(avatar.nameCardPic, avatar.nameCardIcon)
       .then((info: NameCardMeta | undefined): void => {
         if (!current() || info === undefined) { return; }
-        this.ncName = info.name;
-        this.ncDesc = info.description;
+        this.detailLoad.publish((): void => {
+          this.ncName = info.name;
+          this.ncDesc = info.description;
+        });
       }).catch((): void => { /* The character's name remains the fallback. */ });
     const picture: Promise<void> = AppNameCardService.resolve(avatar.nameCardPic)
-      .then((name: string): void => { if (current()) { this.ncPicture = name; } })
+      .then((name: string): void => {
+        if (current()) { this.detailLoad.publish((): void => { this.ncPicture = name; }); }
+      })
       .catch((): void => { /* Text remains readable without artwork. */ });
     await Promise.all([details, picture]);
   }
@@ -924,6 +980,7 @@ export struct WikiAvatarPage {
     this.syncDetailTop();
     this.catalogPosition.reveal(this.getUIContext());
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
+    this.syncDetail();
   }
 
   private onFindRequested(): void {
@@ -988,6 +1045,7 @@ export struct WikiAvatarPage {
     if (this.showFilters) { this.showFilters = false; return true; }
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
+    this.syncDetail();
     this.setDetailTop(false);
     this.splashRevision++;
     return true;
@@ -1085,7 +1143,7 @@ export struct WikiAvatarPage {
 
   /** 依据当前角色+等级+突破重算 生命/攻击/防御/突破属性 */
   calcAvatarBase(): void {
-    if (!this.active) { return; }
+    if (!this.active || !this.detailLoad.isVisible()) { return; }
     const seq: number = ++this.calcSeq;
     const cur: WikiAvatarMeta | undefined = this.current;
     this.baseLoadFailed = false;
@@ -1116,20 +1174,24 @@ export struct WikiAvatarPage {
         return;
       }
       if (this.current !== undefined && this.current.id === cur.id) {
-        this.baseDataMissing = false;
-        this.curHp = v.hp;
-        this.curAtk = v.atk;
-        this.curDef = v.def;
-        this.bonusProperty = v.bonusType;
-        this.curBonusText = v.bonusType > 0 ? BaseValueService.fightPropText(v.bonusType, v.bonusValue) : '';
+        this.detailLoad.publish((): void => {
+          this.baseDataMissing = false;
+          this.curHp = v.hp;
+          this.curAtk = v.atk;
+          this.curDef = v.def;
+          this.bonusProperty = v.bonusType;
+          this.curBonusText = v.bonusType > 0 ? BaseValueService.fightPropText(v.bonusType, v.bonusValue) : '';
+        });
       }
     }).catch(() => {
       if (!this.active || seq !== this.calcSeq || this.current?.id !== cur.id) { return; }
-      this.baseLoadFailed = true;
-      this.curHp = 0;
-      this.curAtk = 0;
-      this.curDef = 0;
-      this.curBonusText = '';
+      this.detailLoad.publish((): void => {
+        this.baseLoadFailed = true;
+        this.curHp = 0;
+        this.curAtk = 0;
+        this.curDef = 0;
+        this.curBonusText = '';
+      });
     });
   }
 
@@ -1202,6 +1264,7 @@ export struct WikiAvatarPage {
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
+    .onVisibleAreaChange([0], (shown: boolean): void => this.setPageVisible(shown))
     .onAreaChange((_old: Area, area: Area): void => {
       this.updateWidth(Number(area.width));
       const bottom: number = Number(area.globalPosition.y) + Number(area.height);
@@ -1428,7 +1491,7 @@ export struct WikiAvatarPage {
   /** 右侧详情（无参：直接读 @State current；传参 @Builder 为值快照，切换角色不刷新） */
   @Builder
   detailPanel() {
-    if (this.current !== undefined) {
+    if (this.current !== undefined && (this.isWide || this.showDetail)) {
       Stack({ alignContent: Alignment.BottomEnd }) {
         Scroll(this.detailScroller) {
           Column({ space: 12 }) {
@@ -1466,7 +1529,6 @@ export struct WikiAvatarPage {
             .transition(Motion.riseIn(6)).onClick(this.detailTopAction(this.topBinding))
         }
       }.layoutWeight(1).height('100%')
-        .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }
 
@@ -1699,7 +1761,8 @@ export struct WikiAvatarPage {
           Column({ space: 8 }) {
             Text(WikiLabel.display(WikiMetaService.weaponTypeName(this.current.weapon))).fontSize(12)
               .fontColor($r('app.color.text_secondary'))
-            MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: this.isWide ? 104 : 80 })
+            MetaIcon({ category: 'AvatarIcon', name: this.current.icon, iconSize: this.isWide ? 104 : 80,
+              previewOnly: !this.detailReady })
             Text(WikiLabel.display(WikiMetaService.qualityName(this.current.quality))).fontSize(11)
               .fontColor($r('app.color.text_secondary'))
           }.width(this.isWide ? 112 : 88)

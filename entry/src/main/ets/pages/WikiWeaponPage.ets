@@ -24,6 +24,7 @@ import { wikiMaterialLabel } from '../components/WikiItemQuality';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
+import { WikiDetailLoad } from '../components/WikiDetailLoad';
 import { WikiFilterFocus } from '../components/WikiFilterFocus';
 import { WikiWeaponCatalogSource } from '../components/WikiWeaponCatalogSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
@@ -48,13 +49,17 @@ class WikiWeaponArtFrame {
 struct WikiWeaponArt {
   @Prop @Watch('resolve') icon: string = '';
   @State sources: WikiWeaponArtFrame[] = [];
+  @State private artUnavailable: boolean = false;
   private active: boolean = false;
   private sequence: number = 0;
 
   aboutToAppear(): void { this.active = true; this.resolve(); }
   aboutToDisappear(): void { this.active = false; this.sequence++; }
 
-  private resolve(): Promise<void> { return this.loadArt(true); }
+  private resolve(): Promise<void> {
+    this.artUnavailable = false;
+    return this.loadArt(true);
+  }
 
   private async loadArt(preferUpdate: boolean): Promise<void> {
     const sequence: number = ++this.sequence;
@@ -69,10 +74,12 @@ struct WikiWeaponArt {
       } catch (_) { /* The packaged icon remains available. */ }
     }
     if (!MediaCacheState.isCurrent(generation)) { return; }
-    const path: string = await StandardIconService.ensure('GachaEquipIcon', name);
-    if (this.active && sequence === this.sequence && MediaCacheState.isCurrent(generation) && path.length > 0) {
-      this.sources = [new WikiWeaponArtFrame(fileUri.getUriFromPath(path), sequence)];
-    }
+    let path: string = '';
+    try { path = await StandardIconService.ensure('GachaEquipIcon', name); }
+    catch (_) { /* The ordinary equipment image is also available offline. */ }
+    if (!this.active || sequence !== this.sequence || !MediaCacheState.isCurrent(generation)) { return; }
+    if (path.length > 0) { this.sources = [new WikiWeaponArtFrame(fileUri.getUriFromPath(path), sequence)]; }
+    else { this.artUnavailable = true; }
   }
 
   build() {
@@ -84,12 +91,16 @@ struct WikiWeaponArt {
             .onError(() => {
               if (!this.active || this.sources[0]?.sequence !== frame.sequence) { return; }
               this.sources = [];
-              if (!frame.updated) { CachedImageProbe.report(frame.source); }
+              if (!frame.updated) {
+                CachedImageProbe.report(frame.source);
+                this.artUnavailable = MediaCacheState.isCurrent(frame.generation);
+              }
               else if (MediaCacheState.isCurrent(frame.generation)) { this.loadArt(false); }
             })
         }, (frame: WikiWeaponArtFrame): string => `${frame.sequence}_${frame.source}`)
       } else {
-        MetaIcon({ category: 'EquipIcon', name: this.icon, iconSize: 144, remoteFallback: true })
+        MetaIcon({ category: 'EquipIcon', name: this.icon, iconSize: 144,
+          previewOnly: !this.artUnavailable, remoteFallback: this.artUnavailable })
       }
     }.width('100%').height('100%')
   }
@@ -139,6 +150,10 @@ export struct WikiWeaponPage {
   @State appliedLocaleVersion: number = 0;
   @State showDetail: boolean = false;
   @State isWide: boolean = false;
+  @StorageProp('appForeground') @Watch('syncDetail') foreground: boolean = true;
+  private readonly detailLoad: WikiDetailLoad = new WikiDetailLoad();
+  private pageVisible: boolean = true;
+  @State private detailReady: boolean = false;
   private detailScroller: Scroller = new Scroller();
   /** 列表懒加载数据源 */
   private readonly listSource: WikiWeaponCatalogSource = new WikiWeaponCatalogSource();
@@ -174,6 +189,7 @@ export struct WikiWeaponPage {
     this.filterFocus.reset();
     this.composing = false;
     this.active = false;
+    this.detailLoad.detach();
     this.catalogPosition.detach();
     this.loadSequence++;
     this.valueSequence++;
@@ -185,6 +201,7 @@ export struct WikiWeaponPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(10, (): boolean => this.onBackPress());
     this.active = true;
+    this.pageVisible = true;
     this.readRouteItem();
     this.gridMode = PreferencesStore.getBool('wiki.weapon.grid', false);
     this.load();
@@ -217,8 +234,10 @@ export struct WikiWeaponPage {
     const restoreSelection: boolean = preserveSelection && !this.loading;
     const requested: boolean = this.routeRequested;
     const itemId: number = this.routeItemId;
-    this.valueSequence++;
     if (!restoreSelection) {
+      this.valueSequence++;
+      this.detailLoad.detach();
+      this.detailReady = false;
       this.loading = true;
       this.routeMessage = '';
     }
@@ -256,10 +275,9 @@ export struct WikiWeaponPage {
       this.visibleCount = filtered.length;
       this.appliedLocaleVersion = this.localeVersion;
       this.listSource.notifyDataReload(filtered);
-      if (this.current !== undefined) {
-        if (restoreSelection && this.current.id === previousId) { this.calcWeaponBase(); }
-        else { this.onWeaponSelected(); }
-      }
+      this.valueSequence++;
+      this.detailLoad.replace();
+      if (this.current !== undefined && !restoreSelection) { this.onWeaponSelected(); }
     } catch (_) {
       if (!this.ownsLoad(sequence)) { return; }
       if (restoreSelection) { return; }
@@ -275,6 +293,7 @@ export struct WikiWeaponPage {
     } finally {
       if (this.ownsLoad(sequence)) {
         this.loading = false;
+        this.syncDetail();
         this.catalogPosition.reveal(this.getUIContext());
       }
     }
@@ -289,20 +308,40 @@ export struct WikiWeaponPage {
   }
 
   private setCurrent(weapon: WikiWeaponMeta | undefined): void {
-    if (this.current?.id === weapon?.id) { return; }
-    if (this.current !== undefined && weapon !== undefined) {
+    if (this.current?.id === weapon?.id) { this.syncDetail(); return; }
+    if (this.detailLoad.isVisible() && this.current !== undefined && weapon !== undefined) {
       this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     }
+    this.valueSequence++;
+    this.detailLoad.replace();
+    this.detailReady = false;
     this.current = weapon;
     this.selectedId = weapon?.id ?? 0;
     if (weapon === undefined) { this.showDetail = false; }
     else { this.onWeaponSelected(); }
+    this.syncDetail();
+  }
+
+  private setPageVisible(shown: boolean): void {
+    if (!this.active || shown === this.pageVisible) { return; }
+    this.pageVisible = shown;
+    this.syncDetail();
+  }
+
+  private syncDetail(): void {
+    if (!this.active) { return; }
+    const shown: boolean = this.pageVisible && this.foreground && !this.loading &&
+      this.current !== undefined && (this.isWide || this.showDetail);
+    this.detailLoad.sync(shown, this.getUIContext(), (): void => {
+      this.detailReady = true;
+      this.calcWeaponBase();
+    });
   }
 
   /** 依据等级和突破阶段重算攻击力和副属性。 */
   async calcWeaponBase(): Promise<void> {
     const weapon: WikiWeaponMeta | undefined = this.current;
-    if (!this.active || weapon === undefined) { return; }
+    if (!this.active || !this.detailLoad.isVisible() || weapon === undefined) { return; }
     const sequence: number = ++this.valueSequence;
     const maxLv: number = BaseValueService.weaponMaxLevel(weapon.rankLevel);
     if (this.curLevel > maxLv) {
@@ -313,13 +352,17 @@ export struct WikiWeaponPage {
       const values: WeaponBaseValues = await BaseValueService.weaponBaseValues(weapon.growCurves, weapon.promoteId,
         maxLv, this.curLevel, this.curPromoted);
       if (!this.active || sequence !== this.valueSequence || this.current?.id !== weapon.id) { return; }
-      this.curAttack = values.attack;
-      this.curSecondary = values.secondary;
+      this.detailLoad.publish((): void => {
+        this.curAttack = values.attack;
+        this.curSecondary = values.secondary;
+      });
     } catch (_) {
       if (!this.active || sequence !== this.valueSequence || this.current?.id !== weapon.id) { return; }
-      this.baseLoadFailed = true;
-      this.curAttack = 0;
-      this.curSecondary = '';
+      this.detailLoad.publish((): void => {
+        this.baseLoadFailed = true;
+        this.curAttack = 0;
+        this.curSecondary = '';
+      });
     }
   }
 
@@ -330,7 +373,7 @@ export struct WikiWeaponPage {
     this.curAttack = 0;
     this.curSecondary = '';
     this.refinementIndex = 0;
-    this.calcWeaponBase();
+    this.baseLoadFailed = false;
   }
 
   /** 当前武器最大等级 */
@@ -436,6 +479,7 @@ export struct WikiWeaponPage {
     this.isWide = wide;
     this.catalogPosition.reveal(this.getUIContext());
     if (wide && !this.loading && this.current === undefined && !this.routeRequested) { this.applyFilter(); }
+    this.syncDetail();
   }
 
   private onFindRequested(): void {
@@ -496,6 +540,7 @@ export struct WikiWeaponPage {
   onBackPress(): boolean {
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
+    this.syncDetail();
     return true;
   }
 
@@ -663,6 +708,7 @@ export struct WikiWeaponPage {
       })
     }
     .width('100%').height('100%')
+    .onVisibleAreaChange([0], (shown: boolean): void => this.setPageVisible(shown))
     .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
     .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
   }
@@ -821,7 +867,7 @@ export struct WikiWeaponPage {
 
   @Builder
   detailPanel() {
-    if (this.current !== undefined) {
+    if (this.current !== undefined && (this.isWide || this.showDetail)) {
       Scroll(this.detailScroller) {
         Column({ space: 12 }) {
           Column() {
@@ -843,7 +889,6 @@ export struct WikiWeaponPage {
       .height('100%').layoutWeight(1)
       .scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
-      .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }
 
@@ -861,7 +906,11 @@ export struct WikiWeaponPage {
         }.width(this.isWide ? 80 : 60).height('100%').align(Alignment.Top)
           .scrollBar(BarState.Off).fadingEdge(true, UiSurface.scrollEdge(true))
           .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
-        WikiWeaponArt({ icon: this.current!.icon }).layoutWeight(1).height('100%')
+        if (this.detailReady) {
+          WikiWeaponArt({ icon: this.current!.icon }).layoutWeight(1).height('100%')
+        } else {
+          Blank().layoutWeight(1)
+        }
       }
       .width('100%').height('100%').padding(this.isWide ? 16 : 10)
       Text(this.current!.name).fontSize(this.isWide ? 20 : 16).fontWeight(FontWeight.Bold)
@@ -876,7 +925,7 @@ export struct WikiWeaponPage {
   ascensionIcon(awakened: boolean) {
     Column({ space: 2 }) {
       MetaIcon({ category: 'EquipIcon', name: awakened ? this.current!.awakenIcon : this.current!.icon,
-        iconSize: this.isWide ? 72 : 48, remoteFallback: true })
+        iconSize: this.isWide ? 72 : 48, previewOnly: true, remoteFallback: this.detailReady })
       Text(awakened ? $r('app.string.ui_after_ascension') : $r('app.string.ui_before_ascension'))
         .fontSize(11).fontColor($r('app.color.image_foreground')).textAlign(TextAlign.Center)
         .width('100%').padding({ top: 3, bottom: 3 }).borderRadius(5)

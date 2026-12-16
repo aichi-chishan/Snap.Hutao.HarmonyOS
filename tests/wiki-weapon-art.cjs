@@ -12,7 +12,7 @@ const prefix = source.slice(0,source.indexOf('\n@Component\nexport struct WikiWe
 const output = ts.transpileModule(prefix,{reportDiagnostics:true,
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
 assert.equal(output.diagnostics.length,0);
-const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);return{promise,resolve};};
+const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail;});return{promise,resolve,reject};};
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function harness(){
   const requests=[],rendered=[],fallbacks=[],failures=[];
@@ -52,6 +52,7 @@ function harness(){
     const{art,requests,rendered,fallbacks}=harness();
     art.icon='UI_EquipIcon_Bow_Alkonost';art.aboutToAppear();art.build();
     assert.equal(fallbacks[0].name,art.icon);assert.equal(requests[0].category,'GachaEquipIcon');
+    assert.equal(fallbacks[0].previewOnly,true);assert.equal(fallbacks[0].remoteFallback,false);
     assert.equal(requests[0].name,'UI_Gacha_EquipIcon_Bow_Alkonost');
     art.icon='UI_EquipIcon_Sword_Dvalin';const next=art.resolve();
     requests[0].resolve('/cache/bow.png');await flush();assert.equal(art.sources.length,0);
@@ -66,8 +67,22 @@ function harness(){
     const retry=art.resolve();requests[1].resolve('/cache/bow.png');await retry;art.build();oldError();
     assert.equal(art.sources.length,1);assert.equal(failures.length,0);
     rendered[1].onError();assert.equal(art.sources.length,0);assert.deepEqual(failures,['file:///cache/bow.png']);
-    art.build();assert.equal(fallbacks.at(-1).category,'EquipIcon');
+    art.build();assert.equal(fallbacks.at(-1).category,'EquipIcon');assert.equal(fallbacks.at(-1).previewOnly,false);
     const missing=art.resolve();requests[2].resolve('');await missing;assert.equal(art.sources.length,0);
+    art.build();assert.equal(fallbacks.at(-1).remoteFallback,true);
     art.icon='../untrusted';await art.resolve();assert.equal(requests.length,3);
+  });
+  await test('only a current primary failure unlocks the full ordinary icon, never an earlier request or cache generation',async()=>{
+    const {art,requests,media,fallbacks}=harness();
+    const preview=()=>{art.build();return [fallbacks.at(-1).previewOnly,fallbacks.at(-1).remoteFallback];};
+    art.icon='UI_EquipIcon_Sword_Dvalin';art.aboutToAppear();
+    art.icon='UI_EquipIcon_Bow_Alkonost';const bow=art.resolve();
+    requests[0].reject(Error('obsolete'));await flush();assert.deepEqual(preview(),[true,false]);
+    requests[1].reject(Error('offline'));await bow;assert.deepEqual(preview(),[false,true]);
+    const pending=art.resolve();assert.deepEqual(preview(),[true,false]);
+    await media.beginClear();media.endClear();requests[2].resolve('');await pending;
+    assert.deepEqual(preview(),[true,false]);assert.equal(requests.length,3);
+    assert.match(source,/if \(this\.detailReady\) \{\s*WikiWeaponArt\(/);
+    assert.match(source,/iconSize: this\.isWide \? 72 : 48, previewOnly: true/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

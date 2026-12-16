@@ -18,6 +18,7 @@ import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells'
 import { MetaIcon } from '../components/MetaIcon';
 import { BaseValueService, MonsterBaseValues } from '../service/BaseValueService';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
+import { WikiDetailLoad } from '../components/WikiDetailLoad';
 import { WikiFilterFocus } from '../components/WikiFilterFocus';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 
@@ -48,6 +49,9 @@ export struct WikiMonsterPage {
   private nameIndex: WikiNameIndex = new WikiNameIndex();
   @State gridMode: boolean = false;
   @State isWide: boolean = false;
+  @StorageProp('appForeground') @Watch('syncDetail') foreground: boolean = true;
+  private readonly detailLoad: WikiDetailLoad = new WikiDetailLoad();
+  private pageVisible: boolean = true;
   private detailScroller: Scroller = new Scroller();
   @State visibleCount: number = 0;
   @State appliedLocaleVersion: number = 0;
@@ -82,6 +86,7 @@ export struct WikiMonsterPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(11, (): boolean => this.onBackPress());
     this.active = true;
+    this.pageVisible = true;
     this.gridMode = PreferencesStore.getBool('wiki.monster.grid', false);
     this.load();
   }
@@ -93,6 +98,7 @@ export struct WikiMonsterPage {
     this.filterFocus.reset();
     this.composing = false;
     this.active = false;
+    this.detailLoad.detach();
     this.catalogPosition.detach();
     this.loadSequence++;
     this.valueSequence++;
@@ -104,7 +110,11 @@ export struct WikiMonsterPage {
     if (!this.active) { return; }
     const sequence: number = ++this.loadSequence;
     const restoreSelection: boolean = preserveSelection && !this.loading;
-    if (!restoreSelection) { this.loading = true; }
+    if (!restoreSelection) {
+      this.loading = true;
+      this.valueSequence++;
+      this.detailLoad.detach();
+    }
     try {
       const monsters: WikiMonsterMeta[] = await WikiMetaService.getMonsters();
       if (!this.active || sequence !== this.loadSequence) { return; }
@@ -124,13 +134,19 @@ export struct WikiMonsterPage {
       this.visibleCount = filtered.length;
       this.appliedLocaleVersion = this.localeVersion;
       this.listSource.notifyDataReload(filtered);
+      this.valueSequence++;
+      this.detailLoad.replace();
       if (restoreSelection) {
         const previousId: number = this.selectedId;
         this.current = monsters.find((monster: WikiMonsterMeta): boolean => monster.describeId === previousId);
         this.selectedId = this.current?.describeId ?? 0;
         this.showDetail = this.showDetail && this.current !== undefined;
-        if (this.current !== undefined) { this.calcMonsterBase(); }
-      } else if (this.isWide) { this.setCurrent(filtered[0]); }
+      } else {
+        this.current = this.isWide ? filtered[0] : undefined;
+        this.selectedId = this.current?.describeId ?? 0;
+        this.showDetail = false;
+        if (this.current !== undefined) { this.onMonsterSelected(); }
+      }
     } catch (_) {
       if (!this.active || sequence !== this.loadSequence || restoreSelection) { return; }
       this.current = undefined;
@@ -143,6 +159,7 @@ export struct WikiMonsterPage {
     } finally {
       if (this.active && sequence === this.loadSequence) {
         this.loading = false;
+        this.syncDetail();
         this.catalogPosition.reveal(this.getUIContext());
       }
     }
@@ -156,14 +173,30 @@ export struct WikiMonsterPage {
   }
 
   private setCurrent(monster: WikiMonsterMeta | undefined): void {
-    if (this.current?.describeId === monster?.describeId) { return; }
-    if (this.current !== undefined && monster !== undefined) {
+    if (this.current?.describeId === monster?.describeId) { this.syncDetail(); return; }
+    if (this.detailLoad.isVisible() && this.current !== undefined && monster !== undefined) {
       this.detailScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     }
+    this.valueSequence++;
+    this.detailLoad.replace();
     this.current = monster;
     this.selectedId = monster?.describeId ?? 0;
     if (monster === undefined) { this.showDetail = false; }
     else { this.onMonsterSelected(); }
+    this.syncDetail();
+  }
+
+  private setPageVisible(shown: boolean): void {
+    if (!this.active || shown === this.pageVisible) { return; }
+    this.pageVisible = shown;
+    this.syncDetail();
+  }
+
+  private syncDetail(): void {
+    if (!this.active) { return; }
+    const shown: boolean = this.pageVisible && this.foreground && !this.loading &&
+      this.current !== undefined && (this.isWide || this.showDetail);
+    this.detailLoad.sync(shown, this.getUIContext(), (): void => this.calcMonsterBase());
   }
 
   /** 重置滑条并重算基础属性（切换怪物时） */
@@ -172,12 +205,12 @@ export struct WikiMonsterPage {
     this.curHp = Math.round(this.current?.hpBase ?? 0);
     this.curAtk = Math.round(this.current?.attackBase ?? 0);
     this.curDef = Math.round(this.current?.defenseBase ?? 0);
-    this.calcMonsterBase();
+    this.baseLoadFailed = false;
   }
 
   /** 依据当前怪物+等级重算 生命/攻击/防御（无突破，曲线最高 110 级取数值区间） */
   calcMonsterBase(): void {
-    if (!this.active) { return; }
+    if (!this.active || !this.detailLoad.isVisible()) { return; }
     this.baseLoadFailed = false;
     const sequence: number = ++this.valueSequence;
     const cur: WikiMonsterMeta | undefined = this.current;
@@ -190,13 +223,15 @@ export struct WikiMonsterPage {
     BaseValueService.monsterBaseValues(cur.growCurves, cur.hpBase, cur.attackBase, cur.defenseBase,
       this.curLevel).then((v: MonsterBaseValues) => {
       if (this.active && sequence === this.valueSequence && this.current?.describeId === cur.describeId) {
-        this.curHp = v.hp;
-        this.curAtk = v.atk;
-        this.curDef = v.def;
+        this.detailLoad.publish((): void => {
+          this.curHp = v.hp;
+          this.curAtk = v.atk;
+          this.curDef = v.def;
+        });
       }
     }).catch(() => {
       if (!this.active || sequence !== this.valueSequence || this.current?.describeId !== cur.describeId) { return; }
-      this.baseLoadFailed = true;
+      this.detailLoad.publish((): void => { this.baseLoadFailed = true; });
     });
   }
 
@@ -371,6 +406,7 @@ export struct WikiMonsterPage {
     this.isWide = wide;
     this.catalogPosition.reveal(this.getUIContext());
     if (wide && !this.loading && this.current === undefined) { this.applyFilter(); }
+    this.syncDetail();
   }
 
   private onFindRequested(): void {
@@ -425,6 +461,7 @@ export struct WikiMonsterPage {
   onBackPress(): boolean {
     if (this.isWide || !this.showDetail) { return false; }
     this.showDetail = false;
+    this.syncDetail();
     return true;
   }
 
@@ -461,6 +498,7 @@ export struct WikiMonsterPage {
       .padding({ left: 12, right: 12, bottom: 12 })
     }
     .width('100%').height('100%')
+    .onVisibleAreaChange([0], (shown: boolean): void => this.setPageVisible(shown))
     .onAreaChange((_old: Area, area: Area) => this.updateWidth(Number(area.width)))
     .onKeyEvent((event: KeyEvent): void => this.onWikiKey(event))
   }
@@ -581,7 +619,7 @@ export struct WikiMonsterPage {
 
   @Builder
   detailPanel() {
-    if (this.current !== undefined) {
+    if (this.current !== undefined && (this.isWide || this.showDetail)) {
       Scroll(this.detailScroller) {
         Column({ space: 12 }) {
           this.monsterProfile()
@@ -602,7 +640,6 @@ export struct WikiMonsterPage {
       .height('100%').layoutWeight(1)
       .scrollBar(BarState.Auto)
       .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
-      .visibility(this.isWide || this.showDetail ? Visibility.Visible : Visibility.None)
     }
   }
 

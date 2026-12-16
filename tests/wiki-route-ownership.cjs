@@ -47,7 +47,14 @@ function loadPure(file) {
     return loadPure(path.resolve(path.dirname(file),id)+'.ets');
   },mod,mod.exports);pureModules.set(file,mod.exports);return mod.exports;
 }
-function harness(kind) {
+const detailOutput=ts.transpileModule(fs.readFileSync('entry/src/main/ets/components/WikiDetailLoad.ets','utf8'),{
+  reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+assert.equal(detailOutput.diagnostics.length,0);
+const detailModule={};
+class DetailFrame {}
+vm.runInNewContext(detailOutput.outputText,{exports:detailModule,
+  require:name=>{assert.equal(name,'@kit.ArkUI');return {FrameCallback:DetailFrame};}});
+function harness(kind,realDetails=false) {
   const source=fs.readFileSync(`entry/src/main/ets/pages/Wiki${kind}Page.ets`,'utf8').replaceAll('\r\n','\n');
   const imports=Array.from(source.matchAll(/^import[\s\S]*?;\n/gm),m=>m[0]).join('');
   const first=source.indexOf(`export struct Wiki${kind}Page`),last=source.indexOf('  @Builder',first);
@@ -63,7 +70,7 @@ function harness(kind) {
   const state={params:{itemId:ids[1]},paramsReads:0,paramsError:false,items,itemsReads:0,materialsReads:0,itemsGates:[],materialGates:[],cancelled:0,selected:[],nameGates:[],attacks:[],skills:[],skillGates:[],preloads:[],scrolls:[],locale:'zh-Hans'};
   const metadata={getAvatars:async()=>readItems(),getWeapons:async()=>readItems(),getMonsters:async()=>readItems(),getMaterials:async()=>{state.materialsReads++;return state.materialGates.length?state.materialGates.shift().promise:new Map();},
     getMonsterDrops:async()=>metadata.getMaterials(),
-    getNameCardByPic:async()=>{const gate=deferred();state.nameGates.push(gate);return gate.promise;},
+    getNameCardByPic:async pic=>{const gate=deferred();state.nameGates.push({...gate,pic});return gate.promise;},
     qualityName:quality=>['','一星','二星','三星','四星','五星'][quality]||'',elementName:value=>value,
     WEAPON_TYPES:['单手剑','双手剑','长柄武器','法器','弓'],
     weaponTypeName:type=>({1:'单手剑',11:'双手剑',13:'长柄武器',10:'法器',12:'弓'}[type]||''),
@@ -75,7 +82,7 @@ function harness(kind) {
   vm.runInNewContext(commands.outputText,{exports:navigation,KeyType:{Down:0},
     require:()=>({KeyCode:{KEYCODE_F:2022,KEYCODE_ESCAPE:2070}}),
     setTimeout:callback=>{timers.set(++serial,callback);return serial;},clearTimeout:id=>timers.delete(id)});
-  state.frames=[];state.centers=[];
+  state.frames=[];state.centers=[];state.detailFrames=[];state.pictures=[];state.skillReads=[];
   class CatalogScroller {
     scrollToIndex(index,smooth,alignment){state.centers.push([this,index,smooth,alignment]);}
   }
@@ -91,6 +98,7 @@ function harness(kind) {
     require:name=>{assert.equal(name,'@kit.ArkUI');return {FrameCallback:class{}};}});
   const mocks={
     '../components/WikiCatalogPosition':position,
+    '../components/WikiDetailLoad':detailModule,
     '../components/WikiWeaponCatalogSource':weaponCatalog,
     '../components/WikiFilterFocus':filterFocus,
     '../common/DesktopNavigation':navigation,
@@ -108,12 +116,14 @@ function harness(kind) {
     '../model/WikiTerm':loadPure('entry/src/main/ets/model/WikiTerm.ets'),
     '../service/WikiTermService':{WikiTermService:{create:(avatarId,locale,skills,talents)=>({avatarId,locale,skills,talents})}},
     '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
-    '../service/AppNameCardService':{AppNameCardService:{resolve:async pic=>state.pictureGate?.promise??(state.noPicture?'':pic)}},
+    '../service/AppNameCardService':{AppNameCardService:{resolve:async pic=>{
+      state.pictures.push(pic);return state.pictureGate?.promise??(state.noPicture?'':pic);
+    }}},
     '../service/AppLocaleService':{AppLocaleService:{current:()=>state.locale}},
     '../service/WikiAvatarFilter':loadPure('entry/src/main/ets/service/WikiAvatarFilter.ets'),
     '../service/WikiAvatarGuide':loadPure('entry/src/main/ets/service/WikiAvatarGuide.ets'),
     '../service/AvatarSkillParameterService':{AvatarSkillParameterService:{
-      forAvatar:async()=>state.skillGates.length?state.skillGates.shift().promise:state.skills,
+      forAvatar:async id=>{state.skillReads.push(id);return state.skillGates.length?state.skillGates.shift().promise:state.skills;},
       rows:(skill,level)=>skill.levels.includes(level)?[{label:'Damage',value:String(level),isSpecial:false}]:[],
     }},
     '../common/UiSurface':{UiSurface:{dialogMaterial:()=>undefined},CardSurfaceModifier:class {},ControlMaterialModifier:class {}},
@@ -123,7 +133,7 @@ function harness(kind) {
       weaponBaseValues:queueStat, avatarBaseValues:queueStat, monsterBaseValues:queueStat,
       fightPropName:prop=>({3:'生命值',6:'攻击力',9:'防御力',20:'暴击率',22:'暴击伤害',23:'元素充能效率',28:'元素精通',30:'物理伤害加成'}[prop]||'')}},
   };
-  function queueStat(){const gate=deferred();state.attacks.push(gate);return gate.promise;}
+  function queueStat(...args){const gate=deferred();state.attacks.push({...gate,args});return gate.promise;}
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
   const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{$r:id=>id,State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
@@ -132,15 +142,118 @@ function harness(kind) {
     page.listSource.registerDataChangeListener({onDatasetChange(){page.listSource.reloads++;}});
   }
   const getRouter=()=>mocks['@kit.ArkUI'].router;
-  page.getUIContext=()=>({getRouter,postFrameCallback:frame=>state.frames.push(frame),
+  page.getUIContext=()=>({getRouter,postFrameCallback:frame=>(frame instanceof DetailFrame?state.detailFrames:state.frames).push(frame),
     getHostContext:()=>({resourceManager:{getStringSync:id=>wikiLabel(state.locale,id)}})});
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
-  page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
-  if(kind==='Avatar'){page.calcAvatarBase=()=>{};}
+  if(!realDetails){
+    page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
+    if(kind==='Avatar'){page.calcAvatarBase=()=>{};}
+  }
   return{page,state,ids,source,timers};
 }
+
+function detailHarness(kind){
+  const host=harness(kind,true),{page,state}=host;
+  state.params={};
+  for(const item of state.items){
+    item.growCurves=[{t:4,v:item.id}];
+    item.hpBase=10;item.attackBase=4;item.defenseBase=3;item.talents=[];
+  }
+  const frame=()=>{for(const callback of state.detailFrames.splice(0))callback.onIdle(200);};
+  const reads=()=>[state.attacks.length,state.skillReads.length,state.nameGates.length,state.pictures.length];
+  const base=()=>kind==='Weapon'?page.curAttack:page.curHp;
+  const finish=(index,value)=>state.attacks[index].resolve({hp:value,attack:value,atk:4,def:3,secondary:'',bonusType:0});
+  const owner=index=>{
+    const input=state.attacks[index].args[0];
+    return (kind==='Avatar'?input.growCurves:input)[0].v;
+  };
+  const filter=item=>{
+    if(kind==='Avatar'){page.editFilterText(item.name);page.commitFilterText();}
+    else{page.setKeyword(item.name);page.commitKeyword();}
+  };
+  return {...host,frame,reads,base,finish,owner,filter};
+}
+
 (async()=>{
   for (const kind of ['Avatar','Weapon','Monster']) {
+    await test(kind+': a compact catalog and its filters do no detail work, including a canceled first frame',async()=>{
+      const {page,state,frame,reads,base,finish,owner,filter,source}=detailHarness(kind);
+      const [first,second]=state.items;
+      page.aboutToAppear();await flush();
+      filter(first);assert.equal(page.selectedId,first.id);page.clearFilters();filter(second);
+      assert.equal(page.selectedId,second.id);assert.equal(page.showDetail,false);
+      assert.equal(state.detailFrames.length,0);assert.deepEqual(reads(),[0,0,0,0]);
+      page.select(second);assert.equal(page.onBackPress(),true);frame();
+      assert.deepEqual(reads(),[0,0,0,0],'the user went back before the detail frame');
+      page.updateWidth(840);page.updateWidth(839);frame();
+      assert.equal(page.selectedId,second.id);assert.deepEqual(reads(),[0,0,0,0]);
+      page.updateWidth(840);frame();assert.equal(owner(0),second.id);
+      const once=kind==='Avatar'?[1,1,1,1]:[1,0,0,0];
+      assert.deepEqual(reads(),once);page.updateWidth(839);
+      finish(0,222);
+      if(kind==='Avatar')state.nameGates[0].resolve({name:'second',description:'ready'});
+      await flush();assert.notEqual(base(),222,'hidden data waits for this selection to become visible again');
+      if(kind==='Avatar'){assert.equal(page.ncName,'');assert.equal(page.ncPicture,'');}
+      page.select(second);frame();await flush();assert.equal(base(),222);
+      if(kind==='Avatar'){assert.equal(page.ncName,'second');assert.equal(page.ncPicture,second.nameCardPic);}
+      page.updateWidth(850);page.select(second);page.updateWidth(400);frame();
+      assert.equal(page.showDetail,true);assert.deepEqual(reads(),once);
+      page.onBackPress();page.select(second);frame();assert.deepEqual(reads(),once);
+      assert.match(source,/detailPanel\(\) \{\s*if \(this\.current !== undefined && \(this\.isWide \|\| this\.showDetail\)\)/);
+      assert.doesNotMatch(source,/\.visibility\(this\.isWide \|\| this\.showDetail \?/);
+      page.aboutToDisappear();
+    });
+    await test(kind+': quick changes share the last detail frame, and old work cannot cross an A-B-A switch',async()=>{
+      const {page,state,frame,reads,finish,base,owner}=detailHarness(kind);
+      const [first,second]=state.items;
+      page.updateWidth(1000);page.aboutToAppear();await flush();
+      assert.equal(page.selectedId,first.id);
+      page.select(second);page.select(first);page.select(second);
+      assert.equal(state.detailFrames.length,1);assert.deepEqual(reads(),[0,0,0,0]);
+      const skill=deferred(),picture=deferred();state.skillGates.push(skill);state.pictureGate=picture;
+      frame();assert.equal(owner(0),second.id);
+      if(kind==='Avatar'){
+        assert.deepEqual(state.skillReads,[second.id]);assert.equal(state.nameGates[0].pic,second.nameCardPic);
+        assert.deepEqual(state.pictures,[second.nameCardPic]);
+      }
+      page.select(first);page.select(second);state.pictureGate=undefined;
+      state.skills=[{id:201,levels:[1],defaultLevel:1}];
+      finish(0,111);picture.resolve('old');skill.resolve([{id:999,levels:[1],defaultLevel:1}]);
+      if(kind==='Avatar')state.nameGates[0].resolve({name:'old',description:'old'});
+      await flush();assert.notEqual(base(),111);
+      if(kind==='Avatar'){assert.equal(page.ncName,'');assert.equal(page.ncPicture,'');assert.equal(page.selectedSkillId,0);}
+      frame();assert.equal(owner(1),second.id);finish(1,222);
+      if(kind==='Avatar')state.nameGates[1].resolve({name:'new',description:'current'});
+      await flush();assert.equal(base(),222);
+      if(kind==='Avatar'){assert.equal(page.ncName,'new');assert.equal(page.ncPicture,second.nameCardPic);assert.equal(page.selectedSkillId,201);}
+      page.select(first);const before=reads();page.aboutToDisappear();frame();
+      assert.deepEqual(reads(),before,'a detached frame cannot start any work');
+    });
+    await test(kind+': locale refresh while hidden drops prior completions, and foreground resumes only the chosen row',async()=>{
+      const {page,state,frame,reads,finish,base,owner}=detailHarness(kind);
+      const [first,second]=state.items;
+      page.isWide=true;page.aboutToAppear();await flush();frame();
+      assert.equal(owner(0),first.id);
+      page.updateWidth(839);finish(0,333);await flush();
+      state.locale='en';page.localeVersion=1;await page.load(true);
+      const before=reads();page.foreground=false;page.syncDetail();page.select(first);frame();
+      assert.notEqual(base(),333);assert.deepEqual(reads(),before);
+      page.setPageVisible(false);page.foreground=true;page.syncDetail();page.select(second);frame();
+      assert.deepEqual(reads(),before,'a covered route waits even when the app returns to foreground');
+      page.setPageVisible(true);frame();
+      assert.equal(owner(1),second.id);page.onBackPress();
+      state.attacks[1].reject(Error('stale level'));await flush();page.select(first);frame();
+      assert.equal(page.baseLoadFailed,false);assert.equal(owner(2),first.id);
+      page.aboutToDisappear();finish(2,444);await flush();assert.notEqual(base(),444);
+    });
+    if(kind!=='Monster')await test(kind+': an exact deep link arms detail, a missing ID never requests an unrelated asset',async()=>{
+      const {page,state,ids,frame,owner,reads}=detailHarness(kind);
+      state.params={itemId:ids[1]};page.aboutToAppear();await flush();frame();
+      assert.equal(owner(0),ids[1]);assert.equal(page.showDetail,true);
+      const before=reads();page.aboutToDisappear();
+      state.params={itemId:ids[1]+1};page.isWide=true;page.aboutToAppear();await flush();frame();
+      assert.equal(page.current,undefined);assert.deepEqual(reads(),before);
+    });
     await test(kind+': visible list and grid restore the selected identity once after layout, never a stale index',async()=>{
       const {page,state,source}=harness(kind);
       state.params={};page.isWide=true;page.aboutToAppear();await flush();
@@ -537,6 +650,7 @@ function harness(kind) {
       const {page,state}=harness(kind);
       page.active=true;
       page.current={...state.items[0],growCurves:[{t:4,v:1}]};
+      page.showDetail=true;page.loading=false;page.syncDetail();
       const calculate=()=>Object.getPrototypeOf(page)[`calc${kind}Base`].call(page);
       const stat=()=>kind==='Weapon'?page.curAttack:page.curHp;
       const failed=calculate();
