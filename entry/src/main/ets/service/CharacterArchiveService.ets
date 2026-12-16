@@ -14,10 +14,12 @@ export class CharacterArchiveView {
 export class CharacterArchiveService {
   static list(): Promise<CharacterArchive[]> { return CharacterArchiveRepo.list(); }
 
-  static remove(expected: CharacterArchive): Promise<void> { return CharacterArchiveRepo.remove(expected); }
+  static remove(expected: CharacterArchive, current?: () => boolean): Promise<void> {
+    return CharacterArchiveRepo.remove(expected, current);
+  }
 
   /** Save a complete copy of the reviewed local roster, never older entries absent from the live list. */
-  static async save(uid: string, ids: number[]): Promise<CharacterArchive> {
+  static async save(uid: string, ids: number[], current?: () => boolean): Promise<CharacterArchive> {
     const target: Set<number> = new Set<number>(ids);
     if (!target.size || target.size !== ids.length || target.size > CharacterArchiveCodec.MAX_ROWS) {
       throw new Error('角色列表不完整');
@@ -25,16 +27,20 @@ export class CharacterArchiveService {
     const service: CharacterService = CharacterService.getInstance();
     const records: Map<number, CharacterArchiveRow> = new Map<number, CharacterArchiveRow>();
     for (const value of service.currentDetailsForArchive(uid)) {
+      if (current && !current()) { throw new Error('角色快照已取消'); }
       const raw: Record<string, Object> = value as Record<string, Object>;
       const base: Record<string, Object> | undefined = raw['base'] as Record<string, Object> | undefined;
       const id: number = Number(base?.['id'] ?? 0);
       if (!target.has(id)) { continue; }
       if (records.has(id) || service.parseDetail(raw).id !== id) { throw new Error('角色详情编号不一致'); }
       records.set(id, new CharacterArchiveRow(id, JSON.stringify(raw)));
+      if (records.size % 8 === 0 && records.size < target.size) {
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+      }
     }
     if (target.size !== records.size) { throw new Error('角色详情尚未同步完整'); }
     const rows: CharacterArchiveRow[] = ids.map((id: number): CharacterArchiveRow => records.get(id)!);
-    return CharacterArchiveRepo.create(uid, 'local', rows);
+    return CharacterArchiveRepo.create(uid, 'local', rows, current);
   }
 
   /** Decode using the same models as online results. Opening a snapshot never schedules a detail request. */

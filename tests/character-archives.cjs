@@ -87,3 +87,71 @@ test('one broken cached character does not hide valid peers, duplicates retain t
   }
   assert.equal(h.w.requests,0);h.close();
 });
+
+test('snapshot search uses ordered headers only, supports exact snapshot numbers and rejects obsolete panel taps',async()=>{
+  const h=make();
+  const vm=require('node:vm'),fs=require('node:fs');
+  const ts=require(process.env.TYPESCRIPT_PATH||'../ci/node_modules/typescript');
+  const source=fs.readFileSync('entry/src/main/ets/components/CharacterArchivePanel.ets','utf8').replaceAll('\r\n','\n');
+  const start=source.indexOf('export struct CharacterArchivePanel');
+  const body=source.slice(start,source.indexOf('  @Builder',start)).replace('export struct','export class')+'\n}';
+  const out=ts.transpileModule(body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,
+    target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+  assert.equal(out.diagnostics.length,0);const exports={};
+  const {CharacterArchiveViewModel,CharacterArchiveStatus}=h.load('viewmodel/CharacterArchiveViewModel');
+  vm.runInNewContext(out.outputText,{exports,CharacterArchiveViewModel,CharacterArchiveStatus,Prop(){},State(){},
+    StorageProp:()=>()=>{},Watch:()=>()=>{},$r:key=>key,SimpleDataSource:h.load('components/SimpleDataSource').SimpleDataSource,
+    Scroller:class{scrollToIndex(index){this.index=index;}},ScrollAlign:{START:0}});
+  const header=h.db.prepare('INSERT INTO character_archives(id,uid,created_at,source) VALUES(?,?,?,?)');
+  const data=h.db.prepare('INSERT INTO character_archive_items(archive_id,avatar_id,raw_json) VALUES(?,?,?)');
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  for(let i=1;i<=1024;i++){
+    header.run(i,i%2?uid:'500000002',100000+i,i%3?'local':'windows');
+  }
+  data.run(1023,10000003,JSON.stringify(actor()));
+  let reads=0;h.w.onLocalQuery=async sql=>{if(sql.includes('i.raw_json'))reads++;};
+  const opened=[],removed=[],page=new exports.CharacterArchivePanel();
+  page.onOpen=view=>opened.push(view.archive.id);page.onDeleted=id=>removed.push(id);
+  page.aboutToAppear();await tick();const old=page.rowRevision;
+  assert.equal(page.matches,1024);assert.equal(page.rows.getData(0).id,1024);assert.equal(page.vm.busy,false);
+  page.filter('UID '+uid,1);assert.equal(page.rows.getData(0).id,1023);
+  assert.ok(page.rows.getItems().every(row=>row.uid===uid&&row.source==='windows'));
+  page.filter('#1023',2);assert.equal(page.matches,0);
+  page.filter(' #1023 ',0);assert.equal(page.matches,1);assert.equal(page.scroller.index,0);
+  page.filter('',9);assert.equal(page.matches,1);
+  page.act(1023,old,false);page.act(1024,page.rowRevision,false);await tick();assert.equal(reads,0);
+  page.act(1023,page.rowRevision,false);await tick();assert.deepEqual(opened,[1023]);assert.equal(reads,1);
+  const confirmation=gate();page.confirm=()=>confirmation.promise;
+  const oldVersion=page.rowRevision;page.act(1023,oldVersion,true);await tick();
+  page.changed();confirmation.resolve(true);await tick();assert.deepEqual(removed,[]);
+  assert.equal(page.matches,1);assert.equal(page.rows.getData(0).id,1023);
+  assert.equal(h.db.prepare('SELECT COUNT(*) n FROM character_archives').get().n,1024);
+  page.act(1023,oldVersion,false);await tick();assert.equal(reads,1);
+  h.w.onLocalQuery=async()=>{throw Error('changed database');};page.changed();await tick();
+  assert.equal(page.vm.status,CharacterArchiveStatus.ReadFailed);assert.equal(page.rows.totalCount(),0);
+  h.w.onLocalQuery=undefined;page.changed();await tick();assert.equal(page.matches,1);
+  page.aboutToDisappear();page.act(1023,page.rowRevision,false);assert.equal(page.rows.totalCount(),0);
+  assert.deepEqual(opened,[1023]);assert.equal(h.w.requests,0);
+  console.log('HOST_ROSTER_FILTER',JSON.stringify({archives:1024,detailQueries:reads,opened:opened.length}));
+  h.close();
+});
+
+test('late archive creation or deletion rolls back and an interrupted large read closes its cursor',async()=>{
+  const h=make(),repo=h.load('data/repo/CharacterArchiveRepo').CharacterArchiveRepo;
+  const rows=Array.from({length:40},(_,index)=>{
+    const avatarId=10000001+index;
+    return {avatarId,json:JSON.stringify(actor(avatarId))};
+  });
+  let checks=0;const count=table=>h.db.prepare('SELECT COUNT(*) n FROM '+table).get().n;
+  await assert.rejects(repo.create(uid,'local',rows,()=>++checks<=2));
+  assert.equal(count('character_archives'),0);assert.equal(count('character_archive_items'),0);
+  assert.equal(h.state.rollbacks,1);
+  const saved=await repo.create(uid,'local',rows);assert.equal(count('character_archive_items'),40);
+  checks=0;const closed=h.w.setsClosed;
+  const stale=await repo.read(saved,()=>++checks<=2);assert.equal(stale.length,0);assert.equal(checks,3);
+  assert.equal(h.w.setsClosed,closed+1);
+  checks=0;await assert.rejects(repo.remove(saved,()=>++checks===1));
+  assert.equal(h.state.rollbacks,2);assert.equal(count('character_archives'),1);assert.equal(count('character_archive_items'),40);
+  assert.equal((await repo.read(saved,()=>true)).length,40);assert.equal(h.w.requests,0);
+  await repo.remove(saved,()=>true);assert.equal(count('character_archives'),0);h.close();
+});

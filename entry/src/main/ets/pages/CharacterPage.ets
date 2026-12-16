@@ -7,6 +7,7 @@ import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopN
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CharacterViewModel, CharacterSortKind } from '../viewmodel/CharacterViewModel';
+import { CharacterOfflineGuide } from '../components/CharacterOfflineGuide';
 import { CharacterArchivePanel } from '../components/CharacterArchivePanel';
 import { CharacterArchiveView } from '../service/CharacterArchiveService';
 import { CharacterFilterToken } from '../viewmodel/CharacterFilter';
@@ -61,7 +62,9 @@ export struct CharacterPage {
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @StorageLink('currentUid') @Watch('accountChanged') currentUid: string = '';
-  @StorageLink('isLoggedIn') isLoggedIn: boolean = false;
+  @StorageLink('isLoggedIn') @Watch('loginChanged') isLoggedIn: boolean = false;
+  @StorageProp('restoredPreferencesVersion') @Watch('onRestored') restoreVersion: number = 0;
+  @StorageProp('backpackScoreVersion') @Watch('onScoresChanged') scoreVersion: number = 0;
   @State vm: CharacterViewModel = new CharacterViewModel();
   @State private showArchives: boolean = false;
   @State private detailRevision: number = 0;
@@ -103,6 +106,29 @@ export struct CharacterPage {
   @State relicNames: Map<number, string> = new Map<number, string>();
   private attached: boolean = false;
   private metadataSequence: number = 0;
+
+  private onRestored(): void {
+    if (!this.attached) { return; }
+    this.charTokens = [];
+    this.accountChanged();
+  }
+
+  private loginChanged(): void {
+    if (this.attached && !this.vm.archiveId) { this.accountChanged(); }
+  }
+
+  private onScoresChanged(): void {
+    if (!this.attached) { return; }
+    this.showScoreSheet = false;
+    this.scoreEditAvatarId = 0;
+    if (this.currentDetail !== undefined) { this.vm.loadScoreOptions(this.currentDetail.id); }
+  }
+
+  private browseArchives(): void {
+    if (!this.attached || !this.routeVisible || this.showPlanSheet || this.showSkillSheet || this.showScoreSheet) { return; }
+    this.findFocus.cancel();
+    this.showArchives = true;
+  }
 
   accountChanged(): void {
     this.findFocus.cancel();
@@ -164,7 +190,8 @@ export struct CharacterPage {
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   private onRouteVisibility(): void {
-    if (this.routeVisible) { this.onPageShow(); } else { this.findFocus.cancel(); this.closeSkillSheet(); }
+    if (this.routeVisible) { this.onPageShow(); }
+    else { this.findFocus.cancel(); this.closeSkillSheet(); this.showArchives = false; }
   }
 
   private canFind(): boolean {
@@ -245,11 +272,11 @@ export struct CharacterPage {
   }
 
   reload(): void {
-    this.vm.load(this.currentUid).catch(() => { Logger.warn(TAG, 'character refresh interrupted'); });
+    this.vm.load(this.isLoggedIn ? this.currentUid : '').catch(() => { Logger.warn(TAG, 'character refresh interrupted'); });
   }
 
   private openArchive(view: CharacterArchiveView): void {
-    if (!this.attached || !this.showArchives) { return; }
+    if (!this.attached || !this.routeVisible || !this.showArchives) { return; }
     this.closeSkillSheet();
     this.constellationVm.releaseRows();
     this.showArchives = false;
@@ -600,6 +627,7 @@ export struct CharacterPage {
     CharacterArchivePanel({
       liveUid: this.isLoggedIn && !this.vm.archiveId ? this.currentUid : '',
       canSave: this.canSaveArchive(),
+      openedId: this.vm.archiveId,
       currentIds: (): number[] => this.canSaveArchive() ? this.vm.items.map((item: CharacterListItem): number => item.id) : [],
       onOpen: (view: CharacterArchiveView): void => this.openArchive(view),
       onDeleted: (id: number): void => {
@@ -612,12 +640,14 @@ export struct CharacterPage {
   toolbarTrailing() {
     Button($r('app.string.roster_snapshots'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-      .constraintSize({ minHeight: 36, maxWidth: this.isWide ? 130 : 82 })
+      .constraintSize({ minHeight: 44, maxWidth: this.isWide ? 140 : 88 })
+      .labelStyle({ minFontSize: 11, maxFontSize: 14, maxLines: 2 }).hoverEffect(HoverEffect.Highlight)
       .accessibilityText($r('app.string.roster_archives'))
-      .onClick((): void => { this.showArchives = true; })
+      .onClick((): void => { this.browseArchives(); })
       .bindSheet($$this.showArchives, this.archivesSheet(), {
         title: { title: $r('app.string.roster_archives') }, height: '85%', showClose: true, dragBar: true,
-        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 720 : undefined,
+        preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM,
+        width: this.isWide ? Math.min(960, this.contentWidth - 32) : undefined,
         systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
         blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
         backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel)
@@ -661,14 +691,19 @@ export struct CharacterPage {
       if (this.vm.archiveId > 0) {
         Row({ space: 8 }) {
           Column({ space: 2 }) {
-            Text($r('app.string.roster_offline')).fontSize(13).fontColor($r('app.color.app_primary_text'))
+            Text() {
+              Span($r('app.string.roster_offline'))
+              Span(` · #${this.vm.archiveId}`)
+            }.fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_primary_text'))
             Text(`UID ${this.vm.archiveUid} · ${new Date(this.vm.archivedAt).toLocaleString()}`)
               .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2)
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
           Button($r('app.string.roster_return'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-            .constraintSize({ minHeight: 44 }).onClick((): void => this.accountChanged())
-        }.width('100%').padding({ left: 8, right: 8 })
+            .constraintSize({ minHeight: 44, maxWidth: '40%' }).labelStyle({ maxLines: 2, minFontSize: 11, maxFontSize: 14 })
+            .hoverEffect(HoverEffect.Highlight).onClick((): void => this.accountChanged())
+        }.width('100%').padding({ left: 12, right: 8, top: 6, bottom: 6 }).borderRadius(12)
+          .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
       }
       if (!this.isWide && (this.isLoggedIn || this.vm.archiveId > 0)) {
         Row({ space: 8 }) {
@@ -683,24 +718,6 @@ export struct CharacterPage {
           .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel)).borderRadius(8)
       }
     }.width('100%').padding({ left: 12, right: 12, bottom: 10 })
-  }
-
-  @Builder
-  loginGuide() {
-    Column({ space: 14 }) {
-      NavIcon({ name: 'AvatarProperty', iconSize: 60 })
-      Text($r('app.string.ui_character_login'))
-        .fontSize(17)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-      Button($r('app.string.common_go_login'), { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true)).constraintSize({ minHeight: 44 })
-        .onClick(() => {
-          this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' });
-        })
-    }
-    .width('100%')
-    .padding({ top: 80, bottom: 80 })
   }
 
   @Builder
@@ -1269,7 +1286,16 @@ export struct CharacterPage {
     this.showScoreSheet = true;
   }
 
+  private scoreConfirmation(owner: BackpackScoreEdit): (profile: BackpackScoreProfile, deletedIds: string[]) => void {
+    return (profile: BackpackScoreProfile, deletedIds: string[]): void => {
+      if (this.scoreEdit === owner) { this.saveScore(profile, deletedIds); }
+    };
+  }
+
   private saveScore(profile: BackpackScoreProfile, deletedIds: string[]): void {
+    if (!this.attached || !this.routeVisible || !this.showScoreSheet || this.currentDetail?.id !== this.scoreEditAvatarId) {
+      return;
+    }
     try {
       this.vm.saveScore(this.scoreEditAvatarId, this.scoreEdit, profile, deletedIds);
       this.showScoreSheet = false;
@@ -1286,7 +1312,7 @@ export struct CharacterPage {
           initialProfile: this.scoreEdit.profile,
           savedProfiles: this.vm.scoreSettings.profiles,
           warning: this.vm.scoreSettings.warning,
-          onConfirm: (profile: BackpackScoreProfile, deletedIds: string[]) => this.saveScore(profile, deletedIds),
+          onConfirm: this.scoreConfirmation(this.scoreEdit),
           onCancel: () => { this.showScoreSheet = false; }
         })
       }.width('100%').padding(20)
@@ -1426,7 +1452,8 @@ export struct CharacterPage {
       Column({ space: 0 }) {
         this.header()
         if (!this.isLoggedIn && !this.vm.archiveId) {
-          this.loginGuide()
+          CharacterOfflineGuide({ active: this.routeVisible && !this.showArchives,
+            onBrowse: (): void => { this.browseArchives(); } }).layoutWeight(1).width('100%')
         } else {
           if (this.vm.loading || this.vm.message.length > 0) {
             Row({ space: 8 }) {

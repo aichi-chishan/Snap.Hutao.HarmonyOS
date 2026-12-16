@@ -595,3 +595,23 @@ test('the measured constellation heading stacks long status text on narrow cards
   assert.match(ui, /this\.resizeHeader\(Number\(area\.width\)\)/);
   assert.match(ui, /if \(this\.stackStatus\) \{ this\.statusLabel\(\) \}[\s\S]+if \(!this\.stackStatus\)/);
 });
+
+test('guest character entry keeps local snapshots reachable and never refreshes a stale account UID',async()=>{
+  const {page}=harness(), loads=[];
+  page.vm.load=async uid=>{loads.push(uid);};page.isLoggedIn=false;page.currentUid='100000002';
+  page.reload();assert.deepEqual(loads,['']);
+  page.browseArchives();assert.equal(page.showArchives,true);
+  page.routeVisible=false;page.onRouteVisibility();assert.equal(page.showArchives,false);
+  page.browseArchives();assert.equal(page.showArchives,false);
+  page.routeVisible=true;page.isLoggedIn=true;page.vm.archiveId=44;page.loginChanged();
+  assert.deepEqual(loads,[''],'an open snapshot remains offline');
+  page.showScoreSheet=true;page.currentDetail=page.vm.items[0];const count=page.vm.scoreLoads;
+  page.onScoresChanged();assert.equal(page.showScoreSheet,false);assert.equal(page.vm.scoreLoads,count+1);
+  page.isLoggedIn=false;page.showArchives=true;page.onRestored();
+  assert.equal(page.showArchives,false);assert.equal(page.currentDetail,undefined);assert.deepEqual(loads,['','']);
+  const guide=fs.readFileSync('entry/src/main/ets/components/CharacterOfflineGuide.ets','utf8');
+  assert.match(guide,/WindowsImportPanel\(\)/);assert.match(guide,/this\.onBrowse\(\)/);
+  assert.match(guide,/\.fadingEdge\(true, UiSurface\.scrollEdge/);
+  assert.match(guide,/width >= 840/);assert.doesNotMatch(guide,/CharacterService|fetchList\(|\.save\(/);
+  assert.match(source,/width: this\.isWide \? Math\.min\(960, this\.contentWidth - 32\)/);
+});

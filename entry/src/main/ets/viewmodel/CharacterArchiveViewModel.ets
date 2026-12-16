@@ -17,7 +17,25 @@ export class CharacterArchiveViewModel {
     await this.refresh();
   }
 
-  detach(): void { this.attached = false; this.sequence++; }
+  detach(): void {
+    this.attached = false;
+    this.sequence++;
+    this.busy = false;
+    this.list = [];
+  }
+
+  /** Filter headers only. Matching a snapshot number is exact, and UID searches retain database order. */
+  filtered(query: string, source: number): CharacterArchive[] {
+    const input: string = query.trim().replace(/^uid\s*/i, '');
+    const exact: boolean = input.startsWith('#');
+    const term: string = exact ? input.substring(1).trim() : input;
+    if (!input && source === 0) { return this.list; }
+    return this.list.filter((entry: CharacterArchive): boolean => {
+      if (source === 1 && entry.source !== 'windows') { return false; }
+      if (source === 2 && entry.source !== 'local') { return false; }
+      return exact ? String(entry.id) === term : entry.uid.includes(term);
+    });
+  }
 
   private current(sequence: number): boolean { return this.attached && this.sequence === sequence; }
 
@@ -34,7 +52,7 @@ export class CharacterArchiveViewModel {
       const list: CharacterArchive[] = await CharacterArchiveService.list();
       if (this.current(sequence)) { this.list = list; }
     } catch (_) {
-      if (this.current(sequence)) { this.status = CharacterArchiveStatus.ReadFailed; }
+      if (this.current(sequence)) { this.list = []; this.status = CharacterArchiveStatus.ReadFailed; }
     } finally { if (this.current(sequence)) { this.busy = false; } }
   }
 
@@ -44,7 +62,7 @@ export class CharacterArchiveViewModel {
     this.busy = true;
     this.status = CharacterArchiveStatus.None;
     try {
-      const saved: CharacterArchive = await CharacterArchiveService.save(uid, ids);
+      const saved: CharacterArchive = await CharacterArchiveService.save(uid, ids, (): boolean => this.current(sequence));
       if (!this.current(sequence)) { return; }
       this.list = [saved].concat(this.list);
       this.status = CharacterArchiveStatus.Saved;
@@ -77,7 +95,7 @@ export class CharacterArchiveViewModel {
     this.status = CharacterArchiveStatus.None;
     try {
       if (!await confirm(archive) || !this.current(sequence) || this.item(id) !== archive) { return false; }
-      await CharacterArchiveService.remove(archive);
+      await CharacterArchiveService.remove(archive, (): boolean => this.current(sequence));
       if (!this.current(sequence)) { return false; }
       this.list = this.list.filter((entry: CharacterArchive): boolean => entry.id !== id);
       this.status = CharacterArchiveStatus.Removed;

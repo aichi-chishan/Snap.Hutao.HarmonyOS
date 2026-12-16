@@ -63,6 +63,66 @@
     {
       "name": "roster_snapshots",
       "value": "Kayıtlar"
+    },
+    {
+      "name": "roster_offline_access",
+      "value": "View characters offline"
+    },
+    {
+      "name": "roster_offline_description",
+      "value": "Open a saved snapshot to inspect equipment, talents and constellations or plan your next upgrades."
+    },
+    {
+      "name": "roster_offline_open",
+      "value": "Open snapshots"
+    },
+    {
+      "name": "roster_import_here",
+      "value": "You can also import characters from a copy of Userdata.db from the Windows app."
+    },
+    {
+      "name": "roster_online_title",
+      "value": "Sync game records"
+    },
+    {
+      "name": "roster_online_description",
+      "value": "Sign in to update your roster and save a complete copy for offline use."
+    },
+    {
+      "name": "roster_active",
+      "value": "Open"
+    },
+    {
+      "name": "roster_filter_uid",
+      "value": "Search UID or #snapshot number"
+    },
+    {
+      "name": "roster_filter_source",
+      "value": "Snapshot source"
+    },
+    {
+      "name": "roster_filter_all",
+      "value": "All sources"
+    },
+    {
+      "name": "roster_filter_matches",
+      "value": "Showing %1$d of %2$d snapshots"
+    },
+    {
+      "name": "roster_filter_empty",
+      "value": "No matching snapshots"
+    },
+    {
+      "name": "roster_search_reset",
+      "value": "Clear filters"
+    },
+    {
+      "name": "roster_remove_hint",
+      "value": "Delete snapshot #%d"
+    },
+    {
+      "name": "roster_sheet_hint",
+      "value": "Snapshots are local copies. Opening one keeps your current account and does not sync game records."
     }
   ]
 }

@@ -63,6 +63,66 @@
     {
       "name": "roster_snapshots",
       "value": "快照"
+    },
+    {
+      "name": "roster_offline_access",
+      "value": "离线查看角色"
+    },
+    {
+      "name": "roster_offline_description",
+      "value": "打开本机保存的角色快照，查看装备、天赋和命座，也可以直接规划养成。"
+    },
+    {
+      "name": "roster_offline_open",
+      "value": "打开角色快照"
+    },
+    {
+      "name": "roster_import_here",
+      "value": "也可以从 Windows 版的 Userdata.db 副本导入角色快照。"
+    },
+    {
+      "name": "roster_online_title",
+      "value": "同步游戏战绩"
+    },
+    {
+      "name": "roster_online_description",
+      "value": "登录米游社可更新当前账号的角色数据，并将完整记录保存为离线快照。"
+    },
+    {
+      "name": "roster_active",
+      "value": "正在查看"
+    },
+    {
+      "name": "roster_filter_uid",
+      "value": "搜索 UID 或 #快照编号"
+    },
+    {
+      "name": "roster_filter_source",
+      "value": "快照来源"
+    },
+    {
+      "name": "roster_filter_all",
+      "value": "全部来源"
+    },
+    {
+      "name": "roster_filter_matches",
+      "value": "显示 %1$d / %2$d 份快照"
+    },
+    {
+      "name": "roster_filter_empty",
+      "value": "没有符合条件的快照"
+    },
+    {
+      "name": "roster_search_reset",
+      "value": "清除筛选"
+    },
+    {
+      "name": "roster_remove_hint",
+      "value": "删除快照 #%d"
+    },
+    {
+      "name": "roster_sheet_hint",
+      "value": "快照是独立的本地副本，打开时不会切换当前账号或同步战绩。"
     }
   ]
 }
