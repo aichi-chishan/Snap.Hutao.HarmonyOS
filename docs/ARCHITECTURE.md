@@ -63,6 +63,8 @@ oh-package*.json5                 工程依赖与锁定文件
 
 `EntryAbility.prepareRuntime()` 依次准备应用上下文、偏好、材质、主库与后台任务库，安装账号失效回调，恢复中断的本地还原，再恢复账号及固定游戏数据快照。`Index` 挂载后才启动 Cookie 维护、通知和前台签到/便笺调度。初始化失败进入 `StartupErrorPage`，重试复用同一初始化链。
 
+[成就导入链接](ACHIEVEMENT_BROWSING.md#从外部打开-uiaf-粘贴入口)由同一个 `EntryAbility` 接收。`onCreate` 与 `onNewWant` 只接受固定的查看动作和地址。窗口就绪且应用进入前台后，当前窗口的路由打开独立成就页。若该页已经在栈顶，就通过本窗口的 `eventHub` 通知它。页面核对档案后只展示系统粘贴按钮，外部请求不能指定数据或代替用户确认导入。
+
 ## 导航、状态与实际分工
 
 [Index.ets](../entry/src/main/ets/pages/Index.ets) 持有导航索引、首页展示快照和壳层尺寸；宽屏通过 `wideContent()` 嵌入各页，手机通过 `HdsTabs` 与路由页进入功能。`GachaLogPage.ets`、`DailyNotePage.ets` 是被壳层嵌入的组件；可独立路由的页面登记在 [main_pages.json](../entry/src/main/resources/base/profile/main_pages.json)。侧栏底部 `SidebarAccountSwitcher` 复用 `UserViewModel`，完整账号页仍是 `UserPage`。

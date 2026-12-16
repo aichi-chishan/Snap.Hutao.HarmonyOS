@@ -19,7 +19,7 @@ bash ci/check-privacy.sh
 - `Offline behavior regressions` 在 Node.js 24 运行离线模型、交互和数据库测试。每套独立运行，出错后继续其余套件。子进程超时、异常退出或非零退出均使整个任务失败。按套件限制日志大小，避免将包含内嵌模块的超长堆栈写入报告。`Repo invariants` 检查配置、仓库边界和隐私项。
 - `Lint (0 errors gate)` 在任务日志列出前 200 个诊断的位置和规则名，完整记录保留在 `lint-evidence`。查看 `native-lint/summary.json` 和完整报告，并结合扫描日志判断工具本身的异常。
 - `Build unsigned debug HAP` 用 [打包脚本](../ci/bundled_text.py) 将已跟踪的应用文件复制到独立目录，使用 CI 无签名配置。按用途拆分 `metadata/locale_*.json`，分离角色基础表与语言表中的语音和故事。技能参数和背包材料按语言压缩。每个压缩块均有长度约束。[预览图生成](../ci/managed_assets.py)在独立暂存目录进行，不修改原始文件。应用读取路径见 [BundledText](../entry/src/main/ets/data/local/BundledText.ets) 和 [HarmonyOS zlib 接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-zlib/)。
-- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、构建提交号、45 份语言文件与一份基础角色表的解压内容。另按[参考表清单](../ci/bundled_text.py)核对 27 份独立 JSON 资源，要求每张表只出现一次且与仓库原文逐字节相同。统计见 `packedText.references`。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
+- [包校验器](../ci/check-hap.py) 验证 CRC、API 26、设备类型、包名与版本、调试模式、入口字节码、桌面入口和固定的成就导入链接。应用使用系统粘贴按钮，检查包内未申请直接读取剪贴板的权限。还会核对构建提交号、45 份语言文件与一份基础角色表的解压内容。另按[参考表清单](../ci/bundled_text.py)核对 27 份独立 JSON 资源，要求每张表只出现一次且与仓库原文逐字节相同。统计见 `packedText.references`。还逐个核对原图清单、预览图编码及尺寸、纯下载资源不入包、其余随包图片与源文件一致，并从三张源表复算[祈愿星级索引](../ci/wish_ranks.py)。构建任务日志中的 `Verified HAP` 行给出已验证的提交、包体字节数和 SHA-256。下载同一运行的 `build-evidence`，其中 `native-build/hap.json` 的 `sourceRevision`、`sha256`、`bytes`、`packedText` 和 `images` 分别对应提交、未签名包摘要、HAP 本体字节数、文本和图像资源统计。用 `entry-unsigned-hap` 附件解压后的 HAP 核对摘要，外层下载 ZIP 的大小与摘要不同。
 
 在 API 26 设备复测压缩包时，先在简中、英文下离线冷启动，查看角色技能、特色料理、游迹和背包套装，再展开语音与故事。测试读取过程中切角色、切换语言和离开页面。大文件边界可用泰文表补测。CI 的 zlib 替身回归及 HAP 字节比对无法覆盖设备资源管理器和原生解码行为。
 
@@ -52,7 +52,7 @@ GitHub CI 的 `logic` 在 Node.js 24 下按 [锁文件](../ci/package-lock.json)
 
 #### Windows 源码对照复测
 
-完整的[逐项清单](PORT_TODO.md)保留三轮共 40 项的源码位置、异常条件和验收记录。[跨模块复查](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49739703963)通过 108 套回归，原生检查为 0 错误和 16 条性能建议。以下数字来自实际方法、模拟数据和 SQLite，不能换算成平板上的帧率或启动耗时。
+[逐项清单](PORT_TODO.md)的前 40 项保留早期三轮复查的源码位置、异常条件和验收记录。[跨模块复查](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49739703963)通过 108 套回归，原生检查为 0 错误和 16 条性能建议。以下数字来自实际方法、模拟数据和 SQLite，不能换算成平板上的帧率或启动耗时。
 
 | 目标 | GitHub CI 证据 | 设备复测重点 |
 | --- | --- | --- |
@@ -66,6 +66,19 @@ GitHub CI 的 `logic` 在 Node.js 24 下按 [锁文件](../ci/package-lock.json)
 | 图鉴术语 | [爱可菲、伊法、杜林与阿贝多](../tests/wiki-term-descriptions.cjs)覆盖技能、被动、命座、特殊效果与带参数专名。包括并发读取、失败重试、跨语言回填和循环引用 | 关闭网络后从爱可菲第一命打开「低温烹饪」，继续查看「即兴烹饪模式」。逐层返回时保持角色、技能与等级。窄窗检查长描述、按钮和滚动边缘 |
 | 养成局部更新 | [1,024 个目标](../tests/cultivation-planning.cjs)两次备齐切换用了 6 次查询，只更新 2 行 | 结合材料库存、合成抵扣、同级突破和部分元数据失败，检查树脂总数及缺失说明。搜索隐藏材料后不应提交旧编辑 |
 | 评分、突破与图标 | [角色资料](../tests/character-relic-display.cjs)核对圣遗物 75544 的完整图标名、未知与已知零阶。[色标](../tests/reliquary-scale.cjs)核对半分取最近偶数和深浅色 | 切换评分方案、明亮壁纸和大字号。观察单件、总分及未激活词条，核对角色页的出现次数与背包强化数相差一次。原生叠色的中间色舍入待实机比对 |
+
+#### 开发分支打包与性能复查
+
+[开发分支 cbe4d67](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49787958755)通过 111 套主机回归、仓库检查和 HAP 构建。原生 Lint 有 17 条性能建议、0 个错误。解压同一运行的未签名 HAP 后核对 SHA-256、包内提交号、API 26 和版本 2.0.1.0。桌面入口和 `hutao://achievement/import` 各有一条，未申请剪贴板读取权限。
+
+| 项目 | 合成样本结果 | 真机上仍要确认 |
+| --- | --- | --- |
+| [库存编辑](../tests/cultivation-planning.cjs) | 1,024 个目标下保存 3 次，执行 9 次查询。没有重读目标或元数据，也没有重新筛选或全量重载 | 长列表滚动位置、合成后余量和树脂，另一窗口还原时旧编辑是否失效 |
+| [战绩期次](../tests/challenge-period-display.cjs) | 2,048 期中请求 6 个可见单元，更新其中一项后累计格式化 7 次。一次选择变化只通知前后两行 | 实际预加载量、快速滚动时复用行的日期和选中状态，以及原生 Lint 对复用布局的建议 |
+| [洞察图表](../tests/account-insights-lifecycle.cjs) | 2,048 条祈愿的读取在首次让出时可取消。[历史读取](../tests/challenge-history-stream.cjs)取得 12 个有效点即停止，异常与失效均关闭游标 | 长期后台后返回、同 UID 切换档案、切语言和复制过程 |
+| [成就导入](ACHIEVEMENT_BROWSING.md) | 入口校验与页面回调分别检查重复请求、错误路径、已在栈顶、无档案和换档 | API 26 外部应用分发、窗口焦点和系统粘贴授权 |
+
+以上计数用于定位重复操作。设备测量请记录具体窗口、数据量和操作，不能用这些数字推算帧率。
 
 #### 深浅色适配报告
 

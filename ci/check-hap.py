@@ -38,6 +38,21 @@ if revision is not None:
             raise SystemExit('HAP does not match the checked out '+key)
     if module.get('name') != 'entry' or app.get('debug') is not True:
         raise SystemExit('Expected the entry debug HAP')
+    # Check the packaged entry points, since the source manifest passes through the SDK packager.
+    entries = [item for item in module.get('abilities', []) if item.get('name') == 'EntryAbility']
+    if module.get('mainElement') != 'EntryAbility' or len(entries) != 1 or entries[0].get('exported') is not True:
+        raise SystemExit('Expected one exported EntryAbility')
+    skills = entries[0].get('skills', [])
+    home = [item for item in skills if 'ohos.want.action.home' in item.get('actions', [])]
+    if len(home) != 1 or 'entity.system.home' not in home[0].get('entities', []):
+        raise SystemExit('Missing or duplicate launcher entry')
+    links = [item for item in skills if 'ohos.want.action.viewData' in item.get('actions', [])]
+    expected_link = {'scheme': 'hutao', 'host': 'achievement', 'path': 'import'}
+    if (len(links) != 1 or 'entity.system.browsable' not in links[0].get('entities', [])
+            or links[0].get('uris') != [expected_link]):
+        raise SystemExit('Unexpected achievement import link')
+    if any(item.get('name') == 'ohos.permission.READ_PASTEBOARD' for item in module.get('requestPermissions', [])):
+        raise SystemExit('UIAF import requires a user-initiated paste')
     for key, value in [('configColorModeChangePerformanceInArkUI', 'true'), ('ohos.arkui.UIMaterial.state', 'enable')]:
         packed_values = [item.get('value') for item in module.get('metadata', []) if item.get('name') == key]
         if packed_values != [value]:

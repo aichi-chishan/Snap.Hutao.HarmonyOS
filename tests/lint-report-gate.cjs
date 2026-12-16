@@ -127,8 +127,12 @@ assert.match(workflow, /hvigorw clean --no-daemon/); assert.match(workflow, /ci\
 const hapChecker = path.resolve(__dirname, '../ci/check-hap.py');
 const hapPath = path.join(temp, 'fixture.hap');
 const app = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../AppScope/app.json5'),'utf8')).app;
+const launchSkill = {actions:['ohos.want.action.home'],entities:['entity.system.home']};
+const importSkill = {actions:['ohos.want.action.viewData'],entities:['entity.system.browsable'],
+  uris:[{scheme:'hutao',host:'achievement',path:'import'}]};
+const entryAbility = {name:'EntryAbility',exported:true,skills:[launchSkill,importSkill]};
 const manifest = {app:{...app,debug:true,minAPIVersion:260000026,targetAPIVersion:260000026,apiReleaseType:'Release'},
-  module:{name:'entry',deviceTypes:['phone','tablet','2in1'],metadata:[
+  module:{name:'entry',mainElement:'EntryAbility',abilities:[entryAbility],deviceTypes:['phone','tablet','2in1'],metadata:[
     {name:'configColorModeChangePerformanceInArkUI',value:'true'},
     {name:'ohos.arkui.UIMaterial.state',value:'enable'}]}};
 function makeHap(value,revision='',bytecode='compiled') {
@@ -156,6 +160,16 @@ if (!hasPython3) {
   for(const patch of [{bundleName:'other'}, {versionName:'9.9.9.9'}, {versionCode:1}, {debug:false}]) {
     makeHap({...manifest,app:{...manifest.app,...patch}},revision+'\n');
     assert.notEqual(checkHap(revision).status,0,'Mismatched app identity or build mode fails');
+  }
+  for(const patch of [
+    {mainElement:'WrongEntry'}, {abilities:[entryAbility,entryAbility]}, {abilities:[{...entryAbility,exported:false}]},
+    {abilities:[{...entryAbility,skills:[importSkill]}]}, {abilities:[{...entryAbility,skills:[launchSkill]}]},
+    {abilities:[{...entryAbility,skills:[launchSkill,importSkill,importSkill]}]},
+    {abilities:[{...entryAbility,skills:[launchSkill,{...importSkill,uris:[{scheme:'hutao'}]}]}]},
+    {requestPermissions:[{name:'ohos.permission.READ_PASTEBOARD'}]},
+  ]) {
+    makeHap({...manifest,module:{...manifest.module,...patch}},revision+'\n');
+    assert.notEqual(checkHap(revision).status,0,'Invalid launcher, link or paste permission in the built manifest');
   }
   const [theme,material]=manifest.module.metadata;
   for(const metadata of [[],[theme],[material],[theme,theme,material],[{...theme,value:true},material]]) {

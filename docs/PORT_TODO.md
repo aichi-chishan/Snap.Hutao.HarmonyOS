@@ -1,6 +1,15 @@
 # Windows 源码差距与移植 TODO
 
-对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
+## 进度与下一次实机复测
+
+本轮从 `main` 的稳定版本分出后在 `dev` 实施第 41–60 项。前 40 项是历史批次。勾选表示对应代码和离线回归通过，不能据此推断全部 Windows 功能已经移植。下列复测依赖已连接的 API 26 设备，验证时记录所用提交和窗口条件。
+
+| 状态 | 操作 | 通过条件 |
+| --- | --- | --- |
+| [ ] 设备 1 | 在手机窄窗和横屏平板切换中英文与大字号 | 账号洞察折线能重绘，展开明细可读。武器效果、装扮名、周历计划筛选不被遮挡，按钮中心能点中 |
+| [ ] 设备 2 | 用合成 UIAF 从其他应用打开成就导入链接，分别冷启动和热启动 | 只打开本窗口的粘贴按钮。取消不读剪贴板，手动粘贴后出现预览，重复唤起不叠加页面 |
+| [ ] 设备 3 | 用测试档案在两窗口切档、还原同编号备份、并发改库存 | 旧成就菜单、复制请求、库存编辑和图表快照失效。另一窗口的新记录不被覆盖 |
+| [ ] 设备 4 | 在三个周期页和大祈愿档案中快速滚动、切期和切到后台 | 日期、成绩、徽标和选中项同步。检查列表预加载告警与对应可见行，记录帧耗时及内存，不用主机计数推算设备帧率 |
 
 ## 当前待办
 
@@ -20,7 +29,7 @@
 
 41–49 已由 [dev 的 f6e5770](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49782467156) 通过 109 套主机回归、隐私检查、原生 Lint 和 API 26 HAP 构建。设备尚未复测。使用与边界见[账号洞察](INSIGHTS_CHARTS.md)、[图鉴](WIKI_DETAILS.md)、[角色和库存](CHARACTER_AND_INVENTORY.md)、[精炼](DATA_AND_INTERCHANGE.md#手动录入武器精炼)和[周历](ARCHITECTURE.md#材料周历)。
 
-## 第二批开发待办
+## 成就、祈愿与挑战
 
 | 进度 | 对照源码 | 验收条件 |
 | --- | --- | --- |
@@ -37,16 +46,20 @@
 
 ## 洞察刷新与长列表
 
-- [ ] **58 · 离线洞察跟随归属**。Windows [CreateSeries](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AccountInsights/AccountInsightsHistoryService.cs#L39-L60) 按 UID 查询祈愿档案。鸿蒙按 UID 只读定位单个档案，并核对数据库还原版本。页面隐藏、切语言、换角色或档案被替换时，过期数据不得发布或复制。
-- [ ] **59 · 统一图表与期次读取**。剧诗和幽境图表只请求期号、开始时间和当行原文，分别按有效记录及难度保留最近 12 个点。检查分批让出、旧请求中断与游标关闭。复用期次行时同时更新日期、选中状态和点击回调。
+- [x] **58 · 离线洞察跟随归属**。Windows [CreateSeries](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AccountInsights/AccountInsightsHistoryService.cs#L39-L60) 按 UID 查询祈愿档案。鸿蒙按 UID 只读定位单个档案，并核对数据库还原版本。页面隐藏、切语言、换角色或档案被替换时，过期数据不得发布或复制。
+- [x] **59 · 统一图表与期次读取**。剧诗和幽境图表只请求期号、开始时间和当行原文，分别按有效记录及难度保留最近 12 个点。检查分批让出、旧请求中断与游标关闭。复用期次行时同时更新日期、选中状态和点击回调。
+
+58–59 由 [dev 的 c6be002](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49787184481) 通过 111 套回归和另三项检查。合成 SQLite 档案覆盖了 2,048 行祈愿在首次让出时取消，以及周期统计得到第 12 个有效点后立即停止。见[页面生命周期](../tests/account-insights-lifecycle.cjs)和[历史读取](../tests/challenge-history-stream.cjs)。
 
 ## 应用入口
 
-- [ ] **60 · 成就导入链接**。对照 [Windows 协议处理](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/LifeCycle/AppActivation.cs#L330-L359)。[固定链接](ACHIEVEMENT_BROWSING.md#从外部打开-uiaf-粘贴入口)只显示当前窗口的系统粘贴入口。检查前后台、重复请求、无档案、错路径与切档，不自动读剪贴板或写档。
+- [x] **60 · 成就导入链接**。对照 [Windows 协议处理](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Core/LifeCycle/AppActivation.cs#L330-L359)。[固定链接](ACHIEVEMENT_BROWSING.md#从外部打开-uiaf-粘贴入口)只显示当前窗口的系统粘贴入口。检查前后台、重复请求、无档案、错路径与切档，不自动读剪贴板或写档。
+
+第 60 项已通过 [dev 的 cbe4d67](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49787958755) 的 111 套主机回归、仓库检查、原生 Lint 和 HAP 构建。[解包与性能记录](TESTING.md#开发分支打包与性能复查)列出了设备仍需验证的部分。
 
 ## 已完成批次
 
-前 40 项已通过 CI。设备覆盖情况见 [12 月 16 日 MatePad Pro 记录](DEVICE_VALIDATION_2026-12-16.md)。另需在手机窄窗、英文及大字号下复验本轮新增界面。
+前 40 项的原始差距固定对照 [Windows ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和[鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。配套[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。前 40 项已通过 CI。设备覆盖情况见 [12 月 16 日 MatePad Pro 记录](DEVICE_VALIDATION_2026-12-16.md)。另需在手机窄窗、英文及大字号下复验本轮新增界面。
 
 ## 执行顺序
 
