@@ -2,7 +2,7 @@
 
 ## 进度与下一次实机复测
 
-本轮从 `main` 的稳定版本分出后在 `dev` 实施第 41–60 项。前 40 项是历史批次。勾选表示对应代码和离线回归通过，不能据此推断全部 Windows 功能已经移植。下列复测依赖已连接的 API 26 设备，验证时记录所用提交和窗口条件。
+从 `main` 的稳定版本分出后，在 `dev` 完成了第 41–60 项。第 61 项起补查连续输入、历史选择和跨窗口更新。前 40 项是历史批次。勾选表示对应代码和离线回归通过，不能据此推断全部 Windows 功能已经移植。下列复测依赖已连接的 API 26 设备，验证时记录所用提交和窗口条件。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
@@ -12,6 +12,16 @@
 | [ ] 设备 4 | 在三个周期页和大祈愿档案中快速滚动、切期和切到后台 | 日期、成绩、徽标和选中项同步。检查列表预加载告警与对应可见行，记录帧耗时及内存，不用主机计数推算设备帧率 |
 
 ## 当前待办
+
+| 进度 | Windows 参考 | 鸿蒙差距与验收 |
+| --- | --- | --- |
+| [ ] 61 · 连续输入筛选词 | [图鉴词表](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSuggestBox/SearchTokens.cs#L44)、[按角色筛选](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Wiki/AvatarFilter.cs#L69) | 英文搜索不能把完整角色名或星级拆成多个任一匹配的词。核对同姓角色、多个条件粘贴、输入法预编辑、退格和数量上限 |
+| [ ] 62 · 自动选期 | [深渊](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/SpiralAbyss/SpiralAbyssViewModel.cs#L125)、[剧诗](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/RoleCombat/RoleCombatViewModel.cs#L142)、[幽境](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/HardChallenge/HardChallengeViewModel.cs#L158) | 初始化或主动刷新后从合并的有效战绩选择最近一期，避免稀疏响应覆盖较新的本地记录。无战绩时只预览当前开放期，不自动选中未来期 |
+| [ ] 63 · 幽境切换模式 | [有效模式](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/HardChallenge/HardChallengeView.cs#L25-L38)、[选中项](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/HardChallengePage.xaml#L169-L187) | 同一时刻的期次、难度、耀金角色、队伍应属于同一记录。从单人切至仅有联机的期次后，旧点击不能切回空白面板 |
+| [ ] 64 · 背包与养成联动 | [按背包同步库存](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs#L385-L414) | 同步提交后其他窗口刷新库存、缺口、合成和树脂。背包页跟随项目增删，保持筛选，保存前核对预览。失败、取消时不通知 |
+| [ ] 65 · 期次页面操作 | [工具栏和期次列表](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/HardChallengePage.xaml#L130-L161) | 窄屏菜单打开后切换档案、期次或离开页面，旧的刷新、统计、洞察及归档选择操作失效。列表复用同编号时旧点击不能选中新记录。中英文下核对菜单与返回按钮的读屏名称 |
+
+## 洞察、图鉴与养成
 
 以下按 [Windows ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 与[鸿蒙 5926a24](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/5926a24cffd772024c0507351f8e911a0c511582) 对照。每项给出参考实现、需要补齐的行为和验收条件。进度在 [dev 的这张表](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/dev/docs/PORT_TODO.md) 更新。打勾表示代码和 CI 验证完成，真机验收另记。
 

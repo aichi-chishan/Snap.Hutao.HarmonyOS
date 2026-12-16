@@ -624,6 +624,55 @@ function harness(kind) {
     page.addFilter(page.suggestionSource.items[0]);assert.equal(page.filterTokens[0].label,'Hu Tao');
     assert.equal(page.visibleCount,1);
   });
+  await test('Avatar: typing, editing and pasting adjacent phrases keeps one index per language and the exact selection',async()=>{
+    const {page,state}=harness('Avatar');
+    state.params={};state.locale='en';page.isWide=true;
+    state.items=[
+      {...state.items[0],id:10000066,name:'Kamisato Ayato',canonicalName:'神里绫人',vision:'水',association:5},
+      {...state.items[1],id:10000002,name:'Kamisato Ayaka',canonicalName:'神里绫华',vision:'冰',association:5,quality:5},
+    ];
+    page.aboutToAppear();await flush();
+    const index=page.filterIndex,loads=page.listSource.reloads;
+    const type=text=>{for(const ch of text)page.changeQuery(page.keyword+ch,{value:''});};
+    const labels=()=>Array.from(page.filterTokens,token=>token.label);
+    const suggestions=()=>Array.from(page.suggestionSource.items,token=>token.label);
+    type('Kamisato Ayak');
+    assert.deepEqual(suggestions(),['Kamisato Ayaka']);
+    assert.equal(filterKey(page,filterKeyCodes.KEYCODE_DEL),false);
+    page.changeQuery(page.keyword.slice(0,-1),{value:''});
+    assert.deepEqual(suggestions(),['Kamisato Ayato','Kamisato Ayaka']);
+    type('ka  ');
+    assert.equal(page.listSource.reloads,loads);assert.deepEqual(labels(),[]);
+    type('Sword');
+    assert.equal(page.filterIndex,index);assert.equal(page.keyword,'Sword');
+    assert.deepEqual(labels(),['Kamisato Ayaka']);assert.equal(page.listSource.reloads,loads+1);
+    assert.equal(page.visibleCount,1);assert.equal(page.selectedId,10000002);
+    page.commitFilterText();
+    assert.deepEqual(labels(),['Kamisato Ayaka','Sword']);assert.equal(page.keyword,'');
+    page.clearFilters();
+    const before=page.listSource.reloads;
+    page.changeQuery('5 Stars\tKamisato Ayaka   Sword',{value:''});
+    assert.deepEqual(labels(),['5 Stars','Kamisato Ayaka']);
+    assert.equal(page.keyword,'Sword');assert.equal(page.listSource.reloads,before+1);
+    page.commitFilterText();
+    const after=page.listSource.reloads;
+    page.changeQuery('Kamisato Ayaka   5 Stars',{value:''});page.commitFilterText();
+    assert.equal(page.listSource.reloads,after,'duplicate phrases do not rebuild the filtered roster');
+    assert.equal(page.filterIndex,index);
+    state.locale='zh-Hans';state.items=state.items.map(entry=>({...entry,name:entry.canonicalName}));
+    await page.load(true);
+    assert.notEqual(page.filterIndex,index);
+    assert.deepEqual(labels(),['五星','神里绫华','单手剑']);
+    assert.equal(page.visibleCount,1);assert.equal(page.selectedId,10000002);
+    page.clearFilters();page.changeQuery('五星',{value:''});
+    const pending=page.listSource.reloads;
+    page.changeQuery('五星 单手剑 神里绫华',{value:'shen'});page.commitFilterText();
+    assert.equal(page.listSource.reloads,pending);assert.equal(page.keyword,'五星');assert.deepEqual(labels(),[]);
+    page.changeQuery('五星 单手剑 神里绫华',{value:''});
+    assert.equal(page.listSource.reloads,pending+1);assert.equal(page.keyword,'神里绫华');
+    page.commitFilterText();assert.deepEqual(labels(),['五星','单手剑','神里绫华']);
+    assert.equal(page.visibleCount,1);assert.equal(state.itemsReads,2);
+  });
   await test('Avatar: a new selection starts at its actual maximum level with promotion off', async()=>{
     const {page}=harness('Avatar');page.aboutToAppear();await flush();
     page.loadNameCardInfo=()=>{};page.loadSkills=()=>{};

@@ -19,6 +19,8 @@ export class WikiAvatarToken {
   readonly label: string;
   readonly alias: string;
   readonly icon: string;
+  readonly labelKey: string;
+  readonly aliasKey: string;
 
   constructor(kind: WikiAvatarTokenKind, value: string, label: string, alias: string = '', icon: string = '') {
     this.kind = kind;
@@ -26,11 +28,91 @@ export class WikiAvatarToken {
     this.label = label;
     this.alias = alias;
     this.icon = icon;
+    this.labelKey = WikiAvatarToken.normalize(label);
+    this.aliasKey = WikiAvatarToken.normalize(alias);
   }
+
+  static normalize(text: string): string { return text.trim().toLowerCase().replace(/\s+/g, ' '); }
 
   key(): string {
     const identity: string = this.kind === WikiAvatarTokenKind.Text ? this.value.toLowerCase() : this.value;
     return `${this.kind}:${identity}`;
+  }
+}
+
+export class WikiAvatarFilterEdit {
+  readonly selected: WikiAvatarToken[];
+  readonly draft: string;
+
+  constructor(selected: WikiAvatarToken[], draft: string) {
+    this.selected = selected;
+    this.draft = draft;
+  }
+}
+
+class WikiAvatarPhrase {
+  readonly words: string[];
+  readonly token: WikiAvatarToken;
+
+  constructor(key: string, token: WikiAvatarToken) {
+    this.words = key.split(' ');
+    this.token = token;
+  }
+
+  /** The first word matched the index. Only the last word being typed may be incomplete. */
+  matches(input: string[], start: number): boolean {
+    for (let i: number = 1; i < this.words.length; i++) {
+      const word: string = input[start + i].toLowerCase();
+      if (start + i === input.length - 1) { return this.words[i].startsWith(word); }
+      if (this.words[i] !== word) { return false; }
+    }
+    return true;
+  }
+}
+
+/** Built once with the localized catalog. A short exact token may also start a longer name. */
+export class WikiAvatarFilterIndex {
+  private readonly phrases: Map<string, WikiAvatarPhrase[]> = new Map<string, WikiAvatarPhrase[]>();
+
+  constructor(catalog: WikiAvatarToken[] = []) {
+    // Preserve fromText's precedence when a translated label is also another choice's alias.
+    for (const token of catalog) { this.register(token.labelKey, token); }
+    for (const token of catalog) {
+      if (token.aliasKey !== token.labelKey) { this.register(token.aliasKey, token); }
+    }
+  }
+
+  private register(key: string, token: WikiAvatarToken): void {
+    if (!key) { return; }
+    const phrase: WikiAvatarPhrase = new WikiAvatarPhrase(key, token);
+    const first: string = phrase.words[0];
+    const group: WikiAvatarPhrase[] = this.phrases.get(first) ?? [];
+    group.push(phrase);
+    this.phrases.set(first, group);
+  }
+
+  edit(input: string, selected: WikiAvatarToken[]): WikiAvatarFilterEdit {
+    if (selected.length >= WikiAvatarFilter.LIMIT) { return new WikiAvatarFilterEdit(selected, ''); }
+    const words: string[] = input.trim().split(/\s+/);
+    const boundary: RegExp = /\S+\s+/g;
+    let start: number = 0;
+    let next: WikiAvatarToken[] = selected;
+    while (start + 1 < words.length) {
+      const word: string = words[start];
+      let best: WikiAvatarPhrase | undefined = undefined;
+      for (const phrase of this.phrases.get(word.toLowerCase()) ?? []) {
+        if ((!best || phrase.words.length > best.words.length) && phrase.matches(words, start)) { best = phrase; }
+      }
+      const end: number = start + (best?.words.length ?? 1);
+      // Keep a possible multiword tail editable until the next word or explicit submission.
+      if (end >= words.length) { break; }
+      const token: WikiAvatarToken = best?.token ?? new WikiAvatarToken(WikiAvatarTokenKind.Text, word, word);
+      next = WikiAvatarFilter.add(next, token);
+      if (next.length >= WikiAvatarFilter.LIMIT) { return new WikiAvatarFilterEdit(next, ''); }
+      // Preserve the original case, spaces and trailing delimiter in the uncommitted suffix.
+      while (start < end) { boundary.exec(input); start++; }
+    }
+    return new WikiAvatarFilterEdit(next, input.substring(boundary.lastIndex));
   }
 }
 
@@ -84,17 +166,17 @@ export class WikiAvatarFilter {
 
   static suggestions(catalog: WikiAvatarToken[], selected: WikiAvatarToken[], input: string): WikiAvatarToken[] {
     if (selected.length >= WikiAvatarFilter.LIMIT) { return []; }
-    const query: string = input.trim().toLowerCase();
+    const query: string = WikiAvatarToken.normalize(input);
     return catalog.filter((token: WikiAvatarToken): boolean => !WikiAvatarFilter.covered(selected, token) &&
-      (query.length === 0 || token.label.toLowerCase().includes(query) || token.alias.toLowerCase().includes(query)));
+      (query.length === 0 || token.labelKey.includes(query) || token.aliasKey.includes(query)));
   }
 
   static fromText(catalog: WikiAvatarToken[], input: string): WikiAvatarToken | undefined {
     const text: string = input.trim();
     if (text.length === 0) { return undefined; }
-    const query: string = text.toLowerCase();
-    return catalog.find((token: WikiAvatarToken): boolean => token.label.toLowerCase() === query) ??
-      catalog.find((token: WikiAvatarToken): boolean => token.alias.toLowerCase() === query) ??
+    const query: string = WikiAvatarToken.normalize(text);
+    return catalog.find((token: WikiAvatarToken): boolean => token.labelKey === query) ??
+      catalog.find((token: WikiAvatarToken): boolean => token.aliasKey === query) ??
       new WikiAvatarToken(WikiAvatarTokenKind.Text, text, text);
   }
 

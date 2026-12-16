@@ -35,7 +35,7 @@ import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { WikiFilterFocus } from '../components/WikiFilterFocus';
 import { SimpleDataSource } from '../components/SimpleDataSource';
-import { WikiAvatarFilter, WikiAvatarToken } from '../service/WikiAvatarFilter';
+import { WikiAvatarFilter, WikiAvatarFilterEdit, WikiAvatarFilterIndex, WikiAvatarToken } from '../service/WikiAvatarFilter';
 import { WikiAvatarGuide } from '../service/WikiAvatarGuide';
 import { MediaCacheState } from '../data/local/MediaCacheState';
 import { GameDataService } from '../service/GameDataService';
@@ -292,6 +292,7 @@ export struct WikiAvatarPage {
   @State private contentBottom: number = 0;
   @State contentLocale: string = '';
   private filterCatalog: WikiAvatarToken[] = [];
+  private filterIndex: WikiAvatarFilterIndex = new WikiAvatarFilterIndex();
   private suggestionSource: SimpleDataSource<WikiAvatarToken> = new SimpleDataSource<WikiAvatarToken>([]);
   @State visibleCount: number = 0;
   @State appliedLocaleVersion: number = 0;
@@ -456,6 +457,7 @@ export struct WikiAvatarPage {
           right.begin.localeCompare(left.begin) || right.sort - left.sort);
       this.contentLocale = AppLocaleService.current();
       this.filterCatalog = WikiAvatarFilter.catalog(this.avatars, this.contentLocale);
+      this.filterIndex = new WikiAvatarFilterIndex(this.filterCatalog);
       this.filterTokens = WikiAvatarFilter.relabel(this.filterCatalog, this.filterTokens);
       this.refreshSuggestions();
       this.materials = materials;
@@ -1019,32 +1021,22 @@ export struct WikiAvatarPage {
   }
 
   private editFilterText(value: string): void {
-    let draft: string = value;
-    // Keep a full localized name (e.g. Hu Tao) available as a single suggestion.
-    const query: string = value.trim().toLocaleLowerCase();
-    const catalog: WikiAvatarToken[] = this.filterCatalog;
-    if (query.includes(' ') && !catalog.some((option: WikiAvatarToken): boolean =>
-      option.label.toLocaleLowerCase().startsWith(query) || option.alias.toLocaleLowerCase().startsWith(query))) {
-      const words: string[] = value.trim().split(/ +/);
-      draft = words.pop() ?? '';
-      let selected: WikiAvatarToken[] = this.filterTokens;
-      for (const word of words) {
-        const token: WikiAvatarToken | undefined = WikiAvatarFilter.fromText(catalog, word);
-        if (token !== undefined) { selected = WikiAvatarFilter.add(selected, token); }
-      }
-      this.filterTokens = selected;
-      if (selected.length === WikiAvatarFilter.LIMIT) { draft = ''; }
+    const edit: WikiAvatarFilterEdit = this.filterIndex.edit(value, this.filterTokens);
+    if (edit.selected.length !== this.filterTokens.length) {
+      this.filterTokens = edit.selected;
       this.applyFilter();
     }
-    this.keyword = draft;
+    this.keyword = edit.draft;
     this.showSuggestions();
   }
 
   private addFilter(token: WikiAvatarToken): void {
-    if (this.filterTokens.length >= WikiAvatarFilter.LIMIT) { return; }
-    this.filterTokens = WikiAvatarFilter.add(this.filterTokens, token);
+    if (this.composing || this.filterTokens.length >= WikiAvatarFilter.LIMIT) { return; }
+    const selected: WikiAvatarToken[] = WikiAvatarFilter.add(this.filterTokens, token);
     this.keyword = '';
     this.showFilters = false;
+    if (selected.length === this.filterTokens.length) { return; }
+    this.filterTokens = selected;
     this.applyFilter();
   }
 

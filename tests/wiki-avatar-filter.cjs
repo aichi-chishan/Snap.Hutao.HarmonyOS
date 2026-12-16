@@ -29,7 +29,8 @@ function load(relative) {
   return module.exports;
 }
 
-const { WikiAvatarFilter: Filter, WikiAvatarToken: Token, WikiAvatarTokenKind: Kind } = load('service/WikiAvatarFilter');
+const { WikiAvatarFilter: Filter, WikiAvatarFilterIndex: FilterIndex,
+  WikiAvatarToken: Token, WikiAvatarTokenKind: Kind } = load('service/WikiAvatarFilter');
 const { CultivationFilterToken } = load('model/CultivationFilterToken');
 const { LocalePolicy } = load('model/LocalePolicy');
 const read = filename => JSON.parse(fs.readFileSync(path.join(metadata, filename), 'utf8'));
@@ -196,6 +197,59 @@ test('real 122-avatar roster supports mixed filters, canonical suggestions and n
   assert.deepEqual(ids(Filter.filter(japanese, Filter.relabel(Filter.catalog(japanese, 'ja'), selected))), ids(expected));
 });
 
+test('multiword names and adjacent filters keep exact IDs, including shared surnames and canonical aliases', () => {
+  const avatars = roster('en'), catalog = Filter.catalog(avatars, 'en'), index = new FilterIndex(catalog);
+  const edit = index.edit('Kamisato Ayaka Sword', []);
+  assert.deepEqual(edit.selected.map(t => [t.kind, t.value]), [[Kind.Avatar, '10000002']]);
+  assert.equal(edit.draft, 'Sword');
+  assert.deepEqual(ids(Filter.filter(avatars, Filter.add(edit.selected, Filter.fromText(catalog, edit.draft)))), [10000002]);
+  const multiple = index.edit('  Kamisato\tAYAKA   Kamisato Ayato 5\u00a0Stars   Sword', []);
+  assert.deepEqual(multiple.selected.map(t => t.value), ['10000002', '10000066', '5']);
+  assert.equal(multiple.draft, 'Sword');
+  const both = Filter.add(multiple.selected, Filter.fromText(catalog, multiple.draft));
+  assert.deepEqual(ids(Filter.filter(avatars, both)).sort(), [10000002, 10000066]);
+  const same = index.edit('神里绫华  Kamisato Ayaka  5  St', []);
+  assert.deepEqual(same.selected.map(t => t.value), ['10000002']);
+  assert.equal(same.draft, '5  St');
+  assert.equal(Filter.suggestions(catalog, same.selected, same.draft)[0].label, '5 Stars');
+  assert.equal(Filter.fromText(catalog, ' 5\tSTARS ').kind, Kind.Quality);
+  const pyro = index.edit('5 Stars Pyro', []);
+  const selected = Filter.add(pyro.selected, Filter.fromText(catalog, pyro.draft));
+  const expected = avatars.filter(row => row.quality === 5 && row.vision === '火');
+  assert.ok(expected.length > 0);
+  assert.deepEqual(ids(Filter.filter(avatars, selected)), ids(expected));
+});
+
+test('longest complete phrase wins, but the editable tail can still become a longer catalog entry', () => {
+  const short = token(Kind.Avatar, '1', 'North');
+  const medium = token(Kind.Avatar, '2', 'North Star');
+  const long = token(Kind.Avatar, '3', 'North Star Keeper');
+  const alias = token(Kind.Avatar, '4', 'South', 'North Star');
+  const catalog = [alias, short, medium, long], index = new FilterIndex(catalog);
+  for (const input of ['North ', 'North S', 'North Star', 'North Star  K', ' north\tStAr Kee ', 'North Star Keeper']) {
+    const edit = index.edit(input, []);
+    assert.deepEqual(edit.selected, []);
+    assert.equal(edit.draft, input);
+  }
+  for (const [input, expected] of [['North Sword', short], ['North Star Sword', medium],
+    ['North Star Keeper Sword', long]]) {
+    const edit = index.edit(input, []);
+    assert.deepEqual(edit.selected, [expected]);
+    assert.equal(edit.draft, 'Sword');
+  }
+  assert.equal(Filter.fromText(catalog, 'North  Star'), medium, 'a visible label takes precedence over an alias');
+  const unknown = index.edit('Unlisted  North Star\tKe  ', []);
+  assert.deepEqual(unknown.selected.map(t => [t.kind, t.value]), [[Kind.Text, 'Unlisted']]);
+  assert.equal(unknown.draft, 'North Star\tKe  ');
+  const repeated = index.edit('unlisted North Star North Star South North Tail', unknown.selected);
+  assert.deepEqual(repeated.selected.map(t => t.value), ['Unlisted', '2', '4', '1']);
+  assert.equal(repeated.draft, 'Tail');
+  assert.equal(unknown.selected.length, 1, 'editing never mutates the caller’s selected array');
+  const full = index.edit('North Star Keeper extra', repeated.selected);
+  assert.deepEqual(full.selected.map(t => t.value), ['Unlisted', '2', '4', '1', '3']);
+  assert.equal(full.draft, '');
+});
+
 function sourceLabels(locale) {
   return new Map(labels.keys.map((key, index) => [key, labels.locales[locale][index]]));
 }
@@ -230,12 +284,16 @@ test('all fifteen enum vocabularies match the pinned source snapshot including l
   for (const locale of LocalePolicy.locales()) {
     const resource = sourceLabels(locale);
     const catalog = Filter.catalog([], locale);
+    const index = new FilterIndex(catalog);
     for (const [kind, labels] of groups) {
       for (const [value, suffix] of labels) {
         const key = 'ModelIntrinsic' + suffix;
         const selected = catalog.find(entry => entry.kind === kind && entry.value.split(',').includes(value));
         assert.ok(selected, `${locale} ${key}`);
         assert.equal(selected.label, resource.get(key) || chinese.get(key), `${locale} ${key}`);
+        const edit = index.edit(selected.label + '  #tail', []);
+        assert.deepEqual(edit.selected, [Filter.fromText(catalog, selected.label)], `${locale} ${key} prefix`);
+        assert.equal(edit.draft, '#tail');
       }
     }
     assert.equal(new Set(catalog.map(entry => entry.key())).size, catalog.length, locale);
