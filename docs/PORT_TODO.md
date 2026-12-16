@@ -43,6 +43,13 @@
 | 状态 | 源码差距 | 验收条件 |
 | --- | --- | --- |
 | [ ] 107 · P1 桌面更新次数 | Windows [逐角色处理后只刷新一次磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteService.cs#L163-L204)。鸿蒙 `DailyNoteService` 每完成一人就更新所有卡片，并触发各页重读整份名单 | 五位成功、一位失败、三个实例时，每位成功角色保留独立快照和通知，每张卡片只推一次，首页和便笺页各至多重读一次。没有成功结果不重复推送，切号、任务中止或取消跟踪后不泄露旧角色。单人刷新仍及时生效 |
+| [ ] 108 · P0 卡片昵称 | Windows [只取游戏角色昵称](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L253-L257)，缺失时回退 UID。鸿蒙在昵称缺失时可能显示旧快照中的账号名称 | 鸿蒙只显示已核实的当前游戏昵称。缺名、数字标识、停用昵称时使用标题或角色序号。覆盖旧数据、换名、同设备多账号和开关切换，禁止把账号名传给桌面 |
+
+## 养成页面可见性
+
+| 状态 | 源码差距 | 验收条件 |
+| --- | --- | --- |
+| [ ] 109 · P1 隐藏页换账号 | Windows [按需取角色数据](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/AvatarInfoService.cs#L25-L40)。鸿蒙库存和计划已有可见性检查，`CultivationPage.accountChanged` 却能在页面隐藏时启动角色和计划读取 | 隐藏时立即清掉上个账号的列表与草稿，连续通知只合并成一次待处理操作。返回前台只读最新账号，不重复读取计划或材料，退出页面不留回调 |
 
 ## 当前待办与设备复测
 
