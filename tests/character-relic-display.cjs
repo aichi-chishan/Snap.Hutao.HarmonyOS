@@ -20,7 +20,9 @@ function harness() {
     return fs.readFileSync(path.join(raw,file));
   };
   let english;
+  state.diagnostics=[];
   const mocks = {
+    'common/Logger':{Logger:{warn:(tag,message)=>state.diagnostics.push([tag,message])}},
     '@kit.ArkTS':{ util:{ TextDecoder:{ create:()=>({decodeToString:bytes=>bytes.toString('utf8')}) } } },
     'common/AppContext':{ AppContextProvider:{ getResourceManager:()=>({getRawFileContent:read}) } },
     'data/repo/BackpackRepo':{ BackpackRepo:{ getItems:async()=>state.items } },
@@ -98,6 +100,7 @@ test('ID-only details and the backpack share one pair of reads and keep the raw 
   assert.equal(view.rows[0].icon,'');assert.equal(view.rows[0].rarity,0);
   assert.equal(view.rows[1].setName,'Other');assert.equal(view.rows[1].icon,'');
   assert.equal(view.rows[2].rarity,4);assert.equal(view.rows[2].setId,0);
+  assert.deepEqual(state.diagnostics,[['CharacterRelics','missing=3 knownIds=2 usableSlots=0']]);
 });
 
 test('a failed table retries without losing the snapshot or reading the successful table twice',async()=>{
@@ -129,5 +132,104 @@ test('a delayed catalog cannot publish into a same-ID replacement, another local
     if(scenario==='close')assert.equal(view.rows.length,0);
     else assert.equal(view.rows[0].name,scenario==='locale'?"Gladiator's Nostalgia":'new');
     assert.deepEqual(state.reads,[reference],'superseded work should not start a filter-table read');
+  }
+});
+
+test('missing and unmapped IDs recover all ten Shimenawa and Crimson Witch icons from verified set positions',async()=>{
+  const {view,relic,state}=harness();
+  const sets=[
+    [15019,'追忆之注连',['羁缠之花','思忆之矢','朝露之时','祈望之心','无常之面']],
+    [15006,'炽烈的炎之魔女',['魔女的炎之花','魔女常燃之羽','魔女破灭之时','魔女的心之火','焦灼的魔女帽']],
+  ];
+  const suffixes=[4,2,5,1,3], positions=['生之花','死之羽','时之沙','空之杯','理之冠'];
+  const items=[], expected=[];
+  for (const [id,setName,names] of sets) {
+    for (const [index,name] of names.entries()) {
+      const icon='UI_RelicIcon_'+id+'_'+suffixes[index];
+      assert.ok(fs.existsSync(path.join(raw,'icons/RelicIcon',icon+'.png')));
+      items.push(relic({id:index%2?4294967295:0, setId:index%2?0:id, setName, name,
+        icon:index%2?'https://example.invalid/opaque.webp':'',rarity:5,pos:index+1,posName:positions[index],
+        subProperties:[{propertyType:'20',value:'3.1%',times:0}]}));
+      expected.push([icon,id,index+1,5,name]);
+    }
+  }
+  const original=JSON.stringify(items);
+  await view.show(items,0);
+  assert.deepEqual(Array.from(view.rows,row=>[row.icon,row.setId,row.slot,row.rarity,row.name]),expected);
+  for(const [index,item] of items.entries())assert.equal(view.rows[index].relic,item);
+  assert.equal(JSON.stringify(items),original);assert.deepEqual(state.reads,[reference,filters]);
+  await view.show([relic({id:0,setId:15019,posName:'时之沙'}),relic({id:0,setName:'炽烈的炎之魔女',pos:1})],0);
+  assert.deepEqual(Array.from(view.rows,row=>[row.relic.id,row.rarity,row.icon]),
+    [[0,0,'UI_RelicIcon_15019_5'],[0,0,'UI_RelicIcon_15006_4']]);
+  assert.deepEqual(state.reads,[reference,filters]);
+});
+
+test('a complete icon wins and a contradictory ID, item name, rarity, slot or set never authorizes a guessed icon',async()=>{
+  const {view,relic,state}=harness();
+  const base={id:0,setId:15019,setName:'追忆之注连',name:'羁缠之花',pos:1,rarity:5};
+  const rejected=[
+    {id:88543}, // The historical parser fixture uses a Petra flower with a different set.
+    {id:93543,setId:15006,setName:'炽烈的炎之魔女',name:'魔女的炎之花'},
+    {id:93543,name:'魔女的炎之花'}, {id:93543,setId:0,setName:'炽烈的炎之魔女'},
+    {id:93543,pos:2}, {id:93543,rarity:4}, {name:'思忆之矢'}, {name:'羁缠'},
+    {setName:'炽烈的炎之魔女'}, {setId:99999}, {setId:0,setName:'追忆'}, {setId:0,setName:''},
+    {pos:0}, {pos:7}, {posName:'空之杯'}, {rarity:3}, {rarity:6},
+    {setId:15013,setName:'祭冰之人',name:'',pos:1,rarity:0}, // This set has a circlet only.
+  ].map(fields=>relic({...base,...fields}));
+  const existing=relic({...base,icon:'https://example.invalid/UI_RelicIcon_15019_4.png?v=1'});
+  const known=relic({...base,id:93543});
+  await view.show([...rejected,existing,known],0);
+  for(const [i,item] of rejected.entries())assert.equal(view.rows[i].icon,'',JSON.stringify(item));
+  assert.equal(view.rows.at(-2).icon,'UI_RelicIcon_15019_4');assert.equal(view.rows.at(-1).icon,'UI_RelicIcon_15019_4');
+  state.locale='en';await view.show([rejected[0],relic({...base,id:93543,name:"Witch's Flower of Blaze"})],1);
+  assert.equal(view.rows[0].icon,'');assert.equal(view.rows[0].name,'羁缠之花');
+  assert.equal(view.rows[0].setName,'追忆之注连');
+  assert.equal(view.rows[1].icon,'');assert.equal(view.rows[1].name,"Witch's Flower of Blaze");
+});
+
+test('slot lookup reuses its filter index across heroes, resolves localized labels, and rejects duplicate keys',async()=>{
+  const {view,relic,state,load}=harness();
+  const service=load('service/ItemReferenceService').ItemReferenceService;
+  const metadata=await service.getFilterMetadata();
+  let scans=0;
+  metadata.reliquaries=new Proxy(metadata.reliquaries,{ownKeys(target){scans++;return Reflect.ownKeys(target);}});
+  const flower=relic({id:0,setId:15019,pos:1,rarity:5,name:'羁缠之花'});
+  await view.show([flower],0);
+  assert.equal(view.rows[0].icon,'UI_RelicIcon_15019_4');assert.equal(scans,1);
+  state.locale='en';
+  const byName=relic({id:0,setName:"Shimenawa's Reminiscence",posName:'Plume of Death',name:'Shaft of Remembrance'});
+  const witch=relic({id:0,setName:'Crimson Witch of Flames',pos:1,name:"Witch's Flower of Blaze"});
+  await view.show([flower,byName,witch,relic({id:0,setId:15006,pos:5,name:'Entangling Bloom'})],1);
+  assert.deepEqual(Array.from(view.rows,row=>row.icon),
+    ['UI_RelicIcon_15019_4','UI_RelicIcon_15019_2','UI_RelicIcon_15006_4','']);
+  assert.equal(view.rows[0].name,'Entangling Bloom');assert.equal(view.rows[0].setName,"Shimenawa's Reminiscence");
+  assert.equal(scans,1);assert.deepEqual(state.reads,[filters,reference]);
+  const duplicate={reliquaries:{...metadata.reliquaries}};
+  duplicate.reliquaries.UI_RelicIcon_15019_2={...duplicate.reliquaries.UI_RelicIcon_15019_2,equipType:1};
+  duplicate.reliquaries.UI_RelicIcon_15006_1={...duplicate.reliquaries.UI_RelicIcon_15006_1,setName:'追忆之注连'};
+  assert.equal(service.relicCandidates(duplicate,15019,'',1).length,0);
+  assert.equal(service.relicCandidates(duplicate,0,'追忆之注连',3).length,0);
+  assert.ok(service.relicCandidates(duplicate,15019,'',3).length>0);
+  const ambiguous=new Map([[15019,'duplicate'],[15006,'duplicate']]);
+  assert.equal(service.relicCandidates(metadata,0,'duplicate',1,ambiguous).length,0);
+});
+
+test('an ID-less slot lookup retries a failed filter read and drops late results from hidden or replaced panes',async()=>{
+  const retry=harness();
+  const rows=[retry.relic({id:0,setName:'追忆之注连',pos:1})];
+  retry.state.fail=filters;await retry.view.show(rows,0);assert.equal(retry.view.rows[0].icon,'');
+  retry.state.fail='';await retry.view.show(rows,0);assert.equal(retry.view.rows[0].icon,'UI_RelicIcon_15019_4');
+  assert.deepEqual(retry.state.reads,[reference,filters,filters]);
+  for(const close of [false,true]){
+    const {view,relic,state}=harness();
+    const gate={file:filters,entered:Promise.withResolvers(),release:Promise.withResolvers()};
+    state.gate=gate;
+    const old=view.show([relic({id:0,setId:15019,pos:1})],0);
+    await gate.entered.promise;
+    if(close)view.release();
+    else await view.show([relic({id:0,setId:15006,pos:4,icon:'UI_RelicIcon_15006_1'})],0);
+    gate.release.resolve();await old;
+    if(close)assert.equal(view.rows.length,0);
+    else assert.equal(view.rows[0].icon,'UI_RelicIcon_15006_1');
   }
 });
