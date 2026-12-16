@@ -82,6 +82,8 @@ export struct CultivationPage {
   @State materialQuery: string = '';
   @State materialRowCount: number = 0;
   @State incompleteFirst: boolean = false;
+  @State private missingOnly: boolean = false;
+  @State private allCovered: boolean = false;
   @State private inventoryEditId: number = 0;
   @State private inventoryEditTitle: string = '';
   @State private inventoryEditNotice: ResourceStr = '';
@@ -1008,6 +1010,7 @@ export struct CultivationPage {
     this.inventoryReading = false;
     this.editingProject = this.vm.currentProjectId;
     this.editInventory = editable;
+    this.missingOnly = false;
     this.materialQuery = '';
     this.clearInventoryEdit();
     this.showInventory = true;
@@ -1029,9 +1032,24 @@ export struct CultivationPage {
     this.refreshMaterials();
   }
 
+  private changeGapFilter(only: boolean, checked: boolean): void {
+    if (!this.attached || !this.showInventory || this.editInventory ||
+      this.editingProject !== this.vm.currentProjectId || checked === (only ? this.missingOnly : this.incompleteFirst)) { return; }
+    if (only) { this.missingOnly = checked; } else { this.incompleteFirst = checked; }
+    this.refreshMaterials();
+  }
+
   private refreshMaterials(): void {
     if (!this.attached || !this.showInventory) { return; }
-    const rows: InventoryMaterialView[] = this.vm.filteredMaterials(this.materialQuery, this.editInventory, this.incompleteFirst);
+    if (!this.editInventory && this.editingProject !== this.vm.currentProjectId) {
+      this.editingProject = this.vm.currentProjectId;
+      this.materialQuery = '';
+      this.missingOnly = false;
+    }
+    const rows: InventoryMaterialView[] = this.vm.filteredMaterials(this.materialQuery, this.editInventory,
+      this.incompleteFirst, this.missingOnly);
+    this.allCovered = !this.editInventory && this.missingOnly && !this.materialQuery.trim().length &&
+      rows.length === 0 && this.vm.inventoryRows.some((row: InventoryMaterialView): boolean => row.planned > 0);
     if (this.inventoryEditId > 0 && (this.editRevision !== this.vm.inventoryRevision ||
       this.editingProject !== this.vm.currentProjectId ||
       !rows.some((row: InventoryMaterialView): boolean => row.itemId === this.inventoryEditId))) {
@@ -1279,16 +1297,24 @@ export struct CultivationPage {
             Text(row.known ? $r('app.string.stock_total', String(row.current), String(row.planned)) :
               $r('app.string.stock_total_unknown', String(row.planned)))
               .fontSize(13).fontColor($r('app.color.text_primary')).margin({ right: 8 })
-            Text(row.stockReady ? $r('app.string.stock_enough') :
-              $r('app.string.stock_shortfall', String(row.shortfall)))
-              .fontSize(13).fontWeight(FontWeight.Medium)
-              .fontColor(row.stockReady ? $r('app.color.success_text') : $r('app.color.app_primary_text'))
+            if (row.experience !== undefined && !row.stockReady) {
+              Text((row.experience?.missing ?? 0) > 0 ? $r('app.string.stock_exp_missing', row.missingExperienceText) :
+                $r('app.string.stock_exp_enough'))
+                .fontSize(13).fontWeight(FontWeight.Medium)
+                .fontColor(row.shortfall > 0 ? $r('app.color.app_primary_text') : $r('app.color.success_text'))
+            } else {
+              Text(row.stockReady ? $r('app.string.stock_enough') :
+                $r('app.string.stock_shortfall', String(row.shortfall)))
+                .fontSize(13).fontWeight(FontWeight.Medium)
+                .fontColor(row.stockReady ? $r('app.color.success_text') : $r('app.color.app_primary_text'))
+            }
           }.width('100%')
-          if (row.marked > 0 || row.crafted > 0) {
+          if (row.marked > 0 || row.crafted > 0 || (row.experience?.credit ?? 0) > 0) {
             Text() {
               if (row.marked > 0) { Span($r('app.string.stock_marked', String(row.marked))) }
-              if (row.marked > 0 && row.crafted > 0) { Span(' · ') }
+              if (row.marked > 0 && (row.crafted > 0 || (row.experience?.credit ?? 0) > 0)) { Span(' · ') }
               if (row.crafted > 0) { Span($r('app.string.stock_crafted', String(row.crafted))) }
+              if ((row.experience?.credit ?? 0) > 0) { Span($r('app.string.stock_exp_credit', row.creditedExperienceText)) }
             }.fontSize(12).fontColor($r('app.color.text_secondary'))
           }
         }
@@ -1337,6 +1363,21 @@ export struct CultivationPage {
   }
 
   @Builder
+  materialFilter(only: boolean) {
+    Row({ space: 2 }) {
+      Checkbox({ name: only ? 'cultivation-missing' : 'cultivation-incomplete' })
+        .select(only ? this.missingOnly : this.incompleteFirst)
+        .width(44).height(44).hoverEffect(HoverEffect.Highlight)
+        .accessibilityText(only ? $r('app.string.stock_gap_only') : $r('app.string.stock_gap_first'))
+        .onChange((checked: boolean): void => this.changeGapFilter(only, checked))
+      Text(only ? $r('app.string.stock_gap_only') : $r('app.string.stock_gap_first'))
+        .fontSize(13).fontColor($r('app.color.text_secondary')).constraintSize({ minHeight: 44 })
+        .flexShrink(1).hoverEffect(HoverEffect.Highlight).accessibilityLevel('no')
+        .onClick((): void => this.changeGapFilter(only, !(only ? this.missingOnly : this.incompleteFirst)))
+    }.constraintSize({ maxWidth: '100%' })
+  }
+
+  @Builder
   materialSheet() {
     Column({ space: 10 }) {
       if (this.editInventory) {
@@ -1376,19 +1417,15 @@ export struct CultivationPage {
           }, (token: number): string => String(token))
         }
       } else {
-        Row({ space: 5 }) {
-          Checkbox({ name: 'cultivation-incomplete' }).select(this.incompleteFirst)
-            .width(44).height(44).accessibilityText($r('app.string.stock_gap_first')).hoverEffect(HoverEffect.Highlight)
-            .onChange((value: boolean) => {
-              this.incompleteFirst = value;
-              this.refreshMaterials();
-            })
-          Text($r('app.string.stock_gap_first')).fontSize(13).fontColor($r('app.color.text_secondary'))
-        }
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+          this.materialFilter(false)
+          this.materialFilter(true)
+        }.width('100%')
       }
       this.inventorySearch(this.inventorySheetId)
       if (this.materialRowCount === 0) {
-        Text(this.materialQuery.trim().length > 0 ? $r('app.string.stock_no_match') : $r('app.string.stock_no_demand'))
+        Text(this.allCovered ? $r('app.string.stock_gap_none') :
+          (this.materialQuery.trim().length > 0 ? $r('app.string.stock_no_match') : $r('app.string.stock_no_demand')))
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
           .textAlign(TextAlign.Center).padding(20)
       } else {
@@ -1397,6 +1434,7 @@ export struct CultivationPage {
             ListItem() { this.inventoryMaterialRow(row, this.inventorySheetId) }
           }, (row: InventoryMaterialView): string =>
             `${row.itemId}:${row.planned}:${row.required}:${row.shortfall}:${row.known}:${row.current}:${row.availableToday}:` +
+            `${row.experience?.credit ?? 0}:${row.experience?.missing ?? 0}:` +
             `${row.name}:${row.icon}:${row.quality}:${this.editInventory}:${this.inventorySheetId}:${row.catalogRevision}`)
         }
         .width('100%')

@@ -659,6 +659,26 @@
     {
       "name": "cultivate_candidate_unavailable",
       "value": "角色资料不完整或选择已变化，请刷新后重新选择。"
+    },
+    {
+      "name": "stock_gap_only",
+      "value": "只看缺少"
+    },
+    {
+      "name": "stock_gap_none",
+      "value": "所需材料已备齐"
+    },
+    {
+      "name": "stock_exp_missing",
+      "value": "还需 %s 经验"
+    },
+    {
+      "name": "stock_exp_credit",
+      "value": "其他经验书抵扣 %s 经验"
+    },
+    {
+      "name": "stock_exp_enough",
+      "value": "经验已足够"
     }
   ]
 }

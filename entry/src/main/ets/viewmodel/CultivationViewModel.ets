@@ -18,7 +18,7 @@ import { CalBatchResult } from '../model/Calculate';
 import { PreferencesStore } from '../data/prefs/PreferencesStore';
 import { CultivationRepo, CultivateProject, CultivateEntry, CultivateEntryItem, CultivationConflict } from '../data/repo/CultivationRepo';
 import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
-import { ResinStatisticsService, ResinStatisticsResult, ResinDropDistribution } from '../service/ResinStatisticsService';
+import { ExperienceBookBalance, ResinStatisticsService, ResinStatisticsResult, ResinDropDistribution } from '../service/ResinStatisticsService';
 import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryService, InventoryReview } from '../service/InventoryService';
 import { InventoryImportJob } from '../service/InventoryImportJob';
@@ -100,6 +100,7 @@ export class InventoryMaterialView {
   required: number = 0;
   current: number = 0;
   shortfall: number = 0;
+  experience: ExperienceBookBalance | undefined = undefined;
   known: boolean = false;
   availableToday: boolean = false;
 
@@ -109,15 +110,25 @@ export class InventoryMaterialView {
     return this.name.length > 0 && this.name !== id ? `${this.name} · ${id}` : id;
   }
   get marked(): number { return this.planned - this.required; }
-  /** After direct stock is applied, only whole lower-tier crafts can reduce this item's shortfall. */
-  get crafted(): number { return Math.max(0, this.required - this.current - this.shortfall); }
+  get crafted(): number {
+    return this.experience === undefined ? Math.max(0, this.required - this.current - this.shortfall) : 0;
+  }
 
-  withDemand(required: number, shortfall: number): InventoryMaterialView {
+  get missingExperienceText(): string { return ResinStatisticsService.formatNumber(this.experience?.missing ?? 0); }
+  get creditedExperienceText(): string { return ResinStatisticsService.formatNumber(this.experience?.credit ?? 0); }
+
+  matchesDemand(shortfall: number, experience: ExperienceBookBalance | undefined): boolean {
+    return this.shortfall === shortfall && this.experience?.credit === experience?.credit &&
+      this.experience?.missing === experience?.missing;
+  }
+
+  withDemand(required: number, shortfall: number, experience: ExperienceBookBalance | undefined): InventoryMaterialView {
     const row: InventoryMaterialView = new InventoryMaterialView();
     row.catalogRevision = this.catalogRevision;
     row.itemId = this.itemId; row.name = this.name; row.icon = this.icon; row.quality = this.quality;
     row.known = this.known; row.current = this.current; row.availableToday = this.availableToday;
     row.planned = this.planned; row.required = required; row.shortfall = shortfall;
+    row.experience = experience;
     return row;
   }
 }
@@ -832,6 +843,7 @@ export class CultivationViewModel {
         row.known = counts.has(row.itemId);
         row.current = counts.get(row.itemId) ?? 0;
         row.shortfall = stats.materialShortfalls.get(row.itemId) ?? 0;
+        row.experience = stats.experienceBooks.get(row.itemId);
         names.set(row.itemId, row.name);
       }
       this.materialNames = names;
@@ -886,10 +898,11 @@ export class CultivationViewModel {
     return id;
   }
 
-  filteredMaterials(query: string, editInventory: boolean, incompleteFirst: boolean): InventoryMaterialView[] {
+  filteredMaterials(query: string, editInventory: boolean, incompleteFirst: boolean,
+    missingOnly: boolean = false): InventoryMaterialView[] {
     const search: string = query.trim().toLocaleLowerCase();
     const rows: InventoryMaterialView[] = this.inventoryRows.filter((row: InventoryMaterialView): boolean =>
-      (editInventory || row.planned > 0) &&
+      (editInventory || (row.planned > 0 && (!missingOnly || row.shortfall > 0))) &&
       (!search || row.name.toLocaleLowerCase().includes(search) || String(row.itemId).includes(search)));
     return rows.sort((left: InventoryMaterialView, right: InventoryMaterialView): number => {
       if (!editInventory && incompleteFirst) {
@@ -1045,8 +1058,9 @@ export class CultivationViewModel {
       if (row.known && !known && row.planned === 0 && !InventoryMaterialReference.includes(row.itemId)) { return false; }
       const current: number = counts.get(row.itemId) ?? 0;
       const shortfall: number = stats.materialShortfalls.get(row.itemId) ?? 0;
-      if (row.known === known && row.current === current && row.shortfall === shortfall) { continue; }
-      const next: InventoryMaterialView = row.withDemand(row.required, shortfall);
+      const experience: ExperienceBookBalance | undefined = stats.experienceBooks.get(row.itemId);
+      if (row.known === known && row.current === current && row.matchesDemand(shortfall, experience)) { continue; }
+      const next: InventoryMaterialView = row.withDemand(row.required, shortfall, experience);
       next.known = known;
       next.current = current;
       rows[i] = next;
@@ -1307,14 +1321,16 @@ export class CultivationViewModel {
     const old: InventoryMaterialView = rows[material];
     const required: number = old.required + (item.finished ? item.count : -item.count);
     if (!Number.isSafeInteger(required) || required < 0 || required > old.planned) { return false; }
-    rows[material] = old.withDemand(required, old.shortfall);
     const requirements: Map<number, number> = new Map<number, number>(this.materialRequirements);
     if (required > 0) { requirements.set(item.itemId, required); } else { requirements.delete(item.itemId); }
     const stats: ResinStatisticsResult = this.materialStats(requirements, snapshot.counts);
     for (let i: number = 0; i < rows.length; i++) {
       const row: InventoryMaterialView = rows[i];
       const shortfall: number = stats.materialShortfalls.get(row.itemId) ?? 0;
-      if (row.shortfall !== shortfall) { rows[i] = row.withDemand(row.required, shortfall); }
+      const experience: ExperienceBookBalance | undefined = stats.experienceBooks.get(row.itemId);
+      if (i === material || !row.matchesDemand(shortfall, experience)) {
+        rows[i] = row.withDemand(i === material ? required : row.required, shortfall, experience);
+      }
     }
     const changed: CultivateEntry = entry.withToggledItem(item, ++this.entryRequest);
     const entries: CultivateEntry[] = this.planEntries.slice();

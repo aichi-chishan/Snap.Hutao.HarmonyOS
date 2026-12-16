@@ -1871,9 +1871,119 @@ test('resin uses surplus EXP books and signed same-family yields before rounding
   const inventory=new Map([[104002,4],[104301,8],[104304,1000]]);
   const stats=await ResinStatisticsService.compute([{items}],ResinStatisticsService.distributionOf(9),inventory);
   assert.ok(!stats.rows.some(row=>row.kind===ResinCategoryKind.REVELATION));
+  assert.equal(stats.materialShortfalls.get(104003),0);
+  assert.deepEqual(plain(stats.experienceBooks.get(104003)),{credit:20000,missing:0});
   assert.equal(stats.rows.find(row=>row.kind===ResinCategoryKind.TALENT).runs,1);
   assert.equal(stats.materialShortfalls.get(104303),2); // still needs two whole books
   assert.equal(stats.totalResin,40); assert.equal(stats.totalFragile,1);
+  h.close();
+});
+
+test('EXP covers other books only after direct use and before rounding any runs or book quantities', () => {
+  const h = harness();
+  const {ResinStatisticsService: service, ResinCategoryKind: kind} = h.load('service/ResinStatisticsService');
+  const green = 104001, blue = 104002, purple = 104003;
+  const estimate = (needed, held) => {
+    const inventory = new Map(held), demand = new Map(needed);
+    const snapshot = service.fromRequirements(demand, service.distributionOf(9), inventory, null);
+    assert.deepEqual([...inventory], held); assert.deepEqual([...demand], needed);
+    return snapshot;
+  };
+  const runs = stats => stats.rows.find(row => row.kind === kind.REVELATION)?.runs ?? 0;
+  const balance = (stats, id) => plain(stats.experienceBooks.get(id));
+  for (const [blues, greens, missing] of [[3,0,5000], [4,0,0], [5,0,0], [3,4,1000], [3,5,0], [0,19,1000]]) {
+    const stats = estimate([[purple,1]], [[blue,blues],[green,greens]]);
+    assert.deepEqual(balance(stats,purple), {credit:20000-missing,missing});
+    assert.equal(stats.materialShortfalls.get(purple), missing ? 1 : 0);
+    assert.equal(stats.basis.experience,missing); assert.equal(runs(stats), missing ? 1 : 0);
+  }
+  const mixed = estimate([[purple,2],[blue,1],[green,1]], [[purple,1],[blue,3]]);
+  assert.deepEqual(balance(mixed,blue),{credit:0,missing:0},'reserve the directly requested blue book');
+  assert.deepEqual(balance(mixed,green),{credit:1000,missing:0});
+  assert.deepEqual(balance(mixed,purple),{credit:9000,missing:11000},'the same surplus cannot be spent twice');
+  assert.equal(mixed.basis.experience,11000);
+  const reversed = estimate([[green,1],[blue,1],[purple,2]], [[blue,3],[purple,1]]);
+  assert.deepEqual(plain([...mixed.experienceBooks]),plain([...reversed.experienceBooks]));
+  const onlyLower = estimate([[blue,2],[green,1]], [[green,5]]);
+  assert.deepEqual(balance(onlyLower,blue),{credit:4000,missing:6000});
+  assert.equal(onlyLower.basis.experience,6000); assert.equal(runs(onlyLower),1);
+  assert.equal(estimate([[green,7]],[]).basis.experience,7000);
+  assert.equal(estimate([[blue,5]],[[purple,1]]).basis.experience,5000);
+  const boundary = estimate([[purple,7]],[[blue,3],[green,3]]);
+  assert.equal(boundary.materialShortfalls.get(purple),7);
+  assert.equal(boundary.basis.experience,122000); assert.equal(runs(boundary),1);
+  const alternate = service.forWorldLevel(boundary,5);
+  assert.equal(runs(alternate),2); assert.deepEqual(balance(alternate,purple),{credit:18000,missing:122000});
+  assert.equal(runs(boundary),1,'changing World Level does not mutate the previous view');
+  h.close();
+});
+
+test('the gap list follows partial EXP, manual completion, project changes and other windows without altering stock', async () => {
+  const {h,page,model,source,counts} = await stockEditor();
+  h.db.exec(`UPDATE cultivate_inventory SET count=0 WHERE project_id=1 AND item_id=104003;
+    INSERT INTO cultivate_inventory VALUES(1,104002,3);
+    INSERT INTO cultivate_entries(id,project_id,avatar_id,name,created_at) VALUES
+      (11,1,10000002,'role',1),(12,1,10000003,'other',2),(21,2,10000005,'another project',3);
+    INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES
+      (11,104003,'purple','',1,0),(12,104003,'purple','',1,1),(12,100021,'material','',1,0),
+      (21,104003,'purple','',1,0);`);
+  await model.loadPlan(); page.openMaterialSheet(false);
+  const {receipt,settle} = observeStock(h,page);
+  const visible = () => Array.from(page.inventorySource.getItems(),row => row.itemId);
+  const purple = () => model.inventoryRows.find(row => row.itemId === 104003);
+  const stock = async count => { receipt(104002,count); await settle(); await page.flushStockRefresh(); };
+  const mark = async (entryId, itemId) => {
+    const entry = model.planEntries.find(goal => goal.id === entryId);
+    const item = entry.items.find(row => row.itemId === itemId);
+    await model.togglePlanItem(entry,item.id);
+    page.refreshMaterials();
+  };
+  page.changeGapFilter(false,true); page.changeGapFilter(true,true);
+  assert.deepEqual(visible(),[104003,100021]);
+  const initial = purple();
+  assert.deepEqual([initial.current,initial.planned,initial.marked,initial.crafted,initial.shortfall],[0,2,1,0,1]);
+  assert.equal(initial.missingExperienceText,'5,000'); assert.equal(initial.creditedExperienceText,'15,000');
+  await stock(2);
+  assert.notEqual(purple(),initial,'same whole-book shortage with different remaining EXP must rebuild the row');
+  assert.equal(purple().shortfall,1); assert.equal(purple().missingExperienceText,'10,000');
+  assert.equal(page.inventorySource.getItems()[0],purple()); assert.equal(model.resinStats.basis.experience,10000);
+  await stock(4);
+  assert.deepEqual(visible(),[100021]); assert.equal(purple().stockReady,false); assert.equal(purple().crafted,0);
+  assert.equal(purple().shortfall,0); assert.equal(purple().experience.credit,20000);
+  assert.equal(model.resinStats.basis.experience,0);
+  page.changeGapFilter(true,false); assert.deepEqual(visible(),[100021,104003]);
+  page.changeGapFilter(true,true);
+  page.changeMaterialQuery(page.inventorySheetId,'104003');
+  assert.deepEqual(visible(),[]); assert.equal(page.allCovered,false,'a search without results is not a completed project');
+  await stock(3); assert.deepEqual(visible(),[104003]);
+  page.changeMaterialQuery(page.inventorySheetId,''); assert.deepEqual(visible(),[104003,100021]);
+  const before = counts();
+  await mark(11,104003); assert.equal(purple().marked,2); assert.equal(purple().experience.credit,0);
+  assert.equal(model.resinStats.basis.experience,0); assert.deepEqual(visible(),[100021]);
+  await mark(12,100021); assert.deepEqual(visible(),[]); assert.equal(page.allCovered,true);
+  await mark(11,104003); assert.deepEqual(visible(),[104003]); assert.equal(page.allCovered,false);
+  assert.equal(purple().experience.missing,5000); assert.equal(purple().crafted,0);
+  assert.deepEqual(counts(),before,'manual checkboxes and EXP substitutions leave the physical inventory intact');
+  page.changeMaterialQuery(page.inventorySheetId,'104003');
+  await model.selectProject(2); page.refreshMaterials();
+  assert.equal(page.missingOnly,false); assert.equal(page.materialQuery,'');
+  assert.equal(purple().experience.missing,20000); assert.equal(purple().experience.credit,0);
+  await model.selectProject(1); page.refreshMaterials(); assert.equal(purple().experience.missing,5000);
+  h.db.exec("INSERT INTO cultivate_items(entry_id,item_id,name,icon,count,finished) VALUES(11,104002,'blue','',1,0)");
+  await model.loadPlan(); page.refreshMaterials(); await stock(4);
+  assert.equal(purple().experience.missing,5000,'one of four blue books is reserved for a direct requirement');
+  const direct = counts();
+  await mark(11,104002);
+  assert.equal(purple().experience.missing,0); assert.equal(purple().experience.credit,20000);
+  await mark(11,104002);
+  assert.equal(purple().experience.missing,5000); assert.equal(purple().experience.credit,15000);
+  assert.deepEqual(counts(),direct);
+  page.openMaterialSheet(true); page.changeGapFilter(true,true);
+  assert.equal(page.missingOnly,false); assert.ok(visible().includes(104002),'editing still exposes surplus inventory');
+  for (const label of ['stock_exp_credit','stock_exp_missing','stock_exp_enough','stock_gap_only','stock_gap_none']) {
+    assert.ok(source.includes('app.string.'+label));
+  }
+  assert.match(source,/row\.experience\?\.credit.*row\.experience\?\.missing/);
   h.close();
 });
 test('drafts entered from the wiki use the current project and publish successful saves',async()=>{

@@ -659,6 +659,26 @@
     {
       "name": "cultivate_candidate_unavailable",
       "value": "Character details are incomplete or your selection has changed. Refresh and select again."
+    },
+    {
+      "name": "stock_gap_only",
+      "value": "Missing only"
+    },
+    {
+      "name": "stock_gap_none",
+      "value": "All required materials are covered"
+    },
+    {
+      "name": "stock_exp_missing",
+      "value": "%s EXP needed"
+    },
+    {
+      "name": "stock_exp_credit",
+      "value": "%s EXP covered by other books"
+    },
+    {
+      "name": "stock_exp_enough",
+      "value": "Enough EXP"
     }
   ]
 }

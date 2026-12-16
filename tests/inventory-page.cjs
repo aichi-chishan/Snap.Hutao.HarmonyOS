@@ -5,10 +5,17 @@ const vm=require('node:vm');
 const ts=require(process.env.TYPESCRIPT_PATH||'../ci/node_modules/typescript');
 const loadDocument=require('./helpers/json-document.cjs');
 const source=fs.readFileSync('entry/src/main/ets/pages/CultivationPage.ets','utf8').replaceAll('\r\n','\n');
+const modelSource=fs.readFileSync('entry/src/main/ets/viewmodel/CultivationViewModel.ets','utf8').replaceAll('\r\n','\n');
+function modelMethods(first,last){
+  const start=modelSource.indexOf('  '+first+'('),end=modelSource.indexOf('  '+last+'(',start);
+  assert.ok(start>=0&&end>start,first);
+  return 'class CultivationViewModel {\n'+modelSource.slice(start,end)+'\n}\nmodelType=CultivationViewModel;\n';
+}
 function harness() {
   const review=fs.readFileSync('entry/src/main/ets/components/InventoryReviewDialog.ets','utf8');
-  const code=review.slice(review.indexOf('export class InventoryReviewDialog')).replace('export class','class')+'\nclass Page {\n'+source.slice(source.indexOf('  private acceptReview('),source.indexOf('  @Builder\n  draftSheet()'))+
-    source.slice(source.indexOf('  private ownsInventoryRead('),source.indexOf('  private refreshMaterials()'))+'\n} result=Page;';
+  const code=modelMethods('private static materialOrder','private static filterValues')+
+    review.slice(review.indexOf('export class InventoryReviewDialog')).replace('export class','class')+'\nclass Page {\n'+source.slice(source.indexOf('  private acceptReview('),source.indexOf('  @Builder\n  draftSheet()'))+
+    source.slice(source.indexOf('  private ownsInventoryRead('),source.indexOf('  private finishPlanAction('))+'\n} result=Page;';
   const compiled=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022}});
   assert.equal(compiled.diagnostics.length,0);
   const text=' '.repeat(530000)+'{"materials":[{"itemId":104003,"count":17}]}';
@@ -24,15 +31,16 @@ function harness() {
       state.reads++;state.onRead?.();return state.short?length-1:length;
     },
   });
-  const env={result:undefined,picker,JsonDocument,$r:id=>({id}),UiSurface:{dialogMaterial(){}}};
+  const env={result:undefined,modelType:undefined,picker,JsonDocument,$r:id=>({id}),UiSurface:{dialogMaterial(){}}};
   vm.runInNewContext(compiled.outputText,env);
   const page=Object.assign(new env.result(),{
-    vm:{currentProjectId:3,inventoryRevision:1,async importInventoryText(project,text,confirm,current){
+    vm:Object.assign(new env.modelType(),{currentProjectId:3,inventoryRevision:1,inventoryRows:[],async importInventoryText(project,text,confirm,current){
       const accepted=await confirm({project:'Test',origin:'UIIF v1.0 · UID 100000001',added:2,changed:1,unchanged:0,kept:3,zero:1,skipped:4});
       if(!accepted||!current())return '';
       this.inventoryRevision++;state.commits.push([project,text]);return 'merged';
-    }},
-    attached:true,review:0,refreshMaterials(){},getUIContext:()=>({
+    }}),
+    attached:true,review:0,incompleteFirst:false,inventorySource:{notifyDataReload(rows){state.visible=[...rows];}},
+    getUIContext:()=>({
       getHostContext:()=>({resourceManager:{getStringSync:id=>id}}),
       getPromptAction:()=>({async showDialog(opts){state.preview=opts.message;state.onReview?.();return {index:state.cancel?0:1};}})
     }),
@@ -51,6 +59,36 @@ test('inventory import retains its review through all reads and commits once',as
   const {page,state}=harness();await page.importInventoryFile();
   assert.equal(state.reads,3);assert.equal(state.closes,1);
   assert.deepEqual(state.commits,[[3,state.text]]);assert.deepEqual(state.messages,['merged']);
+});
+test('the gap sheet uses the actual material filter for credited EXP, query changes and a replacement project',()=>{
+  const {page,state}=harness();
+  const ids=()=>state.visible.map(row=>row.itemId);
+  const covered={itemId:104003,name:'Purple',planned:1,current:0,shortfall:0,availableToday:false,
+    experience:{credit:20000,missing:0}};
+  const partial={...covered,shortfall:1,experience:{credit:15000,missing:5000}};
+  const spare={itemId:104002,name:'Blue',planned:0,current:4,shortfall:0,availableToday:false};
+  const needed={itemId:104301,name:'Talent',planned:2,current:1,shortfall:1,availableToday:true};
+  page.vm.inventoryRows=[needed,spare,covered];
+  page.openMaterialSheet(false);const sheet=page.inventorySheetId;
+  assert.deepEqual(ids(),[104003,104301]);
+  page.changeGapFilter(false,true);assert.deepEqual(ids(),[104301,104003]);
+  page.changeGapFilter(true,true);assert.deepEqual(ids(),[104301]);
+  page.changeMaterialQuery(sheet,'Purple');assert.equal(page.allCovered,false);assert.deepEqual(ids(),[]);
+  page.vm.inventoryRows=[needed,spare,partial];page.refreshMaterials();
+  assert.deepEqual(ids(),[104003]);assert.equal(state.visible[0].experience.missing,5000);
+  page.changeMaterialQuery(sheet,'');assert.deepEqual(ids(),[104301,104003]);
+  page.vm.inventoryRows=[covered,spare];page.refreshMaterials();
+  assert.deepEqual(ids(),[]);assert.equal(page.allCovered,true);
+  page.changeGapFilter(true,false);assert.deepEqual(ids(),[104003]);assert.equal(page.allCovered,false);
+  page.changeGapFilter(true,true);page.changeMaterialQuery(sheet,'previous');
+  page.vm.currentProjectId=4;page.vm.inventoryRows=[partial];page.refreshMaterials();
+  assert.equal(page.missingOnly,false);assert.equal(page.materialQuery,'');assert.deepEqual(ids(),[104003]);
+  page.changeGapFilter(true,true);page.vm.inventoryRows=[];page.refreshMaterials();
+  assert.equal(page.allCovered,false,'a project without material requirements is not a completed list');
+  page.vm.inventoryRows=[covered,spare];page.openMaterialSheet(true);
+  page.changeGapFilter(true,true);page.changeMaterialQuery(sheet,'previous');
+  assert.equal(page.missingOnly,false);assert.equal(page.materialQuery,'');assert.deepEqual(ids(),[104002,104003]);
+  assert.equal(state.commits.length,0);assert.equal(state.opens,0);
 });
 test('an interrupted inventory read cannot write after leaving or reopening the same sheet',async()=>{
   for(const reason of ['switch','reopen','close','leave','short']){
@@ -84,18 +122,28 @@ test('a review of inventory quantities is single-use and cannot survive a change
 function repairPage() {
   const handlers=['private repairMessage','private confirmRepair','private chooseRepair','private finishRepair',
     'private async checkExperience','private syncMaterialClock','private refreshSavedPlan','private flushPlanRefresh',
-    'private loadSavedPlan','private syncPlanRows','private preferencesRestored','aboutToDisappear','accountChanged'];
+    'private loadSavedPlan','private syncPlanRows','private preferencesRestored','aboutToDisappear','accountChanged',
+    'aboutToAppear','loadData','private refreshTargetRows'];
   const body=handlers.map(signature=>{
     const start=source.indexOf('  '+signature+'(');assert.ok(start!==-1,signature);
     return source.slice(start,source.indexOf('\n  }',start)+4);
   }).join('\n');
-  const compiled=ts.transpileModule('class ReviewPage {\n'+body+'\n}\nresult=ReviewPage;',
+  const compiled=ts.transpileModule(modelMethods('watchRoster','invalidate')+'class ReviewPage {\n'+body+'\n}\nresult=ReviewPage;',
     {compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);
-  const env={result:undefined,$r:id=>({id}),setTimeout(){return 7;},clearTimeout(){}};
+  const state={previews:[],messages:[],writes:0,loads:0,attempts:0,restores:0,rosters:[],
+    switching:false,listeners:new Set(),timers:new Map(),nextTimer:6};
+  const users={
+    isSessionTransitionPending:()=>state.switching,
+    addSessionRevisionListener(listener){state.listeners.add(listener);return ()=>state.listeners.delete(listener);},
+  };
+  const env={result:undefined,modelType:undefined,$r:id=>({id}),UserService:{getInstance:()=>users},
+    setTimeout(callback,delay){assert.equal(delay,0);state.timers.set(++state.nextTimer,callback);return state.nextTimer;},
+    clearTimeout(id){state.timers.delete(id);}};
   vm.runInNewContext(compiled.outputText,env);
-  const state={previews:[],messages:[],writes:0,loads:0,attempts:0,restores:0};
-  const model={currentProjectId:4,canCheckExperience:true,planEntries:[{id:3}],invalidate(){},clearCandidates(){},
+  const model=Object.assign(new env.modelType(),{currentProjectId:4,canCheckExperience:true,planEntries:[{id:3}],
+    targets:[],invalidate(){},clearCandidates(){this.targets=[];},filteredTargets(){return this.targets;},
+    async load(uid){state.rosters.push(uid);},
     planDataVersion:1,planRevision:0,refreshMaterialRotation(){return false;},nextMaterialChange(){return 0;},
     restorePlanPreferences(){state.restores++;},
     async loadPlan(){if(!this.planBusy){state.loads++;this.planDataVersion=page.cultivationDataVersion;}},
@@ -108,15 +156,44 @@ function repairPage() {
         if(await confirm(preview)&&current()){state.writes++;state.onCommit?.();return describe(1);}
         return '';
       }finally{this.planBusy=false;}
-    }};
+    }});
   const page=Object.assign(new env.result(),{vm:model,attached:true,routeVisible:true,foreground:true,review:0,
     cultivationDataVersion:1,accountReload:-1,planRowsRevision:0,planSource:{notifyDataReload(){}},findFocus:{cancel(){}},
-    draftVm:{cancel(){}},materialClock:{cancel(){},schedule(){}},
-    finishPlanAction(message){state.messages.push(message);},planReady(){},refreshTargetRows(){},
+    draftVm:{cancel(){}},materialClock:{cancel(){},schedule(){}},targetSource:{notifyDataReload(rows){state.targets=[...rows];}},
+    finishPlanAction(message){state.messages.push(message);},planReady(){},refreshPlanVocabulary(){},
     toast(message){assert.fail(message);},
     getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:(id,n)=>[id,n].join('/')}})})});
-  return {page,state,model};
+  const transition=pending=>{state.switching=pending;for(const listener of [...state.listeners])listener();};
+  const flush=async()=>{for(const [id,callback] of [...state.timers])if(state.timers.delete(id))callback();await Promise.resolve();};
+  return {page,state,model,transition,flush};
 }
+test('session transitions revoke candidate rows and the previous review, then coalesce the committed owner reload',async()=>{
+  const {page,model,state,transition,flush}=repairPage();
+  Object.assign(page,{currentUid:'100000001',isLoggedIn:true,currentUserId:1});
+  model.targets=[{avatarId:10000046}];
+  page.aboutToAppear();await flush();
+  assert.equal(state.listeners.size,1);assert.equal(page.targetCount,1);assert.equal(state.loads,1);
+  const pending=page.checkExperience();page.chooseRepair(state.previews[0],true);
+  page.showInventory=true;page.showDraft=true;page.showResin=true;
+  transition(true);await pending;await flush();
+  assert.equal(page.targetCount,0);assert.deepEqual(state.targets,[]);
+  assert.equal(page.showInventory,false);assert.equal(page.showDraft,false);assert.equal(page.showResin,false);
+  assert.equal(page.resolveRepair,undefined);assert.equal(state.writes,0);assert.deepEqual(state.messages,[]);
+  page.currentUserId=2;page.accountChanged();
+  assert.equal(state.timers.size,0,'published fields must not start reads during a pending transition');
+  transition(false);page.accountChanged();
+  assert.equal(state.timers.size,1);assert.equal(state.loads,1);await flush();
+  assert.equal(state.loads,2);assert.deepEqual(state.rosters,['100000001','100000001']);
+  page.finishRepair();assert.equal(state.writes,0,'a same-UID switch cannot revive an old approval');
+  page.accountChanged();assert.equal(state.timers.size,1);
+  transition(true);assert.equal(state.timers.size,0);
+  page.isLoggedIn=false;page.currentUserId=0;page.currentUid='';transition(false);await flush();
+  assert.deepEqual(state.rosters,['100000001','100000001','']);
+  page.accountChanged();assert.equal(state.timers.size,1);
+  page.aboutToDisappear();assert.equal(state.listeners.size,0);assert.equal(state.timers.size,0);
+  transition(true);transition(false);await flush();
+  assert.equal(state.loads,3);assert.equal(page.targetCount,0);
+});
 test('cross-level review stays offline, one explicit confirmation after dismissal writes only once',async()=>{
   const {page,state}=repairPage();const pending=page.checkExperience();
   await page.checkExperience();assert.equal(state.attempts,1);assert.equal(page.showRepair,true);

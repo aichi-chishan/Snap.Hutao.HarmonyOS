@@ -6,7 +6,7 @@
  * - 世界等级期望掉落表：Model/Metadata/Item/MaterialDropDistribution.cs:10-33
  *   （MoraPerResin=50；BlossomOfWealth 期望 = 裸期望 + 20树脂×50，构造器 :21）
  * - 分类聚合规则：Service/Cultivation/CultivationResinStatisticsService.cs:18-123
- *   按材料 Rank 分桶：Rank 10=摩拉→藏金之花；100=经验书→启示之花（仅紫色书未毕业才计入，
+ *   按材料 Rank 分桶：Rank 10=摩拉→藏金之花；100=经验书→启示之花（鸿蒙也计入单独的绿、蓝书需求，
  *   绿1000/蓝5000/紫20000 经验/本）；11101=Boss掉落（紫4星→世界BOSS、橙5星→周常BOSS）；
  *   其余 (Rank/1000)%10==3→天赋本、==5→武器突破本，四阶按 AlchemyCrafting.UnWeighted
  *   （Service/Cultivation/AlchemyCrafting.cs:10-13，橙×27+紫×9+蓝×3+绿）
@@ -108,6 +108,17 @@ class ResinDemand {
   weekly: number = 0;
 }
 
+/** EXP supplied by other books and the exact remaining EXP after direct stock and substitutions. */
+export class ExperienceBookBalance {
+  readonly credit: number;
+  readonly missing: number;
+
+  constructor(credit: number, missing: number) {
+    this.credit = credit;
+    this.missing = missing;
+  }
+}
+
 /** 树脂统计结果（当前项目聚合） */
 export class ResinStatisticsResult {
   basis: ResinDemand = new ResinDemand();
@@ -118,6 +129,7 @@ export class ResinStatisticsResult {
   totalFragile: number = 0;
   totalDays: number = 0;
   materialShortfalls: Map<number, number> = new Map<number, number>();
+  experienceBooks: Map<number, ExperienceBookBalance> = new Map<number, ExperienceBookBalance>();
   unclassifiedBossIds: number[] = [];
 
   get incomplete(): boolean { return this.unclassifiedBossIds.length > 0; }
@@ -142,6 +154,32 @@ export class ResinStatisticsService {
   private static readonly ID_EXP_GREEN: number = 104001;
   private static readonly ID_EXP_BLUE: number = 104002;
   private static readonly ID_EXP_PURPLE: number = 104003;
+
+  /** Same-kind stock has already been consumed. Spend only the surplus, once, in stable tier order. */
+  private static applyExperience(aggs: Map<number, MaterialAgg>, remaining: Map<number, number>,
+    books: Map<number, ExperienceBookBalance>): number {
+    const ids: number[] = [ResinStatisticsService.ID_EXP_GREEN, ResinStatisticsService.ID_EXP_BLUE,
+      ResinStatisticsService.ID_EXP_PURPLE];
+    const amounts: number[] = [ResinStatisticsService.EXP_GREEN, ResinStatisticsService.EXP_BLUE,
+      ResinStatisticsService.EXP_PURPLE];
+    let available: number = 0;
+    for (let i: number = 0; i < ids.length; i++) {
+      available += (remaining.get(ids[i]) ?? 0) * amounts[i];
+    }
+    let total: number = 0;
+    for (let i: number = 0; i < ids.length; i++) {
+      const need: MaterialAgg | undefined = aggs.get(ids[i]);
+      const experience: number = (need?.count ?? 0) * amounts[i];
+      const credit: number = Math.min(available, experience);
+      available -= credit;
+      const missing: number = experience - credit;
+      total += missing;
+      books.set(ids[i], new ExperienceBookBalance(credit, missing));
+      // The list still counts whole books. Rounding must not increase the EXP used for run estimates.
+      if (need !== undefined) { need.count = Math.ceil(missing / amounts[i]); }
+    }
+    return total;
+  }
 
   /** 世界等级 5-9 期望掉落（数值取自 MaterialDropDistribution.cs:12-16） */
   static distributions(): ResinDropDistribution[] {
@@ -305,16 +343,8 @@ export class ResinStatisticsService {
     }
     // 分类累计（对齐 CultivationResinStatisticsService.GetResinStatisticsAsync）
     const rawWealth: number = aggs.get(ResinStatisticsService.ID_MORA)?.count ?? 0;
-    const expGreen: number = (aggs.get(ResinStatisticsService.ID_EXP_GREEN)?.count ?? 0)
-      - (remaining.get(ResinStatisticsService.ID_EXP_GREEN) ?? 0);
-    const expBlue: number = (aggs.get(ResinStatisticsService.ID_EXP_BLUE)?.count ?? 0)
-      - (remaining.get(ResinStatisticsService.ID_EXP_BLUE) ?? 0);
-    const expPurple: number = aggs.get(ResinStatisticsService.ID_EXP_PURPLE)?.count ?? 0;
-    // Windows：仅当紫色经验书存在且未毕业才把经验折算进启示之花（:46）
-    const expRaw: number = expPurple > 0
-      ? Math.max(0, expGreen * ResinStatisticsService.EXP_GREEN + expBlue * ResinStatisticsService.EXP_BLUE
-        + expPurple * ResinStatisticsService.EXP_PURPLE)
-      : 0;
+    const books: Map<number, ExperienceBookBalance> = new Map<number, ExperienceBookBalance>();
+    const expRaw: number = ResinStatisticsService.applyExperience(aggs, remaining, books);
 
     // 同系列各阶可合成并共用一场掉落。即使开放日相同，不同系列也要分别挑战。
     const talentDemands: number[] = [];
@@ -346,6 +376,7 @@ export class ResinStatisticsService {
     basis.bosses = normalBossCount;
     basis.weekly = weeklyBossCount;
     const result: ResinStatisticsResult = ResinStatisticsService.estimate(basis, dist);
+    result.experienceBooks = books;
     result.unclassifiedBossIds = unclassified;
     aggs.forEach((agg: MaterialAgg, id: number) => result.materialShortfalls.set(id, agg.count));
     return result;
@@ -356,6 +387,7 @@ export class ResinStatisticsService {
     const result: ResinStatisticsResult =
       ResinStatisticsService.estimate(snapshot.basis, ResinStatisticsService.distributionOf(worldLevel));
     result.materialShortfalls = new Map<number, number>(snapshot.materialShortfalls);
+    result.experienceBooks = new Map<number, ExperienceBookBalance>(snapshot.experienceBooks);
     result.unclassifiedBossIds = snapshot.unclassifiedBossIds.slice();
     return result;
   }
