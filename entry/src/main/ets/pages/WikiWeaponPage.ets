@@ -1,4 +1,5 @@
 import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
+import { WikiWeaponFacet, WikiWeaponFilter } from '../model/WikiWeaponFilter';
 import { wikiNameBar } from '../components/WikiNameBar';
 import { fileUri } from '@kit.CoreFileKit';
 import { WishHistoryWikiParams } from '../model/WishHistory';
@@ -125,6 +126,10 @@ export struct WikiWeaponPage {
   @State qualities: string[] = [];
   @State weaponTypes: string[] = [];
   @State properties: string[] = [];
+  private facetIndex: WikiWeaponFilter = new WikiWeaponFilter();
+  @State private activeFacets: WikiWeaponFacet[] = [];
+  @State private facetSuggestions: WikiWeaponFacet[] = [];
+  @State private draftSlots: number = 0;
   @State visibleCount: number = 0;
   @State appliedLocaleVersion: number = 0;
   @State showDetail: boolean = false;
@@ -222,6 +227,8 @@ export struct WikiWeaponPage {
       for (const item of this.weapons) {
         this.nameIndex.add(new WikiNameToken(item.name, item.id, item.icon, item.canonicalName));
       }
+      this.facetIndex = new WikiWeaponFilter([WikiWeaponFilter.QUALITIES, WikiMetaService.WEAPON_TYPES,
+        this.propertyOptions()], (value: string): string => this.facetLabel(value));
       this.nameTokens = this.nameIndex.relabel(this.nameTokens);
       const filtered: WikiWeaponMeta[] = this.filtered();
       const previousId: number = this.selectedId;
@@ -249,6 +256,7 @@ export struct WikiWeaponPage {
       if (restoreSelection) { return; }
       this.weapons = [];
       this.suggestions = [];
+      this.facetSuggestions = [];
       this.current = undefined;
       this.selectedId = 0;
       this.showDetail = false;
@@ -338,17 +346,46 @@ export struct WikiWeaponPage {
     await this.draftVm.offline('weapon', this.current.id);
   }
 
+  private facetLabel(value: string): string {
+    const label: ResourceStr = WikiLabel.display(value);
+    if (typeof label === 'string') { return label; }
+    try { return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id) ?? value; }
+    catch (_) { return value; }
+  }
+
+  private filterGroups(): string[][] { return [this.qualities, this.weaponTypes, this.properties]; }
+
+  private withFacets(groups: string[][], additions: WikiWeaponFacet[]): string[][] {
+    const result: string[][] = groups.slice();
+    for (const item of additions) {
+      if (!result[item.group].includes(item.value)) { result[item.group] = result[item.group].concat(item.value); }
+    }
+    return result;
+  }
+
+  private totalFilters(groups: string[][]): number {
+    return this.nameTokens.length + groups[0].length + groups[1].length + groups[2].length;
+  }
+
   private filtered(): WikiWeaponMeta[] {
-    const query: WikiNameQuery = this.nameIndex.query(this.nameTokens, this.keyword);
-    const qualities: string[] = this.qualities;
-    const weaponTypes: string[] = this.weaponTypes;
-    const properties: string[] = this.properties;
+    const selected: string[][] = this.filterGroups();
+    const chosen: WikiWeaponFacet[] = this.facetIndex.items.filter((item: WikiWeaponFacet): boolean =>
+      selected[item.group].includes(item.value));
+    const suggestions: WikiWeaponFacet[] = this.facetIndex.suggest(this.keyword, chosen);
+    const draft: WikiWeaponFacet[] = this.facetIndex.parse(this.keyword);
+    const preview: string[][] = this.withFacets(selected, draft);
+    const count: number = this.totalFilters(preview);
+    const groups: string[][] = count <= WikiWeaponFilter.LIMIT ? preview : selected;
+    this.draftSlots = draft.length > 0 ? count - this.filterCount() : Number(this.keyword.trim().length > 0);
+    this.activeFacets = chosen;
+    this.facetSuggestions = suggestions;
+    const query: WikiNameQuery = this.nameIndex.query(this.nameTokens, draft.length > 0 ? '' : this.keyword);
     const filtered: WikiWeaponMeta[] = this.weapons.filter((weapon: WikiWeaponMeta): boolean =>
-      (qualities.length === 0 || qualities.includes(WikiMetaService.qualityName(weapon.rankLevel))) &&
-      (weaponTypes.length === 0 || weaponTypes.includes(WikiMetaService.weaponTypeName(weapon.weaponType))) &&
-      (properties.length === 0 || properties.includes(BaseValueService.fightPropName(weapon.secondaryProperty))) &&
+      (groups[0].length === 0 || groups[0].includes(WikiMetaService.qualityName(weapon.rankLevel))) &&
+      (groups[1].length === 0 || groups[1].includes(WikiMetaService.weaponTypeName(weapon.weaponType))) &&
+      (groups[2].length === 0 || groups[2].includes(BaseValueService.fightPropName(weapon.secondaryProperty))) &&
       query.matches(weapon.id));
-    this.suggestions = query.suggestions;
+    this.suggestions = query.suggestions.slice(0, 8 - suggestions.length);
     return filtered;
   }
 
@@ -377,11 +414,12 @@ export struct WikiWeaponPage {
   }
 
   private onFindRequested(): void {
-    if (!this.active || this.loading || this.showPlanSheet || this.showFilters || this.filterCount() >= 5) { return; }
+    if (!this.active || this.loading || this.showPlanSheet || this.showFilters ||
+      this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
     if (!this.isWide && this.showDetail) { this.onBackPress(); }
     this.findFocus.request((): void => {
       if (!this.active || this.loading || this.showPlanSheet || this.showFilters || (!this.isWide && this.showDetail) ||
-        this.filterCount() >= 5) { return; }
+        this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
       try {
         this.getUIContext().getFocusController().requestFocus('wiki-weapon-search');
       } catch (_) { /* The input can disappear during a window transition. */ }
@@ -435,15 +473,37 @@ export struct WikiWeaponPage {
   }
 
   private setKeyword(keyword: string): void {
-    if (keyword.trim().length > 0 && this.filterCount() >= 5) { return; }
+    if (keyword.trim().length > 0 && this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
     this.keyword = keyword;
     this.applyFilter();
   }
 
   private commitKeyword(): void {
     const keyword: string = this.keyword.trim();
-    if (keyword.length === 0) { return; }
+    if (!this.active || this.composing || keyword.length === 0) { return; }
+    const facets: WikiWeaponFacet[] = this.facetIndex.parse(keyword);
+    if (facets.length > 0) { this.addFacets(facets); return; }
     this.addName(new WikiNameToken(keyword));
+  }
+
+  private addFacets(items: WikiWeaponFacet[]): void {
+    const groups: string[][] = this.withFacets(this.filterGroups(), items);
+    if (this.totalFilters(groups) > WikiWeaponFilter.LIMIT) { return; }
+    this.qualities = groups[0];
+    this.weaponTypes = groups[1];
+    this.properties = groups[2];
+    this.keyword = '';
+    this.applyFilter();
+  }
+
+  private toggleFacet(key: string, add: boolean): void {
+    if (!this.active || this.loading || this.composing) { return; }
+    const source: WikiWeaponFacet[] = add ? this.facetSuggestions : this.activeFacets;
+    const item: WikiWeaponFacet | undefined = source.find((facet: WikiWeaponFacet): boolean => facet.key === key);
+    if (item === undefined) { return; }
+    if (add) { this.addFacets([item]); return; }
+    const values: string[] = this.filterGroups()[item.group];
+    this.updateFilterGroup(item.group, values.filter((value: string): boolean => value !== item.value));
   }
 
   private pickName(id: number): void {
@@ -452,7 +512,7 @@ export struct WikiWeaponPage {
   }
 
   private addName(item: WikiNameToken): void {
-    if (!this.active || this.filterCount() >= 5) { return; }
+    if (!this.active || this.filterCount() >= WikiWeaponFilter.LIMIT) { return; }
     if (!this.nameTokens.some((token: WikiNameToken): boolean => token.key === item.key)) {
       this.nameTokens = this.nameTokens.concat(item);
     }
@@ -466,9 +526,15 @@ export struct WikiWeaponPage {
   }
 
   private updateFilterGroup(group: number, values: string[]): void {
-    const previous: string[] = group === 0 ? this.qualities : group === 1 ? this.weaponTypes : this.properties;
-    const draftCount: number = this.keyword.trim().length > 0 ? 1 : 0;
-    if (this.filterCount() - previous.length + values.length + draftCount > 5) { return; }
+    const groups: string[][] = this.filterGroups();
+    const adding: boolean = values.length > groups[group].length;
+    groups[group] = values;
+    const draft: WikiWeaponFacet[] = this.facetIndex.parse(this.keyword);
+    const textCount: number = Number(draft.length === 0 && this.keyword.trim().length > 0);
+    if (adding && this.totalFilters(this.withFacets(groups, draft)) + textCount > WikiWeaponFilter.LIMIT) { return; }
+    // A sheet choice can commit the last pending facet and close the input's five-token budget.
+    if (adding && draft.length > 0 && draft.every((item: WikiWeaponFacet): boolean =>
+      groups[item.group].includes(item.value))) { this.keyword = ''; }
     if (group === 0) { this.qualities = values; }
     else if (group === 1) { this.weaponTypes = values; }
     else { this.properties = values; }
@@ -492,9 +558,10 @@ export struct WikiWeaponPage {
 
   private propertyOptions(): string[] {
     const types: number[] = Array.from(new Set(this.weapons.map((weapon: WikiWeaponMeta): number => weapon.secondaryProperty)));
-    return types.sort((left: number, right: number): number => left - right)
+    const labels: string[] = types.sort((left: number, right: number): number => left - right)
       .map((type: number): string => BaseValueService.fightPropName(type))
       .filter((label: string): boolean => label.length > 0);
+    return Array.from(new Set<string>(labels));
   }
 
   @Builder
@@ -570,9 +637,12 @@ export struct WikiWeaponPage {
     Column() {
       PageToolbar({ embedMode: true,
         leading: (): void => { this.toolbarLeading(); }, trailing: (): void => { this.toolbarTrailing(); } })
-      if ((this.isWide || !this.showDetail) && (this.nameTokens.length > 0 || this.suggestions.length > 0)) {
+      if ((this.isWide || !this.showDetail) && (this.filterCount() > 0 || this.suggestions.length > 0 ||
+        this.facetSuggestions.length > 0)) {
         wikiNameBar({ surfaceMode: this.surfaceMode, surfaceLevel: this.surfaceLevel,
           category: 'EquipIcon', tokens: this.nameTokens, suggestions: this.suggestions,
+          facets: this.activeFacets, facetSuggestions: this.facetSuggestions,
+          onFacet: (key: string, add: boolean): void => { this.toggleFacet(key, add); },
           onRemove: (key: string): void => { this.removeName(key); },
           onPick: (id: number): void => { this.pickName(id); } })
       }
@@ -596,13 +666,14 @@ export struct WikiWeaponPage {
         .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
         .id('wiki-weapon-search')
         .fontSize(13).height(36).layoutWeight(1).enterKeyType(EnterKeyType.Search)
-        .enabled(this.filterCount() < 5)
+        .enabled(this.filterCount() < WikiWeaponFilter.LIMIT)
         .onKeyPreIme((event: KeyEvent): boolean => this.beforeInputKey(event))
         .onBlur((): void => { this.composing = false; })
         .onChange((text: string, preview?: PreviewText): void => this.changeQuery(text, preview))
         .onSubmit(() => this.commitKeyword())
-      Text(`${this.filterCount() + (this.keyword.trim().length > 0 ? 1 : 0)}/5`)
-        .fontSize(11).fontColor($r('app.color.text_secondary'))
+      Text(`${this.filterCount() + this.draftSlots}/${WikiWeaponFilter.LIMIT}`)
+        .fontSize(11).fontColor(this.filterCount() + this.draftSlots > WikiWeaponFilter.LIMIT ?
+          $r('app.color.danger_text') : $r('app.color.text_secondary'))
       Button(this.filterCount() > 0 ? $r('app.string.ui_filter_count', this.filterCount()) : $r('app.string.ui_filter'),
         { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
@@ -646,7 +717,7 @@ export struct WikiWeaponPage {
   filterSheet() {
     Scroll() {
       Column({ space: 14 }) {
-        WikiFilterGroup({ title: $r('app.string.ui_backpack_sort_quality'), options: ['一星', '二星', '三星', '四星', '五星'], selected: this.qualities,
+        WikiFilterGroup({ title: $r('app.string.ui_backpack_sort_quality'), options: WikiWeaponFilter.QUALITIES, selected: this.qualities,
           onChange: (values: string[]) => this.updateFilterGroup(0, values) })
         WikiFilterGroup({ title: $r('app.string.wiki_weapon_type'), options: WikiMetaService.WEAPON_TYPES, selected: this.weaponTypes,
           onChange: (values: string[]) => this.updateFilterGroup(1, values) })

@@ -1,4 +1,5 @@
 import { WikiNameToken } from '../model/WikiNameSearch';
+import { WikiWeaponFacet } from '../model/WikiWeaponFilter';
 import { AppButtonModifier, UiSurface } from '../common/UiSurface';
 import { MetaIcon } from './MetaIcon';
 
@@ -8,6 +9,9 @@ export interface WikiNameBarOptions {
   category: string;
   tokens: WikiNameToken[];
   suggestions: WikiNameToken[];
+  facets?: WikiWeaponFacet[];
+  facetSuggestions?: WikiWeaponFacet[];
+  onFacet?: (key: string, add: boolean) => void;
   onRemove: (key: string) => void;
   onPick: (id: number) => void;
 }
@@ -16,9 +20,16 @@ export interface WikiNameBarOptions {
 @Builder
 export function wikiNameBar($$: WikiNameBarOptions) {
   Column({ space: 4 }) {
-    if ($$.tokens.length > 0) {
+    if ($$.tokens.length > 0 || ($$.facets?.length ?? 0) > 0) {
       Scroll() {
         Row({ space: 6 }) {
+          ForEach($$.facets ?? [], (facet: WikiWeaponFacet) => {
+            Button(`${facet.label} ×`, { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel, true))
+              .height(44).fontSize(12).accessibilityText(facet.label).accessibilitySelected(true)
+              .accessibilityDescription($r('app.string.ui_action_remove'))
+              .onClick((): void => { $$.onFacet?.(facet.key, false); })
+          }, (facet: WikiWeaponFacet): string => `${facet.key}_${facet.label}`)
           ForEach($$.tokens, (token: WikiNameToken) => {
             Button(`${token.label}${token.id > 0 ? ' #' + token.id : ''} ×`, { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel))
@@ -30,9 +41,16 @@ export function wikiNameBar($$: WikiNameBarOptions) {
       }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
         .fadingEdge(true, UiSurface.scrollEdge(true))
     }
-    if ($$.suggestions.length > 0) {
+    if ($$.suggestions.length > 0 || ($$.facetSuggestions?.length ?? 0) > 0) {
       Scroll() {
         Row({ space: 6 }) {
+          ForEach($$.facetSuggestions ?? [], (facet: WikiWeaponFacet) => {
+            Button(`${facet.label} +`, { type: ButtonType.Normal })
+              .attributeModifier(new AppButtonModifier($$.surfaceMode, $$.surfaceLevel))
+              .height(44).fontSize(12).accessibilityText(facet.label).accessibilitySelected(false)
+              .accessibilityDescription($r('app.string.ui_filter'))
+              .onClick((): void => { $$.onFacet?.(facet.key, true); })
+          }, (facet: WikiWeaponFacet): string => `${facet.key}_${facet.label}`)
           ForEach($$.suggestions, (item: WikiNameToken) => {
             Button({ type: ButtonType.Normal }) {
               Row({ space: 6 }) {

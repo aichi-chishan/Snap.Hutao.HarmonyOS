@@ -5,6 +5,23 @@ const ts=require(process.env.TYPESCRIPT_PATH||'../ci/node_modules/typescript');
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const flush=async()=>{for(let i=0;i<50;i++)await Promise.resolve();};
 const pureModules=new Map();
+const display = {};
+const labelSource = fs.readFileSync('entry/src/main/ets/components/WikiDisplay.ets','utf8').split('export interface WikiResultOptions')[0];
+vm.runInNewContext(ts.transpileModule(labelSource,{compilerOptions:{
+  module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
+  {exports:display,$r:key=>({id:key.split('.').at(-1)})});
+const labelTables = new Map();
+function wikiLabel(locale, id) {
+  if (!labelTables.has(locale)) {
+    const table = new Map(), folder = locale.replace('-', '_');
+    for (const file of ['wiki_catalog_labels','character_and_record_labels','ui_labels']) {
+      const rows = JSON.parse(fs.readFileSync(`entry/src/main/resources/${folder}/element/${file}.json`, 'utf8')).string;
+      for (const entry of rows) table.set(entry.name, entry.value);
+    }
+    labelTables.set(locale, table);
+  }
+  return labelTables.get(locale).get(id);
+}
 function loadPure(file) {
   file=path.resolve(file);if(pureModules.has(file))return pureModules.get(file);
   const source=fs.readFileSync(file,'utf8');
@@ -30,7 +47,9 @@ function harness(kind) {
   const metadata={getAvatars:async()=>readItems(),getWeapons:async()=>readItems(),getMonsters:async()=>readItems(),getMaterials:async()=>{state.materialsReads++;return state.materialGates.length?state.materialGates.shift().promise:new Map();},
     getMonsterDrops:async()=>metadata.getMaterials(),
     getNameCardByPic:async()=>{const gate=deferred();state.nameGates.push(gate);return gate.promise;},
-    qualityName:quality=>({4:'四星',5:'五星'}[quality]||''),elementName:value=>value,weaponTypeName:()=> '单手剑',
+    qualityName:quality=>['','一星','二星','三星','四星','五星'][quality]||'',elementName:value=>value,
+    WEAPON_TYPES:['单手剑','双手剑','长柄武器','法器','弓'],
+    weaponTypeName:type=>({1:'单手剑',11:'双手剑',13:'长柄武器',10:'法器',12:'弓'}[type]||''),
     BODY_TYPES:['少年','少女'],associationName:value=>['','蒙德','璃月'][value]};
   const readItems=()=>{state.itemsReads++;return state.itemsGates.length?state.itemsGates.shift().promise:state.items;};
   const commands=ts.transpileModule(fs.readFileSync('entry/src/main/ets/common/DesktopNavigation.ets','utf8'),
@@ -56,6 +75,8 @@ function harness(kind) {
       state.preloads.push({category,icon,owner});return '';
     }}},
     '../model/WikiNameSearch':loadPure('entry/src/main/ets/model/WikiNameSearch.ets'),
+    '../model/WikiWeaponFilter':loadPure('entry/src/main/ets/model/WikiWeaponFilter.ets'),
+    '../components/WikiDisplay':display,
     '../model/CharacterData':{CharacterDetail:class {}},
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
     '../viewmodel/CultivationDraftViewModel':{CultivationDraftViewModel:class {cancel(){state.cancelled++;}}},
@@ -74,14 +95,15 @@ function harness(kind) {
     '../components/SimpleDataSource':{SimpleDataSource:class {constructor(items){this.items=items;this.reloads=0;}getItems(){return this.items;}getData(index){return this.items[index];}notifyDataReload(items){this.items=items;this.reloads++;}}},
     '../service/BaseValueService':{AvatarGrowInfo:class {},BaseValueService:{avatarMaxLevel:()=>100,weaponMaxLevel:()=>90,
       weaponBaseValues:queueStat, avatarBaseValues:queueStat, monsterBaseValues:queueStat,
-      fightPropName:prop=>({20:'暴击率',22:'暴击伤害'}[prop]||'')}},
+      fightPropName:prop=>({3:'生命值',6:'攻击力',9:'防御力',20:'暴击率',22:'暴击伤害',23:'元素充能效率',28:'元素精通',30:'物理伤害加成'}[prop]||'')}},
   };
   function queueStat(){const gate=deferred();state.attacks.push(gate);return gate.promise;}
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
   const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{$r:id=>id,State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
   const getRouter=()=>mocks['@kit.ArkUI'].router;
-  page.getUIContext=()=>({getRouter,postFrameCallback:frame=>state.frames.push(frame)});
+  page.getUIContext=()=>({getRouter,postFrameCallback:frame=>state.frames.push(frame),
+    getHostContext:()=>({resourceManager:{getStringSync:id=>wikiLabel(state.locale,id)}})});
   // Derived base-value/art work is independent from loading/selecting the routed metadata item.
   page[`on${kind}Selected`]=()=>state.selected.push(page.selectedId);
   if(kind==='Avatar'){page.calcAvatarBase=()=>{};}
@@ -699,6 +721,83 @@ function harness(kind) {
       }
     });
   }
+  await test('Weapon: Chinese and English facets match the catalog and the sheet, including mixed multiword input',async()=>{
+    const {page,state}=harness('Weapon');
+    state.params={};page.isWide=true;
+    const raw=JSON.parse(fs.readFileSync('entry/src/main/resources/rawfile/metadata/weapon_meta.json','utf8'));
+    state.items=raw.map(row=>({...row,canonicalName:row.name,secondaryProperty:row.growCurves?.[1]?.t??0}));
+    const expected=state.items.filter(item=>item.rankLevel===5&&item.weaponType===13&&item.secondaryProperty===22)
+      .sort((a,b)=>b.sort-a.sort).map(item=>item.id);
+    assert.ok(expected.includes(13501),'the bundled Staff of Homa is a five-star CRIT DMG polearm');
+    page.aboutToAppear();await flush();
+    const ids=()=>Array.from(page.listSource.items,item=>item.id);
+    const index=page.facetIndex;
+    for(const query of ['五星 长柄武器 暴击伤害','5 Stars Polearm CRIT DMG','5-star，长柄武器、Crit Damage']) {
+      page.clearFilters();page.setKeyword(query);
+      assert.equal(page.filterCount(),0);assert.equal(page.draftSlots,3);
+      assert.deepEqual(ids(),expected,'preview uses every group without committing tokens');
+      const before=page.listSource.reloads;
+      page.commitKeyword();
+      assert.equal(page.listSource.reloads,before+1,'one refresh for the entire phrase');
+      assert.equal(page.filterCount(),3);assert.equal(page.nameTokens.length,0);assert.equal(page.keyword,'');
+      assert.deepEqual(Array.from(page.activeFacets,item=>item.label),['五星','长柄武器','暴击伤害']);
+      assert.deepEqual(ids(),expected);
+    }
+    page.clearFilters();
+    page.updateFilterGroup(0,['五星']);page.updateFilterGroup(1,['长柄武器']);page.updateFilterGroup(2,['暴击伤害']);
+    assert.deepEqual(ids(),expected);
+    page.setKeyword('CRIT DMG');page.commitKeyword();assert.equal(page.filterCount(),3);
+    assert.equal(state.itemsReads,1);assert.equal(state.materialsReads,1);assert.equal(page.facetIndex,index);
+    state.locale='en';page.localeVersion++;await page.load(true);
+    assert.deepEqual(Array.from(page.activeFacets,item=>item.label),['5 Stars','Polearm','CRIT DMG']);
+    assert.deepEqual(ids(),expected);assert.notEqual(page.facetIndex,index);
+    page.setKeyword('#13501');page.pickName(13501);assert.deepEqual(ids(),[13501]);
+    page.clearFilters();assert.equal(page.activeFacets.length,0);assert.equal(page.visibleCount,state.items.length);
+  });
+
+  await test('Weapon: localized suggestions toggle the same groups, skip duplicates and reject stale choices',async()=>{
+    const {page,state,ids}=harness('Weapon');state.locale='en';state.params={};
+    page.aboutToAppear();await flush();
+    page.setKeyword('暴击');
+    assert.deepEqual(Array.from(page.facetSuggestions,item=>item.label),['CRIT Rate','CRIT DMG']);
+    const rate=page.facetSuggestions[0].key,damage=page.facetSuggestions[1].key;
+    page.toggleFacet(rate,true);
+    assert.deepEqual(Array.from(page.properties),['暴击率']);
+    assert.deepEqual(Array.from(page.listSource.items,item=>item.id),[ids[0]]);
+    page.toggleFacet(damage,true);assert.equal(page.filterCount(),1,'stale suggestion');
+    page.setKeyword('crit');
+    assert.deepEqual(Array.from(page.facetSuggestions,item=>item.key),[damage]);
+    page.toggleFacet(damage,true);assert.equal(page.visibleCount,2,'OR within a single group');
+    page.toggleFacet(rate,false);assert.deepEqual(Array.from(page.properties),['暴击伤害']);
+    page.setKeyword('4 stars');page.commitKeyword();assert.deepEqual(Array.from(page.qualities),['四星']);
+    assert.deepEqual(Array.from(page.listSource.items,item=>item.id),[ids[1]]);
+    page.updateFilterGroup(2,[]);assert.deepEqual(Array.from(page.activeFacets,item=>item.label),['4 Stars']);
+    page.setKeyword('swor');const sword=page.facetSuggestions[0].key;
+    page.aboutToDisappear();page.toggleFacet(sword,true);assert.equal(page.filterCount(),1);
+  });
+
+  await test('Weapon: IME edits, full English names, duplicate aliases and the five-token limit remain independent',async()=>{
+    const {page,state,ids}=harness('Weapon');state.params={};
+    state.items[0].name='Sword of Descension';
+    page.aboutToAppear();await flush();
+    const before=page.listSource.reloads;
+    page.changeQuery('五星',{value:'五星'});page.commitKeyword();
+    assert.equal(page.filterCount(),0);assert.equal(page.listSource.reloads,before);
+    page.changeQuery('Sword of Descension',{value:''});page.commitKeyword();
+    assert.equal(page.nameTokens[0].label,'Sword of Descension');assert.equal(page.weaponTypes.length,0);
+    assert.deepEqual(Array.from(page.listSource.items,item=>item.id),[ids[0]]);
+    page.setKeyword('五星 5 Stars 5★');page.commitKeyword();assert.equal(page.filterCount(),2);
+    page.setKeyword('四星 Sword CRIT Rate CRIT DMG');page.commitKeyword();
+    assert.equal(page.filterCount(),2,'do not silently accept part of a phrase over budget');
+    assert.equal(page.draftSlots,4);
+    page.setKeyword('Sword CRIT Rate CRIT DMG');page.commitKeyword();assert.equal(page.filterCount(),5);
+    assert.equal(page.keyword,'');page.setKeyword('Bow');page.commitKeyword();assert.equal(page.filterCount(),5);
+    page.toggleFacet('2:暴击率',false);
+    page.setKeyword('CRIT Rate');page.updateFilterGroup(2,['暴击率','暴击伤害']);
+    assert.equal(page.filterCount(),5);assert.equal(page.keyword,'','the sheet consumes the matching last draft');
+    page.clearFilters();assert.equal(page.filterCount(),0);assert.equal(page.draftSlots,0);
+  });
+
   await test('Monster: resistance display keeps fractional precision and follows the Windows two-column reading order',()=>{
     const {page,state}=harness('Monster');page.current={...state.items[0],subHurts:[.1,.125,.1,.1,.7,.2,.4,-.1]};
     assert.equal(page.resistanceText(1),'12.5%');assert.equal(page.resistanceText(7),'-10.0%');
