@@ -261,6 +261,34 @@
       "value": "#144B7A"
     },
     {
+      "name": "wiki_pyro_text",
+      "value": "#8C2726"
+    },
+    {
+      "name": "wiki_hydro_text",
+      "value": "#124F86"
+    },
+    {
+      "name": "wiki_anemo_text",
+      "value": "#0D5648"
+    },
+    {
+      "name": "wiki_electro_text",
+      "value": "#69366E"
+    },
+    {
+      "name": "wiki_dendro_text",
+      "value": "#36561C"
+    },
+    {
+      "name": "wiki_cryo_text",
+      "value": "#095767"
+    },
+    {
+      "name": "wiki_geo_text",
+      "value": "#705009"
+    },
+    {
       "name": "reliquary_score_low",
       "value": "#FF9E9E9E"
     },

@@ -22,6 +22,16 @@
 
 [角色资料页](../entry/src/main/ets/pages/WikiAvatarPage.ets) 的 `splashCard` 在立绘下读取当前装扮。切换语言按装扮 ID 恢复选择。名称和说明沿用随包或已验证快照的本地化数据，读取文字无需下载立绘。交互回归见[图鉴选择与切换](../tests/wiki-route-ownership.cjs)。
 
+## 角色技能、命座和术语
+
+在「角色资料 → 神里绫华」选普通攻击，检查「普通攻击」「重击」「下落攻击」三个加粗分节。切到「神里流·冰华」，冰元素伤害应带有独立颜色，末尾引文显示为斜体。再选第一命座，核对冰元素伤害与技能名称。切换到英文和深色模式，检查 Normal Attack、Charged Attack、Plunging Attack 和 AoE Cryo DMG 周围的空格与换行。
+
+在爱可菲第一命座点带下划线的「低温烹饪」，继续打开「即兴烹饪模式」。返回时逐层回到前一段，切换角色后关闭原有释义。键盘和读屏用户仍可通过段落下方的术语按钮打开相同内容。
+
+[术语模型](../entry/src/main/ets/viewmodel/WikiTermViewModel.ets)先按本地身份核对链接，再将强调、七种元素标记和斜体与清洗过的文字逐段比对。[说明组件](../entry/src/main/ets/components/WikiTermDescription.ets)只使用主题资源色。遇到未知颜色、标签不配对、超过 8 层嵌套、超过 128 个片段或超过 8,192 个 UTF-16 码元的说明时，保留清洗过的文字和已核实的链接。样式不触发额外资料读取。
+
+对照 Windows `ae39e13cf` 的 [WikiAvatarPage](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiAvatarPage.xaml#L63-L90) 和 [DescriptionTextBlock](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/TextBlock/DescriptionTextBlock.cs#L129-L185)。[术语回归](../tests/wiki-term-descriptions.cjs)覆盖中英文随包样例、嵌套链接、原文一致性、选中项切换及两套主题资源的对比度。
+
 ## 武器精炼和怪物引文
 
 - 「武器资料 → 护摩之杖」精炼 1 的 20%、0.8%、1% 应突出显示。切到精炼 5 时应变为 40%、1.6%、1.8%。生命值低于 50% 的条件保持普通字重。

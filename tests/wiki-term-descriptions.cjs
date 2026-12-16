@@ -44,7 +44,7 @@ function setup(){
     '../model/WikiTerm':models,'../model/AvatarWikiSkill':load('model/AvatarWikiSkill'),
     '../model/CharacterConstellationCatalog':{CharacterConstellationCatalog:{REVISION:refs.upstreamRevision}},
   });
-  const {WikiTermViewModel}=load('viewmodel/WikiTermViewModel',{
+  const {WikiTermViewModel,WikiTermTone}=load('viewmodel/WikiTermViewModel',{
     '../service/WikiMetaService':{WikiMetaService:wiki},'../service/WikiTermService':service,
     '../model/WikiTerm':models,'../service/CharacterConstellationService':{CharacterConstellationService:{
       async load(){state.identities++;await state.talentGate;return refs.avatars;}
@@ -53,13 +53,87 @@ function setup(){
   function source(id,locale='zh-Hans'){
     const talents=base.find(a=>a.id===id).talents;
     const display=locale==='en'?english.find(a=>a.id===id).talents:talents;
-    const projected=wiki.readSkills(talents.map((t,index)=>({...t,canonicalName:t.n,...display[index]})));
+    const projected=wiki.readSkills(talents.map((t,index)=>({...t,canonicalName:t.n,...display[index]})),true);
     return service.WikiTermService.create(id,locale,skills[locale][id],projected);
   }
-  return {state,source,create:()=>new WikiTermViewModel()};
+  return {state,source,create:()=>new WikiTermViewModel(),tone:WikiTermTone};
 }
 const labels=doc=>Array.from(doc.links,part=>part.key);
 const text=doc=>doc.parts.map(p=>p.text).join('');
+test('Ayaka headings, elemental damage, italics and ordinary constellations follow the active language and selection',async()=>{
+  for(const locale of ['zh-Hans','en']){
+    const {state,source,create,tone}=setup(),owner=source(10000002,locale),card=create();
+    const attack=owner.skills.find(s=>s.key==='S10024').description;
+    const skill=owner.skills.find(s=>s.key==='S10018').description;
+    const marked=style=>Array.from(card.root.parts.filter(p=>p.tone===style),p=>p.text);
+    card.reset(owner,attack);
+    assert.equal(text(card.root),wiki.cleanText(attack));
+    assert.deepEqual(marked(tone.Emphasis),locale==='en'?
+      ['Normal Attack','Charged Attack','Plunging Attack']:['普通攻击','重击','下落攻击']);
+    card.reset(owner,skill);assert.equal(text(card.root),wiki.cleanText(skill));
+    assert.deepEqual(marked(tone.Cryo),[locale==='en'?'AoE Cryo DMG':'冰元素范围伤害']);
+    assert.deepEqual(marked(tone.Emphasis),[]);
+    assert.equal(card.root.parts.at(-1).italic,true);
+    assert.equal(card.root.parts.find(p=>p.tone===tone.Cryo).italic,false);
+    const first=owner.talents[0].description;
+    assert.ok(first.includes('<color=#')&&!first.includes('{LINK#'));
+    card.reset(owner,first);assert.equal(text(card.root),wiki.cleanText(first));
+    assert.ok(marked(tone.Cryo).length&&marked(tone.Emphasis).length);
+    const venti=source(10000022,locale);
+    const special=refs.avatars[10000022].map(t=>t.special?.[locale]).find(t=>t?.includes('80FFD7FF'));
+    assert.ok(wiki.hasTermMarkup(special));card.reset(venti,special);
+    assert.equal(text(card.root),wiki.cleanText(special));assert.ok(marked(tone.Anemo).length);
+    card.reset(venti,'No extra styles');await card.enrich();
+    assert.equal(card.root.parts.length,1);assert.equal(card.root.parts[0].tone,tone.Plain);
+    assert.equal(card.root.parts[0].italic,false);assert.equal(state.reads+state.identities,0);
+  }
+  const entry={n:'test',d:'<color=#FF9999FF>Pyro</color>',i:'icon'};
+  assert.equal(wiki.readSkills([entry])[0].linked,undefined,'ordinary skill summaries do not retain a second rich catalog');
+  const talent=wiki.readSkills([entry],true)[0];
+  assert.equal(talent.linked,entry.d);assert.equal(talent.d,'Pyro');
+  assert.match(read('service/WikiMetaService'),/a\.talents = WikiMetaService\.readSkills\(o\['talents'\], true\)/);
+  assert.match(read('components/WikiAvatarConstellations'),/WikiMetaService\.hasTermMarkup\(this\.vm\.rawSpecial/);
+});
+
+test('styles can cross link boundaries without changing link ownership, whitespace or local navigation',async()=>{
+  const {state,source,create,tone}=setup(),owner=source(10000112,'en'),card=create();
+  const raw='#Read <i>the {LINK#S11122}low <color=#99FFFFFF>temperature</color>{/LINK} notes</i>'+
+    ' and <color=#FFD780FF>{LINK#N11120002}cookery(/LINK)</color> for {NICKNAME}.{NON_BREAK_SPACE}';
+  card.reset(owner,raw);
+  assert.equal(text(card.root),wiki.cleanText(raw));
+  assert.equal(text(card.root),'Read the low temperature notes and cookery for Traveler.');
+  const first=card.root.revision;
+  assert.deepEqual(labels(card.root),['S11122']);assert.equal(state.reads,0);
+  await card.enrich();assert.equal(state.reads,1);assert.equal(text(card.root),wiki.cleanText(raw));
+  assert.deepEqual(labels(card.root),['S11122','N11120002']);
+  const links=card.root.parts.filter(p=>p.key);
+  assert.deepEqual(Array.from(links,p=>[p.text,p.key,p.italic,p.tone]),[
+    ['low ','S11122',true,tone.Plain],['temperature','S11122',true,tone.Cryo],
+    ['cookery','N11120002',false,tone.Emphasis]]);
+  assert.equal(card.open(first,'S11122'),false,'enrichment replaces the earlier actions');
+  assert.ok(card.open(card.root.revision,'N11120002'));
+  assert.equal(text(card.detail),wiki.cleanText(card.detail.target.description));
+  assert.ok(card.detail.parts.some(part=>part.tone===tone.Emphasis));
+  const old=card.detail.revision;
+  card.reset(source(10000002),'Different skill');assert.equal(card.detail,undefined);
+  assert.equal(card.open(old,'S11122'),false);
+});
+
+test('unknown, mismatched, oversized and excessive styles fall back to the original readable links',()=>{
+  const {source,create,tone}=setup(),owner=source(10000112,'en'),card=create();
+  for(const marker of [
+    '<color=#12345678>unknown</color>', '<color=#FFACFFFF>incomplete',
+    '<i><color=#FFD780FF>crossed</i></color>', '<color=#99FFFFFF>ok</color><b>unknown</b>',
+    '<i>one</i><i>two</i></i>', '<i>'.repeat(9)+'deep'+'</i>'.repeat(9),
+    '<i>word</i>'.repeat(140), '<i>'+'x'.repeat(8193)+'</i>'
+  ]){
+    const raw='Before '+marker+' and {LINK#S11122}cooking{/LINK} after';
+    card.reset(owner,raw);assert.equal(text(card.root),wiki.cleanText(raw));
+    assert.ok(card.root.parts.every(p=>p.tone===tone.Plain&&!p.italic));
+    assert.deepEqual(labels(card.root),['S11122']);
+    assert.ok(card.open(card.root.revision,'S11122'));
+  }
+});
 test('Escoffier S/P names, parameter-free descriptors and nested N text use the selected locale and preserve whitespace',async()=>{
   for(const locale of ['zh-Hans','en']){
     const {state,source,create}=setup(), owner=source(10000112,locale), model=create();
@@ -216,25 +290,68 @@ test('enhanced references require the matching id, icon, localized title and enh
   }
 });
 
-test('native Back pops a nested explanation before dismissing and other dismiss actions exit immediately',async()=>{
+function articleHarness(){
   const src=read('components/WikiTermDescription');
   const logic=src.slice(src.indexOf('export struct'),src.indexOf('  @Builder'))
     .replace('export struct','export class')+'}';
   const result=ts.transpileModule(logic,{reportDiagnostics:true,compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
   assert.equal(result.diagnostics.length,0);
-  const {source,create}=setup(),exports={},owner=source(10000112),model=create();
-  let dismissals=0,scrolls=0;
+  const {source,create,tone}=setup(),exports={},owner=source(10000112),model=create();
+  let scrolls=0;
   vm.runInNewContext(result.outputText,{exports,State(){},Prop(){},Watch:()=>()=>{},StorageProp:()=>()=>{},
+    WikiTermTone:tone,$r:key=>key,
     Scroller:class{scrollEdge(edge){assert.equal(edge,1);scrolls++;}},Edge:{Top:1},DismissReason:{PRESS_BACK:0},
     WikiTermSource:models.WikiTermSource,WikiTermViewModel:class{constructor(){return model;}}});
   const card=new exports.WikiTermDescription();
+  return {src,card,owner,model,tone,scrolls:()=>scrolls};
+}
+
+test('skill styles use paired resource colors legible on card, inset and sheet surfaces',()=>{
+  const {src,card,owner,model,tone}=articleHarness();
+  const samples=[
+    ['FFD780FF','Emphasis'],['FF9999FF','Pyro'],['80C0FFFF','Hydro'],['80FFD7FF','Anemo'],
+    ['FFACFFFF','Electro'],['99FF88FF','Dendro'],['99FFFFFF','Cryo'],['FFE699FF','Geo'],
+  ];
+  const raw=samples.map(([code,name])=>'<color=#'+code+'>'+name+'</color>').join(' ');
+  model.reset(owner,raw);assert.equal(text(model.root),wiki.cleanText(raw));
+  const marked=model.root.parts.filter(part=>part.tone!==tone.Plain);
+  assert.deepEqual(Array.from(marked,part=>[part.text,part.tone]),samples.map(([,name])=>[name,tone[name]]));
+  const palette=Array.from(marked,p=>card.toneColor(p.tone));
+  assert.deepEqual(palette,samples.map(([,name])=>name==='Emphasis'?'app.color.notice_text':'app.color.wiki_'+name.toLowerCase()+'_text'));
+  assert.equal(card.toneColor(tone.Plain),'app.color.app_primary_text');
+  assert.match(src,/fontColor\(this\.toneColor\(part\.tone\)\)/);
+  assert.match(src,/WikiTermTone\.Emphasis \? FontWeight\.Bold/);
+  assert.match(src,/fontStyle\(part\.italic \? FontStyle\.Italic/);
+  const rgb=value=>value.slice(-6).match(/../g).map(c=>parseInt(c,16));
+  const over=(value,bg)=>rgb(value).map((channel,i)=>bg[i]+(channel-bg[i])*parseInt(value.slice(1,3),16)/255);
+  const lum=channels=>channels.map(channel=>channel/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+    .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+  for(const theme of ['base','dark']){
+    const table=JSON.parse(fs.readFileSync(path.join(root,'resources',theme,'element/color.json'),'utf8'));
+    const colors=Object.fromEntries(table.color.map(row=>[row.name,row.value]));
+    for(const surface of ['card_surface','card_glass','sheet_material_tint']){
+      const panel=over(colors[surface],Array(3).fill(theme==='base'?100:165));
+      for(const ink of palette){
+        const value=colors[ink.split('.').at(-1)];assert.match(value,/^#[0-9a-f]{6}$/i);
+        for(const background of [panel,over(colors.card_inner_tint,panel)]){
+          const a=lum(rgb(value)),b=lum(background);
+          assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,[theme,surface,ink].join(' '));
+        }
+      }
+    }
+  }
+});
+
+test('native Back pops a nested explanation before dismissing and other dismiss actions exit immediately',async()=>{
+  const {src,card,owner,model,scrolls}=articleHarness();
+  let dismissals=0;
   card.source=owner;card.raw=owner.talents[0].description;card.aboutToAppear();
   card.open(model.root.revision,'S11122');await new Promise(resolve=>setImmediate(resolve));
   assert.equal(card.shown,true);
   card.open(model.detail.revision,'N11120002');assert.equal(model.detail.target.key,'N11120002');
   const act=reason=>card.requestDismiss({reason,dismiss(){dismissals++;}});
-  act(0);assert.equal(model.detail.target.key,'S11122');assert.equal(dismissals,0);assert.equal(scrolls,2);
+  act(0);assert.equal(model.detail.target.key,'S11122');assert.equal(dismissals,0);assert.equal(scrolls(),2);
   act(0);assert.equal(dismissals,1);
   card.open(model.detail.revision,'N11120002');
   for(const reason of [1,2,3])act(reason);

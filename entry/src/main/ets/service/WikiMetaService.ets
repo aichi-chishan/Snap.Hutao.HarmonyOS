@@ -17,7 +17,7 @@ export class MetaSkill {
   n: string = '';
   canonicalName: string = '';
   d: string = '';
-  /** Preserve markup only when a description can link to another local entry. */
+  /** Original text for local links and styled constellation descriptions. */
   linked?: string;
   i: string = '';
   /** A普攻 E战技 Q爆发 P被动 X其他 */
@@ -375,7 +375,7 @@ export class WikiMetaService {
           a.cv.push(String(c));
         }
         a.skills = WikiMetaService.readSkills(o['skills']);
-        a.talents = WikiMetaService.readSkills(o['talents']);
+        a.talents = WikiMetaService.readSkills(o['talents'], true);
         const items = (o['cultivationItems'] as Object[]) ?? [];
         for (const it of items) {
           a.cultivationItems.push(Number(it));
@@ -431,7 +431,7 @@ export class WikiMetaService {
     }
   }
 
-  private static readSkills(raw: Object | undefined): MetaSkill[] {
+  private static readSkills(raw: Object | undefined, constellation: boolean = false): MetaSkill[] {
     const list: MetaSkill[] = [];
     const arr = (raw as Object[]) ?? [];
     for (const r of arr) {
@@ -441,7 +441,9 @@ export class WikiMetaService {
       s.canonicalName = String(o['canonicalName'] ?? s.n);
       const description: string = String(o['d'] ?? '');
       s.d = WikiMetaService.cleanText(description);
-      if (description.includes('{LINK#')) { s.linked = description; }
+      if (WikiMetaService.hasTermMarkup(description, constellation)) {
+        s.linked = description;
+      }
       s.i = String(o['i'] ?? '');
       s.k = String(o['k'] ?? '');
       list.push(s);
@@ -468,6 +470,24 @@ export class WikiMetaService {
 
   static linkedText(t: string): string {
     return WikiMetaService.formatText(t, LocalizedGameDataService.textTokens(), true);
+  }
+
+  static hasTermMarkup(raw: string, styled: boolean = true): boolean {
+    return raw.includes('{LINK#') || (styled && WikiMetaService.hasTermStyle(raw));
+  }
+
+  private static hasTermStyle(raw: string): boolean {
+    return raw.length <= MAX_DETAIL_MARKUP_LENGTH && (raw.includes('<color=#') || raw.includes('<i>'));
+  }
+
+  /** Only for matching styles to already cleaned text. Never send markup directly to the UI. */
+  static termMarkup(raw: string): string {
+    if (!WikiMetaService.hasTermStyle(raw)) { return ''; }
+    if (!raw.includes('{') && !raw.startsWith('#') && !raw.includes('(/LINK)') && !raw.includes('\n\n\n')) {
+      return raw.trim();
+    }
+    const markup: string = WikiMetaService.formatText(raw, LocalizedGameDataService.textTokens(), false, true);
+    return markup.length <= MAX_DETAIL_MARKUP_LENGTH ? markup : '';
   }
 
   /** Retain markup only for short descriptions with styles used in the packaged Wiki. */
@@ -520,18 +540,18 @@ export class WikiMetaService {
     return s;
   }
 
-  static formatText(t: string, tokens: GameTextTokens, keepLinks: boolean = false): string {
+  static formatText(t: string, tokens: GameTextTokens, keepLinks: boolean = false, keepStyle: boolean = false): string {
     if (t.length === 0) { return t; }
     if (!t.startsWith('#') && !t.includes('{') && !t.includes('<') && !t.includes('(/LINK)') &&
       !t.includes('\n\n\n')) {
       return t.trim();
     }
     let s: string = WikiMetaService.expandTokens(t, tokens);
-    // <color=#XXXXXX> 与 </color> → 剥离标签保留内容
-    s = s.replace(/<color[^>]*>/g, '');
-    s = s.replace(/<\/color>/g, '');
-    // 斜体与其余 HTML 标签 → 剥离标签保留内容
-    s = s.replace(/<\/?[a-z]+[^>]*>/gi, '');
+    if (!keepStyle) {
+      s = s.replace(/<color[^>]*>/g, '');
+      s = s.replace(/<\/color>/g, '');
+      s = s.replace(/<\/?[a-z]+[^>]*>/gi, '');
+    }
     // {LINK#xxx} 与 {/LINK}（新数据闭合格式）与 (/LINK) → 剥离标记保留内容
     if (!keepLinks) {
       s = s.replace(/\{LINK#[^}]*\}/g, '');

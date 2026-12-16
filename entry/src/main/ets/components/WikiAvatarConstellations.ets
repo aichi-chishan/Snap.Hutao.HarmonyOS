@@ -1,5 +1,5 @@
 import { AppButtonModifier, InsetSurfaceModifier } from '../common/UiSurface';
-import { MetaSkill } from '../service/WikiMetaService';
+import { MetaSkill, WikiMetaService } from '../service/WikiMetaService';
 import { WikiAvatarConstellationViewModel } from '../viewmodel/WikiAvatarConstellationViewModel';
 import { WikiTermSource } from '../model/WikiTerm';
 import { WikiTermDescription } from './WikiTermDescription';
@@ -80,7 +80,7 @@ export struct WikiAvatarConstellations {
         Column({ space: 6 }) {
           Text($r('app.string.character_skill_special')).fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.app_primary_text')).width('100%')
-          if (this.vm.rawSpecial(this.avatarId, this.selectedIndex, this.currentTalent(), this.locale).includes('{LINK#')) {
+          if (WikiMetaService.hasTermMarkup(this.vm.rawSpecial(this.avatarId, this.selectedIndex, this.currentTalent(), this.locale))) {
             WikiTermDescription({ raw: this.vm.rawSpecial(this.avatarId, this.selectedIndex, this.currentTalent(), this.locale),
               source: this.termSource, wide: this.wide })
           } else {

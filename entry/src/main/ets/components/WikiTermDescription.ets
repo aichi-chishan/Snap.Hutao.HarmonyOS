@@ -2,7 +2,7 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { AppButtonModifier, UiSurface } from '../common/UiSurface';
 import { WikiTermSource } from '../model/WikiTerm';
 import { WikiMetaService } from '../service/WikiMetaService';
-import { WikiTermDocument, WikiTermPart, WikiTermViewModel } from '../viewmodel/WikiTermViewModel';
+import { WikiTermDocument, WikiTermPart, WikiTermTone, WikiTermViewModel } from '../viewmodel/WikiTermViewModel';
 
 /** Underlined terms open a native sheet. The button row also exposes each unique term to keyboard and screen readers. */
 @Component
@@ -71,16 +71,36 @@ export struct WikiTermDescription {
     action.dismiss();
   }
 
+  private toneColor(tone: WikiTermTone): Resource {
+    switch (tone) {
+      case WikiTermTone.Pyro: return $r('app.color.wiki_pyro_text');
+      case WikiTermTone.Hydro: return $r('app.color.wiki_hydro_text');
+      case WikiTermTone.Anemo: return $r('app.color.wiki_anemo_text');
+      case WikiTermTone.Electro: return $r('app.color.wiki_electro_text');
+      case WikiTermTone.Dendro: return $r('app.color.wiki_dendro_text');
+      case WikiTermTone.Cryo: return $r('app.color.wiki_cryo_text');
+      case WikiTermTone.Geo: return $r('app.color.wiki_geo_text');
+      case WikiTermTone.Emphasis: return $r('app.color.notice_text');
+      // Unstyled links use the usual accent. Ordinary text inherits the paragraph color.
+      default: return $r('app.color.app_primary_text');
+    }
+  }
+
   @Builder
   private article(doc: WikiTermDocument, sheet: boolean) {
     Text() {
       ForEach(doc.parts, (part: WikiTermPart) => {
         if (part.key.length > 0) {
-          Span(part.text).fontColor($r('app.color.app_primary_text')).fontWeight(FontWeight.Medium)
+          Span(part.text).fontColor(this.toneColor(part.tone)).fontWeight(FontWeight.Medium)
             .decoration({ type: TextDecorationType.Underline })
             .onClick((): void => this.open(doc.revision, part.key))
+            .fontStyle(part.italic ? FontStyle.Italic : FontStyle.Normal)
+        } else if (part.tone !== WikiTermTone.Plain) {
+          Span(part.text).fontColor(this.toneColor(part.tone))
+            .fontWeight(part.tone === WikiTermTone.Emphasis ? FontWeight.Bold : FontWeight.Medium)
+            .fontStyle(part.italic ? FontStyle.Italic : FontStyle.Normal)
         } else {
-          Span(part.text)
+          Span(part.text).fontStyle(part.italic ? FontStyle.Italic : FontStyle.Normal)
         }
       }, (_part: WikiTermPart, index: number): string => doc.revision + '_' + index)
     }.fontSize(sheet ? 15 : this.textSize).lineSpacing(LengthMetrics.fp(sheet ? 4 : 2))
