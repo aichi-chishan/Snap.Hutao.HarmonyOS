@@ -7,7 +7,7 @@ import { ApiClient } from '../data/network/ApiClient';
 import { ApiResponse } from '../model/ApiResponse';
 import { GachaAuthApi, GachaAuthInfo } from '../data/network/GachaAuthApi';
 import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
-import { GachaRepo } from '../data/repo/GachaRepo';
+import { GachaRefreshPool, GachaRepo } from '../data/repo/GachaRepo';
 import { GachaType } from '../model/GachaType';
 import { GachaItem } from '../model/GachaItem';
 import { GachaArchive } from '../model/GachaArchive';
@@ -121,6 +121,11 @@ export class GachaLogService {
     const allTypes: number[] = onlyTypes !== undefined && onlyTypes.length > 0
       ? onlyTypes.slice()
       : GachaType.QUERY_ORDER;
+    let stored: Map<number, GachaRefreshPool> = new Map<number, GachaRefreshPool>();
+    const check: () => void = (): void => {
+      if (control.cancelled) { throw new Error('已取消刷新'); }
+      if (!DatabaseRestoreState.current(restoreVersion)) { throw new Error('祈愿档案已变更'); }
+    };
     for (const gachaType of allTypes) {
       if (control.cancelled) { failure = '已取消刷新'; break; }
       if (!DatabaseRestoreState.current(restoreVersion)) { failure = '祈愿档案已变更'; break; }
@@ -139,9 +144,7 @@ export class GachaLogService {
       progress.reportText = `正在拉取：${poolName}`;
       onProgress(progress.snapshot());
       try {
-        const existingRecords: Map<string, GachaItem> = new Map<string, GachaItem>();
-        let newestStoredId: string = archive !== undefined && !full
-          ? await GachaLogService.readStoredWatermark(archive.id, gachaType, existingRecords) : '0';
+        let boundary: GachaRefreshPool | undefined = stored.get(gachaType);
         const fresh: GachaItem[] = [];
         const fetchedRecords: Map<string, GachaItem> = new Map<string, GachaItem>();
         let endId: string = '0';
@@ -197,10 +200,25 @@ export class GachaLogService {
             progress.uid = pageUid;
             archive = await GachaRepo.findArchive(actualUid);
             if (archive !== undefined && !full) {
-              newestStoredId = await GachaLogService.readStoredWatermark(archive.id, gachaType, existingRecords);
+              stored = await GachaRepo.refreshPools(archive, allTypes, check);
+              boundary = stored.get(gachaType);
             }
           }
+          check();
           await GachaItemIdentityService.resolveMissing(items, authInfo.lang);
+          check();
+          // Resolve older localized rows only if this response actually overlaps them.
+          if (boundary !== undefined) {
+            const missing: GachaItem[] = [];
+            for (const item of items) {
+              const prior: GachaItem | undefined = boundary.records.get(GachaItem.recordKey(item));
+              if (prior !== undefined && prior.itemId === 0) { missing.push(prior); }
+            }
+            if (missing.length > 0) {
+              await GachaItemIdentityService.resolveMissing(missing);
+              check();
+            }
+          }
           // 元数据尚未收录新物品时明确报错（对齐 Windows f008b42f9），不静默落库 itemId=0
           const unresolved: GachaItem | undefined = items.find((item: GachaItem): boolean =>
             GachaType.isStandard(GachaType.queryTypeOf(item.gachaType)) && item.itemId <= 0);
@@ -219,11 +237,11 @@ export class GachaLogService {
               continue;
             }
             fetchedRecords.set(key, item);
-            if (!full && GachaItem.compareIds(item.gachaId, newestStoredId) <= 0) {
+            if (boundary !== undefined && GachaItem.compareIds(item.gachaId, boundary.newest) <= 0) {
               reachedWatermark = true;
-              const stored: GachaItem | undefined = existingRecords.get(key);
-              if (stored !== undefined) {
-                GachaItem.mergeRecord(stored, item, `UID ${pageUid}`);
+              const existing: GachaItem | undefined = boundary.records.get(key);
+              if (existing !== undefined) {
+                GachaItem.mergeRecord(existing, item, `UID ${pageUid}`);
               }
               // 库外旧记录（水位外）同样计入跳过数，避免 0 新增静默成功不可见
               outcome.duplicates++;
@@ -278,6 +296,9 @@ export class GachaLogService {
           outcome.errorText = failure;
           break;
         }
+        // Release this pool before opening the insertion transaction.
+        stored.delete(gachaType);
+        boundary = undefined;
         if (fresh.length > 0) {
           if (archive === undefined) { archive = await GachaRepo.getOrCreateArchive(actualUid); }
           if (control.cancelled) { throw new Error('已取消刷新'); }
@@ -327,17 +348,6 @@ export class GachaLogService {
     progress.reportText = result.message;
     onProgress(progress.snapshot());
     return result;
-  }
-
-  private static async readStoredWatermark(archiveId: number, gachaType: number,
-    existingRecords: Map<string, GachaItem>): Promise<string> {
-    let newest: string = '0';
-    const stored: GachaItem[] = await GachaItemIdentityService.resolveMissing(await GachaRepo.getItemsByType(archiveId, gachaType));
-    for (const item of stored) {
-      existingRecords.set(GachaItem.recordKey(item), item);
-      if (GachaItem.compareIds(item.gachaId, newest) > 0) { newest = item.gachaId; }
-    }
-    return newest;
   }
 
   private async fetchPage(authInfo: GachaAuthInfo, gachaType: number, endId: string, isBeyond: boolean,

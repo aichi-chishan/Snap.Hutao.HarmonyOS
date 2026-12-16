@@ -60,6 +60,12 @@ class GachaRecordColumns {
   }
 }
 
+/** Only held by a single incremental refresh. Record identity still spans the archive during validation. */
+export class GachaRefreshPool {
+  newest: string = '0';
+  readonly records: Map<string, GachaItem> = new Map<string, GachaItem>();
+}
+
 export class GachaRepo {
   // Captured before a read, checked immediately before a write. Restored IDs and UIDs can be identical.
   private static requireVersion(expected?: number): number {
@@ -320,6 +326,34 @@ export class GachaRepo {
   }
 
   // ================= 明细 =================
+
+  /** Windows looks up the newest ID per query type. Share one cancellable, unsorted read across all pools. */
+  static async refreshPools(archive: GachaArchive, types: number[], active: () => void): Promise<Map<number, GachaRefreshPool>> {
+    const check = (): void => {
+      active();
+      GachaRepo.requireVersion(archive.restoreVersion);
+    };
+    check();
+    const grouped: Map<number, GachaRefreshPool> = new Map<number, GachaRefreshPool>();
+    for (const type of types) { grouped.set(type, new GachaRefreshPool()); }
+    const records: Map<string, GachaItem> = await GachaRepo.archiveIndex(archive.id, check);
+    check();
+    let count: number = 0;
+    for (const key of records.keys()) {
+      const row: GachaItem = records.get(key)!;
+      records.delete(key);
+      const pool: GachaRefreshPool | undefined = grouped.get(GachaType.queryTypeOf(row.gachaType));
+      if (pool !== undefined) {
+        pool.records.set(key, row);
+        if (GachaItem.compareIds(row.gachaId, pool.newest) > 0) { pool.newest = row.gachaId; }
+      }
+      if (++count % 1024 === 0) {
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
+        check();
+      }
+    }
+    return grouped;
+  }
 
   /** 某归档某池全部游标 id（去重用） */
   static async getAllGachaIds(archiveId: number, gachaType: number): Promise<string[]> {

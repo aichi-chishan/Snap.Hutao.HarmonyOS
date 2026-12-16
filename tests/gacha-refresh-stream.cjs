@@ -1,7 +1,7 @@
 // The service and SQLite archive are real. The API, timers and users are local fixture doubles.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {harness,A,row,big}=require('./helpers/uigf-harness.cjs');
+const {harness,A,row,big,seedItems}=require('./helpers/uigf-harness.cjs');
 const at=n=>String(BigInt(big)+BigInt(n));
 const standard=(n,pool=301)=>row(at(n),{uid:A,gacha_type:String(pool),uigf_gacha_type:String(pool===400?301:pool)});
 const draws=(start,length=20,pool=301)=>Array.from({length},(_,i)=>standard(start-i,pool));
@@ -159,6 +159,58 @@ test('two simultaneous windows cannot cancel or revive each other, even when one
     assert.equal(stopped.ok,false);assert.equal(h.frames.at(-1).cancelled,true);
     assert.equal(h.state.wishRequests.length,2);
     assert.deepEqual(h.snapshot().items.map(item=>item.gacha_type),[302,302]);
+  }finally{h.db.close();}
+});
+
+test('five pools share one unsorted local read, with exact IDs, deferred identities and no empty-pool scans',async()=>{
+  const h=setup();
+  try{
+    const types=[100,200,301,302,500],archive=await h.repo.getOrCreateArchive(A);
+    const Item=h.load('model/GachaItem').GachaItem;
+    const latest=new Map(),entries=[];
+    for(let i=0;i<8192;i++){
+      const type=types[i%types.length],wire=standard(i,type===301?400:type);
+      latest.set(type,wire);
+      const item=Item.fromServer(wire);item.archiveId=archive.id;
+      if(i===23){item.itemId=0;item.name='unrelated old label';}
+      entries.push(item);
+    }
+    const duplicate=Item.fromServer({...latest.get(301),id:'00'+latest.get(301).id});duplicate.archiveId=archive.id;
+    entries.push(duplicate);seedItems(h.db,entries);
+    const index=h.repo.archiveIndex,sort=h.repo.sortByCursor,identity=h.load('service/GachaItemIdentityService').GachaItemIdentityService;
+    const resolve=identity.resolveMissing;
+    let scans=0,sorts=0,largest=0;
+    h.repo.archiveIndex=(...args)=>{scans++;return index(...args);};
+    h.repo.sortByCursor=(...args)=>{sorts++;return sort(...args);};
+    identity.resolveMissing=(items,language)=>{largest=Math.max(largest,items.length);return resolve(items,language);};
+    h.state.wishReplies.push(...types.map(()=>page([])));
+    assert.equal((await h.run(types)).ok,true);
+    assert.equal(scans,0);
+    h.state.wishReplies.push(...types.map(type=>page([latest.get(type)])));
+    const result=await h.run(types);
+    assert.equal(result.ok,true,result.message);assert.equal(result.fetchedCount,0);
+    assert.equal(scans,1);assert.equal(sorts,0);assert.equal(largest,1);
+    assert.deepEqual(Array.from(h.frames.at(-1).pools,outcome=>outcome.duplicates),[1,1,1,1,1]);
+    assert.equal(h.snapshot().items.length,8193);
+    assert.equal(h.state.resultSets,h.state.closedSets);
+    console.log('HOST_WISH_BOUNDARIES',JSON.stringify({rows:entries.length,pools:types.length,scans,sorts,largest}));
+  }finally{h.db.close();}
+});
+
+test('an interrupted local boundary read closes its cursor and cannot proceed to another pool',async()=>{
+  const h=setup();
+  try{
+    const archive=await h.repo.getOrCreateArchive(A),Item=h.load('model/GachaItem').GachaItem;
+    const items=Array.from({length:3100},(_,n)=>Object.assign(Item.fromServer(standard(n)),{archiveId:archive.id}));
+    seedItems(h.db,items);
+    let checks=0;
+    await assert.rejects(h.repo.refreshPools(archive,[301],()=>{
+      if(++checks===3)throw Error('cancel local scan');
+    }),/cancel local scan/);
+    assert.equal(checks,3);assert.equal(h.state.resultSets,h.state.closedSets);
+    const two=await h.repo.refreshPools(archive,[301,302],()=>{});
+    assert.equal(two.get(301).newest,at(3099));assert.equal(two.get(302).newest,'0');
+    assert.equal(two.get(301).records.size,3100);assert.equal(h.state.resultSets,h.state.closedSets);
   }finally{h.db.close();}
 });
 
