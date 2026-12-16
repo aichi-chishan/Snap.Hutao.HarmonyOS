@@ -97,6 +97,8 @@ function harness(kind) {
     '@kit.ArkUI':{router:{getParams:()=>{state.paramsReads++;if(state.paramsError)throw Error('route unavailable');return state.params;},back:()=>{}}},
     '../viewmodel/CultivationDraftViewModel':{CultivationDraftViewModel:class {cancel(){state.cancelled++;}}},
     '../service/WikiMetaService':{WikiMetaService:metadata},
+    '../model/WikiTerm':loadPure('entry/src/main/ets/model/WikiTerm.ets'),
+    '../service/WikiTermService':{WikiTermService:{create:(avatarId,locale,skills,talents)=>({avatarId,locale,skills,talents})}},
     '../service/DownloadLibraryService': { DownloadLibraryService: { getInstance: () => ({ image: async () => '' }) } },
     '../service/AppNameCardService':{AppNameCardService:{resolve:async pic=>state.noPicture?'':pic}},
     '../service/AppLocaleService':{AppLocaleService:{current:()=>state.locale}},

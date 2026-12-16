@@ -16,6 +16,8 @@ export class MetaSkill {
   n: string = '';
   canonicalName: string = '';
   d: string = '';
+  /** Preserve markup only when a description can link to another local entry. */
+  linked?: string;
   i: string = '';
   /** A普攻 E战技 Q爆发 P被动 X其他 */
   k: string = '';
@@ -417,7 +419,9 @@ export class WikiMetaService {
       const s: MetaSkill = new MetaSkill();
       s.n = String(o['n'] ?? '');
       s.canonicalName = String(o['canonicalName'] ?? s.n);
-      s.d = WikiMetaService.cleanText(String(o['d'] ?? ''));
+      const description: string = String(o['d'] ?? '');
+      s.d = WikiMetaService.cleanText(description);
+      if (description.includes('{LINK#')) { s.linked = description; }
       s.i = String(o['i'] ?? '');
       s.k = String(o['k'] ?? '');
       list.push(s);
@@ -442,7 +446,11 @@ export class WikiMetaService {
     return WikiMetaService.formatText(t, LocalizedGameDataService.textTokens());
   }
 
-  static formatText(t: string, tokens: GameTextTokens): string {
+  static linkedText(t: string): string {
+    return WikiMetaService.formatText(t, LocalizedGameDataService.textTokens(), true);
+  }
+
+  static formatText(t: string, tokens: GameTextTokens, keepLinks: boolean = false): string {
     if (t.length === 0) { return t; }
     if (!t.startsWith('#') && !t.includes('{') && !t.includes('<') && !t.includes('(/LINK)') &&
       !t.includes('\n\n\n')) {
@@ -469,14 +477,16 @@ export class WikiMetaService {
     // 斜体与其余 HTML 标签 → 剥离标签保留内容
     s = s.replace(/<\/?[a-z]+[^>]*>/gi, '');
     // {LINK#xxx} 与 {/LINK}（新数据闭合格式）与 (/LINK) → 剥离标记保留内容
-    s = s.replace(/\{LINK#[^}]*\}/g, '');
-    s = s.replace(/\{\/LINK\}/g, '');
-    s = s.replace(/\(\/LINK\)/g, '');
+    if (!keepLinks) {
+      s = s.replace(/\{LINK#[^}]*\}/g, '');
+      s = s.replace(/\{\/LINK\}/g, '');
+      s = s.replace(/\(\/LINK\)/g, '');
+    }
     // 内联元素图标 / 参数注入 / 残余 {XXX#…} 标记 → 整体剥离
     s = s.replace(/\{SPRITE_PRESET#[^}]*\}/g, '');
     s = s.replace(/\{PARAM#[^}]*\}/g, '');
     s = s.replace(/\{SPELL#[^}]*\}/g, '');
-    s = s.replace(/\{[A-Za-z_]+#[^}]*\}/g, '');
+    s = s.replace(/\{(?!LINK#)[A-Za-z_]+#[^}]*\}/g, '');
     s = s.replace(/\{SPACE\}/g, ' ');
     // 尾部未闭合标记兜底（源数据偶见在标记中间截断的描述）
     s = s.replace(/<[^>]*$/, '');

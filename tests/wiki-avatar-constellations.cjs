@@ -39,7 +39,8 @@ function harness() {
   });
   const logic = component.slice(0, component.indexOf('  build()'))
     .replace('@Component\nexport struct WikiAvatarConstellations', 'export class WikiAvatarConstellations') + '}';
-  const { WikiAvatarConstellations } = load(logic, { '../viewmodel/WikiAvatarConstellationViewModel': model });
+  const { WikiAvatarConstellations } = load(logic, { '../viewmodel/WikiAvatarConstellationViewModel': model,
+    '../model/WikiTerm': { WikiTermSource: class {} } });
   const card = new WikiAvatarConstellations();
   function show(id, locale = 'zh-Hans') {
     if (card.avatarId !== id) { card.avatarId = id; card.resetSelection(); }

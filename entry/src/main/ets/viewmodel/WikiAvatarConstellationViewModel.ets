@@ -33,9 +33,13 @@ export class WikiAvatarConstellationViewModel {
 
   /** Join at display time so a late catalog read cannot publish the previous selection or language. */
   specialDescription(avatarId: number, index: number, talent: MetaSkill | undefined, locale: string): string {
+    return WikiMetaService.cleanText(this.rawSpecial(avatarId, index, talent, locale));
+  }
+
+  rawSpecial(avatarId: number, index: number, talent: MetaSkill | undefined, locale: string): string {
     const ref: CharacterConstellationReference | undefined = this.catalog?.[String(avatarId)]?.[index];
     if (ref === undefined || talent === undefined || ref.icon !== talent.i ||
       ref.name !== (talent.canonicalName || talent.n)) { return ''; }
-    return WikiMetaService.cleanText(ref.special?.[locale] ?? '');
+    return ref.special?.[locale] ?? '';
   }
 }

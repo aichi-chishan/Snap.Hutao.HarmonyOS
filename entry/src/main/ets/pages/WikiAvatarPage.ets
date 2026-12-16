@@ -22,6 +22,9 @@ import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopN
 import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
+import { WikiTermDescription } from '../components/WikiTermDescription';
+import { WikiTermSource } from '../model/WikiTerm';
+import { WikiTermService } from '../service/WikiTermService';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
@@ -306,6 +309,7 @@ export struct WikiAvatarPage {
   private readonly voiceSource: SimpleDataSource<MetaText> = new SimpleDataSource<MetaText>([]);
   private readonly storySource: SimpleDataSource<MetaText> = new SimpleDataSource<MetaText>([]);
   @State skillItems: AvatarWikiSkill[] = [];
+  @State private termSource: WikiTermSource = new WikiTermSource();
   @State skillStripWidth: number = 0;
   @State selectedSkillId: number = 0;
   @State selectedSkillLevel: number = 0;
@@ -668,6 +672,7 @@ export struct WikiAvatarPage {
     const previousId: number = preserveSelection ? this.selectedSkillId : 0;
     const previousLevel: number = this.selectedSkillLevel;
     this.skillItems = [];
+    this.termSource = new WikiTermSource();
     this.selectedSkillId = 0;
     this.selectedSkillLevel = 0;
     this.skillsLoading = avatarId > 0;
@@ -676,6 +681,7 @@ export struct WikiAvatarPage {
       const skills: AvatarWikiSkill[] = await AvatarSkillParameterService.forAvatar(avatarId);
       if (!this.active || sequence !== this.skillSequence || this.current?.id !== avatarId) { return; }
       this.skillItems = skills;
+      this.termSource = WikiTermService.create(avatarId, this.contentLocale, skills, this.current?.talents ?? []);
       const selected: AvatarWikiSkill | undefined = skills.find((skill: AvatarWikiSkill): boolean => skill.id === previousId) ?? skills[0];
       this.selectedSkillId = selected?.id ?? 0;
       this.selectedSkillLevel = selected !== undefined && selected.id === previousId && selected.levels.includes(previousLevel)
@@ -1669,11 +1675,10 @@ export struct WikiAvatarPage {
           Column({ space: 8 }) {
             Text(this.selectedSkill()?.name ?? '').fontSize(15).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
-            Text(WikiMetaService.cleanText(this.selectedSkill()?.description ?? ''))
-              .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+            WikiTermDescription({ raw: this.selectedSkill()?.description ?? '', source: this.termSource, size: 13, wide: this.isWide })
             if ((this.selectedSkill()?.specialDescription.length ?? 0) > 0) {
-              Text(WikiMetaService.cleanText(this.selectedSkill()?.specialDescription ?? ''))
-                .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
+              WikiTermDescription({ raw: this.selectedSkill()?.specialDescription ?? '', source: this.termSource,
+                size: 13, secondary: true, wide: this.isWide })
             }
           }.alignItems(HorizontalAlign.Start)
             .width(this.isWide && (this.selectedSkill()?.levels.length ?? 0) > 0 ? '50%' : '100%')
@@ -1733,7 +1738,8 @@ export struct WikiAvatarPage {
         .fontColor($r('app.color.text_primary'))
         .width('100%')
       if (this.current !== undefined && this.current.talents.length > 0) {
-        WikiAvatarConstellations({ avatarId: this.current.id, locale: this.contentLocale, talents: this.current.talents })
+        WikiAvatarConstellations({ avatarId: this.current.id, locale: this.contentLocale, talents: this.current.talents,
+          termSource: this.termSource, wide: this.isWide })
       }
     }
     .width('100%')

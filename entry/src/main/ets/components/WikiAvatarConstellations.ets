@@ -1,6 +1,8 @@
 import { AppButtonModifier, InsetSurfaceModifier } from '../common/UiSurface';
 import { MetaSkill } from '../service/WikiMetaService';
 import { WikiAvatarConstellationViewModel } from '../viewmodel/WikiAvatarConstellationViewModel';
+import { WikiTermSource } from '../model/WikiTerm';
+import { WikiTermDescription } from './WikiTermDescription';
 import { MetaIcon } from './MetaIcon';
 
 /** WikiAvatarPage's SkillPivot for constellations. Keep the selected rank when the language changes. */
@@ -8,6 +10,8 @@ import { MetaIcon } from './MetaIcon';
 export struct WikiAvatarConstellations {
   @Prop @Watch('resetSelection') avatarId: number = 0;
   @Prop locale: string = '';
+  @Prop termSource: WikiTermSource = new WikiTermSource();
+  @Prop wide: boolean = false;
   @Prop @Watch('reconcileTalents') talents: MetaSkill[] = [];
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
@@ -67,12 +71,21 @@ export struct WikiAvatarConstellations {
       }.width('100%')
       Text(this.currentTalent()?.n ?? '').fontSize(16).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      Text(this.currentTalent()?.d ?? '').fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+      if (this.currentTalent()?.linked !== undefined) {
+        WikiTermDescription({ raw: this.currentTalent()?.linked ?? '', source: this.termSource, wide: this.wide })
+      } else {
+        Text(this.currentTalent()?.d ?? '').fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+      }
       if (this.currentSpecial().length > 0) {
         Column({ space: 6 }) {
           Text($r('app.string.character_skill_special')).fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.app_primary_text')).width('100%')
-          Text(this.currentSpecial()).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+          if (this.vm.rawSpecial(this.avatarId, this.selectedIndex, this.currentTalent(), this.locale).includes('{LINK#')) {
+            WikiTermDescription({ raw: this.vm.rawSpecial(this.avatarId, this.selectedIndex, this.currentTalent(), this.locale),
+              source: this.termSource, wide: this.wide })
+          } else {
+            Text(this.currentSpecial()).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+          }
         }.width('100%').padding(12).attributeModifier(new InsetSurfaceModifier()).borderRadius(8)
       } else if (this.vm.loading) {
         LoadingProgress().width(24).height(24).color($r('app.color.app_primary'))
