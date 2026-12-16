@@ -44,6 +44,11 @@ export class CharacterWeaponDisplay {
 export class CharacterWeaponService {
   private weapons: Promise<WikiWeaponMeta[]> | undefined = undefined;
 
+  private weaponTable(): Promise<WikiWeaponMeta[]> {
+    if (this.weapons === undefined) { this.weapons = WikiMetaService.getWeapons(); }
+    return this.weapons;
+  }
+
   /** The game record accepts numeric IDs or symbols. Localized labels cannot identify a property. */
   private static secondaryMatches(recorded: string, id: number): boolean {
     if (!recorded || recorded === String(id)) { return true; }
@@ -64,8 +69,7 @@ export class CharacterWeaponService {
     const next: CharacterWeaponDisplay = new CharacterWeaponDisplay(weapon);
     if (!next.id || !current()) { return next; }
     try {
-      if (this.weapons === undefined) { this.weapons = WikiMetaService.getWeapons(); }
-      await this.weapons;
+      await this.weaponTable();
       if (!current()) { return next; }
       const meta: WikiWeaponMeta | undefined = WikiMetaService.weaponOf(next.id);
       if (meta === undefined || meta.id !== next.id) { return next; }

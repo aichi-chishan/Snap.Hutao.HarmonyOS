@@ -412,7 +412,12 @@ test('wiki descriptions stay on material, image captions stay readable and narro
   assert.equal((art.match(/app.color.image_scrim/g)??[]).length,2);
   assert.equal((art.match(/app.color.image_foreground/g)??[]).length,2);
   const profile=monster.slice(monster.indexOf('  monsterProfile()'),monster.indexOf('  resistanceCard()'));
-  assert.match(profile,/Text\(this\.current!\.description\)[\s\S]*affixes[\s\S]*new CardSurfaceModifier/);
+  assert.match(profile,/WikiDetailText\(\{ plainText: this\.current!\.description, markupText: this\.current!\.descriptionMarkup \}\)[\s\S]*affixes[\s\S]*new CardSurfaceModifier/);
+  const paragraph=fs.readFileSync(path.join(root,'components/WikiDetailText.ets'),'utf8');
+  assert.match(paragraph,/Text\(\)\s*\{[\s\S]*detailParts\(this\.plainText, this\.markupText\)/);
+  assert.match(paragraph,/Span\(part\.text\)\.fontColor\(\$r\('app\.color\.app_primary_text'\)\)/);
+  assert.match(paragraph,/\.fontColor\(\$r\('app\.color\.text_secondary'\)\)[\s\S]*\.copyOption\(CopyOptions\.InApp\)/);
+  assert.doesNotMatch(paragraph,/\.backgroundColor\(|#[a-f0-9]{6}/i);
   for (const kind of ['Avatar','Weapon','Monster']) {
     const source=page(kind);
     assert.match(source,/WikiSourceNote\(\)/);
