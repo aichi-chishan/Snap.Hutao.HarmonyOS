@@ -264,10 +264,11 @@ export struct MetaIcon {
 
   build() {
     if (this.frames.length === 0 && this.fallbackSymbol !== undefined) {
-      SymbolGlyph(this.fallbackSymbol)
-        .fontSize(Math.max(1, Math.floor((this.iconSize - this.fallbackBottom) * 0.74)))
-        .fontColor([$r('app.color.text_secondary')])
-        .width(this.iconSize).height(this.iconSize)
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph(this.fallbackSymbol)
+          .fontSize(Math.max(1, Math.floor((this.iconSize - this.fallbackBottom) * 0.74)))
+          .fontColor([$r('app.color.text_secondary')])
+      }.width(this.iconSize).height(this.iconSize)
         .padding({ bottom: this.fallbackBottom })
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')

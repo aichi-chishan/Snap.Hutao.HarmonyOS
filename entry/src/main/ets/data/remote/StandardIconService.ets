@@ -19,6 +19,10 @@ export class StandardIconService {
   private static readonly MIN_BYTES: number = 45;
   private static readonly PNG_SIGNATURE: number[] = [137, 80, 78, 71, 13, 10, 26, 10];
   private static pending: Map<string, Promise<string>> = new Map<string, Promise<string>>();
+  /** Activity badges and their popups can request the same unpublished image seconds apart. */
+  private static readonly missing: Map<string, number> = new Map<string, number>();
+  private static readonly MISSING_TTL_MS: number = 60000;
+  private static readonly MISSING_LIMIT: number = 64;
 
   static validSegment(value: string): boolean {
     return value.length > 0 && value.length <= 251 && /^[A-Za-z0-9_-]+$/.test(value);
@@ -199,10 +203,26 @@ export class StandardIconService {
         return destination;
       }
     }
+    // Check disk first. A local repair is usable immediately, even during a CDN miss window.
+    const key: string = `${generation}:${destination}`;
+    const lastMiss: number | undefined = StandardIconService.missing.get(key);
+    if (lastMiss !== undefined) {
+      const elapsed: number = Date.now() - lastMiss;
+      if (elapsed >= 0 && elapsed < StandardIconService.MISSING_TTL_MS) { return ''; }
+      StandardIconService.missing.delete(key);
+    }
     const relative: string = `${category}/${StandardIconService.sourceName(category, name)}.png`;
     const response: http.HttpResponse = await StandardIconService.requestPinnedRedirect(
       `${STATIC_BASE}${relative}`, `${STATIC_REDIRECT_BASE}${relative}`, generation);
     MediaCacheState.check(generation);
+    if (response.responseCode === http.ResponseCode.NOT_FOUND || response.responseCode === http.ResponseCode.GONE) {
+      if (StandardIconService.missing.size >= StandardIconService.MISSING_LIMIT) {
+        const oldest: string | undefined = StandardIconService.missing.keys().next().value;
+        if (oldest !== undefined) { StandardIconService.missing.delete(oldest); }
+      }
+      StandardIconService.missing.set(key, Date.now());
+      return '';
+    }
     // A redirect on the second request is rejected here; a loop can never add a third hop.
     if (response.responseCode !== http.ResponseCode.OK || !(response.result instanceof ArrayBuffer)) {
       throw new Error('Invalid icon response');

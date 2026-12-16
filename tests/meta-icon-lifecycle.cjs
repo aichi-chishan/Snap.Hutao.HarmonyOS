@@ -6,7 +6,10 @@ const vm = require('node:vm');
 const loadCache = require('./helpers/bundled-icon-cache.cjs');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const original = fs.readFileSync('entry/src/main/ets/components/MetaIcon.ets', 'utf8');
-let source = original.replace('@Builder\n','').replace('@Component\n', '').replace('export struct MetaIcon', 'export class MetaIcon');
+let source = original.replace('@Builder\n','').replace('@Component\n', '').replace('export struct MetaIcon', 'export class MetaIcon')
+  // Express the native placeholder Stack's child block as a callback in the host fixture.
+  .replace('Stack({ alignContent: Alignment.Center }) {', 'Stack({ alignContent: Alignment.Center }, () => {')
+  .replace('}.width(this.iconSize).height(this.iconSize)', '}).width(this.iconSize).height(this.iconSize)');
 const compiled = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true},reportDiagnostics:true});
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,'production build fixture must parse');
 const code = compiled.outputText;
@@ -56,7 +59,9 @@ function loadComponent(){
  vm.runInNewContext(`(function(require,module,exports){${code}\n})`,{
   Prop:()=>{},State:()=>{},Watch:()=>()=>{},
   Image:src=>makeNode('Image',src),Column:()=>makeNode('Column'),$r:name=>name,
-  SymbolGlyph:src=>makeNode('SymbolGlyph',src),
+  Alignment:{Center:'center'},SymbolGlyph:src=>makeNode('SymbolGlyph',src),
+  Stack:(opts,renderChild)=>{renderChild();const child=rendered.pop();
+    const chain=makeNode('Stack');Object.assign(rendered.at(-1),opts,{child});return chain;},
   ImageFit:{Cover:'Cover',Contain:'Contain'},
   CopyOptions:{None:0,LocalDevice:2},HitTestMode:{None:'passive',Default:'default'},
   ForEach:(frames,render,key)=>{for(const frame of frames){nodeKey=key(frame);render(frame)}nodeKey=undefined}
@@ -73,12 +78,13 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  const reward=new C();reward.fallbackSymbol='sys.symbol.gift';reward.fallbackBottom=13;
  reward.iconSize=36;reward.passive=true;reward.aboutToAppear();
  const empty=render(reward);
- assert.equal(empty.kind,'SymbolGlyph');assert.equal(empty.source,'sys.symbol.gift');
+ assert.equal(empty.kind,'Stack');assert.equal(empty.alignContent,'center');
+ assert.equal(empty.child.kind,'SymbolGlyph');assert.equal(empty.child.source,'sys.symbol.gift');
  assert.equal(empty.width,36);assert.equal(empty.height,36);assert.equal(empty.padding.bottom,13);
  assert.equal(empty.hitTestBehavior,'passive');assert.equal(empty.accessibilityLevel,'no');
- assert.ok(empty.fontSize>0&&empty.fontSize<=23);assert.equal(empty.fontColor[0],'app.color.text_secondary');
+ assert.ok(empty.child.fontSize>0&&empty.child.fontSize<=23);assert.equal(empty.child.fontColor[0],'app.color.text_secondary');
  reward.name='file://fixture/reward.png';reward.onMetaChanged();
- const broken=expectImage(reward);broken.onError();assert.equal(render(reward).kind,'SymbolGlyph');
+ const broken=expectImage(reward);broken.onError();assert.equal(render(reward).child.kind,'SymbolGlyph');
  reward.name='file://fixture/recovered.png';reward.onMetaChanged();broken.onError();
  assert.equal(expectImage(reward).source,reward.name);reward.aboutToDisappear();
  const inside=new C();inside.name='file://app/local.png';inside.passive=true;inside.aboutToAppear();

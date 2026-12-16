@@ -39,7 +39,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((r, j)
 function harness() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hutao-standard-icon-'));
   const cache = path.join(root, 'cache'); fs.mkdirSync(cache);
-  const state = { fail: '', shortRead: false, cleanFailure: false };
+  const state = { fail: '', shortRead: false, cleanFailure: false, now: 100000 };
   const media = require('./helpers/media-cache-state.cjs')();
   const probe = require('./helpers/cached-image-probe.cjs')(file=>fs.readFileSync(file),bytes=>bytes.equals(png()));
   const requests = [], clients = [], opens = [], writes = [], renames = [], cleanups = [], temps = [], logs = [];
@@ -74,7 +74,7 @@ function harness() {
     '../local/MediaCacheState': media,
     '../local/CachedImageProbe':probe,
     '@kit.CoreFileKit': { fileIo: io },
-    '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET' }, HttpDataType: { ARRAY_BUFFER: 1 }, ResponseCode: { OK: 200 },
+    '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET' }, HttpDataType: { ARRAY_BUFFER: 1 }, ResponseCode: { OK: 200, NOT_FOUND: 404, GONE: 410 },
       createHttp: () => {
         if (state.fail === 'create') throw Error('create failed');
         const client = { destroyed: 0, request: (url, options) => { const d = deferred(); requests.push({ url, options, ...d }); return d.promise; },
@@ -84,7 +84,7 @@ function harness() {
     '../../common/Logger': { Logger: { warn: (...args) => logs.push(args) } },
   };
   const module = { exports: {} };
-  vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, { ArrayBuffer, Uint8Array })(
+  vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`, { ArrayBuffer, Uint8Array, Date: { now: () => state.now } })(
     id => { assert.ok(Object.hasOwn(mocks, id), id); return mocks[id]; }, module, module.exports);
   const Service = module.exports.StandardIconService;
   const cleanup = () => { for (const fd of handles) fs.closeSync(fd); fs.rmSync(root, { recursive: true }); };
@@ -141,6 +141,39 @@ test('evicted positive cache is downloaded again and parent directories are crea
   assert.equal(fs.existsSync(path.dirname(destination(h))), true);
   fs.unlinkSync(destination(h)); p = ensure(h); assert.equal(h.requests.length, 2); h.requests[1].resolve(success());
   assert.equal(await p, destination(h)); assert.deepEqual(fs.readFileSync(destination(h)), png());
+}));
+
+test('definitive public icon misses expire and do not block recovered disk files or new cache generations',()=>withHarness(async h=>{
+  let p=ensure(h);
+  h.requests[0].resolve({responseCode:404});assert.equal(await p,'');
+  assert.equal(h.Service.isPending(destination(h)),false);
+  h.state.now+=59999;
+  assert.equal(await ensure(h),'');assert.equal(h.requests.length,1);
+  fs.writeFileSync(destination(h),png());assert.equal(await ensure(h),destination(h));
+  fs.unlinkSync(destination(h));h.state.now++;
+  p=ensure(h);assert.equal(h.requests.length,2);
+  h.requests[1].resolve({responseCode:410});assert.equal(await p,'');
+  assert.equal(await ensure(h),'');assert.equal(h.requests.length,2);
+  await h.media.beginClear();h.media.endClear();
+  p=ensure(h);assert.equal(h.requests.length,3);
+  h.requests[2].resolve({responseCode:404});assert.equal(await p,'');
+  h.state.now-=10;
+  p=ensure(h);assert.equal(h.requests.length,4,'a clock adjustment cannot extend the retry window');
+  h.requests[3].resolve(success());assert.equal(await p,destination(h));
+}));
+
+test('missing icon memory is bounded and a transient server failure stays immediately retryable',()=>withHarness(async h=>{
+  const request=n=>h.Service.ensure('ItemIcon','UI_ItemIcon_'+n);
+  for(let n=0;n<65;n++){
+    const p=request(n);assert.equal(h.requests.length,n+1);
+    h.requests.at(-1).resolve({responseCode:404});assert.equal(await p,'');
+  }
+  assert.equal(h.Service.missing.size,64);
+  assert.equal(await request(64),'');assert.equal(h.requests.length,65);
+  let p=request(0);assert.equal(h.requests.length,66);
+  h.requests.at(-1).resolve({responseCode:429});assert.equal(await p,'');
+  p=request(0);assert.equal(h.requests.length,67);
+  h.requests.at(-1).resolve(success());assert.ok(await p);
 }));
 
 for (const failure of ['http', 'network', 'create']) {
