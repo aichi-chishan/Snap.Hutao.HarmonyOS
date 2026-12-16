@@ -172,7 +172,7 @@ test('Ctrl+F targets the current achievements pane and leaves other tabs and mod
   const ordinary=event(key.KEYCODE_F,['Ctrl']);page.onPaneKey(ordinary,true);
   assert.equal(ordinary.stopped(),0);assert.equal(page.achievementFindRequest,3);
   assert.deepEqual(page.wikiFindRequests,[0,0,0]);
-  assert.ok(shell.includes('AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })'));
+  assert.ok(shell.includes('AchievementPage({ embedMode: true, embeddedBack: this.embeddedBack, findRequest: this.achievementFindRequest })'));
 });
 test('Ctrl+F routes from either pane only to the current character or cultivation search', () => {
   const owner = Object.assign(new Index(), { isWide: true, homeRouteVisible: true, characterFindRequest: 0,
@@ -287,7 +287,7 @@ test('compact Back first closes a child detail and then goes home, with callback
   assert.equal(page.onBackPress(),true);assert.equal(home,1);assert.equal(page.phoneTab,0);
   assert.equal(page.onBackPress(),false);assert.equal(old+other,0);assert.equal(fresh,2);
   release();assert.equal(back.consume(9),false);back.clear();assert.equal(back.consume(10),false);
-  for(const [name,index]of [['Character',4],['SpiralAbyss',6],['RoleCombat',7],['HardChallenge',8],
+  for(const [name,index]of [['Achievement',2],['Character',4],['SpiralAbyss',6],['RoleCombat',7],['HardChallenge',8],
     ['WikiAvatar',9],['WikiWeapon',10],['WikiMonster',11]]){
     const pageSource=read('pages/'+name+'Page');
     assert.ok(pageSource.includes('this.embeddedBack?.attach('+index+', (): boolean => this.onBackPress())'),name);

@@ -102,6 +102,11 @@ export class AchievementService {
     return AchievementRepo.getRecords(archiveId, expected);
   }
 
+  /** The database can change before the UI receives its next archive notification. No query is required. */
+  static isArchiveVersionCurrent(version: number | undefined): boolean {
+    return version !== undefined && version >= 0 && version === AchievementRepo.versionOf();
+  }
+
   private static publishDataChange(): number {
     const revision: number = AppStorage.get<number>('achievementDataVersion') ?? 0;
     AppStorage.setOrCreate<number>('achievementDataVersion', revision + 1);

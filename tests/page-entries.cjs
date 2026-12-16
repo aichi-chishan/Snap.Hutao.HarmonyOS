@@ -50,7 +50,7 @@ test('every registered route has one private entry with no parent-only propertie
 });
 
 test('each details route owns a back dispatcher independent from another window and an old detach',()=>{
-  const targets={CharacterPage:4,SpiralAbyssPage:6,RoleCombatPage:7,HardChallengePage:8,
+  const targets={AchievementPage:2,CharacterPage:4,SpiralAbyssPage:6,RoleCombatPage:7,HardChallengePage:8,
     WikiAvatarPage:9,WikiWeaponPage:10,WikiMonsterPage:11};
   for(const [name,index] of Object.entries(targets)){
     const a=adapter(name),b=adapter(name);

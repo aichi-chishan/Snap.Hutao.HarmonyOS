@@ -11,7 +11,7 @@ import { JsonDocument } from '../data/local/JsonDocument';
 import { common } from '@kit.AbilityKit';
 import { AchievementService, UiafImportResult } from '../service/AchievementService';
 import { AchievementLayoutService } from '../service/AchievementLayoutService';
-import { DesktopNavigation, SearchFocus } from '../common/DesktopNavigation';
+import { DesktopNavigation, EmbeddedBack, SearchFocus } from '../common/DesktopNavigation';
 import { AchievementFilters, AchievementListViewModel, AchievementResults, AchievementRow } from '../viewmodel/AchievementListViewModel';
 import { AchievementImportViewModel } from '../viewmodel/AchievementImportViewModel';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../model/AchievementData';
 import { UiafImportPanel } from '../components/UiafImportPanel';
 import { PageToolbar } from '../components/PageToolbar';
+import { AppBackButton } from '../components/AppBackButton';
 import { MetaIcon } from '../components/MetaIcon';
 import { SimpleDataSource } from '../components/SimpleDataSource';
 import { PageBackdrop } from '../components/PageBackdrop';
@@ -43,13 +44,19 @@ export struct AchievementPage {
   /** 宽屏内嵌模式：隐藏返回按钮、去除状态栏避让 */
   @Prop embedMode: boolean = false;
   @Prop @Watch('onFindRequested') findRequest: number = 0;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
   @State loading: boolean = true;
   @State isWide: boolean = false;
   @State contentWidth: number = 0;
   @State gridMode: boolean = false;
+  @State private gridOrigin: number = -1;
+  private returningCategory: number = -1;
   @State categoryColumns: number = 1;
   @State archives: AchievementArchive[] = [];
+  @State private archiveOptions: SelectOption[] = [];
+  private readonly archiveIndices: Map<number, number> = new Map<number, number>();
   @State currentArchiveId: number = -1;
   @State stats: AchievementStats = new AchievementStats();
   @State categoryRows: CategoryStats[] = [];
@@ -99,7 +106,11 @@ export struct AchievementPage {
   private readonly importVm: AchievementImportViewModel = new AchievementImportViewModel();
 
   aboutToAppear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = this.embeddedBack?.attach(2, (): boolean => this.onBackPress());
     this.attached = true;
+    this.gridOrigin = -1;
+    this.returningCategory = -1;
     this.gridMode = AchievementLayoutService.useGrid();
     this.busy = false;
     this.importing = false;
@@ -136,6 +147,8 @@ export struct AchievementPage {
   }
 
   aboutToDisappear(): void {
+    this.releaseEmbeddedBack?.();
+    this.releaseEmbeddedBack = undefined;
     this.attached = false;
     this.visibleCategories = undefined;
     this.entriesVisible = false;
@@ -169,7 +182,10 @@ export struct AchievementPage {
     try {
       const archives: AchievementArchive[] = await AchievementService.getArchives();
       if (!this.attached || epoch !== this.pageEpoch || sequence !== this.archiveSequence) { return; }
+      this.archiveIndices.clear();
+      for (let index: number = 0; index < archives.length; index++) { this.archiveIndices.set(archives[index].id, index); }
       this.archives = archives;
+      this.archiveOptions = archives.map((archive: AchievementArchive): SelectOption => ({ value: archive.name }));
       const target: AchievementArchive | undefined = archives.find((archive: AchievementArchive): boolean => archive.isSelected) ?? archives[0];
       this.currentArchiveId = target?.id ?? -1;
       await this.refreshData();
@@ -184,6 +200,10 @@ export struct AchievementPage {
     const archiveId: number = this.currentArchiveId;
     const version: number = this.dataVersion;
     if (archiveId < 0 || this.loadedArchive !== archiveId) {
+      if (this.gridOrigin >= 0) {
+        this.setLayout(true, false);
+        this.returningCategory = -1;
+      }
       this.listVm = undefined;
       this.loadedArchive = -1;
       this.categoryRows = [];
@@ -269,20 +289,30 @@ export struct AchievementPage {
   /** Wait for the destination list's first visible layout. Lists include the leading All item, the grid does not. */
   private centerCategory(): void {
     const scroller: Scroller | undefined = this.visibleCategories;
-    if (!this.attached || this.loading || this.categoryFilter < 0 || this.currentArchiveId < 0 ||
+    const id: number = this.gridMode && this.returningCategory >= 0 ? this.returningCategory : this.categoryFilter;
+    if (!this.attached || this.loading || id < 0 || this.currentArchiveId < 0 ||
       this.currentArchiveId !== this.loadedArchive || !scroller || scroller !== this.activeCategories()) { return; }
-    const index: number = this.categoryRows.findIndex((row: CategoryStats): boolean => row.category.id === this.categoryFilter);
+    this.returningCategory = -1;
+    const index: number = this.categoryRows.findIndex((row: CategoryStats): boolean => row.category.id === id);
     if (index < 0) { return; }
     scroller.scrollToIndex(this.gridMode ? index : index + 1, false, ScrollAlign.CENTER);
   }
 
   private setLayout(grid: boolean, remember: boolean): void {
     if (!this.attached) { return; }
+    const returning: boolean = grid && this.gridOrigin >= 0;
+    if (returning) {
+      this.cancelSearchTimer();
+      this.returningCategory = this.categoryFilter >= 0 ? this.categoryFilter : this.gridOrigin;
+      this.categoryFilter = -1;
+    }
+    if (grid || remember) { this.gridOrigin = -1; }
     if (this.gridMode !== grid) {
       this.visibleCategories = undefined;
       this.entriesVisible = false;
       this.gridMode = grid;
     }
+    if (returning) { this.rebuildEntries(); }
     if (remember) { AchievementLayoutService.save(grid); }
   }
 
@@ -312,12 +342,29 @@ export struct AchievementPage {
   }
 
   private openCategory(id: number): void {
+    if (!this.attached || !this.gridMode || this.loading || this.busy || this.composing || this.pendingReload ||
+      this.loadedArchive !== this.currentArchiveId || !this.listVm) { return; }
+    // A tap may arrive during the 160 ms search delay. Do not open a category excluded by the new query.
+    if (this.searchTimer >= 0) {
+      this.cancelSearchTimer();
+      this.rebuildEntries();
+    }
+    if (!this.categoryRows.some((group: CategoryStats): boolean => group.category.id === id)) { return; }
+    this.gridOrigin = id;
+    this.returningCategory = -1;
+    this.categoryFilter = id;
     this.setLayout(false, false);
-    this.chooseCategory(id);
+    this.rebuildEntries(true);
+  }
+
+  private archiveHeader(id: number): AchievementArchive | undefined {
+    const index: number | undefined = this.archiveIndices.get(id);
+    const header: AchievementArchive | undefined = index === undefined ? undefined : this.archives[index];
+    return header?.id === id ? header : undefined;
   }
 
   private archiveSnapshot(id: number): AchievementArchive {
-    const archive: AchievementArchive | undefined = this.archives.find((item: AchievementArchive): boolean => item.id === id);
+    const archive: AchievementArchive | undefined = this.archiveHeader(id);
     if (archive === undefined) { throw new Error(this.label($r('app.string.ach_archive_changed'))); }
     const snapshot: AchievementArchive = new AchievementArchive();
     snapshot.id = archive.id;
@@ -359,6 +406,52 @@ export struct AchievementPage {
   private ownsArchive(epoch: number, archiveId: number): boolean {
     return this.attached && epoch === this.pageEpoch && archiveId === this.currentArchiveId;
   }
+
+  /** Keep the header that opened a native menu. A restored database can reuse every archive ID. */
+  private archiveControlOwner(): () => boolean {
+    const epoch: number = this.pageEpoch;
+    const sequence: number = this.archiveSequence;
+    const version: number = this.dataVersion;
+    const id: number = this.currentArchiveId;
+    const headers: AchievementArchive[] = this.archives;
+    const owner: AchievementArchive | undefined = this.archiveHeader(id);
+    const name: string | undefined = owner?.name;
+    const createdAt: number | undefined = owner?.createdAt;
+    const restored: number | undefined = owner?.restoreVersion;
+    return (): boolean => {
+      if (!this.ownsArchive(epoch, id) || this.archiveSequence !== sequence || this.archives !== headers ||
+        this.dataVersion !== version || this.loading || this.busy || this.pendingReload) { return false; }
+      if (id < 0) { return headers.length === 0; }
+      const current: AchievementArchive | undefined = this.archiveHeader(id);
+      return current !== undefined && current.name === name && current.createdAt === createdAt &&
+        current.restoreVersion === restored && this.appliedRestoreVersion === restored &&
+        AchievementService.isArchiveVersionCurrent(restored);
+    };
+  }
+
+  private archiveAction(action: () => void): () => void {
+    const current: () => boolean = this.archiveControlOwner();
+    return (): void => { if (current()) { action(); } };
+  }
+
+  private archiveSelection(): (index: number, value: string) => void {
+    const current: () => boolean = this.archiveControlOwner();
+    const headers: AchievementArchive[] = this.archives;
+    return (index: number, value: string): void => {
+      if (!current() || !Number.isInteger(index) || index < 0 || index >= headers.length) { return; }
+      const target: AchievementArchive = headers[index];
+      if (target.name === value && this.archiveIndices.get(target.id) === index &&
+        target.restoreVersion === this.appliedRestoreVersion) { this.switchArchive(target.id); }
+    };
+  }
+
+  private pasteSelection(): (event: ClickEvent, result: PasteButtonOnClickResult) => void {
+    const current: () => boolean = this.archiveControlOwner();
+    return (_event: ClickEvent, result: PasteButtonOnClickResult): void => {
+      if (current()) { this.importUiafFromClipboard(result); }
+    };
+  }
+
   private static formatStamp(sec: number): string {
     const d: Date = new Date(sec * 1000);
     const p = (n: number): string => `${n}`.padStart(2, '0');
@@ -469,8 +562,8 @@ export struct AchievementPage {
   }
 
   async switchArchive(id: number): Promise<void> {
-    if (!this.attached || this.busy || id === this.currentArchiveId ||
-      !this.archives.some((archive: AchievementArchive): boolean => archive.id === id)) {
+    if (!this.attached || this.busy || this.loading || this.pendingReload || id === this.currentArchiveId ||
+      !this.archiveHeader(id)) {
       return;
     }
     this.busy = true;
@@ -482,6 +575,7 @@ export struct AchievementPage {
       if (!this.attached || epoch !== this.pageEpoch) { return; }
       // A successful switch reads only the new records. Keep the selection token in the cached headers current.
       for (const archive of this.archives) { archive.isSelected = archive.id === id; }
+      this.archiveSequence++;
       this.currentArchiveId = id;
       await this.refreshCommitted(before);
     } catch (e) {
@@ -518,15 +612,7 @@ export struct AchievementPage {
   }
 
   currentName(): string {
-    // 循环内只读局部快照（lint: 避免循环里反复读状态变量）
-    const archives: AchievementArchive[] = this.archives;
-    const currentId: number = this.currentArchiveId;
-    for (const a of archives) {
-      if (a.id === currentId) {
-        return a.name;
-      }
-    }
-    return '';
+    return this.archiveHeader(this.currentArchiveId)?.name ?? '';
   }
 
   async deleteCurrentArchive(): Promise<void> {
@@ -701,7 +787,10 @@ export struct AchievementPage {
     if (!this.attached || this.busy || this.currentArchiveId < 0) { return; }
     const epoch: number = this.pageEpoch;
     const archiveId: number = this.currentArchiveId;
-    const current = (): boolean => this.ownsArchive(epoch, archiveId) && !this.pendingReload;
+    const restored: number | undefined = this.appliedRestoreVersion;
+    const current = (): boolean => this.ownsArchive(epoch, archiveId) && !this.pendingReload &&
+      AchievementService.isArchiveVersionCurrent(restored);
+    if (!current()) { return; }
     const name: string = this.currentName().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'uiaf_export';
     this.busy = true;
     try {
@@ -731,25 +820,34 @@ export struct AchievementPage {
   }
 
   private importActions(): MenuElement[] {
-    const enabled: boolean = !this.busy && this.currentArchiveId >= 0;
+    const enabled: boolean = !this.busy && !this.loading && this.currentArchiveId >= 0;
     return [
-      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.offerClipboardImport(); } },
-      { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
+      { value: $r('app.string.ach_import_clipboard'), enabled: enabled,
+        action: this.archiveAction((): void => { this.offerClipboardImport(); }) },
+      { value: $r('app.string.ach_import_file'), enabled: enabled,
+        action: this.archiveAction((): void => { this.importUiaf(); }) },
     ];
   }
 
   private pageActions(): MenuElement[] {
-    const enabled: boolean = !this.busy && this.currentArchiveId >= 0;
+    const enabled: boolean = !this.busy && !this.loading && this.currentArchiveId >= 0;
     return [
-      { value: $r('app.string.ach_add_archive'), enabled: !this.busy, action: () => { this.showCreate = !this.showCreate; } },
-      { value: $r('app.string.ach_drop_archive'), enabled: enabled, action: () => { this.deleteCurrentArchive(); } },
-      { value: $r('app.string.ach_import_file'), enabled: enabled, action: () => { this.importUiaf(); } },
-      { value: $r('app.string.ach_import_clipboard'), enabled: enabled, action: () => { this.offerClipboardImport(); } },
-      { value: this.label($r('app.string.ui_action_export')) + ' UIAF', enabled: enabled, action: () => { this.exportUiaf(); } },
-      { value: this.uncompletedFirst ? $r('app.string.ach_default_order') : $r('app.string.ui_achievement_incomplete_first'), enabled: enabled, action: () => { this.toggleSort(); } },
-      { value: this.showFilters ? $r('app.string.ach_filter_hide') : $r('app.string.ach_filter_show'), enabled: enabled, action: () => { this.showFilters = !this.showFilters; } },
+      { value: $r('app.string.ach_add_archive'), enabled: !this.busy && !this.loading,
+        action: this.archiveAction((): void => { this.showCreate = !this.showCreate; }) },
+      { value: $r('app.string.ach_drop_archive'), enabled: enabled,
+        action: this.archiveAction((): void => { this.deleteCurrentArchive(); }) },
+      { value: $r('app.string.ach_import_file'), enabled: enabled,
+        action: this.archiveAction((): void => { this.importUiaf(); }) },
+      { value: $r('app.string.ach_import_clipboard'), enabled: enabled,
+        action: this.archiveAction((): void => { this.offerClipboardImport(); }) },
+      { value: this.label($r('app.string.ui_action_export')) + ' UIAF', enabled: enabled,
+        action: this.archiveAction((): void => { this.exportUiaf(); }) },
+      { value: this.uncompletedFirst ? $r('app.string.ach_default_order') : $r('app.string.ui_achievement_incomplete_first'),
+        enabled: enabled, action: this.archiveAction((): void => { this.toggleSort(); }) },
+      { value: this.showFilters ? $r('app.string.ach_filter_hide') : $r('app.string.ach_filter_show'), enabled: enabled,
+        action: this.archiveAction((): void => { this.showFilters = !this.showFilters; }) },
       { value: this.dailyQuestOnly ? $r('app.string.ach_every_quest') : $r('app.string.ach_daily'), enabled: enabled && this.dailyQuestCount > 0,
-        action: () => { this.toggleDaily(); } },
+        action: this.archiveAction((): void => { this.toggleDaily(); }) },
     ];
   }
 
@@ -773,6 +871,7 @@ export struct AchievementPage {
 
   private clearFilters(): void {
     this.cancelSearchTimer();
+    this.returningCategory = -1;
     this.keyword = '';
     this.categoryFilter = -1;
     this.statusFilter = 0;
@@ -815,16 +914,25 @@ export struct AchievementPage {
   }
 
   private onSearchKey(event: KeyEvent): boolean {
-    if (!this.attached || this.busy || this.loading || this.composing || this.currentArchiveId < 0) { return false; }
-    if (this.pasteArchiveId >= 0 && DesktopNavigation.isEscape(event)) {
-      this.pasteArchiveId = -1;
-    } else if (!this.embedMode && DesktopNavigation.isFind(event)) {
+    if (!this.attached || this.busy || this.loading || this.composing) { return false; }
+    if (!this.embedMode && this.currentArchiveId >= 0 && DesktopNavigation.isFind(event)) {
       this.onFindRequested();
-    } else if (DesktopNavigation.isEscape(event) && !this.showCreate && this.keyword.length > 0) {
-      this.findFocus.cancel();
-      this.search('');
-    } else { return false; }
+    } else if (!DesktopNavigation.isEscape(event) || !this.onBackPress()) { return false; }
     event.stopPropagation();
+    return true;
+  }
+
+  private hasBackStep(): boolean {
+    return this.pasteArchiveId >= 0 || this.showCreate || this.gridOrigin >= 0 || this.keyword.length > 0;
+  }
+
+  onBackPress(): boolean {
+    if (!this.attached || this.busy || this.loading || this.composing || !this.hasBackStep()) { return false; }
+    this.findFocus.cancel();
+    if (this.pasteArchiveId >= 0) { this.pasteArchiveId = -1; }
+    else if (this.showCreate) { this.showCreate = false; }
+    else if (this.gridOrigin >= 0) { this.setLayout(true, false); }
+    else { this.search(''); }
     return true;
   }
 
@@ -888,16 +996,14 @@ export struct AchievementPage {
       PasteButton()
         .constraintSize({ minHeight: 44 }).enabled(!this.busy && !this.loading)
         .accessibilityDescription($r('app.string.ach_import_clipboard'))
-        .onClick((_event: ClickEvent, result: PasteButtonOnClickResult): void => {
-          this.importUiafFromClipboard(result);
-        })
+        .onClick(this.pasteSelection())
     }.width('100%').padding({ top: 4, bottom: 4 })
   }
 
   @Builder
   header() {
     Column({ space: 8 }) {
-      PageToolbar({ embedMode: this.embedMode,
+      PageToolbar({ embedMode: this.embedMode || this.hasBackStep(),
         leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
       if (this.currentArchiveId >= 0 && this.contentWidth < 1200) {
         Row({ space: 8 }) {
@@ -937,12 +1043,15 @@ export struct AchievementPage {
         }.width('100%')
       }
       if (this.currentArchiveId >= 0) { this.filterRow() }
-    }.width('100%').padding({ left: 16, right: 16, top: this.embedMode ? 8 : 0, bottom: 8 })
+    }.width('100%').padding({ left: 16, right: 16, top: this.embedMode ? 8 : (this.hasBackStep() ? this.topAvoidVp : 0), bottom: 8 })
   }
 
   @Builder
   toolbarLeading() {
     Row({ space: 4 }) {
+      if (!this.embedMode && this.hasBackStep()) {
+        AppBackButton({ onBack: (): void => { this.onBackPress(); } })
+      }
       this.viewButton(0)
       this.viewButton(1)
       Text(this.isWide ? AchievementPage.completionText(this.stats) : `${this.stats.done}/${this.stats.total}`)
@@ -961,7 +1070,8 @@ export struct AchievementPage {
         .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
       Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-        .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.deleteCurrentArchive())
+        .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight)
+        .onClick(this.archiveAction((): void => { this.deleteCurrentArchive(); }))
       this.importButton()
       this.exportButton()
     }
@@ -992,15 +1102,12 @@ export struct AchievementPage {
 
   @Builder
   archiveSelector() {
-    Select(this.archives.map((archive: AchievementArchive): SelectOption => ({ value: archive.name })))
+    Select(this.archiveOptions)
       .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-      .selected(this.archives.findIndex((archive: AchievementArchive): boolean => archive.id === this.currentArchiveId))
+      .selected(this.archiveIndices.get(this.currentArchiveId) ?? -1)
       .value(this.currentName()).layoutWeight(1).constraintSize({ minHeight: 44 }).font({ size: 12 })
-      .accessibilityText($r('app.string.ach_select_archive')).enabled(!this.busy).hoverEffect(HoverEffect.Highlight)
-      .onSelect((index: number) => {
-        const archive: AchievementArchive | undefined = this.archives[index];
-        if (archive !== undefined) { this.switchArchive(archive.id); }
-      })
+      .accessibilityText($r('app.string.ach_select_archive')).enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight)
+      .onSelect(this.archiveSelection())
   }
 
   @Builder
@@ -1027,7 +1134,8 @@ export struct AchievementPage {
   exportButton() {
     Button($r('app.string.ui_action_export'), { type: ButtonType.Normal })
       .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
-      .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.exportUiaf())
+      .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight)
+      .onClick(this.archiveAction((): void => { this.exportUiaf(); }))
   }
 
   @Builder
@@ -1248,9 +1356,13 @@ export struct AchievementPage {
 @Entry
 @Component
 struct AchievementPageRoute {
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
+
+  onBackPress(): boolean { return this.backHandlers.consume(2); }
+
   build() {
     Stack() {
-      AchievementPage()
+      AchievementPage({ embeddedBack: this.backHandlers })
     }.width('100%').height('100%')
   }
 }

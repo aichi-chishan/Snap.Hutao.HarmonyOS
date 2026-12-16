@@ -52,6 +52,7 @@ function harness(preferences=new Map()){
   };
   const model=logicModule('model/AchievementData');
   const service={
+    isArchiveVersionCurrent:version=>!state.restoring&&version===state.restoreVersion,
     guideUrl(name,hoyolab){return {name,hoyolab};},
     async getArchives(){const snapshot=state.archives.map(archive=>({...archive,restoreVersion:state.restoreVersion}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
     async getRecords(id,expected){
@@ -162,7 +163,8 @@ function harness(preferences=new Map()){
     Object.assign(new model.AchievementCategory(),{id:3,name:'第三类',entries:[entry(301,'终点','完成挑战','7.2',5)]})];
   const record=(archiveId,achId,status,timestamp=1700000000,current=0)=>Object.assign(new model.AchievementRecord(),{archiveId,achId,status,timestamp,current});
   state.records.set(11,new Map([[101,record(11,101,3,1700000000)],[102,record(11,102,1,0,31)],[301,record(11,301,2,1700000002)]]));
-  return {page,state,model,service,record,flushSearch(){for(const callback of state.timers.values())callback();state.timers.clear();}};
+  return {page,state,model,service,record,EmbeddedBack:logicModule('common/DesktopNavigation').EmbeddedBack,
+    flushSearch(){for(const callback of state.timers.values())callback();state.timers.clear();}};
 }
 const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
 (async()=>{
@@ -536,6 +538,60 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     page.gridMode=true;page.openCategory(2);assert.equal(page.gridMode,false);assert.equal(page.categoryFilter,2);assert.equal(page.visibleCount,2);
     page.onContentAreaChange(NaN);assert.equal(page.contentWidth,360);
   });
+  await test('opening a matching category keeps exact ID, text or version and returns to the matching grid',async()=>{
+    for (const [query,category,expected] of [['102',1,[102]],['捕捉300',1,[102]],['3.3',2,[202]],['你好朋友',2,[201]]]){
+      const h=harness(),{page,state}=h;
+      await page.reload();page.setLayout(true,true);page.search(query);h.flushSearch();
+      const row=page.entrySource.rows[0];
+      page.openCategory(category);
+      assert.equal(page.keyword,query);assert.equal(page.categoryFilter,category);assert.equal(page.gridMode,false);
+      assert.deepEqual(Array.from(page.entrySource.rows,item=>item.entry.id),expected);assert.equal(page.entrySource.rows[0],row);
+      assert.equal(page.onBackPress(),true);assert.equal(page.keyword,query);assert.equal(page.categoryFilter,-1);
+      assert.equal(page.gridMode,true);assert.equal(page.visibleCount,1);assert.equal(page.categoryRows.length,1);
+      page.categoryVisibility(page.groupsScroller,true);
+      assert.deepEqual(state.scrollTargets.at(-1),[page.groupsScroller,0,false,'center']);
+      assert.equal(page.onBackPress(),true);assert.equal(page.keyword,'');assert.equal(page.visibleCount,5);
+      assert.equal(page.onBackPress(),false);assert.equal(state.groupReads,1);
+    }
+  });
+  await test('category drill-down applies pending text before opening and restores the full filtered count after resizing',async()=>{
+    const h=harness(),{page,state}=h;await page.reload();
+    page.onContentAreaChange(320);page.setLayout(true,true);
+    page.search('完成');page.openCategory(1);
+    assert.equal(page.gridMode,true);assert.equal(state.timers.size,0);assert.equal(page.visibleCount,2);
+    assert.deepEqual(Array.from(page.categoryRows,group=>group.category.id),[2,3]);
+    page.openCategory(3);page.onContentAreaChange(1180);
+    assert.equal(page.keyword,'完成');assert.equal(page.visibleCount,1);assert.equal(page.entrySource.rows[0].entry.id,301);
+    page.onContentAreaChange(390);page.setLayout(true,true);
+    assert.equal(page.visibleCount,2);assert.equal(page.categoryFilter,-1);assert.equal(page.keyword,'完成');
+    page.categoryVisibility(page.groupsScroller,true);
+    assert.deepEqual(state.scrollTargets.at(-1),[page.groupsScroller,1,false,'center']);
+    page.statusFilter=2;page.toggleDaily();page.openCategory(2);
+    assert.equal(page.dailyQuestOnly,true);assert.equal(page.statusFilter,2);assert.equal(page.visibleCount,1);
+    page.clearFilters();assert.equal(page.categoryFilter,-1);assert.equal(page.keyword,'');
+    assert.equal(page.dailyQuestOnly,false);assert.equal(page.statusFilter,0);assert.equal(page.visibleCount,5);
+    assert.equal(page.onBackPress(),true);assert.equal(page.gridMode,true);assert.equal(page.onBackPress(),false);
+    assert.equal(state.groupReads,1);
+  });
+  await test('embedded Back and Escape dismiss only the current layer and never change the saved view',async()=>{
+    const prefs=new Map(),h=harness(prefs),{page,EmbeddedBack}=h;
+    const back=page.embeddedBack=new EmbeddedBack();page.embedMode=true;page.aboutToAppear();await turn();
+    page.setLayout(true,true);page.search('201');h.flushSearch();page.openCategory(2);
+    page.showCreate=true;page.offerClipboardImport();
+    assert.equal(back.consume(1),false);assert.equal(back.consume(2),true);
+    assert.equal(page.pasteArchiveId,-1);assert.equal(page.showCreate,true);assert.equal(page.gridMode,false);
+    assert.equal(back.consume(2),true);assert.equal(page.showCreate,false);assert.equal(page.gridMode,false);
+    let stopped=0;
+    const escape={type:0,keyCode:2070,metaKey:0,getModifierKeyState:()=>false,stopPropagation:()=>{stopped++;}};
+    page.composing=true;assert.equal(page.onSearchKey(escape),false);page.composing=false;
+    assert.equal(page.onSearchKey(escape),true);assert.equal(page.gridMode,true);assert.equal(page.keyword,'201');
+    assert.equal(back.consume(2),true);assert.equal(page.keyword,'');assert.equal(page.onSearchKey(escape),false);
+    assert.equal(stopped,1);assert.equal(back.consume(2),false);
+    assert.equal(prefs.get('Control.PanelSelector.AchievementPage.AchievementGoals'),'Grid');
+    page.openCategory(1);await page.switchArchive(22);
+    assert.equal(page.gridMode,true);assert.equal(page.categoryFilter,-1);assert.equal(back.consume(2),false);
+    page.openCategory(1);page.aboutToDisappear();assert.equal(back.consume(2),false);
+  });
   await test('same-archive grid import refreshes rewards even when the number of completed stages does not change',async()=>{
     const {page,state,model,record}=harness();
     const bundled=name=>JSON.parse(fs.readFileSync(path.resolve(root,'../resources/rawfile/metadata',name),'utf8').replace(/^\uFEFF/,''));
@@ -609,6 +665,69 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     assert.equal(page.pageActions().find(action=>action.value.id==='app.string.ach_add_archive').enabled,true);
     assert.equal(page.pageActions().find(action=>action.value.id==='app.string.ach_import_file').enabled,false);
   });
+  await test('old picker and menu callbacks cannot follow changed headers, a restored ID, or a round trip',async()=>{
+    for (const change of ['reorder','removed','restore','pre-notify','reused-header','renamed','switch-back','detached','notification']){
+      const {page,state}=harness();state.archives[0].createdAt=44;state.archives[1].createdAt=55;
+      await page.reload();
+      const choose=page.archiveSelection(),actions=page.pageActions().concat(page.importActions());
+      const directExport=page.archiveAction(()=>page.exportUiaf());
+      if(change==='reorder'){
+        state.archives.splice(1,0,{id:17,name:'备用',isSelected:false});await page.reload();
+      } else if(change==='removed'){
+        state.archives=[{id:17,name:'新选中',isSelected:true},state.archives[1]];await page.reload();
+      } else if(change==='restore'){
+        state.restoreVersion++;await page.reload();
+      } else if(change==='pre-notify'){
+        state.restoreVersion++;
+      } else if(change==='reused-header'){
+        state.restoreVersion++;page.archives[0].restoreVersion=state.restoreVersion;
+      } else if(change==='renamed'){
+        page.archives[0].name='replacement';
+      } else if(change==='switch-back'){
+        await page.switchArchive(22);await page.switchArchive(11);
+      } else if(change==='detached'){
+        page.aboutToDisappear();page.aboutToAppear();await turn();
+      } else { page.dataVersion++; }
+      const before=plain(state.calls);
+      choose(1,'备用');directExport();
+      for(const action of actions){action.action();await turn();}
+      assert.deepEqual(state.calls,before,change);
+      assert.equal(page.pasteArchiveId,-1);assert.equal(page.showCreate,false);assert.equal(page.showFilters,false);
+      assert.equal(page.dailyQuestOnly,false);assert.equal(page.uncompletedFirst,true);
+      assert.equal(state.saves.length+state.selects.length+state.dialogs.length+state.clipboardReads,0);
+    }
+  });
+  await test('restoring blocks controls before delivery, rollback restores them and a committed replacement invalidates old paste',async()=>{
+    const {page,state}=harness();await page.reload();
+    const choose=page.archiveSelection(),openPaste=page.importActions()[0].action;
+    state.restoring=true;openPaste();choose(1,'备用');assert.equal(page.pasteArchiveId,-1);
+    assert.equal(page.currentArchiveId,11);
+    state.restoring=false;openPaste();assert.equal(page.pasteArchiveId,11);
+    const oldPaste=page.pasteSelection();
+    state.restoreVersion++;oldPaste({},0);assert.equal(state.clipboardReads,0);
+    await page.reload();page.offerClipboardImport();oldPaste({},0);assert.equal(state.clipboardReads,0);
+    page.pasteSelection()({},0);await turn();assert.equal(state.clipboardReads,1);
+    page.archiveSelection()(1,'备用');await turn();assert.equal(page.currentArchiveId,22);
+    assert.equal(state.expectedRead.restoreVersion,1);
+    const gate=state.saveGate=deferred(),pending=page.exportUiaf();await turn();
+    state.restoreVersion++;gate.resolve(['/ignored.json']);await pending;
+    assert.equal(state.writes.length,0);assert.equal(state.opens.length,0);
+  });
+  await test('current picker accepts a matching label and ID once, reusing the option list on large archives',async()=>{
+    const {page,state}=harness();
+    for(let id=23;id<=1044;id++)state.archives.push({id,name:'档案'+id,isSelected:false});
+    await page.reload();const choices=page.archiveOptions,choose=page.archiveSelection(),last=choices.length-1;
+    assert.equal(choices.length,1024);
+    for(const index of [-1,NaN,1.5,choices.length])choose(index,'备用');
+    choose(1,'旧名称');page.loading=true;choose(1,'备用');page.loading=false;
+    assert.equal(page.currentArchiveId,11);assert.equal(state.calls.length,1);
+    choose(last,choices[last].value);choose(1,'备用');await turn();
+    assert.equal(page.currentArchiveId,1044);assert.equal(page.archiveOptions,choices);
+    assert.deepEqual(state.calls,[['read',11],['select',1044],['read',1044]]);
+    page.importActions().find(a=>a.value.id==='app.string.ach_import_clipboard').action();
+    assert.equal(page.pasteArchiveId,1044);assert.equal(state.clipboardReads,0);
+    assert.match(source,/Select\(this\.archiveOptions\)[\s\S]*?\.onSelect\(this\.archiveSelection\(\)\)/);
+  });
   await test('delete confirmation names and removes only its captured archive, and cancellation or leaving cannot delete',async()=>{
     for(const decision of ['delete','cancel','leave']){
       const {page,state}=harness();await page.reload();const gate=deferred();state.dialogGate=gate;
@@ -628,7 +747,8 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     paste();await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,1);
     await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,1);
     assert.equal(state.reviews.length,0);assert.equal(page.busy,false);
-    assert.match(source,/PasteButton\(\)[\s\S]*?this\.importUiafFromClipboard\(result\)/);
+    assert.match(source,/PasteButton\(\)[\s\S]*?\.onClick\(this\.pasteSelection\(\)\)/);
+    assert.match(source,/if \(current\(\)\) \{ this\.importUiafFromClipboard\(result\); \}/);
   });
   await test('file and clipboard imports keep all three UIAF strategies and close the input before overwrite confirmation',async()=>{
     for(const strategy of [0,1,2]){

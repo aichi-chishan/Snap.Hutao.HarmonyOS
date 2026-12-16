@@ -98,12 +98,12 @@ test('a native dialog receipt shows the committed destination once in both langu
         $r:format(locale),UIGF_MAX_BYTES:32*1024*1024,UIAF_MAX_BYTES:32*1024*1024,UIIFService:{MAX_FILE_BYTES:16*1024*1024},
         picker:{DocumentViewPicker:class { constructor(){pickers++;} }},
         JsonDocument:{prepare:async json=>{assert.equal(json,'{}');return {json};}},
-        AchievementService:{exportUiaf:async ()=>'{}'},
+        AchievementService:{exportUiaf:async ()=>'{}',isArchiveVersionCurrent:version=>version===4},
         ExchangeDestination:{save:async(kind,doc,current)=>{
           assert.equal(kind,formatId);assert.equal(doc.json,'{}');assert.equal(current(),true);writes++;return nameOnly;
         }},
       });
-      const page=Object.assign(new Page(),{pageActive:true,attached:true,attachment:2,currentArchiveId:7,
+      const page=Object.assign(new Page(),{pageActive:true,attached:true,attachment:2,currentArchiveId:7,appliedRestoreVersion:4,
         pageEpoch:2,dataVersion:3,current:epoch=>epoch===2,available:()=>true,currentName:()=>'demo',archiveSnapshot:()=>({id:7}),
         ownsArchive:(epoch,id)=>epoch===2&&id===7,endOperation(){this.busy=false;},toast:m=>messages.push(m),
         vm:{archives:[{id:7}],exportUids:['100000001'],currentId:7,currentArchive:()=>({id:7}),

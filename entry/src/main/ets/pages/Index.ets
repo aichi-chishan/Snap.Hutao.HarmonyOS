@@ -1007,7 +1007,7 @@ class DashCardSpec {
           }
       } else if (this.currentIndex === 2) {
         PageContainer() {
-          AchievementPage({ embedMode: true, findRequest: this.achievementFindRequest })
+          AchievementPage({ embedMode: true, embeddedBack: this.embeddedBack, findRequest: this.achievementFindRequest })
           }
       } else if (this.currentIndex === 3) {
         PageContainer() {
