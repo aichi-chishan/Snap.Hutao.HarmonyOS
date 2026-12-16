@@ -377,6 +377,7 @@ export struct WikiAvatarPage {
     this.loadSequence++;
     this.calcSeq++;
     this.skillSequence++;
+    this.showPlanSheet = false;
     this.draftVm.cancel();
   }
 
@@ -783,12 +784,16 @@ export struct WikiAvatarPage {
     return d;
   }
 
-  private confirmAddPlan(): void { this.addCurrentToPlan(); }
+  private confirmAddPlan(): void {
+    if (this.current !== undefined) { this.addToPlan(this.current.id); }
+  }
 
-  private async addCurrentToPlan(): Promise<void> {
-    if (this.current === undefined || this.draftVm.busy) { return; }
+  private async addToPlan(id: number, fromCatalog: boolean = false): Promise<void> {
+    if (!this.active || this.loading || this.showPlanSheet || this.draftVm.busy || id <= 0) { return; }
+    if (fromCatalog && ((!this.isWide && this.showDetail) ||
+      !this.listSource.getItems().some((item: WikiAvatarMeta): boolean => item.id === id))) { return; }
     this.showPlanSheet = true;
-    await this.draftVm.offline('avatar', this.current.id);
+    await this.draftVm.offline('avatar', id);
   }
 
   private filtered(): WikiAvatarMeta[] {
@@ -1265,6 +1270,7 @@ export struct WikiAvatarPage {
             GridItem() {
               WikiCatalogTile({ label: a.name, category: 'AvatarIcon',
                 icon: a.icon, iconSize: 56, selected: this.selectedId === a.id,
+                onPlan: (): void => { this.addToPlan(a.id, true); },
                 onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarGridCell')
             }
           }, (a: WikiAvatarMeta) => `grid_${a.id}_${this.appliedLocaleVersion}`)
@@ -1279,6 +1285,7 @@ export struct WikiAvatarPage {
           ListItem() {
             WikiCatalogRow({ label: a.name, category: 'AvatarIcon',
               icon: a.sideIcon || a.icon, iconSize: 36, selected: this.selectedId === a.id,
+              onPlan: (): void => { this.addToPlan(a.id, true); },
               onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarListRow')
           }
         }, (a: WikiAvatarMeta) => `a_${a.id}_${this.appliedLocaleVersion}`)

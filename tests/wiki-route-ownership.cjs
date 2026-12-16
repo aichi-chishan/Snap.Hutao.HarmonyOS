@@ -182,8 +182,12 @@ function harness(kind) {
   });
   await test('shared catalog tiles and rows release old image requests and invoke the rebound selection only',()=>{
     const source=fs.readFileSync('entry/src/main/ets/components/WikiCatalogCells.ets','utf8').replaceAll('\r\n','\n');
+    // Keep the context-menu binding and its actual action. Only the rendered button bodies are doubled.
     const code=source.replaceAll('@Reusable\n@Component\nexport struct','export class')
-      .replace(/  build\(\) \{[\s\S]*?\n  \}\n\}/g,'}');
+      .replace('@Builder\nfunction wikiPlanMenu','function wikiPlanMenu').replace('  Menu() {','  Menu(); {')
+      .replace(/  @Builder\n  private (tileButton|rowButton)\(\) \{[\s\S]*?\n  \}\n/g,'  $1() {}\n')
+      .replace(/Stack\(\) \{ this\.(tileButton|rowButton)\(\) \}/g,'Stack()')
+      .replace(/  build\(\) \{\n    Column\([\s\S]*?\n  \}\n\}/g,'}');
     const out=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{
       module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
     assert.equal(out.diagnostics.length,0);const exports={};
@@ -197,8 +201,15 @@ function harness(kind) {
       change(category,icon,remote){this.attach(category,icon,36,false,remote);}
       resize(size,circular){this.size=size;this.circular=circular;}
     }
-    vm.runInNewContext(out.outputText,{exports,require:()=>({MetaIconSource:Source}),State(){},Prop(){},
-      Watch:()=>()=>{},StorageProp:()=>()=>{}});
+    const menus=[],actions=[];
+    vm.runInNewContext(out.outputText,{exports,require:()=>({MetaIconSource:Source,UiSurface:{dialogMaterial:()=>17}}),
+      State(){},Prop(){},Watch:()=>()=>{},StorageProp:()=>()=>{},$r:id=>id,HoverEffect:{Highlight:1},
+      Stack:()=>({width(){return this;},bindContextMenuWithResponse(show,options){
+        assert.equal(options.systemMaterial,17);menus.push(show);
+      }}),
+      Menu(){},MenuItem:({content})=>({hoverEffect(){return this;},onClick(action){
+        assert.equal(content,'app.string.ui_add_to_plan');actions.push(action);
+      }})});
     const text=new exports.WikiTextRow();
     text.aboutToReuse({heading:'Same',bodyText:'previous row'});
     text.aboutToReuse({heading:'Same',bodyText:'new voice line'});
@@ -208,10 +219,17 @@ function harness(kind) {
     for(const Component of [exports.WikiCatalogTile,exports.WikiCatalogRow]){
       const cell=new Component(),calls=[];
       assert.equal(cell.source.previewOnly,true,'catalog recycling must not start full-size image downloads');
-      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,onChoose:()=>calls.push(1)});
-      cell.aboutToAppear();const stale=cell.chooseAt(cell.binding);cell.aboutToRecycle();stale();
+      const plans=[];
+      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,
+        onChoose:()=>calls.push(1),onPlan:()=>plans.push(1)});
+      cell.aboutToAppear();const stale=cell.chooseAt(cell.binding);
+      cell.build();menus.at(-1)();const stalePlan=actions.at(-1);
+      stalePlan();assert.deepEqual(plans,[1]);assert.deepEqual(calls,[]);
+      cell.aboutToRecycle();stale();stalePlan();
       assert.deepEqual(calls,[]);
       cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',iconSize:40,selected:false,onChoose:()=>calls.push(2)});
+      const count=menus.length;cell.build();assert.equal(menus.length,count,'no plan action for a monster');
+      stalePlan();assert.deepEqual(plans,[1]);
       const [old,current]=cell.source.pending;
       assert.equal(current.category,'MonsterIcon');assert.equal(current.size,40);assert.equal(current.remote,false);
       current.resolve();old.resolve();assert.deepEqual(cell.frames,['second']);
@@ -222,6 +240,11 @@ function harness(kind) {
       cell.icon='third';cell.changeIcon();cell.aboutToDisappear();cell.source.pending.at(-1).resolve();
       choose();assert.deepEqual(calls,[2]);
       assert.deepEqual(cell.frames,[]);
+      cell.aboutToReuse({label:'sword',category:'EquipIcon',icon:'blade',iconSize:48,selected:false,
+        onChoose:()=>calls.push(3),onPlan:()=>plans.push(3)});
+      cell.build();menus.at(-1)();const plan=actions.at(-1);
+      stalePlan();plan();assert.deepEqual(plans,[1,3]);assert.deepEqual(calls,[2]);
+      cell.aboutToDisappear();plan();assert.deepEqual(plans,[1,3],'closed menu is inert');
     }
     assert.equal((source.match(/\.accessibilitySelected\(this\.selected\)/g)||[]).length,2);
     assert.equal((source.match(/\.bindTips\(this\.label,/g)||[]).length,2);
@@ -719,6 +742,41 @@ function harness(kind) {
         page.updateFilterGroup(2,['暴击伤害','暴击率']);assert.equal(page.properties.length,1);
         page.clearFilters();assert.equal(page.filterCount(),0);
       }
+    });
+  }
+  for (const kind of ['Avatar','Weapon']) {
+    await test(kind+': planning another catalog item keeps the selected detail, search and scroll position',async()=>{
+      const {page,state,ids,source}=harness(kind);
+      state.params={};page.isWide=true;page.aboutToAppear();await flush();
+      if (kind==='Avatar') { page.editFilterText('单手剑');page.commitFilterText(); }
+      else { page.updateFilterGroup(1,['单手剑']); }
+      page.select(state.items[0]);
+      const before=page.current,items=page.listSource.items,reloads=page.listSource.reloads;
+      const selection=state.selected.length,scrolls=state.scrolls.length,reads=state.itemsReads,preloads=state.preloads.length;
+      const plans=[],ready=deferred();
+      page.draftVm.offline=async(type,id)=>{plans.push([type,id]);await ready.promise;};
+      const opening=page.addToPlan(ids[1],true);
+      assert.equal(page.showPlanSheet,true);
+      await page.addToPlan(ids[0],true);
+      assert.deepEqual(plans,[[kind.toLowerCase(),ids[1]]],'duplicate activation cannot replace a draft');
+      ready.resolve();await opening;
+      page.showPlanSheet=false;page.draftVm.cancel();
+      assert.equal(page.current,before);assert.equal(page.selectedId,ids[0]);
+      assert.equal(page.listSource.items,items);assert.equal(page.listSource.reloads,reloads);
+      assert.equal(kind==='Avatar'?page.filterTokens.length:page.filterCount(),1);
+      assert.deepEqual([state.selected.length,state.scrolls.length,state.itemsReads,state.preloads.length],
+        [selection,scrolls,reads,preloads]);
+      page.isWide=false;
+      await page.addToPlan(ids[1],true);assert.equal(plans.length,1,'compact detail covers the catalog');
+      page.onBackPress();assert.equal(page.showDetail,false);
+      await page.addToPlan(ids[1],true);assert.equal(plans.length,2);assert.equal(page.showDetail,false);
+      page.showPlanSheet=false;page.draftVm.cancel();
+      page.listSource.notifyDataReload([items[0]]);
+      await page.addToPlan(ids[1],true);assert.equal(plans.length,2,'a filtered-out target is no longer available');
+      page.confirmAddPlan();assert.deepEqual(plans[2],[kind.toLowerCase(),ids[0]]);
+      page.aboutToDisappear();assert.equal(page.showPlanSheet,false);
+      await page.addToPlan(ids[0],true);assert.equal(plans.length,3);
+      assert.equal((source.match(/onPlan: \(\): void => \{ this\.addToPlan\([aw]\.id, true\); \}/g)??[]).length,2);
     });
   }
   await test('Weapon: Chinese and English facets match the catalog and the sheet, including mixed multiword input',async()=>{

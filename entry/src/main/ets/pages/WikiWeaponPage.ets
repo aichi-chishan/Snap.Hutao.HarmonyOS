@@ -171,6 +171,7 @@ export struct WikiWeaponPage {
     this.catalogPosition.detach();
     this.loadSequence++;
     this.valueSequence++;
+    this.showPlanSheet = false;
     this.draftVm.cancel();
   }
 
@@ -338,12 +339,16 @@ export struct WikiWeaponPage {
     return this.curSecondary.startsWith(prefix) ? this.curSecondary.substring(prefix.length) : this.curSecondary;
   }
 
-  private confirmAddPlan(): void { this.addCurrentToPlan(); }
+  private confirmAddPlan(): void {
+    if (this.current !== undefined) { this.addToPlan(this.current.id); }
+  }
 
-  private async addCurrentToPlan(): Promise<void> {
-    if (this.current === undefined || this.draftVm.busy) { return; }
+  private async addToPlan(id: number, fromCatalog: boolean = false): Promise<void> {
+    if (!this.active || this.loading || this.showPlanSheet || this.draftVm.busy || id <= 0) { return; }
+    if (fromCatalog && ((!this.isWide && this.showDetail) ||
+      !this.listSource.getItems().some((item: WikiWeaponMeta): boolean => item.id === id))) { return; }
     this.showPlanSheet = true;
-    await this.draftVm.offline('weapon', this.current.id);
+    await this.draftVm.offline('weapon', id);
   }
 
   private facetLabel(value: string): string {
@@ -750,6 +755,7 @@ export struct WikiWeaponPage {
             GridItem() {
               WikiCatalogTile({ label: w.name, category: 'EquipIcon',
                 icon: w.icon, iconSize: 48, selected: this.selectedId === w.id,
+                onPlan: (): void => { this.addToPlan(w.id, true); },
                 onChoose: (): void => { this.select(w); } }).reuseId('WikiWeaponGridCell')
             }
           }, (w: WikiWeaponMeta) => `grid_${w.id}_${this.appliedLocaleVersion}`)
@@ -764,6 +770,7 @@ export struct WikiWeaponPage {
             ListItem() {
               WikiCatalogRow({ label: w.name, category: 'EquipIcon',
                 icon: w.icon, iconSize: 38, selected: this.selectedId === w.id,
+                onPlan: (): void => { this.addToPlan(w.id, true); },
                 onChoose: (): void => { this.select(w); } }).reuseId('WikiWeaponListRow')
             }
           }, (w: WikiWeaponMeta) => `w_${w.id}_${this.appliedLocaleVersion}`)
