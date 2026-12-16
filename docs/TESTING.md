@@ -78,6 +78,15 @@ GitHub CI 的 `logic` 在 Node.js 24 下按 [锁文件](../ci/package-lock.json)
 | [洞察图表](../tests/account-insights-lifecycle.cjs) | 2,048 条祈愿的读取在首次让出时可取消。[历史读取](../tests/challenge-history-stream.cjs)取得 12 个有效点即停止，异常与失效均关闭游标 | 长期后台后返回、同 UID 切换档案、切语言和复制过程 |
 | [成就导入](ACHIEVEMENT_BROWSING.md) | 入口校验与页面回调分别检查重复请求、错误路径、已在栈顶、无档案和换档 | API 26 外部应用分发、窗口焦点和系统粘贴授权 |
 
+[开发分支 2fff303](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49794146563)补验了第 61 至 71 项。四项任务全部通过，主机回归共 112 套。原生 Lint 的性能建议回到 16 条。战绩列表的复用建议已消除。以下样本来自 GitHub CI。
+
+| 场景 | 回归覆盖 |
+| --- | --- |
+| 跨窗口库存 | [合成 SQLite 项目](../tests/cultivation-planning.cjs)收到 4 次库存变化通知，只执行 1 次库存查询，没有重载目标。包括同一项目隐藏期间两次编辑，以及另一项目两次更新。1,024 个目标的连续三次编辑仍只执行 9 次查询 |
+| 首次导入 | [511 条合成记录](../tests/first-use.cjs)跨窗口宽度变化、分批取消与重试只使用一份预览。测试区分系统选择器暂时遮盖、真正离开首页、账号切换及备份还原 |
+| 设置与图标 | [设置页](../tests/game-data-page-integration.cjs)覆盖编辑、取消、保存失败与陈旧回调。[图标回归](../tests/meta-icon-lifecycle.cjs)覆盖预览先失败、原图迟到、缩放与清理同时发生 |
+| 周期挑战 | [三个玩法](../tests/challenge-period-display.cjs)检查默认选期、自动预览空档、幽境单人与联机切换。回收复用后重测日期和点击归属。2,048 期样本仍只格式化 6 个可见项和 1 个更新项 |
+
 以上计数用于定位重复操作。设备测量请记录具体窗口、数据量和操作，不能用这些数字推算帧率。
 
 #### 深浅色适配报告

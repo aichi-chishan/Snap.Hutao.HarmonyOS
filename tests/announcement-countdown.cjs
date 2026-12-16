@@ -87,3 +87,71 @@ test('visible tiles share one native timer and release it on hide, background, r
   other.setInView(true);assert.equal(pending.size,1);
   other.aboutToDisappear();assert.equal(pending.size,0);
 });
+
+test('an old tile cannot open a new notice, animate its banner or stop its timer after reuse',()=>{
+  const visits=[],animations=[],timers=new Map();
+  let seq=0;
+  const native={Date:class extends Date {static now(){return base;}},
+    setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout(token){timers.delete(token);}};
+  const clock=load('viewmodel/AnnouncementClock',native);
+  const {AnnouncementTile}=load('components/AnnouncementTile',{...native,
+    require:name=>name.endsWith('/AnnouncementClock')?clock:name.endsWith('/Announcement')?models:
+      name.endsWith('/Motion')?{Motion:{easeOut:()=>({})}}:{},
+    State(){},Prop(){},Watch:()=>()=>{},StorageProp:()=>()=>{}});
+  const item=title=>Object.assign(new Announcement(),{id:7,title,type:1,startTime:base-1,endTime:base+minute,banner:'demo'});
+  const tile=new AnnouncementTile();
+  tile.getUIContext=()=>({animateTo:(_,effect)=>animations.push(effect)});
+  const bind=title=>tile.aboutToReuse({item:item(title),active:true,onOpen:entry=>visits.push(entry.title)});
+  bind('first');
+  const press=tile.openAction(tile.binding),visible=tile.visibilityAction(tile.binding),hover=tile.hoverAction(tile.binding);
+  visible(true);press();hover(true);
+  assert.equal(timers.size,1);assert.equal(animations.length,1);
+  tile.aboutToRecycle();assert.equal(timers.size,0);assert.equal(tile.onOpen,undefined);
+  bind('second');
+  tile.visibilityAction(tile.binding)(true);
+  visible(false);press();hover(true);animations.shift()();
+  assert.equal(animations.length,0);assert.equal(tile.zoomed,false);assert.equal(timers.size,1);
+  const current=tile.openAction(tile.binding);current();
+  tile.active=false;tile.onContextChanged();current();
+  assert.equal(timers.size,0);tile.active=true;tile.onContextChanged();current();
+  assert.equal(timers.size,1);
+  const live=tile.openAction(tile.binding);live();
+  tile.foreground=false;tile.onContextChanged();live();
+  tile.foreground=true;tile.onContextChanged();live();
+  tile.aboutToDisappear();visible(true);press();
+  assert.deepEqual(visits,['first','second','second']);assert.equal(timers.size,0);
+  const source=read('components/AnnouncementTile');
+  for (const handler of ['openAction','visibilityAction','hoverAction']) assert.ok(source.includes('this.'+handler+'(this.binding)'));
+  const home=read('pages/Index');
+  assert.equal(home.split('HomeAnnouncementCard({').slice(1)
+    .filter(part=>part.split('loaded:')[0].includes('!this.showSetupImport')).length,2);
+});
+
+test('announcement navigation validates the visible card, coalesces double taps and drops late errors', async()=>{
+  const source=read('pages/AnnouncementPage');
+  const start=source.indexOf('  private async openDetail(');
+  const end=source.indexOf('  private updateColumns(',start);
+  assert.ok(start>=0 && end>start);
+  const code=ts.transpileModule('export class Page {\n'+source.slice(start,end)+'\n}',{reportDiagnostics:true,
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.equal(code.diagnostics.length,0);
+  const exports={};vm.runInNewContext(code.outputText,{exports,$r:name=>name});
+  const route=[],errors=[];
+  let reject;
+  const selected=Object.assign(new Announcement(),{id:17,title:'current',url:'local',banner:'image'});
+  const page=Object.assign(new exports.Page(),{attached:true,pageVisible:true,cardRevision:1,
+    vm:{context:{region:'cn_gf01',language:'zh-cn',level:55},filtered:[selected]},
+    toast:value=>errors.push(value),
+    getUIContext:()=>({getRouter:()=>({pushUrl:args=>{route.push(args);return new Promise((_,fail)=>{reject=fail;});}})})});
+  await page.openDetail({...selected,id:50});
+  await page.openDetail({...selected,title:'old title'});
+  await page.openDetail({...selected,sourceLanguage:'en'});
+  page.showCodeSheet=true;await page.openDetail(selected);page.showCodeSheet=false;
+  assert.equal(route.length,0);
+  const first=page.openDetail({...selected});await page.openDetail(selected);assert.equal(route.length,1);
+  assert.equal(route[0].params.annId,selected.id);assert.equal(route[0].params.language,'zh-cn');
+  page.cardRevision++;reject(new Error('old'));await first;
+  assert.deepEqual(errors,[]);
+  const retry=page.openDetail(selected);assert.equal(route.length,2);reject(new Error('rejected'));await retry;
+  assert.deepEqual(errors,['app.string.announcement_open_error']);
+});

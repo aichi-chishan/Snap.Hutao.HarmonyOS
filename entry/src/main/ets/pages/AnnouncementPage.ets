@@ -38,6 +38,8 @@ export struct AnnouncementPage {
   private readonly tiles: SimpleDataSource<Announcement> = new SimpleDataSource<Announcement>([]);
   private readonly tileScroller: Scroller = new Scroller();
   private cardRevision: number = 0;
+  private openingDetail: boolean = false;
+  private readonly onOpen: (item: Announcement) => void = (item: Announcement): void => { this.openDetail(item); };
   @State private columns: number = 1;
   @State private pageVisible: boolean = true;
   @State vm: AnnouncementViewModel = new AnnouncementViewModel();
@@ -161,15 +163,24 @@ export struct AnnouncementPage {
     .padding({ top: 6, bottom: 8 })
   }
 
-  private openDetail(item: Announcement): void {
-    if (!this.attached || !this.pageVisible || this.vm.loading || item.sourceRegion !== this.vm.context.region ||
-      item.sourceLanguage !== this.vm.context.language || item.sourceLevel !== this.vm.context.level) { return; }
+  private async openDetail(item: Announcement): Promise<void> {
+    if (!this.attached || !this.pageVisible || this.showCodeSheet || this.openingDetail || this.vm.loading ||
+      item.sourceRegion !== this.vm.context.region || item.sourceLanguage !== this.vm.context.language ||
+      item.sourceLevel !== this.vm.context.level || !this.vm.filtered.some((row: Announcement): boolean =>
+        row.id === item.id && row.title === item.title && row.url === item.url && row.banner === item.banner)) { return; }
+    const revision: number = this.cardRevision;
     const params: AnnouncementDetailParams = {
       annId: item.id, title: item.title, url: item.url, banner: item.banner,
       region: item.sourceRegion, language: item.sourceLanguage, level: item.sourceLevel,
     };
-    this.getUIContext().getRouter().pushUrl({ url: 'pages/AnnouncementDetailPage', params: params })
-      .catch((): void => this.toast($r('app.string.announcement_open_error')));
+    this.openingDetail = true;
+    try {
+      await this.getUIContext().getRouter().pushUrl({ url: 'pages/AnnouncementDetailPage', params: params });
+    } catch (_) {
+      if (this.attached && this.pageVisible && this.cardRevision === revision) {
+        this.toast($r('app.string.announcement_open_error'));
+      }
+    } finally { this.openingDetail = false; }
   }
 
   private updateColumns(width: number): void {
@@ -215,7 +226,7 @@ export struct AnnouncementPage {
               GridItem() {
                 AnnouncementTile({ item: item, active: this.pageVisible && !this.showCodeSheet,
                   showType: this.vm.currentIndex === 0,
-                  onOpen: (target: Announcement): void => { this.openDetail(target); } })
+                  onOpen: this.onOpen })
                   .reuseId(Announcement.layoutId(item, this.vm.currentIndex === 0))
               }
             }, (item: Announcement): string => `${this.cardRevision}_${item.id}`)

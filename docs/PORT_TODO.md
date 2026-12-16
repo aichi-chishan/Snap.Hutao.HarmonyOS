@@ -2,7 +2,7 @@
 
 ## 进度与下一次实机复测
 
-从 `main` 的稳定版本分出后，在 `dev` 完成了第 41–65 项。随后复查跨窗口库存、图片与窄屏编辑。前 40 项是历史批次。勾选表示对应代码和离线回归通过，不能据此推断全部 Windows 功能已经移植。下列复测依赖已连接的 API 26 设备，验证时记录所用提交和窗口条件。
+从 `main` 的稳定版本分出后，在 `dev` 完成了第 41–71 项。随后复查公告卡片与祈愿摘要。前 40 项是历史批次。勾选表示对应代码和离线回归通过，不能据此推断全部 Windows 功能已经移植。下列复测依赖已连接的 API 26 设备，验证时记录所用提交和窗口条件。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
@@ -13,12 +13,19 @@
 
 ## 当前待办
 
-- [ ] **66 · 库存独立刷新**。对照 Windows [保存单项后重算](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs#L314-L322)和[背包导入后刷新](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs#L407-L414)。两个窗口打开同一项目，核对数量、合成和树脂。库存更新不重读周历和全部目标，不影响其他项目。取消、回滚不通知，旧查询不能吞掉较晚提交。
-- [ ] **67 · 预览图先失败**。[图标组件](../entry/src/main/ets/components/MetaIcon.ets)先显示随包预览，再异步请求原图。模拟预览解码失败后已下载原图仍成功显示。换图、缩小、回收或清缓存后不得发布旧结果。
-- [ ] **68 · 设置编辑按钮可达**。[设置页](../entry/src/main/ets/pages/SettingPage.ets)在横屏小窗和键盘弹出时仍能滚动到保存、取消。宽窄切换保留输入，返回先退出编辑，取消不提交。
-- [ ] **69 · 首次导入跨布局**。[首页](../entry/src/main/ets/pages/Index.ets)在 720 vp 两侧切换时，已选的 Windows 数据库副本、预览和档案勾选应保留。主动离开首页或切换账号后让旧操作失效。
-- [ ] **70 · 期次列表复用**。[复用单元](../entry/src/main/ets/components/ChallengePeriodRail.ets)共用列表回调，回收时清理旧绑定。检查同编号替换、日期只为可见行生成、切换时仅两项收到通知，以及原生 Lint。
-- [ ] **71 · 库存编辑冲突反馈**。[养成库存](CHARACTER_AND_INVENTORY.md#两个窗口同时修改库存)显示另一窗口更新后未保存的输入值，重新选择材料时清空旧提示。中英文核对同步结果中的项目和种类数、空项目入口及保存提示。
+- [ ] **72 · 公告卡片绑定**。对照 [点击进入本条公告](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AnnouncementPage.xaml#L142-L148)。公告页和首页复用卡片时，旧点击、悬停、可见范围事件不影响新记录。连续点击只打开一次，分类切换后忽略旧的失败提示。首次导入盖住首页时暂停计时。
+- [ ] **73 · 祈愿摘要读屏与缺图**。对照 [保底和 UP 标记](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/StatisticsCard.xaml#L80-L119)。列表和网格的读屏与长按提示区分保底、UP、明确非 UP 和未知。图片尚未就绪或解码失败时能辨认对应物品，复用后不残留旧图。
+
+## 跨窗口与窄屏复查
+
+- [x] **66 · 库存独立刷新**。对照 Windows [保存单项后重算](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs#L314-L322)和[背包导入后刷新](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Cultivation/CultivationViewModel.cs#L407-L414)。两个窗口打开同一项目，核对数量、合成和树脂。库存更新不重读周历和全部目标，不影响其他项目。取消、回滚不通知，旧查询不能吞掉较晚提交。
+- [x] **67 · 预览图先失败**。[图标组件](../entry/src/main/ets/components/MetaIcon.ets)先显示随包预览，再异步请求原图。模拟预览解码失败后已下载原图仍成功显示。换图、缩小、回收或清缓存后不得发布旧结果。
+- [x] **68 · 设置编辑按钮可达**。[设置页](../entry/src/main/ets/pages/SettingPage.ets)在横屏小窗和键盘弹出时仍能滚动到保存、取消。宽窄切换保留输入，返回先退出编辑，取消不提交。
+- [x] **69 · 首次导入跨布局**。[首页](../entry/src/main/ets/pages/Index.ets)在 720 vp 两侧切换时，已选的 Windows 数据库副本、预览和档案勾选应保留。主动离开首页或切换账号后让旧操作失效。
+- [x] **70 · 期次列表复用**。[复用单元](../entry/src/main/ets/components/ChallengePeriodRail.ets)共用列表回调，回收时清理旧绑定。检查同编号替换、日期只为可见行生成、切换时仅两项收到通知，以及原生 Lint。
+- [x] **71 · 库存编辑冲突反馈**。[养成库存](CHARACTER_AND_INVENTORY.md#两个窗口同时修改库存)显示另一窗口更新后未保存的输入值，重新选择材料时清空旧提示。中英文核对同步结果中的项目和种类数、空项目入口及保存提示。
+
+66–68 与 70 已通过 [dev 的 737867e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49793400796)。69 与 71 在 [dev 的 2fff303](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49794146563) 一并通过 112 套主机回归、仓库检查、原生 Lint 和 HAP 构建。库存查询次数和首次导入复测范围见[验证说明](TESTING.md#开发分支打包与性能复查)。
 
 ## 组合筛选与跨档操作
 

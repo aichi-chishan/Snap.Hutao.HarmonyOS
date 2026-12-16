@@ -1175,7 +1175,7 @@ class DashCardSpec {
                   pools: this.homeVm.gachaPools,
                   loaded: this.homeVm.gachaLoaded,
                   pages: this.homeVm.gachaPages,
-                  active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
+                  active: this.homeRouteVisible && !this.showHomeCodes && !this.showSetupImport && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   loadPage: (page: GachaArchiveStatPage, wanted: () => boolean): Promise<GachaArchiveStatPage | undefined> =>
                     this.homeVm.readGachaPage(page, wanted),
                   onTap: (uid: string): void => this.openHomeGacha(uid),
@@ -1189,7 +1189,7 @@ class DashCardSpec {
                 })
               } else if (key === 'dailynote') {
                 HomeDailyNoteCard({
-                  active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
+                  active: this.homeRouteVisible && !this.showHomeCodes && !this.showSetupImport && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   fillHeight: this.isWide,
                   entries: this.homeVm.noteEntries,
                   loaded: this.homeVm.noteLoaded,
@@ -1217,7 +1217,7 @@ class DashCardSpec {
               } else if (key === 'calendar') {
                 HomeCalendarCard({
                   fillHeight: this.isWide,
-                  active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
+                  active: this.homeRouteVisible && !this.showHomeCodes && !this.showSetupImport && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   eventDays: this.homeVm.activityCards.endDays,
                   todayActs: this.homeVm.activityNames,
                   onTap: (): void => this.openHomeCalendar(false),
@@ -1315,7 +1315,7 @@ class DashCardSpec {
           // 游戏公告按官方分类展示，保留兑换码入口。
           HomeAnnouncementCard({
             groups: this.homeVm.announcementGroups,
-            active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
+            active: this.homeRouteVisible && !this.showHomeCodes && !this.showSetupImport && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
             loaded: this.homeVm.announcementsLoaded,
             onTapAnnouncement: (item: Announcement) => {
               const params: AnnouncementDetailParams = { annId: item.id, title: item.title, url: item.url, banner: item.banner,
@@ -1570,7 +1570,7 @@ class DashCardSpec {
         // Row5：游戏公告（全宽；头部含前瞻直播兑换码入口，对齐 Windows 主页兑换码 Flyout）
         HomeAnnouncementCard({
           groups: this.homeVm.announcementGroups,
-          active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
+          active: this.homeRouteVisible && !this.showHomeCodes && !this.showSetupImport && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
           loaded: this.homeVm.announcementsLoaded,
           onTapAnnouncement: (item: Announcement) => {
             const params: AnnouncementDetailParams = { annId: item.id, title: item.title, url: item.url, banner: item.banner,
