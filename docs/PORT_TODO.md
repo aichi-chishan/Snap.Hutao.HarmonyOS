@@ -32,6 +32,12 @@
 | [ ] 104 · P1 UP 详情返回 | Windows [在卡片中打开历史](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/CountdownCard.xaml#L107-L151)仍能看到原列表。鸿蒙窄屏详情按系统返回会离开整页，旧图鉴跳转可能重复触发 | 从祈愿页签或独立入口进入，窄屏返回只收详情并保留搜索和列表位置。宽屏不吞外层返回，重复打开图鉴只跳一次，隐藏页和旧条目不触发跳转 |
 | [ ] 105 · P1 成就短窗口 | Windows [命令栏收纳筛选和档案操作](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L295-L415)。鸿蒙窄窗展开筛选、新建或粘贴时会挤掉列表 | 640×300 vp 与键盘缩高后可访问操作和结果，跨 840 vp 不清空输入，粘贴保持系统按钮，Escape 与返回逐层收起 |
 
+## 养成材料折算
+
+| 状态 | 源码差距 | 验收条件 |
+| --- | --- | --- |
+| [ ] 106 · P1 经验书缺口 | Windows [加入低阶书库存](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationService.cs#L304-L315)并[按实际经验折抵](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Cultivation/CultivationResinStatisticsService.cs#L43-L60)。鸿蒙树脂会折算经验，材料列表只扣同种书。需要一本紫书且有四本蓝书时，两边提示相反 | 实物库存保持不变，列表、缺口排序、只看缺少和启示之花使用同一份折算。覆盖三、四、五本蓝书，绿蓝混用、直接消耗、手动备齐和跨窗口变更。经验折抵不标成合成 |
+
 ## 当前待办与设备复测
 
 第 41–92 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选只覆盖列出的行为和回归用例，完整移植仍需继续对照源码和设备表现。待接入 API 26 真机后复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
