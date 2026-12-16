@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Enregistrement des succès…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Afficher les archives et les filtres"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Masquer les archives et les filtres"
     }
   ]
 }

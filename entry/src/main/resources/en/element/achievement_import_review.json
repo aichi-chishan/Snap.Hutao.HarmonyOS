@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Saving achievements…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Show archives and filters"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Hide archives and filters"
     }
   ]
 }

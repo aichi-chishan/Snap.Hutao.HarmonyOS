@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "アチーブメントを保存中…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "記録と絞り込みを表示"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "記録と絞り込みを非表示"
     }
   ]
 }

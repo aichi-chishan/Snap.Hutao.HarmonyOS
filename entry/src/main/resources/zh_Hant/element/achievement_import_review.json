@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "正在儲存成就…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "展開檔案與篩選"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "收起檔案與篩選"
     }
   ]
 }

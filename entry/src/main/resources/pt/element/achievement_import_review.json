@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Salvando conquistas…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Mostrar arquivos e filtros"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Ocultar arquivos e filtros"
     }
   ]
 }

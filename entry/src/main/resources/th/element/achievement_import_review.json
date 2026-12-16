@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "กำลังบันทึกความสำเร็จ…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "แสดงคลังและตัวกรอง"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "ซ่อนคลังและตัวกรอง"
     }
   ]
 }

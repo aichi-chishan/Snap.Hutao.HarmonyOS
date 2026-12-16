@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Menyimpan pencapaian…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Tampilkan arsip dan filter"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Sembunyikan arsip dan filter"
     }
   ]
 }

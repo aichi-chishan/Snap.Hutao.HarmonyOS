@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "업적 저장 중…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "기록 및 필터 펼치기"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "기록 및 필터 접기"
     }
   ]
 }

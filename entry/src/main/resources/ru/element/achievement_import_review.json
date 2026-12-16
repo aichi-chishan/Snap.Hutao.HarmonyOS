@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Сохранение достижений…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Показать архивы и фильтры"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Скрыть архивы и фильтры"
     }
   ]
 }

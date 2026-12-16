@@ -52,11 +52,22 @@ export struct AchievementPage {
   embeddedBack: EmbeddedBack | undefined = undefined;
   private releaseEmbeddedBack: (() => void) | undefined = undefined;
   @StorageProp('topAvoidVp') topAvoidVp: number = 0;
+  @StorageProp('bottomAvoidVp') private bottomAvoidVp: number = 0;
+  @StorageProp('keyboardTopVp') @Watch('onKeyboardChanged') private keyboardTopVp: number = 0;
+  @StorageProp('reduceMotion') private reduceMotion: boolean = false;
   @State loading: boolean = true;
   @State private readFailed: boolean = false;
   private appliedHeader: AchievementArchive | undefined = undefined;
   @State isWide: boolean = false;
   @State contentWidth: number = 0;
+  @State private contentTop: number = 0;
+  @State private contentHeight: number = 0;
+  @State private toolsFolded: boolean = false;
+  private readonly toolsScroller: Scroller = new Scroller();
+  private readonly toolOffsets: Map<string, number> = new Map<string, number>();
+  private toolsReady: boolean = false;
+  private focusedTool: string = '';
+  private requestedTool: string = '';
   @State gridMode: boolean = false;
   @State private gridOrigin: number = -1;
   private returningCategory: number = -1;
@@ -90,6 +101,7 @@ export struct AchievementPage {
   private resolveReview: ((strategy?: UiafImportStrategy) => void) | undefined = undefined;
   @State showFilters: boolean = false;
   @State private pasteArchiveId: number = -1;
+  private pasteRevision: number = 0;
   @State dailyQuestOnly: boolean = false;
   @State dailyQuestCount: number = 0;
   private listVm: AchievementListViewModel | undefined = undefined;
@@ -119,6 +131,7 @@ export struct AchievementPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = this.embeddedBack?.attach(2, (): boolean => this.onBackPress());
     this.attached = true;
+    this.toolsFolded = false;
     this.gridOrigin = -1;
     this.returningCategory = -1;
     this.gridMode = AchievementLayoutService.useGrid();
@@ -169,6 +182,9 @@ export struct AchievementPage {
     this.releaseEmbeddedBack?.();
     this.releaseEmbeddedBack = undefined;
     this.attached = false;
+    this.detachTools();
+    this.focusedTool = '';
+    this.requestedTool = '';
     this.visibleCategories = undefined;
     this.entriesVisible = false;
     this.pasteArchiveId = -1;
@@ -217,12 +233,14 @@ export struct AchievementPage {
 
   private readFailure(headersKnown: boolean): void {
     this.readFailed = true;
+    this.toolsFolded = false;
     this.showCreate = false;
     this.pasteArchiveId = -1;
     this.cancelSearchTimer();
     // If even the header query failed, an intervening selection change cannot be ruled out.
     if ((headersKnown || this.appliedVersion === this.dataVersion) &&
       this.sameArchive(this.archiveHeader(this.currentArchiveId))) {
+      this.revealTool('top');
       this.listRevision++;
       this.entrySource.notifyDataReload(this.displayedResults.rows);
       return;
@@ -424,6 +442,129 @@ export struct AchievementPage {
     this.categoryColumns = Math.max(1, Math.floor((width - 20) / 212));
   }
 
+  private updateViewport(top: number, height: number): void {
+    if (!Number.isFinite(top) || !Number.isFinite(height) || height <= 0) { return; }
+    this.contentTop = top;
+    this.contentHeight = height;
+  }
+
+  /** Both the keyboard edge and this page's measured area use window vp. Already resized pages need no extra inset. */
+  private bottomInset(): number {
+    if (this.keyboardTopVp > 0 && this.contentHeight > 0) {
+      return Math.min(this.contentHeight, Math.max(0, this.contentTop + this.contentHeight - this.keyboardTopVp));
+    }
+    return this.embedMode ? 0 : this.bottomAvoidVp;
+  }
+
+  private usableHeight(): number {
+    return Math.max(0, this.contentHeight - this.bottomInset() - (this.embedMode ? 8 : this.topAvoidVp));
+  }
+
+  private compactTools(): boolean {
+    return this.contentHeight > 0 && this.usableHeight() < 520;
+  }
+
+  private denseToolbar(): boolean {
+    return this.contentWidth < 350 || (this.compactTools() && this.contentWidth < 420);
+  }
+
+  private toolsVisible(): boolean {
+    return !this.compactTools() || !this.toolsFolded;
+  }
+
+  private scrollToolbar(): boolean {
+    // A fixed toolbar, one full input row and one result row no longer fit simultaneously.
+    return this.contentHeight > 0 && this.usableHeight() < 156 && this.toolsVisible() &&
+      (this.currentArchiveId >= 0 || this.showCreate);
+  }
+
+  private toolsLimit(): number | undefined {
+    if (this.contentHeight <= 0) { return undefined; }
+    // A 44 vp toolbar button with two 4 vp insets, 8 vp gap and 8 vp bottom padding.
+    const room: number = Math.max(1, this.usableHeight() - (this.scrollToolbar() ? 8 : 68));
+    if (room >= 320) { return room - 144; }
+    return Math.max(1, Math.min(room - 12, Math.max(44, Math.floor(room * 0.52))));
+  }
+
+  private detachTools(): void {
+    this.toolsReady = false;
+    this.toolOffsets.clear();
+  }
+
+  private revealTool(slot: string): void {
+    if (!this.attached) { return; }
+    this.toolsFolded = false;
+    this.requestedTool = this.isWide && slot === 'search' ? (this.scrollToolbar() ? 'top' : '') : slot;
+    this.alignTool();
+  }
+
+  private alignTool(): void {
+    if (!this.attached || !this.toolsReady || !this.toolsVisible() || !this.requestedTool) { return; }
+    const y: number | undefined = this.requestedTool === 'top' ? 0 : this.toolOffsets.get(this.requestedTool);
+    if (y === undefined) { return; }
+    this.requestedTool = '';
+    this.toolsScroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, y), animation: false });
+  }
+
+  private rememberTool(slot: string, top: number): void {
+    if (!this.attached || !Number.isFinite(top)) { return; }
+    if (this.toolOffsets.get(slot) !== top && this.focusedTool === slot && !this.requestedTool &&
+      this.keyboardTopVp > 0) { this.requestedTool = slot; }
+    this.toolOffsets.set(slot, top);
+    this.alignTool();
+  }
+
+  private toolsLaidOut(): void {
+    if (!this.attached || !this.toolsVisible()) { return; }
+    this.toolsReady = true;
+    if (this.requestedTool) { this.alignTool(); }
+    else if (this.keyboardTopVp > 0 && this.focusedTool && this.toolsVisible()) { this.revealTool(this.focusedTool); }
+  }
+
+  private onKeyboardChanged(): void {
+    if (this.focusedTool && this.toolsVisible()) { this.revealTool(this.focusedTool); }
+  }
+
+  private focusTool(slot: string, focused: boolean): void {
+    if (!this.attached) { return; }
+    if (focused) {
+      this.focusedTool = slot;
+      this.revealTool(slot);
+    } else if (this.focusedTool === slot) {
+      this.focusedTool = '';
+      if (slot === 'search') { this.composing = false; }
+    }
+  }
+
+  private toggleTools(): void {
+    if (!this.compactTools()) { return; }
+    this.toolsFolded = !this.toolsFolded;
+    if (this.toolsFolded) {
+      this.findFocus.cancel();
+      this.pasteRevision++;
+      this.requestedTool = '';
+      this.focusedTool = '';
+      this.composing = false;
+      this.detachTools();
+    } else if (this.pasteArchiveId >= 0) { this.revealTool('paste'); }
+    else if (this.showCreate) { this.revealTool('create'); }
+    else if (this.showFilters) { this.revealTool('filters'); }
+  }
+
+  private toggleCreate(): void {
+    if (!this.attached || this.readFailed || this.loading || this.busy) { return; }
+    this.showCreate = !this.showCreate || !this.toolsVisible();
+    if (this.showCreate) { this.revealTool('create'); }
+  }
+
+  private toggleFilters(): void {
+    this.showFilters = !this.showFilters || !this.toolsVisible();
+    if (this.showFilters) {
+      this.toolOffsets.delete('filters');
+      this.revealTool('filters');
+    }
+  }
+
   private toggleSort(): void {
     this.uncompletedFirst = !this.uncompletedFirst;
     this.rebuildEntries(true);
@@ -535,8 +676,9 @@ export struct AchievementPage {
 
   private pasteSelection(): (event: ClickEvent, result: PasteButtonOnClickResult) => void {
     const current: () => boolean = this.archiveControlOwner();
+    const revision: number = this.pasteRevision;
     return (_event: ClickEvent, result: PasteButtonOnClickResult): void => {
-      if (current()) { this.importUiafFromClipboard(result); }
+      if (current() && revision === this.pasteRevision && this.toolsVisible()) { this.importUiafFromClipboard(result); }
     };
   }
 
@@ -737,13 +879,15 @@ export struct AchievementPage {
 
   private offerClipboardImport(): void {
     if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0) { return; }
+    if (this.pasteArchiveId !== this.currentArchiveId) { this.pasteRevision++; }
     this.pasteArchiveId = this.currentArchiveId;
+    this.revealTool('paste');
   }
 
   /** 菜单仅展开系统安全控件。临时授权成功后才读取当前剪贴板，不请求常驻权限。 */
   async importUiafFromClipboard(result: PasteButtonOnClickResult): Promise<void> {
     if (!this.attached || this.busy || this.loading || this.readFailed || this.currentArchiveId < 0 ||
-      this.pasteArchiveId !== this.currentArchiveId) { return; }
+      this.pasteArchiveId !== this.currentArchiveId || !this.toolsVisible()) { return; }
     if (result !== PasteButtonOnClickResult.SUCCESS) { this.toast($r('app.string.paste_denied')); return; }
     this.pasteArchiveId = -1;
     const archiveId: number = this.currentArchiveId;
@@ -955,7 +1099,7 @@ export struct AchievementPage {
     const enabled: boolean = !this.busy && !this.loading && !this.readFailed && this.currentArchiveId >= 0;
     return [
       { value: $r('app.string.ach_add_archive'), enabled: !this.busy && !this.loading && !this.readFailed,
-        action: this.archiveAction((): void => { this.showCreate = !this.showCreate; }) },
+        action: this.archiveAction((): void => { this.toggleCreate(); }) },
       { value: $r('app.string.ach_drop_archive'), enabled: enabled,
         action: this.archiveAction((): void => { this.deleteCurrentArchive(); }) },
       { value: $r('app.string.ach_import_file'), enabled: enabled,
@@ -966,8 +1110,8 @@ export struct AchievementPage {
         action: this.archiveAction((): void => { this.exportUiaf(); }) },
       { value: this.uncompletedFirst ? $r('app.string.ach_default_order') : $r('app.string.ui_achievement_incomplete_first'),
         enabled: enabled, action: this.archiveAction((): void => { this.toggleSort(); }) },
-      { value: this.showFilters ? $r('app.string.ach_filter_hide') : $r('app.string.ach_filter_show'), enabled: enabled,
-        action: this.archiveAction((): void => { this.showFilters = !this.showFilters; }) },
+      { value: this.showFilters && this.toolsVisible() ? $r('app.string.ach_filter_hide') : $r('app.string.ach_filter_show'),
+        enabled: enabled, action: this.archiveAction((): void => { this.toggleFilters(); }) },
       { value: this.dailyQuestOnly ? $r('app.string.ach_every_quest') : $r('app.string.ach_daily'), enabled: enabled && this.dailyQuestCount > 0,
         action: this.archiveAction((): void => { this.toggleDaily(); }) },
     ];
@@ -1028,6 +1172,7 @@ export struct AchievementPage {
 
   private onFindRequested(): void {
     if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0 || this.composing) { return; }
+    this.revealTool('search');
     this.findFocus.request((): void => {
       if (!this.attached || this.busy || this.loading || this.currentArchiveId < 0 || this.composing) { return; }
       try { this.getUIContext().getFocusController().requestFocus('achievement-search'); }
@@ -1050,7 +1195,8 @@ export struct AchievementPage {
   }
 
   private hasBackStep(): boolean {
-    return this.pasteArchiveId >= 0 || this.showCreate || this.gridOrigin >= 0 || this.keyword.length > 0;
+    return this.pasteArchiveId >= 0 || this.showCreate || this.gridOrigin >= 0 || this.keyword.length > 0 ||
+      (this.compactTools() && this.toolsVisible() && this.showFilters);
   }
 
   onBackPress(): boolean {
@@ -1062,6 +1208,7 @@ export struct AchievementPage {
     this.findFocus.cancel();
     if (this.pasteArchiveId >= 0) { this.pasteArchiveId = -1; }
     else if (this.showCreate) { this.showCreate = false; }
+    else if (this.compactTools() && this.toolsVisible() && this.showFilters) { this.showFilters = false; }
     else if (this.gridOrigin >= 0) { this.setLayout(true, false); }
     else { this.search(''); }
     return true;
@@ -1085,7 +1232,7 @@ export struct AchievementPage {
             Button($r('app.string.ach_add_archive'), { type: ButtonType.Normal })
               .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
               .height(44).hoverEffect(HoverEffect.Highlight)
-              .onClick(() => { this.showCreate = true; })
+              .onClick(() => { this.toggleCreate(); })
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         } else if (this.gridMode) {
           this.categoryGrid()
@@ -1095,13 +1242,15 @@ export struct AchievementPage {
             this.entryList()
           }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
         }
-      }.width('100%').height('100%').onAreaChange((_old: Area, area: Area) => {
-        this.onContentAreaChange(Number(area.width));
-      })
+      }.width('100%').height('100%').padding({ bottom: this.bottomInset() })
+        .onAreaChange((_old: Area, area: Area): void => {
+          this.onContentAreaChange(Number(area.width));
+          this.updateViewport(Number(area.globalPosition.y), Number(area.height));
+        })
     }.width('100%').height('100%')
       .onKeyEvent((event: KeyEvent): void => { this.onSearchKey(event); })
       .bindContentCover(this.writeProgress !== undefined, this.writeDialog(), {
-        backgroundColor: Color.Transparent, transition: TransitionEffect.OPACITY.animation(Motion.easeOut(120)),
+        backgroundColor: Color.Transparent, transition: Motion.wishCover(this.reduceMotion),
         onWillDismiss: this.dismissWrite(this.writeTicket)
       })
       .bindSheet($$this.showUiafReview, this.uiafSheet(), {
@@ -1176,13 +1325,36 @@ export struct AchievementPage {
         .accessibilityDescription($r('app.string.ach_import_clipboard'))
         .onClick(this.pasteSelection())
     }.width('100%').padding({ top: 4, bottom: 4 })
+      .onAreaChange((_old: Area, area: Area): void => { this.rememberTool('paste', Number(area.position.y)); })
+      .onDisAppear((): void => { this.toolOffsets.delete('paste'); })
+  }
+
+  @Builder
+  achievementToolbar() {
+    PageToolbar({ embedMode: this.embedMode || this.hasBackStep() || this.scrollToolbar(),
+      leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
   }
 
   @Builder
   header() {
     Column({ space: 8 }) {
-      PageToolbar({ embedMode: this.embedMode || this.hasBackStep(),
-        leading: (): void => this.toolbarLeading(), trailing: (): void => this.toolbarActions() })
+      if (!this.scrollToolbar()) { this.achievementToolbar() }
+      if (this.toolsVisible() && (this.currentArchiveId >= 0 || this.showCreate)) {
+        Scroll(this.toolsScroller) {
+          this.tools()
+        }.width('100%').constraintSize({ maxHeight: this.toolsLimit() }).align(Alignment.Top)
+          .scrollBar(BarState.Auto).fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
+          .onAreaChange((_old: Area, _area: Area): void => { this.toolsLaidOut(); })
+          .onDisAppear((): void => { this.detachTools(); })
+      }
+    }.width('100%').padding({ left: 16, right: 16, bottom: 8,
+      top: this.embedMode ? 8 : (this.hasBackStep() || this.scrollToolbar() ? this.topAvoidVp : 0) })
+  }
+
+  @Builder
+  tools() {
+    Column({ space: 8 }) {
+      if (this.scrollToolbar()) { this.achievementToolbar() }
       if (this.readFailed && !this.loading && this.currentArchiveId >= 0) { this.readNotice() }
       if (this.currentArchiveId >= 0 && this.contentWidth < 1200) {
         Row({ space: 8 }) {
@@ -1190,31 +1362,43 @@ export struct AchievementPage {
           Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
             .enabled(!this.busy && !this.loading && !this.readFailed)
-            .hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
-          this.importButton()
-          this.exportButton()
+            .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.toggleCreate(); })
+          if (!this.denseToolbar()) {
+            this.importButton()
+            this.exportButton()
+          }
         }.width('100%')
       }
       if (this.currentArchiveId >= 0 && this.pasteArchiveId === this.currentArchiveId) { this.pasteControls() }
       if (this.currentArchiveId >= 0 && !this.isWide) {
         Row({ space: 8 }) {
           this.searchBox()
-          Text(`${(this.stats.total > 0 ? this.stats.done / this.stats.total * 100 : 0).toFixed(2)}%`)
-            .fontSize(12).fontColor($r('app.color.text_secondary')).accessibilityText($r('app.string.ach_completion'))
+          Text(this.denseToolbar() ? AchievementPage.completionText(this.stats) :
+            `${(this.stats.total > 0 ? this.stats.done / this.stats.total * 100 : 0).toFixed(2)}%`)
+            .maxFontSize(12).minFontSize(10).maxLines(2).textAlign(TextAlign.End)
+            .fontColor($r('app.color.text_secondary')).constraintSize({ maxWidth: '42%' })
+            .accessibilityText(this.label($r('app.string.ach_completion')) + ' ' + AchievementPage.completionText(this.stats))
         }.width('100%').height(44)
+          .onAreaChange((_old: Area, area: Area): void => { this.rememberTool('search', Number(area.position.y)); })
+          .onDisAppear((): void => { this.toolOffsets.delete('search'); })
       }
       if (this.showCreate) {
         Row({ space: 8 }) {
           TextInput({ text: this.newName, placeholder: $r('app.string.ach_name') })
             .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
             .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).fontSize(13).height(44).layoutWeight(1)
-            .enabled(!this.busy)
+            .enabled(!this.busy && !this.readFailed && !this.loading)
+            .onFocus((): void => { this.focusTool('create', true); })
+            .onBlur((): void => { this.focusTool('create', false); })
             .enterKeyType(EnterKeyType.Done).onChange((value: string) => { this.newName = value; })
             .onSubmit(() => this.createArchive())
           Button($r('app.string.common_confirm'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
-            .enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.createArchive())
+            .enabled(!this.busy && !this.readFailed && !this.loading).hoverEffect(HoverEffect.Highlight)
+            .onClick(() => this.createArchive())
         }.width('100%')
+          .onAreaChange((_old: Area, area: Area): void => { this.rememberTool('create', Number(area.position.y)); })
+          .onDisAppear((): void => { this.toolOffsets.delete('create'); })
       }
       if (this.importing && !this.showUiafReview && this.writeProgress === undefined) {
         Row({ space: 8 }) {
@@ -1223,20 +1407,26 @@ export struct AchievementPage {
         }.width('100%')
       }
       if (this.currentArchiveId >= 0) { this.filterRow() }
-    }.width('100%').padding({ left: 16, right: 16, top: this.embedMode ? 8 : (this.hasBackStep() ? this.topAvoidVp : 0), bottom: 8 })
+    }.width('100%')
   }
 
   @Builder
   toolbarLeading() {
     Row({ space: 4 }) {
-      if (!this.embedMode && this.hasBackStep()) {
-        AppBackButton({ onBack: (): void => { this.onBackPress(); } })
+      if (!this.embedMode && (this.hasBackStep() || this.scrollToolbar())) {
+        AppBackButton({ onBack: (): void => {
+          if (this.hasBackStep()) { this.onBackPress(); }
+          else { this.getUIContext().getRouter().back(); }
+        } })
       }
       this.viewButton(0)
       this.viewButton(1)
-      Text(this.isWide ? AchievementPage.completionText(this.stats) : `${this.stats.done}/${this.stats.total}`)
-        .fontSize(this.isWide ? 14 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        .constraintSize({ minWidth: 64 }).accessibilityText(this.label($r('app.string.ach_completion')) + ' ' + AchievementPage.completionText(this.stats))
+      if (!this.denseToolbar()) {
+        Text(this.isWide ? AchievementPage.completionText(this.stats) : `${this.stats.done}/${this.stats.total}`)
+          .fontSize(this.isWide ? 14 : 12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ minWidth: 64 }).accessibilityText(this.label($r('app.string.ach_completion')) + ' ' + AchievementPage.completionText(this.stats))
+      }
       if (this.isWide && this.currentArchiveId >= 0) { this.searchBox() }
     }.width('100%')
   }
@@ -1248,7 +1438,7 @@ export struct AchievementPage {
       Button($r('app.string.ui_cultivation_add_project_action'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
         .enabled(!this.busy && !this.loading && !this.readFailed)
-        .hoverEffect(HoverEffect.Highlight).onClick(() => { this.showCreate = !this.showCreate; })
+        .hoverEffect(HoverEffect.Highlight).onClick((): void => { this.toggleCreate(); })
       Button($r('app.string.ui_account_insights_delete'), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
         .enabled(!this.busy && !this.loading && !this.readFailed).hoverEffect(HoverEffect.Highlight)
@@ -1261,8 +1451,18 @@ export struct AchievementPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, this.uncompletedFirst))
         .height(44).fontSize(12).enabled(!this.busy).hoverEffect(HoverEffect.Highlight).onClick(() => this.toggleSort())
     }
-    Button($r('app.string.ui_action_more'), { type: ButtonType.Normal })
-      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44).fontSize(12)
+    if (this.compactTools() && (this.currentArchiveId >= 0 || this.showCreate)) {
+      Button({ type: ButtonType.Normal }) {
+        SymbolGlyph(this.toolsFolded ? $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_up'))
+          .fontSize(16).fontColor([$r('app.color.text_primary')]).accessibilityLevel('no')
+      }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+        .width(44).height(44).padding(0).hoverEffect(HoverEffect.Highlight)
+        .accessibilityText(this.toolsFolded ? $r('app.string.ach_tools_show') : $r('app.string.ach_tools_hide'))
+        .onClick((): void => { this.toggleTools(); })
+    }
+    Button(this.denseToolbar() ? '…' : $r('app.string.ui_action_more'), { type: ButtonType.Normal })
+      .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).height(44)
+      .width(this.denseToolbar() ? 44 : undefined).fontSize(this.denseToolbar() ? 18 : 12)
       .accessibilityText($r('app.string.ach_more')).hoverEffect(HoverEffect.Highlight)
       .enabled(!this.readFailed && !this.busy && !this.loading)
       .bindMenu(this.pageActions(), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
@@ -1300,6 +1500,8 @@ export struct AchievementPage {
       .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).fontSize(13).height(44)
       .layoutWeight(1).accessibilityText($r('app.string.ach_search'))
       .id('achievement-search').cancelButton({ style: CancelButtonStyle.INPUT })
+      .onFocus((): void => { this.focusTool('search', true); })
+      .onBlur((): void => { this.focusTool('search', false); })
       .enterKeyType(EnterKeyType.Search).onSubmit((): void => { this.submitSearch(); })
       .onChange((value: string, preview?: PreviewText): void => { this.search(value, preview); })
       .onKeyPreIme((event: KeyEvent): boolean => this.onSearchKey(event))
@@ -1472,6 +1674,8 @@ export struct AchievementPage {
           .onDisAppear((): void => { this.categoryVisibility(this.chipsScroller, false); })
       }
     }.width('100%')
+      .onAreaChange((_old: Area, area: Area): void => { this.rememberTool('filters', Number(area.position.y)); })
+      .onDisAppear((): void => { this.toolOffsets.delete('filters'); })
   }
 
   @Builder

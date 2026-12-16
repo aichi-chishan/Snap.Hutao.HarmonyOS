@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Başarımlar kaydediliyor…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Arşivleri ve filtreleri göster"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Arşivleri ve filtreleri gizle"
     }
   ]
 }

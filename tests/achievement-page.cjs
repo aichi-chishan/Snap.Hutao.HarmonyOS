@@ -21,7 +21,7 @@ function harness(preferences=new Map()){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
     input:'',clipboard:'',clipboardReads:0,copies:[],links:[],choice:1,readCount:0,scrollTargets:[],
-    groupReads:0,rowUpdates:[],listUpdates:0,published:0,restoreVersion:0,restoring:false};
+    groupReads:0,rowUpdates:[],listUpdates:0,published:0,restoreVersion:0,restoring:false,toolScrolls:[]};
   const modules=new Map();
   const pool={Task:class{
     constructor(run,...args){this.run=run;this.args=args;}
@@ -114,7 +114,10 @@ function harness(preferences=new Map()){
   assert.equal(compiled.diagnostics.length,0);const module={exports:{}};
   vm.runInNewContext(`(function(require,module,exports){${compiled.outputText}\n})`,{
     ScrollAlign:{CENTER:'center'},
-    Scroller:class{scrollToIndex(index,smooth,align){state.scrolls.push(index);state.scrollTargets.push([this,index,smooth,align]);}},
+    Scroller:class{
+      scrollToIndex(index,smooth,align){state.scrolls.push(index);state.scrollTargets.push([this,index,smooth,align]);}
+      scrollTo(options){state.toolScrolls.push([this,options.yOffset,options.animation]);}
+    },
     PasteButtonOnClickResult:{SUCCESS:0,TEMPORARY_AUTHORIZATION_FAILED:1},State(){},Prop(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:(id,...args)=>({id,args}),Error,Date,
     setTimeout(fn){const id=++state.timerId;state.timers.set(id,fn);return id;},clearTimeout(id){state.timers.delete(id);},
     ArrayBuffer:class extends ArrayBuffer{constructor(size){state.allocations.push(size);super(size);}},
@@ -656,6 +659,83 @@ const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
     }
     page.gridMode=true;page.openCategory(2);assert.equal(page.gridMode,false);assert.equal(page.categoryFilter,2);assert.equal(page.visibleCount,2);
     page.onContentAreaChange(NaN);assert.equal(page.contentWidth,360);
+  });
+  await test('short achievement windows keep a bounded tools region and a separate results viewport above the keyboard',async()=>{
+    const {page,state}=harness();await page.reload();
+    assert.equal(page.toolsLimit(),undefined);
+    page.topAvoidVp=24;page.bottomAvoidVp=16;
+    page.onContentAreaChange(640);page.updateViewport(0,300);
+    assert.equal(page.compactTools(),true);assert.equal(page.usableHeight(),260);
+    assert.equal(page.scrollToolbar(),false);
+    assert.equal(page.toolsLimit(),99);
+    assert.equal(page.usableHeight()-68-page.toolsLimit(),93);
+    const list=page.entrySource.rows;
+    page.toggleFilters();page.toolsLaidOut();
+    page.rememberTool('filters',104);
+    assert.deepEqual(state.toolScrolls.at(-1),[page.toolsScroller,104,false]);
+    page.toggleCreate();page.newName='Draft 1';page.rememberTool('create',104);
+    page.focusTool('create',true);
+    page.keyboardTopVp=195;page.onKeyboardChanged();
+    assert.equal(page.bottomInset(),105);assert.equal(page.usableHeight(),171);
+    assert.equal(page.toolsLimit(),53);
+    assert.deepEqual(state.toolScrolls.at(-1),[page.toolsScroller,104,false]);
+    page.updateViewport(0,195);
+    assert.equal(page.bottomInset(),0,'a resized window must not subtract the keyboard twice');
+    assert.equal(page.toolsLimit(),53);
+    page.embedMode=true;page.updateViewport(40,260);
+    assert.equal(page.bottomInset(),105);assert.equal(page.usableHeight(),147);
+    assert.equal(page.scrollToolbar(),true);assert.equal(page.toolsLimit(),72);
+    page.rememberTool('create',164);
+    assert.deepEqual(state.toolScrolls.at(-1),[page.toolsScroller,164,false]);
+    page.keyboardTopVp=144;page.onKeyboardChanged();
+    assert.equal(page.usableHeight(),96);assert.equal(page.toolsLimit(),45);
+    assert.ok(page.usableHeight()-8-page.toolsLimit()>0,'a narrow keyboard viewport still has results');
+    page.rememberTool('search',52);page.focusTool('search',true);page.focusTool('create',false);
+    page.keyboardTopVp=0;page.onKeyboardChanged();
+    assert.equal(page.scrollToolbar(),false);
+    assert.deepEqual(state.toolScrolls.at(-1),[page.toolsScroller,52,false]);
+    assert.equal(page.bottomInset(),0);
+    page.focusTool('search',false);
+    page.updateViewport(0,0);page.updateViewport(NaN,900);
+    assert.equal(page.contentTop,40);assert.equal(page.contentHeight,260);
+    page.updateViewport(0,790);page.onContentAreaChange(390);
+    assert.equal(page.compactTools(),false);assert.equal(page.toolsVisible(),true);assert.equal(page.denseToolbar(),false);
+    assert.equal(page.newName,'Draft 1');assert.equal(page.entrySource.rows,list);
+    assert.equal(state.groupReads,1);
+  });
+  await test('folding, widening and restoring achievement tools preserve drafts, filters and paste ownership',async()=>{
+    const h=harness(),{page,state}=h;await page.reload();page.onContentAreaChange(320);page.updateViewport(0,300);
+    assert.equal(page.denseToolbar(),true);
+    page.search('完成');h.flushSearch();page.toggleFilters();page.toggleCreate();page.newName='unfinished';
+    page.offerClipboardImport();const oldPaste=page.pasteSelection();
+    const snapshot=page.listVm;
+    page.toggleTools();assert.equal(page.toolsVisible(),false);
+    oldPaste({},0);await page.importUiafFromClipboard(0);assert.equal(state.clipboardReads,0);
+    page.toggleTools();assert.equal(page.toolsVisible(),true);oldPaste({},0);
+    assert.equal(state.clipboardReads,0,'an outgoing system paste callback cannot reactivate after unfolding');
+    page.toolsLaidOut();page.rememberTool('paste',52);
+    assert.deepEqual(state.toolScrolls.at(-1),[page.toolsScroller,52,false]);
+    for(const w of [839,840,1300,640,320]){
+      page.onContentAreaChange(w);
+      assert.equal(page.isWide,w>=840);assert.equal(page.newName,'unfinished');
+      assert.equal(page.keyword,'完成');assert.equal(page.showFilters,true);assert.equal(page.showCreate,true);
+      assert.equal(page.pasteArchiveId,11);assert.equal(page.visibleCount,2);assert.equal(page.listVm,snapshot);
+    }
+    const esc={type:0,keyCode:2070,metaKey:0,getModifierKeyState:()=>false,stopPropagation(){}};
+    assert.equal(page.onSearchKey(esc),true);assert.equal(page.pasteArchiveId,-1);
+    assert.equal(page.onBackPress(),true);assert.equal(page.showCreate,false);
+    assert.equal(page.onBackPress(),true);assert.equal(page.showFilters,false);
+    assert.equal(page.onBackPress(),true);assert.equal(page.keyword,'');assert.equal(page.onBackPress(),false);
+    page.toggleTools();page.onFindRequested();
+    assert.equal(page.toolsVisible(),true);
+    await new Promise(resolve=>setTimeout(resolve,10));
+    assert.deepEqual(state.focus,['achievement-search']);
+    assert.equal(state.clipboardReads,0);assert.equal(state.groupReads,1);
+    assert.match(source,/Scroll\(this\.toolsScroller\)[\s\S]*?maxHeight: this\.toolsLimit\(\)/);
+    assert.match(source,/@StorageProp\('keyboardTopVp'\) @Watch\('onKeyboardChanged'\)/);
+    assert.match(source,/\.padding\(\{ bottom: this\.bottomInset\(\) \}\)/);
+    assert.match(source,/@StorageProp\('reduceMotion'\) private reduceMotion/);
+    assert.match(source,/transition: Motion\.wishCover\(this\.reduceMotion\)/);
   });
   await test('opening a matching category keeps exact ID, text or version and returns to the matching grid',async()=>{
     for (const [query,category,expected] of [['102',1,[102]],['捕捉300',1,[102]],['3.3',2,[202]],['你好朋友',2,[201]]]){

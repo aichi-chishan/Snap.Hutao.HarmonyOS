@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Đang lưu thành tựu…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Hiện hồ sơ và bộ lọc"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Ẩn hồ sơ và bộ lọc"
     }
   ]
 }

@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Guardando logros…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Mostrar archivos y filtros"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Ocultar archivos y filtros"
     }
   ]
 }

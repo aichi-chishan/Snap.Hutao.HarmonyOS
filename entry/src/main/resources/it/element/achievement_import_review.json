@@ -75,6 +75,14 @@
     {
       "name": "ach_import_committing",
       "value": "Salvataggio degli obiettivi…"
+    },
+    {
+      "name": "ach_tools_show",
+      "value": "Mostra archivi e filtri"
+    },
+    {
+      "name": "ach_tools_hide",
+      "value": "Nascondi archivi e filtri"
     }
   ]
 }
