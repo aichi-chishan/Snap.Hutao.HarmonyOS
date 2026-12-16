@@ -187,14 +187,73 @@ test('a complete icon wins and a contradictory ID, item name, rarity, slot or se
   assert.equal(view.rows[1].icon,'');assert.equal(view.rows[1].name,"Witch's Flower of Blaze");
 });
 
+test('published set effect IDs map to catalog set IDs without changing character or scoring inputs',async()=>{
+  const {view,relic,state}=harness();
+  const data=JSON.parse(fs.readFileSync(path.join(raw,filters),'utf8'));
+  const known=new Set(Object.values(data.reliquaries).map(x=>x.setId));
+  assert.equal(Object.keys(data.relicSetAliases).length,190);
+  assert.equal(new Set(Object.values(data.relicSetAliases)).size,65);
+  for(const [id,set] of Object.entries(data.relicSetAliases)){
+    assert.ok(!known.has(Number(id))&&known.has(set));
+  }
+  const group={id:93543,name:'羁缠之花',setName:'追忆之注连',rarity:5,pos:1,posName:'生之花',
+    icon:'https://example.invalid/opaque.png',subProperties:[{propertyType:'20',value:'3.1%',times:0}]};
+  const batch=[215019,2150190,2150191].map(setId=>relic({...group,setId}));
+  batch.push(relic({id:0,name:'魔女破灭之时',pos:3,rarity:5,setName:'炽烈的炎之魔女',setId:2150061}));
+  const rawSnapshot=JSON.stringify(batch);
+  await view.show(batch,0);
+  assert.deepEqual(Array.from(view.rows,row=>[row.setId,row.icon]),[
+    [15019,'UI_RelicIcon_15019_4'],[15019,'UI_RelicIcon_15019_4'],[15019,'UI_RelicIcon_15019_4'],
+    [15006,'UI_RelicIcon_15006_5']
+  ]);
+  assert.deepEqual(state.diagnostics,[]);
+  state.locale='en';await view.show(batch,1);
+  assert.equal(view.rows[0].setName,"Shimenawa's Reminiscence");assert.equal(view.rows[0].name,'Entangling Bloom');
+  assert.equal(JSON.stringify(batch),rawSnapshot);
+  const incompatible=[{setId:2150061},{setId:2150192},{setId:2150191,pos:2},
+    {setId:215019,rarity:4},{setId:2150191,name:'魔女的炎之花'},{setId:2150190,setName:'炽烈的炎之魔女'}];
+  await view.show(incompatible.map(fields=>relic({...group,...fields})),2);
+  assert.ok(view.rows.every(row=>!row.icon));
+  assert.equal(data.relicSetAliases['2150091'],undefined,'a one-piece relic has only the effects listed in metadata');
+});
+
+test('a complete image with an effect number localizes with only the set table',async()=>{
+  const {view,relic,state}=harness();state.locale='en';
+  const original=relic({id:93543,setId:215019,name:'羁缠之花',setName:'追忆之注连',rarity:5,pos:1,
+    icon:'UI_RelicIcon_15019_4'});
+  await view.show([original],1);
+  assert.deepEqual(state.reads,[filters]);assert.equal(original.setId,215019);
+  assert.equal(view.rows[0].setName,"Shimenawa's Reminiscence");assert.equal(view.rows[0].icon,original.icon);
+});
+
+test('the metadata generator retains only explicit set aliases and rejects collisions',()=>{
+  const script=fs.readFileSync(path.resolve(__dirname,'../scripts/generate-backpack-filter-reference.cjs'),'utf8');
+  function generate(sets) {
+    let data;
+    vm.runInNewContext(script,{process:{argv:['node','generator','fixture']},__dirname,
+      require:key=>{
+        if(key==='node:path')return path;
+        assert.equal(key,'node:fs');
+        return {readFileSync:file=>JSON.stringify(path.basename(file)==='ReliquarySet.json'?sets:[]),
+          writeFileSync:(_dest,text)=>{data=JSON.parse(text);}};
+      }});
+    return data.relicSetAliases;
+  }
+  const set={SetId:15019,EquipAffixId:215019,EquipAffixIds:[2150190,2150191]};
+  assert.deepEqual(generate([set,{SetId:15000,EquipAffixId:0,EquipAffixIds:[]}]),
+    {215019:15019,2150190:15019,2150191:15019});
+  assert.throws(()=>generate([set,{...set,SetId:15006}]),/conflicting/);
+  assert.throws(()=>generate([{...set,EquipAffixIds:[15019]}]),/conflicting/);
+  assert.throws(()=>generate([set,set]),/Duplicate/);
+});
+
 test('metadata mismatch diagnostics disclose only counts of verified fields',async()=>{
   const {view,relic,state}=harness();
   await view.show([relic({id:93543,rarity:5,pos:1,name:'羁缠之花',setName:'追忆之注连',setId:99999,
     icon:'https://example.invalid/opaque.png'})],0);
   assert.equal(view.rows[0].icon,'');
   assert.deepEqual(state.diagnostics,[
-    ['CharacterRelics','missing=1 knownIds=1 usableSlots=1'],
-    ['CharacterRelics','matches=1 piece=1 rank=1 slot=1 setName=1 setId=0 affix=0']
+    ['CharacterRelics','missing=1 knownIds=1 usableSlots=1']
   ]);
 });
 

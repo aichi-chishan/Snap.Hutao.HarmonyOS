@@ -24,6 +24,7 @@ export class BackpackFoodFilterMeta {
 export class BackpackFilterMetadata {
   reliquaries: Record<string, BackpackRelicFilterMeta> = {};
   relicOrder: Record<string, number> = {};
+  relicSetAliases: Record<string, number> = {};
   food: Record<string, BackpackFoodFilterMeta> = {};
 }
 
@@ -121,6 +122,12 @@ export class ItemReferenceService {
     ItemReferenceService.relics = relics;
     ItemReferenceService.relicNames = relicNames;
     return references;
+  }
+
+  /** Normalize a game-record effect ID only through the bundled ReliquarySet metadata. */
+  static canonicalRelicSet(id: number, filters?: BackpackFilterMetadata): number {
+    const mapped: number | undefined = filters?.relicSetAliases?.[String(id)];
+    return mapped !== undefined && Number.isSafeInteger(mapped) && mapped > 0 ? mapped : id;
   }
 
   static conflictingRelicName(name: string, icon: string): boolean {
