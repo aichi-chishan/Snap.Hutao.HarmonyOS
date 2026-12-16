@@ -435,6 +435,34 @@ const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
     assert.equal(log,'export snapshot archives=2 rows=4 unique=4 standard=3/3 beyond=1/1 pools=100:0/0,200:0/0,301:2/2,302:1/1,500:0/0,1000:0/0,2000:1/1');
     assert.deepEqual(snapshot(),before);
   });
+  await test('a self-contained UIGF keeps unknown types and unequal ranks separate across archive, banner and export',async()=>{
+    const {service,Model,state,load,snapshot}=harness();
+    const make=(id,item_id,rank_type,item_type='Weapon',name='')=>row(String(id),{
+      gacha_type:'302',uigf_gacha_type:'302',item_id,rank_type:String(rank_type),item_type,name});
+    const input=[make(301,19999,3),make(302,19999,4),make(303,99999001,3),make(304,19999,3,'武器','sample')];
+    state.wishEvents=[{type:302,name:'fixture',from:Date.parse('2026-10-04T00:00:00Z'),
+      to:Date.parse('2026-10-06T00:00:00Z'),upOrange:[],upPurple:[19999]}];
+    const model=new Model();
+    assert.equal(await model.prepareImport(file([section(A,input)])),true);
+    assert.equal((await model.confirmImport()).ok,true);
+    const stored=snapshot();
+    await model.load('');
+    const compare=rows=>plain(rows.map(o=>[o.itemId,o.rankType,o.count,o.name,o.itemType]));
+    const expected=[[19999,4,1,'#19999','武器'],[19999,3,2,'sample','武器'],[99999001,3,1,'#99999001','武器']];
+    assert.deepEqual(compare(model.stats.weapons),expected);assert.equal(model.stats.avatars.length,0);
+    assert.equal(model.stats.totalPulls,4);
+    const pool=model.stats.pools.find(p=>p.gachaType===302);
+    assert.deepEqual([pool.fourStarCount,pool.threeStarCount],[1,3]);
+    const history=load('service/GachaHistoryService').GachaHistoryService.getInstance();
+    const [banner]=await history.buildHistory(model.currentArchiveId);
+    assert.deepEqual(compare(banner.obtained),expected);
+    assert.equal(banner.totalCount,4);assert.equal(banner.purpleUps[0].count,1,'a reported three-star cannot count as a four-star UP');
+    const output=JSON.parse(await service.buildExportJson([A])).hk4e[0].list;
+    assert.deepEqual(output.map(r=>[String(r.id),Number(r.item_id),Number(r.rank_type)]).sort(),
+      input.map(r=>[r.id,r.item_id,Number(r.rank_type)]).sort());
+    assert.equal(output.some(r=>String(r.name??'').startsWith('#')),false);
+    assert.deepEqual(snapshot(),stored);
+  });
   await test('one archive projection gives the same logical statistics and history as separate SQLite queries',async()=>{
     const {load,state,repo,Model,snapshot,db}=harness();
     const Item=load('model/GachaItem').GachaItem;

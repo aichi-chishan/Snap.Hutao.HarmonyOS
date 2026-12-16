@@ -95,7 +95,8 @@ class HistoryPeriodCounter {
   track(item: GachaItem): HistoryUpItem | undefined {
     this.view.totalCount++;
     const up: HistoryUpItem | undefined = item.itemId > 0 ? this.byId.get(item.itemId) : this.byName.get(item.name);
-    if (up !== undefined) { up.count++; }
+    if (up === undefined || up.rank !== item.rankType) { return undefined; }
+    up.count++;
     return up;
   }
 
@@ -209,7 +210,7 @@ export class GachaHistoryService {
       }
       const up: HistoryUpItem | undefined = bucket.track(item);
       if (bucket.obtained !== undefined) {
-        GachaHistoryService.countDrop(bucket.obtained, item, metadata.get(item.itemId) ?? up);
+        GachaHistoryService.countDrop(bucket.obtained, item, metadata.get(up?.itemId ?? item.itemId));
       }
     }
     if (buckets.size === 0 && !showEmpty) { return []; }
@@ -232,17 +233,20 @@ export class GachaHistoryService {
   private static countDrop(obtained: Map<string, GachaItemCount>, item: GachaItem,
     meta: HistoryUpItem | undefined): void {
     const id: number = meta?.itemId ?? item.itemId;
-    const avatar: boolean = id > 0 ? id >= 10000000 : item.itemType === '角色' || item.itemType === 'Character';
-    const key: string = id > 0 ? `${item.rankType}:${id}` : `${item.rankType}:${avatar}:${item.name}`;
+    const type: string = meta ? (meta.category === 'AvatarIcon' ? '角色' : '武器') :
+      GachaItemIdentityService.displayType(item);
+    const key: string = meta ? `${item.rankType}:${id}` : GachaItemCount.unresolvedKey(item, type);
     let row: GachaItemCount | undefined = obtained.get(key);
     if (row === undefined) {
       row = new GachaItemCount();
       row.itemId = id;
-      row.name = meta?.name ?? item.name;
+      row.name = meta?.name || GachaItemCount.fallbackLabel(item);
       row.icon = meta?.icon ?? '';
       row.rankType = item.rankType;
-      row.itemType = avatar ? '角色' : '武器';
+      row.itemType = type;
       obtained.set(key, row);
+    } else if (!meta && id > 0 && row.name === '#' + id && item.name.trim()) {
+      row.name = item.name.trim();
     }
     row.count++;
   }

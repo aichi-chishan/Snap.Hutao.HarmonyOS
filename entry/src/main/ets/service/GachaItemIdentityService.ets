@@ -59,6 +59,21 @@ export class GachaItemIdentityService {
     return items;
   }
 
+  /** Only for unresolved drops. A known catalog entry wins over the archive's translated type. */
+  static displayType(item: GachaItem): string {
+    const raw: string = (item.itemType ?? '').trim();
+    switch (raw.toLowerCase()) {
+      case '角色':
+      case 'character':
+      case 'avatar': return '角色';
+      case '武器':
+      case 'weapon': return '武器';
+    }
+    const kind: GachaItemKind | undefined = raw ? GachaItemIdentityService.kind(raw) : undefined;
+    if (kind !== undefined) { return kind === GachaItemKind.Avatar ? '角色' : '武器'; }
+    return item.itemId >= 10000000 && item.rankType !== 3 ? '角色' : '武器';
+  }
+
   private static kind(type: string): GachaItemKind | undefined {
     if (GachaItemIdentityService.TYPES.some((labels: string[]): boolean => labels[GachaItemKind.Avatar] === type)) {
       return GachaItemKind.Avatar;

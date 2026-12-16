@@ -1,3 +1,4 @@
+import { GachaItemIdentityService } from './GachaItemIdentityService';
 import { GachaItem } from '../model/GachaItem';
 import { GachaItemCount } from '../model/GachaStatistics';
 import { GachaType } from '../model/GachaType';
@@ -64,15 +65,19 @@ export class GachaCollectionService {
     }
     for (const item of items) {
       if (GachaType.isBeyond(item.gachaType)) { continue; }
-      const type: string = item.itemId >= 10000000 || item.itemType === '角色' || item.itemType === 'Character'
-        ? '角色' : '武器';
-      const meta: GachaItemCount | undefined = item.itemId > 0 ? catalog.get(item.itemId) : names.get(`${type}:${item.name.trim()}`);
-      const key: string = meta !== undefined ? String(meta.itemId) : item.itemId > 0
-        ? String(item.itemId) : `${type}:${item.rankType}:${item.name}`;
+      let meta: GachaItemCount | undefined = item.itemId > 0 ? catalog.get(item.itemId) : undefined;
+      const type: string = meta?.itemType ?? GachaItemIdentityService.displayType(item);
+      if (item.itemId <= 0) {
+        const alias: GachaItemCount | undefined = names.get(`${type}:${item.name.trim()}`);
+        if (alias?.rankType === item.rankType) { meta = alias; }
+      }
+      const key: string = meta ? String(meta.itemId) : GachaItemCount.unresolvedKey(item, type);
       let entry: GachaItemCount | undefined = counts.get(key);
       if (entry === undefined) {
-        entry = meta ?? GachaCollectionService.entry(item.itemId, item.name, '', type, item.rankType);
+        entry = meta ?? GachaCollectionService.entry(item.itemId, GachaItemCount.fallbackLabel(item), '', type, item.rankType);
         counts.set(key, entry);
+      } else if (!meta && item.itemId > 0 && entry.name === '#' + item.itemId && item.name.trim()) {
+        entry.name = item.name.trim();
       }
       entry.count++;
     }

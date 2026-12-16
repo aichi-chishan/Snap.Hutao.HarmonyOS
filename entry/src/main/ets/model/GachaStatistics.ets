@@ -125,6 +125,16 @@ export class GachaHistorySnapshot {
 
 /** 当前归档全部常规池的物品计数，不受当前查看的池影响。 */
 export class GachaItemCount {
+  /** Unknown positive IDs may occur at different recorded rarities in one self-contained archive. */
+  static unresolvedKey(item: GachaItem, type: string): string {
+    return item.itemId > 0 ? `id:${type}:${item.rankType}:${item.itemId}` :
+      `name:${type}:${item.rankType}:${item.name.trim()}`;
+  }
+
+  static fallbackLabel(item: GachaItem): string {
+    return item.name.trim() || (item.itemId > 0 ? '#' + item.itemId : '—');
+  }
+
   itemId: number = 0;
   name: string = '';
   icon: string = '';

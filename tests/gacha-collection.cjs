@@ -386,3 +386,23 @@ test('collection badges come from matched metadata only, including canonical nam
   assert.match(cell,/WikiMetaService\.weaponTypeName\(entry\.weaponType\)/);
   assert.doesNotMatch(cell,/entry\.count !== 1|iconOfEntry|getAvatars|getWeapons/);
 });
+
+test('unresolved item grouping does not depend on which rarity, type or alias appears first', async()=>{
+  const h=harness(), index=h.load('service/GachaItemIdentityService').GachaItemIdentityService;
+  const raw=[{...item(19999,'',3,302),itemType:' Weapon '},{...item(19999,'Rare',4,302),itemType:'武器'},
+    {...item(19999,'Hero',4,301),itemType:'Character'},{...item(19999,'Common',3,302),itemType:'Waffe'}];
+  const expected=JSON.stringify(raw);
+  for(const order of [raw,raw.slice().reverse()]){
+    const result=h.counter.count(order,[],[],[],false);
+    assert.deepEqual(plain(result.weapons.map(v=>[v.rankType,v.count,v.name])),[[4,1,'Rare'],[3,2,'Common']]);
+    assert.deepEqual(plain(result.avatars.map(v=>[v.rankType,v.count,v.name])),[[4,1,'Hero']]);
+  }
+  assert.equal(index.displayType({...raw[0],itemType:'Avatar'}),'角色');
+  assert.equal(index.displayType({...raw[0],itemId:99999001,itemType:'weapon'}),'武器');
+  assert.equal(JSON.stringify(raw),expected);
+  const known=h.counter.count([{...raw[1],itemId:10000002}], [avatar(10000002,'match',5)],[],[],true);
+  assert.deepEqual(plain(known.avatars.map(v=>[v.count,v.name,v.rankType])),[[1,'match',5]]);
+  assert.equal(known.weapons.length,0);
+  const legacy=h.counter.count([{...raw[0],itemId:0,name:'Old'}],[],[weapon(11501,'Old',5)],[],false);
+  assert.equal(legacy.weapons[0].itemId,0,'a different rarity cannot lend its catalog identity via a name only');
+});
