@@ -628,7 +628,7 @@ function enemyComponent(h){
     const end=source.indexOf('  build() {',start);
     assert.ok(start>0&&end>start);
     assert.match(source,/@Reusable\s+@Component\s+struct ChallengePeriodCell/);
-    assert.match(source,/ChallengePeriodCell\(\{[\s\S]+?\.reuseId\('ChallengePeriodCell'\)/);
+    assert.match(source,/ChallengePeriodCell\(\{[\s\S]+?\.reuseId\(this\.rows\.reuseGroup\(period\)\)/);
     const src=source.slice(start,end).replace('struct ChallengePeriodCell','export class Cell')+'}';
     const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
       experimentalDecorators:true},reportDiagnostics:true});
@@ -676,6 +676,11 @@ function enemyComponent(h){
     assert.equal(rows.totalCount(),2048);assert.deepEqual(scrolls,[1022]);
     assert.equal(reloads,1);assert.equal(formats,0);
     const keys=entries.map(period=>rows.key(period));
+    const layout=rows.reuseGroup(entries[0]);
+    assert.equal(rows.reuseGroup(entries[1]),layout);
+    assert.notEqual(rows.reuseGroup(new Period(2,start,end,'')),layout);
+    assert.notEqual(rows.reuseGroup(new Period(3,0,0,'name')),layout);
+    assert.notEqual(rows.reuseGroup(Object.assign(new Period(4,start,end,'name'),{summary:'3'})),layout);
     assert.equal(new Set(keys).size,2048);assert.equal(formats,0);
     assert.equal(page.periodTitle(rows.getData(1024))[1],1024);
     for(let i=1022;i<1028;i++){

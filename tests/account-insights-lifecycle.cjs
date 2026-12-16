@@ -98,6 +98,7 @@ function fixture(t, count = 1) {
     } },
     'common/Constants': { RegionUtil: { regionOfUid: () => 'cn_gf01' } },
     'common/Logger': { Logger: { warn(_tag, message) { state.warnings.push(message); } } },
+    'common/UiSurface': { UiSurface: { dialogMaterial: () => undefined } },
     'viewmodel/AiWorkspaceViewModel': { AiWorkspaceViewModel: class {
       async load(uid, snapshot) { state.loads.push([uid, snapshot]); }
       setSnapshot(full, compact) { state.snapshots.push([full, compact]); }

@@ -43,7 +43,7 @@ export struct ChallengePeriodRail {
             period: period, picked: this.selectedId === period.scheduleId, showNames: this.showNames,
             formatRange: (): string => this.rows.range(period),
             onChoose: (): void => { if (this.rows.has(period.scheduleId)) { this.onSelect(period.scheduleId); } }
-          }).reuseId('ChallengePeriodCell')
+          }).reuseId(this.rows.reuseGroup(period))
         }
       }, (period: ChallengePeriod): string => this.rows.key(period))
     }

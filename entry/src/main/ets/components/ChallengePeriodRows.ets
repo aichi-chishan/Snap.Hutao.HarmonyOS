@@ -48,6 +48,11 @@ export class ChallengePeriodRows extends SimpleDataSource<ChallengePeriod> {
     return Math.max(0, (this.positions.get(this.selected) ?? 0) - 2);
   }
 
+  /** Reuse native subtrees of the same shape even when their period labels are different. */
+  reuseGroup(period: ChallengePeriod): string {
+    return `period:${this.named && period.name.length > 0}:${period.summary.length > 0}:${period.startTime > 0 || period.endTime > 0}`;
+  }
+
   key(period: ChallengePeriod): string {
     return `${period.scheduleId}:${period.startTime}:${period.endTime}:${period.recordTime}:${period.hasRecord}:` +
       `${period.totalStar}:${this.named}:${period.scheduleId === this.selected}:${period.name.length}:${period.name}:${period.summary}`;
