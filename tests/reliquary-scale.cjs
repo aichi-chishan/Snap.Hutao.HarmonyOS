@@ -58,7 +58,8 @@ test('the roll scale accepts a known zero and only includes the initial stat whe
 
 test('the passive marker binds opaque theme endpoints, hides invalid data and updates on reused props',()=>{
   const mark=read('components/ReliquaryScaleMark');
-  const logic=mark.slice(mark.indexOf('export struct')).replace('export struct','export class')
+  assert.match(mark,/@Builder\nexport function ReliquaryScaleMark\(\$\$: ReliquaryScaleOptions\)/);
+  const logic=mark.slice(mark.indexOf('export function'))
     .replace('Stack() {','const base = Stack();').replace('}.width(8).height(8)','base.width(8).height(8)');
   let colors,base,overlay;
   function node(){
@@ -68,16 +69,16 @@ test('the passive marker binds opaque theme endpoints, hides invalid data and up
     }
     return control;
   }
-  const {ReliquaryScaleMark}=compile(logic,{Prop(){},ReliquaryScale:scale,Stack:()=>base=node(),Row:()=>overlay=node(),
+  const {ReliquaryScaleMark}=compile(logic,{ReliquaryScale:scale,Stack:()=>base=node(),Row:()=>overlay=node(),
     $r:key=>colors[key.split('.').at(-1)],Visibility:{Visible:'visible',None:'hidden'},HitTestMode:{None:'none'}});
-  const dot=new ReliquaryScaleMark();
+  const dot={};
   for(const mode of ['base','dark']){
     colors=palette(mode);
     for(const [amount,total,rolls,opacity,visibility] of [
       [-1,false,false,0,'hidden'],[0,false,false,0,'visible'],[25,false,false,0.5,'visible'],
       [25,true,false,0.25,'visible'],[0,false,true,0,'visible'],[3,false,true,0.4,'visible'],[6,false,true,1,'visible'],
     ]){
-      Object.assign(dot,{amount,total,rolls});dot.build();
+      Object.assign(dot,{amount,total,rolls});ReliquaryScaleMark(dot);
       assert.equal(base.visibilityValue,visibility);assert.equal(overlay.opacityValue,opacity);
       assert.equal(base.backgroundColorValue,rolls?(mode==='dark'?'#FF9F69FF':'#FF4B00D9'):'#FF9E9E9E');
       assert.equal(overlay.backgroundColorValue,rolls?(mode==='dark'?'#FFFF69BF':'#FFFD0093'):'#FFFF8F00');

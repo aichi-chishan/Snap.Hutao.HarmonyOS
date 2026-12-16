@@ -1756,7 +1756,7 @@ test('the backpack toolbar keeps six keyboard targets on one scrolling row with 
   const page=fs.readFileSync(path.join(root,'pages/BackpackPage.ets'),'utf8');
   const tools=page.slice(page.indexOf('  private archiveActions()'),page.indexOf('  private firstArchive()'));
   assert.match(tools,/\.scrollable\(ScrollDirection\.Horizontal\)\.scrollBar\(BarState\.Auto\)/);
-  assert.match(tools,/\.fadingEdge\(true, UiSurface\.scrollEdge\(true\)\)/);
+  assert.match(tools,/\.fadingEdge\(true, UiSurface\.scrollEdge\(true, this\.surfaceMode, this\.surfaceLevel\)\)/);
   assert.equal((tools.match(/\.height\(44\)\.focusable\(true\)\.hoverEffect\(HoverEffect\.Highlight\)/g)||[]).length,6);
   assert.equal((tools.match(/new AppButtonModifier\(/g)||[]).length,6);
   assert.doesNotMatch(tools,/FlexWrap|linearGradient/);
