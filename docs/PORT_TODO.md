@@ -2,7 +2,7 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 12 / 17 项，设备交互待实测。
+**当前进度**　已通过 CI 16 / 17 项，设备交互待实测。
 
 ## 执行顺序
 
@@ -39,7 +39,7 @@
   - 已有武器图、等级和精炼阶数，缺当前突破状态、主副属性及该精炼阶的效果。优先用已有详情，必要时从本地图鉴计算。
   - 验收时覆盖同一等级突破前后、精炼 1 和 5、缺少副属性、未知突破，以及切换快照后旧回调。
 
-- [ ] **06 · P1 · 背包搜索识别分类属性**
+- [x] **06 · P1 · 背包搜索识别分类属性**
   - Windows 的[背包候选](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Backpack/BackpackFilterTokenBuilder.cs#L33-L85)、[输入提交](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSuggestBox/AutoSuggestTokenBox.cs#L252-L266)与鸿蒙的[BackpackPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/BackpackPage.ets#L507-L529)、[BackpackCatalog](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/model/BackpackCatalog.ets#L109-L118)对照。
   - 提交“已锁定”等文本原本只查名称。复用分类候选及稳定的属性编号，未命中仍按名称或实例标识查找。
   - 验收时对照同名装备的不同锁定状态、同类并集、跨类交集、输入法预编辑、切类后的旧候选和长 GUID。
@@ -81,7 +81,7 @@
   - 切分类会丢排序，名称与套装初始方向不同。按当前档案和分类保存顺序及方向，切档和还原时丢弃旧状态。
   - 验收时用评分降序加等级升序往返两种分类，清除筛选不改变排序，切档不继承。
 
-- [ ] **14 · P2 · 圣遗物评分与强化次数视觉提示**
+- [x] **14 · P2 · 圣遗物评分与强化次数视觉提示**
   - Windows 的[角色分色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AvatarPropertyPage.xaml#L37-L68)、[背包分色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/BackpackPage.xaml#L31-L65)与鸿蒙的[CharacterNameCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/CharacterNameCard.ets#L155-L162)、[BackpackPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/BackpackPage.ets#L1030-L1041)对照。
   - 分值和强化次数缺少可比较的颜色提示。依据上游刻度映射主题资源，保留数字与可访问名称。评分系数已核对，不修改公式。
   - 验收时覆盖零分、单件和总分边界、未激活属性、未知值、切换方案、深浅色和明亮壁纸。
@@ -91,12 +91,12 @@
   - 保留当前活动日历入口。增加养成项目导航，在没有生日时显示明确提示。
   - 验收时覆盖无项目、已选项目、无生日、多生日和周日全开。点击材料或角色仍打开各自资料。
 
-- [ ] **16 · P2 · 筛选词键盘选择和删除**
+- [x] **16 · P2 · 筛选词键盘选择和删除**
   - Windows 的[键盘操作](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/AutoSuggestBox/AutoSuggestTokenBoxItem.cs#L301-L383)与鸿蒙的[WikiNameBar](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/WikiNameBar.ets#L19-L30)、[WikiAvatarPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/WikiAvatarPage.ets#L841-L870)对照。
   - 已有查找和 Esc，补空输入退格选中上一词、左右移动和删除。手机保留点击移除。
   - 验收时验证五个筛选词、中文组合输入、文本选区和同名怪物。每次删除只更新一次。
 
-- [ ] **17 · P2 · 成就行上下文菜单与版本复制**
+- [x] **17 · P2 · 成就行上下文菜单与版本复制**
   - Windows 的[右键与文本选择](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L124-L197)与鸿蒙的[AchievementPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/AchievementPage.ets#L1087-L1136)对照。
   - 保留手机更多菜单，桌面整行支持右键，版本号允许本机复制。
   - 验收时确认复制不切换勾选或写库，切档和列表复用后旧动作不会指向新成就。
@@ -107,4 +107,5 @@
 - [第 01、02、03、04、05、07 项 · d1fe90c](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49725839544) 104 套主机回归通过。32,768 条重复祈愿只查找 32,768 次，得到 1 项计数，期间检查有效性 18 次。1,024 个养成目标中两次勾选用了 6 次查询，只通知 2 行变化。角色面板核对了突破前后和精炼 1、5，武器搜索以中英文及随包数据核对。
 - [第 08、10、11、13 项 · ad7adbc](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49726607761) 104 套主机回归通过。验证了图鉴选中项与草稿目标独立，养成首次引导只在读取成功且无项目时出现，结构化建议与自由文本共用上限，背包排序在分类间往返保留。
 - [第 12、15 项 · c59622a](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49727313948) 104 组回归通过。角色网格复用已有等级与天赋摘要，检查单行更新和失效。周历分别验证养成、活动和无生日状态。
+- [第 06、14、16、17 项 · 34a0ce4](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49728657762) 105 套回归通过。补查背包中英文条件、五项上限、水平滚动边缘材质、评分中点取偶、未激活属性和主题。三个图鉴检查键盘、输入法与过期选择，成就菜单检查跨档保护。色标用鸿蒙原生叠色，中间色舍入与实机观感待比对。
 - 下一次设备验证按[离线复测清单](TESTING.md#2026-12-16-离线移植验证)执行。真机未连接期间只记录源码和 CI 证据。
