@@ -1,6 +1,7 @@
 import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackCategory, BackpackImport, BackpackItem,
   BackpackItemDetails, BackpackManualInput, UiifFile, UiifReview } from '../model/BackpackData';
 import { BackpackCatalog } from '../model/BackpackCatalog';
+import { DatabaseRestoreState } from '../data/db/DatabaseRestoreState';
 import { BackpackRepo } from '../data/repo/BackpackRepo';
 import { InventoryRepo, InventorySnapshot } from '../data/repo/InventoryRepo';
 import { InventoryReview, InventoryService } from './InventoryService';
@@ -38,7 +39,10 @@ export class BackpackKindLookup {
 export class BackpackService {
   static getArchives(): Promise<BackpackArchive[]> { return BackpackRepo.getArchives(); }
   static createArchive(name: string, uid: string): Promise<number> { return BackpackRepo.createArchive(name, uid); }
-  static selectArchive(id: number): Promise<void> { return BackpackRepo.selectArchive(id); }
+  static selectArchive(id: number, archive?: BackpackArchive): Promise<void> { return BackpackRepo.selectArchive(id, archive); }
+  static currentArchive(archive?: BackpackArchive): boolean {
+    return DatabaseRestoreState.current(archive?.restoreVersion ?? DatabaseRestoreState.version());
+  }
   static deleteArchive(id: number, expected?: BackpackArchive): Promise<void> { return BackpackRepo.deleteArchive(id, expected); }
   static getProjects(): Promise<CultivateProject[]> { return CultivationRepo.getProjects(); }
 
@@ -201,8 +205,11 @@ export class BackpackService {
   }
 
   static async prepareImport(text: string): Promise<BackpackImport> {
+    const version: number = DatabaseRestoreState.version();
     const parsed: BackpackImport = UIIFService.parse(text);
     await BackpackService.classify(parsed.items);
+    if (!DatabaseRestoreState.current(version)) { throw new Error('背包档案已变更，请重新确认'); }
+    parsed.restoreVersion = version;
     return parsed;
   }
 
@@ -227,9 +234,14 @@ export class BackpackService {
     confirm: (summary: InventoryReview) => Promise<boolean>, current: () => boolean,
     expected?: InventorySnapshot): Promise<number | undefined> {
     if (!current()) { return undefined; }
+    const version: number = project.restoreVersion ?? DatabaseRestoreState.version();
+    if (!BackpackService.currentArchive(archive) || !DatabaseRestoreState.current(version)) { throw new Error('养成项目或背包档案已变更'); }
     const snapshot: InventorySnapshot = expected ?? new InventorySnapshot(project.id, project.name, project.createdAt,
-      project.serverTimeZoneOffset, await InventoryRepo.getInventory(project.id));
+      project.serverTimeZoneOffset, await InventoryRepo.getInventory(project.id, version), version);
     if (!current()) { return undefined; }
+    if (!DatabaseRestoreState.current(version) || snapshot.restoreVersion !== version) {
+      throw new Error('养成项目已变更，请重新确认');
+    }
     if (snapshot.id !== project.id || snapshot.name !== project.name || snapshot.createdAt !== project.createdAt ||
       snapshot.offset !== project.serverTimeZoneOffset) { throw new Error('养成项目已更改，请刷新后重试'); }
     const incoming: Map<number, number> = BackpackRepo.previewMaterials(archive, replace);

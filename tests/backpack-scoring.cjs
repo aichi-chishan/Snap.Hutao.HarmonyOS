@@ -13,7 +13,7 @@ const mocks = {
   PreferencesStore: { getString: (key, fallback) => preferences.get(key) ?? fallback,
     getNumber: (key, fallback) => preferences.get(key) ?? fallback,
     setString: (key, value) => preferences.set(key, value) },
-  BackpackService: { getArchives: async () => archives, getProjects: async () => [], getItems: async () => items },
+  BackpackService: { currentArchive: () => true, getArchives: async () => archives, getProjects: async () => [], getItems: async () => items },
 };
 const cache = new Map();
 function load(relative) {

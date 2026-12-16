@@ -7,6 +7,8 @@ export enum BackpackCategory {
 }
 
 export class BackpackArchive {
+  /** In-memory read generation. Not a UIIF or database field. */
+  restoreVersion?: number;
   id: number = 0;
   name: string = '';
   uid: string = '';
@@ -94,6 +96,7 @@ export class BackpackImport {
   materialCount: number = 0;
   furnitureCount: number = 0;
   /** UI-only ownership fence. Never populated from an imported file or exported as UIIF. */
+  restoreVersion?: number;
   targetArchiveId: number = 0;
   targetUid: string = '';
   targetCreatedAt: number = 0;

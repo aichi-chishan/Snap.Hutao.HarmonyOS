@@ -1,4 +1,5 @@
 import { relationalStore } from '@kit.ArkData';
+import { DatabaseRestoreState } from '../db/DatabaseRestoreState';
 import { RelationalStoreHelper } from '../db/RelationalStoreHelper';
 import { BackpackArchive, BackpackArchiveSnapshot, BackpackChange, BackpackItem, BackpackImport,
   BackpackCategory, BackpackStoredItem, UiifFile } from '../../model/BackpackData';
@@ -9,6 +10,20 @@ import { CultivateProject } from './CultivationRepo';
 
 /** Imports validate full snapshots. Edits keep other instances untouched in a synchronous transaction. */
 export class BackpackRepo {
+  /** Replacing a database may reproduce an identical archive header with completely different items. */
+  private static requireVersion(expected?: number): number {
+    const version: number = expected ?? DatabaseRestoreState.version();
+    if (!DatabaseRestoreState.current(version)) { throw new Error('背包档案已变更，请重新确认'); }
+    return version;
+  }
+
+  private static beginWrite(expected?: number): relationalStore.RdbStore {
+    BackpackRepo.requireVersion(expected);
+    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
+    store.beginTransaction();
+    return store;
+  }
+
   private static id(id: number): void {
     if (!Number.isSafeInteger(id) || id < 1) { throw new Error('请选择背包档案'); }
   }
@@ -28,11 +43,13 @@ export class BackpackRepo {
     return BackpackRepo.itemPredicate(id).orderByAsc('rowid');
   }
 
-  private static readArchives(rs: relationalStore.ResultSet): BackpackArchive[] {
+  private static readArchives(rs: relationalStore.ResultSet, version: number = DatabaseRestoreState.version()): BackpackArchive[] {
     const archives: BackpackArchive[] = [];
     try {
+      BackpackRepo.requireVersion(version);
       while (rs.goToNextRow()) {
         const archive: BackpackArchive = new BackpackArchive();
+        archive.restoreVersion = version;
         archive.id = rs.getLong(rs.getColumnIndex('id'));
         archive.name = rs.getString(rs.getColumnIndex('name'));
         archive.uid = rs.getString(rs.getColumnIndex('uid'));
@@ -48,6 +65,7 @@ export class BackpackRepo {
   }
 
   private static archiveSync(id: number, expected?: BackpackArchive): BackpackArchive {
+    BackpackRepo.requireVersion(expected?.restoreVersion);
     const rows: BackpackArchive[] = BackpackRepo.readArchives(
       RelationalStoreHelper.getStore().querySync(BackpackRepo.archivePredicate(id)));
     if (rows.length !== 1) { throw new Error('背包档案已被删除，请重新选择'); }
@@ -61,7 +79,8 @@ export class BackpackRepo {
   static async getArchives(): Promise<BackpackArchive[]> {
     const pred: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('backpack_archives');
     pred.orderByAsc('id');
-    return BackpackRepo.readArchives(await RelationalStoreHelper.query(pred));
+    const version: number = BackpackRepo.requireVersion();
+    return BackpackRepo.readArchives(await RelationalStoreHelper.query(pred), version);
   }
 
   static async getArchive(id: number): Promise<BackpackArchive> { return BackpackRepo.archiveSync(id); }
@@ -74,8 +93,7 @@ export class BackpackRepo {
       'name': name.trim(), 'uid': uid, 'is_selected': 1, 'created_at': Date.now(),
       'updated_at': Date.now(), 'source': '手动档案', 'document_json': created.documentJson,
     };
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite();
     try {
       const clear: relationalStore.ValuesBucket = { 'is_selected': 0 };
       store.updateSync(clear, new relationalStore.RdbPredicates('backpack_archives'));
@@ -86,11 +104,10 @@ export class BackpackRepo {
     } catch (e) { store.rollBack(); throw new Error((e as Error).message); }
   }
 
-  static async selectArchive(id: number): Promise<void> {
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+  static async selectArchive(id: number, expected?: BackpackArchive): Promise<void> {
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite(expected?.restoreVersion);
     try {
-      BackpackRepo.archiveSync(id);
+      BackpackRepo.archiveSync(id, expected);
       const clear: relationalStore.ValuesBucket = { 'is_selected': 0 };
       const chosen: relationalStore.ValuesBucket = { 'is_selected': 1 };
       store.updateSync(clear, new relationalStore.RdbPredicates('backpack_archives'));
@@ -100,8 +117,7 @@ export class BackpackRepo {
   }
 
   static async deleteArchive(id: number, expected?: BackpackArchive): Promise<void> {
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite(expected?.restoreVersion);
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
       BackpackRepo.clearItems(store, id);
@@ -221,6 +237,7 @@ export class BackpackRepo {
   }
 
   static async replaceSnapshot(id: number, prepared: BackpackImport): Promise<void> {
+    BackpackRepo.requireVersion(prepared.restoreVersion);
     const archive: BackpackArchive = BackpackRepo.archiveSync(id);
     if (prepared.targetArchiveId !== 0 && (prepared.targetArchiveId !== id || prepared.targetUid !== archive.uid ||
       (prepared.targetCreatedAt > 0 && prepared.targetCreatedAt !== archive.createdAt) ||
@@ -243,8 +260,7 @@ export class BackpackRepo {
 
   private static commitReplacement(expected: BackpackArchive, documentJson: string,
     items: BackpackStoredItem[], source: string): void {
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite(expected.restoreVersion);
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(expected.id, expected);
       BackpackRepo.writeSnapshot(archive, documentJson, items, source);
@@ -300,8 +316,7 @@ export class BackpackRepo {
   }
 
   static async addManual(id: number, item: BackpackItem, expected?: BackpackArchive): Promise<BackpackChange> {
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite(expected?.restoreVersion);
     try {
       const archive: BackpackArchive = BackpackRepo.archiveSync(id, expected);
       item.instanceId = BackpackRepo.nextManualId(store, id);
@@ -321,8 +336,7 @@ export class BackpackRepo {
   /** Validate only the row being edited. The composite key and immutable item ID prevent cross-instance writes. */
   private static editItem(action: string, id: number, instanceId: string, expectedRawJson?: string,
     expected?: BackpackArchive, count?: string, category?: number): BackpackChange {
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite(expected?.restoreVersion);
     try {
       const pred: relationalStore.RdbPredicates = BackpackRepo.single(id, instanceId);
       const items: BackpackItem[] = BackpackRepo.readItems(store.querySync(pred));
@@ -394,8 +408,8 @@ export class BackpackRepo {
   static async syncMaterials(id: number, projectId: number, replace: boolean,
     expectedArchive?: BackpackArchive, expectedProject?: CultivateProject, reviewed?: InventorySnapshot): Promise<number> {
     BackpackRepo.id(projectId);
-    const store: relationalStore.RdbStore = RelationalStoreHelper.getStore();
-    store.beginTransaction();
+    BackpackRepo.requireVersion(expectedProject?.restoreVersion);
+    const store: relationalStore.RdbStore = BackpackRepo.beginWrite(expectedArchive?.restoreVersion);
     try {
       BackpackRepo.archiveSync(id, expectedArchive);
       const target: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cultivate_projects');

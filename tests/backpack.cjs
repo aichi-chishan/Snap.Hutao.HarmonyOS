@@ -1851,3 +1851,90 @@ test('real backpack search previews exact filters, combines properties, rejects 
     page.aboutToDisappear();
   }finally{await Repo.deleteArchive(id);}
 });
+
+test('a replacement with the same backpack header rejects old dialogs and edit owners, while rollback keeps the original valid',async()=>{
+  const restore=load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const id=await Repo.createArchive('replacement owner','100000005');
+  const snapshot=()=>db.prepare('SELECT instance_id, raw_json FROM backpack_items WHERE archive_id=? ORDER BY rowid').all(id);
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material,weapon])));
+    const view=new ViewModel();await view.load(id);
+    const owner=view.currentArchive(),item=view.allItems.find(entry=>entry.kind==='material');
+    const prepared=await view.prepare(uiif([weapon]));
+    const next=await Service.prepareImport(uiif([furniture]));
+    const score=view.beginScoreEdit(), initial=clone(owner);
+    assert.equal(initial.restoreVersion,restore.version());assert.ok(item);
+    const start=writes;
+    restore.begin();
+    await assert.rejects(view.remove(owner),/已变更/);
+    await assert.rejects(view.updateCount(item,'8'),/已变更/);
+    await assert.rejects(view.select(id),/已变更/);
+    await assert.rejects(Repo.createArchive('busy','100000004'),/已变更/);
+    await assert.rejects(view.importSnapshot(id,prepared),/已变更/);
+    assert.throws(()=>view.saveScore(score,score.profile),/页面已改变/);
+    assert.equal(writes,start);
+    restore.finish(false);
+    assert.equal(await view.exportArchive(id),await Service.exportArchive(id));
+    const review=await new Promise((resolve,reject)=>{
+      let respond;
+      const answer=new Promise(finish=>{respond=finish;});
+      const result=view.reviewFile(owner,uiif([material]),async()=>{
+        resolve({respond,result});return answer;
+      },()=>true);
+      result.catch(reject);
+    });
+    restore.begin();
+    db.prepare("UPDATE backpack_items SET raw_json=? WHERE archive_id=? AND instance_id='local:2'")
+      .run(weapon.replace('"level":90','"level":80'),id);
+    const changed=snapshot();
+    await assert.rejects(view.remove(owner),/已变更/);
+    restore.finish(true);
+    review.respond(true);await assert.rejects(review.result,/已变更/);
+    const real=clone(await Repo.getArchive(id));assert.notEqual(real.restoreVersion,initial.restoreVersion);
+    delete initial.restoreVersion;delete real.restoreVersion;assert.deepEqual(real,initial);
+    await assert.rejects(view.updateCount(item,'7'),/已变更/);
+    await assert.rejects(view.remove(owner),/已变更/);
+    await assert.rejects(view.importSnapshot(id,prepared),/已变更/);
+    await assert.rejects(Service.importSnapshot(id,next),/已变更/);
+    await assert.rejects(view.exportArchive(id),/已变更/);
+    assert.equal(await view.refreshArchiveList(),false);
+    assert.equal(writes,start);
+    assert.deepEqual(snapshot(),changed);
+    await view.load(id,true);
+    const fresh=view.allItems.find(row=>row.kind==='material');
+    await view.updateCount(fresh,'7');assert.equal(view.allItems.find(row=>row.kind==='material').count,7);
+    const output=await view.exportArchive(id);
+    assert.ok(!output.includes('restoreVersion'));assert.equal(JSON.parse(output).list[1].equip.weapon.level,80);
+    console.log('HOST_BACKPACK_RESTORE',JSON.stringify({staleWrites:0,matchingHeader:true,reloadedCount:7}));
+  }finally{if(restore.version()<0)restore.finish(false);await Repo.deleteArchive(id);}
+});
+
+test('an inventory confirmation cannot overwrite the restored project even when all reviewed quantities match',async()=>{
+  const restore=load('data/db/DatabaseRestoreState').DatabaseRestoreState;
+  const id=await Repo.createArchive('sync before restore','100000004');
+  const projectId=3031;
+  db.exec("INSERT INTO cultivate_projects(id,name,created_at) VALUES(3031,'week',42)");
+  const snapshot=()=>clone(db.prepare('SELECT item_id,count FROM cultivate_inventory WHERE project_id=3031 ORDER BY item_id').all());
+  try{
+    await Service.importSnapshot(id,await Service.prepareImport(uiif([material.replace(':0',':23')])));
+    const archive=await Repo.getArchive(id),project=(await Service.getProjects()).find(row=>row.id===projectId);
+    let confirmed=0;const before=writes;
+    await assert.rejects(Service.syncReviewed(archive,project,true,async()=>{
+      confirmed++;
+      restore.begin();restore.finish(true);
+      return true;
+    },()=>true),/已变更|已还原/);
+    assert.equal(confirmed,1);assert.equal(writes,before);assert.deepEqual(snapshot(),[]);
+    const fresh=await Repo.getArchive(id);
+    await assert.rejects(Service.syncReviewed(fresh,project,true,async()=>assert.fail('stale project'),()=>true),/已变更|已还原/);
+    const next=(await Service.getProjects()).find(row=>row.id===projectId);
+    await assert.rejects(Service.syncReviewed(archive,next,true,async()=>assert.fail('stale backpack'),()=>true),/已变更|已还原/);
+    assert.equal(writes,before);
+    assert.equal(await Service.syncReviewed(fresh,next,true,async()=>true,()=>true),1);
+    assert.deepEqual(snapshot(),[{item_id:104003,count:23}]);
+  }finally{
+    if(restore.version()<0)restore.finish(false);
+    db.exec('DELETE FROM cultivate_inventory WHERE project_id=3031; DELETE FROM cultivate_projects WHERE id=3031');
+    await Repo.deleteArchive(id);
+  }
+});

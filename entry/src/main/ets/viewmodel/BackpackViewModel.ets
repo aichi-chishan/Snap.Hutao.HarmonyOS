@@ -95,7 +95,8 @@ export class BackpackViewModel {
       if (this.currentArchive() !== owner) { return this.refreshArchiveList(); }
       const index: number = archives.findIndex((archive: BackpackArchive): boolean => archive.id === owner.id);
       const current: BackpackArchive | undefined = archives[index];
-      if (current === undefined || current.uid !== owner.uid || current.name !== owner.name ||
+      if (current === undefined || current.restoreVersion !== owner.restoreVersion ||
+        current.uid !== owner.uid || current.name !== owner.name ||
         current.createdAt !== owner.createdAt || current.updatedAt !== owner.updatedAt ||
         current.source !== owner.source || current.documentJson !== owner.documentJson) { return false; }
       archives[index] = owner;
@@ -132,6 +133,7 @@ export class BackpackViewModel {
           if (!this.active || generation !== this.generation) { return; }
         } while (request !== this.displayRequest);
       }
+      if (!BackpackService.currentArchive(selected)) { throw new Error('档案已更改，请刷新后重试'); }
       if (listRequest !== this.archiveListRequest) {
         await this.load(preferredId);
         return;
@@ -171,7 +173,8 @@ export class BackpackViewModel {
     this.displayPending++;
     try {
       const items: BackpackItem[] = await BackpackService.getItems(id);
-      if (request !== this.displayRequest || generation !== this.generation || id !== this.currentId) { return false; }
+      if (request !== this.displayRequest || generation !== this.generation || id !== this.currentId ||
+        !BackpackService.currentArchive(this.currentArchive())) { return false; }
       this.recalculateScores(items);
       return true;
     } catch (e) { return false; }
@@ -196,7 +199,8 @@ export class BackpackViewModel {
   }
 
   private verifyScoreOwner(edit: BackpackScoreEdit): void {
-    if (!this.active || this.loading || edit.archiveId !== this.currentId || edit.generation !== this.generation) {
+    if (!this.active || this.loading || edit.archiveId !== this.currentId || edit.generation !== this.generation ||
+      !BackpackService.currentArchive(this.currentArchive())) {
       throw new Error('背包档案或页面已改变，请重新打开评分设置');
     }
   }
@@ -349,7 +353,9 @@ export class BackpackViewModel {
   async select(id: number): Promise<void> {
     if (!this.active || this.loading) { return; }
     const generation: number = this.generation;
-    await BackpackService.selectArchive(id);
+    const target: BackpackArchive | undefined = this.archives.find((row: BackpackArchive): boolean => row.id === id);
+    if (target === undefined) { throw new Error('背包档案已改变，请重新选择'); }
+    await BackpackService.selectArchive(id, target);
     await this.reloadAfter(generation, id);
   }
 
@@ -371,6 +377,7 @@ export class BackpackViewModel {
     if (!this.active || this.loading || archive !== this.currentArchive() || !current()) { return undefined; }
     const generation: number = this.generation;
     const owner: BackpackArchive = new BackpackArchive();
+    owner.restoreVersion = archive.restoreVersion;
     owner.id = archive.id;
     owner.uid = archive.uid;
     owner.name = archive.name;
@@ -407,6 +414,7 @@ export class BackpackViewModel {
     if (!this.active || generation !== this.generation || archive.id !== this.currentId) {
       throw new Error('档案选择已改变，请重新导入');
     }
+    prepared.restoreVersion = archive.restoreVersion;
     prepared.targetArchiveId = archive.id;
     prepared.targetUid = archive.uid;
     prepared.targetCreatedAt = archive.createdAt;
@@ -487,6 +495,7 @@ export class BackpackViewModel {
       catch (_) { await this.reloadAfter(generation, id); return; }
     }
     if (!this.active || generation !== this.generation || id !== this.currentId) { return; }
+    if (!BackpackService.currentArchive(change.archive)) { return; }
     if (this.displayPending > 0 || request !== this.displayRequest || revision !== this.displayRevision ||
       (item === undefined && previous === undefined)) {
       await this.reloadAfter(generation, id);
