@@ -27,7 +27,13 @@ function harness(){
     getStore:()=>({query,querySql:async(sql,args)=>{state.reads.push(sql);return new Result(db.prepare(sql).all(...args));},insert:async(table,values)=>Number(db.prepare('INSERT OR REPLACE INTO '+table+'('+Object.keys(values)+') VALUES('+Object.keys(values).map(()=>'?')+')').run(...Object.values(values)).lastInsertRowid)})};
   const actorMap=new Map(read('avatar_meta.json').map(actor=>[actor.id,actor]));
   const theaterMetadata=read('RoleCombatSchedule.json').map(row=>({id:row.Id,begin:Date.parse(row.Begin),end:Date.parse(row.End),elements:row.Elements,initialAvatars:row.InitialAvatars,specialAvatars:row.SpecialAvatars}));
+  state.monsterReads=0;
   const wiki={getRoleCombatSchedules:async()=>{if(state.scheduleGate)await state.scheduleGate.promise;return theaterMetadata;},
+    async getMonsters(){
+      state.monsterReads++;
+      if(state.monsterGate)return state.monsterGate.promise;
+      return state.monsterRows??read('monster_meta.json').map(monster=>({...monster,canonicalName:monster.name}));
+    },
     ensureIconMaps:async()=>{if(state.iconGate)await state.iconGate.promise;state.metadataReady=true;},
     iconOfAvatar:id=>state.metadataReady?actorMap.get(id)?.icon??'':'',sideIconOfAvatar:id=>state.metadataReady?actorMap.get(id)?.sideIcon??'':'',
     iconOfAvatarName:()=>'',nameOfAvatarId:id=>actorMap.get(id)?.name??'',cleanText:text=>text.replace(/<[^>]*>/g,'')};
@@ -68,7 +74,7 @@ function harness(){
       getHostContext:()=>({resourceManager:{getStringSync:()=> '攻击地脉镇石'}})});return instance;
   }
   const hardPage=page('HardChallengePage',['loadIcons','onChallengeAreaChange','showMonsterDetails','damageIcon','formatSeconds','hasRankedAvatar','avatarPortrait','shownPeriodId','selectPeriod','selectTab'],hardVm);
-  const rolePage=page('RoleCombatPage',['loadIcons','syncScheduleMeta','statSlots','statLabel','statValue','statIcon','statIconOf','iconNameOf','medalIcon','formatMinutes','moonCols','shownPeriodId','selectPeriod'],roleVm);
+  const rolePage=page('RoleCombatPage',['loadIcons','syncScheduleMeta','statSlots','statLabel','statValue','statIcon','statIconOf','iconNameOf','medalIcon','theaterMode','formatMinutes','moonCols','shownPeriodId','selectPeriod'],roleVm);
   const abyssPage=page('SpiralAbyssPage',['showEnemy','showMechanism','hasRanks','rankListOf','shownPeriodId','selectPeriod','loadIcons','avatarPortrait'],{});
   const snapshot=()=>plain(db.prepare('SELECT * FROM challenge_records ORDER BY kind,schedule_id').all());
   return {db,state,Hard,Role,Period,hardRepo,roleRepo,hardVm,roleVm,hardPage,rolePage,abyssPage,load,snapshot,actorMap,theaterMetadata};
@@ -90,7 +96,110 @@ function theaterPeriod(id=31){
       fight_statisic:{is_show_battle_stats:true,total_use_time:901,max_defeat_avatar:{avatar_id:10000042,value:'7'},max_damage_avatar:{avatar_id:10000042,value:'829770'},
         max_take_damage_avatar:{avatar_id:10000042,value:'30701'},total_coin_consumed:{value:'999999'},shortest_avatar_list:[{avatar_id:10000042,value:'1'}]}}};
 }
+
+function enemyComponent(h){
+  const source=fs.readFileSync(path.join(root,'components/ChallengeEnemyPortrait.ets'),'utf8').replaceAll('\r\n','\n');
+  const logic=source.slice(0,source.indexOf('  build() {')).replace('@Reusable\n@Component\nexport struct','export class')+'}';
+  const out=ts.transpileModule(logic,{reportDiagnostics:true,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
+  assert.equal(out.diagnostics.length,0);
+  const exports={};
+  vm.runInNewContext(out.outputText,{exports,Prop(){},State(){},StorageProp:()=>()=>{},Watch:()=>()=>{},$r:id=>id,
+    require:id=>{assert.equal(id,'../service/ChallengeEnemyService');return h.load('service/ChallengeEnemyService');}});
+  return exports.ChallengeEnemyPortrait;
+}
+
 (async()=>{
+  await test('visible theater and hard challenge enemies share one cold catalog and retain their full names',async()=>{
+    const h=harness(),Enemy=enemyComponent(h);
+    const empty=new Enemy();empty.fallbackName='Stage';empty.recordedIcon='file:///not-an-enemy.png';
+    empty.aboutToAppear();empty.setVisible(true);await turn();
+    assert.equal(empty.displayName(),'Stage');assert.equal(h.state.monsterReads,0);
+    const hard=h.Hard.HardChallengeRoot.fromJson({is_unlock:true,data:[hardPeriod(13)]}).data;
+    const period=theaterPeriod();
+    period.detail.rounds_data[0].enemies=[{name:'无相之雷',level:91,icon:'https://example.invalid/remote.png'}];
+    const enemy=h.Role.RoleCombatRoot.dataItemFromJson(period).detail.roundsData[0].enemies[0];
+    const actors=[enemy,...hard.single.challenges.map(c=>c.monster)];
+    const labels=actors.map(actor=>actor.name);
+    const views=actors.map(actor=>{
+      const row=new Enemy();row.recordedName=actor.name;row.recordedIcon=actor.icon;row.monsterLevel=actor.level;
+      row.aboutToAppear();return row;
+    });
+    assert.equal(h.state.monsterReads,0);
+    for(const row of views)row.setVisible(true);
+    await turn();
+    assert.equal(h.state.monsterReads,1);
+    assert.deepEqual(views.map(row=>row.displayName()),labels);
+    const catalog=read('monster_meta.json');
+    for(const [index,id] of [401,51346,61701,63021].entries()){
+      const icon=catalog.find(item=>item.describeId===id).icon;
+      assert.equal(views[index].visual.icon,icon);
+      assert.ok(fs.existsSync(path.resolve(metadata,'../icons/MonsterIcon',icon+'.png')));
+      views[index].setVisible(false);views[index].setVisible(true);
+    }
+    await turn();assert.equal(h.state.monsterReads,1);assert.equal(h.state.theaterFetches+h.state.hardFetches,0);
+    h.db.close();
+  });
+
+  await test('ambiguous enemy names never guess a portrait and untrusted image paths never enter the result',async()=>{
+    const h=harness(),service=h.load('service/ChallengeEnemyService').ChallengeEnemyService;
+    const ambiguous='无相之水·召唤物',icon='UI_MonsterIcon_Slime_Rock_02';
+    assert.equal((await service.resolve(ambiguous,'',0)).icon,'');
+    assert.equal((await service.resolve(ambiguous,icon+'.png',0)).icon,icon);
+    for(const raw of ['https://example.invalid/'+icon+'.png','file:///private/'+icon+'.png',
+      '../'+icon,icon+'?x=1','UI_MonsterIcon_NotListed','UI_AvatarIcon_Hutao']){
+      assert.equal((await service.resolve(ambiguous,raw,0)).icon,'');
+    }
+    for(const name of ['无相之','水史莱姆·任意后缀','敌人名称非常长且未收录']){
+      assert.deepEqual(plain(await service.resolve(name,'',0)),{name,icon:''});
+    }
+    assert.equal(h.state.monsterReads,1);h.db.close();
+  });
+
+  await test('rebinding enemies, changing language and leaving a period reject late results and permit local retry',async()=>{
+    const h=harness(),Enemy=enemyComponent(h),row=new Enemy(),old=deferred();
+    const base=read('monster_meta.json').find(item=>item.describeId===61701);
+    const translated=read('locale_en.json').files['monster_meta.json'].find(item=>item.describeId===61701);
+    const english={...base,name:translated.name,canonicalName:base.name};
+    h.state.monsterGate=old;row.recordedName='无相之雷';row.aboutToAppear();row.setVisible(true);
+    assert.equal(h.state.monsterReads,1);row.aboutToRecycle();
+    row.aboutToReuse({recordedName:base.name,monsterLevel:90,boss:true,routeVisible:false});
+    row.setVisible(true);row.localeVersion=1;row.resetEnemy();assert.equal(h.state.monsterReads,1);
+    h.state.monsterGate=undefined;h.state.monsterRows=[english];
+    row.routeVisible=true;row.syncEnemy();await turn();
+    assert.equal(row.displayName(),'Emperor of Fire and Iron');assert.equal(row.visual.icon,base.icon);
+    old.resolve([base]);await turn();
+    assert.equal(row.displayName(),translated.name);assert.equal(h.state.monsterReads,2);
+    const late=deferred();h.state.monsterGate=late;row.localeVersion++;row.resetEnemy();
+    row.aboutToDisappear();late.resolve([base]);await turn();assert.equal(row.visual,undefined);
+    row.aboutToReuse({recordedName:base.name});assert.equal(row.boss,false);assert.equal(row.monsterLevel,0);
+    h.state.monsterGate=undefined;h.state.monsterRows=[];row.localeVersion++;row.resetEnemy();
+    row.setVisible(true);await turn();assert.equal(row.visual,undefined);assert.equal(row.displayName(),base.name);
+    h.state.monsterRows=[base];row.setVisible(false);row.setVisible(true);await turn();
+    assert.equal(row.visual.icon,base.icon);assert.equal(h.state.monsterReads,5);h.db.close();
+  });
+
+  await test('heraldry is separate from difficulty, tarot progress and earned round medals',()=>{
+    const h=harness(),page=h.rolePage.constructor,parse=h.Role.RoleCombatRoot.dataItemFromJson;
+    const original=theaterPeriod();
+    assert.equal(parse(original).stat.heraldry,undefined);
+    for(const value of [null,false,'',-1,2.5,6,'unknown']){
+      const item=parse({...original,stat:{...original.stat,heraldry:value}});
+      assert.equal(item.stat.heraldry,undefined);assert.equal(item.stat.difficultyId,5);
+    }
+    assert.equal(parse({detail:{detail_stat:{heraldry:'0'}}}).stat.heraldry,0);
+    for(const [i,key] of ['easy','normal','hard','visionary','lunar'].entries()){
+      const stat={...original.stat,heraldry:String(i+1)};
+      const item=parse({...original,stat});
+      assert.equal(item.stat.heraldry,i+1);assert.equal(item.stat.difficultyId,5);
+      assert.equal(item.stat.medalNumber,7);assert.equal(item.stat.tarotFinishedCount,2);
+      assert.equal(page.theaterMode(item.stat.heraldry),'app.string.'+
+        (key==='lunar'?'ui_model_intrinsic_role_combat_difficulty_level_lunar':'challenge_theater_'+key));
+      assert.equal(h.Role.RoleCombatRoot.historySummary({stat}).stat.heraldry,i+1);
+    }
+    h.db.close();
+  });
+
   await test('Abyss offline chambers keep both gadget descriptions, monster level and independent wave targets',async()=>{
     const h=harness(),tower=h.load('service/TowerMetadataService').TowerMetadataService;
     await tower.preload();
@@ -511,5 +620,13 @@ function theaterPeriod(id=31){
     assert.match(role,/AssetIcon\(\{ name: RoleCombatPage\.medalIcon\(round\)/);assert.match(role,/this\.combatAvatar\(avatar\)/);
     assert.match(role,/avatar\.avatarType === 2 \|\| avatar\.avatarType === 3/);assert.match(role,/this\.scheduleMeta\.elements/);
     assert.match(role,/rc_roundcard_\$\{this\.vm\.recordVersion\}/);assert.match(role,/this\.backupSection\(cur\)/);
+    const portrait=fs.readFileSync(path.join(root,'components/ChallengeEnemyPortrait.ets'),'utf8');
+    assert.match(role,/ChallengeEnemyPortrait\(\{ recordedName: enemy\.name, recordedIcon: enemy\.icon/);
+    assert.match(hard,/ChallengeEnemyPortrait\(\{ recordedName: challenge\.monster\.name/);
+    assert.doesNotMatch(hard,/Image\(challenge\.monster\.icon\)/);
+    assert.doesNotMatch(role,/iconOfMonsterName|enemy\.name\.substring/);
+    assert.match(portrait,/MetaIcon\(\{ category: 'MonsterIcon'.*previewOnly: true, passive: true/);
+    assert.doesNotMatch(portrait,/\bImage\(|\.maxLines\(/);
+    assert.match(role,/item\.stat\.heraldry !== undefined[\s\S]*item\.stat\.heraldry === 0[\s\S]*theaterMode\(item\.stat\.heraldry\)/);
   });
 })().catch(error=>{console.error(error);process.exitCode=1;});

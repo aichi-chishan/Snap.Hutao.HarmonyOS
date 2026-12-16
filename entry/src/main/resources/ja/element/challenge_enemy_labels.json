@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "敵"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "不明な敵"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "敵のギミックを表示"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "挑戦記録"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "メダルのランク"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "未獲得"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "イージーモード"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "ノーマルモード"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "ハードモード"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "マスターモード"
+    }
+  ]
+}

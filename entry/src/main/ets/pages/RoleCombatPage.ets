@@ -10,6 +10,7 @@ import { ChallengePeriod } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewModel';
 import { ChallengeArchivePicker } from '../components/ChallengeArchivePicker';
+import { ChallengeEnemyPortrait } from '../components/ChallengeEnemyPortrait';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
 import { ChallengePeriodActions, ChallengePeriodRail, ChallengePeriodTabs } from '../components/ChallengePeriodRail';
@@ -270,11 +271,31 @@ export struct RoleCombatPage {
     .padding({ top: 80, bottom: 80 })
   }
 
+  private static theaterMode(level: number): Resource {
+    switch (level) {
+      case 1: return $r('app.string.challenge_theater_easy');
+      case 2: return $r('app.string.challenge_theater_normal');
+      case 3: return $r('app.string.challenge_theater_hard');
+      case 4: return $r('app.string.challenge_theater_visionary');
+      case 5: return $r('app.string.ui_model_intrinsic_role_combat_difficulty_level_lunar');
+      default: return $r('app.string.challenge_theater_record');
+    }
+  }
+
   @Builder
   summaryCard(item: RoleCombatDataItem) {
     Column({ space: 10 }) {
-      Text(item.stat.difficultyLabel() || '挑战战绩').fontSize(19).fontWeight(FontWeight.Medium)
+      Text(RoleCombatPage.theaterMode(item.stat.difficultyId)).fontSize(19).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
+      if (item.stat.heraldry !== undefined) {
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+          Text($r('app.string.challenge_theater_badge')).fontSize(13).fontColor($r('app.color.text_secondary'))
+            .margin({ right: 8 })
+          Text(item.stat.heraldry === 0 ? $r('app.string.challenge_theater_none') :
+            RoleCombatPage.theaterMode(item.stat.heraldry)).fontSize(14).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.app_primary_text'))
+        }.width('100%').accessibilityGroup(true)
+      }
       if (item.stat.maxRoundId > 0) {
         Text(`已抵达第 ${item.stat.maxRoundId} 幕${item.stat.tarotFinishedCount > 0 ? ` · 圣牌 ${item.stat.tarotFinishedCount}` : ''}`)
           .fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
@@ -403,45 +424,18 @@ export struct RoleCombatPage {
       .width('100%')
 
       if (round.enemies.length > 0) {
-        Text('敌方')
-          .fontSize(11)
+        Text($r('app.string.challenge_enemy_title'))
+          .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+        GridRow({ columns: { xs: 1, sm: 2, md: 3 }, gutter: 8,
+          breakpoints: { value: ['288vp', '468vp'], reference: BreakpointsReference.ComponentSize } }) {
           ForEach(round.enemies, (enemy: RoleCombatEnemy) => {
-            Column({ space: 3 }) {
-              if (WikiMetaService.iconOfMonsterName(enemy.name).length > 0) {
-                MetaIcon({
-                  category: 'MonsterIcon',
-                  name: WikiMetaService.iconOfMonsterName(enemy.name),
-                  iconSize: 32,
-                })
-              } else {
-                Text(enemy.name.length > 0 ? enemy.name.substring(0, 1) : '妖')
-                  .fontSize(12)
-                  .width(32)
-                  .height(32)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(16)
-                  .backgroundColor($r('app.color.notice_bg'))
-              }
-              Text(enemy.name.length > 6 ? `${enemy.name.substring(0, 6)}…` : enemy.name)
-                .fontSize(10)
-                .fontColor($r('app.color.text_secondary'))
-                .width(52)
-                .textAlign(TextAlign.Center)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              // 敌人等级（对齐 Windows EnemyView tooltip Level）
-              if (enemy.level > 0) {
-                Text(`Lv.${enemy.level}`)
-                  .fontSize(9)
-                  .fontColor($r('app.color.text_secondary'))
-                  .width(52)
-                  .textAlign(TextAlign.Center)
-              }
+            GridCol() {
+              ChallengeEnemyPortrait({ recordedName: enemy.name, recordedIcon: enemy.icon,
+                monsterLevel: enemy.level, routeVisible: this.routeVisible }).reuseId('TheaterEnemy')
             }
-          }, (enemy: RoleCombatEnemy, index: number): string => `rc_en_${enemy.name}_${enemy.level}_${index}`)
+          }, (_enemy: RoleCombatEnemy, index: number): string => `rc_en_${this.vm.recordVersion}_${index}`)
         }
         .width('100%')
       }

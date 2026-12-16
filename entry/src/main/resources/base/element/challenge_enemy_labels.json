@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "敌方"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "未知敌人"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "查看强敌机制"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "挑战战绩"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "徽章等级"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "未获得"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "轻简模式"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "普通模式"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "困难模式"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "卓越模式"
+    }
+  ]
+}

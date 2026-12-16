@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "ศัตรู"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "ไม่ทราบชื่อศัตรู"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "ดูกลไกของศัตรู"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "บันทึกการท้าทาย"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "ระดับเหรียญ"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "ยังไม่ได้รับ"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "โหมดง่าย"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "โหมดปกติ"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "โหมดยาก"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "โหมดผู้มีวิสัยทัศน์"
+    }
+  ]
+}

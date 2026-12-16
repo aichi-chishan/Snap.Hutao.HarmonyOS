@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "Düşmanlar"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "Bilinmeyen düşman"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "Düşman mekaniklerini göster"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "Mücadele kaydı"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "Madalya seviyesi"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "Kazanılmadı"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "Kolay Mod"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "Normal Mod"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "Zor Mod"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "Vizyoner Mod"
+    }
+  ]
+}

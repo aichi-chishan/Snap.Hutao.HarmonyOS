@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "적"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "알 수 없는 적"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "적의 전투 기믹 보기"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "도전 기록"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "메달 등급"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "미획득"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "쉬운 모드"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "보통 모드"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "어려운 모드"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "탁월 모드"
+    }
+  ]
+}

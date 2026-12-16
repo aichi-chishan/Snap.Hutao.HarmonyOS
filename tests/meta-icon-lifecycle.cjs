@@ -302,7 +302,7 @@ require('node:test')('buttons own taps over their cached images while standalone
    ['components/GachaSummaryCell',/source: this\.source/],
    ['components/WikiAvatarConstellations',/name: talent\.i/],['components/CharacterNameCard',/category: 'Talent'/],
    ['components/CharacterNameCard',/category: 'Skill'/],['pages/SpiralAbyssPage',/category: 'MonsterIcon'/],
-   ['pages/HardChallengePage',/name: challenge\.monster\.icon/],['pages/WikiAvatarPage',/category: skill\.icon/],
+   ['components/ChallengeEnemyPortrait',/category: 'MonsterIcon'/],['pages/WikiAvatarPage',/category: skill\.icon/],
    ['pages/GachaLogPage',/category: icon\.category/],['pages/BackpackPage',/category: item\.iconCategory/],
  ];
  for(const [id,pattern] of cases){

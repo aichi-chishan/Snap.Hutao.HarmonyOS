@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "Enemies"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "Unknown enemy"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "View enemy mechanics"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "Challenge record"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "Medal level"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "Not earned"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "Easy Mode"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "Normal Mode"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "Hard Mode"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "Visionary Mode"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "Противники"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "Неизвестный противник"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "Показать механики противника"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "Результат испытания"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "Уровень медали"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "Не получена"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "Лёгкий режим"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "Обычный режим"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "Сложный режим"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "Режим мастера"
+    }
+  ]
+}

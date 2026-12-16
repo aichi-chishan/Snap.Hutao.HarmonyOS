@@ -11,6 +11,7 @@ import { ChallengePeriod } from '../model/ChallengePeriod';
 import { ChallengeArchive } from '../model/ChallengeArchive';
 import { ChallengeArchiveViewModel } from '../viewmodel/ChallengeArchiveViewModel';
 import { ChallengeArchivePicker } from '../components/ChallengeArchivePicker';
+import { ChallengeEnemyPortrait } from '../components/ChallengeEnemyPortrait';
 import { RiskUiHelper } from '../common/RiskUiHelper';
 import { PageToolbar } from '../components/PageToolbar';
 import { ChallengePeriodActions, ChallengePeriodRail, ChallengePeriodTabs } from '../components/ChallengePeriodRail';
@@ -320,27 +321,16 @@ export struct HardChallengePage {
   @Builder
   challengeCard(challenge: HardChallengeChallenge) {
     Column({ space: 9 }) {
-      Row({ space: 8 }) {
-        if (this.vm.archive === undefined && challenge.monster.icon.startsWith('https://')) {
-          Image(challenge.monster.icon).width(64).height(64).borderRadius(8).objectFit(ImageFit.Contain)
-        } else if (/^UI_[A-Za-z0-9_]+$/.test(challenge.monster.icon)) {
-          MetaIcon({ category: 'MonsterIcon', name: challenge.monster.icon, iconSize: 64, passive: true, previewOnly: this.vm.archive !== undefined })
-        } else {
-          NavIcon({ name: 'HardChallenge', iconSize: 44 })
-        }
-        Column({ space: 4 }) {
-          Text(challenge.monster.name || challenge.name)
-            .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (challenge.monster.level > 0) {
-            Text(`Lv. ${challenge.monster.level}`).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-          }
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      Row() {
+        ChallengeEnemyPortrait({ recordedName: challenge.monster.name, recordedIcon: challenge.monster.icon,
+          monsterLevel: challenge.monster.level, fallbackName: challenge.name, boss: true,
+          routeVisible: this.routeVisible }).reuseId('HardChallengeEnemy')
       }
       .width('100%')
       .constraintSize({ minHeight: 66 })
-      .focusable(true).hoverEffect(HoverEffect.Highlight)
-      .accessibilityDescription('点击查看强敌机制').onClick(() => this.showMonsterDetails(challenge))
+      .focusable(challenge.monster.desc.length > 0).hoverEffect(HoverEffect.Highlight)
+      .accessibilityDescription(challenge.monster.desc.length > 0 ? $r('app.string.challenge_enemy_details') : '')
+      .onClick(() => this.showMonsterDetails(challenge))
 
       Row() {
         Text($r('app.string.ui_hard_challenge_time')).fontSize(12).fontColor($r('app.color.text_secondary'))

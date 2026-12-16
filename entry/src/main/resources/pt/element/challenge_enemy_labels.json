@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "Inimigos"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "Inimigo desconhecido"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "Ver mecânicas do inimigo"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "Registro do desafio"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "Nível da medalha"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "Não obtida"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "Modo fácil"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "Modo normal"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "Modo difícil"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "Modo visionário"
+    }
+  ]
+}

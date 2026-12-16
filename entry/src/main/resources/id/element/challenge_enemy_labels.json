@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "Musuh"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "Musuh tidak dikenal"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "Lihat mekanisme musuh"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "Catatan tantangan"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "Tingkat medali"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "Belum diperoleh"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "Mode Ringan"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "Mode Normal"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "Mode Sulit"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "Mode Unggul"
+    }
+  ]
+}

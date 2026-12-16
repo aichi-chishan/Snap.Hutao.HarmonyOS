@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "challenge_enemy_title",
+      "value": "Kẻ địch"
+    },
+    {
+      "name": "challenge_enemy_unknown",
+      "value": "Kẻ địch không xác định"
+    },
+    {
+      "name": "challenge_enemy_details",
+      "value": "Xem cơ chế của kẻ địch"
+    },
+    {
+      "name": "challenge_theater_record",
+      "value": "Thành tích khiêu chiến"
+    },
+    {
+      "name": "challenge_theater_badge",
+      "value": "Cấp huy chương"
+    },
+    {
+      "name": "challenge_theater_none",
+      "value": "Chưa nhận"
+    },
+    {
+      "name": "challenge_theater_easy",
+      "value": "Chế độ dễ"
+    },
+    {
+      "name": "challenge_theater_normal",
+      "value": "Chế độ bình thường"
+    },
+    {
+      "name": "challenge_theater_hard",
+      "value": "Chế độ khó"
+    },
+    {
+      "name": "challenge_theater_visionary",
+      "value": "Chế độ xuất sắc"
+    }
+  ]
+}

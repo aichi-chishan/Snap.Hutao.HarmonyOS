@@ -94,8 +94,8 @@ export class RoleCombatDetail {
 /** 难度/奖章 */
 export class RoleCombatStat {
   difficultyId: number = 0;
-  /** 圣牌等级（heraldry：III/II/I） */
-  heraldry: number = 0;
+  /** 独立的徽章等级。0 表示未获得，旧档未提供时不推断。 */
+  heraldry: number | undefined = undefined;
   maxRoundId: number = 0;
   medalNumber: number = 0;
   /** 旧记录未提供的计数不按实际 0 次展示。 */
@@ -192,7 +192,8 @@ export class RoleCombatRoot {
     const stat: Record<string, Object> = (o['stat'] ?? detail?.['detail_stat']) as Record<string, Object>;
     if (stat !== undefined && stat !== null) {
       item.stat.difficultyId = RoleCombatRoot.number(stat['difficulty_id'], 0);
-      item.stat.heraldry = RoleCombatRoot.number(stat['heraldry'], 0);
+      const heraldry: number | undefined = RoleCombatRoot.count(stat['heraldry']);
+      if (heraldry !== undefined && heraldry <= 5) { item.stat.heraldry = heraldry; }
       item.stat.maxRoundId = RoleCombatRoot.number(stat['max_round_id'], 0);
       const medalsEarned: number | undefined = RoleCombatRoot.count(stat['medal_num']);
       item.stat.hasMedalNumber = medalsEarned !== undefined;
