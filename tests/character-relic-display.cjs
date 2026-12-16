@@ -187,6 +187,17 @@ test('a complete icon wins and a contradictory ID, item name, rarity, slot or se
   assert.equal(view.rows[1].icon,'');assert.equal(view.rows[1].name,"Witch's Flower of Blaze");
 });
 
+test('metadata mismatch diagnostics disclose only counts of verified fields',async()=>{
+  const {view,relic,state}=harness();
+  await view.show([relic({id:93543,rarity:5,pos:1,name:'羁缠之花',setName:'追忆之注连',setId:99999,
+    icon:'https://example.invalid/opaque.png'})],0);
+  assert.equal(view.rows[0].icon,'');
+  assert.deepEqual(state.diagnostics,[
+    ['CharacterRelics','missing=1 knownIds=1 usableSlots=1'],
+    ['CharacterRelics','matches=1 piece=1 rank=1 slot=1 setName=1 setId=0 affix=0']
+  ]);
+});
+
 test('slot lookup reuses its filter index across heroes, resolves localized labels, and rejects duplicate keys',async()=>{
   const {view,relic,state,load}=harness();
   const service=load('service/ItemReferenceService').ItemReferenceService;

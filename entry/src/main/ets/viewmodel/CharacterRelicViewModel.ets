@@ -136,6 +136,37 @@ export class CharacterRelicViewModel {
     if (this.rows.length > 0) { this.rows = []; }
   }
 
+  /** Count which reference fields agree without recording any item, account, name or URL. */
+  private auditConflicts(missing: CharacterRelicDisplay[], catalog: Map<string, BackpackReference>,
+    filters: BackpackFilterMetadata, names: Map<number, string>, sets: Map<number, string>): void {
+    let checked: number = 0;
+    let piece: number = 0;
+    let rank: number = 0;
+    let slot: number = 0;
+    let label: number = 0;
+    let canonical: number = 0;
+    let affix: number = 0;
+    for (const row of missing) {
+      const raw: Reliquary = row.relic;
+      const ref: BackpackReference | undefined = catalog.get(`reliquary:${raw.id}`);
+      if (!ref || !row.canResolveSlot()) { continue; }
+      const set: BackpackRelicFilterMeta | undefined = filters.reliquaries[ref.icon];
+      if (!set) { continue; }
+      checked++;
+      if (raw.name.trim() === ref.name || raw.name.trim() === names.get(raw.id)) { piece++; }
+      if (raw.rarity === ref.rank) { rank++; }
+      if (row.slot === set.equipType) { slot++; }
+      if (raw.setName.trim() === set.setName || raw.setName.trim() === sets.get(set.setId)) { label++; }
+      if (raw.setId === set.setId) { canonical++; }
+      const group: number = 200000 + set.setId;
+      if (raw.setId === group || raw.setId === group * 10 || raw.setId === group * 10 + 1) { affix++; }
+    }
+    if (checked > 0) {
+      Logger.warn('CharacterRelics', `matches=${checked} piece=${piece} rank=${rank} slot=${slot} ` +
+        `setName=${label} setId=${canonical} affix=${affix}`);
+    }
+  }
+
   /** Called only when the detail pane is visible. A complete snapshot needs no backpack tables. */
   async show(relics: Reliquary[], localeVersion: number): Promise<void> {
     if (this.owner === relics && this.localeVersion === localeVersion) { return; }
@@ -176,6 +207,7 @@ export class CharacterRelicViewModel {
           catalog.has(`reliquary:${row.relic.id}`)).length;
         const slots: number = missing.filter((row: CharacterRelicDisplay): boolean => row.canResolveSlot()).length;
         Logger.warn('CharacterRelics', `missing=${missing.length} knownIds=${known} usableSlots=${slots}`);
+        if (filters !== undefined && known && slots) { this.auditConflicts(missing, catalog, filters, names, sets); }
       }
     } catch (_) {
       if (current()) {
