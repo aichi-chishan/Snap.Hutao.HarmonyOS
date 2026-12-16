@@ -1,0 +1,132 @@
+{
+  "string": [
+    {
+      "name": "bag_score_general",
+      "value": "General"
+    },
+    {
+      "name": "bag_score_attack",
+      "value": "ATK-Dual Crit"
+    },
+    {
+      "name": "bag_score_health",
+      "value": "HP-Dual Crit"
+    },
+    {
+      "name": "bag_score_defense",
+      "value": "DEF-Dual Crit"
+    },
+    {
+      "name": "bag_score_mastery",
+      "value": "EM Build"
+    },
+    {
+      "name": "bag_score_custom",
+      "value": "Custom"
+    },
+    {
+      "name": "bag_score_title",
+      "value": "Artifact scoring"
+    },
+    {
+      "name": "bag_score_preset",
+      "value": "Preset or saved profile"
+    },
+    {
+      "name": "bag_score_delete",
+      "value": "Delete profile"
+    },
+    {
+      "name": "bag_score_replace_hint",
+      "value": "This preset will replace the saved profile when you confirm. Choose New Config first to save a separate profile."
+    },
+    {
+      "name": "bag_score_pending_delete",
+      "value": "Profiles to delete on confirmation · %d. Cancel to keep them."
+    },
+    {
+      "name": "bag_score_weights",
+      "value": "Substat weights"
+    },
+    {
+      "name": "bag_score_percent",
+      "value": "Percentage stat"
+    },
+    {
+      "name": "bag_score_flat_hint",
+      "value": "Flat HP, ATK and DEF do not affect the score."
+    },
+    {
+      "name": "bag_score_limit",
+      "value": "You can save up to 100 profiles. Edit a saved profile or delete one first."
+    },
+    {
+      "name": "bag_score_damaged",
+      "value": "Saved profiles are damaged or unsupported. Default scoring is in use. Your saved data is unchanged."
+    },
+    {
+      "name": "bag_score_open_error",
+      "value": "Select a backpack archive before opening scoring settings."
+    },
+    {
+      "name": "bag_score_save_error",
+      "value": "Could not save the scoring profile. Reopen the editor and try again."
+    },
+    {
+      "name": "bag_score_new_general_hint",
+      "value": "General needs a name to be saved as a separate profile."
+    },
+    {
+      "name": "bag_score_unchanged",
+      "value": "The previous profile is still active. To save General separately, enter a profile name."
+    },
+    {
+      "name": "bag_score_applied",
+      "value": "Scoring profile applied"
+    },
+    {
+      "name": "bag_score_points",
+      "value": "Score %s"
+    },
+    {
+      "name": "bag_score_unknown",
+      "value": "Score unavailable · Unknown substat IDs %s"
+    },
+    {
+      "name": "bag_score_missing",
+      "value": "Score unavailable · No substat records"
+    },
+    {
+      "name": "bag_score_not_provided",
+      "value": "Not provided"
+    },
+    {
+      "name": "bag_score_substat_count",
+      "value": "Substat rolls · %d"
+    },
+    {
+      "name": "bag_score_substat_ids",
+      "value": "Original substat IDs, including repeated upgrades"
+    },
+    {
+      "name": "bag_score_explanation",
+      "value": "The displayed level is one below the raw level. Backpack scoring uses its own profile and counts only substats. An unknown substat prevents a total score."
+    },
+    {
+      "name": "bag_score_local_category",
+      "value": "Local category included in app backups"
+    },
+    {
+      "name": "bag_score_raw_entry",
+      "value": "Raw UIIF entry"
+    },
+    {
+      "name": "bag_score_preview_limit",
+      "value": "Preview limited to the first %d characters. Exports retain the full record."
+    },
+    {
+      "name": "bag_score_select_item",
+      "value": "Select an item to see its details and raw record."
+    }
+  ]
+}

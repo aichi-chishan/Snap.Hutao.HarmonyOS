@@ -1,14 +1,59 @@
-import { BackpackCategory, BackpackFilterChoice, BackpackFilterKind } from '../model/BackpackData';
+import { BackpackCategory, BackpackFilterChoice, BackpackFilterKind, BackpackItem } from '../model/BackpackData';
+import { BackpackScoreProfile, BackpackScoreResult } from '../model/BackpackScore';
 import { WikiLabel } from './WikiDisplay';
 
 /** Translate only the presentation. Filter codes, material classification and UIIF fields stay language-independent. */
 export class BackpackLabels {
+  static presetName(preset: number): Resource {
+    switch (preset) {
+      case 0: return $r('app.string.bag_score_general');
+      case 1: return $r('app.string.bag_score_attack');
+      case 2: return $r('app.string.bag_score_health');
+      case 3: return $r('app.string.bag_score_defense');
+      case 4: return $r('app.string.bag_score_mastery');
+      default: return $r('app.string.bag_score_custom');
+    }
+  }
+
+  static profileName(profile: BackpackScoreProfile): ResourceStr {
+    return profile.name || BackpackLabels.presetName(profile.preset);
+  }
+
+  static scoreName(score: BackpackScoreResult): ResourceStr {
+    return score.displayPreset >= 0 ? BackpackLabels.presetName(score.displayPreset) : score.profileName;
+  }
+
+  static scoreSummary(score: BackpackScoreResult): Resource {
+    if (score.available) { return $r('app.string.bag_score_points', score.value.toFixed(1)); }
+    if (score.unknownIds.length > 0) { return $r('app.string.bag_score_unknown', score.unknownIds.join(', ')); }
+    return $r('app.string.bag_score_missing');
+  }
+
+  /** Defined substats already carry FightProperty values. Rolled affix IDs belong to a different table. */
+  static definedProperties(ids: number[]): number[] {
+    return Array.from(new Set<number>(ids));
+  }
+
+  static percentWeight(property: number): boolean {
+    return property === 3 || property === 6 || property === 9;
+  }
+
+  static refinements(item: BackpackItem): ResourceStr {
+    const ranks: string[] = [];
+    item.affixMap.forEach((index: number, id: number): void => { ranks.push(`#${id} → ${index + 1}`); });
+    if (ranks.length > 0) { return ranks.join(', '); }
+    return item.refinementRank !== undefined ? String(item.refinementRank + 1) : $r('app.string.bag_score_not_provided');
+  }
+
   static subStat(property: number): ResourceStr {
     switch (property) {
+      case 1:
       case 2:
       case 3: return $r('app.string.ui_stat_hp');
+      case 4:
       case 5:
       case 6: return $r('app.string.ui_stat_atk');
+      case 7:
       case 8:
       case 9: return $r('app.string.ui_stat_def');
       case 11: return $r('app.string.ui_stat_movement_speed');

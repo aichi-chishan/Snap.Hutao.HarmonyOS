@@ -372,7 +372,7 @@ export struct BackpackPage {
     try {
       this.scoreEdit = this.vm.beginScoreEdit();
       this.openSheet('score');
-    } catch (e) { this.toast((e as Error).message); }
+    } catch (_) { this.toast($r('app.string.bag_score_open_error')); }
   }
   private scoreConfirmation(edit: BackpackScoreEdit): (profile: BackpackScoreProfile, deletedIds: string[]) => void {
     return (profile: BackpackScoreProfile, deletedIds: string[]): void => {
@@ -385,8 +385,9 @@ export struct BackpackPage {
       this.vm.saveScore(this.scoreEdit, profile, deletedIds);
       this.showSheet = false;
       this.refreshScoreRows();
-      this.toast('评分配置已应用');
-    } catch (e) { this.toast((e as Error).message); }
+      this.toast(BackpackScoreProfile.isTransientDefault(profile) && this.vm.scoreSettings.activeId.length > 0 ?
+        $r('app.string.bag_score_unchanged') : $r('app.string.bag_score_applied'));
+    } catch (_) { this.toast($r('app.string.bag_score_save_error')); }
   }
 
   private availableSortKeys(): string[] {
@@ -1029,7 +1030,7 @@ export struct BackpackPage {
           .hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.openSheet('filters'))
       }.width('100%')
       if (this.vm.scoreSettings.warning.length > 0) {
-        Text(this.vm.scoreSettings.warning).fontSize(12).fontColor($r('app.color.danger_text')).width('100%')
+        Text($r('app.string.bag_score_damaged')).fontSize(12).fontColor($r('app.color.danger_text')).width('100%')
       }
       Row() {
         Text($r('app.string.bag_count', this.vm.items.length, this.vm.categoryCounts[this.categoryIndex] ?? 0))
@@ -1160,8 +1161,10 @@ export struct BackpackPage {
   @Builder
   private relicStat(stat: BackpackSubStat, complete: boolean) {
     Row({ space: 8 }) {
-      Text(BackpackLabels.subStat(stat.property))
-        .fontSize(12).fontColor(this.subStatColor(stat)).layoutWeight(1)
+      Text() {
+        Span(BackpackLabels.subStat(stat.property))
+        if (BackpackLabels.percentWeight(stat.property)) { Span('%') }
+      }.fontSize(13).fontColor(this.subStatColor(stat)).layoutWeight(1)
       if (stat.state === BackpackStatState.Inactive) {
         Text($r('app.string.bag_pending_stat', BackpackScoring.statAmount(stat)))
           .fontSize(12).fontColor(this.subStatColor(stat)).textAlign(TextAlign.End).constraintSize({ maxWidth: '55%' })
@@ -1331,7 +1334,24 @@ export struct BackpackPage {
             }
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         }.width('100%').padding({ right: this.isWide ? 0 : 24 })
-        Text(BackpackCatalog.detail(this.selected)).fontSize(14).fontColor($r('app.color.text_primary'))
+        Text() {
+          if (this.selected.kind === 'reliquary') {
+            Span(`+${Math.max(0, this.selected.level - 1)} · `)
+            Span(this.selected.mainStat || $r('app.string.bag_relic_main_id', this.selected.mainPropId))
+            Span(' · ')
+            Span($r('app.string.bag_score_substat_count', this.selected.appendPropIds.length))
+          } else if (this.selected.kind === 'weapon') {
+            Span(`Lv.${this.selected.level} · `)
+            Span($r('app.string.bag_equipment_ascension', this.selected.promoteLevel))
+            Span(' · ')
+            Span($r('app.string.wiki_refinement'))
+            Span(' ')
+            Span(BackpackLabels.refinements(this.selected))
+          } else {
+            Span($r('app.string.ui_backpack_sort_count'))
+            Span(' ' + String(this.selected.count))
+          }
+        }.fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
         if (this.vm.details.description.length > 0) {
           Text(this.vm.details.description).fontSize(13).fontColor($r('app.color.text_secondary'))
             .copyOption(CopyOptions.LocalDevice)
@@ -1376,24 +1396,41 @@ export struct BackpackPage {
         }, (item: BackpackItem): string => 'identity_' + this.vm.itemKey(item))
         if (this.selected.kind === 'reliquary') {
           if (this.selected.mainStat.length > 0) {
-            Text(`主词条 ID · ${this.selected.mainPropId}`).fontSize(12).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.bag_relic_main_id', this.selected.mainPropId))
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
           }
           if (this.selected.purchasedAppendPropIds === undefined || this.selected.purchasedAppendPropIds.length === 0) {
             Text(this.selected.purchasedAppendPropIds === undefined ? $r('app.string.bag_unknown_defined') : $r('app.string.bag_not_purchased'))
               .fontSize(13).fontColor($r('app.color.text_secondary'))
           } else {
             Text($r('app.string.bag_purchased_title')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text(this.vm.purchasedStatNames(this.selected.purchasedAppendPropIds).join('、'))
-              .fontSize(13).fontColor($r('app.color.text_secondary'))
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(BackpackLabels.definedProperties(this.selected.purchasedAppendPropIds), (property: number) => {
+                Text() {
+                  Span(BackpackLabels.subStat(property))
+                  if (BackpackLabels.percentWeight(property)) { Span('%') }
+                }.fontSize(13).fontColor($r('app.color.text_secondary')).margin({ right: 12, bottom: 4 })
+              }, (property: number): string => `${this.localeVersion}_${property}`)
+            }.width('100%')
           }
-          Text(`副词条原始 ID（含重复强化记录）：\n${this.selected.appendPropIds.length > 0 ? this.selected.appendPropIds.join('、') : '无记录'}`)
-            .fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.bag_score_substat_ids')).fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text(this.selected.appendPropIds.length > 0 ? this.selected.appendPropIds.join(', ') :
+            $r('app.string.bag_score_not_provided'))
+            .fontSize(13).fontColor($r('app.color.text_primary')).width('100%')
+            .wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.InApp)
           ForEach([this.selected], (item: BackpackItem) => {
             Column({ space: 8 }) {
               Row({ space: 6 }) {
                 if (item.score.available) { ReliquaryScaleMark({ amount: item.score.value }) }
-                Text(BackpackScoring.label(item.score)).fontSize(15).fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.app_primary_text')).layoutWeight(1)
+                Text() {
+                  Span(BackpackLabels.scoreSummary(item.score))
+                  if (item.score.available) {
+                    Span(' · ')
+                    Span(BackpackLabels.scoreName(item.score))
+                  }
+                }.fontSize(15).fontWeight(FontWeight.Medium)
+                  .fontColor(item.score.available ? $r('app.color.app_primary_text') : $r('app.color.notice_text'))
+                  .layoutWeight(1)
               }.width('100%')
               this.relicStats(item)
               if (item.score.inactiveUnknownIds.length > 0) {
@@ -1402,7 +1439,7 @@ export struct BackpackPage {
               }
             }.width('100%').alignItems(HorizontalAlign.Start)
           }, (item: BackpackItem): string => this.vm.itemKey(item))
-          Text('原始等级减 1 为显示等级。背包评分使用独立预设，仅计算副词条；未识别的词条会使评分不可用。')
+          Text($r('app.string.bag_score_explanation'))
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }
         if (this.selected.kind === 'material' || this.selected.kind === 'furniture') {
@@ -1419,7 +1456,7 @@ export struct BackpackPage {
           }.width('100%')
         }
         if (this.selected.kind === 'material') {
-          Text('本地分类（随应用备份保留）').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.bag_score_local_category')).fontSize(12).fontColor($r('app.color.text_secondary'))
           Select(this.options([this.categoryLabel(2), this.categoryLabel(3), this.categoryLabel(4), this.categoryLabel(5),
             this.categoryLabel(6), this.categoryLabel(7), $r('app.string.bag_auto_category')]))
             .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel)).hoverEffect(HoverEffect.Highlight)
@@ -1430,14 +1467,14 @@ export struct BackpackPage {
         Button($r('app.string.ui_action_remove'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel)).fontColor($r('app.color.danger_text'))
           .height(44).hoverEffect(HoverEffect.Highlight).enabled(this.available()).onClick(() => this.removeItem())
-        Text('原始 UIIF 条目').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text($r('app.string.bag_score_raw_entry')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text(this.selected.rawJson.substring(0, 4000)).fontSize(12).fontFamily('monospace')
           .width('100%').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
         if (this.selected.rawJson.length > 4000) {
-          Text('预览仅显示前 4000 字符，导出文件保留完整原始内容。').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.bag_score_preview_limit', 4000)).fontSize(12).fontColor($r('app.color.text_secondary'))
         }
       }.alignItems(HorizontalAlign.Start).width('100%').padding(this.isWide ? 20 : 0)
-    } else { EmptyState({ text: '选择物品查看装备详情与原始记录' }) }
+    } else { EmptyState({ text: $r('app.string.bag_score_select_item') }) }
   }
 
   @Builder

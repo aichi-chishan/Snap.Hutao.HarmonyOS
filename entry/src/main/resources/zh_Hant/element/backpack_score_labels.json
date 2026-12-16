@@ -1,0 +1,132 @@
+{
+  "string": [
+    {
+      "name": "bag_score_general",
+      "value": "通用"
+    },
+    {
+      "name": "bag_score_attack",
+      "value": "攻雙暴"
+    },
+    {
+      "name": "bag_score_health",
+      "value": "生雙暴"
+    },
+    {
+      "name": "bag_score_defense",
+      "value": "防雙暴"
+    },
+    {
+      "name": "bag_score_mastery",
+      "value": "精通流"
+    },
+    {
+      "name": "bag_score_custom",
+      "value": "自訂"
+    },
+    {
+      "name": "bag_score_title",
+      "value": "聖遺物評分設定"
+    },
+    {
+      "name": "bag_score_preset",
+      "value": "評分預設或已儲存設定"
+    },
+    {
+      "name": "bag_score_delete",
+      "value": "刪除設定"
+    },
+    {
+      "name": "bag_score_replace_hint",
+      "value": "確認後會以此預設更新原設定。若要另存，請先新增設定。"
+    },
+    {
+      "name": "bag_score_pending_delete",
+      "value": "確認後將刪除 %d 個設定，取消則保留。"
+    },
+    {
+      "name": "bag_score_weights",
+      "value": "副詞條權重"
+    },
+    {
+      "name": "bag_score_percent",
+      "value": "百分比詞條"
+    },
+    {
+      "name": "bag_score_flat_hint",
+      "value": "固定生命值、攻擊力與防禦力不計分。"
+    },
+    {
+      "name": "bag_score_limit",
+      "value": "最多儲存 100 個設定。請編輯現有設定或先刪除一個。"
+    },
+    {
+      "name": "bag_score_damaged",
+      "value": "已儲存的設定損毀或版本不受支援。暫時使用預設評分，未覆寫原設定。"
+    },
+    {
+      "name": "bag_score_open_error",
+      "value": "無法開啟評分設定，請先選擇背包檔案。"
+    },
+    {
+      "name": "bag_score_save_error",
+      "value": "無法儲存評分設定，請重新開啟後再試。"
+    },
+    {
+      "name": "bag_score_new_general_hint",
+      "value": "未命名的通用預設不會新增設定。若要另存，請填寫名稱。"
+    },
+    {
+      "name": "bag_score_unchanged",
+      "value": "仍在使用原設定。另存通用預設時，請填寫設定名稱。"
+    },
+    {
+      "name": "bag_score_applied",
+      "value": "已套用評分設定"
+    },
+    {
+      "name": "bag_score_points",
+      "value": "%s 分"
+    },
+    {
+      "name": "bag_score_unknown",
+      "value": "無法評分 · 無法辨識的副詞條 ID %s"
+    },
+    {
+      "name": "bag_score_missing",
+      "value": "無法評分 · 未提供副詞條紀錄"
+    },
+    {
+      "name": "bag_score_not_provided",
+      "value": "未提供"
+    },
+    {
+      "name": "bag_score_substat_count",
+      "value": "%d 筆副詞條紀錄"
+    },
+    {
+      "name": "bag_score_substat_ids",
+      "value": "副詞條原始 ID（含重複強化紀錄）"
+    },
+    {
+      "name": "bag_score_explanation",
+      "value": "顯示等級比原始等級低 1 級。背包使用獨立評分預設，只計算副詞條。若有無法辨識的副詞條，則不顯示總分。"
+    },
+    {
+      "name": "bag_score_local_category",
+      "value": "本機分類（隨應用程式備份保留）"
+    },
+    {
+      "name": "bag_score_raw_entry",
+      "value": "原始 UIIF 項目"
+    },
+    {
+      "name": "bag_score_preview_limit",
+      "value": "預覽僅顯示前 %d 個字元，匯出時會保留完整原文。"
+    },
+    {
+      "name": "bag_score_select_item",
+      "value": "選擇物品以查看裝備詳情與原始紀錄"
+    }
+  ]
+}

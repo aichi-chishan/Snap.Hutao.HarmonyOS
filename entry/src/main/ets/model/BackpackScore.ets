@@ -82,6 +82,8 @@ export class BackpackScoreResult {
   available: boolean = false;
   value: number = 0;
   profileName: string = '';
+  /** Display only. A user-provided name must never be mistaken for a translatable preset. */
+  displayPreset: number = -1;
   reason: string = '';
   unknownIds: number[] = [];
   stats: BackpackSubStat[] = [];
@@ -116,6 +118,7 @@ export class BackpackScoring {
     }
     const result: BackpackScoreResult = new BackpackScoreResult();
     result.profileName = BackpackScoreProfile.displayName(profile);
+    result.displayPreset = profile.name.length === 0 ? profile.preset : -1;
     const merged: Map<number, BackpackSubStat> = new Map<number, BackpackSubStat>();
     for (const id of appendIds) {
       const reference: number[] | undefined = BackpackScoring.affixes.get(id);

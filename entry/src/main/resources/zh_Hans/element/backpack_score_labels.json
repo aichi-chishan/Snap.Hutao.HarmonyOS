@@ -1,0 +1,132 @@
+{
+  "string": [
+    {
+      "name": "bag_score_general",
+      "value": "通用"
+    },
+    {
+      "name": "bag_score_attack",
+      "value": "攻双暴"
+    },
+    {
+      "name": "bag_score_health",
+      "value": "生双暴"
+    },
+    {
+      "name": "bag_score_defense",
+      "value": "防双暴"
+    },
+    {
+      "name": "bag_score_mastery",
+      "value": "精通流"
+    },
+    {
+      "name": "bag_score_custom",
+      "value": "自定义"
+    },
+    {
+      "name": "bag_score_title",
+      "value": "圣遗物评分配置"
+    },
+    {
+      "name": "bag_score_preset",
+      "value": "评分预设或已保存配置"
+    },
+    {
+      "name": "bag_score_delete",
+      "value": "删除配置"
+    },
+    {
+      "name": "bag_score_replace_hint",
+      "value": "确认后会用此预设更新原配置。要另存一份，请先新建配置。"
+    },
+    {
+      "name": "bag_score_pending_delete",
+      "value": "确认后将删除 %d 个配置，取消则保留。"
+    },
+    {
+      "name": "bag_score_weights",
+      "value": "副词条权重"
+    },
+    {
+      "name": "bag_score_percent",
+      "value": "百分比词条"
+    },
+    {
+      "name": "bag_score_flat_hint",
+      "value": "固定生命值、攻击力和防御力不计分。"
+    },
+    {
+      "name": "bag_score_limit",
+      "value": "最多保存 100 个配置。请编辑已有配置或先删除一个。"
+    },
+    {
+      "name": "bag_score_damaged",
+      "value": "保存的配置损坏或版本不受支持。已暂用默认评分，未覆盖原设置。"
+    },
+    {
+      "name": "bag_score_open_error",
+      "value": "无法打开评分配置，请先选择背包档案。"
+    },
+    {
+      "name": "bag_score_save_error",
+      "value": "未能保存评分配置，请重新打开配置后再试。"
+    },
+    {
+      "name": "bag_score_new_general_hint",
+      "value": "未命名的通用预设不会新增配置。要另存一份，请填写名称。"
+    },
+    {
+      "name": "bag_score_unchanged",
+      "value": "仍在使用原配置。另存通用预设时，请填写配置名称。"
+    },
+    {
+      "name": "bag_score_applied",
+      "value": "评分配置已应用"
+    },
+    {
+      "name": "bag_score_points",
+      "value": "%s 分"
+    },
+    {
+      "name": "bag_score_unknown",
+      "value": "无法评分 · 未识别的副词条 ID %s"
+    },
+    {
+      "name": "bag_score_missing",
+      "value": "无法评分 · 未提供副词条记录"
+    },
+    {
+      "name": "bag_score_not_provided",
+      "value": "未提供"
+    },
+    {
+      "name": "bag_score_substat_count",
+      "value": "%d 条副词条记录"
+    },
+    {
+      "name": "bag_score_substat_ids",
+      "value": "副词条原始 ID（含重复强化记录）"
+    },
+    {
+      "name": "bag_score_explanation",
+      "value": "显示等级比原始等级低 1 级。背包使用独立评分预设，只计算副词条。若有无法识别的副词条，则不显示总分。"
+    },
+    {
+      "name": "bag_score_local_category",
+      "value": "本地分类（随应用备份保留）"
+    },
+    {
+      "name": "bag_score_raw_entry",
+      "value": "原始 UIIF 条目"
+    },
+    {
+      "name": "bag_score_preview_limit",
+      "value": "预览仅显示前 %d 个字符，导出时保留完整原文。"
+    },
+    {
+      "name": "bag_score_select_item",
+      "value": "选择物品查看装备详情与原始记录"
+    }
+  ]
+}

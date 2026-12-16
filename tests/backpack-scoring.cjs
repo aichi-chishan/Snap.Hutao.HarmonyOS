@@ -34,6 +34,50 @@ const { BackpackItem, BackpackFilter } = load('model/BackpackData');
 const { BackpackCatalog } = load('model/BackpackCatalog');
 const { ReliquaryAffixReference } = load('model/ReliquaryAffixReference');
 const { BackpackViewModel } = load('viewmodel/BackpackViewModel');
+const backpackPage = fs.readFileSync(path.join(root, 'pages/BackpackPage.ets'), 'utf8').replaceAll('\r\n', '\n');
+const editorSource = fs.readFileSync(path.join(root, 'components/ReliquaryScoreEditor.ets'), 'utf8');
+function scoreStrings(locale, file = 'backpack_score_labels') {
+  const resource = path.resolve(root, '../resources', locale, 'element', file + '.json');
+  return JSON.parse(fs.readFileSync(resource, 'utf8').replace(/^\uFEFF/, '')).string;
+}
+
+// Use the real labels, profile picker, slider and staged-deletion handlers with resource lookup as the UI double.
+function scoreSurface() {
+  const strings = new Map();
+  const locale = tag => {
+    strings.clear();
+    for (const file of ['ui_labels', 'character_and_record_labels', 'backpack_equipment', 'backpack_score_labels']) {
+      for (const item of scoreStrings(tag, file)) strings.set('app.string.' + item.name, item.value);
+    }
+  };
+  locale('en');
+  const $r = (id, arg) => {
+    assert.ok(strings.has(id), id);
+    return strings.get(id).replace(/%[sd]/g, () => String(arg));
+  };
+  function compile(text, context) {
+    const output = ts.transpileModule(text, { reportDiagnostics: true,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true } });
+    assert.equal(output.diagnostics.length, 0);
+    const exports = {};
+    vm.runInNewContext(output.outputText, { exports, $r, BackpackScoreProfile: Profile, ...context });
+    return exports;
+  }
+  const { BackpackLabels: labels } = compile(fs.readFileSync(path.join(root, 'components/BackpackLabels.ets'), 'utf8'), {
+    require: name => name.endsWith('/WikiDisplay') ? { WikiLabel: { display: text => text } } :
+      name.endsWith('/BackpackScore') ? load('model/BackpackScore') : load('model/BackpackData'),
+  });
+  const editor = editorSource.slice(editorSource.indexOf('export struct ReliquaryScoreEditor'),
+    editorSource.indexOf('  @Builder')).replace('export struct', 'export class') + '\n}';
+  const { ReliquaryScoreEditor: Editor } = compile(editor, {
+    BackpackLabels: labels, StorageProp: () => () => {}, Watch: () => () => {}, Prop() {}, State() {},
+  });
+  const start = backpackPage.indexOf('  private saveScore(');
+  const save = backpackPage.slice(start, backpackPage.indexOf('\n  }', start) + 4);
+  const { Page } = compile('export class Page {\n' + save + '\n}', {});
+  return { labels, Editor, Page, locale };
+}
+
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
 function relic(instance, ids) {
   const item = new BackpackItem(); item.archiveId = 1; item.instanceId = instance;
@@ -184,6 +228,133 @@ test('editor writes are bound to archive/generation; cancel and stale saves cann
   edit = model.beginScoreEdit(); model.invalidate();
   assert.throws(() => model.saveScore(edit, Profile.create(0), [model.scoreSettings.activeId]), /档案或页面已改变/);
 });
+test('scoring labels distinguish anonymous presets from literal user names without altering serialized profiles', () => {
+  const { labels, locale } = scoreSurface();
+  const names = ['General', 'ATK-Dual Crit', 'HP-Dual Crit', 'DEF-Dual Crit', 'EM Build', 'Custom'];
+  for (let i = 0; i < names.length; i++) {
+    const profile = Profile.create(i), original = JSON.stringify(profile);
+    const result = Scoring.calculate([501202], profile);
+    assert.equal(result.displayPreset, i);
+    assert.equal(result.profileName, Profile.PRESETS[i]);
+    assert.equal(labels.profileName(profile), names[i]); assert.equal(labels.scoreName(result), names[i]);
+    assert.equal(labels.scoreSummary(result), 'Score 6.2');
+    assert.equal(JSON.stringify(profile), original);
+    profile.name = Profile.PRESETS[i];
+    assert.equal(labels.profileName(profile), profile.name);
+    const named = Scoring.calculate([501202], profile);
+    assert.equal(named.displayPreset, -1); assert.equal(labels.scoreName(named), profile.name);
+  }
+  assert.match(labels.scoreSummary(Scoring.calculate([], Profile.create(0))), /No substat records/);
+  assert.match(labels.scoreSummary(Scoring.calculate([501202, 999999], Profile.create(0))), /Unknown.*999999/);
+  const ids = [20, 22, 3, 2, 5, 8, 501201, 501201];
+  assert.deepEqual(Array.from(labels.definedProperties(ids), id =>
+    labels.subStat(id) + (labels.percentWeight(id) ? '%' : '')),
+    ['CRIT Rate', 'CRIT DMG', 'HP%', 'HP', 'ATK', 'DEF', '#501201']);
+  assert.equal(ids.length, 8);
+  const weapon = new BackpackItem();
+  assert.equal(labels.refinements(weapon), 'Not provided');
+  weapon.affixMap.set(41, 0); weapon.affixMap.set(42, 3);
+  assert.equal(labels.refinements(weapon), '#41 → 1, #42 → 4');
+  locale('zh_Hans');
+  const result = Scoring.calculate([501202], Profile.create(1));
+  assert.equal(labels.scoreSummary(result), '6.2 分'); assert.equal(labels.scoreName(result), '攻双暴');
+});
+
+test('the editor binds saved profiles by ID, keeps renamed text across languages and rejects obsolete callbacks', () => {
+  preferences.clear();
+  const { Editor, locale } = scoreSurface();
+  const first = Settings.save(Profile.create(1), 0);
+  const second = Profile.create(2); second.name = '通用';
+  const settings = Settings.save(second, first.revision);
+  const editor = new Editor();
+  editor.savedProfiles = settings.profiles;
+  editor.initialProfile = settings.profiles.find(row => row.id === first.activeId);
+  editor.aboutToAppear();
+  const before = preferences.get(Settings.KEY), original = JSON.stringify(settings);
+  assert.equal(editor.selectedIndex, 5, 'the saved copy wins over the matching built-in preset');
+  assert.equal(editor.nameText, ''); assert.equal(editor.nameHint(), 'ATK-Dual Crit');
+  assert.equal(editor.profileOptions[6].value, '通用');
+  const oldRename = editor.renameAt(editor.draftRevision), oldWeight = editor.weightAt(2, editor.draftRevision);
+  const oldDelete = editor.deleteAt(editor.draftRevision), oldPick = editor.selectAt(editor.draftRevision);
+  oldRename('ATK-Dual Crit'); assert.equal(editor.draft.name, 'ATK-Dual Crit');
+  locale('zh_Hans'); editor.refreshOptions();
+  assert.equal(editor.profileOptions[1].value, '攻双暴'); assert.equal(editor.nameText, 'ATK-Dual Crit');
+  oldPick(6); oldRename('late'); oldWeight(.3); oldDelete(); oldPick(1);
+  assert.equal(editor.selectedIndex, 6); assert.equal(editor.draft.id, settings.activeId);
+  assert.equal(editor.nameText, '通用'); assert.equal(editor.draft.weights[2], 0);
+  assert.equal(editor.deletedIds.length, 0);
+  editor.selectProfile(3);
+  assert.equal(editor.draft.id, settings.activeId); assert.equal(editor.nameText, '');
+  assert.deepEqual(editor.draft.weights, Profile.create(3).weights);
+  editor.rename('My custom profile'); editor.setWeight(4, .71);
+  assert.equal(editor.draft.preset, Profile.CUSTOM_PRESET); assert.equal(editor.draft.weights[4], .7);
+  for (const bad of [-1, 7, NaN, 2.5]) { editor.setWeight(bad, .3); editor.selectProfile(bad); }
+  for (const bad of [Infinity, NaN, -.1, 1.1]) editor.setWeight(4, bad);
+  assert.equal(editor.draft.weights[4], .7); assert.equal(editor.draft.name, 'My custom profile');
+  assert.equal(JSON.stringify(settings), original);
+  assert.equal(preferences.get(Settings.KEY), before);
+  editor.onConfirm = (draft, removed) => Settings.save(draft, settings.revision, removed);
+  editor.confirm();
+  const saved = Settings.load();
+  assert.equal(saved.profiles.length, 2); assert.equal(saved.activeId, settings.activeId);
+  assert.equal(Settings.active(saved).name, 'My custom profile');
+  assert.equal(Settings.active(saved).weights[4], .7);
+  assert.deepEqual(Object.keys(Settings.active(saved)).sort(), ['algorithm', 'id', 'name', 'preset', 'weights']);
+});
+
+test('new, cancel, delete and transient General remain staged until acceptance and report the actual active choice', () => {
+  preferences.clear();
+  const { Editor, Page } = scoreSurface();
+  const settings = Settings.save(Profile.create(2), 0), before = preferences.get(Settings.KEY);
+  const editor = new Editor();
+  editor.savedProfiles = settings.profiles; editor.initialProfile = Settings.active(settings);
+  editor.aboutToAppear();
+  editor.stageDelete(); editor.stageDelete();
+  assert.deepEqual(Array.from(editor.deletedIds), [settings.activeId]);
+  assert.equal(editor.profiles.length, 0); assert.equal(settings.profiles.length, 1);
+  editor.onCancel(); editor.aboutToDisappear();
+  assert.equal(preferences.get(Settings.KEY), before);
+  editor.aboutToAppear();
+  assert.equal(editor.deletedIds.length, 0); assert.equal(editor.selectedIndex, 5);
+  editor.addProfile(); editor.selectProfile(0);
+  assert.equal(editor.creatingProfile, true); assert.equal(Profile.isTransientDefault(editor.draft), true);
+  const notices = [];
+  const page = Object.assign(new Page(), { vm: { scoreSettings: settings, saveScore(edit, profile, deleted) {
+    this.scoreSettings = Settings.save(profile, edit.revision, deleted);
+  } }, scoreEdit: settings, showSheet: true, sheetMode: 'score', available: () => true,
+    refreshScoreRows() {}, toast: message => notices.push(message) });
+  editor.onConfirm = (draft, deleted) => page.saveScore(draft, deleted);
+  editor.confirm(); assert.equal(preferences.get(Settings.KEY), before);
+  assert.match(notices[0], /previous profile/);
+  editor.aboutToAppear(); editor.stageDelete(); page.showSheet = true; editor.confirm();
+  assert.equal(Settings.load().profiles.length, 0); assert.equal(Settings.load().activeId, '');
+  assert.equal(notices[1], 'Scoring profile applied');
+  editor.warning = 'unsupported'; editor.onConfirm = () => assert.fail('cannot overwrite damaged settings');
+  editor.addProfile(); editor.confirm();
+});
+
+test('all scoring locales use the same keys, placeholders and numeric stat resources', () => {
+  const locales = ['base', ...Array.from(load('model/LocalePolicy').LocalePolicy.locales(), tag => tag.replace('-', '_'))];
+  const base = scoreStrings('base');
+  assert.equal(locales.length, 16);
+  const signature = rows => rows.map(row => [row.name, row.value.match(/%[sd]/g) ?? []]);
+  const labels = fs.readFileSync(path.join(root, 'components/BackpackLabels.ets'), 'utf8');
+  const code = labels + editorSource + backpackPage;
+  for (const item of base) assert.ok(code.includes('app.string.' + item.name), item.name);
+  for (const tag of locales) {
+    const rows = scoreStrings(tag);
+    assert.deepEqual(signature(rows), signature(base), tag);
+    assert.equal(new Set(rows.map(row => row.name)).size, rows.length);
+    assert.ok(rows.every(row => row.value.trim().length > 0));
+    if (!tag.startsWith('zh') && tag !== 'base') assert.ok(rows.every(row => !/\p{Script=Han}/u.test(row.value)), tag);
+  }
+  const details = backpackPage.slice(backpackPage.indexOf('  details() {'), backpackPage.indexOf('  sheetContent() {'));
+  assert.doesNotMatch(details, /\p{Script=Han}|BackpackCatalog\.detail\(|purchasedStatNames\(/u);
+  assert.doesNotMatch(editorSource, /\p{Script=Han}|BackpackScoreProfile\.(PRESETS|LABELS)/u);
+  assert.match(editorSource, /BackpackLabels\.subStat\(BackpackScoreProfile\.PROPERTIES\[index\]\)/);
+  assert.match(editorSource, /@Watch\('refreshOptions'\)/);
+});
+
 test('both pages use the scoring editor and the backpack refreshes score-aware list keys', () => {
   const source = fs.readFileSync(path.join(root, 'pages/BackpackPage.ets'), 'utf8');
   const character = fs.readFileSync(path.join(root, 'pages/CharacterPage.ets'), 'utf8');
@@ -193,6 +364,7 @@ test('both pages use the scoring editor and the backpack refreshes score-aware l
   assert.match(source, /ReliquaryScoreEditor\(/); assert.match(character, /ReliquaryScoreEditor\(/);
   assert.match(editor, /Slider\(\{ value: this\.draft\.weights\[index\], min: 0, max: 1, step: 0\.1 \}\)/);
   assert.match(source, /LazyForEach\(this\.source,[\s\S]*?this\.vm\.itemKey\(item\)/);
-  assert.match(source, /BackpackScoring\.label\(item\.score\)/);
+  assert.match(source, /BackpackLabels\.scoreSummary\(item\.score\)/);
+  assert.match(source, /BackpackLabels\.scoreName\(item\.score\)/);
   assert.match(source, /this\.vm\.saveScore\(this\.scoreEdit, profile, deletedIds\)/);
 });
