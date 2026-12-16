@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Предметы развития"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID эффекта пробуждения (необязательно)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Количество (0 подтверждает отсутствие)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "Уровень артефакта UIIF 1 означает +0, а 21 означает +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Уровень и возвышение оружия"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Этап возвышения"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID основной характеристики"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID доп. характеристик (необязательно, через запятую или пробел)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Каждый предмет сохраняется отдельно. GUID, блокировка и характеристики не заполняются автоматически."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Добавить предмет"
     }
   ]
 }

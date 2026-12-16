@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Upgrade Items"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "Refinement affix ID (optional)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Quantity (0 confirms none)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "UIIF artifact level 1 means +0 and 21 means +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Weapon level and ascension"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Ascension phase"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "Main stat ID"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "Substat IDs (optional, separated by commas or spaces)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Each piece is saved separately. Enter only what you know. GUIDs, lock states and stats are never inferred."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Add item"
     }
   ]
 }

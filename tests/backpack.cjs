@@ -142,6 +142,33 @@ test('Windows v1.0 fields and repeated equipment remain independent; nullable br
   assert.equal(nullable.items[0].level,90);assert.equal(nullable.items[0].affixMap.size,0);
 });
 
+test('manual weapon ranks round-trip via a supplied affix or the known extension, never an invented ID',()=>{
+  const create=(index,affixId='')=>Codec.manual(Object.assign(new BackpackManualInput(),{
+    kind:'weapon',itemId:'11501',level:'80',promoteLevel:'5',affixId,affixLevel:index,
+  }));
+  const missing=create('');
+  assert.equal(Catalog.weaponRank(missing),undefined);
+  assert.equal(missing.affixMap.size,0);
+  assert.ok(!Object.hasOwn(JSON.parse(missing.rawJson).equip.weapon,'refinementRank'));
+  for(let i=0;i<5;i++){
+    for(const affix of ['','111501']){
+      const item=create(String(i),affix);
+      const doc=Codec.parse(uiif([item.rawJson]));
+      const restored=Codec.parse(Codec.export(doc.documentJson,doc.items)).items[0];
+      const raw=JSON.parse(restored.rawJson).equip.weapon;
+      assert.equal(Catalog.weaponRank(restored),i+1);
+      assert.equal(Catalog.sortValue(restored,'refinement'),i+1);
+      assert.equal(restored.affixMap.size,affix?1:0);
+      if(affix){assert.deepEqual(raw.affixMap,{'111501':i});assert.ok(!Object.hasOwn(raw,'refinementRank'));}
+      else {assert.equal(raw.refinementRank,i);assert.ok(!Object.hasOwn(raw,'affixMap'));}
+    }
+  }
+  for(const invalid of ['-1','5','1.5','NaN','4294967296']){
+    assert.throws(()=>create(invalid));assert.throws(()=>create(invalid,'111501'));
+  }
+  assert.throws(()=>create('','111501'));assert.throws(()=>create('0','0'));
+});
+
 test('the Windows backpack resolver distinguishes the four item namespaces without guessing unknown IDs',async()=>{
   const lookup=await Service.itemKindLookup();
   assert.equal(lookup.get(11501),'weapon');assert.equal(lookup.get(75544),'reliquary');
@@ -1528,6 +1555,48 @@ async function mountBackpack() {
   }};
 }
 
+test('manual rank controls keep a cancelled same-archive draft and discard it on creation, switching or restore',async()=>{
+  const id=await Service.createArchive('手工录入','100000001');
+  const {page}=await mountBackpack();
+  let secondId=0;
+  try{
+    assert.equal(page.vm.currentId,id);
+    page.openSheet('manual');page.manualKind=1;
+    page.manualId='11501';page.manualLevel='80';page.manualPromote='5';
+    assert.equal(page.manualRankLabels().length,6);
+    assert.equal(page.manualRankLabels()[0].id,'app.string.bag_score_not_provided');
+    page.chooseManualRank(5);page.manualAffix='111501';page.showSheet=false;
+    page.chooseManualRank(1);page.openSheet('manual');
+    assert.equal(page.manualRank,5);assert.equal(page.manualAffix,'111501');
+    page.chooseManualRank(6);assert.equal(page.manualRank,5);
+    page.chooseManualRank(0);assert.equal(page.manualAffix,'');
+    page.chooseManualRank(5);await page.saveManual();
+    assert.equal(page.showSheet,false);assert.equal(page.manualId,'');assert.equal(page.manualRank,0);
+    assert.equal(page.manualKind,1);
+    const stored=await Repo.getItems(id);
+    assert.equal(stored.length,1);assert.equal(stored[0].refinementRank,4);
+    assert.equal(Catalog.weaponRank(Codec.parse(await Service.exportArchive(id)).items[0]),5);
+    page.openSheet('manual');page.manualId='11501';page.manualLevel='90';page.manualPromote='6';
+    page.chooseManualRank(3);page.manualAffix='111501';page.showSheet=false;
+    page.newName='新档';page.newUid='100000002';page.openSheet('create');await page.createArchive();
+    secondId=page.vm.currentId;assert.notEqual(secondId,id);
+    assert.equal(page.manualId,'');assert.equal(page.manualKind,0);assert.equal(page.manualLevel,'1');
+    assert.equal(page.manualPromote,'0');assert.equal(page.manualRank,0);assert.equal(page.manualAffix,'');
+    page.openSheet('manual');page.manualKind=1;page.manualId='11501';
+    page.chooseManualRank(2);page.manualAffix='111501';page.showSheet=false;
+    await page.selectArchive(page.vm.archives.findIndex(a=>a.id===id));
+    assert.equal(page.vm.currentId,id);assert.equal(page.manualId,'');assert.equal(page.manualAffix,'');
+    assert.equal(page.manualRank,0);assert.equal((await Repo.getItems(secondId)).length,0);
+    page.openSheet('manual');page.manualKind=1;page.manualId='11501';page.chooseManualRank(1);
+    await page.saveManual();assert.equal(page.vm.allItems.length,2);
+    assert.deepEqual(Array.from(page.vm.allItems,Catalog.weaponRank).sort(),[1,5]);
+  }finally{
+    page.aboutToDisappear();
+    if(secondId&&secondId!==id)await Repo.deleteArchive(secondId);
+    await Repo.deleteArchive(id);await Repo.selectArchive(first);
+  }
+});
+
 test('a Windows copy updates only the picker, and imported scores refresh filtered details without reviving an editor',async()=>{
   const id=await Service.createArchive('选中档案','100000001');
   const scores=load('service/BackpackScoreService').BackpackScoreService;
@@ -1585,7 +1654,7 @@ test('restoring the same IDs and JSON cancels outstanding decisions, details and
     page.submitSearch('104003');page.search('draft');
     assert.equal(mounted.timers.size,1);
     Service.describe=()=>details.promise;
-    page.inspectRow(item);page.editCount='99';page.manualId='104002';page.replaceMaterials=true;
+    page.inspectRow(item);page.editCount='99';page.manualId='104002';page.manualRank=5;page.manualAffix='111501';page.replaceMaterials=true;
     const oldInspection=mounted.inspection;
     Service.describe=describe;
     mounted.prompt.showDialog=()=>decision.promise;
@@ -1595,6 +1664,7 @@ test('restoring the same IDs and JSON cancels outstanding decisions, details and
     assert.equal(view.currentId,0);assert.equal(page.source.totalCount(),0);
     assert.equal(page.showSheet,false);assert.equal(page.selected,undefined);
     assert.equal(page.editCount,'');assert.equal(page.manualId,'');assert.equal(page.replaceMaterials,false);
+    assert.equal(page.manualRank,0);assert.equal(page.manualAffix,'');
     assert.equal(page.categoryIndex,0);assert.equal(page.keyword,'');assert.equal(mounted.timers.size,0);
     assert.equal(page.sortRules.length+page.filterChoices.length+page.searchNames.length,0);
     await restore;

@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Oggetti di sviluppo"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID affisso di miglioramento (facoltativo)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Quantità (0 conferma l’assenza)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "Il livello UIIF 1 equivale a +0 e 21 a +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Livello e ascensione dell’arma"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Fase di ascensione"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID statistica principale"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID statistiche secondarie (facoltativi, virgole o spazi)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Ogni pezzo è salvato separatamente. GUID, blocco e statistiche non vengono dedotti."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Aggiungi oggetto"
     }
   ]
 }

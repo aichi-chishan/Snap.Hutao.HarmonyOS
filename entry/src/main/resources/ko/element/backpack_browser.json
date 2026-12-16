@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "육성 재료"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "재련 효과 ID(선택)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "수량(없으면 0)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "UIIF 성유물 레벨 1은 +0, 21은 +20입니다"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "무기 레벨 및 돌파 단계"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "돌파 단계"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "주 옵션 ID"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "부 옵션 ID(선택, 쉼표 또는 공백으로 구분)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "각 장비는 개별 저장됩니다. GUID, 잠금 상태, 옵션은 추정하지 않습니다."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "아이템 추가"
     }
   ]
 }

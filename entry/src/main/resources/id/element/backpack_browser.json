@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Item Peningkatan"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID afiks refinement (opsional)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Jumlah (0 berarti tidak ada)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "Level artefak UIIF 1 berarti +0 dan 21 berarti +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Level dan kenaikan senjata"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Fase kenaikan"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID atribut utama"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID atribut tambahan (opsional, pisahkan dengan koma atau spasi)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Setiap perlengkapan disimpan terpisah. GUID, status kunci, dan atribut tidak diterka."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Tambah item"
     }
   ]
 }

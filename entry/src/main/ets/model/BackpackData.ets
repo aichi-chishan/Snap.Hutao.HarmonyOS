@@ -193,9 +193,9 @@ export class BackpackManualInput {
   count: string = '1';
   level: string = '1';
   promoteLevel: string = '0';
-  /** UIIF affixMap values are zero based: 0 means refinement 1. */
   affixId: string = '';
-  affixLevel: string = '0';
+  /** Empty means unknown. UIIF stores ranks as indices from 0 (R1) to 4 (R5). */
+  affixLevel: string = '';
   mainPropId: string = '';
   appendPropIds: string = '';
   category: BackpackCategory = BackpackCategory.Unknown;

@@ -382,13 +382,16 @@ export class UIIFCodec {
     } else if (input.kind === 'weapon') {
       const level: number = UIIFCodec.uint(input.level.trim(), '等级', 1);
       const promote: number = UIIFCodec.uint(input.promoteLevel.trim(), '突破等级');
-      let affix: string = '{}';
-      if (input.affixId.trim().length > 0) {
-        const affixId: number = UIIFCodec.uint(input.affixId.trim(), '精炼词条 ID', 1);
-        const rank: number = UIIFCodec.uint(input.affixLevel.trim(), '精炼索引');
-        affix = `{"${affixId}":${rank}}`;
+      const affix: string = input.affixId.trim();
+      const index: string = input.affixLevel.trim();
+      let refinement: string = '';
+      if (affix || index) {
+        const rank: number = UIIFCodec.uint(index, '精炼索引', 0, 4);
+        // Preserve a known rank even when no official affix is supplied. Do not invent an ID.
+        refinement = affix ? `,"affixMap":{"${UIIFCodec.uint(affix, '精炼词条 ID', 1)}":${rank}}` :
+          `,"refinementRank":${rank}`;
       }
-      raw = `{"itemId":${id},"equip":{"weapon":{"level":${level},"promoteLevel":${promote},"affixMap":${affix}}}}`;
+      raw = `{"itemId":${id},"equip":{"weapon":{"level":${level},"promoteLevel":${promote}${refinement}}}}`;
     } else if (input.kind === 'reliquary') {
       const level: number = UIIFCodec.uint(input.level.trim(), 'UIIF 原始等级', 1);
       const main: number = UIIFCodec.uint(input.mainPropId.trim(), '主词条 ID', 1);

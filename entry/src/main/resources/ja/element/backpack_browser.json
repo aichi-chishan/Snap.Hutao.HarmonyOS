@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "育成アイテム"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "精錬効果 ID（任意）"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "数量（所持なしは 0）"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "聖遺物の UIIF レベル 1 は +0、21 は +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "武器レベルと突破段階"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "突破段階"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "メイン効果 ID"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "サブ効果 ID（任意、カンマまたは空白区切り）"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "装備は個別に保存されます。GUID、ロック状態、効果は推測で補いません。"
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "アイテムを追加"
     }
   ]
 }

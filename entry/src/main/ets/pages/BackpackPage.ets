@@ -85,7 +85,7 @@ export struct BackpackPage {
   @State manualLevel: string = '1';
   @State manualPromote: string = '0';
   @State manualAffix: string = '';
-  @State manualRank: string = '0';
+  @State manualRank: number = 0;
   @State manualMain: string = '';
   @State manualAppend: string = '';
   @State projectIndex: number = 0;
@@ -169,9 +169,24 @@ export struct BackpackPage {
     try { scroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false }); }
     catch (_) { /* A newly mounted details pane already starts at the top. */ }
   }
+  private resetManualDraft(): void {
+    this.manualKind = 0;
+    this.manualId = '';
+    this.manualCount = '1';
+    this.manualLevel = '1';
+    this.manualPromote = '0';
+    this.manualAffix = '';
+    this.manualRank = 0;
+    this.manualMain = '';
+    this.manualAppend = '';
+  }
+
   private refreshList(): void {
     if (this.vm.currentId <= 0) { this.resetArchiveView(); return; }
     if (this.filterOwner !== this.vm.currentId) {
+      // A dismissed sheet may be reopened in the same archive, never across two different archives.
+      this.resetManualDraft();
+      if (this.sheetMode === 'manual') { this.showSheet = false; this.sheetMode = ''; }
       this.cancelSearchTimer();
       this.filterOwner = this.vm.currentId;
       this.categoryIndex = this.vm.filter.category + 1;
@@ -233,15 +248,7 @@ export struct BackpackPage {
     this.editCount = '';
     this.newName = '';
     this.newUid = '';
-    this.manualKind = 0;
-    this.manualId = '';
-    this.manualCount = '1';
-    this.manualLevel = '1';
-    this.manualPromote = '0';
-    this.manualAffix = '';
-    this.manualRank = '0';
-    this.manualMain = '';
-    this.manualAppend = '';
+    this.resetManualDraft();
     this.collapseLoadout();
     this.selected = undefined;
     this.source.notifyDataReload([]);
@@ -320,6 +327,21 @@ export struct BackpackPage {
     return [this.categoryLabel(BackpackCategory.Material), this.categoryLabel(BackpackCategory.Weapon),
       this.categoryLabel(BackpackCategory.Reliquary), this.categoryLabel(BackpackCategory.Furniture)];
   }
+  private manualRankLabels(): ResourceStr[] {
+    const labels: ResourceStr[] = [$r('app.string.bag_score_not_provided')];
+    for (let rank: number = 1; rank <= 5; rank++) {
+      labels.push($r('app.string.wiki_refinement_rank', rank));
+    }
+    return labels;
+  }
+
+  private chooseManualRank(rank: number): void {
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'manual' || this.manualKind !== 1 ||
+      !Number.isInteger(rank) || rank < 0 || rank > 5) { return; }
+    this.manualRank = rank;
+    if (!rank) { this.manualAffix = ''; }
+  }
+
   private archiveLabel(archive: BackpackArchive): string {
     const name: string = archive.name.replace(/[\r\n\t]+/g, ' ');
     return `UID ${archive.uid} · ${name}`;
@@ -784,13 +806,24 @@ export struct BackpackPage {
   }
   private async saveManual(): Promise<void> {
     if (!this.available() || !this.showSheet || this.sheetMode !== 'manual') { return; }
+    const kind: number = this.manualKind;
     const input: BackpackManualInput = new BackpackManualInput();
-    input.itemId = this.manualId; input.kind = ['material', 'weapon', 'reliquary', 'furniture'][this.manualKind];
+    input.itemId = this.manualId; input.kind = ['material', 'weapon', 'reliquary', 'furniture'][kind];
     input.count = this.manualCount; input.level = this.manualLevel; input.promoteLevel = this.manualPromote;
-    input.affixId = this.manualAffix; input.affixLevel = this.manualRank; input.mainPropId = this.manualMain; input.appendPropIds = this.manualAppend;
+    input.affixId = this.manualAffix;
+    input.affixLevel = this.manualRank > 0 ? String(this.manualRank - 1) : '';
+    input.mainPropId = this.manualMain;
+    input.appendPropIds = this.manualAppend;
     const epoch: number = this.attachment;
     this.busy = true;
-    try { await this.vm.addManual(input); if (!this.current(epoch)) { return; } this.showSheet = false; this.manualId = ''; this.refreshList(); }
+    try {
+      await this.vm.addManual(input);
+      if (!this.current(epoch)) { return; }
+      this.showSheet = false;
+      this.resetManualDraft();
+      this.manualKind = kind;
+      this.refreshList();
+    }
     catch (e) { if (this.current(epoch)) { this.toast((e as Error).message); } }
     finally { if (this.current(epoch)) { this.busy = false; } }
   }
@@ -1517,42 +1550,48 @@ export struct BackpackPage {
             .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
             .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualId = value)
           if (this.manualKind === 0 || this.manualKind === 3) {
-            TextInput({ text: this.manualCount, placeholder: '数量，0 表示已确认没有' })
+            TextInput({ text: this.manualCount, placeholder: $r('app.string.bag_manual_count') })
               .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
               .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
               .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualCount = value).onSubmit(() => this.saveManual())
           } else {
-            Text(this.manualKind === 2 ? 'UIIF 原始等级：1 = +0，21 = +20' : '武器等级与突破等级').fontSize(12).fontColor($r('app.color.text_secondary'))
+            Text(this.manualKind === 2 ? $r('app.string.bag_manual_artifact') : $r('app.string.bag_manual_weapon')).fontSize(12).fontColor($r('app.color.text_secondary'))
             TextInput({ text: this.manualLevel, placeholder: $r('app.string.ui_base_value_slider_level') })
               .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
               .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .type(InputType.Number).onChange((value: string) => this.manualLevel = value)
             if (this.manualKind === 1) {
-              TextInput({ text: this.manualPromote, placeholder: '突破等级' })
+              TextInput({ text: this.manualPromote, placeholder: $r('app.string.bag_manual_ascension') })
                 .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
                 .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualPromote = value)
-              TextInput({ text: this.manualAffix, placeholder: '精炼词条 ID（可不填）' })
-                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualAffix = value)
-              Text('精炼索引：0 = 1 阶，4 = 5 阶').fontSize(12).fontColor($r('app.color.text_secondary'))
-              TextInput({ text: this.manualRank, placeholder: '精炼索引' })
-                .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-                .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
-                .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualRank = value).onSubmit(() => this.saveManual())
+              Text($r('app.string.wiki_refinement')).fontSize(13).fontColor($r('app.color.text_secondary'))
+              Select(this.options(this.manualRankLabels()))
+                .attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+                .selected(this.manualRank).value(this.manualRankLabels()[this.manualRank])
+                .width('100%').height(44).enabled(this.available()).hoverEffect(HoverEffect.Highlight)
+                .accessibilityDescription($r('app.string.wiki_refinement'))
+                .onSelect((rank: number): void => this.chooseManualRank(rank))
+              if (this.manualRank > 0) {
+                TextInput({ text: this.manualAffix, placeholder: $r('app.string.bag_manual_affix') })
+                  .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+                  .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number)
+                  .maxLength(10).enabled(this.available()).enterKeyType(EnterKeyType.Done)
+                  .onChange((value: string): void => { this.manualAffix = value; }).onSubmit(() => this.saveManual())
+              }
             } else {
-              TextInput({ text: this.manualMain, placeholder: '主词条 ID' })
+              TextInput({ text: this.manualMain, placeholder: $r('app.string.bag_manual_main') })
                 .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
                 .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint')).type(InputType.Number).onChange((value: string) => this.manualMain = value)
-              TextInput({ text: this.manualAppend, placeholder: '副词条 ID，以逗号或空格分隔，可留空' })
+              TextInput({ text: this.manualAppend, placeholder: $r('app.string.bag_manual_sub') })
                 .attributeModifier(new FieldSurfaceModifier(this.surfaceMode, this.surfaceLevel))
                 .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_hint'))
               .enterKeyType(EnterKeyType.Done).onChange((value: string) => this.manualAppend = value).onSubmit(() => this.saveManual())
             }
           }
-          Text('不会推测 GUID、锁定或词条数值。同一物品 ID 的装备会保留为不同实例。').fontSize(12).fontColor($r('app.color.text_secondary'))
-          Button('添加物品', { type: ButtonType.Normal })
+          Text($r('app.string.bag_manual_note')).fontSize(12).fontColor($r('app.color.text_secondary'))
+          Button($r('app.string.bag_manual_add'), { type: ButtonType.Normal })
             .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel, true))
-            .height(44).width('100%').enabled(this.available()).onClick(() => this.saveManual())
+            .height(44).width('100%').enabled(this.available()).hoverEffect(HoverEffect.Highlight).onClick(() => this.saveManual())
         } else if (this.sheetMode === 'sync') {
           Text($r('app.string.bag_sync')).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           Text(this.title()).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)

@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Verbesserungsgegenstände"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "Verfeinerungsaffix-ID (optional)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Anzahl (0 bestätigt keine)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "UIIF-Artefaktstufe 1 entspricht +0 und 21 entspricht +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Waffenstufe und Aufstieg"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Aufstiegsphase"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID des Hauptattributs"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "Nebenattribut-IDs (optional, Komma oder Leerzeichen)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Jedes Ausrüstungsteil wird einzeln gespeichert. GUID, Sperrstatus und Attribute werden nicht ergänzt."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Gegenstand hinzufügen"
     }
   ]
 }

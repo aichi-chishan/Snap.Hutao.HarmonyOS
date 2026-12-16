@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Yükseltme Eşyası"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "Arıtma etkisi kimliği (isteğe bağlı)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Adet (yoksa 0)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "UIIF yadigâr seviyesi 1, +0 ve 21, +20 anlamına gelir"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Silah seviyesi ve yükseltme"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Yükseltme aşaması"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "Ana nitelik kimliği"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "Alt nitelik kimlikleri (isteğe bağlı, virgül veya boşlukla ayırın)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Her ekipman ayrı kaydedilir. GUID, kilit durumu ve nitelikler tahmin edilmez."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Eşya ekle"
     }
   ]
 }

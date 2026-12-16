@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "ไอเทมเสริมพลัง"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID เอฟเฟกต์ขัดเกลา (ไม่บังคับ)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "จำนวน (ระบุ 0 หากไม่มี)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "ระดับอาร์ติแฟกต์ UIIF 1 คือ +0 และ 21 คือ +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "เลเวลและการเลื่อนขั้นอาวุธ"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "ขั้นเลื่อนระดับ"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID ค่าสถานะหลัก"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID ค่าสถานะรอง (ไม่บังคับ คั่นด้วยจุลภาคหรือเว้นวรรค)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "อุปกรณ์แต่ละชิ้นบันทึกแยกกัน ไม่คาดเดา GUID การล็อก หรือค่าสถานะ"
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "เพิ่มไอเทม"
     }
   ]
 }

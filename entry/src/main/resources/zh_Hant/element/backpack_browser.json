@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "養成道具"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "精煉詞條 ID（選填）"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "數量（填 0 表示確認沒有）"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "聖遺物原始等級（UIIF）1 對應 +0，21 對應 +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "武器等級與突破階段"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "突破階段"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "主詞條 ID"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "副詞條 ID（選填，用逗號或空格分隔）"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "每件裝備獨立儲存。僅填寫已知資訊，不會自動補入 GUID、鎖定狀態或詞條。"
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "新增物品"
     }
   ]
 }

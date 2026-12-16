@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Objetos de mejora"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID del afijo de refinamiento (opcional)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Cantidad (0 confirma que no hay)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "Nivel de artefacto UIIF 1 equivale a +0 y 21 a +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Nivel y ascensión del arma"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Fase de ascensión"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID del atributo principal"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID de atributos secundarios (opcional, comas o espacios)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Se guarda cada pieza por separado. No se deducen el GUID, el bloqueo ni los atributos."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Añadir objeto"
     }
   ]
 }

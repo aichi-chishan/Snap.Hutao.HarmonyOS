@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Đạo cụ tăng cường"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID hiệu ứng tinh luyện (tùy chọn)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Số lượng (0 xác nhận không có)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "Cấp thánh di vật UIIF 1 là +0 và 21 là +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Cấp và đột phá vũ khí"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Bậc đột phá"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID thuộc tính chính"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID thuộc tính phụ (tùy chọn, cách bằng dấu phẩy hoặc khoảng trắng)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Mỗi trang bị được lưu riêng. Không tự suy đoán GUID, trạng thái khóa hoặc thuộc tính."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Thêm vật phẩm"
     }
   ]
 }

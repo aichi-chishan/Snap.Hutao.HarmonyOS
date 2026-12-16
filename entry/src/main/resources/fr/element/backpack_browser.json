@@ -267,6 +267,42 @@
     {
       "name": "bag_upgrade",
       "value": "Objets d'amélioration"
+    },
+    {
+      "name": "bag_manual_affix",
+      "value": "ID de l’affixe de raffinement (facultatif)"
+    },
+    {
+      "name": "bag_manual_count",
+      "value": "Quantité (0 confirme l’absence)"
+    },
+    {
+      "name": "bag_manual_artifact",
+      "value": "Le niveau UIIF 1 correspond à +0 et 21 à +20"
+    },
+    {
+      "name": "bag_manual_weapon",
+      "value": "Niveau et élévation de l’arme"
+    },
+    {
+      "name": "bag_manual_ascension",
+      "value": "Phase d’élévation"
+    },
+    {
+      "name": "bag_manual_main",
+      "value": "ID de la stat principale"
+    },
+    {
+      "name": "bag_manual_sub",
+      "value": "ID des stats secondaires (facultatif, virgules ou espaces)"
+    },
+    {
+      "name": "bag_manual_note",
+      "value": "Chaque pièce est enregistrée séparément. Le GUID, le verrouillage et les stats ne sont pas déduits."
+    },
+    {
+      "name": "bag_manual_add",
+      "value": "Ajouter un objet"
     }
   ]
 }
