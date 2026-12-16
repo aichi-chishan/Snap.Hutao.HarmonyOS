@@ -152,7 +152,7 @@ function fixture(t) {
   const { DailyNotePage } = load('pages/DailyNotePage', pageLogic);
   const page = new DailyNotePage(), home = new HomeViewModel();
   page.toast = msg => state.toasts.push(msg);
-  return { db, state, cache, restore, home, page, model: page.vm, listeners, transition, settle };
+  return { db, state, cache, restore, daily, home, page, model: page.vm, listeners, transition, settle };
 }
 
 test('first visit with no foreground session can read only the saved tracked selection, including legacy zeroes', async t => {
@@ -288,6 +288,46 @@ test('an authenticated cold read never needs a refresh and offline refresh keeps
   }
   assert.equal(state.refreshes, 5); assert.deepEqual(state.toasts, []);
   page.aboutToDisappear();
+});
+
+test('home and the note page each read one final roster whether a batch notification arrives before or after the button',async t=>{
+  const {db,state,daily,home,page,model}=fixture(t);
+  state.current={id:1};home.currentUid=uid;
+  Object.assign(page,{ownerId:1,isLoggedIn:true,currentUid:uid});
+  page.aboutToAppear();await home.reloadNote(uid);await tick();
+  const readHome=home.loadNote.bind(home),readPage=model.loadTracked.bind(model);
+  let homeReads=0,pageReads=0;
+  home.loadNote=async generation=>{homeReads++;await readHome(generation);};
+  model.loadTracked=async()=>{pageReads++;await readPage();};
+  let version=0;
+  const broadcast=()=>{
+    page.noteVersion=version;
+    page.onNoteVersion();
+    return home.reloadNote(uid,version);
+  };
+  for(const action of ['home','page'])for(const early of [true,false]){
+    const before=state.allRoles;
+    homeReads=0;pageReads=0;
+    version++;
+    daily.refreshTrackedList=async()=>{
+      db.prepare('UPDATE daily_notes SET current_resin=? WHERE id=2').run(90+version);
+      if(early)broadcast();
+      return {total:6,succeeded:5,firstError:'one failed',version};
+    };
+    if(action==='home')await home.refreshNotes();
+    else page.onBarAction(0);
+    await tick();await broadcast();await tick();
+    assert.deepEqual([homeReads,pageReads,state.allRoles-before],[1,1,2],action+' early='+early);
+    assert.equal(home.noteEntries.find(row=>row.userId===1).note.currentResin,90+version);
+    assert.equal(model.cards.find(row=>row.userId===1).note.currentResin,90+version);
+  }
+  daily.refreshTrackedList=async()=>({total:6,succeeded:0,firstError:'offline',version:0});
+  const before=state.allRoles;
+  await home.refreshNotes();page.onBarAction(0);await tick();
+  assert.equal(state.allRoles,before,'a failed batch does not rebuild either roster');
+  assert.deepEqual(state.toasts,[]);
+  page.aboutToDisappear();
+  assert.match(read('pages/Index'),/this\.homeVm\.reloadNote\(uid, this\.noteDataVersion\)/);
 });
 
 test('read-only controls stay local and neither view renders a cache timestamp', () => {

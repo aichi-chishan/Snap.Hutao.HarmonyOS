@@ -413,7 +413,7 @@ class DashCardSpec {
     /** 便笺刷新成功：主页便笺卡重读本地库（不触发其他数据源网络请求） */
     onNoteDataChanged(): void {
       const uid: string = AppStorage.get<string>('currentUid') ?? '';
-      this.homeVm.reloadNote(uid).then(() => {
+      this.homeVm.reloadNote(uid, this.noteDataVersion).then(() => {
       });
     }
 

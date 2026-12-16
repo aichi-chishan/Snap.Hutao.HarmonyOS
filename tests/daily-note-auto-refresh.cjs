@@ -75,7 +75,7 @@ function fixture() {
   const hooks = {};
   const calls = {
     requests: [], reads: [], upserts: [], writes: [], notices: [], reminders: [], webhooks: [],
-    snapshots: [], forms: [], trackingWrites: [], verification: [], credentialRefresh: [],
+    snapshots: [], forms: [], trackingWrites: [], verification: [], credentialRefresh: [], formLists: 0,
   };
   const users = new Map();
   const tracked = new Map();
@@ -95,7 +95,12 @@ function fixture() {
   const mocks = {
     '@kit.FormKit': {
       formProvider: {
-        getPublishedRunningFormInfos: async () => [{ formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',formId: 'fixture-form' }],
+        getPublishedRunningFormInfos: async () => {
+          calls.formLists++;
+          return (state.dimensions ?? [2]).map((dimension,index)=>({
+            formName:'DailyNoteCard',abilityName:'DailyNoteFormExtensionAbility',dimension,formId:'fixture-form-'+index
+          }));
+        },
         updateForm: async (id, data) => { calls.forms.push({ id, data }); },
       },
       formBindingData: { createFormBindingData: data => ({ ...data }) },
@@ -177,6 +182,7 @@ function fixture() {
       load: () => ({ ...snapshotData }),
       entries: () => snapshotEntries.map(entry => ({ ...entry })),
       save(resin, _max, _expedition, _daily, _coin, _nickname, _time, _recovery, userId, uid, epoch, nameCardPic = '') {
+        if (hooks.failSnapshot?.(userId,uid)) throw Error('fixture write failed');
         snapshot = { userId, uid, epoch };
         snapshotData = { resin };
         snapshotEntries = snapshotEntries.filter(entry => !(entry.userId === userId && entry.uid === uid));
@@ -406,7 +412,8 @@ test('foreground catch-up evaluates freshness per owner and never adds or fetche
   assert.deepEqual(h.calls.trackingWrites, []);
   assert.deepEqual(h.tracked.get(1), [SHARED, OTHER]);
   assert.deepEqual(h.calls.snapshots, ['1/' + OTHER, '2/' + SHARED], 'tracked refreshed roles each upsert their own widget slot');
-  assert.equal(h.version(), 2);
+  assert.equal(h.version(), 1);
+  assert.equal(h.calls.forms.length,1);
   assert.equal(h.calls.notices.length, 2);
   assert.equal(h.calls.reminders.length, 2);
   assert.equal(h.calls.webhooks.length, 2);
@@ -450,7 +457,8 @@ test('a cache read failure reports the first error and does not skip other roles
   await catchUp;
   assert.deepEqual(h.requestOwners(), [`1/${OTHER}`, `2/${SHARED}`]);
   assert.deepEqual(h.calls.writes, [`1/${OTHER}`, `2/${SHARED}`]);
-  assert.equal(h.version(), 2);
+  assert.equal(h.version(), 1);
+  assert.equal(h.calls.forms.length,1);
   assert.equal(h.error(), message, 'later successes do not clear the first failure in the batch');
 });
 
@@ -695,6 +703,81 @@ for (const manualSucceeded of [true, false]) {
     assert.deepEqual(h.calls.trackingWrites, []);
   });
 }
+
+test('five successes and one failure update each role independently and present one complete batch to three forms',async()=>{
+  const h=fixture();
+  h.account(1,CURRENT,SHARED,OTHER);
+  h.account(2,SHARED,FRESH,'100000005');
+  h.track(1,CURRENT,SHARED,OTHER);h.track(2,SHARED,FRESH,'100000005');
+  h.state.dimensions=[2,3,3];
+  h.hooks.fetch=({uid})=>{
+    assert.equal(h.calls.forms.length,0,'no intermediate form publication');
+    assert.equal(h.version(),0,'no intermediate list invalidation');
+    return uid===FRESH?h.response(429):h.response();
+  };
+  const work=h.service.refreshTrackedList();await h.clock.advance(12*SECOND);
+  const result=await work;
+  assert.deepEqual([result.total,result.succeeded,result.version,h.version()],[6,5,1,1]);
+  assert.ok(result.firstError);
+  assert.deepEqual(h.calls.writes,[`1/${CURRENT}`,`1/${SHARED}`,`1/${OTHER}`,`2/${SHARED}`,'2/100000005']);
+  assert.deepEqual(h.calls.snapshots,h.calls.writes);
+  assert.deepEqual(h.calls.reminders,h.calls.writes);
+  assert.equal(h.calls.notices.length,5);assert.equal(h.calls.webhooks.length,5);
+  assert.equal(h.calls.formLists,1);assert.equal(h.calls.forms.length,3);
+  assert.equal(new Set(h.calls.forms.map(form=>form.id)).size,3);
+  assert.deepEqual(h.calls.forms.map(form=>form.data.entryCount),['1','5','5']);
+  assert.equal(h.calls.forms[0].data.entry1_resin,'');
+  assert.equal(h.calls.forms[1].data.entry4_resin,'160');
+});
+
+test('failed batches, cancellation and a changed session cannot publish stale work after an earlier write',async()=>{
+  for(const reason of ['failure','stop','switch','untrack']){
+    const h=fixture();h.account(1,CURRENT,OTHER);h.track(1,CURRENT,OTHER);h.account(2,FRESH);
+    h.state.dimensions=[3];
+    let active=true;
+    h.hooks.fetch=({uid})=>{
+      if(reason==='failure')return h.response(429);
+      if(uid===OTHER){
+        if(reason==='stop')active=false;
+        if(reason==='switch')h.select(2,FRESH);
+        if(reason==='untrack')h.track(1,OTHER);
+      }
+      return h.response();
+    };
+    const work=h.service.refreshTrackedList(false,0,()=>active);await h.clock.advance(6*SECOND);
+    const result=await work;
+    if(reason==='untrack'){
+      assert.equal(h.version(),1);assert.equal(h.calls.forms.length,1);
+      assert.notEqual(h.calls.forms[0].data.resin,'160','the removed default role may not be restored');
+      assert.equal(h.calls.forms[0].data.entry1_resin,'160','the other tracked role remains in its slot');
+    }else{
+      assert.equal(h.version(),0,reason);assert.equal(h.calls.formLists,0,reason);
+      assert.equal(h.calls.forms.length,0,reason);assert.equal(result.version,0);
+      if(reason==='failure')assert.equal(result.succeeded,0);
+      else assert.ok(h.calls.writes.includes(`1/${CURRENT}`));
+    }
+  }
+});
+
+test('single current and tracked refreshes still publish immediately',async()=>{
+  const h=fixture();h.account(1,CURRENT,OTHER);h.track(1,CURRENT,OTHER);
+  const first=h.service.refresh(CURRENT);await h.clock.advance(3*SECOND);await first;
+  assert.equal(h.version(),1);assert.equal(h.calls.forms.length,1);
+  const second=h.service.refreshTrackedEntry(1,OTHER);await h.clock.advance(3*SECOND);await second;
+  assert.equal(h.version(),2);assert.equal(h.calls.forms.length,2);
+});
+
+test('a failed local snapshot does not discard the other roles or repeat deliveries',async()=>{
+  for(const all of [false,true]){
+    const h=fixture();h.account(1,CURRENT,OTHER);h.track(1,CURRENT,OTHER);
+    h.hooks.failSnapshot=(_owner,uid)=>all||uid===OTHER;
+    const work=h.service.refreshTrackedList();await h.clock.advance(6*SECOND);
+    const result=await work;
+    assert.deepEqual([result.succeeded,h.version(),h.calls.notices.length,h.calls.reminders.length],[2,1,2,2]);
+    assert.deepEqual(h.calls.snapshots,all?[]:[`1/${CURRENT}`]);
+    assert.equal(h.calls.formLists,all?0:1);assert.equal(h.calls.forms.length,all?0:1);
+  }
+});
 
 test('manual tracked refresh force-refreshes fresh records and keeps current-owner verification interactive', async () => {
   const h = fixture();

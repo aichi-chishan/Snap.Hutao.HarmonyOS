@@ -71,6 +71,7 @@ export struct DailyNotePage {
   @StorageProp('currentUserId') @Watch('onOwnerChanged') ownerId: number = 0;
   @State vm: DailyNoteViewModel = new DailyNoteViewModel();
   @StorageLink('dailyNoteVersion') @Watch('onNoteVersion') noteVersion: number = 0;
+  private handledNoteVersion: number = 0;
   @StorageProp('helpLocaleVersion') @Watch('onLocaleChanged') localeVersion: number = 0;
   @State allowNotify: boolean = false;
   /** 顶栏「通知设置」半窗：自动刷新开关 + 间隔 */
@@ -164,6 +165,7 @@ export struct DailyNotePage {
 
   onOwnerChanged(): void {
     if (!this.attached) { return; }
+    this.handledNoteVersion = 0;
     const viewer: number = ++this.viewer;
     this.initialRefreshPending = false;
     this.firstCard = 0;
@@ -212,9 +214,9 @@ export struct DailyNotePage {
   }
 
   onNoteVersion(): void {
-    if (this.attached && !this.vm.isRefreshing && !this.vm.trackedBusy) {
-      this.readCache(this.viewer, false);
-    }
+    if (!this.attached || (this.noteVersion > 0 && this.noteVersion <= this.handledNoteVersion)) { return; }
+    this.handledNoteVersion = this.noteVersion;
+    if (!this.vm.isRefreshing && !this.vm.trackedBusy) { this.readCache(this.viewer, false); }
   }
 
   private async readCache(viewer: number, refreshMissing: boolean): Promise<void> {
@@ -379,8 +381,10 @@ export struct DailyNotePage {
     const viewer: number = this.viewer;
     if (slot === DailyNotePage.BAR_WIDGETS) { this.showCardBackground = true; return; }
     if (slot === DailyNotePage.BAR_REFRESH) {
-      this.vm.refreshTracked().then((summary: DailyNoteRefreshSummary): void => {
-        if (!this.ownsViewer(viewer) || (summary.firstError && this.vm.hasNotes())) { return; }
+      this.vm.refreshTracked((): number => this.noteVersion).then((summary: DailyNoteRefreshSummary): void => {
+        if (!this.ownsViewer(viewer)) { return; }
+        if (summary.version > this.handledNoteVersion) { this.handledNoteVersion = summary.version; }
+        if (summary.firstError && this.vm.hasNotes()) { return; }
         if (summary.total === 0) {
           this.toast(summary.firstError || '暂无已追踪角色，请先添加实时便笺');
         } else {

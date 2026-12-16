@@ -11,7 +11,7 @@ import { UserGameRole } from '../model/UserGameRole';
 import { BackgroundTaskGuard, BackgroundTaskKind, BackgroundTaskPolicy, BackgroundTaskResult,
   BackgroundTaskState, BackgroundOperation, BackgroundTaskBinding } from '../model/BackgroundTask';
 import { AutoSignInService } from './AutoSignInService';
-import { DailyNoteService } from './DailyNoteService';
+import { DailyNoteService, DailyNoteUpdateBatch } from './DailyNoteService';
 import { UserService } from './UserService';
 
 class NativeTaskGuard implements BackgroundTaskGuard {
@@ -369,6 +369,8 @@ export class BackgroundTaskService {
   }
 
   private static async executeAll(state: BackgroundTaskState, guard: NativeTaskGuard): Promise<BackgroundTaskResult> {
+    const notes: DailyNoteUpdateBatch | undefined = state.kind === BackgroundTaskKind.DAILY_NOTE
+      ? new DailyNoteUpdateBatch(guard) : undefined;
     const targets: NativeTaskTarget[] = [];
     const users: User[] = await UserRepo.getAllUsers();
     for (const user of users) {
@@ -390,11 +392,14 @@ export class BackgroundTaskService {
     for (const target of targets) {
       if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
       const owned: NativeTaskTargetGuard = new NativeTaskTargetGuard(guard, target);
-      const result: BackgroundTaskResult = await BackgroundTaskService.execute(state, target, owned, guard.token);
+      const result: BackgroundTaskResult = await BackgroundTaskService.execute(state, target, owned, guard.token, notes);
       if (result.status === 'success' || result.status === 'already_signed') { complete++; }
       else if (result.status === 'cooldown' || result.status === 'cancelled') { waiting++; }
       else if (result.status === 'login_required' || result.status === 'captcha' || result.status === 'manual') { manual++; }
       else { failed++; }
+    }
+    if (notes !== undefined && complete > 0) {
+      await DailyNoteService.getInstance().publishTrackedBatch(notes);
     }
     const message: string = `已处理 ${complete} 个 · 等待 ${waiting} 个 · 需手动处理 ${manual} 个 · 失败 ${failed} 个`;
     if (manual + failed > 0) {
@@ -404,7 +409,7 @@ export class BackgroundTaskService {
   }
 
   private static async execute(state: BackgroundTaskState, target: NativeTaskTarget, guard: BackgroundTaskGuard,
-    token: string): Promise<BackgroundTaskResult> {
+    token: string, notes?: DailyNoteUpdateBatch): Promise<BackgroundTaskResult> {
     if (state.kind === BackgroundTaskKind.SIGN_IN) {
       return AutoSignInService.getInstance().runBackground(target.user, target.uid, target.region, guard);
     }
@@ -421,7 +426,8 @@ export class BackgroundTaskService {
     }
     let result: BackgroundTaskResult;
     try {
-      result = await DailyNoteService.getInstance().refreshBackground(target.user, target.uid, target.region, guard, state.allAccounts());
+      result = await DailyNoteService.getInstance().refreshBackground(target.user, target.uid, target.region,
+        guard, state.allAccounts(), notes);
     }
     catch (e) { result = BackgroundTaskResult.of('retry', '便笺刷新未完成，等待系统再次调度'); }
     if (!await guard.isActive()) { result = BackgroundTaskResult.of('cancelled', '任务已停止'); }

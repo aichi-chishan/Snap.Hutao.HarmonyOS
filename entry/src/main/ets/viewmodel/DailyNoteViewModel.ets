@@ -268,7 +268,7 @@ export class DailyNoteViewModel {
   }
 
   /** 刷新追踪列表（顺序联网拉取全部被追踪 UID） */
-  async refreshTracked(): Promise<DailyNoteRefreshSummary> {
+  async refreshTracked(observedVersion: () => number = (): number => 0): Promise<DailyNoteRefreshSummary> {
     if (this.readOnly) { return new DailyNoteRefreshSummary(); }
     if (this.trackedBusy) {
       const result: DailyNoteRefreshSummary = new DailyNoteRefreshSummary();
@@ -277,10 +277,14 @@ export class DailyNoteViewModel {
     }
     this.trackedBusy = true;
     const owner: number = this.ownerVersion;
+    const before: number = observedVersion();
     try {
       const result: DailyNoteRefreshSummary = await DailyNoteService.getInstance().refreshTrackedList(true, 0,
         (): boolean => owner === this.ownerVersion);
-      if (owner === this.ownerVersion) { await this.load(PreferencesStore.getCurrentUid()); }
+      // A concurrent local change can arrive while this view ignores its own storage notification.
+      if (owner === this.ownerVersion && (result.succeeded > 0 || observedVersion() !== before)) {
+        await this.load(PreferencesStore.getCurrentUid());
+      }
       return result;
     } finally {
       if (owner === this.ownerVersion) { this.trackedBusy = false; }

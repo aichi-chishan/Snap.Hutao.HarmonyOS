@@ -102,6 +102,8 @@ export class HomeViewModel {
   noteCanRefresh: boolean = false;
   private noteLoadRevision: number = 0;
   private noteRefreshRevision: number = 0;
+  private noteChangeVersion: number = 0;
+  private noteChangeRead: Promise<void> | undefined = undefined;
 
   /** 签到 */
   signInfo: SignInInfo | undefined = undefined;
@@ -153,6 +155,8 @@ export class HomeViewModel {
   private clearNotes(): void {
     this.noteLoadRevision++;
     this.noteRefreshRevision++;
+    this.noteChangeVersion = 0;
+    this.noteChangeRead = undefined;
     this.noteEntries = [];
     this.noteCanRefresh = false;
     this.noteLoaded = false;
@@ -267,9 +271,19 @@ export class HomeViewModel {
   }
 
   /** 便笺刷新后重读本地缓存（服务层自动刷新/桌面卡片刷新触发，不重复拉网络） */
-  async reloadNote(uid: string): Promise<void> {
+  async reloadNote(uid: string, version: number = 0): Promise<void> {
     if (uid !== this.currentUid) { return; }
-    await this.loadNote(this.loadGeneration);
+    if (version <= 0) { await this.loadNote(this.loadGeneration); return; }
+    // The storage listener and the button completion can arrive in either order.
+    if (version <= this.noteChangeVersion) {
+      if (this.noteChangeRead !== undefined) { await this.noteChangeRead; }
+      return;
+    }
+    this.noteChangeVersion = version;
+    const read: Promise<void> = this.loadNote(this.loadGeneration);
+    this.noteChangeRead = read;
+    try { await read; }
+    finally { if (this.noteChangeRead === read) { this.noteChangeRead = undefined; } }
   }
 
   /** 对齐 Windows：首页刷新全部追踪角色，账号归属和交互验证由服务统一控制。 */
@@ -284,7 +298,7 @@ export class HomeViewModel {
     try {
       const summary: DailyNoteRefreshSummary = await DailyNoteService.getInstance().refreshTrackedList();
       if (generation !== this.loadGeneration || users.sessionRevision() !== revision) { return ''; }
-      await this.reloadNote(this.currentUid);
+      if (summary.succeeded > 0) { await this.reloadNote(this.currentUid, summary.version); }
       if (generation !== this.loadGeneration || users.sessionRevision() !== revision) { return ''; }
       if (summary.firstError && this.noteEntries.some((entry: HomeNoteEntry): boolean => entry.note !== undefined)) { return ''; }
       if (summary.total === 0) { return summary.firstError; }

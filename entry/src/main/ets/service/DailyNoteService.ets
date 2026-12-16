@@ -44,7 +44,7 @@ export class NotifyIds {
   static readonly HOME_COIN: number = 10005;
 }
 
-/** AppStorage 键：便笺数据版本戳（服务层每次成功刷新后自增；便笺页/主页订阅后重读本地缓存） */
+/** 单条刷新或一批追踪角色完成后，首页和便笺页按版本各重读一次。 */
 export const KEY_NOTE_VERSION: string = 'dailyNoteVersion';
 /** AppStorage 键：最近一次自动刷新失败原因（供页面提示；成功刷新后清空） */
 export const KEY_NOTE_ERROR: string = 'dailyNoteLastError';
@@ -53,6 +53,61 @@ export class DailyNoteRefreshSummary {
   total: number = 0;
   succeeded: number = 0;
   firstError: string = '';
+  version: number = 0;
+}
+
+/** Only exact local writes are kept until publication. Never retain a role's network response. */
+class TrackedCardWrite {
+  readonly userId: number;
+  readonly uid: string;
+  readonly epoch: number;
+  readonly time: number;
+  constructor(userId: number, uid: string, epoch: number, time: number) {
+    this.userId = userId;
+    this.uid = uid;
+    this.epoch = epoch;
+    this.time = time;
+  }
+}
+
+/** Never use the last role's guard to decide whether other successful roles can update their cards. */
+export class DailyNoteUpdateBatch implements BackgroundTaskGuard {
+  private readonly revision: number = UserService.getInstance().sessionRevision();
+  private readonly writes: TrackedCardWrite[] = [];
+  private readonly task?: BackgroundTaskGuard;
+  private readonly active?: () => boolean;
+
+  constructor(task?: BackgroundTaskGuard, active?: () => boolean) {
+    this.task = task;
+    this.active = active;
+  }
+
+  async isActive(): Promise<boolean> {
+    if (this.task !== undefined && !await this.task.isActive()) { return false; }
+    const users: UserService = UserService.getInstance();
+    return this.active?.() !== false && this.revision === users.sessionRevision() &&
+      !users.isSessionTransitionPending() && PreferencesStore.getBackupJournal().length === 0;
+  }
+
+  saved(userId: number, uid: string, epoch: number, time: number): void {
+    this.writes.push(new TrackedCardWrite(userId, uid, epoch, time));
+  }
+
+  /** An explicitly refreshed default role may be untracked. A batch must not restore a removed snapshot. */
+  prepareCards(): boolean {
+    const tracked: Map<number, Set<string>> = new Map<number, Set<string>>();
+    for (const row of this.writes) {
+      let roles: Set<string> | undefined = tracked.get(row.userId);
+      if (roles === undefined) {
+        roles = new Set<string>(PreferencesStore.getTrackedUids(row.userId));
+        tracked.set(row.userId, roles);
+      }
+      if (!roles.has(row.uid)) {
+        FormSnapshot.remove(row.userId, row.uid, row.epoch, row.time);
+      }
+    }
+    return this.writes.length > 0;
+  }
 }
 
 class TrackedNoteOwnerGuard implements BackgroundTaskGuard {
@@ -172,7 +227,7 @@ export class DailyNoteService {
 
   /** Refresh an explicit owner from saved credentials. Scheduled tracked refresh can run its configured side effects. */
   async refreshBackground(user: User, uid: string, region: string, guard: BackgroundTaskGuard,
-    trackedEffects: boolean = false): Promise<BackgroundTaskResult> {
+    trackedEffects: boolean = false, batch?: DailyNoteUpdateBatch): Promise<BackgroundTaskResult> {
     if (!BackgroundTaskPolicy.owns(user, uid, region) || user.cookieToken.length === 0 || user.gameRecordCookie().length === 0) {
       return BackgroundTaskResult.of('login_required', '请在应用内补齐登录凭据后重新排队');
     }
@@ -189,13 +244,13 @@ export class DailyNoteService {
     if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
     await DailyNoteRepo.upsert(user.id, uid, note, (): Promise<boolean> => guard.isActive());
     if (!await guard.isActive()) { return BackgroundTaskResult.of('cancelled', '任务已停止'); }
-    DailyNoteService.bumpVersion();
+    if (!batch) { DailyNoteService.bumpVersion(); }
     // 多账号卡片：选中账号条目恒更新（兼容旧单卡契约）；其余条目限已追踪（发布期逐条校验归属后渲染）
     const isTrackedEntry: boolean = PreferencesStore.getTrackedUids(user.id).includes(uid);
     const isSelectedEntry: boolean = await UserRepo.getSelectedUserId() === user.id &&
       (await UserRepo.getDefaultRole(user.id))?.gameUid === uid;
     if (isTrackedEntry || isSelectedEntry) {
-      await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard, true);
+      await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard, true, batch);
     }
     if (trackedEffects) {
       await this.evalAndNotify(user.id, uid, note, prev, guard);
@@ -233,6 +288,7 @@ export class DailyNoteService {
     active?: () => boolean): Promise<DailyNoteRefreshSummary> {
     const summary: DailyNoteRefreshSummary = new DailyNoteRefreshSummary();
     if (this.refreshInFlight !== undefined) { summary.firstError = '正在刷新中，请稍候'; return summary; }
+    const batch: DailyNoteUpdateBatch = new DailyNoteUpdateBatch(undefined, active);
     return this.runRefresh<DailyNoteRefreshSummary>(async (): Promise<DailyNoteRefreshSummary> => {
       const users: User[] = await UserRepo.getAllUsers();
       for (const user of users) {
@@ -248,7 +304,7 @@ export class DailyNoteService {
                 Date.now() - cached.note.refreshTime < staleAfterMs) { continue; }
             }
             summary.total++;
-            await this.refreshOwnedEntry(user, uid, interactive, active);
+            await this.refreshOwnedEntry(user, uid, interactive, active, batch);
             summary.succeeded++;
           } catch (e) {
             if (active?.() === false) { return summary; }
@@ -256,20 +312,36 @@ export class DailyNoteService {
           }
         }
       }
+      if (summary.succeeded > 0) {
+        summary.version = await this.publishTrackedBatch(batch, true);
+      }
       return summary;
     });
   }
 
+  async publishTrackedBatch(batch: DailyNoteUpdateBatch, clearError: boolean = false): Promise<number> {
+    let version: number = 0;
+    try {
+      if (!await batch.isActive()) { return 0; }
+      version = DailyNoteService.bumpVersion();
+      if (clearError) { DailyNoteService.clearError(); }
+      if (batch.prepareCards()) { await this.pushAllCards(batch); }
+    } catch (_) {
+      Logger.warn(TAG, 'tracked card update unavailable');
+    }
+    return version;
+  }
+
   private async refreshOwnedEntry(user: User, uid: string, allowInteractive: boolean,
-    active?: () => boolean): Promise<DailyNote> {
+    active?: () => boolean, batch?: DailyNoteUpdateBatch): Promise<DailyNote> {
     const guard: TrackedNoteOwnerGuard = new TrackedNoteOwnerGuard(user, uid, active);
     await this.assertTrackedActive(guard);
     const selected: User | undefined = UserService.getInstance().getCurrentUser();
     if (selected !== undefined && selected.id === user.id &&
       BackgroundTaskPolicy.identity(selected) === BackgroundTaskPolicy.identity(user) && PreferencesStore.getCurrentUid() === uid) {
-      return this.doRefresh(uid, allowInteractive, selected, guard);
+      return this.doRefresh(uid, allowInteractive, selected, guard, batch);
     }
-    return this.doRefresh(uid, false, user, guard);
+    return this.doRefresh(uid, false, user, guard, batch);
   }
 
   private async assertTrackedActive(guard?: BackgroundTaskGuard): Promise<void> {
@@ -278,7 +350,7 @@ export class DailyNoteService {
 
   /** 实际刷新流程：网络拉取 → 落库 → 广播版本戳 → 卡片快照 → 阈值通知 */
   private async doRefresh(uid: string, interactive: boolean, user: User,
-    guard: BackgroundTaskGuard): Promise<DailyNote> {
+    guard: BackgroundTaskGuard, batch?: DailyNoteUpdateBatch): Promise<DailyNote> {
     const revision: number = UserService.getInstance().sessionRevision();
     if (!user.hasCookie()) {
       throw new Error('请先登录');
@@ -342,13 +414,13 @@ export class DailyNoteService {
     await DailyNoteRepo.upsert(user.id, uid, note, (): Promise<boolean> => guard.isActive());
     await this.assertTrackedActive(guard);
 
-    // 广播：本地缓存已更新（服务层自动刷新 / 桌面卡片刷新 / 页面手动刷新都会走到这里），
-    // 便笺页与主页便笺卡订阅该版本戳后重读本地缓存，避免界面数值停滞。
-    DailyNoteService.bumpVersion();
-    DailyNoteService.clearError();
+    if (!batch) {
+      DailyNoteService.bumpVersion();
+      DailyNoteService.clearError();
+    }
 
     // Foreground work follows its presenting session. A tracked background role follows its own binding.
-    await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard);
+    await this.updateCardSnapshot(note, user.displayName, user.id, uid, guard, false, batch);
 
     await this.evalAndNotify(user.id, uid, note, prev, guard);
     await this.assertTrackedActive(guard);
@@ -378,7 +450,7 @@ export class DailyNoteService {
 
   /** 刷新成功后更新桌面卡片快照并主动推送 formProvider */
   private async updateCardSnapshot(note: DailyNote, nickname: string, userId: number, uid: string,
-    guard: BackgroundTaskGuard, strict: boolean = false): Promise<void> {
+    guard: BackgroundTaskGuard, strict: boolean = false, batch?: DailyNoteUpdateBatch): Promise<void> {
     try {
       const fields: DailyNoteCardFields = note.cardFields();
       await BackgroundTaskRepo.init(AppContextProvider.getAppContext());
@@ -391,7 +463,8 @@ export class DailyNoteService {
         FormSnapshot.remove(userId, uid, epoch, note.refreshTime);
         return;
       }
-      await this.pushAllCards(guard);
+      if (batch) { batch.saved(userId, uid, epoch, note.refreshTime); }
+      else { await this.pushAllCards(guard); }
     } catch (e) {
       if (strict) { throw new Error('卡片缓存更新未完成'); }
       Logger.warn(TAG, 'card snapshot update failed');
@@ -771,9 +844,10 @@ export class DailyNoteService {
   }
 
   /** 自增数据版本戳：AppStorage 全局广播（页面/主页订阅后重读本地缓存） */
-  private static bumpVersion(): void {
+  private static bumpVersion(): number {
     const v: number = AppStorage.get<number>(KEY_NOTE_VERSION) ?? 0;
     AppStorage.setOrCreate<number>(KEY_NOTE_VERSION, v + 1);
+    return v + 1;
   }
 
   /** 记录最近一次刷新失败原因（页面提示用） */

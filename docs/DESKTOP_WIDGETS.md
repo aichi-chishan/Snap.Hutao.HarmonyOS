@@ -63,3 +63,11 @@
 首页、实时便笺页和桌面卡片共用国服 04:00 的日期边界。刷新时间早于当天重置时，应用隐藏旧委托进度、红点和领奖结果。周一 04:00 还会隐藏上周折扣。应用只在已经显示的记录到达边界时更新内容，不因此联网或修改快照。桌面卡片在系统下次更新时重新判断。
 
 缺少领取标记的旧记录仍可显示有效的完成数量。即使显示 4/4 也只提示待核对，不会触发未领奖提醒。获得明确的领取状态后再更新显示。验收可用[日期与页面时钟](../tests/daily-note-clock.cjs)及[通知条件](../tests/daily-note-auto-refresh.cjs)。
+
+### 多角色刷新
+
+从首页、便笺页或自动刷新更新追踪角色时，每位成功的角色独立保存便笺、更新卡片快照并检查提醒。整批结束后，首页和便笺页各重读一次追踪列表，桌面卡片显示本批的最终结果。系统后台的多账号任务也合并发布。单独刷新一位角色或点卡片刷新时仍及时更新。
+
+部分角色失败时保留它们原有的记录。整批没有成功结果时不重复发布。停止追踪、切换账号、取消任务或更改显示范围时，仍需核对最新归属与隐私设置。宿主较晚返回旧结果时，仍允许补发更正。
+
+对照 Windows `ae39e13cf` 的 [DailyNoteService](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteService.cs#L163-L204)。[前台刷新用例](../tests/daily-note-auto-refresh.cjs)模拟六位角色中五位成功、三张卡片各收到一次更新。[页面用例](../tests/daily-note-offline.cjs)核对刷新完成和版本通知先后到达的读取次数。[后台任务用例](../tests/background-tasks.cjs)检查系统调度、独立通知和最终发布。

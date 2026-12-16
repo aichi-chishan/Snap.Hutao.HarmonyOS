@@ -893,11 +893,20 @@ async function setup(kind = K.SIGN_IN) {
   allowNotifications = true;
   infoResponse = response(0, { current_resin: 190, max_resin: 200 });
   const updatedCards = [];
-  DailyNoteService.getInstance().updateCardSnapshot = async (note, name, ownerId, uid) => { updatedCards.push(uid); };
+  const batchVersion=appStorage.get('dailyNoteVersion')??0;
+  const batchPublications=published.length;
+  DailyNoteService.getInstance().updateCardSnapshot = async function (...args) {
+    updatedCards.push(args[3]);
+    return originalSnapshotUpdate.apply(this,args);
+  };
   let before = noteGets.length;
   await Service.onWorkStart(work(K.DAILY_NOTE));
   assert.deepEqual(noteGets.slice(before).sort(), ['100000001', '100000002', '500000001']);
   assert.deepEqual([...updatedCards].sort(), ['100000001', '100000002', '500000001'], 'tracked entries each refresh their own card slot');
+  assert.equal(appStorage.get('dailyNoteVersion'),batchVersion+1,'one background batch notification');
+  assert.equal(published.length,batchPublications+1,'one publication for one installed card');
+  assert.equal(published.at(-1).resin,'190');
+  DailyNoteService.getInstance().updateCardSnapshot = async (note, name, ownerId, uid) => { updatedCards.push(uid); };
   assert.deepEqual(webhookCalls.map(call => call[1]).sort(), ['100000001', '100000002', '500000001']);
   assert.ok(webhookCalls.every(call => call[0] === webhookUrl && JSON.parse(call[2]).current_resin === 190));
   assert.ok(notificationCalls.some(call => call.title.includes('UID 100000002')));
