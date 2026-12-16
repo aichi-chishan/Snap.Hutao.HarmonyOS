@@ -345,22 +345,42 @@ export struct AchievementPage {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 2000 });
   }
 
-  private async copyAchievementId(id: number): Promise<void> {
+  /** Both menus capture an immutable target. A delayed action must not follow a recycled list position. */
+  private achievementActions(row: AchievementRow): MenuElement[] {
+    const epoch: number = this.pageEpoch;
+    const revision: number = this.listRevision;
+    const archiveId: number = row.archiveId;
+    const id: number = row.entry.id;
+    const name: string = row.entry.name;
+    const canonical: string = row.entry.canonicalName || name;
+    const current = (): boolean => this.ownsArchive(epoch, archiveId) && this.loadedArchive === archiveId &&
+      !this.busy && !this.loading && !this.pendingReload && !this.gridMode && this.listRevision === revision &&
+      row.entry.id === id && this.listVm?.contains(row) === true && this.entrySource.getItems().includes(row);
+    return [
+      { value: $r('app.string.ui_copy_id', String(id)), action: (): void => { this.copyAchievementId(id, current); } },
+      { value: $r('app.string.ach_guide_mys'), action: (): void => { this.openAchievementGuide(canonical, false, current); } },
+      { value: $r('app.string.ach_guide_hoyo'), action: (): void => { this.openAchievementGuide(name, true, current); } },
+    ];
+  }
+
+  private async copyAchievementId(id: number, current: () => boolean): Promise<void> {
+    if (!current()) { return; }
     try {
       const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, String(id));
       await pasteboard.getSystemPasteboard().setData(data);
-      this.toast($r('app.string.ach_id_copied'));
+      if (current()) { this.toast($r('app.string.ach_id_copied')); }
     } catch (e) {
-      this.failure($r('app.string.ui_copy_failed'), (e as Error).message);
+      if (current()) { this.failure($r('app.string.ui_copy_failed'), (e as Error).message); }
     }
   }
 
-  private async openAchievementGuide(name: string, hoyolab: boolean): Promise<void> {
+  private async openAchievementGuide(name: string, hoyolab: boolean, current: () => boolean): Promise<void> {
+    if (!current()) { return; }
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await context.openLink(AchievementService.guideUrl(name, hoyolab));
     } catch (e) {
-      this.failure($r('app.string.ui_open_failed'), (e as Error).message);
+      if (current()) { this.failure($r('app.string.ui_open_failed'), (e as Error).message); }
     }
   }
 
@@ -1084,12 +1104,15 @@ export struct AchievementPage {
     }.width('100%')
   }
 
-  private achievementActions(row: AchievementRow): MenuElement[] {
-    return [
-      { value: $r('app.string.ui_copy_id', String(row.entry.id)), action: () => { this.copyAchievementId(row.entry.id); } },
-      { value: $r('app.string.ach_guide_mys'), action: () => { this.openAchievementGuide(row.entry.canonicalName || row.entry.name, false); } },
-      { value: $r('app.string.ach_guide_hoyo'), action: () => { this.openAchievementGuide(row.entry.name, true); } },
-    ];
+  @Builder
+  achievementMenu(row: AchievementRow) {
+    Menu() {
+      ForEach(this.achievementActions(row), (item: MenuElement) => {
+        MenuItem({ content: item.value })
+          .enabled(!this.busy && !this.loading).hoverEffect(HoverEffect.Highlight).onClick(item.action)
+      }, (item: MenuElement): string =>
+        `${row.archiveId}_${this.listRevision}_${row.entry.id}_${typeof item.value === 'string' ? item.value : item.value.id}`)
+    }
   }
 
   @Builder
@@ -1106,7 +1129,8 @@ export struct AchievementPage {
         Row({ space: 6 }) {
           Text(row.entry.name).copyOption(CopyOptions.LocalDevice).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
           if (row.entry.ver.length > 0) {
-            Text(row.entry.ver).fontSize(11).fontColor($r('app.color.app_primary_text')).padding({ left: 4, right: 4, top: 2, bottom: 2 })
+            Text(row.entry.ver).copyOption(CopyOptions.LocalDevice)
+              .fontSize(11).fontColor($r('app.color.app_primary_text')).padding({ left: 4, right: 4, top: 2, bottom: 2 })
               .borderRadius(3).attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel, false))
           }
         }.width('100%')
@@ -1130,10 +1154,15 @@ export struct AchievementPage {
         .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
         .width(44).height(44).fontSize(18).hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.ui_action_more')).accessibilityDescription(row.entry.name)
-        .bindMenu(this.achievementActions(row), { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
+        .enabled(!this.busy && !this.loading)
+        .bindMenu((): void => { this.achievementMenu(row); },
+          { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
     }.width('100%').padding(12).borderRadius(12)
       .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
-      .alignItems(VerticalAlign.Center)
+      .alignItems(VerticalAlign.Center).hoverEffect(HoverEffect.Highlight)
+      // Keep touch long-press available for native selection of the title and version.
+      .bindContextMenu((): void => { this.achievementMenu(row); }, ResponseType.RightClick,
+        { systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel) })
   }
 }
 

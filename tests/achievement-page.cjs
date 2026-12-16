@@ -20,7 +20,7 @@ function format(resource){
 function harness(preferences=new Map()){
   const state={archives:[{id:11,name:'主档案',isSelected:true},{id:22,name:'备用',isSelected:false}],records:new Map(),groups:[],
     calls:[],toasts:[],dialogs:[],scrolls:[],focus:[],reviews:[],strategy:0,opens:[],closes:0,writes:[],allocations:[],selects:[],saves:[],timers:new Map(),timerId:0,
-    input:'',clipboard:'',clipboardReads:0,choice:1,readCount:0,scrollTargets:[]};
+    input:'',clipboard:'',clipboardReads:0,copies:[],links:[],choice:1,readCount:0,scrollTargets:[]};
   const modules=new Map();
   const pool={Task:class{
     constructor(run,...args){this.run=run;this.args=args;}
@@ -51,6 +51,7 @@ function harness(preferences=new Map()){
   };
   const model=logicModule('model/AchievementData');
   const service={
+    guideUrl(name,hoyolab){return {name,hoyolab};},
     async getArchives(){const snapshot=state.archives.map(archive=>({...archive}));if(state.archiveGate)await state.archiveGate.promise;return snapshot;},
     async getRecords(id,expected){
       assert.equal(expected.id,id);state.expectedRead=expected;state.calls.push(['read',id]);const snapshot=new Map(state.records.get(id)??[]);if(state.recordGate){const gate=state.recordGate;state.recordGate=undefined;await gate.promise;}return snapshot;},
@@ -99,12 +100,17 @@ function harness(preferences=new Map()){
     if(id.endsWith('/AchievementLayoutService'))return logicModule('service/AchievementLayoutService');
     if(id.endsWith('/AchievementImportViewModel'))return logicModule('viewmodel/AchievementImportViewModel');
     if(id.endsWith('/AchievementService'))return {AchievementService:service};
-    if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}}};
+    if(id.endsWith('/SimpleDataSource'))return {SimpleDataSource:class{constructor(rows){this.rows=rows;}notifyDataReload(rows){this.rows=rows;}getItems(){return this.rows;}}};
     if(id.endsWith('/UiSurface'))return {UiSurface:{dialogMaterial:()=>undefined}};
     if(id==='@kit.CoreFileKit')return {fileIo,picker};
     if(id.endsWith('/ExchangeDestination'))return {ExchangeDestination:{enabled:()=>false,save:async(format,doc,current)=>{assert.equal(format,'UIAF');assert.ok(current());return false;}}};
     if(id.endsWith('/JsonDocument'))return {JsonDocument:require('./helpers/json-document.cjs')(fileIo,state.allocations)};
-    if(id==='@kit.BasicServicesKit')return {pasteboard:{getSystemPasteboard:()=>({getData:async()=>{state.clipboardReads++;if(state.clipboardGate)await state.clipboardGate.promise;return {getPrimaryText:()=>state.clipboard};}})}};
+    if(id==='@kit.BasicServicesKit')return {pasteboard:{
+      MIMETYPE_TEXT_PLAIN:'text/plain',createData:(mime,text)=>({mime,text}),
+      getSystemPasteboard:()=>({
+        getData:async()=>{state.clipboardReads++;if(state.clipboardGate)await state.clipboardGate.promise;return {getPrimaryText:()=>state.clipboard};},
+        setData:async data=>{state.copies.push(data);if(state.copyGate)await state.copyGate.promise;},
+      })}};
     throw Error('Unexpected runtime dependency '+id);
   },module,module.exports);
   const page=new module.exports.AchievementPage();page.attached=true;
@@ -116,7 +122,10 @@ function harness(preferences=new Map()){
     if(!state.manualReview){page.dismissUiafReview(state.strategy);page.finishUiafReview();}
     return promise;
   };
-  page.getUIContext=()=>({getFocusController:()=>({requestFocus:id=>state.focus.push(id)}),getHostContext:()=>({resourceManager:{getStringSync:id=>format({id,args:[]})}}),getPromptAction:()=>({showToast:options=>state.toasts.push(format(options.message)),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
+  page.getUIContext=()=>({getFocusController:()=>({requestFocus:id=>state.focus.push(id)}),getHostContext:()=>({
+    resourceManager:{getStringSync:id=>format({id,args:[]})},
+    openLink:async link=>{state.links.push(link);if(state.linkGate)await state.linkGate.promise;},
+  }),getPromptAction:()=>({showToast:options=>state.toasts.push(format(options.message)),showDialog:async options=>{state.dialogs.push(options);return state.dialogGate?state.dialogGate.promise:{index:state.choice};}})});
   const entry=(id,name,desc,ver,order,daily=false)=>Object.assign(new model.AchievementEntry(),{id,name,canonicalName:name,desc,ver,order,reward:5,isDailyQuest:daily});
   state.groups=[Object.assign(new model.AchievementCategory(),{id:1,name:'第一类',entries:[entry(101,'动物园大亨','捕捉30只动物','1.0',1),entry(102,'动物园大亨','捕捉300只动物','1.0',2)]}),
     Object.assign(new model.AchievementCategory(),{id:2,name:'第二类',entries:[entry(201,'「你好，朋友！」','完成每日委托','2.0',3,true),entry(202,'Adventure','Visit Mondstadt','3.3',4)]}),
@@ -127,6 +136,65 @@ function harness(preferences=new Map()){
 }
 const uiaf=rows=>JSON.stringify({info:{uiaf_version:'v1.1'},list:rows});
 (async()=>{
+  await test('the row and More menu share ID and guide actions, independent of completion and local text selection',async()=>{
+    const h=harness(),{page,state}=h;
+    state.groups[0].entries[1].name='Zoo Tycoon';
+    await page.reload();
+    const row=page.entrySource.rows.find(item=>item.entry.id===102);
+    const actions=page.achievementActions(row);
+    assert.deepEqual(Array.from(actions,item=>item.value.id),
+      ['app.string.ui_copy_id','app.string.ach_guide_mys','app.string.ach_guide_hoyo']);
+    assert.deepEqual(Array.from(actions[0].value.args),['102']);
+    const calls=plain(state.calls),stats=plain(page.stats);
+    for(const item of actions)item.action();
+    await turn();
+    assert.deepEqual(state.copies,[{mime:'text/plain',text:'102'}]);
+    assert.deepEqual(state.links,[{name:'动物园大亨',hoyolab:false},{name:'Zoo Tycoon',hoyolab:true}]);
+    assert.deepEqual(state.toasts,[strings.get('app.string.ach_id_copied')]);
+    assert.equal(state.clipboardReads,0);
+    assert.deepEqual(state.calls,calls);assert.deepEqual(plain(page.stats),stats);assert.equal(row.completed,false);
+    const view=source.slice(source.indexOf('  achievementRow(row:'),source.indexOf('\n@Entry'));
+    assert.match(view,/Text\(row\.entry\.name\)\.copyOption\(CopyOptions\.LocalDevice\)/);
+    assert.match(view,/Text\(row\.entry\.ver\)\.copyOption\(CopyOptions\.LocalDevice\)/);
+    assert.equal((view.match(/\.copyOption\(/g)??[]).length,2);
+    assert.doesNotMatch(view,/\.onClick\(|ResponseType\.LongPress/);
+    assert.match(view,/\.bindMenu\([\s\S]*?this\.achievementMenu\(row\)/);
+    assert.match(view,/\.bindContextMenu\([\s\S]*?this\.achievementMenu\(row\); \}, ResponseType\.RightClick/);
+    assert.equal((view.match(/systemMaterial: UiSurface\.dialogMaterial/g)??[]).length,2);
+  });
+  await test('hidden, replaced and detached achievement rows cannot redirect a captured menu to another stage or archive',async()=>{
+    const h=harness(),{page,state}=h;await page.reload();
+    const first=page.entrySource.rows[0];
+    const act=menu=>{for(const item of menu)item.action();};
+    const previous=page.achievementActions(first);
+    assert.equal(first.entry.id,102);
+    page.search('101');h.flushSearch();
+    assert.equal(page.entrySource.rows[0].entry.id,101);
+    assert.equal(first.entry.name,page.entrySource.rows[0].entry.name);
+    act(previous);
+    const active=page.achievementActions(page.entrySource.rows[0]);
+    for(const prop of ['busy','loading','pendingReload','gridMode']){page[prop]=true;act(active);page[prop]=false;}
+    await page.switchArchive(22);act(active);
+    await page.switchArchive(11);act(active);act(previous);
+    const beforeReload=page.achievementActions(page.entrySource.rows[0]);
+    await page.refreshData();act(beforeReload);
+    const fresh=page.achievementActions(page.entrySource.rows[0]);
+    fresh[0].action();await turn();
+    assert.deepEqual(state.copies,[{mime:'text/plain',text:'101'}]);
+    page.aboutToDisappear();act(fresh);await turn();
+    assert.equal(state.copies.length,1);assert.equal(state.links.length,0);
+    assert.equal(state.calls.some(call=>call[0]==='complete'),false);
+  });
+  await test('late copy feedback and failed guide launches stay with the archive that opened the menu',async()=>{
+    const {page,state}=harness();await page.reload();
+    const actions=page.achievementActions(page.entrySource.rows[0]);
+    state.copyGate=deferred();state.linkGate=deferred();
+    actions[0].action();actions[1].action();
+    await page.switchArchive(22);
+    state.copyGate.resolve();state.linkGate.reject(Error('stale link'));await turn();
+    assert.equal(state.copies.length,1);assert.equal(state.links.length,1);
+    assert.deepEqual(state.toasts,[]);
+  });
   await test('default unfinished sorting applies to categories and rows while completion stays global and each stage stays independent',async()=>{
     const h=harness(),{page,state}=h;await page.reload();
     assert.equal(page.uncompletedFirst,true);assert.deepEqual(Array.from(page.categoryRows,group=>group.category.id),[2,1,3]);
