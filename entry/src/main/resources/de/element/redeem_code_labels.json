@@ -1,0 +1,8 @@
+{
+  "string": [
+    {
+      "name": "redeem_code_check_expiry",
+      "value": "Check in-game whether this code is still valid."
+    }
+  ]
+}

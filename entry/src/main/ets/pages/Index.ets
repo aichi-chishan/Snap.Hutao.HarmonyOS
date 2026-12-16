@@ -6,14 +6,14 @@
  * 状态栏：自动读取本机状态栏高度（topAvoidVp），背景延伸、内容整体下移不重叠。
  */
 import { curves, display, window } from '@kit.ArkUI';
-import { pasteboard } from '@kit.BasicServicesKit';
+import { RedeemCodeRow, RedeemCodeSheet } from '../components/RedeemCodeSheet';
 import { MiyoliveCode } from '../model/MiyoliveCode';
 import { MiyoliveService } from '../service/MiyoliveService';
 import { HdsTabs, HdsTabsController, hdsMaterial, SystemMaterialParams } from '@kit.UIDesignKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { DesktopNavigation, EmbeddedBack } from '../common/DesktopNavigation';
 import { Motion } from '../common/Motion';
-import { UiSurface, AppButtonModifier, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
+import { UiSurface, CardSurfaceModifier, ShellSurfaceModifier } from '../common/UiSurface';
 import { LoginStatusBar } from '../components/LoginStatusBar';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 import lazy { FirstUseGuide } from '../components/FirstUseGuide';
@@ -40,7 +40,6 @@ import lazy { DailyNotePage } from './DailyNotePage';
 import lazy { CharacterPage } from './CharacterPage';
 import lazy { SpiralAbyssPage } from './SpiralAbyssPage';
 import { CalendarPage } from './CalendarPage';
-import { AnnouncementPage } from './AnnouncementPage';
 import lazy { UserPage } from './UserPage';
 import { SidebarAccountSwitcher } from '../components/SidebarAccountSwitcher';
 import lazy { SettingPage } from './SettingPage';
@@ -152,9 +151,10 @@ class DashCardSpec {
     /** 欢迎语文案（对齐 Windows GreetingText：随机彩蛋 / 启动次数） */
     @State greeting: ResourceStr = $r('app.string.ui_home_greeting');
     /** 前瞻直播兑换码弹层（对齐 Windows 主页兑换码 Flyout） */
-    @State @Watch('syncActivityClock') showHomeCodes: boolean = false;
+    @State @Watch('onHomeCodesChanged') showHomeCodes: boolean = false;
     @State homeCodes: MiyoliveCode[] = [];
     @State homeCodesLoading: boolean = false;
+    private codeRequest: number = 0;
     /** 是否正在通过自绘 TitleBar 拖拽窗口（避免重复触发 startMoving） */
     private windowDragging: boolean = false;
     private controller: HdsTabsController = new HdsTabsController();
@@ -186,6 +186,7 @@ class DashCardSpec {
 
     aboutToDisappear(): void {
       this.activityOwner = false;
+      this.showHomeCodes = false;
       this.embeddedBack.clear();
       this.offsetRequest++;
       this.homeVm.onActivitiesChanged = (): void => {};
@@ -245,123 +246,40 @@ class DashCardSpec {
       return times > 1 ? $r('app.string.ui_home_greeting_count', String(times)) : $r('app.string.ui_home_greeting');
     }
 
-    /** 打开兑换码弹层（首次打开时拉取，无需登录） */
-    openHomeCodes(): void {
+    private onHomeCodesChanged(): void {
+      if (!this.showHomeCodes) {
+        this.codeRequest++;
+        this.homeCodesLoading = false;
+      }
+      this.syncActivityClock();
+    }
+
+    /** A dismissed sheet no longer owns the public feed request. Refresh an entirely expired cache. */
+    async openHomeCodes(): Promise<void> {
+      if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.showHomeCodes ||
+        (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0) || this.compactPage()) { return; }
+      const request: number = ++this.codeRequest;
       this.showHomeCodes = true;
-      if (this.homeCodes.length > 0 || this.homeCodesLoading) {
+      const now: number = Date.now();
+      if (RedeemCodeRow.list(this.homeCodes, request).some((row: RedeemCodeRow): boolean => !row.expired(now))) {
         return;
       }
       this.homeCodesLoading = true;
-      MiyoliveService.getInstance().fetchRedeemCodes().then((codes: MiyoliveCode[]) => {
-        this.homeCodes = codes;
-      }).catch(() => {
-        // 拉取失败保持空列表（弹层内提示暂无）
-      }).finally(() => {
-        this.homeCodesLoading = false;
-      });
+      let codes: MiyoliveCode[] = [];
+      try {
+        codes = await MiyoliveService.getInstance().fetchRedeemCodes();
+      } catch (_) {
+        // This auxiliary feed has the same empty state as an unavailable live event.
+      }
+      if (!this.activityOwner || !this.homeRouteVisible || !this.showHomeCodes || request !== this.codeRequest) { return; }
+      if (codes.length > 0 || this.homeCodes.length === 0) { this.homeCodes = codes; }
+      this.homeCodesLoading = false;
     }
 
-    /** 复制兑换码 */
-    private copyHomeCode(code: string): void {
-      const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, code);
-      pasteboard.getSystemPasteboard().setData(data).then(() => {
-        this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(),
-          message: $r('app.string.ui_code_copied'), duration: 1500 });
-      });
-    }
-
-    /** 兑换码弹层（遮罩 + 居中卡片，对齐 AnnouncementPage codeSheet 行布局） */
     @Builder
     homeCodeSheet() {
-      if (this.showHomeCodes) {
-        Column() {
-          Column({ space: 10 }) {
-            Text($r('app.string.ui_announcement_redeem_code_label'))
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
-            Scroll() {
-              Column({ space: 8 }) {
-                if (this.homeCodesLoading) {
-                  Text($r('app.string.ui_common_loading'))
-                    .fontSize(13)
-                    .fontColor($r('app.color.text_secondary'))
-                    .width('100%')
-                    .textAlign(TextAlign.Center)
-                    .padding({ top: 20, bottom: 20 })
-                } else if (this.homeCodes.length === 0) {
-                  Text($r('app.string.ui_home_no_codes'))
-                    .fontSize(13)
-                    .fontColor($r('app.color.text_secondary'))
-                    .width('100%')
-                    .textAlign(TextAlign.Center)
-                    .padding({ top: 20, bottom: 20 })
-                } else {
-                  ForEach(this.homeCodes, (c: MiyoliveCode) => {
-                    Row({ space: 10 }) {
-                      Column({ space: 2 }) {
-                        Text(c.title)
-                          .fontSize(12)
-                          .fontColor($r('app.color.text_secondary'))
-                          .maxLines(1)
-                          .textOverflow({ overflow: TextOverflow.Ellipsis })
-                        Text(c.code)
-                          .fontSize(16)
-                          .fontWeight(FontWeight.Medium)
-                          .fontColor($r('app.color.text_primary'))
-                          .letterSpacing(1)
-                      }
-                      .alignItems(HorizontalAlign.Start)
-                      .layoutWeight(1)
-                      Text($r('app.string.ui_settings_page_label_copy_profile'))
-                        .fontSize(12)
-                        .fontColor($r('app.color.app_primary_text'))
-                        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                        .borderRadius(10)
-                        .border({ width: 1, color: $r('app.color.app_primary') })
-                        .hoverEffect(HoverEffect.Highlight)
-                        .onClick(() => {
-                          this.copyHomeCode(c.code);
-                        })
-                    }
-                    .width('100%')
-                    .padding(10)
-                    .borderRadius(10)
-                    .backgroundColor($r('app.color.page_background'))
-                    .border({ width: 1, color: $r('app.color.divider') })
-                  }, (c: MiyoliveCode) => `hcode_${c.code}`)
-                }
-              }
-              .width('100%')
-            }
-            .width('100%')
-            .constraintSize({ maxHeight: 320 })
-            .scrollBar(BarState.Auto)
-            .fadingEdge(true, UiSurface.scrollEdge(false, this.materialModeNum, this.materialLevelNum))
-            Button($r('app.string.ui_exception_close'))
-              .attributeModifier(new AppButtonModifier(this.materialModeNum, this.materialLevelNum))
-              .constraintSize({ minHeight: 44 })
-              .width('100%')
-              .onClick(() => {
-                this.showHomeCodes = false;
-              })
-          }
-          .width(360)
-          .padding(16)
-          .borderRadius(16)
-          .attributeModifier(new CardSurfaceModifier(this.materialModeNum, this.materialLevelNum))
-          .border({ width: 1, color: $r('app.color.card_stroke') })
-        }
-        .width('100%')
-        .height('100%')
-        .backgroundColor($r('app.color.overlay_scrim'))
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Center)
-        .onClick(() => {
-          this.showHomeCodes = false;
-        })
-      }
+      RedeemCodeSheet({ codes: this.homeCodes, loading: this.homeCodesLoading,
+        active: this.homeRouteVisible && this.showHomeCodes, onClose: (): void => { this.showHomeCodes = false; } })
     }
 
     /** 从设置页返回本页时重读卡片配置（路由返回不走 aboutToAppear） */
@@ -370,7 +288,10 @@ class DashCardSpec {
       this.loadDashCards();
     }
 
-    onPageHide(): void { this.homeRouteVisible = false; }
+    onPageHide(): void {
+      this.homeRouteVisible = false;
+      this.showHomeCodes = false;
+    }
 
     onAnnouncementLanguageChanged(): void {
       if (this.stopWatchingHomeSession !== undefined) {
@@ -628,6 +549,10 @@ class DashCardSpec {
   }
 
   onBackPress(): boolean {
+    if (this.homeRouteVisible && this.currentIndex === 0 && this.showHomeCodes) {
+      this.showHomeCodes = false;
+      return true;
+    }
     if (!this.compactPage() || !this.homeRouteVisible) { return false; }
     this.returnFromEmbeddedPage();
     return true;
@@ -747,6 +672,13 @@ class DashCardSpec {
     .onAreaChange((_old: Area, area: Area): void => this.updateShellWidth(Number(area.width)))
     // Touch navigation can leave focus on the outer Stack. Child panes consume their shortcuts first.
     .onKeyEvent((event: KeyEvent): void => this.onPaneKey(event, false))
+    .bindSheet($$this.showHomeCodes, this.homeCodeSheet(), {
+      preferType: this.isWide ? SheetType.CENTER : SheetType.BOTTOM, width: this.isWide ? 480 : undefined,
+      title: { title: $r('app.string.ui_announcement_redeem_code_label') }, height: '75%', dragBar: true, showClose: true,
+      systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+      blurStyle: UiSurface.overlayBlur(this.materialModeNum, this.materialLevelNum),
+      backgroundColor: UiSurface.overlayTint(this.materialModeNum, this.materialLevelNum)
+    })
   }
 
   /** 宽窄判定统一阈值（vp）：与 detectWideScreen 一致，避免 720/840 竞态 */
@@ -1055,11 +987,8 @@ class DashCardSpec {
   wideContent() {
     Column() {
       if (this.currentIndex === 0) {
-        Stack({ alignContent: Alignment.TopStart }) {
-          PageContainer() {
-            this.homeTabWide()
-            }
-          this.homeCodeSheet()
+        PageContainer() {
+          this.homeTabWide()
         }
       } else if (this.currentIndex === 1) {
         PageContainer() {
@@ -1411,8 +1340,6 @@ class DashCardSpec {
       .align(Alignment.Top)
       .fadingEdge(true, UiSurface.scrollEdge(true))
       .backgroundColor(Color.Transparent)
-      // 前瞻直播兑换码弹层（覆盖全页）
-      this.homeCodeSheet()
     }
     .onKeyEvent((event: KeyEvent): void => this.onHomeKey(event))
     .width('100%')

@@ -2,7 +2,7 @@
  * AnnouncementPage.ets（@Entry）
  * 游戏公告：动态类型页签（Windows Announcement Pivot style）+ 网格卡片，点击打开详情。
  */
-import { pasteboard } from '@kit.BasicServicesKit';
+import { EmbeddedBack } from '../common/DesktopNavigation';
 import { AnnouncementViewModel } from '../viewmodel/AnnouncementViewModel';
 import { Announcement, AnnouncementGroup } from '../model/Announcement';
 import { AnnouncementTile } from '../components/AnnouncementTile';
@@ -11,13 +11,13 @@ import { AppLocaleService } from '../service/AppLocaleService';
 import { AnnouncementDetailParams } from '../model/RouteParams';
 import { AnnouncementContext } from '../model/RegionalContent';
 import { RegionUtil } from '../common/Constants';
-import { MiyoliveCode } from '../model/MiyoliveCode';
+import { RedeemCodeSheet } from '../components/RedeemCodeSheet';
 import { Loading } from '../components/Loading';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorHint } from '../components/ErrorHint';
 import { PageHeader } from '../components/PageHeader';
 import { PageBackdrop } from '../components/PageBackdrop';
-import { AppButtonModifier, CardSurfaceModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, SelectMaterialModifier, UiSurface } from '../common/UiSurface';
 
 const ANNOUNCEMENT_CN_REGIONS: string[] = ['cn_gf01', 'cn_qd01'];
 const ANNOUNCEMENT_CN_REGION_NAMES: Resource[] = [$r('app.string.announcement_cn_official'), $r('app.string.announcement_cn_bilibili')];
@@ -33,6 +33,8 @@ export struct AnnouncementPage {
   @StorageLink('currentUid') @Watch('onOwnerChanged') currentUid: string = '';
   @StorageLink('currentUserId') @Watch('onOwnerChanged') currentUserId: number = 0;
   private attached: boolean = false;
+  embeddedBack: EmbeddedBack | undefined = undefined;
+  private releaseBack: (() => void) | undefined = undefined;
   private readonly tiles: SimpleDataSource<Announcement> = new SimpleDataSource<Announcement>([]);
   private readonly tileScroller: Scroller = new Scroller();
   private cardRevision: number = 0;
@@ -44,7 +46,9 @@ export struct AnnouncementPage {
 
   aboutToAppear(): void {
     this.attached = true;
-    this.pageVisible = true;
+    this.pageVisible = this.routeVisible;
+    this.releaseBack?.();
+    this.releaseBack = this.embeddedBack?.attach(0, (): boolean => this.closeCodeSheet());
     this.vm.activate();
     this.vm.onItemsChanged = (items: Announcement[]): void => {
       if (!this.attached) { return; }
@@ -58,9 +62,15 @@ export struct AnnouncementPage {
   }
 
   onPageShow(): void { this.pageVisible = true; }
-  onPageHide(): void { this.pageVisible = false; }
+  onPageHide(): void {
+    this.pageVisible = false;
+    this.showCodeSheet = false;
+  }
   aboutToDisappear(): void {
     this.attached = false;
+    this.showCodeSheet = false;
+    this.releaseBack?.();
+    this.releaseBack = undefined;
     this.vm.onItemsChanged = undefined;
     this.vm.dispose();
   }
@@ -91,79 +101,16 @@ export struct AnnouncementPage {
     this.getUIContext().getPromptAction().showToast({ systemMaterial: UiSurface.dialogMaterial(), message: msg, duration: 1500 });
   }
 
-  /** 复制兑换码到剪贴板 */
-  async copyCode(code: string): Promise<void> {
-    try {
-      const pd: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, code);
-      await pasteboard.getSystemPasteboard().setData(pd);
-      this.toast($r('app.string.ui_code_copied'));
-    } catch (_) { this.toast($r('app.string.announcement_copy_error')); }
+  private closeCodeSheet(): boolean {
+    if (!this.attached || !this.pageVisible || !this.showCodeSheet) { return false; }
+    this.showCodeSheet = false;
+    return true;
   }
 
-  /** 兑换码弹层（标题+码+复制，对齐 Windows Flyout 行布局） */
   @Builder
   codeSheet() {
-    Column({ space: 10 }) {
-      Text($r('app.string.ui_announcement_redeem_code_label'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-      Scroll() {
-        Column({ space: 8 }) {
-          ForEach(this.vm.redeemCodes, (c: MiyoliveCode) => {
-            Row({ space: 10 }) {
-              Column({ space: 2 }) {
-                Text(c.title)
-                  .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(c.code)
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.text_primary'))
-                  .letterSpacing(1)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Text($r('app.string.ui_settings_page_label_copy_profile'))
-                .fontSize(12)
-                .fontColor($r('app.color.app_primary_text'))
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .borderRadius(10)
-                .border({ width: 1, color: $r('app.color.app_primary') })
-                .hoverEffect(HoverEffect.Highlight)
-                .onClick(() => {
-                  this.copyCode(c.code);
-                })
-            }
-            .width('100%')
-            .padding(10)
-            .borderRadius(10)
-            .backgroundColor($r('app.color.card_inner_tint'))
-            .border({ width: 1, color: $r('app.color.divider') })
-          }, (c: MiyoliveCode) => `code_${c.code}`)
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .constraintSize({ maxHeight: 320 })
-      .scrollBar(BarState.Auto)
-      .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
-      Button($r('app.string.ui_action_close'), { type: ButtonType.Normal })
-        .attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
-        .fontSize(13)
-        .height(44)
-        .width('100%')
-        .onClick(() => {
-          this.showCodeSheet = false;
-        })
-    }
-    .width(360)
-    .padding(16)
-    .borderRadius(16)
-    .attributeModifier(new CardSurfaceModifier(this.surfaceMode, this.surfaceLevel))
+    RedeemCodeSheet({ codes: this.vm.redeemCodes, active: this.pageVisible && this.showCodeSheet,
+      onClose: (): void => { this.closeCodeSheet(); } })
   }
 
   @Builder
@@ -176,7 +123,7 @@ export struct AnnouncementPage {
           .height(44)
           .margin({ right: 8 })
           .onClick(() => {
-            this.showCodeSheet = !this.showCodeSheet;
+            if (this.attached && this.pageVisible && this.vm.redeemCodes.length > 0) { this.showCodeSheet = true; }
           })
       }
       Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
@@ -282,25 +229,19 @@ export struct AnnouncementPage {
       }
       .width('100%')
       .height('100%')
-      // 兑换码弹层（遮罩 + 居中卡片）
-      if (this.showCodeSheet) {
-        Column() {
-          this.codeSheet()
-        }
-        .width('100%')
-        .height('100%')
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor($r('app.color.overlay_scrim'))
-        .onClick(() => {
-          this.showCodeSheet = false;
-        })
-      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
     .onAreaChange((oldValue: Area, newValue: Area) => {
       this.updateColumns(Number(newValue.width));
+    })
+    .bindSheet($$this.showCodeSheet, this.codeSheet(), {
+      preferType: this.columns >= 3 ? SheetType.CENTER : SheetType.BOTTOM, width: this.columns >= 3 ? 480 : undefined,
+      title: { title: $r('app.string.ui_announcement_redeem_code_label') }, height: '75%', dragBar: true, showClose: true,
+      systemMaterial: UiSurface.dialogMaterial(this.surfaceMode, this.surfaceLevel),
+      blurStyle: UiSurface.overlayBlur(this.surfaceMode, this.surfaceLevel),
+      backgroundColor: UiSurface.overlayTint(this.surfaceMode, this.surfaceLevel)
     })
   }
 }
@@ -309,13 +250,15 @@ export struct AnnouncementPage {
 @Component
 struct AnnouncementPageRoute {
   @State private routeVisible: boolean = true;
+  private readonly backHandlers: EmbeddedBack = new EmbeddedBack();
 
+  onBackPress(): boolean { return this.routeVisible && this.backHandlers.consume(0); }
   onPageShow(): void { this.routeVisible = true; }
   onPageHide(): void { this.routeVisible = false; }
 
   build() {
     Stack() {
-      AnnouncementPage({ routeVisible: this.routeVisible })
+      AnnouncementPage({ routeVisible: this.routeVisible, embeddedBack: this.backHandlers })
     }.width('100%').height('100%')
   }
 }
