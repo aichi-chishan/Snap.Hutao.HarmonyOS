@@ -123,7 +123,9 @@ function repairPage() {
   const handlers=['private repairMessage','private confirmRepair','private chooseRepair','private finishRepair',
     'private async checkExperience','private syncMaterialClock','private refreshSavedPlan','private flushPlanRefresh',
     'private loadSavedPlan','private syncPlanRows','private preferencesRestored','aboutToDisappear','accountChanged',
-    'aboutToAppear','loadData','private refreshTargetRows'];
+    'aboutToAppear','loadData','private refreshTargetRows','private clearInventoryEdit',
+    'private cancelAccountReload','private scheduleAccountReload','private stockChanged','private async flushStockRefresh',
+    'private localeChanged'];
   const body=handlers.map(signature=>{
     const start=source.indexOf('  '+signature+'(');assert.ok(start!==-1,signature);
     return source.slice(start,source.indexOf('\n  }',start)+4);
@@ -131,7 +133,8 @@ function repairPage() {
   const compiled=ts.transpileModule(modelMethods('watchRoster','invalidate')+'class ReviewPage {\n'+body+'\n}\nresult=ReviewPage;',
     {compilerOptions:{target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.length,0);
-  const state={previews:[],messages:[],writes:0,loads:0,attempts:0,restores:0,rosters:[],
+  const state={previews:[],messages:[],writes:0,loads:0,attempts:0,restores:0,rosters:[],ready:0,
+    stockChecks:0,displayUpdates:0,cancelledDrafts:0,targetUpdates:0,
     switching:false,listeners:new Set(),timers:new Map(),nextTimer:6};
   const users={
     isSessionTransitionPending:()=>state.switching,
@@ -144,6 +147,7 @@ function repairPage() {
   const model=Object.assign(new env.modelType(),{currentProjectId:4,canCheckExperience:true,planEntries:[{id:3}],
     targets:[],invalidate(){},clearCandidates(){this.targets=[];},filteredTargets(){return this.targets;},
     async load(uid){state.rosters.push(uid);},
+    hasNewStock(){state.stockChecks++;return false;},async refreshDisplay(){state.displayUpdates++;},
     planDataVersion:1,planRevision:0,refreshMaterialRotation(){return false;},nextMaterialChange(){return 0;},
     restorePlanPreferences(){state.restores++;},
     async loadPlan(){if(!this.planBusy){state.loads++;this.planDataVersion=page.cultivationDataVersion;}},
@@ -158,9 +162,12 @@ function repairPage() {
       }finally{this.planBusy=false;}
     }});
   const page=Object.assign(new env.result(),{vm:model,attached:true,routeVisible:true,foreground:true,review:0,
-    cultivationDataVersion:1,accountReload:-1,planRowsRevision:0,planSource:{notifyDataReload(){}},findFocus:{cancel(){}},
-    draftVm:{cancel(){}},materialClock:{cancel(){},schedule(){}},targetSource:{notifyDataReload(rows){state.targets=[...rows];}},
-    finishPlanAction(message){state.messages.push(message);},planReady(){},refreshPlanVocabulary(){},
+    cultivationDataVersion:1,accountReload:-1,accountRequest:0,rosterWatch:0,pendingAccountReload:false,planRowsRevision:0,
+    planSource:{notifyDataReload(rows){state.plans=[...rows];}},findFocus:{cancel(){}},
+    inventorySource:{notifyDataReload(rows){state.materials=[...rows];}},
+    draftVm:{cancel(){state.cancelledDrafts++;}},materialClock:{cancel(){},schedule(){}},
+    targetSource:{notifyDataReload(rows){state.targets=[...rows];state.targetUpdates++;}},
+    finishPlanAction(message){state.messages.push(message);},planReady(){state.ready++;},refreshPlanVocabulary(){},
     toast(message){assert.fail(message);},
     getUIContext:()=>({getHostContext:()=>({resourceManager:{getStringSync:(id,n)=>[id,n].join('/')}})})});
   const transition=pending=>{state.switching=pending;for(const listener of [...state.listeners])listener();};
@@ -288,11 +295,96 @@ test('a repair commit consumes its own notification, but a newer external versio
 });
 
 test('the preference and cultivation notifications from one restore share the scheduled plan read',async()=>{
-  const {page,state,model}=repairPage();
+  const {page,state,model,flush}=repairPage();
   page.preferencesRestored();
   page.cultivationDataVersion++;page.refreshSavedPlan();page.syncPlanRows();
   assert.equal(page.accountReload,7);assert.equal(state.loads,0);
-  page.accountReload=-1;page.loadSavedPlan();await Promise.resolve();
+  await flush();assert.equal(page.accountReload,-1);
   assert.equal(state.loads,1);assert.equal(page.pendingPlanRefresh,false);
   assert.equal(model.planDataVersion,page.cultivationDataVersion);
+});
+
+test('hidden account changes immediately revoke editor state and combine roster, project, stock and locale refreshes',async()=>{
+  for(const hidden of ['routeVisible','foreground']){
+    const {page,model,state,transition,flush}=repairPage();
+    Object.assign(page,{currentUid:'100000001',isLoggedIn:true,currentUserId:1});
+    model.targets=[{avatarId:10000046}];page.aboutToAppear();await flush();
+    assert.equal(state.loads,1);assert.equal(page.targetCount,1);
+    Object.assign(page,{showInventory:true,inventoryCountText:'43',inventoryReading:true,materialRowCount:2,
+      showDraft:true,showCreateProject:true,projectName:'old draft',matchingGoals:1});
+    page[hidden]=false;page.syncMaterialClock();transition(true);
+    assert.equal(page.pendingAccountReload,true);assert.equal(page.targetCount,0);
+    assert.equal(page.matchingGoals,0);assert.equal(page.materialRowCount,0);
+    assert.deepEqual([state.targets,state.plans,state.materials],[[],[],[]]);
+    assert.equal(page.inventoryCountText,'');assert.equal(page.inventoryReading,false);
+    assert.equal(page.showDraft,false);assert.equal(page.showCreateProject,false);assert.equal(page.projectName,'');
+    assert.equal(state.cancelledDrafts,1);
+    for(const id of [2,3]){
+      page.currentUserId=id;page.accountChanged();page.currentUid='10000000'+id;page.accountChanged();
+      transition(false);
+      for(let i=0;i<3;i++){
+        page.cultivationDataVersion++;page.refreshSavedPlan();page.stockChanged();page.localeChanged();
+        page.syncMaterialClock();page.syncPlanRows();
+      }
+      assert.equal(state.timers.size,0);await flush();
+      assert.equal(state.loads,1);assert.deepEqual(state.rosters,['100000001']);
+      if(id===2)transition(true);
+    }
+    page[hidden]=true;page.syncMaterialClock();page.syncMaterialClock();page.syncPlanRows();
+    assert.equal(state.timers.size,1);page.refreshSavedPlan();page.stockChanged();page.localeChanged();
+    await flush();page.syncMaterialClock();page.syncPlanRows();await flush();
+    assert.equal(state.loads,2);assert.deepEqual(state.rosters,['100000001','100000003']);
+    assert.equal(state.ready,2);assert.equal(state.stockChecks,0);assert.equal(state.displayUpdates,0);
+    assert.equal(model.planDataVersion,page.cultivationDataVersion);
+    assert.equal(page.pendingAccountReload,false);assert.equal(page.pendingPlanRefresh,false);
+    assert.equal(page.pendingStockRefresh,false);assert.equal(state.timers.size,0);page.aboutToDisappear();
+  }
+});
+
+test('a hidden first mount waits for both visibility and the committed session',async()=>{
+  const {page,state,transition,flush}=repairPage();
+  Object.assign(page,{isLoggedIn:true,currentUserId:1,currentUid:'100000001',routeVisible:false,foreground:false});
+  page.aboutToAppear();await flush();assert.equal(state.loads,0);assert.deepEqual(state.rosters,[]);
+  page.routeVisible=true;page.syncMaterialClock();assert.equal(state.timers.size,0);
+  transition(true);page.foreground=true;page.syncMaterialClock();page.loadData();await flush();
+  assert.equal(state.timers.size,0);assert.equal(state.loads,0);assert.deepEqual(state.rosters,[]);
+  page.currentUserId=2;page.currentUid='500000002';transition(false);
+  page.preferencesRestored();page.refreshSavedPlan();page.stockChanged();
+  assert.equal(state.timers.size,1);await flush();
+  assert.equal(state.loads,1);assert.deepEqual(state.rosters,['500000002']);assert.equal(state.stockChecks,0);
+  page.aboutToDisappear();
+});
+
+test('cancelled timers and listeners cannot cross hiding, a subsequent switch or remount',async()=>{
+  const {page,state,flush}=repairPage();
+  Object.assign(page,{isLoggedIn:true,currentUserId:1,currentUid:'100000001'});
+  page.aboutToAppear();await flush();const oldListener=[...state.listeners][0];
+  page.accountChanged();const hidden=[...state.timers.values()][0];
+  page.foreground=false;page.syncMaterialClock();assert.equal(state.timers.size,0);
+  hidden();assert.equal(state.loads,1);assert.equal(page.pendingAccountReload,true);
+  page.foreground=true;page.syncMaterialClock();const superseded=[...state.timers.values()][0];
+  page.currentUid='100000002';page.accountChanged();const latest=page.accountReload;
+  hidden();superseded();assert.equal(page.accountReload,latest);assert.equal(state.timers.size,1);
+  await flush();assert.deepEqual(state.rosters,['100000001','100000002']);
+  page.accountChanged();const detached=[...state.timers.values()][0];page.aboutToDisappear();
+  assert.equal(state.listeners.size,0);assert.equal(state.timers.size,0);assert.equal(page.pendingAccountReload,false);
+  page.currentUid='100000003';page.aboutToAppear();await flush();
+  detached();oldListener();await flush();
+  assert.equal(state.listeners.size,1);assert.equal(state.timers.size,0);
+  assert.deepEqual(state.rosters,['100000001','100000002','100000003']);assert.equal(state.loads,3);
+  page.aboutToDisappear();
+});
+
+test('deferred roster callbacks and plan completion cannot republish for a new account',async()=>{
+  const {page,model,state,transition,flush}=repairPage();
+  let release,publish;
+  const gate=new Promise(done=>{release=done;});
+  model.load=async(uid,local)=>{publish=local;await gate;};
+  model.loadPlan=async()=>{await gate;};
+  Object.assign(page,{isLoggedIn:true,currentUserId:1,currentUid:'100000001'});
+  page.aboutToAppear();page.routeVisible=false;page.syncMaterialClock();transition(true);
+  const updates=state.targetUpdates;
+  publish();release();await flush();await flush();
+  assert.equal(state.targetUpdates,updates);assert.equal(state.ready,0);
+  assert.equal(state.timers.size,0);assert.equal(page.targetCount,0);page.aboutToDisappear();
 });

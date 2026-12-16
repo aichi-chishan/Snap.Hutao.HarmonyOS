@@ -66,6 +66,9 @@ export struct CultivationPage {
   @State private targetViewport: number = 400;
   private readonly targetSource: SimpleDataSource<CultivateTarget> = new SimpleDataSource<CultivateTarget>([]);
   private accountReload: number = -1;
+  private accountRequest: number = 0;
+  private pendingAccountReload: boolean = false;
+  private rosterWatch: number = 0;
   private stopWatchingRoster: (() => void) | undefined = undefined;
   private pendingPlanRefresh: boolean = false;
   private pendingStockRefresh: boolean = false;
@@ -165,17 +168,44 @@ export struct CultivationPage {
     this.vm.restorePlanPreferences();
   }
 
+  private cancelAccountReload(): void {
+    this.accountRequest++;
+    if (this.accountReload >= 0) { clearTimeout(this.accountReload); }
+    this.accountReload = -1;
+  }
+
+  /** Login, owner and UID may arrive separately. Read the settled selection once, only while visible. */
+  private scheduleAccountReload(): void {
+    if (!this.pendingAccountReload || this.accountReload >= 0 || !this.attached ||
+      !this.routeVisible || !this.foreground || this.vm.switchingOwner()) { return; }
+    const request: number = this.accountRequest;
+    this.accountReload = setTimeout((): void => {
+      if (!this.attached || request !== this.accountRequest || !this.pendingAccountReload) { return; }
+      this.accountReload = -1;
+      this.loadData();
+    }, 0);
+  }
+
   accountChanged(): void {
+    this.cancelAccountReload();
+    this.pendingAccountReload = this.attached;
     this.pendingPlanRefresh = false;
     this.pendingStockRefresh = false;
+    this.materialClock.cancel();
     if (this.resolveRepair) { this.finishRepair(true); }
     this.checkingExperience = false;
     this.findFocus.cancel();
     this.composingSearch = false;
     this.review++;
     this.editingProject = 0;
+    this.showCreateProject = false;
+    this.projectName = '';
     this.showDraft = false;
     this.showInventory = false;
+    this.inventoryReading = false;
+    this.clearInventoryEdit();
+    this.inventorySource.notifyDataReload([]);
+    this.materialRowCount = 0;
     this.showResin = false;
     this.planRowsRevision = this.vm.planRevision;
     this.visibleProject = 0;
@@ -187,18 +217,14 @@ export struct CultivationPage {
     this.showGoalMaterials = true;
     this.targetQuery = ''; this.selectedOnly = false; this.includeWeapons = false;
     this.refreshTargetRows();
-    if (this.accountReload >= 0) { clearTimeout(this.accountReload); }
-    if (this.attached && !this.vm.switchingOwner()) {
-      // One account switch publishes login state, owner and UID separately.
-      this.accountReload = setTimeout((): void => {
-        this.accountReload = -1;
-        if (this.attached) { this.loadData(); }
-      }, 0);
-    }
+    this.scheduleAccountReload();
   }
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.rosterWatch++;
+    this.pendingAccountReload = false;
+    this.cancelAccountReload();
     this.stopWatchingRoster?.();
     this.stopWatchingRoster = undefined;
     this.pendingPlanRefresh = false;
@@ -206,7 +232,6 @@ export struct CultivationPage {
     if (this.resolveRepair) { this.finishRepair(true); }
     this.checkingExperience = false;
     this.findFocus.cancel();
-    if (this.accountReload >= 0) { clearTimeout(this.accountReload); this.accountReload = -1; }
     this.materialClock.cancel();
     this.review++;
     this.editingProject = 0;
@@ -256,54 +281,75 @@ export struct CultivationPage {
   aboutToAppear(): void {
     this.attached = true;
     this.stopWatchingRoster?.();
-    this.stopWatchingRoster = this.vm.watchRoster((): void => { if (this.attached) { this.accountChanged(); } });
+    const watch: number = ++this.rosterWatch;
+    this.stopWatchingRoster = this.vm.watchRoster((): void => {
+      if (this.attached && this.rosterWatch === watch) { this.accountChanged(); }
+    });
     this.refreshPlanVocabulary();
-    this.syncPlanRows();
     this.loadData();
+    this.syncPlanRows();
   }
 
   loadData(): void {
-    this.vm.load(this.isLoggedIn ? this.currentUid : '', (): void => this.refreshTargetRows())
-      .then((): void => this.refreshTargetRows());
-    this.refreshTargetRows();
+    if (!this.attached) { return; }
+    if (!this.routeVisible || !this.foreground || this.vm.switchingOwner()) {
+      this.pendingAccountReload = true;
+      return;
+    }
+    this.cancelAccountReload();
+    this.pendingAccountReload = false;
+    this.pendingPlanRefresh = false;
+    this.pendingStockRefresh = false;
+    const request: number = this.accountRequest;
+    const publish = (): void => {
+      if (this.attached && request === this.accountRequest) { this.refreshTargetRows(); }
+    };
+    this.vm.load(this.isLoggedIn ? this.currentUid : '', publish).then(publish);
+    publish();
     this.loadSavedPlan();
   }
 
   private loadSavedPlan(): void {
+    if (!this.attached || this.pendingAccountReload) { return; }
     this.pendingPlanRefresh = false;
-    if (this.attached) { this.vm.loadPlan().then((): void => this.planReady()); }
+    const request: number = this.accountRequest;
+    this.vm.loadPlan().then((): void => {
+      if (request === this.accountRequest) { this.planReady(); }
+    });
   }
 
   private refreshSavedPlan(): void {
     if (this.resolveRepair) { this.finishRepair(true); }
-    if (!this.attached) { return; }
+    if (!this.attached || this.pendingAccountReload) { return; }
     this.pendingPlanRefresh = true;
     this.flushPlanRefresh();
   }
 
   /** A busy write often reloads its own commit. Only read again for a version it did not cover. */
   private flushPlanRefresh(): void {
-    if (!this.pendingPlanRefresh || !this.attached || !this.foreground || !this.routeVisible ||
+    if (!this.pendingPlanRefresh || this.pendingAccountReload || !this.attached || !this.foreground || !this.routeVisible ||
       this.accountReload >= 0 || this.vm.planBusy) { return; }
     this.pendingPlanRefresh = false;
     if (this.vm.planDataVersion !== this.cultivationDataVersion) { this.loadSavedPlan(); }
   }
 
   private stockChanged(): void {
-    if (!this.attached) { return; }
+    if (!this.attached || this.pendingAccountReload) { return; }
     this.pendingStockRefresh = true;
     this.flushStockRefresh();
   }
 
   private async flushStockRefresh(): Promise<void> {
-    if (!this.pendingStockRefresh || this.stockReading || !this.attached || !this.routeVisible || !this.foreground ||
+    if (!this.pendingStockRefresh || this.pendingAccountReload || this.stockReading || !this.attached || !this.routeVisible || !this.foreground ||
       this.accountReload >= 0 || this.pendingPlanRefresh || this.vm.planBusy || this.vm.planLoading) { return; }
     this.pendingStockRefresh = false;
     if (!this.vm.hasNewStock()) { return; }
     const previous: number = this.vm.inventoryRevision;
+    const request: number = this.accountRequest;
     const view: CultivationViewModel = this.vm;
     const current: () => boolean = (): boolean => this.attached && this.vm === view && this.routeVisible &&
-      this.foreground && !this.pendingPlanRefresh && this.accountReload < 0;
+      this.foreground && request === this.accountRequest && !this.pendingAccountReload &&
+      !this.pendingPlanRefresh && this.accountReload < 0;
     this.stockReading = true;
     try {
       const changed: boolean = await view.refreshStock(current);
@@ -313,7 +359,9 @@ export struct CultivationPage {
       }
     } finally {
       this.stockReading = false;
-      if (this.attached && (!current() || view.planBusy || view.planLoading)) { this.pendingStockRefresh = true; }
+      if (this.attached && request === this.accountRequest && (!current() || view.planBusy || view.planLoading)) {
+        this.pendingStockRefresh = true;
+      }
       if (this.pendingStockRefresh) { this.flushStockRefresh(); }
     }
   }
@@ -321,7 +369,10 @@ export struct CultivationPage {
   private localeChanged(): void {
     if (!this.attached) { return; }
     this.refreshPlanVocabulary();
+    if (this.pendingAccountReload) { return; }
+    const request: number = this.accountRequest;
     this.vm.refreshDisplay().then((): void => {
+      if (request !== this.accountRequest) { return; }
       this.refreshTargetRows();
       this.planReady();
     });
@@ -339,6 +390,12 @@ export struct CultivationPage {
       this.review++;
       this.checkingExperience = false;
       this.finishRepair(true);
+    }
+    if (this.pendingAccountReload) {
+      this.materialClock.cancel();
+      if (!this.routeVisible || !this.foreground) { this.cancelAccountReload(); }
+      else { this.scheduleAccountReload(); }
+      return;
     }
     if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
     if (this.pendingStockRefresh) { this.flushStockRefresh(); }
@@ -377,6 +434,7 @@ export struct CultivationPage {
   }
 
   private syncPlanRows(): void {
+    if (this.pendingAccountReload) { return; }
     if (this.pendingPlanRefresh) { this.flushPlanRefresh(); }
     if (this.pendingStockRefresh) { this.flushStockRefresh(); }
     if (!this.attached || this.planRowsRevision === this.vm.planRevision) { return; }
@@ -1363,7 +1421,7 @@ export struct CultivationPage {
   }
 
   @Builder
-  materialFilter(only: boolean) {
+  materialGapToggle(only: boolean) {
     Row({ space: 2 }) {
       Checkbox({ name: only ? 'cultivation-missing' : 'cultivation-incomplete' })
         .select(only ? this.missingOnly : this.incompleteFirst)
@@ -1418,8 +1476,8 @@ export struct CultivationPage {
         }
       } else {
         Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-          this.materialFilter(false)
-          this.materialFilter(true)
+          this.materialGapToggle(false)
+          this.materialGapToggle(true)
         }.width('100%')
       }
       this.inventorySearch(this.inventorySheetId)

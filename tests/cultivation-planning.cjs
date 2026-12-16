@@ -285,7 +285,7 @@ test('project time zone and seven banner dates change the active cards at midnig
   model.refreshMaterialRotation(now);
   assert.equal(model.isTodayItem(114008), false);
   const source = fs.readFileSync(path.join(root, 'pages/CultivationPage.ets'), 'utf8').replaceAll('\r\n', '\n');
-  const methods = ['private syncMaterialClock', 'aboutToDisappear'].map(name => {
+  const methods = ['private syncMaterialClock', 'private cancelAccountReload', 'aboutToDisappear'].map(name => {
     const start = source.indexOf('  ' + name + '(');
     assert.ok(start >= 0);
     return source.slice(start, source.indexOf('\n  }', start) + 4);
@@ -299,6 +299,7 @@ test('project time zone and seven banner dates change the active cards at midnig
   let alarm = 0, refreshes = 0;
   const page = Object.assign(new exports.Page(), {
     vm: model, attached: true, routeVisible: true, foreground: true, editInventory: false, review: 0,
+    accountReload: -1, accountRequest: 0, rosterWatch: 0, pendingAccountReload: false,
     findFocus: { cancel() {} }, materialClock: { schedule(at) { alarm = at; }, cancel() { alarm = 0; } },
     refreshMaterials() { refreshes++; }, draftVm: { cancel() {} }, targetSource: { notifyDataReload() {} },
   });
