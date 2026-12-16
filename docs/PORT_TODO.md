@@ -1,20 +1,51 @@
 # Windows 源码差距与移植 TODO
 
-## 进度与下一次实机复测
+## 当前待办与设备复测
 
-从 `main` 的稳定版本分出后，在 `dev` 完成了第 41–71 项。随后复查公告卡片与祈愿摘要。前 40 项是历史批次。勾选表示对应代码和离线回归通过，不能据此推断全部 Windows 功能已经移植。下列复测依赖已连接的 API 26 设备，验证时记录所用提交和窗口条件。
+### 桌面卡片
+
+原型参照 Windows [单角色磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L90-L119)与[多角色磁贴](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/DailyNote/DailyNoteTileContentFactory.cs#L219-L256)。沿用鸿蒙 Form 的两种现有尺寸。先核对数据，再验交互和视觉。
+
+| 进度 | 差距和验收 |
+| --- | --- |
+| [ ] 74 · 委托与时效 | 区分是否完成、奖励是否明确领取、计数不全、跨日重置和过期快照。兼容旧数据，周一后不沿用上周次数 |
+| [ ] 75 · 内容自选 | 在「实时便笺」的卡片设置选择两项辅助信息、隐藏昵称和附加角色。保留原背景、添加入口与保存失败重试 |
+| [ ] 76 · 安全更新 | 未知尺寸优先核实，无法确认时只推小卡。清空或隐藏后合并式宿主不得残留其他角色数据。覆盖系统延迟返回 |
+| [ ] 77 · 进入便笺 | 点卡片主体仅打开本窗口的便笺页，不传 UID。刷新和翻页独立，不触发跳转。核对冷启动、切回应用和重复点击 |
+| [ ] 78 · 版面 | 树脂读数、回满提示与委托状态优先，多角色宽卡分页。长姓名、未知数值、无快照、明暗名片、读屏、更新失败均能辨认 |
+| [ ] 79 · 隐私与边界 | 只在用户刷新时发出刷新请求。卡片不展示原始服务错误或账号标识。模拟重建、尺寸切换与手动刷新并发 |
+
+### 设备复测
+
+第 41–73 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选记录的是具体行为与回归结果，不能据此推断已完全移植 Windows 版。下一步用 API 26 真机复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
 | [ ] 设备 1 | 在手机窄窗和横屏平板切换中英文与大字号 | 账号洞察折线能重绘，展开明细可读。武器效果、装扮名、周历计划筛选不被遮挡，按钮中心能点中 |
 | [ ] 设备 2 | 用合成 UIAF 从其他应用打开成就导入链接，分别冷启动和热启动 | 只打开本窗口的粘贴按钮。取消不读剪贴板，手动粘贴后出现预览，重复唤起不叠加页面 |
 | [ ] 设备 3 | 用测试档案在两窗口切档、还原同编号备份、并发改库存 | 旧成就菜单、复制请求、库存编辑和图表快照失效。另一窗口的新记录不被覆盖 |
-| [ ] 设备 4 | 在三个周期页和大祈愿档案中快速滚动、切期和切到后台 | 日期、成绩、徽标和选中项同步。检查列表预加载告警与对应可见行，记录帧耗时及内存，不用主机计数推算设备帧率 |
+| [ ] 设备 4 | 在三个周期页和大祈愿档案中快速滚动、切期和切到后台 | 日期、成绩、徽标和选中项同步。检查实际预加载量、帧耗时和内存，不用主机计数推算设备帧率 |
+| [ ] 设备 5 | 用测试数据库副本从首次设置打开导入，跨 720 和 840 vp 拖动窗口。在低高度横屏中调出设置编辑键盘 | 系统选文件后能返回预览，旋转不丢勾选和进度。主动退出后旧按钮失效。设置面板可滚动到保存与取消 |
+| [ ] 设备 6 | 用触控、鼠标和读屏快速滚动公告、换分类，再长按祈愿列表与网格中的物品 | 公告跳转和倒计时对应当前卡片，双击不开两页。长按和读屏结果一致，缺图时能辨认首字，未知记录不标成非 UP |
 
-## 当前待办
+## 已通过 CI 的源码对照
 
-- [ ] **72 · 公告卡片绑定**。对照 [点击进入本条公告](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AnnouncementPage.xaml#L142-L148)。公告页和首页复用卡片时，旧点击、悬停、可见范围事件不影响新记录。连续点击只打开一次，分类切换后忽略旧的失败提示。首次导入盖住首页时暂停计时。
-- [ ] **73 · 祈愿摘要读屏与缺图**。对照 [保底和 UP 标记](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/StatisticsCard.xaml#L80-L119)。列表和网格的读屏与长按提示区分保底、UP、明确非 UP 和未知。图片尚未就绪或解码失败时能辨认对应物品，复用后不残留旧图。
+| 批次 | 对照重点 |
+| --- | --- |
+| 72–73 | [公告和祈愿卡片](#公告与祈愿卡片) |
+| 66–71 | [跨窗口库存、窄屏编辑与导入](#跨窗口与窄屏复查) |
+| 61–65 | [组合筛选、历史选期和跨档操作](#组合筛选与跨档操作) |
+| 58–60 | [洞察刷新和长列表](#洞察刷新与长列表)、[成就导入链接](#应用入口) |
+| 50–57 | [成就搜索、祈愿历史和周期挑战](#成就祈愿与挑战) |
+| 41–49 | [洞察图表、图鉴、养成与周历](#洞察图鉴与养成) |
+| 1–40 | [以往差距与复测记录](#已完成批次) |
+
+## 公告与祈愿卡片
+
+- [x] **72 · 公告卡片绑定**。对照 [点击进入本条公告](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AnnouncementPage.xaml#L142-L148)。公告页和首页复用卡片时，旧点击、悬停、可见范围事件不影响新记录。连续点击只打开一次，分类切换后忽略旧的失败提示。首次导入盖住首页时暂停计时。
+- [x] **73 · 祈愿摘要读屏与缺图**。对照 [保底和 UP 标记](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Specialized/StatisticsCard.xaml#L80-L119)。列表和网格的读屏与长按提示区分保底、UP、明确非 UP 和未知。图片尚未就绪或解码失败时能辨认对应物品，复用后不残留旧图。
+
+72–73 由 [dev 的 76026db](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49795561970) 通过 112 套主机回归、仓库检查、原生 Lint 和 HAP 构建。见[公告交互回归](../tests/announcement-countdown.cjs)和[祈愿摘要说明](WISH_HISTORY_OFFLINE_2026-10-05.md#祈愿总览的结果提示)。
 
 ## 跨窗口与窄屏复查
 
@@ -88,6 +119,9 @@
 ## 已完成批次
 
 前 40 项的原始差距固定对照 [Windows ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和[鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。配套[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。前 40 项已通过 CI。设备覆盖情况见 [12 月 16 日 MatePad Pro 记录](DEVICE_VALIDATION_2026-12-16.md)。另需在手机窄窗、英文及大字号下复验本轮新增界面。
+
+<details>
+<summary>展开第 1–40 项的源码依据、实施顺序和验收记录</summary>
 
 ## 执行顺序
 
@@ -324,3 +358,5 @@
 - [跨窗口写入复核 · e40f58a](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49739703963) 108 套回归通过。用合成 SQLite 数据模拟同一进程还原前后的两个窗口。原背包档案头与还原结果完全一致时，旧操作写入 0 次，新读取的条目可正常编辑。养成项目、库存、计算草稿和 UIIF 预览均核对还原前后的数据归属。原生检查覆盖 441 份源码，0 错误、16 条性能建议。设备上的实际窗口交互、帧率与清理中断仍需复测。
 - [平板复测 · d54be1b](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49762047090) 完成同签名覆盖安装。见[实测记录](DEVICE_VALIDATION_2026-12-16.md)中的词条、立绘、圣遗物、挑战头像、武器逐屏核对和切页内存采样。
 - 后续设备验证沿用[离线复测清单](TESTING.md#2026-12-16-离线移植验证)，优先补英文、窄窗口与大字号布局，并在可丢弃的测试档案中验证多窗口还原和清理中断。
+
+</details>

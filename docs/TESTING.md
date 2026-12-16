@@ -87,6 +87,8 @@ GitHub CI 的 `logic` 在 Node.js 24 下按 [锁文件](../ci/package-lock.json)
 | 设置与图标 | [设置页](../tests/game-data-page-integration.cjs)覆盖编辑、取消、保存失败与陈旧回调。[图标回归](../tests/meta-icon-lifecycle.cjs)覆盖预览先失败、原图迟到、缩放与清理同时发生 |
 | 周期挑战 | [三个玩法](../tests/challenge-period-display.cjs)检查默认选期、自动预览空档、幽境单人与联机切换。回收复用后重测日期和点击归属。2,048 期样本仍只格式化 6 个可见项和 1 个更新项 |
 
+[公告卡片](../tests/announcement-countdown.cjs)和[祈愿摘要](../tests/offline-gacha-access.cjs)的后续回归包含相同编号替换、过期悬停与点击、未知 UP 状态、缺图首字和回收后重绑。[dev 的 76026db](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49795561970) 的 112 套主机回归全部通过，原生检查为 0 个错误、15 条建议。设备操作见[待复测清单](PORT_TODO.md#当前待办与设备复测)。
+
 以上计数用于定位重复操作。设备测量请记录具体窗口、数据量和操作，不能用这些数字推算帧率。
 
 #### 深浅色适配报告

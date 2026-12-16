@@ -1,13 +1,13 @@
 # 维护者交接
 
-当前发布版本为 **2.0.1.0**，对应 Windows 的 `2.0.1` 标签。`AppScope/app.json5` 中的 `versionName` 决定用户看到的版本，`versionCode` 是用于系统升级的递增整数，本次从 `2000200` 增至 `2000201`。早期对照快照为 `3b7475e`。当前功能核对使用 [Remastered ae39e13](PORT_PARITY.md) 和 Snap.Metadata 7.2 固定导出。更新参考仓时保留已确认的发布版本，发版时同步校验 HAP 清单与 Release 标签。
+当前发布版本为 **2.0.1.0**，对应 Windows 的 `2.0.1` 标签。`AppScope/app.json5` 中的 `versionName` 决定用户看到的版本，`versionCode` 是用于系统升级的递增整数，当前为 `2000201`。早期对照快照为 `3b7475e`。当前功能核对使用 [Remastered ae39e13](PORT_PARITY.md) 和 Snap.Metadata 7.2 固定导出。更新参考仓时保留已确认的发布版本，发版时同步校验 HAP 清单与 Release 标签。
 
 最低和目标系统均为 HarmonyOS API 26，设备类型为 phone、tablet、2in1。模块与持久化入口见[工程地图](ARCHITECTURE.md)和[数据与互通](DATA_AND_INTERCHANGE.md)。
 
 ## 日常开发
 
 - 用 `git status -sb` 确认原有修改。日常工作在 `dev`，已有开发副本在没有本地冲突时用 `git switch dev`、`git pull --ff-only` 同步。首次检出见 [README](../README.md#从源码开始)。
-- 从[当前待办](PORT_TODO.md#当前待办)选一个能独立验证的改动。写同模块的回归和文档，明确影响的操作、例外与复测步骤。沿用现有短提交标题即可。
+- 从[当前待办](PORT_TODO.md#当前待办与设备复测)选一个能独立验证的改动。写同模块的回归和文档，明确影响的操作、例外与复测步骤。沿用现有短提交标题即可。
 - 用 `git add -- <具体文件>` 选择改动。提交前看 `git diff --cached`，执行 `git diff --cached --check` 与 `bash ci/check-privacy.sh`。保留用户的未提交文件，真实设备资料留在忽略目录。
 - 直接推送 `dev` 即可。需要协作时可以用短期分支和 PR，避免长期并行维护多个版本。没有额外审批步骤。
 
@@ -49,9 +49,10 @@ python3 scripts/generate-game-locales.py --source '<Snap.Metadata 导出>/Genshi
 
 ## 已验证与后续复测
 
+- [当前设备复测](PORT_TODO.md#当前待办与设备复测)覆盖本轮 `dev` 改动。同步稳定版之前，应核对要发布的提交号和实际复测范围。
 - 离线角色、养成、祈愿和存储的[回归与设备复测清单](TESTING.md#2026-12-16-离线移植验证)区分主机行为数据和设备上的实际体验。
 
-- 发布时的主机测试、原生构建和 Linux CodeLinter 已知问题记录在[本轮验证记录](TESTING.md#2026-11-16-验证记录)。
+- 发布时的主机测试、原生构建和 Linux CodeLinter 已知问题记录在[11 月历史验证记录](TESTING.md#2026-11-16-验证记录)。
 
 - 在 MatePad Pro API 26 上复验了国服祈愿增量刷新、导出保存及重新读取。测试档案由 2,559 行归并为 1,616 条逻辑记录，其中常规祈愿 1,601 条、颂愿 15 条。读取视图保留了存档里的原始行。
 - 性能对照各采集 10 次冷启动和 10 次预热后的祈愿页切换。系统冷启首帧中位数由 274 ms 变为 267.5 ms，祈愿卡数据发布中位数由 637.899 ms 变为 495.707 ms。测量所用包与原始口径见[性能复测记录](PERFORMANCE_RETEST.md)。
