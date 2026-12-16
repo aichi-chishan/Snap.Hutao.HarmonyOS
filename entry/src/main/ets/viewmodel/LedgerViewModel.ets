@@ -1,6 +1,6 @@
 import { Ledger } from '../model/Ledger';
 import { LedgerService } from '../service/LedgerService';
-import { UserService } from '../service/UserService';
+import { SessionReportCache } from './SessionReportCache';
 
 @Observed
 export class LedgerViewModel {
@@ -12,15 +12,18 @@ export class LedgerViewModel {
   message: string = '';
   stale: boolean = false;
   private generation: number = 0;
-  private uid: string = '';
-  private ownerId: number = 0;
-  private ownerRevision: number = -1;
-  private previousQueryMonth: number = 0;
+  private reports: SessionReportCache | undefined = undefined;
+  private optionPeriod: number = -1;
+  private stopWatching: (() => void) | undefined = undefined;
   private active: boolean = true;
 
   activate(): void { this.active = true; this.loading = false; }
-  dispose(): void { this.active = false; this.generation++; }
+  dispose(): void { this.active = false; this.clear(); }
   clear(): void {
+    this.stopWatching?.();
+    this.stopWatching = undefined;
+    this.reports = undefined;
+    this.optionPeriod = -1;
     this.generation++;
     this.ledger = undefined;
     this.availableMonths = [];
@@ -33,42 +36,58 @@ export class LedgerViewModel {
   private setAvailableMonths(ledger: Ledger): void {
     const choices: number[] = ledger.optionalMonth.length > 0 ? ledger.optionalMonth.slice() : this.availableMonths.slice();
     if (!choices.includes(ledger.month)) { choices.unshift(ledger.month); }
+    const cached: number[] = this.reports?.availableMonths() ?? [];
+    for (const month of cached) {
+      if (!choices.includes(month)) { choices.push(month); }
+    }
     this.availableMonths = choices;
   }
 
   async load(uid: string, ownerId: number, isCurrent: () => boolean): Promise<void> {
     if (!this.active || !isCurrent()) { return; }
-    const users: UserService = UserService.getInstance();
-    const revision: number = users.sessionRevision();
     const month: number = this.month;
-    if (uid !== this.uid || ownerId !== this.ownerId || revision !== this.ownerRevision) {
-      this.availableMonths = [];
-      this.ledger = undefined;
-    } else if (month === 0 ? this.previousQueryMonth !== 0 : this.ledger?.month !== month) {
-      this.ledger = undefined;
+    if (!Number.isInteger(month) || month < 0 || month > 12) { this.clear(); return; }
+    const reports: SessionReportCache | undefined = SessionReportCache.forSelection(ownerId, uid);
+    if (!reports) { this.clear(); return; }
+    if (this.reports !== reports) {
+      this.stopWatching?.();
+      this.reports = reports;
+      this.stopWatching = reports.watch((): void => this.clear());
+      this.optionPeriod = -1;
     }
+    const currentPeriod: number = reports.period(0);
+    if (this.optionPeriod !== currentPeriod) {
+      this.optionPeriod = currentPeriod;
+      this.availableMonths = reports.availableMonths();
+    }
+    const period: number = reports.period(month);
+    const day: string = reports.day();
+    const request: number = reports.nextRequest();
     const generation: number = ++this.generation;
-    this.previousQueryMonth = month;
-    this.uid = uid;
-    this.ownerId = ownerId;
-    this.ownerRevision = revision;
+    this.ledger = reports.readLedger(period);
     this.loading = true;
     this.message = '';
     this.stale = false;
     const owns: () => boolean = (): boolean => this.active && this.generation === generation &&
-      users.sessionRevision() === revision && isCurrent();
+      this.month === month && isCurrent() && reports.current() && reports.period(month) === period;
     try {
       const ledger: Ledger = await LedgerService.getInstance().fetchMonth(month, uid, owns);
       if (!owns()) { return; }
-      this.ledger = ledger;
-      this.setAvailableMonths(ledger);
-    } catch (e) {
+      const accepted: Ledger | undefined = reports.saveLedger(month, period, day, request, ledger);
+      if (!accepted) { this.clear(); return; }
+      this.ledger = accepted;
+      this.setAvailableMonths(accepted);
+    } catch (_) {
       if (owns()) {
-        this.message = (e as Error).message;
+        this.ledger = reports.readLedger(period);
         this.stale = this.ledger !== undefined;
+        if (!this.ledger) { this.message = '暂时无法获取札记'; }
       }
     } finally {
-      if (this.generation === generation) { this.loading = false; }
+      if (this.generation === generation) {
+        if (owns()) { this.loading = false; }
+        else { this.clear(); }
+      }
     }
   }
 }

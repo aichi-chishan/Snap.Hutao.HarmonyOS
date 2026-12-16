@@ -95,7 +95,7 @@ oh-package*.json5                 工程依赖与锁定文件
 | 每日签到：首页签到卡/入口 | `SignInPage`、`SignInViewModel`、`SignInService`、`AutoSignInService` | 手动链路捕获账号上下文并支持验证；前台开关、每日运行标记在偏好中，系统任务结果/租约在后台库；官方签到页作为手动兜底 |
 | 活动与周历：首页活动/卡池/日历卡 | `CalendarPage`、`CalendarViewModel`、`CalendarService`、`CalendarWeekService`、`GameCalendarRules` | 开启首页活动日历后，`HomeViewModel` 为当前国服角色按响应和预告设置划分卡池与活动。停用时撤下活动，保留离线周历。首页和日历通过 `AnnouncementClock` 共享计时，按项目时区、活动起止和紊乱爆发期结束时刻更新。周历按项目时区和周起始日展示轮换材料与生日，点击生日角色或材料使用者可按 ID 打开图鉴。目标变更提交后，首页与日历页通过 `cultivationDataVersion` 同步养成高亮 |
 | 公告：首页三分类/公告入口 | `HomeAnnouncementCard`、`AnnouncementPage/DetailPage`、`AnnouncementViewModel`、`AnnouncementService` | 服务按区服/语言/等级缓存列表与正文；详情携带条目自身上下文，不依赖打开详情时的另一个账号 |
-| 旅行札记：首页札记卡 | `LedgerPage`、`LedgerViewModel`、`LedgerService` | 国服米游社月度接口；页面持有选中月份及结果 |
+| 旅行札记：首页札记卡 | `LedgerPage`、`LedgerViewModel`、`LedgerService` | 国服米游社月度接口。页面持有选中月份，首页与详情共享当前会话已读取的月报 |
 | 我的角色 | `CharacterPage`、`CharacterViewModel`、`CharacterArchivePanel`、`CharacterArchiveViewModel` | 米游社列表和分批详情按 UID 缓存。未登录时 [离线入口](../entry/src/main/ets/components/CharacterOfflineGuide.ets)可以导入或打开角色快照。仅打开所选快照时读取明细，支持筛选、评分、养成和文本导出 |
 | 离线背包 | `BackpackPage`、`BackpackViewModel`、`BackpackService`、`BackpackScoreService` | `BackpackRepo` 按物品实例保存原始记录。UIIF 后台任务负责导入校验和导出编码。`BackpackOrderIndex` 复用分类顺序。装备可按穿戴角色查看，背包和养成页共用库存差异预览及事务复核 |
 | 养成计划 | `CultivationPage`、`CultivationViewModel`、`CultivationDraftEditor`、`CultivationRepairPanel`、`CultivationResinPanel` | `CultivationRepo` 保存项目、目标及材料，`InventoryRepo` 保存库存。`OfflineCultivationService` 计算材料，`ResinStatisticsService` 按材料缺口和世界等级估算场次。按项目时区在零点与凌晨 4 点更新可刷提示，保留库存编辑 |
@@ -110,6 +110,8 @@ oh-package*.json5                 工程依赖与锁定文件
 | 胡桃通行证与云、五星经验分布 | `HutaoCloudPage` 和祈愿页说明占位 | 说明入口；不连接胡桃云账号、备份或统计服务 |
 
 ## 数据和运行状态的边界
+
+**旅行札记与活动日历**　[会话缓存](../entry/src/main/ets/viewmodel/SessionReportCache.ets)只在本次进程内保留当前国服账号和角色的月报、活动列表。切换账号或角色、退出、整库还原都会使旧结果失效。札记按国服年月取数，跨日后不把昨天的收入列为今日。活动仍按当前时间判断是否结束，成功返回空列表时撤下旧活动。刷新失败且已有匹配结果时继续显示内容。详见[合成回归](../tests/session-report-cache.cjs)。
 
 **账号列表。** `UserRepo` 在一次查询中按账号 ID 关联角色，保留无角色的账号，默认角色排在前面。游标关闭后才从资产存储读取凭据。账号页和侧栏只共享当前写队列与会话版本下的在途读取，完成后不缓存账号列表。各调用方使用角色对象互相独立的副本。
 

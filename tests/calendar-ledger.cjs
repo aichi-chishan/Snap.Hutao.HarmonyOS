@@ -85,7 +85,13 @@ function createFixture() {
     CalendarService: { CalendarService: { getInstance: () => ({ fetchCalendar: async () => [] }) } },
     // Home's clock test uses the production activity grouping and names without starting the other Home sources.
     GachaHomeStatService: {}, DailyNoteService: {}, DailyNoteCacheService: {}, SignInService: {}, RegionalContent: {},
-    AnnouncementService: {}, UserService: {}, Logger: {},
+    AnnouncementService: {}, Logger: {},
+    UserService: { UserService: { getInstance: () => ({
+      sessionRevision: () => 1, isSessionTransitionPending: () => false,
+      addSessionRevisionListener: () => () => {},
+      getCurrentUser: () => ({ id: 1, hasCookie: () => true,
+        roles: [{ userId: 1, gameUid: '100000001', region: 'cn_gf01' }] }),
+    }) } },
   };
   const modules = new Map();
   let timerId = 0;
@@ -997,13 +1003,13 @@ test('mobile pools and the calendar use avatar then weapon order and the same li
 test('accepted activity responses update stable-ID rows, while stale or replaced owners cannot publish progress',async()=>{
   const {load,calendarEndpoint:endpoint}=createFixture();const model=new (load('viewmodel/CalendarViewModel').CalendarViewModel)();
   const reads=[];endpoint.getInstance=()=>({fetchCalendar:()=>new Promise(resolve=>reads.push(resolve))});
-  const stale=model.load('A',()=>true),fresh=model.load('A',()=>true);
+  const stale=model.load('100000001',1,()=>true),fresh=model.load('100000001',1,()=>true);
   const base={id:'same',name:'Same activity',startTime:1};
   reads[1]([{...base,finished:true}]);await fresh;
   assert.equal(model.activityRevision,1);assert.equal(model.entries[0].finished,true);
   reads[0]([{...base,finished:false}]);await stale;
   assert.equal(model.activityRevision,1);assert.equal(model.entries[0].finished,true);
-  const changed=model.load('A',()=>true);reads[2]([{...base,finished:false}]);await changed;
+  const changed=model.load('100000001',1,()=>true);reads[2]([{...base,finished:false}]);await changed;
   assert.equal(model.activityRevision,2);assert.equal(model.entries[0].finished,false);
   model.clearActivities();assert.equal(model.activityRevision,3);assert.equal(model.entries.length,0);
   const source=fs.readFileSync(path.resolve(root,'pages/CalendarPage.ets'),'utf8');

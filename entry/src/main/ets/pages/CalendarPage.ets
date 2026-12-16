@@ -48,6 +48,7 @@ export struct CalendarPage {
   @State showMatSheet: boolean = false;
   @State private materialColumns: number = 3;
   private attached: boolean = false;
+  private activitiesPending: boolean = false;
   private openingCultivation: boolean = false;
   @StorageProp('appForeground') @Watch('tick') foreground: boolean = true;
   private visible: boolean = true;
@@ -56,7 +57,7 @@ export struct CalendarPage {
   aboutToAppear(): void {
     this.attached = true;
     this.visible = this.routeVisible;
-    this.vm.clearActivities();
+    this.vm.activateActivities();
     this.refresh();
     this.planNextTick();
   }
@@ -92,11 +93,13 @@ export struct CalendarPage {
       this.closeMaterial();
       return;
     }
+    if (this.activitiesPending) { this.loadData(); }
     if (this.vm.needsWeek(this.now)) { this.loadWeek(); }
   }
 
   aboutToDisappear(): void {
     this.attached = false;
+    this.activitiesPending = false;
     this.closeMaterial();
     this.clock.cancel();
     this.vm.dispose();
@@ -216,11 +219,20 @@ export struct CalendarPage {
   }
 
   loadData(): void {
-    if (!this.attached || !this.isLoggedIn || this.currentUid.length === 0) { return; }
+    this.activitiesPending = false;
+    if (!this.attached || !this.isLoggedIn || this.currentUserId <= 0 || this.currentUid.length === 0) { return; }
+    if (!this.visible || !this.foreground) { this.activitiesPending = true; return; }
     const uid: string = this.currentUid;
     const userId: number = this.currentUserId;
-    this.vm.load(uid, (): boolean => this.attached && this.isLoggedIn &&
+    this.vm.load(uid, userId, (): boolean => this.attached && this.isLoggedIn &&
       this.currentUid === uid && this.currentUserId === userId).then((): void => this.planNextTick());
+    this.planNextTick();
+  }
+
+  private localPoolIcon(url: string): string {
+    const path: string = url.split(/[?#]/, 1)[0];
+    const name: string = path.substring(path.lastIndexOf('/') + 1).replace(/\.png$/i, '');
+    return /^UI_(AvatarIcon|EquipIcon)_[A-Za-z0-9_]+$/.test(name) ? name : '';
   }
 
   private displayOffset(): number {
@@ -277,7 +289,8 @@ export struct CalendarPage {
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
           .borderRadius(8)
           .backgroundColor(entry.type === ActCalendarType.CARD_POOL ? $r('app.color.app_primary') : $r('app.color.notice_bg'))
-        Text(ActivityLabels.status(entry, this.now))
+        Text(this.vm.showingSaved && entry.endTime <= 0 && entry.startTime <= this.now
+          ? $r('app.string.ui_calendar_time_pending') : ActivityLabels.status(entry, this.now))
           .fontSize(10)
           .fontColor(entry.isOngoing(this.now) ? $r('app.color.success_text') : $r('app.color.text_secondary'))
           .margin({ top: 4 })
@@ -321,22 +334,28 @@ export struct CalendarPage {
         if (entry.avatarIcons.length > 0 || entry.weaponIcons.length > 0) {
           Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(4), cross: LengthMetrics.vp(4) } }) {
             ForEach(entry.poolIcons(), (icon: string) => {
-              Image(icon)
-                .width(32)
-                .height(32)
-                .borderRadius(8)
-                .objectFit(ImageFit.Contain)
-                .backgroundColor($r('app.color.app_primary_bg'))
+              if (!this.vm.showingSaved) {
+                Image(icon)
+                  .width(32)
+                  .height(32)
+                  .borderRadius(8)
+                  .objectFit(ImageFit.Contain)
+                  .backgroundColor($r('app.color.app_primary_bg'))
+              } else if (this.localPoolIcon(icon).length > 0) {
+                MetaIcon({ category: this.localPoolIcon(icon).startsWith('UI_EquipIcon_') ? 'EquipIcon' : 'AvatarIcon',
+                  name: this.localPoolIcon(icon), iconSize: 32, previewOnly: true, passive: true, remoteFallback: false })
+              }
             }, (icon: string, idx: number) => `${idx}_${icon}`)
           }
           .margin({ top: 4 })
         }
-        if (entry.rewards.length > 0) {
+        if (entry.rewards.length > 0 && (entry.endTime <= 0 || entry.endTime >= this.now)) {
           Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(4) } }) {
             ForEach(entry.rewards, (reward: ActRewardEntry) => {
               Row({ space: 2 }) {
-                if (reward.iconName().length > 0) {
-                  MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 22, remoteFallback: true,
+                if (reward.iconName().length > 0 && (!this.vm.showingSaved || reward.iconName().startsWith('UI_'))) {
+                  MetaIcon({ category: 'ItemIcon', name: reward.iconName(), iconSize: 22, remoteFallback: !this.vm.showingSaved,
+                    previewOnly: this.vm.showingSaved, passive: true,
                     fallbackSymbol: $r('sys.symbol.gift') })
                 } else {
                   Text(reward.name || reward.itemId).fontSize(11).fontColor($r('app.color.text_primary'))
@@ -695,11 +714,11 @@ export struct CalendarPage {
         }
         .width('100%')
         .padding({ top: 40, bottom: 40 })
-      } else if (this.vm.loading) {
+      } else if (this.vm.loading && !this.vm.hasActivityResult) {
         Loading()
       } else {
-        if (this.vm.message.length > 0) {
-          ErrorHint({ text: this.vm.message, onRetry: () => this.loadData() })
+        if (this.vm.activityFailed) {
+          ErrorHint({ text: $r('app.string.common_error'), onRetry: () => this.loadData() })
         } else if (this.vm.entries.length === 0) {
           EmptyState({
             icon: 'Calendar', text: $r('app.string.ui_home_no_events')
@@ -707,7 +726,7 @@ export struct CalendarPage {
         }
         ForEach(this.vm.entries, (entry: ActCalendarEntry) => {
           this.calendarRow(entry)
-        }, (entry: ActCalendarEntry, index: number): string => `${this.vm.activityRevision}_${index}_${entry.type}_${entry.id}`)
+        }, (entry: ActCalendarEntry, index: number): string => `${this.vm.activityRevision}_${index}_${entry.type}_${entry.id}_${this.vm.showingSaved}`)
       }
     }
     .width('100%')

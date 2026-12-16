@@ -6,13 +6,16 @@ import { CalendarService } from '../service/CalendarService';
 import { CalendarMaterialConsumer, CalendarWeekData, CalendarWeekDay, CalendarWeekMaterial, CalendarWeekService } from '../service/CalendarWeekService';
 import { GameCalendarRules } from '../service/GameCalendarRules';
 import { ActCalendarEntry } from '../model/ActCalendarEntry';
+import { SessionReportCache } from './SessionReportCache';
 
 @Observed
 export class CalendarViewModel {
   entries: ActCalendarEntry[] = [];
   activityRevision: number = 0;
   loading: boolean = false;
-  message: string = '';
+  activityFailed: boolean = false;
+  showingSaved: boolean = false;
+  hasActivityResult: boolean = false;
   week: CalendarWeekData | undefined = undefined;
   globalOffsetHours: number = GameCalendarRules.DEFAULT_OFFSET_HOURS;
   weekFailed: boolean = false;
@@ -21,23 +24,37 @@ export class CalendarViewModel {
   materialRevision: number = 0;
   onlyPlanned: boolean = false;
   private activityGeneration: number = 0;
+  private activitiesActive: boolean = true;
+  private source: ActCalendarEntry[] | undefined = undefined;
+  private stopWatching: (() => void) | undefined = undefined;
   private weekGeneration: number = 0;
   private weekDirty: boolean = true;
   private pickedProject: number = 0;
   private pickedOffset: number = 0;
   private pickedDate: number = 0;
 
+  activateActivities(): void {
+    this.activitiesActive = true;
+    this.clearActivities();
+  }
+
   clearActivities(): void {
+    this.stopWatching?.();
+    this.stopWatching = undefined;
     this.activityGeneration++;
+    this.source = undefined;
     this.entries = [];
     this.activityRevision++;
-    this.message = '';
+    this.activityFailed = false;
+    this.showingSaved = false;
+    this.hasActivityResult = false;
     this.loading = false;
   }
 
   dispose(): void {
+    this.activitiesActive = false;
     this.suspendWeek();
-    this.activityGeneration++;
+    this.clearActivities();
   }
 
   selectedDay(): CalendarWeekDay | undefined {
@@ -143,18 +160,43 @@ export class CalendarViewModel {
     return true;
   }
 
-  async load(uid: string, isCurrent: () => boolean): Promise<void> {
+  private present(entries: ActCalendarEntry[] | undefined, saved: boolean): void {
+    if (this.source !== entries) {
+      this.source = entries;
+      this.entries = entries?.slice() ?? [];
+      this.activityRevision++;
+    }
+    this.hasActivityResult = entries !== undefined;
+    this.showingSaved = this.hasActivityResult && saved;
+  }
+
+  async load(uid: string, ownerId: number, isCurrent: () => boolean): Promise<void> {
+    if (!this.activitiesActive || !isCurrent()) { return; }
+    const reports: SessionReportCache | undefined = SessionReportCache.forSelection(ownerId, uid);
+    if (!reports) { this.clearActivities(); this.activityFailed = true; return; }
+    this.stopWatching?.();
+    this.stopWatching = reports.watch((): void => this.clearActivities());
+    const request: number = reports.nextRequest();
     const generation: number = ++this.activityGeneration;
-    const owns: () => boolean = (): boolean => generation === this.activityGeneration && isCurrent();
+    const owns: () => boolean = (): boolean => generation === this.activityGeneration && isCurrent() && reports.current();
+    const saved: ActCalendarEntry[] | undefined = reports.activities();
+    if (this.source !== saved) { this.present(saved, true); }
     this.loading = true;
-    this.message = '';
+    this.activityFailed = false;
     try {
       const entries: ActCalendarEntry[] = await CalendarService.getInstance().fetchCalendar(uid, owns);
-      if (owns()) { this.entries = entries; this.activityRevision++; }
-    } catch (e) {
-      if (owns()) { this.message = (e as Error).message; }
+      if (!owns()) { return; }
+      const accepted: boolean = reports.saveActivities(request, entries);
+      this.present(reports.activities(), !accepted);
+    } catch (_) {
+      if (!owns()) { return; }
+      this.present(reports.activities(), true);
+      this.activityFailed = !this.hasActivityResult;
     } finally {
-      if (owns()) { this.loading = false; }
+      if (generation === this.activityGeneration) {
+        if (owns()) { this.loading = false; }
+        else { this.clearActivities(); }
+      }
     }
   }
 }

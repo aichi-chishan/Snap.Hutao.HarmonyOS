@@ -210,12 +210,6 @@ export struct LedgerPage {
         }
       }
       .width('100%')
-      if (this.vm.stale) {
-        Text(`显示上次获取的 ${this.vm.ledger?.month ?? 0} 月数据 · ${this.vm.message}`)
-          .fontSize(12).fontColor($r('app.color.danger_text')).width('100%')
-      } else if (this.vm.loading && this.vm.ledger !== undefined) {
-        Text($r('app.string.common_loading')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      }
       if (this.vm.ledger !== undefined) {
         GridRow({ columns: 2, gutter: 12 }) {
           GridCol({ span: this.isWide ? 1 : 2 }) { this.summary() }
@@ -225,7 +219,7 @@ export struct LedgerPage {
       } else if (this.vm.loading) {
         Loading()
       } else {
-        ErrorHint({ text: this.vm.message.length > 0 ? this.vm.message : '暂无札记数据', onRetry: () => this.reload() })
+        ErrorHint({ text: $r('app.string.common_error'), onRetry: () => this.reload() })
       }
     }
     .width('100%')
