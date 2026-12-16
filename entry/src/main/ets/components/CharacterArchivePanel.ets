@@ -139,7 +139,9 @@ export struct CharacterArchivePanel {
     const generation: number = this.generation;
     await operation;
     if (!this.attached || this.generation !== generation) { return; }
-    const fresh: boolean = this.vm.status === CharacterArchiveStatus.Saved || this.vm.list.length < 2;
+    // A read error empties the rows for safety. Retain the query so a retry restores the same view.
+    const fresh: boolean = this.vm.status === CharacterArchiveStatus.Saved ||
+      (this.vm.status === CharacterArchiveStatus.None && this.vm.list.length < 2);
     if (fresh) { this.query = ''; this.origin = 0; }
     this.rebuild(fresh);
   }
@@ -239,12 +241,15 @@ export struct CharacterArchivePanel {
           ListItem() {
             CharacterArchiveRowView({ archive: archive, opened: archive.id === this.openedId,
               revision: this.rowRevision, onAction: this.act })
-          }
+          }.enabled(!this.vm.busy)
         }, (archive: CharacterArchive): string => `${this.rowRevision}:${archive.id}`)
       }
     }.width('100%').height('100%').lanes(this.wide ? 2 : 1, 12).cachedCount(3)
       .fadingEdge(true, UiSurface.scrollEdge(false, this.mode, this.level))
       .padding({ left: 16, right: 16, bottom: 16 })
-      .onAreaChange((_old: Area, area: Area): void => { this.wide = Number(area.width) >= 840; })
+      .onAreaChange((_old: Area, area: Area): void => {
+        const width: number = Number(area.width);
+        if (width > 0 && Number.isFinite(width)) { this.wide = width >= 840; }
+      })
   }
 }

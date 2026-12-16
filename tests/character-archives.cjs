@@ -129,6 +129,8 @@ test('snapshot search uses ordered headers only, supports exact snapshot numbers
   page.act(1023,oldVersion,false);await tick();assert.equal(reads,1);
   h.w.onLocalQuery=async()=>{throw Error('changed database');};page.changed();await tick();
   assert.equal(page.vm.status,CharacterArchiveStatus.ReadFailed);assert.equal(page.rows.totalCount(),0);
+  assert.equal(page.query,' #1023 ');assert.equal(page.matches,0);
+  page.act(1023,oldVersion,false);assert.equal(opened.length,1);
   h.w.onLocalQuery=undefined;page.changed();await tick();assert.equal(page.matches,1);
   page.aboutToDisappear();page.act(1023,page.rowRevision,false);assert.equal(page.rows.totalCount(),0);
   assert.deepEqual(opened,[1023]);assert.equal(h.w.requests,0);
