@@ -8,7 +8,8 @@ import { AppConstants } from '../common/Constants';
 import { HoyolabEndpoints } from '../common/HoyolabEndpoints';
 
 class AnnouncementCache {
-  groups: AnnouncementGroup[] = [];
+  /** An absent list permits a first direct detail lookup. A successful empty list permits none. */
+  groups: AnnouncementGroup[] | undefined = undefined;
   groupsAt: number = 0;
   contents: Map<number, string> = new Map<number, string>();
   contentsAt: number = 0;
@@ -17,11 +18,17 @@ class AnnouncementCache {
 export class AnnouncementService {
   private static instance: AnnouncementService = new AnnouncementService();
   private static readonly TTL_MS: number = 30 * 60 * 1000;
+  private static readonly BODY_LIMIT: number = 4 * 1024 * 1024;
   private cache: Map<string, AnnouncementCache> = new Map<string, AnnouncementCache>();
   private lists: Map<string, Promise<AnnouncementGroup[]>> = new Map<string, Promise<AnnouncementGroup[]>>();
   private bodies: Map<string, Promise<Map<number, string>>> = new Map<string, Promise<Map<number, string>>>();
 
   static getInstance(): AnnouncementService { return AnnouncementService.instance; }
+
+  private static fresh(savedAt: number): boolean {
+    const now: number = Date.now();
+    return savedAt > 0 && now >= savedAt && now - savedAt < AnnouncementService.TTL_MS;
+  }
 
   static query(context: AnnouncementContext): Record<string, string> {
     AnnouncementContext.create(context.region, context.language, context.level);
@@ -50,8 +57,23 @@ export class AnnouncementService {
   private entry(key: string): AnnouncementCache {
     let value: AnnouncementCache | undefined = this.cache.get(key);
     if (value !== undefined) { return value; }
-    if (this.cache.size >= 8) { this.cache.delete(Array.from(this.cache.keys())[0]); }
+    if (this.cache.size >= 8) {
+      const oldest: string = Array.from(this.cache.keys())[0];
+      this.cache.delete(oldest);
+      this.bodies.delete(oldest);
+    }
     value = new AnnouncementCache(); this.cache.set(key, value); return value;
+  }
+
+  private static retainListed(contents: Map<number, string>, groups: AnnouncementGroup[] | undefined): void {
+    if (groups === undefined || contents.size === 0) { return; }
+    const listed: Set<number> = new Set<number>();
+    for (const group of groups) {
+      for (const item of group.items) { listed.add(item.id); }
+    }
+    for (const id of contents.keys()) {
+      if (!listed.has(id)) { contents.delete(id); }
+    }
   }
 
   private static copy(groups: AnnouncementGroup[]): AnnouncementGroup[] {
@@ -132,7 +154,7 @@ export class AnnouncementService {
     const context: AnnouncementContext = AnnouncementContext.create(region, language, level);
     const key: string = context.key();
     const cached: AnnouncementCache | undefined = this.cache.get(key);
-    if (!force && cached !== undefined && cached.groupsAt > 0 && Date.now() >= cached.groupsAt && Date.now() - cached.groupsAt < AnnouncementService.TTL_MS) {
+    if (!force && cached?.groups !== undefined && AnnouncementService.fresh(cached.groupsAt)) {
       return AnnouncementService.copy(cached.groups);
     }
     const existing: Promise<AnnouncementGroup[]> | undefined = this.lists.get(key);
@@ -143,16 +165,20 @@ export class AnnouncementService {
       const groups: AnnouncementGroup[] = await pending;
       if (existing === undefined && this.lists.get(key) === pending) {
         const entry: AnnouncementCache = this.entry(key);
-        if (force || entry.groupsAt > 0) {
-          // An earlier detail response must not repopulate a refreshed list's body cache.
-          entry.contents = new Map<number, string>();
-          entry.contentsAt = 0;
-          this.bodies.delete(key);
-        }
+        // Revalidate bodies after the next open. Only still-listed IDs may fall back on failure.
+        AnnouncementService.retainListed(entry.contents, groups);
+        entry.contentsAt = 0;
+        this.bodies.delete(key);
         entry.groups = groups;
         entry.groupsAt = Date.now();
       }
       return AnnouncementService.copy(groups);
+    } catch (error) {
+      const saved: AnnouncementGroup[] | undefined = this.cache.get(key)?.groups;
+      if (saved !== undefined && saved.some((group: AnnouncementGroup): boolean => group.items.length > 0)) {
+        return AnnouncementService.copy(saved);
+      }
+      throw error as Error;
     } finally { if (this.lists.get(key) === pending) { this.lists.delete(key); } }
   }
 
@@ -169,6 +195,8 @@ export class AnnouncementService {
     const contents: Map<number, string> = new Map<number, string>();
     for (const record of obj['list'] as Object[]) {
       if (record === null || typeof record !== 'object' || Array.isArray(record)) { throw new Error('公告正文条目无效'); }
+      const raw: Object | undefined = (record as Record<string, Object>)['content'];
+      if (raw !== undefined && raw !== null && typeof raw !== 'string') { throw new Error('公告正文格式无效'); }
       const detail: AnnouncementDetail = AnnouncementDetail.fromJson(record);
       if (!Number.isSafeInteger(detail.annId) || detail.annId < 1) { throw new Error('公告正文 ID 无效'); }
       if (!contents.has(detail.annId) && detail.content.trim().length > 0) {
@@ -183,7 +211,12 @@ export class AnnouncementService {
     const context: AnnouncementContext = AnnouncementContext.create(region, language, level);
     const key: string = context.key();
     const cached: AnnouncementCache | undefined = this.cache.get(key);
-    if (cached !== undefined && cached.contentsAt > 0 && Date.now() >= cached.contentsAt && Date.now() - cached.contentsAt < AnnouncementService.TTL_MS && cached.contents.has(annId)) {
+    const listing: AnnouncementGroup[] | undefined = cached?.groups;
+    if (listing !== undefined && !listing.some((group: AnnouncementGroup): boolean =>
+      group.items.some((item: Announcement): boolean => item.id === annId))) {
+      throw new Error('所选公告已不在当前列表中');
+    }
+    if (cached !== undefined && AnnouncementService.fresh(cached.contentsAt) && cached.contents.has(annId)) {
       return cached.contents.get(annId)!;
     }
     const existing: Promise<Map<number, string>> | undefined = this.bodies.get(key);
@@ -191,14 +224,34 @@ export class AnnouncementService {
     if (existing === undefined) { pending = this.loadContents(context); this.bodies.set(key, pending); }
     else { pending = existing; }
     try {
-      const contents: Map<number, string> = await pending;
+      let contents: Map<number, string>;
+      try {
+        contents = await pending;
+      } catch (error) {
+        // Consult the current cache, never the pre-request snapshot. A newer list may have removed this ID.
+        const fallback: string | undefined = this.cache.get(key)?.contents.get(annId);
+        if (fallback !== undefined) { return fallback; }
+        throw error as Error;
+      }
+      const current: AnnouncementCache | undefined = this.cache.get(key);
+      if (current?.groups !== listing) {
+        // A fetch started under the old listing cannot publish stale text to either the page or the cache.
+        const newer: string | undefined = current?.contents.get(annId);
+        if (current && current.contentsAt > 0 && newer !== undefined) { return newer; }
+        throw new Error('公告列表已更新，请重新打开');
+      }
       if (existing === undefined && this.bodies.get(key) === pending) {
         let units: number = 0;
         for (const body of contents.values()) { units += body.length; }
-        if (units <= 4 * 1024 * 1024) {
+        if (units <= AnnouncementService.BODY_LIMIT) {
           const entry: AnnouncementCache = this.entry(key);
+          AnnouncementService.retainListed(contents, listing);
           entry.contents = contents;
           entry.contentsAt = Date.now();
+        } else if (current !== undefined) {
+          // An uncached successful response still supersedes the previous complete content table.
+          current.contents.clear();
+          current.contentsAt = 0;
         }
       }
       const content: string | undefined = contents.get(annId);

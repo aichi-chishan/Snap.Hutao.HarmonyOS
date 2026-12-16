@@ -438,7 +438,9 @@ test('announcement cache copies caller data, coalesces requests and failed refre
  const h=harness(),gate=deferred();h.state.response=async()=>{await gate.promise;return{retcode:0,data:listData()};};
  const one=h.announcements.fetchGroups('os_asia',55,'en-us'),two=h.announcements.fetchGroups('os_asia',55,'en-us');assert.equal(h.state.sent.length,1);
  gate.resolve();const a=await one,b=await two;a[0].items[0].title='mutated';assert.equal(b[0].items[0].title,'fixture');
- h.state.response=async()=>({retcode:-2,message:'offline'});await assert.rejects(h.announcements.fetchGroups('os_asia',55,'en-us',true));
+ h.state.response=async()=>({retcode:-2,message:'offline'});
+ const fallback=await h.announcements.fetchGroups('os_asia',55,'en-us',true);
+ assert.equal(fallback[0].items[0].title,'fixture');fallback[0].items[0].title='changed copy';
  const saved=await h.announcements.fetchGroups('os_asia',55,'en-us');assert.equal(saved[0].items[0].title,'fixture');
 });
 
@@ -514,8 +516,115 @@ test('empty announcement bodies always retry and stale body requests cannot over
  await assert.rejects(body(),/正文/);await assert.rejects(body(),/正文/);
  const pending=body();await tick();
  await h.announcements.fetchGroups(ctx.region,ctx.level,ctx.language,true);
- assert.equal(await body(),'new');gate.resolve();assert.equal(await pending,'old');
+ assert.equal(await body(),'new');gate.resolve();assert.equal(await pending,'new');
  assert.equal(await body(),'new');assert.equal(calls,4);
  await h.announcements.fetchGroups(ctx.region,ctx.level,ctx.language,true);
  assert.equal(await body(),'new');assert.equal(calls,5);
+});
+
+test('expired announcements share a failed refresh and keep the original TTL, context and exact body ID',async()=>{
+ const h=harness(),service=h.announcements,ctx=h.Context.create('cn_gf01','zh-cn',55);
+ const groups=()=>service.fetchGroups(ctx.region,ctx.level,ctx.language);
+ const body=id=>service.fetchContent(id,ctx.region,ctx.level,ctx.language);
+ const success=async url=>({retcode:0,data:url.includes('getAnnList')?listData(42,'first'):
+   {list:[{ann_id:42,content:'first body'},{ann_id:99,content:'not listed'}]}});
+ h.state.response=success;
+ await groups();assert.equal(await body(42),'first body');
+ const cached=service.cache.get(ctx.key()),expired=Date.now()-31*60*1000;
+ cached.groupsAt=expired;cached.contentsAt=expired;
+ const start=h.state.sent.length,gate=deferred();
+ h.state.response=async()=>{await gate.promise;throw Error('offline diagnostics');};
+ const pending=[groups(),groups(),body(42),body(42)];
+ assert.equal(h.state.sent.length,start+2);
+ gate.resolve();
+ const [a,b,c,d]=await Promise.all(pending);
+ a[0].items[0].title='modified';assert.equal(b[0].items[0].title,'first');
+ assert.equal(c,'first body');assert.equal(d,'first body');
+ assert.equal(cached.groupsAt,expired);assert.equal(cached.contentsAt,expired);
+ assert.equal(service.lists.size,0);assert.equal(service.bodies.size,0);
+ assert.equal(cached.contents.has(99),false);await assert.rejects(body(99));
+ for(const [region,level,language] of [['cn_qd01',55,'zh-cn'],['cn_gf01',56,'zh-cn'],['cn_gf01',55,'en-us']]){
+   await assert.rejects(service.fetchGroups(region,level,language));
+   await assert.rejects(service.fetchContent(42,region,level,language));
+ }
+ h.state.response=async()=>({retcode:0,data:{list:[null]}});
+ assert.equal((await groups())[0].items[0].title,'first');assert.equal(await body(42),'first body');
+ h.state.response=async url=>({retcode:0,data:url.includes('getAnnList')?listData(42,'second'):
+   {list:[{ann_id:42,content:'second body'}]}});
+ assert.equal((await groups())[0].items[0].title,'second');assert.equal(await body(42),'second body');
+});
+
+test('a successful list restricts stale bodies, and empty or missing successful bodies supersede older text',async()=>{
+ const h=harness(),service=h.announcements,ctx=h.Context.create('cn_gf01');
+ const refresh=()=>service.fetchGroups(ctx.region,ctx.level,ctx.language,true);
+ const body=id=>service.fetchContent(id,ctx.region,ctx.level,ctx.language);
+ let listing=listData(42);listing.list[0].list.push({ann_id:43,title:'old'});
+ let contents=[{ann_id:42,content:'kept'},{ann_id:43,content:'withdrawn'}],offline=false;
+ h.state.response=async url=>{
+   if(url.includes('getAnnList'))return {retcode:0,data:listing};
+   if(offline)throw Error('disconnected');
+   return {retcode:0,data:{list:contents}};
+ };
+ await refresh();assert.equal(await body(43),'withdrawn');assert.equal(await body(42),'kept');
+ listing=listData(42,'updated');await refresh();offline=true;
+ assert.equal(await body(42),'kept');
+ const sent=h.state.sent.length;
+ await assert.rejects(body(43),/所选公告/);assert.equal(h.state.sent.length,sent);
+ for(const replacement of [[],[{ann_id:42,content:' \t '}],[{ann_id:43,content:'withdrawn'}]]){
+   offline=false;contents=replacement;
+   await assert.rejects(body(42),/正文/);
+   offline=true;await assert.rejects(body(42));
+   offline=false;contents=[{ann_id:42,content:'new'}];
+   assert.equal(await body(42),'new');await refresh();
+ }
+ listing={list:[]};assert.deepEqual(plain(await refresh()),[]);
+ assert.equal(service.cache.get(ctx.key()).contents.size,0);
+ await assert.rejects(body(42),/所选公告/);
+ listing=listData(42,'back');await refresh();offline=true;
+ await assert.rejects(body(42),'a re-listed ID must not revive its earlier body');
+});
+
+test('a delayed success or failure cannot restore withdrawn text after the list changes',async()=>{
+ for(const reject of [false,true]){
+   const h=harness(),service=h.announcements,ctx=h.Context.create('cn_gf01'),gate=deferred();
+   const groups=()=>service.fetchGroups('cn_gf01',55,'zh-cn',true);
+   const body=()=>service.fetchContent(42,'cn_gf01');
+   let listing=listData(),wait=false;
+   h.state.response=async url=>{
+     if(url.includes('getAnnList'))return {retcode:0,data:listing};
+     if(wait){await gate.promise;if(reject)throw Error('late offline');}
+     return {retcode:0,data:{list:[{ann_id:42,content:'stale'}]}};
+   };
+   await groups();assert.equal(await body(),'stale');
+   await groups();wait=true;const pending=outcome(body());await tick();
+   listing=listData(9,'replacement');await groups();gate.resolve();
+   assert.ok((await pending).error);assert.equal(service.cache.get(ctx.key()).contents.has(42),false);
+   await assert.rejects(body(),/所选公告/);
+ }
+});
+
+test('refresh errors never expose transport text, and an evicted list or oversized body cannot be reused',async()=>{
+ const h=harness(),service=h.announcements,ctx=h.Context.create('cn_gf01'),view=new h.AnnVM();
+ const unavailable=async()=>({retcode:-2,message:'private transport diagnostic'});
+ h.state.response=unavailable;await view.load(ctx);
+ assert.equal(view.failed,true);assert.equal(view.filtered.length,0);assert.equal(view.message,undefined);
+ h.state.response=async url=>({retcode:0,data:url.includes('getAnnList')?listData():{list:[{ann_id:42,content:'saved'}]}});
+ await view.load(ctx,true);view.selectGroup(1);assert.equal(view.failed,false);
+ assert.equal(await service.fetchContent(42,'cn_gf01'),'saved');
+ h.state.response=unavailable;await view.load(ctx,true);
+ assert.equal(view.failed,false);assert.equal(view.filtered[0].title,'fixture');assert.equal(view.currentIndex,1);
+ const previous=service.loadContents;
+ service.cache.get(ctx.key()).contentsAt=0;
+ service.loadContents=async()=>new Map([[42,'x'.repeat(4*1024*1024+1)]]);
+ assert.equal((await service.fetchContent(42,'cn_gf01')).length,4*1024*1024+1);
+ service.loadContents=previous;assert.equal(service.cache.get(ctx.key()).contents.size,0);
+ await assert.rejects(service.fetchContent(42,'cn_gf01'));
+ h.state.response=async()=>({retcode:0,data:listData()});
+ for(let level=1;level<=8;level++)await service.fetchGroups('cn_gf01',level);
+ assert.equal(service.cache.size,8);assert.equal(service.cache.has(ctx.key()),false);
+ h.state.response=unavailable;await view.load(ctx,true);
+ assert.equal(view.filtered.length,0);assert.equal(view.failed,true);
+ const page=fs.readFileSync(path.join(root,'pages/AnnouncementPage.ets'),'utf8');
+ assert.doesNotMatch(page,/this\.vm\.message|announcement_retained/);
+ assert.match(page,/if \(this\.vm\.failed\)[\s\S]*ErrorHint\(\{ onRetry/);
 });

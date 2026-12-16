@@ -53,3 +53,11 @@ UserService 的 completeTokenChainPublic 和相邻 refreshCookieTokenForced 仅�
 `NODE_PATH= TYPESCRIPT_PATH="$PWD/ci/node_modules/typescript" node tests/regional-content.cjs`：15 个确定性 host 测试通过，执行生产 ApiClient、UserService 包装方法、札记/公告服务、ViewModel 和首页札记卡片生命周期方法。覆盖六区服路径/参数/盐/headers、无跨区凭据、重新签名、有界重试、OS 风控不调用 CN、签名/请求/刷新/验证四个等待点的账号切换、UID/月份所有权、退出与同 ID 复用、首页晚到响应、公开公告零凭据、准确正文 ID、缓存与区域/语言竞态、无效 UID 回退、页面销毁和原文链接边界。
 
 既有 account-protocol 与 ui-platform-contracts 测试也已通过。Native ArkTS parser 可解析当前生产源码，但这不替代原生编译、完整 lint 或设备运行。最终集成 HAP 和编译证据由对应提交的集成记录提供。真实国服/美服/欧服/亚服账号月度结果、海外验证入口、文件/网页交互、窄屏布局和服务端各语言可用性仍需后续实际验收；本轮未调用真实账号接口。
+
+## 2026-12-16 补充 · 离线阅读公告
+
+本次运行期间，已成功读取的列表和正文即使超过 30 分钟，断网或刷新失败后仍可查看。只有区服、公告语言、等级完全一致时才使用旧列表，正文还要匹配公告编号。失败不会延长有效期，恢复联网后可再次刷新。首次加载没有可用内容时，页面提供重试按钮。
+
+服务器成功更新列表后，只保留仍在列表中的正文，下次打开时重新请求。成功的空列表会清除该组旧正文。成功返回的正文表中缺少某条公告或其正文为空时，旧文也会失效。列表更新前发出的迟到请求不能恢复已撤下的内容。
+
+[公告服务](../entry/src/main/ets/service/AnnouncementService.ets)只在内存中保留最多 8 组数据，每组正文合计不超过 4 × 1024 × 1024 个 UTF-16 代码单元。退出进程或缓存被淘汰后，需要联网重新加载。外部图片和「打开原文」仍可能需要联网。相关用例见[公告缓存回归](../tests/regional-content.cjs)和[正文及原文链接回归](../tests/announcement-detail.cjs)。

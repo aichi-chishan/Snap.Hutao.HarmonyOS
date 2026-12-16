@@ -14,7 +14,7 @@ export class AnnouncementViewModel {
   redeemCodes: MiyoliveCode[] = [];
   context: AnnouncementContext = new AnnouncementContext();
   loading: boolean = false;
-  message: string = '';
+  failed: boolean = false;
   loaded: boolean = false;
   isWide: boolean = false;
   private generation: number = 0;
@@ -28,7 +28,7 @@ export class AnnouncementViewModel {
     const next: AnnouncementContext = AnnouncementContext.create(context.region, context.language, context.level);
     const generation: number = ++this.generation;
     if (next.key() !== this.context.key()) { this.groups = []; this.currentIndex = 0; this.applyFilter(); }
-    this.context = next; this.redeemCodes = []; this.loading = true; this.message = '';
+    this.context = next; this.redeemCodes = []; this.loading = true; this.failed = false;
     if (!RegionUtil.isOverseaRegion(next.region)) { this.loadRedeemCodes(generation); }
     try {
       const groups: AnnouncementGroup[] = await AnnouncementService.getInstance().fetchGroups(next.region, next.level, next.language, force);
@@ -44,8 +44,13 @@ export class AnnouncementViewModel {
       this.currentIndex = selected === undefined ? 0 : Math.max(0, this.groups.findIndex(
         (group: AnnouncementGroup, index: number): boolean => index > 0 && group.typeId === selected));
       this.applyFilter();
-    } catch (e) {
-      if (this.active && generation === this.generation) { this.message = (e as Error).message; }
+    } catch (_) {
+      if (!this.active || generation !== this.generation) { return; }
+      // The service already considered the last validated listing. A view copy may contain withdrawn IDs.
+      this.groups = [];
+      this.currentIndex = 0;
+      this.failed = true;
+      this.applyFilter();
     } finally {
       if (this.active && generation === this.generation) { this.loading = false; this.loaded = true; }
     }
