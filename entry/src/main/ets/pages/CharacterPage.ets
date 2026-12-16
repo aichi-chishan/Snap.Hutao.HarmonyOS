@@ -28,7 +28,7 @@ import { CharacterConstellationViewModel, CharacterNameCardConstellation } from 
 import { NavIcon } from '../components/NavIcon';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiMetaService, WikiAvatarMeta, MetaSkill } from '../service/WikiMetaService';
-import { LocalizedGameDataService } from '../service/LocalizedGameDataService';
+import { CharacterRelicDisplay, CharacterRelicViewModel } from '../viewmodel/CharacterRelicViewModel';
 import { CharacterExportService } from '../service/CharacterExportService';
 import { CultivationDraftViewModel } from '../viewmodel/CultivationDraftViewModel';
 import { CultivationDraftEditor } from '../components/CultivationDraftEditor';
@@ -71,14 +71,14 @@ export struct CharacterPage {
   @State vm: CharacterViewModel = new CharacterViewModel();
   @State private showArchives: boolean = false;
   @State private detailRevision: number = 0;
-  @State isWide: boolean = false;
+  @State @Watch('refreshRelics') isWide: boolean = false;
   @State contentWidth: number = 0;
   @State showGrid: boolean = false;
-  @State showMobileDetail: boolean = false;
+  @State @Watch('refreshRelics') showMobileDetail: boolean = false;
   @State @Watch('refreshRosterMarks') selectingForPlan: boolean = false;
   @State propertiesExpanded: boolean = false;
   @State talentsExpanded: boolean = false;
-  @State relicSetNames: Map<number, string> = new Map<number, string>();
+  @State private relicVm: CharacterRelicViewModel = new CharacterRelicViewModel();
   private detailScroller: Scroller = new Scroller();
   @State private rosterColumns: string = '1fr 1fr';
   @State private compactGrid: boolean = false;
@@ -91,7 +91,7 @@ export struct CharacterPage {
   private rosterVersion: number = 0;
   private rosterLocale: number = -1;
   /** 当前选中角色详情（页面 @State 驱动刷新；VM 内 @Observed 深属性不触发刷新） */
-  @State @Watch('closeSkillSheet') currentDetail: CharacterDetail | undefined = undefined;
+  @State @Watch('detailChanged') currentDetail: CharacterDetail | undefined = undefined;
   @State showSkillSheet: boolean = false;
   @State selectedSkill: CharacterNameCardSkill | undefined = undefined;
   @State private selectedWeapon: DetailedWeapon | undefined = undefined;
@@ -109,7 +109,6 @@ export struct CharacterPage {
   @State draftVm: CultivationDraftViewModel = new CultivationDraftViewModel();
   @State @Watch('refreshRosterMarks') planSelectedIds: number[] = [];
   @State appliedLocaleVersion: number = -1;
-  @State relicNames: Map<number, string> = new Map<number, string>();
   private attached: boolean = false;
   private metadataSequence: number = 0;
 
@@ -158,6 +157,7 @@ export struct CharacterPage {
     this.rosterDetails = undefined;
     this.closeSkillSheet();
     this.constellationVm.invalidate();
+    this.relicVm.release();
     this.showArchives = false;
     this.vm.dispose();
     this.metadataSequence++;
@@ -178,7 +178,19 @@ export struct CharacterPage {
     this.reload();
   }
 
-  private onLocaleChanged(): void { this.closeSkillSheet(); this.loadDisplayMetadata(); }
+  private onLocaleChanged(): void { this.closeSkillSheet(); this.refreshRelics(); this.loadDisplayMetadata(); }
+
+  private detailChanged(): void { this.closeSkillSheet(); this.refreshRelics(); }
+
+  private refreshRelics(): void {
+    const detail: CharacterDetail | undefined = this.currentDetail;
+    if (!this.attached || !this.routeVisible || (!this.isWide && !this.showMobileDetail) ||
+      detail === undefined || detail.id !== this.selectedId || detail.reliquaries.length === 0) {
+      this.relicVm.release();
+      return;
+    }
+    this.relicVm.show(detail.reliquaries, this.localeVersion);
+  }
 
   private async loadDisplayMetadata(): Promise<void> {
     if (!this.attached) { return; }
@@ -186,17 +198,13 @@ export struct CharacterPage {
     const localeVersion: number = this.localeVersion;
     await WikiMetaService.ensureIconMaps();
     if (!this.attached || sequence !== this.metadataSequence) { return; }
-    const names: Map<number, string> = await LocalizedGameDataService.names('Reliquary.json');
-    if (!this.attached || sequence !== this.metadataSequence) { return; }
-    const setNames: Map<number, string> = await LocalizedGameDataService.names('ReliquarySet.json');
-    if (!this.attached || sequence !== this.metadataSequence) { return; }
-    this.relicNames = names; this.relicSetNames = setNames;
     this.appliedLocaleVersion = localeVersion;
     this.keepFilteredSelection();
   }
 
   /** 页面显示：风控已由 service 层统一验证窗消化（tryResolveRisk），此处仅保留兜底重放 */
   private onRouteVisibility(): void {
+    this.refreshRelics();
     if (this.routeVisible) { this.onPageShow(); }
     else { this.findFocus.cancel(); this.closeSkillSheet(); this.showArchives = false; }
   }
@@ -260,10 +268,10 @@ export struct CharacterPage {
   /** 选择角色：VM 切换 + 页面回填（守卫过期竞态结果，点击 id 与选中态不一致时丢弃） */
   selectCharacter(id: number, reveal: boolean = true): void {
     this.closeSkillSheet();
-    if (reveal) { this.showMobileDetail = true; }
     Logger.info(TAG, `selectCharacter id=${id}`);
     this.showScoreSheet = false;
     this.selectedId = id;
+    if (reveal) { this.showMobileDetail = true; }
     const uid: string = this.vm.archiveUid || this.currentUid;
     const archive: number = this.vm.archiveId;
     if (this.isWide) { this.detailScroller.scrollEdge(Edge.Top); }
@@ -1018,19 +1026,25 @@ export struct CharacterPage {
   }
 
   @Builder
-  relicCard(relic: Reliquary) {
+  relicCard(relic: Reliquary, display: CharacterRelicDisplay) {
     Column({ space: 10 }) {
       Row({ space: 10 }) {
-        MetaIcon({ category: 'RelicIcon', name: CharacterPage.relicIconName(relic.icon), iconSize: 42 })
+        MetaIcon({ category: 'RelicIcon', name: display.icon, iconSize: 42,
+          previewOnly: true, remoteFallback: false, passive: true })
         Column({ space: 3 }) {
-          Text(this.relicNames.get(relic.id) || relic.name).fontSize(14).fontWeight(FontWeight.Medium)
+          Text(display.name || `#${relic.id}`).fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.relicSetNames.get(relic.setId) || relic.setName || relic.posName)
-            .fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text() {
+            if (display.slot > 0) {
+              Span(this.relicSlot(display.slot))
+              if (display.setName) { Span(' · ') }
+            }
+            Span(display.setName || (display.slot ? '' : relic.posName))
+          }.fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
-        Text('+' + relic.level + ' · ' + '★'.repeat(Math.max(0, Math.min(5, relic.rarity))))
+        Text('+' + relic.level + (display.rarity > 0 ? ' · ' + '★'.repeat(display.rarity) : ''))
           .fontSize(12).fontColor($r('app.color.text_secondary'))
         this.relicScoreLabel(this.relicScoreOf(relic))
       }.width('100%')
@@ -1099,9 +1113,9 @@ export struct CharacterPage {
         this.recommendationPanel()
         GridRow({ columns: { xs: 1, sm: 2, md: 3 }, gutter: { x: 10, y: 10 },
           breakpoints: { value: ['360vp', '720vp'], reference: BreakpointsReference.ComponentSize } }) {
-          ForEach(this.currentDetail.reliquaries, (relic: Reliquary) => {
-            GridCol() { this.relicCard(relic) }
-          }, (relic: Reliquary): string => this.relicKey(relic))
+          ForEach(this.relicVm.rows, (display: CharacterRelicDisplay) => {
+            GridCol() { this.relicCard(display.relic, display) }
+          }, (display: CharacterRelicDisplay): string => this.relicKey(display.relic) + ':' + display.key)
         }.width('100%')
         this.additionalDetails()
       }
@@ -1118,6 +1132,8 @@ export struct CharacterPage {
     card.name = this.avatarName(detail.id, detail.name);
     card.icon = WikiMetaService.iconOfAvatar(detail.id) || detail.icon;
     card.level = detail.level; card.rarity = detail.rarity; card.fetter = detail.fetter;
+    card.promoteLevel = Number.isInteger(detail.promoteLevel) && detail.promoteLevel >= 0 && detail.promoteLevel <= 6
+      ? detail.promoteLevel : -1;
     if (detail.reliquaries.length > 0) {
       card.scoreValue = this.totalRelicScore();
       card.scoreText = card.scoreValue.toFixed(1) + ' 分';
@@ -1339,18 +1355,15 @@ export struct CharacterPage {
     }
   }
 
-  /** 圣遗物图标名：API 可能带位置后缀 _N（CDN/打包无该变体），回退基础名 */
-  static relicIconName(icon: string): string {
-    if (icon.length === 0) {
-      return '';
+  private relicSlot(slot: number): ResourceStr {
+    switch (slot) {
+      case 1: return $r('app.string.bag_slot_flower');
+      case 2: return $r('app.string.bag_slot_plume');
+      case 3: return $r('app.string.bag_slot_sands');
+      case 4: return $r('app.string.bag_slot_goblet');
+      case 5: return $r('app.string.bag_slot_circlet');
+      default: return '';
     }
-    if (/_[0-9]$/.test(icon)) {
-      const base: string = icon.substring(0, icon.lastIndexOf('_'));
-      if (base.length > 0) {
-        return base;
-      }
-    }
-    return icon;
   }
 
   private relicScoreOf(reliquary: Reliquary): number {

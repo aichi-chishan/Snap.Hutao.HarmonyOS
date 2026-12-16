@@ -33,6 +33,7 @@ export class CharacterNameCardData {
   name: string = '';
   icon: string = '';
   level: number = 0;
+  promoteLevel: number = -1;
   rarity: number = 0;
   fetter: number = 0;
   scoreText: string = '';
@@ -86,7 +87,7 @@ export struct CharacterNameCard {
     const visibleSlots: number = this.measuredWidth > 0
       ? Math.max(1, Math.floor((this.measuredWidth - reserved) / HIT_TARGET)) : CONSTELLATION_SLOTS.length;
     const extraRows: number = Math.ceil(CONSTELLATION_SLOTS.length / visibleSlots) - 1;
-    return Math.max(this.cardHeight, (this.compact ? 288 : 300) + extraRows * HIT_TARGET);
+    return Math.max(this.cardHeight, (this.compact ? 310 : 322) + extraRows * HIT_TARGET);
   }
 
   private stars(rarity: number): string {
@@ -134,6 +135,25 @@ export struct CharacterNameCard {
     };
   }
 
+  private ascensionMarks(): string {
+    const stage: number = this.data.promoteLevel;
+    if (!Number.isInteger(stage) || stage < 0 || stage > 6 || this.measuredWidth < (this.compact ? 300 : 440)) { return ''; }
+    return '◆'.repeat(stage) + '◇'.repeat(6 - stage);
+  }
+
+  @Builder
+  private avatarAscension() {
+    Row({ space: 6 }) {
+      if (this.ascensionMarks()) {
+        Text(this.ascensionMarks()).fontSize(12).fontColor($r('app.color.image_foreground')).accessibilityLevel('no')
+      }
+      Text(this.data.promoteLevel >= 0 ? $r('app.string.bag_equipment_ascension', this.data.promoteLevel) :
+        $r('app.string.character_weapon_unknown_ascension'))
+        .fontSize(12).fontColor($r('app.color.image_foreground')).layoutWeight(1)
+        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }.width('100%')
+  }
+
   @Builder
   private avatarSummary() {
     Row({ space: this.compact ? 10 : 14 }) {
@@ -167,6 +187,7 @@ export struct CharacterNameCard {
             }
           }
         }
+        this.avatarAscension()
         if (this.data.scoreText.length > 0) {
           Row({ space: 6 }) {
             Text('角色总分').fontSize(12).fontColor($r('app.color.image_foreground'))

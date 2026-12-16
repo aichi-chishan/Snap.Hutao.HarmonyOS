@@ -8,22 +8,13 @@ import { CultivateProject, CultivationRepo } from '../data/repo/CultivationRepo'
 import { UiifImportJob } from './UiifImportJob';
 import { UiifExportJob } from './UiifExportJob';
 import { UIIFService } from './UIIFService';
-import { AppContextProvider } from '../common/AppContext';
-import { util } from '@kit.ArkTS';
+import { BackpackFilterMetadata, BackpackFoodFilterMeta, BackpackReference, BackpackRelicFilterMeta,
+  ItemReferenceService } from './ItemReferenceService';
 import { MetaMaterial, WikiAvatarMeta, WikiMetaService, WikiWeaponMeta } from './WikiMetaService';
 import { InventoryMaterialReference } from '../model/InventoryMaterialReference';
 import { LocalizedGameDataService } from './LocalizedGameDataService';
 import { BaseValueService } from './BaseValueService';
 import { BackpackDetailService } from './BackpackDetailService';
-
-class BackpackReference {
-  ids: number[] = [];
-  kind: string = '';
-  name: string = '';
-  icon: string = '';
-  rank: number = 0;
-  type: number = 0;
-}
 
 /** Reuse the verified catalog and only index the small weapon list for a migration. */
 export class BackpackKindLookup {
@@ -43,58 +34,8 @@ export class BackpackKindLookup {
   }
 }
 
-class BackpackRelicFilterMeta {
-  equipType: number = 0;
-  setId: number = 0;
-  setName: string = '';
-}
-
-class BackpackFoodFilterMeta {
-  type: number = 0;
-  quality: number = -1;
-}
-
-class BackpackFilterMetadata {
-  reliquaries: Record<string, BackpackRelicFilterMeta> = {};
-  relicOrder: Record<string, number> = {};
-  food: Record<string, BackpackFoodFilterMeta> = {};
-}
-
 /** Offline consumption only. No injection, game process, online inventory or account dependency. */
 export class BackpackService {
-  private static references: Promise<Map<string, BackpackReference>> | undefined = undefined;
-  private static filterMetadata: Promise<BackpackFilterMetadata> | undefined = undefined;
-
-  /** Fixed application reference data, deliberately outside the exact 17-file update cohort. */
-  private static catalog(): Promise<Map<string, BackpackReference>> {
-    if (BackpackService.references === undefined) {
-      BackpackService.references = BackpackService.readCatalog().catch((error: Error): Map<string, BackpackReference> => {
-        BackpackService.references = undefined;
-        throw error;
-      });
-    }
-    return BackpackService.references;
-  }
-
-  private static async readCatalog(): Promise<Map<string, BackpackReference>> {
-    const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('backpack/reference.json');
-    const rows: BackpackReference[] = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as BackpackReference[];
-    const references: Map<string, BackpackReference> = new Map<string, BackpackReference>();
-    if (!Array.isArray(rows)) { throw new Error('背包参考元数据无效'); }
-    for (const row of rows) {
-      if (row === null || !Array.isArray(row.ids) || typeof row.name !== 'string' || typeof row.icon !== 'string' ||
-        !Number.isSafeInteger(row.type) || !Number.isSafeInteger(row.rank) || !['material', 'reliquary', 'furniture'].includes(row.kind)) {
-        throw new Error('背包参考元数据无效');
-      }
-      for (const id of row.ids) {
-        const key: string = `${row.kind}:${id}`;
-        if (!Number.isSafeInteger(id) || id <= 0 || references.has(key)) { throw new Error('背包参考物品 ID 无效'); }
-        references.set(key, row);
-      }
-    }
-    return references;
-  }
-
   static getArchives(): Promise<BackpackArchive[]> { return BackpackRepo.getArchives(); }
   static createArchive(name: string, uid: string): Promise<number> { return BackpackRepo.createArchive(name, uid); }
   static selectArchive(id: number): Promise<void> { return BackpackRepo.selectArchive(id); }
@@ -103,13 +44,13 @@ export class BackpackService {
 
   /** Windows stores a flat numeric ID. Resolve the four UIIF branches once per imported archive. */
   static async itemKindLookup(): Promise<BackpackKindLookup> {
-    const references: Map<string, BackpackReference> = await BackpackService.catalog();
+    const references: Map<string, BackpackReference> = await ItemReferenceService.catalog();
     const weapons: Set<number> = new Set<number>((await WikiMetaService.getWeapons()).map((row: WikiWeaponMeta): number => row.id));
     return new BackpackKindLookup(references, weapons);
   }
 
   static async cultivationMaterialMetadata(): Promise<Map<number, MetaMaterial>> {
-    const references: Map<string, BackpackReference> = await BackpackService.catalog();
+    const references: Map<string, BackpackReference> = await ItemReferenceService.catalog();
     const names: Map<number, string> = await LocalizedGameDataService.names('material_meta.json');
     const materials: Map<number, MetaMaterial> = new Map<number, MetaMaterial>();
     for (const id of InventoryMaterialReference.itemIds()) {
@@ -127,7 +68,7 @@ export class BackpackService {
   private static async classify(items: BackpackItem[]): Promise<void> {
     if (!items.some((item: BackpackItem): boolean =>
       item.kind === 'material' && item.category === BackpackCategory.Unknown)) { return; }
-    const references: Map<string, BackpackReference> = await BackpackService.catalog();
+    const references: Map<string, BackpackReference> = await ItemReferenceService.catalog();
     for (const item of items) {
       if (item.kind === 'material' && item.category === BackpackCategory.Unknown) {
         item.category = BackpackCatalog.category(item.itemId, references.get(`material:${item.itemId}`)?.type);
@@ -144,9 +85,9 @@ export class BackpackService {
     await BackpackService.classify(items);
     const kinds: Set<string> = new Set<string>(items.map((item: BackpackItem): string => item.kind));
     const onlyWeapons: boolean = kinds.size === 1 && kinds.has('weapon');
-    const references: Map<string, BackpackReference> | undefined = onlyWeapons ? undefined : await BackpackService.catalog();
+    const references: Map<string, BackpackReference> | undefined = onlyWeapons ? undefined : await ItemReferenceService.catalog();
     const filters: BackpackFilterMetadata | undefined = kinds.has('reliquary') || kinds.has('material')
-      ? await BackpackService.getFilterMetadata() : undefined;
+      ? await ItemReferenceService.getFilterMetadata() : undefined;
     // Keep localized names out of the process-wide catalog. Read the shared table only for affected bags.
     const supplement: Map<number, MetaMaterial> | undefined = kinds.has('material') &&
       items.some((item: BackpackItem): boolean => item.kind === 'material' &&
@@ -240,22 +181,6 @@ export class BackpackService {
     return labels;
   }
 
-  private static getFilterMetadata(): Promise<BackpackFilterMetadata> {
-    if (BackpackService.filterMetadata === undefined) {
-      BackpackService.filterMetadata = BackpackService.readFilters().catch((error: Error): BackpackFilterMetadata => {
-        BackpackService.filterMetadata = undefined;
-        throw error;
-      });
-    }
-    return BackpackService.filterMetadata;
-  }
-
-  private static async readFilters(): Promise<BackpackFilterMetadata> {
-    const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent('backpack/filters.json');
-    const data: BackpackFilterMetadata = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as BackpackFilterMetadata;
-    return data;
-  }
-
   static createImportJob(): UiifImportJob { return new UiifImportJob(); }
   static createExportJob(): UiifExportJob { return new UiifExportJob(); }
 
@@ -268,7 +193,7 @@ export class BackpackService {
     const hasMaterials: boolean = summary.materialCount > 0;
     if (!await confirm(summary)) { return undefined; }
     check();
-    const references: Map<string, BackpackReference> | undefined = hasMaterials ? await BackpackService.catalog() : undefined;
+    const references: Map<string, BackpackReference> | undefined = hasMaterials ? await ItemReferenceService.catalog() : undefined;
     check();
     await BackpackRepo.replaceReviewed(archive, file, check, (id: number): BackpackCategory =>
       BackpackCatalog.category(id, references?.get(`material:${id}`)?.type));

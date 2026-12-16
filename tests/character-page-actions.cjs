@@ -106,6 +106,10 @@ function harness() {
     DesktopNavigation: roster,
     WikiCatalogPosition: roster,
     CharacterViewModel: { CharacterViewModel: CharacterModel, CharacterSortKind: { Default: 0, Level: 1 } },
+    CharacterRelicViewModel: { CharacterRelicViewModel: class {
+      show(items, revision) { calls.push(['relics', items, revision]); }
+      release() { state.relicReleases = (state.relicReleases || 0) + 1; }
+    } },
     CharacterConstellationViewModel: {
       CharacterConstellationViewModel: class {
         invalidate() { this.detached = true; }
@@ -161,7 +165,8 @@ function harness() {
     getFocusController: () => ({ requestFocus: id => state.focus.push(id) }) });
   page.attached = true; page.currentUid = '100000001';
   page.toast = message => state.messages.push(message);
-  page.vm.items = [{ id: 10000021, name: 'Alpha', level: 60 }, { id: 10000046, name: 'Beta', level: 80 }];
+  page.vm.items = [{ id: 10000021, name: 'Alpha', level: 60, reliquaries: [] },
+    { id: 10000046, name: 'Beta', level: 80, reliquaries: [] }];
   return { page, calls, preferences, state };
 }
 const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
@@ -516,6 +521,55 @@ test('name card joins combat slots by identity once and keeps untranslated IDs s
   page.totalRelicScore=()=>0;
   const zero=page.nameCardData();
   assert.equal(zero.scoreValue,0);assert.equal(zero.scoreText,'0.0 分');
+  page.currentDetail.level=80;page.currentDetail.weapon.promoteLevel=6;
+  for(const stage of [undefined,-1,0,5,6,7,2.5]){
+    page.currentDetail.promoteLevel=stage;
+    assert.equal(page.nameCardData().promoteLevel,[0,5,6].includes(stage)?stage:-1);
+  }
+});
+
+test('the name card keeps the explicit stage in compact layouts and bounds its six decorative marks',()=>{
+  const card=fs.readFileSync('entry/src/main/ets/components/CharacterNameCard.ets','utf8').replaceAll('\r\n','\n');
+  const start=card.indexOf('  private ascensionMarks(');
+  const block=card.slice(start,card.indexOf('\n  }',start)+4);
+  const compiled=ts.transpileModule('export class Card {\n'+block+'\n}',{reportDiagnostics:true,
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.ok(start>0);assert.equal(compiled.diagnostics.length,0);
+  const exports={};vm.runInNewContext(compiled.outputText,{exports});
+  const panel=new exports.Card();
+  panel.data={promoteLevel:5};
+  for(const [compact,threshold] of [[true,300],[false,440]]){
+    panel.compact=compact;panel.measuredWidth=threshold-1;
+    assert.equal(panel.ascensionMarks(),'');
+    panel.measuredWidth=threshold;
+    for(const stage of [-1,0,5,6,7]){
+      panel.data.promoteLevel=stage;
+      assert.equal(panel.ascensionMarks(),stage<0||stage>6?'':'◆'.repeat(stage)+'◇'.repeat(6-stage));
+    }
+  }
+  assert.match(card,/this\.avatarAscension\(\)/);
+  assert.match(card,/bag_equipment_ascension', this\.data\.promoteLevel/);
+  assert.match(card,/character_weapon_unknown_ascension/);
+});
+
+test('relic catalogs are requested only by visible character details, never a phone list or hidden route',()=>{
+  const {page,state,calls}=harness();
+  const relics=[{id:75544}];
+  page.currentDetail={id:1,reliquaries:relics};page.selectedId=1;
+  page.detailChanged();assert.equal(calls.length,0);
+  page.showMobileDetail=true;page.refreshRelics();
+  assert.deepEqual(calls,[['relics',relics,0]]);
+  page.showMobileDetail=false;page.refreshRelics();
+  page.isWide=true;page.refreshRelics();
+  assert.equal(calls.length,2);
+  page.selectedId=2;page.refreshRelics();assert.equal(calls.length,2);
+  page.routeVisible=false;page.selectedId=1;page.onRouteVisibility();
+  assert.equal(calls.length,2);assert.ok(state.relicReleases>=4);
+  page.routeVisible=true;page.localeVersion=3;page.onRouteVisibility();
+  assert.deepEqual(calls.at(-1),['relics',relics,3]);
+  page.aboutToDisappear();page.refreshRelics();assert.equal(calls.length,3);
+  assert.doesNotMatch(source,/LocalizedGameDataService\.names\('Reliquary/);
+  assert.match(source,/ForEach\(this\.relicVm\.rows,[\s\S]{0,320}display\.key/);
 });
 
 test('the weapon action belongs to the visible name card, including same-ID replacements and locale changes', async () => {
