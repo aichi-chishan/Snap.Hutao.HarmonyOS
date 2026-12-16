@@ -242,6 +242,30 @@ test('virtual roster shares rows across views, restores selection and discards r
   assert.doesNotMatch(roster, /ForEach\(this\.filteredItems/);
 });
 
+test('selection and multi-select update only changed roster keys, including filtered and immutable snapshots',()=>{
+  const {page}=harness();
+  const [a,b]=page.vm.items;
+  const rows=Object.freeze([...page.vm.items,...Array.from({length:120},(_,i)=>({id:10000100+i}))]);
+  const changed=[];let reloads=0;
+  page.rosterSource.registerDataChangeListener({
+    onDataReloaded:()=>reloads++,onDataChange:index=>changed.push(index)
+  });
+  page.selectedId=a.id;page.publishRoster(rows);
+  page.selectedId=b.id;page.refreshRosterMarks();page.refreshRosterMarks();
+  assert.deepEqual(changed.splice(0),[0,1]);assert.equal(reloads,1);
+  page.selectingForPlan=true;page.refreshRosterMarks();assert.equal(reloads,2);
+  page.planSelectedIds=[b.id,rows[70].id];page.refreshRosterMarks();
+  assert.deepEqual(changed.splice(0),[1,70]);
+  page.planSelectedIds=[rows[70].id,a.id];page.refreshRosterMarks();
+  assert.deepEqual(changed.splice(0),[0,1]);assert.equal(reloads,2);
+  page.publishRoster([b]);page.planSelectedIds=[];page.refreshRosterMarks();
+  assert.deepEqual(changed,[],'hidden selections have no visible position to invalidate');
+  page.selectedId=a.id;page.refreshRosterMarks();assert.deepEqual(changed.splice(0),[0]);
+  page.selectingForPlan=false;page.refreshRosterMarks();assert.equal(reloads,4);
+  page.aboutToDisappear();page.selectedId=b.id;page.refreshRosterMarks();
+  assert.deepEqual(changed,[]);assert.equal(reloads,4);
+});
+
 test('late detail maps update only changed grid positions and toggling layout does not request a detail',()=>{
   const {page,calls}=harness();
   const [alpha,beta]=page.vm.items;

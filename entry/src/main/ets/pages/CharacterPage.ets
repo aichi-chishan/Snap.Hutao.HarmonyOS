@@ -90,6 +90,9 @@ export struct CharacterPage {
   private rosterDetails: Map<number, CharacterDetail> | undefined = undefined;
   private rosterVersion: number = 0;
   private rosterLocale: number = -1;
+  private markedCharacter: number = 0;
+  private markedPlan: Set<number> = new Set<number>();
+  private markedPlanMode: boolean = false;
   /** 当前选中角色详情（页面 @State 驱动刷新；VM 内 @Observed 深属性不触发刷新） */
   @State @Watch('detailChanged') currentDetail: CharacterDetail | undefined = undefined;
   @State showSkillSheet: boolean = false;
@@ -399,13 +402,34 @@ export struct CharacterPage {
       this.rosterLocale = this.appliedLocaleVersion;
       this.rosterVersion++;
     }
+    this.rememberRosterMarks();
     this.rosterSource.notifyDataReload(rows);
     this.rosterCount = rows.length;
   }
 
+  private rememberRosterMarks(): void {
+    this.markedCharacter = this.selectedId;
+    this.markedPlanMode = this.selectingForPlan;
+    this.markedPlan = new Set<number>(this.planSelectedIds);
+  }
+
+  /** A selection move changes at most two row keys. Only entering/leaving selection mode changes every row. */
   private refreshRosterMarks(): void {
-    if (this.attached && this.rosterSource.totalCount() > 0) {
-      this.rosterSource.notifyDataReload(this.rosterSource.getItems());
+    if (!this.attached || this.rosterSource.totalCount() === 0) { return; }
+    const rows: CharacterListItem[] = this.rosterSource.getItems();
+    const selected: number = this.markedCharacter;
+    const planned: Set<number> = this.markedPlan;
+    const changedMode: boolean = this.markedPlanMode !== this.selectingForPlan;
+    this.rememberRosterMarks();
+    if (changedMode) {
+      this.rosterSource.notifyDataReload(rows);
+      return;
+    }
+    for (let index: number = 0; index < rows.length; index++) {
+      const id: number = rows[index].id;
+      if ((id === selected) !== (id === this.markedCharacter) || planned.has(id) !== this.markedPlan.has(id)) {
+        this.rosterSource.replaceAt(index, rows[index]);
+      }
     }
   }
 
