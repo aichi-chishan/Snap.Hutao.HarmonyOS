@@ -442,6 +442,33 @@ export struct GachaLogPage {
       archive.id === this.vm.currentArchiveId && archive.uid === this.vm.currentUid);
   }
 
+  /** A native picker or menu can outlive a reload, including a restore with identical row IDs. */
+  private archiveControlOwner(): () => boolean {
+    const epoch: number = this.pageEpoch;
+    const revision: number = this.dataVersion;
+    const restored: number = this.restoreVersion;
+    const archives: GachaArchive[] = this.vm.archives;
+    const id: number = this.vm.currentArchiveId;
+    const uid: string = this.vm.currentUid;
+    const beyond: boolean = this.beyondMode;
+    const idle: boolean = !this.vm.isRefreshing && !this.vm.isTransferring;
+    return (): boolean => idle && this.displayVisible() && !this.loadFailed && !this.archiveLoading &&
+      !this.vm.isRefreshing && !this.vm.isTransferring && !this.showImportPreview && !this.showExportOptions &&
+      epoch === this.pageEpoch && revision === this.dataVersion && restored === this.restoreVersion &&
+      archives === this.vm.archives && id === this.vm.currentArchiveId && uid === this.vm.currentUid &&
+      beyond === this.beyondMode;
+  }
+
+  private archiveSelection(): (index: number, value: string) => void {
+    const current: () => boolean = this.archiveControlOwner();
+    const archives: GachaArchive[] = this.vm.archives;
+    return (index: number, value: string): void => {
+      if (!current() || !Number.isInteger(index) || index < 0 || index >= archives.length) { return; }
+      const target: GachaArchive = archives[index];
+      if (target.uid === value && target.id !== this.vm.currentArchiveId) { this.chooseLocalArchive(target.id); }
+    };
+  }
+
   private async chooseLocalArchive(id: number): Promise<void> {
     if (!this.pageActive || this.archiveLoading || this.vm.isRefreshing || this.vm.isTransferring) { return; }
     const epoch: number = ++this.pageEpoch;
@@ -467,9 +494,9 @@ export struct GachaLogPage {
     const uid: string = this.vm.currentUid;
     const reviewed: GachaArchive | undefined = this.vm.archives.find((row: GachaArchive): boolean =>
       row.id === archiveId && row.uid === uid);
+    const current: () => boolean = this.archiveControlOwner();
+    if (!current() || !reviewed || archiveId <= 0 || !uid) { return; }
     let epoch: number = this.pageEpoch;
-    if (!this.pageActive || this.archiveLoading || !reviewed || archiveId <= 0 || !uid ||
-      this.vm.isRefreshing || this.vm.isTransferring) { return; }
     try {
       const choice: ShowDialogSuccessResponse | undefined = await this.getUIContext().getPromptAction().showDialog({
         systemMaterial: UiSurface.dialogMaterial(),
@@ -480,8 +507,7 @@ export struct GachaLogPage {
           { text: $r('app.string.ui_account_insights_delete'), color: $r('app.color.danger') },
         ],
       }).catch((): undefined => undefined);
-      if (choice?.index !== 1 || !this.pageActive || epoch !== this.pageEpoch || archiveId !== this.vm.currentArchiveId ||
-        uid !== this.vm.currentUid || this.vm.isRefreshing || this.vm.isTransferring) { return; }
+      if (choice?.index !== 1 || !current()) { return; }
       epoch = ++this.pageEpoch;
       this.vm.clearImport();
       await this.vm.deleteCurrentArchive(reviewed);
@@ -500,32 +526,38 @@ export struct GachaLogPage {
   }
 
   private archiveActions(): MenuElement[] {
+    const current: () => boolean = this.archiveControlOwner();
+    const guarded = (run: () => void): (() => void) => {
+      return (): void => { if (current()) { run(); } };
+    };
     const idle: boolean = !this.vm.isRefreshing && !this.vm.isTransferring;
     const actions: MenuElement[] = [
-      { value: $r('app.string.uigf_import'), enabled: idle, action: () => { this.uigfImport(); } },
-      { value: $r('app.string.uigf_export'), enabled: idle && this.vm.archives.length > 0, action: () => { this.prepareUigfExport(); } },
-      { value: $r('app.string.wish_url_menu'), enabled: idle, action: () => {
+      { value: $r('app.string.uigf_import'), enabled: idle, action: guarded((): void => { this.uigfImport(); }) },
+      { value: $r('app.string.uigf_export'), enabled: idle && this.vm.archives.length > 0,
+        action: guarded((): void => { this.prepareUigfExport(); }) },
+      { value: $r('app.string.wish_url_menu'), enabled: idle, action: guarded((): void => {
         if (this.showUrlInput) { this.closeUrlInput(); } else { this.showUrlInput = true; }
-      } },
+      }) },
       { value: this.vm.fullRefresh ? $r('app.string.ui_gacha_full_refresh_selected') : $r('app.string.ui_gacha_full_refresh'),
-        enabled: idle, action: () => { this.vm.fullRefresh = !this.vm.fullRefresh; } },
-      { value: $r('app.string.ui_ai_insights'), action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }); } },
+        enabled: idle, action: guarded((): void => { this.vm.fullRefresh = !this.vm.fullRefresh; }) },
+      { value: $r('app.string.ui_ai_insights'), enabled: idle,
+        action: guarded((): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountInsightsPage' }); }) },
       { value: $r('app.string.ui_settings_delete_wish_archive'), enabled: idle && this.vm.currentArchiveId > 0,
-        action: () => { this.removeLocalArchive(); } },
+        action: guarded((): void => { this.removeLocalArchive(); }) },
     ];
     if (!this.isLoggedIn) {
-      actions.push({ value: $r('app.string.wish_online_login'), action: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }); } });
+      actions.push({ value: $r('app.string.wish_online_login'), enabled: idle,
+        action: guarded((): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' }); }) });
     }
     if (idle && this.refreshResult?.hasPoolResults()) {
       const ticket: number = this.refreshTicket;
-      actions.push({ value: $r('app.string.wish_result'), action: (): void => {
-        if (this.displayVisible() && ticket === this.refreshTicket && !this.vm.isRefreshing) {
-          this.showProgressDetail = !this.showProgressDetail;
-        }
-      } });
+      actions.push({ value: $r('app.string.wish_result'), action: guarded((): void => {
+        if (ticket === this.refreshTicket) { this.showProgressDetail = !this.showProgressDetail; }
+      }) });
     }
     if (!this.beyondMode) {
-      actions.push({ value: $r('app.string.ui_gacha_pivot_statistics'), action: () => { this.selectPivot(5); } });
+      actions.push({ value: $r('app.string.ui_gacha_pivot_statistics'), enabled: idle,
+        action: guarded((): void => { this.selectPivot(5); }) });
     }
     return actions;
   }
@@ -2075,9 +2107,7 @@ export struct GachaLogPage {
         .width(this.isWide ? 144 : '100%').constraintSize({ minHeight: 44, maxWidth: 144 }).optionWidth(160)
         .accessibilityText($r('app.string.wish_archive_picker')).accessibilityDescription(this.vm.currentUid)
         .enabled(!this.vm.isRefreshing && !this.vm.isTransferring)
-        .onSelect((index: number) => {
-          if (index >= 0 && index < this.vm.archives.length) { this.chooseLocalArchive(this.vm.archives[index].id); }
-        })
+        .onSelect(this.archiveSelection())
     } else {
       Text($r('app.string.ui_settings_no_wish_archives')).fontSize(12).fontColor($r('app.color.text_secondary'))
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })

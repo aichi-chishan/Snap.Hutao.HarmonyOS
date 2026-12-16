@@ -186,6 +186,7 @@ function harness(initial=[{id:1,uid:A,isSelected:false},{id:2,uid:B,isSelected:t
     'itemType','cleanName','displayItemName','itemIcon','displayItemType','chooseExportVersion');
   names.push('retireRefresh','onRefreshOwnerChanged','runRefresh','finishRefresh','refreshAction','dismissRefresh','syncProgress',
     'showRefreshResult','dismissRefreshResult');
+  names.push('archiveControlOwner','archiveSelection');
   names.push('closeUrlInput','editUrl','importFromClipboard');
   names.push('onRestored','onArchiveDataChanged','onDisplaySettingsChanged','onArchiveRequested','onTransferPanelChanged','cancelUigfReview','dismissUigfSheet');
   names.push('toggleBeyondMode','selectPool','syncHistorySource');
@@ -609,6 +610,61 @@ function strictModelTypes() {
   });
   await test('deletion chooses another local archive and never recreates the logged-in or empty UID',async()=>{
     const {state,model}=harness();await model.load(A);await model.deleteCurrentArchive();assert.equal(model.currentUid,A);await model.deleteCurrentArchive();assert.equal(model.currentUid,'');assert.equal(model.currentArchiveId,0);assert.equal(model.gameAccountUid,A);await model.load(A);assert.equal(state.created.length,0);assert.deepEqual(state.deleted,[2,1]);
+  });
+  await test('a pending wish picker and menu still belong to the archive list that opened them',async()=>{
+    for(const change of ['reorder','remove','restore','same headers','active uid','mode','revision','busy','hide','leave']){
+      const {state,model,page}=harness();await model.load('');
+      const {target}=page();
+      const pick=target.archiveSelection(),menu=target.archiveActions();
+      let dialogs=0;
+      target.getUIContext=()=>({getPromptAction:()=>({showDialog:async()=>{dialogs++;return {index:0};}})});
+      const full=model.fullRefresh;
+      if(change==='reorder')model.archives=model.archives.slice().reverse();
+      if(change==='remove')model.archives=model.archives.slice(1);
+      if(change==='restore')target.restoreVersion=1;
+      if(change==='same headers')model.archives=model.archives.map(row=>({...row,restoreVersion:2}));
+      if(change==='active uid')model.currentUid=C;
+      if(change==='mode')target.beyondMode=true;
+      if(change==='revision')target.dataVersion++;
+      if(change==='busy')model.isTransferring=true;
+      if(change==='hide')target.routeVisible=false;
+      if(change==='leave')target.aboutToDisappear();
+      pick(0,A);
+      for(const item of menu) item.action();
+      await flush();
+      assert.deepEqual(state.selected,[],change);
+      assert.equal(dialogs,0,change);assert.equal(state.pickerCalls,0,change);
+      assert.equal(target.showUrlInput,false,change);assert.equal(target.showExportOptions,false,change);
+      assert.equal(target.pivotIndex,0,change);assert.equal(model.fullRefresh,full,change);
+    }
+    assert.match(method('archivePicker'),/\.onSelect\(this\.archiveSelection\(\)\)/);
+  });
+  await test('native selection verifies both index and UID and ignores duplicate taps on the current row',async()=>{
+    const {state,model,page}=harness();await model.load('');
+    const {target}=page();
+    const pick=target.archiveSelection(),menu=target.archiveActions();
+    for(const index of [-1,0.5,2,NaN])pick(index,A);
+    pick(0,B);pick(1,B);pick(0,undefined);
+    assert.deepEqual(state.selected,[]);
+    pick(0,A);pick(0,A);await flush();
+    assert.deepEqual(state.selected,[1]);assert.equal(model.currentUid,A);
+    const showExport=actions=>actions.find(item=>item.value==='app.string.uigf_export').action();
+    showExport(menu);assert.equal(target.showExportOptions,false);
+    showExport(target.archiveActions());assert.equal(target.showExportOptions,true);
+    assert.deepEqual(plain(model.exportUids),[A,B]);
+  });
+  await test('changing the data or hiding the page while the native confirmation is open prevents deletion',async()=>{
+    for(const change of ['revision','hide','restore']){
+      const {state,model,page}=harness();await model.load('');
+      const {target}=page(),gate=deferred();
+      target.getUIContext=()=>({getPromptAction:()=>({showDialog:()=>gate.promise})});
+      const pending=target.removeLocalArchive();
+      if(change==='revision')target.dataVersion++;
+      if(change==='restore')target.restoreVersion=2;
+      if(change==='hide')target.routeVisible=false;
+      gate.resolve({index:1});await pending;
+      assert.deepEqual(state.deleted,[],change);
+    }
   });
   await test('the page deletes only the archive named by its confirmation',async()=>{
     const {state,model,page}=harness();await model.load(A);const {target}=page();
