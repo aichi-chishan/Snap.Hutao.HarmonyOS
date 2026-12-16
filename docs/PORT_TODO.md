@@ -2,7 +2,7 @@
 
 对照 [Windows 社区重制版 ae39e13cf](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/tree/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb) 和 [鸿蒙 1414d1e](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/1414d1eec55ce730b04903588c94ef11d151df87)。下文链接固定到核对时的源码，方便在后续改动后复现原始差距。已有的[命令核对表](PORT_PARITY.md)覆盖 63 个文件中的 240 条命令。这里补查视图绑定、边界行为、数据和渲染成本。
 
-**当前进度**　已通过 CI 10 / 17 项，设备交互待实测。
+**当前进度**　已通过 CI 12 / 17 项，设备交互待实测。
 
 ## 执行顺序
 
@@ -71,7 +71,7 @@
   - 名称和分类菜单彼此分离。输入时提供元素、武器类型、品质和目标类别建议，主动点选后转换。
   - 验收时确认自由文本仍能提交，建议不逐条扫描项目，切换语言后保留条件，组合输入和五项上限有效。
 
-- [ ] **12 · P2 · 角色网格显示养成摘要**
+- [x] **12 · P2 · 角色网格显示养成摘要**
   - Windows 的[网格模板](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AvatarPropertyPage.xaml#L113-L235)与鸿蒙的[CharacterPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/CharacterPage.ets#L774-L794)、[CharacterPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/CharacterPage.ets#L364-L425)对照。
   - 头像、名称和等级不足以比较培养进度。补好感、命座、武器和战斗天赋，按内容宽度取舍，从已加载的快照或分批详情生成。
   - 验收时验证同 ID 的迟到详情、旅行者、未知命座、同等级换武器与视图切换。切换布局不触发详情请求。
@@ -86,7 +86,7 @@
   - 分值和强化次数缺少可比较的颜色提示。依据上游刻度映射主题资源，保留数字与可访问名称。评分系数已核对，不修改公式。
   - 验收时覆盖零分、单件和总分边界、未激活属性、未知值、切换方案、深浅色和明亮壁纸。
 
-- [ ] **15 · P2 · 周历直达养成与无生日提示**
+- [x] **15 · P2 · 周历直达养成与无生日提示**
   - Windows 的[首页日历](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Card/CalendarCard.xaml#L114-L126)、[导航目标](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Calendar/CalendarViewModel.cs#L29)与鸿蒙的[HomeCalendarCard](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/components/HomeCalendarCard.ets#L249-L282)、[CalendarPage](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/blob/1414d1eec55ce730b04903588c94ef11d151df87/entry/src/main/ets/pages/CalendarPage.ets#L590-L595)对照。
   - 保留当前活动日历入口。增加养成项目导航，在没有生日时显示明确提示。
   - 验收时覆盖无项目、已选项目、无生日、多生日和周日全开。点击材料或角色仍打开各自资料。
@@ -106,4 +106,5 @@
 - [基线 CI 49723970850](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49723970850) 通过 104 套主机回归、API 26 构建和原生检查。未签名 HAP 为 96,818,010 字节，原生检查 0 错误、16 条性能警告。
 - [第 01、02、03、04、05、07 项 · d1fe90c](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49725839544) 104 套主机回归通过。32,768 条重复祈愿只查找 32,768 次，得到 1 项计数，期间检查有效性 18 次。1,024 个养成目标中两次勾选用了 6 次查询，只通知 2 行变化。角色面板核对了突破前后和精炼 1、5，武器搜索以中英文及随包数据核对。
 - [第 08、10、11、13 项 · ad7adbc](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49726607761) 104 套主机回归通过。验证了图鉴选中项与草稿目标独立，养成首次引导只在读取成功且无项目时出现，结构化建议与自由文本共用上限，背包排序在分类间往返保留。
+- [第 12、15 项 · c59622a](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49727313948) 104 组回归通过。角色网格复用已有等级与天赋摘要，检查单行更新和失效。周历分别验证养成、活动和无生日状态。
 - 下一次设备验证按[离线复测清单](TESTING.md#2026-12-16-离线移植验证)执行。真机未连接期间只记录源码和 CI 证据。
