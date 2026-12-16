@@ -271,8 +271,8 @@ function strictModelTypes() {
 }
 
 (async()=>{
-  await test('fresh production migration creates v10 tables and a real foreign key without orphans',async()=>{
-    const h=harness(); await h.init(); assert.equal(h.store.version,10);
+  await test('fresh production migration creates v11 tables and indexes and a real foreign key without orphans',async()=>{
+    const h=harness(); await h.init(); assert.equal(h.store.version,11);
     const input=h.db.prepare('PRAGMA table_info(cultivate_entries)').all().find(column=>column.name==='input_json');
     assert.equal(input.type,'TEXT'); assert.equal(input.notnull,1); assert.equal(input.dflt_value,"''");
     const offset=h.db.prepare('PRAGMA table_info(cultivate_projects)').all().find(column=>column.name==='server_timezone_offset');
@@ -294,7 +294,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('backpack_archives','backpack_items')").get().n,0);
       assert.equal(h.rows('challenge_records')[0].raw_json,'keep history');
       h.state.failSql=''; h.state.failVersion=0; h.state.failCommit=false;
-      await h.init(); assert.equal(h.store.version,10); assert.equal(h.helper.isReady(),true); h.close();
+      await h.init(); assert.equal(h.store.version,11); assert.equal(h.helper.isReady(),true); h.close();
     }
   });
   await test('v8 ALTER, version-stamp and commit failures roll back the new column and retry from v7',async()=>{
@@ -312,7 +312,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare('PRAGMA table_info(cultivate_entries)').all().some(column=>column.name==='input_json'),false);
       assert.deepEqual(h.all(),before,mode);
       h.state.failSql=''; h.state.failVersion=0; h.state.failCommit=false;
-      await h.init(); assert.equal(h.store.version,10); assert.equal(h.helper.isReady(),true);
+      await h.init(); assert.equal(h.store.version,11); assert.equal(h.helper.isReady(),true);
       const after=h.all(); assert.equal(after.cultivate_entries[0].input_json,'');
       delete after.cultivate_entries[0].input_json; assert.deepEqual(after,before,mode); h.close();
     }
@@ -320,7 +320,39 @@ function strictModelTypes() {
   await test('v8 retry tolerates an already existing input column without changing draft bytes',async()=>{
     const h=harness(); await h.init(); h.seed(); const before=h.all();
     h.db.exec('PRAGMA user_version=7'); h.helper.rdbStore=undefined;
-    await h.init(); assert.equal(h.store.version,10); assert.deepEqual(h.all(),before); h.close();
+    await h.init(); assert.equal(h.store.version,11); assert.deepEqual(h.all(),before); h.close();
+  });
+  await test('v11 builds a non-unique lookup index transactionally without renumbering historical duplicates',async()=>{
+    for(const mode of ['create','version','commit','present']){
+      const h=harness();
+      try {
+        await h.init();
+        const index='idx_achievement_entries_lookup';
+        const find=()=>h.db.prepare('PRAGMA index_list(achievement_entries)').all().find(row=>row.name===index);
+        assert.equal(find().unique,0);
+        h.db.exec('INSERT INTO achievement_entries (archive_id,ach_id,current) VALUES (7,41,19),(7,41,29),(8,41,9)');
+        const original=h.rows('achievement_entries');
+        if(mode!=='present')h.db.exec('DROP INDEX idx_achievement_entries_lookup');
+        h.db.exec('PRAGMA user_version=10');h.helper.rdbStore=undefined;
+        if(mode==='create')h.state.failSql=index;
+        if(mode==='version')h.state.failVersion=11;
+        if(mode==='commit')h.state.failCommit=true;
+        if(mode!=='present'){
+          const before=h.state.rollbacks;
+          await assert.rejects(h.helper.init({}),/数据库升级 v10 失败/);
+          assert.equal(h.store.version,10);assert.equal(h.helper.isReady(),false);
+          assert.equal(h.state.rollbacks,before+1);assert.equal(find(),undefined);
+          assert.deepEqual(h.rows('achievement_entries'),original);
+        }
+        h.state.failSql='';h.state.failVersion=0;h.state.failCommit=false;
+        await h.init();
+        assert.equal(h.store.version,11);assert.equal(find().unique,0);
+        assert.deepEqual(h.db.prepare('PRAGMA index_info(idx_achievement_entries_lookup)').all().map(c=>c.name),
+          ['archive_id','ach_id']);
+        assert.deepEqual(h.rows('achievement_entries'),original);
+        assert.equal(h.db.prepare('SELECT current FROM achievement_entries WHERE archive_id=7 AND ach_id=41 ORDER BY id DESC LIMIT 1').get().current,29);
+      } finally {h.close();}
+    }
   });
   await test('v10 snapshot schema failures leave v9 data intact, including on retry',async()=>{
     for(const mode of ['create','version','commit']){
@@ -335,7 +367,7 @@ function strictModelTypes() {
       assert.equal(h.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('character_archives','character_archive_items')").get().n,0);
       assert.deepEqual(h.backpack(),before);
       h.state.failSql='';h.state.failVersion=0;h.state.failCommit=false;
-      await h.init();assert.equal(h.store.version,10);assert.deepEqual(h.backpack(),before);
+      await h.init();assert.equal(h.store.version,11);assert.deepEqual(h.backpack(),before);
       assert.equal(h.db.prepare('PRAGMA foreign_key_list(character_archive_items)').all()[0].table,'character_archives');
       assert.throws(()=>h.db.exec("INSERT INTO character_archive_items VALUES(30,10000003,'{}')"),/FOREIGN KEY/);
       h.close();
@@ -381,7 +413,7 @@ function strictModelTypes() {
     await assert.rejects(h.helper.init({}),/数据库升级 v8 失败/);
     assert.equal(h.store.version,8); assert.deepEqual(h.all(),before);
     h.state.failCommit=false;
-    await h.init(); assert.equal(h.store.version,10);
+    await h.init(); assert.equal(h.store.version,11);
     const after=h.all(); assert.equal(after.cultivate_projects[0].server_timezone_offset,8);
     delete after.cultivate_projects[0].server_timezone_offset; assert.deepEqual(after,before); h.close();
   });

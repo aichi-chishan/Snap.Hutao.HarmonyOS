@@ -4,7 +4,7 @@
 
 ## 存储与档案归属
 
-业务主库为 `snap_hutao.db`，当前 schema 为 10，由 [RelationalStoreHelper](../entry/src/main/ets/data/db/RelationalStoreHelper.ets) 顺序迁移。页面经 ViewModel/Service 使用 Repo，新增读取应沿用现有入口，避免在页面另算 SQL、计数或数据身份。
+业务主库为 `snap_hutao.db`，当前 schema 为 11，由 [RelationalStoreHelper](../entry/src/main/ets/data/db/RelationalStoreHelper.ets) 顺序迁移。页面经 ViewModel/Service 使用 Repo，新增读取应沿用现有入口，避免在页面另算 SQL、计数或数据身份。
 
 | 数据 | 归属与主要入口 |
 | --- | --- |
@@ -12,6 +12,7 @@
 | 祈愿 | `gacha_archives.uid` 唯一，明细关联 `archive_id`。`GachaRepo` 管理本地档案；离线选档不会切换登录账号或赋予网络鉴权。空 UID 不创建档案。 |
 | 成就 | `achievement_archives` 是独立命名档案，不要求绑定游戏 UID；记录按 `archive_id + ach_id` 保存。完成状态、未完成进度和时间分开存储。 |
 | 背包 | `backpack_archives` 显式保存名称与 UID，同 UID 可有多个快照；`backpack_items` 按档案与本地实例 ID 保存装备和堆叠物品。 |
+| 成就快速查找 | schema 11 仅增加非唯一索引 `idx_achievement_entries_lookup(archive_id, ach_id)`。单条勾选读取最新的物理行，保留已有重复记录。按档案顺序汇总继续走原索引。对外备份的数据格式仍为 schema 10。 |
 | 离线角色快照 | schema 10 增加 `character_archives` 和 `character_archive_items`。同 UID 可有多份快照，子表主键为快照 ID 和角色 ID，外键级联删除。完整备份 v2 携带两表，旧备份还原不覆盖本机快照。 |
 | 周期战绩 | `challenge_records` 按 `kind + uid + region + schedule_id` 隔离，保存原始单期 JSON。旧的三类历史表仍保留，无法确认归属的旧记录不自动分配给当前账号。 |
 | 养成 | 项目、条目、材料需求与项目库存分别落库；背包材料只有经显式同步才进入项目库存。schema 8 保留编辑输入，schema 9 增加项目服务器时区。 |

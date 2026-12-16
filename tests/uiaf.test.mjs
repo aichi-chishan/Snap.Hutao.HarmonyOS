@@ -24,7 +24,10 @@ const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE achievement_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, archive_id INTEGER, ach_id INTEGER, current INTEGER, status INTEGER, timestamp INTEGER)`);
 db.exec(`CREATE TABLE achievement_archives (id INTEGER PRIMARY KEY, name TEXT, is_selected INTEGER, created_at INTEGER)`);
 db.exec('CREATE INDEX idx_achievement_entries_archive ON achievement_entries(archive_id)');
-let queries=0,closedStreams=0,lastScan='',entryRowsRead=0;
+const dbSource=await readFile(new URL('data/db/RelationalStoreHelper.ets',root),'utf8');
+const indexSql=dbSource.match(/CREATE INDEX IF NOT EXISTS idx_achievement_entries_lookup ON achievement_entries \([^)]+\)/);
+assert.ok(indexSql);db.exec(indexSql[0]);
+let queries=0,closedStreams=0,lastScan='',entryRowsRead=0,lastLookup;
 const appStorage = new Map();
 globalThis.AppStorage = { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) };
 let batchCalls = 0, batchRows = 0, deletedRows = 0;
@@ -55,7 +58,9 @@ const store = {
   },
   querySync(pred) {
     queries++;
-    const rows=db.prepare(`SELECT * FROM ${pred.table}${pred.where()}${pred.order ?? ''}${pred.limit ?? ''}`).all(...pred.values);
+    const statement=`SELECT * FROM ${pred.table}${pred.where()}${pred.order ?? ''}${pred.limit ?? ''}`;
+    if(pred.table==='achievement_entries' && pred.limit)lastLookup={statement,values:pred.values.slice()};
+    const rows=db.prepare(statement).all(...pred.values);
     if(pred.table==='achievement_entries')entryRowsRead+=rows.length;
     let index=-1;
     return { goToNextRow:()=>++index<rows.length,getColumnIndex:name=>name,
@@ -316,6 +321,11 @@ await test('reviewed completion returns the committed row with a bounded read an
   assert.equal(undone.record.current,37);assert.equal(undone.record.timestamp,0);
   assert.equal(queries-start,6);assert.equal(entryRowsRead-rowStart,4);
   assert.equal(transactionCount-transactions,2);
+  assert.deepEqual(lastLookup.values,[7,1001]);
+  const plan=db.prepare('EXPLAIN QUERY PLAN '+lastLookup.statement).all(...lastLookup.values).map(row=>row.detail);
+  assert.ok(plan.some(line=>/SEARCH achievement_entries USING INDEX idx_achievement_entries_lookup \(archive_id=\? AND ach_id=\?\)/.test(line)),plan);
+  assert.ok(plan.every(line=>!/TEMP B-TREE|SCAN achievement_entries/.test(line)),plan);
+  console.log('HOST_ACHIEVEMENT_INDEX',JSON.stringify(plan));
   console.log('HOST_ACHIEVEMENT_SQL',JSON.stringify({goals:2000,taps:2,queries:queries-start,
     entryRowsRead:entryRowsRead-rowStart,transactions:transactionCount-transactions,publications:version()-initial}));
   const missing=new AchievementCompletion(version());
