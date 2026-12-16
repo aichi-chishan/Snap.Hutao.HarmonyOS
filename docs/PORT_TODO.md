@@ -1,8 +1,28 @@
 # Windows 源码差距与移植 TODO
 
+## 成就档案与导入
+
+本轮从 [鸿蒙 d522626](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/tree/d5226269bc88830723890928addff3b197d409a7) 对照 Windows `ae39e13cf`。先解决会阻断操作或写错数据的问题，再改善长列表和进度反馈。以下各项以合成档案在 GitHub CI 回归，设备操作单独复测。
+
+| 状态 | 源码差距 | 验收条件 |
+| --- | --- | --- |
+| [ ] 93 · P0 成就读取失败 | Windows [区分初始化和空档案](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L249-L253)，[核对档案后发布列表](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementViewModel.cs#L294-L335)。鸿蒙 `AchievementPage` 先更换档案再取记录，读取失败可能误显示新建入口或无结果，工具栏也不能用 | 分别模拟档案列表、记录和分类读取失败，可在原页重试。只允许同档同代的可信快照只读展示，切档、还原和迟到结果不能串档 |
+| [ ] 94 · P1 成就分类定位 | Windows [选中分类随列表定位](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/AchievementPage.xaml#L435-L445)。鸿蒙同时用关键词和未完成筛选时，勾完末项会让仍在生效的分类从列表消失 | 保留详情选中项和零命中状态，回宫格后只显示真实匹配。排序、切换每日委托与窄宽窗保留明确的选择，无关勾选不抢滚动 |
+| [ ] 95 · P1 UIAF 写入 | Windows [单独显示导入进度](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Achievement/AchievementImporter.cs#L108-L119)并[切到后台合并](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/Achievement/AchievementService.cs#L116-L149)。鸿蒙的预览已分批，确认后仍在同一个同步事务读写整档 | 改成单事务异步分批写入。进度可见，提交前取消、写入失败或目标失效不留半档。至少 2,049 条记录覆盖三种策略、重复行、冲突和一次提交 |
+
+## 离线养成、图鉴和祈愿档案
+
+| 状态 | 源码差距 | 验收条件 |
+| --- | --- | --- |
+| [ ] 96 · P1 养成候选 | Windows [默认从本地读取角色](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/AvatarInfo/AvatarInfoService.cs#L25-L40)。鸿蒙 `CultivationViewModel.load` 有 UID 时只走网络，新开页面断网后候选为空 | 先读与当前账号、UID 匹配的名单，保留合法空名单。刷新失败可以继续选择，切号和迟到结果不串数据 |
+| [ ] 97 · P1 养成草稿 | Windows [用已选择的角色批量生成草稿](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/AvatarProperty/AvatarPropertyViewModel.cs#L610-L647)。鸿蒙勾选后重新请求名单和详情 | 已有完整本地资料时，角色和装备均可离线生成可核对的草稿。换装备、缺详情或突破未知时不虚构进度，切换计划不能写错目标 |
+| [ ] 98 · P1 图鉴详情按需加载 | Windows [武器详情跟随选择](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/WikiWeaponPage.xaml#L278-L305)，[未挂载的图片取消请求](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/Control/Image/CachedImage.cs#L106-L151)。鸿蒙窄屏筛选会给隐藏的详情计算曲线并加载大图 | 手机目录筛选不读隐藏的技能、名片、曲线和原图。打开角色、武器或怪物时再加载，跨 840 vp 切换不丢选中项，同一资料不重复请求，迟到图像不覆盖新条目 |
+| [ ] 99 · P0 祈愿选档与菜单 | Windows [选项绑定档案对象](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/GachaLogPage.xaml#L388-L394)。鸿蒙原生下拉回调按最新数组解释旧下标，菜单还会对后来选中的档案执行操作 | 列表重排、删档、窗口还原同编号档案后，旧选项及菜单失效。当前选项仍可用，不能出现对另一档的删除确认或导出 |
+| [ ] 100 · P0 祈愿档案一致性 | Windows [按档案标识查询](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/Service/GachaLog/GachaLogRepository.cs#L22-L34)并[成功后发布统计](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/GachaLog/GachaLogViewModel.cs#L421-L450)。鸿蒙读取统计和明细只传自增编号，切档失败可能显示空结果，删档成功后重读失败可能保留旧数据 | 切档、删除和还原中核对 UID 与数据库代次。读错档或加载失败显示可重试状态，不把错误记成零抽。新提交不可因页面刷新失败而重复执行 |
+
 ## 当前待办与设备复测
 
-第 41–92 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选只覆盖列出的行为和回归用例，完整移植仍需继续对照源码和设备表现。下一步用 API 26 真机复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
+第 41–92 项已在 `dev` 通过 GitHub CI。前 40 项为历史批次。勾选只覆盖列出的行为和回归用例，完整移植仍需继续对照源码和设备表现。待接入 API 26 真机后复测下表，每项记录提交号、机型、语言、窗口尺寸和结果。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
