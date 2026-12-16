@@ -9,6 +9,11 @@ const filterKeyCodes={KEYCODE_DEL:2055,KEYCODE_FORWARD_DEL:2071,KEYCODE_DPAD_LEF
 const filterFocusCode=ts.transpileModule(fs.readFileSync('entry/src/main/ets/components/WikiFilterFocus.ets','utf8'),{
   reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});
 assert.equal(filterFocusCode.diagnostics.length,0);
+const weaponSourceCode=ts.transpileModule(fs.readFileSync('entry/src/main/ets/components/WikiWeaponCatalogSource.ets','utf8'),{
+  reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+assert.equal(weaponSourceCode.diagnostics.length,0);
+const weaponCatalog={};
+vm.runInNewContext(weaponSourceCode.outputText,{exports:weaponCatalog,DataOperationType:{RELOAD:'reload',ADD:'add',DELETE:'delete'}});
 function filterKey(page,code,options={}) {
   let stops=0;
   const event={type:0,keyCode:code,metaKey:0,getModifierKeyState:()=>false,stopPropagation(){stops++;},...options};
@@ -85,6 +90,7 @@ function harness(kind) {
     require:name=>{assert.equal(name,'@kit.ArkUI');return {FrameCallback:class{}};}});
   const mocks={
     '../components/WikiCatalogPosition':position,
+    '../components/WikiWeaponCatalogSource':weaponCatalog,
     '../components/WikiFilterFocus':filterFocus,
     '../common/DesktopNavigation':navigation,
     '../common/Motion':{Motion:{springSoft:()=>{state.springs=(state.springs??0)+1;return 'soft';}}},
@@ -110,7 +116,7 @@ function harness(kind) {
       rows:(skill,level)=>skill.levels.includes(level)?[{label:'Damage',value:String(level),isSpecial:false}]:[],
     }},
     '../common/UiSurface':{UiSurface:{dialogMaterial:()=>undefined},CardSurfaceModifier:class {},ControlMaterialModifier:class {}},
-    '../data/prefs/PreferencesStore':{PreferencesStore:{getBool:(_key,fallback)=>fallback}},
+    '../data/prefs/PreferencesStore':{PreferencesStore:{getBool:(_key,fallback)=>fallback,setBool(){}}},
     '../components/SimpleDataSource':{SimpleDataSource:class {constructor(items){this.items=items;this.reloads=0;}getItems(){return this.items;}getData(index){return this.items[index];}notifyDataReload(items){this.items=items;this.reloads++;}}},
     '../service/BaseValueService':{AvatarGrowInfo:class {},BaseValueService:{avatarMaxLevel:()=>100,weaponMaxLevel:()=>90,
       weaponBaseValues:queueStat, avatarBaseValues:queueStat, monsterBaseValues:queueStat,
@@ -120,6 +126,10 @@ function harness(kind) {
   const output=ts.transpileModule(imports+body,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}});assert.equal(output.diagnostics.length,0);
   const m={exports:{}};vm.runInNewContext(`(function(require,module,exports){${output.outputText}\n})`,{$r:id=>id,State:()=>{},Prop:()=>{},StorageProp:()=>()=>{},Watch:()=>()=>{},Reusable:()=>()=>{},Component:()=>()=>{},Entry:()=>()=>{},Scroller:class{scrollTo(options){state.scrolls.push(options);}}})(id=>{assert(mocks[id],`Unexpected dependency ${id}`);return mocks[id];},m,m.exports);
   const page=new m.exports[`Wiki${kind}Page`]();
+  if(kind==='Weapon'){
+    page.listSource.reloads=0;
+    page.listSource.registerDataChangeListener({onDatasetChange(){page.listSource.reloads++;}});
+  }
   const getRouter=()=>mocks['@kit.ArkUI'].router;
   page.getUIContext=()=>({getRouter,postFrameCallback:frame=>state.frames.push(frame),
     getHostContext:()=>({resourceManager:{getStringSync:id=>wikiLabel(state.locale,id)}})});
@@ -1088,6 +1098,84 @@ function harness(kind) {
       assert.equal((source.match(/onPlan: \(\): void => \{ this\.addToPlan\([aw]\.id, true\); \}/g)??[]).length,2);
     });
   }
+  await test('Weapon: the tablet grid-to-list sequence preserves keys and applies single edge edits to the bundled catalog',async()=>{
+    const {page,state}=harness('Weapon');
+    state.params={};page.isWide=true;
+    const raw=JSON.parse(fs.readFileSync('entry/src/main/resources/rawfile/metadata/weapon_meta.json','utf8'));
+    state.items=raw.map(row=>({...row,canonicalName:row.name,secondaryProperty:row.growCurves?.[1]?.t??0}));
+    const ordered=state.items.slice().sort((left,right)=>right.sort-left.sort);
+    const source=page.listSource,owner=page.catalogPosition,events=[];
+    const listener={onDatasetChange(operations){
+      assert.equal(operations.length,1);
+      const change=operations[0];
+      events.push([change.type,change.index,change.count,source.totalCount()]);
+    }};
+    source.registerDataChangeListener(listener);source.registerDataChangeListener(listener);
+    const layout=()=>{for(const frame of state.frames.splice(0))frame.onIdle(200);};
+    const expectRows=expected=>{
+      const ids=Array.from(source.getItems(),item=>item.id);
+      assert.deepEqual(ids,expected.map(item=>item.id));
+      assert.equal(new Set(ids).size,ids.length);
+      assert.equal(page.visibleCount,ids.length);
+    };
+    const switchMode=grid=>{
+      page.setGridMode(grid);page.catalogVisible(grid,true);page.catalogVisible(!grid,false);layout();
+    };
+    page.aboutToAppear();await flush();page.catalogVisible(false,true);layout();
+    expectRows(ordered);assert.deepEqual(events,[['reload',undefined,undefined,253]]);
+    switchMode(true);page.select(source.getData(1));switchMode(false);
+    assert.deepEqual(state.centers.at(-1),[owner.list,1,false,'center']);
+    const chosen=page.current;
+    assert.equal(chosen.id,15515);assert.equal(events.length,1,'changing layouts does not reload the data');
+    state.centers=[];events.length=0;
+    owner.list.getItemRect=index=>({width:200,height:index<13?44:0});
+    page.updateFilterGroup(0,['五星']);layout();
+    expectRows(ordered.filter(item=>item.rankLevel===5));
+    assert.equal(source.getData(10).id,15502);assert.equal(source.getData(12).id,14525);
+    assert.equal(page.current,chosen);assert.equal(page.selectedId,15515);
+    assert.deepEqual(events,[['delete',76,177,76]]);assert.equal(state.centers.length,0);
+    page.updateFilterGroup(0,['五星']);page.select(chosen);layout();
+    assert.equal(events.length,1);assert.equal(state.centers.length,0);
+
+    page.updateFilterGroup(1,['单手剑']);layout();
+    expectRows(ordered.filter(item=>item.rankLevel===5&&item.weaponType===1));
+    assert.deepEqual(events.at(-1),['delete',0,57,19]);assert.equal(page.selectedId,11522);
+    assert.deepEqual(state.centers.at(-1),[owner.list,0,false,'center']);
+    page.updateFilterGroup(0,[]);layout();
+    expectRows(ordered.filter(item=>item.weaponType===1));
+    assert.deepEqual(events.at(-1),['add',19,40,59]);assert.equal(state.centers.length,1);
+    page.updateFilterGroup(1,[]);layout();
+    expectRows(ordered);
+    assert.deepEqual(events.at(-1),['reload',undefined,undefined,253]);
+    assert.equal(events.length,4);assert.equal(page.selectedId,11522);
+    assert.deepEqual(state.centers.at(-1),[owner.list,57,false,'center']);
+    assert.equal(state.itemsReads,1);assert.equal(state.materialsReads,1);
+    source.unregisterDataChangeListener(listener);
+    state.locale='en';page.localeVersion++;await page.load(true);layout();
+    assert.equal(events.length,4);assert.equal(source.reloads,6,'language changes always use a fresh snapshot');
+    assert.equal(page.appliedLocaleVersion,1);assert.equal(page.selectedId,11522);
+    page.aboutToDisappear();
+  });
+
+  await test('Weapon: only a visible unchanged item in the active layout can skip recentering',async()=>{
+    const {page,state}=harness('Weapon');state.params={};page.isWide=true;
+    page.aboutToAppear();await flush();
+    const owner=page.catalogPosition;
+    const layout=()=>{for(const frame of state.frames.splice(0))frame.onIdle(200);};
+    page.catalogVisible(true,false);page.setGridMode(true);page.catalogVisible(true,true);layout();
+    state.centers=[];
+    owner.list.getItemRect=()=>({width:300,height:44});
+    owner.grid.getItemRect=()=>({width:0,height:0});
+    page.updateFilterGroup(0,['五星']);layout();
+    assert.deepEqual(state.centers,[[owner.grid,0,false,'center']]);
+    owner.grid.getItemRect=()=>({width:100,height:84});
+    page.clearFilters();layout();assert.equal(state.centers.length,1);
+    owner.grid.getItemRect=()=>{throw Error('controller detached');};
+    page.clearFilters();layout();assert.equal(state.centers.length,2);
+    assert.equal(page.listSource.reloads,3,'repeated clear can reveal an item without reloading identical rows');
+    page.aboutToDisappear();
+  });
+
   await test('Weapon: Chinese and English facets match the catalog and the sheet, including mixed multiword input',async()=>{
     const {page,state}=harness('Weapon');
     state.params={};page.isWide=true;
@@ -1105,7 +1193,7 @@ function harness(kind) {
       assert.deepEqual(ids(),expected,'preview uses every group without committing tokens');
       const before=page.listSource.reloads;
       page.commitKeyword();
-      assert.equal(page.listSource.reloads,before+1,'one refresh for the entire phrase');
+      assert.equal(page.listSource.reloads,before,'committing an identical preview leaves its rows mounted');
       assert.equal(page.filterCount(),3);assert.equal(page.nameTokens.length,0);assert.equal(page.keyword,'');
       assert.deepEqual(Array.from(page.activeFacets,item=>item.label),['五星','长柄武器','暴击伤害']);
       assert.deepEqual(ids(),expected);

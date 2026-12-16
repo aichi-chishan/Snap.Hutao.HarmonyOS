@@ -24,7 +24,7 @@ import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells'
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
 import { WikiFilterFocus } from '../components/WikiFilterFocus';
-import { SimpleDataSource } from '../components/SimpleDataSource';
+import { WikiWeaponCatalogSource } from '../components/WikiWeaponCatalogSource';
 import { WikiFilterGroup } from '../components/WikiFilterGroup';
 import { GameDataService } from '../service/GameDataService';
 import { MediaCacheState } from '../data/local/MediaCacheState';
@@ -139,7 +139,7 @@ export struct WikiWeaponPage {
   @State isWide: boolean = false;
   private detailScroller: Scroller = new Scroller();
   /** 列表懒加载数据源 */
-  private listSource: SimpleDataSource<WikiWeaponMeta> = new SimpleDataSource([]);
+  private readonly listSource: WikiWeaponCatalogSource = new WikiWeaponCatalogSource();
   private readonly catalogPosition: WikiCatalogPosition = new WikiCatalogPosition((grid: boolean): number => {
     const id: number = this.selectedId;
     if (!this.active || this.loading || !id || grid !== this.gridMode || (!this.isWide && this.showDetail)) { return -1; }
@@ -401,12 +401,23 @@ export struct WikiWeaponPage {
   private applyFilter(): void {
     this.filterFocus.clear();
     const filtered: WikiWeaponMeta[] = this.filtered();
+    const index: number = filtered.findIndex((weapon: WikiWeaponMeta): boolean => weapon.id === this.selectedId);
+    const staysVisible: boolean = index >= 0 && index < this.listSource.totalCount() &&
+      this.listSource.getData(index) === filtered[index] && this.catalogItemVisible(index);
     this.visibleCount = filtered.length;
-    this.listSource.notifyDataReload(filtered);
-    if (!filtered.some((weapon: WikiWeaponMeta): boolean => weapon.id === this.selectedId)) {
-      this.setCurrent(filtered[0]);
-    }
-    this.catalogPosition.reveal(this.getUIContext());
+    this.listSource.updateFiltered(filtered);
+    if (index < 0) { this.setCurrent(filtered[0]); }
+    if (filtered.length > 0 && !staysVisible) { this.catalogPosition.reveal(this.getUIContext()); }
+  }
+
+  private catalogItemVisible(index: number): boolean {
+    if (!this.active || this.loading || (!this.isWide && this.showDetail)) { return false; }
+    try {
+      const scroller: Scroller = this.gridMode ? this.catalogPosition.grid : this.catalogPosition.list;
+      // List and Grid return a zero-sized rect for an item outside the visible range.
+      const rect: RectResult = scroller.getItemRect(index);
+      return rect.width > 0 && rect.height > 0;
+    } catch (_) { return false; }
   }
 
   private catalogVisible(grid: boolean, shown: boolean): void {
