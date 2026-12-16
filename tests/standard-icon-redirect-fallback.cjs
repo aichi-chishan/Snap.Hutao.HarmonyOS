@@ -65,6 +65,7 @@ function harness(responses) {
     } }),
   };
   const mocks = {
+    '../local/MediaCacheState': require('./helpers/media-cache-state.cjs')(),
     '../local/CachedImageProbe':require('./helpers/cached-image-probe.cjs')(),
     '@kit.CoreFileKit': { fileIo: box.io },
     '@kit.NetworkKit': { http },

@@ -40,6 +40,7 @@ function harness() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hutao-standard-icon-'));
   const cache = path.join(root, 'cache'); fs.mkdirSync(cache);
   const state = { fail: '', shortRead: false, cleanFailure: false };
+  const media = require('./helpers/media-cache-state.cjs')();
   const probe = require('./helpers/cached-image-probe.cjs')(file=>fs.readFileSync(file),bytes=>bytes.equals(png()));
   const requests = [], clients = [], opens = [], writes = [], renames = [], cleanups = [], temps = [], logs = [];
   const handles = new Set();
@@ -70,6 +71,7 @@ function harness() {
     },
   };
   const mocks = {
+    '../local/MediaCacheState': media,
     '../local/CachedImageProbe':probe,
     '@kit.CoreFileKit': { fileIo: io },
     '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET' }, HttpDataType: { ARRAY_BUFFER: 1 }, ResponseCode: { OK: 200 },
@@ -86,7 +88,8 @@ function harness() {
     id => { assert.ok(Object.hasOwn(mocks, id), id); return mocks[id]; }, module, module.exports);
   const Service = module.exports.StandardIconService;
   const cleanup = () => { for (const fd of handles) fs.closeSync(fd); fs.rmSync(root, { recursive: true }); };
-  return { root, cache, state, Service, requests, clients, opens, writes, renames, cleanups, temps, logs, cleanup, probe };
+  return { root, cache, state, Service, requests, clients, opens, writes, renames, cleanups, temps, logs, cleanup, probe,
+    media: media.MediaCacheState };
 }
 async function withHarness(work) { const h = harness(); try { await work(h); } finally { h.cleanup(); } }
 const ensure = h => h.Service.ensure('AvatarIcon', 'UI_AvatarIcon_Test');
@@ -213,6 +216,68 @@ const flush = async () => { for (let index = 0; index < 12; index++) await Promi
 const apiUrl = 'https://api.snaphutaorp.org/static/raw/AvatarIcon/UI_AvatarIcon_Test.png';
 const staticUrl = 'https://static.snaphutaorp.org/static/raw/AvatarIcon/UI_AvatarIcon_Test.png';
 const redirect = (location = staticUrl, code = 302) => ({ responseCode: code, header: { location }, result: buffer([]) });
+
+test('clear leaves HTTP in flight but isolates callers, publication and pending status by generation', () => withHarness(async h => {
+  const old = [ensure(h), ensure(h)];
+  assert.equal(h.requests.length, 1);
+  assert.ok(h.Service.isPending(destination(h)));
+  await h.media.beginClear();
+  assert.equal(await ensure(h), '', 'no admission during the sweep');
+  assert.equal(h.requests.length, 1);
+  h.media.endClear();
+  assert.equal(h.Service.isPending(destination(h)), false);
+
+  const fresh = ensure(h);
+  assert.equal(h.requests.length, 2, 'a pending old HTTP call cannot hold up the retry');
+  h.requests[0].resolve(success());
+  assert.deepEqual(await Promise.all(old), ['', '']);
+  assert.equal(h.temps.length, 0);
+  assert.equal(fs.existsSync(destination(h)), false);
+  assert.ok(h.Service.isPending(destination(h)), 'late completion must not release the new request');
+  const joined = ensure(h);
+  assert.equal(h.requests.length, 2);
+  h.requests[1].resolve(success());
+  assert.deepEqual(await Promise.all([fresh, joined]), [destination(h), destination(h)]);
+  assert.equal(h.renames.length, 1);
+  assert.equal(h.Service.isPending(destination(h)), false);
+  assert.ok(h.clients.every(client => client.destroyed === 1));
+
+  const cached = [ensure(h), ensure(h)];
+  await h.media.beginClear();
+  h.media.endClear();
+  assert.deepEqual(await Promise.all(cached), ['', ''], 'even a synchronous cache hit can become stale before delivery');
+  assert.equal(h.requests.length, 2);
+}));
+
+for (const refused of [false, true]) {
+  test(`clear suppresses the old second hop after a ${refused ? 'client refusal' : 'redirect'}`, () => withHarness(async h => {
+    const old = ensure(h);
+    await h.media.beginClear();
+    h.media.endClear();
+    if (refused) h.requests[0].reject(Object.assign(Error('redirect'), { code: 2300047 }));
+    else h.requests[0].resolve(redirect());
+    await flush();
+    assert.equal(h.requests.length, 1);
+    assert.equal(await old, '');
+    assert.equal(h.clients[0].destroyed, 1);
+  }));
+}
+
+test('clear during replacement decode prevents publication and preserves the suspicion flag', () => withHarness(async h => {
+  const probe = h.probe.CachedImageProbe;
+  probe.report('file://fixture/' + encodeURIComponent(destination(h)));
+  const entered = deferred(), gate = deferred();
+  probe.content = () => { entered.resolve(); return gate.promise; };
+  const old = ensure(h);
+  h.requests[0].resolve(success());
+  await entered.promise;
+  await h.media.beginClear();
+  h.media.endClear();
+  gate.resolve(true);
+  assert.equal(await old, '');
+  assert.equal(h.temps.length, 0);
+  assert.ok(probe.suspect(destination(h)));
+}));
 
 for (const status of [301, 302, 303, 307, 308]) {
   test(`${status} permits exactly the configured api-to-static same-path hop`, () => withHarness(async h => {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const loadMediaState = require('./media-cache-state.cjs');
 const ts = require(process.env.TYPESCRIPT_PATH || '../../ci/node_modules/typescript');
 const source = fs.readFileSync(path.resolve(__dirname, '../../entry/src/main/ets/data/local/BundledIconCache.ets'), 'utf8');
 assert.doesNotMatch(source, /fileIo\.\w+Sync\(/);
@@ -14,6 +15,9 @@ module.exports = mocks => {
   vm.runInNewContext(compiled.outputText, {
     exports,
     require(id) {
+      if (id === './MediaCacheState') {
+        return mocks[id] ?? mocks.MediaCacheState ?? loadMediaState();
+      }
       if (id.endsWith('/AppContext')) {
         const provider = mocks.AppContext.AppContextProvider;
         return { AppContextProvider: { ...provider, getResourceManager: () => {

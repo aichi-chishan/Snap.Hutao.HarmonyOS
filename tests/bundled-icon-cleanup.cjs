@@ -62,12 +62,14 @@ function harness() {
     async getRawFileList(name) { assert.equal(name,'icons/AvatarIcon');return [...packaged.keys()]; },
     async getRawFileContent(name) { return packaged.get(path.posix.basename(name)); },
   };
+  const media = { generation: () => state.generation, isCurrent: g => g === state.generation };
   const deps = {
     CachedImageProbe:require('./helpers/cached-image-probe.cjs')(),
     '@kit.CoreFileKit':{fileIo:io}, '@kit.NetworkKit':{}, '@kit.BasicServicesKit':{},
     AppContext:{AppContextProvider:{getCacheDir:()=>state.root,getResourceManager:()=>resources}},
     Logger:{Logger:{warn(){}}},
-    MediaCacheService:{MediaCacheService:{generation:()=>state.generation,isCurrent:g=>g===state.generation}},
+    MediaCacheService: { MediaCacheService: media },
+    MediaCacheState: { MediaCacheState: media },
   };
   function load(code) {
     const exports={};
@@ -77,7 +79,9 @@ function harness() {
   deps.StandardIconService = load(iconCode);
   const {BundledIconCleanup} = load(cleanupCode);
   const run = () => BundledIconCleanup.removeDuplicates(() => state.running);
-  return { add, candidate, open, removed, reads, entries, state, icons:deps.StandardIconService.StandardIconService, run };
+  const { StandardIconService: icons } = deps.StandardIconService;
+  const markPending = name => icons.pending.set(`${media.generation()}:${name}`, Promise.resolve(name));
+  return { add, candidate, open, removed, reads, entries, state, icons, markPending, run };
 }
 
 test('only byte-identical CDN icons with a bundled counterpart are removed, even across partial reads', async () => {
@@ -112,7 +116,7 @@ test('replacement, invalidation, short reads, cancellation and in-flight downloa
       if(scenario==='link') h.add(name,avatar,'link');
       if(scenario==='cancel') h.state.running=false;
       if(scenario==='clear') h.state.generation++;
-      if(scenario==='pending') h.icons.pending.set(name,Promise.resolve(name));
+      if(scenario==='pending') h.markPending(name);
       if(scenario==='short') h.state.limit=0;
       if(scenario==='readError') throw Error('cannot read');
     };
@@ -126,7 +130,7 @@ test('replacement, invalidation, short reads, cancellation and in-flight downloa
 test('unsafe roots and active downloads are skipped, cleanup lock releases after completion',async()=>{
   const h=harness(); h.candidate('match.png');
   h.state.root='';assert.equal(h.icons.localPath('AvatarIcon','match'),'');assert.equal((await h.run()).cancelled,true);
-  h.state.root='/cache';h.icons.pending.set(cache+'match.png',Promise.resolve(''));
+  h.state.root='/cache';h.markPending(cache+'match.png');
   assert.equal((await h.run()).removed,0);assert.equal(h.reads.length,0);
   h.icons.pending.clear();
   const inspecting=h.run();await assert.rejects(h.run(),/比对/);

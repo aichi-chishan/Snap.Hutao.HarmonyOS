@@ -132,6 +132,7 @@ function harness() {
     } } },
     '../common/AppContext': { AppContextProvider: { getCacheDir: () => '/cache', getFilesDir: () => '/files' } },
     '../common/Logger': { Logger: { warn() {} } },
+    '../data/local/MediaCacheState': require('./helpers/media-cache-state.cjs')(),
     '../data/network/ApiClient': { ApiClient: { getInstance: () => ({ async get(url, headers) {
       requests.push({ url, headers });
       return network.metadata(url);

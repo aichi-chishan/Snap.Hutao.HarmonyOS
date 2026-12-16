@@ -8,6 +8,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { AppContextProvider } from '../../common/AppContext';
 import { Logger } from '../../common/Logger';
 import { CachedImageProbe } from '../local/CachedImageProbe';
+import { MediaCacheState } from '../local/MediaCacheState';
 
 const TAG: string = 'StandardIconService';
 const STATIC_BASE: string = 'https://api.snaphutaorp.org/static/raw/';
@@ -30,7 +31,7 @@ export class StandardIconService {
   }
 
   static isPending(destination: string): boolean {
-    return StandardIconService.pending.has(destination);
+    return StandardIconService.pending.has(`${MediaCacheState.generation()}:${destination}`);
   }
 
   /** Preserve existing local aliases; only IconElement uses the upstream intrinsic names. */
@@ -48,24 +49,28 @@ export class StandardIconService {
     }
   }
 
-  /** One active request per destination, released on both success and failure. */
+  /** Only callers from the same cache generation can share a request. */
   static async ensure(category: string, name: string): Promise<string> {
-    if (!StandardIconService.validSegment(category) || !StandardIconService.validSegment(name)) { return ''; }
+    const generation: number = MediaCacheState.generation();
+    if (!MediaCacheState.isCurrent(generation)) { return ''; }
     let destination: string = '';
     try { destination = StandardIconService.localPath(category, name); }
     catch (_) { return ''; }
     if (destination.length === 0) { return ''; }
-    const existing: Promise<string> | undefined = StandardIconService.pending.get(destination);
-    if (existing !== undefined) { return existing; }
-    const task: Promise<string> = StandardIconService.materialize(category, name, destination).catch((error: Error): string => {
-      Logger.warn(TAG, `icon unavailable (${category}/${name}): ${error.message}`);
-      return '';
-    });
-    StandardIconService.pending.set(destination, task);
-    try { return await task; }
-    finally {
-      if (StandardIconService.pending.get(destination) === task) { StandardIconService.pending.delete(destination); }
+    const key: string = `${generation}:${destination}`;
+    let task: Promise<string> | undefined = StandardIconService.pending.get(key);
+    if (task === undefined) {
+      task = StandardIconService.materialize(category, name, destination, generation)
+        .catch((error: Error): string => {
+          if (MediaCacheState.isCurrent(generation)) {
+            Logger.warn(TAG, `icon unavailable (${category}/${name}): ${error.message}`);
+          }
+          return '';
+        }).finally((): void => { StandardIconService.pending.delete(key); });
+      StandardIconService.pending.set(key, task);
     }
+    const path: string = await task;
+    return MediaCacheState.isCurrent(generation) ? path : '';
   }
 
   private static requireDirectory(directory: string): void {
@@ -165,34 +170,40 @@ export class StandardIconService {
    *   Location；此时只按硬编码的 static 主机 + 同一相对路径重试一次。
    * 两条路径都只访问 api/static 两个固定地址，不会跟随服务端给出的任意 URL。
    */
-  private static async requestPinnedRedirect(url: string, pinned: string): Promise<http.HttpResponse> {
+  private static async requestPinnedRedirect(url: string, pinned: string, generation: number): Promise<http.HttpResponse> {
     let response: http.HttpResponse;
     try {
       response = await StandardIconService.requestIcon(url);
     } catch (error) {
+      MediaCacheState.check(generation);
       const failure: BusinessError = error as BusinessError;
       if (!StandardIconService.redirectRefusedByClient(failure)) { throw error as Error; }
       Logger.warn(TAG, `client refused to follow redirect (${failure.code}); retrying pinned static host`);
       return await StandardIconService.requestIcon(pinned);
     }
     if (!StandardIconService.isRedirect(response.responseCode)) { return response; }
+    MediaCacheState.check(generation);
     StandardIconService.checkedRedirect(response, pinned);
     return await StandardIconService.requestIcon(pinned);
   }
 
-  private static async materialize(category: string, name: string, destination: string): Promise<string> {
+  private static async materialize(category: string, name: string, destination: string,
+    generation: number): Promise<string> {
     StandardIconService.prepareDirectory(category);
     const repair: boolean = CachedImageProbe.suspect(destination);
     if (StandardIconService.cached(destination)) {
       if (!repair) { return destination; }
-      if (await CachedImageProbe.file(destination)) {
+      const valid: boolean = await CachedImageProbe.file(destination);
+      MediaCacheState.check(generation);
+      if (valid) {
         CachedImageProbe.verified(destination);
         return destination;
       }
     }
     const relative: string = `${category}/${StandardIconService.sourceName(category, name)}.png`;
     const response: http.HttpResponse = await StandardIconService.requestPinnedRedirect(
-      `${STATIC_BASE}${relative}`, `${STATIC_REDIRECT_BASE}${relative}`);
+      `${STATIC_BASE}${relative}`, `${STATIC_REDIRECT_BASE}${relative}`, generation);
+    MediaCacheState.check(generation);
     // A redirect on the second request is rejected here; a loop can never add a third hop.
     if (response.responseCode !== http.ResponseCode.OK || !(response.result instanceof ArrayBuffer)) {
       throw new Error('Invalid icon response');
@@ -202,7 +213,8 @@ export class StandardIconService {
     if (bytes.byteLength < StandardIconService.MIN_BYTES || bytes.byteLength > StandardIconService.MAX_BYTES ||
       !StandardIconService.hasPngSignature(bytes)) { throw new Error('Invalid PNG icon'); }
     if (repair && !await CachedImageProbe.content(bytes)) { throw new Error('Replacement icon cannot be decoded'); }
-    // Recheck directories after the asynchronous request before creating any temporary output.
+    // No await between the last generation check and the synchronous rename.
+    MediaCacheState.check(generation);
     const directory: string = StandardIconService.prepareDirectory(category);
     if (repair || !StandardIconService.cached(destination)) { StandardIconService.publish(directory, destination, bytes); }
     if (repair) { CachedImageProbe.verified(destination); }

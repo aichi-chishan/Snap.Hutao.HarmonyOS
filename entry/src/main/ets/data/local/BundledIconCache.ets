@@ -3,11 +3,12 @@ import { fileIo } from '@kit.CoreFileKit';
 import { AppContextProvider } from '../../common/AppContext';
 import { Logger } from '../../common/Logger';
 import { CachedImageProbe } from './CachedImageProbe';
+import { MediaCacheState } from './MediaCacheState';
 
 const META_TAG: string = 'BundledIconCache';
 
 /**
- * 进程内图标解析缓存：key = category/name → 沙盒路径；使用前确认文件仍在。
+ * 进程内图标解析缓存：按清理代次、根目录和图标名区分，使用前确认文件仍在。
  * 有界 LRU：长会话翻图鉴/祈愿会累计上千条目，无上限的 Map 会持续占用内存。
  * 只淘汰「记住的路径」，磁盘缓存文件保留，重新访问时命中异步文件检查即可，不重复读包。
  */
@@ -38,19 +39,34 @@ function cachePut(key: string, path: string): void {
 
 export class BundledIconCache {
   private static bundleKey: Promise<string> | undefined = undefined;
+  private static pendingBundleGeneration: number | undefined = undefined;
 
   /** 只处理随包图标。每个调用者独立判断请求是否仍有效，共享任务只写一次。 */
   static async resolve(category: string, name: string, owner: () => boolean): Promise<string> {
+    const generation: number = MediaCacheState.generation();
+    MediaCacheState.check(generation);
     if (!owner() || !/^[A-Za-z0-9_-]+$/.test(category) || !/^[A-Za-z0-9_-]+$/.test(name)) { return ''; }
     const root: string = AppContextProvider.getCacheDir();
     if (!root) { return ''; }
-    const key: string = `${root}/${category}/${name}`;
-    return BundledIconCache.rawPath(root, key, category, name, owner);
+    const key: string = `${generation}:${root}/${category}/${name}`;
+    const path: string = await BundledIconCache.rawPath(root, key, category, name, owner, generation);
+    // 清理前的读包失败也要取消，不能作为缺图信号触发 CDN 回退。
+    MediaCacheState.check(generation);
+    return path;
   }
 
   /** Only the PNG inventory and bytes change the cache key across CI builds. No per-image manifest scan. */
   static installedBundle(): Promise<string> {
-    if (BundledIconCache.bundleKey === undefined) { BundledIconCache.bundleKey = BundledIconCache.readKey(); }
+    // 已读出的包标记可一直复用。若首次读取仍在等待，清理后的新请求独立读取。
+    const generation: number = MediaCacheState.generation();
+    const pending: number | undefined = BundledIconCache.pendingBundleGeneration;
+    if (BundledIconCache.bundleKey === undefined || (pending !== undefined && pending !== generation)) {
+      BundledIconCache.pendingBundleGeneration = generation;
+      BundledIconCache.bundleKey = BundledIconCache.readKey().then((key: string): string => {
+        if (MediaCacheState.generation() === generation) { BundledIconCache.pendingBundleGeneration = undefined; }
+        return key;
+      });
+    }
     return BundledIconCache.bundleKey;
   }
 
@@ -74,7 +90,7 @@ export class BundledIconCache {
   }
 
   private static rawPath(root: string, key: string, category: string, name: string,
-    owner: () => boolean): Promise<string> {
+    owner: () => boolean, generation: number): Promise<string> {
     const pending: RawIconLoad | undefined = RAW_PENDING.get(key);
     if (pending?.result !== undefined) {
       pending.owners.push(owner);
@@ -84,13 +100,16 @@ export class BundledIconCache {
     request.owners.push(owner);
     RAW_PENDING.set(key, request);
     const wanted: () => boolean = (): boolean => {
-      if (request.owners.some((isCurrent: () => boolean): boolean => isCurrent())) { return true; }
+      if (MediaCacheState.isCurrent(generation) &&
+        request.owners.some((isCurrent: () => boolean): boolean => isCurrent())) { return true; }
       if (RAW_PENDING.get(key) === request) { RAW_PENDING.delete(key); }
       return false;
     };
-    const result: Promise<string> = BundledIconCache.materializeRaw(root, key, category, name, wanted)
+    const result: Promise<string> = BundledIconCache.materializeRaw(root, key, category, name, wanted, generation)
       .catch((error: Error): string => {
-        Logger.warn(META_TAG, `rawfile ${category}/${name} fail: ${error.message}`);
+        if (MediaCacheState.isCurrent(generation)) {
+          Logger.warn(META_TAG, `rawfile ${category}/${name} fail: ${error.message}`);
+        }
         return '';
       }).finally(() => {
         if (RAW_PENDING.get(key) === request) { RAW_PENDING.delete(key); }
@@ -100,18 +119,21 @@ export class BundledIconCache {
   }
 
   private static async materializeRaw(root: string, key: string, category: string, name: string,
-    wanted: () => boolean): Promise<string> {
+    wanted: () => boolean, generation: number): Promise<string> {
     const cached: string | undefined = RAW_CACHE.get(key);
     if (cached !== undefined && !CachedImageProbe.suspect(cached) && await BundledIconCache.exists(cached)) {
+      if (!wanted()) { return ''; }
       cachePut(key, cached);
       return cached;
     }
     if (RAW_CACHE.get(key) === cached) { RAW_CACHE.delete(key); }
     const bundle: string = await BundledIconCache.installedBundle();
+    if (!wanted()) { return ''; }
     const directory: string = `${root}/rawicons/${bundle}/${category}`;
     const dest: string = `${directory}/${name}.png`;
     const repair: boolean = CachedImageProbe.suspect(dest);
     if (await BundledIconCache.exists(dest) && (!repair || await CachedImageProbe.file(dest))) {
+      if (!wanted()) { return ''; }
       if (repair) { CachedImageProbe.verified(dest); }
       cachePut(key, dest);
       return dest;
@@ -120,9 +142,12 @@ export class BundledIconCache {
     const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(`icons/${category}/${name}.png`);
     if (!wanted()) { return ''; }
     if (repair && (!await CachedImageProbe.content(bytes) || !wanted())) { return ''; }
-    try { await fileIo.mkdir(directory, true); }
-    catch (error) { if (!(await fileIo.stat(directory)).isDirectory()) { throw error as Error; } }
-    if (!wanted() || !await BundledIconCache.writeCache(dest, bytes, wanted)) { return ''; }
+    const written: boolean = await MediaCacheState.write(generation, async (): Promise<boolean> => {
+      try { await fileIo.mkdir(directory, true); }
+      catch (error) { if (!(await fileIo.stat(directory)).isDirectory()) { throw error as Error; } }
+      return wanted() && await BundledIconCache.writeCache(dest, bytes, wanted);
+    });
+    if (!written || !wanted()) { return ''; }
     if (repair) { CachedImageProbe.verified(dest); }
     cachePut(key, dest);
     return dest;

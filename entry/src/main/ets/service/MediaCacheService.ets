@@ -11,6 +11,7 @@ import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { AppContextProvider } from '../common/AppContext';
 import { Logger } from '../common/Logger';
+import { MediaCacheState } from '../data/local/MediaCacheState';
 
 const TAG: string = 'MediaCacheService';
 
@@ -18,16 +19,15 @@ const TAG: string = 'MediaCacheService';
 const CACHE_ROOTS: string[] = ['wallpaper', 'remoteimg', 'remote', 'rawicons'];
 
 export class MediaCacheService {
-  private static revision: number = 0;
   private static clearTask: Promise<boolean> | undefined;
   private static downloads: Map<string, Promise<string>> = new Map<string, Promise<string>>();
 
   static generation(): number {
-    return MediaCacheService.revision;
+    return MediaCacheState.generation();
   }
 
   static isCurrent(generation: number): boolean {
-    return generation === MediaCacheService.revision && MediaCacheService.clearTask === undefined;
+    return MediaCacheState.isCurrent(generation);
   }
 
   static path(directory: 'wallpaper' | 'remoteimg', name: string): string {
@@ -243,14 +243,14 @@ export class MediaCacheService {
   /** 清空白名单缓存目录内容，并使清理前发起的下载失效。 */
   static async clear(): Promise<boolean> {
     if (MediaCacheService.clearTask !== undefined) { return MediaCacheService.clearTask; }
-    MediaCacheService.revision++;
-    const task: Promise<boolean> = MediaCacheService.clearRoots();
+    const task: Promise<boolean> = MediaCacheState.beginClear().then((): Promise<boolean> => MediaCacheService.clearRoots());
     MediaCacheService.clearTask = task;
     try {
       return await task;
     } finally {
       MediaCacheService.clearTask = undefined;
-      AppStorage.setOrCreate('mediaCacheVersion', MediaCacheService.revision);
+      MediaCacheState.endClear();
+      AppStorage.setOrCreate('mediaCacheVersion', MediaCacheState.generation());
     }
   }
 }
