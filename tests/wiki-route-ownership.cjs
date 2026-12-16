@@ -173,6 +173,7 @@ function harness(kind) {
       }
       detach(){this.token++;}
       change(category,icon,remote){this.attach(category,icon,36,false,remote);}
+      resize(size,circular){this.size=size;this.circular=circular;}
     }
     vm.runInNewContext(out.outputText,{exports,require:()=>({MetaIconSource:Source}),State(){},Prop(){},
       Watch:()=>()=>{},StorageProp:()=>()=>{}});
@@ -186,16 +187,23 @@ function harness(kind) {
       const cell=new Component(),calls=[];
       assert.equal(cell.source.previewOnly,true,'catalog recycling must not start full-size image downloads');
       Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,onChoose:()=>calls.push(1)});
-      cell.aboutToAppear();cell.aboutToRecycle();
+      cell.aboutToAppear();const stale=cell.chooseAt(cell.binding);cell.aboutToRecycle();stale();
+      assert.deepEqual(calls,[]);
       cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',iconSize:40,selected:false,onChoose:()=>calls.push(2)});
       const [old,current]=cell.source.pending;
       assert.equal(current.category,'MonsterIcon');assert.equal(current.size,40);assert.equal(current.remote,false);
       current.resolve();old.resolve();assert.deepEqual(cell.frames,['second']);
-      assert.equal(cell.selected,false);assert.equal(cell.label,'new');cell.onChoose();assert.deepEqual(calls,[2]);
+      const choose=cell.chooseAt(cell.binding);stale();assert.deepEqual(calls,[]);
+      assert.equal(cell.selected,false);assert.equal(cell.label,'new');choose();assert.deepEqual(calls,[2]);
+      cell.iconSize=44;cell.resizeIcon();assert.equal(cell.source.size,44);
+      assert.equal(cell.source.pending.length,2,'resizing a bound image does not trigger another file read');
       cell.icon='third';cell.changeIcon();cell.aboutToDisappear();cell.source.pending.at(-1).resolve();
+      choose();assert.deepEqual(calls,[2]);
       assert.deepEqual(cell.frames,[]);
     }
     assert.equal((source.match(/\.accessibilitySelected\(this\.selected\)/g)||[]).length,2);
+    assert.equal((source.match(/\.bindTips\(this\.label,/g)||[]).length,2);
+    assert.equal((source.match(/\.onClick\(this\.chooseAt\(this\.binding\)\)/g)||[]).length,2);
     for(const kind of ['Avatar','Weapon','Monster']){
       const page=fs.readFileSync('entry/src/main/ets/pages/Wiki'+kind+'Page.ets','utf8');
       assert.match(page,/WikiCatalogTile\(\{/);assert.match(page,/WikiCatalogRow\(\{/);

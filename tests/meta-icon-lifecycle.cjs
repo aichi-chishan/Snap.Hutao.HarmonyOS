@@ -264,8 +264,15 @@ const expectMissing=x=>{assert.equal(x.source.src,'');const node=render(x);asser
  const previous=new C();previous.name='lookup_before_clear';previous.category='AvatarIcon';previous.remoteFallback=true;
  previous.aboutToAppear();await flush();raws.at(-1).reject(Error('no preview'));await flush();
  const boundary=mocks.MediaCacheState.MediaCacheState;
+ const staleUpdate=new C();staleUpdate.category='ItemIcon';staleUpdate.name='pending_snapshot_decode';
+ remoteIcon='file:///snapshot/pending.png';staleUpdate.aboutToAppear();
+ const delayedImage=expectImage(staleUpdate);remoteIcon='';const oldReads=raws.length;
  await boundary.beginClear();boundary.endClear();probing.resolve(false);await flush();
  assert.equal(cdns.length,cdnCount);assert.equal(previous.source.src,'');
+ delayedImage.onError();await flush();expectMissing(staleUpdate);
+ assert.equal(raws.length,oldReads,'a decode callback from before clearing cannot rebuild the removed cache');
+ staleUpdate.onMetaChanged();await flush();assert.equal(raws.length,oldReads+1);
+ raws.at(-1).resolve(new Uint8Array([8]));await flush();assert.match(expectImage(staleUpdate).source,/pending_snapshot_decode/);
  const shape='a'.repeat(64),replacementSet='b'.repeat(64);
  let markerReads=0;
  const stable=()=>loadCache({...mocks,readIconSet:async()=>{markerReads++;return Buffer.from(shape);}}).BundledIconCache;

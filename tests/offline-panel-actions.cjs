@@ -39,7 +39,8 @@ function methods(source, names) {
 function compile(source, environment = {}) {
   const output = ts.transpileModule(source, { reportDiagnostics: true,
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
-  assert.equal(output.diagnostics.length, 0);
+  assert.equal(output.diagnostics.length, 0, output.diagnostics.map(item=>
+    ts.flattenDiagnosticMessageText(item.messageText,' ')).join(' | '));
   const exports = {};
   vm.runInNewContext(output.outputText, { exports, ...environment });
   return exports;
@@ -57,9 +58,11 @@ function bound(source, attribute, owner) {
       if (kind === ts.SyntaxKind.OpenParenToken) depth++;
       if (kind === ts.SyntaxKind.CloseParenToken) depth--;
     }
-    const expression = source.slice(i, i + scanner.getTokenPos() - 1);
+    // getTokenPos() points at the closing parenthesis. The preceding brace belongs to the handler.
+    assert.equal(source[i + scanner.getTokenPos()], ')');
+    const expression = source.slice(i, i + scanner.getTokenPos());
     actions.push(compile('export function build(){return '+expression+';}').build.call(owner));
-    i += scanner.getTokenPos();
+    i += scanner.getTextPos();
   }
   return actions;
 }

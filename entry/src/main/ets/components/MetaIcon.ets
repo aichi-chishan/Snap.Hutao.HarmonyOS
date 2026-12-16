@@ -41,6 +41,7 @@ export class MetaIconSource {
   private previewOnly: boolean;
   private detailRevision: number = 0;
   private usingUpdate: boolean = false;
+  private mediaGeneration: number = 0;
   private category: string = '';
   private name: string = '';
   private iconSize: number = 32;
@@ -114,6 +115,11 @@ export class MetaIconSource {
   onImageError(frame: MetaIconFrame): void {
     if (!this.attached || frame.token !== this.resolveToken || !this.src || this.nextFrameId !== frame.id) { return; }
     this.publishSource('');
+    if (!MediaCacheState.isCurrent(this.mediaGeneration)) {
+      this.preview = '';
+      this.usingUpdate = false;
+      return;
+    }
     // 热更新资源只回退一次。直接 URI 不参与缓存恢复，受管图标在下次解析时校验。
     if (this.preview && this.preview !== frame.source) {
       this.publishSource(this.preview);
@@ -129,6 +135,7 @@ export class MetaIconSource {
   private resolve(): void {
     if (!this.attached) { return; }
     const token: number = ++this.resolveToken;
+    this.mediaGeneration = MediaCacheState.generation();
     this.usingUpdate = false;
     this.preview = '';
     this.publishSource('');
@@ -156,13 +163,16 @@ export class MetaIconSource {
   }
 
   private resolveBundled(token: number): void {
-    this.loadRawfileCached(this.category, this.name, token).catch(() => {
-      Logger.error(META_TAG, 'icon resolution failed');
+    const generation: number = this.mediaGeneration;
+    if (!MediaCacheState.isCurrent(generation)) { return; }
+    this.loadRawfileCached(this.category, this.name, token, generation).catch((): void => {
+      if (this.attached && this.resolveToken === token && MediaCacheState.isCurrent(generation)) {
+        Logger.warn(META_TAG, 'icon resolution failed');
+      }
     });
   }
 
-  private async loadRawfileCached(category: string, name: string, token: number): Promise<void> {
-    const generation: number = MediaCacheState.generation();
+  private async loadRawfileCached(category: string, name: string, token: number, generation: number): Promise<void> {
     const current = (): boolean => this.attached && token === this.resolveToken && MediaCacheState.isCurrent(generation);
     const path: string = await BundledIconCache.resolve(category, name, current);
     if (!current()) { return; }

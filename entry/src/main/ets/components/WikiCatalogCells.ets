@@ -1,5 +1,5 @@
 import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
-import { AppButtonModifier, InsetSurfaceModifier } from '../common/UiSurface';
+import { AppButtonModifier, InsetSurfaceModifier, UiSurface } from '../common/UiSurface';
 
 /** Browsing a catalog uses bundled previews even for 48–56 vp tiles. Only detail views request originals. */
 @Reusable
@@ -8,18 +8,32 @@ export struct WikiCatalogTile {
   @StorageProp('materialMode') mode: number = 0;
   @StorageProp('materialLevel') level: number = -1;
   @Prop label: string = '';
-  @Prop category: string = '';
+  @Prop @Watch('changeIcon') category: string = '';
   @Prop @Watch('changeIcon') icon: string = '';
-  @Prop iconSize: number = 40;
+  @Prop @Watch('resizeIcon') iconSize: number = 40;
   @Prop selected: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; }, true);
 
-  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.iconSize, false, false); }
-  aboutToDisappear(): void { this.source.detach(); }
-  aboutToRecycle(): void { this.source.detach(); }
+  @State private binding: number = 0;
+  private attached: boolean = false;
+
+  aboutToAppear(): void { this.bind(); }
+  aboutToDisappear(): void { this.attached = false; this.source.detach(); }
+  aboutToRecycle(): void { this.attached = false; this.source.detach(); }
   private changeIcon(): void { this.source.change(this.category, this.icon, false); }
+  private resizeIcon(): void { this.source.resize(this.iconSize, false); }
+
+  private bind(): void {
+    this.binding++;
+    this.attached = true;
+    this.source.attach(this.category, this.icon, this.iconSize, false, false);
+  }
+
+  private chooseAt(binding: number): () => void {
+    return (): void => { if (this.attached && binding === this.binding) { this.onChoose(); } };
+  }
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.label = params['label'] as string;
@@ -28,26 +42,28 @@ export struct WikiCatalogTile {
     this.iconSize = params['iconSize'] as number;
     this.selected = params['selected'] === true;
     this.onChoose = params['onChoose'] as () => void;
-    this.source.attach(this.category, this.icon, this.iconSize, false, false);
+    this.bind();
   }
 
   build() {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 4 }) {
         InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: true })
-        Text(this.label).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.label).fontSize(13).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%').textAlign(TextAlign.Center).minFontSize(11).maxFontSize(13)
           .fontColor($r('app.color.text_primary'))
       }.width('100%')
     }
     .attributeModifier(new AppButtonModifier(this.mode, this.level))
-    .height(this.iconSize === 56 ? 98 : 84).padding(6)
+    .height(this.iconSize + 52).padding(6)
     .width('100%').borderRadius(8)
     .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
     .border({ width: this.selected ? 1.5 : 0.5, radius: 8,
       color: this.selected ? $r('app.color.app_primary') : $r('app.color.inset_stroke') })
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
     .hoverEffect(HoverEffect.Highlight)
-    .onClick((): void => this.onChoose())
+    .bindTips(this.label, { systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) })
+    .onClick(this.chooseAt(this.binding))
   }
 }
 
@@ -55,20 +71,36 @@ export struct WikiCatalogTile {
 @Reusable
 @Component
 export struct WikiCatalogRow {
+  @StorageProp('materialMode') mode: number = 0;
+  @StorageProp('materialLevel') level: number = -1;
   @Prop label: string = '';
-  @Prop category: string = '';
+  @Prop @Watch('changeIcon') category: string = '';
   @Prop @Watch('changeIcon') icon: string = '';
-  @Prop iconSize: number = 40;
+  @Prop @Watch('resizeIcon') iconSize: number = 40;
   @Prop selected: boolean = false;
   @Prop compact: boolean = false;
   onChoose: () => void = (): void => {};
   @State private frames: MetaIconFrame[] = [];
   private source: MetaIconSource = new MetaIconSource((frames: MetaIconFrame[]): void => { this.frames = frames; }, true);
 
-  aboutToAppear(): void { this.source.attach(this.category, this.icon, this.iconSize, false, false); }
-  aboutToDisappear(): void { this.source.detach(); }
-  aboutToRecycle(): void { this.source.detach(); }
+  @State private binding: number = 0;
+  private attached: boolean = false;
+
+  aboutToAppear(): void { this.bind(); }
+  aboutToDisappear(): void { this.attached = false; this.source.detach(); }
+  aboutToRecycle(): void { this.attached = false; this.source.detach(); }
   private changeIcon(): void { this.source.change(this.category, this.icon, false); }
+  private resizeIcon(): void { this.source.resize(this.iconSize, false); }
+
+  private bind(): void {
+    this.binding++;
+    this.attached = true;
+    this.source.attach(this.category, this.icon, this.iconSize, false, false);
+  }
+
+  private chooseAt(binding: number): () => void {
+    return (): void => { if (this.attached && binding === this.binding) { this.onChoose(); } };
+  }
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.label = params['label'] as string;
@@ -78,15 +110,13 @@ export struct WikiCatalogRow {
     this.selected = params['selected'] === true;
     this.compact = params['compact'] === true;
     this.onChoose = params['onChoose'] as () => void;
-    this.source.attach(this.category, this.icon, this.iconSize, false, false);
+    this.bind();
   }
 
   build() {
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      Row({ space: 10 }) {
-        if (!this.compact || this.icon.length > 0) {
-          InlineMetaIcon({ frames: this.frames, source: this.source, size: this.iconSize, passive: true })
-        }
+      Row({ space: this.compact && !this.icon ? 0 : 10 }) {
+        InlineMetaIcon({ frames: this.frames, source: this.source, size: this.compact && !this.icon ? 0 : this.iconSize, passive: true })
         Text(this.label).fontSize(this.compact ? 13 : 14).fontWeight(this.selected ? FontWeight.Medium : FontWeight.Normal)
           .fontColor($r('app.color.text_primary')).maxLines(this.compact ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
@@ -99,7 +129,8 @@ export struct WikiCatalogRow {
       color: this.selected ? $r('app.color.app_primary') : $r('app.color.inset_stroke') })
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
     .hoverEffect(HoverEffect.Highlight)
-    .onClick((): void => this.onChoose())
+    .bindTips(this.label, { systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) })
+    .onClick(this.chooseAt(this.binding))
   }
 }
 
