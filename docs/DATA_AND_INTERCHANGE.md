@@ -60,6 +60,8 @@ Windows [GachaStatisticsFactory](https://github.com/SnapHutaoRemasteringProject/
 
 ### 从 Windows 迁移
 
+首次设置的导入面板挂在[首页窗口](../entry/src/main/ets/pages/Index.ets)中。转动屏幕、跨越 720vp 切换首页布局，或调节窗口使导入面板切换单双栏时，已选文件、档案预览和当前写入进度会保留。缩放不会代替用户确认。主动关闭面板、离开首页、隐藏页面、切换账号或角色、还原备份会使旧面板失效。再次打开需要重新选择文件。系统文件选择器临时覆盖窗口时保留本次请求。相关用例见[首次设置回归](../tests/first-use.cjs)。
+
 先完全退出 Windows 版胡桃，在受信任的本机保存数据库的完整副本。若仍有未合并的 WAL，单独复制主文件可能缺少最新记录。数据库可能含有登录凭据，请妥善保管，不要上传到公共文件服务或作为问题附件。
 
 - 从任一迁移入口选择数据库副本后，[只读入口](../entry/src/main/ets/data/db/WindowsDatabase.ets) 使用系统文件选择器的临时授权。按[华为的公共目录数据库方案](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/faqs-local-database-management-63/)打开文件，不拷贝整库、不申请持久授权。仅检查 SQLite 文件头、指定的业务表和迁移记录，不查询用户、凭据和设置表。只读检查无法恢复未提供的 WAL。

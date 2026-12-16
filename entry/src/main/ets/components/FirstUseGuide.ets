@@ -1,9 +1,8 @@
-import { AppButtonModifier, CardSurfaceModifier, UiSurface } from '../common/UiSurface';
+import { AppButtonModifier, CardSurfaceModifier } from '../common/UiSurface';
 import { FirstUseViewModel, SetupStage } from '../viewmodel/FirstUseViewModel';
 import lazy { AppLanguageChoice, MaterialChoice } from './AppearanceChoices';
 import lazy { DownloadLibraryViewModel } from '../viewmodel/DownloadLibraryViewModel';
 import lazy { LibraryDownloadControls } from './LibraryDownloadControls';
-import lazy { WindowsImportPanel } from './WindowsImportPanel';
 
 /** Subscribe only while the images step is visible. The service owns any confirmed transfer. */
 @Component
@@ -37,28 +36,43 @@ struct SetupImages {
 @Component
 export struct FirstUseGuide {
   @Prop @Watch('activeChanged') active: boolean = false;
+  @Prop showImport: boolean = false;
+  @Prop importRevision: number = 0;
+  onImport: (revision: number) => void = (_revision: number): void => {};
   @StorageProp('materialMode') private mode: number = 0;
   @StorageProp('materialLevel') private level: number = -1;
   @State private vm: FirstUseViewModel = new FirstUseViewModel();
-  @State private showImport: boolean = false;
   @State private wide: boolean = false;
-  @State private transferWidth: number = 0;
   private mounted: boolean = false;
+  private activation: number = 0;
 
   aboutToAppear(): void { this.mounted = true; this.activeChanged(); }
   aboutToDisappear(): void { this.mounted = false; this.activeChanged(); }
 
   private activeChanged(): void {
+    this.activation++;
     if (this.mounted && this.active) { this.vm.attach(); }
-    else { this.showImport = false; this.vm.detach(); }
+    else { this.vm.detach(); }
   }
 
   private resize(measured: number): void {
     if (!Number.isFinite(measured) || measured <= 0) { return; }
     const wide: boolean = measured >= 840;
-    const target: number = wide ? Math.min(1040, Math.floor(measured)) : 0;
     if (wide !== this.wide) { this.wide = wide; }
-    if (target !== this.transferWidth) { this.transferWidth = target; }
+  }
+
+  /** The home shell owns the sheet. An outgoing card cannot reopen it after a resize or account change. */
+  private importAction(revision: number): () => void {
+    const activation: number = this.activation;
+    return (): void => {
+      if (!this.canContinue() || activation !== this.activation || revision !== this.importRevision ||
+        this.vm.step !== SetupStage.IMPORT) { return; }
+      this.onImport(revision);
+    };
+  }
+
+  private canContinue(): boolean {
+    return this.active && this.mounted && !this.showImport && !this.vm.saving;
   }
 
   private heading(): Resource {
@@ -75,24 +89,14 @@ export struct FirstUseGuide {
   }
 
   @Builder
-  private importSheet() {
-    WindowsImportPanel()
-  }
-
-  @Builder
   private transfer() {
     Text($r('app.string.win_guide')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
-    Button($r('app.string.win_import'), { type: ButtonType.Normal })
-      .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-      .enabled(!this.vm.saving)
-      .onClick((): void => { if (this.active && this.mounted && !this.vm.saving) { this.showImport = true; } })
-      .bindSheet($$this.showImport, this.importSheet(), {
-        width: this.transferWidth || undefined, title: { title: $r('app.string.win_import') },
-        height: '90%', showClose: true, dragBar: true, preferType: this.wide ? SheetType.CENTER : SheetType.BOTTOM,
-        systemMaterial: UiSurface.dialogMaterial(this.mode, this.level),
-        blurStyle: UiSurface.overlayBlur(this.mode, this.level),
-        backgroundColor: UiSurface.overlayTint(this.mode, this.level)
-      })
+    ForEach([this.importRevision], (revision: number) => {
+      Button($r('app.string.win_import'), { type: ButtonType.Normal })
+        .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
+        .enabled(!this.showImport && !this.vm.saving).hoverEffect(HoverEffect.Highlight)
+        .onClick(this.importAction(revision))
+    }, (revision: number): string => String(revision))
   }
 
   @Builder
@@ -102,7 +106,7 @@ export struct FirstUseGuide {
         Text($r('app.string.ui_save_failed')).fontSize(13).fontColor($r('app.color.danger_text')).layoutWeight(1)
         Button($r('app.string.common_retry'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level)).constraintSize({ minHeight: 44 })
-          .enabled(!this.showImport && !this.vm.saving).onClick((): void => { this.vm.retry(); })
+          .enabled(!this.showImport && !this.vm.saving).onClick((): void => { if (this.canContinue()) { this.vm.retry(); } })
       }.width('100%')
     }
     Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
@@ -110,18 +114,18 @@ export struct FirstUseGuide {
         Button($r('app.string.setup_skip'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level))
           .constraintSize({ minHeight: 44 }).margin({ left: 6, top: 4 })
-          .onClick((): void => { this.vm.finish(); })
+          .onClick((): void => { if (this.canContinue()) { this.vm.finish(); } })
       }
       if (this.vm.step === SetupStage.IMAGES || this.vm.step === SetupStage.IMPORT) {
         Button($r('app.string.setup_back'), { type: ButtonType.Normal })
           .attributeModifier(new AppButtonModifier(this.mode, this.level))
           .constraintSize({ minHeight: 44 }).margin({ left: 6, top: 4 })
-          .onClick((): void => { this.vm.back(); })
+          .onClick((): void => { if (this.canContinue()) { this.vm.back(); } })
       }
       Button(this.vm.saving ? $r('app.string.common_loading') : this.primary(), { type: ButtonType.Normal })
         .attributeModifier(new AppButtonModifier(this.mode, this.level, true))
         .constraintSize({ minHeight: 44 }).margin({ left: 6, top: 4 })
-        .onClick((): void => { this.vm.advance(); })
+        .onClick((): void => { if (this.canContinue()) { this.vm.advance(); } })
     }.width('100%').enabled(!this.showImport && !this.vm.saving)
   }
 

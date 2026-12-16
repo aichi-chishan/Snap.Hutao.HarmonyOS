@@ -206,30 +206,185 @@ test('queued writes use the last committed value and failed rollback flushes sti
   assert.equal(await prefs.saveLocalChoice(key,1),true);assert.equal(state.disk.get(key),1);
 });
 
-test('both home layouts mount the same optional card and cancel hidden import surfaces',async()=>{
-  const {Stage,load}=fixture();
-  const Card=load('components/FirstUseGuide').FirstUseGuide;
+// The native sheet follows its stable Stack. Simulate ForEach identity only, with a real import model below.
+function setupHome(model) {
+  const source=read('pages/Index');
+  const method=name=>{
+    const start=new RegExp('^( +)(?:private )?(?:static )?(?:async )?'+name+'\\(','m').exec(source);
+    assert.ok(start,name);
+    const end=source.indexOf('\n'+start[1]+'}',start.index);
+    assert.ok(end>start.index,name);
+    return source.slice(start.index,end+start[1].length+2);
+  };
+  const methods=['retireSetupImport','openSetupImport','onPageHide','phoneTabToIndex','indexToPhoneTab',
+    'compactPage','syncPhoneTabForCurrentPage','acceptPhoneTab','switchPhoneTab','switchTo','updateShellWidth',
+    'onBackPress','openHomeCodes','onHomeKey','onPaneKey'].map(method);
+  const sheet=method('setupImportSheet').replace('Column() {','').replace("}.width('100%').height('100%')",'');
+  const logic='export class Index {\n'+source.match(/private static readonly WIDE_VP: number = \d+;/)[0]+
+    '\n'+methods.join('\n')+'\n'+sheet+'\n}';
+  const built=ts.transpileModule(logic,{reportDiagnostics:true,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+  }});
+  assert.equal(built.diagnostics.length,0);
+  const exports={},state={mounts:0,detaches:0,current:undefined,next:undefined};
+  vm.runInNewContext(built.outputText,{
+    exports,WindowsImportPanel(){state.mounts++;model.activate();},
+    ForEach(items,body,key){
+      assert.equal(items.length,1);
+      state.next=key(items[0]);
+      if(state.current!==state.next){
+        if(state.current!==undefined){state.detaches++;model.detach();}
+        body(items[0]);
+      }
+    },
+  });
+  const index=Object.assign(new exports.Index(),{activityOwner:true,activityForeground:true,homeRouteVisible:true,
+    currentIndex:0,phoneTab:0,isWide:false,shellWidth:0,setupImportWidth:0,setupImportRevision:0,showSetupImport:false,
+    showHomeCodes:false,openingRoute:false,reduceMotion:true,controller:{changeIndex(){}},reloadHome(){}});
+  function render(){
+    state.next=undefined;index.setupImportSheet();
+    if(state.current!==undefined&&state.next===undefined){state.detaches++;model.detach();}
+    state.current=state.next;
+  }
+  return {index,render,state};
+}
+
+test('both home layouts send only live import requests to the same stable sheet',async()=>{
+  const {Stage,load}=fixture(),Card=load('components/FirstUseGuide').FirstUseGuide;
   const card=new Card();card.aboutToAppear();assert.equal(card.vm.step,Stage.HIDDEN);
   card.active=true;card.activeChanged();assert.equal(card.vm.step,Stage.WELCOME);
-  for (const width of [320,720,839,840,1024,1520]) {
+  const opens=[];card.onImport=revision=>opens.push(revision);
+  card.importAction(0)();assert.deepEqual(opens,[]);
+  for(const width of [320,720,839,840,1024,1520]){
     card.resize(width);assert.equal(card.wide,width>=840);
-    assert.equal(card.transferWidth,width>=840?Math.min(1040,width):0);
   }
-  card.resize(NaN);assert.equal(card.transferWidth,1040);
+  card.resize(NaN);assert.equal(card.wide,true);
   await card.vm.advance();await card.vm.advance();await card.vm.advance();
-  card.showImport=true;card.active=false;card.activeChanged();
-  assert.equal(card.showImport,false);assert.equal(await card.vm.finish(),false);
-  card.active=true;card.activeChanged();assert.equal(card.vm.step,Stage.IMPORT);
-  card.aboutToDisappear();assert.equal(await card.vm.finish(),false);
+  const old=card.importAction(0);card.showImport=true;old();assert.equal(card.canContinue(),false);
+  card.showImport=false;card.active=false;card.activeChanged();
+  assert.equal(await card.vm.finish(),false);card.active=true;card.activeChanged();
+  assert.equal(card.vm.step,Stage.IMPORT);old();assert.deepEqual(opens,[]);
+  const stale=card.importAction(0);card.importRevision++;stale();assert.deepEqual(opens,[]);
+  const current=card.importAction(1);current();assert.deepEqual(opens,[1]);
+  card.aboutToDisappear();current();assert.deepEqual(opens,[1]);assert.equal(await card.vm.finish(),false);
   const home=read('pages/Index'),view=read('components/FirstUseGuide');
   assert.equal((home.match(/FirstUseGuide\(\{ active: this\.homeRouteVisible/g)||[]).length,2);
-  for(const name of ['AppLanguageChoice','MaterialChoice','WindowsImportPanel']){
+  assert.equal((home.match(/showImport: this\.showSetupImport, importRevision: this\.setupImportRevision/g)||[]).length,2);
+  for(const wide of [true,false])assert.ok(home.includes('this.openSetupImport('+wide+', revision)'));
+  for(const name of ['AppLanguageChoice','MaterialChoice']){
     assert.ok(view.includes(name+'('));assert.ok(read('pages/SettingPage').includes(name+'('));
   }
+  assert.match(home,/import lazy \{ WindowsImportPanel \}/);
+  assert.equal((home.match(/WindowsImportPanel\(\)/g)||[]).length,1);
+  assert.match(home,/Stack\(\{ alignContent: Alignment\.TopStart \}\) \{\s*if \(this\.isWide \|\| this\.compactPage\(\)\) \{[\s\S]*?this\.phoneShell\(\)\s*}\s*}\s*\.width\('100%'\)\s*\.height\('100%'\)\s*\.bindSheet\(\$\$this\.showSetupImport/);
+  assert.match(home,/width: this\.setupImportWidth \|\| undefined/);
+  assert.doesNotMatch(view,/WindowsImportPanel|\.bindSheet\(|this\.showImport\s*=/);
   assert.match(view,/LibraryDownloadControls\(\{ vm: this\.library, active: true \}\)/);
   assert.match(view,/\.enabled\(!this\.showImport && !this\.vm\.saving\)/);
   assert.match(view,/this\.vm\.retry\(\)/);assert.match(view,/app\.string\.ui_save_failed/);
   assert.doesNotMatch(view,/\.manage\(|\.confirm\(|\.select\(|\.exportFile\(|\.setBool\(/);
+});
+
+test('setup import holds one synthetic preview during shell replacement, progress and retry',async()=>{
+  const {make,guid}=require('./helpers/windows-archive.cjs');
+  const h=make(),m=h.model,{index,state,render}=setupHome(m);
+  const {load,Stage}=fixture(),Card=load('components/FirstUseGuide').FirstUseGuide;
+  function mount(){
+    const wide=index.isWide;
+    const card=Object.assign(new Card(),{active:true,showImport:index.showSetupImport,
+      importRevision:index.setupImportRevision,onImport:revision=>index.openSetupImport(wide,revision)});
+    card.aboutToAppear();return card;
+  }
+  let card=mount();await card.vm.advance();await card.vm.advance();await card.vm.advance();
+  const start=card.importAction(card.importRevision);start();render();start();render();
+  assert.equal(state.mounts,1);assert.equal(index.showSetupImport,true);
+  const resize=width=>{
+    const previous=index.isWide;
+    index.updateShellWidth(width);
+    if(previous!==index.isWide){
+      card.aboutToDisappear();card=mount();assert.equal(card.vm.step,Stage.IMPORT);
+    }
+    card.showImport=index.showSetupImport;card.importRevision=index.setupImportRevision;
+    card.resize(width);render();start();render();
+    assert.equal(card.canContinue(),false);
+    assert.equal(index.setupImportWidth,width>=840?Math.min(1040,Math.floor(width)):0);
+    assert.equal(state.mounts,1);assert.equal(state.detaches,0);
+  };
+  try{
+    h.seed();for(let n=100;n<608;n++)h.addWish(String(n));
+    await h.choose();const selected=m.archives.find(a=>a.id===guid(1));assert.ok(selected);
+    resize(720);await m.prepare(selected.key());assert.equal(m.incoming,511);
+    const preview=m.preview,owner=m.selected,opens=h.w.opened;
+    for(const width of [320,719,720,839.5,840,1100,480,1280,320]){
+      resize(width);assert.equal(m.preview,preview);assert.equal(m.selected,owner);assert.equal(m.canConfirm(),true);
+      assert.equal(h.w.opened,opens);assert.equal(h.state.begins,0);
+    }
+    // Replacing just the optional guide does not own or close the active panel.
+    card.aboutToDisappear();card=mount();render();assert.equal(m.selected,owner);assert.equal(state.detaches,0);
+    h.state.afterBatch=async()=>{resize(900);assert.equal(m.canCancelWrite(),true);m.cancelImportWrite();};
+    await m.confirm();
+    assert.equal(h.state.rollbacks,1);assert.equal(h.state.commits,0);assert.equal(m.canConfirm(),true);
+    assert.equal(m.selected,owner);assert.equal(m.preview,preview);
+    h.state.afterBatch=async n=>{resize(n%2?1010:360);await m.confirm();};
+    h.state.beforeCommit=()=>{resize(719);assert.equal(m.canCancelWrite(),false);};
+    await m.confirm();
+    assert.equal(m.result.inserted,511);assert.equal(h.state.commits,1);assert.equal(h.w.opened,opens);
+    assert.equal(h.w.requests,0);assert.equal(index.onBackPress(),true);render();
+    assert.equal(state.detaches,1);assert.equal(m.selected,undefined);assert.equal(m.archives.length,0);
+  }finally{card.aboutToDisappear();h.close();}
+});
+
+test('leaving home or changing owners retires a preview, while a picker overlay does not count as navigation',async()=>{
+  const {make,guid}=require('./helpers/windows-archive.cjs');
+  const home=read('pages/Index');
+  for(const key of ['currentUserId','currentUid','isLoggedIn','restoredPreferencesVersion']){
+    assert.ok(home.includes("@StorageProp('"+key+"') @Watch('retireSetupImport')"));
+  }
+  for(const reason of ['account','hidden','phone','tab','sidebar','back']){
+    const h=make(),m=h.model,{index,state,render}=setupHome(m);
+    try{
+      index.updateShellWidth(reason==='sidebar'?900:360);
+      const initial=index.setupImportRevision;index.openSetupImport(index.isWide,initial);render();
+      h.seed();await h.choose();await m.prepare(m.archives.find(a=>a.id===guid(1)).key());
+      assert.equal(m.canConfirm(),true);
+      index.activityForeground=false;render();index.activityForeground=true;
+      assert.equal(m.canConfirm(),true);
+      await index.openHomeCodes();assert.equal(index.showHomeCodes,false);
+      index.onPaneKey({},true);index.onHomeKey({});
+      if(reason==='account')index.retireSetupImport();
+      if(reason==='hidden')index.onPageHide();
+      if(reason==='phone')index.acceptPhoneTab(3);
+      if(reason==='tab')index.switchPhoneTab(1);
+      if(reason==='sidebar')index.switchTo(13);
+      if(reason==='back')assert.equal(index.onBackPress(),true);
+      render();assert.equal(state.detaches,1,reason);assert.equal(index.showSetupImport,false);
+      await m.confirm();assert.equal(h.state.begins,0);assert.equal(m.archives.length,0);
+      index.openSetupImport(index.isWide,initial);render();assert.equal(state.mounts,1);
+    }finally{h.close();}
+  }
+});
+
+test('an earlier picker cannot publish to a reopened guide, and a changed owner stops a pending transaction',async()=>{
+  const {make,guid,uri}=require('./helpers/windows-archive.cjs');
+  const h=make(),m=h.model,{index,state,render}=setupHome(m);
+  try{
+    index.openSetupImport(false,index.setupImportRevision);render();
+    const file=deferred(),choosing=m.choose(()=>file.promise);
+    index.retireSetupImport();render();
+    index.openSetupImport(false,index.setupImportRevision);render();
+    file.resolve(uri);await choosing;
+    assert.equal(state.mounts,2);assert.equal(h.w.opened,0);assert.equal(m.archives.length,0);
+    h.seed();for(let n=100;n<608;n++)h.addWish(String(n));
+    await h.choose();await m.prepare(m.archives.find(a=>a.id===guid(1)).key());
+    h.state.afterBatch=async()=>{
+      assert.equal(m.canCancelWrite(),true);
+      index.retireSetupImport();render();
+    };
+    await m.confirm();
+    assert.equal(state.detaches,2);assert.equal(m.archives.length,0);
+    assert.equal(h.state.rollbacks,1);assert.equal(h.state.commits,0);
+    assert.deepEqual(h.snapshot(),{archives:[],items:[]});assert.equal(h.w.requests,0);
+  }finally{h.close();}
 });
 
 test('language control shares all supported options and leaves the current choice on failure',()=>{

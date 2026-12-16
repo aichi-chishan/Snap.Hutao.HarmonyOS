@@ -17,6 +17,7 @@ import { UiSurface, CardSurfaceModifier, ShellSurfaceModifier } from '../common/
 import { LoginStatusBar } from '../components/LoginStatusBar';
 import { WallpaperLayer } from '../components/WallpaperLayer';
 import lazy { FirstUseGuide } from '../components/FirstUseGuide';
+import lazy { WindowsImportPanel } from '../components/WindowsImportPanel';
 import { HomeHeroBanner } from '../components/HomeHeroBanner';
 import { HomeGameDataNotice } from '../components/HomeGameDataNotice';
 import { HomeUpdateNotice } from '../components/HomeUpdateNotice';
@@ -154,6 +155,14 @@ class DashCardSpec {
     @State greeting: ResourceStr = $r('app.string.ui_home_greeting');
     /** 前瞻直播兑换码弹层（对齐 Windows 主页兑换码 Flyout） */
     @State @Watch('onHomeCodesChanged') showHomeCodes: boolean = false;
+    /** One import session belongs to this window, independently of the two home layouts. */
+    @State @Watch('syncActivityClock') private showSetupImport: boolean = false;
+    @State private setupImportRevision: number = 0;
+    @State private setupImportWidth: number = 0;
+    @StorageProp('currentUserId') @Watch('retireSetupImport') private setupUser: number = 0;
+    @StorageProp('currentUid') @Watch('retireSetupImport') private setupRole: string = '';
+    @StorageProp('isLoggedIn') @Watch('retireSetupImport') private setupSignedIn: boolean = false;
+    @StorageProp('restoredPreferencesVersion') @Watch('retireSetupImport') private setupRestore: number = 0;
     @State homeCodes: MiyoliveCode[] = [];
     @State homeCodesLoading: boolean = false;
     private codeRequest: number = 0;
@@ -189,6 +198,7 @@ class DashCardSpec {
     aboutToDisappear(): void {
       this.activityOwner = false;
       this.showHomeCodes = false;
+      this.showSetupImport = false;
       this.embeddedBack.clear();
       this.offsetRequest++;
       this.homeVm.onActivitiesChanged = (): void => {};
@@ -206,7 +216,7 @@ class DashCardSpec {
 
     private activityVisible(): boolean {
       return this.activityOwner && this.homeActCalendarShown && this.activityForeground && this.homeRouteVisible &&
-        !this.showHomeCodes && this.currentIndex === 0 && (this.isWide || this.phoneTab === 0);
+        !this.showHomeCodes && !this.showSetupImport && this.currentIndex === 0 && (this.isWide || this.phoneTab === 0);
     }
 
     private syncActivityClock(): void {
@@ -257,6 +267,30 @@ class DashCardSpec {
       return times > 1 ? $r('app.string.ui_home_greeting_count', String(times)) : $r('app.string.ui_home_greeting');
     }
 
+    private retireSetupImport(): void {
+      this.showSetupImport = false;
+      this.setupImportRevision++;
+    }
+
+    private openSetupImport(wide: boolean, revision: number): void {
+      if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.openingRoute ||
+        this.showHomeCodes || this.showSetupImport || this.isWide !== wide || this.currentIndex !== 0 ||
+        (!wide && this.phoneTab !== 0) || revision !== this.setupImportRevision) { return; }
+      this.setupImportRevision++;
+      this.showSetupImport = true;
+    }
+
+    @Builder
+    private setupImportSheet() {
+      Column() {
+        if (this.showSetupImport) {
+          ForEach([this.setupImportRevision], (revision: number) => {
+            WindowsImportPanel()
+          }, (revision: number): string => String(revision))
+        }
+      }.width('100%').height('100%')
+    }
+
     private onHomeCodesChanged(): void {
       if (!this.showHomeCodes) {
         this.codeRequest++;
@@ -267,7 +301,7 @@ class DashCardSpec {
 
     /** A dismissed sheet no longer owns the public feed request. Refresh an entirely expired cache. */
     async openHomeCodes(): Promise<void> {
-      if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.showHomeCodes ||
+      if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.showHomeCodes || this.showSetupImport ||
         (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0) || this.compactPage()) { return; }
       const request: number = ++this.codeRequest;
       this.showHomeCodes = true;
@@ -302,6 +336,7 @@ class DashCardSpec {
     onPageHide(): void {
       this.homeRouteVisible = false;
       this.showHomeCodes = false;
+      this.showSetupImport = false;
     }
 
     onAnnouncementLanguageChanged(): void {
@@ -548,7 +583,7 @@ class DashCardSpec {
     if (this.isWide || this.compactPage() || !Number.isInteger(index) || index < 0 || index > 3) { return; }
     this.phoneTab = index;
     if (index !== 1) { this.requestedArchiveUid = ''; }
-    if (index !== 0) { this.showHomeCodes = false; }
+    if (index !== 0) { this.showHomeCodes = false; this.showSetupImport = false; }
     const mapped: number = Index.phoneTabToIndex(index);
     if (mapped >= 0) { this.currentIndex = mapped; }
   }
@@ -560,6 +595,10 @@ class DashCardSpec {
   }
 
   onBackPress(): boolean {
+    if (this.homeRouteVisible && this.showSetupImport) {
+      this.showSetupImport = false;
+      return true;
+    }
     if (this.homeRouteVisible && this.currentIndex === 0 && this.showHomeCodes) {
       this.showHomeCodes = false;
       return true;
@@ -573,7 +612,7 @@ class DashCardSpec {
   private switchTo(index: number, targetUid: string = ''): void {
     this.launchNoteUid = index === 14 ? targetUid : '';
     this.requestedArchiveUid = index === 1 ? targetUid : '';
-    if (index !== 0) { this.showHomeCodes = false; }
+    if (index !== 0) { this.showHomeCodes = false; this.showSetupImport = false; }
     if (this.reduceMotion) {
       this.currentIndex = index;
     } else {
@@ -592,6 +631,7 @@ class DashCardSpec {
    * 宽屏走 switchTo；此处是手机唯一入口，避免两套索引各自漂移。
    */
   private switchPhoneTab(tab: number, archiveUid: string = ''): void {
+    if (tab !== 0) { this.showSetupImport = false; }
     this.requestedArchiveUid = tab === 1 ? archiveUid : '';
     this.phoneTab = tab;
     const mapped: number = Index.phoneTabToIndex(tab);
@@ -606,6 +646,8 @@ class DashCardSpec {
 
   private updateShellWidth(width: number): void {
     if (!Number.isFinite(width) || width <= 0 || width === this.shellWidth) { return; }
+    const sheetWidth: number = width >= 840 ? Math.min(1040, Math.floor(width)) : 0;
+    if (sheetWidth !== this.setupImportWidth) { this.setupImportWidth = sheetWidth; }
     // 只在进入紧凑侧栏区间时自动折叠。壳重建、同区间缩放和高度变化保留用户操作。
     if (width >= Index.WIDE_VP && width < 840 && (this.shellWidth < Index.WIDE_VP || this.shellWidth >= 840)) {
       this.sidebarFold = true;
@@ -619,6 +661,7 @@ class DashCardSpec {
   }
 
   private onPaneKey(event: KeyEvent, inContent: boolean): void {
+    if (this.showSetupImport) { return; }
     if (!this.isWide && !this.compactPage()) { return; }
     if (inContent && this.currentIndex === 0) { this.onHomeKey(event); }
     if (this.homeRouteVisible && DesktopNavigation.isFind(event)) {
@@ -645,6 +688,7 @@ class DashCardSpec {
   }
 
   private onHomeKey(event: KeyEvent): void {
+    if (this.showSetupImport) { return; }
     if (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0) { return; }
     if (this.showHomeCodes) {
       if (DesktopNavigation.isEscape(event)) {
@@ -672,11 +716,24 @@ class DashCardSpec {
     Stack({ alignContent: Alignment.TopStart }) {
       // Keep the selected wallpaper, video controller and the window-size observer outside the changing shell.
       WallpaperLayer({ bgType: this.bgType, folderPath: this.bgFolderPath })
-      if (this.isWide || this.compactPage()) {
-        this.wideShell()
-      } else {
-        this.phoneShell()
+      // A distinct, stable sheet anchor keeps the import panel mounted across the 720vp shell switch.
+      Stack({ alignContent: Alignment.TopStart }) {
+        if (this.isWide || this.compactPage()) {
+          this.wideShell()
+        } else {
+          this.phoneShell()
+        }
       }
+      .width('100%')
+      .height('100%')
+      .bindSheet($$this.showSetupImport, this.setupImportSheet(), {
+        width: this.setupImportWidth || undefined, title: { title: $r('app.string.win_import') },
+        height: '90%', showClose: true, dragBar: true, enableOutsideInteractive: false,
+        preferType: this.setupImportWidth > 0 ? SheetType.CENTER : SheetType.BOTTOM,
+        systemMaterial: UiSurface.dialogMaterial(this.materialModeNum, this.materialLevelNum),
+        blurStyle: UiSurface.overlayBlur(this.materialModeNum, this.materialLevelNum),
+        backgroundColor: UiSurface.overlayTint(this.materialModeNum, this.materialLevelNum)
+      })
     }
     .width('100%')
     .height('100%')
@@ -1195,7 +1252,9 @@ class DashCardSpec {
         Column({ space: 12 }) {
           // 欢迎横幅（对齐电脑版主页顶部；文案含随机彩蛋，对齐 Windows GreetingText）
           HomeHeroBanner({ title: this.greeting })
-          FirstUseGuide({ active: this.homeRouteVisible && this.phoneTab === 0 && !this.showHomeCodes })
+          FirstUseGuide({ active: this.homeRouteVisible && this.phoneTab === 0 && !this.showHomeCodes,
+            showImport: this.showSetupImport, importRevision: this.setupImportRevision,
+            onImport: (revision: number): void => this.openSetupImport(false, revision) })
 
           LoginStatusBar()
 
@@ -1372,7 +1431,9 @@ class DashCardSpec {
       Column({ space: 12 }) {
         // Row1：顶部欢迎大标题（对齐 Windows 顶部大标题；文案含随机彩蛋）
         HomeHeroBanner({ title: this.greeting })
-        FirstUseGuide({ active: this.homeRouteVisible && this.currentIndex === 0 && !this.showHomeCodes })
+        FirstUseGuide({ active: this.homeRouteVisible && this.currentIndex === 0 && !this.showHomeCodes,
+          showImport: this.showSetupImport, importRevision: this.setupImportRevision,
+          onImport: (revision: number): void => this.openSetupImport(true, revision) })
 
         HomeUpdateNotice()
         HomeGameDataNotice()
