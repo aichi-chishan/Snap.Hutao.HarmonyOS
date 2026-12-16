@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "Plan · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Geburtstage"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Geburtstage · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "An diesem Tag hat keine Figur Geburtstag"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Materialien"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Standardzeitzone des Kalenders"
+    },
+    {
       "name": "event_active",
       "value": "Läuft"
     },

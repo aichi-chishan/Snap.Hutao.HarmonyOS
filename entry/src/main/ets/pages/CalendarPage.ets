@@ -46,6 +46,7 @@ export struct CalendarPage {
   @State selectedMat: CalendarWeekMaterial | undefined = undefined;
   @State showMatSheet: boolean = false;
   private attached: boolean = false;
+  private openingCultivation: boolean = false;
   @StorageProp('appForeground') @Watch('tick') foreground: boolean = true;
   private visible: boolean = true;
   private readonly clock: AnnouncementClock = new AnnouncementClock((): void => this.tick());
@@ -130,6 +131,29 @@ export struct CalendarPage {
   private closeMaterial(): void {
     this.showMatSheet = false;
     this.selectedMat = undefined;
+  }
+
+  private projectLabel(): Resource {
+    const name: string = this.vm.week?.projectName?.trim() ?? '';
+    return (this.vm.week?.projectId ?? 0) > 0 && name.length > 0 ?
+      $r('app.string.calendar_plan', name) : $r('app.string.ui_nav_cultivation');
+  }
+
+  /** Push from the calendar so Back returns to the selected server date, including on wide windows. */
+  private async openCultivation(): Promise<void> {
+    if (!this.attached || !this.visible || !this.routeVisible || !this.foreground || this.showMatSheet ||
+      this.openingCultivation || this.vm.week === undefined || this.vm.weekMessage.length > 0) { return; }
+    this.openingCultivation = true;
+    try {
+      await this.getUIContext().getRouter().pushUrl({ url: 'pages/CultivationPage' });
+    } catch (_) {
+      if (!this.attached || !this.visible) { return; }
+      try {
+        this.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.ui_open_failed'), systemMaterial: UiSurface.dialogMaterial()
+        });
+      } catch (_) { /* The window may already have closed. */ }
+    } finally { this.openingCultivation = false; }
   }
 
   private async openBirthday(id: number): Promise<void> {
@@ -524,9 +548,10 @@ export struct CalendarPage {
             .fontColor($r('app.color.text_primary'))
             .layoutWeight(1)
           if ((this.vm.selectedDay()?.birthdays.length ?? 0) > 0) {
-            Text(`${this.vm.selectedDay()?.birthdays.length ?? 0} 位角色生日`)
+            Text($r('app.string.calendar_birthday_count', this.vm.selectedDay()?.birthdays.length ?? 0))
               .fontSize(11)
               .fontColor($r('app.color.notice_text'))
+              .constraintSize({ maxWidth: '50%' })
           }
         }
         .width('100%')
@@ -538,6 +563,9 @@ export struct CalendarPage {
             }, (b: CalendarBirthday) => `bd_${b.id}_${b.name}_${b.icon}_${b.quality}`)
           }
           .width('100%')
+        } else if (this.vm.weekMessage.length === 0) {
+          Text($r('app.string.calendar_no_birthdays'))
+            .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
         }
 
         if (this.vm.selectedDay()?.allMaterialsOpen === true) {
@@ -575,7 +603,7 @@ export struct CalendarPage {
   weekPanel() {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
-        Text('默认日历时区')
+        Text($r('app.string.calendar_default_zone'))
           .fontSize(13)
           .fontColor($r('app.color.text_secondary'))
           .layoutWeight(1)
@@ -587,11 +615,23 @@ export struct CalendarPage {
           .onSelect((index: number) => this.changeGlobalOffset(index))
       }
       .width('100%')
-      if ((this.vm.week?.projectId ?? 0) > 0) {
-        Text(`当前养成项目「${this.vm.week?.projectName ?? ''}」 · ${GameCalendarRules.offsetLabel(this.displayOffset())}`)
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-          .width('100%')
+      if (this.vm.week !== undefined && this.vm.weekMessage.length === 0) {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 8 }) {
+            NavIcon({ name: 'Cultivation', iconSize: 20 })
+            Text(this.projectLabel()).fontSize(14).fontColor($r('app.color.text_primary'))
+              .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            if ((this.vm.week?.projectId ?? 0) > 0) {
+              Text(GameCalendarRules.offsetLabel(this.displayOffset()))
+                .fontSize(12).fontColor($r('app.color.text_secondary')).constraintSize({ maxWidth: '35%' })
+            }
+            Text('›').fontSize(18).fontColor($r('app.color.app_primary_text')).accessibilityLevel('no')
+          }.width('100%')
+        }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+          .width('100%').constraintSize({ minHeight: 44 }).padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .hoverEffect(HoverEffect.Highlight).accessibilityText(this.projectLabel())
+          .accessibilityDescription(GameCalendarRules.offsetLabel(this.displayOffset()))
+          .onClick((): void => { this.openCultivation(); })
       }
       if (this.vm.weekMessage.length > 0) {
         ErrorHint({ text: this.vm.weekMessage, onRetry: () => this.loadWeek() })

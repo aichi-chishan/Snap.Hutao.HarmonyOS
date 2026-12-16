@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "Rencana · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Ulang tahun"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Ulang tahun · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "Tidak ada karakter yang berulang tahun pada hari ini"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Material"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Zona waktu default kalender"
+    },
+    {
       "name": "event_active",
       "value": "Sedang berlangsung"
     },

@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "育成 · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "誕生日"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "誕生日のキャラクター · %d人"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "この日に誕生日を迎えるキャラクターはいません"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "日替わり素材"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "カレンダーの既定のタイムゾーン"
+    },
+    {
       "name": "event_active",
       "value": "進行中"
     },

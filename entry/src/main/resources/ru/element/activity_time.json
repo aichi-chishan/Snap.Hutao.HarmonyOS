@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "План · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Дни рождения"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Дни рождения · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "В этот день ни у кого из персонажей нет дня рождения"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Материалы"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Часовой пояс календаря по умолчанию"
+    },
+    {
       "name": "event_active",
       "value": "В процессе"
     },

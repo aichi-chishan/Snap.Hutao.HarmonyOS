@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "Plan · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Doğum günleri"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Doğum günleri · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "Bu gün hiçbir karakterin doğum günü değil"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Malzemeler"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Varsayılan takvim saat dilimi"
+    },
+    {
       "name": "event_active",
       "value": "Devam Ediyor"
     },

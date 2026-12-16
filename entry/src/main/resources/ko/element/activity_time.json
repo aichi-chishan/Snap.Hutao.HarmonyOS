@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "육성 · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "캐릭터 생일"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "생일인 캐릭터 · %d명"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "이날은 생일인 캐릭터가 없습니다"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "요일별 소재"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "기본 달력 시간대"
+    },
+    {
       "name": "event_active",
       "value": "진행 중"
     },

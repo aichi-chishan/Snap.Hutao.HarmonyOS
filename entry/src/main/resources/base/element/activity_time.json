@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "养成 · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "角色生日"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "%d 位角色生日"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "这天没有角色过生日"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "轮换素材"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "默认日历时区"
+    },
+    {
       "name": "event_active",
       "value": "进行中"
     },

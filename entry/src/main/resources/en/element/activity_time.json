@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "Plan · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Birthdays"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Birthdays · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "No character birthdays on this day"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Materials"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Default calendar time zone"
+    },
+    {
       "name": "event_active",
       "value": "In Progress"
     },

@@ -1223,9 +1223,8 @@ class DashCardSpec {
                   active: this.homeRouteVisible && !this.showHomeCodes && (this.isWide ? this.currentIndex === 0 : this.phoneTab === 0),
                   eventDays: this.homeVm.activityCards.endDays,
                   todayActs: this.homeVm.activityNames,
-                  onTap: () => {
-                    this.openPage('pages/CalendarPage');
-                  },
+                  onTap: (): void => this.openHomeCalendar(false),
+                  onOpenCultivation: (): void => this.openHomeCalendar(true),
                 })
               } else {
                 HomeSignInCard({
@@ -1633,6 +1632,14 @@ class DashCardSpec {
     const actHeight: number = acts * Index.ACT_ENTRY_ROW_H + Math.max(0, acts - 1) * Index.ACT_DIVIDER_H;
     const maxHeight: number = this.homeViewportH > 0 ? Math.min(354.6, this.homeViewportH * 0.45) : 354.6;
     return Math.min(maxHeight, 24 + Math.max(poolHeight, actHeight));
+  }
+
+  private openHomeCalendar(cultivation: boolean): void {
+    if (!this.activityOwner || !this.activityForeground || !this.homeRouteVisible || this.openingRoute ||
+      this.showHomeCodes || (this.isWide ? this.currentIndex !== 0 : this.phoneTab !== 0)) { return; }
+    if (!cultivation) { this.openPage('pages/CalendarPage'); }
+    else if (this.isWide) { this.switchTo(5); }
+    else { this.openPage('pages/CultivationPage'); }
   }
 
   private openHomeGacha(uid: string): void {

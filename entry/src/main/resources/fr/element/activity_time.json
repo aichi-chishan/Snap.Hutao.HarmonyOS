@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "Plan · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Anniversaires"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Anniversaires · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "Aucun personnage ne fête son anniversaire ce jour-là"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Matériaux"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Fuseau horaire par défaut du calendrier"
+    },
+    {
       "name": "event_active",
       "value": "En cours"
     },

@@ -120,6 +120,7 @@ function createFixture() {
   }
   return {
     fixture,
+    avatars,
     calendarEndpoint: mocks.CalendarService.CalendarService,
     service: load('service/CalendarWeekService').CalendarWeekService,
     rules: load('service/GameCalendarRules').GameCalendarRules,
@@ -361,6 +362,94 @@ test('home material popup uses the picked day and opens exact character and weap
   assert.equal(card.selectedDateMs, thursday.dateMs);
   assert.equal(weeksRead, 1, 'opening and navigating reuse the already loaded week');
   card.aboutToDisappear();
+});
+
+test('the dashboard calendar routes plans through the wide shell or phone stack, without changing the activity action', async () => {
+  const {load} = createFixture();
+  const source = fs.readFileSync(path.join(root, 'pages/Index.ets'), 'utf8').replaceAll('\r\n', '\n');
+  const start = source.indexOf('  private openHomeCalendar(');
+  const method = source.slice(start, source.indexOf('\n  }', start) + 4);
+  const compiled = ts.transpileModule('export class Shell {\n' + method + '\n}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
+  });
+  assert.equal(compiled.diagnostics.length, 0);
+  const exports = {}; vm.runInNewContext(compiled.outputText, { exports });
+  const visits = [];
+  const shell = Object.assign(new exports.Shell(), {
+    activityOwner: true, activityForeground: true, homeRouteVisible: true, currentIndex: 0, phoneTab: 0, isWide: false,
+    switchTo(index) { this.currentIndex = index; visits.push(index); }, openPage(route) { visits.push(route); },
+  });
+  const card = new (load('components/HomeCalendarCard').HomeCalendarCard)();
+  card.onTap = () => shell.openHomeCalendar(false);
+  card.onOpenCultivation = () => shell.openHomeCalendar(true);
+  card.aboutToAppear(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(card.projectLabel().id, 'app.string.ui_nav_cultivation');
+  const day = card.selectedDay();
+  card.openCalendar(false); card.openCalendar(true);
+  assert.deepEqual(visits, ['pages/CalendarPage', 'pages/CultivationPage']);
+  assert.equal(shell.phoneTab, 0);
+  shell.phoneTab = 2; card.openCalendar(true); shell.phoneTab = 0;
+  shell.openingRoute = true; card.openCalendar(true); shell.openingRoute = false;
+  shell.showHomeCodes = true; card.openCalendar(true); shell.showHomeCodes = false;
+  card.openMaterial(day.talentMats[0].id);
+  card.openCalendar(false); card.openCalendar(true);
+  assert.equal(visits.length, 2, 'a material popup owns the input');
+  card.selectDate(card.week.days.find(item => item.weekday === 0).dateMs);
+  assert.equal(card.popupMaterial, undefined); assert.equal(card.selectedDay().allMaterialsOpen, true);
+  shell.isWide = true; card.openCalendar(false); card.openCalendar(true); card.openCalendar(false);
+  assert.deepEqual(visits.slice(2), ['pages/CalendarPage', 5]);
+  shell.currentIndex = 0;
+  card.active = false; card.openCalendar(true); card.active = true;
+  card.foreground = false; card.openCalendar(true); card.foreground = true;
+  card.aboutToDisappear(); card.openCalendar(false); card.openCalendar(true);
+  assert.equal(visits.length, 4);
+  const host = source.slice(source.indexOf('HomeCalendarCard({'), source.indexOf('HomeSignInCard({'));
+  assert.match(host, /onTap:.*this\.openHomeCalendar\(false\)/);
+  assert.match(host, /onOpenCultivation:.*this\.openHomeCalendar\(true\)/);
+});
+
+test('both week views show the current project, separate empty birthdays from Sunday, and keep the selected day on Back', async () => {
+  const {fixture, avatars, load} = createFixture();
+  avatars[1].birth = avatars[0].birth;
+  const page = new (load('pages/CalendarPage').CalendarPage)();
+  const card = new (load('components/HomeCalendarCard').HomeCalendarCard)();
+  const routes = [], settle = () => new Promise(resolve => setImmediate(resolve));
+  page.getUIContext = () => ({ getRouter: () => ({ pushUrl: async route => { routes.push(route.url); await settle(); } }) });
+  page.aboutToAppear(); card.aboutToAppear(); await settle();
+  assert.equal(page.projectLabel().id, 'app.string.ui_nav_cultivation');
+  await page.openCultivation();
+  assert.deepEqual(routes, ['pages/CultivationPage']); assert.equal(fixture.projects.length, 0);
+  fixture.projects = [{id: 7, name: 'Other', serverTimeZoneOffset: 8}, {id: 8, name: 'Current', serverTimeZoneOffset: 8}];
+  fixture.prefs.set('cultivation.current_project_id', 8);
+  await Promise.all([card.loadWeek(), page.loadWeek()]);
+  for (const view of [card, page]) {
+    assert.equal(view.projectLabel().id, 'app.string.calendar_plan');
+    assert.deepEqual(Array.from(view.projectLabel().args), ['Current']);
+    const model = view.vm ?? view;
+    assert.deepEqual(Array.from(model.selectedDay().birthdays, avatar => avatar.id), [1, 2]);
+    const sunday = model.week.days.find(day => day.weekday === 0);
+    model.selectedDateMs = sunday.dateMs;
+    assert.equal(model.selectedDay().birthdays.length, 0);
+    assert.equal(model.selectedDay().allMaterialsOpen, true);
+  }
+  const selected = page.vm.selectedDateMs;
+  const opening = page.openCultivation();
+  await page.openCultivation(); await opening;
+  assert.equal(routes.length, 2, 'a second tap cannot push another page');
+  page.onPageHide(); await page.openCultivation();
+  page.onPageShow(); assert.equal(page.vm.selectedDateMs, selected);
+  assert.equal(fixture.prefs.get('cultivation.current_project_id'), 8);
+  page.showMatSheet = true; await page.openCultivation(); page.showMatSheet = false;
+  page.foreground = false; await page.openCultivation(); page.foreground = true;
+  page.vm.weekMessage = 'unavailable'; await page.openCultivation(); page.vm.weekMessage = '';
+  page.aboutToDisappear(); card.aboutToDisappear(); await page.openCultivation();
+  assert.equal(routes.length, 2);
+  for (const file of ['components/HomeCalendarCard', 'pages/CalendarPage']) {
+    const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8');
+    assert.match(source, /ForEach\(this\.(?:vm\.)?selectedDay\(\)\?\.birthdays[\s\S]*?else if [^{]+\{\s*Text\(\$r\('app\.string\.calendar_no_birthdays'/);
+    assert.match(source, /app\.string\.ui_card_calendar_all_materials_hint/);
+    assert.match(source, /accessibilityText\(this\.projectLabel\(\)\)/);
+  }
 });
 
 test('birthday links use the selected day and stable avatar IDs in both calendar views', async () => {

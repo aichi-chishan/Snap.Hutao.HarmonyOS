@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "Kế hoạch · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "Sinh nhật"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "Sinh nhật · %d"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "Không có nhân vật nào sinh nhật vào ngày này"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "Nguyên liệu"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "Múi giờ mặc định của lịch"
+    },
+    {
       "name": "event_active",
       "value": "Đang tiến hành"
     },

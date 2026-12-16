@@ -1,6 +1,30 @@
 {
   "string": [
     {
+      "name": "calendar_plan",
+      "value": "แผน · %s"
+    },
+    {
+      "name": "calendar_birthdays",
+      "value": "วันเกิด"
+    },
+    {
+      "name": "calendar_birthday_count",
+      "value": "วันเกิด · %d คน"
+    },
+    {
+      "name": "calendar_no_birthdays",
+      "value": "ไม่มีตัวละครที่เกิดในวันนี้"
+    },
+    {
+      "name": "calendar_rotation",
+      "value": "วัสดุ"
+    },
+    {
+      "name": "calendar_default_zone",
+      "value": "เขตเวลาเริ่มต้นของปฏิทิน"
+    },
+    {
       "name": "event_active",
       "value": "กำลังดำเนินอยู่"
     },

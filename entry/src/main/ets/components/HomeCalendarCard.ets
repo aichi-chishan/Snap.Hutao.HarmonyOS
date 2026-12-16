@@ -22,6 +22,7 @@ export struct HomeCalendarCard {
   @Prop todayActs: string[] = [];
   onTap: () => void = () => {
   };
+  onOpenCultivation: () => void = (): void => {};
   @State week: CalendarWeekData | undefined = undefined;
   @State selectedDateMs: number = 0;
   @State private popupMaterial: CalendarWeekMaterial | undefined = undefined;
@@ -97,6 +98,17 @@ export struct HomeCalendarCard {
     return this.week?.days.find((day: CalendarWeekDay): boolean => day.dateMs === this.selectedDateMs);
   }
 
+  private projectLabel(): Resource {
+    const name: string = this.week?.projectName?.trim() ?? '';
+    return (this.week?.projectId ?? 0) > 0 && name.length > 0 ?
+      $r('app.string.calendar_plan', name) : $r('app.string.ui_nav_cultivation');
+  }
+
+  private openCalendar(cultivation: boolean): void {
+    if (!this.attached || !this.active || !this.foreground || this.popupMaterial !== undefined) { return; }
+    if (cultivation) { this.onOpenCultivation(); } else { this.onTap(); }
+  }
+
   private selectedMaterials(): CalendarWeekMaterial[] {
     const day: CalendarWeekDay | undefined = this.selectedDay();
     return day === undefined ? [] : day.talentMats.concat(day.weaponMats);
@@ -155,31 +167,33 @@ export struct HomeCalendarCard {
   build() {
     PressCard({
       fillHeight: this.fillHeight,
-      onTap: () => {
-        if (this.popupMaterial === undefined) { this.onTap(); }
-      },
+      onTap: (): void => this.openCalendar(false),
       radius: 12,
     }) {
-      Column({ space: 8 }) {
+      Column({ space: 4 }) {
         Row({ space: 8 }) {
-          NavIcon({ name: 'Database', iconSize: 20 })
-          Text($r('app.string.ui_section_calendar'))
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-            .layoutWeight(1)
-          Text($r('app.string.ui_setting_key_shortcut_virtual_key_code_action'))
-            .fontSize(12)
-            .fontColor($r('app.color.app_primary_text'))
+          Row({ space: 6 }) {
+            NavIcon({ name: 'Database', iconSize: 20 })
+            Text($r('app.string.ui_section_calendar'))
+              .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+            Text('›').fontSize(18).fontColor($r('app.color.app_primary_text')).accessibilityLevel('no')
+          }.layoutWeight(1).height(44).focusable(true).hoverEffect(HoverEffect.Highlight)
+            .accessibilityGroup(true).accessibilityText($r('app.string.ui_section_calendar'))
+            .onClick((): void => this.openCalendar(false))
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 5 }) {
+              NavIcon({ name: 'Cultivation', iconSize: 16 })
+              Text(this.projectLabel()).fontSize(12).fontColor($r('app.color.text_primary'))
+                .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.width('100%')
+          }.attributeModifier(new AppButtonModifier(this.surfaceMode, this.surfaceLevel))
+            .width('50%').height(44).padding({ left: 8, right: 8 }).hoverEffect(HoverEffect.Highlight)
+            .accessibilityText(this.projectLabel()).onClick((): void => this.openCalendar(true))
         }
         .width('100%')
-        .height(24)
+        .height(44)
         .flexShrink(0)
-        .focusable(true)
-        .hoverEffect(HoverEffect.Highlight)
-        .onClick(() => {
-          this.onTap();
-        })
 
         // 子日期按钮优先响应点击，卡片其他区域继续打开活动日历页。
         Row({ space: 4 }) {
@@ -226,9 +240,10 @@ export struct HomeCalendarCard {
             }
             if (this.selectedMaterials().length > 0) {
               Row({ space: 6 }) {
-                Text('轮换素材')
+                Text($r('app.string.calendar_rotation'))
                   .fontSize(12)
                   .fontColor($r('app.color.text_secondary'))
+                  .constraintSize({ maxWidth: '32%' }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                 Scroll() {
                   Row({ space: 10 }) {
                     ForEach(this.selectedMaterials(), (m: CalendarWeekMaterial) => {
@@ -248,9 +263,10 @@ export struct HomeCalendarCard {
             }
             if ((this.selectedDay()?.birthdays.length ?? 0) > 0) {
               Row({ space: 6 }) {
-                Text('角色生日')
+                Text($r('app.string.calendar_birthdays'))
                   .fontSize(12)
                   .fontColor($r('app.color.text_secondary'))
+                  .constraintSize({ maxWidth: '32%' }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                 Scroll() {
                   Row({ space: 10 }) {
                     ForEach(this.selectedDay()?.birthdays ?? [], (b: CalendarBirthday) => {
@@ -262,6 +278,7 @@ export struct HomeCalendarCard {
                           .fontColor($r('app.color.text_primary'))
                           .maxLines(1)
                       }
+                      .constraintSize({ minWidth: 44, minHeight: 44 })
                       .focusable(true)
                       .accessibilityText(b.name)
                       .hoverEffect(HoverEffect.Highlight)
@@ -273,11 +290,14 @@ export struct HomeCalendarCard {
                 .scrollBar(BarState.Off)
                 .fadingEdge(true, UiSurface.scrollEdge(true))
                 .layoutWeight(1)
-                .height(24)
+                .height(44)
                 .align(Alignment.Start)
               }
               .width('100%')
-              .height(24)
+              .height(44)
+            } else if (this.selectedDay() !== undefined) {
+              Text($r('app.string.calendar_no_birthdays')).fontSize(12).fontColor($r('app.color.text_secondary'))
+                .width('100%').textAlign(TextAlign.Start)
             }
             if (this.selectedDay()?.isToday === true && this.todayActs.length > 0) {
               Scroll() {
@@ -306,7 +326,8 @@ export struct HomeCalendarCard {
       }
       .width('100%')
       .height(this.fillHeight ? '100%' : undefined)
-      .padding(12)
+      // The wide dashboard cell is 204 vp: two 44/48 vp controls, two 4 vp gaps and a 92 vp scroll area.
+      .padding({ left: 12, right: 12, top: this.fillHeight ? 6 : 12, bottom: this.fillHeight ? 6 : 12 })
       .onAreaChange((_old: Area, area: Area): void => {
         this.popupWidth = Math.min(320, Math.floor(Number(area.width)));
       })
