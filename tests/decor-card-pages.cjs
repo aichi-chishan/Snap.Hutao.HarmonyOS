@@ -69,6 +69,7 @@ test('gallery stays pure, clock uses a native minute clock, and the birthday swi
   assert.match(portrait,/Text\(this\.characterTitle\)/);
   assert.match(clock,/TextClock\(\)\s*\.format\('HH:mm'\)/);
   assert.doesNotMatch(clock,/setTimeout|setInterval|:ss/);
+  assert.equal(typeof birthday.countdown,'function','include card logic before rendering the native builders');
   birthday.daysLeft='0';assert.equal(birthday.countdown().id,'app.string.desktop_gallery_today');
   birthday.daysLeft='21';assert.equal(birthday.countdown().val,'21');
   for(const invalid of ['-2','1.1','--','']) {

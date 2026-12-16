@@ -51,7 +51,7 @@ export class DesktopGalleryViewModel {
     // A foreground refresh can race the write started before leaving the app.
     const pending: Promise<boolean> | undefined = this.pending;
     if (pending !== undefined) {
-      try { await pending; } catch (_) { /* Read the durable state below. */ }
+      try { await Promise.resolve(pending); } catch (_) { /* Read the durable state below. */ }
       if (!this.current(ticket)) { return; }
     }
     this.saving = false;
@@ -234,8 +234,9 @@ export class DesktopGalleryViewModel {
     this.saving = true;
     try {
       // The original instance carries the binding checked by the service on every write.
-      this.pending = DecorCardService.save(target, this.art, this.daily, this.artScale, this.blurRadius);
-      const pushed: boolean = await this.pending;
+      const saving: Promise<boolean> = DecorCardService.save(target, this.art, this.daily, this.artScale, this.blurRadius);
+      this.pending = saving;
+      const pushed: boolean = await saving;
       if (!this.current(ticket)) { return; }
       target.art = this.art;
       target.daily = this.daily;

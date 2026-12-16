@@ -51,6 +51,12 @@ struct CharacterBirthday {
     return 'icons/AvatarIcon/' + file + '.png';
   }
 
+  private countdown(): ResourceStr {
+    if (this.daysLeft === '0') { return $r('app.string.desktop_gallery_today'); }
+    if (/^[1-9]\d{0,3}$/.test(this.daysLeft)) { return $r('app.string.desktop_gallery_days', this.daysLeft); }
+    return $r('app.string.desktop_gallery_birthday');
+  }
+
   @Builder
   portraitDisc() {
     Image($rawfile(this.iconPath()))
@@ -60,12 +66,6 @@ struct CharacterBirthday {
       .backgroundColor($r('app.color.decor_portrait_disc'))
       .border({ width: 1.5, radius: 52, color: $r('app.color.decor_rim') })
       .borderRadius(52).clip(true)
-  }
-
-  private countdown(): ResourceStr {
-    if (this.daysLeft === '0') { return $r('app.string.desktop_gallery_today'); }
-    if (/^[1-9]\d{0,3}$/.test(this.daysLeft)) { return $r('app.string.desktop_gallery_days', this.daysLeft); }
-    return $r('app.string.desktop_gallery_birthday');
   }
 
   @Builder
