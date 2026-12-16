@@ -3,6 +3,29 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const test=require('node:test'),ts=require(process.env.TYPESCRIPT_PATH||'../ci/node_modules/typescript');
 const root=path.resolve(__dirname,'../entry/src/main/ets');
 const {harness,A,B,C,big,row,section,file,plain}=require('./helpers/uigf-harness.cjs');
+
+// Exercise the component's actual event and data-source code, without rendering ArkUI on the host.
+function archivePanel(h, model, importing) {
+  const source = fs.readFileSync(path.join(root, 'components/UigfArchiveList.ets'), 'utf8');
+  const start = source.indexOf('export struct UigfArchiveList');
+  const body = source.slice(start, source.indexOf('  @Builder', start)).replace('export struct', 'export class') + '}';
+  const compiled = ts.transpileModule(body, { compilerOptions: { module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022, experimentalDecorators: true }, reportDiagnostics: true });
+  assert.equal(compiled.diagnostics.length, 0);
+  const exports = {};
+  require('node:vm').runInNewContext(compiled.outputText, {
+    exports, Prop() {}, ObjectLink() {}, State() {}, StorageProp: () => () => {}, Watch: () => () => {},
+    SimpleDataSource: h.load('components/SimpleDataSource').SimpleDataSource,
+    UigfArchivePreview: h.load('model/UigfImportPreparation').UigfArchivePreview,
+    Scroller: class { scrollToIndex(index) { this.index = index; } }, ScrollAlign: { START: 0 },
+  });
+  const panel = new exports.UigfArchiveList();
+  panel.vm = model; panel.importing = importing; panel.revision = model.importRevision;
+  panel.selectUid = (uid, checked, importing) => model.chooseUigfUid(uid, checked, importing);
+  panel.aboutToAppear();
+  return panel;
+}
+
 function strictGraphTypes(){
   const virtualRoot='/uigf-selection-types',files=new Map(),put=(name,text)=>files.set(virtualRoot+'/'+name+'.ts',text);
   for(const name of ['service/UigfService','service/UigfCodec','service/UigfExportCodec','service/WishItemCatalog','service/WishRankService','service/GachaItemIdentityService','model/LocalePolicy','model/UigfBounds','model/InterchangeJson','model/UigfError','data/repo/GachaRepo','model/GachaItem','model/GachaType','model/GachaArchive','model/UigfImportPreparation'])put(name,fs.readFileSync(path.join(root,name+'.ets'),'utf8'));
@@ -350,6 +373,13 @@ function strictGraphTypes(){
     assert.match(panels,/InterchangeSourceFields\(\{ source: this\.vm\.importPreview\.source/);
     assert.doesNotMatch(panels,/ForEach\(this\.vm\.(?:archives|importPreview)/);
     assert.match(list,/LazyForEach\(this\.rows/);
+    assert.match(list,/ListItemGroup\(\{ header: this\.archiveFilters\(\)/);
+    assert.match(list,/accessibilityText\(\$r\('app\.string\.uigf_uid_search'\)\)/);
+    assert.match(list,/app\.string\.uigf_uid_matches', this\.matchCount/);
+    assert.match(list,/app\.string\.uigf_clear_filters'[\s\S]*this\.filterUids\('', false\)/);
+    assert.match(list,/\.fadingEdge\(true, UiSurface\.scrollEdge\(/);
+    assert.match(panels,/!this\.pageActive \|\| \(importing \? !this\.showImportPreview : !this\.showExportOptions\)/);
+    assert.match(panels,/this\.changeUigfSelection\(uid, checked, importing\)/);
     assert.match(list,/app\.string\.uigf_impact_conflict/);
     assert.match(list,/this\.archive\.earlier, this\.archive\.missing, this\.archive\.present/);
     assert.match(panels,/this\.vm\.importTotals\.earlier > 0/);
@@ -427,6 +457,120 @@ function strictGraphTypes(){
     model.invalidateRequests();assert.equal(model.importUids.length,0);assert.equal(model.exportUids.length,0);
     assert.equal(Object.keys(model.importSelection.checked).length,0);
     assert.equal(Object.keys(model.exportSelection.checked).length,0);
+  });
+  await test('UID search keeps the full ordered selection and export limits across filtering, no hits and stale rows', () => {
+    const h = harness(), model = new h.Model();
+    const uids = Array.from({ length: 1024 }, (_, index) => String(101000000 + index));
+    const first = uids[0], last = uids.at(-1);
+    model.archives = uids.map(uid => ({ uid }));
+    model.setAllUids(false, true);
+    const panel = archivePanel(h, model, false), source = panel.rows;
+    const rows = () => Array.from(source.getItems(), item => item.uid);
+    const rendered = [];
+    source.registerDataChangeListener({ onDataReloaded: () => rendered.push(source.totalCount()) });
+    const stale = panel.bindSelection(source.getData(0));
+    const original = model.exportSelection;
+    panel.filterUids(' 1023 ', true);
+    assert.equal(panel.conflictsOnly, false);
+    assert.equal(panel.matchCount, 1);
+    assert.deepEqual(rows(), [last]);
+    assert.equal(model.exportSelection, original);
+    const pick = panel.bindSelection(source.getData(0));
+    stale(first, false); pick(first, false);
+    assert.equal(model.exportSelection, original, 'a stale or mismatched checkbox cannot edit a different UID');
+    pick(last, false);
+    assert.deepEqual(Array.from(model.exportUids), uids.slice(0, -1));
+    panel.filterUids('999999', false);
+    assert.equal(panel.matchCount, 0); assert.deepEqual(rows(), []);
+    panel.filterUids('', false);
+    assert.equal(panel.rows, source);
+    assert.deepEqual(rendered, [1, 0, 1024]);
+    assert.deepEqual(rows(), uids); assert.equal(panel.scroller.index, 0);
+    pick(last, true);
+    assert.equal(model.exportUids.length, 1023);
+    panel.filterUids('0001', false);
+    assert.deepEqual(rows(), uids.filter(uid => uid.includes('0001')));
+    panel.filterUids('', false);
+    const versions = h.load('service/UigfCodec').UigfCodec.VERSIONS;
+    assert.equal(versions.length, 7);
+    for (const version of versions) {
+      model.changeExportVersion(version);
+      model.setAllUids(false, false);
+      panel.filterUids(first, false); panel.bindSelection(source.getData(0))(first, true);
+      panel.filterUids(last, false); panel.bindSelection(source.getData(0))(last, true);
+      assert.deepEqual(Array.from(model.exportUids), version.startsWith('v4.') ? [first, last] : [last], version);
+    }
+    const oldOwner = panel.bindSelection(source.getData(0));
+    panel.aboutToDisappear(); oldOwner(last, false);
+    assert.deepEqual(Array.from(model.exportUids), [first, last]);
+    assert.equal(h.state.begins, 0); h.db.close();
+  });
+  await test('conflict search is display-only, deselects all reviewed conflicts once and rejects stale comparisons', async () => {
+    const h = harness(), model = new h.Model(), other = '500000004', kept = '200000005';
+    await h.service.importFromText(file([section(A, [row('10')]), section(C, [row('30')])]));
+    const text = file([section(B, [row('20')]), section(A, [row('10', { item_id: 101 })]),
+      section(other, [row('40')]), section(C, [row('30', { item_id: 101 })]), section(kept, [row('50')])]);
+    assert.equal(await model.prepareImport(text), true);
+    model.chooseUigfUid(other, false, true);
+    const panel = archivePanel(h, model, true), before = model.importSelection;
+    const start = h.state.begins, parsed = h.state.parseCalls;
+    const rows = () => Array.from(panel.rows.getItems(), item => item.uid);
+    assert.equal(panel.conflictCount, 2);
+    panel.filterUids('', true); assert.deepEqual(rows(), [A, C]);
+    panel.filterUids(B, true); assert.equal(panel.matchCount, 0);
+    panel.filterUids('', false); assert.deepEqual(rows(), [B, A, other, C, kept]);
+    panel.filterUids('0001', true); assert.deepEqual(rows(), [A]);
+    assert.equal(model.importSelection, before);
+    const revision = model.importRevision, clear = panel.bindDeselectConflicts(revision);
+    for (const busy of ['isTransferring', 'isRefreshing', 'isPreparingImport']) {
+      model[busy] = true;
+      clear(); model.deselectImportConflicts(revision); panel.filterUids('', false);
+      assert.equal(model.importSelection, before); assert.deepEqual(rows(), [A]);
+      model[busy] = false;
+    }
+    clear();
+    assert.deepEqual(Array.from(model.importUids), [B, kept], 'also clears hidden conflicts without reselecting other UIDs');
+    assert.deepEqual(plain(model.importTotals), { earlier: 2, missing: 2, present: 0, blocked: 0 });
+    const reduced = model.importSelection;
+    clear(); assert.equal(model.importSelection, reduced); assert.deepEqual(rows(), [A]);
+    assert.equal(h.state.begins, start); assert.equal(h.state.parseCalls, parsed);
+    const oldRow = panel.bindSelection(panel.rows.getData(0));
+    // A newly created local UID forces a fresh comparison without reparsing the original file.
+    await h.service.importFromText(file([section(B, [row('20', { item_id: 101 })])]));
+    const reads = h.state.parseCalls;
+    assert.equal((await model.confirmImport(true)).reviewChanged, true);
+    assert.equal(h.state.parseCalls, reads);
+    assert.equal(model.importTotals.blocked, 1);
+    oldRow(A, true); clear();
+    panel.revision = model.importRevision; panel.applyMode();
+    assert.equal(panel.uidQuery, ''); assert.equal(panel.conflictsOnly, false);
+    assert.equal(panel.matchCount, 5); assert.equal(panel.conflictCount, 3);
+    oldRow(A, true); clear(); model.deselectImportConflicts(revision);
+    assert.deepEqual(Array.from(model.importUids), [B, kept]);
+    const clearCurrent = panel.bindDeselectConflicts(panel.revision);
+    clearCurrent();
+    assert.deepEqual(Array.from(model.importUids), [kept]);
+    assert.equal(model.importTotals.blocked, 0);
+    model.setAllUids(true, false);
+    model.chooseUigfUid(A, true, true); model.chooseUigfUid(C, true, true);
+    const writes = h.state.begins;
+    clearCurrent();
+    assert.equal(model.importUids.length, 0);
+    assert.deepEqual(plain(model.importTotals), { earlier: 0, missing: 0, present: 0, blocked: 0 });
+    assert.equal((await model.confirmImport()).ok, false, 'an empty selection cannot authorize every UID');
+    assert.equal(h.state.begins, writes);
+    model.chooseUigfUid(kept, true, true);
+    panel.filterUids(A, true);
+    const importPick = panel.bindSelection(panel.rows.getData(0));
+    model.archives = [{ uid: A }, { uid: B }];
+    panel.importing = false; panel.applyMode();
+    assert.deepEqual(rows(), [A, B]); assert.equal(panel.conflictCount, 0);
+    assert.equal(panel.uidQuery, ''); assert.equal(panel.conflictsOnly, false);
+    importPick(A, true);
+    assert.deepEqual(Array.from(model.importUids), [kept]); assert.equal(model.exportUids.length, 0);
+    panel.bindSelection(panel.rows.getData(0))(A, true);
+    assert.deepEqual(Array.from(model.exportUids), [A]);
+    panel.aboutToDisappear(); model.clearImport(); h.db.close();
   });
   await test('confirmation uses one dedicated transaction without a reparse and the one-shot adapter never yields inside its global transaction',()=>{
     const service=fs.readFileSync(path.join(root,'service/UigfService.ets'),'utf8');const method=service.slice(service.indexOf('  async importPrepared('),service.indexOf('  /** Backwards-compatible'));

@@ -233,6 +233,14 @@ export class GachaLogViewModel {
     }
   }
 
+  /** Remove only reviewed conflicts from the whole selection, including UIDs hidden by a search. */
+  deselectImportConflicts(revision: number): void {
+    if (this.isTransferring || this.isRefreshing || this.isPreparingImport || this.preparedImport === undefined ||
+      revision !== this.importRevision || this.importTotals.blocked === 0) { return; }
+    const kept: string[] = this.importUids.filter((uid: string): boolean => this.importReviews.get(uid)?.conflict !== true);
+    if (kept.length !== this.importUids.length) { this.importUids = kept; }
+  }
+
   chooseUigfUid(uid: string, checked: boolean, importing: boolean): void {
     if (this.isTransferring || this.isRefreshing) { return; }
     const available: boolean = importing ? this.importPreview.uids.includes(uid)

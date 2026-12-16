@@ -57,6 +57,34 @@
       "value": "默认只追加各卡池中比本机记录更早的祈愿。选择“补齐缺失记录”可添加其他遗漏的记录。"
     },
     {
+      "name": "uigf_uid_search",
+      "value": "搜索 UID"
+    },
+    {
+      "name": "uigf_uid_matches",
+      "value": "匹配 %d 个"
+    },
+    {
+      "name": "uigf_conflicts_only",
+      "value": "只看冲突（%d）"
+    },
+    {
+      "name": "uigf_deselect_conflicts",
+      "value": "取消勾选全部冲突项"
+    },
+    {
+      "name": "uigf_conflict_excluded",
+      "value": "记录冲突，已排除该档案。"
+    },
+    {
+      "name": "uigf_no_uid_match",
+      "value": "没有匹配的 UID"
+    },
+    {
+      "name": "uigf_clear_filters",
+      "value": "清除筛选"
+    },
+    {
       "name": "uigf_picked",
       "value": "已选 %1$d / %2$d"
     },

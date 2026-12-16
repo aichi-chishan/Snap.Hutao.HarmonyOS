@@ -57,6 +57,34 @@
       "value": "預設只新增各卡池中比本機紀錄更早的祈願。選擇「補齊遺失紀錄」可加入其他遺漏的紀錄。"
     },
     {
+      "name": "uigf_uid_search",
+      "value": "搜尋 UID"
+    },
+    {
+      "name": "uigf_uid_matches",
+      "value": "符合 %d 個"
+    },
+    {
+      "name": "uigf_conflicts_only",
+      "value": "只看衝突（%d）"
+    },
+    {
+      "name": "uigf_deselect_conflicts",
+      "value": "取消勾選所有衝突項"
+    },
+    {
+      "name": "uigf_conflict_excluded",
+      "value": "記錄衝突，已排除此檔案。"
+    },
+    {
+      "name": "uigf_no_uid_match",
+      "value": "沒有符合的 UID"
+    },
+    {
+      "name": "uigf_clear_filters",
+      "value": "清除篩選"
+    },
+    {
       "name": "uigf_picked",
       "value": "已選 %1$d / %2$d"
     },

@@ -1914,8 +1914,9 @@ export struct GachaLogPage {
         }
         if (this.showImportPreview || this.showExportOptions) {
           UigfArchiveList({ vm: this.vm, importing: this.showImportPreview, revision: this.vm.importRevision,
-            selectUid: (uid: string, checked: boolean): void => {
-              this.changeUigfSelection(uid, checked, this.showImportPreview);
+            selectUid: (uid: string, checked: boolean, importing: boolean): void => {
+              if (!this.pageActive || (importing ? !this.showImportPreview : !this.showExportOptions)) { return; }
+              this.changeUigfSelection(uid, checked, importing);
             } }).layoutWeight(1)
         }
       }.width('100%').layoutWeight(1)

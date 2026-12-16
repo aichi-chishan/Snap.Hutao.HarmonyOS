@@ -57,6 +57,34 @@
       "value": "Standardmäßig werden je Banner nur ältere Gebete ergänzt. „Lücken ergänzen“ übernimmt auch fehlende Einträge im Verlauf."
     },
     {
+      "name": "uigf_uid_search",
+      "value": "Search UID"
+    },
+    {
+      "name": "uigf_uid_matches",
+      "value": "Matches %d"
+    },
+    {
+      "name": "uigf_conflicts_only",
+      "value": "Conflicts only (%d)"
+    },
+    {
+      "name": "uigf_deselect_conflicts",
+      "value": "Deselect all conflicts"
+    },
+    {
+      "name": "uigf_conflict_excluded",
+      "value": "Conflict excluded from import."
+    },
+    {
+      "name": "uigf_no_uid_match",
+      "value": "No matching UIDs"
+    },
+    {
+      "name": "uigf_clear_filters",
+      "value": "Clear filters"
+    },
+    {
       "name": "uigf_picked",
       "value": "Ausgewählt %1$d / %2$d"
     },
