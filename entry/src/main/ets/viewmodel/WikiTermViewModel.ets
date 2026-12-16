@@ -53,7 +53,7 @@ export class WikiTermViewModel {
   }
 
   private resolve(key: string): WikiTermTarget | undefined {
-    if (!/^[NSPT][1-9]\d{0,9}$/.test(key)) { return undefined; }
+    if (!/^(?:[NSP]|TE?)[1-9]\d{0,9}$/.test(key)) { return undefined; }
     if (key.startsWith('N')) {
       return this.names ? WikiTermCatalog.lookup(this.source, key, this.names) : undefined;
     }
@@ -71,9 +71,10 @@ export class WikiTermViewModel {
     }
     if (/^N[1-9]\d{0,9}$/.test(key) && !this.names &&
       (this.source.locale === 'zh-Hans' || this.source.locale === 'en')) { doc.needsTerms = true; }
-    if (/^T[1-9]\d{0,9}$/.test(key) && !this.talents) { doc.needsTalents = true; }
+    if (/^TE?[1-9]\d{0,9}$/.test(key) && !this.talents) { doc.needsTalents = true; }
     const item: WikiTermTarget | undefined = this.resolve(key);
     if (!item || !item.name || !item.description || (doc.target.key.length > 0 && item.description === this.root.target.description) ||
+      (key.startsWith('TE') && label.trim() !== WikiMetaService.cleanText(item.name)) ||
       item.description === doc.target.description) {
       doc.parts.push(new WikiTermPart(label));
       return;

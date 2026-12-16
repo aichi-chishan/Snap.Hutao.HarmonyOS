@@ -28,10 +28,13 @@ export class WikiTermSource {
   talents: WikiTermTarget[] = [];
 
   static talent(source: WikiTermSource, key: string, references: CharacterConstellationReference[]): WikiTermTarget | undefined {
-    const index: number = references.findIndex((item: CharacterConstellationReference): boolean => 'T' + item.id === key);
+    const prefix: string = key.startsWith('TE') ? 'TE' : 'T';
+    const index: number = references.findIndex((item: CharacterConstellationReference): boolean => prefix + item.id === key);
     const target: WikiTermTarget | undefined = source.talents[index];
     if (!target || target.icon !== references[index].icon || target.canonical !== references[index].name) { return undefined; }
-    return new WikiTermTarget(key, target.name, target.description);
+    // A TE reference in an enhanced description needs the corresponding localized supplement, never the ordinary text.
+    const text: string | undefined = prefix === 'TE' ? references[index].special?.[source.locale] : target.description;
+    return text ? new WikiTermTarget(key, target.name, text) : undefined;
   }
 }
 

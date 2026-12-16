@@ -181,3 +181,37 @@ test('a hidden block reads nothing, simultaneous N reads share a retry, and a st
   assert.match(ui,/UiSurface\.scrollEdge\(false,/);
   assert.doesNotMatch(ui,/openLink|openUrl|http:|https:|\.maxLines/);
 });
+
+test('skill-table failure keeps verified talent links and plain names independent of unavailable numeric parameters',async()=>{
+  const {source,create}=setup(),owner=source(10000123),card=create();
+  owner.skills=[];
+  card.reset(owner,owner.talents[3].description);await card.enrich();
+  assert.ok(card.open(card.root.revision,'T1231'));
+  assert.equal(card.detail.target.name,'红土之逆');
+  const fallback=source(10000112);fallback.skills=[];
+  card.reset(fallback,'{LINK#N11120002}A{/LINK} {LINK#S11122}B{/LINK} {LINK#P1122101}C{/LINK}');
+  await card.enrich();
+  assert.deepEqual(labels(card.root),['N11120002']);
+  assert.equal(text(card.root),'A B C');
+  const ifa=source(10000113);ifa.skills=[];
+  card.reset(ifa,'{LINK#N11130002}救援要义{/LINK}');await card.enrich();
+  assert.equal(text(card.root),'救援要义');assert.deepEqual(labels(card.root),[]);
+});
+
+test('enhanced references require the matching id, icon, localized title and enhanced text',async()=>{
+  for(const locale of ['zh-Hans','en']){
+    const {source,create}=setup(),owner=source(10000038,locale),card=create();
+    const six=refs.avatars[10000038][5].special[locale],two=refs.avatars[10000038][1].special[locale];
+    assert.match(six,/\{LINK#TE382\}/);
+    card.reset(owner,six);await card.enrich();
+    assert.equal(text(card.root),wiki.cleanText(six));
+    assert.ok(card.open(card.root.revision,'TE382'));
+    assert.equal(text(card.detail),wiki.cleanText(two));
+    assert.ok(card.open(card.detail.revision,'P382201'));
+    assert.equal(card.detail.target.name,locale==='en'?"Homuncular Nature":'瓶中人的天慧');
+    card.reset(owner,'{LINK#TE382}wrong title{/LINK}');await card.enrich();assert.deepEqual(labels(card.root),[]);
+    owner.talents[1].icon='different';card.reset(owner,six);await card.enrich();
+    assert.ok(!card.open(card.root.revision,'TE382'));
+    assert.equal(text(card.root),wiki.cleanText(six));
+  }
+});
