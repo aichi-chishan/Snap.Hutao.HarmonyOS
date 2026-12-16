@@ -126,6 +126,30 @@ function show(art) { art.aboutToAppear();art.setInView(true); }
     gate.resolve(['AvatarIcon', 'ItemIcon']); await flush(); assert.equal(h.remote.length, 0);
     h.local[0].resolve(raw()); await flush(); assert.equal(sourceOf(h.art), uri(fullPath('After')));
   }
+  // Landing badges and their detail popup share proof of a missing item. Successful previews need no directory read.
+  {
+    const h=harness(), calls=[], anchor=['UI_ItemIcon_201.png','icons/ItemIcon/UI_ItemIcon_202.png'];
+    h.state.list=async dir=>{calls.push(dir);return anchor;};
+    const get=id=>h.cache.resolve('ItemIcon','UI_ItemIcon_'+id,()=>true);
+    let request=get(201);await flush();h.local[0].resolve(raw());assert.ok(await request);
+    assert.deepEqual(calls,[]);
+    request=get(107021);await flush();h.local[1].reject(Error('not packaged'));assert.equal(await request,'');
+    assert.equal(await get(107021),'');assert.equal(await get(999999),'');
+    assert.equal(h.local.length,2);assert.deepEqual(calls,['icons/ItemIcon']);
+    request=get(202);await flush();h.local[2].reject(Error('temporary'));assert.equal(await request,'');
+    request=get(202);await flush();h.local[3].resolve(raw());assert.ok(await request);
+    assert.deepEqual(calls,['icons/ItemIcon']);
+    await h.state.media.beginClear();h.state.media.endClear();
+    request=get(107021);await flush();h.local.at(-1).resolve(raw());assert.ok(await request);
+    assert.equal(h.local.length,5);assert.deepEqual(calls,['icons/ItemIcon']);
+  }
+  for(const listing of [[],['UI_ItemIcon_201.png'],['UI_ItemIcon_201.png','UI_ItemIcon_202.png','other/folder.png'],null]){
+    const h=harness();
+    h.state.list=async()=>{if(!listing)throw Error('unavailable');return listing;};
+    const get=()=>h.cache.resolve('ItemIcon','UI_ItemIcon_107021',()=>true);
+    const miss=get();await flush();h.local[0].reject(Error('temporary'));assert.equal(await miss,'');
+    const retry=get();await flush();h.local[1].resolve(raw());assert.ok(await retry);
+  }
   // A short write never replaces a previously complete image and cleans its owned staging directory.
   {
     const h=harness();const dest=fullPath('Existing');h.files.set(dest,raw());h.state.shortWrite=true;

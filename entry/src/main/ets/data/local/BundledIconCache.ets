@@ -40,8 +40,8 @@ function cachePut(key: string, path: string): void {
 export class BundledIconCache {
   private static bundleKey: Promise<string> | undefined = undefined;
   private static pendingBundleGeneration: number | undefined = undefined;
-  private static artFolders: Promise<Set<string>> | undefined = undefined;
-  private static artGeneration: number = -1;
+  private static readonly directories: Map<string, Promise<Set<string>>> = new Map<string, Promise<Set<string>>>();
+  private static directoryGeneration: number = -1;
 
   /** 只处理随包图标。每个调用者独立判断请求是否仍有效，共享任务只写一次。 */
   static async resolve(category: string, name: string, owner: () => boolean): Promise<string> {
@@ -87,26 +87,41 @@ export class BundledIconCache {
     } catch (_) { return `run-${Date.now()}`; }
   }
 
-  /** CI can omit whole artwork categories. An inconclusive listing keeps the normal local lookup. */
-  private static async listFolders(): Promise<Set<string>> {
+  /** Read only the two known package directories. An inconclusive listing never suppresses a file read. */
+  private static async listDirectory(path: string): Promise<Set<string>> {
     const names: Set<string> = new Set<string>();
     try {
-      const entries: string[] = await AppContextProvider.getResourceManager().getRawFileList('icons');
+      const entries: string[] = await AppContextProvider.getResourceManager().getRawFileList(path);
+      const prefix: string = path + '/';
       for (const entry of entries) {
-        const name: string = entry.replace(/^icons\//, '').replace(/\/$/, '');
-        if (!/^[A-Za-z0-9_-]+$/.test(name)) { return new Set<string>(); }
+        const child: string = entry.startsWith(prefix) ? entry.slice(prefix.length) : entry;
+        const name: string = path === 'icons' ? child.replace(/\/$/, '') : child;
+        if (path === 'icons' ? !/^[A-Za-z0-9_-]+$/.test(name) : !/^[A-Za-z0-9_-]+\.png$/.test(name)) {
+          return new Set<string>();
+        }
         names.add(name);
       }
     } catch (_) { return new Set<string>(); }
     return names;
   }
 
-  private static artworkFolders(generation: number): Promise<Set<string>> {
-    if (BundledIconCache.artFolders === undefined || BundledIconCache.artGeneration !== generation) {
-      BundledIconCache.artGeneration = generation;
-      BundledIconCache.artFolders = BundledIconCache.listFolders();
+  private static directory(path: string, generation: number): Promise<Set<string>> {
+    if (BundledIconCache.directoryGeneration !== generation) {
+      BundledIconCache.directories.clear();
+      BundledIconCache.directoryGeneration = generation;
     }
-    return BundledIconCache.artFolders;
+    let task: Promise<Set<string>> | undefined = BundledIconCache.directories.get(path);
+    if (task === undefined) {
+      task = BundledIconCache.listDirectory(path);
+      BundledIconCache.directories.set(path, task);
+    }
+    return task;
+  }
+
+  /** Some event rewards have no preview. Index the item folder only after the first failed package read. */
+  private static async itemAbsent(name: string, generation: number): Promise<boolean> {
+    const items: Set<string> = await BundledIconCache.directory('icons/ItemIcon', generation);
+    return items.has('UI_ItemIcon_201.png') && items.has('UI_ItemIcon_202.png') && !items.has(name + '.png');
   }
 
   private static async exists(path: string): Promise<boolean> {
@@ -164,10 +179,20 @@ export class BundledIconCache {
     }
     if (!wanted()) { return ''; }
     if (category === 'GachaAvatarImg' || category === 'GachaAvatarIcon' || category === 'Costume') {
-      const folders: Set<string> = await BundledIconCache.artworkFolders(generation);
+      const folders: Set<string> = await BundledIconCache.directory('icons', generation);
       if (!wanted() || (folders.has('AvatarIcon') && folders.has('ItemIcon') && !folders.has(category))) { return ''; }
     }
-    const bytes: Uint8Array = await AppContextProvider.getResourceManager().getRawFileContent(`icons/${category}/${name}.png`);
+    if (category === 'ItemIcon' && BundledIconCache.directoryGeneration === generation &&
+      BundledIconCache.directories.has('icons/ItemIcon')) {
+      if (await BundledIconCache.itemAbsent(name, generation) || !wanted()) { return ''; }
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await AppContextProvider.getResourceManager().getRawFileContent(`icons/${category}/${name}.png`);
+    } catch (error) {
+      if (category === 'ItemIcon' && wanted() && await BundledIconCache.itemAbsent(name, generation)) { return ''; }
+      throw error as Error;
+    }
     if (!wanted()) { return ''; }
     if (repair && (!await CachedImageProbe.content(bytes) || !wanted())) { return ''; }
     const written: boolean = await MediaCacheState.write(generation, async (): Promise<boolean> => {
