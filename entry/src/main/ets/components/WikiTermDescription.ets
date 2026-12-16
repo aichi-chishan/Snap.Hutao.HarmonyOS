@@ -10,7 +10,7 @@ export struct WikiTermDescription {
   @Prop @Watch('reset') raw: string = '';
   @Prop wide: boolean = false;
   @Prop secondary: boolean = false;
-  @Prop size: number = 14;
+  @Prop textSize: number = 14;
   @StorageProp('materialMode') surfaceMode: number = 0;
   @StorageProp('materialLevel') surfaceLevel: number = -1;
   @State private vm: WikiTermViewModel = new WikiTermViewModel();
@@ -73,7 +73,7 @@ export struct WikiTermDescription {
           Span(part.text)
         }
       }, (_part: WikiTermPart, index: number): string => doc.revision + '_' + index)
-    }.fontSize(sheet ? 15 : this.size)
+    }.fontSize(sheet ? 15 : this.textSize)
       .fontColor(!sheet && this.secondary ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
       .width('100%').copyOption(CopyOptions.LocalDevice)
     if (doc.links.length > 0) {

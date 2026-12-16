@@ -1,7 +1,8 @@
-/** 选择候选项时按武器 id 或怪物 describeId 精确匹配，键盘提交仍按自由文本匹配。 */
+/** A selected item keeps its weapon ID or monster describeId across locale changes. */
 export class WikiNameToken {
   readonly id: number;
   readonly label: string;
+  readonly canonicalName: string;
   readonly icon: string;
   readonly hint: string;
   readonly key: string;
@@ -9,6 +10,7 @@ export class WikiNameToken {
 
   constructor(label: string, id: number = 0, icon: string = '', canonicalName: string = '', title: string = '') {
     this.label = label;
+    this.canonicalName = canonicalName;
     this.id = id;
     this.icon = icon;
     this.hint = id > 0 ? `#${id}${title.length > 0 ? ' · ' + title : ''}` : '';
@@ -19,9 +21,29 @@ export class WikiNameToken {
 
 export class WikiNameIndex {
   private readonly items: Map<number, WikiNameToken> = new Map<number, WikiNameToken>();
+  private names: Map<string, number> | undefined = undefined;
 
   add(item: WikiNameToken): void {
-    if (item.id > 0) { this.items.set(item.id, item); }
+    if (item.id > 0) { this.items.set(item.id, item); this.names = undefined; }
+  }
+
+  /** Only a unique full display or canonical name is an identity. Suggestions are capped and may omit a duplicate. */
+  uniqueName(input: string): WikiNameToken | undefined {
+    const text: string = input.trim().toLowerCase();
+    if (!text) { return undefined; }
+    if (this.names === undefined) {
+      const names: Map<string, number> = new Map<string, number>();
+      for (const item of this.items.values()) {
+        for (const name of [item.label, item.canonicalName]) {
+          const key: string = name.trim().toLowerCase();
+          if (!key) { continue; }
+          const existing: number | undefined = names.get(key);
+          names.set(key, existing === undefined || existing === item.id ? item.id : 0);
+        }
+      }
+      this.names = names;
+    }
+    return this.items.get(this.names.get(text) ?? 0);
   }
 
   relabel(tokens: WikiNameToken[]): WikiNameToken[] {

@@ -28,6 +28,7 @@ import { WikiTermService } from '../service/WikiTermService';
 import { AvatarSkillParameterService } from '../service/AvatarSkillParameterService';
 import { AvatarWikiSkill, AvatarSkillParameterRow } from '../model/AvatarWikiSkill';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
+import { WikiMaterialLabel } from '../components/WikiItemQuality';
 import { WikiCatalogRow, WikiCatalogTile, WikiTextRow } from '../components/WikiCatalogCells';
 import { WikiAvatarConstellations } from '../components/WikiAvatarConstellations';
 import { MetaIcon } from '../components/MetaIcon';
@@ -1292,12 +1293,12 @@ export struct WikiAvatarPage {
         Grid(this.catalogPosition.grid) {
           LazyForEach(this.listSource, (a: WikiAvatarMeta) => {
             GridItem() {
-              WikiCatalogTile({ label: a.name, category: 'AvatarIcon',
+              WikiCatalogTile({ label: a.name, category: 'AvatarIcon', quality: a.quality,
                 icon: a.icon, iconSize: 56, selected: this.selectedId === a.id,
                 onPlan: (): void => { this.addToPlan(a.id, true); },
                 onChoose: (): void => { this.select(a); } }).reuseId('WikiAvatarGridCell')
             }
-          }, (a: WikiAvatarMeta) => `grid_${a.id}_${this.appliedLocaleVersion}`)
+          }, (a: WikiAvatarMeta) => `grid_${a.id}_${a.quality}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(8).rowsGap(8).cachedCount(4).width('100%').layoutWeight(1)
           .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
@@ -1335,9 +1336,8 @@ export struct WikiAvatarPage {
   @Builder
   materialItem(id: number) {
     Row({ space: 8 }) {
-      MetaIcon({ category: 'ItemIcon', name: this.matIcon(id), iconSize: 34 })
-      Text(this.matName(id)).fontSize(12).fontColor($r('app.color.text_primary'))
-        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+      MetaIcon({ category: 'ItemIcon', name: this.matIcon(id), iconSize: 34 }).accessibilityLevel('no')
+      WikiMaterialLabel({ label: this.matName(id), quality: this.materials.get(id)?.r ?? 0 }).layoutWeight(1)
     }
     .width('100%').constraintSize({ minHeight: 44 }).padding({ left: 4, right: 8, top: 4, bottom: 4 })
     .borderRadius(6).backgroundColor($r('app.color.card_inner_tint'))
@@ -1623,7 +1623,7 @@ export struct WikiAvatarPage {
           GridRow({ columns: this.isWide ? 3 : 2, gutter: { x: 8, y: 8 } }) {
             ForEach(this.current.cultivationItems, (id: number) => {
               GridCol() { this.materialItem(id) }
-            }, (id: number) => 'material_' + id + '_' + this.appliedLocaleVersion)
+            }, (id: number): string => `material_${id}_${this.materials.get(id)?.r ?? 0}_${this.appliedLocaleVersion}`)
           }.width('100%')
         }
       }.width('100%').padding(14)
@@ -1675,10 +1675,10 @@ export struct WikiAvatarPage {
           Column({ space: 8 }) {
             Text(this.selectedSkill()?.name ?? '').fontSize(15).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
-            WikiTermDescription({ raw: this.selectedSkill()?.description ?? '', source: this.termSource, size: 13, wide: this.isWide })
+            WikiTermDescription({ raw: this.selectedSkill()?.description ?? '', source: this.termSource, textSize: 13, wide: this.isWide })
             if ((this.selectedSkill()?.specialDescription.length ?? 0) > 0) {
               WikiTermDescription({ raw: this.selectedSkill()?.specialDescription ?? '', source: this.termSource,
-                size: 13, secondary: true, wide: this.isWide })
+                textSize: 13, secondary: true, wide: this.isWide })
             }
           }.alignItems(HorizontalAlign.Start)
             .width(this.isWide && (this.selectedSkill()?.levels.length ?? 0) > 0 ? '50%' : '100%')

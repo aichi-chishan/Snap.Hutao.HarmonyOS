@@ -1,4 +1,5 @@
 import { InlineMetaIcon, MetaIconFrame, MetaIconSource } from './MetaIcon';
+import { WikiItemQuality } from './WikiItemQuality';
 import { AppButtonModifier, InsetSurfaceModifier, UiSurface } from '../common/UiSurface';
 
 /** Take a snapshot of the callback when the menu opens. A recycled row must never retarget it. */
@@ -17,6 +18,7 @@ export struct WikiCatalogTile {
   @StorageProp('materialMode') mode: number = 0;
   @StorageProp('materialLevel') level: number = -1;
   @Prop label: string = '';
+  @Prop quality: number = 0;
   @Prop @Watch('changeIcon') category: string = '';
   @Prop @Watch('changeIcon') icon: string = '';
   @Prop @Watch('resizeIcon') iconSize: number = 40;
@@ -52,6 +54,7 @@ export struct WikiCatalogTile {
 
   aboutToReuse(params: Record<string, ESObject>): void {
     this.label = params['label'] as string;
+    this.quality = (params['quality'] as number | undefined) ?? 0;
     this.category = params['category'] as string;
     this.icon = params['icon'] as string;
     this.iconSize = params['iconSize'] as number;
@@ -69,15 +72,21 @@ export struct WikiCatalogTile {
         Text(this.label).fontSize(13).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%').textAlign(TextAlign.Center).minFontSize(11).maxFontSize(13)
           .fontColor($r('app.color.text_primary'))
+        if (WikiItemQuality.known(this.quality)) {
+          Text(WikiItemQuality.label(this.quality)).fontWeight(FontWeight.Medium)
+            .fontColor(WikiItemQuality.ink(this.quality)).width('100%').textAlign(TextAlign.Center)
+            .maxLines(2).minFontSize(11).maxFontSize(12).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
       }.width('100%')
     }
     .attributeModifier(new AppButtonModifier(this.mode, this.level))
-    .height(this.iconSize + 52).padding(6)
+    .height(this.iconSize + (WikiItemQuality.known(this.quality) ? 82 : 52)).padding(6)
     .width('100%').borderRadius(8)
     .backgroundColor(this.selected ? $r('app.color.app_primary_bg') : Color.Transparent)
     .border({ width: this.selected ? 1.5 : 0.5, radius: 8,
       color: this.selected ? $r('app.color.app_primary') : $r('app.color.inset_stroke') })
     .accessibilityText(this.label).accessibilityGroup(true).accessibilitySelected(this.selected)
+    .accessibilityDescription(WikiItemQuality.spoken(this.quality, this.getUIContext()))
     .hoverEffect(HoverEffect.Highlight)
     .bindTips(this.label, { systemMaterial: UiSurface.dialogMaterial(this.mode, this.level) })
     .onClick(this.chooseAt(this.binding))

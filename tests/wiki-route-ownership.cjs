@@ -198,6 +198,67 @@ function harness(kind) {
       }
     }
   });
+  await test('catalog and material ranks share localized visible and spoken labels and high-contrast text colors',()=>{
+    const read=file=>fs.readFileSync('entry/src/main/'+file,'utf8').replaceAll('\r\n','\n');
+    const source=read('ets/components/WikiItemQuality.ets'),meta=read('ets/service/WikiMetaService.ets');
+    const at=meta.indexOf('  static qualityName(');
+    assert.ok(at>=0);
+    const code='class WikiMetaService {\n'+meta.slice(at,meta.indexOf('\n  }',at)+4)+'\n}\n'+
+      source.slice(source.indexOf('export class WikiItemQuality'),source.indexOf('@Component'));
+    const out=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{
+      module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+    assert.equal(out.diagnostics.length,0);
+    const exports={};
+    vm.runInNewContext(out.outputText,{exports,WikiLabel:display.WikiLabel,$r:key=>key});
+    const quality=exports.WikiItemQuality;
+    const materials=JSON.parse(read('resources/rawfile/metadata/material_meta.json'));
+    const sword=JSON.parse(read('resources/rawfile/metadata/weapon_meta.json')).find(item=>item.id===11501);
+    const ranks=sword.cultivationItems.map(id=>materials[id].r);
+    assert.deepEqual(ranks,[5,4,3]);
+    for(const [locale,expected] of [['zh-Hans',['一星','二星','三星','四星','五星','限定五星']],
+      ['en',['1 Star','2 Stars','3 Stars','4 Stars','5 Stars','Event Exclusive']]]){
+      const ui={getHostContext:()=>({resourceManager:{getStringSync:id=>wikiLabel(locale,id)}})};
+      for(const [index,rank] of [1,2,3,4,5,105].entries()){
+        assert.equal(quality.known(rank),true);
+        assert.equal(wikiLabel(locale,quality.label(rank).id),expected[index]);
+        assert.equal(quality.spoken(rank,ui),expected[index]);
+      }
+      assert.deepEqual(ranks.map(rank=>quality.spoken(rank,ui)),[expected[4],expected[3],expected[2]]);
+      for(const missing of [0,-1,1.5,6,NaN,undefined]){
+        assert.equal(quality.known(missing),false);assert.equal(quality.spoken(missing,ui),'');
+      }
+    }
+    assert.equal(quality.spoken(5,{getHostContext(){throw Error('detached');}}),'');
+    const rgb=hex=>hex.slice(-6).match(/../g).map(c=>parseInt(c,16));
+    const over=(hex,bg)=>rgb(hex).map((v,i)=>bg[i]+(v-bg[i])*parseInt(hex.slice(1,3),16)/255);
+    const lum=channels=>channels.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4)
+      .reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
+    for(const theme of ['base','dark']){
+      const colors=Object.fromEntries(JSON.parse(read('resources/'+theme+'/element/color.json')).color.map(x=>[x.name,x.value]));
+      const backdrop=Array(3).fill(theme==='base'?100:165);
+      for(const surface of ['card_surface','card_glass']){
+        const card=over(colors[surface],backdrop);
+        for(const background of [card,over(colors.app_primary_bg,card),over(colors.card_inner_tint,card)]){
+          for(const rank of [1,2,3,4,5,105]){
+            const ink=quality.ink(rank).split('.').at(-1);
+            const a=lum(rgb(colors[ink])),b=lum(background);
+            assert.ok((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)>=4.5,[theme,surface,ink].join(' '));
+          }
+        }
+      }
+    }
+    const tile=read('ets/components/WikiCatalogCells.ets');
+    for(const component of [source,tile]){
+      assert.match(component,/if \(WikiItemQuality\.known\(this\.quality\)\)/);
+      assert.match(component,/Text\(WikiItemQuality\.label\(this\.quality\)\)/);
+      assert.match(component,/accessibilityDescription\(WikiItemQuality\.spoken\(this\.quality, this\.getUIContext\(\)\)\)/);
+    }
+    for(const [kind,rank] of [['Avatar','a.quality'],['Weapon','w.rankLevel']]){
+      const page=read('ets/pages/Wiki'+kind+'Page.ets');
+      assert.ok(page.includes('quality: '+rank));
+      assert.match(page,/WikiMaterialLabel\(\{ label: this\.matName\(id\), quality: this\.materials\.get\(id\)\?\.r \?\? 0/);
+    }
+  });
   await test('shared catalog tiles and rows release old image requests and invoke the rebound selection only',()=>{
     const source=fs.readFileSync('entry/src/main/ets/components/WikiCatalogCells.ets','utf8').replaceAll('\r\n','\n');
     // Keep the context-menu binding and its actual action. Only the rendered button bodies are doubled.
@@ -238,7 +299,7 @@ function harness(kind) {
       const cell=new Component(),calls=[];
       assert.equal(cell.source.previewOnly,true,'catalog recycling must not start full-size image downloads');
       const plans=[];
-      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,
+      Object.assign(cell,{label:'old',category:'AvatarIcon',icon:'first',iconSize:56,selected:true,quality:105,
         onChoose:()=>calls.push(1),onPlan:()=>plans.push(1)});
       cell.aboutToAppear();const stale=cell.chooseAt(cell.binding);
       cell.build();menus.at(-1)();const stalePlan=actions.at(-1);
@@ -246,6 +307,7 @@ function harness(kind) {
       cell.aboutToRecycle();stale();stalePlan();
       assert.deepEqual(calls,[]);
       cell.aboutToReuse({label:'new',category:'MonsterIcon',icon:'second',iconSize:40,selected:false,onChoose:()=>calls.push(2)});
+      if(Component===exports.WikiCatalogTile)assert.equal(cell.quality,0,'a recycled monster never inherits exclusive rank');
       const count=menus.length;cell.build();assert.equal(menus.length,count,'no plan action for a monster');
       stalePlan();assert.deepEqual(plans,[1]);
       const [old,current]=cell.source.pending;
@@ -258,8 +320,9 @@ function harness(kind) {
       cell.icon='third';cell.changeIcon();cell.aboutToDisappear();cell.source.pending.at(-1).resolve();
       choose();assert.deepEqual(calls,[2]);
       assert.deepEqual(cell.frames,[]);
-      cell.aboutToReuse({label:'sword',category:'EquipIcon',icon:'blade',iconSize:48,selected:false,
+      cell.aboutToReuse({label:'sword',category:'EquipIcon',icon:'blade',iconSize:48,selected:false,quality:4,
         onChoose:()=>calls.push(3),onPlan:()=>plans.push(3)});
+      if(Component===exports.WikiCatalogTile)assert.equal(cell.quality,4);
       cell.build();menus.at(-1)();const plan=actions.at(-1);
       stalePlan();plan();assert.deepEqual(plans,[1,3]);assert.deepEqual(calls,[2]);
       cell.aboutToDisappear();plan();assert.deepEqual(plans,[1,3],'closed menu is inert');
@@ -741,6 +804,50 @@ function harness(kind) {
     const detached=deferred();state.skillGates.push(detached);const pending=page.loadSkills();
     page.aboutToDisappear();detached.resolve(state.skills);await pending;
     assert.equal(page.skillItems.length,0);assert.equal(page.selectedSkillId,0);
+  });
+  await test('Monster: only a committed unique whole name becomes a stable ID, and free text stays an OR alternative',async()=>{
+    const {page,state}=harness('Monster');
+    const data=JSON.parse(fs.readFileSync('entry/src/main/resources/rawfile/metadata/monster_meta.json','utf8'));
+    state.items=data.filter(row=>row.describeId===101||row.describeId===102).map(row=>({...row,canonicalName:row.name}));
+    state.params={};page.isWide=true;page.aboutToAppear();await flush();
+    const ids=()=>Array.from(page.listSource.items,row=>row.describeId);
+    page.changeQuery(' 草史莱姆 ',{value:''});
+    assert.deepEqual(ids(),[101,102],'live search remains a substring preview');
+    const before=page.listSource.reloads;
+    page.changeQuery('草史莱姆草',{value:'草'});page.commitKeyword();page.pickName(102);
+    assert.equal(page.nameTokens.length,0);assert.equal(page.listSource.reloads,before);
+    page.changeQuery(' 草史莱姆 ',{value:''});page.commitKeyword();
+    assert.deepEqual(ids(),[101]);assert.equal(page.nameTokens[0].key,'id:101');
+    page.setKeyword('草史莱姆');page.commitKeyword();assert.equal(page.nameTokens.length,1);
+    page.setKeyword('大型');page.commitKeyword();
+    assert.equal(page.nameTokens[1].key,'text:大型');assert.deepEqual(ids(),[101,102]);
+    page.removeName('text:大型');
+    state.items=state.items.map(item=>({...item,name:item.describeId===101?'Dendro Slime':'Large Dendro Slime'}));
+    await page.load(true);
+    assert.equal(page.nameTokens[0].label,'Dendro Slime');assert.deepEqual(ids(),[101]);
+    for(const input of ['DENDRO SLIME','草史莱姆']){
+      page.clearFilters();page.setKeyword(input);page.commitKeyword();
+      assert.deepEqual(ids(),[101]);assert.equal(page.nameTokens[0].id,101);
+    }
+    page.clearFilters();page.setKeyword('Dendro Slime');page.aboutToDisappear();page.commitKeyword();
+    assert.equal(page.nameTokens.length,0);
+  });
+  await test('Monster: inspect all names beyond the first eight suggestions and never auto-pick a duplicate',async()=>{
+    const {page,state}=harness('Monster');
+    state.params={};page.isWide=true;
+    state.items=Array.from({length:11},(_,index)=>({...state.items[0],id:0,describeId:101+index,
+      name:index===0||index===10?'Twin':'Twin '+index,canonicalName:'名称'+index,title:'Title '+index}));
+    page.aboutToAppear();await flush();
+    page.setKeyword('Twin');assert.equal(page.suggestions.length,8);page.commitKeyword();
+    assert.equal(page.nameTokens[0].id,0);assert.equal(page.visibleCount,11);
+    page.clearFilters();page.setKeyword('Title 10');page.pickName(111);
+    assert.equal(page.nameTokens[0].id,111);assert.equal(page.visibleCount,1);
+    page.clearFilters();page.setKeyword('名称0');page.commitKeyword();assert.equal(page.nameTokens[0].id,101);
+    page.clearFilters();page.setKeyword('Title 10');page.commitKeyword();
+    assert.equal(page.nameTokens[0].id,0,'a title match is not an identity');
+    state.items[10].name='Twin 10';await page.load(true);
+    page.clearFilters();page.setKeyword('Twin');page.commitKeyword();
+    assert.equal(page.nameTokens[0].id,101,'rebuilding the localized index clears previous ambiguity');
   });
   for(const kind of ['Weapon','Monster']) {
     await test(`${kind}: suggested names select exact IDs, persist across languages and reject stale clicks`, async () => {

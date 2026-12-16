@@ -19,6 +19,7 @@ import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
+import { WikiMaterialLabel } from '../components/WikiItemQuality';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { WikiCatalogPosition } from '../components/WikiCatalogPosition';
@@ -770,12 +771,12 @@ export struct WikiWeaponPage {
         Grid(this.catalogPosition.grid) {
           LazyForEach(this.listSource, (w: WikiWeaponMeta) => {
             GridItem() {
-              WikiCatalogTile({ label: w.name, category: 'EquipIcon',
+              WikiCatalogTile({ label: w.name, category: 'EquipIcon', quality: w.rankLevel,
                 icon: w.icon, iconSize: 48, selected: this.selectedId === w.id,
                 onPlan: (): void => { this.addToPlan(w.id, true); },
                 onChoose: (): void => { this.select(w); } }).reuseId('WikiWeaponGridCell')
             }
-          }, (w: WikiWeaponMeta) => `grid_${w.id}_${this.appliedLocaleVersion}`)
+          }, (w: WikiWeaponMeta) => `grid_${w.id}_${w.rankLevel}_${this.appliedLocaleVersion}`)
         }.columnsTemplate(this.isWide ? '1fr 1fr' : '1fr 1fr 1fr')
           .columnsGap(4).rowsGap(4).cachedCount(4).width('100%').layoutWeight(1)
           .fadingEdge(true, UiSurface.scrollEdge(false, this.surfaceMode, this.surfaceLevel))
@@ -879,14 +880,14 @@ export struct WikiWeaponPage {
         ForEach(this.current!.cultivationItems, (id: number) => {
           GridCol() {
             Row({ space: 8 }) {
-              MetaIcon({ category: 'ItemIcon', name: this.matIcon(id), iconSize: 40 })
-              Text(this.matName(id)).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+              MetaIcon({ category: 'ItemIcon', name: this.matIcon(id), iconSize: 40 }).accessibilityLevel('no')
+              WikiMaterialLabel({ label: this.matName(id), quality: this.materials.get(id)?.r ?? 0 }).layoutWeight(1)
             }
             .width('100%').constraintSize({ minHeight: 44 })
             .padding({ left: 4, right: 8, top: 4, bottom: 4 })
             .border({ width: 0.5, color: $r('app.color.card_stroke'), radius: 6 })
           }
-        }, (id: number, index: number) => `m_${id}_${index}_${this.appliedLocaleVersion}`)
+        }, (id: number, index: number): string => `m_${id}_${index}_${this.materials.get(id)?.r ?? 0}_${this.appliedLocaleVersion}`)
       }.width('100%')
     }
     .width('100%').padding(14).borderRadius(8)

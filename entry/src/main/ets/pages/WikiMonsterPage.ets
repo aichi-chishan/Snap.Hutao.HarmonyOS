@@ -311,8 +311,8 @@ export struct WikiMonsterPage {
 
   private commitKeyword(): void {
     const keyword: string = this.keyword.trim();
-    if (keyword.length === 0) { return; }
-    this.addName(new WikiNameToken(keyword));
+    if (!this.active || this.loading || this.composing || keyword.length === 0 || (!this.isWide && this.showDetail)) { return; }
+    this.addName(this.nameIndex.uniqueName(keyword) ?? new WikiNameToken(keyword));
   }
 
   private pickName(id: number): void {
@@ -321,7 +321,7 @@ export struct WikiMonsterPage {
   }
 
   private addName(item: WikiNameToken): void {
-    if (!this.active || this.nameTokens.length >= 5) { return; }
+    if (!this.active || this.loading || this.composing || (!this.isWide && this.showDetail) || this.nameTokens.length >= 5) { return; }
     if (!this.nameTokens.some((token: WikiNameToken): boolean => token.key === item.key)) {
       this.nameTokens = this.nameTokens.concat(item);
     }
