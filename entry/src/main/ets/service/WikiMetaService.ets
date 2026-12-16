@@ -10,6 +10,7 @@ import { Logger } from '../common/Logger';
 import { Curve3 } from './BaseValueService';
 
 const TAG: string = 'WikiMetaService';
+const MAX_DETAIL_MARKUP_LENGTH: number = 8192;
 
 /** 技能/命座条目 */
 export class MetaSkill {
@@ -115,6 +116,23 @@ export class AvatarCostumeMeta {
   frontIcon: string = '';
 }
 
+export enum WikiDetailStyle {
+  Plain,
+  Emphasis,
+  Italic,
+}
+
+/** Only semantic emphasis reaches the renderer. Source colors are never UI colors. */
+export class WikiDetailPart {
+  readonly text: string;
+  readonly style: WikiDetailStyle;
+
+  constructor(text: string, style: WikiDetailStyle = WikiDetailStyle.Plain) {
+    this.text = text;
+    this.style = style;
+  }
+}
+
 /** 武器元数据 */
 export class WikiWeaponMeta {
   id: number = 0;
@@ -131,6 +149,7 @@ export class WikiWeaponMeta {
   description: string = '';
   affixName: string = '';
   affixDesc: string[] = [];
+  affixMarkup: string[] = [];
   cultivationItems: number[] = [];
 }
 
@@ -145,6 +164,7 @@ export class WikiMonsterMeta {
   type: number = 0;
   arkhe: number = 0;
   description: string = '';
+  descriptionMarkup: string = '';
   affixes: string[] = [];
   drops: number[] = [];
   hpBase: number = 0;
@@ -450,12 +470,38 @@ export class WikiMetaService {
     return WikiMetaService.formatText(t, LocalizedGameDataService.textTokens(), true);
   }
 
-  static formatText(t: string, tokens: GameTextTokens, keepLinks: boolean = false): string {
-    if (t.length === 0) { return t; }
-    if (!t.startsWith('#') && !t.includes('{') && !t.includes('<') && !t.includes('(/LINK)') &&
-      !t.includes('\n\n\n')) {
-      return t.trim();
+  /** Retain markup only for short descriptions with styles used in the packaged Wiki. */
+  private static detailMarkup(raw: string): string {
+    if (raw.length > MAX_DETAIL_MARKUP_LENGTH || !/<color=#99FFFFFF>|<i>/i.test(raw)) { return ''; }
+    return raw.includes('{') ? WikiMetaService.expandTokens(raw, LocalizedGameDataService.textTokens()) : raw;
+  }
+
+  /** Split only the displayed refinement or monster. The cleaned text remains authoritative. */
+  static detailParts(plain: string, markup: string): WikiDetailPart[] {
+    if (!markup || markup.length > MAX_DETAIL_MARKUP_LENGTH) { return [new WikiDetailPart(plain)]; }
+    const text: string = markup.trim();
+    const pattern: RegExp = /<color=#99FFFFFF>([^<>]+)<\/color>|<i>([^<>]+)<\/i>/gi;
+    const parts: WikiDetailPart[] = [];
+    let start: number = 0;
+    let match: RegExpExecArray | null = pattern.exec(text);
+    while (match !== null) {
+      if (parts.length >= 128) { return [new WikiDetailPart(plain)]; }
+      if (match.index > start) { parts.push(new WikiDetailPart(text.substring(start, match.index))); }
+      if (match[1] !== undefined) {
+        parts.push(new WikiDetailPart(match[1], WikiDetailStyle.Emphasis));
+      } else {
+        parts.push(new WikiDetailPart(match[2], WikiDetailStyle.Italic));
+      }
+      start = pattern.lastIndex;
+      match = pattern.exec(text);
     }
+    if (start < text.length) { parts.push(new WikiDetailPart(text.substring(start))); }
+    // Unknown, nested and malformed tags must not lose words, invent values or bleed into the next span.
+    return parts.map((part: WikiDetailPart): string => part.text).join('') === plain
+      ? parts : [new WikiDetailPart(plain)];
+  }
+
+  private static expandTokens(t: string, tokens: GameTextTokens): string {
     let s: string = t;
     // 性别代词对（必须先于通用 {XXX#…} 剥离，否则连内容一起丢）
     s = s.replace(/\{M#([^}]*)\}\{F#([^}]*)\}/g, '$1/$2');
@@ -471,6 +517,16 @@ export class WikiMetaService {
     s = s.replace(/\{NON_BREAK_SPACE\}/g, '\u00A0');
     // 布局选择取 PC 版
     s = s.replace(/\{LAYOUT_MOBILE#(.+?)\}\{LAYOUT_PC#(.+?)\}\{LAYOUT_PS#(.+?)\}/g, '$2');
+    return s;
+  }
+
+  static formatText(t: string, tokens: GameTextTokens, keepLinks: boolean = false): string {
+    if (t.length === 0) { return t; }
+    if (!t.startsWith('#') && !t.includes('{') && !t.includes('<') && !t.includes('(/LINK)') &&
+      !t.includes('\n\n\n')) {
+      return t.trim();
+    }
+    let s: string = WikiMetaService.expandTokens(t, tokens);
     // <color=#XXXXXX> 与 </color> → 剥离标签保留内容
     s = s.replace(/<color[^>]*>/g, '');
     s = s.replace(/<\/color>/g, '');
@@ -551,7 +607,9 @@ export class WikiMetaService {
         w.affixName = String(o['affixName'] ?? '');
         const affixes = (o['affixDesc'] as Object[]) ?? [];
         for (const ad of affixes) {
-          w.affixDesc.push(WikiMetaService.cleanText(String(ad)));
+          const rawDescription: string = String(ad);
+          w.affixDesc.push(WikiMetaService.cleanText(rawDescription));
+          w.affixMarkup.push(WikiMetaService.detailMarkup(rawDescription));
         }
         const items = (o['cultivationItems'] as Object[]) ?? [];
         for (const it of items) {
@@ -597,7 +655,9 @@ export class WikiMetaService {
         m.icon = String(o['icon'] ?? '');
         m.type = Number(o['type'] ?? 0);
         m.arkhe = Number(o['arkhe'] ?? 0);
-        m.description = WikiMetaService.cleanText(String(o['description'] ?? ''));
+        const rawDescription: string = String(o['description'] ?? '');
+        m.description = WikiMetaService.cleanText(rawDescription);
+        m.descriptionMarkup = WikiMetaService.detailMarkup(rawDescription);
         const affixes = (o['affixes'] as Object[]) ?? [];
         for (const af of affixes) {
           m.affixes.push(String(af));

@@ -1478,16 +1478,21 @@ export struct WikiAvatarPage {
     }
   }
 
-  /** 当前选中皮肤 FrontIcon（默认款或无图标返回空串 → 显示默认立绘 Swiper） */
+  /** 装扮资料与立绘是否可用相互独立。 */
   private costumeFrontIconOf(): string {
-    const c: AvatarCostumeMeta | undefined = this.current?.costumes[this.costumeIdx];
-    return c !== undefined && !c.isDefault ? c.frontIcon : '';
+    return this.current?.costumes[this.costumeIdx]?.frontIcon ?? '';
   }
 
-  /** 当前选中服装描述（详情立绘卡脚注） */
+  private alternateCostume(): boolean {
+    return this.current?.costumes[this.costumeIdx]?.isDefault === false;
+  }
+
+  private costumeNameOf(): string {
+    return this.current?.costumes[this.costumeIdx]?.name ?? '';
+  }
+
   private costumeDescOf(): string {
-    const c: AvatarCostumeMeta | undefined = this.current?.costumes[this.costumeIdx];
-    return c !== undefined ? c.description : '';
+    return this.current?.costumes[this.costumeIdx]?.description ?? '';
   }
 
   private costumeChipLabel(c: AvatarCostumeMeta): ResourceStr {
@@ -1504,7 +1509,7 @@ export struct WikiAvatarPage {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-          if (this.splashCount > 1 && this.costumeFrontIconOf().length === 0) {
+          if (this.splashCount > 1 && !this.alternateCostume()) {
             Text($r('app.string.wiki_splash_swipe')).layoutWeight(1)
               .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
               .fontSize(10)
@@ -1539,10 +1544,10 @@ export struct WikiAvatarPage {
             .fadingEdge(true, UiSurface.scrollEdge(true))
         }
 
-        if (this.costumeFrontIconOf().length > 0) {
-          // 皮肤立绘（Costume 类目，与默认立绘同容器比例）
+        if (this.alternateCostume()) {
+          // 缺失或无效的皮肤图只显示占位，不能配上默认装扮的立绘。
           Column() {
-            SplashArtView({ icon: this.current!.icon, costumeFrontIcon: this.current!.costumes[this.costumeIdx]?.frontIcon ?? '' })
+            SplashArtView({ icon: '', costumeFrontIcon: this.costumeFrontIconOf() })
               .reuseId('AvatarCostume')
           }
           .width('100%')
@@ -1550,11 +1555,6 @@ export struct WikiAvatarPage {
           .constraintSize({ minHeight: 170, maxHeight: 460 })
           .borderRadius($r('app.float.card_radius'))
           .clip(true)
-
-          Text(this.costumeDescOf())
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
         } else {
           ForEach([this.splashRevision], (revision: number) => {
             Swiper() {
@@ -1579,6 +1579,14 @@ export struct WikiAvatarPage {
             .borderRadius($r('app.float.card_radius'))
             .clip(true)
           }, (revision: number): string => String(revision))
+        }
+        if (this.costumeNameOf().length > 0) {
+          Text(this.costumeNameOf()).fontSize(15).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary')).width('100%').copyOption(CopyOptions.InApp)
+        }
+        if (this.costumeDescOf().length > 0) {
+          Text(this.costumeDescOf()).fontSize(13).lineHeight(20)
+            .fontColor($r('app.color.text_secondary')).width('100%').copyOption(CopyOptions.InApp)
         }
       }
       .width('100%')

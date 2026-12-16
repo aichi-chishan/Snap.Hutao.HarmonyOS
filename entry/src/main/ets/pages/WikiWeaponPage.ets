@@ -19,6 +19,7 @@ import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
+import { WikiDetailText } from '../components/WikiDetailText';
 import { wikiMaterialLabel } from '../components/WikiItemQuality';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
@@ -924,8 +925,8 @@ export struct WikiWeaponPage {
           }, (_description: string, index: number) => `r_${this.selectedId}_${index}`)
         }
         .width('100%')
-        Text(this.current!.affixDesc[this.refinementIndex] ?? '').fontSize(13).lineHeight(20)
-          .fontColor($r('app.color.text_secondary')).width('100%')
+        WikiDetailText({ plainText: this.current!.affixDesc[this.refinementIndex] ?? '',
+          markupText: this.current!.affixMarkup[this.refinementIndex] ?? '' })
       }
     }
     .width('100%').padding(14).borderRadius(8)

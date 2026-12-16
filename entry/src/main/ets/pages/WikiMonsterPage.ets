@@ -13,6 +13,7 @@ import { AppBackButton } from '../components/AppBackButton';
 import { PageBackdrop } from '../components/PageBackdrop';
 import { PageToolbar } from '../components/PageToolbar';
 import { WikiLabel, WikiResults, WikiSourceNote } from '../components/WikiDisplay';
+import { WikiDetailText } from '../components/WikiDetailText';
 import { WikiCatalogRow, WikiCatalogTile } from '../components/WikiCatalogCells';
 import { MetaIcon } from '../components/MetaIcon';
 import { BaseValueService, MonsterBaseValues } from '../service/BaseValueService';
@@ -611,7 +612,7 @@ export struct WikiMonsterPage {
       Text(this.current!.title || this.current!.name || `#${this.current!.describeId}`)
         .fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary')).width('100%')
       if (this.current!.description.length > 0) {
-        Text(this.current!.description).fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary')).width('100%')
+        WikiDetailText({ plainText: this.current!.description, markupText: this.current!.descriptionMarkup })
       }
       if (this.current!.affixes.length > 0) {
         Flex({ wrap: FlexWrap.Wrap }) {

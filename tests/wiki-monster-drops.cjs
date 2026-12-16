@@ -32,7 +32,7 @@ function harness() {
       key => load(path.posix.join(path.posix.dirname(name), key)), mod, mod.exports);
     return mod.exports;
   }
-  const wiki = load('service/WikiMetaService').WikiMetaService;
+  const { WikiMetaService: wiki, WikiDetailStyle: style } = load('service/WikiMetaService');
   const logic = display.slice(0, display.indexOf('@Builder')) + '\nexport class Drops {\n' +
     page.slice(page.indexOf('  matName('), page.indexOf('  filtered()')) + '\n}';
   const code = ts.transpileModule(logic, { reportDiagnostics: true,
@@ -41,11 +41,60 @@ function harness() {
   const env = { exports: {}, WikiMetaService: wiki, $r: name => name };
   vm.runInNewContext(code.outputText, env);
   const card = new env.exports.Drops();
-  return { wiki, card, async select(language) {
+  return { wiki, style, card, async select(language) {
     locale = language;
     card.materials = await wiki.getMonsterDrops();
   } };
 }
+
+test('Wiki detail text keeps localized quotes, marked refinement values and unmarked conditions distinct', async () => {
+  const { wiki, style, select } = harness();
+  for (const language of ['zh-Hans', 'en']) {
+    await select(language);
+    const boss = (await wiki.getMonsters()).find(item => item.describeId === 21005);
+    const quote = wiki.detailParts(boss.description, boss.descriptionMarkup);
+    assert.equal(quote.map(part => part.text).join(''), boss.description);
+    assert.deepEqual(quote.map(part => part.style), [style.Plain, style.Italic, style.Plain]);
+    assert.match(quote[1].text, language === 'en' ? /nature of the 'Abyss'/ : /『深渊』之本质/);
+    assert.match(quote[2].text, /^\n—/);
+
+    const weapon = (await wiki.getWeapons()).find(item => item.id === 13501);
+    for (const [rank, values] of [[0, ['20%', '0.8%', '1%']], [4, ['40%', '1.6%', '1.8%']]]) {
+      const parts = wiki.detailParts(weapon.affixDesc[rank], weapon.affixMarkup[rank]);
+      assert.equal(parts.map(part => part.text).join(''), weapon.affixDesc[rank]);
+      assert.deepEqual(parts.filter(part => part.style === style.Emphasis).map(part => part.text), values);
+      assert.ok(parts.some(part => part.style === style.Plain && part.text.includes('50%')));
+      if (language === 'en') assert.equal(parts[0].text, 'HP increased by ');
+    }
+    const tao = (await wiki.getAvatars(false)).find(item => item.id === 10000046);
+    assert.deepEqual(tao.costumes.slice(0, 2).map(item => [item.id, item.name, item.isDefault]),
+      [[204600, language === 'en' ? 'Plum Blossom Bouquet' : '折梅留芳', true],
+        [204601, language === 'en' ? 'Cherries Snow-Laden' : '宿雪桃红', false]]);
+    assert.match(tao.costumes[0].description, language === 'en' ? /daily work clothes/ : /日常装束/);
+  }
+  const weaponPage = read('ets/pages/WikiWeaponPage.ets');
+  assert.match(weaponPage, /WikiDetailText\(\{ plainText: this\.current!\.affixDesc\[this\.refinementIndex\][\s\S]*?markupText: this\.current!\.affixMarkup\[this\.refinementIndex\]/);
+  assert.match(page, /WikiDetailText\(\{ plainText: this\.current!\.description, markupText: this\.current!\.descriptionMarkup/);
+});
+
+test('Unsupported, damaged or excessive Wiki markup falls back to the complete cleaned paragraph', () => {
+  const { wiki, style } = harness();
+  for (const raw of [
+    'Unmarked 50%', 'Incomplete <i>quote', '<color=#12345678>12%</color>',
+    '<i>outer <color=#99FFFFFF>nested</color></i>', '<i>start</i><b>end</b>',
+    '<color=#99FFFFFF>10%</color>'.repeat(150), '<i>' + 'X'.repeat(8193) + '</i>',
+  ]) {
+    const clean = wiki.cleanText(raw);
+    const parts = wiki.detailParts(clean, raw);
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].style, style.Plain);
+    assert.equal(parts[0].text, clean);
+  }
+  const spaced = 'ATK +<color=#99FFFFFF>12{NON_BREAK_SPACE}%</color> for 3 s';
+  const parts = wiki.detailParts(wiki.cleanText(spaced), wiki.detailMarkup(spaced));
+  assert.equal(parts[1].text, '12\u00a0%');
+  assert.equal(parts[1].style, style.Emphasis);
+});
 
 test('Electro Hypostasis keeps distinct relic ranks despite identical names and icons in both languages', async () => {
   const { card, wiki, select } = harness();

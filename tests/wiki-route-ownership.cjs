@@ -53,7 +53,8 @@ function harness(kind) {
   const first=source.indexOf(`export struct Wiki${kind}Page`),last=source.indexOf('  @Builder',first);
   const filteredAt=source.indexOf('  filtered()');
   const extra=kind==='Monster'?source.slice(filteredAt,source.indexOf('  build()',filteredAt)):
-    kind==='Avatar'?source.slice(source.indexOf('  calcAvatarBase()'),source.indexOf('  static qualityColor')):'';
+    kind==='Avatar'?source.slice(source.indexOf('  calcAvatarBase()'),source.indexOf('  static qualityColor'))+
+      source.slice(source.indexOf('  private costumeFrontIconOf('),source.indexOf('  private costumeChipLabel(')):'';
   const body=source.slice(first,last).replace(`export struct Wiki${kind}Page`,`export class Wiki${kind}Page`)+extra+'}';
   const ids=kind==='Avatar'?[10000022,10000046]:kind==='Weapon'?[11509,13509]:[10701,10702];
   const items=ids.map((id,index)=>({id,describeId:id,name:`item_${id}`,canonicalName:`item_${id}`,title:'',rankLevel:5-index,quality:5-index,
@@ -829,6 +830,32 @@ function harness(kind) {
     assert.equal(state.scrolls.length,4);
     const fresh=page.splashRevision;page.finishSwipe(fresh,0);page.aboutToDisappear();
     page.placeSplash(true,2000,fresh);assert.equal(state.scrolls.length,4);
+  });
+  await test('Avatar: default and alternate outfit captions follow the selection even without a picture',async()=>{
+    const {page,state,source}=harness('Avatar');
+    const base={id:204600,isDefault:true,name:'折梅留芳',description:'堂主工作时的日常装束。',frontIcon:''};
+    const skin={id:204601,isDefault:false,name:'宿雪桃红',description:'素色连衣裙。',frontIcon:''};
+    state.items[0].costumes=[{...base,id:202200,name:'另一套',description:'仅有默认款'}];
+    state.items[1].costumes=[base,skin];
+    page.onAvatarSelected=Object.getPrototypeOf(page).onAvatarSelected;
+    page.aboutToAppear();await flush();
+    const caption=()=>[page.costumeNameOf(),page.costumeDescOf(),page.alternateCostume()];
+    assert.deepEqual(caption(),[base.name,base.description,false]);
+    page.chooseCostume(1,skin.id);
+    assert.equal(page.costumeFrontIconOf(),'');
+    assert.deepEqual(caption(),[skin.name,skin.description,true]);
+    state.locale='en';
+    state.items[1]={...state.items[1],costumes:[{...base,name:'Plum Blossom Bouquet'},
+      {...skin,name:'Cherries Snow-Laden',description:'A special gift from Xiangling.'}]};
+    await page.load(true);
+    assert.deepEqual(caption(),['Cherries Snow-Laden','A special gift from Xiangling.',true]);
+    page.select(state.items[0]);
+    assert.deepEqual(caption(),['另一套','仅有默认款',false]);
+    page.current={...state.items[0],costumes:[]};
+    assert.deepEqual(caption(),['','',false]);
+    const card=source.slice(source.indexOf('  splashCard()'),source.indexOf('  baseValueCard()'));
+    assert.match(card,/SplashArtView\(\{ icon: '', costumeFrontIcon: this\.costumeFrontIconOf\(\)/);
+    assert.match(card,/Swiper\(\)[\s\S]*Text\(this\.costumeNameOf\(\)\)[\s\S]*Text\(this\.costumeDescOf\(\)\)/);
   });
   await test('Avatar: native swipes are constant-time and old pagers cannot change a new selection',async()=>{
     const {page,state,ids,source}=harness('Avatar');
