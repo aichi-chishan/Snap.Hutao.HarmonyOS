@@ -1,4 +1,4 @@
-import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
+import { WikiNameCache, WikiNameIndex, WikiNameQuery, WikiNameSnapshot, WikiNameToken } from '../model/WikiNameSearch';
 import { WikiWeaponFacet, WikiWeaponFilter } from '../model/WikiWeaponFilter';
 import { wikiNameBar } from '../components/WikiNameBar';
 import { fileUri } from '@kit.CoreFileKit';
@@ -123,6 +123,7 @@ export struct WikiWeaponPage {
   @State keyword: string = '';
   @State nameTokens: WikiNameToken[] = [];
   @State suggestions: WikiNameToken[] = [];
+  private static readonly searchCatalog: WikiNameCache<WikiWeaponMeta> = new WikiNameCache<WikiWeaponMeta>();
   private nameIndex: WikiNameIndex = new WikiNameIndex();
   @State gridMode: boolean = false;
   @State showFilters: boolean = false;
@@ -226,12 +227,13 @@ export struct WikiWeaponPage {
       if (weapons.length === 0) { throw new Error('武器资料不可用'); }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMaterials();
       if (!this.ownsLoad(sequence)) { return; }
-      this.weapons = weapons.slice().sort((left: WikiWeaponMeta, right: WikiWeaponMeta): number => right.sort - left.sort);
+      const catalog: WikiNameSnapshot<WikiWeaponMeta> = WikiWeaponPage.searchCatalog.get(weapons, this.localeVersion,
+        (left: WikiWeaponMeta, right: WikiWeaponMeta): number => right.sort - left.sort,
+        (item: WikiWeaponMeta): WikiNameToken =>
+          new WikiNameToken(item.name, item.id, item.icon, item.canonicalName));
+      this.weapons = catalog.copyRows();
       this.materials = materials;
-      this.nameIndex = new WikiNameIndex();
-      for (const item of this.weapons) {
-        this.nameIndex.add(new WikiNameToken(item.name, item.id, item.icon, item.canonicalName));
-      }
+      this.nameIndex = catalog.names;
       this.facetIndex = new WikiWeaponFilter([WikiWeaponFilter.QUALITIES, WikiMetaService.WEAPON_TYPES,
         this.propertyOptions()], (value: string): string => this.facetLabel(value));
       this.nameTokens = this.nameIndex.relabel(this.nameTokens);

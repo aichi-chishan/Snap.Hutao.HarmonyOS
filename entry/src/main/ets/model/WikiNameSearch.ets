@@ -56,6 +56,35 @@ export class WikiNameIndex {
   }
 }
 
+/** Sorted catalog metadata has no page, filter, selection or query state. */
+export class WikiNameSnapshot<T> {
+  readonly version: number;
+  readonly names: WikiNameIndex = new WikiNameIndex();
+  private readonly rows: T[];
+
+  constructor(source: T[], version: number, order: (a: T, b: T) => number, project: (item: T) => WikiNameToken) {
+    this.version = version;
+    this.rows = source.slice().sort(order);
+    for (const item of this.rows) { this.names.add(project(item)); }
+  }
+
+  /** ArkUI observes a page-local array. The underlying catalog rows are immutable for one metadata revision. */
+  copyRows(): T[] { return this.rows.slice(); }
+}
+
+/** Key on the actual locale-specific catalog. Weak keys let an unloaded catalog retire with its index. */
+export class WikiNameCache<T> {
+  private readonly snapshots: WeakMap<T[], WikiNameSnapshot<T>> = new WeakMap<T[], WikiNameSnapshot<T>>();
+
+  get(source: T[], version: number, order: (a: T, b: T) => number, project: (item: T) => WikiNameToken): WikiNameSnapshot<T> {
+    const previous: WikiNameSnapshot<T> | undefined = this.snapshots.get(source);
+    if (previous !== undefined && previous.version === version) { return previous; }
+    const result: WikiNameSnapshot<T> = new WikiNameSnapshot<T>(source, version, order, project);
+    this.snapshots.set(source, result);
+    return result;
+  }
+}
+
 export class WikiNameQuery {
   private readonly items: Map<number, WikiNameToken>;
   private readonly selected: Set<number> = new Set<number>();

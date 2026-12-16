@@ -913,6 +913,45 @@ function harness(kind) {
     page.aboutToDisappear();detached.resolve(state.skills);await pending;
     assert.equal(page.skillItems.length,0);assert.equal(page.selectedSkillId,0);
   });
+  await test('revisiting an unchanged catalog reuses sorting and name tokens without sharing page state',async()=>{
+    for(const kind of ['Monster','Weapon']){
+      const {page,state}=harness(kind);state.params={};page.isWide=true;
+      const key=kind==='Monster'?'monsters':'weapons';
+      page.aboutToAppear();await flush();
+      const catalog=state.items, first=page.nameIndex, rows=page[key];
+      const initial=first.uniqueName(rows[0].name);
+      assert.ok(initial);
+      page.aboutToDisappear();page.aboutToAppear();await flush();
+      assert.equal(page.nameIndex,first);assert.notEqual(page[key],rows);assert.notEqual(page[key],catalog);
+      assert.equal(page.nameIndex.uniqueName(rows[0].name),initial);
+      const search=first.query([],rows[0].name);assert.equal(search.matches(initial.id),true);
+      assert.equal(first.query([],rows[1].name).suggestions.length,0);
+      rows.reverse();assert.deepEqual(Array.from(page[key],item=>item.id),Array.from(catalog,item=>item.id));
+      const oldLabel=catalog[0].name;
+      state.items=catalog.map(item=>({...item,name:'new_'+item.id}));
+      await page.load(true);
+      const fresh=page.nameIndex;assert.notEqual(fresh,first);
+      assert.equal(fresh.uniqueName(oldLabel)?.label,state.items[0].name,'canonical names point to a fresh label');
+      assert.equal(first.uniqueName(oldLabel)?.label,oldLabel);
+      assert.ok(fresh.uniqueName(state.items[0].name));
+      page.localeVersion++;state.items[0].name='localized';
+      await page.load(true);assert.notEqual(page.nameIndex,fresh);
+      assert.equal(page.nameIndex.uniqueName('localized').id,initial.id);
+      page.aboutToDisappear();
+    }
+    const {WikiNameCache,WikiNameToken}=loadPure('entry/src/main/ets/model/WikiNameSearch.ets');
+    const cache=new WikiNameCache(),items=Array.from({length:253},(_,i)=>({id:253-i}));
+    let sorts=0,tokens=0;
+    const load=version=>cache.get(items,version,(a,b)=>{sorts++;return a.id-b.id;},item=>{
+      tokens++;return new WikiNameToken(String(item.id),item.id);
+    });
+    const first=load(0),comparisons=sorts;
+    assert.ok(comparisons>0);assert.equal(first.copyRows()[0].id,1);assert.equal(items[0].id,253);
+    for(let i=0;i<7;i++)assert.equal(load(0),first);
+    assert.equal(sorts,comparisons);assert.equal(tokens,253);
+    assert.notEqual(load(1),first);assert.equal(tokens,506);
+  });
+
   await test('Monster: only a committed unique whole name becomes a stable ID, and free text stays an OR alternative',async()=>{
     const {page,state}=harness('Monster');
     const data=JSON.parse(fs.readFileSync('entry/src/main/resources/rawfile/metadata/monster_meta.json','utf8'));

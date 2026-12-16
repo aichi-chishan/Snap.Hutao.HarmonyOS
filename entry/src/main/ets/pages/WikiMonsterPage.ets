@@ -1,4 +1,4 @@
-import { WikiNameIndex, WikiNameQuery, WikiNameToken } from '../model/WikiNameSearch';
+import { WikiNameCache, WikiNameIndex, WikiNameQuery, WikiNameSnapshot, WikiNameToken } from '../model/WikiNameSearch';
 import { wikiNameBar } from '../components/WikiNameBar';
 import { UiSurface, AppButtonModifier, CardSurfaceModifier, ControlMaterialModifier, FieldSurfaceModifier } from '../common/UiSurface';
 /**
@@ -43,6 +43,7 @@ export struct WikiMonsterPage {
   @State keyword: string = '';
   @State nameTokens: WikiNameToken[] = [];
   @State suggestions: WikiNameToken[] = [];
+  private static readonly searchCatalog: WikiNameCache<WikiMonsterMeta> = new WikiNameCache<WikiMonsterMeta>();
   private nameIndex: WikiNameIndex = new WikiNameIndex();
   @State gridMode: boolean = false;
   @State isWide: boolean = false;
@@ -109,13 +110,13 @@ export struct WikiMonsterPage {
       if (monsters.length === 0) { throw new Error('怪物资料不可用'); }
       const materials: Map<number, MetaMaterial> = await WikiMetaService.getMonsterDrops();
       if (!this.active || sequence !== this.loadSequence) { return; }
-      this.monsters = monsters.slice().sort((left: WikiMonsterMeta, right: WikiMonsterMeta): number =>
-        left.describeId - right.describeId);
+      const catalog: WikiNameSnapshot<WikiMonsterMeta> = WikiMonsterPage.searchCatalog.get(monsters, this.localeVersion,
+        (left: WikiMonsterMeta, right: WikiMonsterMeta): number => left.describeId - right.describeId,
+        (item: WikiMonsterMeta): WikiNameToken =>
+          new WikiNameToken(item.name, item.describeId, item.icon, item.canonicalName, item.title));
+      this.monsters = catalog.copyRows();
       this.materials = materials;
-      this.nameIndex = new WikiNameIndex();
-      for (const item of this.monsters) {
-        this.nameIndex.add(new WikiNameToken(item.name, item.describeId, item.icon, item.canonicalName, item.title));
-      }
+      this.nameIndex = catalog.names;
       this.nameTokens = this.nameIndex.relabel(this.nameTokens);
       const filtered: WikiMonsterMeta[] = this.filtered();
       this.visibleCount = filtered.length;
