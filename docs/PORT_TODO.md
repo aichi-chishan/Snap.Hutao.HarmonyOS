@@ -2,18 +2,18 @@
 
 ## 当前待办与设备复测
 
-第 93–109 项已在 `dev` 通过[代码回归与构建](TESTING.md#档案恢复与离线体验)。第 110–111 项留给下一轮。勾选只表示列出的代码行为已检查，真机结果单独记录。
+第 93–109 项见[档案恢复与离线体验](TESTING.md#档案恢复与离线体验)。第 110–111 项已在 [`dev` · d6ae638](https://github.com/aichi-chishan/Snap.Hutao.HarmonyOS/actions/runs/49982770985) 通过 121 套主机回归、仓库与隐私检查、原生 Lint（0 错误，15 条性能建议）和 API 26 未签名 HAP 构建。勾选只表示列出的代码行为已检查，真机结果单独记录。
 
-### 下一轮源码复核
+### 本轮源码复核
 
-| 状态 | 已确认的差距 | 完成标准 |
+| 状态 | 对照和行为 | 回归覆盖 |
 | --- | --- | --- |
-| [ ] 110 · 剧诗辉彩祝福 | Windows [独立显示等级和说明](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/RoleCombatPage.xaml#L147-L168)。鸿蒙[缺图或导入档案](../entry/src/main/ets/pages/RoleCombatPage.ets)会漏掉等级，[解析](../entry/src/main/ets/model/RoleCombat.ets)在没有等级效果时还可能覆盖原说明 | 无图、离线导入和正常图标都能看到相同等级。等级效果保留分段，空效果使用已有说明，离线导入不请求原链接 |
-| [ ] 111 · 评分跨窗口同步 | Windows [按当前配置重算评分](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Backpack/BackpackViewModel.cs#L312-L324)，[角色有各自的选择](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/AvatarProperty/AvatarPropertyViewModel.cs#L309-L346)。鸿蒙背包和角色页已监听评分变化，[本地保存](../entry/src/main/ets/service/BackpackScoreService.ets)却没有通知另一窗口 | 修改、删除或切换评分方案后，另一窗口显示和导出的分数一致。取消与失败不触发重算。核对切角色后打开的旧菜单不会误选新方案 |
+| [x] 110 · 剧诗辉彩祝福 | [剧诗回看](CHALLENGE_PERIODS.md#剧诗辉彩祝福)统一显示等级角标。等级效果按段显示，没有有效效果时保留原说明 | [剧诗导入回归](../tests/challenge-period-display.cjs)检查缺图、旧记录、异常效果和导入图标隔离 |
+| [x] 111 · 评分跨窗口同步 | [评分方案](CHARACTER_AND_INVENTORY.md#多窗口评分)和角色选择写盘成功后统一通知。只切换角色选项不重算背包 | [评分窗口回归](../tests/backpack-scoring.cjs)检查修改、删除、导出、旧菜单和写盘失败 |
 
 ### API 26 真机复测
 
-用独立测试档案和同一提交的包。记录提交号、设备、语言、窗口尺寸和观察结果。优先复测新增的第 11–14 组，再按受影响的模块选择前十组。
+用独立测试档案和同一提交的包。记录提交号、设备、语言、窗口尺寸和观察结果。优先复测第 15–16 组，再按受影响的模块选择尚未完成的前十四组。
 
 | 状态 | 操作 | 通过条件 |
 | --- | --- | --- |
@@ -31,11 +31,14 @@
 | [ ] 设备 12 | 两个窗口分别选档、切换账号和还原测试备份。在祈愿页签与独立入口搜索 UP 历史，切换简中和英文，连续点开图鉴 | 旧菜单不能改动新档案。窄屏返回保留搜索和列表位置，双栏不拦截外层返回。打开图鉴只跳一次 |
 | [ ] 设备 13 | 同步角色与装备后断网重进养成，增减经验书库存，切换「只看缺少」。在 839 与 840 vp 间切换图鉴、快速换角色 | 资料完整才带入进度。四本蓝书可抵一本紫书，三本时仍缺 5,000 经验。图鉴无串图，深浅主题的技能文字和术语可读 |
 | [ ] 设备 14 | 从旧版覆盖升级，摆放多张便笺卡，测试角色缺少昵称、关闭昵称、停止追踪和多角色部分刷新失败 | 旧账号名不会被当作游戏昵称。缺名显示标题或序号，各实例只显示允许的角色。核对系统后台调度和桌面刷新时机 |
+| [ ] 设备 15 | 用同一份剧诗战绩对比普通回看、缺图和离线导入，并查看网络请求 | 三种情况下等级角标一致，效果分段和原说明可读，离线导入不访问原图链接 |
+| [ ] 设备 16 | 在两个窗口打开同一角色，修改、删除和切换评分方案。复制前后对比分数，切角色后再点旧菜单 | 另一窗口的单件、总分和复制内容同步，背包筛选不丢。取消或写盘失败不改分，旧菜单不影响新角色 |
 
 ## 已通过 CI 的源码对照
 
 | 批次 | 对照重点 |
 | --- | --- |
+| 110–111 | [辉彩祝福与评分同步](#本轮源码复核) |
 | 93–109 | [成就](#成就档案与导入)、[离线养成和档案](#离线养成图鉴和祈愿档案)、[阅读与窗口](#阅读体验与短窗口)、[材料折算](#养成材料折算)、[多角色便笺](#多角色便笺刷新)、[隐藏页](#养成页面可见性) |
 | 74–92 | [桌面卡片与离线体验](#桌面卡片与离线体验)、[祈愿拉取](WISH_REFRESH.md)、[动效](MOTION.md) |
 | 72–73 | [公告和祈愿卡片](#公告与祈愿卡片) |
